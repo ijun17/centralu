@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket, { WebSocketServer } from 'ws'
-import { PROTOCOL_VERSION } from '@cc/protocol'
+import { PROTOCOL_VERSION, SHOWS_MINIAPP_NAMES } from '@cc/protocol'
 import { HostServer } from '../transport/server.js'
 import { credentialProof, hostProof } from '../transport/host-proof.js'
 import { verifierOf } from '../lifecycle/serve-credentials.js'
@@ -331,6 +331,33 @@ describe('the link client (#82)', () => {
     await c.call('sessions.list', {})
     expect(fromHub).toEqual([expect.objectContaining({ kind: 'hello' }), expect.objectContaining({ kind: 'rpc', method: 'sessions.list' })])
     expect(seen.events).toEqual([ev('after')])
+  })
+
+  it.each([
+    ['one that knows the mini app names', { miniappNames: true }, 'miniapps.list', 'miniapps_changed'],
+    ['an older one', {}, 'apps.list', 'external_apps_changed'],
+  ])('calls a host by the names it knows, and reads its event by either: %s', async (_host, greeting, method, type) => {
+    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+    cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
+    const fromHub: { kind: string; id?: string }[] = []
+    wss.on('connection', (ws) => {
+      ws.on('message', (d: unknown) => {
+        if (proves(ws, d)) return
+        const f = JSON.parse(String(d)) as { kind: string; id?: string }
+        fromHub.push(f)
+        if (f.kind === 'hello') ws.send(JSON.stringify({ kind: 'hello_ok', protocolVersion: PROTOCOL_VERSION, resyncRequired: false, currentSeq: 0, streamEpoch: 'e', ...greeting }))
+        if (f.kind !== 'rpc') return
+        ws.send(JSON.stringify({ kind: 'event', seq: 1, event: { type } }))
+        ws.send(JSON.stringify({ kind: 'res', id: f.id, ok: true, result: [] }))
+      })
+    })
+    await new Promise((r) => wss.once('listening', r))
+    const { c, seen } = client((wss.address() as { port: number }).port)
+    c.connect()
+    await eventually(() => c.connected)
+    await c.call('apps.list', {})
+    expect(fromHub).toEqual([expect.objectContaining({ kind: 'hello', shows: [SHOWS_MINIAPP_NAMES] }), expect.objectContaining({ kind: 'rpc', method })])
+    expect(seen.events).toEqual([{ type: 'external_apps_changed' }])
   })
 
   it('terminal output arrives with its exit', async () => {

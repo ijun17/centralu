@@ -10,7 +10,7 @@ export class SessionRecords {
   upsertSession(s: SessionInfo): void {
     this.db
       .prepare(
-        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, last_read_seq, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, parent_session_id, scope_session_ids, role_append, app_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred, turn_by, turn_by_seq)
+        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, last_read_seq, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, parent_session_id, scope_session_ids, role_append, miniapp_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred, turn_by, turn_by_seq)
          VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @lastReadSeq, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, @permissionPreset, @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred, @turnBy, (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = @id))
          ON CONFLICT(id) DO UPDATE SET
            tool = excluded.tool,
@@ -26,7 +26,7 @@ export class SessionRecords {
            parent_session_id = excluded.parent_session_id,
            scope_session_ids = excluded.scope_session_ids,
            role_append = excluded.role_append,
-           app_id = excluded.app_id,
+           miniapp_id = excluded.miniapp_id,
            asked_by_session_id = excluded.asked_by_session_id,
            forked_from_session_id = excluded.forked_from_session_id,
            context_used = excluded.context_used, context_window = excluded.context_window,
@@ -106,7 +106,7 @@ export class SessionRecords {
                 s.worktree_path as worktreePath, s.worktree_branch as worktreeBranch,
                 s.worktree_base as worktreeBase,
                 s.parent_session_id as parentSessionId,
-                s.scope_session_ids as scopeSessionIdsJson, s.role_append as roleAppend, s.app_id as appId,
+                s.scope_session_ids as scopeSessionIdsJson, s.role_append as roleAppend, s.miniapp_id as appId,
                 s.asked_by_session_id as askedBy,
                 s.forked_from_session_id as forkedFrom,
                 s.context_used as contextUsed, s.context_window as contextWindow,

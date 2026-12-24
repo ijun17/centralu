@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { recordViewHandover, restoreViewHandover, VIEW_HANDOVER_KEY, VIEW_HANDOVER_MAX_AGE_MS, type HandoverSettings } from './view-handover.js'
 import { OriginPorts } from './origin-ports.js'
-import { ViewHost, type MiniappRef, type ViewSource } from './view-host.js'
-import { VIEW_MIME_TYPE } from './view-document.js'
+import type { MiniappRef } from '../rules/ref.js'
+import { ViewHost, type ViewSource } from './view-host.js'
+import { VIEW_MIME_TYPE } from '../rules/view-html.js'
 
 const NOTES: MiniappRef = { projectId: 'p1', appId: 'notes' }
 

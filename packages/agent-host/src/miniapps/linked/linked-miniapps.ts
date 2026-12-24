@@ -48,10 +48,6 @@ export class LinkedMiniapps {
 
   constructor(private readonly deps: LinkedMiniappsDeps = {}) {}
 
-  static owns(ref: Pick<MiniappRef, 'projectId'>): boolean {
-    return ref.projectId !== null && splitQualified(ref.projectId) !== null
-  }
-
   infos(sessionId: string): MiniappInfo[] {
     return this.peersOf(sessionId).flatMap((peer) => this.listed(peer, sessionId).map((a) => info(peer, a)))
   }

@@ -2,11 +2,12 @@ import { find } from '../../kernel/find.js'
 import { APP_SERVER_PREFIX, type MiniappInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { unusableAs, type MiniappRef } from '../runtime/runtime.js'
 import { mayCall } from '../rules/reach.js'
+import { onAnotherComputer } from '../rules/ref.js'
 import { TOOL_LIST_WAIT_MS } from './miniapp-call-bounds.js'
-import type { MiniappSessionKey, OnDemandMiniapps, SessionMiniappsHub } from './session-miniapps.js'
+import type { MiniappSessionKey } from './session-key.js'
+import type { OnDemandMiniapps, SessionMiniappsHub } from './session-miniapps.js'
 import { withTimeout } from '../../timing.js'
 import type { SettingsRecords } from '../../dev-services/store/settings.js'
-import { LinkedMiniapps } from '../linked/linked-miniapps.js'
 import type { ProjectChoice, SessionProjects } from '../../projects/port.js'
 
 type Record_ = {
@@ -57,7 +58,7 @@ export type AttachRefused = { ok: false; error: string } | { ok: false; unknown:
 export type AttachOutcome = { ok: true; server: string; tools: string[]; already?: boolean } | AttachRefused
 
 
-const KEY = (sessionId: string) => `session_apps:${sessionId}`
+const KEY = (sessionId: string) => `session_miniapps:${sessionId}`
 
 export class MiniappAccess implements OnDemandMiniapps {
   private cache = new Map<string, Record_[]>()
@@ -108,7 +109,7 @@ export class MiniappAccess implements OnDemandMiniapps {
 
     const kept = this.records(sessionId).filter((r) => !(sameApp(r, app)))
     const inUse = [...this.deps.hub.refsFor(session).map((h) => h.server), ...kept.map((r) => r.server)]
-    const server = this.deps.hub.claimAttachName(sessionId, target, inUse)
+    const server = this.deps.hub.names.claim(sessionId, target, inUse)
     this.save(sessionId, [...kept, { projectId: app.projectId, appId: app.appId, server, consent: 'none', at: Date.now() }])
     return { ok: true, server, tools: await this.toolNames(sessionId, target) }
   }
@@ -225,11 +226,11 @@ export class MiniappAccess implements OnDemandMiniapps {
   }
 
   private projectName(id: string): string {
-    return this.deps.projects().find((p) => p.id === id)?.name ?? (LinkedMiniapps.owns({ projectId: id }) ? this.deps.hub.opts.linked?.label(id) : undefined) ?? id
+    return this.deps.projects().find((p) => p.id === id)?.name ?? (onAnotherComputer({ projectId: id }) ? this.deps.hub.opts.linked?.label(id) : undefined) ?? id
   }
 
   private linkedMachine(projectId: string | null): { name: string; project: string } | undefined {
-    const label = projectId !== null && LinkedMiniapps.owns({ projectId }) ? this.deps.hub.opts.linked?.label(projectId) : undefined
+    const label = projectId !== null && onAnotherComputer({ projectId }) ? this.deps.hub.opts.linked?.label(projectId) : undefined
     const slash = label?.indexOf('/') ?? -1
     return label && slash > 0 ? { name: label.slice(0, slash), project: label.slice(slash + 1) } : undefined
   }

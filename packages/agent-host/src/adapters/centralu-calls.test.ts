@@ -55,6 +55,8 @@ describe.each([
     const call = summary('centralu', 'miniapp', { action: 'call', args: { miniapp: 'board', tool: 'list_items', input: { status: 'open' } } })
     expect(call.centralu).toEqual({ tool: 'list_items', app: 'board' })
     expect(call.title).toBe('{"status":"open"}')
+    const text = 'long '.repeat(100)
+    expect(summary('centralu', 'miniapp', { action: 'call', args: { miniapp: 'board', tool: 'add', input: { text } } }).title).toBe(JSON.stringify({ text }))
     expect(summary('centralu', 'miniapp', { action: 'call', args: {} }).centralu).toEqual({ tool: 'miniapp', label: 'Called a mini app' })
     expect(summary('centralu', 'miniapp', { action: 'find' })).toMatchObject({ centralu: { tool: 'miniapp', label: 'Looked for mini apps' }, title: 'Looked for mini apps' })
     expect(summary('centralu', 'miniapp', { action: 'find', args: { miniapp: 'board' } })).toMatchObject({ centralu: { tool: 'miniapp', label: 'Looked for mini apps' }, title: 'board' })

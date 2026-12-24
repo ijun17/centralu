@@ -4,8 +4,7 @@ import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/s
 import { CLIENT_INFO } from '@cc/protocol'
 import { z } from 'zod'
 import { serveResources, type ResourceDoor } from '../resources/port.js'
-
-export const RUN_META = 'centralu/runId'
+import { BROKER_KEEPALIVE_MS, RUN_META } from '../rules/broker-terms.js'
 
 export const CALLER_TOOLS = ['run_agent', 'call_app'] as const
 export type CallerTool = (typeof CALLER_TOOLS)[number]
@@ -13,8 +12,6 @@ export type CallerTool = (typeof CALLER_TOOLS)[number]
 export const HOST_DATA_TOOL = 'host_data'
 export const NOTICE_TOOL = 'notify'
 export type BrokerToolName = CallerTool | typeof HOST_DATA_TOOL | typeof NOTICE_TOOL
-
-export const BROKER_KEEPALIVE_MS = 10_000
 
 export type BrokerCall = {
   parentRunId: string

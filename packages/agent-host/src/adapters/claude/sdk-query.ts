@@ -13,7 +13,6 @@ import type { ClaudeCards } from './session-cards.js'
 import type { UsageQuery } from './usage.js'
 
 export type ClaudeInput = { text: string; uuid: ReturnType<typeof randomUUID>; parentNote: boolean; origin?: InputOrigin; quiet?: boolean; ahead?: string; sentAs?: ReturnType<typeof randomUUID> }
-export type QuietInput = ClaudeInput & { quiet: true; answeredBy?: string; goesWithIt?: true }
 
 export type QueryHandle = AsyncIterable<ClaudeMessage> &
   UsageQuery &

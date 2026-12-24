@@ -3,8 +3,11 @@ import { appKeyOf } from '@cc/core'
 
 export type ProjectMiniapp = MiniappInfo & { projectId: string }
 
-export function projectMiniappsOf(listed: readonly MiniappInfo[]): ProjectMiniapp[] {
-  return listed.filter((a): a is ProjectMiniapp => a.projectId !== null)
+export function splitListedMiniapps(listed: readonly MiniappInfo[]): { externalApps: ProjectMiniapp[]; unplacedMiniapps: MiniappInfo[] } {
+  return {
+    externalApps: listed.filter((a): a is ProjectMiniapp => a.projectId !== null),
+    unplacedMiniapps: listed.filter((a) => a.projectId === null && a.status === 'invalid'),
+  }
 }
 
 export function isApp(a: MiniappInfo, projectId: string | null | undefined, appId: string): boolean {

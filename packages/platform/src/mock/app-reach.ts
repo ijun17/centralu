@@ -15,14 +15,14 @@ export class AppReachMock {
       const app = this.registry.externalAppList.find((a) => sameApp(a, { projectId, appId }))
       if (!app) return { reachable: false, reason: 'unavailable' }
       const key = appKeyOf(projectId, appId)
-      const given =
-        isAssistantKind(s.kind) ? app.root === true : s.projectId !== null && s.projectId === projectId
-      if (!given) return { reachable: false, reason: 'other-project' }
+      const own = isAssistantKind(s.kind) ? app.root === true : s.projectId !== null && s.projectId === projectId
+      if (!own && app.root !== true) return { reachable: false, reason: 'other-project' }
       if (app.status === 'untrusted') return { reachable: false, reason: 'untrusted' }
       if (app.status === 'invalid' || app.status === 'unconfirmed' || app.status === 'failed') {
         return { reachable: false, reason: 'app-unusable', status: app.status }
       }
       if (app.off === true) return { reachable: false, reason: 'app-unusable', status: 'off' }
+      if (!own) return { reachable: false, reason: 'other-project' }
       const live = this.appAttachments.get(`${sessionId} ${key}`)
       if (live === 'restart') return { reachable: false, reason: 'restart' }
       if (live === 'failed') return { reachable: false, reason: 'bridge-failed' }

@@ -1,6 +1,5 @@
 import type { ViewCspDomains, ViewPermissions } from './csp.js'
-
-export const VIEW_MIME_TYPE = 'text/html;profile=mcp-app'
+import { isViewMimeType, viewHtmlOf, VIEW_MIME_TYPE } from '../rules/view-html.js'
 
 export type ViewDocument = {
   html: string
@@ -14,16 +13,6 @@ type Content = {
   text?: unknown
   blob?: unknown
   _meta?: { ui?: { csp?: unknown; permissions?: unknown } }
-}
-
-export function isViewMimeType(mimeType: unknown): boolean {
-  return typeof mimeType === 'string' && mimeType.replace(/\s+/g, '').toLowerCase() === VIEW_MIME_TYPE
-}
-
-export function viewHtmlOf(item: Pick<Content, 'text' | 'blob'>): string | null {
-  if (typeof item.text === 'string') return item.text
-  if (typeof item.blob === 'string') return Buffer.from(item.blob, 'base64').toString('utf8')
-  return null
 }
 
 export function viewDocumentFromResource(result: unknown, uri: string): ViewDocument {

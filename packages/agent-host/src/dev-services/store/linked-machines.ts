@@ -120,7 +120,7 @@ export class LinkedMachineRecords {
     this.db.transaction(() => {
       this.db.prepare(`DELETE FROM machine_headers WHERE machine_id = ?`).run(id)
       this.db.prepare(`DELETE FROM grid_layout WHERE remote_session_id IS NOT NULL AND substr(remote_session_id, 1, ?) = ?`).run(id.length + 1, `${id}.`)
-      this.db.prepare(`DELETE FROM grid_layout WHERE remote_app_id IS NOT NULL AND app_machine = ?`).run(id)
+      this.db.prepare(`DELETE FROM grid_layout WHERE remote_miniapp_id IS NOT NULL AND miniapp_machine = ?`).run(id)
       this.db.prepare(`DELETE FROM linked_machines WHERE id = ?`).run(id)
       this.settings.deleteAppSetting(`${SEEN_KEY}${id}`)
       this.settings.deleteAppSetting(`${REVOKED_KEY}${id}`)

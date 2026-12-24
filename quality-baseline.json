@@ -17,11 +17,11 @@
     "packages/agent-host": {
       "files": 715,
       "ftaOver60": 68,
-      "clones": 12,
-      "duplicatedPercent": 0.26,
+      "clones": 11,
+      "duplicatedPercent": 0.24,
       "similarFunctions": 3,
       "sameNameHelpers": 56,
-      "prosePairs": 58,
+      "prosePairs": 57,
       "classListPairs": 0
     },
     "packages/common": {
@@ -71,8 +71,8 @@
       "duplicatedPercent": 0.2,
       "similarFunctions": 1,
       "sameNameHelpers": 20,
-      "prosePairs": 9,
-      "classListPairs": 201
+      "prosePairs": 8,
+      "classListPairs": 199
     }
   },
   "hubs": {

@@ -1,6 +1,6 @@
 import type { HostCalls } from '../ports/index.js'
 import { appKeyOf, noSuchAppText, sameApp, secretValueProblem } from '@cc/protocol/client'
-import type { AppUsage, MiniappInfo } from '@cc/protocol/client'
+import type { AppUsage } from '@cc/protocol/client'
 import type { AppRegistry } from './app-registry.js'
 import type { Emit } from './event-bus.js'
 
@@ -19,8 +19,9 @@ export class AppSettingsMock {
     setOff: async ({ appId, projectId, off }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId }))
       if (!a) throw new Error(`No such mini app: ${appId}`)
-      if (off) this.useIn(a, [])
-      else if (a.off) this.useIn(a, [projectId])
+      if (off) Object.assign(a, { off: true, status: 'stopped' })
+      else delete a.off
+      this.emit({ type: 'external_apps_changed' })
     },
     setSecret: async ({ appId, projectId, name, value, machine }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId, machine }))
@@ -41,15 +42,9 @@ export class AppSettingsMock {
     setUsedIn: async ({ miniappId, projectId, projects }) => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId: miniappId, projectId }))
       if (!a) throw new Error(noSuchAppText({ projectId, appId: miniappId }))
-      this.useIn(a, projects)
+      a.usedIn = projects
+      this.emit({ type: 'external_apps_changed' })
     },
-  }
-
-  private useIn(a: MiniappInfo, projects: string[]): void {
-    a.usedIn = projects
-    if (projects.length === 0) Object.assign(a, { off: true, status: 'stopped' })
-    else delete a.off
-    this.emit({ type: 'external_apps_changed' })
   }
 
   constructor(

@@ -93,10 +93,10 @@ function remoteThroughLinkPort(map, files) {
   const of = (id) => files.filter((f) => map.moduleOf(f) === id)
   return {
     name: 'remote-through-link-port',
-    comment: 'sessions/remote takes the links through links/link-port.ts only.',
+    comment: 'sessions/remote takes the links through links/link-port.ts, and declares its methods with a route.',
     severity: 'error',
     from: { path: exactly(of('sessions/remote')), pathNot: TEST },
-    to: { path: exactly(of('base/link')), pathNot: exactly([`${HOST}src/links/link-port.ts`, `${HOST}src/links/routes.ts`]) },
+    to: { path: exactly(of('base/link')), pathNot: exactly([`${HOST}src/links/link-port.ts`, `${HOST}src/links/routes.ts`, `${HOST}src/rpc/declare.ts`]) },
   }
 }
 
@@ -132,7 +132,7 @@ module.exports = {
     },
     {
       name: 'host-app-runtime-physics-only',
-      comment: 'All the external app runtime can take from the core is the named physical modules.',
+      comment: 'All the mini app runtime can take from the core is the named physical modules.',
       severity: 'error',
       from: { path: APP_RUNTIME },
       to: {
@@ -142,7 +142,7 @@ module.exports = {
     },
     {
       name: 'host-core-blind-to-apps',
-      comment: 'Nothing outside apps reaches the external app runtime (#81).',
+      comment: 'Nothing outside the mini apps reaches their runtime (#81).',
       severity: 'error',
       from: { path: '^packages/agent-host/src', pathNot: [MINIAPPS, TEST] },
       to: { path: APP_RUNTIME },
@@ -163,10 +163,31 @@ module.exports = {
     },
     {
       name: 'miniapps-rules-take-no-part',
-      comment: 'The mini app rules take no other part of the mini apps but the names of the readable resources (#2868).',
+      comment: 'The mini app rules take no other part of the mini apps (#2868).',
       severity: 'error',
       from: { path: `${MINIAPPS}rules/`, pathNot: [TEST] },
-      to: { path: `${MINIAPPS}(?!rules/|resources/port\.ts$)` },
+      to: { path: `${MINIAPPS}(?!rules/)` },
+    },
+    {
+      name: 'miniapps-broker-is-served',
+      comment: 'The broker is created and served by the runtime, and takes the rules and the resources only (#3015).',
+      severity: 'error',
+      from: { path: `${MINIAPPS}broker/`, pathNot: [TEST] },
+      to: { path: `${MINIAPPS}(?!broker/|rules/|resources/port\\.ts$|used-in/port\\.ts$)` },
+    },
+    {
+      name: 'miniapps-runtime-knows-no-user',
+      comment: 'The runtime knows neither the views nor who calls it (#3015).',
+      severity: 'error',
+      from: { path: `${MINIAPPS}runtime/`, pathNot: [TEST] },
+      to: { path: `${MINIAPPS}(views|reach|linked|rpc|hooks)/` },
+    },
+    {
+      name: 'miniapps-views-take-no-session',
+      comment: 'The views declare the session calls they listen to, and take no session part (#3015).',
+      severity: 'error',
+      from: { path: `${MINIAPPS}views/`, pathNot: [TEST] },
+      to: { path: `${MINIAPPS}(reach|linked|rpc|hooks)/` },
     },
     {
       name: 'miniapps-found-and-process-take-the-rules',

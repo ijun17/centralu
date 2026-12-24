@@ -349,12 +349,16 @@
   {
    "to": 86,
    "breaksOlderReaders": false
+  },
+  {
+   "to": 87,
+   "breaksOlderReaders": false
   }
  ],
- "version": 86,
- "ran": 85,
+ "version": 87,
+ "ran": 86,
  "store": {
-  "userVersion": 86,
+  "userVersion": 87,
   "master": [
    {
     "type": "index",
@@ -958,21 +962,123 @@
    },
    {
     "type": "trigger",
+    "name": "app_run_failures_added",
+    "tbl_name": "miniapp_run_failures",
+    "sql": "CREATE TRIGGER app_run_failures_added AFTER INSERT ON miniapp_run_failures BEGIN UPDATE app_run_failures SET (run_id, project_id, app_id, args, result, created_at) = (SELECT NEW.run_id, NEW.project_id, NEW.miniapp_id, NEW.args, NEW.result, NEW.created_at) WHERE run_id = NEW.run_id AND (run_id, project_id, app_id, args, result, created_at) IS NOT (NEW.run_id, NEW.project_id, NEW.miniapp_id, NEW.args, NEW.result, NEW.created_at); INSERT INTO app_run_failures (run_id, project_id, app_id, args, result, created_at) SELECT NEW.run_id, NEW.project_id, NEW.miniapp_id, NEW.args, NEW.result, NEW.created_at WHERE NOT EXISTS (SELECT 1 FROM app_run_failures WHERE run_id = NEW.run_id); END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_run_failures_changed",
+    "tbl_name": "miniapp_run_failures",
+    "sql": "CREATE TRIGGER app_run_failures_changed AFTER UPDATE ON miniapp_run_failures BEGIN UPDATE app_run_failures SET (run_id, project_id, app_id, args, result, created_at) = (SELECT NEW.run_id, NEW.project_id, NEW.miniapp_id, NEW.args, NEW.result, NEW.created_at) WHERE run_id = OLD.run_id AND (run_id, project_id, app_id, args, result, created_at) IS NOT (NEW.run_id, NEW.project_id, NEW.miniapp_id, NEW.args, NEW.result, NEW.created_at); END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_run_failures_removed",
+    "tbl_name": "miniapp_run_failures",
+    "sql": "CREATE TRIGGER app_run_failures_removed AFTER DELETE ON miniapp_run_failures BEGIN DELETE FROM app_run_failures WHERE run_id = OLD.run_id; END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_run_messages_added",
+    "tbl_name": "miniapp_run_messages",
+    "sql": "CREATE TRIGGER app_run_messages_added AFTER INSERT ON miniapp_run_messages BEGIN UPDATE app_run_messages SET (run_id, seq, role, kind, payload, ts) = (SELECT NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts) WHERE run_id = NEW.run_id AND seq = NEW.seq AND (run_id, seq, role, kind, payload, ts) IS NOT (NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts); INSERT INTO app_run_messages (run_id, seq, role, kind, payload, ts) SELECT NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts WHERE NOT EXISTS (SELECT 1 FROM app_run_messages WHERE run_id = NEW.run_id AND seq = NEW.seq); END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_run_messages_changed",
+    "tbl_name": "miniapp_run_messages",
+    "sql": "CREATE TRIGGER app_run_messages_changed AFTER UPDATE ON miniapp_run_messages BEGIN UPDATE app_run_messages SET (run_id, seq, role, kind, payload, ts) = (SELECT NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts) WHERE run_id = OLD.run_id AND seq = OLD.seq AND (run_id, seq, role, kind, payload, ts) IS NOT (NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts); END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_run_messages_removed",
+    "tbl_name": "miniapp_run_messages",
+    "sql": "CREATE TRIGGER app_run_messages_removed AFTER DELETE ON miniapp_run_messages BEGIN DELETE FROM app_run_messages WHERE run_id = OLD.run_id AND seq = OLD.seq; END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_run_records_added",
+    "tbl_name": "miniapp_run_records",
+    "sql": "CREATE TRIGGER app_run_records_added AFTER INSERT ON miniapp_run_records BEGIN UPDATE app_run_records SET (run_id, project_id, project_name, app_id, app_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) = (SELECT NEW.run_id, NEW.project_id, NEW.project_name, NEW.miniapp_id, NEW.miniapp_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at) WHERE run_id = NEW.run_id AND (run_id, project_id, project_name, app_id, app_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) IS NOT (NEW.run_id, NEW.project_id, NEW.project_name, NEW.miniapp_id, NEW.miniapp_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at); INSERT INTO app_run_records (run_id, project_id, project_name, app_id, app_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) SELECT NEW.run_id, NEW.project_id, NEW.project_name, NEW.miniapp_id, NEW.miniapp_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at WHERE NOT EXISTS (SELECT 1 FROM app_run_records WHERE run_id = NEW.run_id); END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_run_records_changed",
+    "tbl_name": "miniapp_run_records",
+    "sql": "CREATE TRIGGER app_run_records_changed AFTER UPDATE ON miniapp_run_records BEGIN UPDATE app_run_records SET (run_id, project_id, project_name, app_id, app_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) = (SELECT NEW.run_id, NEW.project_id, NEW.project_name, NEW.miniapp_id, NEW.miniapp_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at) WHERE run_id = OLD.run_id AND (run_id, project_id, project_name, app_id, app_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) IS NOT (NEW.run_id, NEW.project_id, NEW.project_name, NEW.miniapp_id, NEW.miniapp_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at); END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_run_records_removed",
+    "tbl_name": "miniapp_run_records",
+    "sql": "CREATE TRIGGER app_run_records_removed AFTER DELETE ON miniapp_run_records BEGIN DELETE FROM app_run_records WHERE run_id = OLD.run_id; END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_run_subagent_messages_added",
+    "tbl_name": "miniapp_run_subagent_messages",
+    "sql": "CREATE TRIGGER app_run_subagent_messages_added AFTER INSERT ON miniapp_run_subagent_messages BEGIN UPDATE app_run_subagent_messages SET (run_id, parent_call_id, seq, role, kind, payload, ts) = (SELECT NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts) WHERE run_id = NEW.run_id AND parent_call_id = NEW.parent_call_id AND seq = NEW.seq AND (run_id, parent_call_id, seq, role, kind, payload, ts) IS NOT (NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts); INSERT INTO app_run_subagent_messages (run_id, parent_call_id, seq, role, kind, payload, ts) SELECT NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts WHERE NOT EXISTS (SELECT 1 FROM app_run_subagent_messages WHERE run_id = NEW.run_id AND parent_call_id = NEW.parent_call_id AND seq = NEW.seq); END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_run_subagent_messages_changed",
+    "tbl_name": "miniapp_run_subagent_messages",
+    "sql": "CREATE TRIGGER app_run_subagent_messages_changed AFTER UPDATE ON miniapp_run_subagent_messages BEGIN UPDATE app_run_subagent_messages SET (run_id, parent_call_id, seq, role, kind, payload, ts) = (SELECT NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts) WHERE run_id = OLD.run_id AND parent_call_id = OLD.parent_call_id AND seq = OLD.seq AND (run_id, parent_call_id, seq, role, kind, payload, ts) IS NOT (NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts); END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_run_subagent_messages_removed",
+    "tbl_name": "miniapp_run_subagent_messages",
+    "sql": "CREATE TRIGGER app_run_subagent_messages_removed AFTER DELETE ON miniapp_run_subagent_messages BEGIN DELETE FROM app_run_subagent_messages WHERE run_id = OLD.run_id AND parent_call_id = OLD.parent_call_id AND seq = OLD.seq; END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_runs_added",
+    "tbl_name": "miniapp_runs",
+    "sql": "CREATE TRIGGER app_runs_added AFTER INSERT ON miniapp_runs BEGIN UPDATE app_runs SET (id, project_id, app_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) = (SELECT NEW.id, NEW.project_id, NEW.miniapp_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at) WHERE id = NEW.id AND (id, project_id, app_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) IS NOT (NEW.id, NEW.project_id, NEW.miniapp_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at); INSERT INTO app_runs (id, project_id, app_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) SELECT NEW.id, NEW.project_id, NEW.miniapp_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at WHERE NOT EXISTS (SELECT 1 FROM app_runs WHERE id = NEW.id); END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_runs_changed",
+    "tbl_name": "miniapp_runs",
+    "sql": "CREATE TRIGGER app_runs_changed AFTER UPDATE ON miniapp_runs BEGIN UPDATE app_runs SET (id, project_id, app_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) = (SELECT NEW.id, NEW.project_id, NEW.miniapp_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at) WHERE id = OLD.id AND (id, project_id, app_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) IS NOT (NEW.id, NEW.project_id, NEW.miniapp_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at); END"
+   },
+   {
+    "type": "trigger",
+    "name": "app_runs_removed",
+    "tbl_name": "miniapp_runs",
+    "sql": "CREATE TRIGGER app_runs_removed AFTER DELETE ON miniapp_runs BEGIN DELETE FROM app_runs WHERE id = OLD.id; END"
+   },
+   {
+    "type": "trigger",
     "name": "app_settings_miniapp_added",
     "tbl_name": "app_settings",
-    "sql": "CREATE TRIGGER app_settings_miniapp_added AFTER INSERT ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END IS NOT NULL BEGIN DELETE FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END; INSERT INTO app_settings (key, value) VALUES (CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END, NEW.value); END"
+    "sql": "CREATE TRIGGER app_settings_miniapp_added AFTER INSERT ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 18) = 'miniapps.viewPorts' THEN 'apps.viewPorts' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 12) = 'miniapp_off:' THEN 'app_off:' || substr(NEW.key, 13) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 17) = 'session_miniapps:' THEN 'session_apps:' || substr(NEW.key, 18) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 22) = 'session_miniapp_names:' THEN 'session_app_names:' || substr(NEW.key, 23) END IS NOT NULL BEGIN UPDATE app_settings SET value = NEW.value WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 18) = 'miniapps.viewPorts' THEN 'apps.viewPorts' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 12) = 'miniapp_off:' THEN 'app_off:' || substr(NEW.key, 13) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 17) = 'session_miniapps:' THEN 'session_apps:' || substr(NEW.key, 18) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 22) = 'session_miniapp_names:' THEN 'session_app_names:' || substr(NEW.key, 23) END AND value IS NOT NEW.value; INSERT INTO app_settings (key, value) SELECT CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 18) = 'miniapps.viewPorts' THEN 'apps.viewPorts' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 12) = 'miniapp_off:' THEN 'app_off:' || substr(NEW.key, 13) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 17) = 'session_miniapps:' THEN 'session_apps:' || substr(NEW.key, 18) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 22) = 'session_miniapp_names:' THEN 'session_app_names:' || substr(NEW.key, 23) END, NEW.value WHERE NOT EXISTS (SELECT 1 FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 18) = 'miniapps.viewPorts' THEN 'apps.viewPorts' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 12) = 'miniapp_off:' THEN 'app_off:' || substr(NEW.key, 13) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 17) = 'session_miniapps:' THEN 'session_apps:' || substr(NEW.key, 18) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 22) = 'session_miniapp_names:' THEN 'session_app_names:' || substr(NEW.key, 23) END); END"
    },
    {
     "type": "trigger",
     "name": "app_settings_miniapp_changed",
     "tbl_name": "app_settings",
-    "sql": "CREATE TRIGGER app_settings_miniapp_changed AFTER UPDATE ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END IS NOT NULL BEGIN DELETE FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END; INSERT INTO app_settings (key, value) VALUES (CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) END, NEW.value); END"
+    "sql": "CREATE TRIGGER app_settings_miniapp_changed AFTER UPDATE ON app_settings WHEN CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 18) = 'miniapps.viewPorts' THEN 'apps.viewPorts' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 12) = 'miniapp_off:' THEN 'app_off:' || substr(NEW.key, 13) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 17) = 'session_miniapps:' THEN 'session_apps:' || substr(NEW.key, 18) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 22) = 'session_miniapp_names:' THEN 'session_app_names:' || substr(NEW.key, 23) END IS NOT NULL BEGIN UPDATE app_settings SET value = NEW.value WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 18) = 'miniapps.viewPorts' THEN 'apps.viewPorts' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 12) = 'miniapp_off:' THEN 'app_off:' || substr(NEW.key, 13) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 17) = 'session_miniapps:' THEN 'session_apps:' || substr(NEW.key, 18) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 22) = 'session_miniapp_names:' THEN 'session_app_names:' || substr(NEW.key, 23) END AND value IS NOT NEW.value; INSERT INTO app_settings (key, value) SELECT CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 18) = 'miniapps.viewPorts' THEN 'apps.viewPorts' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 12) = 'miniapp_off:' THEN 'app_off:' || substr(NEW.key, 13) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 17) = 'session_miniapps:' THEN 'session_apps:' || substr(NEW.key, 18) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 22) = 'session_miniapp_names:' THEN 'session_app_names:' || substr(NEW.key, 23) END, NEW.value WHERE NOT EXISTS (SELECT 1 FROM app_settings WHERE key = CASE WHEN substr(NEW.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(NEW.key, 15) WHEN substr(NEW.key, 1, 18) = 'miniapps.viewPorts' THEN 'apps.viewPorts' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(NEW.key, 9) WHEN substr(NEW.key, 1, 12) = 'miniapp_off:' THEN 'app_off:' || substr(NEW.key, 13) WHEN substr(NEW.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(NEW.key, 14) WHEN substr(NEW.key, 1, 17) = 'session_miniapps:' THEN 'session_apps:' || substr(NEW.key, 18) WHEN substr(NEW.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(NEW.key, 19) WHEN substr(NEW.key, 1, 22) = 'session_miniapp_names:' THEN 'session_app_names:' || substr(NEW.key, 23) END); END"
    },
    {
     "type": "trigger",
     "name": "app_settings_miniapp_removed",
     "tbl_name": "app_settings",
-    "sql": "CREATE TRIGGER app_settings_miniapp_removed AFTER DELETE ON app_settings WHEN CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(OLD.key, 9) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(OLD.key, 19) END IS NOT NULL BEGIN\n        DELETE FROM app_settings WHERE key = CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(OLD.key, 9) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(OLD.key, 19) END;\n      END"
+    "sql": "CREATE TRIGGER app_settings_miniapp_removed AFTER DELETE ON app_settings WHEN CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 18) = 'miniapps.viewPorts' THEN 'apps.viewPorts' || substr(OLD.key, 19) WHEN substr(OLD.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(OLD.key, 9) WHEN substr(OLD.key, 1, 12) = 'miniapp_off:' THEN 'app_off:' || substr(OLD.key, 13) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 17) = 'session_miniapps:' THEN 'session_apps:' || substr(OLD.key, 18) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(OLD.key, 19) WHEN substr(OLD.key, 1, 22) = 'session_miniapp_names:' THEN 'session_app_names:' || substr(OLD.key, 23) END IS NOT NULL BEGIN DELETE FROM app_settings WHERE key = CASE WHEN substr(OLD.key, 1, 14) = 'apps.viewPorts' THEN 'miniapps.viewPorts' || substr(OLD.key, 15) WHEN substr(OLD.key, 1, 18) = 'miniapps.viewPorts' THEN 'apps.viewPorts' || substr(OLD.key, 19) WHEN substr(OLD.key, 1, 8) = 'app_off:' THEN 'miniapp_off:' || substr(OLD.key, 9) WHEN substr(OLD.key, 1, 12) = 'miniapp_off:' THEN 'app_off:' || substr(OLD.key, 13) WHEN substr(OLD.key, 1, 13) = 'session_apps:' THEN 'session_miniapps:' || substr(OLD.key, 14) WHEN substr(OLD.key, 1, 17) = 'session_miniapps:' THEN 'session_apps:' || substr(OLD.key, 18) WHEN substr(OLD.key, 1, 18) = 'session_app_names:' THEN 'session_miniapp_names:' || substr(OLD.key, 19) WHEN substr(OLD.key, 1, 22) = 'session_miniapp_names:' THEN 'session_app_names:' || substr(OLD.key, 23) END; END"
+   },
+   {
+    "type": "trigger",
+    "name": "grid_layout_app_added",
+    "tbl_name": "grid_layout",
+    "sql": "CREATE TRIGGER grid_layout_app_added AFTER INSERT ON grid_layout WHEN (NEW.miniapp_id IS NOT NULL OR NEW.remote_miniapp_id IS NOT NULL OR NEW.miniapp_machine IS NOT NULL) AND (NEW.app_id IS NOT NEW.miniapp_id OR NEW.remote_app_id IS NOT NEW.remote_miniapp_id OR NEW.app_machine IS NOT NEW.miniapp_machine) BEGIN UPDATE grid_layout SET app_id = NEW.miniapp_id, remote_app_id = NEW.remote_miniapp_id, app_machine = NEW.miniapp_machine WHERE rowid = NEW.rowid; END"
+   },
+   {
+    "type": "trigger",
+    "name": "grid_layout_app_changed",
+    "tbl_name": "grid_layout",
+    "sql": "CREATE TRIGGER grid_layout_app_changed AFTER UPDATE OF miniapp_id, remote_miniapp_id, miniapp_machine ON grid_layout WHEN NEW.app_id IS NOT NEW.miniapp_id OR NEW.remote_app_id IS NOT NEW.remote_miniapp_id OR NEW.app_machine IS NOT NEW.miniapp_machine BEGIN UPDATE grid_layout SET app_id = NEW.miniapp_id, remote_app_id = NEW.remote_miniapp_id, app_machine = NEW.miniapp_machine WHERE rowid = NEW.rowid; END"
    },
    {
     "type": "trigger",
@@ -990,91 +1096,103 @@
     "type": "trigger",
     "name": "miniapp_run_failures_added",
     "tbl_name": "app_run_failures",
-    "sql": "CREATE TRIGGER miniapp_run_failures_added AFTER INSERT ON app_run_failures BEGIN\n        INSERT INTO miniapp_run_failures (run_id, project_id, miniapp_id, args, result, created_at) VALUES (NEW.run_id, NEW.project_id, NEW.app_id, NEW.args, NEW.result, NEW.created_at);\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_failures_added AFTER INSERT ON app_run_failures BEGIN UPDATE miniapp_run_failures SET (run_id, project_id, miniapp_id, args, result, created_at) = (SELECT NEW.run_id, NEW.project_id, NEW.app_id, NEW.args, NEW.result, NEW.created_at) WHERE run_id = NEW.run_id AND (run_id, project_id, miniapp_id, args, result, created_at) IS NOT (NEW.run_id, NEW.project_id, NEW.app_id, NEW.args, NEW.result, NEW.created_at); INSERT INTO miniapp_run_failures (run_id, project_id, miniapp_id, args, result, created_at) SELECT NEW.run_id, NEW.project_id, NEW.app_id, NEW.args, NEW.result, NEW.created_at WHERE NOT EXISTS (SELECT 1 FROM miniapp_run_failures WHERE run_id = NEW.run_id); END"
    },
    {
     "type": "trigger",
     "name": "miniapp_run_failures_changed",
     "tbl_name": "app_run_failures",
-    "sql": "CREATE TRIGGER miniapp_run_failures_changed AFTER UPDATE ON app_run_failures BEGIN\n        UPDATE miniapp_run_failures SET run_id = NEW.run_id, project_id = NEW.project_id, miniapp_id = NEW.app_id, args = NEW.args, result = NEW.result, created_at = NEW.created_at WHERE run_id = OLD.run_id;\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_failures_changed AFTER UPDATE ON app_run_failures BEGIN UPDATE miniapp_run_failures SET (run_id, project_id, miniapp_id, args, result, created_at) = (SELECT NEW.run_id, NEW.project_id, NEW.app_id, NEW.args, NEW.result, NEW.created_at) WHERE run_id = OLD.run_id AND (run_id, project_id, miniapp_id, args, result, created_at) IS NOT (NEW.run_id, NEW.project_id, NEW.app_id, NEW.args, NEW.result, NEW.created_at); END"
    },
    {
     "type": "trigger",
     "name": "miniapp_run_failures_removed",
     "tbl_name": "app_run_failures",
-    "sql": "CREATE TRIGGER miniapp_run_failures_removed AFTER DELETE ON app_run_failures BEGIN\n        DELETE FROM miniapp_run_failures WHERE run_id = OLD.run_id;\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_failures_removed AFTER DELETE ON app_run_failures BEGIN DELETE FROM miniapp_run_failures WHERE run_id = OLD.run_id; END"
    },
    {
     "type": "trigger",
     "name": "miniapp_run_messages_added",
     "tbl_name": "app_run_messages",
-    "sql": "CREATE TRIGGER miniapp_run_messages_added AFTER INSERT ON app_run_messages BEGIN\n        INSERT INTO miniapp_run_messages (run_id, seq, role, kind, payload, ts) VALUES (NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts);\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_messages_added AFTER INSERT ON app_run_messages BEGIN UPDATE miniapp_run_messages SET (run_id, seq, role, kind, payload, ts) = (SELECT NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts) WHERE run_id = NEW.run_id AND seq = NEW.seq AND (run_id, seq, role, kind, payload, ts) IS NOT (NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts); INSERT INTO miniapp_run_messages (run_id, seq, role, kind, payload, ts) SELECT NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts WHERE NOT EXISTS (SELECT 1 FROM miniapp_run_messages WHERE run_id = NEW.run_id AND seq = NEW.seq); END"
    },
    {
     "type": "trigger",
     "name": "miniapp_run_messages_changed",
     "tbl_name": "app_run_messages",
-    "sql": "CREATE TRIGGER miniapp_run_messages_changed AFTER UPDATE ON app_run_messages BEGIN\n        UPDATE miniapp_run_messages SET run_id = NEW.run_id, seq = NEW.seq, role = NEW.role, kind = NEW.kind, payload = NEW.payload, ts = NEW.ts WHERE run_id = OLD.run_id AND seq = OLD.seq;\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_messages_changed AFTER UPDATE ON app_run_messages BEGIN UPDATE miniapp_run_messages SET (run_id, seq, role, kind, payload, ts) = (SELECT NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts) WHERE run_id = OLD.run_id AND seq = OLD.seq AND (run_id, seq, role, kind, payload, ts) IS NOT (NEW.run_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts); END"
    },
    {
     "type": "trigger",
     "name": "miniapp_run_messages_removed",
     "tbl_name": "app_run_messages",
-    "sql": "CREATE TRIGGER miniapp_run_messages_removed AFTER DELETE ON app_run_messages BEGIN\n        DELETE FROM miniapp_run_messages WHERE run_id = OLD.run_id AND seq = OLD.seq;\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_messages_removed AFTER DELETE ON app_run_messages BEGIN DELETE FROM miniapp_run_messages WHERE run_id = OLD.run_id AND seq = OLD.seq; END"
    },
    {
     "type": "trigger",
     "name": "miniapp_run_records_added",
     "tbl_name": "app_run_records",
-    "sql": "CREATE TRIGGER miniapp_run_records_added AFTER INSERT ON app_run_records BEGIN\n        INSERT INTO miniapp_run_records (run_id, project_id, project_name, miniapp_id, miniapp_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) VALUES (NEW.run_id, NEW.project_id, NEW.project_name, NEW.app_id, NEW.app_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at);\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_records_added AFTER INSERT ON app_run_records BEGIN UPDATE miniapp_run_records SET (run_id, project_id, project_name, miniapp_id, miniapp_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) = (SELECT NEW.run_id, NEW.project_id, NEW.project_name, NEW.app_id, NEW.app_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at) WHERE run_id = NEW.run_id AND (run_id, project_id, project_name, miniapp_id, miniapp_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) IS NOT (NEW.run_id, NEW.project_id, NEW.project_name, NEW.app_id, NEW.app_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at); INSERT INTO miniapp_run_records (run_id, project_id, project_name, miniapp_id, miniapp_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) SELECT NEW.run_id, NEW.project_id, NEW.project_name, NEW.app_id, NEW.app_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at WHERE NOT EXISTS (SELECT 1 FROM miniapp_run_records WHERE run_id = NEW.run_id); END"
    },
    {
     "type": "trigger",
     "name": "miniapp_run_records_changed",
     "tbl_name": "app_run_records",
-    "sql": "CREATE TRIGGER miniapp_run_records_changed AFTER UPDATE ON app_run_records BEGIN\n        UPDATE miniapp_run_records SET run_id = NEW.run_id, project_id = NEW.project_id, project_name = NEW.project_name, miniapp_id = NEW.app_id, miniapp_name = NEW.app_name, session_id = NEW.session_id, session_name = NEW.session_name, tool = NEW.tool, status = NEW.status, duration_ms = NEW.duration_ms, tokens_in = NEW.tokens_in, tokens_out = NEW.tokens_out, request = NEW.request, answer = NEW.answer, output = NEW.output, started_at = NEW.started_at, kept_at = NEW.kept_at WHERE run_id = OLD.run_id;\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_records_changed AFTER UPDATE ON app_run_records BEGIN UPDATE miniapp_run_records SET (run_id, project_id, project_name, miniapp_id, miniapp_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) = (SELECT NEW.run_id, NEW.project_id, NEW.project_name, NEW.app_id, NEW.app_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at) WHERE run_id = OLD.run_id AND (run_id, project_id, project_name, miniapp_id, miniapp_name, session_id, session_name, tool, status, duration_ms, tokens_in, tokens_out, request, answer, output, started_at, kept_at) IS NOT (NEW.run_id, NEW.project_id, NEW.project_name, NEW.app_id, NEW.app_name, NEW.session_id, NEW.session_name, NEW.tool, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.request, NEW.answer, NEW.output, NEW.started_at, NEW.kept_at); END"
    },
    {
     "type": "trigger",
     "name": "miniapp_run_records_removed",
     "tbl_name": "app_run_records",
-    "sql": "CREATE TRIGGER miniapp_run_records_removed AFTER DELETE ON app_run_records BEGIN\n        DELETE FROM miniapp_run_records WHERE run_id = OLD.run_id;\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_records_removed AFTER DELETE ON app_run_records BEGIN DELETE FROM miniapp_run_records WHERE run_id = OLD.run_id; END"
    },
    {
     "type": "trigger",
     "name": "miniapp_run_subagent_messages_added",
     "tbl_name": "app_run_subagent_messages",
-    "sql": "CREATE TRIGGER miniapp_run_subagent_messages_added AFTER INSERT ON app_run_subagent_messages BEGIN\n        INSERT INTO miniapp_run_subagent_messages (run_id, parent_call_id, seq, role, kind, payload, ts) VALUES (NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts);\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_subagent_messages_added AFTER INSERT ON app_run_subagent_messages BEGIN UPDATE miniapp_run_subagent_messages SET (run_id, parent_call_id, seq, role, kind, payload, ts) = (SELECT NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts) WHERE run_id = NEW.run_id AND parent_call_id = NEW.parent_call_id AND seq = NEW.seq AND (run_id, parent_call_id, seq, role, kind, payload, ts) IS NOT (NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts); INSERT INTO miniapp_run_subagent_messages (run_id, parent_call_id, seq, role, kind, payload, ts) SELECT NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts WHERE NOT EXISTS (SELECT 1 FROM miniapp_run_subagent_messages WHERE run_id = NEW.run_id AND parent_call_id = NEW.parent_call_id AND seq = NEW.seq); END"
    },
    {
     "type": "trigger",
     "name": "miniapp_run_subagent_messages_changed",
     "tbl_name": "app_run_subagent_messages",
-    "sql": "CREATE TRIGGER miniapp_run_subagent_messages_changed AFTER UPDATE ON app_run_subagent_messages BEGIN\n        UPDATE miniapp_run_subagent_messages SET run_id = NEW.run_id, parent_call_id = NEW.parent_call_id, seq = NEW.seq, role = NEW.role, kind = NEW.kind, payload = NEW.payload, ts = NEW.ts WHERE run_id = OLD.run_id AND parent_call_id = OLD.parent_call_id AND seq = OLD.seq;\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_subagent_messages_changed AFTER UPDATE ON app_run_subagent_messages BEGIN UPDATE miniapp_run_subagent_messages SET (run_id, parent_call_id, seq, role, kind, payload, ts) = (SELECT NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts) WHERE run_id = OLD.run_id AND parent_call_id = OLD.parent_call_id AND seq = OLD.seq AND (run_id, parent_call_id, seq, role, kind, payload, ts) IS NOT (NEW.run_id, NEW.parent_call_id, NEW.seq, NEW.role, NEW.kind, NEW.payload, NEW.ts); END"
    },
    {
     "type": "trigger",
     "name": "miniapp_run_subagent_messages_removed",
     "tbl_name": "app_run_subagent_messages",
-    "sql": "CREATE TRIGGER miniapp_run_subagent_messages_removed AFTER DELETE ON app_run_subagent_messages BEGIN\n        DELETE FROM miniapp_run_subagent_messages WHERE run_id = OLD.run_id AND parent_call_id = OLD.parent_call_id AND seq = OLD.seq;\n      END"
+    "sql": "CREATE TRIGGER miniapp_run_subagent_messages_removed AFTER DELETE ON app_run_subagent_messages BEGIN DELETE FROM miniapp_run_subagent_messages WHERE run_id = OLD.run_id AND parent_call_id = OLD.parent_call_id AND seq = OLD.seq; END"
    },
    {
     "type": "trigger",
     "name": "miniapp_runs_added",
     "tbl_name": "app_runs",
-    "sql": "CREATE TRIGGER miniapp_runs_added AFTER INSERT ON app_runs BEGIN\n        INSERT INTO miniapp_runs (id, project_id, miniapp_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) VALUES (NEW.id, NEW.project_id, NEW.app_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at);\n      END"
+    "sql": "CREATE TRIGGER miniapp_runs_added AFTER INSERT ON app_runs BEGIN UPDATE miniapp_runs SET (id, project_id, miniapp_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) = (SELECT NEW.id, NEW.project_id, NEW.app_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at) WHERE id = NEW.id AND (id, project_id, miniapp_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) IS NOT (NEW.id, NEW.project_id, NEW.app_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at); INSERT INTO miniapp_runs (id, project_id, miniapp_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) SELECT NEW.id, NEW.project_id, NEW.app_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at WHERE NOT EXISTS (SELECT 1 FROM miniapp_runs WHERE id = NEW.id); END"
    },
    {
     "type": "trigger",
     "name": "miniapp_runs_changed",
     "tbl_name": "app_runs",
-    "sql": "CREATE TRIGGER miniapp_runs_changed AFTER UPDATE ON app_runs BEGIN\n        UPDATE miniapp_runs SET id = NEW.id, project_id = NEW.project_id, miniapp_id = NEW.app_id, kind = NEW.kind, tool = NEW.tool, caller_kind = NEW.caller_kind, caller_session_id = NEW.caller_session_id, session_id = NEW.session_id, parent_run_id = NEW.parent_run_id, status = NEW.status, duration_ms = NEW.duration_ms, tokens_in = NEW.tokens_in, tokens_out = NEW.tokens_out, args_digest = NEW.args_digest, args_summary = NEW.args_summary, request = NEW.request, answer = NEW.answer, output = NEW.output, error = NEW.error, created_at = NEW.created_at WHERE id = OLD.id;\n      END"
+    "sql": "CREATE TRIGGER miniapp_runs_changed AFTER UPDATE ON app_runs BEGIN UPDATE miniapp_runs SET (id, project_id, miniapp_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) = (SELECT NEW.id, NEW.project_id, NEW.app_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at) WHERE id = OLD.id AND (id, project_id, miniapp_id, kind, tool, caller_kind, caller_session_id, session_id, parent_run_id, status, duration_ms, tokens_in, tokens_out, args_digest, args_summary, request, answer, output, error, created_at) IS NOT (NEW.id, NEW.project_id, NEW.app_id, NEW.kind, NEW.tool, NEW.caller_kind, NEW.caller_session_id, NEW.session_id, NEW.parent_run_id, NEW.status, NEW.duration_ms, NEW.tokens_in, NEW.tokens_out, NEW.args_digest, NEW.args_summary, NEW.request, NEW.answer, NEW.output, NEW.error, NEW.created_at); END"
    },
    {
     "type": "trigger",
     "name": "miniapp_runs_removed",
     "tbl_name": "app_runs",
-    "sql": "CREATE TRIGGER miniapp_runs_removed AFTER DELETE ON app_runs BEGIN\n        DELETE FROM miniapp_runs WHERE id = OLD.id;\n      END"
+    "sql": "CREATE TRIGGER miniapp_runs_removed AFTER DELETE ON app_runs BEGIN DELETE FROM miniapp_runs WHERE id = OLD.id; END"
+   },
+   {
+    "type": "trigger",
+    "name": "sessions_app_added",
+    "tbl_name": "sessions",
+    "sql": "CREATE TRIGGER sessions_app_added AFTER INSERT ON sessions WHEN (NEW.miniapp_id IS NOT NULL) AND (NEW.app_id IS NOT NEW.miniapp_id) BEGIN UPDATE sessions SET app_id = NEW.miniapp_id WHERE rowid = NEW.rowid; END"
+   },
+   {
+    "type": "trigger",
+    "name": "sessions_app_changed",
+    "tbl_name": "sessions",
+    "sql": "CREATE TRIGGER sessions_app_changed AFTER UPDATE OF miniapp_id ON sessions WHEN NEW.app_id IS NOT NEW.miniapp_id BEGIN UPDATE sessions SET app_id = NEW.miniapp_id WHERE rowid = NEW.rowid; END"
    },
    {
     "type": "trigger",

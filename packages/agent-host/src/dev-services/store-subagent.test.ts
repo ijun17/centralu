@@ -138,7 +138,7 @@ describe('v41 — the table for subagent steps (#222)', () => {
     raw.close()
 
     const s = new Store(file)
-    expect(s.migrationsRun).toBe(46)
+    expect(s.migrationsRun).toBe(47)
     expect(s.schemaVersion).toBe(s.latestKnownVersion)
     expect(s.messages.loadMessages('s1', 200)).toEqual(conversation)
     expect(steps(s)).toEqual([1, 2, 3, 4])

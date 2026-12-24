@@ -2,6 +2,7 @@ import { durationText } from '../../timing.js'
 import type { AutoCompact, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../../idle.js'
 import type { StoredThen, ThenKeep, ThenStage } from './then-keep.js'
+import { withHookText } from '../hooks.js'
 import { HOUR_MS } from '../../kernel/time-constants.js'
 
 export type ContextFilling = { second: boolean; percent: number; used: string; point: number | null }
@@ -30,6 +31,7 @@ export type CompactTexts = {
   contextFilling(fact: ContextFilling): string
   notCompacted(r: CompactRefusal): string
   toldLine(percent: number): string
+  compacted: string
   stepTurn(s: { why: string | null; ahead: boolean; focusAside: string | null; then: string }): string
   stepNotSent(then: string, why: string, done: boolean): string
   stepNotTaken(then: string, why: string | null): string
@@ -77,6 +79,7 @@ export type SelfCompactionHost = {
   keep: ThenKeep
   warnCycles(sessionId: string, count: number): void
   nudge(sessionId: string, text: string): boolean | Promise<boolean>
+  addedAfter(sessionId: string): Promise<string> | null
   notice(sessionId: string, text: string, label: string): void
   now?: () => number
 }
@@ -108,6 +111,7 @@ export class SelfCompaction {
   private readonly unread = new Set<string>()
   private readonly owed = new Map<string, string[]>()
   private readonly stepping = new Map<string, { opened: boolean; forgotten: boolean }>()
+  private readonly doneAsked = new Set<string>()
   private timer: ReturnType<typeof setInterval> | null = null
   private stopped = false
 
@@ -214,6 +218,7 @@ export class SelfCompaction {
       this.unread.add(id)
       this.read.delete(id)
       this.lastRequest.delete(id)
+      this.doneAsked.delete(id)
     }
     const busy = inTurn(m.state)
     const wasBusy = this.wasBusy.get(id) ?? false
@@ -256,6 +261,7 @@ export class SelfCompaction {
       }
       this.stage(id, mine, mine.refused === null ? 'compacted' : 'refused')
     }
+    if (e.type === 'compaction' && !e.failed && !mine?.then) this.askAfter(id)
     const live = this.pending.get(id)
     if (e.type === 'context_update' && live && live.endedAt !== null) return this.decide(id, e.used, m.tool)
     if (live?.held && this.releaseHeld(id, m)) return
@@ -471,7 +477,7 @@ export class SelfCompaction {
     }
     if (!won) return
     try {
-      const step = await this.goOn(id, this.texts.stepTurn(rec), rec.why === null ? 'Centralu sent the agent its next step after the compaction' : '', COMPACT_LABELS.stepAfter, rec.why === null)
+      const step = await this.goOn(id, this.texts.stepTurn(rec), rec.why === null ? 'Centralu sent the agent its next step after the compaction' : '', COMPACT_LABELS.stepAfter, rec.why === null && !this.doneAsked.has(id))
       if (step === 'dropped') return
       this.erase(id)
       this.counted(id)
@@ -494,6 +500,7 @@ export class SelfCompaction {
   private tell(id: string, then: string, why: string, done = false): void {
     this.erase(id)
     if (done) {
+      this.askAfter(id)
       this.host.notice(id, `The compaction is done, but the next step the agent set was not sent (${why})`, COMPACT_LABELS.stepNotSent)
       this.deliver(id, this.texts.stepNotSent(then, why, true))
       return
@@ -543,6 +550,21 @@ export class SelfCompaction {
     } catch {
       hold()
     }
+  }
+
+  private askAfter(id: string): void {
+    if (this.doneAsked.has(id)) return
+    this.doneAsked.add(id)
+    void this.host.addedAfter(id)?.then((added) => {
+      if (added && this.host.session(id)) this.deliver(id, withHookText(this.texts.compacted, added))
+    })
+  }
+
+  takeHeld(id: string): string[] {
+    const notes = this.owed.get(id) ?? []
+    this.owed.delete(id)
+    if (notes.length > 0) this.host.keep.writeNotes(id, [])
+    return notes
   }
 
   private hold(id: string, text: string): void {
@@ -710,6 +732,7 @@ export class SelfCompaction {
     this.lastRequest.delete(id)
     this.unread.delete(id)
     this.owed.delete(id)
+    this.doneAsked.delete(id)
     const step = this.stepping.get(id)
     if (step) step.forgotten = true
     this.stepping.delete(id)

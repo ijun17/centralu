@@ -1,6 +1,6 @@
 import { parseTolerant, RpcMethods, type RpcResult } from '@cc/protocol'
-import { rpcError } from '../../../kernel/rpc-error.js'
-import type { RpcHandler } from '../../../links/router.js'
+import { rpcError } from '../kernel/rpc-error.js'
+import type { RpcHandler } from '../links/router.js'
 
 export type ReportDocument = RpcResult<'reports.document'>
 

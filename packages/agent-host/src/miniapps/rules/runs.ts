@@ -1,10 +1,7 @@
-import { sameApp } from '@cc/protocol'
 import { createHash } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
-import type { AgentUse } from '@cc/protocol'
-import { DAY_MS } from '../../kernel/time-constants.js'
+import { sameApp, type AgentUse } from '@cc/protocol'
 
-export const RUN_RETENTION_MS = 30 * DAY_MS
 const FAILURES_KEPT = 20
 const SUMMARY_CHARS = 200
 
@@ -38,8 +35,6 @@ export type MiniappRunListed = Omit<MiniappRunRow, 'callerKind' | 'status' | 'ki
 }
 
 export type AgentRunKept = { request: string; answer: string | null; output: string | null }
-
-export type { AgentUse }
 
 export type RunLedger = {
   begin(row: MiniappRunRow): void

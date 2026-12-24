@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { REPORT_PREVIEW } from '@cc/protocol'
-import type { Os } from '../../../os/port.js'
+import type { Os } from '../os/port.js'
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 

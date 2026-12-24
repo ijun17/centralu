@@ -1,5 +1,5 @@
 import { RpcMethods, parseTolerant } from '@cc/protocol'
-import type { RemoteViews } from '../views/view-host.js'
+import type { RemoteViews } from '../views/remote-documents.js'
 import { MachineUnreachableError, type RpcHandler } from '../../links/router.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 

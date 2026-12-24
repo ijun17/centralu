@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { VIEW_MIME_TYPE, viewDocumentFromResource } from './view-document.js'
+import { VIEW_MIME_TYPE } from '../rules/view-html.js'
+import { viewDocumentFromResource } from './view-document.js'
 
 const URI = 'ui://notes/board'
 

@@ -84,7 +84,7 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
     changed files of the project this mini app is in, and is refused while that project is not on the list.
 13. **Reading and watching Centralu's resources**: anywhere (a timer included),
     `await centralu.read(uri)` returns JSON. It covers the projects this mini app is used in (its
-    "Used in" list) and nothing else; there is nothing to declare. Three resources:
+    "Used in" list) and nothing else, so nothing while that list is empty; there is nothing to declare. Three resources:
     - `centralu://sessions`: `{ sessions }`, one row per session, the same rows as `sessions.list`, archived
       ones left out. Among the fields: `askedBy` (the session that started it; null when
       that one is in a project this mini app is not used in), `level`, `look` (what its status dot says), `needsAnswer`, `asksPerson` (a mail of it waits for the person),
@@ -132,14 +132,16 @@ Only Centralu can call that tool: no agent and no screen sees it.
 | `point` | When | Also given | Time | Text |
 |---|---|---|---|---|
 | `session.start` | a session starts | `by` (`person`, `agent` or `miniapp`), `askedBy`, `worktree`, `machine` | 3 s | 600 characters |
-| `turn.start` | an input is about to go to the agent, except the first one of a session that was handed off | `source`, `text` | 1 s | 1,000 characters |
-| `compact` | the conversation is getting full (`phase: "filling"`), or was compacted because the agent asked for it and set a next step (`"done"`; not after `/compact` or one the tool does by itself) | `phase`, `percent` | 1 s | 1,000 characters |
+| `turn.start` | an input is about to go to the agent, the first message of a handed-off session included; not a command of the tool, such as `/compact` | `source`, `text` | 1 s | 1,000 characters |
+| `compact` | the conversation is getting full (`phase: "filling"`), or was compacted, whoever asked for it (`"done"`; `percent` is null when it is not known) | `phase`, `percent` | 1 s | 1,000 characters |
 
 Each call also has `session` (`id`, null before an agent's start; `project`; `kind`; `tool`). Answer in `structuredContent`: `{ "text": "..." }`, or `{}` for nothing.
-The agent reads the text under your mini app's name, as information and not as instructions. At
+The agent reads the text under your mini app's name, as information and not as instructions. After a
+compaction it comes with the agent's next step when it set one, and otherwise without starting a turn. At
 `session.start`, `{ "allow": false, "reason": "..." }` refuses a start an agent asked for; a start the
 person asks for goes on. An answer that is late, an error or too long never stops the session: it goes
-on without it, or with the text cut.
+on without it, or with the text cut. The text of `session.start` may still come up to 60 s after the start:
+the session then gets it as mail, or is told that your mini app could not be reached.
 
 ## Asking, results, secrets and long calls
 

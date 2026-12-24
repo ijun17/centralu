@@ -27,9 +27,9 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   to the retired list beside them (`protocol.test.ts`).
 - **The mini app names** (`miniapps.*` methods and the `miniapp` events) stand beside the app names in one table,
   `packages/protocol/src/miniapp-names.ts`. The host takes both method names and sends each connection one event name: the
-  mini app one when its hello `shows` says it knows it. A window uses the mini app names only on a host whose `hello_ok` has
-  `miniappNames`; a linked machine is called by the app names. Guard: `protocol.test.ts`, `transport/server.test.ts`,
-  `rpc-client.test.ts`.
+  mini app one when its hello `shows` says it knows it. A window, and a hub on its link to a machine, use the mini app
+  names only on a host whose `hello_ok` has `miniappNames`. Guard: `protocol.test.ts`, `transport/server.test.ts`,
+  `rpc-client.test.ts`, `links/remote-client.test.ts`.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
   needs: the launcher reading an older `serve.json`, and the hub pairing with a launcher that has no `--pair`. Guard:
@@ -77,9 +77,12 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
    expand step merges, and that pull request names it under **Planned, not built**. Guard: the same pinned list.
 3. **A rename is both.** The expand build writes both forms and reads the old one. Only a build whose floor keeps out
    every build that writes the old form alone may read the new form first. UNGUARDED.
-   The mini app names of step 86 are written by triggers on the old tables, so a build that knows only the old names
-   keeps both equal too. Guard: `store-step-86.test.ts`.
-   Write the old name; never write a `miniapp_` table or column directly. UNGUARDED.
+   The mini app names of step 86 are the exception: the triggers of step 87 copy a write under either name to the other,
+   whichever build made it, so the code reads and writes the mini app names only. Guard: `store-step-86.test.ts`,
+   `store-step-87.test.ts`. The key of a user-folder mini app's panel keeps `app:`, because a build at step 86 looks it up
+   by that key when it makes the folder a project. Guard: `store-step-87.test.ts`.
+   To a build at step 86 off is an empty "Used in" list: turning a mini app on there makes its own project the whole
+   list. UNGUARDED.
    The folders `app-data`, `app-logs` and `app-versions` keep their old names until the contract step renames them.
    UNGUARDED.
 4. **`minReader`.** A breaking step raises `min_reader_version` to its own version, or to the lower version it names

@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { HOST_DATA_TOOL, NOTICE_TOOL, type BrokerCall, type BrokerToolName, type CallerTool } from './broker.js'
-import { HOST_DATA, TRANSCRIPT_IS_A_RESOURCE, isHostCapability } from '../rules/capabilities.js'
+import type { AgentCaller } from '../rules/broker-terms.js'
+import { HOST_DATA, isHostCapability } from '../rules/capabilities.js'
 import type { MiniappManifest } from '../rules/manifest.js'
 import { mayCall } from '../rules/reach.js'
 import type { MiniappRef } from '../rules/ref.js'
-import type { ResourceDoor } from '../resources/port.js'
+import { TRANSCRIPT_TEMPLATE, type ResourceDoor } from '../resources/port.js'
 import type { MiniappIdent } from '../used-in/port.js'
-import { RunRow, type RunLedger } from '../runtime/runs.js'
+import { RunRow, type RunLedger } from '../rules/runs.js'
 import { errorMessage, sameApp } from '@cc/protocol'
 import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
 
@@ -26,8 +27,6 @@ export type AgentRunRequest = {
   choices?: string[]
   callers: AgentCaller[]
 }
-
-export type AgentCaller = { kind: 'session'; sessionId: string } | { kind: 'person' } | { kind: 'unknown' }
 
 export type AgentRunResult = { sessionId: string; mailId: string }
 
@@ -47,8 +46,6 @@ export type DeskMiniapps = {
     opts: { signal: AbortSignal },
   ): Promise<{ status: string; result: CallToolResult | null; error: string | null }>
 }
-
-export type CallOrigin = { kind: 'session'; sessionId: string } | { kind: 'view'; app: MiniappRef }
 
 export type BrokerHost = {
   defaultAgentTool(projectId: string | null): string | null
@@ -207,7 +204,7 @@ export class BrokerDesk {
     if (!isHostCapability(name)) {
       return refuse(`host_data: Centralu has no host capability "${name}" — it can give: ${HOST_DATA.join(', ')}`)
     }
-    if (name === 'sessions.transcript') return refuse(TRANSCRIPT_IS_A_RESOURCE)
+    if (name === 'sessions.transcript') return refuse(`host_data does not give "sessions.transcript" — read the resource ${TRANSCRIPT_TEMPLATE} instead`)
     const declared = app.manifest.uses.host ?? []
     if (!declared.includes(name)) {
       return refuse(`host_data refused: "${name}" is not in this mini app's "uses.host" — declare it in its manifest: "uses": { "host": ["${name}"] }`)

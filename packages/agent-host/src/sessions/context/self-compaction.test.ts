@@ -37,7 +37,9 @@ function world(initial: Partial<SessionInfo> = {}, settings = memorySettings()) 
   const lines: string[] = []
   const nudges: string[] = []
   const warned: [string, number][] = []
-  const state = { now: 1_000_000, idle: { idle: true } as SessionIdle, running: true, ready: true, setting: { ...DEFAULT_AUTO_COMPACT, idleShare: 0.3 }, failSend: false, queued: false as boolean | null, failThen: false, thenGate: null as Promise<void> | null, nudgeTaken: true as boolean, modelWindow: undefined as number | null | undefined, noCompact: false }
+  const asksAfter: string[] = []
+  const asksWithStep: boolean[] = []
+  const state = { now: 1_000_000, idle: { idle: true } as SessionIdle, running: true, ready: true, setting: { ...DEFAULT_AUTO_COMPACT, idleShare: 0.3 }, failSend: false, queued: false as boolean | null, failThen: false, thenGate: null as Promise<void> | null, nudgeTaken: true as boolean, modelWindow: undefined as number | null | undefined, noCompact: false, added: null as string | null }
   const host: SelfCompactionHost = {
     texts: COMPACT_TEXTS,
     sessions: () => [...sessions.values()],
@@ -54,7 +56,8 @@ function world(initial: Partial<SessionInfo> = {}, settings = memorySettings()) 
     },
     queued: () => state.queued,
     dropped: () => {},
-    sendThen: async (id, text, line, label) => {
+    sendThen: async (id, text, line, label, _stands, compacted) => {
+      asksWithStep.push(compacted)
       if (state.thenGate) await state.thenGate
       if (state.failThen) throw new Error('no process')
       thens.push([id, text])
@@ -67,6 +70,7 @@ function world(initial: Partial<SessionInfo> = {}, settings = memorySettings()) 
       if (state.nudgeTaken) nudges.push(text)
       return state.nudgeTaken
     },
+    addedAfter: (id) => (state.added === null ? null : (asksAfter.push(id), Promise.resolve(state.added))),
     notice: (id, text, label) => (notices.push([id, text]), void noticeLabels.push(label)),
     now: () => state.now,
   }
@@ -90,7 +94,7 @@ function world(initial: Partial<SessionInfo> = {}, settings = memorySettings()) 
   }
   const request = (used: number) => emit({ type: 'usage_update', sessionId: 's1', tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, request: { inputTokens: used, cacheReadTokens: 0 } })
   const shrink = () => request(60_000)
-  return { c, state, sent, thens, lines, lineLabels, nudges, notices, noticeLabels, warned, m, emit, startTurn, endTurn, read, request, shrink, settings }
+  return { c, state, asksAfter, asksWithStep, sent, thens, lines, lineLabels, nudges, notices, noticeLabels, warned, m, emit, startTurn, endTurn, read, request, shrink, settings }
 }
 
 describe('compact_self (#1451)', () => {
@@ -920,6 +924,57 @@ describe('compact_self then (#2024)', () => {
       await settled()
       expect(w.thens).toEqual([])
       expect(w.sent).toHaveLength(2)
+    })
+  })
+
+  describe('what is asked for after a compaction', () => {
+    it('goes with the step when there is one, and is asked for once', async () => {
+      const w = world()
+      w.state.added = 'note'
+      asked(w, undefined, 'next')
+      await compactTurn(w)
+      expect([w.asksAfter, w.asksWithStep, w.nudges]).toEqual([[], [true], []])
+    })
+
+    it('is asked for by itself, once, when the step is set after the compaction or is lost', async () => {
+      const joined = world()
+      joined.state.added = 'note'
+      asked(joined, undefined, undefined)
+      joined.startTurn()
+      joined.emit(compaction)
+      answered(joined.c, 's1', undefined, 'next')
+      joined.endTurn()
+      await settled()
+      expect([joined.asksAfter, joined.asksWithStep]).toEqual([['s1'], [false]])
+
+      const joinedAndLost = world()
+      joinedAndLost.state.added = 'note'
+      asked(joinedAndLost, undefined, undefined)
+      joinedAndLost.startTurn()
+      joinedAndLost.emit(compaction)
+      answered(joinedAndLost.c, 's1', undefined, 'next')
+      joinedAndLost.endTurn(interrupted)
+      await settled()
+      expect([joinedAndLost.asksAfter, joinedAndLost.asksWithStep]).toEqual([['s1'], []])
+
+      const lost = world()
+      lost.state.added = 'note'
+      asked(lost, undefined, 'next')
+      await compactTurn(lost, interrupted)
+      expect([lost.asksAfter, lost.asksWithStep]).toEqual([['s1'], []])
+      expect(lost.nudges).toContainEqual('[Centralu] Notice: The conversation was compacted.\n\nnote')
+    })
+
+    it('is kept for the next turn when the tool takes no quiet text now', async () => {
+      const w = world()
+      w.state.added = 'note'
+      w.state.nudgeTaken = false
+      w.emit(compaction)
+      await settled()
+      expect(w.nudges).toEqual([])
+      w.state.nudgeTaken = true
+      w.startTurn()
+      expect(w.nudges).toEqual([expect.stringMatching(/was compacted\.\n\nnote$/)])
     })
   })
 

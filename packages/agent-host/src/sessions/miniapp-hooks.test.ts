@@ -9,7 +9,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 const root = tempRoot('cc-miniapp-hooks-')
 afterAll(() => removeTree(root))
 
-const says = (text: string): HookAnswer => ({ parts: [{ miniapp: 'p1/memory', name: 'Memory', text }], refused: null, missed: [] })
+const says = (text: string): HookAnswer => ({ parts: [{ miniapp: 'p1/memory', name: 'Memory', text }], refused: null, missed: [], late: [] })
 const offText = (name: string) => `${name} is off.`
 const OFF = '[Centralu] Notice: Memory is off.'
 
@@ -90,7 +90,7 @@ describe('what a mini app adds at a start', () => {
     const { id } = await start({ fromHub: { callerPreset: 'ask' } })
     expect(at('session.start').map((a) => a.given)).toMatchObject([{ by: 'agent', askedBy: null }])
     expect(kept(id)).not.toBeNull()
-    answer = async () => ({ parts: [], refused: 'the mini app "Queue" said: full', missed: [] })
+    answer = async () => ({ parts: [], refused: 'the mini app "Queue" said: full', missed: [], late: [] })
     await expect(start({ fromHub: { callerPreset: 'ask' } })).rejects.toThrow('Could not start claude session: the mini app "Queue" said: full')
     expect(w.mgr.table.listSessions()).toHaveLength(1)
   })
@@ -153,6 +153,88 @@ describe('what a mini app adds at a start', () => {
   })
 })
 
+describe('the first message of a session that was handed off', () => {
+  const opening = 'Go on with "old". Its note follows.'
+  const heir = (more: object = {}) => start({ initialPrompt: opening, handoff: { from: 'old', note: 'the note', fromSessionId: null }, ...more })
+
+  it('is asked about like any input, and the text goes with it', async () => {
+    const { id } = await heir()
+    expect(at('turn.start')).toEqual([{ point: 'turn.start', session: { id, project: project.id, kind: 'worker', tool: 'claude' }, given: { source: 'centralu', text: opening } }])
+    expect(w.adapter.last!.sent).toEqual([`${opening}\n\nnote at turn.start`])
+  })
+
+  it('goes alone when nobody has anything to add', async () => {
+    answer = () => null
+    await heir()
+    expect(w.adapter.last!.sent).toEqual([opening])
+  })
+
+  it('stays ahead of a message the person sends while it is asked about', async () => {
+    let give: (a: HookAnswer) => void = () => {}
+    answer = (point, given) => ('text' in given && given.text === opening ? new Promise((r) => (give = r)) : point === 'turn.start' ? Promise.resolve(says('b')) : null)
+    const starting = heir()
+    await vi.waitFor(() => expect(at('turn.start')).toHaveLength(1))
+    const id = w.mgr.table.listSessions()[0]!.id
+    const next = w.rpc('agents.send', { sessionId: id, text: 'two' })
+    await vi.waitFor(() => expect(at('turn.start')).toHaveLength(2))
+    give(says('a'))
+    await Promise.all([starting, next])
+    expect(w.adapter.last!.sent).toEqual([`${opening}\n\na`, 'two\n\nb'])
+  })
+
+  it('is not sent after a Stop while it is asked about: the session stays, and says so', async () => {
+    answer = (point) => (point === 'turn.start' ? new Promise(() => {}) : null)
+    const starting = heir()
+    await vi.waitFor(() => expect(at('turn.start')).toHaveLength(1))
+    const id = w.mgr.table.listSessions()[0]!.id
+    await w.rpc('agents.interrupt', { sessionId: id })
+    expect((await starting).id).toBe(id)
+    expect(w.adapter.last!.sent).toEqual([])
+    expect(w.events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: id, text: expect.stringContaining('The first message was not sent') }))
+  })
+
+  it('made by the Assistant is a start an agent asks for: it is named, and a no holds', async () => {
+    const handedOffBy = () => ({ by: 'Assistant', tool: 'claude' as const, successorId: 'x' })
+    await heir({ handedOffBy, initialFrom: { sessionId: 'the-assistant', name: 'Assistant' } })
+    expect(at('session.start').map((a) => a.given)).toMatchObject([{ by: 'agent', askedBy: 'the-assistant' }])
+    await heir()
+    expect(at('session.start').map((a) => a.given)[1]).toMatchObject({ by: 'person', askedBy: null })
+    answer = async () => ({ parts: [], refused: 'the mini app "Queue" said: full', missed: [], late: [] })
+    await expect(heir({ handedOffBy, initialFrom: { sessionId: 'the-assistant', name: 'Assistant' } })).rejects.toThrow('the mini app "Queue" said: full')
+  })
+})
+
+describe('what a mini app adds after a compaction nobody set a step for', () => {
+  const COMPACTED = '[Centralu] Notice: The conversation was compacted.\n\nnote at compact'
+
+  it("is asked for after the person's /compact and after one the tool does itself, and is given quietly", async () => {
+    const { id } = await start()
+    const handle = w.adapter.last!
+    for (const trigger of ['manual', 'auto'] as const) handle.emitEvent({ type: 'compaction', sessionId: id, failed: false, trigger })
+    await vi.waitFor(() => expect(handle.nudges).toEqual([COMPACTED, COMPACTED]))
+    expect(at('compact').map((a) => a.given)).toEqual([{ phase: 'done', percent: null }, { phase: 'done', percent: null }])
+    expect(handle.sent).toEqual([])
+  })
+
+  it('is not asked for after one that failed', async () => {
+    const { id } = await start()
+    w.adapter.last!.emitEvent({ type: 'compaction', sessionId: id, failed: true })
+    expect(at('compact')).toEqual([])
+  })
+
+  it('goes in front of the next input in a tool that takes no quiet text', async () => {
+    const { id } = await start()
+    const handle = w.adapter.last!
+    Object.assign(handle, { nudge: undefined })
+    handle.emitEvent({ type: 'compaction', sessionId: id, failed: false })
+    await vi.waitFor(() => expect(w.store.settings.appSetting(`compact_notes:${id}`)).not.toBeNull())
+    answer = () => null
+    await w.rpc('agents.send', { sessionId: id, text: 'one' })
+    await w.rpc('agents.send', { sessionId: id, text: 'two' })
+    expect(handle.sent).toEqual([`${COMPACTED}\n\none`, 'two'])
+  })
+})
+
 describe('a mini app taken off a project', () => {
   it('loses its start text in the sessions of that project alone, and each is told once', async () => {
     const { id } = await start()
@@ -206,7 +288,7 @@ describe('what a mini app adds to a turn', () => {
   it("comes after the person's words in a tool that does not, and they are not stamped human", async () => {
     const { id } = await start()
     await w.rpc('agents.send', { sessionId: id, text: 'hello' })
-    answer = () => Promise.resolve({ parts: [], refused: null, missed: [] })
+    answer = () => Promise.resolve({ parts: [], refused: null, missed: [], late: [] })
     await w.rpc('agents.send', { sessionId: id, text: 'again' })
     expect(w.adapter.last!.sent).toEqual(['hello\n\nnote at turn.start', 'again'])
     expect(w.adapter.last!.origins).toEqual([undefined, { kind: 'human' }])

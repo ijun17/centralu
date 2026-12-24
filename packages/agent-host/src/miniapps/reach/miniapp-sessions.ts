@@ -1,28 +1,16 @@
 import type { SessionMiniappsHub } from './session-miniapps.js'
-import { splitQualified } from '../../links/machine-ids.js'
 import { sessionLabel } from '../../kernel/session-ref.js'
 import type { AgentRunRequest, AgentRunResult, MiniappCheckReport, MiniappRef } from '../runtime/runtime.js'
-import type { CreateSessionParams, MiniappInfo, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
+import type { CreateSessionParams, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
 import { lowestPreset, UNKNOWN_PRESET } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
 import type { ProjectFiles } from '../../projects/workspace/port.js'
-import {
-  gitSummary,
-  gitStatusFiles,
-  type GitFileStatus,
-  type GitSummary,
-} from '../../dev-services/git.js'
-import { realOs } from '../../os/real.js'
 import { NO_EXTERNAL_APPS, rpcError } from '../../kernel/rpc-error.js'
 import { MailRefused, type SessionMail } from '../../mail/port.js'
-import { ResourceReader } from '../resources/port.js'
-
-export type MiniappCheckTexts = {
-  noAppToCheck: string
-  severalToCheck(appIds: readonly string[]): string
-  notEditable(given: string): string
-}
+import type { ResourceReader } from '../resources/port.js'
+import { editableMiniapp, type EditableMiniapp, type MiniappCheckTexts } from './editable-miniapp.js'
+import { miniappReader } from './miniapp-reader.js'
 
 export type MiniappsMail = Pick<SessionMail, 'bodyRefusal'> & { readonly view: Pick<SessionMail['view'], 'appMail' | 'asksPerson'> }
 
@@ -43,53 +31,24 @@ export type MiniappSessionsHost = {
 }
 
 export class MiniappSessions {
+  readonly reader: ResourceReader
+
   constructor(
     private readonly host: MiniappSessionsHost,
     private readonly mail: () => MiniappsMail,
-    private readonly workspace: ProjectFiles['workspace'],
-  ) {}
+    workspace: ProjectFiles['workspace'],
+  ) {
+    this.reader = miniappReader({ host, asksPerson: () => mail().view.asksPerson(), workspace })
+  }
 
-  editableApp(cwd: string, word?: string): MiniappRef | { refused: string; notEditable?: true } {
-    const all = (this.host.appsHub?.rt?.list() ?? []).filter((a) => !a.machine)
-    const editable = all.filter((a) => realOs().paths.inside(cwd, a.dir))
-    const given = word?.trim() ?? ''
-    const want = given.toLowerCase()
-    if (!want) {
-      const [one, ...more] = editable
-      if (!one) return { refused: this.host.appCheckTexts.noAppToCheck }
-      if (more.length) return { refused: this.host.appCheckTexts.severalToCheck(editable.map((a) => a.appId)) }
-      return { projectId: one.projectId, appId: one.appId }
-    }
-    const named = (a: MiniappInfo) => a.appId.toLowerCase() === want || (a.name ?? '').trim().toLowerCase() === want
-    const hit = editable.find(named)
-    if (hit) return { projectId: hit.projectId, appId: hit.appId }
-    return { refused: this.host.appCheckTexts.notEditable(given), notEditable: true }
+  editableApp(cwd: string, word?: string): EditableMiniapp {
+    return editableMiniapp(this.host.appsHub?.rt?.list() ?? [], cwd, word, this.host.appCheckTexts)
   }
 
   async checkApp(ref: MiniappRef): Promise<MiniappCheckReport> {
     const rt = this.host.appsHub?.rt
     if (!rt) throw rpcError(NO_EXTERNAL_APPS)
     return rt.check(ref)
-  }
-
-  readonly reader = new ResourceReader({
-    sessions: () => this.host.listSessions(),
-    projects: () => this.host.store.projects.listProjects(),
-    projectOf: (sessionId) => this.projectOf(sessionId),
-    messages: (sessionId) => this.host.store.messages.loadMessages(sessionId, -1),
-    asksPerson: () => this.mail().view.asksPerson(),
-    git: async (projectId) => {
-      const project = this.host.store.projects.listProjects().find((p) => p.id === projectId)
-      if (!project) throw new Error('the project of this mini app is gone')
-      const { git } = this.workspace(project.id, project.path)
-      return gitStatusForMiniapp(await gitSummary(git), () => gitStatusFiles(git))
-    },
-  })
-
-  private projectOf(sessionId: string): string | null {
-    if (splitQualified(sessionId)) return null
-    const live = this.host.meta.get(sessionId)
-    return live ? live.projectId : (this.host.store.trash.trashedSession(sessionId)?.record.projectId ?? null)
   }
 
   private callersPreset(callers: AgentRunRequest['callers']): PermissionPreset {
@@ -134,23 +93,6 @@ export class MiniappSessions {
     const r = await this.host.archive(sessionId)
     if (r.state === 'done') return { archived: 'archived; it stays readable in the session archive' }
     return { refused: `archive refused: ${r.state === 'starred' ? this.host.archiveTexts.starredByPerson(sessionLabel({ id: live.id, name: this.host.labelOf(live) })) : r.text}` }
-  }
-
-}
-
-export async function gitStatusForMiniapp(
-  summary: GitSummary,
-  files: () => Promise<GitFileStatus[]>,
-): Promise<{ isRepo: boolean; branch: string | null; changedFiles: number; more?: true; files: GitFileStatus[] }> {
-  if (summary.denied) throw new Error("Centralu cannot read this project's folder (the system denied access)")
-  if (summary.unknown) throw new Error('git did not answer for this project in time — try again')
-  if (!summary.isRepo) return { isRepo: false, branch: null, changedFiles: 0, files: [] }
-  return {
-    isRepo: true,
-    branch: summary.branch,
-    changedFiles: summary.changedFiles,
-    ...(summary.more ? { more: true as const } : {}),
-    files: await files(),
   }
 }
 

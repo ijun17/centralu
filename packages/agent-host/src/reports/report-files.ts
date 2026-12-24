@@ -1,6 +1,6 @@
 import { isReportName, REPORT_FILE } from '@cc/protocol'
-import { errnoCode } from '../../../os/errors.js'
-import type { Os } from '../../../os/port.js'
+import { errnoCode } from '../os/errors.js'
+import type { Os } from '../os/port.js'
 
 export const REPORT_MAX_BYTES = 20 * 1024 * 1024
 

@@ -3,7 +3,7 @@ import type { MiniappManifest } from '../rules/manifest.js'
 import { toolNameError } from '../rules/manifest.js'
 import { resourceUriOf, visibilityOf } from '../rules/visibility.js'
 import { askUnless, askWhen, ASK_UNLESS_META_KEY, ASK_WHEN_META_KEY, declaredRisk, RISK_META_KEY } from '../rules/tool-risk.js'
-import { isViewMimeType, viewHtmlOf, VIEW_MIME_TYPE } from '../views/view-document.js'
+import { isViewMimeType, viewHtmlOf, VIEW_MIME_TYPE } from '../rules/view-html.js'
 
 const BRIDGE_TAG = 'centralu:mcp-app.js'
 

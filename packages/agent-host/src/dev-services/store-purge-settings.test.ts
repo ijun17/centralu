@@ -15,8 +15,8 @@ const KEEP_ALL = { projectId: 'p1', projectName: 'p1', projectPath: '/tmp/p1', r
 
 const PER_SESSION = [
   'agent_depth', 'hub_ask_depth', 'report_paused', 'fresh_start', 'code_intelligence',
-  'background_tasks', 'tool_prefix', 'turn_inputs', 'launch_settings', 'auto_compact_ceiling', 'external_synced', 'session_apps', 'session_app_names', 'opened_with', 'miniapp_start_text', 'only_miniapp',
-  asideKeyOf('session_apps:x').slice(0, -2),
+  'background_tasks', 'tool_prefix', 'turn_inputs', 'launch_settings', 'auto_compact_ceiling', 'external_synced', 'session_miniapps', 'session_miniapp_names', 'opened_with', 'miniapp_start_text', 'miniapp_late_text', 'only_miniapp',
+  asideKeyOf('session_miniapps:x').slice(0, -2),
 ]
 
 describe('purging a session deletes the settings it keeps', () => {

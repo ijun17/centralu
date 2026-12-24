@@ -71,7 +71,7 @@ describe('an app the caller cannot attach', () => {
   it("points an Assistant at mail for a project's inner app", async () => {
     expect(await callWith({ ref: 'Beta/board', why: 'insideProject' })).toEqual({
       isError: true,
-      text: 'Not called: Beta/board is a mini app inside its project, which only that project\'s sessions use: mail the work to one of them, mail(action="send", args={to: "…", text: "…"}).',
+      text: 'Not called: Beta/board is a mini app inside its project, which only that project\'s sessions use: mail the work to one of them, mail(action="send", args={to: "…", kind: "ask", text: "…"}).',
     })
   })
 

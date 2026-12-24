@@ -228,7 +228,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     handOverPreview: (from, to) => mailbox.handoffs.handOverPreview(addressOf(from), addressOf(to)),
     openWork: (id) => records.replies.owedBy(addressOf(id)).flatMap((r) => records.messages.message(r.messageId)?.body ?? []).map((b) => firstLineOf(b, 160)),
     sessionChanged: (id) => delivery.poke(id),
-    notice: (id, text) => void mailbox.notice(addressOf(id), { body: notice(text), facts: {} }),
+    notice: (id, text, dedupeKey) => void mailbox.notice(addressOf(id), { body: notice(text), facts: {}, ...(dedupeKey ? { dedupeKey } : {}) }),
     waiting: (id) => records.delivery.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
     asksPerson: () =>
       new Set(

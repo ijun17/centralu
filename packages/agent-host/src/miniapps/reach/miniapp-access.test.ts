@@ -5,7 +5,8 @@ import * as kit from '../runtime/test-helpers.js'
 import { MANIFEST_FILE } from '../rules/manifest.js'
 import { MiniappAccess, type MiniappAccessStore } from './miniapp-access.js'
 import type { Obj } from '../../kernel/json-value.js'
-import { SessionMiniappsHub, type MiniappSessionKey } from './session-miniapps.js'
+import type { MiniappSessionKey } from './session-key.js'
+import { SessionMiniappsHub } from './session-miniapps.js'
 import { attachWorld, type AttachWorld } from './session-miniapps.test-helpers.js'
 import { APP_CALL_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
 import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
@@ -178,7 +179,7 @@ describe('attaching', () => {
 
   it.each(['always', 'once', 'auto'])("an inner app an earlier build attached under a card's %s is not given to the session", async (consent) => {
     const kept = { projectId: 'p2', appId: 'secret', server: 'app-secret', consent, at: 1 }
-    w.store.settings.setAppSetting('session_apps:w1', JSON.stringify([kept]))
+    w.store.settings.setAppSetting('session_miniapps:w1', JSON.stringify([kept]))
     const key = session('w1', 'p1')
     expect(access.attached('w1')).toEqual([])
     expect(hub.refsFor(key).map((h) => h.server)).toEqual(['app-notes'])
@@ -189,21 +190,21 @@ describe('how long an attachment lasts', () => {
   it('an attachment stored with a consent this build does not know grants nothing, and is kept through an attach', async () => {
     session('w1', 'p1')
     const newer = { projectId: 'p2', appId: 'secret', server: 'app-secret', consent: 'standing' }
-    w.store.settings.setAppSetting('session_apps:w1', JSON.stringify([newer]))
+    w.store.settings.setAppSetting('session_miniapps:w1', JSON.stringify([newer]))
     access.dispose()
     access = newAccess()
     expect(access.attached('w1')).toEqual([])
 
     await access.attach('w1', 'Beta/board')
     expect(access.attached('w1')).toEqual([{ ref: { projectId: 'p2', appId: 'board' }, server: 'app-board' }])
-    expect(JSON.parse(w.store.settings.appSetting('session_apps:w1')!)).toContainEqual(newer)
+    expect(JSON.parse(w.store.settings.appSetting('session_miniapps:w1')!)).toContainEqual(newer)
   })
 
   it('a handoff copies the attachments, not one an earlier build kept under a card', () => {
     session('w1', 'p1')
     const root = { projectId: 'p2', appId: 'board', server: 'app-board', consent: 'none', at: 1 }
     const once = { projectId: 'm1.p9', appId: 'far', server: 'app-far', consent: 'once', at: 1 }
-    w.store.settings.setAppSetting('session_apps:w1', JSON.stringify([root, once]))
+    w.store.settings.setAppSetting('session_miniapps:w1', JSON.stringify([root, once]))
     access.dispose()
     access = newAccess()
     access.carry('w1', 'w2')
@@ -271,6 +272,18 @@ describe('a project that is an app (#1141)', () => {
     expect(hub.reach({ id: 'o', kind: 'orchestrator', projectId: null }, { projectId: 'p2', appId: 'secret' })).toEqual({ reachable: false, reason: 'other-project' })
   })
 
+  it("another project's root mini app a session has not attached: what stops it is said, and only then that it is not attached", () => {
+    w.plantRoot('p2', 'kanban')
+    w.rt.refresh()
+    const kanban = { projectId: 'p2', appId: 'kanban' }
+    expect(hub.reach(session('w1', 'p1'), kanban)).toEqual({ reachable: false, reason: 'other-project' })
+    expect(hub.reach({ ...session('w1', 'p1'), only: { projectId: 'p1', appId: 'kit' } }, kanban)).toEqual({ reachable: false, reason: 'unavailable' })
+    w.trust.p2 = false
+    w.rt.refresh()
+    expect(hub.reach(session('w1', 'p1'), kanban)).toEqual({ reachable: false, reason: 'untrusted' })
+    expect(hub.reach(session('w1', 'p1'), { projectId: 'p2', appId: 'secret' })).toEqual({ reachable: false, reason: 'other-project' })
+  })
+
   it('two root apps of one id: the id alone is refused, naming each by a ref that attaches it', async () => {
     w.plantRoot('p1', 'kit')
     w.plantRoot('p2', 'kit')
@@ -323,7 +336,7 @@ describe('stable app names (#1141)', () => {
     w.plantRoot('p2', 'kit')
     w.rt.refresh()
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit' })
-    w.store.settings.setAppSetting('session_apps:o', '[]')
+    w.store.settings.setAppSetting('session_miniapps:o', '[]')
     access.dispose()
     access = newAccess()
     w.plantRoot('p1', 'kit')

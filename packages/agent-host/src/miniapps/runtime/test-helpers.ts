@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { inspect } from 'node:util'
 import { MANIFEST_FILE, MANIFEST_VERSION } from '../rules/manifest.js'
-import type { AgentTokens, MiniappRunListed, MiniappRunRow, RunLedger } from './runs.js'
+import type { AgentTokens, MiniappRunListed, MiniappRunRow, RunLedger } from '../rules/runs.js'
 import type { BrokerHost } from '../broker/desk.js'
 import type { MiniappResources, ResourceDoor } from '../resources/port.js'
 import { eventually } from '../../../../../tooling/test-timing.js'

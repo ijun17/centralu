@@ -106,8 +106,8 @@ export class TrashRecords {
       if (rows.length === chunk) return false
       this.db.prepare(`DELETE FROM approval_rules WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`DELETE FROM commit_sessions WHERE session_id = ?`).run(sessionId)
-      this.db.prepare(`UPDATE app_runs SET session_id = NULL WHERE session_id = ?`).run(sessionId)
-      this.db.prepare(`UPDATE app_runs SET caller_session_id = NULL WHERE caller_session_id = ?`).run(sessionId)
+      this.db.prepare(`UPDATE miniapp_runs SET session_id = NULL WHERE session_id = ?`).run(sessionId)
+      this.db.prepare(`UPDATE miniapp_runs SET caller_session_id = NULL WHERE caller_session_id = ?`).run(sessionId)
       const host = this.db.prepare<[string], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(HUB_SELF_KEY)?.value
       if (host) {
         const address = `session:${host}/${sessionId}`
@@ -230,12 +230,12 @@ export class TrashRecords {
       this.db
         .prepare(
           `/* includes the archive: a run of a session in the archive stays with it */
-           DELETE FROM app_runs WHERE project_id = ?
+           DELETE FROM miniapp_runs WHERE project_id = ?
              AND (session_id IS NULL OR session_id NOT IN (SELECT id FROM sessions))
              AND (caller_session_id IS NULL OR caller_session_id NOT IN (SELECT id FROM sessions))`,
         )
         .run(projectId)
-      this.db.prepare(`DELETE FROM app_run_failures WHERE project_id = ? AND run_id NOT IN (SELECT id FROM app_runs)`).run(projectId)
+      this.db.prepare(`DELETE FROM miniapp_run_failures WHERE project_id = ? AND run_id NOT IN (SELECT id FROM miniapp_runs)`).run(projectId)
       this.db.prepare(`DELETE FROM app_permissions WHERE project_id = ?`).run(projectId)
       this.db.prepare(`DELETE FROM app_settings WHERE key = ?`).run(`agent_instructions:${projectId}`)
       this.db.prepare(`DELETE FROM app_settings WHERE key = ?`).run(placeKey(projectId))

@@ -96,10 +96,11 @@ describe('what a session pane takes for its composer', () => {
 
 describe('the line under a link from an app the session cannot reach', () => {
   it('names the app and says what would fix it, for each reason', () => {
-    const say = (r: Parameters<typeof appReachNotice>[0], project = 'alpha') => appReachNotice(r, 'Project board', project)
+    const say = (r: Parameters<typeof appReachNotice>[0], root = false) => appReachNotice(r, { title: 'Project board', root }, 'alpha')
     expect(say({ reachable: false, reason: 'other-project' })).toBe(
       "This session can't use Project board's tools: the mini app belongs to alpha. Ask in a session of alpha to use them.",
     )
+    expect(say({ reachable: false, reason: 'other-project' }, true)).toBe('Project board is not attached to this session yet. Ask the agent to use Project board, and it is attached.')
     expect(say({ reachable: false, reason: 'untrusted' })).toMatch(/alpha is not trusted\. Trust the project/)
     expect(say({ reachable: false, reason: 'app-unusable', status: 'failed' })).toMatch(/Restart it from its view/)
     expect(say({ reachable: false, reason: 'app-unusable', status: 'unconfirmed' })).toMatch(/: the mini app is not turned on yet\.$/)

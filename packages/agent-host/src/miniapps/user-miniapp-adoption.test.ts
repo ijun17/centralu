@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Miniapps } from './runtime/runtime.js'
+import { onMiniappListChanged } from './rpc/miniapp-list-events.js'
 import { MANIFEST_VERSION, OLD_MANIFEST_FILE } from './rules/manifest.js'
 import { plantImportedMiniapp } from './runtime/test-helpers.js'
 import { Store } from '../dev-services/store.js'
@@ -9,7 +10,7 @@ import { ADOPTED_USER_APPS_KEY } from '../dev-services/store/user-app-adoption.j
 import { realOs } from '../os/real.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import type { MiniappSessionKey } from './reach/session-miniapps.js'
+import type { MiniappSessionKey } from './reach/session-key.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { ADOPTION_MARK, UserMiniappAdoption, adoptedProjectOf } from './user-miniapp-adoption.js'
 
@@ -99,11 +100,11 @@ beforeEach(async () => {
   session('trashed', { appId: 'notes' })
   await store.trash.trashSession('trashed', { projectId: null, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
   store.settings.setAppSetting('apps.builders', JSON.stringify({ [OLD]: 'builder' }))
-  store.settings.setAppSetting('session_apps:worker-1', JSON.stringify([{ projectId: null, appId: 'notes', server: 'app-notes', consent: 'none', at: 1 }]))
+  store.settings.setAppSetting('session_miniapps:worker-1', JSON.stringify([{ projectId: null, appId: 'notes', server: 'app-notes', consent: 'none', at: 1 }]))
   store.grid.setGridView([{ kind: 'app', projectId: null, appId: 'notes', span: { cols: 2, rows: 1 } }])
-  store.settings.setAppSetting('apps.viewPorts', JSON.stringify({ assigned: { [OLD]: 21234 }, retired: [] }))
+  store.settings.setAppSetting('miniapps.viewPorts', JSON.stringify({ assigned: { [OLD]: 21234 }, retired: [] }))
   session('orch', { kind: 'orchestrator' })
-  store.settings.setAppSetting('session_app_names:orch', JSON.stringify({ [OLD]: 'app-notes', '_user/gone': 'app-gone' }))
+  store.settings.setAppSetting('session_miniapp_names:orch', JSON.stringify({ [OLD]: 'app-notes', '_user/gone': 'app-gone' }))
   store.settings.saveWorkspace({ appSpans: { [OLD]: { cols: 3, rows: 2 } }, focusedApp: { projectId: null, appId: 'notes' } })
   files.mkdirSync(join(dataRoot, 'app-data', '_user', 'helper.carry-0b7c2e4a-1f3d-4c5b-9a8e-123456789abc'), { recursive: true })
 
@@ -183,7 +184,7 @@ describe('a user-folder app becomes a project in place', () => {
   })
 
   it('rewrites the attachments sessions made to it', () => {
-    expect(JSON.parse(store.settings.appSetting('session_apps:worker-1')!)).toEqual([
+    expect(JSON.parse(store.settings.appSetting('session_miniapps:worker-1')!)).toEqual([
       { projectId: project()!.id, appId: 'notes', server: 'app-notes', consent: 'none', at: 1 },
     ])
   })
@@ -193,11 +194,11 @@ describe('a user-folder app becomes a project in place', () => {
   })
 
   it('carries the names sessions have called it by, so the same app keeps its name and no other takes it', () => {
-    expect(JSON.parse(store.settings.appSetting('session_app_names:orch')!)).toEqual({ [newKey()]: 'app-notes', '_user/gone': 'app-gone' })
+    expect(JSON.parse(store.settings.appSetting('session_miniapp_names:orch')!)).toEqual({ [newKey()]: 'app-notes', '_user/gone': 'app-gone' })
   })
 
   it('keeps it attached to the Assistant that had it, under the name it called it by, as an attachment of its own', () => {
-    expect(JSON.parse(store.settings.appSetting('session_apps:orch')!)).toEqual([
+    expect(JSON.parse(store.settings.appSetting('session_miniapps:orch')!)).toEqual([
       { projectId: project()!.id, appId: 'notes', server: 'app-notes', consent: 'none', at: expect.any(Number) },
     ])
     const hub = (mgr as unknown as { apps: { appsHub: { refsFor(k: MiniappSessionKey): { server: string; ref: { projectId: string | null } }[] } } }).apps.appsHub
@@ -205,7 +206,7 @@ describe('a user-folder app becomes a project in place', () => {
   })
 
   it('keeps its view origin port, so its browser storage stays its own', () => {
-    expect(JSON.parse(store.settings.appSetting('apps.viewPorts')!).assigned).toEqual({ [OLD]: 21234, [newKey()]: 21234 })
+    expect(JSON.parse(store.settings.appSetting('miniapps.viewPorts')!).assigned).toEqual({ [OLD]: 21234, [newKey()]: 21234 })
   })
 
   it("carries the window's span for it and the app it had open", () => {
@@ -304,6 +305,25 @@ describe('what is not moved, and when', () => {
     expect(broken).toMatch(/name/)
     for (const id of ['notes-copy', 'broken']) expect(files.existsSync(join(dataRoot, 'apps', id, OLD_MANIFEST_FILE))).toBe(true)
     expect(rt.list().filter((a) => a.appId === 'notes')).toHaveLength(1)
+  })
+
+  it('what stays there is listed as invalid with its reason and folder, until a later start makes it a project', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let told = 0
+    const off = onMiniappListChanged(rt, () => told++)
+    const dir = plantUserMiniapp('broken', { name: '' })
+    await adoption.run()
+    await vi.waitFor(() => expect(told).toBe(1))
+    const unplaced = () => rt.list().filter((a) => a.projectId === null)
+    expect(unplaced()).toEqual([expect.objectContaining({ appId: 'broken', dir, status: 'invalid', name: null })])
+    expect(unplaced()[0]?.error).toMatch(/name/)
+    expect(unplaced()[0]?.error).toContain(`It is in ${dir} and belongs to no project yet.`)
+    await expect(rt.tools({ projectId: null, appId: 'broken' })).rejects.toThrow(/broken/)
+    plantUserMiniapp('broken')
+    expect(await adoption.run()).toBe(1)
+    expect(unplaced()).toEqual([])
+    expect(rt.list().find((a) => a.appId === 'broken')?.status).toBe('stopped')
+    off()
   })
 
   it('an app whose files cannot be carried stays in the user folder, with no project, no mark and nothing recorded, and is moved at the next start', async () => {

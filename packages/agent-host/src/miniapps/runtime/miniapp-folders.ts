@@ -2,13 +2,13 @@ import { errorMessage, type MiniappInfo } from '@cc/protocol'
 import type { MiniappEntry } from './miniapp-entry.js'
 import { MANIFEST_FILE, MANIFEST_VERSION, miniappIdRefusal, parseManifest } from '../rules/manifest.js'
 import type { MiniappRef } from '../rules/ref.js'
-import type { MiniappsDeps } from './runtime-types.js'
+import type { RuntimeDeps } from './runtime-types.js'
 import { MiniappUnavailableError } from '../rules/unavailable.js'
 import { realOs } from '../../os/real.js'
 
 export type FoldersHost = {
   disposed(): boolean
-  readonly deps: Pick<MiniappsDeps, 'dataRoot' | 'reservedIds' | 'projects'>
+  readonly deps: Pick<RuntimeDeps, 'dataRoot' | 'reservedIds' | 'projects'>
   refresh(): void
   rootEntry(appId: string): MiniappEntry | undefined
   find(ref: MiniappRef): MiniappEntry | undefined

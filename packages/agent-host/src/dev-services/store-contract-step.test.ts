@@ -527,6 +527,7 @@ describe('step 76: what only migration steps name goes', () => {
     expect([build.migrationsRun, build.schemaVersion, floor(build.raw), moved(build.raw)]).toEqual([0, 76, '75', after])
     expect(rows<{ id: string }>(build.raw, `SELECT id FROM sessions WHERE deleted_at IS NULL ORDER BY id`).map((x) => x.id)).toEqual(['s1', 's2'])
     expect(rows<{ session_id: string; turn_seq: number }>(build.raw, `SELECT session_id, turn_seq FROM mail_turns WHERE ended_at IS NULL`).map((t) => [t.session_id, t.turn_seq])).toEqual([['s1', 1]])
+    build.upgrade(87)
     expect(await build.trash.purgeSession('s3')).toBe(true)
     expect(build.trash.isTrashed('s3')).toBe(false)
   })

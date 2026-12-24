@@ -1,11 +1,11 @@
 import { APP_CALL_TIMEOUT_MS } from '@cc/protocol'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import type { MiniappResources } from '../resources/port.js'
-import { BROKER_KEEPALIVE_MS } from '../broker/broker.js'
+import { BROKER_KEEPALIVE_MS } from '../rules/broker-terms.js'
 import type { HandoverOptions } from './handover.js'
 import type { MiniappRef } from '../rules/ref.js'
 import type { MiniappIdent, UsedIn } from '../used-in/port.js'
-import type { RunLedger } from './runs.js'
+import type { RunLedger } from '../rules/runs.js'
 
 export type MiniappCaller =
   | { kind: 'view'; instanceId?: string; sessionId?: string }
@@ -59,7 +59,7 @@ export const DEFAULT_TIMING: RuntimeTiming = {
 
 export type MiniappHook = { miniapp: MiniappIdent; name: string; tool: string }
 
-export type MiniappsDeps = {
+export type RuntimeDeps = {
   projects(): readonly { id: string; path: string; trusted: boolean }[]
   dataRoot: string
   resources?: Pick<MiniappResources, 'open'>
@@ -71,6 +71,6 @@ export type MiniappsDeps = {
   runs?: RunLedger
   emitRunsChanged?: (ref: MiniappRef) => void
   handover?: HandoverOptions
-  usedIn?: Pick<UsedIn, 'projectsOf' | 'forgetProject' | 'onChanged'>
+  usedIn?: Pick<UsedIn, 'projectsOf' | 'isOff' | 'forgetProject' | 'onChanged'>
   adoptedProjectOf?: (appId: string) => string | undefined
 }

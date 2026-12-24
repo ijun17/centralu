@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { ListResourcesResult, ReadResourceResult, Tool } from '@modelcontextprotocol/client'
 import { createListeners } from '@cc/common'
-import { appKeyOf, appLabel, noSuchAppText, secretValueProblem, type MiniappInfo, type HookPoint } from '@cc/protocol'
+import { appKeyOf, appLabel, noSuchAppText, secretValueProblem, type AgentUse, type MiniappInfo, type HookPoint } from '@cc/protocol'
 import { DirWatchers } from '../../dev-services/watch.js'
 import type { MiniappProcess } from '../process/miniapp-process.js'
 import { BrokerDesk, type BrokerHost } from '../broker/desk.js'
@@ -16,7 +16,7 @@ import { MiniappUnavailableError } from '../rules/unavailable.js'
 import type { HeldErrorBundle, NewError } from './errors.js'
 import { folderFingerprint } from '../found/fingerprint.js'
 import { scanProject } from '../found/discovery.js'
-import { RUN_RETENTION_MS, announcingLedger, type AgentUse, type MiniappRunListed } from './runs.js'
+import { announcingLedger, type MiniappRunListed } from '../rules/runs.js'
 import { SecretStore } from '../process/secrets.js'
 import { MiniappStartEnv } from './miniapp-start-env.js'
 import { MiniappResourceReads } from './miniapp-resources.js'
@@ -36,18 +36,20 @@ export { hasManifest } from '../found/discovery.js'
 export type { MiniappCheckReport } from './check.js'
 export type { AgentRunRequest, AgentRunResult, BrokerHost } from '../broker/desk.js'
 
-export type { RunLedger, MiniappRunRow } from './runs.js'
+export type { RunLedger, MiniappRunRow } from '../rules/runs.js'
 export { miniappPlaces, type MiniappPlaces } from '../found/discovery.js'
 export { resourceUriOf } from '../rules/visibility.js'
 
-export type { MiniappCaller, MiniappCallOutcome, MiniappsDeps, RuntimeTiming } from './runtime-types.js'
+export type { MiniappCaller, MiniappCallOutcome, RuntimeDeps, RuntimeTiming } from './runtime-types.js'
 import { miniappOf, invalidReason, keepsVersions, newEntry, resetLife, type MiniappEntry, type Blocker, type Scope } from './miniapp-entry.js'
-import { DEFAULT_TIMING, type MiniappHook, type MiniappCaller, type MiniappCallOutcome, type MiniappsDeps, type RuntimeTiming } from './runtime-types.js'
+import { DEFAULT_TIMING, type MiniappHook, type MiniappCaller, type MiniappCallOutcome, type RuntimeDeps, type RuntimeTiming } from './runtime-types.js'
 import { offRefusal } from '../rules/unusable.js'
 import { DAY_MS } from '../../kernel/time-constants.js'
 
 export { resultText } from './miniapp-calls.js'
 export { insideProjectRefusal, offRefusal, unusableAs } from '../rules/unusable.js'
+
+const RUN_RETENTION_MS = 30 * DAY_MS
 
 export class Miniapps {
   private scopes = new Map<string, { scope: Scope; apps: Map<string, MiniappEntry> }>()
@@ -59,6 +61,7 @@ export class Miniapps {
   private resources: MiniappResourceReads
   private appsListeners = createListeners((err) => console.error('[mini apps] apps-changed listener failed:', err))
   private appsNotePending = false
+  private unplaced: readonly MiniappInfo[] = []
   private errorLog = new ErrorLog(() => this.appsChanged())
   private desk: BrokerDesk
   private handover: MiniappHandover
@@ -73,7 +76,7 @@ export class Miniapps {
   private calls: MiniappCalls
   private approver: ApproveCall | null = null
 
-  constructor(private deps: MiniappsDeps) {
+  constructor(private deps: RuntimeDeps) {
     this.timing = { ...DEFAULT_TIMING, ...deps.timing }
     this.busyBook = new BusyBook(join(deps.dataRoot, 'app-busy.json'))
     this.notices = new NoticeAddresses(join(deps.dataRoot, 'app-notice.key'))
@@ -211,20 +214,25 @@ export class Miniapps {
     }
   }
 
+  listUnplaced(apps: readonly MiniappInfo[]): void {
+    this.unplaced = apps
+    this.appsChanged()
+  }
+
   list(): MiniappInfo[] {
-    const out: MiniappInfo[] = []
+    const out: MiniappInfo[] = [...this.unplaced]
     for (const { apps } of this.scopes.values()) {
       for (const e of apps.values()) out.push(this.info(e))
     }
     return out
   }
 
-  hooksAt(point: HookPoint): MiniappHook[] {
+  hooksAt(point: HookPoint, opts: { fresh?: boolean } = {}): MiniappHook[] {
     const hooked: MiniappHook[] = []
     for (const { apps } of this.scopes.values()) {
       for (const e of apps.values()) {
         const tool = e.manifest?.uses.hooks?.[point]
-        if (e.manifest && tool !== undefined && !this.blocker(e)) hooked.push({ miniapp: miniappOf(e), name: e.manifest.name, tool })
+        if (e.manifest && tool !== undefined && !this.blocker(e, opts)) hooked.push({ miniapp: miniappOf(e), name: e.manifest.name, tool })
       }
     }
     return hooked
@@ -497,7 +505,7 @@ export class Miniapps {
   }
 
   private isOff(e: MiniappEntry): boolean {
-    return this.deps.usedIn?.projectsOf(miniappOf(e)).length === 0
+    return this.deps.usedIn?.isOff(miniappOf(e)) === true
   }
 
   private status(e: MiniappEntry): MiniappInfo['status'] {

@@ -6,13 +6,14 @@ import { MiniappUpkeepFlow } from './reach/miniapp-upkeep-flow.js'
 import { proposedMcpServerNameError } from './rules/contract.js'
 import { miniappPlaces, insideProjectRefusal, offRefusal } from './runtime/runtime.js'
 import { miniappsNotAsked, LINKED_FRESH_MS } from './linked/linked-miniapps.js'
-import { MINIAPP_NAMES_PREFIX, namedMiniapp, SessionMiniappsHub } from './reach/session-miniapps.js'
+import { MINIAPP_NAMES_PREFIX, namedMiniapp } from './reach/miniapp-names.js'
+import { SessionMiniappsHub } from './reach/session-miniapps.js'
 import { miniappsRuntime } from './host-runtime.js'
-import { wireReports } from './views/reports/wire-reports.js'
+import { opaquePage } from './views/opaque-page.js'
 import type { MiniappsModuleDeps, HostMiniapps } from './port.js'
 
 export type {
-  MiniappAccess, MiniappCallTexts, MiniappCheckTexts, MiniappPlaces, MiniappRef, MiniappsModuleDeps, MiniappSessionKey, MiniappSessions, MiniappSessionsHost, MiniappUpkeepFlow, MiniappUpkeepFlowHost, MiniappUpkeepMethod, MiniappUpkeepTexts, AttachRefused, AttachTexts, BrokerHost, Miniapps, InlineViews, LinkedMiniappCalls, LinkedApprove, LinkedMiniapps, LookupTexts, NotAttachable, OriginPorts, PortBook, ReportFrame, Reports, ReportsWiring, RuntimeTiming, HostMiniapps, SessionMiniappsHub, UserMiniappAdoption, ViewHost,
+  MiniappAccess, MiniappCallTexts, MiniappCheckTexts, MiniappPlaces, MiniappRef, MiniappsModuleDeps, MiniappSessionKey, MiniappSessions, MiniappSessionsHost, MiniappUpkeepFlow, MiniappUpkeepFlowHost, MiniappUpkeepMethod, MiniappUpkeepTexts, AttachRefused, AttachTexts, BrokerHost, Miniapps, InlineViews, LinkedMiniappCalls, LinkedApprove, LinkedMiniapps, LookupTexts, NotAttachable, OriginPorts, PortBook, RuntimeTiming, HostMiniapps, SessionMiniappsHub, UserMiniappAdoption, ViewHost,
 } from './port.js'
 export { DECLARATIONS } from './rpc/rpc.js'
 
@@ -34,6 +35,6 @@ export function wire(deps: MiniappsModuleDeps): HostMiniapps {
     proposedMcpServerNameError,
     RUN_STATUS_TOOL,
     runtime: miniappsRuntime,
-    reports: wireReports,
+    opaquePage,
   }
 }

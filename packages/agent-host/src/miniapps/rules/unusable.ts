@@ -11,4 +11,4 @@ export function unusableAs(a: Pick<MiniappInfo, 'status' | 'off'>): string | nul
 export const offRefusal = (app: string): string => `${app} is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Mini apps).`
 
 export const insideProjectRefusal = (app: string): string =>
-  `${app} is a mini app inside its project, which only that project's sessions use: mail the work to one of them, ${call('mail', 'send', { to: FILL, text: FILL })}.`
+  `${app} is a mini app inside its project, which only that project's sessions use: mail the work to one of them, ${call('mail', 'send', { to: FILL, kind: 'ask', text: FILL })}.`

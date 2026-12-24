@@ -31,7 +31,7 @@ export type MailHooks = {
   waiting?(sessionId: string): boolean
   asksPerson?(): ReadonlySet<string>
   sessionChanged(sessionId: string): void
-  notice?(sessionId: string, text: string): void
+  notice?(sessionId: string, text: string, dedupeKey?: string): void
   turnEnded?(sessionId: string): void
   mail?: MailPort
   task?(fromSessionId: string, toSessionId: string, text: string): string
@@ -110,11 +110,15 @@ export class MailSessionsView {
     }
   }
 
-  notice(sessionId: string, text: string): void {
+  notice(sessionId: string, text: string, dedupeKey?: string): boolean {
+    const hooks = this.hooks.peek()
+    if (!hooks?.notice) return false
     try {
-      this.hooks.peek()?.notice?.(sessionId, text)
+      hooks.notice(sessionId, text, dedupeKey)
+      return true
     } catch (e) {
       console.error(`[mail] ${sessionId.slice(0, 8)}: a notice from Centralu could not be written (${errorMessage(e)})`)
+      return false
     }
   }
 

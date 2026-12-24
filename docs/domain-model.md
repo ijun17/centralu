@@ -56,8 +56,8 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Manifest**: `centralu.miniapp.json`, the file that makes a folder a mini app; the older `centralu.app.json` is still read.
 - **Root mini app**: a project whose own folder has the manifest at its root, so the project is the mini app (not mini app project).
 - **Project mini app**: a mini app in `<project>/.centralu/miniapps/<id>/`, or in the older `.centralu/apps/<id>/`, which runs only in a trusted project.
-- **Off on this computer**: a project mini app the person turned off on one computer because another computer runs it (not disabled).
-- **Used in**: the projects a mini app pushes into and reads, which the person picks; its own project until then, and an empty list is off (`usedIn`; not scope, enabled for).
+- **Off on this computer**: a mini app the person turned off on one computer, for example because another computer runs it (not disabled).
+- **Used in**: the projects a mini app pushes into and reads, which the person picks; its own project until then; with an empty list the mini app still runs (`usedIn`; not scope, enabled for).
 - **Hook**: a point where Centralu asks a mini app for a text to add to what it tells an agent: a session's start, a turn's start, a compaction (`uses.hooks`; not trigger, event).
 - **Reaching a mini app**: a session uses any mini app `miniapp find` shows it, with no attach step (not attach, install).
 - **Mini app status**: derived each time, never stored (`MiniappStatus`).

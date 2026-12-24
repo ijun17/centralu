@@ -7,7 +7,7 @@ import type { SessionCore } from './session-core.js'
 
 const PREFIX = 'miniapp_start_text:'
 
-const Kept = z.object({ parts: z.array(z.object({ miniapp: z.string(), name: z.string(), text: z.string() })), off: z.array(z.string()) })
+const Kept = z.object({ parts: z.array(z.object({ miniapp: z.string(), name: z.string(), text: z.string(), mailed: z.boolean().optional() })), off: z.array(z.string()) })
 type Kept = z.infer<typeof Kept>
 
 type OffText = (name: string) => string
@@ -21,9 +21,14 @@ export class MiniappStartTexts {
     if (parts.length > 0) this.write(sessionId, { parts, off: [] })
   }
 
+  mailed(sessionId: string, part: HookPart): void {
+    const kept = this.read(sessionId)
+    this.write(sessionId, { ...kept, parts: [...kept.parts, { ...part, mailed: true }] })
+  }
+
   atLaunch(sessionId: string): string {
     this.take(sessionId, this.untrusted())
-    return hookText(this.read(sessionId).parts)
+    return hookText(this.read(sessionId).parts.filter((p) => !p.mailed))
   }
 
   forget(sessionId: string): void {
