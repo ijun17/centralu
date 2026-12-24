@@ -20,7 +20,7 @@ export function TopBarEnd({ autoApplyWaiting }: { autoApplyWaiting: string | nul
         <UpdateLine waiting={autoApplyWaiting} words={{ ref: refs.second, away: away > 1 }} />
         <span
           ref={offline ? undefined : refs.first}
-          className={`flex transition-[opacity,visibility] duration-150 ${donutsAway ? 'pointer-events-none invisible absolute right-0 opacity-0' : ''}`}
+          className={`flex ${donutsAway ? 'pointer-events-none invisible absolute right-0 opacity-0' : 'transition-opacity duration-150'}`}
           data-testid="usage-slot"
         >
           <UsageDonuts />

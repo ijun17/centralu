@@ -40,6 +40,11 @@ export function narrowWindowTests() {
     expect(box.x + box.width).toBeLessThanOrEqual(420)
     expect(Math.abs(420 - box.x - box.width - box.x)).toBeLessThan(1)
     expect(box.width).toBeGreaterThan(400)
+    await page.evaluate(() => (window as any).__store.setState({ update: { current: '0.0.1', latest: '99.9.9', newer: true, phase: 'idle', error: null } }))
+    for (const width of [395, 420]) {
+      await page.setViewportSize({ width, height: 700 })
+      await expect.poll(async () => { const at = (await inbox.boundingBox())!; return Math.abs(width - at.width - 2 * at.x) }, `${width} px`).toBeLessThan(1)
+    }
     for (const id of [`inbox-continue-${s}`, `inbox-done-${s}`]) await expectWhole(page, page.getByTestId(id), inbox)
     const row = page.getByTestId(`mail-waiting-${s}`)
     const text = page.getByTestId(`mail-waiting-text-${s}`)

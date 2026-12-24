@@ -17,7 +17,7 @@ export function UpdateLine({ waiting, words }: { waiting: string | null; words: 
 
   if (update.phase === 'updating') {
     return (
-      <Tooltip content={`Installing ${update.latest ?? 'the new version'}. Nothing restarts until you apply it.`} align="right">
+      <Tooltip content={`Installing ${update.latest ?? 'the new version'}. Nothing restarts until you apply it.${update.error ? ` ${update.error}` : ''}`} align="right">
         <Pill edge="quiet" data-testid="update-line" role="status">
           <UpdateIcon working={words.away} />
           <PillWords {...words}>Updating…{update.error && ` ${update.error}`}</PillWords>
@@ -97,7 +97,7 @@ export function UpdateLine({ waiting, words }: { waiting: string | null; words: 
 
 function PillWords({ ref, away, children }: Words & { children: ReactNode }) {
   return (
-    <span ref={ref} className={`transition-opacity duration-150 ${away ? 'pointer-events-none absolute right-0 opacity-0' : ''}`}>
+    <span ref={ref} className={away ? 'pointer-events-none absolute right-0 opacity-0' : 'transition-opacity duration-150'}>
       {children}
     </span>
   )
