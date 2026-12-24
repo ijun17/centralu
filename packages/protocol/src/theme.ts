@@ -46,7 +46,7 @@ export const THEME_TOKENS: readonly ThemeTokenDef[] = [
     ['ink', 'Text'],
     ['ink-muted', 'Secondary'],
     ['ink-faint', 'Background information'],
-    ['mark-waiting', 'Session mark waiting on an approval, and the Inbox while an answer waits: fill'],
+    ['mark-waiting', 'Waiting fill: session mark and Inbox'],
   ]),
   ...defs('Diff and danger', 'color', [
     ['diff-add', 'Added'],

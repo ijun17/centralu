@@ -49,7 +49,7 @@ function PartyWords({ party, sessionId, className = '' }: { party: MailParty; se
   const ownName = useStore((s) => (s.sessions[sessionId]?.machine && party.sessionId ? (s.sessions[party.sessionId]?.name ?? null) : null))
   const { name, computer } = partyOnComputer(party, machines, ownName)
   return (
-    <NameAndNote>
+    <NameAndNote anyLength>
       <span className={className} data-testid="mail-line-party">{name}</span>
       {computer && <span className="text-ink-faint" data-testid="mail-line-computer">{' '}on {computer}</span>}
     </NameAndNote>

@@ -255,13 +255,14 @@ Drawn by: design-system.md §5.
 
 `packages/ui/src/components/NameAndNote.tsx`
 
-A name with a fainter text beside it: `NameAndNote`: the name stays whole and the note gives way first, to nothing. Two texts in one row that can both be cut fail `guard/name-and-note`
+A name with a fainter text beside it: `NameAndNote`: the name stays whole and the note gives way first, to nothing. With `anyLength`, for a name a person or a mini app wrote, the name is cut first. Two `truncate` texts written side by side in one row fail `guard/name-and-note`
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
 | `name` | Ask, Fix the login redirect, Fix the login redirect that loses the page the person came from |  |  |
 | `note` | beside, end | beside |  |
 | `note` | beside, end |  | Where the fainter text stands: after the name, or at the end of the row |
+| `anyLength` |  |  | For a name a person or a mini app wrote, which the note tells apart from another: the name is cut first, and the note keeps 9rem |
 | `children` |  |  | Two: the name, then its note, each with its own ink and size. Either may be left out |
 
 Do:

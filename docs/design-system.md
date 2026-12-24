@@ -47,7 +47,7 @@ Every corner is a step of the radius scale in `@theme`; Tailwind's own radii are
 A capsule is the shared `Pill`.
 
 - **An icon and a count; the words are in a tooltip.**
-- **In a narrow window the bar gives way in this order**: the peek, all usage donuts, the update capsule's words, then the gaps (`useGivingWay`). The Inbox's icon and count, Settings and the window's buttons never leave.
+- **In a narrow window the bar gives way in this order**: the peek, all usage donuts, the update capsule's words, then the gaps (`useGivingWay`). What gives way goes at once, as its place is taken, and fades in when it is back. The Inbox's icon and count, Settings and the window's buttons never leave; near the window's smallest width, a large text size can still leave too little room for them.
 - **The inbox capsule** counts the rows of the Inbox above All mail, and the badge on Centralu's icon is the same number; its edge is by §1's white-edge rule. While an answer waits on the person the whole capsule takes the fill of a waiting session's mark (`mark-waiting`), with its icon and count in `ink-signal` and no glow, and hops (`cc-hop`, §9); only the capsule inside the button moves, so its press area never does.
 - **The Inbox drops from the capsule and stays inside the window**; its list scrolls inside it, and with room the pane stands beside the list (§11, "The Inbox's list").
 - **The peek**: the line of a row that just arrived in the Inbox is written out inside the capsule for a moment (`PEEK_MS`), then folds back into the count, only while the window is in front. A session that goes on by itself arrives without one.
@@ -152,7 +152,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | One of several, shown at once | `Segmented` (a radio group: one Tab stop, the arrow keys pick); `layout="wrap"` when the options can be wider than the dialog, so the row breaks between whole options, never inside one. `joined`, one small frame around the options, is for a switch in a section's heading that changes what the section shows (Usage); a choice in a form or a setting stands apart. In the handoff the picked tool on opening is the session's own, or the other when the session cannot respond, and no option says "(current)" |
 | A setting picked along a range | `SettingSlider` (`features/settings/`): one width, its value beside it |
 | A setting that is on or off | `Switch`; in Settings through `SettingToggle`, laid out with `SettingsLayout.tsx` |
-| A name with a fainter text beside it | `NameAndNote`: the name stays whole and the note gives way first, to nothing. Two texts in one row that can both be cut fail `guard/name-and-note` |
+| A name with a fainter text beside it | `NameAndNote`: the name stays whole and the note gives way first, to nothing. With `anyLength`, for a name a person or a mini app wrote, the name is cut first. Two `truncate` texts written side by side in one row fail `guard/name-and-note` |
 | A capsule | `Pill`: `size="bar"` in the top bar, `"label"` for a waiting card's kind, `"line"` for a line of the conversation between two rules (the one size whose words wrap) |
 | A line of the conversation between messages | `MarkLine`: the two rules and the line's capsule, or a dashed box for a failure; with `folded`, the capsule opens what it explains as a `Fold` |
 | A small uppercase label | `Badge` (`readout` among figures) |

@@ -11,6 +11,8 @@ const LEVELS: { id: AgentDifficulty; label: string }[] = [
   { id: 'heavy', label: 'Heavy' },
 ]
 
+const ROW = 'flex items-center gap-2 px-4 py-2 @max-[28rem]:flex-wrap'
+const ROW_NAME = 'flex-auto whitespace-nowrap @max-[28rem]:basis-full'
 const MODEL_WIDTH = 'w-40 max-w-full'
 const EFFORT_WIDTH = 'w-32 max-w-full'
 
@@ -27,7 +29,7 @@ export function AgentModelsSection() {
     void setPrefs({ agentModels: next })
   }
   return (
-    <div className="space-y-3" data-testid="settings-agent-models">
+    <div className="@container space-y-3" data-testid="settings-agent-models">
       <div className="px-1">
         <h4 className="text-xs font-medium text-ink-muted">Models for the agents a session starts</h4>
         <div className="mt-0.5 text-xs leading-body text-ink-faint">
@@ -58,10 +60,10 @@ function ToolRows({
   const { models } = useModels(tool.name, false)
   return (
     <SettingsCard testId={`settings-agent-models-${tool.name}`}>
-      <div className="flex flex-wrap items-center gap-2 px-4 py-2">
-        <span className="flex-auto whitespace-nowrap text-sm font-medium text-ink">{tool.label}</span>
-        <span className={`${MODEL_WIDTH} text-2xs text-ink-faint`}>Model</span>
-        <span className={`${EFFORT_WIDTH} text-2xs text-ink-faint`}>Effort</span>
+      <div className={ROW}>
+        <span className={`${ROW_NAME} text-sm font-medium text-ink`}>{tool.label}</span>
+        <span className={`${MODEL_WIDTH} text-2xs text-ink-faint @max-[28rem]:hidden`}>Model</span>
+        <span className={`${EFFORT_WIDTH} text-2xs text-ink-faint @max-[28rem]:hidden`}>Effort</span>
       </div>
       {LEVELS.map((l) => (
         <LevelRow
@@ -104,8 +106,8 @@ function LevelRow({
     if (model !== value?.model) onPick({ model })
   }
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 py-2">
-      <span className="flex-auto whitespace-nowrap text-sm text-ink-muted">{label}</span>
+    <div className={ROW}>
+      <span className={`${ROW_NAME} text-sm text-ink-muted`}>{label}</span>
       <SettingsSelect
         tone="compact"
         className={MODEL_WIDTH}

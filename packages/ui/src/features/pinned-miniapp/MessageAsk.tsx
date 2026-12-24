@@ -69,6 +69,7 @@ export function MessageAsk({
 
 function Target({ session, project, onPick }: { session: SessionSummary; project: string | undefined; onPick: () => void }) {
   const meta = useToolMeta(session.tool)
+  const name = isAssistantKind(session.kind) ? 'Assistant' : session.name
   return (
     <OptionRow
       onClick={onPick}
@@ -77,8 +78,8 @@ function Target({ session, project, onPick }: { session: SessionSummary; project
       <span className="readout flex size-[14px] shrink-0 items-center justify-center rounded-sm border border-line-strong text-2xs text-ink">
         {meta.mark}
       </span>
-      <NameAndNote note="end">
-        <span>{isAssistantKind(session.kind) ? 'Assistant' : session.name}</span>
+      <NameAndNote note="end" anyLength>
+        <span title={name}>{name}</span>
         {project && <span className="text-2xs text-ink-faint">{project}</span>}
       </NameAndNote>
     </OptionRow>

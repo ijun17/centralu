@@ -18,6 +18,7 @@ export default entry({
   ),
   props: [
     { name: 'note', values: NOTE_PLACES, meaning: 'Where the fainter text stands: after the name, or at the end of the row' },
+    { name: 'anyLength', meaning: 'For a name a person or a mini app wrote, which the note tells apart from another: the name is cut first, and the note keeps 9rem' },
     { name: 'children', meaning: 'Two: the name, then its note, each with its own ink and size. Either may be left out' },
   ],
   rules: ['design-system.md §11'],
@@ -39,7 +40,7 @@ export default entry({
       draw: () => (
         <div className="flex w-24 items-baseline gap-2">
           <span className="truncate text-sm text-ink">Automatic</span>
-          <span className="shrink-0 text-2xs text-ink-faint">Default</span>
+          <span className="truncate text-2xs text-ink-faint">Agent&apos;s own settings</span>
         </div>
       ),
       why: 'Both texts share the missing room, so a short name of ours is cut (design-system.md §11)',

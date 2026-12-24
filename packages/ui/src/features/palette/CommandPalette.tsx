@@ -311,8 +311,8 @@ export function CommandPalette() {
                                 ? 'Mini app'
                                 : 'Action'}
                       </Badge>
-                      <NameAndNote note="end">
-                        <span className="text-md text-ink">{item.label}</span>
+                      <NameAndNote note="end" anyLength={item.kind !== 'action'}>
+                        <span className="text-md text-ink" title={item.kind === 'action' ? undefined : item.label}>{item.label}</span>
                         <span className="text-xs text-ink-faint">{item.sub}</span>
                       </NameAndNote>
                     </OptionRow>

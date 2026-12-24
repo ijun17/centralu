@@ -16,7 +16,7 @@ async function cutNames(page: Page, within: string, where: string): Promise<{ re
     let read = 0
     for (const el of root.querySelectorAll<HTMLElement>('*')) {
       const style = getComputedStyle(el)
-      if (style.textOverflow !== 'ellipsis' || !el.checkVisibility() || el.matches('[data-name-and-note] > :not(:first-child)')) continue
+      if (style.textOverflow !== 'ellipsis' || !el.checkVisibility() || el.matches('[data-name-and-note] > :not(:first-child), [data-name-and-note="any-length"] *')) continue
       const words = document.createRange()
       words.selectNodeContents(el)
       const row = el.closest<HTMLElement>('[data-name-and-note]') ?? el.parentElement!
@@ -75,3 +75,49 @@ for (const textSize of [TEXT_SIZES[0], TEXT_SIZES.at(-1)!])
     expect(found.flatMap((f) => f.cut)).toEqual([])
     expect(found.slice(0, 3).every((f) => f.read > 2), JSON.stringify(found.map((f) => f.read))).toBe(true)
   })
+
+test('two rows with one long title keep the notes that tell them apart, and the name is cut (#3046)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha', '/tmp/a-project-with-a-name-longer-than-its-share'] })
+  const sessions = [await startSession(page, 'alpha'), await startSession(page, 'a-project-with-a-name-longer-than-its-share')]
+  await page.evaluate((ids) => {
+    const store = (window as any).__store
+    const all = store.getState().sessions
+    store.setState({ sessions: { ...all, ...Object.fromEntries(ids.map((id) => [id, { ...all[id], name: 'Find out why the nightly import stops halfway and says nothing about it in the log' }])) } })
+  }, sessions)
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByTestId('palette-input').fill('nightly import')
+  const rows = page.getByTestId('palette-item-session')
+  await expect(rows).toHaveCount(2)
+  const widths = () =>
+    rows.evaluateAll((all) =>
+      all.map((row) => {
+        const [name, share] = row.querySelector('[data-name-and-note]')!.children as unknown as HTMLElement[]
+        const note = share!.firstElementChild as HTMLElement
+        return { project: note.textContent, share: Math.round(share!.offsetWidth), whole: note.scrollWidth <= note.clientWidth, nameCut: name!.scrollWidth > name!.clientWidth, inside: share!.getBoundingClientRect().right <= row.getBoundingClientRect().right }
+      }).sort((a, b) => a.share - b.share),
+    )
+  for (const width of [600, 420]) {
+    await page.setViewportSize({ width, height: 700 })
+    await expect.poll(widths, `${width} px`).toEqual([
+      { project: 'alpha', share: expect.any(Number), whole: true, nameCut: true, inside: true },
+      { project: 'a-project-with-a-name-longer-than-its-share', share: 144, whole: false, nameCut: true, inside: true },
+    ])
+  }
+})
+
+test('the heads of the agent models stand over their columns, or leave with them (#3046)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.getByTestId('open-settings').click()
+  await page.getByTestId('settings-tab-agents').click()
+  const card = page.getByTestId('settings-agent-models-claude')
+  const lines = () =>
+    card.evaluate((el) => {
+      const leftOf = (part: Element) => (part.checkVisibility() ? Math.round(part.getBoundingClientRect().left) : null)
+      const [name, model, effort] = [...el.querySelectorAll('span')].slice(0, 3)
+      return { heads: leftOf(model!), select: leftOf(el.querySelector('select')!), sameLine: Math.abs(name!.getBoundingClientRect().top - effort!.getBoundingClientRect().top) < 10 }
+    })
+  for (const [width, together] of [[1000, true], [800, true], [720, false], [560, false], [420, false]] as const) {
+    await page.setViewportSize({ width, height: 700 })
+    await expect.poll(async () => { const { heads, select, sameLine } = await lines(); return together ? heads === select && sameLine : heads === null }, `${width} px`).toBe(true)
+  }
+})
