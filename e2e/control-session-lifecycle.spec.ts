@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { setup, newSession, pickSetting, unstar } from './fixtures/control.js'
 import { openSessionDialog, startSession } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
+import { unfold } from './fixtures/mail-lines.js'
 
 test('The app remembers the last tool used — the next session starts from there', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -331,7 +332,14 @@ test('handoff: the note starts a new session and the old one moves to the sessio
   expect(
     await page.evaluate((sid: string) => (window as any).__mock.trashBin.get(sid)?.removeExternal, id),
   ).toBe(true)
-  await expect(page.getByTestId('chat-stream')).toContainText('Handoff Record')
+  const stream = page.getByTestId('chat-stream')
+  await expect(stream.locator('[data-mail]')).toHaveCount(1)
+  await unfold(stream.locator('[data-mail]'))
+  await expect(stream).toContainText('Handoff Record')
+  await expect(stream.getByTestId('msg-user')).toHaveCount(0)
+  expect(
+    await page.evaluate((sid: string) => (window as any).__store.getState().chat[sid].map((i: any) => [i.kind, i.pending]), heirId),
+  ).toEqual([['mark', undefined]])
   const notes: string[] = await page.evaluate(() => [...(window as any).__mock.handoffNotes.values()])
   expect(notes).toHaveLength(1)
   expect(notes[0]).toContain('Handoff Record')
@@ -371,7 +379,7 @@ test('Handoff from a dead session: the other tool is preselected, nothing is ask
   await expect
     .poll(() => page.evaluate(() => (window as any).__mock.heldSessions.size), { timeout: 15_000 })
     .toBe(2)
-  await expect(page.getByTestId('chat-stream')).toContainText('Handoff Record')
+  await expect(page.getByTestId('chat-stream')).toContainText('You are taking over from a session named')
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(1)
   expect(await page.evaluate(() => (window as any).__mock.externallyDeleted)).not.toContain(id)
 })

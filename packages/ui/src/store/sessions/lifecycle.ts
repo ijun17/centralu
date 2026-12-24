@@ -6,22 +6,9 @@ import { ifSessionStill, inOrder, omitKey, stillInOrder } from '../patch.js'
 import { writingProject } from '../projects.js'
 import { shownFirst, type Field } from '../shownFirst.js'
 import { replayPendingEvents, sessionFromInfo } from '../sessionList.js'
-import { bumpChatKeysAbove, messagesToChat, nextChatKey, type ChatItem } from '../transcript.js'
+import { bumpChatKeysAbove, messagesToChat } from '../transcript.js'
 
 const archivedToast = (name: string) => `Archived ${name} · Settings → Archive keeps it`
-
-function withOpeningPrompt(
-  chat: Record<string, ChatItem[]>,
-  id: string,
-  text: string,
-): Record<string, ChatItem[]> {
-  const have = chat[id] ?? []
-  if (have.some((it) => it.kind === 'user' && it.text === text)) return chat
-  return {
-    ...chat,
-    [id]: [...have, { kind: 'user', seq: nextChatKey(), text, pending: true, at: Date.now() }],
-  }
-}
 
 function sessionField<V>(set: StoreSet, get: StoreGet, sessionId: string, name: string, read: (s: SessionSummary) => V, put: (s: SessionSummary, v: V) => SessionSummary, gone: V): Field<V> {
   return {
@@ -127,7 +114,6 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
         opts?.tool && s.projects[projectId]
           ? { ...s.projects, [projectId]: { ...s.projects[projectId], defaultTool: opts.tool } }
           : s.projects,
-      chat: opts?.initialPrompt ? withOpeningPrompt(s.chat, info.id, opts.initialPrompt) : s.chat,
     }))
     get().focusSession(info.id)
 
