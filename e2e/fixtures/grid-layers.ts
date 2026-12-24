@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { nextFrames } from './control.js'
 
 export function gridLayerTests() {
   test('no conversation row or grid panel is lifted onto a layer of its own', async ({ page }) => {
@@ -34,6 +35,7 @@ export function gridLayerTests() {
     await page.reload()
     await expect.poll(() => stream.evaluate((el) => el.scrollTop)).toBeGreaterThan(200)
     await expect(stream).not.toHaveAttribute('data-settling')
+    await nextFrames(page, 30)
     const top = await stream.evaluate((el) => el.scrollTop)
     await page.mouse.wheel(0, -200)
     await expect.poll(() => stream.evaluate((el) => el.scrollTop)).toBeLessThan(top)
