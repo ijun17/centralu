@@ -11,11 +11,8 @@ impl StatusSink for KeeperSink {
         let k = &self.0;
         let shown = match status {
             HostStatus::Ready(host) => {
-                if host.token != k.door.token() {
-                    log("the host's token is not the front door's; clients will be refused");
-                }
                 k.door.point_at(Some(host.port));
-                HostStatus::Ready(HostInfo { port: k.door.port(), token: k.door.token().to_string() })
+                HostStatus::Ready(HostInfo { port: k.door.port(), token: host.token.clone() })
             }
             other => {
                 k.door.point_at(None);
@@ -101,7 +98,8 @@ pub(in crate::keeper) fn launcher(k: &Arc<Keeper>) -> Launcher {
         } else {
             host_proc::source_launch(&extra)
         };
-        prepare_host(&k, &running, &mut launch);
+        launch.env.extend(host_env(&k, &running));
+        hand_token(&new_token().map_err(|e| LaunchError::Retry(format!("could not make a token for the host: {e}")))?, &mut launch);
         log(&format!("starting host {} from {}", running.key(), running.copy_dir.as_deref().unwrap_or("source")));
         if let Ok(mut st) = k.state.lock() {
             st.source = Some(running);
@@ -121,9 +119,8 @@ pub(super) fn host_env(k: &Keeper, running: &BuildSource) -> Vec<(String, String
     ]
 }
 
-pub(super) fn prepare_host(k: &Keeper, running: &BuildSource, launch: &mut HostLaunch) {
-    launch.env.extend(host_env(k, running));
-    hand_token(k.door.token(), launch);
+fn new_token() -> std::io::Result<String> {
+    Ok(content_verify::hex(&os::random_bytes::<16>()?))
 }
 
 pub(in crate::keeper) fn hand_token(token: &str, launch: &mut HostLaunch) {

@@ -20,7 +20,7 @@
       "clones": 11,
       "duplicatedPercent": 0.24,
       "similarFunctions": 3,
-      "sameNameHelpers": 56,
+      "sameNameHelpers": 55,
       "prosePairs": 57,
       "classListPairs": 0
     },
@@ -84,7 +84,7 @@
       "packages/agent-host/src/miniapps/runtime/runtime.ts": 32,
       "packages/protocol/src/client.ts": 33,
       "packages/protocol/src/index.ts": 33,
-      "packages/agent-host/src/main.ts": 31,
+      "packages/agent-host/src/main.ts": 28,
       "packages/agent-host/src/sessions/session-events.ts": 28,
       "packages/ui/src/store/store.ts": 29,
       "packages/agent-host/src/adapters/codex/session.ts": 28,

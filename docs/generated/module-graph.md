@@ -15,7 +15,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | base/link | 1 |
 | assembly | base/os | 5 |
 | assembly | base/store | 3 |
-| assembly | base/transport | 5 |
+| assembly | base/transport | 4 |
 | assembly | machines | 1 |
 | assembly | mail | 1 |
 | assembly | mcp | 3 |

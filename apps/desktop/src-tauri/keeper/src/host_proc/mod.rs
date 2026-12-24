@@ -230,13 +230,22 @@ impl Supervisor {
         let me = self.clone();
         thread::spawn(move || {
             let _running = Running(me.clone());
+            let leaving = || me.inner.lock().map(|i| i.shutting_down).unwrap_or(true);
             let mut attempt = 0u32;
             loop {
-                if me.inner.lock().map(|i| i.shutting_down).unwrap_or(true) {
+                if leaving() {
                     return;
                 }
+                if attempt == 0 {
+                    sink.status(&HostStatus::Starting);
+                } else {
+                    sink.status(&HostStatus::Restarting { attempt });
+                    thread::sleep(backoff(attempt));
+                    if leaving() {
+                        return;
+                    }
+                }
                 let started = Instant::now();
-                sink.status(&if attempt == 0 { HostStatus::Starting } else { HostStatus::Restarting { attempt } });
                 let launch = match launcher() {
                     Ok(l) => l,
                     Err(LaunchError::Fatal(message)) => {
@@ -249,7 +258,6 @@ impl Supervisor {
                             me.give_up(&*sink, message);
                             return;
                         }
-                        thread::sleep(backoff(attempt));
                         continue;
                     }
                 };
@@ -257,7 +265,7 @@ impl Supervisor {
 
                 match outcome {
                     Ok(code) => {
-                        if me.inner.lock().map(|i| i.shutting_down).unwrap_or(true) {
+                        if leaving() {
                             return;
                         }
                         let reason = me.take_last_output();
@@ -277,7 +285,6 @@ impl Supervisor {
                         }
                     }
                 }
-                thread::sleep(backoff(attempt));
             }
         });
     }

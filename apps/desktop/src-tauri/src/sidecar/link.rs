@@ -400,6 +400,10 @@ impl KeeperLink {
             }
             if attempt > 0 {
                 emit(app, &HostStatus::Restarting { attempt });
+                std::thread::sleep(backoff(attempt));
+                if self.shutting_down() {
+                    return;
+                }
             }
             let started = Instant::now();
             let outcome = self.attach_once(app);
@@ -422,7 +426,6 @@ impl KeeperLink {
                 emit(app, &HostStatus::Failed { message });
                 return;
             }
-            std::thread::sleep(backoff(attempt));
         }
     }
 
@@ -434,12 +437,16 @@ impl KeeperLink {
             client::wait_alive(&self.sock, KEEPER_ANSWERS_WITHIN)?;
         }
         let (closed_tx, closed_rx) = mpsc::channel::<()>();
+        let (first_shown, until_first_shown) = mpsc::channel::<()>();
         let me = self.clone();
         let app2 = app.clone();
         let (first, attached) = client::attach(
             &self.sock,
             Some(&self.app_build),
-            move |event| me.on_event(&app2, &event),
+            move |event| {
+                let _ = until_first_shown.recv();
+                me.on_event(&app2, &event);
+            },
             move || {
                 let _ = closed_tx.send(());
             },
@@ -450,6 +457,7 @@ impl KeeperLink {
             st.attached = Some(attached);
         }
         self.on_view(app, first.get("view"));
+        drop(first_shown);
         let _ = closed_rx.recv();
         if let Ok(mut st) = self.state.lock() {
             st.attached = None;

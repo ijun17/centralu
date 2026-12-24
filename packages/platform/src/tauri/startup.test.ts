@@ -187,6 +187,11 @@ describe('a host restart during startup (#972 item 1)', () => {
         expect(urls).toEqual(['ws://127.0.0.1:1/', 'ws://127.0.0.1:2/'])
         fire('host-status', { state: 'ready', port: 2, token: 'u' })
         expect(urls).toEqual(['ws://127.0.0.1:1/', 'ws://127.0.0.1:2/'])
+        for (const down of [{ state: 'restarting', attempt: 1 }, { state: 'starting' }, { state: 'failed', message: 'gone' }]) {
+          fire('host-status', down)
+          fire('host-status', { state: 'ready', port: 2, token: 'u' })
+        }
+        expect(urls).toEqual(['ws://127.0.0.1:1/', ...Array<string>(4).fill('ws://127.0.0.1:2/')])
       } finally {
         await p.dispose()
       }

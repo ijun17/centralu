@@ -114,7 +114,7 @@ fn test_keeper(data: &Path) -> Arc<Keeper> {
         sock,
         data: data.to_path_buf(),
         sup: Supervisor::new(),
-        door: FrontDoor::open(0, "t".into()).unwrap(),
+        door: FrontDoor::open(0).unwrap(),
         copies: source::Copies::new(data, None),
         state: Mutex::new(State::new(BuildSource::dev(), Settings { background: true, ..Default::default() })),
         idle: Duration::from_secs(3600),
@@ -235,6 +235,17 @@ fn a_host_gets_the_token_on_stdin() {
     assert_eq!(l.token, Some(host_proc::HandedToken("door-token".into())));
     assert!(l.env.contains(&("CC_HOST_TOKEN_ON_STDIN".into(), "1".into())));
     assert!(!l.env.iter().any(|(_, v)| v.contains("door-token")), "not in the environment");
+}
+
+#[test]
+fn every_host_start_is_handed_a_token_of_its_own() {
+    let data = crate::keeper::test_support::temp_dir("own-token");
+    let k = test_keeper(&data.0);
+    let start = launcher(&k);
+    let token = || start().unwrap().token.unwrap().0;
+    let (first, second) = (token(), token());
+    assert_eq!(first.len(), 32, "{first}");
+    assert_ne!(first, second, "a host started again was handed the token of the one before it");
 }
 
 #[test]
@@ -769,10 +780,10 @@ fn a_window_quiet_for_longer_than_a_request_may_take_stays_attached() {
 fn windows_are_shown_the_front_door_never_the_hosts_own_port() {
     let data = crate::keeper::test_support::temp_dir("door-shown");
     let k = test_keeper(&data.0);
-    sink(&k).status(&HostStatus::Ready(HostInfo { port: 4321, token: k.door.token().into() }));
+    sink(&k).status(&HostStatus::Ready(HostInfo { port: 4321, token: DOOR_TOKEN.into() }));
     assert_eq!(k.door.target(), Some(4321), "the door does not lead to the host");
     let shown = k.state.lock().unwrap().status.clone();
-    assert_eq!(shown, HostStatus::Ready(HostInfo { port: k.door.port(), token: k.door.token().into() }));
+    assert_eq!(shown, HostStatus::Ready(HostInfo { port: k.door.port(), token: DOOR_TOKEN.into() }));
 }
 
 #[test]

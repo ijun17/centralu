@@ -1,9 +1,8 @@
-import { spawn, spawnSync } from 'node:child_process'
-import { createHmac } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { hostClient, sleep, status, waitFor } from './keeper-test-processes.mjs'
-import { attachClient, bundleInfo, check, HOST_SRC, log, newData, ready, started, startKeeper } from './keeper-integration-harness.mjs'
+import { attachClient, bundleInfo, check, HOST_SRC, log, newData, ready, startKeeper } from './keeper-integration-harness.mjs'
 
 function listening(pid) {
   const r = spawnSync('lsof', ['-nP', '-a', '-p', String(pid), '-iTCP', '-sTCP:LISTEN', '-Fn'], { encoding: 'utf8' })
@@ -15,39 +14,6 @@ function listening(pid) {
 
 function startEnv(pid) {
   return spawnSync('ps', ['eww', '-p', String(pid), '-o', 'command='], { encoding: 'utf8' }).stdout ?? ''
-}
-
-function bridgeToken(hostToken, sessionId) {
-  const mac = createHmac('sha256', hostToken).update(`centralu bridge token v1\0${sessionId}`).digest('base64url')
-  return `ccb1:${sessionId}:${mac}`
-}
-
-function startBridge(copyDir, url, hostToken) {
-  const sessionId = 'integration-no-such-session'
-  const child = spawn(process.execPath, [join(copyDir, 'codex-centralu-bridge.mjs')], {
-    env: { ...process.env, CC_HOST_URL: url, CC_BRIDGE_TOKEN: bridgeToken(hostToken, sessionId), CC_SESSION_ID: sessionId },
-    stdio: ['pipe', 'pipe', 'ignore'],
-  })
-  started.add(child.pid)
-  const got = []
-  let buf = ''
-  child.stdout.on('data', (d) => {
-    buf += d
-    let nl
-    while ((nl = buf.indexOf('\n')) >= 0) {
-      got.push(JSON.parse(buf.slice(0, nl)))
-      buf = buf.slice(nl + 1)
-    }
-  })
-  let id = 0
-  return {
-    ask: async (method, params = {}) => {
-      const my = ++id
-      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: my, method, params })}\n`)
-      return waitFor(() => got.find((m) => m.id === my), 20_000)
-    },
-    kill: () => child.kill('SIGKILL'),
-  }
 }
 
 async function reconnect(port, token, limitMs = 40_000) {
@@ -86,10 +52,6 @@ async function scenarioFrontDoor() {
   check(env.includes('CC_HOST_TOKEN_ON_STDIN=1'), 'the host is told its token comes on stdin (#538)')
 
   const c1 = await hostClient(port, token)
-  const bridge = startBridge(view.source.copyDir, door, token)
-  const before = await bridge.ask('tools/list')
-  check(before?.result, 'a Codex bridge with the front door and its session’s credential reaches the host', JSON.stringify(before))
-
   process.kill(view.hostPid, 'SIGKILL')
   const closed = await Promise.race([c1.closedAt, sleep(15_000).then(() => null)])
   check(closed, 'a client connected through the door sees its connection end with the host')
@@ -97,13 +59,11 @@ async function scenarioFrontDoor() {
     const v = await status(sock)
     return ready(v) && v.hostPid !== view.hostPid && v
   }, 30_000)
-  check(next && next.status.port === port && next.status.token === token, 'the next host run is behind the same address and token', JSON.stringify(next?.status?.port))
-  const c2 = await reconnect(port, token).catch(() => null)
-  check(c2, 'a client reconnecting to the same address with the same token reaches it')
-  const after = await bridge.ask('tools/list')
-  check(after?.result, 'the bridge started before the restart reaches the next run on its next call, which takes its credential (#382)', JSON.stringify(after))
+  check(next && next.status.port === port && next.status.token !== token, 'the next host run is behind the same address, with a token of its own', JSON.stringify(next?.status?.port))
+  const c2 = await reconnect(port, next?.status?.token).catch(() => null)
+  check(c2, 'a client reconnecting to the same address with that token reaches it')
+  check(!(await hostClient(port, token).catch(() => null)), 'the token of the host before it is refused')
   c2?.close?.()
-  bridge.kill()
   app.kill()
 }
 

@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders, RequestListener } from 'node:http'
 import { rpcError } from '../kernel/rpc-error.js'
 
@@ -31,10 +31,6 @@ export type HttpGate = {
 
 const SECRET_MIN_LENGTH = 32
 const SECRET_CHARS = /^[A-Za-z0-9_-]+$/
-
-export function deriveHttpSecret(token: string): string {
-  return createHmac('sha256', token).update('centralu http secret v1').digest('base64url')
-}
 
 export function secretError(secret: string): string | null {
   if (secret.length < SECRET_MIN_LENGTH) return `HTTP secret must be at least ${SECRET_MIN_LENGTH} characters`

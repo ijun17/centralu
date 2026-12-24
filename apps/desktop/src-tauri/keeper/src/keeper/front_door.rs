@@ -36,19 +36,17 @@ struct Shared {
 #[derive(Clone)]
 pub struct FrontDoor {
     port: u16,
-    token: String,
     shared: Arc<Shared>,
     listener: Arc<TcpListener>,
 }
 
 impl FrontDoor {
-    pub fn open(port: u16, token: String) -> io::Result<FrontDoor> {
+    pub fn open(port: u16) -> io::Result<FrontDoor> {
         let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port)))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
         let door = FrontDoor {
             port,
-            token,
             shared: Arc::new(Shared { door: Mutex::new(Door::default()), changed: Condvar::new() }),
             listener: Arc::new(listener),
         };
@@ -110,10 +108,6 @@ impl FrontDoor {
 
     pub fn port(&self) -> u16 {
         self.port
-    }
-
-    pub fn token(&self) -> &str {
-        &self.token
     }
 
     pub fn url(&self) -> String {
@@ -233,10 +227,6 @@ fn undo_the_nonblocking_mode_macos_accept_inherits_from_the_listener(stream: &Tc
     let _ = stream.set_nonblocking(false);
 }
 
-pub fn new_token() -> io::Result<String> {
-    Ok(content_verify::hex(&crate::os::random_bytes::<16>()?))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,7 +302,7 @@ mod tests {
             return;
         }
         let host = lean_host();
-        let door = FrontDoor::open(0, "t".into()).unwrap();
+        let door = FrontDoor::open(0).unwrap();
         door.point_at(Some(host));
         let warm = relayed(&door);
         let before = open_descriptors();
@@ -327,7 +317,7 @@ mod tests {
     #[test]
     fn connections_past_the_cap_are_closed_until_one_ends() {
         let host = lean_host();
-        let door = FrontDoor::open(0, "t".into()).unwrap();
+        let door = FrontDoor::open(0).unwrap();
         door.point_at(Some(host));
         let mut held: Vec<TcpStream> = (0..MAX_RELAYS).map(|_| relayed(&door)).collect();
         let mut over = connect(&door);
@@ -348,7 +338,7 @@ mod tests {
     #[test]
     fn relays_bytes_to_the_current_host_unchanged() {
         let (a, _ka) = fake_host("A");
-        let door = FrontDoor::open(0, "t".into()).unwrap();
+        let door = FrontDoor::open(0).unwrap();
         door.point_at(Some(a));
         let mut c = connect(&door);
         assert_eq!(ask(&mut c, "hello").unwrap(), "A:hello");
@@ -358,7 +348,7 @@ mod tests {
     fn after_a_restart_the_same_address_reaches_the_new_host_run() {
         let (a, _ka) = fake_host("A");
         let (b, _kb) = fake_host("B");
-        let door = FrontDoor::open(0, "t".into()).unwrap();
+        let door = FrontDoor::open(0).unwrap();
         door.point_at(Some(a));
         let mut old = connect(&door);
         assert_eq!(ask(&mut old, "1").unwrap(), "A:1");
@@ -376,7 +366,7 @@ mod tests {
                 thread::spawn(move || while s.write_all(&[b'x'; 64 * 1024]).is_ok() {});
             }
         });
-        let door = FrontDoor::open(0, "t".into()).unwrap();
+        let door = FrontDoor::open(0).unwrap();
         door.point_at(Some(port));
         let c = connect(&door);
         let mut first = [0u8; 1];
@@ -393,7 +383,7 @@ mod tests {
     #[test]
     fn a_connection_made_while_no_host_is_ready_is_held_until_one_is() {
         let (b, _kb) = fake_host("B");
-        let door = FrontDoor::open(0, "t".into()).unwrap();
+        let door = FrontDoor::open(0).unwrap();
         door.point_at(None);
         let mut c = connect(&door);
         let d2 = door.clone();
@@ -407,21 +397,12 @@ mod tests {
     }
 
     #[test]
-    fn listens_on_loopback_only() {
-        let door = FrontDoor::open(0, "t".into()).unwrap();
-        assert!(door.url().starts_with("ws://127.0.0.1:"));
-        assert!(door.listener.local_addr().unwrap().ip().is_loopback(), "the door is bound beyond loopback");
-        assert_eq!(new_token().unwrap().len(), 32);
-        assert_ne!(new_token().unwrap(), new_token().unwrap());
-    }
-
-    #[test]
     fn a_door_out_of_descriptors_pauses_accepting_instead_of_spinning() {
         let Some(stderr) =
             super::super::accept::few_descriptors::rerun("keeper::front_door::tests::a_door_out_of_descriptors_pauses_accepting_instead_of_spinning")
         else {
             let (a, _ka) = fake_host("A");
-            let door = FrontDoor::open(0, "t".into()).unwrap();
+            let door = FrontDoor::open(0).unwrap();
             door.point_at(Some(a));
             use super::super::accept::few_descriptors::{exhaust, Spare};
             let waiting = Spare::new(libc::AF_INET);

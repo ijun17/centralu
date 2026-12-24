@@ -108,7 +108,7 @@ pub fn run(args: &[String]) -> i32 {
 
     let desired = own_build(&opts);
     let settings = source::load_settings(&data);
-    let door = match front_door::new_token().and_then(|t| FrontDoor::open(0, t)) {
+    let door = match FrontDoor::open(0) {
         Ok(d) => d,
         Err(e) => {
             log(&format!("cannot open the front door: {e}"));

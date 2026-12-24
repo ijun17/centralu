@@ -67,13 +67,19 @@ export class RpcClient {
   private miniappNames = false
   private attempt = 0
   private closed = false
+  private hostDown = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
   private handshakeTimer: ReturnType<typeof setTimeout> | undefined
   private readonly WS: typeof WebSocket
 
   updateEndpoint(next: string, token: string): void {
     const url = endpointUrl(next)
-    if (this.opts.url === url && this.opts.token === token) return
+    const wasDown = this.hostDown
+    this.hostDown = false
+    if (this.opts.url === url && this.opts.token === token) {
+      if (wasDown) this.connect()
+      return
+    }
     this.opts = { ...this.opts, url, token }
     this.attempt = 0
     this.cursor.forget()
@@ -86,6 +92,16 @@ export class RpcClient {
     this.held.deliver()
     this.failInFlight('Host restarted')
     this.connect()
+  }
+
+  waitForEndpoint(): void {
+    this.hostDown = true
+    if (this.ready) return
+    this.clearTimers()
+    if (!this.ws) return
+    this.detach(this.ws)
+    this.ws = null
+    this.emitConn('disconnected')
   }
 
   private detach(ws: WebSocket | null): void {
@@ -170,8 +186,10 @@ export class RpcClient {
     this.held.deliver()
     if (this.closed) return
     this.failInFlight('Connection lost')
-    const delay = Math.min(this.opts.maxBackoffMs ?? 5000, 200 * 2 ** this.attempt++)
-    this.reconnectTimer = setTimeout(() => this.connect(), delay)
+    if (!this.hostDown) {
+      const delay = Math.min(this.opts.maxBackoffMs ?? 5000, 200 * 2 ** this.attempt++)
+      this.reconnectTimer = setTimeout(() => this.connect(), delay)
+    }
     this.emitConn('disconnected')
   }
 

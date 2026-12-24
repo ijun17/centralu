@@ -123,8 +123,8 @@ with them set for that Vite only (`VITE_HOST_URL`, `VITE_HOST_TOKEN`). It reads 
 folder and never writes there, and it never prints the credential. Open the address it prints
 with `127.0.0.1`, not `localhost`: the host accepts browser connections only from
 `http://127.0.0.1:5173` and `:5174`, so the port is strict and a taken port is an error, not a
-move to another one. The token stays the same across host restarts and changes with the keeper: when Centralu is
-fully quit and opened again, or updated; run it again then.
+move to another one. Every host start makes its own token, so run it again after a host restart, an
+update, or when Centralu was fully quit and opened again.
 It says in one line when Centralu is not running, when the keeper has no host yet, and when the
 port is taken. Windows has no keeper (Centralu runs the host directly there), so use the
 shell recipe above.
