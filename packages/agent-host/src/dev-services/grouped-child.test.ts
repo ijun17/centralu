@@ -26,6 +26,15 @@ describe('how a child is started', () => {
     spawnGrouped('node', ['-e', ''], { stdio: 'ignore' }, 'win32')
     expect(started.options).toEqual([expect.objectContaining({ detached: false, windowsHide: true })])
   })
+
+  it("is refused on Windows in a folder whose name Windows shortens to its neighbour's, and nowhere else", () => {
+    const start = (platform: NodeJS.Platform) => spawnGrouped('node', [], { cwd: 'C:\\x\\sub.' }, platform)
+    expect(() => start('win32')).toThrow('Windows ignores the dot or space at the end of "sub."')
+    expect(started.options).toEqual([])
+    start('linux')
+    start('darwin')
+    expect(started.options).toHaveLength(2)
+  })
 })
 
 describe('the sweep after a child exits', () => {

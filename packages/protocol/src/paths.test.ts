@@ -6,6 +6,7 @@ import {
   gitSourceError,
   osPathBaseName,
   repoNameOf,
+  windowsShortens,
   wireBaseName,
   wireJoin,
   wireParent,
@@ -99,6 +100,13 @@ describe('a remote address as one repository', () => {
     ]) {
       expect(gitRemoteKey(url), url).toBeNull()
     }
+  })
+})
+
+describe('a name Windows shortens', () => {
+  it('ends in a dot or a space, however many, and in nothing else', () => {
+    for (const name of ['sub.', 'sub ', 'sub..', 'sub. ', '...', ' ']) expect(windowsShortens(name), JSON.stringify(name)).toBe(true)
+    for (const name of ['sub', '.sub', ' sub', 's.u b', 'sub\u00a0', '']) expect(windowsShortens(name), JSON.stringify(name)).toBe(false)
   })
 })
 

@@ -49,13 +49,14 @@ import {
   samePath,
   signalError,
   signalRefusal,
+  startFolderRefusal,
   storedTimeNs,
   timePrecision,
   rmSyncImplementation,
   traitsOf,
   type OsFamily,
 } from './rules.js'
-import { abortReason, asError, errnoCode, isMissing } from './errors.js'
+import { abortReason, asError, asOsError, errnoCode, isMissing } from './errors.js'
 import { copyTreeAsync, copyTreeSync } from './copy.js'
 import { runChild } from './run.js'
 
@@ -1209,14 +1210,16 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     const child = new MemoryChild(nowMs)
     const cwdPath = o.cwd ?? env.cwd()
     const childEnv = o.env ?? env.all()
-    const fail = (code: string) => {
-      const error = fsError(code, `spawn ${command}`, command)
+    const fail = (reason: string | OsError) => {
+      const error = typeof reason === 'string' ? fsError(reason, `spawn ${command}`, command) : reason
       later(() => {
         child.emit('error', error)
         child.settle({ code: null, signal: null, error })
       })
       return child
     }
+    const refusal = startFolderRefusal(cwdPath, family, realpathNative)
+    if (refusal !== null) return fail(asOsError(new Error(refusal)))
     let cwdNode: Node
     try {
       cwdNode = existing(cwdPath, true, 'spawn')
@@ -1408,7 +1411,7 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     o: RunSyncOptions = {},
   ): RunSyncResult<string | Buffer> {
     const text = (b: Buffer) => (o.encoding === 'buffer' ? b : b.toString('utf8'))
-    const cwdPath = o.cwd ?? env.cwd()
+    const cwdPath = env.cwd()
     const found = findProgram(command, cwdPath, o.env ?? env.all())
     if ('error' in found)
       return {
