@@ -7,6 +7,7 @@ import { IconButton } from '../../components/IconButton.jsx'
 import { CloseIcon } from '../../components/icons.jsx'
 import { TextInput } from '../../components/TextField.jsx'
 import { EMPTY_ENTRY, holdsLines, linesHeld, pastedInto, secretReady, secretRefusal } from './secretEntry.js'
+import { isTextDrag } from './dragLink.js'
 import type { SecretEntry } from '../../store/store.js'
 
 export type SecretEntering = {
@@ -46,6 +47,11 @@ function SecretFields({ entry, nameRef, change, add, close }: RowActs & { entry:
     e.preventDefault()
     change({ name, value: next })
   }
+  const staysHere = (e: DragEvent) => {
+    if (!isTextDrag(e.dataTransfer.types)) return
+    e.stopPropagation()
+    if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
+  }
   const keys = (e: KeyboardEvent) => {
     if (isPlainEscape(e.nativeEvent)) close()
     else if (isPlainEnter(e.nativeEvent) && e.target instanceof HTMLInputElement) {
@@ -56,7 +62,7 @@ function SecretFields({ entry, nameRef, change, add, close }: RowActs & { entry:
   }
 
   return (
-    <div className="pb-1.5" role="group" aria-label="Secret" onKeyDown={keys} data-testid="secret-row">
+    <div className="px-3 pt-2.5" role="group" aria-label="Secret" onKeyDown={keys} onDrop={staysHere} data-testid="secret-row">
       <div className="flex flex-wrap items-center gap-1.5">
         <TextInput
           ref={nameRef}

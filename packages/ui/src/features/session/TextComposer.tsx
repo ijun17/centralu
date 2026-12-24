@@ -16,10 +16,9 @@ import { composerTakes, droppedText, isTextDrag, replyTakes } from './dragLink.j
 export type InConversation = {
   sessionId: string
   inputRef: RefObject<HTMLTextAreaElement | null>
-  framed: boolean
   strip: ReactNode
   notice: ReactNode
-  footer: ReactNode
+  settings: ReactNode
   onDrop: (dt: DataTransfer) => void
   onEscape: () => void
   shown: ButtonShown
@@ -93,16 +92,13 @@ export function TextComposer({
 
   return (
     <form
-      className={`px-conversation py-3 ${at?.framed === false ? '' : 'border-t border-line-chrome'}`}
+      className={`px-conversation ${at ? 'pb-3' : 'py-3'}`}
       onKeyDownCapture={heldKeyStays}
       onSubmit={(e) => {
         e.preventDefault()
         if (!blocked) onSend(words)
       }}
     >
-      {files && <AttachmentStrip attachments={files.attachments} uploading={files.uploading} onRemove={thenWrite(files.remove)} secrets={secrets && { held: secrets.held, remove: thenWrite(secrets.remove) }} />}
-      {secrets && <SecretEntryRow {...secrets.entering} add={thenWrite(secrets.entering.add)} close={thenWrite(() => secrets.entering.change(null))} opened={opened} />}
-      {at?.notice}
       <ComposerCard
         takes={(types) => (at ? composerTakes(types) : replyTakes(types, !!files))}
         onDrop={at?.onDrop ?? acceptDrop}
@@ -113,7 +109,21 @@ export function TextComposer({
           at.onEscape()
         }}
         strip={at?.strip}
+        actions={
+          <>
+            {at?.settings}
+            {files && <AttachButton take={files.take} onSecret={secrets && openSecret} />}
+            {at ? (
+              <SendOrStop sessionId={at.sessionId} empty={empty && !uploading} blocked={blocked} testId={sendTestId} shown={at.shown} />
+            ) : (
+              <SendButton disabled={blocked} testId={sendTestId} />
+            )}
+          </>
+        }
       >
+        {files && <AttachmentStrip attachments={files.attachments} uploading={files.uploading} onRemove={thenWrite(files.remove)} secrets={secrets && { held: secrets.held, remove: thenWrite(secrets.remove) }} />}
+        {secrets && <SecretEntryRow {...secrets.entering} add={thenWrite(secrets.entering.add)} close={thenWrite(() => secrets.entering.change(null))} opened={opened} />}
+        {at?.notice}
         <textarea
           ref={inputRef}
           className={BOX_TEXT}
@@ -128,14 +138,7 @@ export function TextComposer({
           data-testid={testId}
           data-composer-session={at?.sessionId}
         />
-        {files && <AttachButton take={files.take} onSecret={secrets && openSecret} />}
-        {at ? (
-          <SendOrStop sessionId={at.sessionId} empty={empty && !uploading} blocked={blocked} testId={sendTestId} shown={at.shown} />
-        ) : (
-          <SendButton disabled={blocked} testId={sendTestId} />
-        )}
       </ComposerCard>
-      {at?.footer}
     </form>
   )
 }

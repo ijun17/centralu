@@ -40,14 +40,12 @@ export const Composer = memo(function Composer({
   sessionId,
   onMenuOpenChange,
   dropRef,
-  framed = true,
   strip,
   shown,
 }: {
   sessionId: string
   onMenuOpenChange?: (open: boolean) => void
   dropRef?: Ref<ComposerDrop>
-  framed?: boolean
   strip?: ReactNode
   shown: ButtonShown
 }) {
@@ -156,7 +154,7 @@ export const Composer = memo(function Composer({
 
   return (
     <form
-      className={`px-conversation py-3 ${framed ? 'border-t border-line-chrome' : ''}`}
+      className="px-conversation pb-3"
       onSubmit={(e) => {
         e.preventDefault()
         if (empty) return
@@ -175,9 +173,20 @@ export const Composer = memo(function Composer({
         void send(sessionId, t, attachments)
       }}
     >
-      <AttachmentStrip attachments={attachments} uploading={uploading} onRemove={removeAttachment} />
-      {appNotice}
-      <ComposerCard takes={composerTakes} onDrop={(dt) => void acceptDrop(dt)} strip={strip}>
+      <ComposerCard
+        takes={composerTakes}
+        onDrop={(dt) => void acceptDrop(dt)}
+        strip={strip}
+        actions={
+          <>
+            <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />
+            <AttachButton take={takeFiles} />
+            <SendOrStop sessionId={sessionId} empty={empty && uploading === 0} blocked={empty || uploading > 0} testId="send" shown={shown} />
+          </>
+        }
+      >
+        <AttachmentStrip attachments={attachments} uploading={uploading} onRemove={removeAttachment} />
+        {appNotice}
         {ac.open && (
           <AutocompleteMenu
             listId={suggestionsId}
@@ -254,10 +263,7 @@ export const Composer = memo(function Composer({
           aria-activedescendant={ac.open && ac.items[ac.index] ? suggestionId(suggestionsId, ac.index) : undefined}
           data-composer-session={sessionId}
         />
-        <AttachButton take={takeFiles} />
-        <SendOrStop sessionId={sessionId} empty={empty && uploading === 0} blocked={empty || uploading > 0} testId="send" shown={shown} />
       </ComposerCard>
-      <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />
     </form>
   )
 })

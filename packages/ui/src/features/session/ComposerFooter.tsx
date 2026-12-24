@@ -21,7 +21,7 @@ export const ComposerFooter = memo(function ComposerFooter({
   const estimated = session.context?.exactness === 'estimate'
   const warn = ctxPct !== null && ctxPct >= (compactPct !== null ? Math.max(1, compactPct - WARN_BEFORE_COMPACT) : 80)
   return (
-    <div className="mt-1.5 flex items-center gap-2">
+    <div className="flex min-w-0 flex-1 items-center gap-1.5">
       <SessionSettings
         sessionId={session.id}
         tool={session.tool}
@@ -35,7 +35,7 @@ export const ComposerFooter = memo(function ComposerFooter({
       />
       {session.worktree && (
         <span
-          className="readout truncate text-2xs text-ink-faint"
+          className="readout min-w-0 shrink-[9999] truncate text-2xs text-ink-faint"
           title={`Runs in a git worktree: ${session.worktree.path}`}
           data-testid="worktree-badge"
         >
@@ -63,7 +63,10 @@ export const ComposerFooter = memo(function ComposerFooter({
             : 'Context unknown — this session has never reported one'
         }
       >
-        <span className="leading-none">Context {ctxPct === null ? '—' : `${share?.capped ? '≤' : ''}${ctxPct}%`}</span>
+        <span className="leading-none">
+          <span className="@max-[15rem]:hidden">Context </span>
+          {ctxPct === null ? '—' : `${share?.capped ? '≤' : ''}${ctxPct}%`}
+        </span>
         <span className="block h-1" aria-hidden>
           <span className="block h-full overflow-hidden rounded-full bg-line">
             {ctxPct !== null && (

@@ -18,7 +18,6 @@ export function ReplyComposer({
   sessionId,
   mail,
   answered,
-  framed,
   strip,
   onMenuOpenChange,
   dropRef,
@@ -29,7 +28,6 @@ export function ReplyComposer({
   sessionId: string
   mail: MailItem
   answered: boolean
-  framed: boolean
   strip: ReactNode
   onMenuOpenChange: (open: boolean) => void
   dropRef: Ref<ComposerDrop>
@@ -65,10 +63,9 @@ export function ReplyComposer({
       inConversation={{
         sessionId,
         inputRef,
-        framed,
         strip,
         notice,
-        footer: <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />,
+        settings: <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />,
         onDrop: (dt) => void accept(dt),
         onEscape: closeByHand,
         shown,

@@ -14,11 +14,14 @@ test('ArrowUp moves the caret on every wrapped line before it recalls history, a
   }
 
   const state = () =>
-    input.evaluate((el: HTMLTextAreaElement) => ({
-      value: el.value,
-      caret: el.selectionStart,
-      rows: Math.round(el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight)),
-    }))
+    input.evaluate((el: HTMLTextAreaElement) => {
+      const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(el)
+      return {
+        value: el.value,
+        caret: el.selectionStart,
+        rows: Math.round((el.scrollHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / parseFloat(lineHeight)),
+      }
+    })
 
   const wrong: string[] = []
   const rowsSeen = new Set<number>()

@@ -205,13 +205,9 @@ export const EXCEPTIONS = {
     },
   },
   'ui-radius-scale': {
-    'packages/ui/src/features/session/SessionView.tsx': {
-      count: 1,
-      reason: "the folded composer inside the pane's 1px border: the panel corner less the border, a calc on the token",
-    },
     'packages/ui/src/features/pinned-miniapp/PinnedMiniapps.tsx': {
       count: 1,
-      reason: 'the same folded composer under a pinned app: the panel corner less the border, a calc on the token',
+      reason: 'a mini app inside the 1px border of a grid panel: the panel corner less the border, a calc on the token',
     },
     'apps/web/src/harness/shell-banner.tsx': {
       count: 1,
