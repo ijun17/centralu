@@ -4,7 +4,7 @@ import { namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import type { HookAnswer, HookGiven } from './hooks.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
-import { testHost } from '../test-host.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 const root = tempRoot('cc-miniapp-hooks-')
@@ -17,7 +17,11 @@ const OFF = '[Centralu] Notice: Memory is off.'
 let w: ReturnType<typeof managerWorld>
 let project: { id: string }
 let off: string[]
-let mailbox: ReturnType<typeof wireHostMail>['mailbox']
+type HostMail = ReturnType<typeof wireHostMail>
+type Served = [HostMail, TestHost]
+let hostMail: HostMail
+let clock: number
+const now = () => clock
 let asked: { point: HookPoint; session: object; given: HookGiven[HookPoint] }[]
 let answer: (point: HookPoint, given: HookGiven[HookPoint]) => Promise<HookAnswer> | null
 
@@ -26,7 +30,8 @@ beforeEach(async () => {
   project = await trustedProject(w.rpc, root)
   asked = []
   off = []
-  ;({ mailbox } = wireHostMail(w.mgr, w.store))
+  clock = Date.now()
+  hostMail = wireHostMail(w.mgr, w.store, { now })
   answer = (point) => Promise.resolve(says(`note at ${point}`))
   w.mgr.late.hooks.set({
     fire: (point, session, given) => {
@@ -184,16 +189,30 @@ describe('the first message of a session that was handed off', () => {
       expect(sent()).toEqual([`${opening}\n\na`, 'two\n\nb'])
     })
 
-    it('a stop leaves it waiting, as a stop of a turn does, until a message comes', async () => {
+    it.each([
+      ['this host', (): Served => [hostMail, w.mgr]],
+      ['the next host', (): Served => {
+        const next = testHost(w.store, w.adapters, () => {})
+        return [wireHostMail(next, w.store, { now }), next]
+      }],
+    ])('a stop leaves it waiting, whatever time passes, and the next turn in %s gives it once', async (_which, served) => {
       await w.rpc('agents.interrupt', { sessionId: id })
       give(says('a'))
-      mailbox.notice(addressOf(id), { body: 'a notice', facts: {} })
       await w.rpc('sessions.list', {})
+      hostMail.mailbox.notice(addressOf(id), { body: 'a notice', facts: {} })
+      const [{ delivery }, host] = served()
+      const swept = () => ((clock += 600_000), delivery.sweep())
+      await swept()
       expect([sent(), at('turn.start')]).toEqual([[], [expect.anything()]])
       answer = () => null
-      await w.rpc('agents.send', { sessionId: id, text: 'two' })
+      await host.inputs.send(id, 'two')
+      for (const given of [['two', opening], ['two', opening, 'a notice']]) {
+        w.adapter.last!.finishTurn()
+        await vi.waitFor(() => expect(sent()).toEqual(given))
+      }
       w.adapter.last!.finishTurn()
-      await vi.waitFor(() => expect(sent()).toEqual(['two', opening]))
+      await swept()
+      expect(sent()).toHaveLength(3)
     })
 
     const ends = async () => {
@@ -380,7 +399,7 @@ describe('what a mini app adds to a turn', () => {
       ;({ id } = await start())
       gives = []
       answer = () => new Promise((r) => void gives.push(r))
-      mail = (body) => void mailbox.notice(addressOf(id), { body, facts: {} })
+      mail = (body) => void hostMail.mailbox.notice(addressOf(id), { body, facts: {} })
     })
     const askedFor = (n: number) => vi.waitFor(() => expect(at('turn.start')).toHaveLength(n))
 
