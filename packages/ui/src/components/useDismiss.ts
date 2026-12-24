@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import { isPlainEscape } from '../app/keys.js'
 import { coveringLayerOpened } from '../store/layers.js'
 import { useStore } from '../store/store.js'
+import { giveFocusBack } from './focusReturn.js'
 
 export function useDismiss({
   open = true,
@@ -36,7 +37,7 @@ export function useDismiss({
       const mine = !holder || holder === document.body || !!inside?.some((r) => r.current?.contains(holder))
       close()
       const to = back && 'current' in back ? back.current : back
-      if (mine) to?.focus()
+      if (mine) giveFocusBack(to)
     }
     const onBlur = () => {
       if (closeOnBlur === true || document.activeElement instanceof HTMLIFrameElement) latest.current.onClose()

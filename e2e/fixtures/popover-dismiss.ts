@@ -5,6 +5,15 @@ const leaveWindow = (page: Page) => page.evaluate(() => window.dispatchEvent(new
 
 const focusedTestId = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? null)
 
+const pressesFocusNoButton = (page: Page) =>
+  page.evaluate(() => {
+    window.addEventListener('mousedown', (e) => {
+      if (!(e.target as Element).closest('button')) return
+      e.preventDefault()
+      ;(document.activeElement as HTMLElement).blur()
+    })
+  })
+
 async function withBackgroundTask(page: Page) {
   await setup(page, ['/tmp/alpha'])
   const id = await newSession(page, 'alpha')
@@ -117,18 +126,47 @@ export function popoverDismissTests(): void {
     test('the background list gives focus back to its button where a click does not focus one, as on a Mac (#2953)', async ({ page }) => {
       await withBackgroundTask(page)
       await page.getByTestId('prompt-input').focus()
-      await page.evaluate(() => {
-        window.addEventListener('mousedown', (e) => {
-          if (!(e.target as Element).closest('button')) return
-          e.preventDefault()
-          ;(document.activeElement as HTMLElement).blur()
-        })
-      })
+      await pressesFocusNoButton(page)
       await page.getByTestId('background-badge').click()
       await expect(page.getByTestId('background-list')).toBeFocused()
       await leaveWindow(page)
       await expect(page.getByTestId('background-list')).toBeHidden()
       expect(await focusedTestId(page)).toBe('background-badge')
+    })
+
+    test('focus that a closing layer gives back opens no tooltip, and Tab to the same button does (#3117)', async ({ page }) => {
+      await setup(page, ['/tmp/alpha'])
+      await newSession(page, 'alpha')
+      await page.getByTestId('prompt-input').focus()
+      await pressesFocusNoButton(page)
+      const ring = page.getByTestId('usage-donut-claude')
+      const usage = page.getByTestId('usage-drop')
+      const beside = [690, 300] as const
+
+      await ring.click()
+      await expect(usage).toBeFocused()
+      await page.mouse.click(...beside)
+      await expect(usage).toBeHidden()
+
+      await page.getByTestId('search-button').click()
+      await expect(page.getByTestId('palette-input')).toBeFocused()
+      await page.mouse.click(...beside)
+      await expect(page.getByTestId('command-palette')).toBeHidden()
+      await expect(ring).toBeFocused()
+      await expect(page.getByRole('tooltip')).toHaveCount(0)
+
+      await ring.click()
+      await expect(usage).toBeFocused()
+      await page.mouse.move(...beside)
+      await page.keyboard.press('Escape')
+      await expect(usage).toBeHidden()
+      await expect(ring).toBeFocused()
+      await expect(page.getByRole('tooltip')).toHaveCount(0)
+
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Shift+Tab')
+      await expect(ring).toBeFocused()
+      await expect(page.getByTestId('usage-donut-tip-claude')).toBeVisible()
     })
 
     test('the session settings menu closes when the window loses focus, and Escape gives focus back to its button', async ({ page }) => {

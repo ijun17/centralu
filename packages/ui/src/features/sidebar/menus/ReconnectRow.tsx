@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { machineProblem } from '@cc/core'
 import { useStore } from '../../../store/store.js'
+import { giveFocusBack } from '../../../components/focusReturn.js'
 import { MenuDivider, MenuItem } from '../../../components/Menu.jsx'
 import { menuTrigger } from './RowMenu.jsx'
 import { connectAction, isTrying } from '../../settings/MachinesSection.jsx'
@@ -33,7 +34,7 @@ export function ReconnectRow({
       shown.current = true
       return
     }
-    if (shown.current && (!document.activeElement || document.activeElement === document.body)) menuTrigger(anchorEl)?.focus()
+    if (shown.current && (!document.activeElement || document.activeElement === document.body)) giveFocusBack(menuTrigger(anchorEl))
     shown.current = false
   }, [gone, anchorEl])
   if (!info || gone) return null
