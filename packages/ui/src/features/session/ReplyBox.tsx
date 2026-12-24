@@ -21,7 +21,7 @@ export const ReplyBox = memo(function ReplyBox({ mail, own, pressed, onClose }: 
         testId="mail-reply"
         sendTestId="mail-send"
         pressed={pressed}
-        strip={<ReplyStrip key={mail.id} mail={strip ? mail : null} answered={answered} onClose={close} />}
+        strip={<ReplyStrip mail={strip ? mail : null} answered={answered} onClose={close} />}
         onEscape={strip ? close : undefined}
       />
     </div>

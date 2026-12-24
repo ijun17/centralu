@@ -327,16 +327,18 @@ describe("the window's copy of the mails a conversation names (#2985)", () => {
     expect(asked).toHaveLength(settled)
   })
 
-  it('lets a peek go once no conversation held here has its mail, keeps the one being answered, and reads it again when its row is back', async () => {
+  it('lets a peek go once no conversation held here has its mail, keeps the one being answered and the question of an answer shown, and reads it again when its row is back', async () => {
     const platform = attached()
     const [shown, answering, left, next] = ['A?', 'B?', 'C?', 'D?'].map((body) => platform.seedMail({ from: worker, body }))
+    const question = platform.seedMail({ from: worker, body: 'E?' })
+    const answer = platform.seedMail({ from: worker, body: 'E.', replyTo: question })
     const asked = peekWith(platform, () => null)
     const rowOf = (messageId: string) => ({ kind: 'mark' as const, seq: 1, text: '', notice: { delivered: [{ messageId }] } }) as unknown as ChatItem
-    useStore.setState({ chat: { s1: [rowOf(shown!)], s2: [rowOf(left!)] }, replyingTo: { s1: item(answering!) } })
-    await useStore.getState().peekMail([shown!, answering!, left!])
+    useStore.setState({ chat: { s1: [rowOf(shown!), rowOf(answer)], s2: [rowOf(left!)] }, replyingTo: { s1: item(answering!) } })
+    await useStore.getState().peekMail([shown!, answering!, left!, question, answer])
     useStore.setState((s) => ({ chat: { ...s.chat, s2: [] } }))
     await useStore.getState().peekMail([next!])
-    expect(Object.keys(peeks()).sort()).toEqual([shown, answering, next].sort())
+    expect(Object.keys(peeks()).sort()).toEqual([shown, answering, question, answer, next].sort())
     await useStore.getState().peekMail([left!])
     expect(asked.filter((id) => id === left)).toHaveLength(2)
     expect(peeks()[left!]).toMatchObject({ state: 'read', mail: { body: 'C?' } })

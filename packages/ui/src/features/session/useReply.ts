@@ -77,10 +77,7 @@ export function useReply(mail: MailItem) {
 
 export function useReplying(sessionId: string, inputRef: RefObject<HTMLTextAreaElement | null>, wordless: boolean) {
   const mail = useStore((s) => s.replyingTo[sessionId] ?? null)
-  const answered = useStore((s) => {
-    const peek = mail?.needsReply ? s.mailPeeks[mail.id] : undefined
-    return peek?.state === 'read' && peek.mail.answered
-  })
+  const answered = useStore((s) => !!mail?.needsReply && Object.values(s.mailPeeks).some((p) => p.state === 'read' && p.mail.id === mail.id && p.mail.answered))
   const secrets = useReplySecrets(mail)
   const [sendingTo, setSendingTo] = useState<string | null>(null)
   const sending = mail !== null && sendingTo === mail.id
@@ -103,12 +100,16 @@ export function useReplying(sessionId: string, inputRef: RefObject<HTMLTextAreaE
     patchReply(to, () => ({ secrets: [], entry: null }))
     void giveReply(to, { text, attachments, secrets: held }).then((ok) => {
       setSendingTo(null)
-      const { drafts, uploading, replyingTo, replyDrafts, setDraft, replyTo, endReply } = useStore.getState()
+      const { sessions, drafts, uploading, replyingTo, replyDrafts, setDraft, setToast, replyTo, endReply } = useStore.getState()
       const here = replyingTo[sessionId]?.id === to.id
-      if (!ok) {
+      const free = here || (!replyingTo[sessionId] && !drafts[sessionId] && !uploading[sessionId])
+      if (!ok && sessions[sessionId] && free) {
         setDraft(sessionId, withUnsent(drafts[sessionId] ?? EMPTY_DRAFT, text, attachments))
         patchReply(to, (since) => ({ secrets: withUnsentSecrets(since.secrets, held) }))
         if (!here) replyTo(sessionId, to)
+      } else if (!ok) {
+        patchReply(to, (since) => withUnsentReply(since, { text, attachments, secrets: [...held] }))
+        setToast('Your reply was not sent. Its words are under the mail in the Inbox')
       } else if (here) {
         const since = replyDrafts[to.id]
         if (drafts[sessionId] || uploading[sessionId] || since?.secrets.length || since?.entry) replyTo(sessionId, { ...to, needsReply: false })

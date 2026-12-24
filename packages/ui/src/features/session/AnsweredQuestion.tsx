@@ -30,9 +30,9 @@ export function AnsweredQuestion({ mailId, sessionId }: { mailId: string; sessio
   )
   const place = 'flex min-w-0 max-w-full items-center gap-1.5 text-left'
   return (
-    <div className="-mx-3 mb-1.5 border-b border-line-bubble-mine px-3 pb-1.5 text-xs text-ink-muted" title={words} data-testid="answered-question">
+    <div className="-mx-3 mb-1.5 border-b border-line-bubble-mine px-3 pb-1.5 text-xs text-ink-faint" title={words} data-testid="answered-question">
       {seq === null ? (
-        <span className={place}>{line}</span>
+        <span className={`py-0.5 ${place}`}>{line}</span>
       ) : (
         <Button variant="ghost" size="sm" className={`-mx-2 ${place}`} onClick={() => useStore.getState().goToRow(sessionId, seq)} data-testid="answered-question-go">
           {line}

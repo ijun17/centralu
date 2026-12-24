@@ -66,5 +66,5 @@ export function heldPeeks(s: AppState): Peeks {
     return peek?.state === 'read' && peek.mail.replyTo ? [peek.mail.replyTo] : []
   })
   const held = new Set([...shown, ...questions])
-  return Object.fromEntries(Object.entries(s.mailPeeks).filter(([id]) => held.has(id)))
+  return Object.fromEntries(Object.entries(s.mailPeeks).filter(([id, p]) => held.has(id) || (p.state === 'read' && held.has(p.mail.id))))
 }

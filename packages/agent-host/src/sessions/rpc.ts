@@ -185,7 +185,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('messages.mailRow', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, mailId }, { record }) => ({ seq: record.mailRow(sessionId, mailId) }),
+    handler: async (p, { record }) => record.mailRow(p.sessionId, p.mailId),
   }),
   declare('messages.subagent', {
     rights: 'everyday',

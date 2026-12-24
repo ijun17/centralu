@@ -34,6 +34,13 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
   async loadHistoryAt(sessionId, seq) {
     const platform = get().platform
     if (!platform) return
+    const held = get().history[sessionId]
+    const asked = { ...(held ?? { oldestSeq: seq, more: false }), loading: true }
+    set((s) => ({ history: { ...s.history, [sessionId]: asked } }))
+    const giveUp = (s: AppState) => {
+      if (s.history[sessionId] !== asked) return {}
+      return { history: held ? { ...s.history, [sessionId]: { ...asked, loading: false } } : omitKey(s.history, sessionId) }
+    }
     try {
       const [before, after] = await Promise.all([
         platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: seq + 1 }),
@@ -42,7 +49,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
       const msgs = mergeBySeq(before, after)
       const items = rowsToChat(sessionId, msgs)
       const mails = await mailOfPage(platform, items, get().mailPeeks)
-      if (get().searchTargets[sessionId]?.seq !== seq) return
+      if (get().searchTargets[sessionId]?.seq !== seq) return set(giveUp)
       bumpChatKeysAbove(items)
       set((s) => withPage(s, sessionId, mergePage(s.chat[sessionId] ?? [], items, msgs), { msgs, mails }, pageCursor(msgs)))
       await syncInlineViews(get, set, sessionId)

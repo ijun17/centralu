@@ -24,11 +24,8 @@ type FocusActions = Pick<
 export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
   goToRow(sessionId, seq) {
     const at = ++searchTargetAt
-    set((s) => ({
-      searchTargets: { ...s.searchTargets, [sessionId]: { seq, at } },
-      history: { ...s.history, [sessionId]: { oldestSeq: seq, more: false, loading: true } },
-    }))
-    void get().loadHistoryAt(sessionId, seq)
+    set((s) => ({ searchTargets: { ...s.searchTargets, [sessionId]: { seq, at } } }))
+    if (!get().history[sessionId] || !get().chat[sessionId]?.some((it) => it.storedSeq === seq)) void get().loadHistoryAt(sessionId, seq)
   },
 
   openSearchHit(sessionId, seq) {
@@ -101,6 +98,6 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
     }
 
     if (!id) return
-      if (!get().history[id]) void get().loadHistory(id)
+    if (!get().history[id]) void get().loadHistory(id)
   },
 })

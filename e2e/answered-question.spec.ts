@@ -66,6 +66,31 @@ for (const where of ['the focus view', 'a grid panel'] as const) {
   })
 }
 
+test('A press at the bottom of a working session still goes to a question that is not loaded, though its next words come first (#3084)', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 700 })
+  const { sid } = await twoSessions(page)
+  const { ask, answer } = await answered(page, sid)
+  await longAgo(page, sid, ask, answer)
+  await expect(go(page, answer)).toBeInViewport()
+  await page.evaluate(() => {
+    const { messages } = (window as any).__mock
+    const load = messages.load.bind(messages)
+    const held = new Promise<void>((r) => ((window as any).__release = r))
+    messages.load = async (q: unknown) => {
+      await held
+      return load(q)
+    }
+  })
+  await go(page, answer).evaluate((el: HTMLElement, [s, text]) => {
+    for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, { bubbles: true }))
+    el.click()
+    ;(window as any).__mock.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text })
+  }, [sid, Array.from({ length: 30 }, (_, i) => `Line ${i}`).join('\n\n')] as const)
+  await expect(page.getByText('Line 29', { exact: true })).toBeInViewport()
+  await page.evaluate(() => (window as any).__release())
+  await expect(bubble(page, ask)).toBeInViewport()
+})
+
 test('Where the question’s place cannot be had, its sentence stands as text that takes no press (#3084)', async ({ page }) => {
   const { sid } = await twoSessions(page)
   const { ask, answer } = await answered(page, sid)

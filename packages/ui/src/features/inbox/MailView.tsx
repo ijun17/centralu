@@ -30,8 +30,7 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
   const { reply: theirs, waits, sessionId } = mailPane(m)
   const session = useStore((s) => s.sessions[about?.id ?? sessionId ?? ''])
   const ownRow = useRef<HTMLButtonElement>(null)
-  const [own, setOwn] = useState(() => ownWordsOf(m.id))
-  if (own.mailId !== m.id) setOwn(ownWordsOf(m.id))
+  const [own, setOwn] = useState(() => ({ open: !emptyDraft(m.id), pressed: 0 }))
   const choosing = m.needsReply && !!m.choices
   const line = about && !needsCard(session) ? about : undefined
   const done = usePresence(about ? !!line && takesDone(line) : waits)
@@ -73,16 +72,16 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
           </>
         }
       />
-      <Thread key={chain ? 'chain' : 'one'} scroller={scroller} shows={shows} session={session} ownRow={theirs ? { ref: ownRow, onPick: () => setOwn({ mailId: m.id, open: true, pressed: own.pressed + 1 }) } : undefined} />
+      <Thread key={chain ? 'chain' : 'one'} scroller={scroller} shows={shows} session={session} ownRow={theirs ? { ref: ownRow, onPick: () => setOwn({ open: true, pressed: own.pressed + 1 }) } : undefined} />
       {theirs && (
         <MessageDock>
-          <Fold key={m.id} open={!choosing || own.open}>
+          <Fold open={!choosing || own.open}>
             <ReplyBox
               mail={m}
               own={choosing}
               pressed={own.pressed}
               onClose={() => {
-                setOwn({ ...own, open: false })
+                setOwn({ open: false, pressed: own.pressed + (choosing ? 0 : 1) })
                 ownRow.current?.focus()
               }}
             />
@@ -139,8 +138,6 @@ function Thread({ scroller, shows: { mail: m, about, thread }, session, ownRow }
     </div>
   )
 }
-
-const ownWordsOf = (mailId: string) => ({ mailId, open: !emptyDraft(mailId), pressed: 0 })
 
 const needsCard = (session: SessionSummary | undefined): boolean => session !== undefined && needsAnswer(session)
 

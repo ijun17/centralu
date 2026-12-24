@@ -242,6 +242,61 @@ for (const where of ['in', 'older than'] as const) {
   })
 }
 
+test('A reply that fails once the box answers another mail leaves that mail and its words alone, and waits in the Inbox (#3084)', async ({ page }) => {
+  const { sid, ask } = await asked(page)
+  const second = await seed(page, { from: party(sid, 'this'), body: 'Which port?' })
+  await mailLine(page, sid, [second], true)
+  await replyTo(page, ask)
+  await holdAnswer(page)
+  await page.keyboard.type('main')
+  await page.keyboard.press('Enter')
+  await replyTo(page, second)
+  await page.keyboard.type('8080')
+  await settleAnswer(page, true)
+  await expect(page.getByTestId('toast')).toContainText('Its words are under the mail in the Inbox')
+  await expect(strip(page)).toContainText('Which port?')
+  await expect(replyBox(page)).toHaveValue('8080')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => repliesTo(page, second)).toEqual(['8080'])
+  await page.getByTestId('counter').click()
+  await page.getByTestId(`mail-waiting-${ask}`).click()
+  await expect(page.getByTestId('inbox-right').getByTestId('mail-reply')).toHaveValue('main')
+  expect(await repliesTo(page, ask)).toEqual([])
+})
+
+test('Words for a mail of a linked computer’s session are held too when it is answered elsewhere (#3084)', async ({ page }) => {
+  const { sid } = await twoSessions(page)
+  const ask = await seed(page, { from: party(sid, 'this'), body: 'Which branch?' })
+  await page.evaluate(() => {
+    const { mail } = (window as any).__mock
+    const peek = mail.peek.bind(mail)
+    mail.peek = ({ id }: { id: string }) => peek({ id: id.replace(/^m1\./, '') })
+  })
+  await mailLine(page, sid, [`m1.${ask}`], true)
+  await page.getByTestId('mail-line-reply').click()
+  await page.keyboard.type('release')
+  await answeredElsewhere(page, ask)
+  await expect(strip(page)).toContainText('Already answered')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('toast')).toContainText('This mail is already answered')
+  expect(await repliesTo(page, ask)).toEqual(['main'])
+})
+
+test('Closing the reply to a mail answered elsewhere keeps the caret in the Inbox’s box (#3084)', async ({ page }) => {
+  const { ask } = await asked(page, { choices: ['main', 'release'] })
+  await page.getByTestId('counter').click()
+  await page.getByTestId(`mail-waiting-${ask}`).click()
+  const pane = page.getByTestId('inbox-right')
+  await pane.getByTestId(`mail-ask-choices-${ask}-own`).click()
+  await page.keyboard.type('Neither')
+  await answeredElsewhere(page, ask)
+  await expect(pane.getByTestId('reply-strip')).toContainText('Already answered')
+  await pane.getByRole('button', { name: 'Close reply' }).click()
+  await expect(pane.getByTestId('reply-strip')).toHaveCount(0)
+  await expect(pane.getByTestId('mail-reply')).toBeFocused()
+  await expect(pane.getByTestId('mail-reply')).toHaveValue('Neither')
+})
+
 test('A reply without words closes when the mail is answered elsewhere, unless the caret is in it (#3030)', async ({ page }) => {
   const { sid, ask } = await asked(page, { choices: ['main', 'release'] })
   const second = await seed(page, { from: party(sid, 'this'), body: 'Which port?' })
