@@ -48,6 +48,16 @@ describe('a mail’s kind (#2985)', () => {
   })
 })
 
+describe('the first line of a mail’s chain (#3043)', () => {
+  it('golden: the Inbox’s answer carries it on each mail, and a host from before it sends none', () => {
+    const inbox = (mail: Record<string, unknown>) => RpcMethods['mail.inbox'].result.parse({ waiting: [], feed: [mail], older: false }).feed[0]
+    const answer = message({ id: 'm2', body: 'main', replyTo: 'm1', rootId: 'm1', chainSize: 2 })
+    expect(inbox({ ...answer, chainFirst: 'Which branch?' })).toMatchObject({ id: 'm2', body: 'main', chainSize: 2, chainFirst: 'Which branch?' })
+    expect(inbox(answer)).toMatchObject({ id: 'm2', body: 'main', chainSize: 2 })
+    expect(inbox(answer)).not.toHaveProperty('chainFirst')
+  })
+})
+
 describe('a mail’s choices (#1630)', () => {
   it('reads as many strings as the sender gave, with no cap, and shows the mail without them when a shape this build cannot read comes, keeping the rest', () => {
     expect(MailItem.parse(message({ choices: ['main', 'dev'] })).choices).toEqual(['main', 'dev'])

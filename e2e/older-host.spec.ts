@@ -48,7 +48,7 @@ test('a window on an older host draws its sessions and a conversation without cr
       if (f.kind === 'event') older = { ...f, event: withoutDefaultedFields(NormalizedEvent, f.event) }
       const method = f.kind === 'res' && f.ok && f.id ? methods.get(f.id) : undefined
       if (method) older = { ...f, result: withoutDefaultedFields(RpcMethods[method].result, f.result) }
-      const after = JSON.stringify(older, (key, value: unknown) => (key === 'lastError' ? undefined : value))
+      const after = JSON.stringify(older, (key, value: unknown) => (key === 'lastError' || key === 'chainFirst' ? undefined : value))
       if (after !== before) stripped.add(method ?? String(f.kind))
       route.send(after)
     })
@@ -74,6 +74,7 @@ test('a window on an older host draws its sessions and a conversation without cr
     await expect(page.getByTestId(`mail-waiting-text-${FAILED}`)).toHaveText('gamma stopped with an error')
     await page.getByTestId('inbox-everything-toggle').click()
     await expect(page.locator('[data-testid^="mail-state-"]').first()).toHaveText('')
+    await expect(page.locator('[data-testid^="mail-subject-"]')).toHaveText('Which branch?')
 
     await expect(page.getByTestId('app-crashed')).toHaveCount(0)
     expect(errors).toEqual([])
