@@ -209,7 +209,7 @@ function ThemeFileRow({
           >
             Show in {fileManager}
           </Button>
-          <Button variant="danger" size="sm" onClick={() => void remove()} data-testid={`theme-delete-${file.id}`}>
+          <Button variant="ghost" size="sm" onClick={() => void remove()} data-testid={`theme-delete-${file.id}`}>
             Delete
           </Button>
         </span>

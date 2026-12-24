@@ -217,9 +217,10 @@ export function presetTests() {
       )
       await expect.poll(() => token(page, '--color-danger')).toBe('#ffffff')
       expect(contrast(white, (await presetColors(page, fills))['--danger-fill']!)).toBeGreaterThanOrEqual(4.5)
-      await openAppearance(page)
-      await expect(page.getByTestId('theme-delete-pale')).toHaveCSS('color', 'rgb(255, 255, 255)')
-      await expect(page.getByTestId('theme-delete-pale')).toHaveCSS('background-color', await tokenColor(page, '--danger-fill'))
+      await page.locator('[data-testid^="project-menu-"]').first().click()
+      await page.locator('[data-testid^="delete-project-"]').click()
+      await expect(page.getByTestId('delete-project-confirm')).toHaveCSS('color', 'rgb(255, 255, 255)')
+      await expect(page.getByTestId('delete-project-confirm')).toHaveCSS('background-color', await tokenColor(page, '--danger-fill'))
     })
 
     test(`${preset.name} meets the line rule on the floor, the sidebar and a raised surface`, async ({ page }) => {
