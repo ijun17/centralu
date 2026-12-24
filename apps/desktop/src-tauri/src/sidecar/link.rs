@@ -73,7 +73,6 @@ mod tests {
             background: false,
             attached: 1,
             busy: false,
-            rights: None,
             stops_for_update,
         };
         assert_eq!(UpdateStop::of(None), UpdateStop::Unknown);
@@ -477,10 +476,6 @@ impl KeeperLink {
     fn on_view(&self, app: &AppHandle, view: Option<&Value>) {
         let Some(view) = view.and_then(|v| serde_json::from_value::<KeeperView>(v.clone()).ok()) else { return };
         let status = view.status.clone();
-        static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if view.rights.as_deref() == Some("limited") && matches!(status, HostStatus::Ready(_)) && !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
-            eprintln!("[window] the keeper gave this window the limited credential: it did not recognise this executable as a Centralu window");
-        }
         let changed = {
             let Ok(mut st) = self.state.lock() else { return };
             match &status {

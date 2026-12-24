@@ -14,7 +14,13 @@ pub(super) fn attach(k: Arc<Keeper>, mut stream: UnixStream, reader: BufReader<U
         );
     }
     let client: Option<BuildSource> = req.get("build").cloned().and_then(|b| serde_json::from_value(b).ok());
-    let (full, peer) = judged(&k, &stream);
+    let peer = match judged(&k, &stream) {
+        Ok(peer) => peer,
+        Err(why) => {
+            log(&format!("refused an attach by a process that is not a Centralu window: {why}"));
+            return reply(&mut stream, &json!({ "ok": false, "error": NOT_THIS_CENTRALU }));
+        }
+    };
     let id = {
         let Ok(mut st) = k.state.lock() else { return };
         if st.stopping {
@@ -34,11 +40,11 @@ pub(super) fn attach(k: Arc<Keeper>, mut stream: UnixStream, reader: BufReader<U
             _ => None,
         };
         let _ = client::pushes_may_be_quiet_for_days_so_reads_wait_unbounded(&stream);
-        let Some(w) = Window::start(&k, id, stream, full, peer) else {
+        let Some(w) = Window::start(&k, id, stream, peer) else {
             st.attached = st.attached.saturating_sub(1);
             return;
         };
-        let answer = json!({ "ok": true, "view": k.view(&st, w.full), "sameBuild": same, "keeperSameBuild": keeper_same });
+        let answer = json!({ "ok": true, "view": k.view(&st), "sameBuild": same, "keeperSameBuild": keeper_same });
         w.push.answer(json_line(&answer));
         st.subscribers.push(w);
         k.broadcast(&mut st);
@@ -70,12 +76,11 @@ fn watch_window(k: Arc<Keeper>, id: u64, mut reader: BufReader<UnixStream>) {
 pub(super) fn add_test_window(k: &Arc<Keeper>, stream: UnixStream) {
     let Ok(read_half) = stream.try_clone() else { return };
     let _ = stream.set_write_timeout(Some(WINDOW_WRITE_TIMEOUT));
-    let (full, peer) = judged(k, &stream);
     let id = {
         let Ok(mut st) = k.state.lock() else { return };
         let id = st.count_window();
         st.reattach_until = None;
-        if let Some(w) = Window::start(k, id, stream, full, peer) {
+        if let Some(w) = Window::start(k, id, stream, None) {
             st.subscribers.push(w);
         }
         id
@@ -84,16 +89,10 @@ pub(super) fn add_test_window(k: &Arc<Keeper>, stream: UnixStream) {
     thread::spawn(move || watch_window(k, id, BufReader::new(read_half)));
 }
 
-fn judged(k: &Keeper, stream: &UnixStream) -> (bool, Option<window_peer::Attached>) {
-    match k.judge_attaching(stream) {
-        Ok((window_peer::Taken::ByPath, peer)) => (true, peer),
-        Ok((window_peer::Taken::Known, peer)) => {
-            log("an attaching window whose executable no longer reads as the window's is one this keeper took before (an update replaced it)");
-            (true, peer)
-        }
-        Err(why) => {
-            log(&format!("an attaching client gets the limited credential: {why}"));
-            (false, None)
-        }
+fn judged(k: &Keeper, stream: &UnixStream) -> Result<Option<window_peer::Attached>, String> {
+    let (taken, peer) = k.judge_attaching(stream)?;
+    if taken == window_peer::Taken::Known {
+        log("an attaching window whose executable no longer reads as the window's is one this keeper took before (an update replaced it)");
     }
+    Ok(peer)
 }

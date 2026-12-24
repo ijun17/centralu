@@ -4,8 +4,7 @@ import { join } from 'node:path'
 import { cleanupOnExit } from './keeper-test-processes.mjs'
 import { BIN, buildKeeper, cleanup, countFailure, failures, HOST_SRC, log } from './keeper-integration-harness.mjs'
 import { scenarioBackgroundOff, scenarioBackgroundOn, scenarioBusyHoldsIdle, scenarioKeeperDies, scenarioStop } from './keeper-integration-lifecycle.mjs'
-import { scenarioUpdate } from './keeper-integration-relaunch.mjs'
-import { scenarioFrontDoor } from './keeper-integration-front-door.mjs'
+import { scenarioReconnect, scenarioUpdate } from './keeper-integration-relaunch.mjs'
 
 process.env.CC_KEEPER_TEST_WINDOW_EXE = process.execPath
 
@@ -20,9 +19,9 @@ async function main() {
     'background-on': scenarioBackgroundOn,
     stop: scenarioStop,
     update: scenarioUpdate,
+    reconnect: scenarioReconnect,
     'busy-holds-idle': scenarioBusyHoldsIdle,
     'keeper-dies': scenarioKeeperDies,
-    'front-door': scenarioFrontDoor,
   }
   const at = process.argv.indexOf('--only')
   const only = at >= 0 ? process.argv[at + 1].split(',') : Object.keys(scenarios)

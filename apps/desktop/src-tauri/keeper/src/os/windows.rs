@@ -80,7 +80,6 @@ pub fn group_signal_after_exit_is_safe(_pid: u32) -> bool {
 
 pub fn own_group(_cmd: &mut Command) {}
 
-pub fn original_descriptor_limit(_cmd: &mut Command) {}
 
 pub const RUNS_SH_SCRIPTS: bool = false;
 

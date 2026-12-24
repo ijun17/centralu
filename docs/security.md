@@ -76,12 +76,12 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 ## 4. Credentials
 
 1. **Only a Centralu window gets the token from the keeper.** The keeper judges the peer's executable by its exact
-   path; every other process of the user that asks it gets the limited credential. Left open: a process of the user
+   path; every other process of the user that asks is told the host's state, never its port or a credential. Left open: a process of the user
    can start the app's executable, which opens a window the person sees, or replace the file at a path the keeper
    accepts; and any program of the user can run `centralu serve --window` for a full credential, on every OS
    (security-known-gaps.md §3.6). Guard: keeper tests
    `no_reply_carries_the_token_to_a_process_that_is_not_a_window`,
-   `a_window_gets_the_token_and_every_other_client_the_limited_credential`.
+   `only_the_accepted_window_executable_gets_the_token`.
 2. **A session's credential is attribution, not proof, and never grants more than the limited credential's rights.**
    A bridge credential reaches only its own session's tool channel. Guard: `transport/session-token.test.ts`,
    `transport/server.test.ts`, `adapters/codex/bridge-apps.test.ts`.

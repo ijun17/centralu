@@ -32,7 +32,7 @@ afterEach(async () => {
 
 type Call = { method: string; ctx: RpcContext | undefined }
 
-async function serveHost(file: { full?: object[]; keys?: object[] }, opts: { port?: number; frontDoor?: string; credentialSweepMs?: number } = {}) {
+async function serveHost(file: { full?: object[]; keys?: object[] }, opts: { port?: number; credentialSweepMs?: number } = {}) {
   let text = ''
   let denied = false
   const used = new UsedCredentials()
@@ -56,7 +56,6 @@ async function serveHost(file: { full?: object[]; keys?: object[] }, opts: { por
       told.push(usedEvent(first))
       server?.tellHubs(usedEvent(first))
     },
-    ...(opts.frontDoor !== undefined ? { frontDoor: opts.frontDoor } : {}),
     ...(opts.credentialSweepMs ? { credentialSweepMs: opts.credentialSweepMs } : {}),
     onRpc: async (method, _params, ctx) => {
       calls.push({ method, ctx })
@@ -426,32 +425,6 @@ describe('a socket in by key', () => {
     await quietFor(150)
     expect(d.p.code()).toBeNull()
     expect((await d.p.call('host.sessions'))?.ok).toBe(true)
-  })
-})
-
-describe('the address a host behind a front door signs', () => {
-  it("signs the door's port from CC_FRONT_DOOR, so a transcript of the socket's inner port does not verify", async () => {
-    const hub = hubKeys()
-    const door = 4100
-    const { port } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] }, { frontDoor: `ws://127.0.0.1:${door}` })
-    const atDoor = await hubDial(port, hub, { address: linkAddress(door)! })
-    expect(atDoor.hostSigned).toBe(true)
-    expect(await accepted(atDoor.p)).toBe(true)
-    const inner = await hubDial(port, hub)
-    expect(inner.hostSigned).toBe(false)
-    expect(await inner.p.closed).toBe(4001)
-  })
-
-  it('gives no key path for a door of another form', async () => {
-    const hub = hubKeys()
-    const { port } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] }, { frontDoor: 'ws://localhost:4100' })
-    for (const key of [HUB_ID, 'cccccccc']) {
-      const p = await peer(port)
-      p.send({ kind: 'prove', nonce: proofNonce(), key })
-      expect(await p.closed).toBe(4001)
-      expect(p.reason(), key).toBe('not a hello')
-      expect(p.frames).toEqual([])
-    }
   })
 })
 

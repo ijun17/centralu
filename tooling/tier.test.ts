@@ -74,7 +74,7 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
   { name: 'the desktop capabilities', paths: ['apps/desktop/src-tauri/capabilities/default.json'], tier: 'deep', rule: 'desktop-permissions' },
   { name: 'a linked machine\'s tunnel', paths: ['packages/agent-host/src/links/tunnel.ts'], tier: 'deep', rule: 'processes' },
   { name: 'centralu serve', paths: ['packaging/npm/centralu/bin/serve-run.mjs'], tier: 'deep', rule: 'processes' },
-  { name: 'the keeper', paths: ['apps/desktop/src-tauri/keeper/src/keeper/front_door.rs'], tier: 'deep', rule: 'processes' },
+  { name: 'the keeper', paths: ['apps/desktop/src-tauri/keeper/src/keeper/exe.rs'], tier: 'deep', rule: 'processes' },
   { name: 'the host\'s start', paths: ['packages/agent-host/src/lifecycle/start.ts'], tier: 'deep', rule: 'processes' },
   { name: 'removing a worktree (#1875)', paths: ['packages/agent-host/src/dev-services/git-worktree.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'emptying the trash (#1875)', paths: ['packages/agent-host/src/sessions/archive/session-trash.ts'], tier: 'deep', rule: 'deletion' },

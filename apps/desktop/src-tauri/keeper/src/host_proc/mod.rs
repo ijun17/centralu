@@ -405,7 +405,6 @@ fn host_command(launch: &HostLaunch, inherited: &[(String, String)]) -> Command 
     }
 
     os::own_group(&mut cmd);
-    os::original_descriptor_limit(&mut cmd);
     hide_console(&mut cmd);
     cmd
 }

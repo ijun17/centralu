@@ -147,13 +147,11 @@ also come from an allowed origin, and `Origin: null` is refused. git, files and 
 
 The socket's trust rule: [security.md](security.md) §4.1, §4.3.
 
-### 4.2 The front door
+### 4.2 How a window finds its host
 
-- A client never learns a host's own port. The keeper relays bytes from one loopback port, kept for its life, to the
-  current host, and parses no protocol.
-- Every host start makes its own token, handed to the host and told to the windows. A window told that the host is
-  down dials nothing until it is told the next one.
-- While no host is ready, a new connection is held, not refused.
+- A window talks to the host's own loopback port. The keeper tells it the port and the token, and relays nothing.
+- Every host start makes its own port and token, handed to the host and told to the windows. A window told that the
+  host is down dials nothing until it is told the next one.
 - Every path that opens a view subscribes before its call and waits for a reconnect before retrying a dropped answer. A
   keyed open never runs the mini app's home tool twice: recovery reports the outcome as uncertain instead.
 

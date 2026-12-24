@@ -26,8 +26,8 @@ import { conditionalRight, limitedRefusal, type MethodRights, type RightsHost } 
 import { sessionOfToken } from './session-token.js'
 import { CREDENTIAL_FILE_UNREADABLE, credentialProof, hostProof } from './host-proof.js'
 import { isFullCredential, isHandoverCredential, type CredentialsRead, type FullCredential, type KeyCredential } from '../lifecycle/serve-credentials.js'
-import { LINK_AUTH_MARKER } from './link-keys.js'
-import { answerKeyProve, HostSigningKey, linkAddressOf, verifyKeyHello, type KeyProve } from './link-proof.js'
+import { LINK_AUTH_MARKER, linkAddressOfSocket } from './link-keys.js'
+import { answerKeyProve, HostSigningKey, verifyKeyHello, type KeyProve } from './link-proof.js'
 import { DrainCut, type Drain } from '../drain.js'
 import { peerAnswer, rpcError } from '../kernel/rpc-error.js'
 import { isDevTabOrigin, type DevTabs } from './dev-tabs.js'
@@ -74,7 +74,6 @@ export type HostServerOptions = {
   fullCredentials?: () => readonly FullCredential[] | CredentialsRead
   credentialSweepMs?: number
   onFullHello?: (credential: FullCredential | KeyCredential) => void
-  frontDoor?: string
   onRpc: RpcHandler
   allowedOrigins?: readonly string[]
   http?: HttpGate
@@ -412,7 +411,7 @@ export class HostServer {
             nonce: ask.nonce,
             keyId: ask.key,
             entry: (read.openKeys ?? []).find((k) => k.id === ask.key),
-            address: linkAddressOf(this.opts.frontDoor, req.socket.localAddress, req.socket.localPort),
+            address: linkAddressOfSocket(req.socket.localAddress, req.socket.localPort),
           })
           if ('refused' in answer) return this.refuse(ws, CLOSE_AUTH, answer.refused === 'withdrawn' ? 'credential withdrawn' : 'not a hello')
           keyProve = answer.pending

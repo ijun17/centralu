@@ -9,7 +9,6 @@ import { originKey, type OriginMode } from './origin-servers.js'
 import { LEASE_GRACE_MS, MAX_INSTANCES, ViewHost, type ViewFrame, type ViewSource } from './view-host.js'
 import { VIEW_MIME_TYPE } from '../rules/view-html.js'
 import { createHash } from 'node:crypto'
-import { connect, createServer, type Server as NetServer } from 'node:net'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
 const SECRET = 'view-host-test-secret-0123456789abcdef'
@@ -42,7 +41,7 @@ function fakeSource(docs: Record<string, Doc>, modes: Record<string, OriginMode>
   return { source, reads }
 }
 
-async function start(source: ViewSource | null, opts: { addressPort?: () => number } = {}) {
+async function start(source: ViewSource | null) {
   let port: number | null = null
   const book: { raw: string | null } = { raw: null }
   views = new ViewHost({
@@ -56,7 +55,7 @@ async function start(source: ViewSource | null, opts: { addressPort?: () => numb
       },
       { log: () => {} },
     ),
-    hostPort: () => opts.addressPort?.() ?? port,
+    hostPort: () => port,
     log: () => {},
   })
   server = new HostServer({ rights: new Map(), port: 0, token: 'tok', onRpc: async () => ({}), http: { secret: SECRET, routes: views.routes } })
@@ -331,54 +330,7 @@ describe('ViewHost — an open view holds the app open', () => {
   })
 })
 
-async function frontDoor(): Promise<{ port: number; pointAt(port: number): void; close(): Promise<void> }> {
-  let target = 0
-  const door: NetServer = createServer((client) => {
-    const host = connect(target, '127.0.0.1')
-    client.pipe(host).pipe(client)
-    client.on('close', () => host.destroy())
-    host.on('close', () => client.destroy())
-    client.on('error', () => {})
-    host.on('error', () => {})
-  })
-  await new Promise<void>((r) => door.listen(0, '127.0.0.1', () => r()))
-  const port = (door.address() as { port: number }).port
-  return {
-    port,
-    pointAt: (p) => void (target = p),
-    close: () => new Promise<void>((r) => door.close(() => r())),
-  }
-}
-
 describe('ViewHost — a planned hand-over (#280 step 4)', () => {
-  it('a view handed to the next host behind the same front door keeps its id and its address, and that address still serves it', async () => {
-    const { source } = fakeSource({ 'notes ui://notes/board': { html: '<p>board</p>' } })
-    const door = await frontDoor()
-    try {
-      const first = await start(source, { addressPort: () => door.port })
-      door.pointAt(first.port)
-      const { instanceId } = first.views.open(NOTES, 'ui://notes/board')
-      const before = await first.views.frame({ app: NOTES, instanceId, hostOrigin: HOST_ORIGIN })
-      expect(new URL(before.url).port).toBe(String(door.port))
-      expect((await get(before.url)).status).toBe(200)
-      const handed = first.views.list()
-      await views!.dispose()
-      await server!.close()
-
-      const second = await start(source, { addressPort: () => door.port })
-      door.pointAt(second.port)
-      expect(second.port).not.toBe(first.port)
-      expect(second.views.restore(handed)).toEqual([instanceId])
-      const page = await get(before.url)
-      expect(page.status).toBe(200)
-      expect(pageConfig(page.body).html).toBe(withDragRelay('<p>board</p>'))
-      expect((await second.views.frame({ app: NOTES, instanceId, hostOrigin: HOST_ORIGIN })).url).toBe(before.url)
-      expect(second.views.describe(instanceId)).toEqual({ app: NOTES, uri: 'ui://notes/board' })
-    } finally {
-      await door.close()
-    }
-  })
-
   it('a restored view holds its app again; an app that no longer exists, a malformed id and an id already open are skipped', async () => {
     const held = new Map<string, number>()
     const source: ViewSource = {

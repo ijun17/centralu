@@ -46,11 +46,7 @@ pub(in crate::keeper) const EXIT_NO_SOCKET: i32 = 5;
 
 pub fn run(args: &[String]) -> i32 {
     let opts = parse_args(args);
-    let raised = os::raise_descriptor_limit();
     let data = opts.data_dir.clone().unwrap_or_else(super::data_dir);
-    if let Some((from, to)) = raised {
-        log(&format!("descriptor limit raised from {from} to {to}"));
-    }
     if let Some(why) = missing_option(&opts) {
         log(&format!("not starting: {why}"));
         return EXIT_USAGE;
@@ -108,13 +104,6 @@ pub fn run(args: &[String]) -> i32 {
 
     let desired = own_build(&opts);
     let settings = source::load_settings(&data);
-    let door = match FrontDoor::open(0) {
-        Ok(d) => d,
-        Err(e) => {
-            log(&format!("cannot open the front door: {e}"));
-            return 6;
-        }
-    };
     let origin = content::own_origin(&data);
     let copies = source::Copies::new(&data, origin.dir().map(Path::to_path_buf));
     let keeper = Arc::new(Keeper {
@@ -123,7 +112,6 @@ pub fn run(args: &[String]) -> i32 {
         data,
         sock,
         sup: Supervisor::new(),
-        door,
         copies,
         state: Mutex::new(State::new(desired, settings)),
         idle: idle_limit(),
@@ -132,11 +120,10 @@ pub fn run(args: &[String]) -> i32 {
         listener,
     });
     log(&format!(
-        "keeper {} started (pid {}, data {}, front door {}, background {}, idle limit {}s)",
+        "keeper {} started (pid {}, data {}, background {}, idle limit {}s)",
         keeper.info.version,
         keeper.info.pid,
         keeper.data.display(),
-        keeper.door.url(),
         keeper.state.lock().map(|s| s.settings.background).unwrap_or(false),
         keeper.idle.as_secs()
     ));

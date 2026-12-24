@@ -15,16 +15,15 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use super::accept::{self, AcceptErrors};
-use super::{content, limited, window_peer};
+use super::{content, window_peer};
 use super::client::{self, json_line, read_line};
-use super::front_door::FrontDoor;
 use super::source::{self, BuildSource, Settings};
 use super::{
     idle_decision, idle_limit, socket_path, stop_on_detach, IdleInput, KeeperInfo, KeeperView, EXIT_ALREADY_RUNNING,
     KEEPER_PROTOCOL, REATTACH_GRACE,
 };
 
-use crate::host_proc::{self, HostInfo, HostLaunch, HostStatus, LaunchError, Launcher, StatusSink, Supervisor};
+use crate::host_proc::{self, HostLaunch, HostStatus, LaunchError, Launcher, StatusSink, Supervisor};
 use crate::os;
 
 pub use self::start::{parse_args, run, Options};
@@ -103,13 +102,12 @@ impl State {
 
 pub(super) struct Window {
     pub(super) id: u64,
-    pub(super) full: bool,
     pub(super) peer: Option<window_peer::Attached>,
     pub(super) push: Arc<push::Pusher>,
 }
 
 impl Window {
-    fn start(k: &Arc<Keeper>, id: u64, stream: UnixStream, full: bool, peer: Option<window_peer::Attached>) -> Option<Window> {
+    fn start(k: &Arc<Keeper>, id: u64, stream: UnixStream, peer: Option<window_peer::Attached>) -> Option<Window> {
         let k2 = k.clone();
         let on_fail = move |e: &std::io::Error| {
             log(&format!("window {id} stopped taking its status ({e}); closing its connection"));
@@ -122,10 +120,7 @@ impl Window {
         };
         let stream = Arc::new(stream);
         match push::Pusher::start(stream.clone(), on_fail) {
-            Ok(push) => {
-                let peer = if full { peer } else { None };
-                Some(Window { id, full, peer, push })
-            }
+            Ok(push) => Some(Window { id, peer, push }),
             Err(e) => {
                 log(&format!("could not start a writer for window {id} ({e}); closing its connection"));
                 let _ = stream.shutdown(std::net::Shutdown::Both);
@@ -140,7 +135,6 @@ pub(super) struct Keeper {
     pub(super) sock: PathBuf,
     pub(super) info: KeeperInfo,
     pub(super) sup: Supervisor,
-    pub(super) door: FrontDoor,
     pub(super) copies: source::Copies,
     pub(super) origin: content::Origin,
     pub(super) state: Mutex<State>,
@@ -221,29 +215,23 @@ impl Keeper {
         self.state.lock().map(|st| st.subscribers.iter().filter_map(|w| w.peer).collect()).unwrap_or_default()
     }
 
-    pub(super) fn view(&self, st: &State, full: bool) -> KeeperView {
-        let status = match &st.status {
-            HostStatus::Ready(info) if !full => HostStatus::Ready(HostInfo { port: info.port, token: limited::limited_token(&info.token) }),
-            other => other.clone(),
-        };
+    pub(super) fn view(&self, st: &State) -> KeeperView {
         KeeperView {
             keeper: self.info.clone(),
-            status,
+            status: st.status.clone(),
             host_pid: self.sup.pid(),
             source: st.source.clone(),
             background: st.settings.background,
             attached: st.attached,
             busy: st.busy,
-            rights: Some(if full { "full" } else { "limited" }.to_string()),
             stops_for_update: st.host_stops_for_update,
         }
     }
 
     pub(super) fn broadcast(&self, st: &mut State) {
-        let full = json_line(&json!({ "event": "status", "view": self.view(st, true) }));
-        let limited = json_line(&json!({ "event": "status", "view": self.view(st, false) }));
+        let line = json_line(&json!({ "event": "status", "view": self.view(st) }));
         for w in &st.subscribers {
-            w.push.status(if w.full { full.clone() } else { limited.clone() });
+            w.push.status(line.clone());
         }
     }
 
@@ -267,7 +255,6 @@ impl Keeper {
                 "pid": self.sup.pid(),
                 "source": st.source,
             },
-            "frontDoor": self.door.url(),
         });
         drop(st);
         let _ = source::write_private(&self.data.join("keeper.json"), &serde_json::to_vec_pretty(&body).unwrap_or_default());
@@ -309,6 +296,14 @@ impl Keeper {
         reply(stream, &json!({ "ok": true }));
         log(&format!("stopped for an update (pid {})", self.info.pid));
         true
+    }
+}
+
+pub(super) const NOT_THIS_CENTRALU: &str = "Centralu is already running from another copy, or was replaced while it ran. Quit Centralu completely, then open it again.";
+
+fn keep_only_the_state(status: &mut Value) {
+    if let Some(fields) = status.as_object_mut() {
+        fields.retain(|name, _| !matches!(name.as_str(), "port" | "token"));
     }
 }
 
@@ -389,9 +384,12 @@ fn handle(k: Arc<Keeper>, mut stream: UnixStream) {
     let op = req.get("op").and_then(Value::as_str).unwrap_or("");
     match op {
         "status" => {
-            let full = k.is_window(&stream);
-            let view = k.state.lock().map(|st| k.view(&st, full)).ok();
-            reply(&mut stream, &json!({ "ok": true, "view": view }));
+            let window = k.is_window(&stream);
+            let mut answer = json!({ "ok": true, "view": k.state.lock().map(|st| k.view(&st)).ok() });
+            if !window {
+                keep_only_the_state(&mut answer["view"]["status"]);
+            }
+            reply(&mut stream, &answer);
         }
         "attach" => attach(k, stream, reader, &req),
         "stop" if req.get("forUpdate").and_then(Value::as_bool) == Some(true) => {

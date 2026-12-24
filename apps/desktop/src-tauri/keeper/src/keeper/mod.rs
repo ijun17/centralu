@@ -2,9 +2,7 @@ mod accept;
 pub mod client;
 pub mod content;
 pub mod exe;
-pub mod front_door;
 pub mod keys;
-pub mod limited;
 pub mod window_peer;
 pub mod server;
 pub mod source;
@@ -89,8 +87,6 @@ pub struct KeeperView {
     pub background: bool,
     pub attached: usize,
     pub busy: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rights: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stops_for_update: bool,
 }

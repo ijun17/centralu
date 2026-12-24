@@ -19,7 +19,6 @@ describe('the host process, started for real', () => {
     const host = startHost(s, [], {
       CC_HOST_TOKEN: 'launcher-token-not-for-children',
       CC_HOST_SOURCE: 'content',
-      CC_FRONT_DOOR: 'ws://127.0.0.1:1',
       CC_SERVE: '1',
       CLAUDE_CODE_MESSAGING_SOCKET: '/tmp/parent-inbox.sock',
       CLAUDE_CODE_MESSAGING_TOKEN: 'parent-inbox-secret',
@@ -65,7 +64,6 @@ describe('the host process, started for real', () => {
       PATH: `${bin};${process.env.PATH}`,
       CC_HOST_TOKEN: token,
       CC_HOST_SOURCE: 'content',
-      CC_FRONT_DOOR: 'ws://127.0.0.1:1',
       CC_SERVE: '1',
       CLAUDE_CODE_MESSAGING_SOCKET: '\\\\.\\pipe\\LOCAL\\parent-inbox',
       CLAUDE_CODE_MESSAGING_TOKEN: 'parent-inbox-secret',

@@ -54,7 +54,7 @@ an item is added only with the owner's decision.
 
 ## 4. Development and releases
 
-1. **`pnpm dev:live` puts the limited credential in a page any local account can fetch.** It is for single-user
+1. **`pnpm dev:live` puts its session's credential in a page any local account can fetch.** It is for single-user
    machines, and says so. 2026-10-21, #1405 (the script: #739).
 2. **A dev tab the person trusted sends as the person for up to 24 hours.** Any local program can raise the same card;
    only the person comparing its code with the tab's stops it. 2026-11-29, #2469.

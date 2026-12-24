@@ -24,8 +24,7 @@ content-verify = { path = "../../content-verify" }
 # `flock`, `setsid`, `umask`, the peer uid of a unix socket.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-# The limited credential's HMAC (`keeper/limited.rs`) and a content file's hash (`keeper/content.rs`); already linked
-# through content-verify.
+# A content file's hash (`keeper/content.rs`); already linked through content-verify.
 sha2 = "0.10"
 
 # Signing test content in the unit tests, as scripts/content-manifest.mts does in a release.

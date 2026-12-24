@@ -110,26 +110,25 @@ explicit URL to the UI with `VITE_HOST_URL=ws://127.0.0.1:<port>`.
 ### The browser UI against the Centralu app already running
 
 To work on the UI while looking at real sessions, run the browser UI against the host of the
-app that is open on this machine, with one command and no host of your own:
+app that is open on this machine, with one command and no host of your own. Run it from a session of
+that app, or ask one to:
 
 ```bash
 pnpm dev:live             # http://127.0.0.1:5173/
 PORT=5174 pnpm dev:live   # the other origin the host accepts
 ```
 
-It reads the front door's port and a credential from the keeper (`<data folder>/keeper.sock`, op
-`status`; the data folder is `CC_DATA_DIR`, or `~/.centralu`) and starts Vite for `apps/web`
-with them set for that Vite only (`VITE_HOST_URL`, `VITE_HOST_TOKEN`). It reads the data
-folder and never writes there, and it never prints the credential. Open the address it prints
+It takes the host's address and the credential of the session it runs in (`CC_HOST_URL`,
+`CC_HOST_CREDENTIAL`) and starts Vite for `apps/web` with them set for that Vite only
+(`VITE_HOST_URL`, `VITE_HOST_TOKEN`). It never prints the credential. Open the address it prints
 with `127.0.0.1`, not `localhost`: the host accepts browser connections only from
 `http://127.0.0.1:5173` and `:5174`, so the port is strict and a taken port is an error, not a
 move to another one. Every host start makes its own token, so run it again after a host restart, an
 update, or when Centralu was fully quit and opened again.
-It says in one line when Centralu is not running, when the keeper has no host yet, and when the
-port is taken. Windows has no keeper (Centralu runs the host directly there), so use the
-shell recipe above.
+It says in one line when it does not run inside a Centralu session and when the port is taken.
+Outside a session, use the shell recipe above.
 
-The credential is the limited one (#1405): the page reads everything and does the everyday
+The credential has the limited one's rights (#1405): the page reads everything and does the everyday
 things, but deleting for good, trusting, installing and answering Centralu's own cards are for
 its own window. Such a click raises a card in that window, or is refused. A loopback port is
 not per user: on a machine with other users, any of them can read the credential from the page

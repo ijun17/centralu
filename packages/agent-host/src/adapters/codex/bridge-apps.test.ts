@@ -99,7 +99,7 @@ beforeEach(async () => {
 
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>([['codex', new NullAdapter()], ['opencode', new NullAdapter('opencode')]])
-  mgr = testHost(store, adapters, () => {}, (sessionId) => bridgeAddress(undefined, port, TOKEN, sessionId))
+  mgr = testHost(store, adapters, () => {}, (sessionId) => bridgeAddress(port, TOKEN, sessionId))
   rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], runs: storeRunLedger(store) })
   mgr.apps.attachRuntime(rt)
   store.projectRoots.onChanged(() => rt.refresh())

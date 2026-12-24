@@ -87,8 +87,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Host**: the Node process that owns sessions, the store and mini apps, one per data folder (not server, backend).
 - **Store**: the host's SQLite database, which only the host writes.
 - **Data folder**: `~/.centralu`, or the folder `CC_DATA_DIR` names (`chooseDataDir`).
-- **Keeper**: the `centralu-keeper` executable of macOS release builds that starts and supervises the host and owns the front door (not daemon).
-- **Front door**: the keeper's one loopback port and token, relaying to the current host (not proxy).
+- **Keeper**: the `centralu-keeper` executable of macOS release builds that starts and supervises the host and tells the windows where it is (not daemon).
 - **Per-build copy**: `<data>/hosts/<build>/`, the copy of a build's host that a keeper runs.
 - **Drain**: refusing new calls and giving running ones time to end before a stop.
 - **Stop / stop for an update**: how a host leaves; a stop for an update also lists the work the next host continues.
