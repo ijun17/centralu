@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os'
 import { mkdtemp, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { AdapterCapabilities, NormalizedEvent, ToolDescriptor, UsageSnapshot } from '@cc/protocol'
+import { setupOfDetection, type AdapterCapabilities, type NormalizedEvent, type ToolDescriptor, type UsageSnapshot } from '@cc/protocol'
 import { dataRoot } from '../../data-dir.js'
 import { whichTool } from '../../env-path.js'
 import { toolExecutable, toolLaunch, type ToolLaunch } from '../../tool-launch.js'
@@ -29,6 +29,8 @@ import { stillOld, updateItself, type UpdateRun } from '../self-update.js'
 import { claudeRecords } from './folder-records.js'
 import { claudeConfigDir } from './lsp-plugins.js'
 import { CLAUDE_DESCRIPTOR } from './descriptor.js'
+import { ToolSignIn } from '../core/sign-in.js'
+import { CLAUDE_SIGN_IN_WAYS, claudeSignIn } from './sign-in.js'
 
 export { personsDefaultMode }
 
@@ -102,6 +104,17 @@ export class ClaudeAdapter implements AgentAdapter {
   private readonly launch: ClaudeLaunch
   private readonly probeAskMs: number
   private readonly probeRetryMs: number
+  readonly setup = new ToolSignIn({
+    label: CLAUDE_DESCRIPTOR.label,
+    ways: CLAUDE_SIGN_IN_WAYS,
+    run: claudeSignIn(
+      () => this.statusLaunch(),
+      () => {
+        this.accountCache = null
+        this.probed = null
+      },
+    ),
+  })
 
   constructor(options: ClaudeAdapterOptions = {}) {
     const platform = options.platform
@@ -172,7 +185,7 @@ export class ClaudeAdapter implements AgentAdapter {
         launch = await this.statusLaunch()
       } catch (err) {
         if (!(err instanceof ClaudePlaceholderError)) throw err
-        return { tool: 'claude', installed: false, loggedIn: false, detail: err.message }
+        return { tool: 'claude', installed: false, loggedIn: false, detail: err.message, setup: this.setup.detected(setupOfDetection(false, false)) }
       }
       const { stdout } = await execText(launch.command, [...launch.args, '--version'], { timeoutMs: 5000 })
       const version = `${stdout.trim()} · ${path ?? 'PATH'}`
@@ -182,6 +195,7 @@ export class ClaudeAdapter implements AgentAdapter {
         installed: true,
         loggedIn,
         detail: loggedIn ? version : `${version} · login required`,
+        setup: this.setup.detected(setupOfDetection(true, loggedIn)),
       }
     } catch {
       return {
@@ -189,6 +203,7 @@ export class ClaudeAdapter implements AgentAdapter {
         installed: false,
         loggedIn: false,
         detail: 'claude CLI not found (check with `which claude` in a terminal)',
+        setup: this.setup.detected(setupOfDetection(false, false)),
       }
     }
   }
