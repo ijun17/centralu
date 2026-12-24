@@ -29,7 +29,7 @@ function png(width: number, height: number): string {
   return b.toString('base64')
 }
 
-type Rig = { os: MemoryOs; store: Store; reports: Reports; root: string; changes: number[]; named: Set<string>; live: Set<string>; linkedDocs: Map<string, string>; linkedAsked: unknown[] }
+type Rig = { os: MemoryOs; store: Store; reports: Reports; root: string; changes: number[]; named: Set<string>; mailed: Set<string>; live: Set<string>; linkedDocs: Map<string, string>; linkedAsked: unknown[] }
 
 let stores: Store[] = []
 
@@ -44,6 +44,7 @@ function rig(as: OsFamily): Rig {
   stores.push(store)
   const root = os.paths.path.join(os.env.home, 'Centralu', 'reports')
   const named = new Set<string>()
+  const mailed = new Set<string>()
   const live = new Set(['s1', 's2'])
   const changes: number[] = []
   const linkedDocs = new Map<string, string>()
@@ -62,6 +63,7 @@ function rig(as: OsFamily): Rig {
     liveSession: (id) => live.has(id),
     sessionProject: (id) => (live.has(id) ? { projectId: id === 's1' ? 'p1' : null } : null),
     repliesName: (_id, written) => named.has(written),
+    mailsLink: (id, written) => mailed.has(`${id} ${written}`),
     writtenPath: (id, written) => (live.has(id) ? writtenAt(os, written) : null),
     page: (html, hostOrigin, scripts) => ({ csp: 'isolated', body: JSON.stringify({ html, hostOrigin, scripts }) }),
     allowedOrigins: [ORIGIN],
@@ -70,7 +72,7 @@ function rig(as: OsFamily): Rig {
     changed: () => changes.push(os.clock.now()),
     linked: new LinkedReportPages(call, () => os.clock.now()),
   })
-  return { os, store, reports, root, changes, named, live, linkedDocs, linkedAsked }
+  return { os, store, reports, root, changes, named, mailed, live, linkedDocs, linkedAsked }
 }
 
 function write(r: Rig, id: string, html: string): string {
@@ -331,8 +333,8 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
   it('records the session whose reply links a report, first one only, and keeps its project once the session is gone', () => {
     const r = rig(as)
     const file = write(r, '2026-12-15-plan', '<h1>The <em>plan</em></h1>')
-    r.reports.noteReply('s1', `Done: [the plan](${file}) and again ${file}.`)
-    r.reports.noteReply('s2', `See ${file}`)
+    r.reports.noteLinks('s1', `Done: [the plan](${file}) and again ${file}.`)
+    r.reports.noteLinks('s2', `See ${file}`)
     expect(r.reports.list()[0]).toMatchObject({ id: '2026-12-15-plan', title: 'The plan', sessionId: 's1', projectId: 'p1' })
     r.live.delete('s1')
     expect(r.reports.list()[0]).toMatchObject({ sessionId: null, projectId: 'p1' })
@@ -344,10 +346,10 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     write(r, '2026-12-15-b', '')
     write(r, '2026-12-15-c', '')
     const elsewhere = r.os.paths.path.join(r.os.env.home, 'other', 'reports', '2026-12-15-a', 'index.html')
-    r.reports.noteReply('s2', `[x](${elsewhere})`)
+    r.reports.noteLinks('s2', `[x](${elsewhere})`)
     expect(r.reports.list().every((e) => e.sessionId === null)).toBe(true)
     const url = r.os.paths.toFileUrl(r.os.paths.path.join(r.root, '2026-12-15-c', 'index.html')).href
-    r.reports.noteReply('s2', `[a](~/Centralu/reports/2026-12-15-a/index.html) [b](../Centralu/reports/2026-12-15-b/index.html) [c](${url})`)
+    r.reports.noteLinks('s2', `[a](~/Centralu/reports/2026-12-15-a/index.html) [b](../Centralu/reports/2026-12-15-b/index.html) [c](${url})`)
     expect(r.reports.list().map((e) => e.sessionId)).toEqual(['s2', 's2', 's2'])
   })
 
@@ -361,6 +363,28 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     r.named.add(other)
     expect(r.reports.resolve('s1', other)).toBeNull()
     expect(r.reports.resolve('gone', file)).toBeNull()
+  })
+
+  it('resolves a report a mail of that session links, for no other session, and keeps the first link (#3093)', () => {
+    const r = rig(as)
+    const file = write(r, '2026-12-15-plan', '<title>Plan</title>')
+    r.mailed.add(`s1 ${file}`)
+    expect(r.reports.resolve('s2', file)).toBeNull()
+    expect(r.reports.resolve('s1', file)).toMatchObject({ id: '2026-12-15-plan', sessionId: 's1', projectId: 'p1' })
+    r.mailed.add(`s2 ${file}`)
+    expect(r.reports.resolve('s2', file)).toMatchObject({ sessionId: 's1', projectId: 'p1' })
+  })
+
+  it('says the list changed when a report gets its session, and only then (#3093)', () => {
+    const r = rig(as)
+    const [plan, costs] = ['2026-12-15-plan', '2026-12-15-costs'].map((id) => write(r, id, ''))
+    r.reports.noteLinks('s1', `See ${plan}`)
+    expect(r.changes).toHaveLength(1)
+    r.reports.noteLinks('s2', `See ${plan}`)
+    expect(r.changes).toHaveLength(1)
+    r.mailed.add(`s1 ${costs}`)
+    r.reports.resolve('s1', costs!)
+    expect(r.changes).toHaveLength(2)
   })
 
   it('gives a frame address only to an allowed window origin, behind the secret, and serves the report isolated', async () => {
@@ -534,14 +558,14 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
   it('links a report only once it exists, and forgets the link when the report goes', async () => {
     const r = rig(as)
     const file = r.os.paths.path.join(r.root, '2026-12-16-future', 'index.html')
-    r.reports.noteReply('s2', `Soon: ${file}`)
+    r.reports.noteLinks('s2', `Soon: ${file}`)
     write(r, '2026-12-16-future', '<title>Future</title>')
-    r.reports.noteReply('s1', `Here: ${file}`)
+    r.reports.noteLinks('s1', `Here: ${file}`)
     expect(r.reports.list()[0]).toMatchObject({ sessionId: 's1' })
     r.os.files.rmSync(r.os.paths.path.join(r.root, '2026-12-16-future'), { recursive: true })
     expect(r.reports.list()).toEqual([])
     write(r, '2026-12-16-future', '<title>Future</title>')
-    r.reports.noteReply('s2', `Again: ${file}`)
+    r.reports.noteLinks('s2', `Again: ${file}`)
     expect(r.reports.list()[0]).toMatchObject({ sessionId: 's2', projectId: null })
   })
 

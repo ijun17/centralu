@@ -17,6 +17,7 @@ import { MailChoices, pickedIn } from './MailChoices.js'
 import { ApprovalCard } from '../approval/ApprovalCard.js'
 import { QuestionCard } from '../approval/QuestionCard.js'
 import { LastAnswer } from '../session/LastAnswer.js'
+import { MailReports } from '../reports/ReplyReports.js'
 import { mailPane, type PaneShows } from './inboxList.js'
 import { ContinueButton, opensAs } from './RowActions.js'
 import { replyMode } from './replyMode.js'
@@ -127,6 +128,7 @@ function MailBubble({ mail: m, plain = false, opened = false, children }: { mail
         {own && <MailFiles files={own.attachments} sessionId={m.to.sessionId} />}
         {own && <MailSecrets secrets={own.secrets} />}
       </div>
+      <MailReports mail={m} />
       {children}
     </div>
   )

@@ -6,18 +6,18 @@ import { MarkLine } from '../../components/MarkLine.jsx'
 import { useStore } from '../../store/store.js'
 import { ConversationMail } from './ConversationMail.jsx'
 
-export function MailMark({ text, delivered = [], sent = false, sessionId }: { text: string; delivered?: MailDelivered[]; sent?: boolean; sessionId: string }) {
+export function MailMark({ text, delivered = [], sent = false, sessionId, arriving }: { text: string; delivered?: MailDelivered[]; sent?: boolean; sessionId: string; arriving: boolean }) {
   const peekMail = useStore((s) => s.peekMail)
   const peeks = useStore(useShallow((s) => delivered.map((d) => s.mailPeeks[d.messageId])))
   const mails = peeks.flatMap((p) => (p?.state === 'read' ? [p.mail] : []))
-  const [arriving] = useState(mails.length === 0)
+  const [fades] = useState(arriving)
   const failed = peeks.find((p) => p?.state === 'failed')
   const gone = peeks.filter((p) => p?.state === 'gone').length
   const unread = delivered.length - mails.length - gone
   return (
-    <div className="flex flex-col gap-3 has-[[data-mail-whole]]:gap-6">
+    <div className="flex flex-col gap-3 has-[[data-mail]]:gap-6">
       {mails.map((m) => (
-        <ConversationMail key={m.id} mail={m} sessionId={sessionId} sent={sent || (m.sender.sessionId === sessionId && m.to.sessionId !== sessionId)} arriving={arriving} />
+        <ConversationMail key={m.id} mail={m} sessionId={sessionId} sent={sent || (m.sender.sessionId === sessionId && m.to.sessionId !== sessionId)} arriving={fades} />
       ))}
       {(unread > 0 || delivered.length === 0) && (
         <MarkLine

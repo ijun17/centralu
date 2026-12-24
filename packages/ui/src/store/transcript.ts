@@ -1,5 +1,6 @@
 import { formatCount } from '../app/format.js'
 import {
+  CONTEXT_FILLING_LABEL,
   subagentStepRow,
   type Attachment,
   type MailDelivered,
@@ -269,8 +270,11 @@ const KNOWN_MARKERS: ReadonlySet<string> = new Set([
 
 type Marker = Extract<NormalizedEvent, { type: 'compaction' | 'error' | 'conversation_reset' | 'notice' }>
 
-export function foldable(item: ChatItem, hasView: (callId: string) => boolean): boolean {
+export type FoldFacts = { hasView: (callId: string) => boolean; withPerson: (mailId: string) => boolean }
+
+export function foldable(item: ChatItem, { hasView, withPerson }: FoldFacts): boolean {
   if (item.kind === 'reasoning') return true
+  if (item.kind === 'mark') return item.notice?.mail ? !mailIdsIn([item]).some(withPerson) : !!item.notice?.contextFilling
   if (item.kind !== 'tool') return false
   if (/propose_worktree_session$/.test(item.tool)) return false
   return !(item.callId && hasView(item.callId))
@@ -309,6 +313,7 @@ export type NoticeLine = {
   mail?: true
   delivered?: MailDelivered[]
   sent?: true
+  contextFilling?: true
 }
 
 function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine | null {
@@ -322,6 +327,7 @@ function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine
     ...(e.summary ? { summary: e.summary, original: e.text } : {}),
     ...(e.items?.length ? { items: e.items } : {}),
     ...(e.hint ? { hint: e.hint } : {}),
+    ...(e.from === 'Centralu' && e.label === CONTEXT_FILLING_LABEL ? { contextFilling: true } : {}),
   }
 }
 

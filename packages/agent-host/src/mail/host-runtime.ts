@@ -34,6 +34,7 @@ export function mailHost(deps: MailHostDeps) {
     mailbox: mail.mailbox,
     across: mail.across,
     delivery: mail.delivery,
+    sent: mail.sent,
     afterReady: () => mail.afterReady(),
     person,
     linked({ reverse, ...peers }: MailAcrossDeps): void {

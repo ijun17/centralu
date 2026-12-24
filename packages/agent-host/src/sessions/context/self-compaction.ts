@@ -1,5 +1,5 @@
 import { durationText } from '../../timing.js'
-import type { AutoCompact, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
+import { CONTEXT_FILLING_LABEL, type AutoCompact, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../../idle.js'
 import type { StoredThen, ThenKeep, ThenStage } from './then-keep.js'
 import { withHookText } from '../hooks.js'
@@ -45,7 +45,7 @@ export const COMPACT_LABELS = {
   stepNotSent: 'next step not sent',
   wentOnAfterRestart: 'went on after a restart',
   restarted: 'restart during a compaction',
-  contextFilling: 'context filling up',
+  contextFilling: CONTEXT_FILLING_LABEL,
 } as const
 
 export const COMPACT_FLOOR_TOKENS = 100_000

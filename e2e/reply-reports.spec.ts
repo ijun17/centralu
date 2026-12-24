@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { emitEvent, newSession, setup } from './fixtures/control.js'
-import { mailLine } from './fixtures/mail-lines.js'
+import { openFolds } from './fixtures/folds.js'
+import { answerTo, bubble, mailLine, party, PERSON, seed, twoSessions } from './fixtures/mail-lines.js'
 import { screenshots } from './fixtures/screenshots.js'
 
 const ROOT = '/Users/you/Centralu/reports'
@@ -41,9 +42,10 @@ const TWO = [
   { id: '2026-12-15-costs', title: 'Report costs' },
 ]
 const say = (page: Page, text: string) => emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text })
+const under = (page: Page, words: string) => page.getByTestId('chat-stream').locator('[data-index]').filter({ hasText: words })
 const heights = (page: Page) => page.getByTestId('report-card').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)))
 
-test('a reply that links two reports, one of them twice, gets one card each once the answer is complete, under the bubble that links it last, that opens the report', async ({ page }) => {
+test('a reply that links two reports, one of them twice, gets one card each, under the last finished bubble that links it, that opens the report', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'make me a report')
   await writeReports(page, TWO)
@@ -52,8 +54,10 @@ test('a reply that links two reports, one of them twice, gets one card each once
   await emitEvent(page, 0, { type: 'tool_call', callId: 'c1', summary: { tool: 'Read', title: 'notes.md', paths: [] } })
   await say(page, `Sales again: ${ROOT}/2026-12-15-sales/index.html`)
   await expect(page.getByTestId('chat-stream')).toContainText('Sales again')
-  await expect(page.getByTestId('reply-reports')).toHaveCount(0)
+  await expect(under(page, 'Done:').getByTestId('report-card')).toHaveCount(2)
+  await expect(cards).toHaveCount(2)
   await emitEvent(page, 0, { type: 'turn_complete' })
+  await expect(under(page, 'Sales again').getByTestId('report-card')).toHaveCount(1)
   await expect(cards).toHaveCount(2)
   await expect.poll(() => cards.evaluateAll(([a, b]) => b!.getBoundingClientRect().top >= a!.getBoundingClientRect().bottom)).toBe(true)
   await expect(cards.getByTestId('report-preview')).toHaveCount(2)
@@ -101,6 +105,84 @@ test('a reply keeps its report card and its time in place while mail or a compac
   await kept()
   await expect(page.getByTestId('chat-stream').getByTestId('said-at')).toHaveCount(4)
   await screenshots(page, 'report-two-turns-later')
+})
+
+const fromEnd = (page: Page) => page.getByTestId('chat-stream').evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop))
+
+const watchPlace = (page: Page, words: string) =>
+  page.getByText(words, { exact: true }).evaluate((el) => {
+    const start = el.getBoundingClientRect().top
+    const w = window as any
+    w.__moved = 0
+    const frame = () => {
+      w.__moved = Math.max(w.__moved, el.isConnected ? Math.abs(el.getBoundingClientRect().top - start) : Infinity)
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  })
+
+test('a finished bubble has its card while the turn goes on, the bubble being written has none, and no card moves what is read (#3093)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 })
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'make me a report')
+  await writeReports(page, TWO)
+  const cards = page.getByTestId('chat-stream').getByTestId('report-card')
+  await say(page, Array.from({ length: 30 }, (_, i) => `Line ${i} of the plan`).join('\n\n'))
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'r1', summary: { tool: 'Bash', title: 'pnpm report', paths: [] } })
+  await say(page, `The numbers are in: ${ROOT}/2026-12-15-sales/index.html`)
+  await expect(under(page, 'The numbers are in')).toBeInViewport()
+  await expect(page.getByTestId('reply-reports')).toHaveCount(0)
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'r2', summary: { tool: 'Bash', title: 'pnpm test', paths: [] } })
+  await expect(under(page, 'The numbers are in').getByTestId('report-preview')).toBeInViewport({ ratio: 0.95 })
+  await expect.poll(() => fromEnd(page)).toBeLessThanOrEqual(1)
+  await screenshots(page, 'report-running-turn')
+
+  await page.getByTestId('chat-stream').hover()
+  await page.mouse.wheel(0, -260)
+  await expect.poll(() => fromEnd(page)).toBeGreaterThan(259)
+  await watchPlace(page, 'Line 28 of the plan')
+  await say(page, `And with the costs: ${ROOT}/2026-12-15-sales/index.html, ${ROOT}/2026-12-15-costs/index.html`)
+  await expect(cards).toHaveCount(1)
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'r3', summary: { tool: 'Bash', title: 'pnpm lint', paths: [] } })
+  await expect(under(page, 'And with the costs').getByTestId('report-card')).toHaveCount(2)
+  await expect(cards).toHaveCount(2)
+  expect(await page.evaluate(() => (window as any).__moved as number)).toBeLessThanOrEqual(1)
+})
+
+test('a mail of a session has the card of the report it links, above its choices in the conversation and in the Inbox, one between agents only in an opened run, one of the person none (#3093)', async ({ page }) => {
+  const { other, sid } = await twoSessions(page)
+  await writeReports(page, TWO)
+  const link = (name: string) => `[the ${name}](${ROOT}/2026-12-15-${name}/index.html)`
+  const ask = await seed(page, { from: party(sid, 'this'), body: `Which one goes out? ${link('sales')}`, choices: ['The short one', 'The long one'] })
+  const toAgent = await seed(page, { from: party(sid, 'this'), to: party(other, 'Parser'), body: `Check ${link('costs')}`, needsReply: false })
+  const byPerson = await seed(page, { from: PERSON, to: party(sid, 'this'), body: `Look at ${ROOT}/2026-12-15-costs/index.html`, needsReply: false })
+  await mailLine(page, sid, [byPerson])
+  await mailLine(page, sid, [toAgent], true)
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 mail')
+  await mailLine(page, sid, [ask], true)
+  const between = async (row: Locator) => {
+    await expect(row.getByTestId('report-preview')).toHaveCount(1)
+    const [words, card, choices] = await Promise.all([row.getByText('Which one goes out?'), row.getByTestId('report-card'), row.getByTestId(`mail-ask-choices-${ask}`)].map((part) => part.boundingBox()))
+    expect([card!.y >= words!.y + words!.height, choices!.y >= card!.y + card!.height]).toEqual([true, true])
+  }
+  await between(bubble(page, ask))
+  await expect(page.getByTestId('report-card')).toHaveCount(1)
+  await expect.poll(() => fromEnd(page)).toBeLessThanOrEqual(1)
+  await screenshots(page, 'report-in-mail')
+  await openFolds(page)
+  await expect(bubble(page, toAgent).getByTestId('report-card')).toContainText('Report costs')
+  await expect(bubble(page, byPerson).getByTestId('report-card')).toHaveCount(0)
+
+  await page.getByTestId('counter').click()
+  await page.getByTestId(`mail-waiting-${ask}`).click()
+  const inPane = page.getByTestId(`mail-bubble-${ask}`)
+  await between(inPane)
+  await screenshots(page, 'report-in-inbox')
+  await inPane.getByTestId(`mail-ask-choices-${ask}-1`).click()
+  await expect.poll(async () => (await answerTo(page, ask))?.choice?.n).toBe(1)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId(`mail-ask-choices-${ask}`)).toContainText('Answered')
+  await between(bubble(page, ask))
 })
 
 for (const width of [1280, 380]) {

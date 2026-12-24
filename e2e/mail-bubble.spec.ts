@@ -1,6 +1,17 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+import { nextFrames } from './fixtures/control.js'
 import { link } from './fixtures/sidebar-machines.js'
-import { bubble, mailLine, party, PERSON, seed, twoSessions, unfold } from './fixtures/mail-lines.js'
+import { openFolds } from './fixtures/folds.js'
+import { bubble, mailLine, party, PERSON, seed, twoSessions } from './fixtures/mail-lines.js'
+
+const ranCall = (page: Page, sid: string, callId: string) =>
+  page.evaluate(
+    ([sessionId, id]) => {
+      ;(window as any).__mock.emit({ type: 'tool_call', sessionId, callId: id, summary: { tool: 'Bash', title: 'pnpm test', paths: [] } })
+      ;(window as any).__mock.emit({ type: 'tool_result', sessionId, callId: id, ok: true, summary: 'ok' })
+    },
+    [sid, callId] as const,
+  )
 
 test('Mail in a conversation is a bubble: the side says the direction, it tells who wrote it, and its session is a press away (#2985)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
@@ -17,10 +28,8 @@ test('Mail in a conversation is a bubble: the side says the direction, it tells 
   await mailLine(page, sid, [out], true)
   const beforeTheMark = await seed(page, { from: party(sid, 'this'), to: party(other, 'Parser'), body: 'Sent before mails were marked.', needsReply: false })
   await mailLine(page, sid, [beforeTheMark])
+  await openFolds(page)
   await expect(bubble(page, beforeTheMark)).toHaveAttribute('data-sent', 'true')
-
-  await unfold(bubble(page, fromAgent))
-  await unfold(bubble(page, out))
   await expect(bubble(page, fromAgent).locator('strong')).toHaveText('draft')
   await expect(bubble(page, fromPerson)).toContainText('Keep the *old* name.')
   await expect(page.getByTestId('mail-line-gone')).toHaveText('1 message is no longer kept')
@@ -36,9 +45,8 @@ test('Mail in a conversation is a bubble: the side says the direction, it tells 
     })
   const [person, agent, sent] = [await look(fromPerson), await look(fromAgent), await look(out)]
   expect(person.right).toBeLessThan(1)
-  expect(agent.right).toBeLessThan(1)
-  expect(sent.left).toBeLessThan(1)
-  expect(sent.right).toBeGreaterThan(50)
+  expect(person.left).toBeGreaterThan(50)
+  for (const one of [agent, sent]) expect(Math.max(one.left, one.right)).toBeLessThan(1)
   expect([person.by, agent.by, sent.by]).toEqual(['person', 'other', 'other'])
   for (const one of [person, agent, sent]) expect(one).toMatchObject({ headInside: true })
 
@@ -56,7 +64,7 @@ test('A mail to the person can be answered from its bubble while it waits, then 
   await mailLine(page, sid, [toAgent], true)
   const choices = page.getByTestId(`mail-ask-choices-${ask}`)
   await expect(choices).toContainText('Waiting for your answer')
-  await unfold(bubble(page, toAgent))
+  await openFolds(page)
   await expect(page.getByTestId(`mail-ask-choices-${toAgent}-1`)).toBeDisabled()
   await page.getByTestId(`mail-ask-choices-${ask}-2`).click()
   await expect(choices).toContainText('You chose')
@@ -105,44 +113,79 @@ for (const [what, body] of [
   })
 }
 
-test('Mail between agents is one folded line each, who and kind and none of its words, unread too, and opens to the whole mail and its session (#3013, #3047)', async ({ page }) => {
+test('Mail between agents joins the run of calls around it, and an opened run has each as its whole bubble, with its session a press away (#3099)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
-  await page.setViewportSize({ width: 360, height: 720 })
-  const long = 'A first sentence that is far longer than what a narrow panel can hold on its one line. The rest\n\nof the **mail**.'
-  const ids = [await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: long }), await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: 'Second. More.', needsReply: false })]
-  await page.evaluate(() => {
-    const mail = (window as any).__mock.mail
-    const peek = mail.peek.bind(mail)
-    mail.peek = async (q: { id: string }) => ({ mail: { ...(await peek(q)).mail, unread: true, kind: 'ask' } })
-  })
+  const ids = [await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: 'The draft.\n\nThe rest of the **mail**.' }), await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: 'Second.', needsReply: false })]
+  await ranCall(page, sid, 'c1')
   await mailLine(page, sid, ids)
-  const [first, second] = ids.map((id) => bubble(page, id))
-  await expect(first!.getByTestId('mark-toggle')).toHaveAttribute('aria-expanded', 'false')
-  await expect(first!.getByTestId('mail-line-summary')).toHaveText('From Parser · Ask')
-  await expect(second!.getByTestId('mail-line-summary')).toHaveText('From Parser · Ask')
-  await expect(page.getByTestId('mail-line-body')).toHaveCount(0)
-  await expect(page.getByTestId('fold-line')).toHaveCount(0)
-  await unfold(first!)
-  await expect(first!.getByTestId('mail-line-body').locator('strong')).toHaveText('mail')
-  await expect(second!.getByTestId('mail-line-body')).toHaveCount(0)
-  await expect(first!.getByTestId('mail-line-reply')).toHaveCount(0)
-  await first!.getByTestId('mail-line-session').click()
+  await ranCall(page, sid, 'c2')
+  await expect(page.getByTestId('fold-summary')).toHaveText('2 tools · 2 mails')
+  await expect(page.locator('[data-mail], [data-mark="mail"]')).toHaveCount(0)
+  await openFolds(page)
+  await expect(bubble(page, ids[0]!).getByTestId('mail-line-body').locator('strong')).toHaveText('mail')
+  await expect(bubble(page, ids[1]!).getByTestId('mail-line-body')).toHaveText('Second.')
+  await expect(page.getByTestId('mail-line-reply')).toHaveCount(0)
+  await bubble(page, ids[0]!).getByTestId('mail-line-session').click()
   await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(other)
 })
 
-test('A mail with a session on a linked computer tells the computer apart from the name, folded and opened (#3047)', async ({ page }) => {
+test('A mail that arrives in a running turn comes in where it stays: one of an agent only ever in the run, one of the person never in it (#3099)', async ({ page }) => {
+  const { other, sid } = await twoSessions(page)
+  const fromAgent = await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: 'The port is 8080.', needsReply: false })
+  const fromPerson = await seed(page, { from: PERSON, to: party(sid, 'this'), body: 'Use 9090.', needsReply: false })
+  await page.evaluate(() => {
+    const w = window as any
+    const mail = w.__mock.mail
+    const peek = mail.peek.bind(mail)
+    w.__asked = []
+    w.__drawn = []
+    mail.peek = (q: { id: string }) => {
+      w.__asked.push(q.id)
+      return new Promise((answer) => (w.__answer = answer)).then(() => peek(q))
+    }
+    const draw = () => {
+      const now = [...document.querySelectorAll('[data-testid="chat-stream"] :is([data-testid="fold-summary"], [data-mail], [data-mark="mail"])')].map((el) => el.getAttribute('data-mail') ?? el.textContent).join(' | ')
+      if (w.__drawn.at(-1) !== now) w.__drawn.push(now)
+    }
+    new MutationObserver(draw).observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
+  const drawn = () => page.evaluate(() => (window as any).__drawn as string[])
+  const arrives = async (id: string) => {
+    await mailLine(page, sid, [id])
+    await expect.poll(() => page.evaluate(() => (window as any).__asked.at(-1) as string)).toBe(id)
+    await nextFrames(page, 5)
+    await page.evaluate(() => (window as any).__answer())
+  }
+  await page.evaluate((s) => (window as any).__mock.emit({ type: 'tool_call', sessionId: s, callId: 'c1', summary: { tool: 'Bash', title: 'pnpm test', paths: [] } }), sid)
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 tool')
+  await arrives(fromAgent)
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 tool · 1 mail')
+  await arrives(fromPerson)
+  await expect(bubble(page, fromPerson)).toBeVisible()
+  expect((await drawn()).filter(Boolean)).toEqual(['1 tool', '1 tool · 1 mail', `1 tool · 1 mail | ${fromPerson}`])
+})
+
+test('A search hit on a mail in a folded run opens the run (#3099)', async ({ page }) => {
+  const { other, sid } = await twoSessions(page)
+  const id = await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: 'The port is 8080.', needsReply: false })
+  await ranCall(page, sid, 'c1')
+  await page.evaluate(([s, messageId]) => (window as any).__mock.emit({ type: 'notice', sessionId: s, seq: 4, level: 'info', from: 'Centralu', label: 'mail', text: '1 message', mail: [{ messageId }] }), [sid, id] as const)
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 tool · 1 mail')
+  await page.evaluate((s) => (window as any).__store.getState().openSearchHit(s, 4), sid)
+  await expect(bubble(page, id)).toBeInViewport()
+})
+
+test('A mail with a session on a linked computer tells the computer apart from the name (#3047)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
   const studio = await link(page, 'Studio')
   const away = await seed(page, { from: party(sid, 'this'), to: party(`${studio}.w1`, 'Work on mail on Studio'), body: 'Go on.', needsReply: false })
   const here = await seed(page, { from: party(other, 'Work on Studio'), to: party(sid, 'this'), body: 'Done.', needsReply: false })
   await mailLine(page, sid, [away], true)
   await mailLine(page, sid, [here])
-  await unfold(bubble(page, away))
-  for (const at of ['mail-line-summary', 'mail-line-head']) {
-    await expect(bubble(page, away).getByTestId(at).getByTestId('mail-line-party')).toHaveText('Work on mail')
-    await expect(bubble(page, away).getByTestId(at).getByTestId('mail-line-computer')).toHaveText('on Studio')
-  }
-  await expect(bubble(page, away).getByTestId('mail-line-summary')).toHaveAttribute('title', 'Work on mail on Studio')
+  await openFolds(page)
+  await expect(bubble(page, away).getByTestId('mail-line-party')).toHaveText('Work on mail')
+  await expect(bubble(page, away).getByTestId('mail-line-computer')).toHaveText('on Studio')
+  await expect(bubble(page, away).getByTitle('Work on mail on Studio')).toBeVisible()
   await expect(bubble(page, here).getByTestId('mail-line-party')).toHaveText('Work on Studio')
   await expect(bubble(page, here).getByTestId('mail-line-computer')).toHaveCount(0)
 })
@@ -154,9 +197,9 @@ test('The computer beside a session name takes its own width, and stays whole be
   const ids: string[] = []
   for (const name of ['Parser', long]) ids.push(await seed(page, { from: party(sid, 'this'), to: party(`${studio}.w${ids.length}`, `${name} on Studio`), body: 'Go on.', needsReply: false }))
   await mailLine(page, sid, ids, true)
-  for (const id of ids) await unfold(bubble(page, id))
-  const shown = (id: string, at: string) =>
-    bubble(page, id).getByTestId(at).evaluate((line) => {
+  await openFolds(page)
+  const shown = (id: string) =>
+    bubble(page, id).getByTestId('mail-line-head').evaluate((line) => {
       const [name, computer] = ['mail-line-party', 'mail-line-computer'].map((part) => line.querySelector<HTMLElement>(`[data-testid="${part}"]`)!)
       const words = document.createRange()
       words.selectNodeContents(computer!)
@@ -164,10 +207,8 @@ test('The computer beside a session name takes its own width, and stays whole be
     })
   for (const width of [1300, 380]) {
     await page.setViewportSize({ width, height: 720 })
-    for (const at of ['mail-line-summary', 'mail-line-head']) {
-      await expect.poll(() => shown(ids[0]!, at), `${at} at ${width} px`).toEqual({ nameCut: false, blankAfterComputer: 0 })
-      await expect.poll(() => shown(ids[1]!, at), `${at} at ${width} px`).toEqual({ nameCut: true, blankAfterComputer: 0 })
-    }
+    await expect.poll(() => shown(ids[0]!), `at ${width} px`).toEqual({ nameCut: false, blankAfterComputer: 0 })
+    await expect.poll(() => shown(ids[1]!), `at ${width} px`).toEqual({ nameCut: true, blankAfterComputer: 0 })
   }
 })
 
@@ -181,7 +222,7 @@ test('In a narrow window a mail bubble writes its sender in full before the kind
     mail.peek = async ({ id: one }: { id: string }) => ({ mail: { ...(await peek({ id: one })).mail, kind: 'answer' } })
   })
   await mailLine(page, sid, [id])
-  await unfold(bubble(page, id))
+  await openFolds(page)
   const name = bubble(page, id).getByTestId('mail-line-session').getByTestId('mail-line-party')
   await expect(name).toHaveText('checkout retries')
   expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
@@ -194,11 +235,11 @@ test('A mail bubble stays inside its column with an unbroken word, at a narrow w
   const id = await seed(page, { from: party(other, 'A long session name that cannot fit'), to: party(sid, 'this'), body: `${'x'.repeat(300)} and more words after it`, needsReply: false })
   await mailLine(page, sid, [id])
   await page.evaluate(() => (document.documentElement.style.fontSize = '24px'))
-  await unfold(bubble(page, id))
+  await openFolds(page)
   await expect(bubble(page, id).getByTestId('mail-line-body')).toContainText('and more words after it')
   const over = await bubble(page, id).evaluate((row) => {
     const r = row.getBoundingClientRect()
-    return [...row.querySelectorAll('[data-testid="mark-toggle"], [data-mail-by], [data-testid="mail-line-head"] > *')].filter((el) => {
+    return [...row.querySelectorAll('[data-mail-by], [data-testid="mail-line-head"] > *')].filter((el) => {
       const b = el.getBoundingClientRect()
       return b.left < r.left - 1 || b.right > r.right + 1
     }).length
@@ -210,14 +251,16 @@ test('A mail the session sent shows once: its bubble, and not the call that sent
   const { other, sid } = await twoSessions(page)
   const id = await seed(page, { from: party(sid, 'this'), to: party(other, 'Parser'), body: 'The port is 8080.', needsReply: false })
   await page.evaluate((s) => (window as any).__mock.emit({ type: 'tool_call', sessionId: s, callId: 'c1', summary: { tool: 'mcp__centralu__mail', title: 'The port is 8080.', centralu: { tool: 'mail', label: 'Sent mail' } } }), sid)
-  await expect(page.getByTestId('fold-line')).toHaveCount(1)
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 tool')
   await mailLine(page, sid, [id], true)
   await page.evaluate(([s, m]) => (window as any).__mock.emit({ type: 'tool_result', sessionId: s, callId: 'c1', ok: true, summary: `Sent to Parser (s1) as ${m}, a note. It needs no answer.` }), [sid, id] as const)
-  await expect(bubble(page, id).getByTestId('mail-line-summary')).toHaveText('To Parser')
-  await expect(page.getByTestId('fold-line')).toHaveCount(0)
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 mail')
+  await openFolds(page)
+  await expect(bubble(page, id).getByTestId('mail-line-head')).toContainText('Parser')
+  await expect(page.getByTestId('tool-card')).toHaveCount(0)
 })
 
-test('A mail that could not be read is its one line with the reason, and opening it reads again (#2985)', async ({ page }) => {
+test('A mail that could not be read is one line in the run with the reason, and opening it reads again in place (#2985, #3099)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
   const id = await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: 'The port is 8080.', needsReply: false })
   await page.evaluate(() => {
@@ -229,10 +272,13 @@ test('A mail that could not be read is its one line with the reason, and opening
     }
   })
   await mailLine(page, sid, [id])
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 mail')
+  await openFolds(page)
   const toggle = page.locator('[data-mark="mail"]').getByTestId('mark-toggle')
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await toggle.click()
-  await expect(bubble(page, id).getByTestId('mail-line-summary')).toHaveText('From Parser')
-  await expect(page.locator('[data-mark="mail"]')).toHaveCount(1)
+  await expect(bubble(page, id).getByTestId('mail-line-body')).toHaveText('The port is 8080.')
+  await expect(page.locator('[data-mark="mail"]')).toHaveCount(0)
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 mail')
   await expect(page.getByTestId('mail-line-failed')).toHaveCount(0)
 })
