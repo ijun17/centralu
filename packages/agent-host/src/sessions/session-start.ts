@@ -370,7 +370,7 @@ export class SessionStarts {
       this.own().processes.running.set(id, launched)
       handle.applyRules?.(this.own().cards.approvalRules.rulesFor(id, m.projectId))
       this.modules().usage.ledger.note(id, this.own().restartPolicy.restartReasons.get(id) ?? how.cause)
-      this.own().restartPolicy.restartReasons.delete(id)
+      if (this.own().restartPolicy.restartReasons.delete(id)) this.own().processes.noticeTrustRestart(id)
       this.own().restartPolicy.trustRestartNotice.delete(id)
       announced = true
       how.announce?.(handle, agentVersion)

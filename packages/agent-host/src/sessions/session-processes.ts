@@ -192,14 +192,11 @@ export class SessionProcesses {
   }
 
   private beginRestart(sessionId: string, cause: RebuildCause | undefined): void {
-    if (cause) {
-      this.own().restartPolicy.restartReasons.set(sessionId, cause)
-      if (cause === 'launch_settings') console.error(`[sessions] restarting ${sessionId}: launch settings changed or previously unrecorded`)
-    }
+    this.own().restartPolicy.restartReasons.set(sessionId, cause ?? 'new_process')
+    if (cause === 'launch_settings') console.error(`[sessions] restarting ${sessionId}: launch settings changed or previously unrecorded`)
     this.own().restartPolicy.restartAfterTurn.delete(sessionId)
     this.own().restartPolicy.definitionsRestartAfterTurn.delete(sessionId)
     this.own().restartPolicy.launchSettingsRestartAfterTurn.delete(sessionId)
-    this.noticeTrustRestart(sessionId)
     this.own().restartPolicy.clearBackgroundHold(sessionId)
   }
 
