@@ -1,4 +1,5 @@
 import type { SessionEvents, TurnContinue } from './port.js'
+import type { InputGiven } from './session-events.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, SessionInfo } from '@cc/protocol'
 import { alwaysAllowKey } from '@cc/protocol'
@@ -23,19 +24,12 @@ export class TurnInputs {
   ) {}
 
   readonly turnObservers = new Map<string, Set<TurnWait>>()
-  async send(
-    sessionId: string,
-    text: string,
-    attachments?: Attachment[],
-    from?: { sessionId: string; name: string },
-    fromPerson = false,
-    fromScript?: { credential: string },
-  ): Promise<void> {
-    await this.own().events.deliver(sessionId, text, attachments, from, false, undefined, 'inline', undefined, undefined, undefined, from || fromScript ? false : fromPerson, fromScript)
+  async send(sessionId: string, text: string, attachments?: Attachment[], from: Pick<InputGiven, 'fromPerson' | 'fromScript'> = {}): Promise<void> {
+    await this.own().events.deliver(sessionId, text, { ...(attachments ? { attachments } : {}), ...from, fromPerson: from.fromPerson === true && !from.fromScript })
   }
 
   async sendFromApp(sessionId: string, text: string, app: AppMessageSource, place: AppViewPlace = 'inline'): Promise<void> {
-    return this.own().events.deliver(sessionId, text, undefined, undefined, false, app, place)
+    return this.own().events.deliver(sessionId, text, { fromApp: app, fromAppVia: place })
   }
 
   respondApproval(

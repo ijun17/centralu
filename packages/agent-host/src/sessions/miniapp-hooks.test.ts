@@ -207,7 +207,7 @@ describe('the first message of a session that was handed off', () => {
     const next = async () => {
       answer = () => null
       const later = testHost(w.store, w.adapters, () => {})
-      await later.events.deliverNow(id, 'again', undefined, undefined, false)
+      await later.events.deliverNow(id, 'again')
       expect(w.adapter.last!.sent).toEqual(['again'])
       expect(w.adapter.lastOpts!.resumeExternalId).toBeUndefined()
     }
@@ -417,7 +417,7 @@ describe('what a mini app adds to a turn', () => {
       w.adapter.last!.finishTurn()
       gives[1]!(says('b'))
       await vi.waitFor(() => expect(w.adapter.last!.sent).toEqual(['one\n\na', 'two\n\nb']))
-      expect(at('turn.start')).toHaveLength(2)
+      expect(at('turn.start').map((a) => a.given)).toEqual([{ source: 'mail', text: 'one' }, { source: 'mail', text: 'two' }])
     })
 
     it('is asked for once when a message that was asked for first starts a turn it can join', async () => {
@@ -442,11 +442,5 @@ describe('what a mini app adds to a turn', () => {
     give(says('a'))
     await sent
     expect(w.adapter.last!.sent).toEqual(['one\n\na'])
-  })
-
-  it("says who the input is from", async () => {
-    const { id } = await start()
-    await w.mgr.inputs.send(id, 'from a session', undefined, { sessionId: 'caller', name: 'Caller' })
-    expect(at('turn.start').map((a) => a.given)).toMatchObject([{ source: 'mail' }])
   })
 })

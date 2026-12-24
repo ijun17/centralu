@@ -249,7 +249,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
   it('a change of permission hands back a message the CLI had taken and not answered, in the same notice, and not the one its turn answered', async () => {
     await host.sessionSettings.updateSettings(id, { permissionPreset: 'auto' })
     const first = run().read.at(-1)!
-    await host.inputs.send(id, 'and the docs', undefined, undefined, true)
+    await host.inputs.send(id, 'and the docs', undefined, { fromPerson: true })
     await reads('and the docs')
     host.context.compact(id)
     const before = cli.runs.length

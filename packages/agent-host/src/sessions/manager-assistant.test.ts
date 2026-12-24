@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { NormalizedEvent, SessionInfo, ToolName, Attachment } from '@cc/protocol'
+import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionToolCalls } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -11,7 +11,7 @@ import { servedTools } from '../tools/runner.js'
 import { shortId } from '../kernel/session-ref.js'
 import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { FakeAdapter, managerWorld, projectDirs, wtRow } from './manager.test-helpers.js'
+import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { answersGolden } from './assistant-commands.test-helpers.js'
@@ -504,14 +504,6 @@ describe("an ordinary session's tools (#320)", () => {
     expect((await act(a1.tools, 'centralu', 'list_projects')).text).toMatch(/^No tool "centralu" in Centralu/)
   })
 
-  it("is still an ordinary worker to provenance: words it sources reach the Assistant as a notice, not as text", async () => {
-    const { a1, orc } = await setup()
-    await mgr.inputs.send(orc.id, 'READER_SOURCED_SENTINEL', undefined, { sessionId: a1.id, name: 'me' })
-    const sent = adapter.handleOf(orc.id)!.sent
-    expect(sent.some((t) => t.includes('READER_SOURCED_SENTINEL'))).toBe(false)
-    expect(sent.some((t) => t.startsWith('[Centralu] Notice: "me"') && t.includes(shortId(a1.id)))).toBe(true)
-  })
-
   it('cannot be turned off: an "off" stored before or sent by an older window changes nothing', async () => {
     store.settings.setAppSetting('ui_preferences', JSON.stringify({ sessionTools: false }))
     const { shop, a1, a2 } = await setup()
@@ -824,53 +816,10 @@ describe('coordinator sessions an older build left — an ordinary session now (
     expect((await mgr.assistantSlot.runCentraluTool(c.id, 'centralu', { action: 'list_projects' })).text).toMatch(/^No tool "centralu" in Centralu/)
   })
 
-  it('a directive and attachment the Assistant sends to a coordinator session arrive intact in the adapter turn', async () => {
-    const p = await addProject()
-    const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-    const c = await oldCoordinator({ name: 'Coordinator', memberSessionIds: [a.id], roleAppend: 'Role text' })
-    const orc = await mgr.assistantSlot.assistant()
-    expect(mgr.tools.roleOf(orc.id)).toBe('assistant')
-    const handle = adapter.handleOf(c.id)!
-
-    const directive = 'COORDINATOR_DIRECTIVE\nKeep the member order unchanged.'
-    const attachments: Attachment[] = [
-      { kind: 'file', path: 'docs/coordinator.md', name: 'coordinator.md' },
-      { kind: 'file', path: 'docs/member notes.md', name: 'member notes.md' },
-    ]
-    await mgr.inputs.send(c.id, directive, attachments, { sessionId: orc.id, name: 'Assistant' })
-
-    expect(handle.sent.at(-1)).toBe(`${directive}\n\n@docs/coordinator.md\n@docs/member notes.md`)
-  })
-
-  const boot = () =>
-    testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
-
-  it('a directive and attachment the Assistant sends to an ordinary session arrive intact in the adapter turn', async () => {
-    const p = await addProject()
-    store.sessions.upsertSession(wtRow('worker', p.id, { worktree: null }))
-    const m2 = boot()
-    const orc = await m2.assistantSlot.assistant()
-    expect(m2.tools.roleOf('worker')).toBe('session')
-
-    const directive = 'REVIEW_DIRECTIVE\nKeep the review order unchanged.'
-    await m2.inputs.send('worker', directive, undefined, { sessionId: orc.id, name: 'Assistant' })
-    const handle = adapter.handleOf('worker')!
-    expect(handle.sent.at(-1)).toBe(directive)
-    handle.finishTurn()
-
-    const attachments: Attachment[] = [
-      { kind: 'file', path: 'docs/review.md', name: 'review.md' },
-      { kind: 'file', path: 'docs/review notes.md', name: 'review notes.md' },
-    ]
-    await m2.inputs.send('worker', directive, attachments, { sessionId: orc.id, name: 'Assistant' })
-
-    expect(handle.sent.at(-1)).toBe(`${directive}\n\n@docs/review.md\n@docs/review notes.md`)
-  })
-
   it('a message whose words reach the agent framed (a script’s) hands it none of its attachments', async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-    await mgr.inputs.send(a.id, 'Run the export', [{ kind: 'file', path: 'docs/plan.md', name: 'plan.md' }], undefined, false, { credential: 'ci runner' })
+    await mgr.inputs.send(a.id, 'Run the export', [{ kind: 'file', path: 'docs/plan.md', name: 'plan.md' }], { fromScript: { credential: 'ci runner' } })
     const sent = adapter.handleOf(a.id)!.sent.at(-1)!
     expect(sent).toContain('Run the export')
     expect(sent).not.toContain('@docs/plan.md')

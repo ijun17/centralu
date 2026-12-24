@@ -4,7 +4,6 @@ import { TurnHooks, type TurnHooksHost } from './turn-hooks.js'
 import type { SessionAccess } from './session-access.js'
 import type { LaunchRecords } from './launch-records.js'
 import type { ToolQueries } from './tool-queries.js'
-import type { AgentTools } from './ports.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionChildren } from './children/port.js'
 import { relative, resolve, sep } from 'node:path'
@@ -49,8 +48,15 @@ export type SessionEventsOwn = {
   readonly starts: Pick<SessionStarts, 'startsFresh'>
   readonly tenure: Pick<HostTenure, 'refuseWhileLettingGo'>
   readonly toolQueries: Pick<ToolQueries, 'usageFor'>
-  readonly tools: Pick<AgentTools, 'directs'>
   readonly turnContinue: Pick<TurnContinue, 'armAfter' | 'hold' | 'lost' | 'observe' | 'personContinues' | 'supersede'>
+}
+
+export type InputGiven = {
+  attachments?: Attachment[]
+  fromApp?: AppMessageSource
+  fromAppVia?: AppViewPlace
+  fromPerson?: boolean
+  fromScript?: { credential: string }
 }
 
 type MessageSaid = Pick<Extract<NormalizedEvent, { type: 'user_message' }>, 'text' | 'from' | 'fromApp' | 'fromScript' | 'attachments'>
@@ -333,65 +339,43 @@ export class SessionEvents {
       .catch(() => {})
   }
 
-  async deliver(...args: Parameters<SessionEvents['deliverNow']>): Promise<void> {
-    const [sessionId, text, , from, relayed, fromApp] = args
-    if (text === CONTINUE_WORDS && !from && !relayed && !fromApp) this.own().turnContinue.personContinues(sessionId)
+  async deliver(sessionId: string, text: string, given: InputGiven = {}): Promise<void> {
+    if (text === CONTINUE_WORDS && !given.fromApp) this.own().turnContinue.personContinues(sessionId)
     const held = this.own().turnContinue.supersede(sessionId)
     try {
-      await this.deliverNow(...args)
+      await this.deliverNow(sessionId, text, given)
     } catch (e) {
       if (held !== null) this.own().turnContinue.lost(sessionId, held)
       throw e
     }
   }
 
-  async deliverNow(
-    sessionId: string,
-    text: string,
-    attachments: Attachment[] | undefined,
-    from: { sessionId: string; name: string } | undefined,
-    relayed: boolean,
-    fromApp?: AppMessageSource,
-    fromAppVia: AppViewPlace = 'inline',
-    sendInput?: (handle: SessionHandle, text: string, inputId?: string) => void,
-    stillAllowed?: () => string | null,
-    relayedText?: string,
-    fromPerson = false,
-    fromScript?: { credential: string },
-  ): Promise<void> {
-    const allowed = () => {
-      const refused = stillAllowed?.()
-      if (refused) throw rpcError(refused)
-    }
-    const asked = this.turnHooks.added(sessionId, fromApp ? 'miniapp' : fromScript ? 'script' : from ? 'mail' : 'person', text, () => rpcError('Stopped before it was sent.'))
+  async deliverNow(sessionId: string, text: string, { attachments, fromApp, fromAppVia = 'inline', fromPerson, fromScript }: InputGiven = {}): Promise<void> {
+    const asked = this.turnHooks.added(sessionId, fromApp ? 'miniapp' : fromScript ? 'script' : 'person', text, () => rpcError('Stopped before it was sent.'))
     const added = asked ? await asked : ''
-    await this.awake(sessionId, allowed, (m, h) => {
+    await this.awake(sessionId, () => {}, (m, h) => {
       const inputId = centraluInputId()
       this.noteInput(sessionId, inputId, 'person')
-      if (m.autoNamed && m.name === 'New session' && !fromApp && !from && !fromScript) {
+      if (m.autoNamed && m.name === 'New session' && !fromApp && !fromScript) {
         this.host.writeSession(m, { name: truncate(text) })
         this.host.emit({ type: 'session_title', sessionId, title: m.name, auto: true })
       }
       this.keepMessage(
         m,
-        { text, ...(from ? { from } : {}), ...(fromApp ? { fromApp } : {}), ...(fromScript ? { fromScript } : {}), ...(attachments?.length ? { attachments } : {}) },
-        { ...(fromPerson ? { byPerson: true } : {}), inputId, ...(relayed ? { relayed: true } : {}) },
+        { text, ...(fromApp ? { fromApp } : {}), ...(fromScript ? { fromScript } : {}), ...(attachments?.length ? { attachments } : {}) },
+        { ...(fromPerson ? { byPerson: true } : {}), inputId },
       )
       const adapterText =
         fromApp ? this.host.sessionTexts.appMessageFrame(fromApp, text, fromAppVia)
         : fromScript ? this.host.sessionTexts.scriptMessageFrame(fromScript.credential, text)
-        : relayed && from && relayedText !== undefined ? relayedText
-        : from && (relayed || (this.own().tools.directs(sessionId) && !this.own().tools.directs(from.sessionId) && !this.modules().mail.isHubSender(from.sessionId)))
-          ? this.host.sessionTexts.sessionMessage(from)
-          : null
+        : null
       const files = adapterText === null && attachments?.length ? attachments : undefined
       const toAgent = files ? { attachments: files } : {}
       const { input, told } = this.withNotices(sessionId, adapterText ?? text)
       const joined = withHookText(input, added)
       const apart = added !== '' && this.host.adapters.get(m.tool)?.quietInput === true
       this.own().cards.cardRests.turnAsked(sessionId)
-      if (sendInput) sendInput(h, joined, inputId)
-      else if (fromPerson && !told && (apart || !added)) h.send(input, { origin: { kind: 'human' }, id: inputId, ...(apart ? { ahead: added } : {}), ...toAgent })
+      if (fromPerson && !told && (apart || !added)) h.send(input, { origin: { kind: 'human' }, id: inputId, ...(apart ? { ahead: added } : {}), ...toAgent })
       else h.send(joined, { id: inputId, ...toAgent })
       this.own().apps.lateTexts.hadInput(sessionId)
     })

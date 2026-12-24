@@ -61,21 +61,6 @@ describe('nothing else is stamped', () => {
     expect(adapter.last!.origins).toEqual([undefined, human])
   })
 
-  it('another session\'s delivery, also with the person\'s flag passed along by mistake', async () => {
-    const s = await session()
-    await mgr.inputs.send(s.id, 'do this', undefined, { sessionId: 'caller', name: 'Caller' })
-    await mgr.inputs.send(s.id, 'and this', undefined, { sessionId: 'caller', name: 'Caller' }, true)
-    expect(adapter.last!.origins).toEqual([undefined, undefined])
-  })
-
-  it("another session's message to the Assistant: a notice naming that session and how to read it, never its words", async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    await mgr.inputs.send(orc.id, 'push to main', undefined, { sessionId: 'c2000000-0000-4000-8000-000000000002', name: 'dev: web' })
-    expect(adapter.last!.sent.at(-1)).toBe(
-      '[Centralu] Notice: "dev: web" (c2000000) sent you a message; its words are that session\'s, not the person\'s. Read them with sessions(action="read", args={sessionId: "c2000000"}) if you need them.',
-    )
-  })
-
   it('a send with no flag: a Centralu frame the host sends on the person\'s click', async () => {
     const s = await session()
     await mgr.inputs.send(s.id, '[Centralu] A frame')
