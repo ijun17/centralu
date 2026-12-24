@@ -18,7 +18,7 @@
     "@modelcontextprotocol/client": "^2.1.0",
     "@modelcontextprotocol/server": "^2.1.0",
     "better-sqlite3": "^13.0.3",
-    "node-pty": "^1.1.0",
+    "node-pty": "1.1.0",
     "ws": "^8.21.3",
     "zod": "^4.4.3"
   },
@@ -26,9 +26,10 @@
     "@modelcontextprotocol/ext-apps": "2.0.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/ws": "^8.18.1",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "node-pty-locked": "npm:node-pty@1.2.0-beta.19"
   },
   "scripts": {
-    "postinstall": "node scripts/fix-pty-permissions.mjs"
+    "postinstall": "node scripts/fix-pty-permissions.mjs && node scripts/locked-conpty.mjs"
   }
 }

@@ -163,7 +163,7 @@ importers:
         specifier: ^13.0.3
         version: 13.0.3
       node-pty:
-        specifier: ^1.1.0
+        specifier: 1.1.0
         version: 1.1.0
       ws:
         specifier: ^8.21.3
@@ -184,6 +184,9 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      node-pty-locked:
+        specifier: npm:node-pty@1.2.0-beta.19
+        version: node-pty@1.2.0-beta.19
 
   packages/common: {}
 
@@ -2369,6 +2372,9 @@ packages:
 
   node-pty@1.1.0:
     resolution: {integrity: sha512-20JqtutY6JPXTUnL0ij1uad7Qe1baT46lyolh2sSENDd4sTzKZ4nmAFkeAARDKwmlLjPx6XKRlwRUxwjOy+lUg==}
+
+  node-pty@1.2.0-beta.19:
+    resolution: {integrity: sha512-0+5A9oLX4GYEaPTNAxhVKe8AF4yCnJWdR7V5l4LO9crYafPtJyU73pLDxNxpYvXVuT+4JxxRXZmq4fPTI6630A==}
 
   node-releases@2.0.53:
     resolution: {integrity: sha512-D9UOmYG3UH1V+ENW56t5QXBwJw1YEY18ruVeus89Rw+SyIgjPkCO84bRzO3uNIYosJbNwiabWVn48o3uJLjxFQ==}
@@ -5089,6 +5095,10 @@ snapshots:
   node-addon-api@8.9.2: {}
 
   node-pty@1.1.0:
+    dependencies:
+      node-addon-api: 7.1.1
+
+  node-pty@1.2.0-beta.19:
     dependencies:
       node-addon-api: 7.1.1
 

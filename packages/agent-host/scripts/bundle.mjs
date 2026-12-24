@@ -8,6 +8,7 @@ import { CONPTY_FILES } from '../../../scripts/conpty-files.mjs'
 import { buildId } from './build-id.mjs'
 import { bundleOutFolder } from './bundle-out.mjs'
 import { bundleHostScript, bundleInfoText } from './bundle-host.mjs'
+import { lockedConpty } from './locked-conpty.mjs'
 
 const require = createRequire(import.meta.url)
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
@@ -21,7 +22,7 @@ const BUILD_ID = buildId(ROOT)
 await bundleHostScript({ root: ROOT, outfile: join(OUT, 'main.mjs'), buildId: BUILD_ID })
 
 cpSync(join(ROOT, 'packages/protocol/src/schema/schema.sql'), join(OUT, 'schema.sql'))
-cpSync(join(ROOT, 'packages/agent-host/src/terminal/pty-broker.mjs'), join(OUT, 'pty-broker.mjs'))
+for (const file of ['pty-broker.mjs', 'shell-exit.mjs']) cpSync(join(ROOT, 'packages/agent-host/src/terminal', file), join(OUT, file))
 await build({
   entryPoints: [join(ROOT, 'packages/agent-host/src/adapters/codex/centralu-bridge.mjs')],
   outfile: join(OUT, 'codex-centralu-bridge.mjs'),
@@ -92,6 +93,8 @@ for (const file of ['pty.node', 'spawn-helper', 'conpty.node', 'conpty_console_l
   const from = join(ptySrc, ptyNativeDir, file)
   if (existsSync(from)) cpSync(from, join(ptyDest, ptyNativeDir, file), { recursive: true })
 }
+const locked = lockedConpty()
+if (locked) cpSync(locked, join(ptyDest, ptyNativeDir, 'conpty.node'))
 if (process.platform === 'win32') {
   const missing = CONPTY_FILES.filter((f) => !existsSync(join(ptyDest, ptyNativeDir, f)))
   if (missing.length > 0) throw new Error(`node-pty's ${missing.join(', ')} missing from ${join(ptySrc, ptyNativeDir)}: the packaged terminals would not start`)

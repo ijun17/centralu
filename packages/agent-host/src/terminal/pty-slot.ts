@@ -2,12 +2,15 @@ import { errorMessage } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import { ensureToolPath } from '../env-path.js'
 import { usesShippedConpty } from '../os.js'
+import { onShellExit } from './shell-exit.mjs'
 import { KILL_GRACE_MS, killTree, stopTree } from '../os/kill-tree.js'
+
+export type PtyExit = { exitCode: number; signal?: number; left?: boolean }
 
 export type Pty = {
   pid?: number
   onData(cb: (data: string) => void): void
-  onExit(cb: (e: { exitCode: number }) => void): void
+  onExit(cb: (e: PtyExit) => void): void
   write(data: string): void
   resize(cols: number, rows: number): void
   kill(signal?: string): void
@@ -34,6 +37,8 @@ export type PtyStart = {
 
 export class PtySlot {
   pty: Pty | null = null
+  private leftOpen: Pty | null = null
+  private ending: Pty | null = null
   output = ''
 
   constructor(
@@ -86,8 +91,9 @@ export class PtySlot {
       this.append(data)
       this.emit({ terminalId: this.streamId, data })
     })
-    handle.onExit(({ exitCode }) => {
-      releaseEnded(handle)
+    handle.onExit(() => releaseEnded(handle))
+    onShellExit(handle, ({ exitCode, left }) => {
+      if (left) this.keepOrClose(handle)
       if (this.pty !== handle) return
       this.pty = null
       this.onExit(exitCode ?? null)
@@ -105,18 +111,32 @@ export class PtySlot {
     } catch {}
   }
 
+  private keepOrClose(handle: Pty): void {
+    if (this.pty === handle && this.ending !== handle) this.leftOpen = handle
+    else handle.kill()
+  }
+
+  private endConsole(): void {
+    this.ending = this.pty
+    this.leftOpen?.kill()
+    this.leftOpen = null
+  }
+
   stop(): void {
+    this.endConsole()
     const handle = this.pty
     if (handle) stopTree(handle, KILL_GRACE_MS, () => this.pty === handle)
   }
 
   discard(): void {
+    this.endConsole()
     const handle = this.pty
     this.pty = null
     if (handle) stopTree(handle, KILL_GRACE_MS, () => true)
   }
 
   kill(): void {
+    this.endConsole()
     if (this.pty) killTree(this.pty, 'SIGKILL')
   }
 }
