@@ -1,4 +1,3 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolSetup } from '@cc/protocol'
 import { eventually, SLOW } from '../../../../../tooling/test-timing.js'
@@ -19,6 +18,7 @@ vi.mock('../../env-path.js', async (original) => ({ ...(await original<typeof im
 
 const { ClaudeAdapter } = await import('./index.js')
 const { realOs } = await import('../../os/real.js')
+const { existsSync, readFileSync, writeFileSync } = realOs().files
 
 const MARKER = 'marker-state'
 
