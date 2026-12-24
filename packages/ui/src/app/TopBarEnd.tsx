@@ -15,8 +15,8 @@ export function TopBarEnd({ autoApplyWaiting }: { autoApplyWaiting: string | nul
   const { away, refs } = useGivingWay(TIGHTER_BY)
   const donutsAway = away > 0 && !offline
   return (
-    <span ref={refs.row} className="flex min-w-0 flex-auto justify-end self-stretch" data-tauri-drag-region>
-      <span ref={refs.content} data-away={away} className={`relative flex w-max shrink-0 items-center ${away > 2 ? 'gap-1' : 'gap-3'}`} data-tauri-drag-region>
+    <span ref={refs.row} className="pointer-events-none flex min-w-0 flex-auto justify-end self-stretch">
+      <span ref={refs.content} data-away={away} className={`pointer-events-auto relative flex w-max shrink-0 items-center ${away > 2 ? 'gap-1' : 'gap-3'}`} data-tauri-drag-region>
         <UpdateLine waiting={autoApplyWaiting} words={{ ref: refs.second, away: away > 1 }} />
         <span
           ref={offline ? undefined : refs.first}

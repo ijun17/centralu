@@ -110,7 +110,7 @@ test('Window drag regions and blocked overscroll (M2.5 window issue)', async ({ 
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
 
-  await expect(page.locator('[data-tauri-drag-region]')).toHaveCount(5)
+  await expect(page.locator('[data-tauri-drag-region]')).toHaveCount(4)
 
   const overscroll = await page.evaluate(() => getComputedStyle(document.body).overscrollBehaviorY)
   expect(overscroll).toBe('none')
