@@ -3,6 +3,7 @@ import { dataRoot } from '../../data-dir.js'
 import type { Platform } from '../../os.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { agentTextOf } from '../contract/agent-text.js'
+import { REPORTS_FOLDER } from '../contract/system-prompt.js'
 import type { AgentProcess, AgentSpawnSpec, DetectResult } from '../contract.js'
 import { AcpAdapter } from '../acp/adapter.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
@@ -40,6 +41,7 @@ export type AgyProfileDeps = Partial<Pick<AgySetupDeps, 'appFound' | 'autoUpdate
   platform?: Platform
   arch?: string
   helperPlaces?: HelperPlaces
+  reportsFolder?: string
   usage?: Pick<UsageReadDeps, 'spawn' | 'timeoutMs'>
 }
 
@@ -120,6 +122,7 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
       signedOut,
       supportsModelOption: true,
       interruptForInput: true,
+      reportsFolder: deps.reportsFolder ?? REPORTS_FOLDER,
       onConfigOptions: (options) => {
         const models = toModelOptions(options)
         return models.length > 0 ? saveAgyModels(setup.home, models).catch(() => {}) : undefined

@@ -74,6 +74,7 @@ export type AcpToolShape = {
   refusalOf?(line: string, conversation: string): string | null
   readonly supportsModelOption?: boolean
   readonly interruptForInput?: boolean
+  readonly reportsFolder?: string
   onConfigOptions?(options: readonly ConfigOption[]): Promise<void> | void
   sessionMeta?(opts: CreateSessionOpts): Record<string, unknown> | undefined
 }
