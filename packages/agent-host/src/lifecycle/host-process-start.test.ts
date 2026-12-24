@@ -19,7 +19,6 @@ describe('the host process, started for real', () => {
     const host = startHost(s, [], {
       CC_HOST_TOKEN: 'launcher-token-not-for-children',
       CC_HOST_SOURCE: 'content',
-      CC_FRONT_DOOR: 'ws://127.0.0.1:1',
       CC_SERVE: '1',
       CLAUDE_CODE_MESSAGING_SOCKET: '/tmp/parent-inbox.sock',
       CLAUDE_CODE_MESSAGING_TOKEN: 'parent-inbox-secret',
@@ -65,7 +64,6 @@ describe('the host process, started for real', () => {
       PATH: `${bin};${process.env.PATH}`,
       CC_HOST_TOKEN: token,
       CC_HOST_SOURCE: 'content',
-      CC_FRONT_DOOR: 'ws://127.0.0.1:1',
       CC_SERVE: '1',
       CLAUDE_CODE_MESSAGING_SOCKET: '\\\\.\\pipe\\LOCAL\\parent-inbox',
       CLAUDE_CODE_MESSAGING_TOKEN: 'parent-inbox-secret',
@@ -190,15 +188,6 @@ describe('the host process, started for real', () => {
     const after = new Database(s.db, { readonly: true })
     expect(after.pragma('user_version', { simple: true })).toBe(10000)
     after.close()
-  }, 60_000 * SLOW)
-
-  it('a host started to stand by for a swap exits 1 before it touches the data folder', () => {
-    const s = setup()
-    const r = refusedHost(s, ['--db', s.db, '--port', '0', '--standby'], { CC_KEEPER: '1' })
-    expect(r.status).toBe(1)
-    expect(r.stderr).toContain('not standing by: this build does not swap hosts')
-    expect(r.stdout).toContain('quit Centralu completely')
-    for (const f of ['host.log', 'host.lock', 'store.db']) expect(existsSync(join(s.dir, f)), f).toBe(false)
   }, 60_000 * SLOW)
 
   it('refuses --without-user-settings from the app, the keeper and serve, before it touches the data folder', () => {

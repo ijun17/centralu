@@ -63,7 +63,7 @@ function startKeeper(data, { env = {}, hostSource = HOST_SRC, bin = BIN } = {}) 
   return { pid: child.pid, exited, stdio: child.stdio }
 }
 
-function attachClient(sock, build) {
+function attachClient(sock, build, onLine = () => {}) {
   const code = `
     const c = require('node:net').createConnection(${JSON.stringify(sock)})
     c.on('connect', () => c.write(JSON.stringify({ op: 'attach', protocol: 1, build: ${JSON.stringify(build)} }) + '\\n'))
@@ -80,6 +80,7 @@ function attachClient(sock, build) {
     let nl
     while ((nl = buf.indexOf('\n')) >= 0) {
       lines.push(JSON.parse(buf.slice(0, nl)))
+      onLine(lines.at(-1))
       buf = buf.slice(nl + 1)
     }
   })

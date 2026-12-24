@@ -5,25 +5,12 @@ import { lineSplitter } from './json-lines.js'
 import { isObj, tryParseJson } from '../kernel/json-value.js'
 
 export function bridgeAddress(
-  frontDoor: string | undefined,
   port: number | undefined,
   hostToken: string,
   sessionId: string,
 ): { url: string; token: string; credential: string } | null {
   if (!port) return null
-  return { url: frontDoor || `ws://127.0.0.1:${port}`, token: bridgeToken(hostToken, sessionId), credential: sessionToken(hostToken, sessionId) }
-}
-
-export function viewPort(frontDoor: string | undefined, port: number | undefined): number | null {
-  if (!port) return null
-  if (!frontDoor) return port
-  try {
-    const door = new URL(frontDoor)
-    const n = Number(door.port)
-    return door.hostname === '127.0.0.1' && Number.isInteger(n) && n > 0 && n < 65536 ? n : port
-  } catch {
-    return port
-  }
+  return { url: `ws://127.0.0.1:${port}`, token: bridgeToken(hostToken, sessionId), credential: sessionToken(hostToken, sessionId) }
 }
 
 const MAX_LINE = 64 * 1024

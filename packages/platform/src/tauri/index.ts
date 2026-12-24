@@ -274,15 +274,15 @@ export function tauriRelaunchPort(): RelaunchPort {
 export type TauriPlatform = Platform
 
 async function followEndpoint(): Promise<{
-  onEndpointChange: (cb: (info: HostInfo) => void) => () => void
+  onEndpointChange: (cb: (info: HostInfo | null) => void) => () => void
   stop: () => void
 }> {
-  let latest: HostInfo | null = null
-  let forward: ((info: HostInfo) => void) | null = null
+  let latest: HostInfo | null | undefined
+  let forward: ((info: HostInfo | null) => void) | null = null
   let stopped = false
   const un = await listenHostStatus((p) => {
-    if (stopped || p.state !== 'ready') return
-    latest = { port: p.port, token: p.token }
+    if (stopped) return
+    latest = p.state === 'ready' ? { port: p.port, token: p.token } : null
     forward?.(latest)
   }).catch(() => () => {})
   const stop = () => {
@@ -294,7 +294,7 @@ async function followEndpoint(): Promise<{
   return {
     onEndpointChange: (cb) => {
       forward = cb
-      if (latest) cb(latest)
+      if (latest !== undefined) cb(latest)
       return stop
     },
     stop,
@@ -311,7 +311,7 @@ export async function createTauriPlatform({ onStoreWork }: { onStoreWork?: (work
   }
 }
 
-async function createOnHost(onEndpointChange: (cb: (info: HostInfo) => void) => () => void, onStoreWork?: (work: StoreWork | null) => void): Promise<TauriPlatform> {
+async function createOnHost(onEndpointChange: (cb: (info: HostInfo | null) => void) => () => void, onStoreWork?: (work: StoreWork | null) => void): Promise<TauriPlatform> {
   const { port, token } = await waitForHost(undefined, onStoreWork)
 
   const windowControlsInset = await invoke<number>('window_controls_inset').catch(() => 0)

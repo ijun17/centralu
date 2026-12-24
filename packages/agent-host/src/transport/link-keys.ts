@@ -98,7 +98,6 @@ export function hostLinkKey(hostKey: string): { privateKey: KeyObject; publicKey
 
 const MAX_PORT = 65535
 const ADDRESS_PREFIX = '127.0.0.1:'
-const DOOR_PREFIX = 'ws://'
 
 export function linkAddress(port: unknown): string | null {
   if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > MAX_PORT) return null
@@ -113,10 +112,6 @@ export function readLinkAddress(text: unknown): string | null {
 export function linkAddressOfSocket(localAddress: string | undefined, localPort: number | undefined): string | null {
   if (localAddress !== '127.0.0.1' && localAddress !== '::ffff:127.0.0.1') return null
   return linkAddress(localPort)
-}
-
-export function linkAddressOfDoor(frontDoor: unknown): string | null {
-  return typeof frontDoor === 'string' && frontDoor.startsWith(DOOR_PREFIX) ? readLinkAddress(frontDoor.slice(DOOR_PREFIX.length)) : null
 }
 
 export function encodeFields(parts: readonly (Uint8Array | string)[]): Buffer {

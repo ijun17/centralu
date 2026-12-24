@@ -3,7 +3,6 @@ import { tryParseJson } from '../kernel/json-value.js'
 export type LaunchEnv = {
   underKeeper: boolean
   keeperSource: string | undefined
-  frontDoor: string | undefined
   startedByServe: boolean
   startedBy: 'app' | 'keeper' | 'serve' | null
   serveFrom: ServeFrom | null
@@ -18,7 +17,6 @@ type ServeFrom = { hub?: string; ssh?: string }
 export const LAUNCH_VARIABLES = [
   'CC_KEEPER',
   'CC_HOST_SOURCE',
-  'CC_FRONT_DOOR',
   'CC_SERVE',
   'CC_SERVE_FROM',
   'CC_STARTED_BY',
@@ -50,7 +48,6 @@ export function takeLaunchEnv(env: Record<string, string | undefined> = process.
   const launch: LaunchEnv = {
     underKeeper: env.CC_KEEPER === '1',
     keeperSource: env.CC_HOST_SOURCE,
-    frontDoor: env.CC_FRONT_DOOR,
     startedByServe: env.CC_SERVE === '1',
     startedBy: env.CC_KEEPER === '1' ? 'keeper' : env.CC_SERVE === '1' ? 'serve' : env.CC_STARTED_BY === 'app' ? 'app' : null,
     serveFrom: env.CC_SERVE === '1' ? parseServeFrom(env.CC_SERVE_FROM) : null,

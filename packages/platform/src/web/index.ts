@@ -7,7 +7,7 @@ import { hostCalls } from './host-calls.js'
 import { RpcClient } from './rpc-client.js'
 
 export type WebPlatformOptions = {
-  onEndpointChange?: (cb: (info: { port: number; token: string }) => void) => Unsubscribe
+  onEndpointChange?: (cb: (info: { port: number; token: string } | null) => void) => Unsubscribe
   hostUrl?: string
   token: string
   WebSocketImpl?: typeof WebSocket
@@ -75,7 +75,8 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
   rpc.connect()
 
   const unsubscribeEndpoint = opts.onEndpointChange?.((next) => {
-    rpc.updateEndpoint(`ws://127.0.0.1:${next.port}`, next.token)
+    if (next) rpc.updateEndpoint(`ws://127.0.0.1:${next.port}`, next.token)
+    else rpc.waitForEndpoint()
   })
 
   return {

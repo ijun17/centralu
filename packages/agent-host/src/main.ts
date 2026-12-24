@@ -9,7 +9,6 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { errorMessage, type NormalizedEvent } from '@cc/protocol'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 import type { HostServer } from './transport/server.js'
-import { deriveHttpSecret } from './transport/http.js'
 import { assemble, link, type AssembleDeps } from './assembly.js'
 import { PERSON } from './kernel/address.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
@@ -30,8 +29,6 @@ import { crashRecorder, holdSignals, wireEndings } from './lifecycle/endings.js'
 import { SystemEndNotice, askSystemStopping } from './lifecycle/system-end.js'
 import { clearStoppedMark, markQuit, takeSystemEnd, updateResumeFolder, writeSystemEnd } from './lifecycle/stopped-mark.js'
 import { ControlChannel } from './transport/keeper-control.js'
-import { endHeld } from './lifecycle/keeper-held.js'
-import { keeperHeldIo } from './keeper/children-client.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
 import { raceTimeout } from './timing.js'
 
@@ -60,7 +57,6 @@ const { values } = parseArgs({
     'watch-parent': { type: 'boolean' },
     'without-user-settings': { type: 'boolean', default: false },
     memory: { type: 'boolean', default: false },
-    standby: { type: 'boolean', default: false },
   },
 })
 
@@ -70,13 +66,11 @@ if (values['without-user-settings'] && launch.startedBy !== null) {
 }
 
 if (values.db === '') refuse('[agent-host] --db names no file: give the store a path, or start with --memory')
-if (values.standby) refuse('[agent-host] not standing by: this build does not swap hosts; quit Centralu completely to run it')
 
 const control = launch.underKeeper || launch.startedBy === 'app' ? new ControlChannel(process.stdin) : null
 
 const token = values.token || handedToken || randomBytes(16).toString('hex')
-const keeperToken = launch.underKeeper && !values.token && handedToken ? token : null
-const httpSecret = keeperToken ? deriveHttpSecret(keeperToken) : randomBytes(32).toString('base64url')
+const httpSecret = randomBytes(32).toString('base64url')
 
 start.at('data folder')
 let movedNote: string | null = null
@@ -135,9 +129,6 @@ try {
 if (!lock.ok) {
   refuse(lockConflictMessage(lock.holder ?? lock.heldByPid, lock.lockPath, launch.refusedServe))
   process.exit(1)
-}
-if (launch.underKeeper && dbPath !== ':memory:') {
-  await endHeld(keeperHeldIo(dirname(dbPath)), (line) => console.error(line))
 }
 const ownership = lock
 process.on('exit', ownership.release)
@@ -330,7 +321,7 @@ try {
 start.at('ready')
 hostStdout.line(JSON.stringify({ ready: true, port, token, db: dbPath }))
 warmProcessTable()
-if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { keepsAgents: false, stopsForUpdate: true } }))
+if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { stopsForUpdate: true } }))
 setTimeout(() => {
   apps.adoption.run().catch((e: Error) => console.error(`[mini apps] moving user-folder mini apps into projects failed: ${e.message}`))
 }, 0)

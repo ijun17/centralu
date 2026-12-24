@@ -12,7 +12,7 @@ import { windowHost, type WindowHost } from './rpc/host-runtime.js'
 import type { HostTerminal } from './terminal/index.js'
 import { wire as wireReports } from './reports/index.js'
 import { MAIL_TEXTS } from './tools/mail-texts.js'
-import { bridgeAddress, viewPort } from './transport/keeper-control.js'
+import { bridgeAddress } from './transport/keeper-control.js'
 import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins } from './transport/server.js'
 import { familyOf, installedCopyPath } from './os.js'
 import { hostLater, wireMiniapps, wireHost, type HostDeps } from './wire-host.js'
@@ -46,7 +46,7 @@ export function assemble(deps: AssembleDeps) {
     store,
     adapters,
     emit: deps.events,
-    endpoint: (sessionId) => bridgeAddress(launch.frontDoor, deps.listening(), deps.token, sessionId),
+    endpoint: (sessionId) => bridgeAddress(deps.listening(), deps.token, sessionId),
     keeperOpts: deps.keeperOpts,
     late,
     sleepAfterMs: env.CC_SLEEP_AFTER_MS,
@@ -61,7 +61,7 @@ export function assemble(deps: AssembleDeps) {
     sessions: mgr.apps,
     projects: mgr.projects.registry,
     data: mgr.appsModule.sessions,
-    views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, deps.listening()), call: (method, params) => door.get().router.handle(method, params) },
+    views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => deps.listening() ?? null, call: (method, params) => door.get().router.handle(method, params) },
   })
   const hooks = wireMiniapps(mgr, apps, late)
   const reports = wireReports({
@@ -73,7 +73,7 @@ export function assemble(deps: AssembleDeps) {
     repliesName: (id, written) => mgr.record.repliesName(id, written),
     writtenPath: (id, written) => mgr.record.writtenPath(id, written),
     allowedOrigins,
-    hostPort: () => viewPort(launch.frontDoor, deps.listening()),
+    hostPort: () => deps.listening() ?? null,
     secret: deps.httpSecret,
     changed: () => deps.events({ type: 'reports_changed' }),
     call: (method, params) => door.get().router.handle(method, params),

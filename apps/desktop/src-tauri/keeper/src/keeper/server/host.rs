@@ -9,22 +9,9 @@ struct KeeperSink(Arc<Keeper>);
 impl StatusSink for KeeperSink {
     fn status(&self, status: &HostStatus) {
         let k = &self.0;
-        let shown = match status {
-            HostStatus::Ready(host) => {
-                if host.token != k.door.token() {
-                    log("the host's token is not the front door's; clients will be refused");
-                }
-                k.door.point_at(Some(host.port));
-                HostStatus::Ready(HostInfo { port: k.door.port(), token: k.door.token().to_string() })
-            }
-            other => {
-                k.door.point_at(None);
-                other.clone()
-            }
-        };
         let ready = {
             let Ok(mut st) = k.state.lock() else { return };
-            st.status = shown.clone();
+            st.status = status.clone();
             if !matches!(status, HostStatus::Ready(_)) {
                 st.busy = false;
                 st.host_stops_for_update = false;
@@ -34,7 +21,7 @@ impl StatusSink for KeeperSink {
         };
         k.write_state_file();
         match status {
-            HostStatus::Ready(info) => log(&format!("host ready on port {} behind {} (pid {:?})", info.port, k.door.url(), k.sup.pid())),
+            HostStatus::Ready(info) => log(&format!("host ready on port {} (pid {:?})", info.port, k.sup.pid())),
             HostStatus::Failed { message } => log(&format!("host gave up: {message}")),
             HostStatus::Restarting { attempt } => log(&format!("host restarting (attempt {attempt})")),
             HostStatus::Starting => {}
@@ -101,7 +88,8 @@ pub(in crate::keeper) fn launcher(k: &Arc<Keeper>) -> Launcher {
         } else {
             host_proc::source_launch(&extra)
         };
-        prepare_host(&k, &running, &mut launch);
+        launch.env.extend(host_env(&k.data, &running));
+        hand_token(&new_token().map_err(|e| LaunchError::Retry(format!("could not make a token for the host: {e}")))?, &mut launch);
         log(&format!("starting host {} from {}", running.key(), running.copy_dir.as_deref().unwrap_or("source")));
         if let Ok(mut st) = k.state.lock() {
             st.source = Some(running);
@@ -112,18 +100,16 @@ pub(in crate::keeper) fn launcher(k: &Arc<Keeper>) -> Launcher {
     })
 }
 
-pub(super) fn host_env(k: &Keeper, running: &BuildSource) -> Vec<(String, String)> {
+pub(super) fn host_env(data: &Path, running: &BuildSource) -> Vec<(String, String)> {
     vec![
-        ("CC_DATA_DIR".into(), k.data.to_string_lossy().to_string()),
+        ("CC_DATA_DIR".into(), data.to_string_lossy().to_string()),
         ("CC_KEEPER".into(), "1".into()),
         ("CC_HOST_SOURCE".into(), serde_json::to_string(running).unwrap_or_default()),
-        ("CC_FRONT_DOOR".into(), k.door.url()),
     ]
 }
 
-pub(super) fn prepare_host(k: &Keeper, running: &BuildSource, launch: &mut HostLaunch) {
-    launch.env.extend(host_env(k, running));
-    hand_token(k.door.token(), launch);
+fn new_token() -> std::io::Result<String> {
+    Ok(content_verify::hex(&os::random_bytes::<16>()?))
 }
 
 pub(in crate::keeper) fn hand_token(token: &str, launch: &mut HostLaunch) {

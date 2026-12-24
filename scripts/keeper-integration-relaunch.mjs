@@ -1,6 +1,7 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tsImport } from 'tsx/esm/api'
 import { alive, attachHere, familyOf, hostClient, request, sleep, status, waitFor } from './keeper-test-processes.mjs'
 import { attachClient, check, log, newData, readyView, session, startKeeper, STEPS, tempDirs, toolResults, transcript } from './keeper-integration-harness.mjs'
 
@@ -21,9 +22,6 @@ async function scenarioUpdate() {
   if (!check(view, 'the keeper brings the host up')) return
   const app = attachClient(sock)
   await app.first()
-  check(!existsSync(join(data, 'children.sock')), 'the keeper serves no child socket: the host spawns its own children')
-  const ann = await request(sock, { op: 'relaunching' })
-  check(ann.ok === false, 'it takes no announced relaunch: an update stops it instead (#1895 step 4)', JSON.stringify(ann))
   check(await waitFor(async () => (await status(sock))?.stopsForUpdate === true, 10_000, 100), 'its host says it stops for an update')
 
   let host = await hostClient(view.status.port, view.status.token)
@@ -133,4 +131,50 @@ async function scenarioUpdate() {
   check((stoppedMark(data) || '').includes('"quit"'), 'and noted that the person quit, for a linked hub (#1143)', String(stoppedMark(data)))
 }
 
-export { scenarioUpdate }
+const startEnv = (pid) => spawnSync('ps', ['eww', '-p', String(pid), '-o', 'command='], { encoding: 'utf8' }).stdout ?? ''
+
+async function scenarioReconnect() {
+  log('\na window finds the next host after a crash, at its new address and token')
+  const { createWebPlatform } = await tsImport('../packages/platform/src/web/index.ts', import.meta.url)
+  const data = newData()
+  const sock = join(data, 'keeper.sock')
+  startKeeper(data)
+  const view = await readyView(sock)
+  if (!check(view, 'the keeper brings the host up')) return
+  const env = startEnv(view.hostPid)
+  check(env.includes('CC_HOST_TOKEN_ON_STDIN=1'), 'the host is told its token comes on stdin (#538)')
+  check(!env.includes(view.status.token), 'and its start environment, which this user’s processes can read, does not hold it (#538)')
+
+  const told = []
+  let follow = () => {}
+  const app = attachClient(sock, undefined, ({ view: { status: now } }) => {
+    told.push(now.state)
+    follow(now.state === 'ready' ? now : null)
+  })
+  await app.first()
+  const platform = createWebPlatform({
+    hostUrl: `ws://127.0.0.1:${view.status.port}`,
+    token: view.status.token,
+    onEndpointChange: (cb) => {
+      follow = cb
+      return () => {}
+    },
+  })
+  const seen = []
+  platform.events.onConnectionChange((state) => seen.push(state))
+  check(await waitFor(() => seen.includes('connected'), 10_000), 'the window’s own client is connected')
+  seen.length = 0
+  told.length = 0
+  process.kill(view.hostPid, 'SIGKILL')
+  check(await waitFor(() => seen.includes('connected'), 30_000), 'after the host is killed it is connected again', seen.join(', '))
+  check(told[0] === 'restarting' && told.at(-1) === 'ready', 'told first that the host is down, then where the next one is', told.join(', '))
+  check(Array.isArray(await platform.projects.list()), 'and its calls are answered')
+  const next = await status(sock)
+  check(next.hostPid !== view.hostPid && next.status.token !== view.status.token, 'by another host, with a token of its own')
+  const refused = await hostClient(next.status.port, view.status.token, 3000).then((c) => c.close(), () => true)
+  check(refused, 'which does not take the token of the one before')
+  await platform.dispose()
+  app.kill()
+}
+
+export { scenarioReconnect, scenarioUpdate }

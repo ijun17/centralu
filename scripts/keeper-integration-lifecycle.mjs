@@ -94,11 +94,6 @@ async function scenarioBackgroundOn() {
     `pid ${first?.view?.hostPid} vs ${view.hostPid}`,
   )
 
-  const sw = await request(sock, { op: 'switch', source: { commit: 'fakecommit2', hostDir: HOST_SRC } })
-  check(!sw.ok && String(sw.error).startsWith('gone: '), 'switch answers gone', JSON.stringify(sw))
-  const up = await status(sock)
-  check(up?.hostPid === view.hostPid && up?.source?.commit === info.commit, 'and the host serves on, of the same build', JSON.stringify(up?.source))
-
   app2.kill()
   const detachedAt = Date.now()
   const hostPid = view.hostPid

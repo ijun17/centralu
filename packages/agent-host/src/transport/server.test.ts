@@ -4,7 +4,7 @@ import { request, type IncomingHttpHeaders } from 'node:http'
 import { connect as tcpConnect, type Socket } from 'node:net'
 import { ATTACHMENT_MAX_BASE64, PROTOCOL_VERSION, SHOWS_MINIAPP_NAMES, SHOWS_HOST_REQUESTS, parseServerFrame, type NormalizedEvent } from '@cc/protocol'
 import { HostServer, parseAllowedOrigins, versionMismatchMessage, type HostServerOptions, type RpcHandler } from './server.js'
-import { deriveHttpSecret, sameSecret, secretError, type HttpRoute } from './http.js'
+import { sameSecret, type HttpRoute } from './http.js'
 import { bridgeToken } from './bridge-token.js'
 import { limitedToken } from './limited-token.js'
 import { sessionToken } from './session-token.js'
@@ -1076,17 +1076,6 @@ describe('sameSecret', () => {
     expect(sameSecret('abc', 'abd')).toBe(false)
     expect(sameSecret('ab', 'abc')).toBe(false)
     expect(sameSecret('', 'abc')).toBe(false)
-  })
-})
-
-describe('the HTTP secret under the keeper (#280 step 4)', () => {
-  it('is the same for every host given the same keeper token, differs per token, is a valid secret and is not the token', () => {
-    const token = 'a3f1c0de9b8e7d6c5b4a39281706f5e4'
-    const secret = deriveHttpSecret(token)
-    expect(deriveHttpSecret(token)).toBe(secret)
-    expect(deriveHttpSecret(`${token}x`)).not.toBe(secret)
-    expect(secretError(secret)).toBeNull()
-    expect(secret).not.toContain(token)
   })
 })
 

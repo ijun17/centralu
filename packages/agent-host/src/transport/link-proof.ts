@@ -4,8 +4,6 @@ import type { KeyCredential } from '../lifecycle/serve-credentials.js'
 import {
   decodeBase64url,
   hostLinkKey,
-  linkAddressOfDoor,
-  linkAddressOfSocket,
   linkTranscript,
   parseLinkPublicKey,
   signLink,
@@ -18,10 +16,6 @@ export type KeyProve = {
   hostNonce: string
   keyId: string
   address: string
-}
-
-export function linkAddressOf(frontDoor: string | undefined, localAddress: string | undefined, localPort: number | undefined): string | null {
-  return frontDoor !== undefined ? linkAddressOfDoor(frontDoor) : linkAddressOfSocket(localAddress, localPort)
 }
 
 export class HostSigningKey {

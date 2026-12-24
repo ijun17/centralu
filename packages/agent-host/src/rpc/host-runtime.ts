@@ -24,7 +24,7 @@ export type WindowHostDeps = {
   emit: (e: NormalizedEvent) => void
   links: { all(): Iterable<RoutedMachine>; followsHub(machineId: string): boolean }
   drain: Drain
-  launch: { startedByServe: boolean; serveState: string | undefined; frontDoor: string | undefined }
+  launch: { startedByServe: boolean; serveState: string | undefined }
   server: Pick<HostServerOptions, 'port' | 'token' | 'allowedOrigins' | 'http' | 'build' | 'updateContinued'>
   updateAtRest: () => boolean
   clientGone: (client: number) => void
@@ -98,7 +98,6 @@ export function windowHost(deps: WindowHostDeps) {
     ...(serveState
       ? { fullCredentials: () => readCredentialFile(serveState, readText), onFullHello: (c: FullCredential | KeyCredential) => onFullHello(c) }
       : {}),
-    ...(launch.frontDoor !== undefined ? { frontDoor: launch.frontDoor } : {}),
     onRpc: router.handle,
     onAsk: (method, params, from, signal): Promise<unknown> => requests.ask(method, params, from, signal),
     ...(devTabs ? { devTabs } : {}),

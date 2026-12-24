@@ -102,7 +102,6 @@ describe("the launcher's variables", () => {
     const env: Record<string, string | undefined> = {
       CC_KEEPER: '1',
       CC_HOST_SOURCE: 'content',
-      CC_FRONT_DOOR: 'ws://127.0.0.1:4100',
       CC_SERVE: '1',
       CC_HOST_TOKEN: 'secret',
       CC_HOST_TOKEN_ON_STDIN: '1',
@@ -116,7 +115,6 @@ describe("the launcher's variables", () => {
     expect(takeLaunchEnv(env)).toEqual({
       underKeeper: true,
       keeperSource: 'content',
-      frontDoor: 'ws://127.0.0.1:4100',
       startedByServe: true,
       startedBy: 'keeper',
       serveFrom: null,

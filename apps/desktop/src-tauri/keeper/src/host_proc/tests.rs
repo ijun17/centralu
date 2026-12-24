@@ -333,6 +333,32 @@ fn a_host_is_asked_to_stop_for_an_update_and_not_started_again() {
     assert!(!running && launched == 1, "the host was started again (launches {launched}, watched {running})");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_host_that_ended_is_reported_down_before_the_wait_that_precedes_its_restart() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    struct QuitsOnRestarting(Supervisor);
+    impl StatusSink for QuitsOnRestarting {
+        fn status(&self, status: &HostStatus) {
+            if matches!(status, HostStatus::Restarting { .. }) {
+                self.0.shutdown();
+            }
+        }
+    }
+    let launches = Arc::new(AtomicU32::new(0));
+    let launcher: Launcher = {
+        let launches = launches.clone();
+        Arc::new(move || {
+            launches.fetch_add(1, Ordering::SeqCst);
+            Ok(HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), "exit 1".into()], env: vec![], token: None })
+        })
+    };
+    let sup = Supervisor::new();
+    assert!(sup.start(Arc::new(QuitsOnRestarting(sup.clone())), launcher));
+    assert!(wait_until(Duration::from_secs(10), || !sup.is_running()));
+    assert_eq!(launches.load(Ordering::SeqCst), 1, "the restart was reported only once its wait was over");
+}
+
 #[test]
 fn no_restart_while_the_app_is_quitting() {
     let sup = Supervisor::new();

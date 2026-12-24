@@ -7,7 +7,6 @@ import {
   encodeFields,
   hostLinkKey,
   linkAddress,
-  linkAddressOfDoor,
   linkAddressOfSocket,
   linkPrivateKeyOfSeed,
   linkPublicKeyOf,
@@ -361,7 +360,6 @@ describe('the transcript binds every field', () => {
     const sig = signLink('hub', hub, t())
     expect(verifyLink('hub', key(VECTOR.hubKey), linkTranscript({ ...vectorInput(), address: linkAddress(4101)! })!, sig)).toBe(false)
     expect(linkTranscript({ ...vectorInput(), address: '127.0.0.1:04100' })).toBeNull()
-    expect(linkAddressOfDoor('ws://127.0.0.1:04100')).toBeNull()
     const zero = encodeFields(['centralu link v1', Buffer.alloc(24, 0x11), Buffer.alloc(24, 0x22), key(VECTOR.hostKey).raw, key(VECTOR.hubKey).raw, VECTOR.keyId, '127.0.0.1:04100'])
     expect(verifyLink('hub', key(VECTOR.hubKey), zero, sig)).toBe(false)
   })
@@ -458,27 +456,11 @@ describe('the address each side signs', () => {
     for (const text of [...refused, undefined, 4100]) expect(readLinkAddress(text), String(text)).toBeNull()
   })
 
-  it("without a keeper: the socket's own local address, an IPv4-mapped loopback read as 127.0.0.1, any other none", () => {
+  it("is the socket's own local address, an IPv4-mapped loopback read as 127.0.0.1, any other none", () => {
     expect(linkAddressOfSocket('127.0.0.1', 4100)).toBe('127.0.0.1:4100')
     expect(linkAddressOfSocket('::ffff:127.0.0.1', 4100)).toBe('127.0.0.1:4100')
     for (const a of ['::1', '0.0.0.0', '127.0.0.2', '192.168.1.2', '::ffff:127.0.0.2', undefined]) expect(linkAddressOfSocket(a, 4100), String(a)).toBeNull()
     expect(linkAddressOfSocket('127.0.0.1', undefined)).toBeNull()
-  })
-
-  it('under a keeper: the front door, exactly ws://127.0.0.1:<port>', () => {
-    expect(linkAddressOfDoor('ws://127.0.0.1:4100')).toBe('127.0.0.1:4100')
-    for (const door of ['ws://127.0.0.1:04100', 'ws://127.0.0.1:4100/', 'wss://127.0.0.1:4100', 'ws://localhost:4100', 'ws://127.0.0.1', 'ws://127.0.0.1:0', 'ws://127.0.0.1:65536', 'http://127.0.0.1:4100', ' ws://127.0.0.1:4100', undefined, 4100, null, {}]) {
-      expect(linkAddressOfDoor(door), JSON.stringify(door)).toBeNull()
-    }
-  })
-
-  it("a host behind a door signs the door's port, so a transcript built from the socket's inner port does not verify", () => {
-    const hub = linkPrivateKeyOfSeed(VECTOR.hubSeed)
-    const door = linkAddressOfDoor('ws://127.0.0.1:4100')!
-    const inner = linkAddressOfSocket('127.0.0.1', 51234)!
-    const sig = signLink('hub', hub, linkTranscript({ ...vectorInput(), address: door })!)
-    expect(verifyLink('hub', key(VECTOR.hubKey), linkTranscript({ ...vectorInput(), address: door })!, sig)).toBe(true)
-    expect(verifyLink('hub', key(VECTOR.hubKey), linkTranscript({ ...vectorInput(), address: inner })!, sig)).toBe(false)
   })
 })
 

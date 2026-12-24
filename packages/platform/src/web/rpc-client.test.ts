@@ -246,6 +246,74 @@ describe('RpcClient rejects in-flight calls on disconnect (U1)', () => {
   })
 })
 
+describe('RpcClient — a host reported down', () => {
+  it('is not dialed again until the next endpoint, which is dialed at once', async () => {
+    const rpc = makeClient()
+    const states: string[] = []
+    rpc.connect()
+    FakeWebSocket.last.ready()
+    rpc.onConnectionChange((s) => states.push(s))
+    const dials = FakeWebSocket.instances.length
+
+    FakeWebSocket.last.drop()
+    rpc.waitForEndpoint()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(FakeWebSocket.instances).toHaveLength(dials)
+    expect(states).toEqual(['disconnected'])
+
+    rpc.updateEndpoint('ws://127.0.0.1:2/', 't2')
+    expect(FakeWebSocket.instances).toHaveLength(dials + 1)
+    FakeWebSocket.last.ready()
+    expect(JSON.parse(FakeWebSocket.last.sent[0]!)).toMatchObject({ kind: 'hello', token: 't2' })
+    expect(states).toEqual(['disconnected', 'connecting', 'connected', 'resync_required'])
+
+    FakeWebSocket.last.drop()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(FakeWebSocket.instances, 'a later drop is dialed again by itself').toHaveLength(dials + 2)
+    rpc.close()
+  })
+
+  it('told before the socket drops, or while one is still being dialed, it stops there too', async () => {
+    const rpc = makeClient()
+    const states: string[] = []
+    rpc.connect()
+    FakeWebSocket.last.ready()
+    rpc.waitForEndpoint()
+    const greeted = FakeWebSocket.instances.length
+    FakeWebSocket.last.drop()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(FakeWebSocket.instances).toHaveLength(greeted)
+
+    rpc.updateEndpoint('ws://127.0.0.1:2/', 't2')
+    const dialing = FakeWebSocket.last
+    rpc.onConnectionChange((s) => states.push(s))
+    rpc.waitForEndpoint()
+    expect(states).toEqual(['disconnected'])
+    dialing.open()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(dialing.sent).toEqual([])
+    expect(FakeWebSocket.last).toBe(dialing)
+    rpc.close()
+  })
+
+  it('the same host named again: a live socket is kept, a lost one is dialed', async () => {
+    const rpc = makeClient()
+    rpc.connect()
+    FakeWebSocket.last.ready()
+    const live = FakeWebSocket.last
+    rpc.waitForEndpoint()
+    rpc.updateEndpoint('ws://127.0.0.1:1/', 't')
+    expect(FakeWebSocket.last).toBe(live)
+    expect(rpc.connectionState).toBe('connected')
+
+    rpc.waitForEndpoint()
+    live.drop()
+    rpc.updateEndpoint('ws://127.0.0.1:1/', 't')
+    expect(FakeWebSocket.last).not.toBe(live)
+    rpc.close()
+  })
+})
+
 describe('RpcClient — budget for a call ending in a revival (#164)', () => {
   const RESUMING = [
     'agents.updateSettings',

@@ -1,5 +1,6 @@
 use super::*;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use crate::host_proc::HostInfo;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
 fn reads_the_options_the_app_passes() {
@@ -69,16 +70,6 @@ fn a_keeper_told_a_built_host_without_the_app_version_does_not_start() {
 }
 
 #[test]
-fn a_keeper_started_to_take_another_over_exits_at_once() {
-    let base = std::env::temp_dir().join(format!("ckr-takeover-{}", std::process::id()));
-    fs::write(&base, b"a file, not a folder").unwrap();
-    let data = base.join("data");
-    let args: Vec<String> = ["centralu-keeper", "--take-over-fd", "3", "--data-dir", data.to_str().unwrap()].iter().map(|s| s.to_string()).collect();
-    assert_eq!(run(&args), EXIT_NO_TAKE_OVER);
-    let _ = fs::remove_file(&base);
-}
-
-#[test]
 fn a_data_folder_too_deep_for_the_keepers_socket_is_refused_by_name_before_anything_is_created() {
     let base = PathBuf::from(format!("/tmp/ckr-deep-{}", std::process::id()));
     let _ = fs::remove_dir_all(&base);
@@ -124,7 +115,6 @@ fn test_keeper(data: &Path) -> Arc<Keeper> {
         sock,
         data: data.to_path_buf(),
         sup: Supervisor::new(),
-        door: FrontDoor::open(0, "t".into()).unwrap(),
         copies: source::Copies::new(data, None),
         state: Mutex::new(State::new(BuildSource::dev(), Settings { background: true, ..Default::default() })),
         idle: Duration::from_secs(3600),
@@ -169,7 +159,7 @@ fn a_window_whose_status_push_fails_is_closed_and_detached() {
 
 #[test]
 fn a_closed_window_is_waited_for_with_background_mode_off() {
-    if super::super::accept::few_descriptors::rerun("keeper::server::tests::a_closed_window_is_waited_for_with_background_mode_off").is_some() {
+    if super::super::accept::own_process::rerun("keeper::server::tests::a_closed_window_is_waited_for_with_background_mode_off").is_some() {
         return;
     }
     let data = PathBuf::from(format!("/tmp/cck-regrace-{}", std::process::id()));
@@ -241,10 +231,21 @@ fn a_window_that_stops_reading_holds_up_no_push() {
 #[test]
 fn a_host_gets_the_token_on_stdin() {
     let mut l = HostLaunch { program: "node".into(), args: vec![], env: vec![], token: None };
-    host::hand_token("door-token", &mut l);
-    assert_eq!(l.token, Some(host_proc::HandedToken("door-token".into())));
+    host::hand_token("host-token", &mut l);
+    assert_eq!(l.token, Some(host_proc::HandedToken("host-token".into())));
     assert!(l.env.contains(&("CC_HOST_TOKEN_ON_STDIN".into(), "1".into())));
-    assert!(!l.env.iter().any(|(_, v)| v.contains("door-token")), "not in the environment");
+    assert!(!l.env.iter().any(|(_, v)| v.contains("host-token")), "not in the environment");
+}
+
+#[test]
+fn every_host_start_is_handed_a_token_of_its_own() {
+    let data = crate::keeper::test_support::temp_dir("own-token");
+    let k = test_keeper(&data.0);
+    let start = launcher(&k);
+    let token = || start().unwrap().token.unwrap().0;
+    let (first, second) = (token(), token());
+    assert_eq!(first.len(), 32, "{first}");
+    assert_ne!(first, second, "a host started again was handed the token of the one before it");
 }
 
 #[test]
@@ -270,11 +271,11 @@ fn ops_are_listed() {
     assert_eq!(answered, listed, "an op the dispatcher answers is missing from OPS, or OPS names one it no longer answers");
 }
 
-const DOOR_TOKEN: &str = "0123456789abcdef0123456789abcdef";
+const TOKEN: &str = "0123456789abcdef0123456789abcdef";
 
 fn keeper_with_a_host(data: &Path) -> Arc<Keeper> {
     let k = test_keeper(data);
-    k.state.lock().unwrap().status = HostStatus::Ready(HostInfo { port: 4321, token: DOOR_TOKEN.into() });
+    k.state.lock().unwrap().status = HostStatus::Ready(HostInfo { port: 4321, token: TOKEN.into() });
     k
 }
 
@@ -311,88 +312,26 @@ fn no_reply_carries_the_token_to_a_process_that_is_not_a_window() {
         let k = k.clone();
         thread::spawn(move || accept_loop(&k));
     }
-    let limited = limited::limited_token(DOOR_TOKEN);
     for op in OPS.iter().copied().filter(|op| !matches!(*op, "stop" | "restart")) {
         let req = match op {
             "attach" => json!({ "op": "attach", "protocol": KEEPER_PROTOCOL }),
             "set_background" => json!({ "op": "set_background", "on": true }),
-            "switch" => json!({ "op": "switch", "source": { "commit": "abc" } }),
-            "upgrade" => json!({ "op": "upgrade", "exe": "/tmp/centralu-keeper", "source": { "commit": "abc" } }),
             other => json!({ "op": other }),
         };
-        let pushing = Arc::new(AtomicBool::new(op == "attach"));
-        if op == "attach" {
-            let (k2, pushing) = (k.clone(), pushing.clone());
-            thread::spawn(move || {
-                while pushing.load(Ordering::SeqCst) {
-                    thread::sleep(Duration::from_millis(50));
-                    if let Ok(mut st) = k2.state.lock() {
-                        k2.broadcast(&mut st);
-                    }
-                }
-            });
-        }
-        let lines = ask(&sock, &req, if op == "attach" { 2 } else { usize::MAX });
-        pushing.store(false, Ordering::SeqCst);
-        assert!(!lines.is_empty(), "{op} answered nothing");
-        for line in &lines {
-            assert!(!line.contains(DOOR_TOKEN), "{op} handed the token to a process that is not a window: {line}");
-        }
+        let lines = ask(&sock, &req, usize::MAX);
+        assert_eq!(lines.len(), 1, "{op}: {lines:?}");
+        assert!(!lines[0].contains(TOKEN) && !lines[0].contains("4321"), "{op} handed the token or the port to a process that is not a window: {}", lines[0]);
+        let answer: Value = serde_json::from_str(&lines[0]).unwrap();
         match op {
-            "status" | "attach" => {
-                let first: Value = serde_json::from_str(&lines[0]).unwrap();
-                assert_eq!(first["view"]["status"]["token"], json!(limited), "{op}");
-                assert_eq!(first["view"]["rights"], json!("limited"), "{op}");
-                if op == "attach" {
-                    assert!(lines.len() >= 2, "the attach got no pushed status to check");
-                    let pushed: Value = serde_json::from_str(&lines[1]).unwrap();
-                    assert_eq!(pushed["view"]["status"]["token"], json!(limited));
-                }
-            }
-            "switch" | "upgrade" => assert!(lines[0].contains("gone: "), "{op}: {}", lines[0]),
+            "status" => assert_eq!(answer["view"]["status"], json!({ "state": "ready" })),
+            "attach" => assert_eq!(answer, json!({ "ok": false, "error": NOT_THIS_CENTRALU })),
             "system_ending" => assert!(lines[0].contains("window_only"), "{op}: {}", lines[0]),
             _ => {}
         }
     }
-    let _ = fs::remove_dir_all(&data);
-}
-
-#[test]
-fn a_window_gets_the_token_and_every_other_client_the_limited_credential() {
-    let data = PathBuf::from(format!("/tmp/cck-rights-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&data);
-    fs::create_dir_all(&data).unwrap();
-    let k = keeper_with_a_host(&data);
-    let token = |v: &KeeperView| match &v.status {
-        HostStatus::Ready(i) => i.token.clone(),
-        _ => panic!("no host"),
-    };
-    {
-        let st = k.state.lock().unwrap();
-        assert_eq!(token(&k.view(&st, true)), DOOR_TOKEN);
-        assert_eq!(k.view(&st, true).rights.as_deref(), Some("full"));
-        assert_eq!(token(&k.view(&st, false)), limited::limited_token(DOOR_TOKEN));
-    }
-    let (w1, k1) = UnixStream::pair().unwrap();
-    let (w2, k2) = UnixStream::pair().unwrap();
-    add_test_window(&k, k1);
-    add_test_window(&k, k2);
-    {
-        let mut st = k.state.lock().unwrap();
-        assert!(st.subscribers.iter().all(|w| !w.full), "a process that is not a window was taken for one");
-        st.subscribers[0].full = true;
-        k.broadcast(&mut st);
-    }
-    let read = |s: &UnixStream| {
-        use std::io::BufRead;
-        s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        let mut line = String::new();
-        BufReader::new(s.try_clone().unwrap()).read_line(&mut line).unwrap();
-        line
-    };
-    assert!(read(&w1).contains(DOOR_TOKEN));
-    let other = read(&w2);
-    assert!(!other.contains(DOOR_TOKEN) && other.contains(&limited::limited_token(DOOR_TOKEN)));
+    let st = k.state.lock().unwrap();
+    assert!(st.attached == 0 && st.subscribers.is_empty(), "a refused process counts as a window");
+    drop(st);
     let _ = fs::remove_dir_all(&data);
 }
 
@@ -400,8 +339,10 @@ fn a_window_gets_the_token_and_every_other_client_the_limited_credential() {
 fn only_the_accepted_window_executable_gets_the_token() {
     const NAME: &str = "keeper::server::tests::only_the_accepted_window_executable_gets_the_token";
     if let Ok(sock) = std::env::var("CCK_TEST_CLIENT_SOCK") {
-        let lines = ask(Path::new(&sock), &json!({ "op": "status" }), 1);
-        println!("REPLY {}", lines.first().map(|l| l.trim()).unwrap_or(""));
+        let status = ask(Path::new(&sock), &json!({ "op": "status" }), 1);
+        let attach = ask(Path::new(&sock), &json!({ "op": "attach", "protocol": KEEPER_PROTOCOL }), 2);
+        let answers: Vec<Value> = status.iter().chain(&attach).map(|l| serde_json::from_str(l).unwrap()).collect();
+        println!("REPLY {}", json!(answers));
         return;
     }
     let data = PathBuf::from(format!("/tmp/cck-named-{}", std::process::id()));
@@ -419,7 +360,7 @@ fn only_the_accepted_window_executable_gets_the_token() {
         fs::copy(std::env::current_exe().unwrap(), copy).unwrap();
     }
     k.state.lock().unwrap().desired.bundle_path = Some(window.to_string_lossy().to_string());
-    let status_of = |exe: &Path| -> Value {
+    let told = |exe: &Path| -> Vec<Value> {
         let out = std::process::Command::new(exe)
             .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
             .env("CCK_TEST_CLIENT_SOCK", &sock)
@@ -433,12 +374,14 @@ fn only_the_accepted_window_executable_gets_the_token() {
         });
         serde_json::from_str(&reply).unwrap()
     };
-    let v = status_of(&window);
-    assert_eq!(v["view"]["status"]["token"], json!(DOOR_TOKEN), "{v}");
-    assert_eq!(v["view"]["rights"], json!("full"));
-    let v = status_of(&renamed);
-    assert_eq!(v["view"]["status"]["token"], json!(limited::limited_token(DOOR_TOKEN)), "{v}");
-    assert_eq!(v["view"]["rights"], json!("limited"));
+    let ready = json!({ "state": "ready", "port": 4321, "token": TOKEN });
+    let to_window = told(&window);
+    assert_eq!(to_window.len(), 3, "a status, an answer to the attach and a push: {to_window:?}");
+    assert!(to_window.iter().all(|v| v["view"]["status"] == ready), "{to_window:?}");
+    let to_renamed = told(&renamed);
+    assert_eq!(to_renamed.len(), 2, "{to_renamed:?}");
+    assert_eq!(to_renamed[0]["view"]["status"], json!({ "state": "ready" }));
+    assert_eq!(to_renamed[1]["error"], json!(NOT_THIS_CENTRALU));
     let _ = fs::remove_dir_all(&data);
 }
 
@@ -535,8 +478,7 @@ fn a_window_that_attaches_again_after_an_install_can_still_stop_for_the_update()
         s.write_all(&json_line(&json!({ "op": "attach", "protocol": KEEPER_PROTOCOL }))).unwrap();
         let mut answer = String::new();
         BufReader::new(s.try_clone().unwrap()).read_line(&mut answer).unwrap();
-        let rights = serde_json::from_str::<Value>(&answer).unwrap()["view"]["rights"].as_str().unwrap_or("").to_string();
-        (s, rights)
+        (s, answer.contains(TOKEN))
     };
     if let Ok(judge) = std::env::var("CCK_TEST_REATTACH_JUDGE_SOCK") {
         let sock = std::env::var("CCK_TEST_REATTACH_SOCK").unwrap();
@@ -545,8 +487,8 @@ fn a_window_that_attaches_again_after_an_install_can_still_stop_for_the_update()
         let mut go = String::new();
         std::io::stdin().read_line(&mut go).unwrap();
         drop(first);
-        let (_again, rights) = attach(&sock);
-        println!("RIGHTS {rights}");
+        let (_again, has_token) = attach(&sock);
+        println!("TOKEN {has_token}");
         std::io::stdin().read_line(&mut go).unwrap();
         let mut j = UnixStream::connect(judge).unwrap();
         let _ = std::io::Read::read(&mut j, &mut [0u8; 1]);
@@ -596,7 +538,7 @@ fn a_window_that_attaches_again_after_an_install_can_still_stop_for_the_update()
     fs::rename(&staging, &app).unwrap();
     fs::remove_dir_all(&aside).unwrap();
     writeln!(child.stdin.as_mut().unwrap()).unwrap();
-    assert_eq!(wait_for("RIGHTS"), "RIGHTS full", "the window that attached again has the token");
+    assert_eq!(wait_for("TOKEN"), "TOKEN true", "the window that attached again has the token");
     let end = Instant::now() + Duration::from_secs(10);
     while k.state.lock().unwrap().subscribers.len() != 1 {
         assert!(Instant::now() < end, "the first attach's end was never seen");
@@ -757,18 +699,7 @@ fn the_state_file_a_person_reads_never_holds_the_token() {
     let k = keeper_with_a_host(&data.0);
     k.write_state_file();
     let written = fs::read_to_string(data.0.join("keeper.json")).unwrap();
-    assert!(written.contains("\"frontDoor\""), "{written}");
-    assert!(!written.contains(DOOR_TOKEN), "the token was written down: {written}");
-    assert!(!written.contains(&limited::limited_token(DOOR_TOKEN)), "the limited credential was written down: {written}");
-}
-
-#[test]
-fn an_earlier_build_asking_what_the_keeper_holds_is_told_nothing() {
-    let data = crate::keeper::test_support::temp_dir("children");
-    let k = test_keeper(&data.0);
-    let lines = ask(&serving(&k), &json!({ "op": "children" }), 1);
-    let answer: Option<Value> = lines.first().and_then(|l| serde_json::from_str(l).ok());
-    assert_eq!(answer, Some(json!({ "ok": true, "children": [] })), "{lines:?}");
+    assert!(!written.contains(TOKEN), "the token was written down: {written}");
 }
 
 #[test]
@@ -776,6 +707,8 @@ fn a_window_quiet_for_longer_than_a_request_may_take_stays_attached() {
     use std::io::BufRead;
     let data = crate::keeper::test_support::temp_dir("quiet-window");
     let k = test_keeper(&data.0);
+    let this_process = std::process::id();
+    k.state.lock().unwrap().known_windows.push(window_peer::Attached { pid: this_process, started: os::process_started(this_process).unwrap() });
     let mut window = UnixStream::connect(serving(&k)).unwrap();
     window.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
     window.write_all(&json_line(&json!({ "op": "attach", "protocol": KEEPER_PROTOCOL }))).unwrap();
@@ -788,22 +721,12 @@ fn a_window_quiet_for_longer_than_a_request_may_take_stays_attached() {
 }
 
 #[test]
-fn windows_are_shown_the_front_door_never_the_hosts_own_port() {
-    let data = crate::keeper::test_support::temp_dir("door-shown");
-    let k = test_keeper(&data.0);
-    sink(&k).status(&HostStatus::Ready(HostInfo { port: 4321, token: k.door.token().into() }));
-    assert_eq!(k.door.target(), Some(4321), "the door does not lead to the host");
-    let shown = k.state.lock().unwrap().status.clone();
-    assert_eq!(shown, HostStatus::Ready(HostInfo { port: k.door.port(), token: k.door.token().into() }));
-}
-
-#[test]
-fn a_host_of_beta_48_or_earlier_that_says_only_keeps_agents_is_stopped_as_a_quit() {
+fn a_host_that_does_not_say_it_stops_for_an_update_is_stopped_as_a_quit() {
     let data = crate::keeper::test_support::temp_dir("swap-line");
     let k = test_keeper(&data.0);
     let sink = sink(&k);
     assert!(sink.json_line(&json!({ "swap": { "stopsForUpdate": true } })));
     assert!(k.state.lock().unwrap().host_stops_for_update);
-    assert!(sink.json_line(&json!({ "swap": { "keepsAgents": true } })));
+    assert!(sink.json_line(&json!({ "swap": {} })));
     assert!(!k.state.lock().unwrap().host_stops_for_update, "a host that never said it takes the stop for an update is sent one");
 }

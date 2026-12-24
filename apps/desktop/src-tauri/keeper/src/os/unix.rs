@@ -41,49 +41,6 @@ pub fn new_session(cmd: &mut Command) {
     }
 }
 
-pub const DESCRIPTOR_LIMIT: u64 = 10_240;
-
-pub fn raise_descriptor_limit() -> Option<(u64, u64)> {
-    let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
-    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
-        return None;
-    }
-    let before = lim.rlim_cur;
-    let want = DESCRIPTOR_LIMIT.min(lim.rlim_max);
-    if want <= before {
-        return None;
-    }
-    let raised = libc::rlimit { rlim_cur: want as libc::rlim_t, rlim_max: lim.rlim_max };
-    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raised) } != 0 {
-        return None;
-    }
-    ORIGINAL_DESCRIPTOR_LIMIT.store(before, std::sync::atomic::Ordering::SeqCst);
-    Some((before, want))
-}
-
-static ORIGINAL_DESCRIPTOR_LIMIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-pub fn original_descriptor_limit(cmd: &mut Command) {
-    let original = ORIGINAL_DESCRIPTOR_LIMIT.load(std::sync::atomic::Ordering::SeqCst);
-    if original == 0 {
-        return;
-    }
-    unsafe {
-        cmd.pre_exec(move || {
-            lower_soft_descriptor_limit_async_signal_safely(original);
-            Ok(())
-        });
-    }
-}
-
-fn lower_soft_descriptor_limit_async_signal_safely(original: u64) {
-    let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
-    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } == 0 && lim.rlim_cur > original {
-        lim.rlim_cur = original;
-        unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lim) };
-    }
-}
-
 static ONE_UMASK_CHANGE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub fn with_umask<T>(mask: libc::mode_t, f: impl FnOnce() -> T) -> T {
