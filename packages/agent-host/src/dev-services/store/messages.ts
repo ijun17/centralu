@@ -215,7 +215,7 @@ export class MessageRecords {
       this.db
         .prepare<unknown[], { n: number }>(
           `SELECT 1 AS n FROM messages WHERE session_id = ? AND seq > ? AND NOT (kind = 'marker' AND json_valid(payload)
-             AND (json_extract(payload, '$.type') IS 'error' OR (json_extract(payload, '$.type') IS 'notice' AND (json_extract(payload, '$.label') IS NOT 'mail' OR json_extract(payload, '$.sent') IS 1)))) LIMIT 1`,
+             AND (json_extract(payload, '$.type') IN ('error', 'handoff') OR (json_extract(payload, '$.type') IS 'notice' AND (json_extract(payload, '$.label') IS NOT 'mail' OR json_extract(payload, '$.sent') IS 1)))) LIMIT 1`,
         )
         .get(sessionId, seq) !== undefined
     )

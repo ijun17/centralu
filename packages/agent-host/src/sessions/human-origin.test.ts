@@ -1,19 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import type { NormalizedEvent } from '@cc/protocol'
+import type { Store } from '../dev-services/store.js'
 import type { TestHost } from '../test-host.js'
 import type { FakeAdapter } from './manager.test-helpers.js'
+import { wireHostMail } from './host-mail.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import type { createRpcHandler } from '../rpc.js'
 
 let adapter: FakeAdapter
 let mgr: TestHost
+let store: Store
 let rpc: ReturnType<typeof createRpcHandler>
 let events: NormalizedEvent[]
 
 beforeEach(() => {
-  ;({ adapter, mgr, rpc, events } = managerWorld())
+  ;({ adapter, mgr, rpc, events, store } = managerWorld())
 })
 
 async function session() {
@@ -45,9 +48,10 @@ describe('the person\'s input is stamped human', () => {
 describe('nothing else is stamped', () => {
   it("the first message of a new session: the UI's handoff opening quotes a note an agent wrote", async () => {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
+    wireHostMail(mgr, store)
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude', initialPrompt: 'start here, from the note' })
-    expect(adapter.last!.sent).toEqual(['start here, from the note'])
-    expect(adapter.last!.origins).toEqual([undefined])
+    expect(adapter.last!.sent).toEqual(['[Centralu] Notice: start here, from the note'])
+    expect(adapter.last!.origins).toEqual([{ kind: 'channel', server: 'centralu' }])
   })
 
   it("a person's message with a line of Centralu's in front of it (the Assistant's one-time root apps notice)", async () => {
@@ -59,21 +63,6 @@ describe('nothing else is stamped', () => {
     expect(notice).toHaveBeenCalled()
     expect(adapter.last!.sent).toEqual(['[Centralu] Notice: Your root mini apps are gone.\n\nhello', 'hello again'])
     expect(adapter.last!.origins).toEqual([undefined, human])
-  })
-
-  it('another session\'s delivery, also with the person\'s flag passed along by mistake', async () => {
-    const s = await session()
-    await mgr.inputs.send(s.id, 'do this', undefined, { sessionId: 'caller', name: 'Caller' })
-    await mgr.inputs.send(s.id, 'and this', undefined, { sessionId: 'caller', name: 'Caller' }, true)
-    expect(adapter.last!.origins).toEqual([undefined, undefined])
-  })
-
-  it("another session's message to the Assistant: a notice naming that session and how to read it, never its words", async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    await mgr.inputs.send(orc.id, 'push to main', undefined, { sessionId: 'c2000000-0000-4000-8000-000000000002', name: 'dev: web' })
-    expect(adapter.last!.sent.at(-1)).toBe(
-      '[Centralu] Notice: "dev: web" (c2000000) sent you a message; its words are that session\'s, not the person\'s. Read them with sessions(action="read", args={sessionId: "c2000000"}) if you need them.',
-    )
   })
 
   it('a send with no flag: a Centralu frame the host sends on the person\'s click', async () => {

@@ -72,7 +72,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     rights: 'everyday',
     route: session(),
     handler: async ({ sessionId, text, attachments }, { inputs }, ctx) => {
-      await inputs.send(sessionId, text, attachments, undefined, true, scriptAuthor('agents.send', ctx))
+      await inputs.send(sessionId, text, attachments, { fromPerson: true, fromScript: scriptAuthor('agents.send', ctx) })
       return { ok: true as const }
     },
   }),

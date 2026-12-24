@@ -15,10 +15,12 @@ import { useWarmProcessTable } from '../os/process-table.test-helpers.js'
 
 useWarmProcessTable()
 
-const table = vi.hoisted(() => ({ unreadable: false }))
+const table = vi.hoisted(() => ({ unreadable: false, askedParentsFirst: 0 }))
 vi.mock('../os/kill-tree.js', async (original) => {
   const real = await original<typeof import('../os/kill-tree.js')>()
-  const unreadable = { ...real.leftoverOs(promisify(execFile)), listProcesses: () => Promise.reject(Object.assign(new Error('timed out'), { killed: true })) }
+  const os = real.leftoverOs(promisify(execFile))
+  const endParentsFirst = (root: number) => (table.askedParentsFirst++, os.endParentsFirst!(root))
+  const unreadable = { ...os, endParentsFirst, listProcesses: () => Promise.reject(Object.assign(new Error('timed out'), { killed: true })) }
   return {
     ...real,
     stopTreeWindows: (root: Parameters<typeof real.stopTreeWindows>[0], endRoot: Parameters<typeof real.stopTreeWindows>[1]) => real.stopTreeWindows(root, endRoot, table.unreadable ? unreadable : undefined),
@@ -232,11 +234,14 @@ describe('a git that is stopped takes its lock away (#982)', () => {
     }
   })
 
-  it.runIf(process.platform === 'win32')('when the host stops and the table cannot be read: git ends by taskkill /T, and never commits', { timeout: 60_000 * SLOW }, async () => {
+  it.runIf(process.platform === 'win32').each(['the host stops', 'its caller aborts'])('when %s and the table cannot be read: git ends before what it started, and never commits', { timeout: 60_000 * SLOW }, async (why) => {
     table.unreadable = true
+    table.askedParentsFirst = 0
+    const abort = new AbortController()
     try {
-      const r = await commitStopped(() => stopGitChildren())
+      const r = await commitStopped(() => (why === 'the host stops' ? stopGitChildren() : abort.abort()), abort.signal)
       expect(r.tableRead).toBe(false)
+      expect(table.askedParentsFirst).toBe(1)
       endedFirst(r)
     } finally {
       table.unreadable = false

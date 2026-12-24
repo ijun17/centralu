@@ -146,7 +146,6 @@ export type ToolsOwn = {
 export type AgentTools = {
   roleOf(sessionId: string): RoleName | null
   roleOfRow(m: Pick<SessionInfo, 'kind'>): RoleName
-  directs(sessionId: string): boolean
   calls(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): SessionToolCalls
   roleText(m: Pick<SessionInfo, 'kind'>, parts: { skills: () => readonly { name: string; content: string }[]; past: string }): string | undefined
   prefixHash(sessionId: string): string | null

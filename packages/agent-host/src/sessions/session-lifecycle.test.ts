@@ -40,7 +40,7 @@ class Handle implements SessionHandle {
 class Adapter implements AgentAdapter {
   descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
   readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
+    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
   }
   created: Handle[] = []
   locked = new Set<string>()
@@ -289,7 +289,7 @@ describe('A reply cut by replacing the process stays one row (#213)', () => {
 describe('a setting changed while waking or restarting still reaches the process (#162)', () => {
   it('leaves a process that ends up running with safe if it is switched to safe while an asleep auto session is waking', async () => {
     const id = await newSession('auto')
-    await mgr.tenure.disposeAll()
+    await mgr.processes.sleepSession(id)
     claude.hold()
     const asked = claude.asked.length
     const waking = rpc('agents.resumeSession', { sessionId: id })
@@ -327,7 +327,7 @@ describe('a setting changed while waking or restarting still reaches the process
 describe('deleting or switching tools while a session is waking up (#163)', () => {
   async function sleeping() {
     const id = await newSession()
-    await mgr.tenure.disposeAll()
+    await mgr.processes.sleepSession(id)
     return id
   }
   const listed = () => store.sessions.listSessions().map((x) => x.id)
@@ -415,6 +415,23 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     await rpc('agents.send', { sessionId: id, text: 'Start here' })
     expect(claude.asked.at(-1)?.resumeExternalId).toBeUndefined()
     expect(claude.last.sent).toEqual(['Start here'])
+  })
+
+  it('switching away and back during a wake that has no conversation yet stops that wake (#3001)', async () => {
+    const id = await sleeping()
+    mgr.table.writeSession(mgr.table.sessionOf(id), { externalId: null, model: 'opus' })
+    claude.hold()
+    const asked = claude.asked.length
+    const waking = rpc('agents.resumeSession', { sessionId: id }) as Promise<{ resumed: boolean }>
+    await eventually(() => claude.asked.length > asked)
+    expect(claude.asked.at(-1)).toMatchObject({ model: 'opus', resumeExternalId: undefined })
+    await rpc('agents.switchTool', { sessionId: id, tool: 'codex' })
+    await rpc('agents.switchTool', { sessionId: id, tool: 'claude' })
+    claude.release()
+    expect((await waking).resumed).toBe(false)
+    expect([claude.last.disposed, mgr.table.isLive(id)]).toEqual([true, false])
+    await rpc('agents.resumeSession', { sessionId: id })
+    expect(claude.asked.at(-1)!.model).toBeUndefined()
   })
 
   it('a wake started while a tool switch is confirming also does not seat the old tool\'s handle', async () => {
@@ -533,7 +550,7 @@ describe('when a tool\'s list is full, being absent from the list does not mean 
 
   it('wakes a conversation even 250 newer conversations behind it', async () => {
     const id = await newSession()
-    await mgr.tenure.disposeAll()
+    await mgr.processes.sleepSession(id)
     listing.rows = newer(250)
 
     const r = (await rpc('agents.resumeSession', { sessionId: id })) as { resumed: boolean; reason?: string }
@@ -543,7 +560,7 @@ describe('when a tool\'s list is full, being absent from the list does not mean 
 
   it('when the list really is complete, still says "no record," as before', async () => {
     const id = await newSession()
-    await mgr.tenure.disposeAll()
+    await mgr.processes.sleepSession(id)
     listing.rows = newer(3)
 
     const r = (await rpc('agents.resumeSession', { sessionId: id })) as { resumed: boolean; reason?: string }
@@ -553,7 +570,7 @@ describe('when a tool\'s list is full, being absent from the list does not mean 
 
   it('when resuming fails for a different reason, returns the real error even with a full list', async () => {
     const id = await newSession()
-    await mgr.tenure.disposeAll()
+    await mgr.processes.sleepSession(id)
     listing.rows = newer(250)
     listing.failWith = 'API Error: 529 overloaded'
 

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { errorMessage } from '@cc/protocol'
+import { errorMessage, SessionKind, ToolName } from '@cc/protocol'
 import { tryParseJson } from '../kernel/json-value.js'
 import type { HookLate, LateText, MiniappHookPort } from './hooks.js'
 import type { MiniappStartTexts } from './miniapp-start-texts.js'
@@ -7,14 +7,19 @@ import type { SessionCore } from './session-core.js'
 
 const PREFIX = 'miniapp_late_text:'
 
+const Asked = z.object({
+  session: z.object({ id: z.string().nullable(), project: z.string().nullable(), kind: SessionKind, tool: ToolName.nullable() }),
+  given: z.object({ by: z.enum(['person', 'agent', 'miniapp']), askedBy: z.string().nullable(), worktree: z.boolean(), machine: z.string().nullable() }),
+})
+
 const Waiting = z.object({
   project: z.string().nullable(),
   hadInput: z.boolean(),
-  miniapps: z.array(z.object({ miniapp: z.string(), name: z.string(), said: z.object({ text: z.string(), adds: z.boolean() }).optional() })),
+  miniapps: z.array(z.object({ miniapp: z.string(), name: z.string(), asked: Asked.optional(), said: z.object({ text: z.string(), adds: z.boolean() }).optional() })),
 })
 type Waiting = z.infer<typeof Waiting>
 
-export type MiniappLateTextsHost = Pick<SessionCore, 'meta' | 'store'> & { readonly hookOn: MiniappHookPort['isOn'] }
+export type MiniappLateTextsHost = Pick<SessionCore, 'meta' | 'store'> & { readonly hookOn: MiniappHookPort['isOn']; readonly askHookAgain: MiniappHookPort['askAgain'] }
 
 export type MiniappLateTextsOwn = {
   readonly startTexts: Pick<MiniappStartTexts, 'mailed'>
@@ -30,8 +35,8 @@ export class MiniappLateTexts {
 
   wait(sessionId: string, late: readonly HookLate[], at: Pick<Waiting, 'project' | 'hadInput'>): void {
     if (late.length === 0) return
-    this.write(sessionId, { ...at, miniapps: late.map(({ miniapp, name }) => ({ miniapp, name })) })
-    for (const { miniapp, answer } of late) void answer.then((said) => this.heard(sessionId, miniapp, said)).catch((e: unknown) => this.failed(sessionId, e))
+    this.write(sessionId, { ...at, miniapps: late.map(({ miniapp, name, asked }) => ({ miniapp, name, asked })) })
+    for (const { miniapp, answer } of late) this.hear(sessionId, miniapp, answer)
   }
 
   hadInput(sessionId: string): void {
@@ -40,16 +45,29 @@ export class MiniappLateTexts {
     this.mail(sessionId, { ...waiting, hadInput: true })
   }
 
-  goOnAfterRestart(unreachedText: (name: string) => string): void {
+  goOnAfterRestart(): void {
     for (const key of this.host.store.settings.settingKeys(PREFIX)) {
       const sessionId = key.slice(PREFIX.length)
       const waiting = this.read(sessionId)
-      if (waiting) this.mail(sessionId, { ...waiting, miniapps: waiting.miniapps.map((m) => ({ ...m, said: m.said ?? { text: unreachedText(m.name), adds: false } })) })
+      if (!waiting || !this.known(sessionId)) {
+        this.forget(sessionId)
+        continue
+      }
+      this.mail(sessionId, waiting)
+      for (const m of waiting.miniapps) if (!m.said) this.hear(sessionId, m.miniapp, this.host.askHookAgain(m))
     }
   }
 
   forget(sessionId: string): void {
     this.host.store.settings.deleteAppSetting(PREFIX + sessionId)
+  }
+
+  private known(sessionId: string): boolean {
+    return this.host.meta.has(sessionId) || this.own.linkedChild(sessionId) !== undefined
+  }
+
+  private hear(sessionId: string, miniapp: string, answer: HookLate['answer']): void {
+    void answer.then((said) => this.heard(sessionId, miniapp, said)).catch((e: unknown) => this.failed(sessionId, e))
   }
 
   private heard(sessionId: string, miniapp: string, said: LateText | null): void {
@@ -59,7 +77,7 @@ export class MiniappLateTexts {
   }
 
   private mail(sessionId: string, waiting: Waiting): void {
-    if (waiting.hadInput && !this.host.meta.has(sessionId) && !this.own.linkedChild(sessionId)) return this.forget(sessionId)
+    if (waiting.hadInput && !this.known(sessionId)) return this.forget(sessionId)
     const left = waiting.hadInput ? waiting.miniapps.filter((m) => !m.said || !this.settled(sessionId, waiting.project, { ...m, said: m.said })) : waiting.miniapps
     this.write(sessionId, { ...waiting, miniapps: left })
   }

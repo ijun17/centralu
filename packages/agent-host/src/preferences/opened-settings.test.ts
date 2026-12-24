@@ -85,6 +85,23 @@ describe('a session whose conversation runs another model than the record', () =
     runsAsRecorded(s.id)
   })
 
+  it('an imported one set to the default stays on it through a restart and a wake', async () => {
+    const p = await addProject()
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true })) as { id: string }
+    const model = () => mgr.table.listSessions().find((x) => x.id === s.id)?.model
+    expect(model()).toBe('gpt-5.5')
+    const opensAgain = () => (adapter.opened = { model: 'gpt-5.5', effort: 'medium' })
+
+    opensAgain()
+    await rpc('agents.updateSettings', { sessionId: s.id, model: null, effort: null })
+    expect([model(), adapter.opened]).toEqual([null, null])
+    expect(await mgr.processes.sleepSession(s.id)).toBe(true)
+    opensAgain()
+    await mgr.processes.resumeSession(s.id)
+
+    expect([model(), adapter.opened]).toEqual([null, null])
+  })
+
   it('a session started here on the default stays on it: the answer is a concrete value from Codex, not a choice', async () => {
     const p = await addProject()
     adapter.opened = null
