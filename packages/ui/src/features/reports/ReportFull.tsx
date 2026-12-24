@@ -59,7 +59,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
         <h1 className="min-w-0 flex-1 truncate text-md font-medium text-ink" data-testid="report-title">
           {report.title}
         </h1>
-        <ReportMenu report={report} />
+        <ReportMenu report={report} className="flex" />
       </DragRegion>
       {link && (
         <div className="shrink-0 border-b border-line px-2 pb-2">
