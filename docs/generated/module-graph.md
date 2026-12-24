@@ -208,11 +208,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/remote | base/link | 4 |
 | sessions/remote | projects | 2 |
 | sessions/remote | sessions | 32 |
-| sessions/worktree | base/kernel | 3 |
+| sessions/worktree | base/kernel | 4 |
 | sessions/worktree | base/lifecycle | 5 |
 | sessions/worktree | base/link | 2 |
-| sessions/worktree | base/os | 9 |
-| sessions/worktree | sessions | 10 |
+| sessions/worktree | base/os | 15 |
+| sessions/worktree | sessions | 14 |
 | terminal | base/kernel | 4 |
 | terminal | base/lifecycle | 2 |
 | terminal | base/link | 2 |

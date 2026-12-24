@@ -171,7 +171,7 @@ export class MailDelivery {
     if (state.kind !== 'ready') return
     const items = this.mailbox.pending(recipient)
     if (items.length === 0) return
-    const goes = (s: ReceiverState) => s.kind === 'ready' && this.mailbox.wakes(recipient, s.stoppedAt)
+    const goes = (s: ReceiverState) => s.kind === 'ready' && (s.stoppedAt === undefined || this.records.delivery.hasMessageAfter(recipient, this.now(), s.stoppedAt))
     if (!goes(state)) return
     const ids = items.map((i) => i.message.id)
     const { text, whole } = this.mailbox.input(recipient, items)
