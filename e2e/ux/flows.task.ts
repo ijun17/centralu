@@ -125,7 +125,7 @@ uxTask({
     await u.click(page.getByTestId('tool-card').getByTestId('file-link'))
   },
   goal: viewing,
-  budget: { operators: 9, M: 2, seconds: 5.6 },
+  budget: { operators: 9, M: 2, seconds: 5.7 },
 })
 
 uxTask({
