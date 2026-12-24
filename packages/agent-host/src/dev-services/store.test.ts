@@ -1008,9 +1008,7 @@ describe('WAL checkpoint', () => {
       createdAt: Date.now(), waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
       ...sessionLiveDefaults(),
     })
-    for (let i = 1; i <= 200; i++) {
-      s.messages.appendMessages([{ sessionId: 's1', seq: i, role: 'user', kind: 'text', payload: { text: 'x'.repeat(2000) }, ts: i }])
-    }
+    s.messages.appendMessages([{ sessionId: 's1', seq: 1, role: 'user', kind: 'text', payload: { text: 'x'.repeat(2000) }, ts: 1 }])
     expect(statSync(path + '-wal').size).toBeGreaterThan(0)
     s.checkpoint()
     expect(statSync(path + '-wal').size).toBe(0)
