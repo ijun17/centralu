@@ -73,6 +73,26 @@ describe('delivery', () => {
   })
 })
 
+describe('the sweep', () => {
+  it('goes on for the other sessions while a tool has not yet read the mail a sweep gave it', async () => {
+    const w = world()
+    w.behaviour.fail = new Error('the tool did not start')
+    send(w, 'Merge it.')
+    await w.advance(0)
+    w.behaviour.fail = null
+    w.behaviour.hold = new Promise(() => {})
+    await w.advance(60_000)
+    expect(w.to('b')).toHaveLength(2)
+    w.behaviour.hold = null
+    w.behaviour.fail = new Error('the tool did not start')
+    const other = send(w, 'And the docs.', false, A, C)
+    await w.advance(0)
+    w.behaviour.fail = null
+    await w.advance(60_000)
+    expect(w.row(other.id, C)?.deliveredAt).not.toBeNull()
+  })
+})
+
 describe('a stopped session', () => {
   const stopped = (w: ReturnType<typeof world>, at: number) => w.states.set('b', { kind: 'ready', live: true, quiet: false, stoppedAt: at })
 

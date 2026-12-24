@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { STOPS_SETTLE_MS } from '../os/stop-bounds.js'
+import { describe, expect, it, vi } from 'vitest'
+import { GIT_CHILDREN_END_MS, STOPS_SETTLE_MS } from '../os/stop-bounds.js'
 import { both, runSteps, type Step } from './steps.js'
 import { SHUTDOWN_BOUND_MS, Shutdown, stopPlan, type HostParts } from './shutdown.js'
 
@@ -137,6 +137,21 @@ describe('the stop plan', () => {
     ended()
     await run
     expect(f.did.slice(-3)).toEqual(['stops wait', 'server', 'store'])
+  })
+
+  it('the wait for the process stops ends before the host is forced out, however long the steps before it took (#3035)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const f = parts()
+      f.releaseSessions()
+      const waits: number[] = []
+      f.p.git = { stopAll: async () => void vi.setSystemTime(Date.now() + GIT_CHILDREN_END_MS) }
+      f.p.stops = { settled: async (boundMs) => void waits.push(boundMs) }
+      await runSteps(stopPlan(f.p), () => {})
+      expect(waits).toEqual([STOPS_SETTLE_MS - GIT_CHILDREN_END_MS])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('a service that fails to stop does not keep the server or the store open', async () => {
@@ -284,5 +299,9 @@ describe('leaving, once', () => {
 describe('the bounds of a shutdown, one number each', () => {
   it("the wait for the process stops fits inside the host's own bound", () => {
     expect(STOPS_SETTLE_MS).toBeLessThan(SHUTDOWN_BOUND_MS)
+  })
+
+  it("the wait for the git calls leaves half of the host's own bound to the steps after it (#3060)", () => {
+    expect(GIT_CHILDREN_END_MS).toBeLessThanOrEqual(SHUTDOWN_BOUND_MS / 2)
   })
 })

@@ -38,7 +38,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/kernel | base/os | 2 |
 | base/lifecycle | base/agents | 2 |
 | base/lifecycle | base/kernel | 5 |
-| base/lifecycle | base/os | 34 |
+| base/lifecycle | base/os | 35 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/link | base/kernel | 25 |
@@ -65,7 +65,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | sessions | 2 |
 | machines | sessions/remote | 1 |
 | mail | base/agents | 3 |
-| mail | base/kernel | 38 |
+| mail | base/kernel | 39 |
 | mail | base/link | 8 |
 | mail | base/store | 20 |
 | mail | base/transport | 1 |
@@ -308,7 +308,7 @@ other's port is no cycle.
 | base/kernel | base/os | 2 |
 | base/lifecycle | base/agents | 2 |
 | base/lifecycle | base/kernel | 5 |
-| base/lifecycle | base/os | 34 |
+| base/lifecycle | base/os | 35 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/os | base/agents | 2 |

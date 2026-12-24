@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { STOP_LIST_MS } from './stop-bounds.js'
+import { STOP_LIST_MS, STOP_READS_MS } from './stop-bounds.js'
 import { CLOCK_TICK_MS, taskkillTree, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
 import type { TableReader } from './process-table.js'
 import { alive as isAlive, cleanUp, plantTreeScript, settle, treePids } from '../dev-services/process-tree.test-helpers.js'
@@ -426,7 +426,7 @@ describe('ending a tree on Windows', () => {
     killTree(windowsPty(4243).handle, 'SIGKILL', { ...os, listProcesses: () => new Promise(() => {}) })
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     await stopsSettled(20)
-    expect(err.mock.calls.flat().join('')).toContain('had not ended')
+    expect(err.mock.calls.flat().join('')).toContain('process 4243 and what it started had not ended')
     err.mockRestore()
   })
 
@@ -689,15 +689,48 @@ describe('leftovers of an ended process on Windows', () => {
       logged.mockRestore()
     })
 
-    it('leaves a process alone, and says so, when the table cannot be read to tell it from another with its number', async () => {
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
-      const run = vi.fn(async () => ({ stdout: '' })) as unknown as Parameters<typeof leftoverOs>[0]
-      const r = { read: vi.fn(async () => TABLE), warm: () => {}, stop: () => {} }
-      r.read.mockResolvedValueOnce(TABLE).mockRejectedValue(Object.assign(new Error('timed out'), { killed: true }))
-      expect(await collectOrphansWindows(root, leftoverOs(run, () => r, () => true))).toEqual([])
-      expect(run).not.toHaveBeenCalled()
-      expect(logged.mock.calls.map((x) => String(x[0]))).toEqual([expect.stringMatching(/process 200, left running by 100, could not be ended/), expect.stringMatching(/process 300, left running by 100, could not be ended/)])
-      logged.mockRestore()
+    describe('when the table cannot be read to tell it from another with its number (#3035)', () => {
+      type Read = { rows: string; afterMs?: number } | 'times out' | 'hangs'
+      const stopWith = async (...reads: Read[]) => {
+        vi.useFakeTimers()
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const killed: string[] = []
+        const run = (async (_exe: string, args: readonly string[]) => void killed.push(args.join(' '))) as unknown as Parameters<typeof leftoverOs>[0]
+        const read = (ms: number) => {
+          const next = reads.length > 1 ? reads.shift()! : reads[0]!
+          if (next === 'hangs') return new Promise<never>(() => {})
+          const late = Object.assign(new Error('timed out'), { killed: true })
+          return new Promise<string>((resolve, reject) => (next === 'times out' ? setTimeout(reject, ms, late) : setTimeout(resolve, next.afterMs ?? 0, next.rows)))
+        }
+        const from = Date.now()
+        try {
+          const stopped = stopTreeWindows({ pid: 100, spawnedAt: 1_000 }, () => {}, leftoverOs(run, () => ({ read, warm: () => {}, stop: () => {} }), () => true)).then((ended) => ({ ended, tookMs: Date.now() - from }))
+          await vi.advanceTimersByTimeAsync(60_000)
+          return { ...(await stopped), killed, logged: logged.mock.calls.map((x) => String(x[0])) }
+        } finally {
+          logged.mockRestore()
+          vi.useRealTimers()
+        }
+      }
+      const ONE = { rows: '200 100 1500\n' }
+
+      it('reads it again and ends the process once it is known to be the same', async () => {
+        expect(await stopWith(ONE, 'times out', ONE)).toMatchObject({ ended: [200], killed: ['/PID 200 /T /F'], logged: [] })
+      })
+
+      it('still has time to read it again when the first list came at the last moment', async () => {
+        expect(await stopWith({ ...ONE, afterMs: STOP_LIST_MS - 100 }, 'times out', { ...ONE, afterMs: 1_000 })).toMatchObject({ ended: [200], logged: [] })
+      })
+
+      it('ends nothing when the second reading shows another process with its number', async () => {
+        expect(await stopWith(ONE, 'times out', { rows: '200 4 9999\n' })).toMatchObject({ ended: [], killed: [], logged: [] })
+      })
+
+      it.each<[string, Read]>([['times out', 'times out'], ['never comes', 'hangs']])('leaves it alone within the time a stop has for its readings, and names it, when every later one %s', async (_how, later) => {
+        const { tookMs, ...rest } = await stopWith(ONE, 'times out', later)
+        expect(rest).toEqual({ ended: [], killed: [], logged: [expect.stringMatching(/process 200, left running by 100, could not be ended .*timed out/)] })
+        expect(tookMs).toBe(STOP_READS_MS)
+      })
     })
   })
 

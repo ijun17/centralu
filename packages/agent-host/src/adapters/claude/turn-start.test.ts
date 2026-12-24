@@ -26,7 +26,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
         cli.read.push(input)
         if (cli.answer) cli.answer(input, say)
         else {
-          say({ type: 'command_lifecycle', command_uuid: input.uuid, state: 'queued' })
+          for (const state of ['queued', 'started']) say({ type: 'command_lifecycle', command_uuid: input.uuid, state })
           say(init)
           say({ type: 'assistant', parent_tool_use_id: null, user_message_uuid: input.uuid, message: { id: `m-${input.uuid}`, role: 'assistant', content: [{ type: 'text', text: 'done' }] } })
           say({ type: 'result', subtype: 'success', is_error: false, result: 'done', user_message_uuid: input.uuid, user_message_uuids: [input.uuid], modelUsage: {} })
@@ -84,7 +84,9 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
       say({ type: 'assistant', parent_tool_use_id: null, error: 'server_error', message: { id: 'race', role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text: RACE }] } })
       say({ type: 'result', subtype: 'success', is_error: true, result: RACE, user_message_uuids: [input.uuid], modelUsage: {} })
     }
-    await handle.sendTracked!('the task')
+    const read = vi.fn()
+    await handle.sendTracked!('the task', { complete: () => {}, fail: () => {}, read })
+    expect(read).toHaveBeenCalledTimes(1)
     expect(cli.read).toHaveLength(2)
     expect(cli.read[1]!.uuid).not.toBe(cli.read[0]!.uuid)
     expect(isCentraluInputId(cli.read[1]!.uuid)).toBe(true)

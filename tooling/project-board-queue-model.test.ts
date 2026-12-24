@@ -45,7 +45,7 @@ vi.mock('../.centralu/apps/project-board/github.mjs', async (importOriginal) => 
     readStatus: async () => ({ state: 'success', description: 'tier:light; passed' }),
     openPrsOnBase: async () => [],
     prsWithHead: async () => [],
-    containsCommit: async () => true,
+    containsCommit: async (_repo: string, _ancestor: string, head: string) => w().onNewestMain(head),
     closePr: async () => null,
     markDraft: async () => undefined,
     markReady: async () => undefined,
@@ -92,7 +92,7 @@ type Run = {
   checks: CheckRow[]
 }
 type Branch = { sha: string; tree: string; members: { n: number; head: string; files: string[] }[]; steps: Map<string, string>; olderBoard: boolean; late: string[] }
-type Pr = { n: number; head: string; file: string; state: 'OPEN' | 'MERGED'; mergeCommit: string | null }
+type Pr = { n: number; head: string; base: string; file: string; state: 'OPEN' | 'MERGED'; mergeCommit: string | null }
 type Landing = { n: number; head: string; branch: string }
 
 function proof(run: Run | undefined, { heavy, named, tree }: { heavy: boolean; named?: Run; tree?: string }): string | null {
@@ -123,6 +123,9 @@ class World {
   heavyLandings = 0
   skippedLandings = 0
   fullRuns = 0
+  provenHeads = 0
+  mainMovesAsRead = 0
+  directLandings = 0
   wrongNotes = 0
   violations: string[] = []
   trees = new Map<string, string>()
@@ -149,13 +152,15 @@ class World {
   }
 
   open(n: number) {
-    this.prs.set(n, { n, head: this.newHead(n), file: this.pick(FILES), state: 'OPEN', mergeCommit: null })
+    this.prs.set(n, { n, head: this.newHead(n), base: this.main.sha, file: this.pick(FILES), state: 'OPEN', mergeCommit: null })
     if (this.fullRuns > 0 && this.rand() < this.fullRuns) this.finishedFullRun(this.pr(n))
     this.startOwnRun(this.pr(n))
+    if (this.provenHeads > 0 && this.rand() < this.provenHeads) this.finishedFullRun(this.pr(n), { plan: 'green', createdAt: new Date(this.clock + 60_000).toISOString() })
   }
   push(n: number) {
     const p = this.pr(n)
     p.head = this.newHead(n)
+    p.base = this.main.sha
     p.file = this.pick(FILES)
     this.startOwnRun(p)
   }
@@ -180,6 +185,8 @@ class World {
       labels: [],
     }
   }
+
+  onNewestMain = (head: string) => [...this.prs.values()].some((p) => p.head === head && p.base === this.main.sha)
 
   readMain = () => ({ sha: this.main.sha, tree: this.main.tree })
   readCommit(ref: string) {
@@ -250,7 +257,10 @@ class World {
     if (p.head !== sha) return `its head is ${p.head}, not ${sha}`
     const branch = [...this.branches.entries()].find(([, b]) => b.members.some((m) => m.n === n && m.head === sha))
     if (!branch) {
-      this.violations.push(`#${n} was merged from its own run, which is only the fast tier: nothing lands but through a batch's run`)
+      const why = proof(this.runs.filter((r) => r.sha === sha).at(-1), { heavy: true })
+      if (why) this.violations.push(`#${n} was merged from its own run, but ${why}`)
+      if (p.base !== this.main.sha) this.violations.push(`#${n} was merged from its own run, on ${p.base}, onto ${this.main.sha}: nothing ran on the two together`)
+      this.directLandings++
     } else {
       const [name, b] = branch
       const heavy = b.olderBoard
@@ -300,9 +310,9 @@ class World {
   private startOwnRun(p: Pr) {
     this.runs.push(this.startRun(p.head, `feat/b${p.n}`, 'pull_request', 'quick'))
   }
-  private finishedFullRun(p: Pr) {
+  private finishedFullRun(p: Pr, as: Partial<Run> = {}) {
     const run = this.startRun(p.head, `feat/b${p.n}`, 'workflow_dispatch', 'full')
-    Object.assign(run, { tree: this.tree(this.main.tree, p.head), createdAt: new Date(this.clock - 60_000).toISOString(), age: run.duration + run.lag })
+    Object.assign(run, { tree: this.tree(this.main.tree, p.head), createdAt: new Date(this.clock - 60_000).toISOString(), age: run.duration + run.lag, ...as })
     this.fill(run)
     this.runs.push(run)
   }
@@ -377,6 +387,7 @@ class World {
     for (const c of r.checks) if (c.status !== 'completed') Object.assign(c, { status: 'completed', conclusion: 'cancelled' })
   }
   readWorkflowChecks(sha: string, branch?: string, runId?: number) {
+    if (!branch && this.mainMovesAsRead > 0 && this.rand() < this.mainMovesAsRead) this.externalMerge()
     const runs = this.runs.filter((r) => r.sha === sha && (!branch || r.branch === branch) && (runId === undefined || r.id === runId))
     return {
       runs: runs.map((r) => ({
@@ -553,6 +564,18 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
     }
     expect(skipped).toBeGreaterThan(5)
     expect(refused).toBeGreaterThan(5)
+  })
+
+  it('lands a pull request from its own full run only on the main it ran on, also when main moves while the queue reads it (#3063)', async () => {
+    let direct = 0
+    let batched = 0
+    for (let seed = 301; seed <= 308; seed++) {
+      const { world } = await simulate(seed, { setup: (w) => Object.assign(w, { provenHeads: 0.8, mainMovesAsRead: 0.2 }) })
+      direct += world.directLandings
+      batched += world.landings.length
+    }
+    expect(direct).toBeGreaterThan(5)
+    expect(batched).toBeGreaterThan(5)
   })
 
   it("keeps the batch's steps the branch's members when answers are lost (#1961)", async () => {

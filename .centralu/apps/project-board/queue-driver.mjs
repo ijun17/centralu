@@ -36,6 +36,7 @@ import {
   authorRoute,
   cannotMergeBase,
   decideBefore,
+  decideBehind,
   decideCi,
   dueItem,
   emptyQueue,
@@ -273,7 +274,7 @@ export function batchable(pr) {
   return !pr.isCrossRepository
 }
 
-export async function land(item, pr, ref, renew, defaultBranch, { provedAt = null, beforeMerge = null } = {}) {
+export async function land(item, pr, ref, renew, defaultBranch, { provedAt = null, lastLook = null, beforeMerge = null } = {}) {
   const repo = item.repo
   const n = ref(repo, item.pr)
   if (item.auto) {
@@ -304,6 +305,8 @@ export async function land(item, pr, ref, renew, defaultBranch, { provedAt = nul
         },
       }
   }
+  const stop = await lastLook?.()
+  if (stop) return stop
   if (!renew()) return { yielded: true }
   await beforeMerge?.()
   const msg = squashMessage({ number: pr.number, title: pr.title, description: pr.body })
@@ -551,6 +554,7 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     if (t.tier !== 'auto') d = { state: 'attention', reason: t.reason }
   }
   let runs = []
+  const canBatch = QUEUE.batch !== null && batchable(pr)
   if (!d) {
     let required = view.required
     if (!required || required.base !== pr.baseRefName || required.head !== pr.headRefOid) {
@@ -563,7 +567,6 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     runs = latestRuns(scoped.runs, pr)
     const failures = endedUnpassed(checks.verdict) ? await runFailures(repo, runs, view.failures) : {}
     base.failures = failures
-    const canBatch = QUEUE.batch !== null && batchable(pr)
     base.ci = { head: pr.headRefOid, verdict: checks.verdict, ...ciSeen(checks, runs), batchable: batchable(pr) }
     let lowerBranches = []
     if (checks.verdict === 'green' && pr.baseRefName !== defaultBranch && item.lowers?.length)
@@ -571,7 +574,6 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     let supersededOnly = false
     if (checks.verdict === 'green' && pr.mergeStateStatus === 'UNSTABLE') supersededOnly = onlySupersededFailures(await readChecks(repo, pr.headRefOid), scoped.runs)
     d = decideCi({ item: view, pr, checks, runs, failures, defaultBranch, lowerBranches, supersededOnly, now, ref, fullTier: CI.fullTier, canBatch, landTier: CI.landTier })
-    if (d.quick) base.ci.verdict = 'quick'
   }
 
   let wait = pollMs(d.state === 'attention' ? 'attention' : d.state === 'waiting' ? 'waiting' : 'ci')
@@ -598,7 +600,7 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     } catch (e) {
       if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
       patch.fullDispatch = { ...patch.fullDispatch, refused: e.message }
-      d = { state: 'attention', reason: { kind: 'full-tier', text: `${ref(repo, item.pr)}: its quick tier passed, the queue cannot batch it, and GitHub refused to start the full tier on ${d.action.branch}: ${e.message} Start it by hand (gh workflow run build.yml --ref ${d.action.branch}); the queue lands it once that run is green.` } }
+      d = { state: 'attention', reason: { kind: 'full-tier', text: `${ref(repo, item.pr)}: its quick tier passed, the queue cannot batch it, and GitHub refused to start the full tier on ${d.action.branch}: ${e.message} Start it by hand (gh workflow run build.yml --ref ${d.action.branch}); the queue lands it once that run is green on a head that contains the newest ${defaultBranch}.` } }
       wait = pollMs('attention')
     }
   } else if (d.action?.type === 'retarget') {
@@ -609,11 +611,14 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     d = { state: 'attention', reason: item.reason }
   } else if (d.action?.type === 'merge') {
     const provedAt = runs.map((r) => r.createdAt).filter(Boolean).sort().at(-1) ?? null
-    const landed = await land(view, pr, ref, renew, defaultBranch, { provedAt })
+    const lastLook = async () => (!CI.fullTier || (await containsCommit(repo, defaultBranch, pr.headRefOid)) ? null : decideBehind({ item: view, pr, defaultBranch, canBatch, ref }))
+    const landed = await land(view, pr, ref, renew, defaultBranch, { provedAt, lastLook })
     if (landed.yielded) return { yielded: true }
     if (landed.tierAt) patch.tierAt = landed.tierAt
     d = landed
   }
+
+  if (d.quick) base.ci.verdict = 'quick'
 
   if (d.state === 'merged') {
     const merged = d.merged ?? pr
