@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { cpus } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { StallWatch, stallMessage, type Stall } from './vitest-stall-watch.js'
@@ -92,7 +93,10 @@ describe('the stall watch in a test run', () => {
     expect(out.code).toBe(1)
     expect(out.text).toMatch(/held for \d+\.\d s at once in "holds the loop" \(tooling[/\\]fixtures[/\\]stall[/\\]stall-probe\.test\.ts\)/)
     expect(out.text).toMatch(/held for \d+\.\d s at once in "holds the loop with its timers faked"/)
-    expect(out.text).toMatch(/used (?:only )?\d+\.\d s of CPU over the \d+\.\d s since its last turn\. Free memory then: \d+ of [1-9]\d* MB\./)
+    const used = [...out.text.matchAll(/used (?:only )?(\d+\.\d) s of CPU over the (\d+\.\d) s since its last turn\. Free memory then: \d+ of [1-9]\d* MB\./g)]
+    expect(used.length).toBeGreaterThan(0)
+    const roundingS = 0.2
+    for (const [, cpu, span] of used) expect(Number(cpu)).toBeLessThanOrEqual((Number(span) + roundingS) * cpus().length)
     expect(out.text).not.toMatch(/in "gives the loop a turn/)
     expect(out.text).toMatch(/Tests {2}2 failed \| 1 passed/)
   }, 60_000 * SLOW)
