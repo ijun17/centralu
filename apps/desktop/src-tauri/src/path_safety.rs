@@ -8,6 +8,7 @@ pub enum NativePathError {
     Metadata { path: PathBuf, message: String },
     SymlinkComponent(PathBuf),
     TrailingSeparator(PathBuf),
+    NameWindowsShortens(String),
 }
 
 impl fmt::Display for NativePathError {
@@ -29,6 +30,13 @@ impl fmt::Display for NativePathError {
             }
             Self::TrailingSeparator(path) => {
                 write!(f, "path ends in a separator or `.`: {}", path.display())
+            }
+            Self::NameWindowsShortens(name) => {
+                write!(
+                    f,
+                    "Windows ignores the dot or space at the end of \"{name}\" and could take another item instead. \
+                     Rename it in Git Bash or WSL first."
+                )
             }
         }
     }
@@ -70,6 +78,9 @@ fn check_native_path(path: &Path, final_link_allowed: bool) -> Result<(), Native
                 return Err(NativePathError::ParentTraversal(path.to_path_buf()));
             }
             Component::Normal(name) => {
+                if centralu_keeper_core::os::shell_shortens(name) {
+                    return Err(NativePathError::NameWindowsShortens(name.to_string_lossy().into_owned()));
+                }
                 current.push(name);
                 let metadata = std::fs::symlink_metadata(&current).map_err(|error| {
                     NativePathError::Metadata {
@@ -297,5 +308,39 @@ mod tests {
             assert!(matches!(assert_safe_native_path(p), Err(NativePathError::TrailingSeparator(_))), "{}", p.display());
         }
         assert_eq!(super::assert_safe_native_entry(&dir), Ok(()));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_name_windows_shortens_to_a_neighbours_is_refused_wherever_it_stands_in_the_path() {
+        let temp = TempTree::new("shortened-names");
+        for name in ["sub", "sub.", "sub ", "sub..."] {
+            let dir = temp.path().join(name);
+            fs::create_dir(&dir).expect("test directory should be created");
+            fs::write(dir.join("file.txt"), name).expect("test file should be written");
+        }
+        let plain = PathBuf::from(temp.path().to_string_lossy().trim_start_matches(r"\\?\"));
+        for root in [temp.path(), &plain] {
+            for name in ["sub.", "sub ", "sub..."] {
+                let dir = root.join(name);
+                for path in [dir.clone(), dir.join("file.txt")] {
+                    let refused = Err(NativePathError::NameWindowsShortens(name.into()));
+                    assert_eq!(super::assert_safe_native_entry(&path), refused, "{}", path.display());
+                    assert_eq!(assert_safe_native_path(&path), refused, "{}", path.display());
+                }
+            }
+            assert_eq!(super::assert_safe_native_entry(&root.join("sub").join("file.txt")), Ok(()));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_name_ending_in_a_dot_or_a_space_is_an_ordinary_one_outside_windows() {
+        let temp = TempTree::new("dotted-names");
+        for name in ["sub.", "sub "] {
+            let dir = temp.path().join(name);
+            fs::create_dir(&dir).expect("test directory should be created");
+            assert_eq!(assert_safe_native_entry(&dir), Ok(()));
+        }
     }
 }

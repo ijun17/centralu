@@ -294,7 +294,7 @@ pub(crate) fn focus_window(app: AppHandle) {
 
 #[cfg(all(test, windows))]
 mod windows_trash_tests {
-    use super::send_to_trash;
+    use super::{send_to_trash, trash_path};
 
     #[link(name = "ole32")]
     extern "system" {
@@ -314,6 +314,28 @@ mod windows_trash_tests {
         let never_written = std::env::temp_dir().join(format!("cc-trash-from-a-multithreaded-apartment-{}.txt", std::process::id()));
         assert!(!never_written.exists());
         let _ = send_to_trash(&never_written);
+    }
+
+    #[test]
+    fn moving_a_folder_with_a_dot_at_its_end_to_the_trash_leaves_the_folder_without_one() {
+        let temp = std::env::temp_dir().canonicalize().expect("the temp folder").join(format!("cc-trash-dotted-{}", std::process::id()));
+        let (plain, dotted) = (temp.join("sub"), temp.join("sub."));
+        for dir in [&temp, &plain, &dotted] {
+            std::fs::create_dir(dir).expect("a test folder");
+        }
+        let asked = dotted.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
+
+        let said = trash_path(asked);
+        let still_there = [plain.exists(), dotted.exists()];
+        std::fs::remove_dir_all(&temp).expect("the test folder goes");
+
+        assert_eq!(still_there, [true, true]);
+        assert_eq!(
+            said,
+            Err("Windows ignores the dot or space at the end of \"sub.\" and could take another item instead. \
+                 Rename it in Git Bash or WSL first."
+                .into())
+        );
     }
 }
 
