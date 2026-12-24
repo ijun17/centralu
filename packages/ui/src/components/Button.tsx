@@ -11,7 +11,7 @@ const VARIANT: Record<ButtonVariant, { rest: string; ink?: string; hover?: strin
   primary: { rest: 'border border-line text-ink', hover: 'enabled:hover:border-line-strong' },
   secondary: { rest: 'border border-line text-ink-muted aria-pressed:border-ink-muted aria-pressed:bg-surface-hover/40 aria-pressed:text-ink', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:border-line-strong enabled:hover:aria-pressed:border-ink-muted' },
   danger: { rest: 'border border-transparent bg-(--danger-fill) text-white', hover: 'enabled:hover:bg-(--danger-fill-hover)' },
-  'danger-quiet': { rest: 'border border-transparent text-ink-faint focus-visible:bg-(--danger-fill) focus-visible:text-white', ink: 'enabled:hover:text-white', hover: 'enabled:hover:bg-(--danger-fill)' },
+  'danger-quiet': { rest: 'border border-transparent text-ink-faint enabled:focus-visible:bg-(--danger-fill) enabled:focus-visible:text-white', ink: 'enabled:hover:text-white', hover: 'enabled:hover:bg-(--danger-fill)' },
   ghost: { rest: 'text-ink-faint aria-pressed:bg-surface-hover aria-pressed:text-ink', ink: 'enabled:hover:text-ink', hover: 'enabled:hover:bg-surface-hover/60 enabled:hover:aria-pressed:bg-surface-hover' },
   choice: { rest: 'border border-line-strong text-ink aria-pressed:bg-surface-selected aria-disabled:opacity-50 aria-pressed:aria-disabled:opacity-100 aria-pressed:disabled:opacity-100', hover: 'enabled:not-aria-disabled:hover:bg-surface-selected' },
 }
