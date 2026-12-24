@@ -300,14 +300,14 @@ describe('a session deleted while awaited is never revived (#163)', () => {
     expect(useStore.getState().wakeError[s.id]).toBeUndefined()
   })
 
-  it('a deletion while waiting for the mark-as-read call never throws and never creates a row', async () => {
+  it('a deletion while waiting for the seen call never throws and never creates a row', async () => {
     const platform = new MockPlatform()
     const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
     const mark = stalled<void>()
     vi.spyOn(platform.sessions, 'markRead').mockReturnValue(mark.p as never)
-    useStore.setState({ platform, sessions: { [s.id]: { ...s, lastSeq: 5, lastReadSeq: 0 } as never } })
+    useStore.setState({ platform, sessions: { [s.id]: { ...s, lastSeq: 5, interruption: { reason: 'quit', at: 1 } } as never } })
 
-    const marking = useStore.getState().markRead(s.id)
+    const marking = useStore.getState().markSeen(s.id)
     useStore.getState().dispatchEvent({ type: 'session_deleted', sessionId: s.id } as NormalizedEvent)
     mark.resolve()
     await marking
@@ -360,21 +360,6 @@ describe('a session deleted while awaited is never revived (#163)', () => {
     useStore.getState().dispatchEvent({ type: 'session_deleted', sessionId: s } as NormalizedEvent)
 
     expect(useStore.getState().keptDrafts.map((d) => d.text)).toEqual(['a sentence that must not be lost'])
-  })
-})
-
-describe('an app-agent session on screen', () => {
-  it('tells the host it is open even with nothing unread, without moving the read position', async () => {
-    const mock = new MockPlatform()
-    mock.heldSessions.set('open-378', sessionInfo('open-378', { appId: 'notes', lastSeq: 1, lastReadSeq: 1 }))
-    mock.heldSessions.set('plain-378', sessionInfo('plain-378', { lastSeq: 1, lastReadSeq: 1 }))
-    await useStore.getState().attach(mock)
-    const marked = vi.spyOn(mock.sessions, 'markRead')
-
-    await useStore.getState().markOpened('open-378')
-    await useStore.getState().markOpened('plain-378')
-
-    expect(marked.mock.calls).toEqual([[{ sessionId: 'open-378', seq: 1 }]])
   })
 })
 

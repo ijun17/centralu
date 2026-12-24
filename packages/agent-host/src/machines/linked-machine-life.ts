@@ -166,8 +166,8 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   lastKnown(kind: 'sessions' | 'projects'): unknown[] | null {
     return this.link.mirror.lastKnown(kind)
   }
-  observe(kind: 'sessions' | 'projects', list: unknown[]): void {
-    this.link.mirror.observe(kind, list)
+  askList(kind: 'sessions' | 'projects', ask: () => Promise<unknown>): Promise<unknown> {
+    return this.link.mirror.askList(kind, ask)
   }
   hides(session: unknown): boolean {
     return this.link.mirror.hides(session)

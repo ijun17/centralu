@@ -109,7 +109,7 @@ describe('a session reads and recalls itself as it does any other session (owner
     if (s.projectId && !store.projects.listProjects().some((p) => p.id === s.projectId)) store.projects.addProject({ id: s.projectId, path: join(tmpdir(), s.projectId), name: s.projectId, trusted: s.projectId === 'p1' })
     store.sessions.upsertSession({
       id: sessionId, projectId: s.projectId, kind: s.kind, tool: 'claude', externalId: null, name: s.name, autoNamed: false, state: 'idle',
-      lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
+      lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
       serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null,
       scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
@@ -226,7 +226,7 @@ describe('what read_session says of who wrote a line', () => {
     store.projects.addProject({ id: 'p1', path: tmpdir(), name: 'site' })
     store.sessions.upsertSession({
       id: 'a', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'a', autoNamed: false, state: 'idle',
-      lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
+      lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
       serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null,
       scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
@@ -250,7 +250,7 @@ describe('a long line in read_session', () => {
     store.projects.addProject({ id: 'p1', path: tmpdir(), name: 'site' })
     store.sessions.upsertSession({
       id: 'a', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'a', autoNamed: false, state: 'idle',
-      lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
+      lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
       serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null,
       scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
@@ -277,7 +277,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
   const stored = (id: string, project: string | null = 'p1') =>
     store.sessions.upsertSession({
       id, projectId: project, kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle',
-      lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
+      lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
       serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null,
       scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })

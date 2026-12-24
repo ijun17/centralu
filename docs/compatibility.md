@@ -33,6 +33,12 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
 - **A secret is sent only to a host whose `hello_ok` has `takesSecrets`**, from the window and from a hub on its link to
   a machine: the value never reaches a host that would refuse the call. Guard: `rpc-client.test.ts`,
   `links/links-lifecycle.test.ts`, `e2e/secret-host.spec.ts`.
+- **What is left of sessions counting their rows as read** (`lastReadSeq`, the column `last_read_seq`; now
+  [seen](domain-model.md)): `sessions.list` still carries the number, worked out from the stop for an older window
+  (`readNumberOf`), a stop listed by an older host or read by an older build of the store is seen by it
+  (`stopOfReadNumbered`), and a mark without `at`, from an older window, is one for the last row it read. All three go once
+  `MIN_SUPPORTED_VERSION` is a build whose marks have `at`, and the column, which nothing writes, in a contract step after
+  that. Guard: `turn-stop.test.ts`, `store-older-builds.test.ts`.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
   needs: the launcher reading an older `serve.json`, and the hub pairing with a launcher that has no `--pair`. Guard:

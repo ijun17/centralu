@@ -28,7 +28,7 @@ function seeded() {
   s.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
   s.sessions.upsertSession({
     id: 's1', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'New session',
-    autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+    autoNamed: true, state: 'idle', lastSeq: 0,
     createdAt: Date.now(), waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
     ...sessionLiveDefaults(),
   })
@@ -40,7 +40,7 @@ const sp = (sessionId: string): GridPanel => ({ kind: 'session', sessionId })
 function gridSession(s: Store, id: string, projectId: string) {
   s.sessions.upsertSession({
     id, projectId, kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle',
-    lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
+    lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
     verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
   })
@@ -95,7 +95,7 @@ describe('v10 migration — allows a session with no project', () => {
 
     store.sessions.upsertSession({
       id: 'orc', projectId: null, kind: 'orchestrator', tool: 'claude', externalId: null, name: 'Assistant',
-      autoNamed: false, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+      autoNamed: false, state: 'idle', lastSeq: 0,
       createdAt: 1, waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null,
       permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
@@ -191,13 +191,6 @@ describe('Store (dev sqlite)', () => {
     expect(s.messages.loadMessages('s1', 1, 4, 'user').map((m) => m.seq)).toEqual([2])
     expect(s.messages.loadMessages('s1', 1, 2, 'user')).toEqual([])
     expect(s.messages.loadMessages('s1', 1, 7).map((m) => m.seq)).toEqual([6])
-  })
-
-  it('the read position never moves backward', () => {
-    const s = seeded()
-    s.sessions.markRead('s1', 5)
-    s.sessions.markRead('s1', 3)
-    expect(s.sessions.listSessions()[0]!.lastReadSeq).toBe(5)
   })
 
   it('saves and lists approval rules', () => {
@@ -350,7 +343,7 @@ describe('migration v5 — the original conversation an import inherited', () =>
     const base = {
       id: 's-import', projectId: 'p1', kind: 'worker' as const, tool: 'claude' as const, externalId: 'ext-new',
       name: 'Imported conversation', autoNamed: true, state: 'idle' as const,
-      lastReadSeq: 0, lastSeq: 0, createdAt: Date.now(), waitingSince: null, live: true,
+      lastSeq: 0, createdAt: Date.now(), waitingSince: null, live: true,
       model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask' as const, importedFrom: 'ext-old', worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
       ...sessionLiveDefaults(),
     }
@@ -364,7 +357,7 @@ describe('migration v5 — the original conversation an import inherited', () =>
 describe('migration v7 — reasoning effort', () => {
   const row = (over: Partial<SessionInfo>): SessionInfo => ({
     id: 's-x', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'Session',
-    autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+    autoNamed: true, state: 'idle', lastSeq: 0,
     createdAt: Date.now(), waitingSince: null, live: true,
     model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
     ...sessionLiveDefaults(),
@@ -391,7 +384,7 @@ describe('migration v7 — reasoning effort', () => {
 describe('migration v18 — response length', () => {
   const row = (over: Partial<SessionInfo>): SessionInfo => ({
     id: 's-x', projectId: 'p1', kind: 'worker', tool: 'codex', externalId: null, name: 'Session',
-    autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+    autoNamed: true, state: 'idle', lastSeq: 0,
     createdAt: Date.now(), waitingSince: null, live: true,
     model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
     ...sessionLiveDefaults(),
@@ -430,7 +423,7 @@ describe('migration v8 — sidebar order', () => {
     for (const id of ['s2', 's3']) {
       s.sessions.upsertSession({
         id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id,
-        autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+        autoNamed: true, state: 'idle', lastSeq: 0,
         createdAt: Date.now(), waitingSince: null, live: true,
         model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
         ...sessionLiveDefaults(),
@@ -465,7 +458,7 @@ describe('migration v9 — the grid layout', () => {
     for (const id of ['s2', 's3']) {
       s.sessions.upsertSession({
         id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id,
-        autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+        autoNamed: true, state: 'idle', lastSeq: 0,
         createdAt: Date.now(), waitingSince: null, live: true,
         model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
         ...sessionLiveDefaults(),
@@ -644,7 +637,7 @@ describe('the Assistant marker (kind)', () => {
   const mk = (s: Store, id: string, projectId: string | null, kind: 'worker' | 'orchestrator', createdAt = 1) =>
     s.sessions.upsertSession({
       id, projectId, kind, tool: 'claude', externalId: null, name: id,
-      autoNamed: false, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+      autoNamed: false, state: 'idle', lastSeq: 0,
       createdAt, waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null,
       permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
@@ -944,7 +937,7 @@ describe('v17 migration — context usage survives a restart', () => {
 
   const row = (over: Partial<SessionInfo>): SessionInfo => ({
     id: 'worked', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'Worked session',
-    autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+    autoNamed: true, state: 'idle', lastSeq: 0,
     createdAt: 1, waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null,
     permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
     ...sessionLiveDefaults(),
@@ -1004,7 +997,7 @@ describe('WAL checkpoint', () => {
     s.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
     s.sessions.upsertSession({
       id: 's1', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'New session',
-      autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+      autoNamed: true, state: 'idle', lastSeq: 0,
       createdAt: Date.now(), waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
       ...sessionLiveDefaults(),
     })
@@ -1077,7 +1070,7 @@ describe('v21 migration — merges delta rows into messages', () => {
     s.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
     s.sessions.upsertSession({
       id: 's1', projectId: 'p1', kind: 'worker', tool: 'codex', externalId: null, name: 'New session',
-      autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+      autoNamed: true, state: 'idle', lastSeq: 0,
       createdAt: Date.now(), waitingSince: null, live: true, model: null, effort: null, verbosity: null,
       serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
       ...sessionLiveDefaults(),
@@ -1093,7 +1086,6 @@ describe('v21 migration — merges delta rows into messages', () => {
       { sessionId: 's1', seq: 8, role: 'assistant', kind: 'reasoning', payload: { text: '생각 ' }, ts: 8 },
       { sessionId: 's1', seq: 9, role: 'assistant', kind: 'reasoning', payload: { text: '조각' }, ts: 9 },
     ])
-    s.sessions.markRead('s1', 3)
     const beforeRead = s.messages.loadMessages('s1', 50).map((m) => [m.kind, (m.payload as { text?: string }).text])
     s.close()
     return { file, beforeRead }
@@ -1148,7 +1140,6 @@ describe('v21 migration — merges delta rows into messages', () => {
     const s = new Store(file)
     const merged = s.messages.loadMessages('s1', 50)
     expect(merged[1]!.seq).toBe(2)
-    expect(s.sessions.listSessions()[0]!.lastReadSeq).toBe(3)
     s.close()
   })
 
@@ -1185,7 +1176,7 @@ describe('v29 migration — narrows a trampled timestamp using its neighbor', ()
     s0.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
     s0.sessions.upsertSession({
       id: 's1', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'Session',
-      autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+      autoNamed: true, state: 'idle', lastSeq: 0,
       createdAt: Date.now(), waitingSince: null, live: true, model: null, effort: null, verbosity: null,
       serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
       ...sessionLiveDefaults(),
@@ -1505,7 +1496,7 @@ describe('the session archive (#204)', () => {
   const session = (s: Store, id: string, projectId: string | null, over: Partial<SessionInfo> = {}) =>
     s.sessions.upsertSession({
       id, projectId, kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle',
-      lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
+      lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
       verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
       parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(), ...over,
     })

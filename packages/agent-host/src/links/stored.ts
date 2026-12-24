@@ -72,7 +72,7 @@ const PENDING_SESSION_MARKS_KEY = 'hub.pendingSessionMarks'
 export function storeSessionMarks(store: Store): PendingSessionMarkList {
   return store.settings.list<PendingSessionMark>(
     PENDING_SESSION_MARKS_KEY,
-    (x) => typeof x.machine === 'string' && typeof x.sessionId === 'string' && typeof x.seq === 'number' && typeof x.clear === 'boolean',
+    (x) => typeof x.machine === 'string' && typeof x.sessionId === 'string' && typeof x.seq === 'number' && (x.at === undefined || typeof x.at === 'number') && typeof x.clear === 'boolean',
   )
 }
 

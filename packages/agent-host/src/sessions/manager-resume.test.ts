@@ -84,13 +84,13 @@ describe('loading past sessions', () => {
     expect(res.sessions).toEqual([])
   })
 
-  it('loading restores the past conversation into the record, marked as already read', async () => {
+  it('loading restores the past conversation into the record', async () => {
     const { a, m, rpc: call } = withListing()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude',
       resumeExternalId: 'ext-past', importHistory: true,
-    })) as { id: string; name: string; lastSeq: number; lastReadSeq: number }
+    })) as { id: string; name: string; lastSeq: number }
 
     expect(a.read).toEqual({ externalId: 'ext-past', cwd: tmpdir() })
     const msgs = (await call('messages.load', { sessionId: s.id, limit: 100 })) as { role: string; payload: { text: string } }[]
@@ -99,7 +99,6 @@ describe('loading past sessions', () => {
       ['assistant', 'Fixed it.'],
     ])
     const after = m.table.listSessions().find((x) => x.id === s.id)!
-    expect(after.lastReadSeq).toBe(after.lastSeq)
     expect(after.lastSeq).toBe(2)
     expect(after.name).toBe('fix the test')
   })
@@ -1176,7 +1175,7 @@ describe('resuming returns to where it was created', () => {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
     store.sessions.upsertSession({
       id: 'old', projectId: p.id, kind: 'worker', tool: 'claude', externalId: 'ext-1', name: 'Old session',
-      autoNamed: false, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+      autoNamed: false, state: 'idle', lastSeq: 0,
       createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null, serviceTier: null,
       permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })

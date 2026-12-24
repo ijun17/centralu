@@ -1,11 +1,19 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Store } from '../dev-services/store.js'
 import { runCleanups } from './links-world.test-helpers.js'
-import { hubHost, machineHost, W1 } from './reverse-link.test-helpers.js'
+import { hubHost, machineHost, W1, W2, W3 } from './reverse-link.test-helpers.js'
+import { withMachine } from './linked-pair.test-helpers.js'
+import { RemoteClient } from './remote-client.js'
+import { SessionMirror } from './session-mirror.js'
+import { storeMirror } from './stored.js'
 import { sessionAddress } from '../kernel/address.js'
 import { isObj } from '../kernel/json-value.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
-afterEach(runCleanups)
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await runCleanups()
+})
 
 async function rig() {
   const machine = await machineHost()
@@ -69,5 +77,59 @@ describe("the hub's copy of a linked machine's session state (#2288)", () => {
     await machine.mgr.inputs.send(W1, 'hello')
     await eventually(() => row()?.state === 'waiting_input')
     expect(row()).toMatchObject({ id: W1, name: before.name, projectId: before.projectId, createdAt: before.createdAt })
+  })
+})
+
+describe('a stop heard from a linked machine (#3098)', () => {
+  it('is not taken as read by the number the machine listed before it came', async () => {
+    const mirror = new SessionMirror('m1', storeMirror(withMachine(new Store())))
+    const interruption = { reason: 'limit', at: 1 }
+    await mirror.askList('sessions', async () => [{ id: W1, lastSeq: 5, lastReadSeq: 5 }])
+    mirror.follow(W1, { type: 'interruption', sessionId: W1, interruption })
+    expect(mirror.lastKnown('sessions')).toEqual([{ id: W1, lastSeq: 5, interruption }])
+  })
+})
+
+describe("what the hub hears while a linked machine's list is on its way (#3096)", () => {
+  it.each(['connects', 'asks again'])('stands in its copy when the list was made before it, as the hub %s', async (when) => {
+    const { machine, hub, row, there } = await rig()
+    if (when === 'connects') {
+      await hub.router.handle('machines.disconnect', { machineId: 'm1' })
+      await eventually(() => !hub.links.get('m1')!.reachable)
+    }
+    const real = RemoteClient.prototype.call
+    let crossed = false
+    vi.spyOn(RemoteClient.prototype, 'call').mockImplementation(async function (this: RemoteClient, method, ...rest) {
+      const answer = await real.call(this, method, ...rest)
+      if (method !== 'sessions.list' || crossed) return answer
+      crossed = true
+      const send = (m: string, params: object) => real.call(this, m, { sessionId: W1, ...params })
+      await send('sessions.rename', { name: 'renamed meanwhile' })
+      await send('sessions.setStarred', { starred: true })
+      await machine.mgr.inputs.send(W1, 'fail the turn')
+      await eventually(() => there().state === 'error')
+      machine.mgr.events.onEvent({ type: 'interruption', sessionId: W1, interruption: { reason: 'network', at: 1 } })
+      await eventually(() => row()?.interruption !== null && row()?.interruption !== undefined)
+      return answer
+    })
+    if (when === 'connects') await hub.router.handle('machines.reconnect', { machineId: 'm1' })
+    else await hub.router.handle('sessions.list', {})
+    await eventually(() => crossed && hub.machine().status === 'connected')
+    const { name, starred, state, lastSeq } = there()
+    expect(row()).toMatchObject({ name, starred, state, lastSeq, interruption: { reason: 'network' } })
+    expect([name, starred, state]).toEqual(['renamed meanwhile', true, 'error'])
+  })
+
+  it('adds a session made meanwhile, drops a deleted one, and takes only a new project from what is said of one the list already has', async () => {
+    const mirror = new SessionMirror('m1', storeMirror(withMachine(new Store())))
+    const rows = () => (mirror.lastKnown('sessions') ?? []).map((s) => (isObj(s) ? [s.id, s.name, s.projectId] : s))
+    const made = (id: string) => mirror.follow(id, { type: 'session_created', sessionId: id, session: { id, name: 'as made', projectId: 'p2' } })
+    await mirror.askList('sessions', async () => {
+      made(W1)
+      made(W2)
+      mirror.follow(W3, { type: 'session_deleted', sessionId: W3 })
+      return [W1, W3].map((id) => ({ id, name: 'as listed', projectId: 'p1' }))
+    })
+    expect(rows()).toEqual([[W1, 'as listed', 'p2'], [W2, 'as made', 'p2']])
   })
 })

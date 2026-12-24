@@ -29,6 +29,7 @@ export const Interruption = z.object({
   autoContinue: z.object({ at: z.number().optional(), tries: z.number().int().min(0) }).optional(),
   gaveUpAfter: z.number().int().min(1).optional(),
   resetAt: z.number().optional(),
+  seen: z.boolean().optional(),
 })
 export type Interruption = z.infer<typeof Interruption>
 

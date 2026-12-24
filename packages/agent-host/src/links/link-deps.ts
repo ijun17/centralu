@@ -1,4 +1,4 @@
-import type { NormalizedEvent } from '@cc/protocol'
+import type { NormalizedEvent, StopMark } from '@cc/protocol'
 import type { RemoteClientOptions } from './remote-client.js'
 import type { RemoteSpec, Tunnel } from './tunnel.js'
 
@@ -43,7 +43,7 @@ export interface PendingProjectDeleteList {
   write(list: readonly PendingProjectDelete[]): void
 }
 
-export type PendingSessionMark = { machine: string; sessionId: string; seq: number; clear: boolean }
+export type PendingSessionMark = StopMark & { machine: string; sessionId: string; clear: boolean }
 
 export interface PendingSessionMarkList {
   read(): PendingSessionMark[]

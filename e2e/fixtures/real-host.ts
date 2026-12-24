@@ -42,7 +42,6 @@ export function seedSession(store: Store, projectId: string, id: string, name: s
     name,
     autoNamed: false,
     state: 'idle',
-    lastReadSeq: 0,
     lastSeq: 0,
     createdAt: Date.now(),
     waitingSince: null,

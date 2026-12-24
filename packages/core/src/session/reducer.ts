@@ -25,7 +25,6 @@ export type SessionSummary = {
   activity: SessionActivity | null
   waitingSince: number | null
   lastSeq: number
-  lastReadSeq: number
   live: boolean
   preview: string
   pendingApproval: { requestId: string; detail: ApprovalDetail } | null
@@ -60,7 +59,7 @@ export type SessionSummary = {
 
 export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | 'name' | 'tool'> & Partial<SessionSummary>): SessionSummary {
   return {
-    autoNamed: true, state: 'idle', activity: null, waitingSince: null, lastSeq: 0, lastReadSeq: 0,
+    autoNamed: true, state: 'idle', activity: null, waitingSince: null, lastSeq: 0,
     live: true, preview: '', pendingApproval: null, pendingQuestions: [], usage: null, context: null,
     limit: null, touchedPaths: [], model: null, effort: null, verbosity: null, serviceTier: null,
     permissionPreset: 'ask', worktree: null, parentSessionId: null, merged: false, pr: null, goal: null, backgroundTasks: [], agentVersion: null, thinking: false, plan: null, kind: 'worker' as const,
@@ -160,10 +159,6 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
 
 export function bumpSeq(s: SessionSummary, seq: number): SessionSummary {
   return seq > s.lastSeq ? { ...s, lastSeq: seq } : s
-}
-
-export function markRead(s: SessionSummary, seq: number): SessionSummary {
-  return { ...s, lastReadSeq: Math.max(s.lastReadSeq, seq) }
 }
 
 export function rename(s: SessionSummary, name: string): SessionSummary {

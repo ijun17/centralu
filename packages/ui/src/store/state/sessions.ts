@@ -71,8 +71,7 @@ export type SessionsSlice = {
   reorderSessions(projectId: string, orderedIds: string[]): Promise<void>
   rename(sessionId: string, name: string): Promise<void>
   setStarred(sessionId: string, starred: boolean): Promise<void>
-  markRead(sessionId: string): Promise<void>
+  markSeen(sessionId: string): Promise<void>
   markDone: (sessionId: string) => Promise<void>
   stopContinue: (sessionId: string) => Promise<void>
-  markOpened(sessionId: string): Promise<void>
 }
