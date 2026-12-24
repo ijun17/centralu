@@ -225,9 +225,11 @@ export class Mailbox {
   }
 
   pending(recipient: string): ReaderMail[] {
-    const rows = this.records.delivery.pendingFor(recipient, this.now())
-    const opening = rows.find(({ message }) => message.facts.opening)
-    return (opening ? [opening] : rows).map(({ message }) => this.reads.item(message, recipient))
+    return this.records.delivery.nextFor(recipient, this.now()).map(({ message }) => this.reads.item(message, recipient))
+  }
+
+  wakes(recipient: string, since: number | undefined): boolean {
+    return since === undefined || this.records.delivery.pendingFor(recipient, this.now()).some(({ message }) => message.kind === 'message' && message.createdAt > since)
   }
 
   input(recipient: string, items: readonly ReaderMail[]): { text: string; whole: string[] } {

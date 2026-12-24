@@ -184,6 +184,18 @@ describe('the first message of a session that was handed off', () => {
       expect(sent()).toEqual([`${opening}\n\na`, 'two\n\nb'])
     })
 
+    it('a stop leaves it waiting, as a stop of a turn does, until a message comes', async () => {
+      await w.rpc('agents.interrupt', { sessionId: id })
+      give(says('a'))
+      mailbox.notice(addressOf(id), { body: 'a notice', facts: {} })
+      await w.rpc('sessions.list', {})
+      expect([sent(), at('turn.start')]).toEqual([[], [expect.anything()]])
+      answer = () => null
+      await w.rpc('agents.send', { sessionId: id, text: 'two' })
+      w.adapter.last!.finishTurn()
+      await vi.waitFor(() => expect(sent()).toEqual(['two', opening]))
+    })
+
     const ends = async () => {
       const [process, ending] = [w.adapter.last!, w.mgr.tenure.disposeAll()]
       give(says('a'))

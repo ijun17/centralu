@@ -429,7 +429,12 @@ export class SessionEvents {
         handle.send(input.text, QUIET)
       })
     } else {
-      const asked = this.turnHooks.added(sessionId, input.by ? 'mail' : 'centralu', input.text, () => new (this.modules().mail.MailNotAtRest)())
+      const stopped = () => {
+        const { MailNotAtRest, view } = this.modules().mail
+        if (input.by && view.takesTurn(sessionId)) view.mailStopped(sessionId, 'stopped')
+        return new MailNotAtRest()
+      }
+      const asked = this.turnHooks.added(sessionId, input.by ? 'mail' : 'centralu', input.text, stopped)
       const added = asked ? await asked : ''
       await this.awake(sessionId, clear, (_, handle) => {
         this.own().cards.cardRests.turnAsked(sessionId)

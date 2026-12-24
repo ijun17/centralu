@@ -10,6 +10,12 @@ export class MailDeliveryRows {
     )
   }
 
+  nextFor(recipient: string, now: number): PendingRow[] {
+    const rows = this.pendingFor(recipient, now)
+    const opening = rows.find(({ message }) => message.facts.opening)
+    return opening ? [opening] : rows
+  }
+
   unreadFor(recipient: string): PendingRow[] {
     return this.t.withMessages(
       this.t.rows(
