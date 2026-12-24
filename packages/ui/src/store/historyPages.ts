@@ -1,6 +1,8 @@
 import type { StoredMessage } from '@cc/protocol/client'
 import type { AppState, SubagentSteps } from './state.js'
-import { foldable, isPendingSend, nextChatKey, type ChatItem } from './transcript.js'
+import { inlineViewsFromHistory, mergeInlineHistory } from './apps.js'
+import { withAnswers, type Peeks } from './mailPeeks.js'
+import { foldable, isPendingSend, nextChatKey, type ChatItem, type FoldFacts } from './transcript.js'
 
 export function mergeBySeq<T extends { seq: number }>(...lists: readonly (readonly T[])[]): T[] {
   return [...new Map(lists.flat().map((r) => [r.seq, r] as const)).values()].sort((a, b) => a.seq - b.seq)
@@ -111,10 +113,10 @@ export const LEFT_ROWS: HeldRows = { keep: 50, cutAbove: 50 }
 
 export const OFFSCREEN_ROWS: HeldRows = { keep: 50, cutAbove: 100 }
 
-export const shownRows = (hasView: (callId: string) => boolean): HeldRows => ({
+export const shownRows = (facts: FoldFacts): HeldRows => ({
   keep: 100,
   cutAbove: 150,
-  counts: (item, next) => !next || !foldable(item, hasView) || !foldable(next, hasView),
+  counts: (item, next) => !next || !foldable(item, facts) || !foldable(next, facts),
 })
 
 export function trimWindow(
@@ -165,3 +167,18 @@ export function putSubagentSteps(
 ): Pick<AppState, 'subagentSteps'> {
   return { subagentSteps: { ...all, [sessionId]: { ...all[sessionId], [callId]: next } } }
 }
+
+type Cursor = AppState['history'][string]
+
+export const pageCursor = (msgs: readonly StoredMessage[], oldestSeq = 0): Cursor => ({
+  oldestSeq: msgs[0]?.seq ?? oldestSeq,
+  more: msgs.length >= HISTORY_PAGE,
+  loading: false,
+})
+
+export const withPage = (s: AppState, sessionId: string, chat: ChatItem[], page: { msgs: StoredMessage[]; mails: Peeks }, cursor: Cursor) => ({
+  chat: { ...s.chat, [sessionId]: chat },
+  mailPeeks: withAnswers(s.mailPeeks, page.mails),
+  inlineViews: mergeInlineHistory(s.inlineViews, sessionId, inlineViewsFromHistory(page.msgs)),
+  history: { ...s.history, [sessionId]: cursor },
+})

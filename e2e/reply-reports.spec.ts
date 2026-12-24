@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { emitEvent, newSession, setup } from './fixtures/control.js'
-import { answerTo, bubble, mailLine, party, PERSON, seed, twoSessions, unfold } from './fixtures/mail-lines.js'
+import { openFolds } from './fixtures/folds.js'
+import { answerTo, bubble, mailLine, party, PERSON, seed, twoSessions } from './fixtures/mail-lines.js'
 import { screenshots } from './fixtures/screenshots.js'
 
 const ROOT = '/Users/you/Centralu/reports'
@@ -148,7 +149,7 @@ test('a finished bubble has its card while the turn goes on, the bubble being wr
   expect(await page.evaluate(() => (window as any).__moved as number)).toBeLessThanOrEqual(1)
 })
 
-test('a mail of a session has the card of the report it links, above its choices in the conversation and in the Inbox, one between agents only unfolded, one of the person none (#3093)', async ({ page }) => {
+test('a mail of a session has the card of the report it links, above its choices in the conversation and in the Inbox, one between agents only in an opened run, one of the person none (#3093)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
   await writeReports(page, TWO)
   const link = (name: string) => `[the ${name}](${ROOT}/2026-12-15-${name}/index.html)`
@@ -157,7 +158,7 @@ test('a mail of a session has the card of the report it links, above its choices
   const byPerson = await seed(page, { from: PERSON, to: party(sid, 'this'), body: `Look at ${ROOT}/2026-12-15-costs/index.html`, needsReply: false })
   await mailLine(page, sid, [byPerson])
   await mailLine(page, sid, [toAgent], true)
-  await expect(bubble(page, toAgent).getByTestId('mail-line-summary')).toBeVisible()
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 mail')
   await mailLine(page, sid, [ask], true)
   const between = async (row: Locator) => {
     await expect(row.getByTestId('report-preview')).toHaveCount(1)
@@ -168,7 +169,7 @@ test('a mail of a session has the card of the report it links, above its choices
   await expect(page.getByTestId('report-card')).toHaveCount(1)
   await expect.poll(() => fromEnd(page)).toBeLessThanOrEqual(1)
   await screenshots(page, 'report-in-mail')
-  await unfold(bubble(page, toAgent))
+  await openFolds(page)
   await expect(bubble(page, toAgent).getByTestId('report-card')).toContainText('Report costs')
   await expect(bubble(page, byPerson).getByTestId('report-card')).toHaveCount(0)
 

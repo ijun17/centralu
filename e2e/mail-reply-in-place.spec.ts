@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { nextFrames } from './fixtures/control.js'
 import { openGrid } from './fixtures/panel.js'
-import { answerTo, bubble, mailLine, party, seed, twoSessions, unfold } from './fixtures/mail-lines.js'
+import { answerTo, bubble, mailLine, party, seed, twoSessions } from './fixtures/mail-lines.js'
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg=='
 
@@ -17,6 +17,7 @@ const give = (page: Page, how: 'paste' | 'drop on the box' | 'drop on the conver
     [how, PNG] as const,
   )
 
+const foldLine = (page: Page) => page.getByTestId('fold-line')
 const shell = (page: Page) => page.getByTestId('composer-shell')
 const replyBox = (page: Page) => shell(page).getByTestId('mail-reply')
 const messageBox = (page: Page) => shell(page).getByTestId('prompt-input')
@@ -347,57 +348,58 @@ test('The conversation follows at the bottom as a reply begins and ends, and a r
   expect(Math.abs((await top()) - at)).toBeLessThanOrEqual(1)
 })
 
-test('A long mail between agents opened at the bottom keeps its line where it was pressed (#3013)', async ({ page }) => {
+test('A run with a long mail between agents opened at the bottom keeps its line where it was pressed (#3013)', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 600 })
   const { other, sid } = await twoSessions(page)
   const body = Array.from({ length: 40 }, (_, i) => `Line ${i} of the task`).join('\n\n')
   await page.evaluate(([s, text]) => (window as any).__mock.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text }), [sid, body] as const)
   const task = await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body })
   await mailLine(page, sid, [task])
-  await expect(bubble(page, task).getByTestId('mail-line-summary')).toBeInViewport()
+  await expect(foldLine(page)).toBeInViewport()
   await expect.poll(() => fromBottom(page)).toBeLessThanOrEqual(1)
   await nextFrames(page, 30)
-  const top = () => bubble(page, task).getByTestId('mark-toggle').evaluate((el) => el.getBoundingClientRect().top)
+  const top = () => foldLine(page).evaluate((el) => el.getBoundingClientRect().top)
   const at = await top()
-  await unfold(bubble(page, task))
+  await foldLine(page).click()
+  await expect(bubble(page, task)).toBeVisible()
   await expect.poll(() => fromBottom(page)).toBeGreaterThan(300)
   expect(Math.abs((await top()) - at)).toBeLessThanOrEqual(1)
 })
 
-const pressLine = (page: Page, mailId: string, thenSay?: { sid: string; text: string }) =>
-  bubble(page, mailId).getByTestId('mark-toggle').evaluate((el: HTMLElement, say) => {
+const pressLine = (page: Page, thenSay?: { sid: string; text: string }) =>
+  foldLine(page).evaluate((el: HTMLElement, say) => {
     for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, { bubbles: true }))
     el.click()
     if (say) (window as any).__mock.emit({ type: 'message_delta', sessionId: say.sid, role: 'assistant', text: say.text })
   }, thenSay)
 
 for (const above of [0, 60]) {
-  test(`A mail between agents opened ${above} px above the end and folded again gives the place back and leaves the conversation following (#3027)`, async ({ page }) => {
+  test(`A run with a mail between agents opened ${above} px above the end and folded again gives the place back and leaves the conversation following (#3027)`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 600 })
     const { other, sid } = await twoSessions(page)
     const say = (text: string) => page.evaluate(([s, t]) => (window as any).__mock.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text: t }), [sid, text] as const)
     await say(Array.from({ length: 30 }, (_, i) => `Line ${i} of the answer`).join('\n\n'))
     const task = await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: 'Fix the parser.\n\nKeep the old format.' })
     await mailLine(page, sid, [task])
-    await expect(bubble(page, task).getByTestId('mail-line-summary')).toBeInViewport()
+    await expect(foldLine(page)).toBeInViewport()
     await expect.poll(() => fromBottom(page)).toBeLessThanOrEqual(1)
     await stream(page).hover()
     await page.mouse.wheel(0, -above)
     await expect.poll(() => fromBottom(page)).toBeGreaterThanOrEqual(above)
     const before = await fromBottom(page)
-    const press = () => pressLine(page, task)
+    const press = () => pressLine(page)
     await press()
-    await expect(bubble(page, task).getByTestId('mark-folded')).toHaveAttribute('data-fold', 'open')
+    await expect(bubble(page, task)).toBeVisible()
     await expect.poll(() => fromBottom(page)).toBeGreaterThan(before + 50)
     await press()
-    await expect(bubble(page, task).getByTestId('mark-folded')).toHaveCount(0)
+    await expect(bubble(page, task)).toHaveCount(0)
     await expect.poll(async () => Math.abs((await fromBottom(page)) - before)).toBeLessThanOrEqual(1)
     await say(Array.from({ length: 30 }, (_, i) => `Line ${i} of the next answer`).join('\n\n'))
     await expect(page.getByText('Line 29 of the next answer', { exact: true })).toBeInViewport()
   })
 }
 
-test('Text that arrives while a mail between agents folds again is followed (#3027)', async ({ page }) => {
+test('Text that arrives while a run with a mail between agents folds again is followed (#3027)', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 600 })
   const { other, sid } = await twoSessions(page)
   const lines = (of: string) => Array.from({ length: 30 }, (_, i) => `Line ${i} of the ${of}`).join('\n\n')
@@ -406,9 +408,9 @@ test('Text that arrives while a mail between agents folds again is followed (#30
   await mailLine(page, sid, [task])
   await expect.poll(() => fromBottom(page)).toBeLessThanOrEqual(1)
   await nextFrames(page, 30)
-  await pressLine(page, task)
+  await pressLine(page)
   await expect.poll(() => fromBottom(page)).toBeGreaterThan(90)
-  await pressLine(page, task, { sid, text: lines('next answer') })
+  await pressLine(page, { sid, text: lines('next answer') })
   await expect(page.getByText('Line 29 of the next answer', { exact: true })).toBeInViewport()
 })
 

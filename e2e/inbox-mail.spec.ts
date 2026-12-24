@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openFolds } from './fixtures/folds.js'
 import { setup, newSession, failTurn } from './fixtures/control.js'
 import { screenshots } from './fixtures/screenshots.js'
 
@@ -41,6 +42,7 @@ test('Mail: a long line about a mail stays one line in the conversation, cut wit
     ([s, text]) => (window as any).__mock.emit({ type: 'notice', sessionId: s, level: 'info', from: 'Centralu', label: 'mail', text }),
     [sid, line] as const,
   )
+  await openFolds(page)
   const words = page.getByTestId('chat-stream').locator('[data-mark="mail"]').getByTestId('notice-summary')
   await expect(words).toHaveText(line)
   await expect(words).toHaveAttribute('title', line)
