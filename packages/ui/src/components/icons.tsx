@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import type { MarkKind } from '../store/transcript.js'
 
+export const TOP_BAR_ICON = 20
+
 export function PlusIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -238,7 +240,7 @@ export function ChevronIcon({ open, size = 12 }: { open: boolean; size?: number 
   )
 }
 
-export function StepIcon({ dir, size = 14 }: { dir: -1 | 1; size?: number }) {
+export function StepIcon({ dir, size = 14, line = 1.6 }: { dir: -1 | 1; size?: number; line?: number }) {
   return (
     <svg
       width={size}
@@ -251,7 +253,7 @@ export function StepIcon({ dir, size = 14 }: { dir: -1 | 1; size?: number }) {
       <path
         d="M6 3.5L10.5 8L6 12.5"
         stroke="currentColor"
-        strokeWidth="1.6"
+        strokeWidth={line}
         strokeLinecap="round"
         strokeLinejoin="round"
       />

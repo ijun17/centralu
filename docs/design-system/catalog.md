@@ -173,7 +173,7 @@ An icon beside words or inside an `IconButton`: `ReportIcon`, `SidebarIcon`, `Gr
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
 | `icon` | ReportIcon, SidebarIcon, GridIcon |  |  |
-| `size` | 15, 18 |  |  |
+| `size` | 15, 20 |  |  |
 
 Do:
 - The size every icon of the top bar shares (design-system.md §5)
