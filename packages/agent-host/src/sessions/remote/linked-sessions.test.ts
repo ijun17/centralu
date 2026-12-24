@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { wireHostMail } from '../host-mail.test-helpers.js'
 import { tmpdir } from 'node:os'
 import { SLOW } from '../../../../../tooling/test-timing.js'
@@ -529,6 +529,12 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
     expect(tried.count).toBe(1)
   })
 
+  const WINDOW_MS = 15_000
+  afterEach(() => void vi.restoreAllMocks())
+  const windowPasses = () => {
+    const now = Date.now
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + WINDOW_MS)
+  }
   const again = async (reader: LinkedSessions, ref: string) => reader.projects({ ref, anyDown: true, prior: await reader.projects({ ref }) })
 
   it('tries every down machine for a bare name when asked to (#1547), and none for a name qualified with another', async () => {
@@ -553,7 +559,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
 
   it('waits for a down machine once per window for a name it does not hold, then answers at once and says it was not asked (#1547)', async () => {
     const { m: far, tried } = downMachine('far', 'Far box', 300 * SLOW, { comesBack: false, attempt: 'the attempt to connect it just now failed: Operation timed out' })
-    const reader = linkedReader(() => [{ ...far, callWindowMs: 15_000 }])
+    const reader = linkedReader(() => [{ ...far, callWindowMs: WINDOW_MS }])
     const t0 = Date.now()
     const first = await again(reader, 'typo1')
     expect(Date.now() - t0).toBeGreaterThanOrEqual(250 * SLOW)
@@ -567,12 +573,12 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
 
   it('has calls at once for the same machine wait on one attempt, and tries again once the window is over (#1547)', async () => {
     const { m: far, tried } = downMachine('far', 'Far box', 60 * SLOW, { comesBack: false })
-    const reader = linkedReader(() => [{ ...far, callWindowMs: 200 * SLOW }])
+    const reader = linkedReader(() => [{ ...far, callWindowMs: WINDOW_MS }])
     const t0 = Date.now()
     await Promise.all([again(reader, 'a'), again(reader, 'b'), again(reader, 'c')])
     expect(Date.now() - t0).toBeGreaterThanOrEqual(50 * SLOW)
     expect(tried.count).toBe(1)
-    await sleep(250 * SLOW)
+    windowPasses()
     await again(reader, 'd')
     expect(tried.count).toBe(2)
   })
@@ -622,11 +628,11 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
 
   it('holds a guess off a machine for the window the machine itself keeps for a call (#1547)', async () => {
     const { m, tried } = downMachine('far', 'Far box', 40 * SLOW, { comesBack: false })
-    const reader = linkedReader(() => [{ ...m, callWindowMs: 120 * SLOW }])
+    const reader = linkedReader(() => [{ ...m, callWindowMs: WINDOW_MS }])
     await again(reader, 'a')
     await again(reader, 'b')
     expect(tried.count).toBe(1)
-    await sleep(150 * SLOW)
+    windowPasses()
     await again(reader, 'c')
     expect(tried.count).toBe(2)
   })
