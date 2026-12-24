@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MockPlatform } from '@cc/platform/mock'
 import type { ReportEntry } from '@cc/protocol/client'
-import type { ChatItem } from '../../store/store.js'
-import { answerTexts } from '../session/chat-stream/answerBubble.js'
 import { knownLinks, linkedOnce, resolveLinks, stillListed } from './ReplyReports.jsx'
 
 const entry = (id: string): ReportEntry => ({ id, title: id, modifiedAt: 1, path: `/r/${id}`, sessionId: 's1', projectId: null, machine: null })
@@ -32,14 +30,12 @@ describe('the reports under a reply', () => {
     expect(knownLinks('another', ['/r/a/index.html'])).toBeNull()
   })
 
-  it("come from every part of the answer since the person's message, a tool call between them or not", () => {
-    const chat = [
-      { kind: 'user', seq: 1, text: 'go' },
-      { kind: 'assistant', seq: 2, text: 'first' },
-      { kind: 'tool', seq: 3 },
-      { kind: 'assistant', seq: 4, text: 'second' },
-    ] as unknown as ChatItem[]
-    expect(answerTexts(chat, 3)).toEqual(['first', 'second'])
-    expect(answerTexts(chat, 0)).toEqual([])
+  it('are known once one way to write each of them opened, though the host refused another', async () => {
+    const platform = new MockPlatform()
+    vi.spyOn(platform.reports, 'resolve').mockImplementation(async ({ path }) => (path === '/r/reports/2026-12-24-a/index.html' ? entry('a') : null))
+    const [opens, dead, other] = ['/r/reports/2026-12-24-a/index.html', 'reports/2026-12-24-a/index.html', '/r/reports/2026-12-24-b/index.html']
+    await resolveLinks(platform, 's-dead', [opens, dead, other])
+    expect(knownLinks('s-dead', [opens, dead])?.map((r) => r.id)).toEqual(['a'])
+    expect(knownLinks('s-dead', [opens, dead, other])).toBeNull()
   })
 })

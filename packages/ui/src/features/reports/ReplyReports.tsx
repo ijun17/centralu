@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import { reportKey, writtenReports, type ReportEntry } from '@cc/protocol/client'
+import { useEffect, useState } from 'react'
+import { reportKey, type ReportEntry } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
+import { reportsNamed } from '../session/chat-stream/answerBubble.js'
 import { PreviewCapture } from './PreviewCapture.jsx'
 import { ReportRow, ReportRowLoading } from './ReportCard.jsx'
 
@@ -21,8 +22,9 @@ const resolved = new Map<string, ReportEntry>()
 const linkKey = (sessionId: string, written: string) => `${sessionId}\n${written}`
 
 export function knownLinks(sessionId: string, written: readonly string[]): ReportEntry[] | null {
-  const known = written.map((w) => resolved.get(linkKey(sessionId, w)) ?? null)
-  return known.every((r) => r !== null) ? linkedOnce(known) : null
+  const cached = written.filter((w) => resolved.has(linkKey(sessionId, w)))
+  if (reportsNamed(cached).length < reportsNamed(written).length) return null
+  return linkedOnce(cached.map((w) => resolved.get(linkKey(sessionId, w)) ?? null))
 }
 
 export async function resolveLinks(platform: Platform, sessionId: string, written: readonly string[]): Promise<ReportEntry[]> {
@@ -34,10 +36,8 @@ export async function resolveLinks(platform: Platform, sessionId: string, writte
   return linkedOnce(await Promise.all(written.map(one)))
 }
 
-export function ReplyReports({ sessionId, texts }: { sessionId: string; texts: readonly string[] }) {
+export function ReplyReports({ sessionId, written }: { sessionId: string; written: readonly string[] }) {
   const platform = usePlatform()
-  const joined = texts.join('\n')
-  const written = useMemo(() => writtenReports(joined), [joined])
   const writtenKey = written.join('\n')
   const listed = useStore((s) => s.reports)
   const [found, setFound] = useState<ReportEntry[] | null>(null)
@@ -54,14 +54,13 @@ export function ReplyReports({ sessionId, texts }: { sessionId: string; texts: r
     }
   }, [platform, sessionId, writtenKey, listed])
 
-  if (written.length === 0) return null
   const known = knownLinks(sessionId, written) ?? found
   const shown = stillListed(known ?? [], listed)
   if (known && shown.length === 0) return null
   return (
     <div role="group" aria-label="Reports in this reply" className="cc-fade flex max-w-[36rem] flex-col gap-2.5 pt-2" data-testid="reply-reports">
       {known === null
-        ? written.map((w) => <ReportRowLoading key={w} />)
+        ? reportsNamed(written).map((name) => <ReportRowLoading key={name} />)
         : shown.map((r) => <ReportRow key={reportKey(r)} report={r} onOpen={() => useStore.getState().openReport(reportKey(r))} />)}
       {known !== null && <PreviewCapture />}
     </div>

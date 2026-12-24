@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
-import { isInTurn, type SessionSummary } from '@cc/core'
+import type { SessionSummary } from '@cc/core'
 import { inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
-import { currentStop } from '../../../store/selectors.js'
+import { currentStop, useWorkingSince } from '../../../store/selectors.js'
 import { ChatSkeleton } from '../../../components/Skeleton.jsx'
 import { bubbleLook } from '../../../components/bubble.js'
 import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
@@ -18,7 +18,7 @@ import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
 import { EDGE_FADE_PX, useEdgeFade } from './useEdgeFade.js'
-import { answerEnds as answerEndsOf, answerTexts, bubbleOf, dayBreaks as dayBreaksOf, finishedAnswers, joinsNext, type BubblePart } from './answerBubble.js'
+import { answerEnds as answerEndsOf, bubbleOf, dayBreaks as dayBreaksOf, joinsNext, reportLinks, type BubblePart } from './answerBubble.js'
 import { withoutSentCalls } from './sentCalls.js'
 import { ReplyReports } from '../../reports/ReplyReports.jsx'
 import { forgetUnlistedSizes, rowKeys, writeScroll } from '../scroll.js'
@@ -180,9 +180,9 @@ export function ChatStream({
     () => dayBreaksOnPage(dayBreaksOf(chat), runs, chat.length, (f) => !!folds.heads.get(f.first)?.open),
     [chat, runs, folds],
   )
-  const answerEnds = useMemo(() => answerEndsOf(chat), [chat])
-  const running = useStore((s) => isInTurn(s.sessions[sessionId]?.state))
-  const finished = useMemo(() => finishedAnswers(chat, running), [chat, running])
+  const answerEnds = useMemo(() => answerEndsOf(whole, chat), [whole, chat])
+  const workingSince = useWorkingSince(sessionId)
+  const links = useMemo(() => reportLinks(whole, workingSince, chat), [whole, chat, workingSince])
 
   return (
     <div
@@ -265,7 +265,7 @@ export function ChatStream({
                 <AnswerBubble
                   part={bubbleOf(chat, v.index)}
                   at={answerEnds.has(v.index) ? chat[v.index]?.at : undefined}
-                  after={finished.has(v.index) ? <ReplyReports sessionId={sessionId} texts={answerTexts(chat, v.index)} /> : undefined}
+                  after={links.has(v.index) ? <ReplyReports sessionId={sessionId} written={links.get(v.index) ?? []} /> : undefined}
                 >
                   <ChatRow
                     item={chat[v.index]!}

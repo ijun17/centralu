@@ -34,6 +34,14 @@ describe('a message’s text', () => {
     expect(text(events, 'msg-3')).toBe('heron')
   })
 
+  it('has an id of its own when the agent names none, in each turn and in a process started again (#3065)', () => {
+    const turn = (n: AcpNormalizer) =>
+      [...n.update(frame({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'done' } })), ...n.endTurn()].flatMap((e) => (e.type === 'message_delta' ? [e.messageId] : []))
+    const first = new AcpNormalizer('s')
+    const ids = [...turn(first), ...turn(first), ...turn(new AcpNormalizer('s'))]
+    expect(new Set(ids).size).toBe(3)
+  })
+
   it('keeps a tag the reply opened, a later one, and a text that only looked like the start of one', () => {
     const events = said(new AcpNormalizer('s'), [
       ['a', 'Write <think>x</think> to mark it.'],

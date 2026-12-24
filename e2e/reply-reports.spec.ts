@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { emitEvent, newSession, setup } from './fixtures/control.js'
+import { mailLine } from './fixtures/mail-lines.js'
 import { screenshots } from './fixtures/screenshots.js'
 
 const ROOT = '/Users/you/Centralu/reports'
@@ -42,7 +43,7 @@ const TWO = [
 const say = (page: Page, text: string) => emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text })
 const heights = (page: Page) => page.getByTestId('report-card').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)))
 
-test('a reply that links two reports, one of them twice, gets one card each once the answer is complete, stacked, that opens the report', async ({ page }) => {
+test('a reply that links two reports, one of them twice, gets one card each once the answer is complete, under the bubble that links it last, that opens the report', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'make me a report')
   await writeReports(page, TWO)
@@ -54,13 +55,52 @@ test('a reply that links two reports, one of them twice, gets one card each once
   await expect(page.getByTestId('reply-reports')).toHaveCount(0)
   await emitEvent(page, 0, { type: 'turn_complete' })
   await expect(cards).toHaveCount(2)
-  const [a, b] = await cards.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map(({ y, bottom }) => ({ y, bottom })))
-  expect(b!.y).toBeGreaterThanOrEqual(a!.bottom)
+  await expect.poll(() => cards.evaluateAll(([a, b]) => b!.getBoundingClientRect().top >= a!.getBoundingClientRect().bottom)).toBe(true)
   await expect(cards.getByTestId('report-preview')).toHaveCount(2)
   await expect(cards.nth(0)).toContainText('alpha · ')
   await screenshots(page, 'report-in-reply')
-  await cards.nth(1).getByRole('button', { name: /Report costs/ }).click()
+  await expect(cards.nth(1)).toContainText('Report sales')
+  await cards.nth(0).getByRole('button', { name: /Report costs/ }).click()
   await expect(page.getByTestId('report-title')).toHaveText('Report costs')
+})
+
+const notice = (page: Page, label: string, text: string) => emitEvent(page, 0, { type: 'notice', level: 'info', from: 'Centralu', label, text })
+const working = (page: Page) => emitEvent(page, 0, { type: 'state_change', state: 'working' })
+
+test('a reply keeps its report card and its time in place while mail or a compaction starts the next turn (#3065)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'make me a report')
+  await writeReports(page, TWO.slice(0, 1))
+  await say(page, `The numbers are in: ${ROOT}/2026-12-15-sales/index.html`)
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  const card = page.getByTestId('chat-stream').getByTestId('report-card')
+  await expect(card.getByTestId('report-preview')).toHaveCount(1)
+  const node = await card.elementHandle()
+  const kept = async () => {
+    await expect(card).toHaveCount(1)
+    expect(await node.evaluate((el) => el.isConnected)).toBe(true)
+    await expect(page.getByTestId('chat-stream').locator('[data-index]').filter({ has: page.getByTestId('report-card') })).toContainText('The numbers are in')
+  }
+  await working(page)
+  await kept()
+  await emitEvent(page, 0, { type: 'compaction', trigger: 'manual', before: 180000, after: 20000 })
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  await working(page)
+  await notice(page, 'next step after compaction', 'Centralu sent the agent its next step after the compaction')
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'n1', summary: { tool: 'Bash', title: 'pnpm test', paths: [] } })
+  await expect(page.getByTestId('chat-stream')).toContainText('next step after compaction')
+  await kept()
+  await screenshots(page, 'report-next-turn')
+  await emitEvent(page, 0, { type: 'tool_result', callId: 'n1', ok: true, summary: 'passed' })
+  await say(page, 'The tests pass.')
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  await working(page)
+  await notice(page, 'mail', '✉ Mail from another session')
+  await say(page, 'Reading the mail.')
+  await expect(page.getByTestId('chat-stream')).toContainText('Reading the mail.')
+  await kept()
+  await expect(page.getByTestId('chat-stream').getByTestId('said-at')).toHaveCount(4)
+  await screenshots(page, 'report-two-turns-later')
 })
 
 for (const width of [1280, 380]) {
@@ -94,6 +134,44 @@ for (const width of [1280, 380]) {
     await screenshots(page, `report-rows-${width}`)
   })
 }
+
+test('a report linked by a path that opens and then by one that does not keeps its card, with one row while it loads', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'make me a report')
+  await writeReports(page, TWO.slice(0, 1))
+  await page.evaluate(() => {
+    const reports = (window as any).__mock.reports
+    const resolve = reports.resolve.bind(reports)
+    const gate = new Promise<void>((go) => ((window as any).__letReportsLoad = go))
+    reports.resolve = async (...args: unknown[]) => (await gate, resolve(...args))
+  })
+  await say(page, `Written: ${ROOT}/2026-12-15-sales/index.html`)
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'c1', summary: { tool: 'Read', title: 'notes.md', paths: [] } })
+  await say(page, 'It is in reports/2026-12-15-sales/index.html')
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  await expect(page.getByTestId('report-loading')).toHaveCount(1)
+  await page.evaluate(() => (window as any).__letReportsLoad())
+  await expect(page.getByTestId('chat-stream').getByTestId('report-card')).toHaveCount(1)
+  await expect(page.getByTestId('chat-stream').locator('[data-index]').filter({ has: page.getByTestId('report-card') })).toContainText('It is in')
+})
+
+test('mail read right after a mail the agent sent leaves one card and one time in the answer', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'make me a report')
+  await writeReports(page, TWO.slice(0, 1))
+  await say(page, `Written: ${ROOT}/2026-12-15-sales/index.html`)
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'm1', summary: { tool: 'mcp__centralu__mail', title: 'It is written.', paths: [], centralu: { tool: 'mail', label: 'Sent mail' } } })
+  await emitEvent(page, 0, { type: 'tool_result', callId: 'm1', ok: true, summary: 'Sent to Parser (s1) as hub.m_1, a note. It needs no answer.' })
+  await mailLine(page, sid, ['hub.m_1'], true)
+  await mailLine(page, sid, ['hub.m_2'])
+  await say(page, `Parser has it: ${ROOT}/2026-12-15-sales/index.html`)
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  const chat = page.getByTestId('chat-stream')
+  await expect(chat.locator('[data-index]').filter({ has: page.getByTestId('report-card') })).toContainText('Parser has it')
+  await expect(chat.getByTestId('report-card')).toHaveCount(1)
+  await expect(chat.getByTestId('msg-assistant')).toHaveCount(2)
+  await expect(chat.getByTestId('said-at')).toHaveCount(2)
+})
 
 test('a reply naming a report its session did not write gets no card', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
