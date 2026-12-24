@@ -22,7 +22,7 @@ const BUILD_ID = buildId(ROOT)
 await bundleHostScript({ root: ROOT, outfile: join(OUT, 'main.mjs'), buildId: BUILD_ID })
 
 cpSync(join(ROOT, 'packages/protocol/src/schema/schema.sql'), join(OUT, 'schema.sql'))
-cpSync(join(ROOT, 'packages/agent-host/src/terminal/pty-broker.mjs'), join(OUT, 'pty-broker.mjs'))
+for (const file of ['pty-broker.mjs', 'shell-exit.mjs']) cpSync(join(ROOT, 'packages/agent-host/src/terminal', file), join(OUT, file))
 await build({
   entryPoints: [join(ROOT, 'packages/agent-host/src/adapters/codex/centralu-bridge.mjs')],
   outfile: join(OUT, 'codex-centralu-bridge.mjs'),

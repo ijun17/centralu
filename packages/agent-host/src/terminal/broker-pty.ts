@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import type { PastHostRun } from '../os/port.js'
-import type { Pty, PtyModule } from './pty-slot.js'
+import type { Pty, PtyExit, PtyModule } from './pty-slot.js'
 import { loadNodePty } from './terminal.js'
 
 type BrokerEvent =
@@ -13,7 +13,7 @@ type BrokerEvent =
   | { ev: 'spawned'; id: number; pid: number }
   | { ev: 'error'; id: number; message: string }
   | { ev: 'data'; id: number; data: string }
-  | { ev: 'exit'; id: number; exitCode: number; signal: number | null }
+  | { ev: 'exit'; id: number; exitCode: number; signal: number | null; left: boolean }
 
 export function parseBrokerEvent(line: string): BrokerEvent | null {
   const v = tryParseJson(line)
@@ -26,7 +26,7 @@ export function parseBrokerEvent(line: string): BrokerEvent | null {
   if (ev === 'data') return typeof v.data === 'string' ? { ev, id, data: v.data } : null
   if (ev === 'exit') {
     if (typeof v.exitCode !== 'number') return null
-    return v.signal === null || typeof v.signal === 'number' ? { ev, id, exitCode: v.exitCode, signal: v.signal } : null
+    return v.signal === null || typeof v.signal === 'number' ? { ev, id, exitCode: v.exitCode, signal: v.signal, left: v.left === true } : null
   }
   return null
 }
@@ -40,8 +40,9 @@ export function brokerPath(): string {
 export class BrokerPty implements Pty {
   pid: number | undefined
   private dataCbs: ((d: string) => void)[] = []
-  private exitCbs: ((e: { exitCode: number; signal?: number }) => void)[] = []
+  private exitCbs: ((e: PtyExit) => void)[] = []
   private ended = false
+  private left = false
 
   constructor(
     private readonly broker: PtyBroker,
@@ -52,7 +53,7 @@ export class BrokerPty implements Pty {
     this.dataCbs.push(cb)
   }
 
-  onExit(cb: (e: { exitCode: number; signal?: number }) => void): void {
+  onExit(cb: (e: PtyExit) => void): void {
     this.exitCbs.push(cb)
   }
 
@@ -65,7 +66,7 @@ export class BrokerPty implements Pty {
   }
 
   kill(): void {
-    if (!this.ended) this.broker.send({ op: 'kill', id: this.id })
+    if (!this.ended || this.left) this.broker.send({ op: 'kill', id: this.id })
   }
 
   spawned(pid: number): void {
@@ -77,10 +78,11 @@ export class BrokerPty implements Pty {
     for (const cb of this.dataCbs) cb(data)
   }
 
-  exited(exitCode: number, signal: number | null): void {
+  exited(exitCode: number, signal: number | null, left = false): void {
     if (this.ended) return
     this.ended = true
-    for (const cb of this.exitCbs) cb({ exitCode, ...(signal !== null ? { signal } : {}) })
+    this.left = left
+    for (const cb of this.exitCbs) cb({ exitCode, left, ...(signal !== null ? { signal } : {}) })
   }
 
   failed(message: string): void {
@@ -182,7 +184,7 @@ export class PtyBroker {
       p.failed(e.message)
     } else if (e.ev === 'exit') {
       this.ptys.delete(e.id)
-      p.exited(e.exitCode, e.signal)
+      p.exited(e.exitCode, e.signal, e.left)
     }
   }
 

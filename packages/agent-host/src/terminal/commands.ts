@@ -61,8 +61,9 @@ export class CommandRunner {
   }
 
   async stopDropped(cwd: string, keep: ReadonlySet<string>): Promise<void> {
-    const going = [...this.entries.values()].filter((e) => e.cwd === cwd && e.slot.alive && !keep.has(e.command))
-    for (const e of going) this.stopEntry(e)
+    const dropped = [...this.entries.values()].filter((e) => e.cwd === cwd && !keep.has(e.command))
+    const going = dropped.filter((e) => e.slot.alive)
+    for (const e of dropped) this.stopEntry(e)
     const late = await Promise.all(
       going.map((e) => {
         let timer: ReturnType<typeof setTimeout> | undefined

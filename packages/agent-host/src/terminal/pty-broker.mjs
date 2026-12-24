@@ -3,6 +3,7 @@ import { openSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { onShellExit } from './shell-exit.mjs'
 
 const require = createRequire(import.meta.url)
 let pty
@@ -70,10 +71,11 @@ export function handle(m, start = spawn) {
     ptys.set(m.id, p)
     send({ ev: 'spawned', id: m.id, pid: p.pid })
     p.onData((data) => send({ ev: 'data', id: m.id, data }))
-    p.onExit(({ exitCode, signal }) => {
-      ptys.delete(m.id)
-      send({ ev: 'exit', id: m.id, exitCode, signal: signal ?? null })
+    onShellExit(p, ({ exitCode, signal, left }) => {
+      if (!left) ptys.delete(m.id)
+      send({ ev: 'exit', id: m.id, exitCode, signal: signal ?? null, left })
     })
+    p.onExit(() => ptys.delete(m.id))
     if (killed.delete(m.id)) p.kill()
     return
   }

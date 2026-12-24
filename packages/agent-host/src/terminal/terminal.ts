@@ -62,13 +62,11 @@ export class TerminalService {
     const e = this.byId.get(terminalId)
     if (!e) return
     const handle = e.slot.pty
-    if (handle) {
-      e.slot.stop()
-      if (process.platform !== 'win32') {
-        try {
-          handle.kill()
-        } catch {}
-      }
+    e.slot.stop()
+    if (handle && process.platform !== 'win32') {
+      try {
+        handle.kill()
+      } catch {}
     }
     this.byId.delete(terminalId)
     const siblings = (this.byCwd.get(e.cwd) ?? []).filter((x) => x.id !== terminalId)
