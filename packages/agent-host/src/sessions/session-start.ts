@@ -523,7 +523,7 @@ export class SessionStarts {
         adapter,
         cwd,
         resumeExternalId: resumeId,
-        imported: m.importedFrom != null,
+        imported: false,
         noCodeIntelligence: this.own().launches.codeIntelligenceOffFor(sessionId),
         inheritsHandoff: this.host.store.handoffs.inheritsHandoff(sessionId),
         cause: 'new_process',
