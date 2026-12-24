@@ -74,7 +74,7 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     runtime()
     const reason = 'has a fully green push run of its own yet'
     for (const step of ['rehearse', 'tag']) {
-      const r = await call('release', { step, path: s.work, skipRehearsal: true, confirm: true })
+      const r = await call('release', { step, path: s.work, confirm: true })
       expect(r.isError, r.text).toBe(true)
       expect(r.data.problems.join(' ')).toContain(reason)
     }
@@ -87,8 +87,9 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     const s = repo()
     patchState((st) => { st.ci = 'green'; st.ciApp = 'another-app' })
     runtime()
-    const r = await call('release', { step: 'tag', path: s.work, skipRehearsal: true, confirm: true })
+    const r = await call('release', { step: 'tag', path: s.work, confirm: true })
     expect(r.isError, r.text).toBe(true)
+    expect(r.data.problems.join(' ')).toContain('has a fully green push run of its own yet')
     expect(ghWrites()).toEqual([])
   })
 
@@ -243,9 +244,10 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
   ])('tags what GitHub has from %s', async (_, spoil) => {
     const s = repo()
     releasedBefore(s)
+    patchState((st) => st.runs.push(run({ head_sha: s.tip, display_title: `rehearse ${NEXT}` })))
     spoil(s.work)
     runtime()
-    const r = await call('release', { step: 'tag', path: s.work, confirm: true, skipRehearsal: true })
+    const r = await call('release', { step: 'tag', path: s.work, confirm: true })
     expect(r.isError, r.text).toBe(false)
     expect(remoteHas(s.origin, `refs/tags/v${NEXT}^{commit}`)).toBe(s.tip)
   })
@@ -280,19 +282,19 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     expect(ghWrites()).toHaveLength(1)
   })
 
-  it('refuses to tag without a successful rehearsal on the commit, unless told to skip it', async () => {
+  it('refuses to tag without a successful rehearsal on the commit', async () => {
     const s = repo()
     releasedBefore(s)
     runtime()
     const none = await call('release', { step: 'tag', path: s.work, confirm: true })
-    expect(none.data.problems).toEqual([`No rehearsal ran on ${s.tip.slice(0, 7)} or on its rehearsal branch at the same tree: rehearse first (release step rehearse), or pass skipRehearsal: true to tag without one.`])
+    expect(none.data.problems).toEqual([`No rehearsal ran on ${s.tip.slice(0, 7)} for ${NEXT}: rehearse first (release step rehearse).`])
     patchState((st) => st.runs.push(run({ head_sha: s.tip, conclusion: 'failure', display_title: `rehearse ${NEXT}` })))
     const failed = await call('release', { step: 'tag', path: s.work, confirm: true })
-    expect(failed.data.problems).toEqual([`The rehearsal on ${s.tip.slice(0, 7)} ended failure (https://github.com/ijun17/centralu/actions/runs/50); fix that first, or pass skipRehearsal: true.`])
+    expect(failed.data.problems).toEqual([`The rehearsal on ${s.tip.slice(0, 7)} ended failure (https://github.com/ijun17/centralu/actions/runs/50); fix that first.`])
+    patchState((st) => st.runs.push(run({ id: 49, head_sha: s.tip, created_at: '2020-01-01T00:00:00Z', display_title: `rehearse ${NEXT}` })))
+    const older = await call('release', { step: 'tag', path: s.work, confirm: true })
+    expect(older.data.problems, 'an older success does not stand for the newest rehearsal').toEqual(failed.data.problems)
     expect(remoteHas(s.origin, `refs/tags/v${NEXT}`)).toBeNull()
-    const skipped = await call('release', { step: 'tag', path: s.work, skipRehearsal: true })
-    expect(skipped.isError).toBe(false)
-    expect(skipped.data.lines).toContain('Rehearsal: skipped (skipRehearsal: true).')
   })
 
   it('tags main after a rehearsal, pushes only the tag, and answers the release run', async () => {
@@ -315,7 +317,7 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     )
     expect(checkout(s.work)).toEqual(before)
     expect(ghWrites()).toEqual([])
-    const twice = await call('release', { step: 'tag', path: s.work, confirm: true, skipRehearsal: true })
+    const twice = await call('release', { step: 'tag', path: s.work, confirm: true })
     expect(twice.data.problems).toEqual([`Nothing landed on main since v${NEXT}; there is nothing to release.`])
   })
 
@@ -330,34 +332,34 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
   }
   const short7 = (sha: string) => sha.slice(0, 7)
 
-  it("rehearses on a left-over rehearsal branch only when it holds the release commit's tree", async () => {
+  it('rehearses on a left-over rehearsal branch only when it is at the release commit: a tag needs a rehearsal of that very commit', async () => {
     const s = repo()
     const at = s.tip
     releasedBefore(s)
     const head = landMore(s)
-    patchState((st) => (st.ciBySha = { [head]: 'pending', [g(s.work, 'rev-parse', `${head}^`)]: 'pending' }))
+    patchState((st) => {
+      st.ciBySha = { [head]: 'pending', [g(s.work, 'rev-parse', `${head}^`)]: 'pending' }
+      st.dispatchSha = at
+    })
     const branch = `chore/release-${NEXT}`
-    const same = g(s.work, 'commit-tree', g(s.work, 'rev-parse', `${at}^{tree}`), '-p', s.released, '-m', 'rehearsal candidate')
-    g(s.work, 'push', '-q', 'origin', `${same}:refs/heads/${branch}`)
+    const sameTree = g(s.work, 'commit-tree', g(s.work, 'rev-parse', `${at}^{tree}`), '-p', s.released, '-m', 'rehearsal candidate')
+    g(s.work, 'push', '-q', 'origin', `${sameTree}:refs/heads/${branch}`)
+    patchState((st) => st.runs.push(run({ head_sha: sameTree, head_branch: branch, display_title: `rehearse ${NEXT}` })))
     runtime()
-    patchState((st) => (st.dispatchSha = same))
-    const started = await call('release', { step: 'rehearse', path: s.work, confirm: true })
-    expect(started.isError, started.text).toBe(false)
-    expect(remoteHas(s.origin, `refs/heads/${branch}`)).toBe(same)
-    expect(started.data.run).toBe('https://github.com/ijun17/centralu/actions/runs/77')
-    expect(started.data.summary).toContain(': https://github.com/ijun17/centralu/actions/runs/77.')
-    expect(started.data.summary).not.toContain('does not list the run yet')
-    patchState((st) => Object.assign(st.runs[0]!, { status: 'completed', conclusion: 'success' }))
-    const tagged = await call('release', { step: 'tag', path: s.work, confirm: true })
-    expect(tagged.isError, tagged.text).toBe(false)
-    expect(remoteHas(s.origin, `refs/heads/${branch}`)).toBe(same)
-    g(s.origin, 'tag', '-d', `v${NEXT}`)
-    g(s.work, 'push', '-q', '-f', 'origin', `${s.released}:refs/heads/${branch}`)
-    patchState((st) => (st.runs.length = 0))
     const other = await call('release', { step: 'rehearse', path: s.work, confirm: true })
     expect(other.isError).toBe(true)
-    expect(other.data.problems).toEqual([`The branch ${branch} on origin (${short7(s.released)}) holds another tree than the release commit ${short7(at)}; delete it, then rehearse again.`])
-    expect(remoteHas(s.origin, `refs/heads/${branch}`)).toBe(s.released)
+    expect(other.data.problems).toEqual([`The branch ${branch} on origin is at ${short7(sameTree)}, not at the release commit ${short7(at)}; delete it, then rehearse again.`])
+    const early = await call('release', { step: 'tag', path: s.work, confirm: true })
+    expect(early.data.problems.join(' ')).toContain(`No rehearsal ran on ${short7(at)}`)
+    expect(remoteHas(s.origin, `refs/heads/${branch}`)).toBe(sameTree)
+    expect(ghWrites()).toEqual([])
+    g(s.work, 'push', '-q', '-f', 'origin', `${at}:refs/heads/${branch}`)
+    const started = await call('release', { step: 'rehearse', path: s.work, confirm: true })
+    expect(started.isError, started.text).toBe(false)
+    expect(started.data.run).toBe('https://github.com/ijun17/centralu/actions/runs/77')
+    patchState((st) => Object.assign(st.runs.find((r) => r.id === 77)!, { status: 'completed', conclusion: 'success' }))
+    const tagged = await call('release', { step: 'tag', path: s.work, confirm: true })
+    expect(tagged.isError, tagged.text).toBe(false)
     expect(ghWrites()).toHaveLength(1)
   })
 
@@ -370,12 +372,31 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
       st.ciRunOverrides = { ...st.ciRunOverrides, [s.tip]: batch, [g(s.work, 'rev-parse', `${s.tip}^`)]: batch }
     })
     runtime()
-    const refused = await call('release', { step: 'tag', path: s.work, version: NEXT, skipRehearsal: true, confirm: true })
+    const refused = await call('release', { step: 'tag', path: s.work, version: NEXT, confirm: true })
     expect(refused.data.problems.join(' ')).toContain('has a fully green push run of its own yet')
     expect(remoteHas(s.origin, `refs/tags/v${NEXT}`)).toBeNull()
-    patchState((st) => (st.ciRunOverrides = {}))
-    const status = await call('release', { step: 'tag', path: s.work, version: NEXT, skipRehearsal: true })
+    patchState((st) => {
+      st.ciRunOverrides = {}
+      st.runs.push(run({ head_sha: s.tip, display_title: `rehearse ${NEXT}` }))
+    })
+    const status = await call('release', { step: 'tag', path: s.work, version: NEXT })
     expect(status.isError, status.text).toBe(false)
+  })
+
+  it('says to take back a tag the guard refused, and to re-run only a run that got past it', async () => {
+    const s = repo()
+    g(s.work, 'push', '-q', 'origin', `${s.tip}:refs/tags/v${NEXT}`)
+    const guard = (conclusion: string) => ({ name: 'check the tag against the repo', status: 'completed', conclusion })
+    patchState((st) => {
+      st.runs.push(run({ id: 61, event: 'push', head_branch: `v${NEXT}`, head_sha: s.tip, conclusion: 'failure' }))
+      st.jobs['61'] = [guard('failure'), { name: 'linux-x64', status: 'completed', conclusion: 'skipped' }, { name: 'centralu (shim)', status: 'completed', conclusion: 'skipped' }]
+    })
+    runtime()
+    const refused = await call('release_status', { path: s.work })
+    expect(refused.data.phase).toBe('failed')
+    expect(refused.data.summary).toContain(`delete the tag (git push --delete origin v${NEXT})`)
+    patchState((st) => { st.jobs['61'] = [guard('success'), { name: 'linux-x64', status: 'completed', conclusion: 'failure' }, { name: 'centralu (shim)', status: 'completed', conclusion: 'skipped' }] })
+    expect((await call('release_status', { path: s.work })).data.summary).toContain('Re-run the failed jobs')
   })
 
   it('approves only the tag release run, only what GitHub says this login may approve', async () => {

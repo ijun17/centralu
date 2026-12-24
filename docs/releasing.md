@@ -81,10 +81,10 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
   public repository GitHub turns scheduled workflows off after 60 days with no activity, silently: re-enable them in the
   Actions tab after a quiet spell.
 - `.github/workflows/release.yml` is **the release**: a `v*` tag push publishes every package, in order, from one run;
-  `workflow_dispatch` rehearses it without a tag. `pnpm verify` runs on each platform's runner and the shim's in the
-  `verify` jobs, and every platform job and the shim's publish wait for all of them. A tag push skips the `verify` jobs
-  only when a rehearsal passed on the same tree (`scripts/release-rehearsal.mjs`). Nothing that differs between runners
-  may decide a result: `pnpm typecheck` gives tsc a fixed heap, not a share of the machine's memory.
+  `workflow_dispatch` rehearses it without a tag. A rehearsal runs `pnpm verify` on each platform's runner and the shim's
+  in the `verify` jobs, and builds the packages beside them; it succeeds only when all of them do. A tag push runs no
+  `verify` job: the guard refuses it unless a rehearsal of that version succeeded on that commit. Nothing that differs
+  between runners may decide a result: `pnpm typecheck` gives tsc a fixed heap, not a share of the machine's memory.
 
 A push to a branch or a merge publishes nothing. A `v*` tag does.
 
@@ -120,10 +120,9 @@ cancelled or unfinished push run is never replaced.
 A release does not wait for main's head: the **release commit** is the newest commit of main's first-parent history since
 the newest tag whose own push run of CI is fully green, the full tier included. `rehearse` and `tag` take it by default,
 or a `commit` of that history with such a run, from any clean checkout. Its gates are its own: its push run of CI fully
-green, a successful rehearsal of the version on it (or on a commit with the same tree on its rehearsal branch), the
-version untagged and after the last tag. What lands after it does not matter. When main has moved on, `rehearse` pushes
-the release commit to `release.branchPrefix` plus the version and runs the workflow there; a leftover branch with another
-tree is refused, not moved.
+green, a successful rehearsal of the version on it, the version untagged and after the last tag. What lands after it does
+not matter. When main has moved on, `rehearse` pushes the release commit to `release.branchPrefix` plus the version and
+runs the workflow there; a leftover branch at another commit is refused, not moved.
 
 ### Release CI evidence
 
@@ -160,10 +159,11 @@ checks passed. A pull request's checks are waited on the same way, with its bran
 The steps by hand:
 
 1. **Rehearse.** Actions → `release` → Run workflow, `dry_run` left checked, `version` the next prerelease after the
-   newest tag (left empty, the guard counts it up), on the release commit. It builds every platform, packs every package
-   and publishes nothing, and asks for no approval. Publishing from a branch is refused by the `npm-publish`
-   environment's branch policy. Read the `npm pack` output for each package. The shim job ends with a warning that the
-   platform packages are not on the registry at this version: that is the truth about a rehearsal, not a fault.
+   newest tag and without a `v`, on the release commit. A run with `version` left empty tries the workflow out, and no
+   tag can follow it. A rehearsal builds every platform, packs every package and publishes nothing, and asks for no
+   approval. Publishing from a branch is refused by the `npm-publish` environment's branch policy. Read the `npm pack`
+   output for each package. The shim job ends with a warning that the platform packages are not on the registry at this
+   version: that is the truth about a rehearsal, not a fault.
 
 2. **Tag it.** The tag is the release:
 
@@ -202,22 +202,26 @@ commit of main that is already fully green.
   `rehearse <version>` so the board can tell which version it was.
 - **What the guard holds a tag to**: it is the newest `v[0-9]*` tag; the previous one is an ancestor of the tagged
   commit; the checkout is not shallow; the commit is on the default branch; the version is after every version of
-  `centralu` on the registry; the previous version's `centralu` is on the registry; and `centralu@<version>` is absent,
-  or from this very commit (a re-run).
-- **The board's `tag`** needs a successful rehearsal of that version on that commit (or its tree), refuses while the
+  `centralu` on the registry; the previous version's `centralu` is on the registry; a rehearsal of this version succeeded
+  on this commit, by a run GitHub still lists; and `centralu@<version>` is absent, or from this very commit (a re-run).
+- **The board's `tag`** needs the newest rehearsal of that version on that commit to have succeeded, refuses while the
   newest tag is not released yet, and pushes an annotated tag whose message is the release notes.
 
 ### What the job graph guarantees
 
 ```
-guard ── verify (each target × part) ──┬── linux-x64 ──────┐
-                                       ├── linux-arm64 ────┤
-                                       ├── darwin-arm64 ───┤
-                                       └── win32-x64 ──────┴── centralu (shim)
+guard ──┬── verify (each target × part; a rehearsal only) ──┐
+        ├── linux-x64 ──────────────────────────────────────┤
+        ├── linux-arm64 ────────────────────────────────────┤
+        ├── darwin-arm64 ───────────────────────────────────┤
+        └── win32-x64 ──────────────────────────────────────┴── centralu (shim)
 ```
 
-Nothing is built for a release or published before every `verify` part on every runner passed. The shim needs the whole
-platform matrix, so it goes out only once every platform succeeded, which stays true when a platform is added.
+Nothing is published before every `verify` part on every runner passed: a tag gets past the guard only after a rehearsal
+in which they did. A rehearsal takes five macOS runners at once, all this account has, so start no other CI beside it.
+
+The shim needs the whole platform matrix, so it goes out only once every platform succeeded, which stays true when a
+platform is added.
 `scripts/release-npm.mts` re-checks the registry itself before publishing the shim. `tooling/release-workflow.test.ts`
 holds the matrix and the shim's `optionalDependencies` to the same list, in both directions.
 
@@ -238,20 +242,23 @@ the registry to list every platform and host-only package before it publishes; a
 
 ### Publishing by hand
 
-Still supported, and the fallback if Actions is down. On an Apple Silicon Mac:
+**While GitHub is down, a release waits.** `release.yml` refuses a tag whose rehearsal it cannot read, and publishing by
+hand does not replace it:
+
+- **macOS** cannot be published by hand while `shell.lock` pins a shell, as it does now. The signing key exists only as a
+  GitHub secret, and the script stops before anything is published when it would sign with a throwaway key.
+- **The shim** cannot go out either: `--publish` refuses it while any platform package it pins is missing from the
+  registry.
+- **Linux and Windows** can, each on its own machine, at the version `CENTRALU_VERSION` names. The script first runs
+  `pnpm verify` there, on Windows only lint, the dependency rules and the types:
 
 ```bash
-pnpm release:npm                       # rehearsal: build, copy, verify, npm pack
-pnpm release:npm --publish             # publishes @centralu/darwin-arm64, then centralu
+pnpm release:npm --platform-only             # rehearsal: verify, build, copy, check, npm pack
+pnpm release:npm --platform-only --publish   # publishes the platform package, on Linux its host-only package first
 ```
 
-- By hand, the content manifest is signed with a throwaway key, since the signing key exists only as a GitHub secret.
-  Once `shell.lock` pins a shell, such a publish stops before anything is published, so a darwin release has to come
-  from `release.yml`.
-- Linux and Windows have to come from `release.yml` first: `--publish` refuses the shim while any pinned platform package
-  is missing from the registry.
-- A release builds only the `.app`, never the `.dmg` a plain `pnpm app` makes: a release builds what it publishes, and the
-  DMG step drives Finder and fails without a GUI session.
+A release builds only the `.app`, never the `.dmg` a plain `pnpm app` makes: a release builds what it publishes, and the
+DMG step drives Finder and fails without a GUI session.
 
 | Flag | What it does |
 |---|---|

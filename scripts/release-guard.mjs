@@ -55,6 +55,7 @@ export async function decide(facts) {
       errors.push(`${previous.name}, the release before ${ref}, is not an ancestor of ${short(facts.head)}: this tag is on a commit without the previous release, which would ship without its changes. Delete the tag and put it on a commit of main after ${previous.name}.`)
     if (!(await facts.onMain())) errors.push(`${short(facts.head)} is not on the default branch; a release is cut from main.`)
     await registryChecks({ facts, version, previous, errors })
+    await rehearsalCheck({ facts, ref, version, errors, notes })
     return answer('tag', version, 'false', 'true')
   }
 
@@ -67,10 +68,11 @@ export async function decide(facts) {
       errors.push(newest ? `${newest.name} has no prerelease number to count up; give the version input.` : 'There is no release tag yet; give the version input.')
       return answer('tag', '', 'true', truthy(inputs.alsoLatest, 'true'))
     }
-    notes.push(`No version input: rehearsing ${version}, the next prerelease after ${newest.name}.`)
+    notes.push(`No version input: rehearsing ${version}, the next prerelease after ${newest.name}. No tag can follow this run: its name says no version.`)
   }
   if (!parseVersion(version)) errors.push(`The version input "${version}" is not a version (major.minor.patch with an optional -prerelease, no +build).`)
   else {
+    if (want && inputs.version !== want) errors.push(`Give the version input as ${want}, with no v and no spaces: the run is named after it, and a tag looks for "rehearse ${want}".`)
     if (tags.some((t) => t.version === version)) errors.push(`${TAG_PREFIX}${version} is tagged already; a release is never built twice.`)
     else if (newest && compareVersions(version, newest.version) <= 0) errors.push(`${version} is not after ${newest.name}, the newest release tag.`)
     if (newest && !(await facts.ancestor(newest.name))) errors.push(`${short(facts.head)} does not descend from ${newest.name}, the newest release; rehearse a commit of main after it.`)
@@ -96,6 +98,18 @@ async function registryChecks({ facts, version, previous, errors }) {
   }
 }
 
+async function rehearsalCheck({ facts, ref, version, errors, notes }) {
+  try {
+    const run = (await facts.rehearsals()).find(
+      (r) => r.event === 'workflow_dispatch' && r.conclusion === 'success' && r.head_sha === facts.head && r.display_title === `rehearse ${version}`,
+    )
+    if (run) notes.push(`Rehearsal run ${run.id} (${run.html_url}) passed for ${version} on ${short(facts.head)}: verify is not run again.`)
+    else errors.push(`No successful rehearsal of ${version} on ${short(facts.head)}: nothing has verified this commit. Delete the tag, rehearse ${version} on this commit, then tag it again.`)
+  } catch (e) {
+    errors.push(`GitHub did not answer whether ${ref} was rehearsed (${e?.message ?? e}); nothing is published without knowing. Re-run the job.`)
+  }
+}
+
 const short = (sha) => String(sha ?? '').slice(0, 12)
 
 const REGISTRY = String(process.env.RELEASE_GUARD_REGISTRY || 'https://registry.npmjs.org').replace(/\/+$/, '')
@@ -113,6 +127,16 @@ async function registry(name, version) {
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   const v = await r.json()
   return { state: 'present', gitHead: typeof v.gitHead === 'string' ? v.gitHead : null }
+}
+
+async function rehearsals(head) {
+  const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_TOKEN } = process.env
+  const r = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?event=workflow_dispatch&status=success&head_sha=${head}&per_page=100`, {
+    headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${GITHUB_TOKEN}`, 'x-github-api-version': '2022-11-28' },
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return (await r.json()).workflow_runs
 }
 
 function git(args) {
@@ -144,6 +168,7 @@ async function main() {
     onMain: async () => isAncestor(head, `refs/remotes/origin/${main}`),
     registry,
     published,
+    rehearsals: () => rehearsals(head),
   })
   for (const n of result.notes) console.log(`::notice::${n}`)
   for (const e of result.errors) console.log(`::error::${e}`)

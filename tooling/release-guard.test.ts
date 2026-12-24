@@ -18,6 +18,17 @@ const version = '0.2.0-beta.4'
 const brand = `/** Values that identify the app. */\nexport const APP_NAME = 'Centralu'\n\nexport const APP_VERSION = '${version}'\n\nexport const CLIENT_INFO = { name: 'centralu', title: APP_NAME, version: APP_VERSION } as const\n`
 const HEAD = 'a'.repeat(40)
 
+const rehearsal = (over: Facts = {}): Facts => ({
+  id: 70,
+  event: 'workflow_dispatch',
+  status: 'completed',
+  conclusion: 'success',
+  head_sha: HEAD,
+  display_title: 'rehearse 1.0.0-beta.2',
+  html_url: 'https://github.com/ijun17/centralu/actions/runs/70',
+  ...over,
+})
+
 const facts = (over: Facts = {}): Facts => ({
   event: 'push',
   ref: 'v1.0.0-beta.2',
@@ -30,6 +41,7 @@ const facts = (over: Facts = {}): Facts => ({
   onMain: async () => true,
   registry: async (_: string, v: string) => (v === '1.0.0-beta.1' ? { state: 'present', gitHead: 'b'.repeat(40) } : { state: 'absent' }),
   published: async () => ['1.0.0-beta.1'],
+  rehearsals: async () => [rehearsal()],
   ...over,
 })
 const errors = (d: Decision) => d.errors.join(' ')
@@ -83,6 +95,8 @@ describe('the tag scheme (#1501)', () => {
     expect(errors(await run({ version: '1.0.0-beta.2' }))).toContain('tagged already')
     expect(errors(await run({ version: '0.9.0' }))).toContain('is not after v1.0.0-beta.2')
     expect(errors(await run({ version: '1.0.0+x' }))).toContain('not a version')
+    for (const typed of ['v1.0.0-beta.3', ' 1.0.0-beta.3']) expect(errors(await run({ version: typed })), typed).toContain('Give the version input as 1.0.0-beta.3')
+    expect((await run({})).notes.join(' ')).toContain('No tag can follow this run')
     expect(errors(await run({}, { ancestor: async () => false }))).toContain('does not descend from v1.0.0-beta.2')
     expect(errors(await run({}, { tags: [] }))).toContain('no release tag yet')
     expect(await run({ version: '0.1.0-beta.1' }, { tags: [] })).toMatchObject({ ok: true, version: '0.1.0-beta.1' })
@@ -113,11 +127,33 @@ describe('the tag scheme (#1501)', () => {
     expect(errors(await decide(facts({ registry: async () => Promise.reject(new Error('HTTP 503')) })))).toContain('did not answer (HTTP 503)')
   })
 
+  it('publishes only what a rehearsal of this version passed on this commit, and says which', async () => {
+    const { decide } = await load()
+    const other = rehearsal({ id: 71, head_sha: 'b'.repeat(40) })
+    const r = await decide(facts({ rehearsals: async () => [other, rehearsal()] }))
+    expect(r.ok).toBe(true)
+    expect(r.notes.join(' ')).toContain('Rehearsal run 70 (https://github.com/ijun17/centralu/actions/runs/70) passed')
+    for (const [what, runs] of Object.entries({
+      none: [],
+      'another commit': [other],
+      'another version': [rehearsal({ display_title: 'rehearse 1.0.0-beta.3' })],
+      'an unnamed version': [rehearsal({ display_title: 'rehearse next' })],
+      'a failed run': [rehearsal({ conclusion: 'failure' })],
+      'a running one': [rehearsal({ status: 'in_progress', conclusion: null })],
+      'a tag run': [rehearsal({ event: 'push' })],
+    })) {
+      const refused = await decide(facts({ rehearsals: async () => runs }))
+      expect(refused.ok, what).toBe(false)
+      expect(refused.errors, what).toEqual([expect.stringContaining('No successful rehearsal of 1.0.0-beta.2 on aaaaaaaaaaaa')])
+    }
+    expect(errors(await decide(facts({ rehearsals: async () => Promise.reject(new Error('HTTP 502')) })))).toContain('did not answer whether v1.0.0-beta.2 was rehearsed (HTTP 502)')
+  })
+
   it('refuses a shallow checkout, a tag below what npm has, and a first tag while npm already has centralu', async () => {
     const { decide } = await load()
     expect(errors(await decide(facts({ shallow: true })))).toContain('This checkout is shallow')
     expect(errors(await decide(facts({ event: 'workflow_dispatch', ref: 'main', shallow: true })))).toContain('This checkout is shallow')
-    const alone = { tags: ['v0.9.0'], ref: 'v0.9.0' }
+    const alone = { tags: ['v0.9.0'], ref: 'v0.9.0', rehearsals: async () => [rehearsal({ display_title: 'rehearse 0.9.0' })] }
     const r = await decide(facts({ ...alone, published: async () => ['0.2.0-beta.4', '1.0.0-beta.1'] }))
     expect(errors(r)).toContain('0.9.0 is not after centralu@1.0.0-beta.1')
     expect(errors(r)).toContain('No release tag before v0.9.0 is visible, but the registry has centralu')
@@ -143,9 +179,15 @@ describe('run as the workflow runs it', () => {
     git(dir, 'commit', '-q', '-m', message)
   }
 
-  async function run(setup: (dir: string) => void, env: Record<string, string>, published: Record<string, string>) {
+  async function run(setup: (dir: string) => void, env: Record<string, string>, published: Record<string, string>, rehearsed = true) {
     const dir = mkdtempSync(join(tmpdir(), 'cc-release-guard-'))
+    const asked: string[] = []
     const server = createServer((req, res) => {
+      if (req.url?.startsWith('/repos/')) {
+        asked.push(`${req.headers.authorization} ${req.url}`)
+        res.writeHead(200, { 'content-type': 'application/json' })
+        return void res.end(JSON.stringify({ workflow_runs: rehearsed ? [rehearsal({ head_sha: git(dir, 'rev-parse', 'HEAD') })] : [] }))
+      }
       const path = decodeURIComponent(req.url ?? '')
       const versions = Object.fromEntries(Object.entries(published).filter(([p]) => p.startsWith(`${path}/`)).map(([p, gitHead]) => [p.slice(path.length + 1), { gitHead }]))
       const body = published[path] !== undefined ? { gitHead: published[path] } : Object.keys(versions).length ? { versions } : undefined
@@ -164,13 +206,13 @@ describe('run as the workflow runs it', () => {
       const r = await new Promise<{ status: number | null; stdout: string }>((resolve) => {
         const child = spawn(process.execPath, [script], {
           cwd: dir,
-          env: { PATH: process.env.PATH ?? '', SYSTEMROOT: process.env.SYSTEMROOT ?? '', GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: summary, RELEASE_GUARD_REGISTRY: `http://127.0.0.1:${port}`, DEFAULT_BRANCH: 'main', ...env },
+          env: { PATH: process.env.PATH ?? '', SYSTEMROOT: process.env.SYSTEMROOT ?? '', GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: summary, RELEASE_GUARD_REGISTRY: `http://127.0.0.1:${port}`, GITHUB_API_URL: `http://127.0.0.1:${port}`, GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 'read', DEFAULT_BRANCH: 'main', ...env },
         })
         let stdout = ''
         child.stdout.on('data', (d) => (stdout += d))
         child.on('close', (status) => resolve({ status, stdout }))
       })
-      return { ...r, output: existsSync(out) ? readFileSync(out, 'utf8') : '', summary: existsSync(summary) ? readFileSync(summary, 'utf8') : '' }
+      return { ...r, asked, head: git(dir, 'rev-parse', 'HEAD'), output: existsSync(out) ? readFileSync(out, 'utf8') : '', summary: existsSync(summary) ? readFileSync(summary, 'utf8') : '' }
     } finally {
       server.close()
       rmSync(dir, { recursive: true, force: true })
@@ -195,6 +237,13 @@ describe('run as the workflow runs it', () => {
     expect(r.status, r.stdout).toBe(0)
     expect(r.output).toBe('version=1.0.0-beta.2\ndry_run=false\nalso_latest=true\nscheme=tag\n')
     expect(r.summary).toContain('**Publishing.**')
+    expect(r.asked).toEqual([`Bearer read /repos/o/r/actions/workflows/release.yml/runs?event=workflow_dispatch&status=success&head_sha=${r.head}&per_page=100`])
+  })
+
+  it('stops, publishing nothing, for a tag no rehearsal passed for', async () => {
+    const r = await run((d) => history(d, 'main'), { GITHUB_EVENT_NAME: 'push', GITHUB_REF_NAME: 'v1.0.0-beta.2' }, { '/centralu/1.0.0-beta.1': 'x' }, false)
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('::error::No successful rehearsal of 1.0.0-beta.2')
   })
 
   it('stops, publishing nothing, for a tag on a commit without the previous release', async () => {
@@ -249,7 +298,7 @@ it('is what the workflow runs, with the history, the version input, and a name t
   const guard = job('guard')
   expect(guard).toMatch(/actions\/checkout@[0-9a-f]{40}\n {8}with:\n {10}fetch-depth: 0/)
   expect(guard).toMatch(
-    /- id: plan\n {8}env:\n {10}INPUT_DRY_RUN: \$\{\{ inputs\.dry_run \}\}\n {10}INPUT_ALSO_LATEST: \$\{\{ inputs\.also_latest \}\}\n {10}INPUT_VERSION: \$\{\{ inputs\.version \}\}\n {10}DEFAULT_BRANCH: \$\{\{ github\.event\.repository\.default_branch \}\}\n {8}run: node scripts\/release-guard\.mjs/,
+    /- id: plan\n {8}env:\n {10}INPUT_DRY_RUN: \$\{\{ inputs\.dry_run \}\}\n {10}INPUT_ALSO_LATEST: \$\{\{ inputs\.also_latest \}\}\n {10}INPUT_VERSION: \$\{\{ inputs\.version \}\}\n {10}DEFAULT_BRANCH: \$\{\{ github\.event\.repository\.default_branch \}\}\n {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}\n {8}run: node scripts\/release-guard\.mjs/,
   )
   expect(guard).toContain('scheme: ${{ steps.plan.outputs.scheme }}')
   expect(guard.indexOf('actions/setup-node')).toBeLessThan(guard.indexOf('- id: plan'))

@@ -15,7 +15,6 @@ import {
   subjects,
   tagObject,
   topLevel,
-  treeOf,
 } from './git.mjs'
 import { compareVersions, filesNamed, nextVersion, parseVersion, releaseNotes, sourceScheme } from './versions.mjs'
 import { listSome, plural, short, sleep, span } from './util.mjs'
@@ -238,37 +237,13 @@ async function shimGate(s, cfg, all, jobs, tagSha, version, registry) {
   return { problems, later: !final.length, lines: problems.length ? [] : [`Before the shim: every other job of the run succeeded, and the ${plural(names.length, 'package')} it needs are on the registry at ${version} from ${short(tagSha)}.`] }
 }
 
-async function remoteTree(s, sha) {
-  if (!/^[0-9a-f]{40}$/.test(sha ?? '')) return null
-  try {
-    const [c] = await fetchRefs(s.root, s.remote, [sha], `refs/centralu-release/${process.pid}-${++calls}`)
-    return await treeOf(s.root, c)
-  } catch {
-    return null
-  }
-}
-
 async function rehearsalsFor(s, cfg, gh) {
-  const file = workflowFile(cfg)
-  const branch = `${cfg.branchPrefix}${s.version}`
-  const onTip = await gh.workflowRuns(s.repo, file, { event: 'workflow_dispatch', headSha: s.at })
-  const onBranch = (await gh.workflowRuns(s.repo, file, { event: 'workflow_dispatch', branch })).filter((r) => r.headBranch === branch && r.headSha !== s.at)
-  const same = []
-  if (onBranch.length) {
-    const tree = await treeOf(s.root, s.at)
-    const trees = new Map()
-    for (const r of onBranch) {
-      if (!trees.has(r.headSha)) trees.set(r.headSha, await remoteTree(s, r.headSha))
-      if (trees.get(r.headSha) === tree) same.push(r)
-    }
-  }
+  const runs = await gh.workflowRuns(s.repo, workflowFile(cfg), { event: 'workflow_dispatch', headSha: s.at })
   const at = (r) => Date.parse(r.createdAt ?? '') || 0
-  return [...onTip, ...same].filter((r) => r.title === rehearsalTitle(s.version)).sort((a, b) => at(b) - at(a) || Number(b.id) - Number(a.id))
+  return runs.filter((r) => r.title === rehearsalTitle(s.version)).sort((a, b) => at(b) - at(a) || Number(b.id) - Number(a.id))
 }
 
 const rehearsalTitle = (version) => `rehearse ${version}`
-
-const rehearsedOn = (s, r) => (r.headSha === s.at ? short(s.at) : `${short(r.headSha)} on ${r.headBranch}, the same tree as ${s.main} at ${short(s.at)}`)
 
 async function runsFor(s, cfg, gh) {
   const file = workflowFile(cfg)
@@ -370,12 +345,16 @@ export async function releaseStatus({ repo, dir, cfg, gh, ci, registry }) {
     } else {
       phase = 'failed'
       lines.push(`Release run for ${s.tag}: ${runState(r)}${r.url ? `, ${r.url}` : ''}.`)
-      next = 'Re-run the failed jobs of that run (docs/releasing.md, "When a job fails halfway").'
+      const ran = (await gh.runJobs(repo, r.id)).filter((j) => j.conclusion !== 'skipped')
+      next =
+        ran.length === 1
+          ? `${ran[0].name} refused the tag and nothing was published: read its errors on that run. Unless it only failed to reach GitHub or npm (then re-run it), delete the tag (git push --delete origin ${s.tag}), put right what it names, and tag again.`
+          : 'Re-run the failed jobs of that run (docs/releasing.md, "When a job fails halfway").'
     }
   } else {
     phase = 'ready-to-tag'
     const rh = runs.rehearsal
-    lines.push(rh ? `Rehearsal on ${rehearsedOn(s, rh)}: ${runState(rh)}${rh.url ? `, ${rh.url}` : ''}.` : `No rehearsal on ${short(s.at)} yet.`)
+    lines.push(rh ? `Rehearsal on ${short(s.at)}: ${runState(rh)}${rh.url ? `, ${rh.url}` : ''}.` : `No rehearsal on ${short(s.at)} yet.`)
     next =
       rh?.conclusion === 'success'
         ? `Tag ${s.tag} with release step tag (confirm: true).`
@@ -418,14 +397,13 @@ export async function rehearseRelease({ repo, dir, cfg, gh, ci, permissions, reg
   let onBranch = null
   if (s.at !== s.tip) {
     onBranch = (await remoteRefs(s.root, s.remote, 'refs/heads/')).find((b) => b.name === branch) ?? null
-    if (onBranch && onBranch.sha !== s.at && (await remoteTree(s, onBranch.sha)) !== (await treeOf(s.root, s.at)))
-      problems.push(`The branch ${branch} on ${s.remote} (${short(onBranch.sha)}) holds another tree than the release commit ${short(s.at)}; delete it, then rehearse again.`)
+    if (onBranch && onBranch.sha !== s.at) problems.push(`The branch ${branch} on ${s.remote} is at ${short(onBranch.sha)}, not at the release commit ${short(s.at)}; delete it, then rehearse again.`)
   }
   if (problems.length) throw new ReleaseRefusal(problems)
   const file = workflowFile(cfg)
   const { rehearsal } = await runsFor(s, cfg, gh)
   if (rehearsal && (rehearsal.status !== 'completed' || rehearsal.conclusion === 'success'))
-    return { summary: `A rehearsal on ${rehearsedOn(s, rehearsal)} ${runState(rehearsal)}${rehearsal.url ? `: ${rehearsal.url}` : ''}; not starting another.`, lines: evidence.lines, started: false, run: rehearsal.url }
+    return { summary: `A rehearsal on ${short(s.at)} ${runState(rehearsal)}${rehearsal.url ? `: ${rehearsal.url}` : ''}; not starting another.`, lines: evidence.lines, started: false, run: rehearsal.url }
   const dispatched = { ...cfg.rehearsalInputs, version: s.version }
   const inputs = Object.entries(dispatched).map(([k, v]) => `${k}=${v}`).join(', ')
   if (!confirm)
@@ -451,7 +429,7 @@ export async function rehearseRelease({ repo, dir, cfg, gh, ci, permissions, reg
     ref = branch
   }
   await gh.dispatchWorkflow(repo, file, ref, dispatched)
-  const run = await findRun(gh, repo, file, { event: 'workflow_dispatch', headSha: onBranch?.sha ?? s.at }, (r) => r.title === rehearsalTitle(s.version), at)
+  const run = await findRun(gh, repo, file, { event: 'workflow_dispatch', headSha: s.at }, (r) => r.title === rehearsalTitle(s.version), at)
   return {
     summary: `Started the rehearsal of ${s.version} on ${short(s.at)}${s.at === s.tip ? '' : ` (${standing(s)}, on ${branch})`}${run?.url ? `: ${run.url}` : `; GitHub does not list the run yet, look at ${file}'s runs`}. Tag once it succeeds.`,
     lines: evidence.lines,
@@ -460,7 +438,7 @@ export async function rehearseRelease({ repo, dir, cfg, gh, ci, permissions, reg
   }
 }
 
-export async function tagRelease({ repo, dir, cfg, gh, ci, permissions, registry }, { version, commit, skipRehearsal = false, confirm = false }) {
+export async function tagRelease({ repo, dir, cfg, gh, ci, permissions, registry }, { version, commit, confirm = false }) {
   if (!canMerge(permissions)) throw new ReleaseRefusal([NOT_MAINTAINER])
   const s = { repo, ...(await readState({ repo, dir, cfg, gh })) }
   const problems = await checkoutProblems(s)
@@ -470,17 +448,17 @@ export async function tagRelease({ repo, dir, cfg, gh, ci, permissions, registry
   problems.push(...evidence.problems)
   const located = !evidence.problems.length
   const { rehearsal } = await runsFor(s, cfg, gh)
-  if (!skipRehearsal && !s.tagged && located) {
-    if (!rehearsal) problems.push(`No rehearsal ran on ${short(s.at)} or on its rehearsal branch at the same tree: rehearse first (release step rehearse), or pass skipRehearsal: true to tag without one.`)
-    else if (rehearsal.status !== 'completed') problems.push(`The rehearsal on ${rehearsedOn(s, rehearsal)} is still running${rehearsal.url ? ` (${rehearsal.url})` : ''}; tag once it succeeds.`)
-    else if (rehearsal.conclusion !== 'success') problems.push(`The rehearsal on ${rehearsedOn(s, rehearsal)} ${runState(rehearsal)}${rehearsal.url ? ` (${rehearsal.url})` : ''}; fix that first, or pass skipRehearsal: true.`)
+  if (!s.tagged && located) {
+    if (!rehearsal) problems.push(`No rehearsal ran on ${short(s.at)} for ${s.version}: rehearse first (release step rehearse).`)
+    else if (rehearsal.status !== 'completed') problems.push(`The rehearsal on ${short(s.at)} is still running${rehearsal.url ? ` (${rehearsal.url})` : ''}; tag once it succeeds.`)
+    else if (rehearsal.conclusion !== 'success') problems.push(`The rehearsal on ${short(s.at)} ${runState(rehearsal)}${rehearsal.url ? ` (${rehearsal.url})` : ''}; fix that first.`)
   }
   if (problems.length) throw new ReleaseRefusal(problems)
 
   const lines = [
     ...evidence.lines,
     `${s.at === s.tip ? `${s.main} at ${short(s.tip)}` : `The release commit ${short(s.at)} (${standing(s)})`}: CI green, after ${s.last?.name ?? 'no earlier release'}; the build stamps ${s.version} from the tag.`,
-    skipRehearsal ? 'Rehearsal: skipped (skipRehearsal: true).' : `Rehearsal: succeeded on ${rehearsedOn(s, rehearsal)}${rehearsal?.url ? `, ${rehearsal.url}` : ''}.`,
+    `Rehearsal: succeeded on ${short(s.at)}${rehearsal?.url ? `, ${rehearsal.url}` : ''}.`,
     ...notesLines(s),
   ]
   if (!confirm)
