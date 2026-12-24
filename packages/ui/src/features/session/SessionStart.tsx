@@ -20,7 +20,7 @@ export function SessionStart({
   const offer = useToolOffer(projectId, tool)
   const listed = [tool, ...offer.shown.map((t) => t.name).filter((t) => t !== tool && offer.ready(t))]
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center px-4" data-testid="session-start">
+    <div className="flex min-h-0 flex-1 flex-col items-center px-4 pb-(--dock-height)" data-testid="session-start">
       <div className="min-h-6 flex-[2]" aria-hidden />
       <ToolSwitch sessionId={sessionId} tool={tool} offer={offer} />
       <div className="flex min-h-0 w-full max-w-[560px] flex-[3] flex-col overflow-y-auto pb-6">

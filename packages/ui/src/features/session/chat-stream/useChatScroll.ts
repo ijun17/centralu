@@ -21,6 +21,8 @@ import {
 
 const LANDING_FRAMES = 30
 
+const heightInView = (el: HTMLElement): number => el.clientHeight - (parseFloat(getComputedStyle(el).paddingBottom) || 0)
+
 function mountedRows(scroller: HTMLElement): LaidOutRow[] {
   return [...scroller.querySelectorAll<HTMLElement>('[data-index]')].map((row) => ({
     index: Number(row.dataset.index),
@@ -40,7 +42,6 @@ export function useChatScroll({
   scheduleStickyOverlap,
   pending,
   working,
-  bottomPad,
 }: {
   sessionId: string
   scrollRef: RefObject<HTMLDivElement | null>
@@ -52,7 +53,6 @@ export function useChatScroll({
   scheduleStickyOverlap: StickyUserState['scheduleStickyOverlap']
   pending: SessionSummary['pendingApproval']
   working: boolean
-  bottomPad: number | undefined
 }) {
   const setStickToBottom = useStore((s) => s.setStickToBottom)
   const setScrollAnchor = useStore((s) => s.setScrollAnchor)
@@ -254,7 +254,7 @@ export function useChatScroll({
       wasAtBottom.current = false
       landOnRow(
         () => chatRef.current.findIndex((c) => c.storedSeq === searchTarget.seq),
-        (row, el) => Math.max(0, row.start - Math.max(0, (el.clientHeight - row.size) / 2)),
+        (row, el) => Math.max(0, row.start - Math.max(0, (heightInView(el) - row.size) / 2)),
       )
       return
     }
@@ -325,7 +325,7 @@ export function useChatScroll({
       toEnd(later)
     })
     return () => cancelAnimationFrame(id)
-  }, [totalSize, pending, working, bottomPad, scrollRef, stickToBottom, sessionId, setStickToBottom, setAnchoring, toEnd])
+  }, [totalSize, pending, working, scrollRef, stickToBottom, sessionId, setStickToBottom, setAnchoring, toEnd])
 
   return { onScroll, endLanding, noteInput, held, settling, letGo, followOnceFolded }
 }

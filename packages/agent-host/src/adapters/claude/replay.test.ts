@@ -6,7 +6,7 @@ import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { centraluAnswers, claudeCodec } from './own-answers.test-helpers.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 import { servedTools } from '../../tools/runner.js'
-import { CLAUDE_RECORDINGS, CLAUDE_REPLAY_SESSION, recordedMessages, recordedVersion, replayedClaudeAdapter } from './recorded.test-helpers.js'
+import { CLAUDE_RECORDINGS, CLAUDE_REPLAY_SESSION, recordedMessages, recordedThinking, recordedVersion, replayedClaudeAdapter } from './recorded.test-helpers.js'
 
 type Replayed = { events: NormalizedEvent[]; problems: string[]; left: number; spawned: number; started: AgentSpawnSpec[] }
 
@@ -384,6 +384,23 @@ describe(`what the adapter makes of the CLI's real turns, the tools Centralu's s
     expect(events.findIndex((e) => e.type === 'reasoning_delta' && !!e.text)).toBeLessThan(events.findIndex((e) => e.type === 'message_delta'))
     expect(said(events)).toContain('391')
     expect(ended(events)).toBe(1)
+  })
+
+  it('progress-note: a thinking block right after another is a message from its first piece, whole and before the call it introduces; the first stays a thought (#3113)', async () => {
+    const { events } = await run('progress-note')
+    const { thoughts, notes } = recordedThinking('progress-note')
+    expect(notes.length).toBeGreaterThan(0)
+    expect(thoughts.length).toBeGreaterThan(0)
+    const said = (type: 'message_delta' | 'reasoning_delta', id: string) =>
+      events.flatMap((e, at) => (e.type === type && e.messageId === id && e.text ? [{ at, text: e.text }] : []))
+    for (const { id, text } of notes) {
+      const note = said('message_delta', id)
+      const next = events.slice(note.at(-1)!.at + 1).find((e) => e.type === 'tool_call' || e.type === 'message_delta' || (e.type === 'reasoning_delta' && !!e.text))
+      expect(note.map((p) => p.text).join('')).toBe(text)
+      expect(next?.type).toBe('tool_call')
+      expect(events.slice(said('reasoning_delta', id)[0]!.at, note[0]!.at).some((e) => e.type === 'tool_call')).toBe(false)
+    }
+    expect(of(events, 'reasoning_delta').map((e) => e.text ?? '').join('')).toBe(thoughts.map((t) => t.text).join(''))
   })
 
   it('web: a page fetched and a search made are calls of their tools, run under auto without a card, each with its words as the result', async () => {

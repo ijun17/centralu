@@ -39,6 +39,8 @@ const HELD: Record<string, (recording: Recording) => Held> = {
     }
     const call = (name: string) => held.tools.push(marked(/^mcp__(.+?)__/.exec(name)?.[1] ?? '') ? { name, marked: true } : { name })
     const streamed = new Set<string>()
+    let blocks: (string | undefined)[] = []
+    const inNote = () => blocks.at(-1) === 'thinking' && blocks.at(-2) === 'thinking'
     let turn = { thought: false, said: false }
     for (const f of recording.frames) {
       if (f.dir === 'exit') {
@@ -76,11 +78,14 @@ const HELD: Record<string, (recording: Recording) => Held> = {
         if (m.type === 'system' && m.subtype === 'thinking_tokens') turn.thought = true
         if (m.type !== 'stream_event') continue
         const e = m.event
+        if (e?.type === 'message_start') blocks = []
+        if (e?.type === 'content_block_start') blocks.push(e.content_block?.type)
         if (e?.type === 'content_block_start' && e.content_block?.type === 'thinking') turn.thought = true
         if (e?.type === 'content_block_start' && e.content_block?.type === 'text') turn.said = true
         if (e?.type === 'message_start') streamed.add(String(e.message?.id))
-        else if (e?.type === 'content_block_start' && e.content_block?.type === 'text') say('')
+        else if (e?.type === 'content_block_start' && (e.content_block?.type === 'text' || inNote())) say('')
         else if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta') held.said[held.said.length - 1] += String(e.delta.text)
+        else if (e?.type === 'content_block_delta' && e.delta?.type === 'thinking_delta' && inNote()) held.said[held.said.length - 1] += String(e.delta.thinking ?? '')
         else if (e?.type === 'content_block_start' && e.content_block?.type === 'tool_use') call(String(e.content_block.name))
       }
     }
@@ -431,6 +436,7 @@ export const REPLAYS: Replay[] = [
   },
   { tool: 'claude', scenario: 'mcp-call' },
   { tool: 'claude', scenario: 'thinking' },
+  { tool: 'claude', scenario: 'progress-note' },
   { tool: 'claude', scenario: 'todo' },
   { tool: 'claude', scenario: 'web' },
   { tool: 'claude', scenario: 'question' },

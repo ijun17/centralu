@@ -17,7 +17,8 @@ function olderStore(version: number): string {
   dirs.push(d)
   const file = join(d, 'store.db')
   const db = new Database(file)
-  db.exec(readFileSync(fileURLToPath(new URL(`./store-fixtures/v${version}.sql`, import.meta.url)), 'utf8'))
+  const sql = readFileSync(fileURLToPath(new URL(`./store-fixtures/v${version}.sql`, import.meta.url)), 'utf8')
+  db.transaction(() => db.exec(sql))()
   db.close()
   return file
 }

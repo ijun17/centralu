@@ -13,6 +13,7 @@ import type { SDKAssistantMessage, SDKModelRefusalFallbackMessage, SDKModelRefus
 import { asObj } from '../../kernel/json-value.js'
 import { messageBlocks, str, type ClaudeMessage, type UsageRead, type UserRead } from './json.js'
 import { assistantEvents, backgroundLaunch, requestInputTokens, streamEventEvents, userEvents } from './model-messages.js'
+import { ProgressNotes } from './progress-notes.js'
 import { ClaudeTaskPlan } from './task-plan.js'
 import { agentReport, agentStats, approvalDetail, editedPaths, toolSummary } from './tool-summary.js'
 import { rateLimitEvents, resultEvents } from './turn-ending.js'
@@ -34,6 +35,8 @@ export function normalizeMessage(
   opts?: {
     textStreamed?: boolean
     reasoningStreamed?: boolean
+    thoughtIsNote?: boolean
+    notes?: ProgressNotes
   },
 ): NormalizedEvent[] {
   const out: NormalizedEvent[] = []
@@ -41,7 +44,7 @@ export function normalizeMessage(
   if (msg.type === 'assistant' || msg.type === 'user' || msg.type === 'stream_event') {
     const parent = str(msg.parent_tool_use_id)
     if (parent && msg.type === 'stream_event') return out
-    if (parent) return subagentSteps(sessionId, parent, normalizeMessage({ ...msg, parent_tool_use_id: null }, sessionId))
+    if (parent) return subagentSteps(sessionId, parent, normalizeMessage({ ...msg, parent_tool_use_id: null }, sessionId, opts?.notes ? { notes: opts.notes } : undefined))
   }
 
   switch (msg.type) {
@@ -52,7 +55,7 @@ export function normalizeMessage(
     case 'active_goal':
       return activeGoalEvents(msg, sessionId)
     case 'stream_event':
-      return streamEventEvents(msg, sessionId)
+      return streamEventEvents(msg, sessionId, opts)
     case 'assistant':
       return assistantEvents(msg, sessionId, opts)
     case 'user':
@@ -101,6 +104,7 @@ function readingOf(events: readonly NormalizedEvent[]): TokenUsage | undefined {
 export class ClaudeStreamNormalizer {
   private textStreamed = false
   private reasoningStreamed = false
+  private readonly notes = new ProgressNotes()
   private stopping = false
   private readonly background = new Set<string>()
   private streamMessageId: string | undefined
@@ -263,6 +267,8 @@ export class ClaudeStreamNormalizer {
       ...normalizeMessage(msg, this.sessionId, {
         textStreamed: this.textStreamed,
         reasoningStreamed: this.reasoningStreamed,
+        thoughtIsNote: this.notes.nextThoughtIsNote(this.streamMessageId),
+        notes: this.notes,
       }),
     ]
     if (msg.type === 'assistant') events = this.withRequest(msg, events, subagent)

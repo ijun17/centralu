@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { errorMessage, sentenceStart, storeWorkWords } from '@cc/protocol/client'
-import { App, Button, busyHere, confirmKeyAction, formatBytes, formatDuration, prepareFirstPaint, pressesItself, useStore } from '@cc/ui'
+import { App, Button, busyHere, confirmKeyAction, formatBytes, formatDuration, giveFocusBack, prepareFirstPaint, pressesItself, useStore } from '@cc/ui'
 import {
   autoRestart,
   buildBar,
@@ -196,7 +196,7 @@ function DesktopRoot({ platform }: { platform: TauriPlatform }) {
     window.addEventListener('keydown', onKey, true)
     return () => {
       window.removeEventListener('keydown', onKey, true)
-      if (before && document.contains(before)) before.focus()
+      if (before && document.contains(before)) giveFocusBack(before)
     }
   }, [askQuit, quit])
   const buildBarNode =

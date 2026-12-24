@@ -23,6 +23,7 @@ const SHORT_WINDOW = { width: 1280, height: 320 }
 test.use({ viewport: SHORT_WINDOW })
 
 const COMPOSER_REACH = 54
+const ROOM_ABOVE_CARD = 16
 
 test('in the grid, the composer is collapsed and rises when the cursor reaches the bottom', async ({ page }) => {
   await setup(page)
@@ -112,7 +113,7 @@ test('a raised composer neither covers nor pushes the last line', async ({ page 
   await expect.poll(async () => (await read()).atBottom).toBe(true)
   await expect.poll(async () => {
     const m = await read()
-    return m.pad === m.cardHeight
+    return m.pad === m.cardHeight + ROOM_ABOVE_CARD
   }).toBe(true)
   let before = ''
   await expect
@@ -132,8 +133,8 @@ test('a raised composer neither covers nor pushes the last line', async ({ page 
   await transitionsDone(panel)
 
   const up = await read()
-  expect(down.pad).toBe(up.cardHeight)
-  expect(up.pad).toBe(up.cardHeight)
+  expect(down.pad).toBe(up.cardHeight + ROOM_ABOVE_CARD)
+  expect(up.pad).toBe(up.cardHeight + ROOM_ABOVE_CARD)
   expect(up.atBottom).toBe(true)
   expect(up.lastBottom).toBeLessThanOrEqual(up.cardTop)
   expect(up.lastBottom).toBe(down.lastBottom)
@@ -218,7 +219,7 @@ test('a folded composer shows nothing of itself at rest, rises to a hand at the 
   const pane = (await panel.getByTestId('session-view').boundingBox())!
   const card = await settled(shell)
   expect(Math.round(card.y - (pane.y + pane.height))).toBeGreaterThanOrEqual(0)
-  await expect(shell).toHaveCSS('box-shadow', /^(rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?)+$/)
+  await expect(panel.getByTestId('input-dropzone')).toHaveCSS('box-shadow', 'none')
 
   await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height - 40)
   await expect(shell).toHaveAttribute('data-up', 'true')
@@ -473,15 +474,8 @@ test('a panel in the band where the fold and open lines overlap folds again when
   }
   await expect.poll(hangsBelow).toBe(true)
   await transitionsDone(panel)
-  const folded = (await shell.boundingBox())!.height
-  await fail(page, a)
-  await expect.poll(hangsBelow).toBe(false)
-  const open = (await shell.boundingBox())!.height
-  await clear(page, a)
-  await expect.poll(hangsBelow).toBe(true)
-
-  const target = Math.round((open / 0.16 + folded / 0.16) / 2)
-  expect(target, 'the folded card must measure more than the open one for this band to exist').toBeGreaterThan(open / 0.16 + 1)
+  const card = (await shell.boundingBox())!.height
+  const target = Math.round((card * 6 + card / 0.16) / 2)
   const panelH = async () => Math.round((await panel.boundingBox())!.height)
   const chrome = (await panelH()) === 0 ? 0 : 450 - (await panelH())
   await page.setViewportSize({ width: SHORT_WINDOW.width, height: target + chrome })

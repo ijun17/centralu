@@ -6,7 +6,10 @@ import { turnStopLabel } from '../../components/primitives.jsx'
 import { useNowUntil } from '../../app/useLabelNow.js'
 import { useHeld, usePresence } from '../../components/presence.js'
 import { Button } from '../../components/Button.jsx'
+import { Surface } from '../../components/Surface.jsx'
 import { AutoContinueWait } from './AutoContinueWait.jsx'
+
+const NOTE = 'mb-2 px-3 py-1.5 text-xs'
 
 type NotedSession = { id: string; state: SessionState; live: boolean; interruption?: Interruption | null }
 
@@ -27,9 +30,9 @@ export function useSessionNotes(session: NotedSession | undefined, away: boolean
 export function AwayNote({ machine }: { machine: string | null }) {
   const name = useMachineName(machine) ?? 'Its machine'
   return (
-    <p className="border-t border-line px-conversation py-1.5 text-xs text-ink-faint" data-testid="away-note">
+    <Surface as="p" className={`pointer-events-auto text-ink-faint ${NOTE}`} data-testid="away-note">
       {name} is away — this is what was last heard from it. It picks up again when the machine reconnects.
-    </p>
+    </Surface>
   )
 }
 
@@ -46,8 +49,8 @@ export function StopNote({ sessionId, stop: current }: { sessionId: string; stop
   )
   if (!note.shown || !stop) return null
   return (
-    <div
-      className={`${note.leaving ? 'cc-fade-out pointer-events-none' : 'cc-fade'} grid grid-cols-1 border-t border-line-chrome px-conversation py-1.5 text-xs leading-body text-ink-muted`}
+    <Surface
+      className={`${note.leaving ? 'cc-fade-out' : 'cc-fade pointer-events-auto'} grid grid-cols-1 leading-body text-ink-muted ${NOTE}`}
       aria-hidden={note.leaving || undefined}
       data-testid="stop-note"
       data-kind={stop.kind}
@@ -98,7 +101,7 @@ export function StopNote({ sessionId, stop: current }: { sessionId: string; stop
         </div>
       )}
       <AutoContinueWait sessionId={sessionId} wait={stop.kind === 'wait' ? stop : null} className="col-start-1 row-start-1" />
-    </div>
+    </Surface>
   )
 }
 
@@ -111,8 +114,9 @@ export function DormantNote({ sessionId }: { sessionId: string }) {
 
   if (error && !waking) {
     return (
-      <p
-        className="flex items-center gap-2 border-t border-line-chrome px-conversation py-1.5 text-xs leading-body text-ink-muted"
+      <Surface
+        as="p"
+        className={`pointer-events-auto flex items-center gap-2 leading-body text-ink-muted ${NOTE}`}
         data-testid="dormant-note"
       >
         <span className="min-w-0 flex-1 break-words">{said ? 'Could not resume' : `Could not resume — ${error}`}</span>
@@ -126,14 +130,14 @@ export function DormantNote({ sessionId }: { sessionId: string }) {
             Retry
           </Button>
         )}
-      </p>
+      </Surface>
     )
   }
 
   if (!waking) return null
   return (
-    <p className="border-t border-line px-conversation py-1.5 text-xs text-ink-faint" data-testid="dormant-note">
+    <Surface as="p" className={`pointer-events-auto text-ink-faint ${NOTE}`} data-testid="dormant-note">
       Waking session…
-    </p>
+    </Surface>
   )
 }

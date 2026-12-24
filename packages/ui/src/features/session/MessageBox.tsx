@@ -8,12 +8,10 @@ import type { ComposerDrop } from './useComposerDrop.jsx'
 
 export const MessageBox = memo(function MessageBox({
   sessionId,
-  framed,
   onMenuOpenChange,
   dropRef,
 }: {
   sessionId: string
-  framed: boolean
   onMenuOpenChange: (open: boolean) => void
   dropRef: Ref<ComposerDrop>
 }) {
@@ -44,7 +42,7 @@ export const MessageBox = memo(function MessageBox({
     caretGoesOn.current = false
   }, [mail])
   const strip = <ReplyStrip mail={mail} before={before} answered={answered} onClose={closeByHand} />
-  const shared = { sessionId, framed, strip, onMenuOpenChange, dropRef, shown }
+  const shared = { sessionId, strip, onMenuOpenChange, dropRef, shown }
   return (
     <div ref={box}>
       {mail ? <ReplyComposer key={mail.id} {...shared} mail={mail} answered={answered} close={close} closeByHand={closeByHand} /> : <Composer {...shared} />}

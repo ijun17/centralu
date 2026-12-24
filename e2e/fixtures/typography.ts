@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { textRows } from './text-rows.js'
 
 const DEFAULT_SANS_START = `["']?Pretendard["']?,`
 const DEFAULT_MONO_START = `["']?D2Coding["']?,`
@@ -164,7 +165,7 @@ export function typographyTests() {
 
       const long = Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ')
       await input.fill(long)
-      const rows = await input.evaluate((el: HTMLTextAreaElement) => Math.round(el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight)))
+      const rows = await textRows(input)
       expect(rows).toBeGreaterThan(2)
       for (let i = 1; i < rows; i++) {
         const before = await input.evaluate((el: HTMLTextAreaElement) => el.selectionStart)
