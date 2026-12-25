@@ -125,6 +125,7 @@ export function useChatScroll({
     if (!stillLanding.current) anchor.current = anchorAt(el.scrollTop, virtualizer.measurementsCache, chat)
     if (
       searchTarget &&
+      (landed.current || !next.sticking) &&
       !stillLanding.current &&
       personIsScrolling({ now: performance.now(), lastInputAt: lastInputAt.current, held: held.current })
     )

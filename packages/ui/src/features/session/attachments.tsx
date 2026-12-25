@@ -1,4 +1,3 @@
-import { memo } from 'react'
 import type { ReactNode } from 'react'
 import type { ChatAttachment, DraftSecret } from '../../store/store.js'
 import { CloseIcon } from '../../components/icons.jsx'
@@ -80,7 +79,7 @@ export type DraftSecrets = { held: readonly DraftSecret[]; remove: (name: string
 
 const NO_SECRETS: DraftSecrets = { held: [], remove: () => {} }
 
-export const AttachmentStrip = memo(function AttachmentStrip({
+export function AttachmentStrip({
   attachments,
   uploading,
   onRemove,
@@ -144,4 +143,4 @@ export const AttachmentStrip = memo(function AttachmentStrip({
       })}
     </ul>
   )
-})
+}

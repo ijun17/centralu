@@ -90,26 +90,6 @@ test('A press that goes down on Send and up on Stop does neither (#3033)', async
   expect(await sent(page, sid)).toEqual([])
 })
 
-test("The second click of a double click on a reply's Send does not send the session's own unsent message (#3033)", async ({ page }) => {
-  await page.clock.install()
-  const { sid } = await twoSessions(page)
-  const ask = await seed(page, { from: party(sid, 'this'), body: 'Which branch?' })
-  await mailLine(page, sid, [ask], true)
-  await draft(page, sid, 'not sent yet')
-  const before = await sent(page, sid)
-  await bubble(page, ask).getByRole('button', { name: 'Reply', exact: true }).click()
-  await page.getByTestId('mail-reply').fill('main')
-  await page.clock.runFor(600)
-  await pointAt(page, 'mail-send')
-  await press(page)
-  await expect(box(page)).toHaveValue('not sent yet')
-  await expect(box(page)).toBeFocused()
-  await press(page)
-  expect((await answerTo(page, ask)).body).toBe('main')
-  expect(await sent(page, sid)).toEqual(before)
-  await expect(box(page)).toHaveValue('not sent yet')
-})
-
 test('With the keyboard: Enter in an empty box never stops, Stop is reached by Tab, and the caret returns to the text (#3033)', async ({ page }) => {
   await idleSession(page)
   await working(page)

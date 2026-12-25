@@ -462,17 +462,17 @@ test('a mail runs under the floating reply box, and its last bubble and its choi
   const sid = await newSession(page, 'alpha', 'Lexer')
   const id = await seed(page, { from: party(sid, 'Lexer'), body: Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join('\n\n'), choices: ['main', 'release'] })
   await page.getByTestId('counter').click()
-  await expect(right(page).getByTestId(`mail-ask-choices-${id}-2`)).toBeAttached()
+  await right(page).getByTestId(`mail-ask-choices-${id}-own`).click()
   const thread = right(page).getByTestId('mail-message')
   const gap = () =>
     right(page).evaluate((pane, choice) => {
       const at = (testId: string) => pane.querySelector(`[data-testid="${testId}"]`)!.getBoundingClientRect()
       return { aboveCard: at('input-dropzone').top - at(choice).bottom, threadBelowCard: at('mail-message').bottom - at('input-dropzone').bottom }
-    }, `mail-ask-choices-${id}-2`)
+    }, `mail-ask-choices-${id}-own`)
   const toEnd = () => thread.evaluate((el) => el.scrollTo(0, el.scrollHeight))
   await toEnd()
   await expect.poll(async () => (await gap()).aboveCard).toBeGreaterThanOrEqual(0)
-  expect((await gap()).threadBelowCard).toBeGreaterThan(0)
+  await expect.poll(async () => (await gap()).threadBelowCard).toBeGreaterThan(0)
   await right(page).getByTestId('mail-reply').fill(Array.from({ length: 5 }, (_, i) => `word ${i}`).join('\n'))
   await expect.poll(async () => (await gap()).aboveCard).toBeGreaterThanOrEqual(0)
   await thread.evaluate((el) => el.scrollTo(0, 100))

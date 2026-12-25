@@ -1,14 +1,29 @@
 import { memo } from 'react'
-import { DOCK_SHADOW, MessageDock } from './MessageDock.jsx'
+import type { MailItem } from '@cc/protocol/client'
+import { DOCK_SHADOW } from './MessageDock.jsx'
+import { ReplyStrip } from './ReplyStrip.jsx'
 import { TextComposer } from './TextComposer.jsx'
-import { useReply, type MailReply } from './useReply.js'
+import { useReply } from './useReply.js'
 
-export const ReplyBox = memo(function ReplyBox({ mode }: { mode: MailReply }) {
+export const ReplyBox = memo(function ReplyBox({ mail, own, pressed, onClose }: { mail: MailItem; own: boolean; pressed: number; onClose: () => void }) {
+  const { box, answered, release } = useReply(mail)
+  const close = () => {
+    if (answered) release()
+    onClose()
+  }
+  const strip = own || answered
   return (
-    <MessageDock>
-      <div className={DOCK_SHADOW}>
-        <TextComposer {...useReply(mode)} />
-      </div>
-    </MessageDock>
+    <div className={DOCK_SHADOW}>
+      <TextComposer
+        {...box}
+        label="Your reply"
+        placeholder="Reply"
+        testId="mail-reply"
+        sendTestId="mail-send"
+        pressed={pressed}
+        strip={<ReplyStrip mail={strip ? mail : null} answered={answered} onClose={close} />}
+        onEscape={strip ? close : undefined}
+      />
+    </div>
   )
 })
