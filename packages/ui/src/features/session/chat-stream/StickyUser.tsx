@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { GAP_ROW, useStore, type ChatItem } from '../../../store/store.js'
+import { GAP_ROW } from '../../../store/historyGap.js'
+import { useStore, type ChatItem } from '../../../store/store.js'
 import { isRelayed, mineBubbleAttrs, mineBubbleLook } from '../chat-rows/bubbleLook.js'
 import { FromArrowIcon } from '../../../components/icons.jsx'
 

@@ -1,6 +1,7 @@
 import { linkedReportName, REPORT_FILE, writtenReports } from '@cc/protocol/client'
 import { dayKey, formatDayLong } from '../../../app/format.js'
-import { GAP_ROW, type ChatItem } from '../../../store/store.js'
+import { GAP_ROW } from '../../../store/historyGap.js'
+import type { ChatItem } from '../../../store/store.js'
 
 export type BubblePart = 'solo' | 'first' | 'mid' | 'last'
 

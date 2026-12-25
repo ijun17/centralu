@@ -1,7 +1,8 @@
-import { errorMessage, SUBAGENT_STEPS_PAGE } from '@cc/protocol/client'
+import { errorMessage } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
-import { HISTORY_PAGE, SUBAGENT_STEPS_UNREAD, mergeBySeq, gapBetween, mergePage, newestStretch, pageCursor, prependPage, putSubagentSteps, readBack, startsAfter, withPage } from './historyPages.js'
+import { gapBetween, newestStretch } from './historyGap.js'
+import { HISTORY_PAGE, mergeBySeq, mergePage, pageCursor, prependPage, readBack, startsAfter, withPage } from './historyPages.js'
 import { retryLadder } from './retry.js'
 import { joinedLoad, type Asking } from './single-flight.js'
 import { syncInlineViews } from './apps.js'
@@ -9,7 +10,7 @@ import { omitKey } from './patch.js'
 import { rowsToChat } from './images.js'
 import { bumpChatKeysAbove, messagesToChat } from './transcript.js'
 import { mailOfPage } from './mailPeeks.js'
-import { formatCount } from '../app/format.js'
+import { subagentStepsActions, type SubagentStepsActions } from './subagentSteps.js'
 
 type HistoryActions = Pick<
   AppState,
@@ -18,15 +19,14 @@ type HistoryActions = Pick<
   | 'loadOlder'
   | 'loadAskBefore'
   | 'setFoldOpen'
-  | 'toggleSubagentSteps'
-  | 'loadMoreSubagentSteps'
-  | 'trashSubagentSteps'
-  | 'restoreSubagentSteps'
->
+> &
+  SubagentStepsActions
 
 const notLoaded = (e: unknown) => `Could not load past conversation: ${errorMessage(e)}`
 
 export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => ({
+  ...subagentStepsActions(set, get),
+
   loadHistory(sessionId, { rowsChanged = false } = {}) {
     const platform = get().platform
     if (!platform) return Promise.resolve()
@@ -127,84 +127,6 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
       return { foldOpen: { ...s.foldOpen, [sessionId]: next } }
     })
   },
-
-  toggleSubagentSteps(sessionId, callId) {
-    const cur = get().subagentSteps[sessionId]?.[callId]
-    const open = !cur?.open
-    set((s) => putSubagentSteps(s.subagentSteps, sessionId, callId, { ...(cur ?? SUBAGENT_STEPS_UNREAD), open }))
-    if (open && (!cur || cur.error)) void get().loadMoreSubagentSteps(sessionId, callId)
-  },
-
-  async loadMoreSubagentSteps(sessionId, callId) {
-    const platform = get().platform
-    const cur = get().subagentSteps[sessionId]?.[callId]
-    if (!platform || !cur || cur.loading) return
-    const after = cur.rows.at(-1)?.seq ?? 0
-    set((s) => putSubagentSteps(s.subagentSteps, sessionId, callId, { ...cur, loading: true, error: null }))
-    try {
-      const [page, trashed] = await Promise.all([
-        platform.messages.subagent({ sessionId, parentCallId: callId, afterSeq: after, limit: SUBAGENT_STEPS_PAGE }),
-        after === 0 ? platform.messages.subagentTrashed({ sessionId, parentCallId: callId }).then((r) => r.steps, () => cur.trashed) : cur.trashed,
-      ])
-      set((s) => {
-        const now = s.subagentSteps[sessionId]?.[callId] ?? cur
-        const rows = mergeBySeq(now.rows, page)
-        return putSubagentSteps(s.subagentSteps, sessionId, callId, {
-          ...now,
-          rows,
-          more: page.length >= SUBAGENT_STEPS_PAGE,
-          loading: false,
-          ...(trashed === undefined ? {} : { trashed }),
-        })
-      })
-    } catch (e) {
-      set((s) =>
-        putSubagentSteps(s.subagentSteps, sessionId, callId, {
-          ...(s.subagentSteps[sessionId]?.[callId] ?? cur),
-          loading: false,
-          error: errorMessage(e),
-        }),
-      )
-    }
-  },
-
-  async trashSubagentSteps(sessionId) {
-    const platform = get().platform
-    if (!platform) return 'Not connected'
-    try {
-      const { steps } = await platform.subagents.trash({ sessionId })
-      rereadSubagentSteps(sessionId, set, get)
-      const name = get().sessions[sessionId]?.name ?? 'the session'
-      set({
-        toast: `Moved ${formatCount(steps)} subagent ${steps === 1 ? 'step' : 'steps'} of ${name} to the session archive`,
-        toastAction: {
-          label: 'Undo',
-          run: () => {
-            void get()
-              .restoreSubagentSteps(sessionId)
-              .then((error) => {
-                if (error) set({ toast: `Could not undo: ${error}` })
-              })
-          },
-        },
-      })
-      return null
-    } catch (e) {
-      return errorMessage(e)
-    }
-  },
-
-  async restoreSubagentSteps(sessionId) {
-    const platform = get().platform
-    if (!platform) return 'Not connected'
-    try {
-      await platform.trash.restoreSubagentSteps({ sessionId })
-      rereadSubagentSteps(sessionId, set, get)
-      return null
-    } catch (e) {
-      return errorMessage(e)
-    }
-  },
 })
 
 async function newestWithMail(sessionId: string, platform: Platform, get: StoreGet) {
@@ -246,14 +168,4 @@ async function loadNewest(sessionId: string, platform: Platform, asking: Asking,
     return
   }
   await syncInlineViews(get, set, sessionId)
-}
-
-function rereadSubagentSteps(sessionId: string, set: StoreSet, get: StoreGet): void {
-  const cards = get().subagentSteps[sessionId]
-  if (!cards) return
-  const open = Object.entries(cards).filter(([, c]) => c.open)
-  set((s) => ({
-    subagentSteps: { ...s.subagentSteps, [sessionId]: Object.fromEntries(open.map(([callId]) => [callId, { ...SUBAGENT_STEPS_UNREAD, open: true }])) },
-  }))
-  for (const [callId] of open) void get().loadMoreSubagentSteps(sessionId, callId)
 }

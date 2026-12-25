@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { linkedReportName, type NormalizedEvent, type StoredMessage } from '@cc/protocol/client'
-import { GAP_ROW, type ChatItem } from '../../../store/store.js'
+import { GAP_ROW } from '../../../store/historyGap.js'
+import type { ChatItem } from '../../../store/store.js'
 import { appendChat, messagesToChat, type NoticeLine } from '../../../store/transcript.js'
 import { answerEnds, bubbleOf, dayBreaks, joinsNext, lastAnswer, reportLinks } from './answerBubble.js'
 import { foldRuns } from './foldRuns.js'
