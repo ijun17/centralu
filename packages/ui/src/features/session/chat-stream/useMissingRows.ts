@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { GAP_ROW } from '../../../store/historyGap.js'
 import { useStore, type ChatItem } from '../../../store/store.js'
-import { anchorAt } from '../scroll.js'
+import { anchorAt, isAtEnd } from '../scroll.js'
 
 const MEASURING_FRAMES = 10
 
@@ -57,10 +57,12 @@ export function useMissingRows({
     if (!el || !held || stickToBottom.current || stillLanding.current) return
     const bottom = bottomOf(held.seq)
     if (bottom === null) return
-    const unseenUp = knownTop.current - el.scrollTop
+    const lowered = knownTop.current - el.scrollTop
+    const cutByEnd = lowered > 0 && isAtEnd(el)
+    const unseenUp = cutByEnd ? 0 : lowered
     noteTop()
     if (Math.abs(bottom - held.bottom) < 1) return
-    if (unseenUp > el.clientHeight) return void (reading.current = null)
+    if (unseenUp > el.clientHeight) return onScroll()
     held.bottom += unseenUp
     el.scrollTop += bottom - held.bottom
     noteTop()

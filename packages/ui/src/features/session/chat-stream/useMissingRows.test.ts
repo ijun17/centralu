@@ -14,7 +14,7 @@ const { loadOlder } = useStore.getState()
 const loaded: ChatItem[] = Array.from({ length: LOADED }, (_, i) => ({ kind: 'assistant', seq: OLDER + i + 1, text: '' }))
 const withOlder: ChatItem[] = [...Array.from({ length: OLDER }, (_, i): ChatItem => ({ kind: 'assistant', seq: i + 1, text: '' })), ...loaded]
 
-const scroller = { scrollTop: 0, clientHeight: VIEW, getBoundingClientRect: () => ({ top: 0 }) }
+const scroller = { scrollTop: 0, scrollHeight: 0, clientHeight: VIEW, getBoundingClientRect: () => ({ top: 0 }) }
 let root: Root
 let view: ReturnType<typeof useMissingRows>
 
@@ -33,7 +33,11 @@ function Probe({ chat, grown }: { chat: ChatItem[]; grown: number }) {
   return null
 }
 
-const show = (chat: ChatItem[], grown = 0) => act(() => root.render(createElement(Probe, { chat, grown })))
+function show(chat: ChatItem[], grown = 0) {
+  scroller.scrollHeight = chat.length * ROW + grown
+  scroller.scrollTop = Math.min(scroller.scrollTop, scroller.scrollHeight - VIEW)
+  act(() => root.render(createElement(Probe, { chat, grown })))
+}
 
 function loadFrom(top: number) {
   scroller.scrollTop = top
@@ -79,6 +83,32 @@ describe('keeping what is read in place as older rows come in', () => {
   it('a view the browser itself kept in place is not moved again', () => {
     loadFrom(100)
     scroller.scrollTop = OLDER * ROW + 100
+    show(withOlder)
+    expect(scroller.scrollTop).toBe(OLDER * ROW + 100)
+    show(withOlder, 74)
+    expect(scroller.scrollTop).toBe(OLDER * ROW + 174)
+  })
+
+  it('a scroll whose event came is not counted a second time', () => {
+    loadFrom(100)
+    show(withOlder)
+    scroller.scrollTop -= 50
+    view.onScroll()
+    show(withOlder, 74)
+    expect(scroller.scrollTop).toBe(OLDER * ROW + 124)
+  })
+
+  it('a view the browser lowered because the list got shorter is not taken for a scroll up', () => {
+    loadFrom(4480)
+    show(loaded, -60)
+    expect(scroller.scrollTop).toBe(4420)
+  })
+
+  it('a view moved far up while the page still loads keeps its new place as the page comes in', () => {
+    loadFrom(3000)
+    useStore.setState({ history: { s1: { oldestSeq: OLDER + 1, more: true, loading: true } } })
+    scroller.scrollTop = 100
+    show(loaded)
     show(withOlder)
     expect(scroller.scrollTop).toBe(OLDER * ROW + 100)
   })
