@@ -2,7 +2,7 @@ import { durationText } from '../timing.js'
 import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE } from '../adapters/input-receipts.js'
 import { RATE_LIMITED, RETRY_LATER_REASONS, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
 import { inTurn } from '../idle.js'
-import { autoContinueOf, errorMessage, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { autoContinueOf, errorMessage, type Interruption, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { HostTenure, SessionEvents } from './port.js'
 import type { Stopped } from '../updates/port.js'
 import { apiAnswers } from './api-answers.js'
@@ -71,7 +71,9 @@ const retryReason = (data: unknown): RetryLaterReason | null => {
   const reason = typeof data === 'object' && data !== null ? (data as { reason?: unknown }).reason : undefined
   return isRetryLater(reason) ? reason : null
 }
-type StopWait = { cause: StopCause; tool: ToolName; at?: number; reset?: number; tries: number; phase: 'waiting' | 'due' | 'sending' }
+type StopWait = { cause: StopCause; tool: ToolName; at?: number; reset?: number; tries: number; phase: 'waiting' | 'due' | 'sending' | 'handed' }
+
+const endsHanded = (e: NormalizedEvent): boolean => e.type === 'error' || (e.type === 'session_live' && !e.live)
 
 export class TurnContinue {
   private readonly heldTries = new Map<string, number>()
@@ -99,7 +101,7 @@ export class TurnContinue {
     return url ? apiAnswers(url) : true
   }
 
-  private send(id: string, note: ContinueNote, gate: RetrySend): Promise<void> {
+  private send(id: string, note: ContinueNote, gate: RetrySend, late?: (err: Error) => void): Promise<void> {
     const skipLine = () => !note.line || (note.cause === 'update' && this.own().tenure.leavingForUpdate())
     return this.own()
       .events.deliverMail(id, { text: note.text, quiet: false, line: note.line, label: note.label, skipLine }, {
@@ -109,7 +111,7 @@ export class TurnContinue {
           if (stands) gate.handed()
           return stands
         },
-      })
+      }, late)
       .catch((err: unknown) => {
         if (!(err instanceof this.modules().mail.MailNotAtRest)) throw err
       })
@@ -145,6 +147,11 @@ export class TurnContinue {
 
   armAfter(e: NormalizedEvent, m: SessionInfo, endedTurn: boolean): void {
     if (m.state === 'error' || m.state === 'limited') this.dropWaitingCut(m.id)
+    if (e.type === 'state_change' && e.state === 'working') this.endWait(m.id)
+    else if (this.stops.get(m.id)?.phase === 'handed' && endsHanded(e)) {
+      this.endWait(m.id)
+      if (m.interruption) this.host.writeSession(m, { interruption: unseenFrom(Date.now(), m.interruption) })
+    }
     const i = m.interruption
     if (!endedTurn && e.type === 'limit_reached') return this.retime(m)
     if (!endedTurn || (i?.reason !== 'network' && i?.reason !== 'limit')) return
@@ -191,7 +198,6 @@ export class TurnContinue {
     if (e.type === 'turn_complete' || e.type === 'error' || e.type === 'limit_reached' || e.type === 'session_deleted' || (e.type === 'state_change' && e.state !== 'working')) this.cancelHeld(id)
     if (e.type === 'state_change' && e.state === 'working' && this.held.get(id)?.phase === 'waiting') this.cancelHeld(id)
     if (e.type === 'session_deleted') this.dropStop(id)
-    if (e.type === 'state_change' && e.state === 'working' && this.stops.has(id)) this.dropStop(id)
     if (e.type === 'limit_reached' && e.credits && this.stops.get(id)?.cause === 'limit') this.stopContinue(id)
     if (e.type !== 'turn_complete') return
     this.stopTries.delete(id)
@@ -249,7 +255,7 @@ export class TurnContinue {
 
   stopContinue(sessionId: string): boolean {
     this.stopTries.delete(sessionId)
-    return this.dropStop(sessionId)
+    return this.stops.get(sessionId)?.phase !== 'handed' && this.dropStop(sessionId)
   }
 
   personContinues(sessionId: string): void {
@@ -271,7 +277,8 @@ export class TurnContinue {
   }
 
   forget(sessionId: string): void {
-    this.stopContinue(sessionId)
+    this.stopTries.delete(sessionId)
+    this.dropStop(sessionId)
     this.cancelHeld(sessionId)
     const u = this.updates.get(sessionId)
     if (u && u.phase !== 'waking') this.endUpdate(sessionId, u, 'dropped')
@@ -305,15 +312,28 @@ export class TurnContinue {
   }
 
   private dropStop(sessionId: string, gaveUp = false): boolean {
-    const had = this.stops.delete(sessionId)
+    const had = this.endWait(sessionId)
+    const m = had ? this.withoutWait(sessionId, (stop) => (gaveUp ? unseenFrom(Date.now(), stop) : stop)) : null
+    if (m) this.host.emit({ type: 'interruption', sessionId, interruption: m.interruption ?? null })
+    return had
+  }
+
+  private handOver(sessionId: string, w: StopWait): void {
+    w.phase = 'handed'
+    this.withoutWait(sessionId, (stop) => unseenFrom(stop.at, stop))
+  }
+
+  private withoutWait(sessionId: string, as: (stop: Interruption) => Interruption): SessionInfo | null {
     const m = this.host.meta.get(sessionId)
-    const i = m?.interruption
-    if (m && i && (i.autoContinue || gaveUp)) {
-      const { autoContinue: _, ...stop } = i
-      this.host.writeSession(m, { interruption: gaveUp ? unseenFrom(Date.now(), stop) : stop })
-      this.host.store.sessions.upsertSession(m)
-      this.host.emit({ type: 'interruption', sessionId: m.id, interruption: m.interruption ?? null })
-    }
+    if (!m?.interruption) return null
+    const { autoContinue: _, ...stop } = m.interruption
+    this.host.writeSession(m, { interruption: as(stop) })
+    this.host.store.sessions.upsertSession(m)
+    return m
+  }
+
+  private endWait(sessionId: string): boolean {
+    const had = this.stops.delete(sessionId)
     if (!this.stops.size) this.idle()
     return had
   }
@@ -393,19 +413,20 @@ export class TurnContinue {
     let handed = false
     const standing = () => this.stops.get(id) === w
     const live = () => standing() && this.settings()[w.cause]
+    const failed = (err: unknown) => `Centralu could not continue this turn: ${errorMessage(err)}`
     try {
       await this.send(id, { cause: w.cause, ...CONTINUE_NOTES[w.cause] }, {
         live,
         handed: () => {
           handed = true
-          this.dropStop(id)
+          this.handOver(id, w)
         },
-      })
+      }, (err) => standing() && this.giveUp(id, failed(err)))
     } catch (err) {
-      if (handed ? !this.stops.has(id) : standing()) this.giveUp(id, `Centralu could not continue this turn: ${errorMessage(err)}`)
+      if (standing() || (handed && !this.stops.has(id))) this.giveUp(id, failed(err))
       return
     }
-    if (standing()) this.stopContinue(id)
+    if (!handed && standing()) this.stopContinue(id)
   }
 
   queueAfterUpdate(cuts: readonly UpdateCut[]): void {
