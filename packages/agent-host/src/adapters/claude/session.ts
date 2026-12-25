@@ -621,7 +621,7 @@ export class ClaudeSession implements SessionHandle {
     for (const id of this.takenInputs()) this.personInputs.delete(id)
     const inputs = [...this.personInputs.values(), ...this.queue.splice(0), ...this.raceRetry.held, ...this.gated.splice(0)]
     const held = [...new Map(inputs.map((input) => [input.uuid, input])).values()]
-    const unbegun = !this.turnNamed && held.some((input) => input.uuid === this.turnInput && input.words !== undefined)
+    const unbegun = !this.turnNamed && !this.raceRetry.sentAgain && held.some((input) => input.uuid === this.turnInput && input.words !== undefined)
     this.personInputs.clear()
     this.raceRetry.cancel()
     this.cards.releaseApprovals('Session closed')

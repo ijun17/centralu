@@ -291,7 +291,8 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
       await host.inputs.send(id, words, undefined, { fromPerson: true })
       await reads(words)
     }
-    const atRest = async () => {
+    const restsOnCliWithReceipts = async () => {
+      run().say({ type: 'system', subtype: 'init', claude_code_version: '2.1.296', capabilities: RECEIPTS, slash_commands: [] })
       ends()
       await eventually(() => session().state === 'waiting_input')
     }
@@ -304,7 +305,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     const LOST = { interruption: { reason: 'interrupted', undelivered: true } }
 
     it.each([['an update', true], ['a quit', false]])('%s hands the message back and leaves the session at rest, with no turn to continue', async (_how, update) => {
-      await atRest()
+      await restsOnCliWithReceipts()
       await person('and the docs')
       expect(session().state).toBe('working')
       await nextHost(update)
@@ -314,27 +315,37 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
       expect(events.flatMap((e) => (e.type === 'notice' && e.sessionId === id && e.undelivered ? [e.undelivered] : []))).toEqual([['and the docs']])
     })
 
+    const hears = async (heard: (e: NormalizedEvent) => boolean, say: () => void) => {
+      const from = events.length
+      say()
+      await eventually(() => events.slice(from).some((e) => e.sessionId === id && heard(e)))
+    }
+    const spoken = (e: NormalizedEvent) => e.type === 'message_delta'
     const begins: Record<string, () => Promise<void>> = {
       'the agent has begun the person’s message': async () => {
         await person('first')
-        speaks()
+        await hears(spoken, speaks)
+      },
+      'a sign-in refresh failed it halfway and it is to be sent again': async () => {
+        await person('first')
+        await hears(spoken, speaks)
+        await hears((e) => e.type === 'notice' && e.label === 'sign-in refresh', () =>
+          run().say({ type: 'result', subtype: 'success', is_error: true, result: 'Another Claude Code process is refreshing the sign-in', user_message_uuids: [run().read.at(-1)!.uuid], modelUsage: {}, total_cost_usd: 0 }))
       },
       'the CLI runs a turn of its own before the message': async () => {
         await person('first')
-        run().say({ type: 'assistant', parent_tool_use_id: null, message: { id: `m${++messages}`, role: 'assistant', content: [{ type: 'text', text: 'a schedule fired' }] } })
+        await hears(spoken, () => run().say({ type: 'assistant', parent_tool_use_id: null, message: { id: `m${++messages}`, role: 'assistant', content: [{ type: 'text', text: 'a schedule fired' }] } }))
       },
       'a mail started it': async () => {
+        const before = run().read.length
         mail.mailbox.send(addressOf(asker), { to: addressOf(id), text: 'one more ask', needsReply: true })
         await mail.delivery.process(addressOf(id))
-        await reads('one more ask')
+        await eventually(() => run().read.length === before + 1)
       },
     }
     it.each(Object.keys(begins))('an update still continues the turn when %s, and a message queued behind it is handed back', async (how) => {
-      await atRest()
-      const spoken = () => events.filter((e) => e.type === 'message_delta' && e.sessionId === id).length
-      const before = spoken()
+      await restsOnCliWithReceipts()
       await begins[how]!()
-      if (how !== 'a mail started it') await eventually(() => spoken() > before)
       await person('second')
       const runs = cli.runs.length
       await nextHost(true)
