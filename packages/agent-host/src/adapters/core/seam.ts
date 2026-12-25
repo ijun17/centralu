@@ -40,6 +40,7 @@ export interface ToolWire {
   readonly launch: ToolLaunch
   open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }>
   startTurn(input: TurnInput, turn: RunningTurn): void
+  unsent?(): boolean
   interrupt?(): void
   turnOver(why?: string): void
   releaseCards(): void

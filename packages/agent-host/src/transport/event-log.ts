@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import type { NormalizedEvent } from '@cc/protocol'
+import { miniappEventName, type NormalizedEvent } from '@cc/protocol'
 
-export type LoggedEvent = { seq: number; event: NormalizedEvent }
+export type LoggedEvent = { seq: number; type: NormalizedEvent['type']; frame: string; miniappNamed: string }
+
+const eventFrame = (seq: number, body: string): string => `{"kind":"event","seq":${seq},"event":${body}}`
 
 export class EventLog {
   private buf: LoggedEvent[] = []
@@ -23,10 +25,15 @@ export class EventLog {
     return this.buf[0]?.seq ?? 0
   }
 
-  append(event: NormalizedEvent, chars = JSON.stringify(event).length): LoggedEvent {
-    const kept = structuredClone(event)
-    const entry = { seq: ++this.seq, event: kept }
+  append(event: NormalizedEvent): LoggedEvent {
+    const body = JSON.stringify(event)
+    const type = miniappEventName(event.type)
+    const renamed = type === event.type ? body : JSON.stringify({ ...event, type })
+    const seq = ++this.seq
+    const frame = eventFrame(seq, body)
+    const entry = { seq, type: event.type, frame, miniappNamed: renamed === body ? frame : eventFrame(seq, renamed) }
     this.buf.push(entry)
+    const chars = renamed === body ? body.length : body.length + renamed.length
     this.sizes.push(chars)
     this.chars += chars
     let drop = 0

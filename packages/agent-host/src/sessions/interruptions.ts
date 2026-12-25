@@ -1,4 +1,4 @@
-import { failureExcerpt, waitStands, type Interruption, type NormalizedEvent, type SessionState } from '@cc/protocol'
+import { failureExcerpt, unseenLoss, waitStands, type Interruption, type NormalizedEvent, type SessionState } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
 import { isNetworkFailure, isPlanLimit, planLimitResetAt } from './error-kind.js'
 
@@ -11,6 +11,7 @@ export function interruptionAfter(
   const limit = session.limit ?? undefined
   switch (e.type) {
     case 'error':
+      if (e.error.code === 'adapter_crashed' && session.interruption?.undelivered) return unseenLoss(session.interruption) ? unseenFrom(now, session.interruption) : null
       if (e.sessionId && !endedTurn) return raisedAgain(session.interruption, e.error.message, now)
       if (!e.sessionId || e.error.code === 'adapter_crashed') return undefined
       if (isNetworkFailure(e.error.message)) return { reason: 'network', at: now, detail: failureExcerpt(e.error.message) }
@@ -31,9 +32,9 @@ export function interruptionAfter(
       if (!e.closed || session.state === 'error' || session.lastError != null || waitStands(session.interruption)) return undefined
       return { reason: 'interrupted', at: now, undelivered: true }
     case 'turn_complete':
-      return null
+      return unseenLoss(session.interruption) ? undefined : null
     case 'state_change':
-      if (e.state === 'working') return null
+      if (e.state === 'working') return unseenLoss(session.interruption) ? undefined : null
       if (e.state === 'waiting_input' && e.reason === INTERRUPTED_BY_TOOL) return { reason: 'interrupted', at: now }
       if (e.state === 'waiting_input' && e.reason === 'interrupted') return session.interruption?.undelivered ? undefined : null
       return undefined

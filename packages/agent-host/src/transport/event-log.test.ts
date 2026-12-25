@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { heapMB, MB } from '../heap.test-helpers.js'
-import { EventLog } from './event-log.js'
+import { EventLog, type LoggedEvent } from './event-log.js'
 
 const ev = (text: string): NormalizedEvent => ({ type: 'message_delta', sessionId: 's1', role: 'assistant', text })
+
+const eventOf = (e: LoggedEvent): NormalizedEvent => (JSON.parse(e.frame) as { event: NormalizedEvent }).event
 
 describe('EventLog: reconnect restoration', () => {
   it('assigns seq as a monotonic increase starting from 1', () => {
@@ -16,7 +18,7 @@ describe('EventLog: reconnect restoration', () => {
   it('an event that cannot be kept takes no number, so the next one leaves no gap', () => {
     const log = new EventLog()
     log.append(ev('a'))
-    expect(() => log.append({ ...ev('b'), text: () => 'b' } as never)).toThrow()
+    expect(() => log.append({ ...ev('b'), text: 1n } as never)).toThrow()
     expect(log.append(ev('c')).seq).toBe(2)
   })
 
@@ -30,7 +32,7 @@ describe('EventLog: reconnect restoration', () => {
     const { events, resyncRequired } = log.since(2, log.streamEpoch)
     expect(resyncRequired).toBe(false)
     expect(events.map((e) => e.seq)).toEqual([3, 4])
-    expect((events[0]!.event as { text: string }).text).toBe('3')
+    expect(eventOf(events[0]!)).toEqual(ev('3'))
   })
 
   it('an empty array when already caught up to the latest', () => {
@@ -121,6 +123,16 @@ describe('EventLog: memory is bounded by size, not only by count (#392)', () => 
     expect(log.since(1, log.streamEpoch).events.map((e) => e.seq)).toEqual([2])
   })
 
+  it('counts both texts of an event that newer windows know by another name (#3164)', () => {
+    const view = { type: 'app_view', sessionId: 's1', callId: 'c', toolResult: 'x'.repeat(1_000) } as never
+    const log = new EventLog(2000, 10_000)
+    for (let i = 0; i < 20; i++) log.append(view)
+    const kept = log.since(log.oldestSeq, log.streamEpoch).events
+    expect(kept.length).toBeGreaterThan(1)
+    expect(new Set(kept.flatMap((e) => [e.frame, e.miniappNamed])).size).toBe(kept.length * 2)
+    expect(kept.length * 2_000).toBeLessThan(10_000)
+  })
+
   it('still drops by count when the events are small', () => {
     const log = new EventLog(3)
     for (let i = 0; i < 5; i++) log.append(ev(String(i)))
@@ -141,6 +153,6 @@ describe('EventLog: what an event was cut from', () => {
     const before = heapMB()
     for (let i = 0; i < OUTPUTS; i++) log.append(cut(parsedOutput()))
     expect(heapMB() - before).toBeLessThan(OUTPUTS / 4)
-    expect(log.since(0, log.streamEpoch).events.map((e) => e.event)).toEqual(Array.from({ length: OUTPUTS }, () => cut('x'.repeat(MB))))
+    expect(log.since(0, log.streamEpoch).events.map(eventOf)).toEqual(Array.from({ length: OUTPUTS }, () => cut('x'.repeat(MB))))
   })
 })

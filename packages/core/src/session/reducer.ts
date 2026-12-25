@@ -1,4 +1,4 @@
-import { applyBackgroundTasks, failureExcerpt, nextContext, toolCallLine } from '@cc/protocol/client'
+import { applyBackgroundTasks, failureExcerpt, nextContext, toolCallLine, unseenLoss } from '@cc/protocol/client'
 import type {
   BackgroundTask,
   Interruption,
@@ -91,7 +91,7 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
     : {
         ...s, state, waitingSince, activity, thinking, plan,
         ...(recovered ? { limit: null, lastError: null } : {}),
-        ...(stateChanged && state === 'working' ? { interruption: null } : {}),
+        ...(stateChanged && state === 'working' && !unseenLoss(s.interruption) ? { interruption: null } : {}),
         ...(cardsDead ? { pendingApproval: null, pendingQuestions: [] } : {}),
       }
 

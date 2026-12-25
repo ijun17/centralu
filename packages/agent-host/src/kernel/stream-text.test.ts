@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LineTail, Tail, lineSplitter, withStderrTail } from './stream-text.js'
 
 const korean = Buffer.from('실패: 한글', 'utf8')
@@ -52,6 +52,22 @@ describe('lineSplitter', () => {
   it('hands over an unfinished line past maxLine, and has no bound without one', () => {
     expect(split(['x'.repeat(10), 'y'], { maxLine: 10 }).lines).toEqual(['x'.repeat(10) + 'y'])
     expect(split(['x'.repeat(100_000)]).lines).toEqual([])
+  })
+
+  it('searches each chunk of a long line once, not the whole line again (#3164)', () => {
+    const chunks = Array.from({ length: 200 }, () => 'x'.repeat(100))
+    const find = vi.spyOn(String.prototype, 'indexOf')
+    let searched = 0
+    let lines: string[] = []
+    try {
+      lines = split([...chunks, 'end\n']).lines
+      searched = find.mock.contexts.reduce((n: number, s) => n + String(s).length, 0)
+    } finally {
+      find.mockRestore()
+    }
+    expect(lines).toEqual([chunks.join('') + 'end'])
+    expect(searched).toBeGreaterThanOrEqual(20_000)
+    expect(searched).toBeLessThan(40_000)
   })
 
   it('lets `cut` keep the end of an unfinished line back for the next chunk', () => {

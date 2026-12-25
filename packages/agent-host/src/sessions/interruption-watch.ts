@@ -1,6 +1,6 @@
 import type { HostTenure } from './port.js'
 import type { SessionCore } from './session-core.js'
-import { SHUTDOWN_WORDS, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
+import { SHUTDOWN_WORDS, unseenLoss, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import type { SessionRecord } from './session-record.js'
 import { RECONNECTING_FLAG_MS, interruptionAfter } from './interruptions.js'
 
@@ -48,7 +48,7 @@ export class InterruptionWatch {
     const since = Date.now()
     const timer = setTimeout(() => {
       const m = this.host.meta.get(sessionId)
-      if (!m || m.state !== 'working' || m.activity !== 'retrying') return
+      if (!m || m.state !== 'working' || m.activity !== 'retrying' || unseenLoss(m.interruption)) return
       console.error(`[sessions] ${sessionId.slice(0, 8)} has been reconnecting to its API for ${Math.round(RECONNECTING_FLAG_MS / 60_000)} min`)
       const interruption = { reason: 'reconnecting' as const, at: since }
       this.host.writeSession(m, { interruption })
