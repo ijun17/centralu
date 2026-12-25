@@ -8,7 +8,9 @@ function mirrorOf(lists: Record<string, { sessions: unknown[]; projects: unknown
     read: (machine, kind) => lists[machine]?.[kind] ?? null,
     replace: (machine, kind, list) => void ((lists[machine] ??= { sessions: [], projects: [] })[kind] = list),
     upsertSession: () => {},
+    session: () => undefined,
     patchSession: () => {},
+    patchSessions: () => {},
     removeSession: (machine, sessionId) => {
       const l = lists[machine]
       if (l) l.sessions = l.sessions.filter((s) => (s as { id: string }).id !== sessionId)
