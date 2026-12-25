@@ -111,6 +111,27 @@ test('Returns to the session that was being viewed (workspace snapshot)', async 
   await expect(page.getByTestId('session-name')).toContainText('first')
 })
 
+test('Reports pressed as soon as the window is drawn stay and are read (#3248)', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, '__mock', {
+      configurable: true,
+      set(value) {
+        value.workspaceSnapshot = { view: 'grid', sidebarHidden: false }
+        Object.defineProperty(window, '__mock', { value })
+      },
+    })
+    new MutationObserver((_, drawn) => {
+      const button = document.querySelector<HTMLElement>('[data-testid="report-button"]')
+      if (!button) return
+      drawn.disconnect()
+      button.click()
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await openMock(page)
+  await page.waitForFunction(() => (window as any).__store.getState().workspaceReady)
+  await expect(page.getByTestId('report-empty')).toBeVisible()
+})
+
 test('Creating a session: only the tool is picked — model and permission are set after, in the header (M2.5)', async ({
   page,
 }) => {

@@ -162,7 +162,6 @@ export class SessionEvents {
     this.own().interruptions.trackInterruption(e, m, turnEnds())
     this.own().turnContinue.armAfter(e, m, turnEnds())
     if (!wasBusy && inTurn(m.state)) {
-      this.own().context.selfCompaction.stepOpens(m.id)
       this.modules().mail.view.mailRuns(m.id)
     }
     const endedTurn = turnEnds()

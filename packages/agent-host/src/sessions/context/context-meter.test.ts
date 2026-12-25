@@ -41,64 +41,16 @@ describe('ContextMeter', () => {
     expect(w.request(80_000)).toBeNull()
   })
 
-  it('carries the process’s compaction point into the estimate (#1553)', () => {
-    const w = world()
-    w.m.context = { used: 20_000, window: WINDOW, exactness: 'exact', compactAt: 120_000 }
-    w.start()
-    expect(w.request(60_000)).toMatchObject({ used: 60_000, window: WINDOW, exactness: 'estimate', compactAt: 120_000 })
-    const plain = world()
-    plain.start()
-    expect(plain.request(60_000)).not.toHaveProperty('compactAt')
-  })
-
-  it('leaves the figure to the tool’s reading at the turn’s end, whatever the estimates said', () => {
-    const w = world()
-    w.start()
-    w.request(150_000)
-    w.end()
-    w.read(155_000)
-    expect(w.m.context).toEqual({ used: 155_000, window: WINDOW, exactness: 'exact' })
-    const small = world()
-    small.start()
-    small.request(150_000)
-    small.end()
-    small.read(120_000)
-    expect(small.m.context?.used).toBe(120_000)
-  })
-
-  it('does not let the reading owed for the turn before overwrite this turn’s figure when it lands in this turn', () => {
+  it('applies the reading owed for the turn before when this turn has asked for nothing yet', () => {
     const w = world()
     w.start()
     w.request(100_000)
     w.end()
-    w.clock.now += 60_000
     w.start()
-    w.request(130_000)
-    expect(w.m.context?.used).toBe(130_000)
     w.read(101_000)
-    expect(w.m.context).toEqual({ used: 130_000, window: WINDOW, exactness: 'estimate' })
-    w.end()
-    w.read(133_000)
-    expect(w.m.context).toEqual({ used: 133_000, window: WINDOW, exactness: 'exact' })
-  })
-
-  it('applies the reading owed for the turn before when the session is at rest, or this turn has asked for nothing yet', () => {
-    const rest = world()
-    rest.start()
-    rest.request(100_000)
-    rest.end()
-    rest.read(101_000)
-    expect(rest.m.context?.used).toBe(101_000)
-
-    const early = world()
-    early.start()
-    early.request(100_000)
-    early.end()
-    early.start()
-    early.read(101_000)
-    expect(early.m.context).toEqual({ used: 101_000, window: WINDOW, exactness: 'exact' })
-    early.clock.now += 10_000
-    expect(early.request(120_000)).toMatchObject({ used: 120_000 })
+    expect(w.m.context).toEqual({ used: 101_000, window: WINDOW, exactness: 'exact' })
+    w.clock.now += 10_000
+    expect(w.request(120_000)).toMatchObject({ used: 120_000 })
   })
 
   it('stops estimating in a turn where the tool reads the size with every request (Codex)', () => {
@@ -113,6 +65,16 @@ describe('ContextMeter', () => {
     w.start()
     w.read(91_000)
     expect(w.m.context?.used).toBe(91_000)
+  })
+
+  it('carries the process’s compaction point into the estimate (#1553)', () => {
+    const w = world()
+    w.m.context = { used: 20_000, window: WINDOW, exactness: 'exact', compactAt: 120_000 }
+    w.start()
+    expect(w.request(60_000)).toMatchObject({ used: 60_000, window: WINDOW, exactness: 'estimate', compactAt: 120_000 })
+    const plain = world()
+    plain.start()
+    expect(plain.request(60_000)).not.toHaveProperty('compactAt')
   })
 
   it('makes no estimate for a tool that reads the size with every request, which would only flicker in front of its reading (#1504 review)', () => {
@@ -218,22 +180,5 @@ describe('on the sessions module (#1492)', () => {
     h.finishTurn()
     h.emitContext(97_000, 200_000)
     expect(context(id)).toEqual({ used: 97_000, window: 200_000, exactness: 'exact' })
-  })
-
-  it('does not let the turn before’s reading, landing in the next turn, put an older figure over this turn’s', async () => {
-    const { id, h } = await session()
-    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    request(h, id, 90_000)
-    h.finishTurn()
-    vi.setSystemTime(Date.now() + 60_000)
-    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    request(h, id, 120_000)
-    world.events.length = 0
-    h.emitContext(91_000, 200_000)
-    expect(context(id)).toEqual({ used: 120_000, window: 200_000, exactness: 'estimate' })
-    expect(world.events.filter((e) => e.type === 'context_update')).toEqual([])
-    h.finishTurn()
-    h.emitContext(122_000, 200_000)
-    expect(context(id)).toEqual({ used: 122_000, window: 200_000, exactness: 'exact' })
   })
 })

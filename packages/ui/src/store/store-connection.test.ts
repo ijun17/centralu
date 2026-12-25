@@ -8,7 +8,7 @@ import { computeInbox } from './inbox.js'
 import { resyncsOf } from './machines.js'
 import { readProjectGit } from './projects.js'
 import { sessionFromInfo } from './sessionList.js'
-import { delta, holdList, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
+import { appInfo, delta, holdList, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
@@ -87,6 +87,40 @@ describe('the first screen (#3188)', () => {
       expect(useStore.getState()).toMatchObject({ view: 'focus', focusedSessionId: 'first-s1', workspaceReady: true })
     },
   )
+
+  async function openedWhileLoading(snap: object, open: () => void) {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('first-s1', sessionInfo('first-s1'))
+    mock.externalAppList = [appInfo('slider')]
+    mock.workspaceSnapshot = { ...snap, sidebarHidden: true }
+    const list = holdList(mock)
+    const attaching = useStore.getState().attach(mock)
+    await list.asked
+    open()
+    list.release()
+    await attaching
+    return mock
+  }
+
+  it.each([
+    { left: 'a session', snap: { view: 'focus', focusedSessionId: 'first-s1' } },
+    { left: 'a session that is gone', snap: { view: 'focus', focusedSessionId: 'first-gone' } },
+    { left: 'the grid', snap: { view: 'grid', focusedSessionId: 'first-s1' } },
+    { left: 'the Assistant', snap: { view: 'assistant' } },
+    { left: 'a mini app', snap: { view: 'app', focusedApp: { projectId: 'p1', appId: 'slider' } } },
+  ])('keeps the reports opened while the lists were on their way, not $left of last time, with the rest of the layout (#3248)', async ({ snap }) => {
+    const mock = await openedWhileLoading(snap, () => useStore.getState().openReport(null))
+    expect(useStore.getState()).toMatchObject({
+      view: 'report', focusedSessionId: null, pinnedViews: [], sidebarHidden: true, nav: { entries: [{ kind: 'report', id: null }], index: 0 },
+    })
+    await vi.waitFor(() => expect(mock.workspaceSnapshot).toMatchObject({ view: 'report', sidebarHidden: true }))
+  })
+
+  it('puts the screen of last time back under the settings opened meanwhile (#3248)', async () => {
+    await openedWhileLoading({ view: 'grid' }, () => useStore.getState().toggleSettings(true))
+    expect(useStore.getState()).toMatchObject({ view: 'grid', settingsOpen: true, sidebarHidden: true })
+    useStore.getState().toggleSettings(false)
+  })
 
   it('takes a git state that could not be read for unknown, and the next answer in its place', async () => {
     const { mock, id } = await withProject()

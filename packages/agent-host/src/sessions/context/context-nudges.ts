@@ -80,7 +80,7 @@ export class ContextNudges {
     const m = this.host.session(id)
     if (!m || !setting.controlled || !setting.nudge || !this.host.hasCompactTool(id)) return
     const window = this.host.window(m)
-    if (window === null || window <= 0) return
+    if (window === null) return
     const c = this.cycle(id, m, window, setting)
     c.size = size
     const { keys: crossed, point } = this.crossed(c, size / window, m, window, setting)
@@ -98,13 +98,16 @@ export class ContextNudges {
     const percent = Math.round((c.size / window) * 100)
     const used = `${Math.round(c.size / 1000)}k of ${Math.round(window / 1000)}k tokens`
     const text = this.host.texts.contextFilling({ second: which === 'second', percent, used, point: c.point })
+    const settled = () => {
+      if (c.waiting === which) c.waiting = null
+    }
     const failed = (err: unknown) => {
-      c.waiting = null
+      settled()
       console.error(`[compact] ${id.slice(0, 8)}: could not send the context notice: ${err instanceof Error ? err.message : String(err)}`)
     }
     const answered = (took: boolean) => {
       if (!took) return
-      c.waiting = null
+      settled()
       this.host.notice(id, this.host.texts.toldLine(percent), COMPACT_LABELS.contextFilling)
     }
     const stands = () => !this.stopped && this.cycles.get(id) === c

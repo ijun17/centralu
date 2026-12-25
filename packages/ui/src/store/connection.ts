@@ -17,9 +17,9 @@ import {
 import type { WorkspaceSnapshot } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { sanitizeLayout } from './panelLayout.js'
-import { EMPTY_NAV } from './navHistory.js'
+import { EMPTY_NAV, sameScreen } from './navHistory.js'
 import { isApp, splitListedMiniapps } from './appKeys.js'
-import { screenOf, showsIntro } from './screens.js'
+import { screenOf, screenUnder, showsIntro } from './screens.js'
 import {
   forgetSessions,
   mergeListedSince,
@@ -279,6 +279,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
 
     const asked = get().sessions
     const askedMachines = get().machines
+    const screenAtStart = screenUnder(get()) ?? undefined
     const watch = watchLiveEvents()
     const unread: string[] = []
     const orEmpty =
@@ -350,12 +351,14 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     void get().checkAgentVersions(false)
     void get().loadMail()
 
+    const screenNow = screenUnder(get())
+    const opened = screenNow !== null && !sameScreen(screenNow, screenAtStart)
     restoringWorkspace = true
     let screenLost = false
     try {
       if ('failure' in layout) throw layout.failure
       workspaceUnread = false
-      if (layout.snap) screenLost = !applyWorkspaceSnapshot(layout.snap, get, set, true)
+      if (layout.snap) screenLost = !applyWorkspaceSnapshot(layout.snap, get, set, !opened)
     } catch (e) {
       screenLost = screenOf(get()) === null && !showsIntro(get())
       workspaceReading = false
@@ -367,6 +370,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
       workspaceReading = false
     }
     if (screenLost) void get().openAssistant()
+    else if (opened) get().saveWorkspace()
     const restored = screenOf(get())
     set({ nav: restored ? { entries: [restored], index: 0 } : EMPTY_NAV, workspaceReady: true })
     for (const p of projects) if (p.gitUnread) void readProjectGit(p.id, set, get)

@@ -170,7 +170,7 @@ export function screenOf(
   return under
 }
 
-function screenUnder(
+export function screenUnder(
   s: Pick<AppState, 'view' | 'openReportId' | 'focusedApp' | 'focusedSessionId' | 'focusedProjectId' | 'projects' | 'externalApps'>,
 ): Screen | null {
   switch (s.view) {
