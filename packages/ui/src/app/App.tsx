@@ -49,7 +49,7 @@ export function App({
   const attach = useStore((s) => s.attach)
   const setAppFocused = useStore((s) => s.setAppFocused)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     void attach(platform)
   }, [platform, attach])
 
