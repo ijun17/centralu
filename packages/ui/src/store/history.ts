@@ -4,7 +4,7 @@ import type { AppState, StoreGet, StoreSet } from './state.js'
 import { gapBetween, newestStretch } from './historyGap.js'
 import { HISTORY_PAGE, mergeBySeq, mergePage, pageCursor, prependPage, startsAfter, withPage } from './historyPages.js'
 import { fillNear, keepFilledActions, loadLine } from './keepFilled.js'
-import { keptAbove, noteLeftBy } from './missedRows.js'
+import { PAGE_OVERLAP, completedBy, keptAbove, noteLeftBy, pageOf } from './missedRows.js'
 import { RETRY_MS, retryUntilStopped } from './retry.js'
 import { sessionOnScreen } from './screens.js'
 import { sendIsUnsure } from './sessions/unsureSends.js'
@@ -51,11 +51,11 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     try {
       const [before, after, newest] = await Promise.all([
         platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: seq + 1 }),
-        platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq: seq + HISTORY_PAGE + 1 }),
+        platform.messages.load({ sessionId, limit: HISTORY_PAGE + PAGE_OVERLAP, beforeSeq: seq + HISTORY_PAGE + PAGE_OVERLAP + 1 }),
         asked.opening ? newestWithMail(sessionId, platform, get) : null,
       ])
-      const msgs = mergeBySeq(before, after)
-      const items = rowsToChat(sessionId, msgs)
+      const read = mergeBySeq(before, after.filter((m) => m.seq > seq))
+      const { msgs, items } = pageOf(read, rowsToChat(sessionId, read), { before: seq + HISTORY_PAGE + 1, rows: 2 * HISTORY_PAGE })
       const mails = await mailOfPage(platform, items, get().mailPeeks)
       if (get().searchTargets[sessionId]?.seq !== seq) return set(giveUp)
       if (newest && get().history[sessionId]?.opening) {
@@ -95,16 +95,17 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     set((s) => ({ history: { ...s.history, [sessionId]: asked } }))
     const stale = () => get().history[sessionId] !== asked
     try {
-      const read = await platform.messages.load({ sessionId, limit: HISTORY_PAGE, beforeSeq })
-      const msgs = read.filter((m) => m.seq > missing.after)
-      const older = rowsToChat(sessionId, msgs)
+      const read = await platform.messages.load({ sessionId, limit: HISTORY_PAGE + 2 * PAGE_OVERLAP, beforeSeq: beforeSeq + PAGE_OVERLAP })
+      const readItems = rowsToChat(sessionId, read)
+      const { msgs, items } = pageOf(read, readItems, { before: beforeSeq })
+      const older = items.filter((it) => (it.storedSeq ?? 0) > missing.after)
       const mails = await mailOfPage(platform, older, get().mailPeeks)
       if (stale()) return
       bumpChatKeysAbove(older)
-      const page = pageCursor(read, missing.before)
+      const page = pageCursor(msgs, missing.before)
       const gapLeft = gapEdge === 'after' ? gapBetween(beforeSeq - 1, missing.before) : page.more ? gapBetween(missing.after, page.oldestSeq) : undefined
       const cursor = gapEdge ? { ...asked, loading: false, gap: gapLeft } : { ...page, gap: cur.gap }
-      set((s) => withPage(s, sessionId, prependPage(s.chat[sessionId] ?? [], older, gapEdge && missing), { msgs, mails }, cursor))
+      set((s) => withPage(s, sessionId, prependPage(completedBy(s.chat[sessionId] ?? [], readItems), older, gapEdge && missing), { msgs, mails }, cursor))
     } catch (e) {
       if (!stale()) set((s) => ({ history: { ...s.history, [sessionId]: cur } }))
       throw e
@@ -140,9 +141,10 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
 })
 
 async function newestWithMail(sessionId: string, platform: Platform, get: StoreGet) {
-  const msgs = await platform.messages.load({ sessionId, limit: HISTORY_PAGE })
-  const items = rowsToChat(sessionId, msgs)
-  return { msgs, items, mails: await mailOfPage(platform, items, get().mailPeeks) }
+  const read = await platform.messages.load({ sessionId, limit: HISTORY_PAGE + PAGE_OVERLAP })
+  const readItems = rowsToChat(sessionId, read)
+  const { msgs, items } = pageOf(read, readItems)
+  return { msgs, items, readItems, mails: await mailOfPage(platform, items, get().mailPeeks) }
 }
 
 async function loadNewest(sessionId: string, platform: Platform, asking: Asking, replaced: () => boolean, set: StoreSet, get: StoreGet): Promise<void> {
@@ -169,7 +171,7 @@ async function loadNewest(sessionId: string, platform: Platform, asking: Asking,
   const page = await done
   if (!replaced()) line.ends()
   if (!page) return
-  const { msgs, items, mails } = page
+  const { msgs, items, readItems, mails } = page
   try {
     bumpChatKeysAbove(items)
     set((s) => {
@@ -179,7 +181,7 @@ async function loadNewest(sessionId: string, platform: Platform, asking: Asking,
       const { kept, gap } = keptAbove(have, held, msgs, s.missedAfter[sessionId]?.after)
       const merged = mergePage(have, items, msgs)
       const cursor = kept.length && held ? { ...held, loading: false, gap } : pageCursor(msgs)
-      return { ...withPage(s, sessionId, kept.length ? prependPage(merged, kept) : merged, { msgs, mails }, cursor), ...noteLeftBy(s, sessionId, msgs, lossWhenAsked) }
+      return { ...withPage(s, sessionId, kept.length ? prependPage(merged, completedBy(kept, readItems)) : merged, { msgs, mails }, cursor), ...noteLeftBy(s, sessionId, msgs, lossWhenAsked) }
     })
   } catch {
     return
