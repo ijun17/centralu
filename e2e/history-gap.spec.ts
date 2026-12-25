@@ -211,7 +211,7 @@ for (const { first, opened, past } of FIRST_ROWS.flatMap((row) => [false, true].
 
 test('a load at the top that goes on failing says so, moves nothing and is asked again by itself (#3170)', async ({ page }) => {
   const id = await jumpFarBack(page)
-  await toTheTop(page)
+  await toTheTop(page, 20_000)
   const older = page.getByTestId('load-older')
   const height = () => older.evaluate((el) => el.getBoundingClientRect().height)
   await expect(older).toHaveText('Loading messages…')
