@@ -320,21 +320,35 @@ export function signInWaysTests(): void {
       expect(await toolOf(page, id)).toBe('codex')
     })
 
-    test("a key typed for one tool is not kept for the next tool's line", async ({ page }) => {
+    test("a key typed for one tool, its refusal and its wait are not kept for the next tool's line", async ({ page }) => {
       await page.evaluate(
         (s) => {
           const m = (window as unknown as MockWindow).__mock
           m.detected = m.detected.map((t: any) => (t.name === 'codex' || t.name === 'claude' ? { ...t, loggedIn: false, setup: s } : t))
+          const answers = [() => Promise.reject(new Error('Codex is busy')), () => new Promise(() => {})]
+          m.agents.signInWithKey = () => answers.shift()!()
         },
         ownSignIn('signed_out'),
       )
       await pickCodex(page)
-      await page.getByTestId('tool-blocked-sign-in').click()
-      await page.getByTestId('tool-blocked-way-api-key').click()
-      await page.getByTestId('tool-blocked-key').fill('typed for codex')
+      const saveKey = async () => {
+        await page.getByTestId('tool-blocked-sign-in').click()
+        await page.getByTestId('tool-blocked-way-api-key').click()
+        await page.getByTestId('tool-blocked-key').fill('typed for codex')
+        await page.getByTestId('tool-blocked-save-key').click()
+      }
+      await saveKey()
+      await expect(page.getByTestId('tool-blocked-error')).toHaveText('Codex is busy')
       await page.getByTestId('tool-option-claude').click()
       await expect(page.getByTestId('tool-blocked')).toContainText('is not signed in.')
       await expect(page.getByTestId('tool-blocked-key')).toHaveCount(0)
+      await expect(page.getByTestId('tool-blocked-error')).toHaveCount(0)
+
+      await page.getByTestId('tool-option-codex').click()
+      await saveKey()
+      await expect(page.getByTestId('tool-blocked-save-key')).toBeDisabled()
+      await page.getByTestId('tool-option-claude').click()
+      await expect(page.getByTestId('tool-blocked-sign-in')).toBeEnabled()
     })
   })
 
