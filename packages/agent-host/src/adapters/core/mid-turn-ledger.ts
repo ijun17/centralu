@@ -18,6 +18,7 @@ const trackedOf = (inputs: readonly MidTurnInput[]) => inputs.flatMap((i) => (i.
 type StopWait = { bound: ReturnType<typeof setTimeout> | undefined; late: boolean; asks: number }
 
 const SENT_WHILE_OPENING = 'were sent while it was opening'
+const QUEUED_AT_CLOSE = 'were still queued when the session closed'
 
 const PROCESS_ENDED = 'The session process ended before the parent note finished'
 
@@ -30,8 +31,9 @@ export class MidTurnLedger {
   private running: string | null = null
   private readonly ended: string[] = []
   private readonly stopped: string[] = []
-  private unanswered = 0
+  private readonly unanswered = new Set<readonly MidTurnInput[]>()
   private blocking = false
+  private gone = false
   private stopWait: StopWait | null = null
 
   constructor(
@@ -88,10 +90,10 @@ export class MidTurnLedger {
   }
 
   get quiet(): boolean {
-    return this.phase === 'ready' && this.running === null && this.unanswered === 0 && this.queue.length === 0 && !this.blocking
+    return this.phase === 'ready' && this.running === null && this.unanswered.size === 0 && this.queue.length === 0 && !this.blocking
   }
 
-  get waiting(): number { return this.queue.length + this.unanswered }
+  get waiting(): number { return this.queue.length + this.unanswered.size }
 
   get turnRunning(): boolean { return this.running !== null }
 
@@ -103,6 +105,11 @@ export class MidTurnLedger {
   }
 
   private drain(): void {
+    if (this.closed) {
+      this.receipts.failAll(new Error(PROCESS_ENDED), true)
+      this.handBack(this.queue.splice(0).filter((q) => !q.receipt), QUEUED_AT_CLOSE)
+      return
+    }
     while (this.phase !== 'opening' && !this.blocking) {
       const next = this.queue.shift()
       if (!next) return
@@ -116,7 +123,7 @@ export class MidTurnLedger {
   }
 
   private write(inputs: MidTurnInput[], queued: boolean): void {
-    this.unanswered += 1
+    this.unanswered.add(inputs)
     let written: ReturnType<NonNullable<MidTurnWire['write']>>
     try {
       if (!this.wire.write) throw new Error(`${this.wire.label} writes its own inputs`)
@@ -132,15 +139,16 @@ export class MidTurnLedger {
         this.refused(inputs, err, queued)
       })
       .finally(() => {
-        this.unanswered -= 1
+        this.unanswered.delete(inputs)
       })
   }
 
   private refused(inputs: readonly MidTurnInput[], err: Error, queued: boolean): void {
+    if (this.closed) return
+    this.handBack(this.notBegun(inputs), `got no turn from ${this.wire.label}`)
     const tracked = trackedOf(inputs)
     if (tracked.length > 0 && tracked.every((r) => r.cancelled || r.completed)) return
     if (queued ? this.receipts.size > 0 : tracked.length > 0) this.interrupt(err)
-    this.handBack(inputs.filter((i) => i.words !== undefined && !this.begun.has(i)), `got no turn from ${this.wire.label}`)
     this.emit({ type: 'error', sessionId: this.sessionId, error: this.wire.refusal?.(err) ?? { code: 'internal', message: err.message, retryable: true } })
   }
 
@@ -149,6 +157,7 @@ export class MidTurnLedger {
   }
 
   taken(inputs: readonly MidTurnInput[], id: string | null): boolean {
+    if (id) for (const i of inputs) this.begun.add(i)
     const tracked = trackedOf(inputs)
     if (tracked.length > 0) {
       if (tracked.every((r) => r.completed)) return false
@@ -162,7 +171,6 @@ export class MidTurnLedger {
       }
     }
     if (!id) return true
-    for (const i of inputs) this.begun.add(i)
     if (!this.ended.includes(id)) this.running ??= id
     for (const r of tracked) this.receipts.bind(r, id)
     if (this.ended.includes(id)) this.receipts.complete(tracked.map((r) => r.id))
@@ -280,7 +288,7 @@ export class MidTurnLedger {
     const tracked = this.receipts.size > 0
     this.interrupt(undefined, tracked)
     if (this.phase !== 'opening') this.handBack(this.queue.splice(0), 'were still queued when the turn stopped')
-    if (this.phase === 'ready' && this.running === null && this.unanswered === 0 && this.queue.length === 0) {
+    if (this.phase === 'ready' && this.running === null && this.unanswered.size === 0 && this.queue.length === 0) {
       this.wire.idleStop?.(tracked)
       this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })
     }
@@ -292,13 +300,18 @@ export class MidTurnLedger {
     this.receipts.failAll(new Error(this.wire.exitWords ?? PROCESS_ENDED), true)
     this.wire.connectionEnded()
     if (expected) return
-    const busy = held || this.phase !== 'ready' || this.running !== null || this.unanswered > 0 || this.queue.length > 0 || this.blocking
+    this.gone = true
+    const busy = held || this.phase !== 'ready' || this.running !== null || this.unanswered.size > 0 || this.queue.length > 0 || this.blocking
     this.emit(
       busy
         ? { type: 'error', sessionId: this.sessionId, error: { code: 'adapter_crashed', message: crash, retryable: true } }
         :
           { type: 'session_live', sessionId: this.sessionId, live: false, reason: 'asleep' },
     )
+  }
+
+  private notBegun(inputs: readonly MidTurnInput[]): MidTurnInput[] {
+    return inputs.filter((i) => i.words !== undefined && !this.begun.has(i))
   }
 
   private handBack(dropped: readonly MidTurnInput[], when: string): void {
@@ -315,9 +328,19 @@ export class MidTurnLedger {
     const opening = this.phase === 'opening'
     this.close(new Error(PROCESS_ENDED))
     this.wire.connectionEnded()
-    if (opening || this.blocking) this.handBack(this.queue.splice(0), opening ? SENT_WHILE_OPENING : 'were sent during compaction')
-    this.queue = this.queue.filter((q) => !q.receipt)
-    await this.wire.close?.()
+    const written = [...this.unanswered].flat()
+    this.unanswered.clear()
+    const queued = this.queue.splice(0)
+    const waited = opening || this.blocking ? queued : queued.filter((q) => !q.receipt)
+    const when = opening ? SENT_WHILE_OPENING : this.blocking ? 'were sent during compaction' : QUEUED_AT_CLOSE
+    const mayStillBegin = !this.gone && written.length > 0
+    const giveBack = () => this.handBack([...this.notBegun(written), ...waited], when)
+    if (!mayStillBegin) giveBack()
+    try {
+      await this.wire.close?.()
+    } finally {
+      if (mayStillBegin) giveBack()
+    }
   }
 
 }
