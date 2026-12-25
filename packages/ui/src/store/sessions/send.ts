@@ -132,6 +132,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
               text,
               ...(attachments?.length ? { attachments } : {}),
               pending: true,
+              after,
               at: Date.now(),
             },
           ],
@@ -165,7 +166,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
       const e = err as Error & { code?: string }
       const behindLink = linkDropped(err)
       if (behindLink || e.code === 'connection_lost') {
-        holdUnsure(seq, { sessionId, text, attachments, after })
+        holdUnsure(seq, { sessionId, text, attachments })
         set({ toast: 'Connection lost while sending — checking whether it arrived once reconnected' })
         if (behindLink) void settleUnsureSends(get, set)
         return

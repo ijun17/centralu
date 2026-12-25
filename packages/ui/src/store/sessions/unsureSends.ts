@@ -9,13 +9,13 @@ import { trackWorkingSince } from '../sessionList.js'
 import { isPendingSend, type ChatAttachment, type ChatItem } from '../transcript.js'
 
 type Unsent = { sessionId: string; text: string; attachments?: ChatAttachment[] }
-type UnsureSend = Unsent & { after: number }
 type SentRow = ChatItem & { kind: 'user'; storedSeq: number }
 
-const unsureSends = new Map<number, UnsureSend>()
+const unsureSends = new Map<number, Unsent>()
 const takenRows = new Set<string>()
+const newestSettle = new Map<string, object>()
 
-export const holdUnsure = (seq: number, u: UnsureSend): void => void unsureSends.set(seq, u)
+export const holdUnsure = (seq: number, u: Unsent): void => void unsureSends.set(seq, u)
 
 export const sendIsUnsure = (sessionId: string): boolean => [...unsureSends.values()].some((u) => u.sessionId === sessionId)
 
@@ -54,17 +54,21 @@ export async function settleUnsureSends(get: StoreGet, set: StoreSet): Promise<v
   await Promise.all([...new Set(sent.map(([, u]) => u.sessionId))].map((id) => settleIn(id, inSession(id), get, set)))
 }
 
-async function settleIn(sessionId: string, sent: [number, UnsureSend][], get: StoreGet, set: StoreSet): Promise<void> {
+async function settleIn(sessionId: string, sent: [number, Unsent][], get: StoreGet, set: StoreSet): Promise<void> {
+  const run = {}
+  newestSettle.set(sessionId, run)
   const pending = (seq: number) => get().chat[sessionId]?.find((i) => i.seq === seq && i.kind === 'user' && i.pending)
-  const anyPending = () => sent.some(([seq]) => pending(seq))
+  const wanted = () => newestSettle.get(sessionId) === run && sent.some(([seq]) => pending(seq))
+  noteTaken(get(), sessionId)
   await get().loadHistory(sessionId, { rowsChanged: true })
-  const rows = anyPending() ? await rowsOnceSettled(sessionId, get, anyPending) : []
-  const lost: (UnsureSend & { seq: number })[] = []
+  const rows = wanted() ? await rowsOnceSettled(sessionId, get, wanted) : null
+  noteTaken(get(), sessionId)
+  const lost: (Unsent & { seq: number })[] = []
   for (const [seq, u] of sent) {
     const item = pending(seq)
     if (item && !rows) continue
     if (!unsureSends.delete(seq) || !item) continue
-    const row = rows?.find((r) => r.storedSeq > u.after && isPendingSend(item, r) && !isTaken(get(), sessionId, r.storedSeq))
+    const row = rows?.find((r) => isPendingSend(item, r, r.storedSeq) && !takenRows.has(rowKey(sessionId, r.storedSeq)))
     if (row) take(set, sessionId, item, row)
     else lost.push({ ...u, seq })
   }
@@ -75,20 +79,22 @@ async function rowsOnceSettled(sessionId: string, get: StoreGet, wanted: () => b
   const read = async () => get().platform?.messages.load({ sessionId, limit: HISTORY_PAGE, role: 'user', settled: true })
   const page = await retryUntilStopped(read, () => !!get().sessions[sessionId] && wanted(), { asks: () => {}, failed: () => {} }).done
   if (!page) return null
-  return rowsToChat(sessionId, page).filter((i): i is SentRow => i.kind === 'user' && !i.fromScript && i.storedSeq !== undefined)
+  return rowsToChat(sessionId, page).filter((i): i is SentRow => i.kind === 'user' && i.storedSeq !== undefined)
 }
 
 const rowKey = (sessionId: string, storedSeq: number): string => `${sessionId}\u0000${storedSeq}`
 
-const isTaken = (s: AppState, sessionId: string, storedSeq: number): boolean =>
-  takenRows.has(rowKey(sessionId, storedSeq)) || !!s.chat[sessionId]?.some((i) => i.storedSeq === storedSeq)
+function noteTaken(s: AppState, sessionId: string): void {
+  for (const i of s.chat[sessionId] ?? []) if (i.kind === 'user' && i.after !== undefined && i.storedSeq !== undefined) takenRows.add(rowKey(sessionId, i.storedSeq))
+}
 
 function take(set: StoreSet, sessionId: string, item: ChatItem, row: SentRow): void {
   takenRows.add(rowKey(sessionId, row.storedSeq))
   set((s) => {
     const held = s.history[sessionId]
-    const shown = !!held && row.storedSeq >= (held.gap?.before ?? held.oldestSeq)
-    const chat = (s.chat[sessionId] ?? []).flatMap((i) => (i.seq !== item.seq ? [i] : shown ? [settle(i, row)] : []))
+    const have = s.chat[sessionId] ?? []
+    const fits = !!held && row.storedSeq >= (held.gap?.before ?? held.oldestSeq) && !have.some((i) => i.storedSeq === row.storedSeq)
+    const chat = have.flatMap((i) => (i.seq !== item.seq ? [i] : fits ? [settle(i, row)] : []))
     return { chat: { ...s.chat, [sessionId]: chat } }
   })
 }

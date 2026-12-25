@@ -26,6 +26,7 @@ export type ChatItem =
         text: string
         attachments?: ChatAttachment[]
         pending?: boolean
+        after?: number
         from?: { sessionId: string; name: string }
         fromApp?: { appId: string; projectId: string | null; name: string }
         fromScript?: { credential: string }
@@ -78,8 +79,8 @@ function holds(items: ChatItem[], seq: number | undefined): boolean {
   return seq !== undefined && items.some((i) => i.storedSeq === seq)
 }
 
-export function isPendingSend(item: ChatItem, msg: { text: string; from?: unknown; fromApp?: unknown }): boolean {
-  return item.kind === 'user' && !!item.pending && !msg.from && !msg.fromApp && item.text === msg.text
+export function isPendingSend(item: ChatItem, msg: { text: string; from?: unknown; fromApp?: unknown }, storedSeq = Infinity): boolean {
+  return item.kind === 'user' && !!item.pending && !msg.from && !msg.fromApp && item.text === msg.text && storedSeq > (item.after ?? 0)
 }
 
 function continues<K extends 'assistant' | 'reasoning'>(
@@ -213,7 +214,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
         ...(e.fromApp ? { fromApp: e.fromApp } : {}),
         ...(e.fromScript ? { fromScript: e.fromScript } : {}),
       }
-      const idx = items.findIndex((i) => isPendingSend(i, e))
+      const idx = items.findIndex((i) => isPendingSend(i, e, e.seq))
       if (idx === -1)
         return [
           ...items,
