@@ -304,7 +304,7 @@ export function assistantSessionsTests(): void {
       await expect(row(page, name)).toContainText('Waiting on background work')
       await settled(page)
       const [nameWidth, wanted] = await row(page, name).evaluate((el) => [el.querySelector('[data-name-and-note]')!.children[0]!.getBoundingClientRect().width, parseFloat(getComputedStyle(document.documentElement).fontSize) * 4])
-      expect(nameWidth).toBeGreaterThanOrEqual(wanted! - 1)
+      expect(nameWidth).toBeGreaterThanOrEqual(wanted - 1)
     })
 
     test('a session that waits for the person says so here and stands in the inbox', async ({ page }) => {
