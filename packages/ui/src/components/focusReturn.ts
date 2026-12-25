@@ -66,6 +66,7 @@ function returnFocus(before: readonly Element[], layer: Element | null = null): 
     const el = before[i]
     if (!(el instanceof HTMLElement) || el === document.body || !el.isConnected || el.closest('[inert]')) continue
     if (layer?.contains(el)) continue
+    if (el.closest('[data-covered]')) return false
     giveFocusBack(el, { preventScroll: true })
     if (document.activeElement === el) return true
   }

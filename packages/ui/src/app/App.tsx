@@ -185,7 +185,7 @@ function Body() {
     <div className="relative flex min-h-0 flex-1 overflow-clip">
       <Sidebar />
       <div className="cc-fade relative flex min-h-0 min-w-0 flex-1" style={{ minWidth: centerFloor(zoom) }}>
-        <div className="contents" inert={covered}>
+        <div className="contents" data-covered={covered || undefined}>
           {view === 'assistant' ? (
             <AssistantView />
           ) : view === 'report' ? (
