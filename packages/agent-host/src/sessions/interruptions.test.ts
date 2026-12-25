@@ -706,6 +706,20 @@ describe('a message the process closed on (#3111)', () => {
     expect(kept.map((m) => m.payload).filter((p) => JSON.stringify(p).includes('undelivered'))).toEqual([expect.objectContaining({ type: 'notice', undelivered: ['and the docs'] })])
   })
 
+  it('a session is archived although the close it waited for failed (#3198)', async () => {
+    const { a, id, h } = await opening(true)
+    const { exit } = stoppable(h)
+    const failing = vi.spyOn(a.mgr.record, 'closeStream').mockImplementationOnce(() => {
+      throw new Error('the store is busy')
+    })
+    const restarting = expect(restart(a, id)).rejects.toThrow('the store is busy')
+    const archiving = archive(a, id)
+    exit()
+    await Promise.all([restarting, archiving])
+    expect(failing).toHaveBeenCalled()
+    expect(store.trash.isTrashed(id)).toBe(true)
+  })
+
   it.each([
     ['a restart closes its tool', restart],
     ['it goes to sleep', (a: ReturnType<typeof host>, id: string) => a.mgr.processes.sleepSession(id)],

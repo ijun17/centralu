@@ -7,7 +7,7 @@ import { lossWithoutStop, type RebuildCause, type SessionInfo, type ToolName } f
 import type { SessionRecord } from './session-record.js'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
-import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import type { ToolRegistry } from './tool-registry.js'
 import type { SessionWorktree } from './worktree/port.js'
 import type { SessionContext } from './context/port.js'
@@ -111,7 +111,7 @@ export class SessionProcesses {
     this.own().access.notBeingRemoved(sessionId)
     this.own().tenure.refuseWhileLettingGo()
     const m = this.host.sessionOf(sessionId)
-    const asItIs = () => ({ ...m, live: this.host.handles.has(sessionId) })
+    const asItIs = () => ({ ...this.host.sessionOf(sessionId), live: this.host.handles.has(sessionId) })
     const pick = ++this.picks
     if (m.tool === tool) {
       this.lastPick.set(m, pick)
@@ -129,7 +129,7 @@ export class SessionProcesses {
       throw rpcError(`Cannot use ${tool}: ${d.detail}`, 'tool_not_installed')
     }
     const outdated = () => {
-      if (this.host.meta.get(sessionId) !== m) throw sessionNotFound(sessionId)
+      this.host.sessionOf(sessionId)
       if ((this.lastPick.get(m) ?? 0) > pick) return true
       this.lastPick.set(m, pick)
       return false
@@ -188,8 +188,9 @@ export class SessionProcesses {
   }
 
   async closeProcess(sessionId: string, closed: (hadProcess: boolean) => void, unless = () => false): Promise<void> {
-    const going = this.processesClosing.get(sessionId)
-    if (going) await going
+    try {
+      if (this.processesClosing.has(sessionId)) await this.processesClosing.get(sessionId)
+    } catch {}
     if (unless()) return
     const handle = this.host.handles.get(sessionId)
     if (!handle) return closed(false)

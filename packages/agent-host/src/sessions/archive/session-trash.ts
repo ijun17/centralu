@@ -23,7 +23,7 @@ import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.j
 import type { SessionCore } from '../session-core.js'
 import type { SessionsModules } from '../other-modules.js'
 
-export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle' | 'dropSession' | 'emit' | 'handles'>
+export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropSession' | 'emit'>
 
 export type SessionTrashOwn = SessionPurgeOwn & {
   readonly apps: Pick<SessionAppWiring, 'appsHub'>
@@ -35,7 +35,7 @@ export type SessionTrashOwn = SessionPurgeOwn & {
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
   readonly interruptions: Pick<InterruptionWatch, 'stopWatchingReconnect'>
   readonly merges: Pick<MergeChecks, 'prCheckedAt'>
-  readonly processes: Pick<SessionProcesses, 'closeProcess' | 'resuming' | 'running' | 'untilWakeWithdrawn'>
+  readonly processes: Pick<SessionProcesses, 'closeProcess' | 'resuming' | 'untilWakeWithdrawn'>
   readonly record: Pick<SessionRecord, 'closeStream' | 'loadMessages'>
   readonly restartPolicy: Pick<RestartPolicy, 'clearBackgroundHold' | 'deferredRestarts' | 'restartAfterTurn' | 'trustRestartNotice'>
   readonly turnContinue: Pick<TurnContinue, 'forget'>
@@ -172,7 +172,6 @@ export class SessionTrash {
       this.own().record.closeStream(sessionId)
       let project: { name: string; path: string } | undefined
       if (m.projectId) project = this.host.store.projects.listProjects().find((p) => p.id === m.projectId)
-      this.own().processes.running.delete(sessionId)
       this.own().context.modelWindows.forget(sessionId)
       this.own().restartPolicy.restartAfterTurn.delete(sessionId)
       this.own().restartPolicy.trustRestartNotice.delete(sessionId)
