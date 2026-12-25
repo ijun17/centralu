@@ -103,8 +103,8 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
    without breaking adds its own trigger to `MigrationStep` in the pull request that adds it. Guard: only the pinned
    list.
 6. **One unit.** A step's statements, its `min_reader_version` raise and its `user_version` bump commit in one
-   transaction. A `VACUUM` is queued for after the commit (`vacuumAfterStep`). A step that reads, rewrites or re-indexes
-   every message, or vacuums, is marked `heavy: true`. Guard: `store-migrations.test.ts`.
+   transaction. A `VACUUM` is queued for after the commit (`vacuumAfterStep`). A new step that reads, rewrites or
+   re-indexes every message, or vacuums, is marked `heavy: true`. Guard: `store-migrations.test.ts`.
 7. **A step a host swap once left for later runs after the newer steps.** An open that finds it in
    `app_settings.deferred_migrations` runs it then, so a new step must leave every older heavy or breaking step correct
    when it runs afterwards. Nothing adds to that list now. Guard: `store-migrations.test.ts`.
