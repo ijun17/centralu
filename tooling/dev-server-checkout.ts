@@ -7,6 +7,8 @@ export const CHECKOUT_PATH = '/__centralu/checkout'
 export const MAIN_URL = 'http://127.0.0.1:5174'
 export const REUSE_ENV = 'E2E_REUSE_MAIN_SERVER'
 
+export const ownServer = (url: string) => ({ wait: { stdout: new RegExp(`${url}/`) }, timeout: 60_000 })
+
 export const resolvedFolder = (dir: string): string => realpathSync.native(dir)
 
 export const checkoutRoot = (): string => resolvedFolder(fileURLToPath(new URL('..', import.meta.url)))

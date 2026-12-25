@@ -681,7 +681,8 @@ running, possibly the very session doing the work.
 - **One `pnpm e2e` per machine at a time**; parallel runs share ports and fail each other. `pnpm e2e`, `ux`, `perf` and
   `perf:memory` take one lock themselves (`tooling/e2e-lock.ts`: `/tmp/centralu-e2e-lock.json.<n>` on macOS and Linux and
   `centralu-e2e-lock.json.<n>` in `C:\ProgramData` on Windows, naming the holder's process id and when it started; WSL and
-  native Windows are two machines to it, so a run in each does not wait for the other). A second run waits and prints who holds it; a lock whose holder
+  native Windows on one computer each have a lock of their own and can share the ports, so a run in each does not wait for
+  the other, and the one that finds a port taken stops with an error). A second run waits and prints who holds it; a lock whose holder
   is gone (killed) is taken over, with a line saying so. There is no time limit: a long run holds it as long as it runs.
   Run `CI=1 pnpm e2e`; do not start `playwright` by hand, which skips the lock, and do not wrap the runners in a
   waiting loop of your own: the runners' lock is the only one. Every checkout's `pnpm dev` takes the suite's port 5174:
