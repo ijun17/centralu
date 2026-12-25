@@ -80,7 +80,7 @@ export class Conversation {
   private unread = false
   private lastRequest: number | null = null
   private asked = false
-  private flight: { at: number; sure: boolean } | null = null
+  private flight: { at: number; sure: boolean; ranAhead: boolean } | null = null
   private restSince = Date.now()
   private compactedThisRest = false
   private cycle = freshCycle()
@@ -177,16 +177,21 @@ export class Conversation {
     m.context = nextContext(m.context, e)
     const ended = wasBusy && !inTurn(state)
     if (ended) this.markHolds()
-    if (!this.sighted) [this.sighted, this.cycle.stored] = [true, this.off ? null : (m.context?.used ?? null)]
+    this.firstSight()
     if ((e.type === 'compaction' && !e.failed) || e.type === 'conversation_reset') this.cycle = freshCycle()
     this.context.observe(e, ended)
-    const estimate = this.context.contextMeter.observe(e, m)
+    const onlyFromToolsThatReadEachRequest = e.type === 'usage_update' && e.request?.inputTokens === 0
+    const estimate = this.context.contextMeter.observe(e, m, onlyFromToolsThatReadEachRequest)
     if (estimate) {
       this.saw('estimate shown')
       this.estimatedAt = Date.now()
       this.emit(estimate)
     }
     this.figureHolds()
+  }
+
+  private firstSight(): void {
+    if (!this.sighted) [this.sighted, this.cycle.stored] = [true, this.off ? null : (this.m.context?.used ?? null)]
   }
 
   private hear(text: string): void {
@@ -203,7 +208,10 @@ export class Conversation {
   }
 
   private compactSent(): void {
-    if (!this.alive) throw new Error('no process')
+    if (!this.alive) {
+      this.asked = false
+      throw new Error('no process')
+    }
     if (this.least !== COMPACT_FLOOR_TOKENS) this.saw('sent after a compaction')
     if (this.size < this.least) this.broke(1, `/compact at ${this.size}, under ${this.least}`)
     if (inTurn(this.m.state) || this.card) this.broke(4, '/compact in a turn or behind a card')
@@ -216,7 +224,7 @@ export class Conversation {
       if (this.off === 'controlled' || (this.m.context?.used ?? 0) < window * SETTING.idleShare) this.broke(5, 'Centralu compacted under its share, or switched off')
     }
     this.asked = false
-    this.flight = { at: Date.now(), sure: true }
+    this.flight = { at: Date.now(), sure: true, ranAhead: false }
     this.queue.push('compact')
   }
 
@@ -297,8 +305,7 @@ export class Conversation {
     this.figures.add(this.size)
     const { cycle } = this
     cycle.sizes.add(Math.round(this.size / 1000))
-    this.reminderFalls()
-    const waits = cycle.waiting !== null && cycle.onItsWay === null
+    const waits = this.reminderFalls() && cycle.waiting !== null && cycle.onItsWay === null
     const later = this.asking || this.restarting.size > 0
     if (waits && later) [cycle.onItsWay] = [cycle.waiting, this.saw('reminder waited')]
     this.request(this.size)
@@ -307,10 +314,11 @@ export class Conversation {
     if (estimates && this.m.context?.used !== this.size) this.broke(8, `${this.m.context?.used} is shown in a turn that reached ${this.size}`)
   }
 
-  private reminderFalls(): void {
+  private reminderFalls(): boolean {
+    this.firstSight()
     const { cycle, size } = this
     const window = this.windows.get(this.chosen())?.window
-    if (window === undefined || size < this.least || this.off) return
+    if (window === undefined || size < this.least || this.off) return false
     const at = this.m.context?.compactAt
     const point = at !== undefined && at < window ? at / window : null
     const shares = nudgeShares({ ...SETTING, share: point ?? SETTING.share })
@@ -324,6 +332,7 @@ export class Conversation {
     const now = past(size).filter((k) => !cycle.told.has(k) && (k === 'first' || point !== null))
     for (const k of now) cycle.told.add(k)
     cycle.waiting = now.at(-1) ?? cycle.waiting
+    return true
   }
 
   private request(inputTokens: number): void {
@@ -358,7 +367,7 @@ export class Conversation {
     if (o.state !== 'asked' && o.state !== 'joined') return
     if (o.state === 'asked') this.asked = true
     for (const step of this.openSteps()) this.steps.set(step, this.held.length > 0 ? 'either' : 'replaced')
-    if (then) this.steps.set(name, 'open')
+    if (then) this.steps.set(name, this.held.length > 0 ? 'either' : 'open')
   }
 
   private openSteps(): string[] {
@@ -370,10 +379,10 @@ export class Conversation {
       this.card = false
       if (this.asked) this.saw('stopped with a request')
       this.asked = false
-      for (const step of this.openSteps()) this.stopped.add(step)
+      if (this.held.length === 0) for (const step of this.openSteps()) this.stopped.add(step)
     }
     if (read) this.read(false)
-    this.owed = this.readThisTurn ? null : this.size
+    this.owed = this.readThisTurn || !this.sighted ? null : this.size
     this.restSince = Date.now()
     this.compactedThisRest = this.turn === 'compact' && this.compacted && this.flight !== null
     if (how === 'stopped') this.emit({ type: 'state_change', sessionId: 's1', state: 'waiting_input', reason: 'interrupted' }, 'waiting_input')
@@ -385,15 +394,16 @@ export class Conversation {
   }
 
   private landed(stopped: boolean): void {
-    if (!this.flight || this.queue.includes('compact')) return
+    if (!this.flight) return
     if (stopped || (this.turn === 'compact' && this.compacted)) this.flight = null
-    else if (this.turn === 'compact') this.flight.sure = false
+    else if (this.turn === 'compact' && !this.queue.includes('compact')) this.flight.sure = false
   }
 
   private begin(): void {
     const next = this.queue.shift()
     if (!next) return
     this.turn = next
+    if (this.flight) this.flight.ranAhead = true
     this.compacted = false
     this.compactedThisRest = false
     this.lastRequest = null
@@ -422,7 +432,6 @@ export class Conversation {
     if (this.turn) this.end('stopped', false)
     this.queue.length = 0
     this.card = false
-    this.asked = false
     if (this.flight) this.flight.sure = false
     this.handles.delete('s1')
     this.live(false)
@@ -476,7 +485,8 @@ export class Conversation {
 
   private refuse(): void {
     this.queue.shift()
-    this.flight = null
+    if (this.flight?.ranAhead) this.flight.sure = false
+    else this.flight = null
     this.emit({ type: 'error', sessionId: 's1', error: { code: 'refused', message: 'x', retryable: false } })
   }
 

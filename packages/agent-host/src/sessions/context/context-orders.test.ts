@@ -28,7 +28,7 @@ const STEPS: readonly (readonly [number, (r: Rng) => Step])[] = [
   [6, (r) => ({ do: 'compacts', to: r.bool(0.85) ? small(r) : null })],
   [5, (r) => ({ do: 'read', limit: r.bool(0.3) })],
   [8, (r) => ({ do: 'end', how: r.pick(['done', 'done', 'done', 'done', 'done', 'stopped', 'error', 'limit']), read: r.bool() })],
-  [1, () => ({ do: 'refuse' })],
+  [5, () => ({ do: 'refuse' })],
   [2, () => ({ do: 'card' })],
   [2, (r) => ({ do: 'answer', turn: r.bool() })],
   [1, () => ({ do: 'gone' })],
@@ -50,8 +50,8 @@ const BAG = STEPS.flatMap(([weight, make]) => Array.from({ length: weight }, () 
 const anyStep = (r: Rng): Step => r.pick(BAG)(r)
 
 const AT_LEAST = {
-  message: 100, begin: 1_000, work: 1_000, ask: 500, shrinks: 150, compacts: 200, read: 500, end: 1_000, refuse: 20, card: 100, answer: 100, gone: 100, back: 100, swap: 100, reset: 50, blank: 100, time: 1_000, background: 50, takes: 100, hook: 100, restart: 100, letGo: 100, model: 100, renamed: 100, setting: 100,
-  'sent after a compaction': 200, 'step arrived': 1_000, 'reminder told': 500, 'reminder waited': 50, refusal: 100, 'stopped with a request': 50, 'own compaction': 50, 'marked turn': 200, 'unmarked turn': 1_000, 'second reminder': 50, 'share told before a restart': 20, 'older reading left out': 20, 'estimate shown': 500, 'limit read': 100, 'window forgotten': 20,
+  message: 5_000, begin: 8_000, work: 9_000, ask: 2_000, shrinks: 900, compacts: 300, read: 3_000, end: 8_000, refuse: 30, card: 600, answer: 400, gone: 700, back: 700, swap: 800, reset: 300, blank: 600, time: 8_000, background: 200, takes: 1_000, hook: 1_000, restart: 600, letGo: 600, model: 800, renamed: 700, setting: 800,
+  'sent after a compaction': 100, 'step arrived': 500, 'reminder told': 600, 'reminder waited': 100, refusal: 1_000, 'stopped with a request': 200, 'own compaction': 200, 'marked turn': 300, 'unmarked turn': 8_000, 'second reminder': 100, 'share told before a restart': 70, 'older reading left out': 200, 'estimate shown': 2_000, 'limit read': 1_000, 'window forgotten': 40,
 } satisfies Record<Seen, number>
 
 describe('the context of a session, in any order of what can happen to it (#3196)', () => {
