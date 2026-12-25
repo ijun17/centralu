@@ -21,7 +21,8 @@ export function noteLeftBy(s: AppState, sessionId: string, rows: StoredMessage[]
 
 export function keptAbove(have: ChatItem[], held: AppState['history'][string] | undefined, rows: StoredMessage[], missedAfter: number | undefined): { kept: ChatItem[]; gap?: HistoryGap | undefined } {
   const first = rows[0]?.seq
-  if (!held || first === undefined || held.oldestSeq >= first) return { kept: [] }
+  if (!held || held.opening || first === undefined || held.oldestSeq >= first) return { kept: [] }
+  if (missedAfter === undefined && !have.some((it) => (it.storedSeq ?? 0) >= first)) return { kept: [] }
   const above = have.filter((it) => it.storedSeq !== undefined && it.storedSeq >= held.oldestSeq && it.storedSeq < first)
   if (missedAfter === undefined || first <= missedAfter + 1) return { kept: above, gap: held.gap && gapBetween(held.gap.after, Math.min(held.gap.before, first)) }
   const last = held.gap?.after ?? missedAfter

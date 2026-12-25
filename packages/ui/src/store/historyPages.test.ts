@@ -207,6 +207,14 @@ describe('keptAbove: the pages already read back above a re-read page', () => {
     expect(keeps(onHand(10, 11, 50, 51), from(10, { after: 11, before: 50 }), page, 51)).toEqual({ kept: [10, 11], gap: { after: 11, before: 101 } })
   })
 
+  it('keeps nothing when a gap of unknown size lies between the screen and the page', () => {
+    expect(keeps(onHand(50, 51), from(50), page, undefined).kept).toEqual([])
+  })
+
+  it('keeps nothing below a jump that is still opening the conversation, whose cursor stands for no rows yet', () => {
+    expect(keeps(onHand(50, 101), { ...from(40), opening: true }, page, 50).kept).toEqual([])
+  })
+
   it('keeps nothing when the cursor is already at the page or nothing was read yet', () => {
     expect(keeps(onHand(101), from(101), page, undefined).kept).toEqual([])
     expect(keeps(onHand(101), undefined, page, undefined).kept).toEqual([])
