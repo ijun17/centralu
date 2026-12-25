@@ -242,6 +242,15 @@ describe('what a session is launched with', () => {
     })
   })
 
+  it("a reading that comes after the model was changed in mid-turn is still the running process's model's, not the chosen one's (#3194)", async () => {
+    const s = await create()
+    await world.mgr.inputs.send(s.id, 'hello')
+    expect(await world.rpc('agents.updateSettings', { sessionId: s.id, model: 'gpt-5.7' })).toMatchObject({ applied: 'after_turn' })
+    handle(s.id).emitContext(10_000, 200_000)
+    const windowOf = (model: string) => world.mgr.context.modelWindows.of({ tool: 'codex', model, projectId: null })
+    expect([windowOf('gpt-5.6'), windowOf('gpt-5.7')]).toEqual([200_000, null])
+  })
+
   it('a new session of a model another session has read the window of gets the value at once', async () => {
     const first = await create()
     handle(first.id).emitContext(10_000, 258_400)

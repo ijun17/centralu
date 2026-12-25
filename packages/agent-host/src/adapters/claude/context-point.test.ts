@@ -60,6 +60,10 @@ describe('the context reading a Claude session sends', () => {
   })
 })
 
+it('Claude Code is started with a point of 1,000,000, the most it takes, while no window is known (#3194)', () => {
+  expect(new ClaudeAdapter(CLAUDE_CLI).largestCompactTokens).toBe(1_000_000)
+})
+
 describe('modelWindow', () => {
   it("is the entry of the model by the name it was asked for, else by its canonical name, never another model's", () => {
     const used = { 'claude-haiku-5-5': { contextWindow: 1_000_000, canonicalModel: 'claude-haiku-5-5' }, 'claude-haiku-4-5-20251001': { contextWindow: 200_000, canonicalModel: 'claude-haiku-4-5' } }
