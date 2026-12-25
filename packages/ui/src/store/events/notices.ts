@@ -1,4 +1,4 @@
-import { errorMessage, isInTurn, isLossAlone, notifyPolicyOf, unseenLoss, unseenStop, type NormalizedEvent } from '@cc/protocol/client'
+import { errorMessage, isInTurn, isLossAlone, notifyPolicyOf, unseenStop, type NormalizedEvent } from '@cc/protocol/client'
 import { arrivalOf, lossCame, mailNotification, needsAnswer, waitsFor, type Arrival, type InboxItem, type NotifyRequest, type SessionSummary } from '@cc/core'
 import type { AlertKind } from '@cc/platform/ports'
 import { firstToRaise } from '../../app/notice-claim.js'
@@ -51,7 +51,7 @@ export function raiseSession(before: SessionSummary, now: SessionSummary, event:
   const listed = waitsFor(before) !== null && arrivalOf(before)?.what === arrival?.what
   if (!loss && (!arrival || listed)) return
   if (unseenStop(now) && get().appFocused && sessionOnScreen(get(), now.id)) return
-  raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => (loss ? unseenLoss(it.interruption) : arrivalOf(it)?.what === arrival?.what))
+  raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => loss || arrivalOf(it)?.what === arrival?.what)
 }
 
 export function turnEnded(e: NormalizedEvent, sessionId: string, set: StoreSet, get: () => AppState): void {

@@ -158,7 +158,7 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     mock.emit({ type: 'turn_complete', sessionId })
     await settled()
     expect(computeInbox(useStore.getState()).map((i) => i.id)).toEqual([sessionId])
-    expect(mock.notifications).toEqual([])
+    expect([mock.notifications, claimed.keys]).toEqual([[], stop.autoContinue ? [`stop:limit:${sessionId}:at 17`] : []])
   })
 
   it('a limit over a lost message notifies once with both, for each session, and not again after the next turn (#3166)', async () => {
