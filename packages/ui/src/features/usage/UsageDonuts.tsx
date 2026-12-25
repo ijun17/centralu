@@ -49,7 +49,7 @@ export function UsageDonuts() {
   const show = (next: Open | null) => {
     setOpen(next)
     toggleUsage(next !== null)
-    if (next) loadOne(next.machine, { poll: true, fresh: [next.tool] })
+    if (next) void loadOne(next.machine, { poll: true, fresh: [next.tool] })
   }
   const isOpen = (machine: string | null, tool: ToolName) => open?.machine === machine && open.tool === tool
 
@@ -202,7 +202,7 @@ function NoAgentMark() {
   )
 }
 
-function SignedOutPanel({ tool, machine, group, redetect }: { tool: ToolName; machine: string | null; group: Group; redetect: () => void }) {
+function SignedOutPanel({ tool, machine, group, redetect }: { tool: ToolName; machine: string | null; group: Group; redetect: () => Promise<void> }) {
   const meta = useToolMeta(tool)
   return (
     <div className="px-4 py-4" data-testid="usage-signed-out">

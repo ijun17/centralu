@@ -11,6 +11,7 @@ import type {
   LaunchSettings,
   LocalUsage,
   SessionHandle,
+  ToolSetupControl,
 } from '../contract.js'
 import { listConversations, readConversation } from './conversations.js'
 import { withAcpLookup, type AcpLookup } from './lookup.js'
@@ -42,6 +43,7 @@ export abstract class AcpAdapter implements AgentAdapter {
     if (listModels) this.listModels = listModels
     const update = profile.update?.bind(profile)
     if (update) this.update = update
+    if (profile.setup) this.setup = profile.setup
   }
 
   readonly readCostsAProcess = true
@@ -89,6 +91,8 @@ export abstract class AcpAdapter implements AgentAdapter {
   readonly listModels?: () => Promise<ModelOption[]>
 
   readonly update?: (run: UpdateRun) => Promise<string | null>
+
+  readonly setup?: ToolSetupControl
 
   readonly sweepSessionFiles?: (kept: (sessionId: string) => boolean) => Promise<void>
 

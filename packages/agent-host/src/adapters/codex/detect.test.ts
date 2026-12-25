@@ -28,7 +28,7 @@ describe('the settings folder codex detect() looks at', () => {
     writeFileSync(join(home, 'auth.json'), '{}')
     vi.stubEnv('CODEX_HOME', home)
 
-    expect(await new CodexAdapter({ git: NO_GIT }).detect()).toMatchObject({ installed: true, loggedIn: true })
+    expect(await new CodexAdapter({ git: NO_GIT }).detect()).toMatchObject({ installed: true, loggedIn: true, setup: { state: 'ready' } })
   })
 
   it('when CODEX_HOME is empty, not logged in even if the real home has an auth.json (must look at the same place as the CLI)', async () => {
@@ -36,7 +36,7 @@ describe('the settings folder codex detect() looks at', () => {
 
     const d = await new CodexAdapter({ git: NO_GIT }).detect()
 
-    expect(d).toMatchObject({ installed: true, loggedIn: false })
+    expect(d).toMatchObject({ installed: true, loggedIn: false, setup: { state: 'signed_out', signIn: 'terminal', ways: [{ needs: 'browser' }, { needs: 'code' }, { needs: 'key' }] } })
     expect(d.detail).toContain('login required')
   })
 

@@ -145,11 +145,11 @@ describe('whether the e2e run reuses the server on its main port (#2451)', () =>
     ['true', true],
     ['false', false],
     [undefined, false],
-  ] as const)('the config reuses it as the runner says (%s), and never when unset', async (value, reuse) => {
+  ] as const)('the config starts no server of its own there only when the runner says to reuse one (%s)', async (value, reuse) => {
     vi.stubEnv(REUSE_ENV, value)
     const { default: config } = await import('../e2e/playwright.config.js')
     const servers = [config.webServer].flat()
-    expect(servers.find((s) => s?.url === url)?.reuseExistingServer).toBe(reuse)
+    expect(servers.some((s) => s?.command.includes(`--url ${url} `))).toBe(!reuse)
   })
 })
 

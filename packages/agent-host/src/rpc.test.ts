@@ -166,6 +166,13 @@ describe('agents.detect and the setup actions', () => {
     expect(found.every((t) => RpcMethods['agents.detect'].result.safeParse([t]).success)).toBe(true)
   })
 
+  it('a tool whose refused sign-in is being replaced cannot be used before it ends (#3104)', async () => {
+    const setup = (state: string) => ({ state, install: 'terminal', signIn: 'terminal' })
+    const inState = (state: string) => ({ ...(adapter('t1', { installed: true, loggedIn: true }) as object), detect: async () => ({ installed: true, loggedIn: true, detail: '', setup: setup(state) }) }) as never
+    const usable = async (state: string) => ((await createRpcHandler(NO_HOST, new Map([['t1', inState(state)]]), {})('agents.detect', {})) as { loggedIn: boolean }[])[0]!.loggedIn
+    expect([await usable('signed_out'), await usable('signing_in'), await usable('ready')]).toEqual([false, false, true])
+  })
+
   it('tells the windows a tool a turn found signed out is signed in again, once its detect says so', async () => {
     const told: unknown[] = []
     const signIns = new ToolSignIns((e) => told.push(e), () => 't1', async () => null)
@@ -192,6 +199,28 @@ describe('agents.detect and the setup actions', () => {
     expect(calls).toEqual(['install', 'cancelInstall', 'signIn', 'cancelSignIn'])
     await expect(rpc('agents.installTool', { tool: 'term' })).rejects.toThrow(/from a terminal/)
     await expect(rpc('agents.signIn', { tool: 'nope' })).rejects.toThrow(/Unknown tool/)
+    await expect(rpc('agents.signInWithKey', { tool: 'own', key: 'sk-marker' })).rejects.toThrow(/cannot pass an API key to own/)
+  })
+
+  it('a tool with its own sign-in gets the way and the key, and answers with what the detect finds after it, but has no install here (#3104)', async () => {
+    const calls: unknown[] = []
+    const out = { state: 'signed_out' as const, install: 'terminal' as const, signIn: 'terminal' as const }
+    const ready = { ...out, state: 'ready' as const }
+    const control = {
+      current: () => out,
+      signIn: (way: string) => (calls.push(way), { ...out, state: 'signing_in' }),
+      signInWithKey: async (key: string) => (calls.push(key), out),
+      cancelSignIn: async () => (calls.push('cancel'), out),
+      onChange: () => () => {},
+    }
+    const signIns = new ToolSignIns(() => {}, () => 't1', async () => ({ label: 'T1', setup: ready }))
+    const rpc = createRpcHandler(NO_HOST, new Map([['t1', adapter('t1', { installed: true, loggedIn: false }, control)]]), { signIns })
+    await expect(rpc('agents.signIn', { tool: 't1', way: 'web' })).resolves.toMatchObject({ state: 'signing_in' })
+    await expect(rpc('agents.signInWithKey', { tool: 't1', key: 'sk-marker' })).resolves.toEqual(ready)
+    await expect(rpc('agents.cancelSignIn', { tool: 't1' })).resolves.toEqual(ready)
+    expect(calls).toEqual(['web', 'sk-marker', 'cancel'])
+    for (const m of ['agents.installTool', 'agents.cancelInstallTool'] as const) await expect(rpc(m, { tool: 't1' })).rejects.toThrow(/cannot install t1/)
+    await expect(rpc('agents.signInWithKey', { tool: 't1', key: '' })).rejects.toThrow()
   })
 })
 

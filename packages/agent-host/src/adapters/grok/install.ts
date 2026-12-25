@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto'
 import { parseCliVersion } from '@cc/protocol'
+import { jsonObject } from '../../kernel/json-value.js'
 import type { Os } from '../../os/port.js'
 import type { ToolLaunch } from '../../os/rules.js'
 import { execText } from '../../os/exec.js'
@@ -36,5 +38,20 @@ export async function installedGrok(os: Pick<Os, 'env' | 'paths' | 'files' | 'to
 }
 
 export function grokSignedIn(os: Pick<Os, 'env' | 'paths' | 'files'>): boolean {
-  return os.files.existsSync(os.paths.path.join(grokHome(os), 'auth.json')) || Boolean(os.env.get('XAI_API_KEY'))
+  return storedSignIn(os) !== null || Boolean(os.env.get('XAI_API_KEY'))
+}
+
+export function grokSignInStamp(os: Pick<Os, 'env' | 'paths' | 'files'>): string | undefined {
+  const stored = storedSignIn(os)
+  return stored === null ? undefined : createHash('sha256').update(stored).digest('hex')
+}
+
+function storedSignIn(os: Pick<Os, 'env' | 'paths' | 'files'>): string | null {
+  const file = os.paths.path.join(grokHome(os), 'auth.json')
+  try {
+    const text = os.files.readFileSync(file, 'utf8')
+    return Object.keys(jsonObject(text)).length > 0 ? text : null
+  } catch {
+    return null
+  }
 }

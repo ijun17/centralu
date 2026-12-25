@@ -75,12 +75,12 @@ describe('external app RPC — trust', () => {
 })
 
 describe('external app RPC — apps.invoke', () => {
-  it("given a projectId, it routes through external app mediation — the caller is the view, and the app's answer is carried through as is", async () => {
+  it("given a projectId, it routes through external app mediation — the caller is the view, and the app's answer is carried through as is, once", async () => {
     const { id } = (await rpc('projects.add', { path: projRoot })) as { id: string }
     await rpc('projects.setTrusted', { projectId: id, trusted: true })
 
     const ok = (await rpc('apps.invoke', { appId: 'live', projectId: id, name: 'app_only', args: {} })) as Record<string, unknown>
-    expect(ok).toMatchObject({ text: 'app_only ran', isError: false, status: 'ok', result: { content: [{ type: 'text', text: 'app_only ran' }] } })
+    expect(ok).toMatchObject({ text: '', isError: false, status: 'ok', result: { content: [{ type: 'text', text: 'app_only ran' }] } })
     expect(ok.runId).toMatch(/^run_/)
 
     const refused = (await rpc('apps.invoke', { appId: 'live', projectId: id, name: 'model_only', args: {} })) as Record<string, unknown>

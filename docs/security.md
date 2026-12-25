@@ -105,6 +105,14 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    mini app's permanent values stay in its own secrets. Guard: `dev-services/secret-files.test.ts`,
    `agent-host/src/rpc.test.ts`, `mail/delivery.test.ts`, `links/links-lifecycle.test.ts`, `rpc-client.test.ts`,
    `e2e/secret-host.spec.ts`.
+7. **A tool's sign-in is the tool's own.** Centralu starts the tool's official sign-in and keeps nothing of it. An API
+   key goes from the field to the tool on its stdin: only a full credential can send it, and it is in no file of
+   Centralu, log, event, mail or command line. The address of a browser sign-in is opened by the host and told to no
+   window; a page or code a window shows is one the tool gave, over https on that tool's own host;
+   the hub checks the host again for a linked computer. Left open: whose sign-in its code belongs to
+   (security-known-gaps.md §3.8). A sign-in that runs ends with the host. Guard: `adapters/core/sign-in.test.ts`, `adapters/codex/sign-in.test.ts`,
+   `adapters/claude/sign-in.test.ts`, `adapters/grok/sign-in-command.test.ts`, `adapters/opencode/sign-in.test.ts`,
+   `lifecycle/shutdown.test.ts`, `links/links-lifecycle.test.ts`, `links/router.test.ts`, `rpc-client.test.ts`.
 
 ### Local transport
 

@@ -60,7 +60,8 @@ export function updateOverFakeSsh() {
   const running = () => (existsSync(data('running')) ? readFileSync(data('running'), 'utf8') : null)
   const asked = (version: string) => (existsSync(data('connections')) ? readFileSync(data('connections'), 'utf8').split('\n').filter((v) => v === version).length : 0)
 
-  const control = (env: Record<string, string> = {}, o: { exec?: HostControl['exec']; followMs?: number } = {}) => {
+  type Overrides = Pick<Partial<HostControl>, 'exec' | 'followMs' | 'beforeStop'>
+  const control = (env: Record<string, string> = {}, o: Overrides = {}) => {
     const t = new SshTunnel({ target: 'box', ssh: machine.ssh, env: machine.env(env) })
     const send: HostControl['exec'] = (cmd) => {
       const r = t.exec(cmd)
@@ -79,6 +80,7 @@ export function updateOverFakeSsh() {
       step: (s: UpdateStep) => void (seen.at(-1) !== s && seen.push(s)),
       pollMs: 100,
       ...(o.followMs ? { followMs: o.followMs } : {}),
+      ...(o.beforeStop ? { beforeStop: o.beforeStop } : {}),
     }
     return { c, seen, t, send }
   }
@@ -86,7 +88,7 @@ export function updateOverFakeSsh() {
     mkdirSync(data(), { recursive: true })
     writeFileSync(data('fake-env.json'), JSON.stringify(env))
   }
-  const update = (version: string, env: Record<string, string> = {}, o: { exec?: HostControl['exec']; followMs?: number } = {}) => {
+  const update = (version: string, env: Record<string, string> = {}, o: Overrides = {}) => {
     tell(env)
     const { c, seen } = control(env, o)
     return { seen, done: updateRemote(c, { version, runtime, registry: { registry: reg.url }, nodeDist: `${reg.url}/dist` }) }

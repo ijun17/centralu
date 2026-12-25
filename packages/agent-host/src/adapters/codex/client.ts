@@ -30,6 +30,7 @@ export class CodexClient {
   private pending = new PendingRequests()
   private closed = false
   private finished = false
+  private readonly log: (what: string, line: string) => void
 
   constructor(
     private handlers: CodexClientHandlers,
@@ -40,8 +41,10 @@ export class CodexClient {
       spawn?: (spec: AgentSpawnSpec) => AgentProcess
       sessionId?: string
       env?: Record<string, string>
+      quiet?: boolean
     } = {},
   ) {
+    this.log = opts.quiet ? () => {} : (what, line) => console.error(`[codex] ${what}:`, line.slice(0, 200))
     const launch = codexLaunch(opts.command ?? toolCommand('codex'))
     this.proc = startToolProcess(
       { command: launch.command, args: [...launch.args, ...(opts.args ?? ['app-server'])], ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }), env: { ...launch.env(process.env), ...opts.env } },
@@ -59,7 +62,7 @@ export class CodexClient {
 
     const lines = lineSplitter((line) => this.onLine(line))
     this.proc.stdout.on('data', (chunk: Buffer | string) => lines.push(chunk))
-    logToolStderr(this.proc, 'codex')
+    logToolStderr(this.proc, 'codex', opts.quiet ? () => null : undefined)
     this.proc.on('exit', (code) => {
       if (this.finished) return
       this.finished = true
@@ -79,12 +82,12 @@ export class CodexClient {
       if (line.startsWith('{')) {
         this.pending.rejectAll(new Error(`codex sent a frame this client could not parse (${line.length.toLocaleString()} bytes) — a waiting reply may have been destroyed`))
       }
-      console.error('[codex] non-JSON output:', line.slice(0, 200))
+      this.log('non-JSON output', line)
       return
     }
     const frame = RPC_FRAME.safeParse(raw)
     if (!frame.success) {
-      console.error('[codex] a frame that is not a JSON-RPC message:', line.slice(0, 200))
+      this.log('a frame that is not a JSON-RPC message', line)
       return
     }
     const msg = frame.data

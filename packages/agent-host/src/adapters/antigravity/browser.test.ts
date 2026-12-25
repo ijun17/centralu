@@ -3,7 +3,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { FakeAcpPeer, type PeerScript } from '../acp/fake-peer.test-helpers.js'
 import type { AgentSpawnSpec } from '../contract.js'
 import { agyHome, browserFolder, notOwnFolder, spareFolder, windowsBrowserCommand, type FolderFact } from './agent-files.js'
-import { InstallFailure } from './failure.js'
+import { SetupFailure } from '../core/setup-failure.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { AGY_RELEASE } from './release.js'
 import { agentSignInUrl, googleAuthorizeUrl, runSignIn } from './sign-in.js'
@@ -381,8 +381,8 @@ describe('a path BROWSER cannot carry', () => {
       () => null,
       (e: unknown) => e,
     )
-    expect(err).toBeInstanceOf(InstallFailure)
-    const message = (err as InstallFailure).message
+    expect(err).toBeInstanceOf(SetupFailure)
+    const message = (err as SetupFailure).message
     expect(message).toContain(n.home.root)
     expect(message).toContain(spare)
     expect(message).toContain('";"')

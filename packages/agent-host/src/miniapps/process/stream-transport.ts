@@ -1,9 +1,6 @@
 import type { Readable, Writable } from 'node:stream'
-import { ReadBuffer, serializeMessage, type JSONRPCMessage, type Transport } from '@modelcontextprotocol/client'
-import { errorMessage } from '@cc/protocol'
-
-const LINE_HEAD_BYTES = 200
-const READ_CEILING = '10 MiB'
+import { deserializeMessage, serializeMessage, type JSONRPCMessage, type Transport } from '@modelcontextprotocol/client'
+import { ANSWER_LIMIT, OutputLine } from './large-answer.js'
 
 export class StreamTransport implements Transport {
   readonly pid: number | null
@@ -12,9 +9,8 @@ export class StreamTransport implements Transport {
   onerror?: (error: Error) => void
   onmessage?: (message: JSONRPCMessage) => void
 
-  private buf = new ReadBuffer()
   private closed = false
-  private lineHead = Buffer.alloc(0)
+  private line = new OutputLine()
   private readonly onBroken: ((why: string) => void) | undefined
 
   constructor(
@@ -28,27 +24,11 @@ export class StreamTransport implements Transport {
 
   async start(): Promise<void> {
     this.readable.on('data', (chunk: Buffer) => {
-      if (this.closed) return
-      this.noteLineHead(chunk)
-      try {
-        this.buf.append(chunk)
-      } catch (e) {
-        const why = `its output passed the ${READ_CEILING} a line may take with no newline, so its connection was closed. The line starts: ${JSON.stringify(this.lineHead.toString('utf8'))}`
-        this.onBroken?.(why)
-        this.onerror?.(new Error(`${why} (${errorMessage(e)})`))
-        void this.close()
-        return
-      }
-      for (;;) {
-        let msg: JSONRPCMessage | null
-        try {
-          msg = this.buf.readMessage()
-        } catch (e) {
-          this.onerror?.(e as Error)
-          continue
-        }
-        if (msg === null) break
-        this.onmessage?.(msg)
+      for (let rest = chunk; rest.length > 0 && !this.closed; ) {
+        const end = rest.indexOf(0x0a)
+        const part = end < 0 ? rest : rest.subarray(0, end + 1)
+        rest = rest.subarray(part.length)
+        this.take(part, end >= 0)
       }
     })
     this.readable.on('error', (e) => this.onerror?.(e))
@@ -64,11 +44,32 @@ export class StreamTransport implements Transport {
     })
   }
 
-  private noteLineHead(chunk: Buffer): void {
-    const end = chunk.lastIndexOf(0x0a)
-    const rest = end < 0 ? chunk : chunk.subarray(end + 1)
-    const kept = end < 0 ? this.lineHead : Buffer.alloc(0)
-    if (end >= 0 || kept.length < LINE_HEAD_BYTES) this.lineHead = Buffer.concat([kept, rest.subarray(0, LINE_HEAD_BYTES - kept.length)])
+  private take(chunk: Buffer, endsLine: boolean): void {
+    const line = this.line
+    line.add(chunk)
+    if (line.hopeless) return this.breakOff()
+    if (!endsLine) return
+    const text = line.tooLong ? line.refusal() : line.text
+    const message = text === null ? null : this.read(text)
+    if (line.tooLong && !message) return this.breakOff()
+    this.line = new OutputLine()
+    if (message) this.onmessage?.(message)
+  }
+
+  private read(line: string): JSONRPCMessage | null {
+    try {
+      return deserializeMessage(line)
+    } catch (e) {
+      if (!(e instanceof SyntaxError)) this.onerror?.(e as Error)
+      return null
+    }
+  }
+
+  private breakOff(): void {
+    const why = `its output passed the ${ANSWER_LIMIT} a line may take with no newline, so its connection was closed. The line starts: ${JSON.stringify(this.line.start)}`
+    this.onBroken?.(why)
+    this.onerror?.(new Error(why))
+    void this.close()
   }
 
   async close(): Promise<void> {

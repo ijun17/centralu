@@ -11,7 +11,7 @@ describe('a stored Grok sign-in that no longer works', () => {
     os.programs.add('/home/person/.grok/bin/grok', (ctx) => {
       ctx.stdout.write('grok 1.0.106 (f5c6f2a85b5a)\n')
     })
-    os.files.writeFileSync('/home/person/.grok/auth.json', '{}')
+    os.files.writeFileSync('/home/person/.grok/auth.json', '{"https://auth.x.ai::client":{"key":"stored"}}')
     const profile = grokProfile({ os })
     expect(await profile.detect()).toMatchObject({ installed: true, loggedIn: true })
     const { spawn, state } = replaySpawner(recordingAt(SIGNED_OUT))
