@@ -187,27 +187,38 @@ export function sidebarLayoutTests(): void {
       expect(refused).toEqual([])
     })
 
-    test('the largest things it can ask for cover nothing outside', async ({ page }) => {
-      const huge = `<style>
-        div { width: 1000em; height: 1000em; min-width: 1000em; background-color: #ff0000; transform: translate(1000px, 0) scale(10); }
-        row { width: 1000px; height: 1000px; background-color: #ff0000; transform: scale(10); }
-      </style><session for="sessions.finished"><row><name/></row></session><div/>`
-      await scene(page, LAYOUTS['by state'])
-      const width = (await page.getByTestId('sidebar').boundingBox())!.width
-      await show(page, huge)
-      await expect(row(page, 'two')).toHaveCSS('background-color', 'rgb(255, 0, 0)')
-      expect((await page.getByTestId('sidebar').boundingBox())!.width).toBe(width)
-      const covered = await page.evaluate((edge) => {
-        const drawn = document.querySelector('[data-testid="drawn-sidebar"]')!
-        const out: string[] = []
-        for (let x = edge + 2; x < innerWidth; x += 40) for (let y = 2; y < innerHeight; y += 40) if (drawn.contains(document.elementFromPoint(x, y))) out.push(`${x},${y}`)
-        return out
-      }, (await page.getByTestId('sidebar').boundingBox())!.x + width)
-      expect(covered).toEqual([])
-      const handle = (await page.getByTestId('sidebar-resize').boundingBox())!
-      const onTop = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[data-testid]')?.getAttribute('data-testid'), [handle.x + handle.width / 2 - 1, handle.y + handle.height / 2])
-      expect(onTop).toBe('sidebar-resize')
-    })
+    for (const across of [1280, 480])
+      test(`the largest things it can ask for cover nothing outside, ${across} px wide`, async ({ page }) => {
+        const huge = `<style>
+          div { width: 1000em; height: 1000em; min-width: 1000em; background-color: #ff0000; transform: translate(1000px, 0) scale(10); }
+          row { width: 1000px; height: 1000px; background-color: #ff0000; transform: scale(10); }
+        </style><session for="sessions.finished"><row><name/></row></session><div/>`
+        await scene(page, LAYOUTS['by state'])
+        await page.setViewportSize({ width: across, height: 860 })
+        const sidebar = page.getByTestId('sidebar')
+        if (across === 480) {
+          await expect(sidebar).toHaveAttribute('data-shown', 'false')
+          await page.getByTestId('sidebar-toggle').click()
+        }
+        await expect(sidebar).toHaveAttribute('data-shown', 'true')
+        await expect.poll(async () => (await sidebar.boundingBox())!.x).toBe(0)
+        const before = (await sidebar.boundingBox())!
+        await show(page, huge)
+        await expect(row(page, 'two')).toHaveCSS('background-color', 'rgb(255, 0, 0)')
+        expect(await sidebar.boundingBox()).toEqual(before)
+        const covered = await page.evaluate(({ x, y, width, height }) => {
+          const drawn = document.querySelector('[data-testid="drawn-sidebar"]')!
+          const inside = (left: number, top: number) => left >= x && left <= x + width && top >= y && top <= y + height
+          const out: string[] = []
+          for (let left = 2; left < innerWidth; left += 20)
+            for (let top = 2; top < innerHeight; top += 20) if (!inside(left, top) && drawn.contains(document.elementFromPoint(left, top))) out.push(`${left},${top}`)
+          return out
+        }, before)
+        expect(covered).toEqual([])
+        const handle = (await page.getByTestId('sidebar-resize').boundingBox())!
+        const onTop = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[data-testid]')?.getAttribute('data-testid'), [handle.x + handle.width / 2 - 1, handle.y + handle.height / 2])
+        expect(onTop).toBe('sidebar-resize')
+      })
 
     test('a person who wants less motion sees none, also on an element without a class', async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -1,0 +1,4 @@
+{
+  "bytes": 45000,
+  "reason": "Prototype: a layout file draws the sidebar (#3197). Measured 2,002,577 B against main's 1,957,960 B at 94ce8d3ab (+44,617 B): about 25 KB is the parser in the store chunk, because the window reads the stored file again and never trusts it, and about 19 KB is the drawing in the main chunk. No new dependency; the guide text for agents is not in the bundle."
+}
