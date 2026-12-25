@@ -12,8 +12,7 @@ import { canStep, centerFloor, projectScreenOf, screenExists, usableThemeFiles, 
 import { showsIntro } from '../store/screens.js'
 import { dialogOpen } from '../store/layers.js'
 import { useCounts } from '../store/selectors.js'
-import { FirstReadFailed } from '../features/sidebar/NoProjects.jsx'
-import { Sidebar } from '../features/sidebar/Sidebar.jsx'
+import { Sidebar, SidebarFailureInTheMiddle } from '../features/sidebar/Sidebar.jsx'
 import { EvidencePanel } from '../features/evidence/EvidencePanel.jsx'
 import { Overlay, overlayCovers } from '../features/evidence/Overlay.jsx'
 import { SessionView } from '../features/session/SessionView.jsx'
@@ -34,7 +33,7 @@ import { Button } from '../components/Button.jsx'
 import { InboxPill } from '../features/inbox/InboxPill.jsx'
 import { TopBarEnd } from './TopBarEnd.jsx'
 import { CloseIcon, SidebarIcon, StepIcon, TOP_BAR_ICON } from '../components/icons.jsx'
-import { overToggles, useNarrow } from './useNarrow.js'
+import { overToggles, useNarrow, useSidebarShown } from './useNarrow.js'
 import { lazyComponent } from '../components/lazy.jsx'
 import { useWindowListeners } from './windowListeners.js'
 
@@ -155,7 +154,7 @@ function Body() {
   const projectScreen = useStore(projectScreenOf)
   const covered = useStore(overlayCovers)
   const ready = useStore((s) => s.workspaceReady)
-  const { narrow, shown: sidebarShown } = useSidebarShown()
+  const narrow = useNarrow()
   const closeOver = useStore((s) => s.closeOver)
   useEffect(() => {
     if (!narrow) closeOver()
@@ -166,9 +165,7 @@ function Body() {
       <div className="relative flex min-h-0 flex-1">
         <Sidebar />
         <div className="relative flex min-h-0 min-w-0 flex-1" data-testid="screen-waiting">
-          <div className="m-auto max-w-sm">
-            <FirstReadFailed here={!sidebarShown} />
-          </div>
+          <SidebarFailureInTheMiddle />
         </div>
       </div>
     )
@@ -243,13 +240,8 @@ function TopBar() {
   )
 }
 
-function useSidebarShown() {
-  const narrow = useNarrow()
-  return { narrow, shown: useStore((s) => (narrow ? s.over === 'sidebar' : !s.sidebarHidden)) }
-}
-
 function SidebarToggle() {
-  const { shown } = useSidebarShown()
+  const shown = useSidebarShown()
   const sc = useShortcut()
   return (
     <IconButton

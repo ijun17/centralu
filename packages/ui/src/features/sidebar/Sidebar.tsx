@@ -13,7 +13,7 @@ import { ReportButton } from './ReportButton.jsx'
 import { SearchField } from '../palette/SearchField.jsx'
 import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
 import { ProjectBlock } from './project/ProjectBlock.jsx'
-import { OVER_SLIDE, useOver } from '../../app/useNarrow.js'
+import { OVER_SLIDE, useOver, useSidebarShown } from '../../app/useNarrow.js'
 
 export function Sidebar() {
   const drawn = useShownLayout()
@@ -60,6 +60,15 @@ export function Sidebar() {
       />
       {drawn === null ? <PresentSidebar /> : <DrawnSidebar text={drawn} otherwise={<PresentSidebar />} />}
     </aside>
+  )
+}
+
+export function SidebarFailureInTheMiddle() {
+  const inSidebar = useSidebarShown()
+  return (
+    <div className="m-auto max-w-sm">
+      <FirstReadFailed here={!inSidebar} />
+    </div>
   )
 }
 
