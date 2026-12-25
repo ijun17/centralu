@@ -3,13 +3,14 @@ import { newSession, nextFrames, setup } from './fixtures/control.js'
 
 const ROWS = 1000
 const TARGET = 500
+const LANDING_FRAMES = 40
 
-async function jumpFarBack(page: Page) {
+async function jumpTo(page: Page, target: number, stored = ROWS) {
   await page.setViewportSize({ width: 1200, height: 700 })
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'long task')
   const id = await page.evaluate(
-    async ({ rows, target }) => {
+    async (rows) => {
       const m = (window as any).__mock
       const store = (window as any).__store
       const sid = store.getState().focusedSessionId as string
@@ -32,16 +33,21 @@ async function jumpFarBack(page: Page) {
         if (w.__holding && !q.role) await new Promise<void>((go, fail) => w.__held.push({ go, fail }))
         return load(q)
       }
-      store.getState().goToRow(sid, target)
       return sid
     },
-    { rows: ROWS, target: TARGET },
+    stored,
   )
+  await expect(page.getByTestId('chat-stream')).toContainText(`row ${stored}.`)
+  await nextFrames(page, LANDING_FRAMES)
+  await page.evaluate(({ sid, target }) => (window as any).__store.getState().goToRow(sid, target), { sid: id, target })
   await expect(page.locator('[data-search-hit]')).toBeInViewport()
   await expect(page.getByTestId('chat-stream')).not.toHaveAttribute('data-settling', /.*/)
+  await nextFrames(page, LANDING_FRAMES)
   await page.evaluate(() => ((window as any).__holding = true))
   return id
 }
+
+const jumpFarBack = (page: Page) => jumpTo(page, TARGET)
 
 const gap = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().history[sid].gap ?? null, id)
 const line = (page: Page) => page.getByTestId('load-between')
@@ -179,4 +185,13 @@ test('the line stands between the two sides: copied with them, and no question f
     el.scrollTop += row.getBoundingClientRect().bottom - el.getBoundingClientRect().top + 2
   })
   await expect(page.getByTestId('sticky-user')).toContainText('question 891.')
+})
+
+test('a jump in a conversation that fits the view goes on following what is written (#3125)', async ({ page }) => {
+  const id = await jumpTo(page, 2, 3)
+  await page.evaluate((sid) => {
+    const words = 'More words of this answer. '.repeat(200)
+    ;(window as any).__mock.emit({ sessionId: sid, type: 'message_delta', role: 'assistant', text: `${words}\n\nThe last words.`, messageId: 'live' })
+  }, id)
+  await expect(page.getByText('The last words.')).toBeInViewport()
 })

@@ -117,7 +117,7 @@ export function useChatScroll({
       letGoAt.current === null
         ? stickAfterScroll({ sticking: stickToBottom.current, lastTop: lastTop.current, pos: el })
         : { sticking: stickToBottom.current, lastTop: el.scrollTop }
-    stickToBottom.current = next.sticking
+    stickToBottom.current = next.sticking && (stickToBottom.current || !stillLanding.current)
     wasAtBottom.current = stickToBottom.current
     lastHeight.current = el.scrollHeight
     if (!stillLanding.current) setStickToBottom(sessionId, next.sticking)
@@ -166,7 +166,10 @@ export function useChatScroll({
         const el = scrollRef.current
         if (!el) return
         if (step(el) && ++frames < LANDING_FRAMES) landing.current = requestAnimationFrame(frame)
-        else endLanding()
+        else {
+          endLanding()
+          wasAtBottom.current = stickToBottom.current ||= isAtBottom(el)
+        }
       }
       landing.current = requestAnimationFrame(frame)
     },
