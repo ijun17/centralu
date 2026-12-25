@@ -414,16 +414,30 @@ const HELP = `${APP_NAME} ${pkg.version}
 
 Requires: Node ${NODE_FLOOR}+, and the claude or codex CLI (the app's first screen reports the status)`
 
+const OPTIONS = { install: ['--force'], uninstall: [], update: [] }
+
+function answeredWithHelp(command, args) {
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(HELP)
+    return true
+  }
+  const unknown = args.find((a) => !OPTIONS[command].includes(a))
+  if (unknown === undefined) return false
+  console.error(`unknown option for ${command}: ${unknown}\n\n${HELP}`)
+  process.exitCode = 1
+  return true
+}
+
 const [cmd, ...rest] = process.argv.slice(2)
 switch (cmd) {
   case 'install':
-    install(rest.includes('--force'))
+    if (!answeredWithHelp(cmd, rest)) install(rest.includes('--force'))
     break
   case 'uninstall':
-    uninstall()
+    if (!answeredWithHelp(cmd, rest)) uninstall()
     break
   case 'update':
-    await update()
+    if (!answeredWithHelp(cmd, rest)) await update()
     break
   case 'serve': {
     const args = parseServeArgs(rest)
