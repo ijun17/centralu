@@ -1,4 +1,4 @@
-import { UPDATE_AGENT_CLIS, autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRefusal, TEXT_SIZES, THEME_TOKENS, type AutoCompact, type ThemeFileEntry, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { LAYOUT_GUIDE, PRESENT_LAYOUT, UPDATE_AGENT_CLIS, autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRefusal, TEXT_SIZES, THEME_TOKENS, type AutoCompact, type ThemeFileEntry, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { PreferencesTexts, PreferenceStays, PreferencePart } from '../../preferences/port.js'
 import { cardWithdrawn, plainQuoted, cardDenied } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
@@ -55,7 +55,7 @@ const STAYS: Record<PreferenceStays, string> = {
 
 export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   unread: (reason) => `Could not read the preferences: ${reason}`,
-  settings: ({ prefs: p, levels, choices, files, themeFile, sleep, updates, versions }) => {
+  settings: ({ prefs: p, levels, choices, files, themeFile, sidebarLayout, sleep, updates, versions }) => {
     const named = (id: string) => {
       const c = choices.find((x) => x.id === id)
       return c ? `${plainQuoted(c.name)} [${c.id}]` : `[${plainQuoted(id)}] (no such theme; the stylesheet's own is shown)`
@@ -85,8 +85,10 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
       'Interface',
       `- Send with Ctrl+Enter instead of Enter: ${onOff(p.sendWithModifierEnter)} (set_preferences sendWithModifierEnter)`,
       `- Sidebar groups folded: ${p.foldedGroups.length} (set_preferences foldedGroups folds or unfolds a session's children)`,
+      `- Sidebar drawn by: ${p.sidebarLayout?.now ? 'a layout file' : "Centralu's own"} (get_preferences sidebarLayout shows how to write one)`,
       "Limits on agents (set_agent_limits changes them, behind the person's card)",
       `- Levels of sessions in a project: ${levels}`,
+      ...(sidebarLayout ? ['', LAYOUT_GUIDE, '', p.sidebarLayout?.now ? 'THE LAYOUT SHOWN NOW' : "CENTRALU'S OWN SIDEBAR, WRITTEN AS A LAYOUT", p.sidebarLayout?.now ?? PRESENT_LAYOUT] : []),
     ].join('\n')
   },
   themeFileId: (id) => `themeFile.id ${plainQuoted(id)} is not a theme id: lowercase letters, digits and dashes, up to 60. Leave it out for a new file.`,
@@ -123,6 +125,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
     if (set.includes('sendWithModifierEnter')) parts.push(`send with ${now.sendWithModifierEnter ? 'Ctrl+Enter (Enter breaks the line)' : 'Enter'}`)
     if (set.includes('agentModels')) parts.push(`models for started agents: ${agentModelsText(now.agentModels)}`)
     if (set.includes('foldedGroups')) parts.push(`${now.foldedGroups.length} sidebar ${now.foldedGroups.length === 1 ? 'group' : 'groups'} folded`)
+    if (set.includes('sidebarLayout')) parts.push(`the sidebar is drawn by ${now.sidebarLayout?.now ? 'your layout' : "Centralu's own"}; Settings, Appearance takes the person back to the one before`)
     return `Now: ${parts.join('; ')}.`
   },
   modelNotListed: (tool, model) => `Note: ${plainQuoted(model, 200)} is not in ${tool}'s current list (agent_models); saved as typed.`,
@@ -137,6 +140,8 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   notThemeFileId: (id) => `${plainQuoted(id)} is not a theme file id; get_preferences lists them.`,
   noThemeFile: (id) => `No theme file [${id}]; get_preferences lists them.`,
   themeFileRemoved: (id, keptAt, back) => `Removed the theme file [${id}]; it is kept at ${plainQuoted(keptAt, 300)} (move it back to restore it).${back ? ' A side that showed it is back on its preset.' : ''}`,
+  layoutFaults: (faults) => `The sidebar stays as it is. ${faults.map((f) => `Line ${f.line}: ${f.reason}`).join('\n')}`,
+  layoutWarnings: (warnings) => `Warning: ${warnings.join(' ')}`,
   themeNotPicked: (why) => `Theme: not picked. ${why}`,
   failed: (part, why) => `${PARTS[part]}: ${why}`,
   answer: (done, failed) => [...done, ...(failed.length ? [`Not changed: ${failed.join(' ')}`] : [])].join('\n'),

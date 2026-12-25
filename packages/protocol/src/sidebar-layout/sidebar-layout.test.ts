@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { LAYOUT_ELEMENTS, LAYOUT_FACTS, LAYOUT_LIMITS } from './names.js'
+import { LAYOUT_GUIDE, PRESENT_LAYOUT } from './guide.js'
+import { LAYOUT_COLORS, LAYOUT_ELEMENTS, LAYOUT_FACTS, LAYOUT_LIMITS } from './names.js'
 import { readSidebarLayout } from './parse.js'
 import { STYLE_PROPERTIES } from './style-values.js'
 
@@ -21,7 +22,7 @@ function faultsOf(text: string) {
 const reasons = (text: string) => faultsOf(text).map((f) => f.reason).join('\n')
 
 describe('a sidebar layout file (#3197)', () => {
-  it.each(Object.entries(EXAMPLES))('reads %s without a fault or a warning', (_, text) => {
+  it.each([...Object.entries(EXAMPLES), ['the present sidebar', PRESENT_LAYOUT]])('reads %s without a fault or a warning', (_, text) => {
     expect(layoutOf(text).warnings).toEqual([])
   })
 
@@ -57,6 +58,18 @@ describe('a sidebar layout file (#3197)', () => {
   it('warns when waiting or stopped sessions can stay out of sight', () => {
     expect(layoutOf(inProject(LIST)).warnings).toHaveLength(2)
     expect(layoutOf(`<session for="sessions.waiting"><row><name/></row></session>${inProject(LIST)}`).warnings).toHaveLength(1)
+  })
+})
+
+describe('the guide an agent reads (#3197)', () => {
+  it('names every element, fact and color, and its example has no fault', () => {
+    const missing = [
+      ...[...LAYOUT_ELEMENTS.keys()].filter((name) => !LAYOUT_GUIDE.includes(`<${name}`)),
+      ...[...LAYOUT_FACTS.keys()].filter((name) => !new RegExp(`^  ${name} `, 'm').test(LAYOUT_GUIDE)),
+      ...[...LAYOUT_COLORS].filter((name) => !LAYOUT_GUIDE.includes(`--${name}`)),
+    ]
+    expect(missing).toEqual([])
+    expect(faultsOf(LAYOUT_GUIDE.split('EXAMPLE\n')[1] ?? '')).toEqual([])
   })
 })
 

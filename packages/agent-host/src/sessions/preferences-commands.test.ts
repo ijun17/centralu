@@ -163,6 +163,54 @@ describe('get_preferences', () => {
   })
 })
 
+describe('a sidebar layout (#3197)', () => {
+  const layout = (color: string) => `<style>row { color: ${color}; }</style>\n<session for="sessions.waiting"><row><name/></row></session><session for="sessions.stopped"><row><name/></row></session>`
+
+  it('is checked, shown at once and kept beside the one before, with no card', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    const [first, second] = [layout('#fff'), layout('#eee')]
+    const set = await run(orc.id, 'set_preferences', { sidebarLayout: first })
+    expect(set.isError).toBeFalsy()
+    expect(set.text).not.toContain('Warning')
+    expect(await prefs()).toMatchObject({ sidebarLayout: { now: first, before: null } })
+    expect(announced).toContain('prefs_changed')
+    await run(orc.id, 'set_preferences', { sidebarLayout: second })
+    await run(orc.id, 'set_preferences', { sidebarLayout: second })
+    expect(await prefs()).toMatchObject({ sidebarLayout: { now: second, before: first } })
+    await run(orc.id, 'set_preferences', { sidebarLayout: '' })
+    expect(await prefs()).toMatchObject({ sidebarLayout: { now: null, before: second } })
+    expect(card(orc.id)).toBeUndefined()
+  })
+
+  it('with a fault it answers with the line and the reason, and the last good one stays', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    const good = layout('#fff')
+    await run(orc.id, 'set_preferences', { sidebarLayout: good })
+    const refused = await run(orc.id, 'set_preferences', { sidebarLayout: `${good}\n<img/>`, textSize: 1.25 })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toMatch(/Line 3: .*img/)
+    expect(await prefs()).toMatchObject({ sidebarLayout: { now: good, before: null }, textSize: 1 })
+  })
+
+  it('says which sessions a layout leaves out, and shows it', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    const set = await run(orc.id, 'set_preferences', { sidebarLayout: '<search/>' })
+    expect(set.isError).toBeFalsy()
+    expect(set.text).toContain('Warning: The layout leaves out')
+    expect(await prefs()).toMatchObject({ sidebarLayout: { now: '<search/>' } })
+  })
+
+  it('the rules and the layout shown now come on demand only', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    expect((await run(orc.id, 'get_preferences')).text).not.toContain('SIDEBAR LAYOUT FILE')
+    const own = (await run(orc.id, 'get_preferences', { sidebarLayout: true })).text
+    expect(own).toContain('SIDEBAR LAYOUT FILE')
+    expect(own).toContain("CENTRALU'S OWN SIDEBAR")
+    await run(orc.id, 'set_preferences', { sidebarLayout: layout('#fff') })
+    expect((await run(orc.id, 'get_preferences', { sidebarLayout: true })).text).toContain(layout('#fff'))
+  })
+})
+
 describe('auto compact (#1376)', () => {
   it('get_preferences says where agents compact, and set_preferences changes the share and the control, no card', async () => {
     const orc = await mgr.assistantSlot.assistant()

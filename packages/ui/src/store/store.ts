@@ -182,7 +182,6 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     panelWidth: PANEL_DEFAULT,
     sidebarWidth: SIDEBAR_DEFAULT,
     sidebarHidden: false,
-    sidebarLayout: null,
     over: null,
     foldedProjects: [],
     projectPanels: {} as Record<string, ProjectArrangement>,

@@ -15,7 +15,7 @@ import { ProjectBlock } from './project/ProjectBlock.jsx'
 import { OVER_SLIDE, useOver } from '../../app/useNarrow.js'
 
 export function Sidebar() {
-  const drawn = useStore((s) => s.sidebarLayout)
+  const drawn = useStore((s) => s.prefs.sidebarLayout?.now ?? null)
   const width = useStore((s) => s.sidebarWidth)
   const setSidebarWidth = useStore((s) => s.setSidebarWidth)
   const zoom = useTextZoom()
