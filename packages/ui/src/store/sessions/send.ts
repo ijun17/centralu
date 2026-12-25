@@ -1,4 +1,4 @@
-import { errorMessage } from '@cc/protocol/client'
+import { errorMessage, isRecord } from '@cc/protocol/client'
 import type { SessionSummary } from '@cc/core'
 import { formatBytes } from '../../app/format.js'
 import type { AppState, Draft, StoreGet, StoreSet } from '../state.js'
@@ -43,6 +43,8 @@ type UnsureSend = {
   prevInterruption?: SessionSummary['interruption']
 }
 const unsureSends = new Map<number, UnsureSend>()
+
+const linkDropped = (e: unknown): boolean => isRecord(e) && isRecord(e.data) && e.data.reason === 'dropped'
 
 export const sendIsUnsure = (sessionId: string): boolean => [...unsureSends.values()].some((u) => u.sessionId === sessionId)
 
@@ -140,8 +142,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
     const count = (d: number) =>
       set((s) => {
         const n = (s.uploading[countedBy] ?? 0) + d
-        const { [countedBy]: _was, ...rest } = s.uploading
-        return { uploading: n > 0 ? { ...rest, [countedBy]: n } : rest }
+        return { uploading: n > 0 ? { ...s.uploading, [countedBy]: n } : omitKey(s.uploading, countedBy) }
       })
     count(1)
     try {
@@ -225,9 +226,11 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
       )
     } catch (err) {
       const e = err as Error & { code?: string }
-      if (e.code === 'connection_lost') {
+      const behindLink = linkDropped(err)
+      if (behindLink || e.code === 'connection_lost') {
         unsureSends.set(seq, { sessionId, text, attachments, prevState, prevInterruption })
         set({ toast: 'Connection lost while sending — checking whether it arrived once reconnected' })
+        if (behindLink) void settleUnsureSends(get, set)
         return
       }
       unsend(set, { seq, sessionId, text, attachments, prevState, prevInterruption }, e.message)
