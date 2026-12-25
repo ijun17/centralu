@@ -178,6 +178,19 @@ impl Supervisor {
         host_proc::store_work::read(&data)
     }
 
+    pub fn log_first_screen(&self) {
+        #[cfg(target_os = "macos")]
+        {
+            static ONCE_PER_WINDOW: std::sync::Once = std::sync::Once::new();
+            ONCE_PER_WINDOW.call_once(|| {
+                let data = self.data.lock().ok().and_then(|d| d.clone());
+                if let (Some(data), Ok(ran)) = (data, centralu_keeper_core::os::running_for()) {
+                    crate::shell::log(&data, &format!("first screen {} ms after the window's process started", ran.as_millis()));
+                }
+            });
+        }
+    }
+
     pub fn start(&self, app: AppHandle) {
         let start = start_plan(&app);
         self.remember_serve(&start);

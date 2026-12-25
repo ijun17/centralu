@@ -65,8 +65,16 @@ export class ProjectRegistry {
   }
 
   async projectInfo(id: string, path: string): Promise<ProjectInfo> {
-    const row = this.projectRow(id)
     const git = await gitSummary(this.files().workspace(id, path).git)
+    return { ...this.infoWithoutGit(id, path), git: git.isRepo ? git : null }
+  }
+
+  projectsWithoutGit(): ProjectInfo[] {
+    return this.host.store.projects.listProjects().map((p) => ({ ...this.infoWithoutGit(p.id, p.path), git: null, gitUnread: true }))
+  }
+
+  private infoWithoutGit(id: string, path: string): Omit<ProjectInfo, 'git'> {
+    const row = this.projectRow(id)
     const stored = row?.defaultTool
     const placeOf = this.host.store.projects.placeOf(id)
     return {
@@ -80,7 +88,6 @@ export class ProjectRegistry {
         const trunk = this.host.store.projects.worktreeTrunk(id)
         return trunk ? { sessionId: this.host.store.projects.worktreeManager(id)?.sessionId ?? '', baseBranch: trunk } : null
       })(),
-      git: git.isRepo ? git : null,
     }
   }
 

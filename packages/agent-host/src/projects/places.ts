@@ -5,7 +5,7 @@ import type { SessionCore } from '../sessions/port.js'
 import { removeData } from '../dev-services/data-folder.js'
 import { gitValidBranchName, gitWorktreeDirty, gitWorktreeList, uncommittedWork, UNPUBLISHED_UNKNOWN } from '../dev-services/git-worktree.js'
 import { runGit } from '../dev-services/git-exec.js'
-import { canonicalPath } from '../dev-services/path-guard.js'
+import { canonicalPath, canonicalPathLater } from '../dev-services/path-guard.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { isUuid } from '../kernel/uuid.js'
 import { realOs } from '../os/real.js'
@@ -97,19 +97,26 @@ type Release = <T>(projectId: string, during: () => Promise<T>) => Promise<T>
 
 type SettleOps = { deleteProject: (id: string) => Promise<void>; release: Release; stopping: AbortSignal }
 
-export async function settlePlace(host: SettleHost, ops: SettleOps, id: string): Promise<Settled> {
+function foldersInUse(host: SettleHost): string[] {
+  const stored = host.store.sessions.folders().flatMap((s) => (s.cwd && host.meta.has(s.id) ? [s.cwd] : []))
+  return [...new Set([...stored, ...[...host.starting.values()].map((s) => s.cwd)])]
+}
+
+export const realFoldersInUse = (host: SettleHost): Promise<string[]> => Promise.all(foldersInUse(host).map(canonicalPathLater))
+
+export async function settlePlace(host: SettleHost, ops: SettleOps, id: string, inUse?: readonly string[]): Promise<Settled> {
+  const inProject = () => [...host.meta.values(), ...host.starting.values()].some((s) => s.projectId === id)
+  if (inProject()) return 'left'
   const path = host.store.projects.listProjects().find((p) => p.id === id)?.path
   if (!path || !inPlaceFolder(host, id, path)) return 'left'
   const folder = canonicalPath(path)
-  const occupied = () =>
-    [...host.meta.values()].some((s) => {
-      const cwd = host.store.sessions.sessionCwd(s.id)
-      return s.projectId === id || (!!cwd && realOs().paths.inside(folder, canonicalPath(cwd)))
-    }) || [...host.starting.values()].some((s) => s.projectId === id || realOs().paths.inside(folder, canonicalPath(s.cwd)))
-  if (occupied()) return 'left'
+  const holds = (real: readonly string[]) => real.some((used) => realOs().paths.inside(folder, used))
+  const held = () => holds(foldersInUse(host).map(canonicalPath))
+  const occupied = () => inProject() || held()
+  if ((!inUse || holds(inUse)) && held()) return 'left'
   if (!host.store.projects.placeOf(id)) console.error(`[projects] settling ${path} as the place it was made as: an earlier build kept it as a project of this machine`)
   const work = realOs().files.existsSync(path) ? await workIn(path) : null
-  if (occupied()) return 'left'
+  if (work ? inProject() : occupied()) return 'left'
   if (work) {
     console.error(`[projects] kept the place ${path} for now: no session is in it any more, but it ${work}; it is settled again at the next start`)
     return 'kept'

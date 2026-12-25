@@ -6,6 +6,7 @@ import { answerGuard } from '../features/approval/answerGuard.js'
 import { PENDING_EVENTS_MAX, PENDING_EVENTS_MAX_AGE_MS, useStore } from './store.js'
 import { computeInbox } from './inbox.js'
 import { resyncsOf } from './machines.js'
+import { readProjectGit } from './projects.js'
 import { sessionFromInfo } from './sessionList.js'
 import { delta, holdList, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
@@ -36,6 +37,69 @@ describe('events arriving before session registration (U2)', () => {
     await useStore.getState().createSession(p.id)
 
     expect(useStore.getState().chat['u2-s2']!.filter((i) => i.kind === 'assistant')).toHaveLength(1)
+  })
+})
+
+describe('the first screen (#3188)', () => {
+  const git = { branch: 'main', changedFiles: 3, isRepo: true }
+  async function withProject() {
+    const mock = new MockPlatform()
+    const { id } = await trustedProject(mock, '/tmp/first')
+    return { mock, id }
+  }
+
+  it('shows the projects, the sessions and the names of the tools while no tool and no git has answered', async () => {
+    const { mock, id } = await withProject()
+    mock.heldSessions.set('first-s1', sessionInfo('first-s1'))
+    vi.spyOn(mock.agents, 'detect').mockReturnValue(new Promise(() => {}))
+    let answer!: (p: never) => void
+    vi.spyOn(mock.projects, 'gitStatus').mockReturnValue(new Promise((r) => (answer = r)))
+    await useStore.getState().attach(mock)
+    expect(useStore.getState().sessions['first-s1']).toBeDefined()
+    expect(useStore.getState().tools.map((t) => t.label)).toEqual(['Claude Code', 'Codex'])
+    expect(useStore.getState().projects[id]).toMatchObject({ git: null, gitUnread: true })
+
+    answer({ ...useStore.getState().projects[id], git, gitUnread: undefined } as never)
+    await vi.waitFor(() => expect(useStore.getState().projects[id]!.git).toEqual(git))
+    expect(useStore.getState().projects[id]).not.toHaveProperty('gitUnread')
+  })
+
+  it('takes a git state that could not be read for unknown, and the next answer in its place', async () => {
+    const { mock, id } = await withProject()
+    const asked = vi.spyOn(mock.projects, 'gitStatus').mockRejectedValue(new Error('RPC timed out'))
+    await useStore.getState().attach(mock)
+    await vi.waitFor(() => expect(useStore.getState().projects[id]!.git).toMatchObject({ unknown: true }))
+    expect(useStore.getState().projects[id]).not.toHaveProperty('gitUnread')
+
+    asked.mockRestore()
+    const [listed] = await mock.projects.list()
+    vi.spyOn(mock.projects, 'list').mockResolvedValue([{ ...listed!, git }])
+    await useStore.getState().refreshProjects()
+    expect(useStore.getState().projects[id]!.git).toEqual(git)
+  })
+
+  it('keeps the newer of two git answers when the first question is answered last, unless the newer could not say', async () => {
+    const { mock, id } = await withProject()
+    await useStore.getState().attach(mock)
+    const shownAfter = async (newer: object, older: object) => {
+      const answers: ((p: never) => void)[] = []
+      vi.spyOn(mock.projects, 'gitStatus').mockImplementation(() => new Promise((r) => void answers.push(r)))
+      const [first, second] = [1, 2].map(() => readProjectGit(id, useStore.setState, useStore.getState))
+      answers[1]!({ git: newer } as never)
+      await second
+      answers[0]!({ git: older } as never)
+      await first
+      return useStore.getState().projects[id]!.git
+    }
+    expect(await shownAfter(git, { ...git, branch: 'older' })).toEqual(git)
+    expect(await shownAfter({ ...git, branch: '', unknown: true }, { ...git, branch: 'slow' })).toMatchObject({ branch: 'slow' })
+  })
+
+  it('asks the tools themselves on a host that does not know the shorter question', async () => {
+    const { mock } = await withProject()
+    vi.spyOn(mock.agents, 'known').mockRejectedValue(new Error('Unknown method: agents.known'))
+    await useStore.getState().attach(mock)
+    expect(useStore.getState().tools.map((t) => t.label)).toEqual(['Claude Code', 'Codex'])
   })
 })
 
