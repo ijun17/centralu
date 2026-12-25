@@ -14,6 +14,8 @@ export type KeptDraft = { sessionId: string; name: string | null; text: string }
 export type SubagentSteps = { open: boolean; rows: StoredMessage[]; more: boolean; loading: boolean; error: string | null; trashed?: number }
 
 export type HistoryGap = { after: number; before: number }
+export type MissingPlace = 'top' | 'gap'
+export type LoadFailure = { reason: string | null; raw: string }
 
 export type ConversationSlice = {
   chat: Record<string, ChatItem[]>
@@ -23,7 +25,9 @@ export type ConversationSlice = {
   scrollAnchor: Record<string, { seq: number; offset: number }>
   workingSince: Record<string, number>
   stopping: Record<string, { turn: number | undefined; failed?: string }>
-  history: Record<string, { oldestSeq: number; more: boolean; loading: boolean; opening?: boolean; failed?: boolean; gap?: HistoryGap | undefined }>
+  missedAfter: Record<string, { after: number; loss: number }>
+  history: Record<string, { oldestSeq: number; more: boolean; loading: boolean; opening?: boolean; gap?: HistoryGap | undefined }>
+  filling: Record<string, LoadFailure | null>
   askBefore: Record<string, { beforeSeq: number; row: ChatItem | null }>
   subagentSteps: Record<string, Record<string, SubagentSteps>>
   foldOpen: Record<string, Record<string, true>>
@@ -39,6 +43,7 @@ export type ConversationSlice = {
   loadHistory(sessionId: string, opts?: { rowsChanged?: boolean }): Promise<void>
   loadHistoryAt(sessionId: string, seq: number): Promise<void>
   loadOlder(sessionId: string, gapEdge?: keyof HistoryGap): Promise<void>
+  keepFilled(sessionId: string, place: MissingPlace, load: () => Promise<void>): () => void
   loadAskBefore(sessionId: string, beforeSeq: number): Promise<void>
   askComposerFocus(sessionId: string | null): void
   requestSettingsMenu(sessionId: string): void
