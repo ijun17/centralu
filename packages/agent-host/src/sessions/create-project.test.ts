@@ -179,10 +179,10 @@ describe('create_project (the Assistant)', () => {
     const orc = await askAssistant()
     await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
     for (const parent of shared ? [link, share] : [link]) {
-      const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'inner', parent } })
+      const call = mgr.projects.creation.createProjectWhere(orc.id, { name: 'inner', parent })
       await eventually(() => !!card(orc.id))
       mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
-      expect((await call).text, parent).toMatch(/did not approve/)
+      expect((await call).ok, parent).toBe(false)
       expect(existsSync(join(outer, 'inner')), parent).toBe(false)
     }
   })

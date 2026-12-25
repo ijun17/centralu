@@ -24,6 +24,8 @@
 < Asked the person to create the project "ask" (a card in their window). You are told when they answer; end your turn.
 ! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
 
+## create_project (the Assistant) > a parent that is a link or a share to an untrusted project asks first too, auto included (#3163)
+
 ## create_project (the Assistant) > an empty folder in any other parent is made and trusted with no card under auto, and asks first under ask (#3163)
 > centralu {"action":"create_project","args":{"name":"auto","parent":"<tmp>/cc-newproj-XXXXXX/work"}}
 < Made the project auto (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/work/auto". Start work in it with sessions(action="create", args={project: "id1", task: "…"}).
