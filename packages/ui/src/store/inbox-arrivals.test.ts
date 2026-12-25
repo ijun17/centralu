@@ -142,10 +142,10 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     const said = state === 'working' ? 'stopped with an error: the API key is not valid. It did not get your message. Send it again' : 'stopped before it got your message. Send it again'
     expect(mock.notifications.map((n) => n.body)).toEqual([`Session ${sessionId} ${said}`])
     expect(computeInbox(useStore.getState()).map((i) => i.id)).toEqual([sessionId])
-    expect(claimed.keys).toEqual([`stop:interrupted:${sessionId}:at 7`])
+    expect([...new Set(claimed.keys)]).toEqual([`loss:${sessionId}:at 7`])
   })
 
-  it.each<[string, Omit<Interruption, 'at'>]>([['a stop', { reason: 'limit' }], ['a wait', { reason: 'limit', autoContinue: { at: 90, tries: 0 } }]])('a loss that a window opened with, under %s, raises nothing as the next turn takes the stop away (#3166)', async (_, stop) => {
+  it.each<[string, Omit<Interruption, 'at'>]>([['a stop', { reason: 'limit' }], ['a wait', { reason: 'limit', autoContinue: { at: 90, tries: 0 } }]])('a loss that a window opened with, under %s, notifies of nothing as the next turn takes the stop away (#3166)', async (_, stop) => {
     const mock = new MockPlatform()
     const interruption = { ...stop, at: 17, undelivered: true }
     const sessionId = `held-${stop.autoContinue ? 'wait' : 'stop'}`
@@ -158,7 +158,7 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     mock.emit({ type: 'turn_complete', sessionId })
     await settled()
     expect(computeInbox(useStore.getState()).map((i) => i.id)).toEqual([sessionId])
-    expect([lines(), claimed.keys]).toEqual([[], []])
+    expect(mock.notifications).toEqual([])
   })
 
   it('a limit over a lost message notifies once with both, for each session, and not again after the next turn (#3166)', async () => {
@@ -180,28 +180,77 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     expect(mock.heldSessions.get('l1')?.interruption).toEqual({ reason: 'interrupted', at: 11, undelivered: true })
   })
 
-  it('a message lost under a stop that is listed already notifies, and one under a wait does not (#3166)', async () => {
-    const mock = await working('s1', 'w1')
+  it('a message lost under a stop that is listed already notifies (#3166)', async () => {
+    const mock = await working('s1')
     stops('s1', 3, { reason: 'network' })
-    stops('w1', 3, { reason: 'network', autoContinue: { tries: 0 } })
     await vi.waitFor(() => expect(mock.notifications).toHaveLength(1))
     send({ type: 'interruption', sessionId: 's1', interruption: { reason: 'network', at: 13, undelivered: true } })
-    send({ type: 'interruption', sessionId: 'w1', interruption: { reason: 'network', at: 13, autoContinue: { tries: 0 }, undelivered: true } })
     await settled()
     expect(mock.notifications.map((n) => n.body).slice(1)).toEqual(['Session s1 stopped: the network was lost. It did not get your message. Send it again'])
   })
 
-  it('a message lost under a wait notifies once when the continue fails, however often the stop is said again (#3166)', async () => {
-    const mock = await working('w2')
-    stops('w2', 3, { reason: 'network', autoContinue: { tries: 0 } })
-    const lost = { reason: 'network' as const, at: 13, undelivered: true }
-    send({ type: 'interruption', sessionId: 'w2', interruption: { ...lost, autoContinue: { tries: 0 } } })
-    send({ type: 'interruption', sessionId: 'w2', interruption: lost })
+  it.each<[string, Omit<Interruption, 'reason'>]>([
+    ['Centralu gives up', { at: 30, gaveUpAfter: 5 }],
+    ['the wait is taken away', { at: 20 }],
+  ])('a message lost under a wait notifies when it is lost, not as the session waits again, and the stop once when %s (#3193)', async (_, end) => {
+    const mock = await working('w1')
+    const lost = { reason: 'network' as const, undelivered: true }
+    const bodies = () => mock.notifications.map((n) => n.body)
+    stops('w1', 3, { reason: 'network', autoContinue: { tries: 0 } })
+    send({ type: 'interruption', sessionId: 'w1', interruption: { ...lost, at: 13, autoContinue: { tries: 0 } } })
     await settled()
-    expect(mock.notifications).toEqual([])
-    for (const at of [14, 15, 16]) send({ type: 'interruption', sessionId: 'w2', interruption: { ...lost, at } })
+    const said = ['Session w1 lost the network. It continues when the network is back. It did not get your message. Send it again']
+    expect(bodies()).toEqual(said)
+    send({ type: 'state_change', sessionId: 'w1', state: 'working' })
+    send({ type: 'interruption', sessionId: 'w1', interruption: { ...lost, at: 20, autoContinue: { tries: 1 } } })
+    fails('w1', 4)
     await settled()
-    expect(mock.notifications.map((n) => n.body)).toEqual(['Session w2 stopped: the network was lost. It did not get your message. Send it again'])
+    expect(bodies()).toEqual(said)
+    for (const at of [end.at, end.at + 1]) send({ type: 'interruption', sessionId: 'w1', interruption: { ...lost, ...end, at } })
+    await settled()
+    expect(bodies().slice(1)).toEqual([`Session w1 stopped: the network was lost. ${end.gaveUpAfter ? 'Centralu gave up after 5 tries. ' : ''}It did not get your message. Send it again`])
+  })
+
+  it('a message lost in a turn is not said by what comes under a card of that turn, and once when the turn ends (#3193)', async () => {
+    await working('t1')
+    send({ type: 'interruption', sessionId: 't1', interruption: { reason: 'interrupted', at: 23, undelivered: true } })
+    ask('t1', 'r1')
+    expect(useStore.getState().takeRaised().map((r) => r.line)).toEqual(['Session t1 asks for approval'])
+    send({ type: 'activity', sessionId: 't1', activity: null })
+    expect(lines()).toEqual([])
+    send({ type: 'approval_resolved', sessionId: 't1', requestId: 'r1', decision: 'allow' })
+    send({ type: 'turn_complete', sessionId: 't1' })
+    expect(lines()).toEqual(['Session t1 stopped before it got your message. Send it again'])
+  })
+
+  it.each(['its session was deleted and is back', 'its session was gone from a list and is back', 'a reconnect skipped the end of that turn'])('a message lost in a turn raises nothing after a later turn when %s (#3193)', async (how) => {
+    const mock = await working('g1')
+    const interruption = { reason: 'interrupted' as const, at: 25, undelivered: true }
+    const later = sessionInfo('g1', { state: 'working', name: 'Session g1', interruption })
+    const held = () => useStore.getState().sessions.g1
+    const reconnect = () => {
+      mock.setConnectionState('disconnected')
+      mock.setConnectionState('connected')
+    }
+    send({ type: 'interruption', sessionId: 'g1', interruption })
+    expect(held()?.lostInTurn).toBe(true)
+    if (how.startsWith('its session was deleted')) {
+      send({ type: 'session_deleted', sessionId: 'g1' })
+      send({ type: 'session_created', sessionId: 'g1', session: later })
+    } else {
+      if (how.startsWith('its session was gone')) {
+        mock.heldSessions.delete('g1')
+        reconnect()
+        await vi.waitFor(() => expect(held()).toBeUndefined())
+      }
+      mock.heldSessions.set('g1', later)
+      reconnect()
+      await vi.waitFor(() => expect(held()?.lostInTurn).toBe(false))
+    }
+    send({ type: 'turn_complete', sessionId: 'g1' })
+    await settled()
+    expect(computeInbox(useStore.getState()).map((i) => i.id)).toEqual(['g1'])
+    expect([lines(), mock.notifications]).toEqual([[], []])
   })
 
   it('a card over a lost message notifies, and one replaced at once only as the card that stands (#3166)', async () => {

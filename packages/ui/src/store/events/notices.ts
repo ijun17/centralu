@@ -1,5 +1,5 @@
-import { errorMessage, notifyPolicyOf, turnStop, unseenStop, type NormalizedEvent } from '@cc/protocol/client'
-import { arrivalOf, mailNotification, needsAnswer, waitsFor, type Arrival, type InboxItem, type NotifyRequest, type SessionSummary } from '@cc/core'
+import { errorMessage, isInTurn, isLossAlone, notifyPolicyOf, unseenLoss, unseenStop, type NormalizedEvent } from '@cc/protocol/client'
+import { arrivalOf, lossCame, mailNotification, needsAnswer, waitsFor, type Arrival, type InboxItem, type NotifyRequest, type SessionSummary } from '@cc/core'
 import type { AlertKind } from '@cc/platform/ports'
 import { firstToRaise } from '../../app/notice-claim.js'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
@@ -37,37 +37,21 @@ export function raiseRow(id: string, event: string, set: StoreSet, get: StoreGet
   if (notice) alertPerson(notice, alertKind(it), event, set, get, () => row() !== undefined)
 }
 
-const arrivalKey = ({ what, sharedCause }: Arrival, s: SessionSummary, id: string | undefined): string => {
-  if (sharedCause) return what
-  const loss = s.interruption?.undelivered ? `at ${s.interruption.at}` : undefined
-  return `${what}:${s.id}:${what.startsWith('card:') ? '' : (loss ?? id ?? s.lastSeq)}`
-}
-
-const toldLoss = new Map<string, { at: number; said: 1 | 2 }>()
-
-function lossSaid(s: SessionSummary): 0 | 1 | 2 {
-  const stop = turnStop(s)
-  if (!stop || !s.interruption?.undelivered) return 0
-  return stop.kind === 'stopped' && !stop.error ? 1 : 2
+const arrivalKey = (arrival: Arrival | null, s: SessionSummary, id: string | undefined): string => {
+  if (arrival?.sharedCause) return arrival.what
+  if (arrival?.what.startsWith('card:')) return `${arrival.what}:${s.id}:`
+  const lost = s.interruption?.undelivered ? s.interruption : null
+  const what = !arrival || (lost && isLossAlone(lost)) ? 'loss' : arrival.what
+  return `${what}:${s.id}:${lost ? `at ${lost.at}` : (id ?? s.lastSeq)}`
 }
 
 export function raiseSession(before: SessionSummary, now: SessionSummary, event: string | undefined, set: StoreSet, get: StoreGet): void {
-  if (before.interruption?.undelivered && unseenStop(before) && !unseenStop(now)) toldLoss.set(before.id, { at: before.interruption.at, said: 2 })
   const arrival = arrivalOf(now)
-  if (!arrival) return
-  const lossToSay = lossSaid(now)
-  const at = now.interruption?.at
-  const told = toldLoss.get(now.id)
-  if (lossToSay && told && told.at === at && lossToSay <= told.said) return
-  const nothingMore = lossToSay <= lossSaid(before)
-  const sameLoss = lossToSay > 0 && before.interruption?.at === at
-  if (nothingMore && sameLoss) return
-  const sameArrival = waitsFor(before) !== null && arrivalOf(before)?.what === arrival.what
-  const silent = nothingMore && sameArrival && (!lossToSay || told?.at === before.interruption?.at)
-  if (lossToSay && at !== undefined) toldLoss.set(now.id, { at, said: silent ? lossToSay : 2 })
-  if (silent) return
+  const loss = !isInTurn(now.state) && lossCame(before, now.interruption)
+  const listed = waitsFor(before) !== null && arrivalOf(before)?.what === arrival?.what
+  if (!loss && (!arrival || listed)) return
   if (unseenStop(now) && get().appFocused && sessionOnScreen(get(), now.id)) return
-  raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => arrivalOf(it)?.what === arrival.what)
+  raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => (loss ? unseenLoss(it.interruption) : arrivalOf(it)?.what === arrival?.what))
 }
 
 export function turnEnded(e: NormalizedEvent, sessionId: string, set: StoreSet, get: () => AppState): void {

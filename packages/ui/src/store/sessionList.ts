@@ -6,7 +6,7 @@ function liveFactsOf(
   s: SessionInfo,
 ): Pick<
   SessionSummary,
-  'pendingApproval' | 'pendingQuestions' | 'activity' | 'limit' | 'usage' | 'context' | 'backgroundTasks' | 'agentVersion' | 'machine' | 'unreachable' | 'interruption' | 'startedFromHub'
+  'pendingApproval' | 'pendingQuestions' | 'activity' | 'limit' | 'usage' | 'context' | 'backgroundTasks' | 'agentVersion' | 'machine' | 'unreachable' | 'interruption' | 'lostInTurn' | 'startedFromHub'
 > {
   return {
     pendingApproval: s.pendingApproval,
@@ -20,6 +20,7 @@ function liveFactsOf(
     machine: s.machine ?? null,
     unreachable: s.unreachable === true,
     interruption: stopOfReadNumbered(s),
+    lostInTurn: false,
     startedFromHub: s.startedFromHub === true,
   }
 }
