@@ -216,7 +216,8 @@ describe('the hub router', () => {
   })
 
   it("asks a linked computer for its projects without git when the window did, and keeps what the hub knew of their git (#3188)", async () => {
-    const { router, m1 } = rig()
+    const { router, localAnswers, m1 } = rig()
+    localAnswers['projects.list'] = []
     const git = { isRepo: true, branch: 'main', changedFiles: 2 }
     m1.answers['projects.list'] = [{ id: 'p1', path: '/srv/p1', name: 'p1', git }]
     await router.handle('projects.list', {})
