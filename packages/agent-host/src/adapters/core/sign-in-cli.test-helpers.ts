@@ -15,7 +15,10 @@ ${cli.answers}
 fs.writeFileSync(at('args'), JSON.stringify(args))
 let fed = ''
 process.stdin.on('data', (d) => (fed += d))
-process.stdin.on('end', () => fs.writeFileSync(at('stdin'), JSON.stringify(fed)))
+process.stdin.on('end', () => {
+  fs.writeFileSync(at('stdin-unfinished'), JSON.stringify(fed))
+  fs.renameSync(at('stdin-unfinished'), at('stdin'))
+})
 process.stdout.write(${JSON.stringify(cli.out ?? '')})
 process.stderr.write(${JSON.stringify(cli.err ?? '')})
 process.on('SIGTERM', () => {})
