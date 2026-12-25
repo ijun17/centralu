@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { STOP_LIST_MS, STOP_READS_MS } from './stop-bounds.js'
 import { CLOCK_TICK_MS, taskkillTree, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
 import type { TableReader } from './process-table.js'
+import { useOwnPidNoInventedRowHas } from './own-pid.test-helpers.js'
 import { alive as isAlive, cleanUp, plantTreeScript, settle, treePids } from '../dev-services/process-tree.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { alive, withZombie } from '../process.test-helpers.js'
@@ -283,6 +284,8 @@ describe.runIf(process.platform === 'win32')('stopTree and killTree — a real t
 })
 
 describe('ending a tree on Windows', () => {
+  useOwnPidNoInventedRowHas()
+
   const windowsPty = (pid: number | undefined) => {
     const calls: (string | undefined)[] = []
     return {
@@ -495,6 +498,8 @@ describe('ending a tree on Windows', () => {
 })
 
 describe('leftovers of an ended process on Windows', () => {
+  useOwnPidNoInventedRowHas()
+
   const root = { pid: 100, spawnedAt: 1_000, exitedAt: 5_000 }
   const table = (s: string) => parseWinProcs(s)
 
