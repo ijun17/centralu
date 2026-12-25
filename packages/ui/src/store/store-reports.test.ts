@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { reportKey, type MachineInfo } from '@cc/protocol/client'
 import { MockPlatform } from '@cc/platform/mock'
 import { useStore } from './store.js'
+import { reportOpen } from './navigation.js'
 import { screenExists, screenOf } from './screens.js'
 import { sameScreen } from './navHistory.js'
 import { machineEvent } from './events/machines.js'
@@ -31,6 +32,25 @@ describe('the Report view', () => {
     expect(sameScreen({ kind: 'report', id: null }, { kind: 'report', id: '2026-12-14-old' })).toBe(false)
   })
 
+  it('opens a report it knows, from its card or from the list, without asking for the list first (#3200)', async () => {
+    const platform = withReports()
+    const [entry] = await platform.reports.list()
+    let asked = 0
+    const list = platform.mockReports.reports.list
+    platform.mockReports.reports.list = () => (asked++, list())
+    useStore.getState().openReport('2026-12-15-new', entry)
+    expect(reportOpen(useStore.getState())).toEqual(entry)
+    useStore.getState().openReport('2026-12-14-old', entry)
+    expect(reportOpen(useStore.getState())).toBeUndefined()
+    expect(asked).toBe(1)
+    await expect.poll(() => reportOpen(useStore.getState())?.id).toBe('2026-12-14-old')
+    useStore.getState().openReport('2026-12-15-new')
+    expect(asked).toBe(1)
+    platform.mockReports.reportFiles.delete('2026-12-15-new')
+    await useStore.getState().refreshReports()
+    expect(useStore.getState().openReportId).toBeNull()
+  })
+
   it('lists again when reports change once it has listed, and leaves a report that went for the grid', async () => {
     const platform = withReports()
     expect(rereadFor({ type: 'reports_changed' }, useStore.setState, useStore.getState)).toBe(true)
@@ -52,6 +72,14 @@ describe('the Report view', () => {
     platform.desktopFiles.removeReport = async () => ({ supported: false, reason: 'No trash here' })
     expect(await useStore.getState().removeReport('2026-12-15-new')).toBe('No trash here')
     expect(useStore.getState().reports?.map((r) => r.id)).toEqual(['2026-12-15-new'])
+  })
+
+  it('lists the reports left after one opened from its card is deleted before the first list (#3200)', async () => {
+    const platform = withReports()
+    const [entry] = await platform.reports.list()
+    useStore.getState().openReport('2026-12-15-new', entry)
+    expect(await useStore.getState().removeReport('2026-12-15-new')).toBeNull()
+    await expect.poll(() => useStore.getState().reports?.map((r) => r.id)).toEqual(['2026-12-14-old'])
   })
 
   it('says the reports could not be read, never that there are none, and takes a report already gone as deleted', async () => {

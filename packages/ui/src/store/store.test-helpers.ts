@@ -113,5 +113,6 @@ export function resetStore() {
     reports: null,
     reportsTrouble: null,
     openReportId: null,
+    handedReport: null,
   })
 }

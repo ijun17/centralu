@@ -1,4 +1,4 @@
-import { errorMessage, reportKey } from '@cc/protocol/client'
+import { errorMessage, reportKey, type ReportEntry } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { step, type Screen } from './navHistory.js'
 import { screenExists } from './screens.js'
@@ -86,10 +86,15 @@ export const navigationActions = (set: StoreSet, get: StoreGet): NavigationActio
   },
 })
 
-export const reportState = (): Pick<AppState, 'reports' | 'reportsTrouble' | 'openReportId'> => ({
+export function reportOpen({ reports, openReportId, handedReport }: Pick<AppState, 'reports' | 'openReportId' | 'handedReport'>): ReportEntry | undefined {
+  return (reports ?? (handedReport ? [handedReport] : [])).find((r) => reportKey(r) === openReportId)
+}
+
+export const reportState = (): Pick<AppState, 'reports' | 'reportsTrouble' | 'openReportId' | 'handedReport'> => ({
   reports: null,
   reportsTrouble: null,
   openReportId: null,
+  handedReport: null,
 })
 
 type ReportActions = Pick<AppState, 'refreshReports' | 'openReport' | 'removeReport' | 'openReportInBrowser'>
@@ -110,10 +115,10 @@ export const reportActions = (set: StoreSet, get: StoreGet): ReportActions => ({
     }
   },
 
-  openReport(id) {
-    set({ view: 'report', openReportId: id, introSeen: true, overlay: null })
+  openReport(id, handed) {
+    set({ view: 'report', openReportId: id, handedReport: handed ?? null, introSeen: true, overlay: null })
     get().saveWorkspace()
-    void get().refreshReports()
+    if (!reportOpen(get())) void get().refreshReports()
   },
 
   async removeReport(id) {
@@ -129,6 +134,7 @@ export const reportActions = (set: StoreSet, get: StoreGet): ReportActions => ({
       reports: s.reports?.filter((r) => reportKey(r) !== id) ?? null,
       openReportId: s.openReportId === id ? null : s.openReportId,
     }))
+    if (get().reports === null) void get().refreshReports()
     return null
   },
 

@@ -68,6 +68,51 @@ test('a reply that links two reports, one of them twice, gets one card each, und
   await expect(page.getByTestId('report-title')).toHaveText('Report costs')
 })
 
+test('a card opens its report before the list of reports is asked for, and with no answer to that (#3200)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'make me a report')
+  await writeReports(page, TWO)
+  await say(page, `Done: ${ROOT}/2026-12-15-costs/index.html`)
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  await expect(page.getByTestId('report-card').getByTestId('report-preview')).toBeVisible()
+  await page.evaluate(() => {
+    const { reports } = (window as any).__mock
+    const asked: string[] = ((window as any).__asked = [])
+    const frame = reports.frame
+    reports.frame = (p: unknown) => (asked.push('page'), frame(p))
+    reports.list = () => (asked.push('list'), new Promise(() => {}))
+  })
+  await page.getByTestId('report-card').getByRole('button', { name: /Report costs/ }).click()
+  await expect(page.getByTestId('report-title')).toHaveText('Report costs')
+  await expect(page.frameLocator('[data-testid="report-frame"]').locator('h1')).toHaveText('2026-12-15-costs')
+  await expect.poll(() => page.evaluate(() => (window as any).__asked)).toEqual(['page', 'list'])
+})
+
+test('a card whose report cannot be shown says so, and the list is read again (#3200)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'make me a report')
+  await writeReports(page, TWO)
+  await say(page, `Done: ${ROOT}/2026-12-15-costs/index.html`)
+  await emitEvent(page, 0, { type: 'turn_complete' })
+  const row = page.getByTestId('report-card').getByRole('button', { name: /Report costs/ })
+  await expect(page.getByTestId('report-card').getByTestId('report-preview')).toBeVisible()
+  for (const shown of ['report-gone', 'report-failed']) {
+    await page.evaluate((gone) => {
+      const { reports } = (window as any).__mock
+      ;(window as any).__listed = 0
+      reports.frame = async () => {
+        if (gone) return { url: null, refused: 'gone' }
+        throw new Error('Box is not reachable right now')
+      }
+      reports.list = () => ((window as any).__listed++, new Promise(() => {}))
+    }, shown === 'report-gone')
+    await row.click()
+    await expect(page.getByTestId(shown)).toBeVisible()
+    await expect.poll(() => page.evaluate(() => (window as any).__listed)).toBe(1)
+    await page.getByTestId('nav-back').click()
+  }
+})
+
 const notice = (page: Page, label: string, text: string) => emitEvent(page, 0, { type: 'notice', level: 'info', from: 'Centralu', label, text })
 const working = (page: Page) => emitEvent(page, 0, { type: 'state_change', state: 'working' })
 

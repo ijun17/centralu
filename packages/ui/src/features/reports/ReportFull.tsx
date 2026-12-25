@@ -14,6 +14,8 @@ import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 const OPENABLE = /^(https?:|mailto:)/i
 
+const listAgain = () => void useStore.getState().refreshReports()
+
 export function ReportFull({ report }: { report: ReportEntry }) {
   const platform = usePlatform()
   const frameRef = useRef<HTMLIFrameElement>(null)
@@ -26,8 +28,16 @@ export function ReportFull({ report }: { report: ReportEntry }) {
     setFrame(null)
     setFailed(null)
     platform.reports.frame({ id: report.id, hostOrigin: window.location.origin, machine: report.machine }).then(
-      (f) => live && setFrame(f),
-      (e: unknown) => live && setFailed(errorMessage(e)),
+      (f) => {
+        if (!live) return
+        setFrame(f)
+        if (!f.url) listAgain()
+      },
+      (e: unknown) => {
+        if (!live) return
+        setFailed(errorMessage(e))
+        listAgain()
+      },
     )
     return () => {
       live = false
@@ -96,6 +106,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
             key={frame.url}
             ref={frameRef}
             src={frame.url}
+            onLoad={listAgain}
             title={report.title}
             sandbox={REPORT_FRAME_SANDBOX}
             className="cc-fade min-h-0 w-full flex-1 border-0"
