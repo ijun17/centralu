@@ -104,6 +104,29 @@ describe('what the shell knows without the host (#3188)', () => {
   })
 })
 
+describe('a host the shell takes a while to choose (#3188)', () => {
+  it('has the whole 30 seconds from its start, and one that starts over and over still reaches the failure screen', async () => {
+    vi.useFakeTimers()
+    try {
+      invoke.mockResolvedValue(null)
+      let failed = ''
+      void createTauriPlatform().catch((e: Error) => (failed = e.message))
+      await vi.advanceTimersByTimeAsync(15_000)
+      fire('host-status', { state: 'starting' })
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(failed).toBe('')
+      fire('host-status', { state: 'restarting', attempt: 1 })
+      fire('host-status', { state: 'starting' })
+      await vi.advanceTimersByTimeAsync(9_000)
+      expect(failed).toBe('')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(failed).toBe('agent-host did not become ready in time')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('a host that works on its store before it answers (#2334)', () => {
   it('is waited for past the 30 seconds while the shell reports the work, which the screen is told, and then the wait is the usual one', async () => {
     vi.useFakeTimers()
