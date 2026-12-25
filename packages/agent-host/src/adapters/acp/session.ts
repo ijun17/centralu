@@ -6,7 +6,7 @@ import { asObj, str } from '../../kernel/json-value.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { alwaysAllowKey } from '../always-allow.js'
 import { bridgePath } from '../bridge-path.js'
-import type { AgentSpawnSpec, CreateSessionOpts, EventSink, OpenedWith, SessionHandle } from '../contract.js'
+import type { AgentSpawnSpec, CreateSessionOpts, Disposed, EventSink, OpenedWith, SessionHandle } from '../contract.js'
 import { Grants, type GrantQuery } from '../core/grants.js'
 import { CoreSession } from '../core/ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from '../core/seam.js'
@@ -171,9 +171,9 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     return this.wire.compacts() ? '/compact' : null
   }
 
-  override async dispose(): Promise<void> {
+  override async dispose(): Promise<Disposed> {
     try {
-      await super.dispose()
+      return await super.dispose()
     } finally {
       this.opts.apps?.close()
       this.wire.dropReplay()
