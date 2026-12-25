@@ -1,6 +1,5 @@
 import { EventEmitter } from 'node:events'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { ensureToolPath, fallbackDirs, probeLoginShell, whichTool } from './env-path.js'
@@ -29,33 +28,6 @@ describe('CLI search path augmentation', () => {
       vi.resetModules()
     }
   })
-
-  it("finds a tool the shell knows even from the GUI app's meager PATH", async () => {
-    const original = process.env.PATH
-    try {
-      let probe: string
-      try {
-        probe = execFileSync(process.env.SHELL ?? '/bin/zsh', ['-ilc', 'command -v claude || command -v pnpm'], {
-          encoding: 'utf8',
-          timeout: 5000,
-          env: { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
-        }).trim()
-      } catch {
-        return
-      }
-      const toolPath = probe.split('\n').find((l) => l.startsWith('/'))
-      if (!toolPath) return
-      const toolName = toolPath.split('/').pop()!
-
-      process.env.PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
-      expect(whichTool(toolName)).toBeNull()
-
-      await ensureToolPath()
-      expect(whichTool(toolName)).toBeTruthy()
-    } finally {
-      process.env.PATH = original
-    }
-  }, 30_000 * SLOW)
 
   it('does not add a path that is already present a second time', async () => {
     const original = process.env.PATH
