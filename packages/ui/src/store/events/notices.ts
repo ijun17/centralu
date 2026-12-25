@@ -43,7 +43,7 @@ const arrivalKey = ({ what, sharedCause }: Arrival, s: SessionSummary, id: strin
   return `${what}:${s.id}:${what.startsWith('card:') ? '' : (loss ?? id ?? s.lastSeq)}`
 }
 
-const toldLoss = new Map<string, number>()
+const toldLoss = new Map<string, { at: number; said: 1 | 2 }>()
 
 function lossSaid(s: SessionSummary): 0 | 1 | 2 {
   const stop = turnStop(s)
@@ -52,19 +52,20 @@ function lossSaid(s: SessionSummary): 0 | 1 | 2 {
 }
 
 export function raiseSession(before: SessionSummary, now: SessionSummary, event: string | undefined, set: StoreSet, get: StoreGet): void {
-  if (before.interruption?.undelivered && unseenStop(before) && !unseenStop(now)) toldLoss.set(before.id, before.interruption.at)
+  if (before.interruption?.undelivered && unseenStop(before) && !unseenStop(now)) toldLoss.set(before.id, { at: before.interruption.at, said: 2 })
   const arrival = arrivalOf(now)
   if (!arrival) return
   const lossToSay = lossSaid(now)
   const at = now.interruption?.at
-  if (lossToSay && toldLoss.get(now.id) === at) return
+  const told = toldLoss.get(now.id)
+  if (lossToSay && told?.at === at && lossToSay <= told.said) return
   const nothingMore = lossToSay <= lossSaid(before)
   const sameLoss = lossToSay > 0 && before.interruption?.at === at
   if (nothingMore && sameLoss) return
-  const lossWasTold = !lossToSay || toldLoss.get(now.id) === before.interruption?.at
   const sameArrival = waitsFor(before) !== null && arrivalOf(before)?.what === arrival.what
-  if (lossToSay && at !== undefined) toldLoss.set(now.id, at)
-  if (nothingMore && sameArrival && lossWasTold) return
+  const silent = nothingMore && sameArrival && (!lossToSay || told?.at === before.interruption?.at)
+  if (lossToSay && at !== undefined) toldLoss.set(now.id, { at, said: silent ? lossToSay : 2 })
+  if (silent) return
   if (unseenStop(now) && get().appFocused && sessionOnScreen(get(), now.id)) return
   raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => arrivalOf(it)?.what === arrival.what)
 }
