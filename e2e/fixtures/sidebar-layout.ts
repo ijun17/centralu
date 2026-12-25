@@ -268,8 +268,26 @@ export function sidebarLayoutTests(): void {
     await expect(page.getByTestId(`pending-session-${projectId}`)).toBeVisible()
     await page.evaluate(() => (window as unknown as AppWindow).__store.setState({ projects: {}, startingSessions: {} }))
     await expect(page.getByTestId('sidebar')).toContainText('No projects yet.')
+    await expect(page.getByTestId('add-project')).toHaveCount(1)
     await show(page, LAYOUTS.dense.text)
     await expect(page.getByText('No projects yet.')).toHaveCount(1)
+    await expect(page.getByTestId('add-project')).toHaveCount(1)
+  })
+
+  test('a window that opens draws the stored layout from its first frame (#3197)', async ({ page }) => {
+    await scene(page, LAYOUTS.dense.text)
+    await page.addInitScript(() => {
+      const seen = new Set<string>()
+      Object.assign(window, { __sidebars: seen })
+      new MutationObserver(() => {
+        for (const id of ['sidebar-projects', 'drawn-sidebar']) if (document.querySelector(`[data-testid="${id}"]`)) seen.add(id)
+      }).observe(document, { childList: true, subtree: true })
+    })
+    await page.reload()
+    await expect(page.getByTestId('drawn-sidebar')).toBeVisible()
+    await page.waitForFunction(() => (window as unknown as AppWindow).__store.getState().workspaceReady)
+    await expect(page.getByTestId('drawn-sidebar')).toBeVisible()
+    expect(await page.evaluate(() => [...(window as unknown as { __sidebars: Set<string> }).__sidebars])).toEqual(['drawn-sidebar'])
   })
 
   test('the layout “ground” draws its ground behind an open project only, and says how many rows a list has (#3197)', async ({ page }) => {

@@ -9,8 +9,7 @@ export function NoProjects() {
     <EmptyState size="sm" className="cc-fade px-4 py-6">
       No projects yet.
       <br />
-      Start with the buttons beside <span className="text-ink-muted">Projects</span> above: an existing folder or a
-      new mini app.
+      Add a folder, or ask the Assistant for a new mini app.
     </EmptyState>
   )
 }

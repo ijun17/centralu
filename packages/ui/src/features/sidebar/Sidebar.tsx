@@ -6,6 +6,7 @@ import { SIDEBAR_VARS } from './layout.js'
 import { AddProjectButton } from './AddProjectButton.jsx'
 import { AssistantButton } from './AssistantButton.jsx'
 import { DrawnSidebar } from './drawn/DrawnSidebar.jsx'
+import { useShownLayout } from './drawn/useShownLayout.js'
 import { GridButton } from './GridButton.jsx'
 import { NoProjects } from './NoProjects.jsx'
 import { ReportButton } from './ReportButton.jsx'
@@ -15,7 +16,7 @@ import { ProjectBlock } from './project/ProjectBlock.jsx'
 import { OVER_SLIDE, useOver } from '../../app/useNarrow.js'
 
 export function Sidebar() {
-  const drawn = useStore((s) => s.prefs.sidebarLayout?.now ?? null)
+  const drawn = useShownLayout()
   const width = useStore((s) => s.sidebarWidth)
   const setSidebarWidth = useStore((s) => s.setSidebarWidth)
   const zoom = useTextZoom()
