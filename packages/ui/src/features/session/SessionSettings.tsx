@@ -303,7 +303,7 @@ export function SessionSettings({
                   : !compact.data?.controlled
                     ? "Centralu does not set this on the computer that runs it; the agent's own setting decides."
                     : compact.data.tokens === null
-                      ? "Centralu has not read this model's window yet, so the agent's own setting decides until the session next starts after its first turn."
+                      ? "Centralu has not read this model's window yet. It sets this when the session next starts after its first turn."
                       : `Compacts at ${Math.round(compact.data.share * 100)}% of the model's window (about ${compact.data.tokens.toLocaleString('en-US')} tokens) from the next start, set in Settings.`}
               </p>
             </MenuSection>

@@ -94,17 +94,19 @@ export function buildViewCsp(csp: ViewCspDomains | undefined): ApprovedCsp {
   }
 }
 
-export function buildProxyCsp(scriptHash: string, appOrigin: string): string {
+export function buildFrameCsp(scripts: string, framed: string): string {
   return [
     "default-src 'none'",
-    `script-src '${scriptHash}'`,
+    `script-src ${scripts}`,
     "style-src 'unsafe-inline'",
-    `frame-src ${appOrigin}`,
+    `frame-src ${framed}`,
     "form-action 'none'",
     "object-src 'none'",
     "base-uri 'none'",
   ].join('; ')
 }
+
+export const buildProxyCsp = (scriptHash: string, appOrigin: string): string => buildFrameCsp(`'${scriptHash}'`, appOrigin)
 
 export function allowAttribute(permissions: ViewPermissions | undefined): string {
   if (!permissions || typeof permissions !== 'object') return ''

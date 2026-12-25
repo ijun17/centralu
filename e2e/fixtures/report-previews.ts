@@ -1,7 +1,8 @@
 import { expect, test, type FrameLocator, type Page } from '@playwright/test'
-import { opaquePage } from '../../packages/agent-host/src/miniapps/views/opaque-page.js'
 import { captureOnly } from '../../packages/agent-host/src/reports/report-scripts.js'
 import { openMock } from './mock-page.js'
+import { inMode } from '../../packages/agent-host/src/reports/report-styles.js'
+import { serveReportPage, type ShownMode } from './report-page.js'
 
 type Rgb = [number, number, number]
 
@@ -32,14 +33,9 @@ const photo = (page: Page, width: number, height: number, color: Rgb): Promise<s
 const at = (left: number, top: number, more = '') => `style="position:absolute;left:${left}px;top:${top}px;width:200px;height:120px;${more}"`
 
 async function showReport(page: Page, html: string): Promise<void> {
-  await page.route('**/served-report*', async (route) => {
-    const url = new URL(route.request().url())
-    const served = opaquePage(url.searchParams.has('capture') ? captureOnly(html, 'n') : html, url.origin, [])
-    await route.fulfill({ contentType: 'text/html; charset=utf-8', headers: { 'Content-Security-Policy': served.csp }, body: served.body })
-  })
+  await serveReportPage(page, (capture, mode) => (capture ? captureOnly(inMode(html, mode), 'n') : inMode(html, mode)))
   await page.evaluate(() => {
     const m = (window as any).__mock
-    m.reports.frame = async ({ capture }: { capture?: boolean }) => ({ url: `${location.origin}/served-report${capture ? '?capture=1' : ''}`, refused: null })
     m.mockReports.write({ id: '2026-12-15-photos', title: 'Photos', modifiedAt: Date.now(), path: '/Users/you/Centralu/reports/2026-12-15-photos', sessionId: null, projectId: null, machine: null, html: '' })
   })
   await page.getByTestId('report-button').click()
@@ -60,6 +56,9 @@ function expectNear(seen: Rgb, wanted: Rgb, what: string): void {
   const off = Math.max(...seen.map((v, i) => Math.abs(v - wanted[i]!)))
   expect(off, `${what} is rgb(${seen.join()}), wanted about rgb(${wanted.join()})`).toBeLessThan(30)
 }
+
+const showCentraluIn = (page: Page, mode: ShownMode): Promise<void> =>
+  page.evaluate((themeMode) => (window as any).__store.getState().setPrefs({ themeMode }), mode)
 
 async function openedReport(page: Page): Promise<FrameLocator> {
   await page.getByTestId('report-card').getByRole('button', { name: /Photos/ }).click()
@@ -104,11 +103,12 @@ export function reportPreviewTests(): void {
     expectNear(touching!, RED, 'the large image')
   })
 
-  for (const colorScheme of ['light', 'dark'] as const) {
-    test(`a preview is in one mode, the one its report opens in, on a ${colorScheme} system (#3131)`, async ({ page }) => {
+  for (const [mode, colorScheme] of [['dark', 'light'], ['light', 'dark']] as const) {
+    test(`a report and its preview are ${mode} when Centralu is, on a ${colorScheme} system (#3131, #3213)`, async ({ page }) => {
       await page.emulateMedia({ colorScheme })
       await openMock(page)
       await page.getByTestId('intro-card-claude').click()
+      await showCentraluIn(page, mode)
       await showReport(
         page,
         `<!doctype html><title>Photos</title><style>
@@ -127,11 +127,17 @@ export function reportPreviewTests(): void {
       expectNear(query!, await backgroundOf(report, '#query'), 'the block with a media query')
       expectNear(words!, await backgroundOf(report, '#words'), 'the color of the words')
       expectNear(body!, await backgroundOf(report, 'body'), 'the page')
+      const looks = { dark: [[60, 60, 60], [30, 40, 90], [230, 230, 230], [20, 20, 20]], light: [[240, 240, 240], [210, 220, 250], [20, 20, 20], [255, 255, 255]] } as const
+      const shown = () => Promise.all(['#card', '#query', '#words', 'body'].map((selector) => backgroundOf(report, selector)))
+      expect(await shown()).toEqual(looks[mode])
+      const other = mode === 'dark' ? 'light' : 'dark'
+      await showCentraluIn(page, other)
+      await expect.poll(shown).toEqual(looks[other])
     })
   }
 
-  test('a report that leaves its background to the system is dark throughout on a dark system (#3131)', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'dark' })
+  test('a report that leaves its background to the system is dark throughout when Centralu is (#3131, #3213)', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
     await openMock(page)
     await page.getByTestId('intro-card-claude').click()
     await showReport(page, `<!doctype html><title>Photos</title><meta name="color-scheme" content="light dark"><style>*{transition:all .2s}</style><body><div id="page" ${at(20, 20, 'background:Canvas')}></div></body>`)

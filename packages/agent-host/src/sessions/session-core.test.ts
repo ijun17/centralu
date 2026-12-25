@@ -1,7 +1,7 @@
 import type { SessionInfo } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import ts from 'typescript'
-import { describe, expect, expectTypeOf, it } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { SessionTable, type SessionCore } from './session-core.js'
 
 type Same<A, B> = (<V>() => V extends A ? 1 : 2) extends <V>() => V extends B ? 1 : 2 ? true : false
@@ -21,7 +21,7 @@ function coreMembers(source: string): string[] {
 describe('SessionCore', () => {
   it(`gives at most ${MOST_MEMBERS} members: the sessions, their record, the adapters and handles`, () => {
     const members = coreMembers(SOURCE)
-    const given: (keyof SessionCore)[] = ['meta', 'putSession', 'writeSession', 'dropSession', 'orderSessions', 'store', 'adapters', 'handles', 'putHandle', 'dropHandle', 'emit']
+    const given: (keyof SessionCore)[] = ['meta', 'putSession', 'writeSession', 'saveIfChanged', 'dropSession', 'orderSessions', 'store', 'adapters', 'handles', 'putHandle', 'dropHandle', 'emit']
     expect(members).toEqual(expect.arrayContaining(given))
     expect(members.length).toBeLessThanOrEqual(MOST_MEMBERS)
   })
@@ -55,6 +55,29 @@ describe('the core\'s rows (SessionTable)', () => {
     moduleWrites(table, 'a')
     expect(held.name).toBe('renamed')
     expect(table.meta.get('a')).toBe(held)
+  })
+
+  it('saves a row once after a change of value, and again when the save failed', () => {
+    const table = two()
+    const a = table.sessionOf('a')
+    const save = vi.fn()
+    const saved = (fields: Partial<SessionInfo>) => {
+      save.mockClear()
+      table.writeSession(a, fields)
+      table.saveIfChanged(a, save)
+      table.saveIfChanged(a, save)
+      return save.mock.calls.length
+    }
+    expect(saved({})).toBe(1)
+    expect(saved({ name: 'a', agentVersion: '1' })).toBe(0)
+    expect(saved({ name: 'renamed' })).toBe(1)
+
+    table.writeSession(a, { name: 'again' })
+    save.mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+    expect(() => table.saveIfChanged(a, save)).toThrow('disk full')
+    expect(saved({})).toBe(1)
   })
 
   it('takes a row in, lets one go, and keeps the sidebar order', () => {

@@ -29,7 +29,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 66 |
+| base/agents | base/kernel | 68 |
 | base/agents | base/lifecycle | 25 |
 | base/agents | base/os | 59 |
 | base/agents | base/transport | 4 |
@@ -144,7 +144,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/link | 4 |
 | reports | base/os | 8 |
 | reports | base/store | 1 |
-| reports | base/transport | 2 |
+| reports | base/transport | 3 |
 | sessions | base/agents | 27 |
 | sessions | base/kernel | 42 |
 | sessions | base/lifecycle | 19 |
@@ -211,8 +211,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/worktree | base/kernel | 4 |
 | sessions/worktree | base/lifecycle | 5 |
 | sessions/worktree | base/link | 2 |
-| sessions/worktree | base/os | 16 |
-| sessions/worktree | sessions | 14 |
+| sessions/worktree | base/os | 19 |
+| sessions/worktree | sessions | 16 |
 | terminal | base/kernel | 4 |
 | terminal | base/lifecycle | 2 |
 | terminal | base/link | 2 |
@@ -282,7 +282,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions/archive | window | 4 |
 | module-front-door | sessions/assistant | mcp | 3 |
 | module-front-door | sessions/assistant | window | 1 |
-| module-front-door | sessions/context | mcp | 2 |
+| module-front-door | sessions/context | mcp | 1 |
 | module-front-door | sessions/context | window | 1 |
 | module-front-door | sessions/handoff | mcp | 1 |
 | module-front-door | sessions/remote | mcp | 7 |
@@ -299,7 +299,7 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
-| base/agents | base/kernel | 66 |
+| base/agents | base/kernel | 68 |
 | base/agents | base/lifecycle | 25 |
 | base/agents | base/os | 59 |
 | base/agents | base/transport | 4 |
@@ -351,7 +351,7 @@ other's port is no cycle.
 | miniapps/main | projects/workspace port | 2 |
 | miniapps/main | sessions port | 2 |
 | miniapps/main | window | 1 |
-| miniapps/main port | miniapps/main | 25 |
+| miniapps/main port | miniapps/main | 26 |
 | miniapps/resources | miniapps/resources port | 3 |
 | miniapps/resources port | miniapps/resources | 5 |
 | miniapps/used-in | miniapps/used-in port | 2 |

@@ -89,26 +89,44 @@ async function bringLineTo(page: Page, share: number, from: 'above' | 'below') {
     .toBe(true)
 }
 
-const watchRow = (page: Page, side: 'above' | 'below', lineId = 'load-between') =>
+const rowNextToLine = (page: Page, side: 'above' | 'below', lineId: string) =>
   page.evaluate(({ which, id }) => {
-    const w = window as any
     const el = document.querySelector('[data-testid="chat-stream"]')!
     const lineAt = el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
     const rows = [...el.querySelectorAll('[data-index]')].filter((r) => /(row|question) \d+\./.test(r.textContent ?? ''))
     const row = which === 'above' ? rows.findLast((r) => r.getBoundingClientRect().bottom <= lineAt.top) : rows.find((r) => r.getBoundingClientRect().top >= lineAt.bottom)
-    const name = /(row|question) \d+\./.exec(row!.textContent)![0]
+    return /(row|question) \d+\./.exec(row!.textContent)![0]
+  }, { which: side, id: lineId })
+
+const firstRowInView = (page: Page) =>
+  page.getByTestId('chat-stream').evaluate((el) => {
+    const top = el.getBoundingClientRect().top
+    const row = [...el.querySelectorAll('[data-index]')].find((r) => /row \d+\./.test(r.textContent ?? '') && r.getBoundingClientRect().bottom > top)
+    return /row \d+\./.exec(row!.textContent)![0]
+  })
+
+const watch = (page: Page, row: string) =>
+  page.evaluate((name) => {
+    const w = window as any
+    const el = document.querySelector('[data-testid="chat-stream"]')!
     const bottomNow = () => {
       const now = [...el.querySelectorAll('[data-index]')].find((r) => r.textContent?.includes(name))
       return now ? now.getBoundingClientRect().bottom : null
     }
+    cancelAnimationFrame(w.__watch)
     w.__bottoms = [bottomNow()]
     const frame = () => {
       w.__bottoms.push(bottomNow())
       w.__watch = requestAnimationFrame(frame)
     }
     w.__watch = requestAnimationFrame(frame)
-    return name
-  }, { which: side, id: lineId })
+  }, row)
+
+async function watchRow(page: Page, side: 'above' | 'below', lineId = 'load-between') {
+  const row = await rowNextToLine(page, side, lineId)
+  await watch(page, row)
+  return row
+}
 
 async function expectRowStayed(page: Page) {
   await nextFrames(page, 20)
@@ -130,15 +148,10 @@ for (const { from, share, edge } of [
     const whileLoading = await lineHeight(page)
     await watchRow(page, from)
     await answerHeld(page, 'fail')
-    await expect(page.getByText('Could not load past conversation: link down')).toBeVisible()
-    await expect(line(page)).toHaveText('Some messages are not loadedLoad messages')
-    expect(await lineHeight(page)).toBe(whileLoading)
-    await expectRowStayed(page)
-    expect(await heldLoads(page)).toBe(0)
-    expect(await gap(page, id)).toEqual({ after: 600, before: 901 })
-
-    await line(page).getByRole('button').click()
     await expect.poll(() => heldLoads(page)).toBe(1)
+    await expect(line(page)).toHaveText('Loading messages…')
+    expect(await lineHeight(page)).toBe(whileLoading)
+    expect(await gap(page, id)).toEqual({ after: 600, before: 901 })
     await expectRowStayed(page)
     await answerHeld(page, 'go')
     await expect.poll(() => gap(page, id)).toEqual(edge)
@@ -159,21 +172,6 @@ async function toTheTop(page: Page, by = 500) {
     }, { intervals: [0], timeout: 20_000 })
     .toBe(0)
 }
-
-test('earlier messages coming in at the top do not move what is read either, and a failed load waits for the person (#3125)', async ({ page }) => {
-  const id = await jumpFarBack(page)
-  await toTheTop(page)
-  await answerHeld(page, 'fail')
-  await expect(page.getByText('Could not load past conversation: link down')).toBeVisible()
-  await nextFrames(page, 10)
-  expect(await heldLoads(page)).toBe(0)
-  await page.getByTestId('load-older').getByRole('button').click()
-  await expect.poll(() => heldLoads(page)).toBe(1)
-  expect(await watchRow(page, 'below', 'load-older')).toBe('question 401.')
-  await answerHeld(page, 'go')
-  await expect.poll(() => oldest(page, id)).toBe(301)
-  await expectRowStayed(page)
-})
 
 async function scrollPastFirstRow(page: Page) {
   await page.getByTestId('chat-stream').evaluate((el) => {
@@ -210,6 +208,90 @@ for (const { first, opened, past } of FIRST_ROWS.flatMap((row) => [false, true].
     }
   })
 }
+
+test('a load at the top that goes on failing says so, moves nothing and is asked again by itself (#3170)', async ({ page }) => {
+  const id = await jumpFarBack(page)
+  await toTheTop(page, 20_000)
+  const older = page.getByTestId('load-older')
+  const height = () => older.evaluate((el) => el.getBoundingClientRect().height)
+  await expect(older).toHaveText('Loading messages…')
+  const whileLoading = await height()
+  await watchRow(page, 'below', 'load-older')
+  for (let failures = 0; failures < 3; failures++) {
+    await expect.poll(() => heldLoads(page), { timeout: 10_000 }).toBe(1)
+    await expect(older).toHaveText('Loading messages…')
+    await answerHeld(page, 'fail')
+  }
+  await expect(older).toHaveText('Could not load messages. Trying again…')
+  await expect(older.getByTitle('link down')).toBeVisible()
+  await expect(older.getByRole('button')).toHaveCount(0)
+  expect(await height()).toBe(whileLoading)
+  await expectRowStayed(page)
+
+  await page.evaluate(() => {
+    const m = (window as any).__mock
+    m.setConnectionState('disconnected')
+    m.setConnectionState('connected')
+  })
+  await expect.poll(() => heldLoads(page)).toBe(1)
+  await expect(older).toHaveText('Loading messages…')
+  await watchRow(page, 'below', 'load-older')
+  await answerHeld(page, 'go')
+  await expect.poll(() => oldest(page, id)).toBe(301)
+  await expectRowStayed(page)
+})
+
+const missRows = (page: Page, id: string, missed: number) =>
+  page.evaluate(
+    ({ sid, n }) => {
+      const w = window as any
+      const rows = w.__mock.heldMessages.get(sid)
+      w.__mock.setConnectionState('disconnected')
+      w.__mock.heldMessages.set(sid, [
+        ...rows,
+        ...Array.from({ length: n }, (_, i) => {
+          const seq = rows.length + i + 1
+          return { sessionId: sid, seq, ts: Date.UTC(2026, 0, 1) + seq * 1000, role: 'assistant', kind: 'text', payload: { text: `row ${seq}. ${'More words of this answer. '.repeat((seq * 7) % 40)}` } }
+        }),
+      ])
+      w.__holding = false
+      w.__mock.setConnectionState('resync_required')
+    },
+    { sid: id, n: missed },
+  )
+
+test('rows a reconnect missed widen the gap, and what is read above it does not move (#3136)', async ({ page }) => {
+  const id = await jumpFarBack(page)
+  await page.getByTestId('chat-stream').hover()
+  await page.mouse.wheel(0, -20)
+  await nextFrames(page, 4)
+  await watch(page, await firstRowInView(page))
+  await missRows(page, id, 150)
+  await expect.poll(() => gap(page, id)).toEqual({ after: 600, before: 1051 })
+  await expectRowStayed(page)
+})
+
+test('a person reading the rows between two holes sees later messages under the line, and has those rows back at the line (#3136)', async ({ page }) => {
+  const id = await jumpFarBack(page)
+  const stream = page.getByTestId('chat-stream')
+  await stream.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  await stream.hover()
+  await page.mouse.wheel(0, -2000)
+  await nextFrames(page, LANDING_FRAMES)
+  const read = await firstRowInView(page)
+  await missRows(page, id, 150)
+  await expect.poll(() => gap(page, id)).toEqual({ after: 600, before: 1051 })
+  await nextFrames(page, LANDING_FRAMES)
+  await expect(stream).not.toContainText(read)
+  const seen = await firstRowInView(page)
+  expect(Number(/\d+/.exec(seen)![0])).toBeGreaterThan(1050)
+
+  await page.evaluate(() => ((window as any).__holding = true))
+  await bringLineTo(page, 0.35, 'below')
+  await expect.poll(() => heldLoads(page)).toBe(1)
+  await answerHeld(page, 'go')
+  await expect.poll(() => page.evaluate(({ sid, name }) => (window as any).__store.getState().chat[sid].some((it: { text?: string }) => it.text?.startsWith(name)), { sid: id, name: read })).toBe(true)
+})
 
 test('the line stands between the two sides: copied with them, and no question from above it is pinned below it (#3125)', async ({ page }) => {
   await jumpFarBack(page)

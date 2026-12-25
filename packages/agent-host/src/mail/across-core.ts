@@ -73,6 +73,13 @@ export type Answer = { ok: true; messageId: string; to: string; address: string;
 
 export const unreachable = (peer: AcrossPeer) => ({ ok: false as const, why: 'link_down', said: peer.away?.() ?? { fact: 'away' as const, computer: peer.name } })
 
+export function sideOf(address: string): string {
+  const p = parseAddress(address)
+  if (p?.kind !== 'session') return address
+  const dot = p.sessionId.indexOf('.')
+  return dot < 0 ? `session:${p.host}/` : `session:${p.host}/${p.sessionId.slice(0, dot + 1)}`
+}
+
 export class AcrossCore {
   protected peers: AcrossPeers | null = null
   protected readonly names = new Map<string, string>()

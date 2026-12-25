@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
-import { C1, H1, W1, hubHost, machineHost, remoteChild, sid } from './reverse-link.test-helpers.js'
+import { C1, H1, W1, W2, W3, hubHost, machineHost, remoteChild, sid } from './reverse-link.test-helpers.js'
 import { startedByHubKey } from './starting-hub.js'
 import { PERSON, sessionAddress } from '../kernel/address.js'
 import { MailAcross, mailPeers } from '../mail/mail.test-helpers.js'
@@ -113,7 +113,6 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     await eventually(() => machine.hubs.mailHubs().length === 1 && second.hubs.mailHubs().length === 1)
     await eventually(() => (hub.links.get('m2')?.lastKnown('sessions') ?? []).length >= 1)
     const label = second.hubs.mailHubs()[0]!.label
-    const W2 = sid('w2')
     const sent = await tool(machine, W1, 'send', { to: `${machine.hubs.mailHubs()[0]!.label}.m2.${W2.slice(0, 8)}`, text: 'which branch?', kind: 'note' })
     const shown = `${label}.m1.${W1.slice(0, 8)}`
     expect((await tool(second, W2, 'read', { mailId: idOf(sent) })).text).toContain(`(${shown})`)
@@ -244,6 +243,18 @@ describe('mail kinds across a link (#2689)', () => {
     const off = hub.mail!.mailbox.onChange((c) => seen.push(c.recipients))
     await tool(machine, C1, 'handled', { mailId: P })
     await eventually(() => hub.store.mailbox.messages.recipient(P, PERSON)?.settled === 'withdrawn')
+    off()
+    expect(seen.some((r) => r.includes(PERSON))).toBe(true)
+  })
+
+  it('the hub’s windows hear when a session there settles a mail the person sent it (#3164)', async () => {
+    const { machine, hub } = await rig()
+    const sent = await hub.mail!.across.sendFrom(PERSON, { to: at(hub, `m1.${W1}`), text: 'Is the build green?', needsReply: true })
+    if (!sent.ok) throw new Error(sent.why)
+    const seen: string[][] = []
+    const off = hub.mail!.mailbox.onChange((c) => seen.push(c.recipients))
+    await tool(machine, W1, 'handled', { mailId: sent.messageId })
+    await eventually(() => hub.store.mailbox.messages.recipient(sent.messageId, at(hub, `m1.${W1}`))?.settled === 'done')
     off()
     expect(seen.some((r) => r.includes(PERSON))).toBe(true)
   })
@@ -428,6 +439,131 @@ describe('what became of crossing mail is told after the link or the host was aw
     later.linkUp({ selfName: () => 'Remote box', hub: () => peer, hubs: () => [peer] })
     await later.sync()
     expect(told.filter((t) => (t as { method: string }).method === 'hub.mailRows')).toEqual([{ method: 'hub.mailRows', params: { rows: [expect.objectContaining({ messageId: id, settled: 'done' })] } }])
+  })
+})
+
+describe("a machine's handoff of a session that has mail from elsewhere (#3182)", () => {
+  const handOver = (machine: Machine, from = W1, to = C1) => machine.mail!.hooks.handOver?.(from, to, 'all', [])
+  const recipients = (host: Hub | Machine, id: string) => host.store.mailbox.messages.recipients(id).map((r) => r.recipient)
+  const unlink = async (machine: Machine, hub: Hub) => {
+    await hub.router.handle('machines.disconnect', { machineId: 'm1' })
+    await eventually(() => !hub.links.get('m1')!.reachable && machine.hubs.mailHubs().every((h) => !h.reachable))
+  }
+  const linkAgain = (hub: Hub) => hub.router.handle('machines.reconnect', { machineId: 'm1' })
+  const unread = { deliveredAt: null, readAt: null, settled: null, settledAt: null, answerId: null, releasedAt: null, releasedWhy: null }
+
+  it("names the successor in the hub's copy, and the successor's answer ends the ask", async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'which branch?', kind: 'ask' }))
+    handOver(machine)
+    await eventually(() => recipients(hub, id)[0] === at(hub, `m1.${C1}`))
+    expect(recipients(hub, id)).toEqual([at(hub, `m1.${C1}`)])
+    expect((await tool(machine, C1, 'reply', { mailId: id, kind: 'answer', text: 'main' })).text).toMatch(/^Answered /)
+    expect(hub.store.mailbox.messages.recipient(id, at(hub, `m1.${C1}`))).toMatchObject({ settled: 'answered', answerId: replyTo(hub, at(hub, H1), id) })
+  })
+
+  it("names the successor in the person's mail, and the hub's windows hear of it", async () => {
+    const { machine, hub } = await rig()
+    const sent = await hub.mail!.across.sendFrom(PERSON, { to: at(hub, `m1.${W1}`), text: 'Is the build green?', needsReply: true })
+    if (!sent.ok) throw new Error(sent.why)
+    await eventually(() => machine.store.mailbox.messages.recipient(sent.messageId, at(machine, W1)) !== undefined)
+    const named: string[][] = []
+    const off = hub.mail!.mailbox.onChange((c) => c.recipients.includes(PERSON) && named.push(recipients(hub, sent.messageId)))
+    handOver(machine)
+    await eventually(() => named.some((r) => r[0] === at(hub, `m1.${C1}`)))
+    off()
+  })
+
+  it("tells the hub's windows of the successor also when nothing else changed", async () => {
+    const { hub } = await rig()
+    const id = `${hub.id}.m_01JTHRDTEST00000000000001`
+    hub.mail!.mailbox.sentAcross(PERSON, { id, to: at(hub, `m1.${W1}`), text: 'Is the build green?', needsReply: true })
+    const named: string[][] = []
+    const off = hub.mail!.mailbox.onChange((c) => c.recipients.includes(PERSON) && named.push(recipients(hub, id)))
+    await hub.mail!.across.rows([{ ...unread, messageId: id, recipient: at(hub, `m1.${C1}`) }], { machine: 'm1' })
+    off()
+    expect(named).toEqual([[at(hub, `m1.${C1}`)]])
+  })
+
+  it('names the successor once the link is back, though the machine started again meanwhile', async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'which branch?', kind: 'ask' }))
+    await unlink(machine, hub)
+    handOver(machine)
+    await machine.swapForUpdate()
+    expect(recipients(hub, id)).toEqual([at(hub, `m1.${W1}`)])
+    await linkAgain(hub)
+    await eventually(() => recipients(hub, id)[0] === at(hub, `m1.${C1}`))
+  })
+
+  it('leaves the ask with the successor when a hub that has not heard of the handoff withdraws it', async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'which branch?', kind: 'ask' }))
+    handOver(machine)
+    await machine.mail!.across.rows([{ ...unread, messageId: id, recipient: at(hub, `m1.${W1}`), sender: at(hub, H1), settled: 'withdrawn', settledAt: Date.now() }], { hub: hub.id })
+    expect(recipients(machine, id)).toEqual([at(machine, C1)])
+  })
+
+  it('withdraws the ask from the successor when the hub withdrew it long before it heard of the handoff', async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'which branch?', kind: 'ask' }))
+    await eventually(() => Number(hub.store.settings.appSetting('mail.acrossToldAt')) > 0)
+    await unlink(machine, hub)
+    handOver(machine)
+    hub.store.mailbox.replies.settle(id, at(hub, `m1.${W1}`), 'withdrawn', Date.now() - 60 * 60_000)
+    await linkAgain(hub)
+    await eventually(() => machine.store.mailbox.messages.recipient(id, at(machine, C1))?.settled === 'withdrawn')
+    expect(hub.store.mailbox.messages.recipient(id, at(hub, `m1.${C1}`))).toMatchObject({ settled: 'withdrawn' })
+  })
+
+  it('withdraws it from the successor too when the handoff is heard while the hub is telling something else', async () => {
+    const { machine, hub } = await rig()
+    const [id, other] = [idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'which branch?', kind: 'ask' })), idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'which port?', kind: 'ask' }))]
+    await eventually(() => Number(hub.store.settings.appSetting('mail.acrossToldAt')) > 0)
+    hub.store.mailbox.replies.settle(id, at(hub, `m1.${W1}`), 'withdrawn', Date.now() - 60 * 60_000)
+    let release = () => {}
+    machine.holdMethod('host.mailRows', new Promise<void>((r) => (release = r)))
+    await tool(hub, H1, 'handled', { mailId: other })
+    void hub.mail!.across.sync()
+    handOver(machine)
+    await eventually(() => recipients(hub, id)[0] === at(hub, `m1.${C1}`))
+    release()
+    await eventually(() => machine.store.mailbox.messages.recipient(id, at(machine, C1))?.settled === 'withdrawn')
+  })
+
+  it("names the successor in the copy of a sender on a third computer", async () => {
+    const machine = await machineHost({ sessions: ['w1'], mail: true })
+    const second = await machineHost({ sessions: ['w2', 'w3'], mail: true })
+    const hub = await hubHost(machine.port, { mail: true, second: second.port })
+    await eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
+    await eventually(() => machine.hubs.mailHubs().length === 1 && second.hubs.mailHubs().length === 1)
+    await eventually(() => (hub.links.get('m2')?.lastKnown('sessions') ?? []).length >= 2)
+    const id = idOf(await tool(machine, W1, 'send', { to: `${machine.hubs.mailHubs()[0]!.label}.m2.${W2}`, text: 'which branch?', kind: 'ask' }))
+    expect(recipients(machine, id)).toEqual([at(hub, `m2.${W2}`)])
+    handOver(second, W2, W3)
+    await eventually(() => recipients(machine, id)[0] === at(hub, `m2.${W3}`))
+  })
+
+  it('moves nothing when told twice, when the mail or the session it names is on another computer, or when the mail went to several', async () => {
+    const { hub } = await rig()
+    const across = hub.mail!.across
+    const state = { ...unread, sender: at(hub, H1) }
+    const theirs = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'which branch?', kind: 'ask' }))
+    const persons = idOf(await tool(hub, H1, 'send', { to: 'person', text: 'may I merge?', kind: 'ask' }))
+    const thirds = `${hub.id}.m_01JTHRDTEST00000000000000`
+    hub.mail!.mailbox.sentAcross(at(hub, H1), { id: thirds, to: at(hub, `m2.${W2}`), text: 'which port?', needsReply: true })
+    const several = `${hub.id}.m_01JTHRDTEST00000000000002`
+    const { messages } = hub.store.mailbox
+    const both = [at(hub, `m1.${W1}`), at(hub, `m1.${W3}`)]
+    messages.insert({ ...messages.message(theirs)!, id: several, rootId: several, dedupeKey: null }, both.map((recipient) => ({ ...messages.recipient(theirs, both[0]!)!, recipient })))
+    const say = (messageId: string, recipient: string) => across.rows([{ ...state, messageId, recipient }], { machine: 'm1' })
+    await say(theirs, at(hub, `m2.${W2}`))
+    expect(recipients(hub, theirs)).toEqual([at(hub, `m1.${W1}`)])
+    for (const id of [theirs, theirs, persons, thirds, several]) await say(id, at(hub, `m1.${C1}`))
+    expect(recipients(hub, theirs)).toEqual([at(hub, `m1.${C1}`)])
+    expect(recipients(hub, persons)).toEqual([PERSON])
+    expect(recipients(hub, thirds)).toEqual([at(hub, `m2.${W2}`)])
+    expect(recipients(hub, several).sort()).toEqual([...both].sort())
   })
 })
 

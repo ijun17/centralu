@@ -28,6 +28,8 @@ function settle(live: ChatItem, row: ChatItem): ChatItem {
   } as ChatItem
 }
 
+const isUnsure = (it: ChatItem): boolean => it.kind === 'user' && !!it.pending
+
 function sameLine(live: ChatItem, row: ChatItem): boolean {
   if (live.kind === 'user' && row.kind === 'user') return isPendingSend(live, row)
   if (live.kind === 'mark' && row.kind === 'mark') return live.text === row.text
@@ -50,17 +52,31 @@ export function mergePage(have: ChatItem[], page: ChatItem[], rows: StoredMessag
   have.forEach((it, i) => {
     if (it.storedSeq !== undefined && it.storedSeq <= last) cut = i
   })
+  const onHand = new Set(have.map((it) => it.storedSeq))
+  const tail: ChatItem[] = []
+  let below = 0
   for (const it of have.slice(0, cut + 1)) {
+    if (isUnsure(it)) {
+      const row = page.find((r, at) => at >= below && !adopted.has(at) && !onHand.has(r.storedSeq) && sameLine(it, r))
+      if (!row) tail.push(it)
+      else {
+        const i = page.indexOf(row)
+        out[i] = settle(it, row)
+        adopted.add(i)
+        below = i + 1
+      }
+      continue
+    }
     const n = it.storedSeq
     if (n === undefined || n < first) continue
     const i = at.get(n)
     if (i !== undefined) {
       if (!adopted.has(i)) out[i] = settle(it, page[i]!)
       adopted.add(i)
+      below = i + 1
     } else if (it.kind === 'approval') approvals.push(it)
   }
 
-  const tail: ChatItem[] = []
   let from = adopted.size ? Math.max(...adopted) + 1 : 0
   let head = true
   for (const it of have.slice(cut + 1)) {
@@ -98,13 +114,6 @@ export function prependPage(have: ChatItem[], older: ChatItem[], gap?: HistoryGa
   return [...have.slice(0, at), ...rekeyAgainst(fresh, new Set(have.map((it) => it.seq))), ...have.slice(at)]
 }
 
-export function readBack(have: ChatItem[], held: AppState['history'][string] | undefined, rows: StoredMessage[]): ChatItem[] {
-  const first = rows[0]?.seq
-  if (!held || first === undefined || held.oldestSeq >= first) return []
-  if (!have.some((it) => it.storedSeq !== undefined && it.storedSeq >= first)) return []
-  return have.filter((it) => it.storedSeq !== undefined && it.storedSeq >= held.oldestSeq && it.storedSeq < first)
-}
-
 export function startsAfter(held: AppState['history'][string] | undefined, rows: StoredMessage[]): boolean {
   const last = rows.at(-1)
   return !!held && !!last && held.oldestSeq > last.seq + 1
@@ -134,6 +143,7 @@ export function trimWindow(
   }
   if (held <= cutAbove) return null
   while (top < items.length && items[top]!.storedSeq === undefined) top++
+  if (items.slice(0, top).some(isUnsure)) return null
   const oldestSeq = items[top]?.storedSeq
   return oldestSeq === undefined ? null : { items: items.slice(top), oldestSeq, cut: items.slice(0, top) }
 }
@@ -177,7 +187,7 @@ type Cursor = AppState['history'][string]
 
 export const pageCursor = (msgs: readonly StoredMessage[], oldestSeq = 0): Cursor => ({
   oldestSeq: msgs[0]?.seq ?? oldestSeq,
-  more: msgs.length >= HISTORY_PAGE,
+  more: msgs.length >= HISTORY_PAGE && msgs[0]?.seq !== 1,
   loading: false,
 })
 

@@ -1,6 +1,6 @@
 import type { AutoCompact, SessionInfo } from '@cc/protocol'
 import type { SettingAccess } from '../../dev-services/store/settings.js'
-import { tryParseJson } from '../../kernel/json-value.js'
+import { asObj, filled, finite, tryParseJson } from '../../kernel/json-value.js'
 
 export function autoCompactTokens(setting: AutoCompact, window: number | null): number | null {
   if (!setting.controlled || window === null || !Number.isFinite(window) || window <= 0) return null
@@ -11,11 +11,10 @@ export function autoCompactPlan(setting: AutoCompact, windows: ModelWindows, m: 
   return { controlled: setting.controlled, share: setting.share, tokens: autoCompactTokens(setting, windows.of(m)) }
 }
 
-type Known = { window: number; model: string | null }
+type Known = { window: number; resolved: string | null }
 
 export class ModelWindows {
   private readonly known = new Map<string, Known | null>()
-  private readonly ceilings = new Map<string, number>()
 
   constructor(private readonly settings: SettingAccess) {}
 
@@ -23,34 +22,18 @@ export class ModelWindows {
     return `model_window:${m.tool}:${m.model ?? `default@${m.projectId ?? ''}`}`
   }
 
-  started(sessionId: string, ceiling: number | null): void {
-    if (ceiling === null) this.ceilings.delete(sessionId)
-    else this.ceilings.set(sessionId, ceiling)
-  }
-
-  forget(sessionId: string): void {
-    this.ceilings.delete(sessionId)
-  }
-
-  note(m: Pick<SessionInfo, 'id' | 'tool' | 'model' | 'projectId'>, window: number, resolved?: string): void {
-    if (!Number.isFinite(window) || window <= 0) return
+  shareWindow(m: Pick<SessionInfo, 'tool' | 'model' | 'projectId'>, read: { window: number; capped?: boolean; model?: string }): number {
+    const { window } = read
+    const resolved = read.model ?? null
+    if (!Number.isFinite(window) || window <= 0) return window
     const key = this.key(m)
     const known = this.read(key)
-    const ceiling = this.ceilings.get(m.id)
-    if (ceiling !== undefined && window >= ceiling) {
-      if (known && resolved !== undefined && known.model === resolved) return
-      this.write(key, null)
-      return
-    }
-    if (known && known.window === window && known.model === (resolved ?? null)) return
-    this.write(key, { window, model: resolved ?? null })
-  }
-
-  shareWindow(m: Pick<SessionInfo, 'id' | 'tool' | 'model' | 'projectId'>, reported: number): { window: number; capped: boolean } {
-    const ceiling = this.ceilings.get(m.id)
-    if (ceiling === undefined || reported < ceiling) return { window: reported, capped: false }
-    const known = this.of(m)
-    return known === null ? { window: reported, capped: true } : { window: Math.max(known, reported), capped: false }
+    const same = known?.resolved === resolved
+    if (read.capped) {
+      if (known && same) return Math.max(known.window, window)
+      if (known) this.write(key, null)
+    } else if (!same || known?.window !== window) this.write(key, { window, resolved })
+    return window
   }
 
   of(m: Pick<SessionInfo, 'tool' | 'model' | 'projectId'>): number | null {
@@ -59,14 +42,10 @@ export class ModelWindows {
 
   private read(key: string): Known | null {
     if (this.known.has(key)) return this.known.get(key) ?? null
-    const raw = this.settings.appSetting(key)
-    let value: Known | null = null
-    if (raw !== null) {
-      const v = tryParseJson(raw)
-      if (typeof v === 'object' && v !== null && 'window' in v && typeof v.window === 'number' && v.window > 0) {
-        value = { window: v.window, model: 'model' in v && typeof v.model === 'string' ? v.model : null }
-      }
-    }
+    const v = asObj(tryParseJson(this.settings.appSetting(key) ?? ''))
+    const window = finite(v.window) ?? 0
+    const maybeTheToolsLimit = filled(v.model) !== null
+    const value = window > 0 && !maybeTheToolsLimit ? { window, resolved: filled(v.resolved) } : null
     this.known.set(key, value)
     return value
   }

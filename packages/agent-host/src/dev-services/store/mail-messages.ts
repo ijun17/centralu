@@ -4,7 +4,7 @@ import type { HandledWhy, MailFacts } from './mail-facts.js'
 import { oneRow } from './rows.js'
 
 export class MailMessages {
-  constructor(private readonly t: MailTable) {}
+  constructor(private readonly t: MailTable, private readonly removed: () => void) {}
 
   readonly roleVia = ROLE_VIA
 
@@ -160,12 +160,14 @@ export class MailMessages {
   }
 
   purgeParty(address: string): number {
-    return this.t.transaction(() => {
+    const rows = this.t.transaction(() => {
       const ids = this.t.db.prepare<[string], { id: string }>(`SELECT message_id AS id FROM mail_recipients WHERE recipient = ?`).all(address).map((r) => r.id)
       const n = this.t.db.prepare(`DELETE FROM mail_recipients WHERE recipient = ?`).run(address).changes
       this.t.dropOrphans(ids, { keepPerson: true })
       return n
     })
+    if (rows > 0) this.removed()
+    return rows
   }
 
   sweep(now: number, limits: Partial<MailboxSweepLimits> = {}): { messages: number } {
@@ -183,15 +185,18 @@ export class MailMessages {
         ORDER BY m.created_at LIMIT @batch`,
     )
     let messages = 0
-    for (;;) {
-      const n = this.t.transaction(() => {
-        const ids = pick.all({ waiting: now - l.waitingMs, settled: now - l.settledMs, notice: now - l.readNoticeMs, batch: l.batch }).map((r) => r.id)
-        this.t.dropRecipients(ids, null)
-        return this.t.db.prepare(`DELETE FROM mail WHERE id IN (SELECT value FROM json_each(?))`).run(idList(ids)).changes
-      })
-      messages += n
-      if (n === 0) break
+    try {
+      for (;;) {
+        const n = this.t.transaction(() => {
+          const ids = pick.all({ waiting: now - l.waitingMs, settled: now - l.settledMs, notice: now - l.readNoticeMs, batch: l.batch }).map((r) => r.id)
+          this.t.dropRecipients(ids, null)
+          return this.t.db.prepare(`DELETE FROM mail WHERE id IN (SELECT value FROM json_each(?))`).run(idList(ids)).changes
+        })
+        messages += n
+        if (n === 0) return { messages }
+      }
+    } finally {
+      if (messages > 0) this.removed()
     }
-    return { messages }
   }
 }

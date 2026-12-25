@@ -64,11 +64,10 @@ test('The context gauge reads against the model’s full window and names where 
   await emitEvent(page, 0, { type: 'context_update', used: 520000, window: 1000000, exactness: 'exact', compactAt: 600000 })
   await expect(page.getByTestId('context-gauge')).toHaveText('Context 52%')
 
-  await emitEvent(page, 0, { type: 'context_update', used: 100000, window: 153000, exactness: 'exact', capped: true, compactAt: 120000 })
-  await expect(page.getByTestId('context-gauge')).toHaveText('Context ≤65%')
-  await expect(page.getByTestId('context-gauge')).toHaveAttribute('title', /full window is not known yet.*the real share is at most this/)
-  await emitEvent(page, 0, { type: 'context_update', used: 21000, window: 153000, exactness: 'estimate', capped: true })
-  await expect(page.getByTestId('context-gauge')).toHaveText('Context ≤14%')
+  await emitEvent(page, 0, { type: 'context_update', used: 100000, window: 153000, exactness: 'exact', compactAt: 120000 })
+  await expect(page.getByTestId('context-gauge')).toHaveText('Context 65%')
+  await emitEvent(page, 0, { type: 'context_update', used: 21000, window: 153000, exactness: 'estimate' })
+  await expect(page.getByTestId('context-gauge')).toHaveText('Context 14%')
   await expect(page.getByTestId('context-gauge')).toHaveAttribute('title', /estimated until the next turn ends/)
   await expect(page.getByTestId('context-gauge-compact-mark')).toHaveCount(0)
 

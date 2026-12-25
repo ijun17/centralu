@@ -9,7 +9,7 @@ export function reportPostOf(data: unknown): ReportPost | null {
   const m = isRecord(data) ? data[REPORT_POST] : undefined
   if (!isRecord(m)) return null
   if (m.kind === 'link' && typeof m.href === 'string') return { kind: 'link', href: m.href }
-  if (m.kind === 'preview' && typeof m.png === 'string') return { kind: 'preview', png: m.png }
+  if (m.kind === 'preview' && (m.png === null || typeof m.png === 'string')) return { kind: 'preview', png: m.png }
   return null
 }
 

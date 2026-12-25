@@ -13,6 +13,7 @@ import type { MINIAPP_NAMES_PREFIX, namedMiniapp } from './reach/miniapp-names.j
 import type { SessionMiniappsHub } from './reach/session-miniapps.js'
 import type { UserMiniappAdoption } from './user-miniapp-adoption.js'
 import type { opaquePage } from './views/opaque-page.js'
+import type { printPage } from './views/print-page.js'
 import type { ViewHost } from './views/view-host.js'
 import type { miniappsRuntime } from './host-runtime.js'
 
@@ -58,4 +59,5 @@ export type HostMiniapps = {
   readonly RUN_STATUS_TOOL: typeof RUN_STATUS_TOOL
   readonly runtime: typeof miniappsRuntime
   readonly opaquePage: typeof opaquePage
+  readonly printPage: typeof printPage
 }
