@@ -735,6 +735,208 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
     })
   }
 
+  function losesNextHubAnswer(machine: Machine) {
+    const real = mailPeers({ hostId: machine.id, selfName: () => 'Remote box', hubs: machine.hubs, settings: machine.store.settings })
+    let lose = true
+    machine.mail!.across.linkUp({
+      ...real,
+      hub: (id) => {
+        const h = real.hub!(id)
+        return h && { ...h, call: async (method: string, params: unknown) => {
+          const r = await h.call(method, params)
+          if (method === 'hub.mail' && lose) {
+            lose = false
+            throw new Error('The link is closed before the hub answered; it may or may not have done this')
+          }
+          return r
+        } }
+      },
+    })
+  }
+
+  const tellsNothing = (host: Hub | Machine) => void vi.spyOn(host.mail!.across, 'sync').mockResolvedValue()
+  const handOver = (host: Hub | Machine, from: string, to: string, children: string[] = []) => host.mail!.hooks.handOver?.(from, to, 'all', children)
+  const labelOf = (machine: Machine) => machine.hubs.mailHubs()[0]!.label
+  const goneWithHeir = async (machine: Machine) => {
+    machine.store.messages.appendMessages([{ sessionId: C1, seq: 101, role: 'system', kind: 'marker', payload: { type: 'handoff', sessionId: C1, seq: 101, from: 'x', note: 'n', fromSessionId: W1 }, ts: 1 }])
+    await machine.mgr.archive.trash.trashSession(W1)
+  }
+  const three = async () => {
+    const machine = await machineHost({ sessions: ['w1'], mail: true })
+    const second = await machineHost({ sessions: ['w2', 'w3'], mail: true })
+    const hub = await hubHost(machine.port, { mail: true, second: second.port })
+    await eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
+    await eventually(() => machine.hubs.mailHubs().length === 1 && second.hubs.mailHubs().length === 1)
+    await eventually(() => (hub.links.get('m2')?.lastKnown('sessions') ?? []).length >= 2)
+    return { machine, second, hub, send: () => tool(machine, W1, 'send', { to: `${labelOf(machine)}.m2.${W2}`, text: 'which port?', kind: 'ask' }) }
+  }
+  const bodies = (host: Hub | Machine, sessionId: string) => host.store.mailbox.messages.feedOf(at(host, sessionId), { limit: 10 }).map((m) => m.body)
+  const recipients = (host: Hub | Machine, id: string) => host.store.mailbox.messages.recipients(id).map((r) => r.recipient)
+  const H2 = sid('h2')
+
+  it('a reply that went to the successor of a session that is gone is written once, and accepted when sent again (#3224)', async () => {
+    const { machine, hub } = await rig()
+    const T = idOf(await tool(machine, W1, 'send', { to: `${machine.hubs.mailHubs()[0]!.label}.${H1}`, kind: 'ask', text: 'which branch?' }))
+    await goneWithHeir(machine)
+    tellsNothing(machine)
+    losesNextAnswer(hub)
+    expect((await tool(hub, H1, 'reply', { mailId: T, kind: 'answer', text: 'main' })).isError).toBe(true)
+    const again = await tool(hub, H1, 'reply', { mailId: T, kind: 'answer', text: 'main' })
+    expect(again.text).toMatch(/^Answered /)
+    expect(bodies(machine, C1).filter((b) => b === 'main')).toHaveLength(1)
+    expect(recipients(hub, idOf(again))).toEqual([at(hub, `m1.${C1}`)])
+  })
+
+  it('the first answer to such a reply names the successor already (#3224)', async () => {
+    const { machine, hub } = await rig()
+    const T = idOf(await tool(machine, W1, 'send', { to: `${labelOf(machine)}.${H1}`, kind: 'ask', text: 'which branch?' }))
+    await goneWithHeir(machine)
+    tellsNothing(machine)
+    expect(recipients(hub, idOf(await tool(hub, H1, 'reply', { mailId: T, kind: 'answer', text: 'main' })))).toEqual([at(hub, `m1.${C1}`)])
+  })
+
+  it.each([[8, 36], [36, 8]])('a send that names its recipient by %i characters of the id is written once when sent again by %i (#3224)', async (first, then) => {
+    const { machine, hub } = await rig()
+    losesNextHubAnswer(machine)
+    const send = (length: number) => tool(machine, W1, 'send', { to: `${labelOf(machine)}.${H1.slice(0, length)}`, text: 'which port?', kind: 'ask' })
+    expect((await send(first)).isError).toBe(true)
+    expect((await send(then)).text).toMatch(/^Sent /)
+    expect(bodies(hub, H1)).toEqual(['which port?'])
+  })
+
+  it('the same words to another session of that computer are a new mail, not the lost one again (#3224)', async () => {
+    const { machine, hub } = await rig()
+    losesNextAnswer(hub)
+    const send = (to: string) => tool(hub, H1, 'send', { to: `m1.${to}`, text: 'which port?', kind: 'ask' })
+    expect((await send(C1)).isError).toBe(true)
+    expect((await send(W1)).text).toMatch(/^Sent /)
+    expect([C1, W1].map((s) => bodies(machine, s))).toEqual([['which port?'], ['which port?']])
+  })
+
+  it.each([['lives', false], ['is archived', true]])('a send whose recipient handed over and %s before it is sent again ends at the successor, whom the sender reads (#3224)', async (_case, archived) => {
+    const { machine, hub } = await rig()
+    tellsNothing(machine)
+    losesNextAnswer(hub)
+    const send = () => tool(hub, H1, 'send', { to: `m1.${W1.slice(0, 8)}`, text: 'which port?', kind: 'ask' })
+    expect((await send()).isError).toBe(true)
+    handOver(machine, W1, C1)
+    if (archived) {
+      await machine.mgr.archive.trash.trashSession(W1)
+      await eventually(() => !JSON.stringify(hub.links.get('m1')?.lastKnown('sessions')).includes(W1))
+    }
+    const again = await send()
+    expect(again.text).toContain(`Sent to "c1 on Remote box" (m1.${C1.slice(0, 8)}) as `)
+    expect(bodies(machine, C1).filter((b) => b === 'which port?')).toHaveLength(1)
+    expect(recipients(hub, idOf(again))).toEqual([at(hub, `m1.${C1}`)])
+  })
+
+  it('the answer of the successor goes through though the send was never made again (#3224)', async () => {
+    const { machine, hub } = await rig()
+    tellsNothing(machine)
+    losesNextAnswer(hub)
+    expect((await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'which port?', kind: 'ask' })).isError).toBe(true)
+    handOver(machine, W1, C1)
+    const question = machine.store.mailbox.messages.feedOf(at(machine, C1), { limit: 10 }).find((m) => m.body === 'which port?')!
+    expect((await tool(machine, C1, 'reply', { mailId: question.id, kind: 'answer', text: '8080' })).text).toMatch(/^Answered /)
+    expect(hub.store.mailbox.messages.recipient(question.id, at(hub, `m1.${C1}`))).toMatchObject({ settled: 'answered' })
+  })
+
+  it('a send to a hub session that handed over and is gone ends at its successor when sent again (#3224)', async () => {
+    const { machine, hub } = await rig()
+    tellsNothing(hub)
+    losesNextHubAnswer(machine)
+    const send = () => tool(machine, W1, 'send', { to: `${machine.hubs.mailHubs()[0]!.label}.${H1}`, text: 'which port?', kind: 'ask' })
+    expect((await send()).isError).toBe(true)
+    handOver(hub, H1, H2)
+    await hub.mgr.archive.trash.trashSession(H1)
+    const again = await send()
+    expect(again.text).toMatch(/^Sent /)
+    expect(bodies(hub, H2).filter((b) => b === 'which port?')).toHaveLength(1)
+    expect(recipients(machine, idOf(again))).toEqual([at(hub, H2)])
+  })
+
+  it('a send through the hub to a third computer ends at the successor there when sent again (#3224)', async () => {
+    const { machine, second, hub, send } = await three()
+    tellsNothing(second)
+    losesNextHubAnswer(machine)
+    expect((await send()).isError).toBe(true)
+    handOver(second, W2, W3)
+    const again = await send()
+    expect(again.text).toMatch(/^Sent /)
+    expect(bodies(second, W3).filter((b) => b === 'which port?')).toHaveLength(1)
+    expect(recipients(machine, idOf(again))).toEqual([at(hub, `m2.${W3}`)])
+  })
+
+  it('a send whose answer was lost between the hub and a third computer is written there once when sent again (#3224)', async () => {
+    const { second, hub, send } = await three()
+    const link = hub.links.get('m2')!
+    const call = link.call.bind(link)
+    let lose = true
+    link.call = async (method, ...rest) => {
+      const r = await call(method, ...rest)
+      if (method !== 'host.mail' || !lose) return r
+      lose = false
+      throw new Error('The link is closed before the machine answered; it may or may not have done this')
+    }
+    expect((await send()).isError).toBe(true)
+    expect((await send()).text).toMatch(/^Sent /)
+    expect(bodies(second, W2)).toEqual(['which port?'])
+  })
+
+  it('a note in reply is written once though the hub session it answers handed over before it was sent again (#3224)', async () => {
+    const { machine, hub } = await rig()
+    const T = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'Fix the login bug', kind: 'ask' }))
+    hub.mail!.delivery.stop()
+    losesNextHubAnswer(machine)
+    const note = () => tool(machine, W1, 'reply', { mailId: T, kind: 'note', text: 'on it' })
+    expect((await note()).isError).toBe(true)
+    handOver(hub, H1, H2, [`m1.${W1}`])
+    await eventually(() => machine.store.mailbox.messages.message(T)?.sender === at(hub, H2))
+    expect((await note()).text).toMatch(/^Sent /)
+    expect(bodies(hub, H2).filter((b) => b === 'on it')).toHaveLength(1)
+  })
+
+  it('a question to the parent whose answer was lost is written once though it was tried while the link was down (#3224)', async () => {
+    const { machine, hub } = await rig()
+    losesNextHubAnswer(machine)
+    const send = () => tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask' })
+    expect((await send()).isError).toBe(true)
+    await hub.router.handle('machines.disconnect', { machineId: 'm1' })
+    await eventually(() => machine.hubs.mailHubs().every((h) => !h.reachable))
+    expect((await send()).isError).toBe(true)
+    await hub.router.handle('machines.reconnect', { machineId: 'm1' })
+    await eventually(() => machine.hubs.mailHubs().some((h) => h.reachable))
+    expect((await send()).text).toMatch(/^Sent /)
+    expect(bodies(hub, H1).filter((b) => b === 'which branch?')).toHaveLength(1)
+  })
+
+  it('the id of a mail is answered only to the sender it came from, over the link it came by, and never for mail to several or to the person (#3224)', async () => {
+    const { machine, hub } = await rig()
+    const across = hub.mail!.across
+    const [m1, m2] = [{ id: 'm1', name: 'Remote box' }, { id: 'm2', name: 'Second box' }]
+    const sent = { sessionId: W1, to: at(hub, H1), text: 'which port?', id: 'm1.m_01JRETRYTEST00000000000001' }
+    expect(await across.fromMachine(m1, sent)).toMatchObject({ ok: true, address: at(hub, H1) })
+    handOver(hub, H1, H2)
+    expect(await across.fromMachine(m1, sent)).toMatchObject({ ok: true, messageId: sent.id, address: at(hub, H2) })
+    const refused = { ok: false, why: 'bad_value' }
+    expect(await across.fromMachine(m2, sent)).toMatchObject(refused)
+    expect(await across.fromMachine(m1, { ...sent, sessionId: C1 })).toMatchObject(refused)
+    expect(await across.fromMachine(m1, { ...sent, to: PERSON })).toMatchObject(refused)
+    const { messages } = hub.store.mailbox
+    const several = 'm1.m_01JRETRYTEST00000000000002'
+    messages.insert({ ...messages.message(sent.id)!, id: several, rootId: several }, [H1, H2].map((s) => ({ ...messages.recipient(sent.id, at(hub, H2))!, recipient: at(hub, s) })))
+    expect(await across.fromMachine(m1, { ...sent, id: several })).toMatchObject(refused)
+
+    const other = { id: 'hub-0000000b', name: 'Other mac' }
+    const down = { from: at(hub, H1), to: W1, text: 'which port?', id: `${hub.id}.m_01JRETRYTEST00000000000003` }
+    expect(machine.mail!.across.fromHub({ id: hub.id, name: hub.name }, down)).toMatchObject({ ok: true })
+    expect(machine.mail!.across.fromHub(other, down)).toMatchObject({ ok: false, why: 'not_allowed' })
+    expect(machine.mail!.across.fromHub(other, { ...down, from: sessionAddress(other.id, H1) })).toMatchObject(refused)
+    const [notice, there] = [`${machine.id}.m_01JRETRYTEST00000000000004`, machine.store.mailbox.messages]
+    there.insert({ ...there.message(down.id)!, id: notice, rootId: notice, sender: 'centralu' }, [there.recipient(down.id, at(machine, W1))!])
+    expect(machine.mail!.across.fromHub({ id: hub.id, name: hub.name }, { ...down, from: 'centralu', notice: true, id: notice })).toMatchObject(refused)
+  })
+
   it('keeps no second message when sent again, and the copy is kept here', async () => {
     const { machine, hub } = await rig()
     losesNextAnswer(hub)
@@ -770,22 +972,7 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
 
   it("a hub session's reply to mail sent it by its short id whose answer was lost goes through, and the machine keeps its copy", async () => {
     const { machine, hub } = await rig()
-    const real = mailPeers({ hostId: machine.id, selfName: () => 'Remote box', hubs: machine.hubs, settings: machine.store.settings })
-    let lose = true
-    machine.mail!.across.linkUp({
-      ...real,
-      hub: (id) => {
-        const h = real.hub!(id)
-        return h && { ...h, call: async (method: string, params: unknown) => {
-          const r = await h.call(method, params)
-          if (method === 'hub.mail' && lose) {
-            lose = false
-            throw new Error('The link is closed before the hub answered; it may or may not have done this')
-          }
-          return r
-        } }
-      },
-    })
+    losesNextHubAnswer(machine)
     const short = `${machine.hubs.mailHubs()[0]!.label}.${H1.slice(0, 8)}`
     expect((await tool(machine, W1, 'send', { to: short, text: 'which port?', kind: 'ask' })).isError).toBe(true)
     const [question] = hub.store.mailbox.messages.feedOf(at(hub, H1), { limit: 10 })

@@ -8,7 +8,8 @@ import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
 import type { ListSettings } from './onward-rows.js'
-import { completes, type RefComputers } from './shown-ids.js'
+import type { RefComputers } from './shown-ids.js'
+import { mayStandFor, sameRecipient } from './across-ids.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 
@@ -74,13 +75,6 @@ export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyT
 export type Answer = { ok: true; messageId: string; to: string; address: string; ended?: boolean } | { ok: false; why: string; said: AcrossFact; text?: string; maybe?: boolean }
 
 export const unreachable = (peer: AcrossPeer) => ({ ok: false as const, why: 'link_down', said: peer.away?.() ?? { fact: 'away' as const, computer: peer.name } })
-
-export function sideOf(address: string): string {
-  const p = parseAddress(address)
-  if (p?.kind !== 'session') return address
-  const dot = p.sessionId.indexOf('.')
-  return dot < 0 ? `session:${p.host}/` : `session:${p.host}/${p.sessionId.slice(0, dot + 1)}`
-}
 
 export class AcrossCore {
   protected peers: AcrossPeers | null = null
@@ -169,7 +163,7 @@ export class AcrossCore {
     const now = this.now()
     for (const [id, u] of this.unsure) {
       if (now - u.at > UNSURE_MS) this.unsure.delete(id)
-      else if (u.sender === sender && u.to === to && sameMessage(u.fields, fields)) return id
+      else if (u.sender === sender && sameRecipient(u.to, to, fields.replyTo !== undefined) && sameMessage(u.fields, fields)) return id
     }
     const id = this.d.mailbox.mintId()
     this.unsure.set(id, { sender, to, fields, computer, at: now })
@@ -187,7 +181,7 @@ export class AcrossCore {
 
   protected adopt(messageId: string, recipient: string): void {
     const u = this.unsure.get(messageId)
-    if (!u || !completes(u.to, recipient) || this.d.records.messages.message(messageId)) return
+    if (!u || !mayStandFor(u.to, recipient) || this.d.records.messages.message(messageId)) return
     try {
       this.d.mailbox.sentAcross(u.sender, { id: messageId, to: recipient, ...u.fields })
     } catch (e) {
@@ -208,7 +202,7 @@ export class AcrossCore {
     if (!parsed.success) return { ok: false, why: 'link_down', maybe: true, said: { fact: 'unsure', computer: peer.name, error: null } }
     const r = parsed.data
     const why = (!r.ok && reasonWord(r.why)) || 'refused'
-    if (!r.ok) return { ok: false, why, said: { fact: 'refused', computer: peer.name, why }, text: r.text }
+    if (!r.ok) return { ok: false, why, ...(why === 'link_down' ? { maybe: true } : {}), said: { fact: 'refused', computer: peer.name, why }, text: r.text }
     return { ...r, messageId: oneLineText(r.messageId, 200), to: displayName(r.to, 120) }
   }
 
