@@ -78,18 +78,21 @@ describe('the first screen (#3188)', () => {
     expect(useStore.getState().projects[id]!.git).toEqual(git)
   })
 
-  it('keeps the newer of two git answers when the first question is answered last', async () => {
+  it('keeps the newer of two git answers when the first question is answered last, unless the newer could not say', async () => {
     const { mock, id } = await withProject()
-    const answers: ((p: never) => void)[] = []
-    vi.spyOn(mock.projects, 'gitStatus').mockImplementation(() => new Promise((r) => void answers.push(r)))
     await useStore.getState().attach(mock)
-    const earlier = readProjectGit(id, useStore.setState, useStore.getState)
-    const later = readProjectGit(id, useStore.setState, useStore.getState)
-    answers.at(-1)!({ git } as never)
-    await later
-    answers.at(-2)!({ git: { ...git, branch: 'older' } } as never)
-    await earlier
-    expect(useStore.getState().projects[id]!.git).toEqual(git)
+    const shownAfter = async (newer: object, older: object) => {
+      const answers: ((p: never) => void)[] = []
+      vi.spyOn(mock.projects, 'gitStatus').mockImplementation(() => new Promise((r) => void answers.push(r)))
+      const [first, second] = [1, 2].map(() => readProjectGit(id, useStore.setState, useStore.getState))
+      answers[1]!({ git: newer } as never)
+      await second
+      answers[0]!({ git: older } as never)
+      await first
+      return useStore.getState().projects[id]!.git
+    }
+    expect(await shownAfter(git, { ...git, branch: 'older' })).toEqual(git)
+    expect(await shownAfter({ ...git, branch: '', unknown: true }, { ...git, branch: 'slow' })).toMatchObject({ branch: 'slow' })
   })
 
   it('asks the tools themselves on a host that does not know the shorter question', async () => {

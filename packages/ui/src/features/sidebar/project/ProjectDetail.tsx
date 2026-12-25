@@ -23,6 +23,8 @@ export function ProjectDetail({ project, appBlocked }: { project: ProjectInfo; a
         <span className="text-ink" data-testid="git-denied">
           Folder access permission required — System Settings → Privacy & Security → Files and Folders
         </span>
+      ) : project.git?.unknown ? (
+        <span className="text-ink-muted">Could not read the branch and changes</span>
       ) : project.git ? (
         <span className={`flex flex-col gap-1 ${away ? 'opacity-60' : ''}`}>
           <span className="flex items-center gap-1.5 text-ink-muted">

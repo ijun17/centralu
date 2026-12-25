@@ -71,7 +71,7 @@ export async function readProjectGit(projectId: string, set: StoreSet, get: Stor
   const mine = ++gitReads.begun
   const read = await get().platform?.projects.gitStatus({ projectId }).catch(() => null)
   if ((gitReads.newestAnswered.get(projectId) ?? 0) > mine) return
-  if (read) gitReads.newestAnswered.set(projectId, mine)
+  if (read && !read.git?.unknown) gitReads.newestAnswered.set(projectId, mine)
   set((s) => {
     const cur = s.projects[projectId]
     if (!read && !cur?.gitUnread) return {}

@@ -14,4 +14,10 @@ describe('a project whose git state has not been read yet (#3188)', () => {
     expect(renderToStaticMarkup(<ProjectDetail project={plain} />)).toContain(NOT_A_REPOSITORY)
     expect(renderToStaticMarkup(<TabBody tab="git" projectId="p1" project={unread} />)).toContain('evidence-git-loading')
   })
+
+  it('that could not be read is not shown as one without changes', () => {
+    const unknown = renderToStaticMarkup(<ProjectDetail project={project({ git: { branch: '', changedFiles: 0, isRepo: true, unknown: true } })} />)
+    expect(unknown).toContain('Could not read the branch and changes')
+    expect(unknown).not.toContain('No uncommitted changes')
+  })
 })
