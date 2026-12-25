@@ -424,6 +424,7 @@ test('an opened card and notice are open again after a scroll far away, and draw
       return card.count()
     }, { intervals: [0] })
     .toBe(0)
+  await nextFrames(page, LANDING_FRAMES)
   const slips: number[] = []
   await expect
     .poll(async () => {
