@@ -287,18 +287,25 @@ test('the picture of a dragged panel takes in no message out of sight (#3254)', 
   }, a)
   const stream = page.getByTestId(`grid-panel-${a}`).getByTestId('chat-stream')
   const drawn = () => stream.evaluate((el) => ({ top: el.scrollTop, height: el.scrollHeight, rows: [...el.querySelectorAll<HTMLElement>('[data-index]')].map((row) => row.offsetHeight) }))
+  await expect.poll(async () => (await drawn()).top).toBeGreaterThan(5000)
+  await stream.hover()
+  await page.mouse.wheel(0, -7000)
   await expect
-    .poll(async () => {
-      await stream.evaluate((el) => (el.scrollTop = 5000))
-      const was = await drawn()
-      return stream.evaluate(async (el, was) => {
-        for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r))
+    .poll(() =>
+      stream.evaluate(async (el) => {
+        const was = { top: el.scrollTop, height: el.scrollHeight }
+        for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r))
         const view = el.getBoundingClientRect()
         const tops = [...el.querySelectorAll('[data-index]')].map((row) => row.getBoundingClientRect().top)
-        return el.scrollTop === was.top && el.scrollHeight === was.height && tops.some((top) => top < view.top - 200) && tops.some((top) => top > view.bottom + 200)
-      }, was)
-    })
-    .toBe(true)
+        return {
+          scrolledBy: el.scrollTop - was.top,
+          grownBy: el.scrollHeight - was.height,
+          rowAbove: tops.some((top) => top < view.top - 200),
+          rowBelow: tops.some((top) => top > view.bottom + 200),
+        }
+      }),
+    )
+    .toEqual({ scrolledBy: 0, grownBy: 0, rowAbove: true, rowBelow: true })
   await expect(stream.locator('[data-sized-rows] ~ *').getByTestId('turn-state')).toBeAttached()
 
   await page.evaluate(() => {
