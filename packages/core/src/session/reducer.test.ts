@@ -406,6 +406,7 @@ describe('why a turn stopped (#698)', () => {
     const lost: Interruption = { reason: 'interrupted', at: 5, undelivered: true }
     expect(after(lost)).toEqual(lost)
     expect(after({ ...lost, seen: true })).toBeNull()
+    expect(after({ reason: 'limit', at: 5, resetAt: 9, undelivered: true })).toEqual(lost)
   })
 
   it('a reconnecting flag stands while the session works', () => {

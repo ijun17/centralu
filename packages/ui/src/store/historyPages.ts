@@ -1,6 +1,8 @@
 import type { StoredMessage } from '@cc/protocol/client'
 import type { AppState, SubagentSteps } from './state.js'
+import type { HistoryGap } from './state/conversation.js'
 import { inlineViewsFromHistory, mergeInlineHistory } from './apps.js'
+import { gapIndex, newestStretch } from './historyGap.js'
 import { withAnswers, type Peeks } from './mailPeeks.js'
 import { foldable, isPendingSend, nextChatKey, type ChatItem, type FoldFacts } from './transcript.js'
 
@@ -89,10 +91,11 @@ export function mergePage(have: ChatItem[], page: ChatItem[], rows: StoredMessag
   return [...body, ...approvals, ...tail]
 }
 
-export function prependPage(have: ChatItem[], older: ChatItem[]): ChatItem[] {
+export function prependPage(have: ChatItem[], older: ChatItem[], gap?: HistoryGap): ChatItem[] {
   const held = new Set(have.flatMap((it) => (it.storedSeq === undefined ? [] : [it.storedSeq])))
   const fresh = older.filter((it) => it.storedSeq === undefined || !held.has(it.storedSeq))
-  return [...rekeyAgainst(fresh, new Set(have.map((it) => it.seq))), ...have]
+  const at = gap ? gapIndex(have, gap) : 0
+  return [...have.slice(0, at), ...rekeyAgainst(fresh, new Set(have.map((it) => it.seq))), ...have.slice(at)]
 }
 
 export function readBack(have: ChatItem[], held: AppState['history'][string] | undefined, rows: StoredMessage[]): ChatItem[] {
@@ -141,9 +144,11 @@ export function trimmedWindow(
   trimmed: { oldestSeq: number; cut: ChatItem[] },
 ): Pick<AppState, 'history' | 'subagentSteps'> & Partial<Pick<AppState, 'askBefore'>> {
   const before = s.askBefore[sessionId]
-  const row = trimmed.cut.findLast((i) => i.kind === 'user') ?? (before?.beforeSeq === s.history[sessionId]?.oldestSeq ? before?.row : null)
+  const cur = s.history[sessionId]
+  const gapCut = cur?.gap && cur.gap.before <= trimmed.oldestSeq ? cur.gap : undefined
+  const row = newestStretch(trimmed.cut, gapCut).findLast((i) => i.kind === 'user') ?? (before?.beforeSeq === (gapCut?.before ?? cur?.oldestSeq) ? before?.row : null)
   return {
-    history: { ...s.history, [sessionId]: { oldestSeq: trimmed.oldestSeq, more: trimmed.oldestSeq > 1, loading: false } },
+    history: { ...s.history, [sessionId]: { oldestSeq: trimmed.oldestSeq, more: trimmed.oldestSeq > 1, loading: false, gap: gapCut ? undefined : cur?.gap } },
     subagentSteps: withoutClosedSteps(s.subagentSteps, sessionId),
     ...(row ? { askBefore: { ...s.askBefore, [sessionId]: { beforeSeq: trimmed.oldestSeq, row } } } : {}),
   }
