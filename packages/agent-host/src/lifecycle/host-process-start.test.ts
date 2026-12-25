@@ -176,6 +176,7 @@ describe('the host process, started for real', () => {
   it('the PATH its launcher hands over is the one it uses, and no login shell runs for it (#3188)', () => {
     const s = setup()
     const owner = acquireInstanceLock(s.db)
+    expect(owner.ok).toBe(true)
     try {
       refusedHost(s, ['--db', s.db, '--port', '0'], { CC_SHELL_PATH: s.appData })
       expect(s.log()).toContain('PATH augmented (login shell)')
