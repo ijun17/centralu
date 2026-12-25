@@ -222,30 +222,34 @@ for (const textSize of [0.925, 1, 1.25]) {
 }
 
 for (const textSize of [0.85, 1.25]) {
-  test(`a view that fills its place is told the size its page has, at text size 1 and once it is ${textSize}`, async ({ page }) => {
+  test(`a view that fills its place is told the size its page has: at text size 1, once it is ${textSize}, and when a question takes some of its height`, async ({ page }) => {
     await page.addStyleTag({ content: '.pinned-size { width: 400px; height: 300px }' })
     await mount(page, 'fixture', { appId: 'fixture', projectId: null, instanceId: fx.open({ projectId: null, appId: 'fixture' }, 'ui://fixture/main'), fill: true, className: 'pinned-size flex flex-col' })
     const content = await innerFrame(page, 'fixture')
-    const offBy = (fontScale: number) =>
-      content.evaluate((scale) => {
+    const sizes = () =>
+      content.evaluate(() => {
         const told = { fontScale: 0, width: 0, height: 0 }
         for (const li of document.querySelectorAll<HTMLElement>('li[data-k="connected"], li[data-k="host-context-changed"]')) {
           const said = JSON.parse(li.textContent!.slice(li.dataset.k!.length + 1))
           const context = said.hostContext ?? said
           Object.assign(told, context.containerDimensions, context.centralu && { fontScale: context.centralu.fontScale })
         }
-        return told.fontScale === scale ? Math.max(Math.abs(told.width - window.innerWidth), Math.abs(told.height - window.innerHeight)) : null
-      }, fontScale)
-    const toldRight = (fontScale: number) =>
+        return { told, page: { width: window.innerWidth, height: window.innerHeight } }
+      })
+    type Told = Awaited<ReturnType<typeof sizes>>['told']
+    const toldRight = (news: (told: Told) => boolean) =>
       expect
         .poll(async () => {
-          const off = await offBy(fontScale)
-          return off !== null && off <= 1
+          const { told, page: has } = await sizes()
+          return news(told) && Math.abs(told.width - has.width) <= 1 && Math.abs(told.height - has.height) <= 1
         })
         .toBe(true)
-    await toldRight(1)
+    await toldRight((told) => told.fontScale === 1)
     await setTextSize(page, textSize)
-    await toldRight(textSize)
+    await toldRight((told) => told.fontScale === textSize)
+    const before = (await sizes()).told.height
+    await view(page, 'fixture').locator('#link').click()
+    await toldRight((told) => told.height < before - 10)
   })
 }
 
