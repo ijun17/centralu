@@ -31,12 +31,16 @@ export class LeftoverWorktrees {
     const found = await this.found()
     const users = this.users()
     const used = new Set(users.paths.map(users.folderOf))
-    const claims = this.claim(found, users, used)
+    const claims = new Set(this.claim(found, users, used))
+    const release = (claim: Claim) => {
+      if (claims.delete(claim)) this.d.removing.delete(realOs().paths.path.basename(claim.path))
+    }
     try {
-      if (claims.length) for (const path of users.paths) used.add(users.folderOf(await canonicalPathLater(path)))
-      for (const claim of claims) if (!used.has(users.folderOf(claim.path))) await this.remove(claim)
+      if (claims.size) for (const path of users.paths) used.add(users.folderOf(await canonicalPathLater(path)))
+      for (const claim of claims) if (used.has(users.folderOf(claim.path))) release(claim)
+      for (const claim of claims) await this.remove(claim).finally(() => release(claim))
     } finally {
-      for (const { path } of claims) this.d.removing.delete(realOs().paths.path.basename(path))
+      claims.forEach(release)
     }
   }
 

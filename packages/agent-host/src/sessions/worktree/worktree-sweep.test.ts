@@ -74,6 +74,33 @@ describe('the sweep of leftover worktrees at a start (#3188)', () => {
     expect(removing.size).toBe(0)
   })
 
+  it('holds a folder only while it is in question: one in use is let go before the first removal, the others as each is done', async () => {
+    const [from, to] = [leftover(), leftover()]
+    symlinkSync(to, join(from, 'link'), 'junction')
+    const s = await create(false)
+    store.sessions.setSessionCwd(s.id, join(from, 'link'))
+    const going = [leftover(), leftover()]
+    const held = wtMgr.worktree.worktrees.worktreeCleanup
+    const seen: string[][] = []
+    const said = vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
+      if (String(line).startsWith('[worktree] removed')) seen.push([...held.keys()])
+    })
+    await wtMgr.worktree.sweepLeftovers().finally(() => said.mockRestore())
+    expect(seen.map((ids) => ids.length)).toEqual([2, 1])
+    expect(seen.flat().every((id) => going.some((f) => basename(f) === id))).toBe(true)
+    expect(held.size).toBe(0)
+  })
+
+  it('lets every folder go when the sweep stops half way', async () => {
+    leftover()
+    leftover()
+    const reading = vi.spyOn(realOs().files, 'existsSync').mockImplementation(() => {
+      throw new Error('the disk went away')
+    })
+    await wtMgr.worktree.sweepLeftovers().finally(() => reading.mockRestore())
+    expect(wtMgr.worktree.worktrees.worktreeCleanup.size).toBe(0)
+  })
+
   it('keeps a folder that a session reaches through a link', async () => {
     const [from, to] = [leftover(), leftover()]
     symlinkSync(to, join(from, 'link'), 'junction')
