@@ -41,3 +41,10 @@ it('writes nothing when told the same again, and keeps a state that came while a
   passedOnward(store, passing)
   expect(waitingFor(store, 'm1', 1000).map((w) => w.row)).toEqual([row(1, 5)])
 })
+
+it('keeps what two senders tell of the same mail and recipient apart', () => {
+  const store = memory()
+  const told = ['session:hub/m1.w1', 'session:hub/m3.w3'].map((sender) => ({ ...row(1), sender }))
+  for (const one of told) keepOnward(store, 'm2', [one], linked)
+  expect(waitingFor(store, 'm2', 1000).map((w) => w.row)).toEqual(told)
+})

@@ -619,10 +619,10 @@ describe('what became of mail between two linked computers, told while one of th
     await eventually(() => settledFor(sender, id, there) === 'done')
   })
 
-  const told = (hub: Hub, count: number) =>
+  const told = (hub: Hub, count: number, [by, to] = [`m2.${W2}`, `m1.${W1}`]) =>
     hub.mail!.across.rows(
-      Array.from({ length: count }, (_, i) => ({ messageId: `m2.m_${i}`, recipient: at(hub, `m2.${W2}`), sender: at(hub, `m1.${W1}`), deliveredAt: 1, readAt: null, settled: null, settledAt: null, answerId: null, releasedAt: null, releasedWhy: null })),
-      { machine: 'm2' },
+      Array.from({ length: count }, (_, i) => ({ messageId: `${by.slice(0, 2)}.m_${i}`, recipient: at(hub, by), sender: at(hub, to), deliveredAt: 1, readAt: null, settled: null, settledAt: null, answerId: null, releasedAt: null, releasedWhy: null })),
+      { machine: by.slice(0, 2) },
     )
 
   it('sends only the rest again when a later part of many failed', async () => {
@@ -636,6 +636,16 @@ describe('what became of mail between two linked computers, told while one of th
     }
     await told(hub, 250)
     await eventually(() => waiting(hub).filter((w) => w.row.messageId.startsWith('m2.m_')).length === 50)
+  })
+
+  it('answers the computer that tells before the other one has taken the receipts', async () => {
+    const { recipient, hub } = await asked()
+    let answer = () => {}
+    recipient.holdMethod('host.mailRows', new Promise<void>((r) => (answer = r)))
+    await told(hub, 1, [`m1.${W1}`, `m2.${W2}`])
+    expect(waiting(hub).map((w) => w.row.messageId)).toContain('m1.m_0')
+    answer()
+    await eventually(() => hub.store.settings.appSetting(WAITING) === null)
   })
 
   it('waits for no computer that does not answer: neither the one that tells nor the receipts to others', async () => {
