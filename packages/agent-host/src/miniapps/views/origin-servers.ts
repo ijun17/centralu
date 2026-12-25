@@ -1,8 +1,8 @@
-import { createHmac } from 'node:crypto'
 import type { Server } from 'node:http'
 import { appKeyOf } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
-import { createHttpHandler } from '../../transport/http.js'
+import { createHttpHandler, type HttpResponse } from '../../transport/http.js'
+import type { PageAddresses } from '../../transport/page-addresses.js'
 import type { MiniappRef } from '../rules/ref.js'
 import { buildViewCsp } from './csp.js'
 import { withDragRelay } from './drag-relay.js'
@@ -16,13 +16,15 @@ export type ShownView = { app: MiniappRef; uri: string; doc: ViewDocument; mode:
 type Origin = { app: MiniappRef | null; pending: Promise<{ port: number; server: Server }> }
 
 export type OriginServersDeps = {
-  readonly secret: string
+  readonly pages: PageAddresses<string>
   readonly ports: OriginPorts
   shown(instanceId: string, key: string): Promise<ShownView | null>
   exists(app: MiniappRef): boolean
 }
 
 export const originKey = (app: MiniappRef): string => appKeyOf(app.projectId, app.appId)
+
+const originPath = (instanceId: string): string => `views/${instanceId}/view`
 
 export class OriginServers {
   private readonly origins = new Map<string, Origin>()
@@ -31,13 +33,10 @@ export class OriginServers {
 
   constructor(private readonly deps: OriginServersDeps) {}
 
-  async open(shown: ShownView): Promise<string> {
+  async pageUrl(shown: ShownView, instanceId: string): Promise<string> {
     const { port } = await this.serverOf(shown)
-    return `http://127.0.0.1:${port}`
-  }
-
-  pageUrl(origin: string, key: string, instanceId: string): string {
-    return `${origin}/${this.secretOf(key)}/views/${instanceId}/view`
+    const address = this.deps.pages.giveOnce(port, instanceId, (page) => page === instanceId)
+    return `${address}${originPath(instanceId)}`
   }
 
   closeGone(open: ReadonlySet<string>): void {
@@ -70,25 +69,12 @@ export class OriginServers {
     })
   }
 
-  private secretOf(key: string): string {
-    return createHmac('sha256', this.deps.secret).update(`view-origin\0${key}`).digest('base64url')
-  }
-
   private serverOf(shown: ShownView): Origin['pending'] {
     if (this.disposed) throw rpcError('The host is shutting down')
     const key = shown.key
     const known = this.origins.get(key)
     if (known) return known.pending
-    const handler = createHttpHandler({
-      secret: this.secretOf(key),
-      routes: [
-        {
-          method: 'GET',
-          path: /\/views\/([A-Za-z0-9_.-]+)\/view/,
-          handle: (req) => this.page(key, req.params[0] ?? ''),
-        },
-      ],
-    })
+    const handler = createHttpHandler({ page: (address, path) => this.page(key, address, path) })
     const closing = this.closing.get(key) ?? Promise.resolve()
     const pending = closing.then(() => this.deps.ports.serve(key, handler))
     const origin: Origin = { app: shown.own ? { ...shown.app } : null, pending }
@@ -99,7 +85,9 @@ export class OriginServers {
     return pending
   }
 
-  private async page(key: string, instanceId: string) {
+  private async page(key: string, address: string, path: string): Promise<HttpResponse | null> {
+    const instanceId = this.deps.pages.at(address)?.page
+    if (instanceId === undefined || path !== `/${originPath(instanceId)}`) return null
     const shown = await this.deps.shown(instanceId, key)
     if (!shown || shown.key !== key) return null
     return {

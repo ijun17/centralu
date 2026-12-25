@@ -639,6 +639,54 @@ describe('a message sent at the instant of disconnect (#173)', () => {
     }
   })
 
+  it.each([
+    ['is settled once that computer answers when it arrived', true],
+    ['comes back as a draft once that computer answers when it never arrived', false],
+  ])("a message a linked computer's link dropped under stays pending, and %s (#3216)", async (_, arrived) => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('box.far', sessionInfo('box.far', { machine: 'box' }))
+    await useStore.getState().attach(mock)
+    const send = vi.spyOn(mock.agents, 'send').mockRejectedValue(Object.assign(new Error('The link dropped'), { code: 'internal', retryable: false, data: { reason: 'dropped' } }))
+    const real = mock.messages.load.bind(mock.messages)
+    let away = true
+    vi.spyOn(mock.messages, 'load').mockImplementation((p) => (away ? Promise.reject(new Error('away')) : real(p)))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await useStore.getState().send('box.far', 'FAR WORDS')
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(useStore.getState().chat['box.far']).toMatchObject([{ text: 'FAR WORDS', pending: true }])
+      expect(draft('box.far')).toBe('')
+
+      away = false
+      mock.emit({ type: 'state_change', sessionId: 'box.far', state: 'waiting_input' })
+      if (arrived) mock.heldMessages.set('box.far', [{ sessionId: 'box.far', seq: 1, role: 'user', kind: 'text', payload: { text: 'FAR WORDS' }, ts: 1 }])
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(useStore.getState().chat['box.far']).toMatchObject(arrived ? [{ text: 'FAR WORDS', pending: false, storedSeq: 1 }] : [])
+      expect(draft('box.far')).toBe(arrived ? '' : 'FAR WORDS')
+      expect(useStore.getState().sessions['box.far']?.state).toBe('waiting_input')
+      expect(send).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a session that goes away while its message waits for its fate leaves the words behind (#3216)', async () => {
+    const { mock } = await unsureIn(['leaving', 'LAST WORDS'])
+    useStore.getState().setDraft('leaving', { text: 'and more', attachments: [] })
+    mock.emit({ type: 'session_deleted', sessionId: 'leaving' })
+    expect(useStore.getState().keptDrafts).toMatchObject([{ sessionId: 'leaving', text: 'LAST WORDS\nand more' }])
+  })
+
+  it('a message a linked computer refused without a dropped link comes back as a draft at once', async () => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('box.no', sessionInfo('box.no', { machine: 'box' }))
+    await useStore.getState().attach(mock)
+    vi.spyOn(mock.agents, 'send').mockRejectedValue(Object.assign(new Error('Box is not reachable'), { code: 'internal', retryable: true, data: { reason: 'unreachable' } }))
+    await useStore.getState().send('box.no', 'NEVER SENT')
+    expect(draft('box.no')).toBe('NEVER SENT')
+    expect(useStore.getState().chat['box.no']).toEqual([])
+  })
+
   it('a message that never arrived comes back as a draft, also when rows of the session came in below it first', async () => {
     const { mock } = await unsureIn(['busy', 'WORDS'])
     mock.emit({ type: 'user_message', sessionId: 'busy', seq: 1, text: 'from another window' })

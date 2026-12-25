@@ -89,7 +89,6 @@ async function start(idleMs = 60_000, limits: Partial<InlineLimits> = {}, maxFai
   })
   mgr.apps.attachRuntime(rt, { callJoinWaitMs: 300 })
   views = new ViewHost({
-    secret: 'inline-views-test-secret-0123456789abcdef',
     allowedOrigins: [HOST_ORIGIN],
     source: runtimeViewSource(rt),
     ports: new OriginPorts({ load: () => null, save: () => {} }, { log: () => {} }),
@@ -509,7 +508,6 @@ describe('the list a reopened UI asks for', () => {
 describe('a planned hand-over to the next host', () => {
   function nextHost() {
     views = new ViewHost({
-      secret: 'inline-views-test-secret-0123456789abcdef',
       allowedOrigins: [HOST_ORIGIN],
       source: runtimeViewSource(rt),
       ports: new OriginPorts({ load: () => null, save: () => {} }, { log: () => {} }),

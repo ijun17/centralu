@@ -117,6 +117,24 @@ describe('RpcClient unreadable response (dogfooding)', () => {
     rpc.close()
   })
 
+  it('a failure response passes on what the host said beside the message (#3216)', async () => {
+    const rpc = makeClient()
+    rpc.connect()
+    const ws = FakeWebSocket.last
+    ws.ready()
+
+    const call = rpc.call('agents.send', { sessionId: 's', text: 'hello' })
+    ws.receive({
+      kind: 'res',
+      id: lastRpcId(ws),
+      ok: false,
+      error: { code: 'internal', message: 'The link dropped', retryable: false, data: { reason: 'dropped' } },
+    })
+
+    await expect(call).rejects.toMatchObject({ code: 'internal', data: { reason: 'dropped' } })
+    rpc.close()
+  })
+
   it('still ignores a strange frame that is not a call being waited for', async () => {
     const rpc = makeClient()
     rpc.connect()
