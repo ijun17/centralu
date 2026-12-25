@@ -28,7 +28,7 @@ export function useDropLine(mime: string, onDrop: (draggedId: string, before: bo
   }
 }
 
-const DROP_LINE = 'after:pointer-events-none after:absolute after:inset-x-0 after:z-10 after:h-0.5 after:bg-ink-muted after:content-[""]'
+const DROP_LINE = 'after:pointer-events-none after:absolute after:left-(--row-indent,0px) after:right-0 after:z-10 after:h-0.5 after:bg-ink-muted after:content-[""]'
 
 export function dropLine(edge: 'top' | 'bottom' | null): string {
   if (!edge) return ''
