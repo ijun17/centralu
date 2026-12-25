@@ -13,7 +13,7 @@ export type Route =
   | { kind: 'project'; key?: string; params?: ParamsFix; result?: ResultFix; orMachine?: boolean }
   | { kind: 'terminal'; result?: ResultFix }
   | { kind: 'machine'; result?: ResultFix; sharesAccount?: boolean }
-  | { kind: 'view'; keys: readonly string[]; result?: ResultFix; orMachine?: boolean }
+  | { kind: 'view'; keys: readonly string[]; result?: ResultFix; orMachine?: boolean; thenHere?: boolean }
   | { kind: 'noRemote'; key: 'sessionId' | 'projectId'; refuse?: () => unknown }
   | { kind: 'chain'; result?: ResultFix; params?: ParamsFix }
 

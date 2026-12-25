@@ -946,15 +946,13 @@ describe('Platform contract: path separator (#47)', () => {
 })
 
 describe('Platform contract: app screen (web + real host)', () => {
-  it('an opened screen gets an address with a secret path, and resources and tools go to the host', async () => {
+  it('an opened screen gets an address of its own, and resources and tools go to the host', async () => {
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
     const mgr = testHost(store, adapters, (e) => server.broadcast(e))
-    const secret = 'contract-view-secret-0123456789abcdefgh'
     let port: number | null = null
     const reads: string[] = []
     const views = new ViewHost({
-      secret,
       allowedOrigins: ['http://127.0.0.1:5174'],
       source: {
         async readResource(app, uri) {
@@ -971,7 +969,7 @@ describe('Platform contract: app screen (web + real host)', () => {
       port: 0,
       token: 'contract',
       onRpc: createRpcHandler(mgr, adapters, { views }),
-      http: { secret, routes: views.routes },
+      http: views,
     })
     port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
@@ -980,7 +978,7 @@ describe('Platform contract: app screen (web + real host)', () => {
       const { instanceId } = views.open({ projectId: 'p1', appId: 'notes' }, 'ui://notes/board')
 
       const frame = await platform.apps.viewFrame({ appId: 'notes', instanceId, projectId: 'p1', hostOrigin: 'http://127.0.0.1:5174' })
-      expect(frame.url.startsWith(`http://127.0.0.1:${port}/${secret}/views/${instanceId}/?`)).toBe(true)
+      expect(frame.url).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${port}/[\\w-]{43}/views/${instanceId}/$`))
       expect(frame.sandbox.csp.connectDomains).toEqual([])
       await expect(platform.apps.viewFrame({ appId: 'other', instanceId, projectId: 'p1', hostOrigin: 'http://127.0.0.1:5174' })).rejects.toThrow(/not open/)
       await expect(platform.apps.viewFrame({ appId: 'notes', instanceId, hostOrigin: 'http://127.0.0.1:5174' })).rejects.toThrow(/not open/)
@@ -1025,7 +1023,6 @@ describe('Platform contract: tool call from a screen (web + real host + real app
     rt.refresh()
     let port: number | null = null
     const views = new ViewHost({
-      secret: 'contract-app-secret-0123456789abcdefgh',
       allowedOrigins: ['http://127.0.0.1:5174'],
       source: runtimeViewSource(rt),
       ports: new OriginPorts({ load: () => null, save: () => {} }, { log: () => {} }),
@@ -1142,16 +1139,14 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
     })
     rt.refresh()
     let port: number | null = null
-    const secret = 'contract-home-secret-0123456789abcdefgh'
     const views = new ViewHost({
-      secret,
       allowedOrigins: ['http://127.0.0.1:5174'],
       source: runtimeViewSource(rt),
       ports: new OriginPorts({ load: () => null, save: () => {} }, { log: () => {} }),
       hostPort: () => port,
       log: () => {},
     })
-    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt, views }), http: { secret, routes: views.routes } })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt, views }), http: views })
     port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     const hostOrigin = 'http://127.0.0.1:5174'
@@ -1161,7 +1156,7 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
       const v = await platform.appViews.openView('slider', project.id)
       expect(v).toMatchObject({ tool: 'home', resourceUri: 'ui://fixture/main', toolInput: {}, toolResult: { structuredContent: { interval: 5 } } })
       const frame = await platform.apps.viewFrame({ appId: 'slider', instanceId: v.instanceId, projectId: project.id, hostOrigin })
-      expect(frame.url).toContain(`/${secret}/views/${v.instanceId}/`)
+      expect(frame.url).toContain(`/views/${v.instanceId}/`)
       expect(views.list().find((o) => o.id === v.instanceId)?.leased).toBe(true)
       expect((await platform.apps.holdViews({ instanceIds: [v.instanceId] })).missing).toEqual([])
       expect((await platform.apps.runs({ appId: 'slider', projectId: project.id })).map((r) => [r.id, r.tool, r.callerKind, r.status])).toEqual([[v.runId, 'home', 'view', 'ok']])

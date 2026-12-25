@@ -19,7 +19,6 @@ import { alive } from './process.test-helpers.js'
 import { removeTree } from './temp-dir.test-helpers.js'
 
 const FIXTURE = fileURLToPath(new URL('./miniapps/runtime/test-fixtures/app.mjs', import.meta.url))
-const SECRET = 'app-views-test-secret-0123456789abcdef'
 const HOST_ORIGIN = 'http://127.0.0.1:5174'
 
 let fixture = ''
@@ -47,7 +46,6 @@ async function start(timing: Partial<RuntimeTiming> = {}) {
   rt.refresh()
   let port: number | null = null
   views = new ViewHost({
-    secret: SECRET,
     allowedOrigins: [HOST_ORIGIN],
     source: runtimeViewSource(rt),
     ports: new OriginPorts({ load: () => book, save: (b) => void (book = structuredClone(b)) }, { log: () => {} }),
@@ -57,7 +55,7 @@ async function start(timing: Partial<RuntimeTiming> = {}) {
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
   rpc = createRpcHandler(testHost(store, adapters, () => {}), adapters, { externalApps: rt, views })
-  server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'tok', onRpc: rpc, http: { secret: SECRET, routes: views.routes } })
+  server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'tok', onRpc: rpc, http: views })
   port = await server.listen()
 }
 

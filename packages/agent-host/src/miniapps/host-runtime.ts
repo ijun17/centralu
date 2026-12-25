@@ -30,7 +30,7 @@ export type MiniappsHostDeps = {
   sessions: Pick<SessionAppWiring, 'attachRuntime' | 'linkedNotices' | 'linkedApprovals' | 'linkedNoticeIn' | 'linkedApproveIn' | 'sessionAppsHub' | 'recordAppView'>
   projects: Pick<ProjectRegistry, 'sessionsMovedToProject' | 'appRoots'>
   data: Pick<MiniappSessions, 'reader'>
-  views: { secret: string; allowedOrigins: readonly string[]; hostPort: () => number | null; call: RpcHandler }
+  views: { allowedOrigins: readonly string[]; hostPort: () => number | null; call: RpcHandler }
 }
 
 export type MiniappsAcrossDeps = {
@@ -87,7 +87,6 @@ export function miniappsRuntime(deps: MiniappsHostDeps) {
       console.error(`[agent-host] app_settings.${VIEW_PORTS_KEY} ${line}`)
     })
   const views = new ViewHost({
-    secret: deps.views.secret,
     allowedOrigins: deps.views.allowedOrigins,
     source: runtimeViewSource(externalApps),
     ports: new OriginPorts({
