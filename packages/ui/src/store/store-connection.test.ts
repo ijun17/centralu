@@ -228,7 +228,10 @@ describe('the first screen (#3188)', () => {
     if (left === 'agents') vi.spyOn(mock.agents, 'known').mockImplementationOnce(breaksOff)
     else if (left === 'sessions') vi.spyOn(mock.sessions, 'list').mockImplementationOnce(breaksOff)
     else if (left === 'prefs') vi.spyOn(mock.prefs, 'get').mockImplementationOnce(breaksOff)
-    else vi.spyOn(mock.workspace, 'load').mockImplementationOnce(breaksOff)
+    else {
+      vi.spyOn(mock.prefs, 'get').mockResolvedValue(useStore.getState().prefs)
+      vi.spyOn(mock.workspace, 'load').mockImplementationOnce(breaksOff)
+    }
     useStore.setState({ connection: 'connected', workspaceReady: false })
     await expect(useStore.getState().attach(mock)).rejects.toThrow('Connection lost')
     expect(detect).not.toHaveBeenCalled()
