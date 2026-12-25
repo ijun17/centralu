@@ -32,14 +32,15 @@ async function inTime<T>(answer: Promise<T>): Promise<T> {
   return Promise.race([answer, late]).finally(() => clearTimeout(timer))
 }
 
+export const mailRefused = (e: unknown): boolean => e instanceof Error && 'code' in e && e.code === 'refused'
+
 export async function peekEach(platform: Platform, ids: readonly string[]): Promise<Peeks> {
   const peeks = await Promise.all(
     ids.map(async (id): Promise<[string, MailPeek]> => {
       try {
         return [id, { state: 'read', mail: (await inTime(platform.mail.peek({ id }))).mail }]
       } catch (e) {
-        const refused = e instanceof Error && 'code' in e && e.code === 'refused'
-        return [id, refused ? { state: 'gone' } : { state: 'failed', reason: errorMessage(e) }]
+        return [id, mailRefused(e) ? { state: 'gone' } : { state: 'failed', reason: errorMessage(e) }]
       }
     }),
   )

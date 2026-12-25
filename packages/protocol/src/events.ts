@@ -307,6 +307,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     type: z.literal('mail_changed'),
     toPerson: z.boolean().default(false),
     arrived: z.object({ messageId: z.string(), from: MailParty, needsReply: z.boolean(), preview: z.string() }).optional(),
+    chain: z.string().optional(),
   }),
   z.object({ ...appScoped, type: z.literal('update_apply_request'), requestId: z.string() }),
   z.object({

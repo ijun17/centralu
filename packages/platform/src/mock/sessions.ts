@@ -1,5 +1,5 @@
 import type { Attachment, SessionInfo, MessageImage, RpcParams } from '@cc/protocol/client'
-import { DEFAULT_AUTO_COMPACT, HOST_DEFAULT_PRESET, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN, stopSeen } from '@cc/protocol/client'
+import { DEFAULT_AUTO_COMPACT, HOST_DEFAULT_PRESET, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN, lossWithoutStop, stopSeen } from '@cc/protocol/client'
 import type { HostCalls } from '../ports/index.js'
 import { mockSessionInfo } from './session-info.js'
 import type { MockClock } from './clock.js'
@@ -175,6 +175,7 @@ export class SessionsMock {
         serviceTier: null,
       }
       this.store.sessions.set(sessionId, next)
+      if (s.interruption) this.emit({ type: 'interruption', sessionId, interruption: lossWithoutStop(s.interruption) })
       this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
       return next
     },

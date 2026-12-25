@@ -18,7 +18,7 @@ export type MailSlice = {
   replyingTo: Record<string, MailItem>
   replyTo: (sessionId: string, mail: MailItem) => void
   endReply: (sessionId: string) => void
-  loadMail: () => Promise<void>
+  loadMail: (chain?: string) => Promise<void>
   loadOlderMail: () => Promise<void>
   openMail: (mail: MailItem) => Promise<void>
   closeMail: () => void

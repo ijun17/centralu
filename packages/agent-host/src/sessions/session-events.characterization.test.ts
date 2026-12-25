@@ -19,7 +19,7 @@ const NAMED: Record<string, string> = {
   'toolQueries.usageFor': 'usageFor',
   'access.cwdFor': 'cwdFor',
 }
-const UNLOGGED: ReadonlySet<PropertyKey> = new Set(['writeSession'])
+const UNLOGGED: ReadonlySet<PropertyKey> = new Set(['writeSession', 'saveIfChanged'])
 
 function shower() {
   const ids = new Map<string, string>()

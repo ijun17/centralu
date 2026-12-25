@@ -111,7 +111,7 @@ class Adapter implements AgentAdapter {
     approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
   }
   handles = new Map<string, Handle>()
-  readonly tool: ToolName = 'claude'
+  constructor(readonly tool: ToolName = 'claude') {}
   async detect() {
     return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
   }
@@ -144,7 +144,8 @@ afterEach(async () => {
 
 function host(o: { updateResume?: UpdateResumeFolder } = {}) {
   const claude = new Adapter()
-  const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
+  const codex = new Adapter('codex')
+  const adapters = new Map<ToolName, AgentAdapter>([claude, codex, new Adapter('grok')].map((x) => [x.tool, x]))
   const mgr = testHost(store, adapters, (e) => events.push(e), undefined, {
     worktreeRoot: join(root, 'worktrees'),
     ...(o.updateResume ? { updateResume: o.updateResume } : {}),
@@ -152,7 +153,7 @@ function host(o: { updateResume?: UpdateResumeFolder } = {}) {
   mgr.merges.prLookup = async () => null
   mgr.preferences.store.setUiPreferences({ continueOnNetwork: false, continueAfterLimit: false })
   hosts.push(mgr)
-  return { mgr, claude }
+  return { mgr, claude, codex }
 }
 
 async function parentAndChild(h: ReturnType<typeof host>) {
@@ -547,6 +548,184 @@ describe('a message the process closed on (#3111)', () => {
     expect(ledger.waiting).toBe(1)
     ledger.exited(false, 'the tool crashed')
     expect(info(a, id)).toMatchObject({ state: 'error', interruption: { undelivered: true } })
+  })
+
+  const stoppable = (h: Handle) => {
+    let exit = () => {}
+    const exited = new Promise<void>((r) => (exit = r))
+    let closes = 0
+    const ledger = new MidTurnLedger(h.sessionId, h.emit, {
+      label: 'Tool',
+      write: () => ({ answer: new Promise(() => {}) }),
+      interrupt: async () => {},
+      releaseCards() {},
+      connectionEnded() {},
+      close: () => (closes++ === 0 ? exited : Promise.resolve()),
+    })
+    h.send = (text) => ledger.send(text, undefined, { words: text })
+    h.dispose = () => ledger.dispose()
+    return { exit, ledger }
+  }
+  const pick = async (a: ReturnType<typeof host>, id: string, tool: ToolName) => {
+    const usable = vi.spyOn(a.mgr.toolRegistry, 'usable')
+    const switching = a.mgr.processes.switchTool(id, tool)
+    void switching.catch(() => {})
+    await usable.mock.results.at(-1)!.value
+    await new Promise((r) => setImmediate(r))
+    return { switching }
+  }
+
+  const restart = (a: ReturnType<typeof host>, id: string) => a.mgr.processes.restartSession(id)
+  const toCodex = async (a: ReturnType<typeof host>, id: string) => (await pick(a, id, 'codex')).switching
+  it.each([
+    ['is switched', [toCodex]],
+    ['is switched while a restart closes it', [restart, toCodex]],
+    ['is switched and a restart comes within the close', [toCodex, restart]],
+  ])('comes back and stays listed when its tool %s (#3192)', async (_, steps) => {
+    const { a, id, h } = await opening(true)
+    const { exit, ledger } = stoppable(h)
+    h.send('and the docs')
+    await new Promise((r) => setImmediate(r))
+    expect(ledger.waiting).toBe(1)
+
+    const done: Promise<unknown>[] = []
+    for (const step of steps) {
+      done.push(step(a, id))
+      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r))
+    }
+    exit()
+    await Promise.all(done)
+
+    expect(events.flatMap((e) => (e.type === 'notice' && e.undelivered ? e.undelivered : []))).toEqual(['and the docs'])
+    expect(info(a, id)).toMatchObject({ tool: 'codex', interruption: { reason: 'interrupted', undelivered: true } })
+    expect(inInbox(info(a, id))).toBe(true)
+    expect(store.sessions.listSessions().find((s) => s.id === id)?.interruption).toEqual(info(a, id).interruption)
+  })
+
+  it('goes to the new tool when it is sent while the old one still closes (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    const { exit } = stoppable(h)
+    const { switching } = await pick(a, id, 'codex')
+    const sent = a.mgr.inputs.send(id, 'and the tests', undefined, { fromPerson: true })
+    await new Promise((r) => setImmediate(r))
+    exit()
+    await Promise.all([switching, sent])
+    expect(a.codex.handles.get(id)?.sent).toEqual([expect.stringContaining('and the tests')])
+    expect(events.filter((e) => e.type === 'notice' && e.undelivered)).toEqual([])
+  })
+
+  it('of two tools picked within the close the last one stays (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    const { exit } = stoppable(h)
+    const first = await pick(a, id, 'codex')
+    const last = await pick(a, id, 'grok')
+    exit()
+    await Promise.all([first.switching, last.switching])
+    expect(info(a, id).tool).toBe('grok')
+    expect(events.filter((e) => e.type === 'state_change' && e.reason === 'tool_changed')).toHaveLength(1)
+  })
+
+  it('the tool a session has, picked again while a switch closes it, stays with its conversation (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    const { externalId } = info(a, id)
+    a.claude.capabilities.exclusiveWriter = true
+    const { exit } = stoppable(h)
+    const { switching } = await pick(a, id, 'codex')
+    const back = a.mgr.processes.switchTool(id, 'claude')
+    exit()
+    expect(await switching).toMatchObject({ tool: 'claude' })
+    expect(await back).toMatchObject({ tool: 'claude', externalId, live: false })
+    expect(info(a, id)).toMatchObject({ tool: 'claude', externalId })
+    expect(store.settings.appSetting(`external_synced:${id}`)).toMatch(/^\d+$/)
+  })
+
+  it.each<[string, ToolName[]]>([
+    ['the same tool picked again', ['codex', 'codex']],
+    ['another tool picked before it', ['grok', 'codex']],
+  ])('a tool that runs is not closed by %s, whose check ends late (#3192)', async (_, [slow, quick]) => {
+    const { a, id } = await opening(true)
+    let found = () => {}
+    const checked = new Promise<void>((r) => (found = r))
+    const late = () => {
+      vi.spyOn(a.mgr.toolRegistry, 'usable').mockImplementationOnce(async (adapter) => {
+        await checked
+        return adapter.detect()
+      })
+      return a.mgr.processes.switchTool(id, slow!)
+    }
+    const before = slow === quick ? null : late()
+    const picked = a.mgr.processes.switchTool(id, quick!)
+    const overtaken = before ?? late()
+    await picked
+    await a.mgr.inputs.send(id, 'and the tests', undefined, { fromPerson: true })
+    const { externalId } = info(a, id)
+    found()
+    expect(await overtaken).toMatchObject({ tool: quick, live: true, externalId })
+  })
+
+  it('a tool whose close fails is switched all the same (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    h.dispose = () => Promise.reject(new Error('the tool did not close'))
+    expect(await a.mgr.processes.switchTool(id, 'codex')).toMatchObject({ tool: 'codex', live: false })
+  })
+
+  it('a session deleted while a tool switch closes it does not come back (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    const { exit } = stoppable(h)
+    const { switching } = await pick(a, id, 'codex')
+    await a.mgr.archive.trash.trashSession(id)
+    exit()
+    await expect(switching).rejects.toMatchObject({ code: 'session_not_found' })
+    expect(store.sessions.listSessions().map((s) => s.id)).not.toContain(id)
+  })
+
+  it('a tool picked earlier whose check ends later does not replace the one picked after it, and answers with that one (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    const { exit } = stoppable(h)
+    let found = () => {}
+    const checked = new Promise<void>((r) => (found = r))
+    const detect = a.codex.detect.bind(a.codex)
+    a.codex.detect = async () => {
+      await checked
+      return detect()
+    }
+    const first = a.mgr.processes.switchTool(id, 'codex')
+    const last = await pick(a, id, 'grok')
+    found()
+    await new Promise((r) => setImmediate(r))
+    exit()
+    expect(await first).toMatchObject({ tool: 'grok' })
+    await last.switching
+    expect(info(a, id).tool).toBe('grok')
+  })
+
+  it('comes back when two tools are picked at once (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    const { exit } = stoppable(h)
+    const dispose = vi.spyOn(h, 'dispose')
+    h.send('and the docs')
+    await new Promise((r) => setImmediate(r))
+    const first = a.mgr.processes.switchTool(id, 'codex')
+    const last = await pick(a, id, 'grok')
+    exit()
+    await Promise.all([first, last.switching])
+    expect(info(a, id)).toMatchObject({ tool: 'grok', interruption: { undelivered: true } })
+    expect(dispose).toHaveBeenCalledTimes(1)
+  })
+
+  const loss: Interruption = { reason: 'interrupted', at: 5, undelivered: true }
+  it.each<[string, Interruption, Interruption | null]>([
+    ['keeps a loss as it is', loss, loss],
+    ['keeps only the loss of a stop that carries one', { reason: 'limit', at: 5, resetAt: 9, undelivered: true }, loss],
+    ['takes a loss that was seen', { ...loss, seen: true }, null],
+    ['takes a stop without a loss', { reason: 'limit', at: 5 }, null],
+  ])('a tool switch %s, and tells the windows only a change (#3192)', async (_, before, after) => {
+    const { a, id } = await lost()
+    a.mgr.table.writeSession(a.mgr.table.sessionOf(id), { interruption: before })
+    events = []
+    expect((await a.mgr.processes.switchTool(id, 'codex')).interruption).toEqual(after)
+    expect(info(a, id).interruption).toEqual(after)
+    expect(interruptions(id).map((e) => e.type === 'interruption' && e.interruption)).toEqual(before === after ? [] : [after])
   })
 
   it('joins the stop that stands, unseen and at its own time, and a reconnecting mark gives way to it (#3166)', () => {
