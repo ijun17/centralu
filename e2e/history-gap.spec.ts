@@ -51,6 +51,7 @@ const jumpFarBack = (page: Page) => jumpTo(page, TARGET)
 
 const gap = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().history[sid].gap ?? null, id)
 const line = (page: Page) => page.getByTestId('load-between')
+const lineHeight = (page: Page) => line(page).evaluate((el) => el.getBoundingClientRect().height)
 const heldLoads = (page: Page) => page.evaluate(() => (window as any).__held.length as number)
 const answerHeld = (page: Page, how: 'go' | 'fail') =>
   page.evaluate((h) => {
@@ -94,7 +95,6 @@ const watchRow = (page: Page, side: 'above' | 'below', lineId = 'load-between') 
       return now ? now.getBoundingClientRect().bottom : null
     }
     w.__bottoms = [bottomNow()]
-    cancelAnimationFrame(w.__watch)
     const frame = () => {
       w.__bottoms.push(bottomNow())
       w.__watch = requestAnimationFrame(frame)
@@ -120,10 +120,12 @@ for (const { from, share, edge } of [
     await bringLineTo(page, share, from)
     await expect(line(page)).toHaveText('Loading messages…')
     await expect(line(page).getByRole('button')).toHaveCount(0)
+    const whileLoading = await lineHeight(page)
     await watchRow(page, from)
     await answerHeld(page, 'fail')
     await expect(page.getByText('Could not load past conversation: link down')).toBeVisible()
     await expect(line(page)).toHaveText('Some messages are not loadedLoad messages')
+    expect(await lineHeight(page)).toBe(whileLoading)
     await expectRowStayed(page)
     expect(await heldLoads(page)).toBe(0)
     expect(await gap(page, id)).toEqual({ after: 600, before: 901 })
