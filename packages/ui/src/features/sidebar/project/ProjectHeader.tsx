@@ -13,6 +13,7 @@ import { APP_MIME, PROJECT_MIME, projectItemMime } from '../reorder.js'
 import { usePresence } from '../../../components/presence.js'
 import { foldSummary } from '../fold.js'
 import { PROJECT_NAME, projectRow } from '../layout.js'
+import { appBlocked, opensRootApp } from '../apps/appBlocked.js'
 import { ProjectDetail } from './ProjectDetail.jsx'
 import { ProjectFold } from './ProjectFold.jsx'
 import { ProjectMenu } from '../menus/ProjectMenu.jsx'
@@ -53,7 +54,6 @@ export function ProjectHeader({
       !!rootApp && s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === rootApp.key,
   )
   const selected = rootApp ? appShown : projectShown
-  const appBlocked = rootApp && !rootApp.status.runnable && rootApp.status.reason ? `${rootApp.status.label}: ${rootApp.status.reason}` : undefined
   const summary = foldSummary(sessions)
   const foldShown = usePresence(summary.length > 0).shown
 
@@ -79,13 +79,13 @@ export function ProjectHeader({
       >
         <ProjectFold name={project.name} folded={folded} onToggle={onToggleFold} />
         <span className={PROJECT_NAME}>
-          <Tooltip content={<ProjectDetail project={project} appBlocked={appBlocked} />} testId={`project-tip-${project.name}`}>
+          <Tooltip content={<ProjectDetail project={project} appBlocked={rootApp && appBlocked(rootApp)} />} testId={`project-tip-${project.name}`}>
             <button
               type="button"
               className={`cursor-pointer text-left font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline ${rootApp ? 'group/name flex min-w-0 items-center gap-1.5' : 'truncate'}`}
               onClick={() => (rootApp ? openApp(projectId, rootApp.appId) : focusProject(projectId))}
               aria-current={selected ? 'page' : undefined}
-              aria-label={rootApp ? `${project.name} — open the mini app${appBlocked ? ` — ${appBlocked.charAt(0).toLowerCase()}${appBlocked.slice(1)}` : ''}` : undefined}
+              aria-label={rootApp ? opensRootApp(project.name, rootApp) : undefined}
               data-testid={`project-header-${project.name}`}
             >
               {rootApp ? <span className="truncate">{project.name}</span> : project.name}

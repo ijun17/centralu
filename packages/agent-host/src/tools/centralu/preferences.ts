@@ -70,12 +70,15 @@ const CHANGES = z
         .describe('When agents compact by themselves.'),
     })
 
+const FOUND_BY = ['sidebar', 'layout', 'appearance', 'look']
+
 export const PREFERENCES = [
   command('preferences', {
     name: 'get_preferences',
     about:
       "Reads the person's settings: theme and the themes to choose from (theme files with their problems), text size, fonts, line height, the notification switches, idle sleep, automatic updates, the models for started agents.",
     args: z.object({ themeFile: z.string().optional().describe('A theme file id: shows that file in full (its tokens and problems), to edit it with set_preferences themeFile.'), sidebarLayout: z.enum(['now', 'rules']).optional().describe('Only the sidebar\'s layout: "now" is the file that draws it, to change it; "rules" is how to write one.') }),
+    tags: FOUND_BY,
     run: (args, ctx) => flowAnswer(ctx.preferences.get(trimmed(args.themeFile), args.sidebarLayout)),
   }),
   command('preferences', {
@@ -83,6 +86,7 @@ export const PREFERENCES = [
     about:
       'Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices). ' +
       'Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.',
+    tags: FOUND_BY,
     asks: () => 'to change their settings',
     args: CHANGES,
     run: (changes, ctx) =>

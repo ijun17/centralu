@@ -1,3 +1,4 @@
+import { HIDDEN_CHARS } from '../plain-line.js'
 import { Faults, lineFinder, TooManyFaults, type LayoutFault } from './faults.js'
 import type { SidebarLayout } from './layout.js'
 import { readMarkup, type Markup } from './markup.js'
@@ -12,6 +13,7 @@ export function readSidebarLayout(file: string): LayoutReading {
   const faults = new Faults()
   const lineOf = lineFinder(text)
   try {
+    refuseHidden(text, faults)
     const markup = readMarkup(text, lineOf, faults)
     const style = markup.style
     const css = style ? readStyle(style.text, (index) => lineOf(style.at + index), faults) : ''
@@ -21,6 +23,13 @@ export function readSidebarLayout(file: string): LayoutReading {
     if (!(e instanceof TooManyFaults)) throw e
   }
   return { ok: false, faults: faults.list.sort((a, b) => a.line - b.line) }
+}
+
+function refuseHidden(text: string, faults: Faults): void {
+  for (const [i, line] of text.split(/\r?\n/).entries()) {
+    const [hidden] = HIDDEN_CHARS.exec(line.replaceAll('\t', ' ')) ?? []
+    if (hidden) faults.add(i + 1, `The invisible character U+${hidden.codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0')} stands here. Leave it out.`)
+  }
 }
 
 const MARKUP_COMMENT_OR_STYLE = /<!--[\s\S]*?(?:-->|$)|<style\s*>[\s\S]*?(?:<\/style>|$)/g

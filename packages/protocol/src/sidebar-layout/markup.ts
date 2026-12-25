@@ -4,7 +4,7 @@ import { LAYOUT_LIMITS } from './limits.js'
 import { LAYOUT_ELEMENTS, LAYOUT_LISTS, type LayoutElementDef, type LayoutThing } from './names.js'
 import { readWords } from './words.js'
 import { readAttributes, type Attribute } from './attributes.js'
-import { misplaced, nearest, takesInside, type Holders, type Open } from './placement.js'
+import { misplaced, nearest, takesInside, type Holders, type OpenElement } from './placement.js'
 import { isClassName } from './selector.js'
 import { readCondition, readValue } from './references.js'
 
@@ -22,7 +22,7 @@ export function readMarkup(text: string, lineOf: (index: number) => number, faul
 class MarkupReader {
   private at = 0
   private readonly nodes: LayoutNode[] = []
-  private readonly open: Open[] = []
+  private readonly open: OpenElement[] = []
   private style: Markup['style'] = null
   private drawn = 0
   private inSessions = 0
@@ -48,7 +48,7 @@ class MarkupReader {
     return { nodes: this.nodes, style: this.style, lists: this.lists, startedOnes: this.startedOnes }
   }
 
-  private get place(): Open | undefined {
+  private get place(): OpenElement | undefined {
     return this.open.at(-1)
   }
 
@@ -108,7 +108,8 @@ class MarkupReader {
     if (problem) this.faults.add(line, problem)
     const node: LayoutElement = { kind: 'element', name: def.name, classes: [], list: null, when: null, pressFolds: false, holdsList: false, inside: [] }
     this.put(node, line)
-    if (def.kind === 'children' || def.kind === 'thing') for (const o of this.open) o.node.holdsList = true
+    node.holdsList = def.kind === 'children' || def.name === 'assistant'
+    if (node.holdsList || def.kind === 'thing') for (const o of this.open) o.node.holdsList = true
     if (def.kind === 'children') this.startedOnes.add(nearest(this.open, 'session')?.list ?? '')
     const around = this.place
     if (def.name === 'row') this.lists.add(this.open.findLast((o) => IS_THING.has(o.node.name))?.node.list ?? '')

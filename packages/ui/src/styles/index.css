@@ -1325,7 +1325,11 @@ sl-miniapp {
 sl-project {
   position: relative;
 }
-.sidebar-layout :is(sl-actions:focus-within, sl-actions[data-sl-open]) {
+.sidebar-layout :is(sl-name:focus-within, sl-actions:focus-within, sl-actions[data-sl-open]) {
+  opacity: 1 !important;
+}
+.sidebar-layout sl-actions[data-worktree-proposal] {
+  display: flex !important;
   opacity: 1 !important;
 }
 

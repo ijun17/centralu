@@ -198,6 +198,7 @@ export const LAYOUTS: Record<LayoutName, { shows: string; text: string }> = {
 
   .loud row { height: 24px; padding: 0 8px; color: var(--ink); }
   .line { display: flex; gap: 6px; padding: 2px 6px; border-bottom: 1px solid var(--line); }
+  .line actions { display: none; }
   .line name { width: 72px; font-size: 11px; line-height: 21px; }
   .tiles { display: flex; flex-wrap: wrap; flex: 1; gap: 1px; min-width: 0; }
   .tiles row { padding: 2px; }
@@ -213,7 +214,7 @@ export const LAYOUTS: Record<LayoutName, { shows: string; text: string }> = {
   </div>
   <project for="projects">
     <div class="line">
-      <row><name/></row>
+      <row><name/><actions/></row>
       <div class="tiles">
         <session for="project.sessions"><row><mark/></row><children/></session>
         <miniapp for="project.miniapps">

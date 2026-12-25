@@ -183,6 +183,19 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `workTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
 | `writtenReports` | `(text: string): string[]` | entities/reports.ts |
 
+## @cc/protocol/sidebar-layout
+
+| Helper | Signature | Module |
+|---|---|---|
+| `layoutClass` | `(name: string): string` | sidebar-layout/names.ts |
+| `layoutFact` | `(fact: string): string` | sidebar-layout/names.ts |
+| `layoutNamed` | `(name: string): string \| undefined` | sidebar-layout/layouts.ts |
+| `layoutsToChoose` | `(): string` | sidebar-layout/layouts.ts |
+| `layoutTag` | `(name: LayoutElementName): string` | sidebar-layout/names.ts |
+| `layoutWithoutComments` | `(file: string): string` | sidebar-layout/parse.ts |
+| `nameOfLayout` | `(text: string): string \| undefined` | sidebar-layout/layouts.ts |
+| `readSidebarLayout` | `(file: string): LayoutReading` | sidebar-layout/parse.ts |
+
 ## @cc/common
 
 | Helper | Signature | Module |

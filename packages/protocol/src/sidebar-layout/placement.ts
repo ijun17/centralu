@@ -2,7 +2,7 @@ import { oneOf } from './faults.js'
 import type { LayoutElement } from './layout.js'
 import { LAYOUT_ELEMENTS, type LayoutElementDef, type LayoutElementName, type LayoutThing } from './names.js'
 
-export type Open = {
+export type OpenElement = {
   node: LayoutElement
   line: number
   thing: LayoutThing | null
@@ -12,12 +12,12 @@ export type Open = {
 }
 export type Holders = Map<LayoutElement | null, Set<string>>
 
-export const nearest = (open: readonly Open[], name: LayoutThing): LayoutElement | null => open.findLast((o) => o.node.name === name)?.node ?? null
+export const nearest = (open: readonly OpenElement[], name: LayoutThing): LayoutElement | null => open.findLast((o) => o.node.name === name)?.node ?? null
 
 const HOLDERS: ReadonlySet<string | undefined> = new Set(['box', 'thing'])
 export const takesInside = (name: LayoutElementName): boolean => HOLDERS.has(LAYOUT_ELEMENTS.get(name)?.kind)
 
-export function misplaced(def: LayoutElementDef, open: readonly Open[], holders: Holders): string | null {
+export function misplaced(def: LayoutElementDef, open: readonly OpenElement[], holders: Holders): string | null {
   const { thing, row, scrolls } = open.at(-1) ?? { thing: null, row: null, scrolls: false }
   const tag = `<${def.name}>`
   switch (def.kind) {

@@ -165,6 +165,94 @@ export function sidebarLayoutTests(): void {
     await expect(row(page, 'two').locator('sl-name')).toHaveText(['Fog horn', 'Fog horn'])
   })
 
+  for (const [name, part, width] of [
+    ['drawn only for the session on screen', '<name if="session.selected"/>', 268],
+    ['hidden by style in a narrow sidebar', '<name/>', 200],
+  ] as const)
+    test(`a session is renamed though its name is ${name} (#3197)`, async ({ page }) => {
+      await scene(page, `<style>@container (max-width: 210px) { name { display: none; } }</style><session for="sessions.finished"><row><mark/>${part}<actions/></row></session>`)
+      await page.evaluate((px) => (window as unknown as AppWindow).__store.getState().setSidebarWidth(px), width)
+      await expect(row(page, 'two').locator('sl-name').filter({ visible: true })).toHaveCount(0)
+      await row(page, 'two').click({ button: 'right' })
+      await page.getByTestId('rename-session-two').click()
+      const field = page.getByTestId('rename-popover').getByTestId('session-name-input-two')
+      await expect(field).toBeFocused()
+      await field.fill('Fog horn')
+      await field.press('Enter')
+      await expect(row(page, 'two').getByRole('button', { name: /^Fog horn, / })).toHaveCount(1)
+      await expect(page.getByTestId('session-name-input-two')).toHaveCount(0)
+    })
+
+  test('a name half typed moves beside the row when its name goes out of sight (#3197)', async ({ page }) => {
+    await scene(page, `<session for="sessions.finished"><row><mark/><name if="sessions.waiting"/></row></session>`)
+    await row(page, 'two').dblclick()
+    await page.getByTestId('session-name-input-two').fill('Fog h')
+    await nowIn(page, 'asks', 'idle')
+    const field = page.getByTestId('rename-popover').getByTestId('session-name-input-two')
+    await expect(field).toHaveValue('Fog h')
+    await expect(field).toBeFocused()
+  })
+
+  test('the keyboard folds a project whatever becomes of its arrow (#3197)', async ({ page }) => {
+    await scene(page, FINISHED)
+    for (const arrow of ['<arrow if="project.folded"/>', '<arrow/>', '<arrow class="gone"/>']) {
+      await show(page, `<style>.gone { display: none; }</style><project for="projects"><row press="fold">${arrow}<name/></row></project>${FINISHED}`)
+      const drawn = page.getByTestId('drawn-sidebar')
+      await drawn.getByRole('button', { name: 'Collapse alpha', exact: true }).press('Enter')
+      await drawn.getByRole('button', { name: 'Expand alpha', exact: true }).press('Enter')
+      await expect(drawn.getByRole('button', { name: 'Collapse alpha', exact: true })).toHaveCount(1)
+    }
+  })
+
+  test('every layout shows that a worktree is proposed for a project (#3197)', async ({ page }) => {
+    await scene(page, LAYOUTS.centralu.text)
+    const projectId = await projectIdOf(page, 'alpha')
+    const propose = (on: boolean) => page.evaluate(([id, to]) => (window as unknown as AppWindow).__store.setState({ worktreeProposals: to ? [{ projectId: id, branch: 'feat/lamp' }] : [] }), [projectId, on] as const)
+    for (const { text } of Object.values(LAYOUTS)) {
+      await show(page, text)
+      await propose(false)
+      const dots = page.getByTestId(`drawn-project:${projectId}`).locator('sl-actions')
+      await expect(page.locator('sl-actions[data-worktree-proposal]')).toHaveCount(0)
+      await propose(true)
+      await expect(page.locator('sl-actions[data-worktree-proposal]')).toHaveCount(1)
+      await expect(dots).toBeVisible()
+      await expect(dots).toHaveCSS('opacity', '1')
+      await dots.getByRole('button').click()
+      await expect(page.getByRole('menu')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('menu')).toHaveCount(0)
+    }
+  })
+
+  test('a root mini app that cannot run is dimmed and says why (#3197)', async ({ page }) => {
+    await scene(page, LAYOUTS.centralu.text)
+    const projectId = await projectIdOf(page, 'alpha')
+    await page.evaluate((id) => {
+      const { __store: store } = window as unknown as AppWindow
+      store.setState({ externalApps: [{ appId: 'alpha', projectId: id, name: 'alpha', root: true, status: 'failed', error: 'No port was free.' }] })
+    }, projectId)
+    const name = page.getByTestId('drawn-sidebar').getByRole('button', { name: 'alpha — open the mini app — failed: No port was free.' })
+    await expect(name).toHaveCount(1)
+    await expect(page.locator('sl-project').first().locator('sl-badges > .opacity-50')).toHaveCount(1)
+    await name.hover()
+    await expect(page.getByTestId('project-app-status-alpha')).toHaveText('Failed: No port was free.')
+  })
+
+  test('a stopped session is announced with what stopped it (#3197)', async ({ page }) => {
+    await scene(page, LAYOUTS.centralu.text)
+    const set = (now: object) =>
+      page.evaluate((next) => (window as unknown as AppWindow).__store.setState((s: any) => ({ sessions: { ...s.sessions, two: { ...s.sessions.two, ...next } } })), now)
+    for (const [now, said] of [
+      [{ state: 'limited', interruption: { reason: 'limit' } }, 'stopped: usage limit'],
+      [{ state: 'idle', interruption: { reason: 'network' } }, 'stopped: network'],
+      [{ state: 'idle', interruption: { reason: 'quit' } }, 'stopped: Centralu quit or restarted'],
+      [{ state: 'error', interruption: null }, 'error'],
+    ] as const) {
+      await set(now)
+      await expect(row(page, 'two').getByRole('button', { name: `Fog signal, ${said}`, exact: true })).toHaveCount(1)
+    }
+  })
+
   test.describe('a layout file stays inside the sidebar (#3197)', () => {
     test('its style is taken under the content policy of the packaged window', async ({ page }) => {
       const policy = /style-src [^;]+/.exec(readFileSync(new URL('../../apps/desktop/src-tauri/tauri.conf.json', import.meta.url), 'utf8'))![0]
@@ -213,15 +301,15 @@ export function sidebarLayoutTests(): void {
       })
 
     test('an animation plays on what is drawn once and on the row on screen, and nowhere else', async ({ page }) => {
-      const beat = '<style>@keyframes beat { to { opacity: 0.5; } } scroll, span { animation: beat 1s infinite; }</style>'
+      const beat = '<style>@keyframes beat { to { opacity: 0.5; } } scroll, span, children, assistant { animation: beat 1s infinite; }</style>'
       const lists = ['waiting', 'finished', 'working'].map((look) => `<session for="sessions.${look}"><row><name/><span>a</span></row></session>`).join('')
-      await scene(page, `${beat}<span>a</span><scroll>${lists}<project for="projects"><span>a</span></project></scroll>`)
+      await scene(page, `${beat}<span>a</span><scroll>${lists}<project for="projects"><span>a</span><session for="project.sessions"><children/></session></project></scroll><assistant/>`)
       await row(page, 'two').click()
       const plays = (where: string) => page.locator(`${where} sl-span`).first().evaluate((el) => getComputedStyle(el).animationName)
       expect(await page.locator('.sidebar-layout > sl-span').evaluate((el) => getComputedStyle(el).animationName)).toBe('sl-beat')
       await expect.poll(() => plays(rowSelector('two'))).toBe('sl-beat')
       for (const id of ['asks', 'one']) expect(await plays(rowSelector(id))).toBe('none')
-      await expect(page.locator('sl-scroll')).toHaveCSS('animation-name', 'none')
+      for (const tag of ['sl-scroll', 'sl-children', 'sl-assistant']) await expect(page.locator(tag).first()).toHaveCSS('animation-name', 'none')
       expect(await plays('sl-project')).toBe('none')
     })
 
@@ -336,6 +424,8 @@ export function sidebarLayoutTests(): void {
     const projectId = await projectIdOf(page, 'alpha')
     await page.evaluate((id) => (window as unknown as AppWindow).__store.setState((s: any) => ({ startingSessions: { [id]: { tool: 'claude', had: Object.keys(s.sessions) } } })), projectId)
     await expect(page.getByTestId(`pending-session-${projectId}`)).toBeVisible()
+    await show(page, '<project for="projects"><row><name/></row><div if="project.folded"><session for="project.sessions"><row><name/></row></session></div></project>')
+    await expect(page.getByTestId(`pending-session-${projectId}`)).toHaveCount(1)
     await page.evaluate(() => (window as unknown as AppWindow).__store.setState({ projects: {}, startingSessions: {} }))
     await expect(page.getByTestId('sidebar')).toContainText('No projects yet.')
     await expect(page.getByTestId('add-project')).toHaveCount(1)

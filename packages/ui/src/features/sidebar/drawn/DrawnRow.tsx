@@ -1,18 +1,31 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import type { LayoutElement, LayoutNode } from '@cc/protocol/sidebar-layout'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { layoutTag, type LayoutElement } from '@cc/protocol/sidebar-layout'
 import { Popover } from '../../../components/Popover.jsx'
 import { Tooltip } from '../../../components/primitives.jsx'
 import { useDropLine, dropLine } from '../dragDrop.js'
+import { appBlocked } from '../apps/appBlocked.js'
 import { ProjectDetail } from '../project/ProjectDetail.jsx'
 import { menuAtPointer } from '../menus/RowMenu.jsx'
 import { foldKeys } from '../rows/groupFold.js'
 import { drawTag, factAttributes } from './drawTag.js'
-import { endRenaming, hold, RowContext, startRenaming, useHeldUi, useNameOpens, useRenamingHere } from './held.js'
+import { endRenaming, hold, RowContext, startRenaming, useHeldUi, useRenamingHere, useRow } from './held.js'
 import { foldWords, usePlace, type DrawnProject, type DrawnThing } from './things.jsx'
 import { HeldNameInput } from './HeldNameInput.jsx'
 
-const holdsPart = (nodes: readonly LayoutNode[], name: LayoutElement['name']): boolean =>
-  nodes.some((node) => node.kind === 'element' && (node.name === name || holdsPart(node.inside, name)))
+function useNameIsSeen(row: RefObject<HTMLElement | null>, renaming: boolean): boolean {
+  const [seen, setSeen] = useState(true)
+  useLayoutEffect(() => {
+    if (!renaming) return
+    const name = row.current?.querySelector<HTMLElement>(layoutTag('name'))
+    const look = () => setSeen(!!name && name.offsetWidth > 0 && name.offsetHeight > 0)
+    look()
+    if (!name) return
+    const watch = new ResizeObserver(look)
+    watch.observe(name)
+    return () => watch.disconnect()
+  }, [row, renaming])
+  return seen
+}
 
 type RowProps = { node: LayoutElement; children: ReactNode }
 
@@ -24,12 +37,12 @@ export function DrawnRow(props: RowProps) {
 function RowOf({ node, children, thing }: RowProps & { thing: DrawnThing }) {
   const presser = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLElement | null>(null)
-  const foldsBothWays = node.pressFolds && holdsPart(node.inside, 'arrow')
   const press = node.pressFolds ? () => thing.setFolded(!thing.folded) : thing.open
   const sessionId = thing.kind === 'session' ? thing.session.id : null
   const isPlaces = thing.kind === 'project' && thing.isPlaces
   const { row, renaming } = useRenamingHere(sessionId)
-  const inRow = useMemo(() => ({ id: row, nameOpens: node.pressFolds }), [row, node.pressFolds])
+  const nameIsSeen = useNameIsSeen(box, renaming)
+  const inRow = useMemo(() => ({ id: row, pressFolds: node.pressFolds, renamesInName: renaming && nameIsSeen }), [row, node.pressFolds, renaming, nameIsSeen])
   const drop = useDropLine(thing.kind === 'session' ? (thing.drop?.mime ?? null) : null, (dragged, before) => thing.drop?.take(dragged, before))
   useLayoutEffect(() => {
     if (useHeldUi.getState().focused === thing.key && document.activeElement === document.body) presser.current?.focus({ preventScroll: true })
@@ -60,7 +73,7 @@ function RowOf({ node, children, thing }: RowProps & { thing: DrawnThing }) {
       },
       'data-testid': `drawn-${thing.key}`,
     },
-    !foldsBothWays && !renaming && (
+    !renaming && (
       <button
         ref={presser}
         type="button"
@@ -74,7 +87,7 @@ function RowOf({ node, children, thing }: RowProps & { thing: DrawnThing }) {
       />
     ),
     <RowContext value={inRow}>{children}</RowContext>,
-    renaming && sessionId && !holdsPart(node.inside, 'name') && (
+    renaming && sessionId && !nameIsSeen && (
       <Popover open anchor={box} onClose={endRenaming} testId="rename-popover">
         <NameOnItsOwn id={sessionId} name={thing.name} />
       </Popover>
@@ -89,11 +102,11 @@ function NameOnItsOwn(named: { id: string; name: string }) {
 }
 
 export function ProjectName({ thing }: { thing: DrawnProject }) {
-  const opens = useNameOpens()
+  const { pressFolds } = useRow()
   return (
-    <Tooltip content={<ProjectDetail project={thing.project} />} testId={`project-tip-${thing.name}`} className="block min-w-0">
-      {opens ? (
-        <button type="button" className="block max-w-full cursor-pointer truncate text-left decoration-ink-muted underline-offset-2 hover:underline" onClick={thing.open} aria-current={thing.onScreen ? 'page' : undefined}>
+    <Tooltip content={<ProjectDetail project={thing.project} appBlocked={thing.rootApp && appBlocked(thing.rootApp)} />} testId={`project-tip-${thing.name}`} className="block min-w-0">
+      {pressFolds ? (
+        <button type="button" className="block max-w-full cursor-pointer truncate text-left decoration-ink-muted underline-offset-2 hover:underline" onClick={thing.open} aria-current={thing.onScreen ? 'page' : undefined} aria-label={thing.spoken}>
           {thing.name}
         </button>
       ) : (

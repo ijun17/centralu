@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { LayoutElement } from '@cc/protocol/sidebar-layout'
 import type { SessionSummary } from '@cc/core'
+import { useStore } from '../../../store/store.js'
 import { useProjectMachine } from '../../../store/selectors.js'
 import { DotsIcon, ChevronIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
@@ -25,11 +26,10 @@ type Part = { node: LayoutElement }
 
 export function Name({ node }: Part) {
   const { thing } = usePlace()
-  const row = useRow()
-  const renaming = useHeldUi((h) => thing?.kind === 'session' && h.renaming?.id === thing.session.id && h.renaming.row === row)
+  const { renamesInName } = useRow()
   if (!thing) return null
   if (thing.kind === 'project') return drawTag(node, {}, <ProjectName thing={thing} />)
-  if (thing.kind === 'session' && renaming) return drawTag(node, {}, <HeldNameInput id={thing.session.id} name={thing.name} />)
+  if (thing.kind === 'session' && renamesInName) return drawTag(node, {}, <HeldNameInput id={thing.session.id} name={thing.name} />)
   return drawTag(node, { 'data-sl-text': '', 'aria-hidden': 'true' }, thing.name)
 }
 
@@ -49,14 +49,22 @@ export function Mark({ node }: Part) {
 
 export function Arrow({ node }: Part) {
   const { thing } = usePlace()
+  const { pressFolds } = useRow()
   if (!thing || (thing.kind !== 'project' && thing.holds === 0)) return drawTag(node, {})
+  const chevron = <ChevronIcon open={!thing.folded} size={DISCLOSURE_ICON} />
   return drawTag(
     node,
     {},
     <span className="flex w-5.5 justify-center">
-      <IconButton label={foldWords(thing)} onClick={() => thing.setFolded(!thing.folded)} testId={`drawn-fold-${thing.key}`} className={`-mx-px shrink-0 ${DISCLOSURE_BUTTON}`}>
-        <ChevronIcon open={!thing.folded} size={DISCLOSURE_ICON} />
-      </IconButton>
+      {pressFolds ? (
+        <span aria-hidden className={`-mx-px flex shrink-0 items-center justify-center text-ink-faint ${DISCLOSURE_BUTTON}`} data-testid={`drawn-fold-${thing.key}`}>
+          {chevron}
+        </span>
+      ) : (
+        <IconButton label={foldWords(thing)} onClick={() => thing.setFolded(!thing.folded)} testId={`drawn-fold-${thing.key}`} className={`-mx-px shrink-0 ${DISCLOSURE_BUTTON}`}>
+          {chevron}
+        </IconButton>
+      )}
     </span>,
   )
 }
@@ -70,7 +78,11 @@ export function Badges({ node }: Part) {
 function ProjectBadges({ thing }: { thing: DrawnProject }) {
   return (
     <>
-      {thing.rootApp && <MiniappMark miniapp={thing.rootApp} size={16} />}
+      {thing.rootApp && (
+        <span className={thing.rootApp.status.runnable ? '' : 'opacity-50'}>
+          <MiniappMark miniapp={thing.rootApp.info} size={16} />
+        </span>
+      )}
       {thing.project.machine ? (
         <MachineBadge machine={thing.project.machine} testId={`project-machine-${thing.name}`} />
       ) : (
@@ -113,7 +125,8 @@ export function Actions({ node }: Part) {
 }
 
 function MenuButton({ node, of, id, name }: Part & { of: HeldMenu['of']; id: string; name: string }) {
-  const row = useRow()
+  const { id: row } = useRow()
+  const proposalHere = useStore((s) => of === 'project' && s.worktreeProposals.some((p) => p.projectId === id))
   const open = useHeldUi((h) => menuIsOf(h.menu, of, id))
   const spot = useRef<HTMLButtonElement | null>(null)
   const place = useCallback((el: HTMLSpanElement | null) => void (spot.current = el?.querySelector('button') ?? null), [])
@@ -123,8 +136,8 @@ function MenuButton({ node, of, id, name }: Part & { of: HeldMenu['of']; id: str
   }, [of, id, row])
   return drawTag(
     node,
-    { 'data-sl-open': open ? '' : undefined },
-    <span ref={place} className="flex">
+    { 'data-sl-open': open ? '' : undefined, 'data-worktree-proposal': proposalHere ? '' : undefined },
+    <span ref={place} className={`flex ${proposalHere ? 'breathe rounded-md text-ink' : ''}`}>
       <IconButton label={`Actions for ${name}`} onClick={(e) => toggleMenu(of, id, row, e.currentTarget)} testId={`drawn-menu-${of}-${id}`}>
         <DotsIcon size={14} />
       </IconButton>

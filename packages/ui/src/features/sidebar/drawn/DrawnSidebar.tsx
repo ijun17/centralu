@@ -14,7 +14,7 @@ const hasPlaceFor = (nodes: readonly LayoutNode[], wanted: Wanted, isEmpty: (lis
   nodes.some((node) => {
     if (node.kind === 'text') return false
     if (node.list === wanted) return true
-    if (node.when && 'list' in node.when && isEmpty(node.when.list)) return false
+    if (node.when && ('flag' in node.when || isEmpty(node.when.list))) return false
     return node.name === wanted || hasPlaceFor(node.inside, wanted, isEmpty)
   })
 

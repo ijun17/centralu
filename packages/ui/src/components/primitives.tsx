@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { SHUTDOWN_WORDS, isLossAlone, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
+import { SHUTDOWN_WORDS, isLossAlone, turnStop, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
 import { useCapability } from '../app/PlatformProvider.jsx'
 import { formatWhen } from '../app/format.js'
 import { useAnchoredPlacement } from './anchored.js'
@@ -57,6 +57,14 @@ export function turnStopLabel(stop: TurnStop, now: number): string {
       return 'Stopped: error'
   }
 }
+
+export function whyStopped(s: { state: SessionState; interruption?: Interruption | null }): string | null {
+  const stop = turnStop(s)
+  if (stop && stop.kind !== 'error') return turnStopLabel(stop, Date.now())
+  return s.interruption?.reason === 'reconnecting' ? interruptionLabel(s.interruption) : null
+}
+
+export const inSentence = (words: string): string => words.charAt(0).toLowerCase() + words.slice(1)
 
 export function StateDot({ state, label = stateLabel(state) }: { state: SessionState; label?: string }) {
   const s = SIGNAL[state]

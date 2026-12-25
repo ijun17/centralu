@@ -43,6 +43,12 @@ describe('a sidebar layout file (#3197)', () => {
     expect(faultsOf(file.replace('<img/>', '')).map((f) => f.line)).toEqual([2, 3])
   })
 
+  it('knows what has a list in it: every element around one, <children/> and <assistant/>', () => {
+    const [top, project] = layoutOf(`<div><assistant/></div>${inProject('<row><name/></row><div><session for="project.sessions"><row><name/></row><children/></session></div>')}`).nodes
+    expect(top).toMatchObject({ holdsList: true, inside: [{ name: 'assistant', holdsList: true }] })
+    expect(project).toMatchObject({ holdsList: true, inside: [{ name: 'row', holdsList: false }, { name: 'div', holdsList: true, inside: [{ name: 'session', holdsList: true, inside: [{ holdsList: false }, { name: 'children', holdsList: true }] }] }] })
+  })
+
   it('reads lists, conditions, classes and values', () => {
     const [project] = layoutOf(inProject('<row press="fold" if="project.selected" class="a b"><span>{project.name} · {project.sessions.count}</span></row>')).nodes
     expect(project).toMatchObject({
@@ -230,8 +236,14 @@ describe('what a layout file cannot do (#3197)', () => {
     for (const line of lines) for (const selector of (line.split(' {')[0] ?? '').split(', ')) expect(selector).toMatch(/^:where\(\.sidebar-layout\) /)
   })
 
-  it('text of the file loses what cannot be seen', () => {
-    const [text] = layoutOf('a\u202eb\u200b  c\n&lt;d&gt;<div/>').nodes
+  it.each(['0000', '200B', '200D', '202E', '2066', '2028', 'FEFF', 'E0041'])('refuses the invisible character U+%s wherever it stands, by its line', (code) => {
+    const hidden = String.fromCodePoint(parseInt(code, 16))
+    for (const file of [`<div/>\n<div>a${hidden}b</div>`, `<style>\n.a${hidden} { opacity: 1; }</style><div/>`, `<div/>\n<div class="a${hidden}"/>`]) expect(faultsOf(file)[0]).toMatchObject({ line: 2, reason: expect.stringContaining(`U+${code} `) })
+    expect(faultsOf(`<!-- a${hidden} -->\n<div/>`)).toEqual([])
+  })
+
+  it('white space of the file is one space in its text', () => {
+    const [text] = layoutOf('a b\t  c\r\n&lt;d&gt;<div/>').nodes
     expect(text).toEqual({ kind: 'text', parts: ['a b c <d>'] })
   })
 })

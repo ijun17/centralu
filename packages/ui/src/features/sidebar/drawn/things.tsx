@@ -10,6 +10,8 @@ import { tintedProjectOf } from '../../../store/selectors.js'
 import { APP_MIME, PROJECT_MIME, SESSION_MIME, moveTo, ownOrder, projectItemMime, siblingsMime } from '../reorder.js'
 import { MAX_LEVEL } from '../layout.js'
 import { lookLabel } from '../fold.js'
+import { inSentence, stateLabel, whyStopped } from '../../../components/primitives.jsx'
+import { opensRootApp } from '../apps/appBlocked.js'
 import { sidebarLists, useLists, type Around, type SidebarLists } from './lists.js'
 
 type Common = {
@@ -25,12 +27,17 @@ type Common = {
   drag: (data: DataTransfer) => void
   drop: { mime: string; take: (draggedId: string, before: boolean) => void } | null
 }
-export type DrawnProject = Common & { kind: 'project'; project: ProjectInfo; rootApp: ReturnType<typeof rootAppOf>; away: boolean; isPlaces: boolean }
+export type DrawnProject = Common & { kind: 'project'; project: ProjectInfo; rootApp: ExternalCatalogApp | undefined; away: boolean; isPlaces: boolean }
 export type DrawnSession = Common & { kind: 'session'; session: SessionSummary; level: number }
 export type DrawnMiniapp = Common & { kind: 'miniapp'; app: ExternalCatalogApp }
 export type DrawnThing = DrawnProject | DrawnSession | DrawnMiniapp
 
 export const foldWords = (thing: DrawnThing): string => `${thing.folded ? 'Expand' : 'Collapse'} ${thing.name}`
+
+function standing(session: SessionSummary): string {
+  const look = sessionLook(session)
+  return look === 'stopped' ? inSentence(whyStopped(session) ?? stateLabel(session.state)) : lookLabel(look)
+}
 
 export type Place = Around & { thing: DrawnThing | null; children: React.ReactNode }
 export const PlaceContext = createContext<Place>({ projectId: null, appKey: null, thing: null, children: null })
@@ -63,7 +70,8 @@ export function useProject(projectId: string): DrawnProject | null {
   const folded = useStore((s) => s.foldedProjects.includes(projectId))
   const selected = useStore((s) => projectSelected(s, projectId))
   const onScreen = useStore((s) => projectOnScreen(s, projectId))
-  const rootApp = useStore((s) => rootAppOf(s, projectId))
+  const rootId = useStore((s) => rootAppOf(s, projectId)?.appId)
+  const rootApp = useLists((l) => (rootId === undefined ? undefined : l.appByKey.get(appKeyOf(projectId, rootId))))
   const away = useStore((s) => isAway(project, s.machines))
   const holds = useLists((l) => l.ofProject.get(projectId)?.length ?? 0)
   return useMemo(() => {
@@ -73,7 +81,7 @@ export function useProject(projectId: string): DrawnProject | null {
       kind: 'project',
       key: `project:${projectId}`,
       name: project.name,
-      spoken: project.name,
+      spoken: rootApp ? opensRootApp(project.name, rootApp) : project.name,
       project,
       rootApp,
       away,
@@ -125,7 +133,7 @@ export function useSession(id: string, level: number, ownOrderOf: string | null)
       kind: 'session',
       key: `session:${id}`,
       name: session.name,
-      spoken: `${session.name}, ${lookLabel(sessionLook(session))}`,
+      spoken: `${session.name}, ${standing(session)}`,
       session,
       level: Math.min(level, MAX_LEVEL),
       selected,

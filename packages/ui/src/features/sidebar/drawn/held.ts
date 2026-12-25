@@ -31,9 +31,9 @@ export function useLetGoWithoutARow(): void {
 }
 export const useLetGoAtTheEnd = (): void => useEffect(() => () => hold(NOTHING_HELD), [])
 
-export const RowContext = createContext<{ id: string | null; nameOpens: boolean }>({ id: null, nameOpens: false })
-export const useRow = (): string | null => useContext(RowContext).id
-export const useNameOpens = (): boolean => useContext(RowContext).nameOpens
+type Row = { id: string | null; pressFolds: boolean; renamesInName: boolean }
+export const RowContext = createContext<Row>({ id: null, pressFolds: false, renamesInName: false })
+export const useRow = (): Row => useContext(RowContext)
 
 export function useRenamingHere(sessionId: string | null): { row: string; renaming: boolean } {
   const row = useId()
