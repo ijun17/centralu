@@ -48,10 +48,6 @@ export class UnstartedWorktrees {
     this.d.host.store.settings.deleteAppSetting(startingWorktreeKey(id))
   }
 
-  has(id: string): boolean {
-    return this.d.host.store.settings.appSetting(startingWorktreeKey(id)) !== null
-  }
-
   ids(): string[] {
     return this.d.host.store.settings.settingKeys(startingWorktreeKey('')).map((key) => key.slice(startingWorktreeKey('').length))
   }

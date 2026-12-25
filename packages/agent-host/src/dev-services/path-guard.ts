@@ -161,6 +161,11 @@ export function canonicalPath(path: string): string {
   }
 }
 
+export function canonicalPathLater(path: string): Promise<string> {
+  const full = resolve(path)
+  return realpath(full).catch(async () => (dirname(full) === full ? full : join(await canonicalPathLater(dirname(full)), basename(full))))
+}
+
 export function canonicalKey(path: string): string {
   return pathKey(canonicalPath(path), family)
 }
