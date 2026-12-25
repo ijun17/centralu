@@ -14,7 +14,6 @@ import { ChangeReflector } from './change-reflector.js'
 import { ErrorLog } from './error-log.js'
 import { MiniappUnavailableError } from '../rules/unavailable.js'
 import type { HeldErrorBundle, NewError } from './errors.js'
-import { folderFingerprint } from '../found/fingerprint.js'
 import { scanProject } from '../found/discovery.js'
 import { announcingLedger, type MiniappRunListed } from '../rules/runs.js'
 import { SecretStore } from '../process/secrets.js'
@@ -41,7 +40,7 @@ export { miniappPlaces, type MiniappPlaces } from '../found/discovery.js'
 export { resourceUriOf } from '../rules/visibility.js'
 
 export type { MiniappCaller, MiniappCallOutcome, RuntimeDeps, RuntimeTiming } from './runtime-types.js'
-import { miniappOf, invalidReason, keepsVersions, newEntry, resetLife, type MiniappEntry, type Blocker, type Scope } from './miniapp-entry.js'
+import { miniappOf, invalidReason, keepsVersions, newEntry, reachesMiniapp, resetLife, type MiniappEntry, type Blocker, type Scope } from './miniapp-entry.js'
 import { DEFAULT_TIMING, type MiniappHook, type MiniappCaller, type MiniappCallOutcome, type RuntimeDeps, type RuntimeTiming } from './runtime-types.js'
 import { offRefusal } from '../rules/unusable.js'
 import { DAY_MS } from '../../kernel/time-constants.js'
@@ -87,9 +86,8 @@ export class Miniapps {
       recordError: (e, b, proc) => this.recordError(e, b, proc),
       blocker: (e) => this.blocker(e),
       spawnSpec: (e, pipeId) => this.startEnv.spawnSpec(e, pipeId),
-      snapshot: (e, stamp) => {
-        if (keepsVersions(e)) this.handover.snapshot(appKeyOf(e.ref), e.dir, 'started', stamp)
-      },
+      snapshot: (e, stamp) => void this.handover.snapshot(appKeyOf(e.ref), e.dir, 'started', stamp),
+      folderChanged: (e) => this.reflector.folderChanged(e),
       find: (ref) => this.find(ref),
       label: (ref) => this.label(ref),
       busyRecorded: (e, reason) =>
@@ -135,7 +133,7 @@ export class Miniapps {
     this.secrets = new SecretStore(deps.dataRoot)
     this.startEnv = new MiniappStartEnv(this.deps, this.timing, this.secrets, this.calls, this.desk, this.lifecycle)
     this.resources = new MiniappResourceReads(this.timing, this.lifecycle, (ref) => this.require(ref))
-    this.watchers = new DirWatchers((key) => this.rescan(key), deps.watchFlushMs)
+    this.watchers = new DirWatchers((key, dirs) => this.rescan(key, dirs), deps.watchFlushMs)
     const settled = deps.runs?.settleUnfinished('the host stopped before this call finished') ?? 0
     const pruned = deps.runs?.prune(Date.now() - RUN_RETENTION_MS) ?? 0
     if (settled || pruned) console.error(`[mini apps] run records: ${settled} unfinished closed, ${pruned} past retention removed`)
@@ -420,7 +418,7 @@ export class Miniapps {
     this.rescanScopeOf(ref)
     const e = this.require(ref)
     resetLife(e.life)
-    void this.reflector.reloadIfChanged(ref, { startIfStopped: true, why: 'a previous version was restored' })
+    void this.reflector.reloadIfChanged(ref, 'a previous version was restored')
     this.appsChanged()
     return this.info(e)
   }
@@ -520,7 +518,7 @@ export class Miniapps {
     return 'stopped'
   }
 
-  private rescan(key: string): void {
+  private rescan(key: string, changedDirs?: readonly string[]): void {
     const held = this.scopes.get(key)
     if (!held || this.disposed) return
     const { scope } = held
@@ -535,7 +533,7 @@ export class Miniapps {
         if (prev.scope.trusted !== scope.trusted) changed = true
         prev.scope = scope
         if (lostTrust) void this.lifecycle.halt(prev, 'project is no longer trusted')
-        else if (prev.life.stamp !== null && folderFingerprint(prev.dir) !== prev.life.stamp) this.reflector.folderChanged(prev)
+        else if (changedDirs?.some((dir) => reachesMiniapp(prev, dir)) ?? true) this.reflector.folderChanged(prev)
         continue
       }
       if (prev) {
