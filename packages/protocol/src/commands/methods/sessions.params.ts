@@ -74,6 +74,7 @@ export const sessionsParams = {
   }),
   'agents.capabilities': z.object({ tool: ToolName, ...machineParam }),
   'agents.detect': z.object({ ...machineParam }),
+  'agents.known': z.object({}),
   'agents.installTool': z.object({ tool: ToolName, ...machineParam }),
   'agents.cancelInstallTool': z.object({ tool: ToolName, ...machineParam }),
   'agents.signIn': z.object({ tool: ToolName, way: z.string().max(80).optional(), ...machineParam }),

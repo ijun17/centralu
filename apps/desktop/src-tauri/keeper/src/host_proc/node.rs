@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use super::hide_console;
+use super::{hide_console, RememberedNode};
 use crate::os::{self, ShellAnswer};
 use crate::start_plan::Os;
 
@@ -133,6 +133,7 @@ pub struct FoundNode {
     pub program: String,
     pub path_of_the_shell_asked_just_now: Option<String>,
     pub search: Option<NodeSearch>,
+    pub of_the_last_start: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -141,11 +142,16 @@ pub struct NodeSearch {
     pub version: Duration,
 }
 
-pub fn resolve_node() -> Result<FoundNode, String> {
-    resolve_with(&NODE, probe_first)
+pub fn resolve_node(remembered: Option<&RememberedNode>) -> Result<FoundNode, String> {
+    let known = remembered.and_then(|r| r.still_the_same_file());
+    resolve_with(&NODE, known.as_deref(), probe_first)
 }
 
-pub(super) fn resolve_with(cache: &std::sync::OnceLock<String>, ask: impl FnOnce() -> ShellAnswer) -> Result<FoundNode, String> {
+pub(super) fn resolve_with(cache: &std::sync::OnceLock<String>, known: Option<&Path>, ask: impl FnOnce() -> ShellAnswer) -> Result<FoundNode, String> {
+    if let (Os::MacOs | Os::Linux, Some(path), None) = (Os::current(), known, cache.get()) {
+        let program = path.to_string_lossy().to_string();
+        return Ok(FoundNode { program, path_of_the_shell_asked_just_now: None, search: None, of_the_last_start: true });
+    }
     let mut asked = None;
     let mut search = None;
     let program = remember_found(cache, || {
@@ -153,11 +159,14 @@ pub(super) fn resolve_with(cache: &std::sync::OnceLock<String>, ask: impl FnOnce
         let answer = ask();
         let shell = began.elapsed();
         asked = answer.path;
-        let picked = pick_node(answer.node, fallback_node_paths());
+        let picked = pick_node(answer.node, fallback_node_paths(), |path| {
+            let checked_before = known.is_some() && Path::new(path).canonicalize().ok().as_deref() == known;
+            if checked_before { Ok(path.to_string()) } else { check_node_version(path) }
+        });
         search = Some(NodeSearch { shell, version: began.elapsed() - shell });
         picked
     })?;
-    Ok(FoundNode { program, path_of_the_shell_asked_just_now: asked, search })
+    Ok(FoundNode { program, path_of_the_shell_asked_just_now: asked, search, of_the_last_start: false })
 }
 
 pub(super) fn first_on_path(
@@ -183,7 +192,7 @@ pub(super) fn remember_found(
     Ok(cache.get_or_init(|| found).clone())
 }
 
-pub(super) fn pick_node(from_shell: Option<String>, fallbacks: Vec<String>) -> Result<String, String> {
+pub(super) fn pick_node(from_shell: Option<String>, fallbacks: Vec<String>, check: impl Fn(&str) -> Result<String, String>) -> Result<String, String> {
     let mut looked = vec![first_look(Os::current()).to_string()];
     let mut ordered: Vec<String> = from_shell.into_iter().collect();
 
@@ -196,7 +205,7 @@ pub(super) fn pick_node(from_shell: Option<String>, fallbacks: Vec<String>) -> R
 
     let mut too_old: Option<String> = None;
     for path in ordered {
-        match check_node_version(&path) {
+        match check(&path) {
             Ok(found) => return Ok(found),
             Err(why) => {
                 too_old.get_or_insert(why);

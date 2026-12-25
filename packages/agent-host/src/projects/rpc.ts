@@ -102,7 +102,7 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
     rights: 'everyday',
     route: MERGE,
     raw: true,
-    handler: async (_p: unknown, { projects }) => projects.registry.listProjects(),
+    handler: async (p: unknown, { projects }) => (isObj(p) && p.withoutGit === true ? projects.registry.projectsWithoutGit() : projects.registry.listProjects()),
   }),
   declare('projects.origin', {
     rights: 'everyday',

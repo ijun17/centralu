@@ -1,6 +1,6 @@
 use super::*;
 use serde_json::json;
-use std::cell::RefCell;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use centralu_keeper_core::keeper::test_support::temp_path as temp;
@@ -22,11 +22,13 @@ struct Fake {
     alive: bool,
     answer: Option<Value>,
     opened: RefCell<Vec<(PathBuf, Vec<String>)>>,
+    began: OnceCell<Instant>,
+    slept: Cell<Duration>,
 }
 
 impl Fake {
     fn new(answer: Option<Value>) -> Fake {
-        Fake { alive: false, answer, opened: RefCell::new(Vec::new()) }
+        Fake { alive: false, answer, opened: RefCell::default(), began: OnceCell::new(), slept: Cell::default() }
     }
 }
 
@@ -44,7 +46,12 @@ impl World for Fake {
         v["nonce"] = json!(self.opened.borrow().last()?.1.last()?.clone());
         Some(v)
     }
-    fn sleep(&self, _: Duration) {}
+    fn now(&self) -> Instant {
+        *self.began.get_or_init(Instant::now) + self.slept.get()
+    }
+    fn sleep(&self, d: Duration) {
+        self.slept.set(self.slept.get() + d)
+    }
 }
 
 fn started() -> Option<Value> {
