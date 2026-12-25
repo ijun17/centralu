@@ -271,6 +271,35 @@ test('rows a reconnect missed widen the gap, and what is read above it does not 
   await expectRowStayed(page)
 })
 
+for (const { from, share } of [
+  { from: 'above', share: 0.75 },
+  { from: 'below', share: 0.35 },
+] as const) {
+  test(`a reply half received before a loss is whole once the rows after it are in, and what is read does not move, seen from ${from} (#3178)`, async ({ page }) => {
+    const id = await jumpTo(page, 30, 60)
+    const whole = `row 61. ${'More words of this answer. '.repeat(60)}`
+    const half = whole.slice(0, 20)
+    await page.evaluate(({ sid, text }) => (window as any).__mock.emit({ sessionId: sid, type: 'message_delta', role: 'assistant', seq: 61, text }), { sid: id, text: half })
+    const reply = () => page.evaluate((sid) => (window as any).__store.getState().chat[sid].find((it: { storedSeq?: number }) => it.storedSeq === 61).text as string, id)
+    await page.evaluate(({ sid, text }) => {
+      const held = (window as any).__mock.heldMessages
+      held.set(sid, [...held.get(sid).slice(0, 60), { sessionId: sid, seq: 61, ts: Date.UTC(2026, 0, 1) + 61_000, role: 'assistant', kind: 'text', payload: { text } }])
+    }, { sid: id, text: whole })
+    await missRows(page, id, 139)
+    await expect.poll(() => gap(page, id)).toEqual({ after: 61, before: 101 })
+    expect(await reply()).toBe(half)
+    await page.evaluate(() => ((window as any).__holding = true))
+    await bringLineTo(page, share, from)
+    await expect.poll(() => heldLoads(page)).toBe(1)
+    if (from === 'above') await watch(page, 'row 60.')
+    else await watchRow(page, 'below')
+    await answerHeld(page, 'go')
+    await expect.poll(() => gap(page, id)).toBeNull()
+    expect(await reply()).toBe(whole)
+    await expectRowStayed(page)
+  })
+}
+
 test('a person reading the rows between two holes sees later messages under the line, and has those rows back at the line (#3136)', async ({ page }) => {
   const id = await jumpFarBack(page)
   const stream = page.getByTestId('chat-stream')
