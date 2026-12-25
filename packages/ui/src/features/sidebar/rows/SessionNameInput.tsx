@@ -1,16 +1,22 @@
 import { useRef, useState } from 'react'
 import { isPlainEnter, isPlainEscape } from '../../../app/keys.js'
 
+export type SessionDraft = { text: string; from: number; to: number }
+
 export function SessionNameInput({
   id,
   initial,
   onDone,
+  draft = null,
+  onDraft,
 }: {
   id: string
   initial: string
   onDone: (name: string) => void
+  draft?: SessionDraft | null
+  onDraft?: (draft: SessionDraft) => void
 }) {
-  const [text, setText] = useState(initial)
+  const [text, setText] = useState(draft?.text ?? initial)
   const done = useRef(false)
   const selected = useRef(false)
   const finish = (name: string) => {
@@ -19,17 +25,24 @@ export function SessionNameInput({
     onDone(name.trim())
   }
 
+  const keep = ({ value, selectionStart, selectionEnd }: HTMLInputElement) => onDraft?.({ text: value, from: selectionStart ?? value.length, to: selectionEnd ?? value.length })
+
   return (
     <input
       autoFocus
-      className="h-full min-w-0 flex-1 bg-transparent pr-3 outline-none"
+      className="h-full w-full min-w-0 flex-1 bg-transparent pr-3 outline-none"
       value={text}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        setText(e.target.value)
+        keep(e.target)
+      }}
       onFocus={(e) => {
         if (selected.current) return
         selected.current = true
-        e.currentTarget.select()
+        if (draft) e.currentTarget.setSelectionRange(draft.from, draft.to)
+        else e.currentTarget.select()
       }}
+      onSelect={(e) => keep(e.currentTarget)}
       onKeyDown={(e) => {
         e.stopPropagation()
         if (isPlainEnter(e.nativeEvent)) finish(text)

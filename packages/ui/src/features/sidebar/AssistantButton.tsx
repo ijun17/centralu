@@ -4,7 +4,7 @@ import { isInTurn, type SessionSummary } from '@cc/core'
 import { useStore, type AppState } from '../../store/store.js'
 import { useSelectedSessionId } from '../../store/selectors.js'
 import { GROUP_END, ROW_PAD, menuRow, rowMenuSpot, rowStart } from './layout.js'
-import { RowMenu } from './menus/RowMenu.jsx'
+import { RowMenu, type RowMenuAnchor } from './menus/RowMenu.jsx'
 import { MenuItem, thenClose } from '../../components/Menu.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { ConfirmDelete } from './dialogs/ConfirmDelete.jsx'
@@ -111,12 +111,13 @@ function AssistantChildren({ assistantId, view }: { assistantId: string | null; 
 
 function AssistantChildRow({ s, setConfirming }: { s: SessionSummary; setConfirming: (on: boolean) => void }) {
   const interrupt = useStore((st) => st.interrupt)
-  const [menu, setMenu] = useState<HTMLElement | null>(null)
+  const [menu, setMenu] = useState<RowMenuAnchor>(null)
   const pick = thenClose(() => setMenu(null))
   return (
     <SessionChildRow
       s={s}
       testId={`assistant-child-row-${s.id}`}
+      onMenu={setMenu}
       actions={
         <>
           <span className={rowMenuSpot(!!menu)}>

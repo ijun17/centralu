@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { SESSION_MIME, projectItemMime, siblingsMime } from '../reorder.js'
 import { groupRow, pressBeside, type RowLevel } from '../layout.js'
+import { menuAtPointer } from '../menus/RowMenu.jsx'
 import { useDropLine, dropLine } from '../dragDrop.js'
 
 export function SessionRow({
@@ -8,6 +9,7 @@ export function SessionRow({
   projectId,
   parentId,
   onPress,
+  onMenu,
   onReorder,
   draggable,
   nested,
@@ -19,6 +21,7 @@ export function SessionRow({
   projectId: string
   parentId: string | null
   onPress: () => void
+  onMenu: (at: { x: number; y: number }) => void
   onReorder: (draggedId: string, before: boolean) => void
   draggable: boolean
   nested?: boolean | number
@@ -34,6 +37,7 @@ export function SessionRow({
       className={`group/row ${groupRow(level, onScreen)} ${dropLine(drop.edge, 'after:left-1.5')}`}
       draggable={draggable}
       onClick={pressBeside(onPress)}
+      onContextMenu={menuAtPointer(onMenu)}
       onDragStart={(e) => {
         e.dataTransfer.setData(SESSION_MIME, id)
         e.dataTransfer.setData(projectItemMime(projectId), projectId)

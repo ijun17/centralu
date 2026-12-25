@@ -1,0 +1,4 @@
+{
+  "bytes": 48000,
+  "reason": "A layout file draws the sidebar (#3197). Measured 2,007,776 B against 1,960,105 B at 0b1cd844f (+47,671 B): the parser, because the window reads the stored file again and never trusts it, and the drawing of rows, lists and menus from it. No new dependency; the layouts to choose from and the guide for agents are not in the bundle."
+}

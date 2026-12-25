@@ -14,10 +14,6 @@ export async function bundleHostScript({ root, outfile, buildId }) {
     format: 'esm',
     minifyWhitespace: true,
     external: ['better-sqlite3', 'node-pty'],
-    alias: {
-      '@cc/protocol': join(root, 'packages/protocol/src/index.ts'),
-      '@cc/common': join(root, 'packages/common/src/index.ts'),
-    },
     define: {
       __CC_BUILD__: JSON.stringify(buildId),
     },

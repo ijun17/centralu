@@ -13,9 +13,11 @@ import { APP_MIME, PROJECT_MIME, projectItemMime } from '../reorder.js'
 import { usePresence } from '../../../components/presence.js'
 import { foldSummary } from '../fold.js'
 import { PROJECT_NAME, projectRow } from '../layout.js'
+import { appBlocked, opensRootApp } from '../apps/appBlocked.js'
 import { ProjectDetail } from './ProjectDetail.jsx'
 import { ProjectFold } from './ProjectFold.jsx'
 import { ProjectMenu } from '../menus/ProjectMenu.jsx'
+import { menuAtPointer, type RowMenuAnchor } from '../menus/RowMenu.jsx'
 import { MiniappMark } from '../marks/MiniappMark.jsx'
 import { ProjectMarks } from '../marks/ProjectMarks.jsx'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
@@ -42,21 +44,16 @@ export function ProjectHeader({
   setDeleting: (deleting: boolean) => void
 }) {
   const focusProject = useStore((s) => s.focusProject)
-  const openNewSession = useStore((s) => s.openNewSession)
-  const startSessionNow = useStore((s) => s.startSessionNow)
   const projectShown = useIsProjectSelected(projectId)
   const proposalHere = useStore((s) => s.worktreeProposals.some((p) => p.projectId === projectId))
-  const [menuOpen, setMenuOpen] = useState(false)
-  const setProjectTrusted = useStore((s) => s.setProjectTrusted)
+  const [menuAt, setMenuAt] = useState<RowMenuAnchor>(null)
   const menuAnchor = useRef<HTMLSpanElement>(null)
   const openApp = useStore((s) => s.openApp)
-  const askTrust = useStore((s) => s.askTrust)
   const appShown = useStore(
     (s) =>
       !!rootApp && s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === rootApp.key,
   )
   const selected = rootApp ? appShown : projectShown
-  const appBlocked = rootApp && !rootApp.status.runnable && rootApp.status.reason ? `${rootApp.status.label}: ${rootApp.status.reason}` : undefined
   const summary = foldSummary(sessions)
   const foldShown = usePresence(summary.length > 0).shown
 
@@ -64,6 +61,7 @@ export function ProjectHeader({
     <>
       <header
         className={projectRow(onScreen)}
+        onContextMenu={menuAtPointer(setMenuAt)}
         draggable
         onClick={(e) => {
           if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return
@@ -81,13 +79,13 @@ export function ProjectHeader({
       >
         <ProjectFold name={project.name} folded={folded} onToggle={onToggleFold} />
         <span className={PROJECT_NAME}>
-          <Tooltip content={<ProjectDetail project={project} appBlocked={appBlocked} />} testId={`project-tip-${project.name}`}>
+          <Tooltip content={<ProjectDetail project={project} appBlocked={rootApp && appBlocked(rootApp)} />} testId={`project-tip-${project.name}`}>
             <button
               type="button"
               className={`cursor-pointer text-left font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline ${rootApp ? 'group/name flex min-w-0 items-center gap-1.5' : 'truncate'}`}
               onClick={() => (rootApp ? openApp(projectId, rootApp.appId) : focusProject(projectId))}
               aria-current={selected ? 'page' : undefined}
-              aria-label={rootApp ? `${project.name} — open the mini app${appBlocked ? ` — ${appBlocked.charAt(0).toLowerCase()}${appBlocked.slice(1)}` : ''}` : undefined}
+              aria-label={rootApp ? opensRootApp(project.name, rootApp) : undefined}
               data-testid={`project-header-${project.name}`}
             >
               {rootApp ? <span className="truncate">{project.name}</span> : project.name}
@@ -114,14 +112,14 @@ export function ProjectHeader({
           className={`flex shrink-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
             foldShown ? '' : 'ml-auto'
           } ${
-            menuOpen || proposalHere ? 'opacity-100' : 'opacity-0'
+            menuAt || proposalHere ? 'opacity-100' : 'opacity-0'
           } ${proposalHere ? 'breathe rounded-md text-ink' : ''}`}
           data-testid={`project-actions-${project.name}`}
           data-worktree-proposal={proposalHere || undefined}
         >
           <IconButton
             label={`Actions for ${project.name}`}
-            onClick={() => setMenuOpen((v) => !v)}
+            onClick={() => setMenuAt((at) => (at ? null : menuAnchor.current))}
             testId={`project-menu-${project.name}`}
           >
             <DotsIcon size={14} />
@@ -129,13 +127,11 @@ export function ProjectHeader({
         </span>
       </header>
       <ProjectMenu
-        open={menuOpen}
+        open={!!menuAt}
         project={project}
-        anchorEl={menuAnchor.current}
-        onClose={() => setMenuOpen(false)}
-        onNewSession={() => (proposalHere ? openNewSession(projectId) : void startSessionNow(projectId))}
-        onToggleTrust={() => (!project.trusted && appCount > 0 ? askTrust(projectId) : void setProjectTrusted(projectId, !project.trusted))}
-        trustListsApps={!project.trusted && appCount > 0}
+        anchorEl={menuAt}
+        onClose={() => setMenuAt(null)}
+        appCount={appCount}
         onDelete={() => setDeleting(true)}
       />
     </>
