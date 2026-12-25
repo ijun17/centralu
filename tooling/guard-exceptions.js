@@ -365,6 +365,10 @@ export const EXCEPTIONS = {
       counts: { input: 1 },
       reason: "a color swatch, the system's color picker",
     },
+    'packages/ui/src/features/sidebar/drawn/DrawnRow.tsx': {
+      counts: { button: 2 },
+      reason: "the presses of a row a layout file draws: the row for the keyboard and the screen reader, and a project's name",
+    },
     'packages/ui/src/features/sidebar/AssistantButton.tsx': {
       counts: { button: 1 },
       reason: "the Assistant's tile",

@@ -158,6 +158,11 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    (`deliverMail`), and nothing the person wrote is sent again. What a mini app adds to the person's message goes beside
    it as a quiet input of Centralu's channel; in a tool without quiet input the joined text is not stamped. Guard:
    `adapters/claude/human-origin.test.ts`, `sessions/miniapp-hooks.test.ts`; the other tools UNGUARDED.
+8. **A sidebar layout file is a drawing, never code.** One reader turns it into a list of known elements and a style
+   sheet of known words, in the host before it is stored and in the window before it is drawn; the file's own text is
+   never put into the page. It has no script, address or image, its style reaches only the sidebar's own elements, and it
+   is stored without its comments. It can hide a session; the Inbox and notifications do not depend on it. Guard:
+   `sidebar-layout.test.ts`, `e2e/sidebar-layout.spec.ts`.
 
 ## 6. Mini apps
 

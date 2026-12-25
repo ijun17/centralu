@@ -4,6 +4,8 @@ const HIDDEN = String.raw`${LINE_BREAKS}|(?![\u00ad\u200c\u200d])${FORMAT}`
 
 export const HIDDEN_CHARS = new RegExp(`${LINE_BREAKS}|${FORMAT}`, 'u')
 
+export const HIDDEN_IN_TEXT = new RegExp(HIDDEN, 'u')
+
 export const FORMAT_CHARS = new RegExp(FORMAT, 'u')
 
 export const SESSION_NAME_HIDDEN = 'Session name cannot contain invisible characters'

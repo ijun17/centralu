@@ -1,6 +1,7 @@
 import type { ProjectInfo } from '@cc/protocol/client'
 import { MenuDivider, MenuItem, thenClose } from '../../../components/Menu.jsx'
-import { RowMenu } from './RowMenu.jsx'
+import { useStore } from '../../../store/store.js'
+import { RowMenu, type RowMenuAnchor } from './RowMenu.jsx'
 import { ReconnectRow } from './ReconnectRow.jsx'
 
 export function ProjectMenu({
@@ -8,21 +9,22 @@ export function ProjectMenu({
   project,
   anchorEl,
   onClose,
-  onNewSession,
-  onToggleTrust,
-  trustListsApps,
+  appCount,
   onDelete,
 }: {
   open: boolean
   project: ProjectInfo
-  anchorEl: HTMLElement | null
+  anchorEl: RowMenuAnchor
   onClose: () => void
-  onNewSession: () => void
-  onToggleTrust: () => void
-  trustListsApps?: boolean
+  appCount: number
   onDelete: () => void
 }) {
   const pick = thenClose(onClose)
+  const proposalHere = useStore((s) => s.worktreeProposals.some((p) => p.projectId === project.id))
+  const act = useStore.getState()
+  const trustListsApps = !project.trusted && appCount > 0
+  const onNewSession = () => (proposalHere ? act.openNewSession(project.id) : void act.startSessionNow(project.id))
+  const onToggleTrust = () => (trustListsApps ? act.askTrust(project.id) : void act.setProjectTrusted(project.id, !project.trusted))
   return (
     <RowMenu open={open} anchorEl={anchorEl} testId={`project-menu-open-${project.name}`} onClose={onClose}>
       {project.machine && <ReconnectRow machine={project.machine} projectName={project.name} anchorEl={anchorEl} onClose={onClose} />}

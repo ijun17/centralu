@@ -1261,3 +1261,81 @@
     animation: cc-donut-out-still 100ms linear forwards;
   }
 }
+
+.sidebar-layout {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden auto;
+  isolation: isolate;
+  container: sidebar-layout / inline-size;
+  white-space: nowrap;
+}
+
+@layer components {
+  :is(sl-div, sl-scroll, sl-project, sl-session, sl-miniapp, sl-row, sl-fold, sl-children, sl-search, sl-assistant, sl-grid, sl-report) {
+    display: block;
+    min-width: 0;
+  }
+  :is(sl-name, sl-mark, sl-arrow, sl-badges, sl-counts, sl-actions, sl-add-project) {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+  .sidebar-layout sl-name {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  sl-span {
+    min-width: 0;
+  }
+  sl-badges {
+    gap: 6px;
+  }
+  .sidebar-layout [data-sl-text] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  sl-arrow {
+    justify-content: center;
+  }
+  sl-arrow > span {
+    min-width: 0;
+  }
+}
+
+sl-row {
+  position: relative;
+  cursor: pointer;
+}
+sl-project,
+sl-session,
+sl-miniapp {
+  --sl-still: none;
+}
+:is(sl-project, sl-session, sl-miniapp)[data-sl-selected] {
+  --sl-still: initial;
+}
+.sidebar-layout [data-sl-holds-list] {
+  animation: none !important;
+}
+sl-project {
+  position: relative;
+}
+.sidebar-layout :is(:has(sl-name input), sl-name:focus-within, sl-actions:focus-within, sl-actions[data-sl-open]) {
+  opacity: 1 !important;
+}
+.sidebar-layout sl-actions[data-worktree-proposal] {
+  display: flex !important;
+  opacity: 1 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-layout :is(sl-div, sl-span, sl-scroll, sl-project, sl-session, sl-miniapp, sl-row, sl-fold, sl-children, sl-name, sl-mark, sl-arrow, sl-badges, sl-counts, sl-actions, sl-search, sl-assistant, sl-grid, sl-report, sl-add-project) {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -232,6 +232,25 @@ export function sidebarGroupTests(): void {
       }
     })
 
+    test('a right click on a row opens its menu where the pointer is, and leaves the text field its own (#3197)', async ({ page }) => {
+      const { plain } = await seed(page)
+      await page.setViewportSize({ width: 1280, height: 1200 })
+      for (const [row, menu] of [[`session-row-${plain}`, `session-menu-open-${plain}`], [`app-session-row-${APP_SESSION}`, `session-menu-open-${APP_SESSION}`], ['project-header-alpha', 'project-menu-open-alpha']] as const) {
+        const box = (await page.getByTestId(row).boundingBox())!
+        await page.mouse.click(box.x + 20, box.y + 10, { button: 'right' })
+        const opened = page.getByTestId(menu)
+        await expect(opened).toBeVisible()
+        await expect.poll(async () => Math.round((await opened.boundingBox())!.x - box.x - 20)).toBe(0)
+        await page.keyboard.press('Escape')
+        await expect(opened).toBeHidden()
+      }
+      await expect(page.getByTestId(`session-row-${plain}`)).toBeVisible()
+      await page.getByTestId(`session-row-${plain}`).dblclick()
+      const native = await page.getByTestId(`session-name-input-${plain}`).evaluate((el) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
+      expect(native).toBe(true)
+      await expect(page.getByTestId(`session-menu-open-${plain}`)).toHaveCount(0)
+    })
+
     test('a press on the fold arrow folds and opens nothing', async ({ page }) => {
       const { plain } = await seed(page)
       await page.getByTestId(`session-row-${plain}`).click()
