@@ -1,10 +1,14 @@
-import { buildViewCsp } from './csp.js'
-import { withScript } from './drag-relay.js'
-import { proxyPageHtml } from './proxy-page.js'
+import { buildProxyCsp, buildViewCsp } from './csp.js'
+import { PROXY_SCRIPT_HASH, proxyPageHtml } from './proxy-page.js'
 
-export const OPAQUE_PAGE_SANDBOX = 'allow-scripts'
+const SANDBOX = 'allow-scripts'
 
-export function opaquePage(html: string, hostOrigin: string, scripts: readonly string[]): { csp: string; body: string } {
-  const doc = scripts.reduce(withScript, html)
-  return { csp: buildViewCsp(undefined).policy, body: proxyPageHtml({ mode: 'opaque', hostOrigin, sandbox: OPAQUE_PAGE_SANDBOX, allow: '', html: doc }) }
+type OpaquePage = { csp: string; body: string; documentCsp: string }
+
+export function opaquePage(documentUrl: string, hostOrigin: string): OpaquePage {
+  return {
+    csp: buildProxyCsp(PROXY_SCRIPT_HASH, documentUrl),
+    body: proxyPageHtml({ mode: 'opaque', hostOrigin, sandbox: SANDBOX, allow: '', src: documentUrl }),
+    documentCsp: `${buildViewCsp(undefined).policy}; sandbox ${SANDBOX}`,
+  }
 }

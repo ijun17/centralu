@@ -125,8 +125,20 @@ export const CAPTURE_SCRIPT = `(function () {
   else window.addEventListener('load', later)
 })()`
 
+const DOCTYPE = /^(?:\s|<\?[^>]*>|<!---?>|<!--(?!-?>)(?:(?!--!?>)[^])*--!?>)*<!doctype[^>]*>/i
+
+const DOCTYPE_SCAN = 64 * 1024
+
+function withFirst(html: string, first: string): string {
+  const doctype = DOCTYPE.exec(html.slice(0, DOCTYPE_SCAN))?.[0] ?? ''
+  return `${doctype}${first}${html.slice(doctype.length)}`
+}
+
+export function withLinkRelay(html: string): string {
+  return withFirst(html, `<script>${LINK_RELAY_SCRIPT}</script>`)
+}
+
 export function captureOnly(html: string, nonce: string): string {
-  const doctype = /^\s*<!doctype[^>]*>/i.exec(html)?.[0] ?? ''
   const policy = `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'">`
-  return `${doctype}${policy}${html.slice(doctype.length)}<script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`
+  return `${withFirst(html, policy)}<script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`
 }

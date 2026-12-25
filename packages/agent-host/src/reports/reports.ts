@@ -7,11 +7,13 @@ import type { HttpResponse } from '../transport/http.js'
 import { listReportFiles, readReport, readTitleOf, reportFileOf, servableReport, type ReportFile } from './report-files.js'
 import type { LinkedReportPages, ReportDocument } from './linked-reports.js'
 import type { ReportPreviews } from './report-previews.js'
-import { captureOnly, LINK_RELAY_SCRIPT } from './report-scripts.js'
+import { captureOnly, withLinkRelay } from './report-scripts.js'
 
 const SETTLE_MS = 300
 
 const PAGES_MAX = 100
+
+const DOCUMENT = 'document'
 
 type ShownPage = { id: string; hostOrigin: string; capture: boolean; machine: string | null }
 
@@ -27,18 +29,22 @@ export type ReportsDeps = {
   repliesName: (sessionId: string, written: string) => boolean
   mailsLink: (sessionId: string, written: string) => boolean
   writtenPath: (sessionId: string, written: string) => string | null
-  page: (html: string, hostOrigin: string, scripts: readonly string[]) => { csp: string; body: string }
+  page: (documentUrl: string, hostOrigin: string) => { csp: string; body: string; documentCsp: string }
   allowedOrigins: readonly string[]
   hostPort: () => number | null
   changed: () => void
   linked: LinkedReportPages
 }
 
+function htmlAnswer(body: string, csp: string): HttpResponse {
+  return { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp, 'Cache-Control': 'no-store' }, body }
+}
+
 export class Reports {
   private readonly titles = new Map<string, { modifiedAt: number; size: number; title: string }>()
   private readonly allowed: ReadonlySet<string>
   private readonly watchers = new Map<string, { watcher: OsWatcher; ino: bigint | null }>()
-  private readonly pages = new Map<string, ShownPage>()
+  private readonly pages = new Map<string, ShownPage & { url: string }>()
   private timer: { cancel(): void } | null = null
   private closed = false
 
@@ -113,15 +119,14 @@ export class Reports {
   }
 
   async page(key: string, path: string): Promise<HttpResponse | null> {
-    const shown = path === '/' ? this.pages.get(key) : undefined
+    const shown = this.pages.get(key)
     if (!shown) return null
-    const { id, hostOrigin, capture, machine } = shown
+    const { id, hostOrigin, capture, machine, url } = shown
+    const page = this.deps.page(`${url}${DOCUMENT}`, hostOrigin)
+    if (path === '/') return htmlAnswer(page.body, page.csp)
+    if (path !== `/${DOCUMENT}`) return null
     const html = machine === null ? (await this.documentHtml(id)).html : await this.deps.linked.html(machine, id).catch(() => null)
-    if (!html) return null
-    const page = capture
-      ? this.deps.page(captureOnly(html, randomBytes(16).toString('hex')), hostOrigin, [])
-      : this.deps.page(html, hostOrigin, [LINK_RELAY_SCRIPT])
-    return { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': page.csp, 'Cache-Control': 'no-store' }, body: page.body }
+    return html ? htmlAnswer(capture ? captureOnly(html, randomBytes(16).toString('hex')) : withLinkRelay(html), page.documentCsp) : null
   }
 
   close(): void {
@@ -133,12 +138,13 @@ export class Reports {
 
   private pageUrl(port: number, page: ShownPage): string {
     const key = randomBytes(32).toString('base64url')
-    this.pages.set(key, page)
+    const url = `http://127.0.0.1:${port}/${key}/`
+    this.pages.set(key, { ...page, url })
     for (const oldest of this.pages.keys()) {
       if (this.pages.size <= PAGES_MAX) break
       this.pages.delete(oldest)
     }
-    return `http://127.0.0.1:${port}/${key}/`
+    return url
   }
 
   private portFor(hostOrigin: string): number {

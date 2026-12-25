@@ -8,7 +8,7 @@ import { DECLARATIONS } from './rpc.js'
 import { LinkedReportPages } from './linked-reports.js'
 import { Reports } from './reports.js'
 import { isPreviewPng, ReportPreviews } from './report-previews.js'
-import { CAPTURE_SCRIPT, LINK_RELAY_SCRIPT } from './report-scripts.js'
+import { CAPTURE_SCRIPT, LINK_RELAY_SCRIPT, withLinkRelay } from './report-scripts.js'
 import { isReportName, writtenReports } from '@cc/protocol'
 
 const ORIGIN = 'tauri://localhost'
@@ -65,7 +65,7 @@ function rig(as: OsFamily): Rig {
     repliesName: (_id, written) => named.has(written),
     mailsLink: (id, written) => mailed.has(`${id} ${written}`),
     writtenPath: (id, written) => (live.has(id) ? writtenAt(os, written) : null),
-    page: (html, hostOrigin, scripts) => ({ csp: 'isolated', body: JSON.stringify({ html, hostOrigin, scripts }) }),
+    page: (documentUrl, hostOrigin) => ({ csp: 'frames the document', body: JSON.stringify({ documentUrl, hostOrigin }), documentCsp: 'isolated' }),
     allowedOrigins: [ORIGIN],
     hostPort: () => 4100,
     changed: () => changes.push(os.clock.now()),
@@ -74,9 +74,14 @@ function rig(as: OsFamily): Rig {
   return { os, store, reports, root, changes, named, mailed, live, linkedDocs, linkedAsked }
 }
 
-async function served(r: Rig, url: string | null) {
-  const [key = '', ...rest] = new URL(url ?? '').pathname.slice(1).split('/')
+async function answerAt(r: Rig, url: string) {
+  const [key = '', ...rest] = new URL(url).pathname.slice(1).split('/')
   return r.reports.page(key, `/${rest.join('/')}`)
+}
+
+async function served(r: Rig, url: string | null) {
+  const page = await answerAt(r, url ?? '')
+  return page && answerAt(r, (JSON.parse(String(page.body)) as { documentUrl: string }).documentUrl)
 }
 
 function write(r: Rig, id: string, html: string): string {
@@ -406,13 +411,19 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     expect(r.changes).toHaveLength(2)
   })
 
-  it('gives a page only to an allowed window origin, and serves the report isolated', async () => {
+  it('gives a page only to an allowed window origin, and serves the report as an isolated document of its own, never kept on a disk (#3200)', async () => {
     const r = rig(as)
     write(r, '2026-12-15-plan', '<script>parent.postMessage(1, "*")</script><p>hi</p>')
     expect(() => r.reports.frame('2026-12-15-plan', 'http://evil.example')).toThrow('cannot be shown from origin')
-    const page = await served(r, r.reports.frame('2026-12-15-plan', ORIGIN).url)
-    expect(page?.headers?.['Content-Security-Policy']).toBe('isolated')
-    expect(JSON.parse(String(page?.body))).toMatchObject({ html: '<script>parent.postMessage(1, "*")</script><p>hi</p>', hostOrigin: ORIGIN })
+    const url = r.reports.frame('2026-12-15-plan', ORIGIN).url ?? ''
+    expect(await answerAt(r, url)).toMatchObject({
+      headers: { 'Content-Security-Policy': 'frames the document', 'Cache-Control': 'no-store' },
+      body: JSON.stringify({ documentUrl: `${url}document`, hostOrigin: ORIGIN }),
+    })
+    expect(await served(r, url)).toMatchObject({
+      headers: { 'Content-Security-Policy': 'isolated', 'Cache-Control': 'no-store' },
+      body: withLinkRelay('<script>parent.postMessage(1, "*")</script><p>hi</p>'),
+    })
   })
 
   it('gives each page an address of its own, which opens that page and nothing else, until 100 later ones were given', async () => {
@@ -424,8 +435,8 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     const again = r.reports.frame('2026-12-15-plan', ORIGIN).url
     expect(again).not.toBe(url)
     expect(String((await served(r, url))?.body)).toContain('plan')
-    expect(await served(r, `${url}2026-12-15-costs/`)).toBeNull()
-    expect(await served(r, `http://127.0.0.1:4100/${'S'.repeat(43)}/`)).toBeNull()
+    expect(await answerAt(r, `${url}2026-12-15-costs`)).toBeNull()
+    expect(await answerAt(r, `http://127.0.0.1:4100/${'S'.repeat(43)}/`)).toBeNull()
     for (let i = 0; i < 99; i++) r.reports.frame('2026-12-15-costs', ORIGIN)
     expect(await served(r, url)).toBeNull()
     expect(String((await served(r, again))?.body)).toContain('plan')
@@ -436,7 +447,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     r.linkedDocs.set('m1/2026-12-15-plan', '<p>from m1</p>')
     await expect(r.reports.linkedFrame('m1', '2026-12-15-plan', 'http://evil.example')).rejects.toThrow('cannot be shown from origin')
     const { url } = await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN)
-    expect(JSON.parse(String((await served(r, url))?.body))).toMatchObject({ html: '<p>from m1</p>', hostOrigin: ORIGIN })
+    expect((await served(r, url))?.body).toBe(withLinkRelay('<p>from m1</p>'))
     expect(r.linkedAsked).toHaveLength(1)
     await r.os.clock.advance(16_000)
     r.linkedDocs.delete('m1/2026-12-15-plan')
@@ -564,16 +575,14 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
   it('adds the link relay to a report page, and for a preview runs only the capture, under a policy no script of the report passes', async () => {
     const r = rig(as)
     write(r, '2026-12-15-plan', '<!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p>')
-    const page = async (capture: boolean) =>
-      JSON.parse(String((await served(r, r.reports.frame('2026-12-15-plan', ORIGIN, capture).url))?.body)) as { html: string; scripts: string[] }
-    expect(await page(false)).toMatchObject({ html: '<!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p>', scripts: [LINK_RELAY_SCRIPT] })
+    const page = async (capture: boolean) => String((await served(r, r.reports.frame('2026-12-15-plan', ORIGIN, capture).url))?.body)
+    expect(await page(false)).toBe(`<!DOCTYPE html><script>${LINK_RELAY_SCRIPT}</script><script>draw()</script><p onclick="x()">hi</p>`)
     const captured = await page(true)
-    expect(captured.scripts).toEqual([])
-    const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(captured.html)?.[1]
-    expect(captured.html).toBe(
+    const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(captured)?.[1]
+    expect(captured).toBe(
       `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'"><script>draw()</script><p onclick="x()">hi</p><script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`,
     )
-    expect((await page(true)).html).not.toContain(nonce)
+    expect(await page(true)).not.toContain(nonce)
   })
 
   it('links a report only once it exists, and forgets the link when the report goes', async () => {
