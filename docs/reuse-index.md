@@ -70,6 +70,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `isCentraluApply` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `isInTurn` | `(state: unknown): boolean` | session-state.ts |
 | `isLocalBuildVersion` | `(v: string \| null \| undefined): boolean` | semver.ts |
+| `isLossAlone` | `(stop: Pick<Interruption, 'reason' \| 'undelivered'>): boolean` | turn-stop.ts |
 | `isMachineChange` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `isNewerVersion` | `(a: string, b: string): boolean` | semver.ts |
 | `isPresetThemeId` | `(id: string): boolean` | theme.ts |
@@ -86,6 +87,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `linkedReportName` | `(path: string): string \| null` | entities/reports.ts |
 | `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
+| `lossWithoutStop` | `(i: Interruption \| null \| undefined, at = i?.at): Interruption \| null` | turn-stop.ts |
 | `lowestPreset` | `(...presets: readonly PermissionPreset[]): PermissionPreset` | entities/presets.ts |
 | `markPictureDrag` | `(e: DragEvent, mark: string): void` | app-drag.ts |
 | `matchesAllowRule` | `(key: string, matcher: string): boolean` | always-allow.ts |
@@ -306,7 +308,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 | env-path.ts | `__resetToolPathCache`, `ensureToolPath`, `fallbackDirs`, `probeLoginShell`, `whichTool` |
 | os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `npmMachine`, `openCodeMatchesAnyCase`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `startFolder`, `systemSettingsFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty`, `xdgDataFile` |
 | os/ask-http.ts | `askHttpUntilAnswered` |
-| os/copy.ts | `copiedLinkKind`, `copySteps`, `copyTreeAsync`, `copyTreeSync`, `folderOverOther` |
+| os/copy.ts | `copiedLinkKind`, `copySteps`, `copyTreeAsync`, `folderOverOther` |
 | os/errors.ts | `abortReason`, `asError`, `asOsError`, `errnoCode`, `isMissing` |
 | os/exec.ts | `execText`, `execTextSync`, `isExecFailure` |
 | os/held.ts | `isHeld`, `retryHeld`, `retryHeldSync` |
@@ -323,7 +325,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 | projects/project-folder.ts | `makeProjectFolder`, `projectFolderTarget`, `projectsHome` |
 | terminal/terminal.ts | `commandShell`, `interactiveShell`, `loadNodePty`, `shellPath` |
 | tool-launch.ts | `__forgetPrograms`, `launchFor`, `nodeShimEntry`, `notOnPath`, `programPath`, `rememberedRunJs`, `resolveCommand`, `shimTarget`, `toolCommand`, `toolExecutable`, `toolLaunch` |
-| `Os.files` | `appendFileSync`, `chmodSync`, `closeSync`, `constants`, `copyFileSync`, `cpSync`, `createReadStream`, `existsSync`, `fchmodSync`, `freeBytesSync`, `fstatSync`, `fsyncDirSync`, `fsyncSync`, `linkSync`, `lstatSync`, `mkdirSync`, `mkdtempSync`, `openSync`, `promises`, `readdirSync`, `readFileSync`, `readlinkSync`, `readSync`, `realpathNativeSync`, `realpathSync`, `renameSync`, `rmdirSync`, `rmSync`, `statSync`, `symlinkSync`, `unlinkSync`, `utimesSync`, `watch`, `writeFileSync`, `writeSync` |
+| `Os.files` | `appendFileSync`, `chmodSync`, `closeSync`, `constants`, `copyFileSync`, `createReadStream`, `existsSync`, `fchmodSync`, `freeBytesSync`, `fstatSync`, `fsyncDirSync`, `fsyncSync`, `linkSync`, `lstatSync`, `mkdirSync`, `mkdtempSync`, `openSync`, `promises`, `readdirSync`, `readFileSync`, `readlinkSync`, `readSync`, `realpathNativeSync`, `realpathSync`, `renameSync`, `rmdirSync`, `rmSync`, `statSync`, `symlinkSync`, `unlinkSync`, `utimesSync`, `watch`, `writeFileSync`, `writeSync` |
 | `Os.paths` | `devNull`, `fromFileUrl`, `inside`, `key`, `path`, `retarget`, `same`, `toFileUrl` |
 | `Os.processes` | `alive`, `pid`, `run`, `runShell`, `runSync`, `signal`, `start`, `stop`, `stopAll` |
 | `Os.tools` | `find`, `program`, `resolve` |

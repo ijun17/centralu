@@ -12,6 +12,7 @@ import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { itSymlink } from '../link.test-helpers.js'
+import { realOs } from '../os/real.js'
 import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
 let root: string
@@ -80,6 +81,31 @@ describe('projects.create', () => {
     })).rejects.toThrow('disk full')
     expect(existsSync(join(centralu, 'broken'))).toBe(false)
     expect(store.projects.listProjects().map((p) => p.name)).toEqual(['db'])
+  })
+
+  it('a quit waits for the folder of a project that could not be filled to be gone (#3164)', async () => {
+    const quitting = testHost(store, new Map(), () => {})
+    expect(await quitting.projects.deletion.settlePlace('none')).toBe('left')
+    const folder = join(root, 'half')
+    const files = realOs().files.promises
+    const rm = files.rm
+    const left: Promise<boolean>[] = []
+    const spy = vi.spyOn(files, 'rm').mockImplementation(async (path, o) => {
+      left.push(quitting.tenure.disposeAll().then(() => existsSync(folder)))
+      let over = false
+      void left[0]?.then(() => (over = true))
+      for (let turn = 0; turn < 500 && !over; turn++) await new Promise((resolve) => setImmediate(resolve))
+      return rm(path, o)
+    })
+    try {
+      const filled = quitting.projects.creation.createProject('half', root, undefined, () => {
+        throw new Error('no template')
+      })
+      await expect(filled).rejects.toThrow('no template')
+      expect(await Promise.all(left)).toEqual([false])
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('registers an empty folder as trusted, so its first session reads the project settings (#655)', async () => {
@@ -462,8 +488,7 @@ describe('places.make', () => {
     await settled(place)
     expect(existsSync(place.path)).toBe(true)
     await archive(two)
-    await eventually(() => !existsSync(join(worktrees, 'places', place.id)) && placeStore.projects.listProjects().length === 0)
-    expect(readdirSync(join(worktrees, 'places'))).toEqual([])
+    await eventually(() => readdirSync(join(worktrees, 'places')).length === 0 && placeStore.projects.listProjects().length === 0)
     expect(placeStore.settings.appSetting(`place_of:${place.id}`)).toBeNull()
   })
 
@@ -561,8 +586,7 @@ describe('places.make', () => {
     rmSync(join(dirty.path, 'notes.md'))
     const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
     try {
-      await eventually(() => placeStore.projects.listProjects().length === 0)
-      expect(readdirSync(join(worktrees, 'places'))).toEqual([])
+      await eventually(() => readdirSync(join(worktrees, 'places')).length === 0 && placeStore.projects.listProjects().length === 0)
     } finally {
       await next.tenure.disposeAll()
     }

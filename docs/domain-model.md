@@ -38,7 +38,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 ### 1.2 The conversation
 
 - **Turn**: one run of the agent, from a message to `turn_complete`.
-- **Interruption**: why the last turn did not run to its end when nobody here chose to stop it, independent of state (`SessionInfo.interruption`; not stopped, stalled). It also marks a message of the person that the agent never got because its process closed (`undelivered`), after a finished turn too. Such a stop stands through turns others start, until the person has seen it or sends the session a message.
+- **Interruption**: why the last turn did not run to its end when nobody here chose to stop it, independent of state (`SessionInfo.interruption`; not stopped, stalled). It also marks a message of the person that the agent never got because its process closed (`undelivered`), after a finished turn too. It stands through turns others start, until the person has seen it or sends the session a message. Another stop meanwhile carries it: one Interruption then says both why the turn stopped and that the message was lost, and the next turn takes only the stop away.
 - **Turn stop**: why the last turn stopped and what the person can do, derived from the state and the interruption and never stored (`turnStop`).
 - **Normalized event**: what an adapter turns the tool's output into, the one stream the UI and the store read (`NormalizedEvent`).
 - **Message**: one stored row of a conversation, numbered by `seq` within its session (`StoredMessage`).

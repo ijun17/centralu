@@ -61,6 +61,20 @@ describe('reading the full credentials', () => {
     expect(held.unreadable?.code).toBe('EBUSY')
   })
 
+  it.each(['ENOENT', 'EBUSY'])('waits for a replace to finish once, not at every read, while the file stays %s (#3164)', (code) => {
+    const path = `stays-${code}`
+    const good = () => JSON.stringify({ v: 2, key: KEY, full: [entry('aaaaaaaa', HUB)] })
+    const failed = () => {
+      throw Object.assign(new Error(code), { code })
+    }
+    const waits = (read: () => string) => {
+      let n = 0
+      readCredentialFile(path, read, () => void n++)
+      return n
+    }
+    expect([good, failed, failed, failed, good, failed].map(waits)).toEqual([0, 4, 0, 0, 0, 4])
+  })
+
   it('names no credential for a new hello while the file is refused, and says since when and why', () => {
     let t = 5_000
     const good = JSON.stringify({ v: 2, key: KEY, full: [entry('aaaaaaaa', HUB)] })
