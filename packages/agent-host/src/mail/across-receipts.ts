@@ -3,10 +3,13 @@ import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON_ID, isPerson, parseAddress, sessionAddress } from '../kernel/address.js'
 import { AcrossCore, sideOf, type AcrossPeers, type Route } from './across-core.js'
 import { onlyOne } from './across-ids.js'
+import { keepOnward, onwardStore, passedOnward, waitingFor } from './onward-rows.js'
 
 const TOLD_SLACK_MS = 10 * 60_000
 
 const MOVE_IDS_PER_CALL = 500
+
+const ROWS_PER_CALL = 200
 
 export class AcrossReceipts extends AcrossCore {
   private readonly told = new Map<string, string>()
@@ -16,6 +19,8 @@ export class AcrossReceipts extends AcrossCore {
   private readonly passing = new Set<string>()
   private readonly passAgain = new Set<string>()
   private readonly untoldMoves = new Map<string, MailMoveParams[]>()
+  private readonly passingRows = new Set<string>()
+  private readonly waiting = onwardStore(this.d.settings)
 
   linkUp(peers: AcrossPeers): void {
     this.peers = peers
@@ -118,13 +123,14 @@ export class AcrossReceipts extends AcrossCore {
       batch.keys.push([key, sig])
       out.set(k, batch)
     }
+    for (const id of new Set(this.waiting?.read().map((w) => w.computer))) void this.passRows(id)
     await Promise.all(
       [...out.values()].map(async (b) => {
         const p = b.peer.kind === 'hub' ? this.peers?.hub?.(b.peer.id) : this.peers?.machine?.(b.peer.id)
         if (!p) return
         if (!p.reachable) return void (all = false)
         try {
-          for (let i = 0; i < b.rows.length; i += 200) await p.call(b.peer.kind === 'hub' ? 'hub.mailRows' : 'host.mailRows', { rows: b.rows.slice(i, i + 200) })
+          for (let i = 0; i < b.rows.length; i += ROWS_PER_CALL) await p.call(b.peer.kind === 'hub' ? 'hub.mailRows' : 'host.mailRows', { rows: b.rows.slice(i, i + ROWS_PER_CALL) })
           for (const [key, sig] of b.keys) this.told.set(key, sig)
         } catch (e) {
           all = false
@@ -169,12 +175,27 @@ export class AcrossReceipts extends AcrossCore {
       if (target?.kind !== 'machine' || target.machineId === from.machine || !this.tells(from, withdrawn ? sender : recipient)) continue
       onward.set(target.machineId, [...(onward.get(target.machineId) ?? []), { ...row, ...(sender ? { sender } : {}) }])
     }
-    await Promise.all(
-      [...onward].map(async ([id, list]) => {
-        const m = this.peers?.machine?.(id)
-        if (m?.reachable) await m.call('host.mailRows', { rows: list }).catch((e) => this.d.log?.(`[mail] ${m.name} could not be told what became of ${list.length} message(s): ${errorMessage(e)}`))
-      }),
-    )
+    for (const [id, list] of onward) {
+      const dropped = keepOnward(this.waiting, id, list, (other) => this.peers?.machine?.(other) !== undefined)
+      if (dropped > 0) this.d.log?.(`[mail] too many receipts wait for ${this.peers?.machine?.(id)?.name ?? id}: the oldest ${dropped} were dropped`)
+      void this.passRows(id)
+    }
+  }
+
+  private async passRows(id: string): Promise<void> {
+    const m = this.peers?.machine?.(id)
+    if (!m?.reachable || m.mail === false || this.passingRows.has(id)) return
+    this.passingRows.add(id)
+    try {
+      for (let next = waitingFor(this.waiting, id, ROWS_PER_CALL); next.length > 0; next = waitingFor(this.waiting, id, ROWS_PER_CALL)) {
+        await m.call('host.mailRows', { rows: next.map((w) => w.row) })
+        passedOnward(this.waiting, next)
+      }
+    } catch (e) {
+      this.d.log?.(`[mail] ${m.name} could not be told what became of mail on another computer, and is told again later: ${errorMessage(e)}`)
+    } finally {
+      this.passingRows.delete(id)
+    }
   }
 
   private rowMovedThere(messageId: string, recipient: string): RecipientRow | undefined {
