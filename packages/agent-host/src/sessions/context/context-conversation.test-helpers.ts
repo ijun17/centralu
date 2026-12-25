@@ -7,12 +7,14 @@ import { ESTIMATE_GAP_MS } from './context-meter.js'
 import { wire, type ContextDeps, type SessionContext } from './index.js'
 import { COMPACT_FLOOR_TOKENS, IDLE_COMPACT_MINUTES } from './self-compaction.js'
 import { COMPACT_TEXTS, memorySettings, passFakeTime } from './self-compaction.test-helpers.js'
+import { settingThenKeep } from './then-keep.js'
 
 const OWN_WINDOW = { 'opus-5': 400_000, 'opus-6': 500_000, 'sonnet-5': 350_000 } as const
 const TOOLS_LIMIT = 295_000
 const MOST = 290_000
 const SETTING = { ...DEFAULT_AUTO_COMPACT, share: 0.6, idleShare: 0.3, nudgeFirst: 0.3 }
 const LAST_TURNS = 50
+const NOTES_KEPT = 3
 const GIVES_UP_MS = 30 * MINUTE_MS
 
 type Resolved = keyof typeof OWN_WINDOW
@@ -21,14 +23,15 @@ export type End = 'done' | 'stopped' | 'error' | 'limit'
 type Reminder = 'first' | 'second'
 type Turn = 'message' | 'compact' | 'then'
 export type Step =
-  | { do: 'message' | 'begin' | 'refuse' | 'card' | 'gone' | 'reset' | 'blank' | 'letGo' | 'background' | 'restart' | 'renamed' }
-  | { do: 'work'; grow: number; ms: number }
+  | { do: 'message' | 'begin' | 'refuse' | 'gone' | 'deleted' | 'woke' | 'reset' | 'blank' | 'letGo' | 'background' | 'restart' | 'renamed' }
+  | { do: 'work'; grow: number | 'just enough'; ms: number }
+  | { do: 'card'; asks: 'approval' | 'question' }
   | { do: 'ask'; then: boolean }
   | { do: 'shrinks'; to: number; by: 'the tool' | 'the person' }
   | { do: 'compacts'; to: number | null }
   | { do: 'read'; limit: boolean }
   | { do: 'end'; how: End; read: boolean }
-  | { do: 'answer'; turn: boolean }
+  | { do: 'answer'; by: 'an event' | 'a turn' | 'nothing' }
   | { do: 'back'; point: boolean }
   | { do: 'model'; name: Name }
   | { do: 'swap'; left: 'nothing' | 'limit' | 'window' }
@@ -56,6 +59,12 @@ export type Seen =
   | 'window forgotten'
 export type Rule = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 
+const requestOf = (size: number): NormalizedEvent => ({
+  type: 'usage_update',
+  sessionId: 's1',
+  tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 },
+  request: { inputTokens: Math.floor(size / 2), cacheReadTokens: Math.ceil(size / 2) },
+})
 const freshCycle = () => ({ sizes: new Set<number>(), told: new Set<Reminder>(), waiting: null as Reminder | null, onItsWay: null as Reminder | null, open: false, stored: null as number | null })
 
 export class Conversation {
@@ -80,6 +89,8 @@ export class Conversation {
   private unread = false
   private lastRequest: number | null = null
   private asked = false
+  private askedInTurn = false
+  private waitsForCard = false
   private flight: { at: number; sure: boolean; ranAhead: boolean } | null = null
   private restSince = Date.now()
   private compactedThisRest = false
@@ -93,7 +104,7 @@ export class Conversation {
 
   private turn: Turn | null = null
   private compacted = false
-  private card = false
+  private card: 'approval' | 'question' | null = null
   private background = false
   private alive = true
   private notes: 'now' | 'not now' | 'never' = 'now'
@@ -111,7 +122,10 @@ export class Conversation {
   }
 
   private open(): void {
-    const say = (text: string) => this.notes === 'now' && (this.hear(text), true)
+    const say = (text: string) => {
+      if (this.restarting.size > 0) this.broke(4, 'a note went to a process that is about to restart')
+      return this.notes === 'now' && (this.hear(text), true)
+    }
     this.handles.set('s1', {
       sessionId: 's1',
       externalId: null,
@@ -129,7 +143,7 @@ export class Conversation {
     const own = {
       events: {
         onEvent: (e: NormalizedEvent) => (leaving.now ? undefined : this.emit(e)),
-        sendCompact: () => this.compactSent(),
+        sendCompact: () => (leaving.now ? this.broke(4, 'a host that had left sent /compact') : this.compactSent()),
         deliverMail: async (_id: string, input: { text: string }, gate?: { leaving(): boolean; atRest(): boolean }) => {
           await this.restarting.get('s1')
           if (gate?.leaving() || !gate?.atRest()) throw new Error('the session is not at rest')
@@ -159,7 +173,7 @@ export class Conversation {
   }
 
   private idle(): SessionIdle {
-    if (this.card) return { idle: false, reason: 'question' }
+    if (this.card) return { idle: false, reason: this.card }
     if (inTurn(this.m.state)) return { idle: false, reason: 'turn' }
     return this.background ? { idle: false, reason: 'background' } : { idle: true }
   }
@@ -209,6 +223,7 @@ export class Conversation {
 
   private compactSent(): void {
     if (!this.alive) {
+      if (this.waitsForCard) this.broke(4, '/compact was tried for a session that left with its card')
       this.asked = false
       throw new Error('no process')
     }
@@ -220,6 +235,7 @@ export class Conversation {
       const window = this.windows.get(this.chosen())?.window ?? Infinity
       const rested = Date.now() - this.restSince
       if (rested < IDLE_COMPACT_MINUTES * MINUTE_MS || this.background) this.broke(5, `Centralu compacted by itself after ${rested} ms of rest`)
+      if (this.unread) this.broke(5, 'Centralu compacted again before the tool read its size')
       if (this.compactedThisRest) this.broke(5, 'Centralu compacted twice in one rest')
       if (this.off === 'controlled' || (this.m.context?.used ?? 0) < window * SETTING.idleShare) this.broke(5, 'Centralu compacted under its share, or switched off')
     }
@@ -296,9 +312,9 @@ export class Conversation {
     this.emit({ type: 'compaction', sessionId: 's1', failed: false, trigger, after: this.size })
   }
 
-  private async work(grow: number, ms: number): Promise<void> {
+  private async work(grow: number | 'just enough', ms: number): Promise<void> {
     await this.pass(ms)
-    this.size = Math.min(this.size + grow, MOST)
+    this.size = Math.min(grow === 'just enough' ? Math.max(this.size, this.least) : this.size + grow, MOST)
     if (!this.requested) this.least = this.size + COMPACT_GROWTH_TOKENS
     this.requested = true
     this.lastRequest = this.size
@@ -336,16 +352,12 @@ export class Conversation {
   }
 
   private request(inputTokens: number): void {
-    this.emit({
-      type: 'usage_update',
-      sessionId: 's1',
-      tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 },
-      request: { inputTokens: Math.floor(inputTokens / 2), cacheReadTokens: Math.ceil(inputTokens / 2) },
-    })
+    this.emit(requestOf(inputTokens))
   }
 
   private reset(): void {
     this.size = 5_000
+    this.waitsForCard = false
     this.least = COMPACT_FLOOR_TOKENS
     this.requested = true
     this.unread = false
@@ -365,9 +377,13 @@ export class Conversation {
       if (!holds) this.broke(4, `at ${size}, with ${this.least} to reach, the answer was ${JSON.stringify(o)}`)
     }
     if (o.state !== 'asked' && o.state !== 'joined') return
-    if (o.state === 'asked') this.asked = true
-    for (const step of this.openSteps()) this.steps.set(step, this.held.length > 0 ? 'either' : 'replaced')
+    if (o.state === 'asked') this.asked = this.askedInTurn = true
+    this.dropSteps()
     if (then) this.steps.set(name, 'open')
+  }
+
+  private dropSteps(): void {
+    for (const step of this.openSteps()) this.steps.set(step, this.held.length > 0 ? 'either' : 'replaced')
   }
 
   private openSteps(): string[] {
@@ -376,12 +392,14 @@ export class Conversation {
 
   private end(how: End, read: boolean): void {
     if (how !== 'done') {
-      this.card = false
+      this.card = null
       if (this.asked) this.saw('stopped with a request')
       this.asked = false
       for (const step of this.openSteps()) this.stopped.add(step)
     }
     if (read) this.read(false)
+    const goes = this.asked && this.askedInTurn && this.lastRequest !== null && this.lastRequest >= this.least
+    this.waitsForCard = goes && this.card !== null
     this.owed = this.readThisTurn || !this.sighted ? null : this.size
     this.restSince = Date.now()
     this.compactedThisRest = this.turn === 'compact' && this.compacted && this.flight !== null
@@ -389,6 +407,7 @@ export class Conversation {
     else if (how === 'error') this.emit({ type: 'error', sessionId: 's1', error: { code: 'internal', message: 'x', retryable: false } }, 'error')
     else if (how === 'limit') this.emit({ type: 'limit_reached', sessionId: 's1' }, 'limited')
     else this.emit({ type: 'turn_complete', sessionId: 's1' }, 'waiting_input')
+    if (goes && this.asked && !this.waitsForCard) this.broke(1, `/compact was asked for and not sent at ${this.lastRequest}`)
     this.landed(how !== 'done')
     this.turn = null
   }
@@ -404,8 +423,8 @@ export class Conversation {
     if (!next) return
     this.turn = next
     if (this.flight) this.flight.ranAhead = true
-    this.compacted = false
-    this.compactedThisRest = false
+    if (this.waitsForCard) this.asked = false
+    this.compacted = this.compactedThisRest = this.askedInTurn = this.waitsForCard = false
     this.lastRequest = null
     this.readThisTurn = false
     this.figureShown = false
@@ -418,23 +437,41 @@ export class Conversation {
     await this.letGo()
     this.leaving.now = true
     this.context.stop()
+    const told = this.told.length
+    this.context.observe(requestOf(MOST), false)
+    this.context.observe({ type: 'turn_complete', sessionId: 's1' }, true)
+    if (this.told.length > told) this.broke(4, 'a host that had left told a reminder')
     if (left !== 'nothing') {
       this.settings.setAppSetting('model_window:claude:opus', JSON.stringify(left === 'limit' ? { window: TOOLS_LIMIT, model: 'opus-5' } : { window: 400_000, model: null }))
       if (left === 'limit') this.windows.delete('opus')
       else this.windows.set('opus', { resolved: null, window: 400_000 })
     }
-    Object.assign(this, { least: COMPACT_FLOOR_TOKENS, requested: true, unread: false, lastRequest: null, asked: false, flight: null, restSince: Date.now(), compactedThisRest: false, cycle: freshCycle(), sighted: false, owed: null, estimatedAt: 0 })
+    this.knowsNothing()
     this.host()
     this.windowsHold()
+  }
+
+  private knowsNothing(): void {
+    Object.assign(this, { least: COMPACT_FLOOR_TOKENS, requested: true, unread: false, lastRequest: null, asked: false, waitsForCard: false, flight: null, restSince: Date.now(), compactedThisRest: false, cycle: freshCycle(), sighted: false, owed: null, estimatedAt: 0 })
+  }
+
+  private deleted(): void {
+    this.gone()
+    this.emit({ type: 'session_deleted', sessionId: 's1' })
+    this.knowsNothing()
+    this.m.context = null
+    this.size = 20_000
+    this.dropSteps()
   }
 
   private gone(): void {
     if (this.turn) this.end('stopped', false)
     this.queue.length = 0
-    this.card = false
+    this.card = null
     if (this.flight) this.flight.sure = false
     this.handles.delete('s1')
     this.live(false)
+    if (this.waitsForCard) this.asked = this.waitsForCard = false
   }
 
   private back(point: boolean): void {
@@ -450,14 +487,17 @@ export class Conversation {
     this.emit({ type: 'session_live', sessionId: 's1', live })
   }
 
-  private answer(turn: boolean): void {
-    this.card = false
+  private async answer(by: 'an event' | 'a turn' | 'nothing'): Promise<void> {
+    this.card = null
     this.restSince = Date.now()
-    if (turn && !this.turn) {
+    if (by === 'a turn' && !this.turn) {
       this.queue.unshift('message')
       return this.begin()
     }
-    this.emit({ type: 'approval_resolved', sessionId: 's1', requestId: 'r1', decision: 'allow' })
+    if (by === 'nothing' && !this.turn) await this.restWithBackground()
+    else this.emit({ type: 'approval_resolved', sessionId: 's1', requestId: 'r1', decision: 'allow' })
+    if (this.waitsForCard && this.asked) this.broke(1, '/compact was not sent when the card was gone')
+    this.waitsForCard = false
   }
 
   private async letGo(): Promise<void> {
@@ -510,6 +550,7 @@ export class Conversation {
       case 'compacts':
         return working && this.turn === 'compact' && !this.compacted
       case 'begin':
+      case 'woke':
       case 'background':
         return resting
       case 'refuse':
@@ -517,13 +558,14 @@ export class Conversation {
       case 'message':
       case 'read':
       case 'gone':
+      case 'deleted':
         return this.alive
       case 'reset':
         return this.alive && this.turn === null
       case 'end':
         return this.alive && this.turn !== null
       case 'answer':
-        return this.card
+        return this.card !== null
       case 'back':
         return !this.alive
       case 'restart':
@@ -548,9 +590,11 @@ export class Conversation {
       case 'read': return this.read(s.limit)
       case 'end': return this.end(s.how, s.read)
       case 'refuse': return this.refuse()
-      case 'card': return void (this.card = true)
-      case 'answer': return this.answer(s.turn)
+      case 'card': return void (this.card = s.asks)
+      case 'answer': return this.answer(s.by)
       case 'gone': return this.gone()
+      case 'deleted': return this.deleted()
+      case 'woke': return this.live(true)
       case 'back': return this.back(s.point)
       case 'swap': return this.swap(s.left)
       case 'reset': return this.reset()
@@ -573,10 +617,17 @@ export class Conversation {
     this.saw(s.do)
     await this.act(s)
     await passFakeTime(0)
+    this.nextNotePushesOneOut()
+  }
+
+  private nextNotePushesOneOut(): void {
+    if (!this.settings.m.has('compact_notes:s1')) return
+    const kept = settingThenKeep(this.settings).notes('s1')
+    if (kept.length === NOTES_KEPT) for (const [step, is] of this.steps) if (is === 'open' && kept.some((note) => note.includes(step))) this.steps.set(step, 'either')
   }
 
   async rest(): Promise<void> {
-    const last: Step[] = [{ do: 'takes', notes: 'now' }, { do: 'hook', asked: false }, { do: 'letGo' }, { do: 'back', point: true }, { do: 'answer', turn: false }, { do: 'compacts', to: 5_000 }, { do: 'end', how: 'done', read: true }]
+    const last: Step[] = [{ do: 'takes', notes: 'now' }, { do: 'hook', asked: false }, { do: 'letGo' }, { do: 'back', point: true }, { do: 'answer', by: 'an event' }, { do: 'compacts', to: 5_000 }, { do: 'end', how: 'done', read: true }]
     for (const s of last) await this.take(s)
     let turns = 0
     for (const ms of [5_100, 61_000, 31 * MINUTE_MS, 5_100]) {
@@ -595,6 +646,6 @@ export class Conversation {
   }
 
   private said(step: string): number {
-    return this.told.filter((t) => t.includes(step)).length + (this.settings.m.get('compact_notes:s1')?.split(step).length ?? 1) - 1
+    return [...this.told, ...settingThenKeep(this.settings).notes('s1')].filter((t) => t.includes(step)).length
   }
 }

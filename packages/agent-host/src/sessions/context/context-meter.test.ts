@@ -41,6 +41,32 @@ describe('ContextMeter', () => {
     expect(w.request(80_000)).toBeNull()
   })
 
+  it('applies the reading owed for the turn before when this turn has asked for nothing yet', () => {
+    const w = world()
+    w.start()
+    w.request(100_000)
+    w.end()
+    w.start()
+    w.read(101_000)
+    expect(w.m.context).toEqual({ used: 101_000, window: WINDOW, exactness: 'exact' })
+    w.clock.now += 10_000
+    expect(w.request(120_000)).toMatchObject({ used: 120_000 })
+  })
+
+  it('stops estimating in a turn where the tool reads the size with every request (Codex)', () => {
+    const w = world()
+    w.start()
+    expect(w.request(60_000)).not.toBeNull()
+    w.read(60_500)
+    w.clock.now += 10_000
+    expect(w.request(90_000)).toBeNull()
+    w.read(90_400)
+    w.end()
+    w.start()
+    w.read(91_000)
+    expect(w.m.context?.used).toBe(91_000)
+  })
+
   it('carries the process’s compaction point into the estimate (#1553)', () => {
     const w = world()
     w.m.context = { used: 20_000, window: WINDOW, exactness: 'exact', compactAt: 120_000 }

@@ -151,6 +151,13 @@ describe('telling a growing session to compact itself (#1492)', () => {
     expect(w.told).toHaveLength(2)
   })
 
+  it('says nothing to a session without the tool', () => {
+    const w = world()
+    w.state.tool = false
+    w.request(400_000)
+    expect(w.told).toEqual([])
+  })
+
   it('does not count a subagent’s request: it has a prompt of its own', () => {
     const w = world()
     w.request(400_000, 'toolu_1')

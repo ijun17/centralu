@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_AUTO_COMPACT, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
+import { COMPACT_GROWTH_TOKENS, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import type { SessionToolCalls } from '../../adapters/contract.js'
 import { managerWorld, projectDirs } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
@@ -36,15 +36,6 @@ describe('compact_self (#1451)', () => {
     shrank.startTurn()
     shrank.shrink()
     expect(answered(shrank.c, 's1').text).toMatch(/^Not compacted: the context is 60k tokens/)
-  })
-
-  it('leaves a request already pending as it was when one under the floor is answered at the call', () => {
-    const w = world()
-    w.startTurn()
-    answered(w.c, 's1', undefined, 'first')
-    w.shrink()
-    expect(answered(w.c, 's1', undefined, 'second').text).toMatch(/^Not compacted: the context is 60k tokens/)
-    expect(JSON.parse(w.settings.m.get('compact_then:s1')!)).toMatchObject({ then: 'first' })
   })
 
   it('waits for the turn to end, then sends the tool’s own /compact with the focus line', () => {
@@ -93,6 +84,29 @@ describe('compact_self (#1451)', () => {
     w.endTurn()
     vi.advanceTimersByTime(10_000)
     expect(w.sent).toEqual([])
+  })
+
+  it('stops waiting for a reading when the host stops', () => {
+    const w = world()
+    w.startTurn()
+    answered(w.c, 's1')
+    w.endTurn(undefined, 'none')
+    w.c.stop()
+    vi.advanceTimersByTime(10_000)
+    expect(w.sent).toEqual([])
+  })
+
+  it('takes the reading that lands in the next turn for the turn before’s, not for the one running', () => {
+    const w = world()
+    w.startTurn()
+    w.endTurn(undefined, 'none')
+    w.startTurn()
+    answered(w.c, 's1')
+    w.read(150_000)
+    w.endTurn(undefined, 'none')
+    expect(w.sent).toEqual([])
+    vi.advanceTimersByTime(5_100)
+    expect(w.sent).toEqual([['s1', '/compact']])
   })
 
   it('leaves no line of its own for a compaction that happened (the compaction marker is the line, owner 2026-11-18), nor for one that failed', () => {
@@ -334,6 +348,19 @@ describe('compact_self then (#2024)', () => {
     expect(w.thens[0]![1]).toMatch(/message from the person ran before the compaction and came first/)
   })
 
+  it('looks again soon when the session’s state has not caught up with the turn’s end', async () => {
+    const w = world()
+    asked(w, undefined, 'next')
+    w.startTurn()
+    w.emit(compaction)
+    w.state.ready = false
+    w.endTurn()
+    await vi.advanceTimersByTimeAsync(100)
+    w.state.ready = true
+    await vi.advanceTimersByTimeAsync(300)
+    expect(w.thens).toHaveLength(1)
+  })
+
   it('keeps looking while the state catches up, as long as it takes up to a few seconds, and reads the queue on each look', async () => {
     const w = world()
     asked(w, undefined, 'next')
@@ -525,6 +552,23 @@ describe('compact_self then (#2024)', () => {
       expect(w.thens[0]![1]).toContain('step two')
       expect(w.thens[0]![1]).not.toContain('step one')
       expect(w.thens[0]![1]).toMatch(/came first/)
+    })
+
+    it('replaces a step held for the turn that goes first, and sends that one after it', async () => {
+      const w = world()
+      asked(w, undefined, 'first')
+      w.startTurn()
+      w.emit(compaction)
+      w.state.queued = true
+      w.endTurn()
+      w.startTurn()
+      w.request(9_000)
+      w.request(150_000)
+      expect(answered(w.c, 's1', undefined, 'second').text).toMatch(/^Already asked \(`then` is replaced\)/)
+      w.endTurn()
+      await settled()
+      expect(w.thens).toEqual([])
+      expect(w.sent).toHaveLength(2)
     })
 
     it('drops the earlier step when the second request has none, and says so', async () => {
@@ -832,14 +876,74 @@ describe('compact_self then (#2024)', () => {
       const w = world()
       w.startTurn()
       answered(w.c, 's1', undefined, 'next')
+      w.endTurn(undefined, 'none')
       w.settings.m.set('compact_notes:s1', JSON.stringify(['an old note']))
       w.emit({ type: 'session_deleted', sessionId: 's1' })
+      vi.advanceTimersByTime(10_000)
+      expect(w.sent).toEqual([])
       expect(w.settings.m.has(key)).toBe(false)
       expect(w.settings.m.has('compact_notes:s1')).toBe(false)
       const next = nextHost(w)
       next.c.recover()
       expect(next.nudges).toEqual([])
       expect(next.thens).toEqual([])
+    })
+
+    it('sends the step once from the new host when the compaction was reported done, and the old host finds it taken', async () => {
+      const old = world()
+      asked(old, undefined, 'Continue with step 3')
+      old.startTurn()
+      old.emit(compaction)
+      const next = nextHost(old)
+      next.c.recover()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(next.thens).toHaveLength(1)
+      expect(next.thens[0]![1]).toContain('Continue with step 3')
+      expect(next.nudges).toEqual([])
+      old.endTurn()
+      await settled()
+      expect(old.thens).toEqual([])
+      expect(stored(old)).toBeNull()
+    })
+
+    it('holds a known-done step for a session that cannot take a turn yet, and a leftover of this host’s own request is not the last host’s', async () => {
+      const old = world()
+      old.settings.m.set(key, record({}))
+      const next = nextHost(old)
+      next.state.ready = false
+      next.c.recover()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(next.thens).toEqual([])
+      expect(stored(old)).toMatchObject({ stage: 'compacted' })
+      next.state.ready = true
+      next.c.sweep()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(next.thens).toHaveLength(1)
+      const mine = nextHost(old)
+      mine.startTurn()
+      answered(mine.c, 's1', undefined, 'mine')
+      mine.c.recover()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(mine.nudges).toEqual([])
+      expect(mine.thens).toEqual([])
+    })
+
+    it('looks at what waits for the session before it sends a kept step, as a turn’s end does: from a host that starts, and from the sweep', async () => {
+      const old = world()
+      old.settings.m.set(key, record({}))
+      const next = nextHost(old)
+      next.state.queued = true
+      next.c.recover()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(next.thens).toEqual([])
+      expect(stored(old)).toMatchObject({ stage: 'compacted' })
+      next.c.sweep()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(next.thens).toEqual([])
+      next.state.queued = false
+      next.startTurn()
+      next.endTurn()
+      expect(next.thens[0]![1]).toMatch(/came first/)
     })
 
     it('leaves a session whose process the keeper still holds to its adoption', async () => {
@@ -942,16 +1046,62 @@ describe('a session at rest over the lower share (#1451)', () => {
   }
   const later = (w: ReturnType<typeof world>, minutes: number) => void (w.state.now += minutes * MINUTE_MS)
 
-  it('is compacted after 10 minutes at rest, once it is over 30% of the window and the floor', () => {
-    const w = resting()
-    later(w, IDLE_COMPACT_MINUTES - 1)
+  it('never touches a session without a process', () => {
+    for (const w of [resting(), resting({ live: false })]) {
+      later(w, 60)
+      w.state.running = w.m().live === false
+      expect(w.c.sweep()).toEqual([])
+    }
+  })
+
+  it('counts a session seen at rest without a turn end from when it was first seen', () => {
+    const w = world()
     expect(w.c.sweep()).toEqual([])
-    later(w, 1)
+    later(w, IDLE_COMPACT_MINUTES)
     expect(w.c.sweep()).toEqual(['s1'])
-    expect(w.sent).toEqual([['s1', '/compact']])
-    w.startTurn()
+  })
+
+  it('leaves it alone until it has grown enough since the last compaction (#3190)', () => {
+    const w = resting()
+    w.emit({ type: 'compaction', sessionId: 's1', failed: false, trigger: 'auto' })
+    w.request(120_000)
+    w.read(120_000 + COMPACT_GROWTH_TOKENS - 1)
+    later(w, 10)
+    expect(w.c.sweep()).toEqual([])
+    w.read(120_000 + COMPACT_GROWTH_TOKENS)
+    expect(w.c.sweep()).toEqual(['s1'])
+  })
+
+  it('does not take the session’s next own turn for the compact’s when a compaction was reported with no turn seen to start', () => {
+    const w = resting()
+    later(w, 10)
+    w.c.sweep()
     w.emit({ type: 'compaction', sessionId: 's1', failed: false })
+    w.startTurn()
+    expect(w.c.compactTurn('s1')).toBe(false)
+    w.request(9_000)
+    w.endTurn()
+    later(w, 10)
+    expect(w.c.sweep()).toEqual(['s1'])
+  })
+
+  it('forgets the compact when its turn is interrupted before the compaction, so the person’s own /compact later is not Centralu’s', () => {
+    const w = resting()
+    later(w, 10)
+    expect(w.c.sweep()).toEqual(['s1'])
+    w.startTurn()
+    w.endTurn({ type: 'state_change', sessionId: 's1', state: 'waiting_input', reason: 'interrupted' })
+    w.startTurn()
+    w.emit({ type: 'compaction', sessionId: 's1', failed: false, trigger: 'manual' })
+    expect(w.c.compactTurn('s1')).toBe(false)
     expect(w.notices).toEqual([])
+  })
+
+  it('leaves a session with a request pending to the request', () => {
+    const w = resting()
+    answered(w.c, 's1')
+    later(w, 60)
+    expect(w.c.sweep()).toEqual([])
   })
 
   it('leaves a resting session of a tool with no compact command alone', () => {
@@ -960,13 +1110,6 @@ describe('a session at rest over the lower share (#1451)', () => {
     later(w, 60)
     expect(w.c.sweep()).toEqual([])
     expect(w.sent).toEqual([])
-  })
-
-  it('is off with the auto-compact switch', () => {
-    const w = resting()
-    w.state.setting = { ...DEFAULT_AUTO_COMPACT, controlled: false }
-    later(w, 60)
-    expect(w.c.sweep()).toEqual([])
   })
 
   it('takes no share of a window the host does not know in full (a floor under the model’s, or nothing read since a restart) (#1553)', () => {
@@ -1080,17 +1223,6 @@ describe('on the sessions module (#1451)', () => {
     expect(h.sent).toEqual(['hello'])
     h.emitContext(157_000, 200_000)
     expect(h.sent).toEqual(['hello', '/compact'])
-  })
-
-  it('drops the request when the size read at the turn’s end is under the floor', async () => {
-    const { id, h, tools } = await session()
-    h.emitContext(150_000, 200_000)
-    h.finishTurn()
-    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    await compact(tools)
-    h.finishTurn()
-    h.emitContext(41_000, 200_000)
-    expect(h.sent).toEqual(['hello'])
   })
 
   it('says the turn Centralu starts to compact is a compaction turn, on the event that ends it', async () => {
@@ -1230,26 +1362,5 @@ describe('on the sessions module (#1451)', () => {
     now.emitContext(150_000, 200_000)
     await vi.advanceTimersByTimeAsync(12 * MINUTE_MS)
     expect(now.sent).toContain('/compact')
-  })
-
-  it('compacts a resting session over the share after ten minutes, and not with the switch off', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
-    const { id, h } = await session()
-    h.finishTurn()
-    world.mgr.context.start()
-    await vi.advanceTimersByTimeAsync((IDLE_COMPACT_MINUTES - 1) * MINUTE_MS)
-    expect(h.sent).toEqual(['hello'])
-    await vi.advanceTimersByTimeAsync(2 * MINUTE_MS)
-    expect(h.sent).toEqual(['hello', '/compact'])
-    expect(world.mgr.table.listSessions().find((s) => s.id === id)).toBeDefined()
-
-    world.mgr.preferences.store.setUiPreferences({ autoCompact: { controlled: false } })
-    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    h.emitEvent({ type: 'compaction', sessionId: id, failed: false })
-    h.finishTurn()
-    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    h.finishTurn()
-    await vi.advanceTimersByTimeAsync(30 * MINUTE_MS)
-    expect(h.sent).toEqual(['hello', '/compact'])
   })
 })
