@@ -11,7 +11,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 |---|---|---|
 | assembly | base/agents | 4 |
 | assembly | base/kernel | 4 |
-| assembly | base/lifecycle | 20 |
+| assembly | base/lifecycle | 21 |
 | assembly | base/link | 1 |
 | assembly | base/os | 6 |
 | assembly | base/store | 3 |
@@ -236,7 +236,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | usage | sessions | 1 |
 | window | base/agents | 7 |
 | window | base/kernel | 10 |
-| window | base/lifecycle | 9 |
+| window | base/lifecycle | 10 |
 | window | base/link | 10 |
 | window | base/os | 1 |
 | window | base/store | 1 |

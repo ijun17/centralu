@@ -1,4 +1,5 @@
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
+import { detectToken } from './elevation.js'
 import { readHandedToken } from './lifecycle/handed-token.js'
 import { StartSequence, hostStdout, refuse } from './lifecycle/start.js'
 import { parseArgs } from 'node:util'
@@ -30,7 +31,6 @@ import { SystemEndNotice, askSystemStopping } from './lifecycle/system-end.js'
 import { clearStoppedMark, markQuit, takeSystemEnd, updateResumeFolder, writeSystemEnd } from './lifecycle/stopped-mark.js'
 import { ControlChannel } from './transport/keeper-control.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
-import { raceTimeout } from './timing.js'
 
 const start = new StartSequence()
 
@@ -183,6 +183,7 @@ if (folderMove.kind === 'planned') {
 start.at('work job')
 const workJobSaid = workJobLine(await workJob)
 if (workJobSaid) console.error(workJobSaid)
+const hostToken = detectToken()
 
 start.at('services')
 const screens = new Gate<Parameters<HostServer['pushTerminal']>[0]>()
@@ -252,6 +253,7 @@ const { links, server, elevation } = link(host, assembleDeps, {
   stopHost: launch.startedByServe && !launch.underKeeper ? (o) => stopFromRequest(o) : undefined,
   systemEnding: systemEndingTold,
   pathKnown: shellPath.known,
+  hostToken,
 })
 screens.open((f) => server.pushTerminal(f))
 events.open((e) => {
@@ -305,7 +307,7 @@ const shutdown = new Shutdown({
 leaving = () => shutdown.leaving
 
 start.at('listen')
-await raceTimeout(elevation, 3_000, undefined)
+await elevation
 try {
   port = await server.listen()
 } catch (err) {

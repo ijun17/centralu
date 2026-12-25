@@ -111,13 +111,31 @@ struct Start {
     host_cmd: Option<(String, Vec<String>)>,
 }
 
-fn start_plan(app: &AppHandle) -> Start {
+struct Seen {
+    facts: Facts,
+    found: Option<PathBuf>,
+    serve: Option<PathBuf>,
+    resources: Option<PathBuf>,
+}
+
+fn look(app: &AppHandle) -> Seen {
     let resources = app.path().resource_dir().ok();
     let found = resources.as_ref().map(|d| d.join("resources/host")).filter(|p| p.join("main.mjs").exists());
     let serve = centralu_keeper_core::os::serve_launcher();
-    let mut facts = Facts::window(Env::current(), found.is_some(), serve.is_some());
+    Seen { facts: Facts::window(Env::current(), found.is_some(), serve.is_some()), found, serve, resources }
+}
+
+impl Seen {
+    fn asks_the_launcher(&self) -> bool {
+        start_plan::plan(&self.facts).host == Some(Host::Serve)
+    }
+}
+
+fn start_plan(seen: Seen) -> Start {
+    let asks_the_launcher = seen.asks_the_launcher();
+    let Seen { mut facts, found, serve, resources } = seen;
     let mut refused_serve = None;
-    if start_plan::plan(&facts).host == Some(Host::Serve) {
+    if asks_the_launcher {
         let choice = match (&serve, &found) {
             (Some(launcher), Some(host_dir)) => {
                 let line = serve_window::ask_connection(launcher, serve_window::ASK_TIMEOUT).and_then(|o| serve_window::parse_connection_line(&o));
@@ -141,6 +159,14 @@ fn start_plan(app: &AppHandle) -> Start {
         resources,
         refused_serve,
         host_cmd: host_proc::host_cmd_override(),
+    }
+}
+
+fn off_this_thread_if(slow: bool, work: impl FnOnce() + Send + 'static) {
+    if slow {
+        std::thread::spawn(work);
+    } else {
+        work();
     }
 }
 
@@ -190,7 +216,12 @@ impl Supervisor {
     }
 
     pub fn start(&self, app: AppHandle) {
-        let start = start_plan(&app);
+        let seen = look(&app);
+        let me = self.clone();
+        off_this_thread_if(seen.asks_the_launcher(), move || me.start_as_planned(start_plan(seen), app));
+    }
+
+    fn start_as_planned(&self, start: Start, app: AppHandle) {
         self.remember_serve(&start);
         if let Ok(mut d) = self.data.lock() {
             *d = Some(centralu_keeper_core::data_folder::data_dir_with(start.plan.dev || std::env::var("CC_DEV").as_deref() == Ok("1")));
@@ -221,7 +252,7 @@ impl Supervisor {
             #[cfg(unix)]
             Choice::Keeper => self.link().ok().map(|l| l.restart(app)).unwrap_or(false),
             _ => {
-                let start = start_plan(&app);
+                let start = start_plan(look(&app));
                 self.remember_serve(&start);
                 self.direct.restart(direct_sink(&start, app), direct_launcher(&start))
             }
@@ -337,6 +368,42 @@ mod tests {
         if cfg!(debug_assertions) && std::env::var("CC_USE_KEEPER").is_err() && std::env::var("CC_HOST_CMD").is_err() {
             assert!(!start_plan::plan(&Facts::window(Env::current(), true, false)).mode.keeper());
         }
+    }
+
+    #[test]
+    fn only_a_window_with_an_installed_serve_asks_its_launcher() {
+        use centralu_keeper_core::start_plan::{Build, Os};
+        let asks = |os, serve_usable| {
+            let facts = Facts { os, build: Build::Release, ..Facts::window(Env::default(), true, serve_usable) };
+            Seen { facts, found: None, serve: None, resources: None }.asks_the_launcher()
+        };
+        assert!(asks(Os::Windows, true));
+        assert!(!asks(Os::Windows, false) && !asks(Os::MacOs, true) && !asks(Os::Linux, true));
+    }
+
+    #[test]
+    fn a_slow_question_does_not_hold_the_thread_that_asks_it() {
+        use std::{sync::mpsc, thread::current, time::Duration};
+        let asker = current().id();
+        for slow in [true, false] {
+            let (goes_on, held) = mpsc::channel::<()>();
+            let (tell, told) = mpsc::channel();
+            let limit = Duration::from_secs(if slow { 30 } else { 0 });
+            off_this_thread_if(slow, move || tell.send((current().id() != asker, held.recv_timeout(limit).is_ok())).unwrap());
+            let _ = goes_on.send(());
+            assert_eq!(told.recv_timeout(Duration::from_secs(60)), Ok((slow, slow)));
+        }
+    }
+
+    #[test]
+    fn a_host_asked_for_after_the_window_was_shut_down_is_not_started() {
+        struct Quiet;
+        impl StatusSink for Quiet {
+            fn status(&self, _: &HostStatus) {}
+        }
+        let sup = Supervisor::new();
+        sup.shutdown();
+        assert!(!sup.direct.start(Arc::new(Quiet), Arc::new(|| Err(LaunchError::Fatal("not asked for".into())))));
     }
 
     fn stopping_launcher() -> (PathBuf, PathBuf) {
