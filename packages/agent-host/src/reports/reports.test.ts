@@ -621,11 +621,11 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     const r = rig(as)
     write(r, '2026-12-15-plan', '<!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p>')
     const page = async (capture: boolean) => String((await served(r, r.reports.frame('2026-12-15-plan', ORIGIN, capture).url))?.body)
-    expect(await page(false)).toBe(`<!DOCTYPE html><script>${LINK_RELAY_SCRIPT}</script><script>draw()</script><p onclick="x()">hi</p>`)
+    expect(await page(false)).toBe(`<!doctype html><script>${LINK_RELAY_SCRIPT}</script><!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p>`)
     const captured = await page(true)
     const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(captured)?.[1]
     expect(captured).toBe(
-      `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'"><script>draw()</script><p onclick="x()">hi</p><script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`,
+      `<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'"><!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p><script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`,
     )
     expect(await page(true)).not.toContain(nonce)
   })

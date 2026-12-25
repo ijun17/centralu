@@ -129,14 +129,7 @@ export const CAPTURE_SCRIPT = `(function () {
   else window.addEventListener('load', later)
 })()`
 
-const DOCTYPE = /^(?:\s|<\?[^>]*>|<!---?>|<!--(?!-?>)(?:(?!--!?>)[^])*--!?>)*<!doctype[^>]*>/i
-
-const DOCTYPE_SCAN = 64 * 1024
-
-function withFirst(html: string, first: string): string {
-  const doctype = DOCTYPE.exec(html.slice(0, DOCTYPE_SCAN))?.[0] ?? ''
-  return `${doctype}${first}${html.slice(doctype.length)}`
-}
+const withFirst = (html: string, first: string): string => `<!doctype html>${first}${html.replace(/^\uFEFF/, '')}`
 
 export function withLinkRelay(html: string): string {
   return withFirst(html, `<script>${LINK_RELAY_SCRIPT}</script>`)
