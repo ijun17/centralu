@@ -24,9 +24,10 @@ function failedRun(args: unknown, text: string) {
 const cut = (whole: string) => `${whole.slice(0, KEPT)}\n… (${(whole.length - KEPT).toLocaleString('en-US')} more characters cut)`
 
 describe('what the store keeps of a failed call', () => {
-  it('is the start of its arguments and its result, each with how much was cut', () => {
+  it('is the start of its arguments, its result and its error, each with how much was cut', () => {
     const text = 'y'.repeat(50_000)
-    const { failure } = failedRun({ body: text }, text)
+    const { failure, error } = failedRun({ body: text }, text)
+    expect(error).toBe(cut(text))
     expect(failure).toEqual({
       args: cut(JSON.stringify({ body: text })),
       result: cut(JSON.stringify({ content: [{ type: 'text', text }], isError: true })),
@@ -35,7 +36,10 @@ describe('what the store keeps of a failed call', () => {
 
   it('is all of them up to the bound', () => {
     const body = 'y'.repeat(KEPT - '{"body":""}'.length)
-    expect(failedRun({ body }, 'no').failure).toEqual({ args: JSON.stringify({ body }), result: '{"content":[{"type":"text","text":"no"}],"isError":true}' })
+    expect(failedRun({ body }, 'no')).toMatchObject({
+      error: 'no',
+      failure: { args: JSON.stringify({ body }), result: '{"content":[{"type":"text","text":"no"}],"isError":true}' },
+    })
   })
 
   it('holds no part of a secret that lies across the cut', () => {

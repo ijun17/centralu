@@ -122,7 +122,7 @@ export class RunRow {
     this.open()
     const t0 = this.head.createdAt
     const agent: AgentRunKept | null = this.agent ? { request: this.redact(this.agent.request), answer: null, output: null } : null
-    this.ledger.end(this.id, { status, durationMs: Date.now() - t0, error: error === null ? null : this.redact(error), agent })
+    this.ledger.end(this.id, { status, durationMs: Date.now() - t0, error: error === null ? null : textHead(this.redact(error), KEPT_CHARS), agent })
     if (status === 'error') {
       this.ledger.keepFailure(
         {
