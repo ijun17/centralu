@@ -39,7 +39,7 @@ export function ToolCard({
     [item.title, item.paths, projectRoot],
   )
   const linked = pieces.some((p) => p.ref)
-  const output = (item.result ?? item.live ?? '').replace(/\s+$/, '')
+  const output = (item.result ?? item.live ?? '').trimEnd()
   const ownTitle = item.title === item.tool ? '' : item.title
   const title = call ? centraluCallTitle(item, call) : ownTitle
   const showInput =
