@@ -35,7 +35,7 @@ export type SessionTrashOwn = SessionPurgeOwn & {
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
   readonly interruptions: Pick<InterruptionWatch, 'stopWatchingReconnect'>
   readonly merges: Pick<MergeChecks, 'prCheckedAt'>
-  readonly processes: Pick<SessionProcesses, 'resuming' | 'running' | 'untilWakeWithdrawn'>
+  readonly processes: Pick<SessionProcesses, 'closeProcess' | 'resuming' | 'running' | 'untilWakeWithdrawn'>
   readonly record: Pick<SessionRecord, 'closeStream' | 'loadMessages'>
   readonly restartPolicy: Pick<RestartPolicy, 'clearBackgroundHold' | 'deferredRestarts' | 'restartAfterTurn' | 'trustRestartNotice'>
   readonly turnContinue: Pick<TurnContinue, 'forget'>
@@ -167,35 +167,32 @@ export class SessionTrash {
     this.own().children.children.forgetHandedOver(sessionId)
     this.modules().updates.asked.updateApplyConsents.delete(sessionId)
     this.own().cards.hostCards.endHostAsks(sessionId)
-    const handle = this.host.handles.get(sessionId)
-    if (handle) {
-      await handle.dispose().catch(() => {})
-      this.host.dropHandle(sessionId)
-    }
-    this.own().restartPolicy.clearBackgroundHold(sessionId)
-    this.own().record.closeStream(sessionId)
-    let project: { name: string; path: string } | undefined
-    if (m.projectId) project = this.host.store.projects.listProjects().find((p) => p.id === m.projectId)
-    this.own().processes.running.delete(sessionId)
-    this.own().context.modelWindows.forget(sessionId)
-    this.own().restartPolicy.restartAfterTurn.delete(sessionId)
-    this.own().restartPolicy.trustRestartNotice.delete(sessionId)
-    this.own().merges.prCheckedAt.delete(sessionId)
-    this.own().events.forgetCommits(sessionId)
-    this.own().cards.cardRests.forget(sessionId)
-    this.own().interruptions.stopWatchingReconnect(sessionId)
-    this.own().turnContinue.forget(sessionId)
-    this.host.dropSession(sessionId)
-    this.host.store.trash.moveToTrash(sessionId, {
-      projectId: m.projectId,
-      projectName: project?.name ?? null,
-      projectPath: project?.path ?? null,
-      removeExternal: external,
-      removeWorktree: removeWorktree && !!m.worktree,
+    await this.own().processes.closeProcess(sessionId, () => {
+      this.own().restartPolicy.clearBackgroundHold(sessionId)
+      this.own().record.closeStream(sessionId)
+      let project: { name: string; path: string } | undefined
+      if (m.projectId) project = this.host.store.projects.listProjects().find((p) => p.id === m.projectId)
+      this.own().processes.running.delete(sessionId)
+      this.own().context.modelWindows.forget(sessionId)
+      this.own().restartPolicy.restartAfterTurn.delete(sessionId)
+      this.own().restartPolicy.trustRestartNotice.delete(sessionId)
+      this.own().merges.prCheckedAt.delete(sessionId)
+      this.own().events.forgetCommits(sessionId)
+      this.own().cards.cardRests.forget(sessionId)
+      this.own().interruptions.stopWatchingReconnect(sessionId)
+      this.own().turnContinue.forget(sessionId)
+      this.host.dropSession(sessionId)
+      this.host.store.trash.moveToTrash(sessionId, {
+        projectId: m.projectId,
+        projectName: project?.name ?? null,
+        projectPath: project?.path ?? null,
+        removeExternal: external,
+        removeWorktree: removeWorktree && !!m.worktree,
+      })
+      this.own().apps.appsHub?.sessionGone(sessionId)
+      this.modules().mail.view.mailGone(sessionId, { deleted, heir: this.own().handoffs.handoffNotes.handoffHeir(sessionId) !== null })
+      this.host.emit({ type: 'session_deleted', sessionId })
     })
-    this.own().apps.appsHub?.sessionGone(sessionId)
-    this.modules().mail.view.mailGone(sessionId, { deleted, heir: this.own().handoffs.handoffNotes.handoffHeir(sessionId) !== null })
-    this.host.emit({ type: 'session_deleted', sessionId })
     await this.host.store.trash.dropTrashedIndex(sessionId)
     return true
   }

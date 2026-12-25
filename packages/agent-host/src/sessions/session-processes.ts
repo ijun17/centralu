@@ -135,9 +135,6 @@ export class SessionProcesses {
       return false
     }
     const late = outdated()
-    if (this.processesClosing.has(sessionId)) await this.processesClosing.get(sessionId)
-    if (late || m.tool === tool) return asItIs()
-
     const change = () => {
       if (outdated()) return
       const before = m.interruption ?? null
@@ -148,17 +145,10 @@ export class SessionProcesses {
       if (interruption !== before) this.host.emit({ type: 'interruption', sessionId, interruption })
       this.own().events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
     }
-    const old = this.host.handles.get(sessionId)
-    if (!old) change()
-    else {
-      await this.closing(sessionId, old.dispose().catch(() => {}).then(() => {
-        this.host.dropHandle(sessionId)
-        this.running.delete(sessionId)
-        this.processEnded(sessionId)
-        change()
-      }))
-    }
-
+    await this.closeProcess(sessionId, (hadProcess) => {
+      if (hadProcess) this.processEnded(sessionId)
+      change()
+    }, () => late || m.tool === tool)
     return asItIs()
   }
 
@@ -195,6 +185,19 @@ export class SessionProcesses {
     this.own().externals.stampExternalSynced(sessionId)
     this.own().record.closeStream(sessionId)
     this.endTurnWithProcess(sessionId)
+  }
+
+  async closeProcess(sessionId: string, closed: (hadProcess: boolean) => void, unless = () => false): Promise<void> {
+    const going = this.processesClosing.get(sessionId)
+    if (going) await going
+    if (unless()) return
+    const handle = this.host.handles.get(sessionId)
+    if (!handle) return closed(false)
+    await this.closing(sessionId, handle.dispose().catch(() => {}).then(() => {
+      this.host.dropHandle(sessionId)
+      this.running.delete(sessionId)
+      closed(true)
+    }))
   }
 
   private async closing(sessionId: string, going: Promise<void>): Promise<void> {
