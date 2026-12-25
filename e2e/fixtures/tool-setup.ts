@@ -65,6 +65,8 @@ async function told(page: Page, setup: Setup, tool = 'antigravity'): Promise<voi
 const calls = (page: Page): Promise<string[]> =>
   page.evaluate(() => (window as unknown as MockWindow).__mock.setupCalls.map((c: { action: string; tool: string }) => `${c.action}:${c.tool}`))
 
+const toolOf = (page: Page, id: string) => page.evaluate((x) => (window as unknown as MockWindow).__store.getState().sessions[x]?.tool as string, id)
+
 async function pickAntigravity(page: Page): Promise<void> {
   await openSessionDialog(page, 'alpha')
   await page.getByTestId('tool-option-antigravity').click()
@@ -294,6 +296,45 @@ export function signInWaysTests(): void {
       await page.getByTestId('session-start-tool-codex').click()
       await page.getByTestId('session-start-tool-blocked-sign-in').click()
       await expect(page.getByTestId('session-start-tool-blocked-ways').getByRole('menuitem')).toHaveCount(3)
+    })
+
+    test('a session whose own tool is signed out offers the ways at its start without a pick, and the line leaves once it is signed in', async ({ page }) => {
+      const id = await startSession(page, 'alpha')
+      await page.getByTestId('session-start-tool-codex').click()
+      await expect.poll(() => toolOf(page, id)).toBe('codex')
+      await expect(page.getByTestId('session-start-tool-blocked')).toHaveCount(0)
+      await codex(page, ownSignIn('signed_out'))
+      await told(page, ownSignIn('signed_out'), 'codex')
+
+      const line = page.getByTestId('session-start-tool-blocked')
+      const at = (s: string) => page.getByTestId(`session-start-tool-blocked-${s}`)
+      await expect(line).toContainText('Codex is not signed in.')
+      await expect(page.getByTestId('session-start-tool-codex')).toHaveAttribute('aria-checked', 'true')
+      await at('sign-in').click()
+      await expect(at('ways').getByRole('menuitem')).toHaveText(['ChatGPT', 'ChatGPT with a code', 'API key…'])
+      await at('way-chatgpt').click()
+      await expect(line).toContainText('Waiting for the browser…')
+      await codex(page, ownSignIn('ready'))
+      await told(page, ownSignIn('ready'), 'codex')
+      await expect(line).toHaveCount(0)
+      expect(await toolOf(page, id)).toBe('codex')
+    })
+
+    test("a key typed for one tool is not kept for the next tool's line", async ({ page }) => {
+      await page.evaluate(
+        (s) => {
+          const m = (window as unknown as MockWindow).__mock
+          m.detected = m.detected.map((t: any) => (t.name === 'codex' || t.name === 'claude' ? { ...t, loggedIn: false, setup: s } : t))
+        },
+        ownSignIn('signed_out'),
+      )
+      await pickCodex(page)
+      await page.getByTestId('tool-blocked-sign-in').click()
+      await page.getByTestId('tool-blocked-way-api-key').click()
+      await page.getByTestId('tool-blocked-key').fill('typed for codex')
+      await page.getByTestId('tool-option-claude').click()
+      await expect(page.getByTestId('tool-blocked')).toContainText('is not signed in.')
+      await expect(page.getByTestId('tool-blocked-key')).toHaveCount(0)
     })
   })
 
@@ -589,7 +630,6 @@ export function toolSetupTests(): void {
   })
 
   test.describe("the empty session's tool capsule (#59, owner 2026-10-28)", () => {
-    const stored = (page: Page, id: string) => page.evaluate((x) => (window as unknown as MockWindow).__store.getState().sessions[x]?.tool as string, id)
     const likeTheRealAdapter = (page: Page) => page.evaluate(() => ((window as unknown as MockWindow).__mock.capabilityLimits.antigravity = { keepsRepoFilesOut: false }))
 
     test('a tool Centralu sets up is shown dimmed before it is ready; picking it takes the fill and shows the line, ready does not switch the session, and one more click does', async ({ page }) => {
@@ -608,7 +648,7 @@ export function toolSetupTests(): void {
       await radio.click()
       await expect(radio).toHaveAttribute('aria-checked', 'true')
       await expect(page.getByTestId('session-start-tool-claude')).toHaveAttribute('aria-checked', 'false')
-      expect(await stored(page, id)).toBe('claude')
+      expect(await toolOf(page, id)).toBe('claude')
       const line = page.getByTestId('session-start-tool-blocked')
       await expect(line).toContainText('Antigravity is not installed.')
       await line.getByTestId('session-start-tool-blocked-install').click()
@@ -627,9 +667,9 @@ export function toolSetupTests(): void {
       await expect(page.getByTestId('session-start-tool-claude')).toHaveAttribute('aria-checked', 'true')
       await expect(radio).toHaveAttribute('aria-checked', 'false')
       await expect(radio).not.toHaveClass(/(^|\s)opacity-50(\s|$)/)
-      expect(await stored(page, id)).toBe('claude')
+      expect(await toolOf(page, id)).toBe('claude')
       await radio.click()
-      await expect.poll(() => stored(page, id)).toBe('antigravity')
+      await expect.poll(() => toolOf(page, id)).toBe('antigravity')
       await expect(page.getByTestId('session-start-tool-codex')).toHaveCount(0)
     })
 
@@ -659,7 +699,7 @@ export function toolSetupTests(): void {
       await expect(radio).not.toHaveClass(/(^|\s)opacity-50(\s|$)/)
       await expect(claude).toHaveAttribute('aria-checked', 'true')
       await expect(page.getByTestId('session-start-tool-blocked')).toHaveCount(0)
-      expect(await stored(page, id)).toBe('claude')
+      expect(await toolOf(page, id)).toBe('claude')
     })
   })
 

@@ -67,6 +67,7 @@ function ToolSwitch({ sessionId, tool, offer }: { sessionId: string; tool: strin
     if (setupFor !== null && !stillNeeds) setSetupFor(null)
   }, [setupFor, stillNeeds])
   const lit = stillNeeds ? setupFor : tool
+  const { label, login } = toolMeta(tools, lit)
 
   const pick = (t: ToolName) => {
     if (t === tool) {
@@ -117,12 +118,12 @@ function ToolSwitch({ sessionId, tool, offer }: { sessionId: string; tool: strin
       )}
     </div>
     <ToolSetupLine
-      status={list?.find((x) => x.name === setupFor)}
-      label={setupFor ? toolMeta(tools, setupFor).label : ''}
-      login={setupFor ? toolMeta(tools, setupFor).login : ''}
+      status={list?.find((x) => x.name === lit)}
+      label={label}
+      login={login}
       machine={machine}
-      shown={stillNeeds}
-      refusal={setupFor ? refusal(setupFor) : null}
+      shown={needsSetup(lit)}
+      refusal={refusal(lit)}
       redetect={found.reload}
       testId="session-start-tool-blocked"
       className="mt-2 max-w-[560px] text-center text-xs leading-body text-ink-muted"

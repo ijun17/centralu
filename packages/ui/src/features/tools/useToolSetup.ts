@@ -17,14 +17,14 @@ const LINKED_POLL_MS = 1500
 
 export function useToolSetupActions(tool: ToolName, machine: MachineRef | null | undefined, underWay: boolean, redetect?: () => void | Promise<void>) {
   const platform = usePlatform()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<ToolName | null>(null)
+  const [error, setError] = useState<{ tool: ToolName; text: string } | null>(null)
   const linked = !!machine
   const [poll] = useState(oneAtATime)
 
   const run = useCallback(
     async (act: () => Promise<ToolSetup>): Promise<boolean> => {
-      setBusy(true)
+      setBusy(tool)
       setError(null)
       const before = useStore.getState().toolSetups[tool]
       try {
@@ -33,10 +33,10 @@ export function useToolSetupActions(tool: ToolName, machine: MachineRef | null |
         else void redetect?.()
         return true
       } catch (e) {
-        setError(loadErrorText(e))
+        setError({ tool, text: loadErrorText(e) })
         return false
       } finally {
-        setBusy(false)
+        setBusy((now) => (now === tool ? null : now))
       }
     },
     [linked, redetect, tool],
@@ -45,14 +45,14 @@ export function useToolSetupActions(tool: ToolName, machine: MachineRef | null |
   useWhileVisible(() => poll(() => redetect?.()), LINKED_POLL_MS, { onReturn: 'always', enabled: linked && underWay && !!redetect }, [redetect])
 
   return {
-    busy,
-    error,
+    busy: busy === tool,
+    error: error?.tool === tool ? error.text : null,
     install: () => run(() => platform.agents.installTool({ tool, machine })),
     cancelInstall: () => run(() => platform.agents.cancelInstallTool({ tool, machine })),
     signIn: (way?: string) => run(() => platform.agents.signIn({ tool, way, machine })),
     signInWithKey: (key: string) => run(() => platform.agents.signInWithKey({ tool, key, machine })),
     cancelSignIn: () => run(() => platform.agents.cancelSignIn({ tool, machine })),
-    openPage: (uri: string) => void platform.system.openUrl(uri).catch((e: unknown) => setError(loadErrorText(e))),
+    openPage: (uri: string) => void platform.system.openUrl(uri).catch((e: unknown) => setError({ tool, text: loadErrorText(e) })),
   }
 }
 

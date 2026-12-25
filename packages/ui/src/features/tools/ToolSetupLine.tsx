@@ -52,7 +52,7 @@ export function ToolSetupLine({
   const view: SetupView = refusal ? { kind: 'ready' } : status ? setupView(setupOf(status, live, linked), linked, more) : shown ? { kind: 'terminal_install' } : { kind: 'ready' }
   const actions = useToolSetupActions(status?.name ?? '', machine, view.kind === 'installing' || view.kind === 'signing_in' || view.kind === 'enter_code', redetect)
 
-  const now = { view, refusal: refusal ?? null, label, login, detail: status?.detail ?? 'not installed', machineName }
+  const now = { tool: status?.name, view, refusal: refusal ?? null, label, login, detail: status?.detail ?? 'not installed', machineName }
   const last = useRef(now)
   if (shown && (refusal || view.kind !== 'ready')) last.current = now
   const said = last.current
@@ -205,7 +205,7 @@ export function ToolSetupLine({
   return (
     <Fold open={shown}>
       <div className={className} data-testid={testId} data-setup={said.refusal ? 'refused' : said.view.kind} aria-live="polite">
-        <div key={said.refusal ? 'refused' : said.view.kind} className="cc-setup-swap">
+        <div key={`${said.tool} ${said.refusal ? 'refused' : said.view.kind}`} className="cc-setup-swap">
           {said.refusal ?? body(said.view)}
         </div>
       </div>
