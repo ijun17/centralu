@@ -24,6 +24,20 @@ export function recordedMessages(scenario: string, version?: string): ClaudeMess
 export const recordedWhere = (scenario: string, pick: (m: Record<string, unknown>) => boolean, version?: string): ClaudeMessage[] =>
   recordedMessages(scenario, version).filter((m) => pick(m as unknown as Record<string, unknown>))
 
+export function recordedThinking(scenario: string): Record<'thoughts' | 'notes', { id: string; text: string }[]> {
+  const found: ReturnType<typeof recordedThinking> = { thoughts: [], notes: [] }
+  let before = ''
+  for (const m of recordedMessages(scenario)) {
+    if (m.type !== 'assistant') continue
+    const id = m.message.id
+    for (const block of m.message.content) {
+      if (block.type === 'thinking') found[before === id ? 'notes' : 'thoughts'].push({ id, text: block.thinking })
+      before = block.type === 'thinking' ? id : ''
+    }
+  }
+  return found
+}
+
 export function recordedApprovals(scenario: string): { tool: string; input: Record<string, unknown> }[] {
   const recording = loadRecording(fileOf(scenario))
   return recording.frames.flatMap((f) => {

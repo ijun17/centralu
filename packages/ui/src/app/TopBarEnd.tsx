@@ -2,7 +2,7 @@ import { useCapability } from './PlatformProvider.jsx'
 import { WindowControls } from './WindowControls.jsx'
 import { useGivingWay } from '../components/givingWay.js'
 import { IconButton } from '../components/IconButton.jsx'
-import { GearIcon, TOP_BAR_ICON } from '../components/icons.jsx'
+import { GearIcon, TOP_BAR_GEAR } from '../components/icons.jsx'
 import { UpdateLine } from '../features/settings/UpdateLine.jsx'
 import { UsageDonuts } from '../features/usage/UsageDonuts.jsx'
 import { useStore } from '../store/store.js'
@@ -31,7 +31,9 @@ export function TopBarEnd({ autoApplyWaiting }: { autoApplyWaiting: string | nul
           testId="open-settings"
           align="right"
         >
-          <GearIcon size={TOP_BAR_ICON} />
+          <span className="-m-px flex">
+            <GearIcon size={TOP_BAR_GEAR} />
+          </span>
         </IconButton>
         {windowControls && <WindowControls />}
       </span>

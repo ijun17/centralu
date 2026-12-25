@@ -8,6 +8,10 @@ import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { normalizeNotification } from '../adapters/codex/normalize.js'
 import { recordedNotifications } from '../adapters/codex/recorded.test-helpers.js'
+import { __setSessionApiForTest, readClaudeHistory } from '../adapters/claude/history.js'
+import { ClaudeStreamNormalizer } from '../adapters/claude/normalize.js'
+import { recordedMessages, recordedThinking } from '../adapters/claude/recorded.test-helpers.js'
+import { sdk } from '../adapters/claude/sdk-message.test-helpers.js'
 import { SessionRecord, STREAM_FLUSH_CHARS, STREAM_FLUSH_MS, type SessionRecordHost } from './session-record.js'
 import { SessionTable } from './session-core.js'
 import { noModules } from './other-modules.test-helpers.js'
@@ -21,7 +25,7 @@ function open(file?: string) {
   store.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
   store.sessions.upsertSession({
     id: 's', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 's', autoNamed: false, state: 'idle',
-    lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
+    lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
     verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
   })
@@ -90,6 +94,41 @@ describe('a streamed message', () => {
     rec.persistMessage(delta('half'), m)
     expect(rec.persistMessage({ type: 'state_change', sessionId: 's', state: 'working' } as NormalizedEvent, m)).toBeNull()
     expect(rec.streams.has('s')).toBe(true)
+  })
+})
+
+describe("Claude's progress notes, from its stream and from its log (#3113)", () => {
+  type Line = string | { callId: string }
+  const recorded = recordedMessages('progress-note')
+  const { thoughts, notes } = recordedThinking('progress-note')
+  const withNotes = recorded.flatMap((r) => (r.type === 'assistant' && notes.some((n) => n.id === r.message.id) ? [r] : []))
+  const oneResponse = withNotes.map((r) => sdk({ ...r, message: { ...r.message, id: 'one' } }))
+  afterEach(() => __setSessionApiForTest(undefined))
+
+  it.each([
+    ['one note in a response, streamed', recorded],
+    ['several notes in one response', oneResponse],
+  ])('%s: a row each, right before its call, and the same lines both ways', async (_, messages) => {
+    const stream = new ClaudeStreamNormalizer('s')
+    for (const e of messages.flatMap((r) => stream.push(r))) rec.persistMessage(e, m)
+    rec.closeStream('s')
+    const live = store.messages.loadMessages('s', 200).flatMap(({ kind, payload }): Line[] => {
+      const { text, callId } = payload as { text: string; callId: string }
+      return kind === 'text' ? [text.trim()] : kind === 'tool_call' ? [{ callId }] : []
+    })
+
+    __setSessionApiForTest({ getSessionMessages: async () => messages.filter((r) => r.type === 'assistant' || r.type === 'user') })
+    const readBack = (await readClaudeHistory('c1', '/repo', 200)).flatMap((h): Line[] =>
+      h.role === 'assistant' ? [h.text] : h.role === 'system' && h.event.type === 'tool_call' ? [{ callId: h.event.callId }] : [],
+    )
+
+    expect(notes.length).toBeGreaterThan(1)
+    for (const note of notes.map((n) => n.text.trim())) {
+      const at = live.indexOf(note)
+      expect(live.slice(at, at + 2)).toEqual([note, { callId: expect.any(String) }])
+    }
+    for (const thought of thoughts) expect(live).not.toContain(thought.text.trim())
+    expect(readBack).toEqual(live)
   })
 })
 

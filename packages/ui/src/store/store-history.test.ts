@@ -78,6 +78,57 @@ describe('history cursor', () => {
     expect(useStore.getState().searchTargets.h590).toMatchObject({ seq: 40 })
     expect(mock.resumeCalls).toEqual([])
   })
+
+  it('goes to a row without leaving the screen it is pressed on (#3084)', async () => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('h3084', sessionInfo('h3084', { live: false }))
+    mock.heldMessages.set('h3084', many('h3084', 260))
+    await useStore.getState().attach(mock)
+    useStore.setState({ view: 'grid', focusedSessionId: null })
+
+    useStore.getState().goToRow('h3084', 40)
+
+    await vi.waitFor(() => expect(useStore.getState().chat.h3084?.some((row) => row.storedSeq === 40)).toBe(true))
+    expect(useStore.getState().searchTargets.h3084).toMatchObject({ seq: 40 })
+    expect(useStore.getState()).toMatchObject({ view: 'grid', focusedSessionId: null })
+  })
+
+  it('a jump to a row on hand reads nothing, and one given up on leaves the conversation loading older rows as before (#3084)', async () => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('h3084', sessionInfo('h3084', { live: false }))
+    mock.heldMessages.set('h3084', many('h3084', 260))
+    await useStore.getState().attach(mock)
+    await useStore.getState().loadHistory('h3084')
+    const newest = useStore.getState().history.h3084
+    expect(newest).toMatchObject({ oldestSeq: 161, more: true, loading: false })
+    const load = vi.spyOn(mock.messages, 'load')
+
+    useStore.getState().goToRow('h3084', 200)
+    expect(load).not.toHaveBeenCalled()
+    expect(useStore.getState().history.h3084).toBe(newest)
+
+    for (const seq of [40, 20]) useStore.getState().goToRow('h3084', seq)
+    useStore.getState().clearSearchTarget('h3084', useStore.getState().searchTargets.h3084!.at)
+    await vi.waitFor(() => expect(useStore.getState().history.h3084).toEqual(newest))
+    await useStore.getState().loadOlder('h3084')
+    expect(useStore.getState().chat.h3084?.[0]?.storedSeq).toBe(61)
+  })
+
+  it('a jump whose rows cannot be read says so and leaves the conversation as it was (#3084)', async () => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('h3084', sessionInfo('h3084', { live: false }))
+    mock.heldMessages.set('h3084', many('h3084', 260))
+    await useStore.getState().attach(mock)
+    await useStore.getState().loadHistory('h3084')
+    const { history, chat } = useStore.getState()
+    vi.spyOn(mock.messages, 'load').mockRejectedValue(new Error('link down'))
+
+    useStore.getState().goToRow('h3084', 40)
+    await vi.waitFor(() => expect(useStore.getState().toast).toBe('Could not load past conversation: link down'))
+    expect(useStore.getState().history.h3084).toEqual(history.h3084)
+    expect(useStore.getState().chat.h3084).toBe(chat.h3084)
+    expect(useStore.getState().searchTargets).not.toHaveProperty('h3084')
+  })
 })
 
 describe('a page of history that holds mail (#3099)', () => {

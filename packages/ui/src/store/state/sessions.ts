@@ -20,9 +20,10 @@ export type SessionsSlice = {
   startingSessions: Record<string, { tool: ToolName; had: readonly string[] }>
   wakeError: Record<string, { reason: string; saidByLine?: true }>
   wakeLocked: Record<string, boolean>
-  focusSession(id: string | null, opts?: { preferGrid?: boolean; reveal?: boolean; targetSeq?: number; toReply?: boolean }): void
+  focusSession(id: string | null, opts?: { preferGrid?: boolean; reveal?: boolean; toReply?: boolean }): void
   openWaiting(id: string, opts?: { preferGrid?: boolean }): void
   openNextWaiting(): void
+  goToRow(sessionId: string, seq: number): void
   openSearchHit(sessionId: string, seq: number): void
   searchTargets: Record<string, { seq: number; at: number }>
   clearSearchTarget(sessionId: string, at: number): void
@@ -71,8 +72,7 @@ export type SessionsSlice = {
   reorderSessions(projectId: string, orderedIds: string[]): Promise<void>
   rename(sessionId: string, name: string): Promise<void>
   setStarred(sessionId: string, starred: boolean): Promise<void>
-  markRead(sessionId: string): Promise<void>
+  markSeen(sessionId: string): Promise<void>
   markDone: (sessionId: string) => Promise<void>
   stopContinue: (sessionId: string) => Promise<void>
-  markOpened(sessionId: string): Promise<void>
 }

@@ -570,11 +570,11 @@ describe('the hub router', () => {
     const { router, m1 } = rig()
     const kept: unknown[] = []
     m1.reachable = false
-    Object.assign(m1, { sessionMarks: { keep: (sessionId: string, seq: number, clear: boolean) => (kept.push({ sessionId, seq, clear }), { cleared: clear, newer: false }) } })
+    Object.assign(m1, { sessionMarks: { keep: (sessionId: string, mark: object, clear: boolean) => (kept.push({ sessionId, ...mark, clear }), { cleared: clear, newer: false }) } })
     const window = { client: 1, rights: 'full', window: true } as const
     expect(await router.handle('sessions.markRead', { sessionId: 'm1.s1', seq: 4 }, window)).toEqual({ ok: true })
-    expect(await router.handle('sessions.clearError', { sessionId: 'm1.s2', seq: 6 }, window)).toEqual({ ok: true, cleared: true, newer: false })
-    expect(kept).toEqual([{ sessionId: 's1', seq: 4, clear: false }, { sessionId: 's2', seq: 6, clear: true }])
+    expect(await router.handle('sessions.clearError', { sessionId: 'm1.s2', seq: 6, at: 1 }, window)).toEqual({ ok: true, cleared: true, newer: false })
+    expect(kept).toEqual([{ sessionId: 's1', seq: 4, clear: false }, { sessionId: 's2', seq: 6, at: 1, clear: true }])
     expect(m1.calls).toEqual([])
     await expect(router.handle('sessions.rename', { sessionId: 'm1.s1', name: 'x' }, window)).rejects.toMatchObject({ data: { reason: 'unreachable' } })
   })
@@ -707,6 +707,15 @@ describe('the hub router', () => {
       m1.reachable = true
       m1.answers['sessions.list'] = [session('a', { state: 'working' })]
       expect(await router.handle('sessions.list', {})).toEqual([expect.objectContaining({ id: 'm1.a', state: 'working' })])
+    })
+
+    it('says a stop is read when the list of a machine that is away gave its read number at the last row', async () => {
+      const { router, localAnswers, m1 } = rig()
+      localAnswers['sessions.list'] = []
+      m1.reachable = false
+      const stopped = { state: 'waiting_input', lastSeq: 5, interruption: { reason: 'quit', at: 1 } }
+      m1.mirror.sessions = [session('a', { ...stopped, lastReadSeq: 5 }), session('b', { ...stopped, lastReadSeq: 4 }), session('c', stopped)]
+      expect(((await router.handle('sessions.list', {})) as { lastReadSeq: number }[]).map((s) => s.lastReadSeq)).toEqual([5, 4, 4])
     })
 
     it('falls back to the mirror when the machine fails mid-read', async () => {

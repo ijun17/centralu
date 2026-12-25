@@ -1,4 +1,4 @@
-import { applySessionState, HostSessionRow, isAssistantOrCoordinator, LiveStateFields, nextStateFor, NormalizedEvent } from '@cc/protocol'
+import { applySessionState, HostSessionRow, isAssistantOrCoordinator, LiveStateFields, nextStateFor, NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import type { HeadersMirror } from './link-deps.js'
 
@@ -6,9 +6,14 @@ export function hiddenKind(s: unknown): boolean {
   return isObj(s) && isAssistantOrCoordinator(s.kind)
 }
 
+const FollowedFields = LiveStateFields.extend(SessionInfo.pick({ lastSeq: true }).shape)
+
+type Heard = readonly [sid: string, raw: Record<string, unknown>]
+
 export class SessionMirror {
   private shown = new Set<string>()
   private readonly coordinators = new Map<string, Record<string, unknown>>()
+  private readonly heardSinceAsked = new Set<Heard[]>()
 
   constructor(
     private readonly id: string,
@@ -21,14 +26,25 @@ export class SessionMirror {
     return this.mirror.read(this.id, kind)
   }
 
-  observe(kind: 'sessions' | 'projects', list: unknown[]): void {
-    if (kind === 'sessions') {
-      this.shown.clear()
-      this.coordinators.clear()
-      for (const s of list) this.classify(s)
-      this.mirror.replace(this.id, 'sessions', list.filter((s) => !hiddenKind(s)))
-    } else {
-      this.mirror.replace(this.id, 'projects', list)
+  async askList(kind: 'sessions' | 'projects', ask: () => Promise<unknown>): Promise<unknown> {
+    const heard: Heard[] = []
+    this.heardSinceAsked.add(heard)
+    const list = await ask().finally(() => this.heardSinceAsked.delete(heard))
+    if (!Array.isArray(list)) return list
+    if (kind === 'sessions') this.replaceSessions(list, heard)
+    else this.mirror.replace(this.id, 'projects', list)
+    return list
+  }
+
+  private replaceSessions(list: unknown[], heard: readonly Heard[]): void {
+    this.shown.clear()
+    this.coordinators.clear()
+    for (const s of list) this.classify(s)
+    this.mirror.replace(this.id, 'sessions', list.filter((s) => !hiddenKind(s)))
+    const listed = new Set(list.map((s) => (isObj(s) ? s.id : undefined)))
+    for (const [sid, raw] of heard) {
+      if (raw.type !== 'session_created' || !listed.has(sid)) this.apply(sid, raw)
+      else if (isObj(raw.session)) this.mirror.patchSession(this.id, sid, { projectId: raw.session.projectId })
     }
   }
 
@@ -45,6 +61,11 @@ export class SessionMirror {
   }
 
   follow(sid: string, raw: Record<string, unknown>): boolean {
+    for (const heard of this.heardSinceAsked) heard.push([sid, raw])
+    return this.apply(sid, raw)
+  }
+
+  private apply(sid: string, raw: Record<string, unknown>): boolean {
     if (raw.type === 'session_created') {
       this.classify(raw.session)
       if (isObj(raw.session) && !hiddenKind(raw.session)) this.mirror.upsertSession(this.id, raw.session)
@@ -56,8 +77,12 @@ export class SessionMirror {
       this.mirror.removeSession(this.id, sid)
     } else if (raw.type === 'session_title' && typeof raw.title === 'string') {
       this.mirror.patchSession(this.id, sid, { name: raw.title })
+    } else if (raw.type === 'session_starred') {
+      this.mirror.patchSession(this.id, sid, { starred: raw.starred === true })
     } else if (raw.type === 'session_owner') {
       this.mirror.patchSession(this.id, sid, { askedBy: raw.askedBy ?? null, parentSessionId: raw.parentSessionId ?? null })
+    } else if (raw.type === 'interruption') {
+      this.mirror.patchSession(this.id, sid, { interruption: raw.interruption ?? null, lastReadSeq: undefined })
     } else {
       this.followState(sid, raw)
     }
@@ -68,11 +93,12 @@ export class SessionMirror {
     const e = NormalizedEvent.safeParse(raw)
     if (!e.success || (nextStateFor(e.data) === null && e.data.type !== 'activity')) return
     const row = (this.mirror.read(this.id, 'sessions') ?? []).find((s) => isObj(s) && s.id === sid)
-    const live = LiveStateFields.safeParse(row)
+    const live = FollowedFields.safeParse(row)
     if (!live.success) return
     const now = Date.now()
     applySessionState(live.data, e.data, now)
-    this.mirror.patchSession(this.id, sid, { ...live.data, lastActive: now })
+    const lastSeq = 'seq' in e.data && typeof e.data.seq === 'number' ? Math.max(live.data.lastSeq, e.data.seq) : live.data.lastSeq
+    this.mirror.patchSession(this.id, sid, { ...live.data, lastSeq, lastActive: now })
   }
 
   async stampFromList(call: (method: string, params: unknown) => Promise<unknown>): Promise<void> {

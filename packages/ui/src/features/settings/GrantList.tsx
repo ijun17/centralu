@@ -75,7 +75,7 @@ export function GrantList<T>({
               {row(item)}
               <span className="readout ml-auto shrink-0 text-2xs text-ink-faint">{formatDay(dateOf(item))}</span>
               <Button
-                variant="danger"
+                variant="danger-quiet"
                 size="sm"
                 className="shrink-0"
                 data-testid={action.testId(item)}

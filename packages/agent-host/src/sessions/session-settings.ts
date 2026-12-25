@@ -4,7 +4,7 @@ import type { ToolRegistry } from './tool-registry.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
 import type { SettingsHand } from './ports.js'
-import { FORMAT_CHARS, SESSION_NAME_HIDDEN, applyBackgroundTasks, displayName } from '@cc/protocol'
+import { FORMAT_CHARS, SESSION_NAME_HIDDEN, applyBackgroundTasks, displayName, stopSeen, type StopMark } from '@cc/protocol'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionsModules } from './other-modules.js'
@@ -137,19 +137,21 @@ export class SessionSettings {
     this.host.emit({ type: 'session_title', sessionId, title: next, auto: false })
   }
 
-  clearError(sessionId: string, seq: number): { cleared: boolean; newer: boolean } {
+  clearError(sessionId: string, mark: StopMark): { cleared: boolean; newer: boolean } {
     const m = this.host.sessionOf(sessionId)
-    const newer = m.state === 'error' && m.lastSeq > seq
+    const newer = m.state === 'error' && m.lastSeq > mark.seq && (mark.at === undefined || mark.at !== m.interruption?.at)
     const cleared = m.state === 'error' && !newer
     if (cleared) this.own().events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'error_cleared' })
-    this.markRead(sessionId, seq)
+    this.markRead(sessionId, mark)
     return { cleared, newer }
   }
 
-  markRead(sessionId: string, seq: number): void {
+  markRead(sessionId: string, mark: StopMark): void {
     const m = this.host.meta.get(sessionId)
-    if (!m) return
-    this.host.writeSession(m, { lastReadSeq: Math.max(m.lastReadSeq, seq) })
-    this.host.store.sessions.markRead(sessionId, seq)
+    const interruption = m && stopSeen(m, mark)
+    if (!interruption) return
+    this.host.writeSession(m, { interruption })
+    this.host.store.sessions.upsertSession(m)
+    this.host.emit({ type: 'interruption', sessionId, interruption })
   }
 }

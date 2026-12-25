@@ -194,7 +194,7 @@ export function SessionSettings({
             ? `Could not load models: ${reason}`
             : 'Model, effort, permissions — applies from the next turn'
         }
-        className="flex min-w-0 cursor-pointer items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-xs text-ink-muted transition-colors hover:bg-surface-hover/50 hover:text-ink"
+        className="flex h-6.5 min-w-0 cursor-pointer items-center gap-1 rounded-full border border-line px-2.5 text-xs text-ink-muted transition-colors hover:bg-surface-hover/50 hover:text-ink"
       >
         <span className="min-w-0 truncate">{summary}</span>
         <ChevronIcon open={open} size={10} />

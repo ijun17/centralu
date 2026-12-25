@@ -48,6 +48,7 @@ export function selectedText(p: {
   lines: CopyLine[]
   lastAnchor: Caret | null
   anchorMoved?: boolean
+  releasedAt?: number | null
 }): string | null {
   const sel = p.selection
   if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null
@@ -64,7 +65,7 @@ export function selectedText(p: {
   }
   if (!anchor) anchor = missingEnd(p.root, sel, sel.anchorNode, sel.focusNode)
   else if (!focus) {
-    focus = missingEnd(p.root, sel, sel.focusNode, sel.anchorNode)
+    focus = missingEnd(p.root, sel, sel.focusNode, sel.anchorNode, p.releasedAt)
     if (!focus && touchedRows(p.root, sel).length === 0) focus = edgeCaret(p.root, sel.focusNode)
   }
   return anchor && focus ? buildCopyText(p.lines, anchor, focus) : null
@@ -73,7 +74,7 @@ export function selectedText(p: {
 const touchedRows = (root: HTMLElement, sel: Selection): HTMLElement[] =>
   [...root.querySelectorAll<HTMLElement>('[data-line]')].filter((r) => sel.containsNode(r, true))
 
-function missingEnd(root: HTMLElement, sel: Selection, node: Node | null, present: Node | null): Caret | null {
+function missingEnd(root: HTMLElement, sel: Selection, node: Node | null, present: Node | null, releasedAt?: number | null): Caret | null {
   if (!node) return null
   const before = !!present && !!(present.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING)
   const area = root.getBoundingClientRect()
@@ -82,7 +83,7 @@ function missingEnd(root: HTMLElement, sel: Selection, node: Node | null, presen
   if (at) {
     if (at.bottom <= area.top) return paneEdge(root, area, 'top')
     if (at.top >= area.bottom) return paneEdge(root, area, 'bottom')
-    if (at.right > area.left && at.left < area.right) return paneEdge(root, area, midpoint(at) >= midpoint(area) ? 'bottom' : 'top')
+    if (at.right > area.left && at.left < area.right) return paneEdge(root, area, (releasedAt ?? midpoint(at)) >= midpoint(area) ? 'bottom' : 'top')
   }
   const rows = touchedRows(root, sel)
   if (rows.length === 0) return null

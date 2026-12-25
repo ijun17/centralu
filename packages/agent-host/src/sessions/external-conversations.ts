@@ -185,8 +185,12 @@ export class ExternalConversations {
     }
     let end = start
     while (history[end]?.role === 'system') end++
+    const introducesHeldCall = (at: number): boolean => {
+      const next = history[at + 1]
+      return history[at]?.role === 'assistant' && next?.role === 'system' && next.event.type === 'tool_call' && known.has(`tool_call:${next.event.callId}`)
+    }
     const fresh = history.slice(start).filter((h, i) => {
-      if (ownNote(h)) return false
+      if (ownNote(h) || introducesHeldCall(start + i)) return false
       const key = eventKey(historyRow(info.id, 0, h, 0))
       const left = key && (key !== 'compaction' || start + i < end) ? (known.get(key) ?? 0) : 0
       if (!key || left === 0) return true
@@ -235,7 +239,7 @@ export class ExternalConversations {
     this.host.store.messages.appendMessages(rows)
 
     const last = rows[rows.length - 1]!.seq
-    this.host.writeSession(info, { lastSeq: last, lastReadSeq: last })
+    this.host.writeSession(info, { lastSeq: last })
     if (info.autoNamed && info.name === 'New session') {
       const firstUser = history.find((h) => h.role === 'user')
       if (firstUser && firstUser.role === 'user') this.host.writeSession(info, { name: truncate(firstUser.text) })

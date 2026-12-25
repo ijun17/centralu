@@ -311,15 +311,6 @@ describe.each([
     expect((await h.platform.agents.archiveLosses({ sessionId: s.id })).asks).toEqual([])
   })
 
-  it('markRead does not move backward', async () => {
-    const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
-    await h.platform.sessions.markRead({ sessionId: s.id, seq: 10 })
-    await h.platform.sessions.markRead({ sessionId: s.id, seq: 3 })
-    const found = (await h.platform.sessions.list()).find((x) => x.id === s.id)
-    expect(found?.lastReadSeq).toBe(10)
-  })
-
   it('saves a message and reads it back', async () => {
     const p = await aProject()
     const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
@@ -434,6 +425,9 @@ describe.each([
     await expect(h.platform.mail.read({ id: missing })).rejects.toMatchObject({ code: 'refused' })
     await expect(h.platform.mail.answer({ id: missing, text: 'hello' })).rejects.toMatchObject({ code: 'refused' })
     await expect(h.platform.mail.done({ id: missing })).rejects.toMatchObject({ code: 'refused' })
+    const p = await aProject()
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    expect(await h.platform.messages.mailRow({ sessionId: s.id, mailId: missing })).toEqual({ seq: null })
   })
 
   it('the session archive lists its app-agent run records, and one that is not there reads and deletes as gone', async () => {

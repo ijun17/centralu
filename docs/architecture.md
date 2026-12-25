@@ -27,7 +27,7 @@ What two builds owe each other is in [compatibility.md](compatibility.md).
 ### 1.1 Front-end state
 
 - State attached to the screen is in the store; `useState` is for component-local state only (text being typed).
-- **Derived values are selectors, never stored fields**: the inbox list and its order, counts, unread, badges, the
+- **Derived values are selectors, never stored fields**: the inbox list and its order, counts, badges, the
   number of sessions in one folder. They are pure functions in core, memoized for the screen. UNGUARDED.
 - What is always on screen reads only what it draws (a project's sidebar block reads its own sessions, rows are
   memoized), and a draft's only reader is the box that edits it. Guard: `SessionListRow-renders.test.tsx`,

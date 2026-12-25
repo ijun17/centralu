@@ -70,7 +70,6 @@ function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number; hit:
     scheduleStickyOverlap: { current: () => {} },
     pending: null,
     working: false,
-    bottomPad: undefined,
   })
   return null
 }
@@ -107,6 +106,7 @@ beforeEach(() => {
   })
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
+  vi.stubGlobal('getComputedStyle', () => ({ paddingBottom: '0px' }))
   vi.stubGlobal('ResizeObserver', class {
     constructor(tell: () => void) {
       resized = tell

@@ -2,10 +2,11 @@ import type { ReactNode } from 'react'
 import type { MarkKind } from '../store/transcript.js'
 
 export const TOP_BAR_ICON = 20
+export const TOP_BAR_GEAR = 22
 
 export function PlusIcon({ size = 14 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
       <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   )
@@ -17,10 +18,10 @@ export function GearIcon({ size = 16 }: { size?: number }) {
       <path
         d="M6.53 2.70 L6.78 1.11 L9.22 1.11 L9.47 2.70 L10.71 3.21 L12.02 2.27 L13.73 3.98 L12.79 5.29 L13.30 6.53 L14.89 6.78 L14.89 9.22 L13.30 9.47 L12.79 10.71 L13.73 12.02 L12.02 13.73 L10.71 12.79 L9.47 13.30 L9.22 14.89 L6.78 14.89 L6.53 13.30 L5.29 12.79 L3.98 13.73 L2.27 12.02 L3.21 10.71 L2.70 9.47 L1.11 9.22 L1.11 6.78 L2.70 6.53 L3.21 5.29 L2.27 3.98 L3.98 2.27 L5.29 3.21Z"
         stroke="currentColor"
-        strokeWidth="1.25"
+        strokeWidth="1.2"
         strokeLinejoin="round"
       />
-      <circle cx="8" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.25" />
+      <circle cx="8" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.2" />
     </svg>
   )
 }

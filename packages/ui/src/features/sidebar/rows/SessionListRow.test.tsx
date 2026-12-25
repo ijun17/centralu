@@ -28,7 +28,6 @@ function session(over: Partial<SessionSummary> = {}): SessionSummary {
     state: 'idle',
     live: true,
     lastSeq: 0,
-    lastReadSeq: 0,
     pendingQuestions: [],
     backgroundTasks: [],
     ...over,

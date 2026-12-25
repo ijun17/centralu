@@ -231,6 +231,7 @@ test('Whatever closes the row or takes a mark away puts the caret in the reply, 
   const pane = page.getByTestId('inbox-right')
   await page.getByTestId(`mail-waiting-${ask}`).click()
   await expect(pane).toContainText('What about the old notes?')
+  await page.getByTestId(`mail-ask-choices-${ask}-own`).click()
   const reply = pane.getByTestId('mail-reply')
   const closings = {
     Escape: () => page.keyboard.press('Escape'),
@@ -276,4 +277,68 @@ test('A key held down in the row adds the secret or closes the row, and does no 
   await page.keyboard.type('this')
   await expect(replyBox(page)).toHaveValue('Use this')
   expect(await answerTo(page, ask)).toBeUndefined()
+})
+
+test('A value let go beside its field stays out of the reply’s words (#3086)', async ({ page }) => {
+  await replying(page)
+  await openRow(page)
+  await page.keyboard.type('FIRST')
+  await value(page).fill('one')
+  await value(page).press('Enter')
+  await openRow(page)
+  for (const spot of ['secret-name', 'secret-add', 'secret-row', 'secret-mark', 'attach-open']) {
+    await page.getByTestId(spot).evaluate((el, text) => {
+      const dataTransfer = new DataTransfer()
+      dataTransfer.setData('text/plain', text)
+      for (const type of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }))
+    }, MARKER)
+  }
+  await expect(replyBox(page)).toHaveValue('')
+})
+
+const addSecret = async (page: Page, name: string) => {
+  await openRow(page)
+  await page.keyboard.type(name)
+  await value(page).fill(MARKER)
+  await value(page).press('Enter')
+  await expect(mark(page)).toContainText(name)
+}
+
+test('A secret put in for a mail stays with that mail: an ordinary message after the reply is closed carries neither its value nor its name (#3084)', async ({ page }) => {
+  const { sid, ask } = await replying(page)
+  await addSecret(page, 'NPM_TOKEN')
+  await replyBox(page).fill('Use it')
+  await replyBox(page).press('Escape')
+  await expect(shell(page).getByTestId('prompt-input')).toHaveValue('Use it')
+  await expect(mark(page)).toHaveCount(0)
+  expect(await typed(page)).not.toContain('NPM_TOKEN')
+  expect(await typed(page)).not.toContain(MARKER)
+  await shell(page).getByTestId('send').press('Enter')
+  await expect(shell(page).getByTestId('prompt-input')).toHaveValue('')
+  const turns = await page.evaluate((s) => JSON.stringify((window as any).__store.getState().chat[s]) + JSON.stringify((window as any).__mock.heldMessages.get(s)), sid)
+  expect(turns).toContain('Use it')
+  expect(turns).not.toContain('NPM_TOKEN')
+  expect(turns).not.toContain(MARKER)
+  expect(await saved(page)).toEqual([])
+  await bubble(page, ask).getByRole('button', { name: 'Reply', exact: true }).click()
+  await expect(mark(page)).toContainText('NPM_TOKEN')
+})
+
+test('A secret put in for one mail never goes out with the answer to another (#3084)', async ({ page }) => {
+  const { sid, ask } = await replying(page)
+  const other = await seed(page, { from: party(sid, 'this'), body: 'And the docs?' })
+  await mailLine(page, sid, [other], true)
+  await addSecret(page, 'NPM_TOKEN')
+  await replyBox(page).fill('Yes')
+  await bubble(page, other).getByRole('button', { name: 'Reply', exact: true }).click()
+  await expect(shell(page).getByTestId('reply-strip')).toContainText('And the docs?')
+  await expect(mark(page)).toHaveCount(0)
+  await shell(page).getByTestId('mail-send').press('Enter')
+  await expect.poll(async () => (await answerTo(page, other))?.body).toBe('Yes')
+  expect(await saved(page)).toEqual([])
+  await bubble(page, ask).getByRole('button', { name: 'Reply', exact: true }).click()
+  await expect(mark(page)).toContainText('NPM_TOKEN')
+  await shell(page).getByTestId('mail-send').press('Enter')
+  await expect.poll(async () => (await answerTo(page, ask))?.body).toContain('Secret "NPM_TOKEN"')
+  expect(await saved(page)).toHaveLength(1)
 })

@@ -1,6 +1,6 @@
 import { isAssistantKind } from '@cc/protocol/client'
 import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode, Ref } from 'react'
+import type { Ref } from 'react'
 import {
   EMPTY_DRAFT,
   composerTarget,
@@ -14,16 +14,19 @@ import { AttachButton } from './TextComposer.jsx'
 import { AutocompleteMenu, suggestionId, useAutocomplete, type Suggestion } from './Autocomplete.jsx'
 import { guiCommandFor } from './guiCommands.js'
 import { onFirstLine, onLastLine, sentMessages, stepHistory } from './history.js'
-import { onFirstVisualLine, onLastVisualLine } from './caret.js'
+import { visualLine, type CaretStep } from './caret.js'
 import { fitComposerHeight } from './composerFit.js'
 import { autocompleteKeyAction, isComposerSendKey } from './composerKeys.js'
 import { useComposerFocus } from './composerFocus.js'
-import { composingKey } from '../../app/keys.js'
+import { composingKey, isPlainEscape } from '../../app/keys.js'
 import { composerTakes } from './dragLink.js'
 import { BOX_TEXT, ComposerCard } from './ComposerCard.jsx'
-import { SendOrStop, type ButtonShown } from './SendOrStop.jsx'
+import { ReplyStrip } from './ReplyStrip.jsx'
+import { SendOrStop } from './SendOrStop.jsx'
 import { useComposerDrop, type ComposerDrop } from './useComposerDrop.jsx'
 import { ComposerFooter } from './ComposerFooter.jsx'
+import { useReplying } from './useReply.js'
+import { useSecretRow } from './useSecretRow.jsx'
 import { EMPTY_CHAT, EMPTY_QUESTIONS } from './empty.js'
 
 let lastTabAt = 0
@@ -36,20 +39,20 @@ function tabbedRecently(): boolean {
   return performance.now() - lastTabAt < 500
 }
 
+const PLACEHOLDER = {
+  answer: 'Type your answer to the question',
+  drops: 'Sending starts a new turn and drops the question card — answer on the card instead',
+  none: 'Type a message',
+}
+
 export const Composer = memo(function Composer({
   sessionId,
   onMenuOpenChange,
   dropRef,
-  framed = true,
-  strip,
-  shown,
 }: {
   sessionId: string
   onMenuOpenChange?: (open: boolean) => void
   dropRef?: Ref<ComposerDrop>
-  framed?: boolean
-  strip?: ReactNode
-  shown: ButtonShown
 }) {
   const target = useStore((s) =>
     composerTarget(s.sessions[sessionId]?.pendingQuestions ?? EMPTY_QUESTIONS, (s.drafts[sessionId]?.attachments.length ?? 0) > 0),
@@ -67,7 +70,6 @@ export const Composer = memo(function Composer({
   const [recall, setRecall] = useState<{ at: number; text: string } | null>(null)
   const text = recall ? recall.text : draft.text
   const attachments = draft.attachments
-  const empty = !text.trim() && attachments.length === 0
 
   const patchDraft = useCallback(
     (patch: (cur: Draft) => Draft) => {
@@ -93,9 +95,13 @@ export const Composer = memo(function Composer({
   const [caret, setCaret] = useState(0)
   const [composing, setComposing] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const { mail, answered, secrets, sending, empty, close, send: reply } = useReplying(sessionId, inputRef, !text.trim() && attachments.length === 0 && uploading === 0)
+  const secret = useSecretRow(inputRef, secrets)
+  const blocked = (empty && !uploading) || uploading > 0 || sending
   const { accept: acceptDrop, notice: appNotice, clearNotice, requestSelection } = useComposerDrop({ sessionId, inputRef, setText, takeFiles: alive ? takeFiles : undefined, onCaret: setCaret, dropRef })
   useComposerFocus(sessionId, inputRef)
   const pressed = useRef(false)
+  const stepped = useRef<CaretStep | null>(null)
   useLayoutEffect(() => {
     const el = inputRef.current
     if (!el) return
@@ -113,7 +119,7 @@ export const Composer = memo(function Composer({
     projectId,
     text,
     caret,
-    enabled: alive && caret >= 0 && !composing,
+    enabled: alive && !mail && caret >= 0 && !composing,
     atSource: isAssistant ? 'sessions' : 'files',
   })
 
@@ -130,14 +136,18 @@ export const Composer = memo(function Composer({
     setText(next.text)
   }
 
-  const recallHistory = (el: HTMLTextAreaElement, dir: -1 | 1): boolean => {
+  const recallHistory = (el: HTMLTextAreaElement, dir: -1 | 1, before: CaretStep | null): boolean => {
     if (el.selectionStart !== el.selectionEnd) return false
     const caret = el.selectionStart
+    const line = visualLine(el, before)
     const onEdge =
       dir === -1
-        ? onFirstLine(text, caret) && onFirstVisualLine(el)
-        : onLastLine(text, caret) && onLastVisualLine(el)
-    if (!onEdge) return false
+        ? onFirstLine(text, caret) && (line?.first ?? true)
+        : onLastLine(text, caret) && (line?.last ?? true)
+    if (!onEdge) {
+      stepped.current = line && { top: line.top, dir }
+      return false
+    }
 
     const step = stepHistory({
       history: sentMessages(useStore.getState().chat[sessionId] ?? EMPTY_CHAT),
@@ -156,12 +166,16 @@ export const Composer = memo(function Composer({
 
   return (
     <form
-      className={`px-conversation py-3 ${framed ? 'border-t border-line-chrome' : ''}`}
+      className="px-conversation pb-3"
+      {...secret.heldKeyStays}
       onSubmit={(e) => {
         e.preventDefault()
-        if (empty) return
+        if (blocked) return
         const t = text.trim()
-        if (uploading > 0) return
+        if (mail) {
+          if (reply(mail, t, attachments)) setRecall(null)
+          return
+        }
         const gui = attachments.length === 0 ? guiCommandFor(t) : null
         if (gui) {
           setRecall(null)
@@ -175,9 +189,29 @@ export const Composer = memo(function Composer({
         void send(sessionId, t, attachments)
       }}
     >
-      <AttachmentStrip attachments={attachments} uploading={uploading} onRemove={removeAttachment} />
-      {appNotice}
-      <ComposerCard takes={composerTakes} onDrop={(dt) => void acceptDrop(dt)} strip={strip}>
+      <ComposerCard
+        takes={composerTakes}
+        onDrop={(dt, on) => {
+          if (secret.takesDrop(dt, on)) void acceptDrop(dt)
+        }}
+        onKeyDown={(e) => {
+          if (!mail || !isPlainEscape(e.nativeEvent)) return
+          e.preventDefault()
+          e.stopPropagation()
+          close()
+        }}
+        strip={<ReplyStrip key={sessionId} mail={mail} answered={answered} onClose={close} />}
+        actions={
+          <>
+            <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />
+            <AttachButton take={takeFiles} onSecret={mail ? secret.open : undefined} />
+            <SendOrStop sessionId={sessionId} empty={empty} blocked={blocked} testId={mail ? 'mail-send' : 'send'} />
+          </>
+        }
+      >
+        <AttachmentStrip attachments={attachments} uploading={uploading} onRemove={secret.thenWrite(removeAttachment)} secrets={secret.marks} />
+        {secret.row}
+        {appNotice}
         {ac.open && (
           <AutocompleteMenu
             listId={suggestionsId}
@@ -196,9 +230,10 @@ export const Composer = memo(function Composer({
           value={text}
           onPointerDown={() => {
             pressed.current = true
+            stepped.current = null
           }}
           onFocus={() => {
-            if (pressed.current || tabbedRecently()) void wake(sessionId)
+            if (!mail && (pressed.current || tabbedRecently())) void wake(sessionId)
             pressed.current = false
           }}
           onCompositionStart={() => setComposing(true)}
@@ -208,10 +243,12 @@ export const Composer = memo(function Composer({
             setText(e.target.value)
             setCaret(e.target.selectionStart)
             const st = useStore.getState()
-            if (st.sessions[sessionId]?.live === false && !st.wakeError[sessionId]?.reason) void wake(sessionId)
+            if (!mail && st.sessions[sessionId]?.live === false && !st.wakeError[sessionId]?.reason) void wake(sessionId)
           }}
           onKeyDown={(e) => {
             const composing = composingKey(e.nativeEvent)
+            const before = stepped.current
+            stepped.current = null
             if (ac.open && !composing) {
               const action = autocompleteKeyAction(e)
               if (action === 'down') return (e.preventDefault(), ac.move(1))
@@ -227,11 +264,12 @@ export const Composer = memo(function Composer({
                 }
               }
             }
-            if (!composing && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-              if (recallHistory(e.currentTarget, e.key === 'ArrowUp' ? -1 : 1)) {
+            if (!mail && !composing && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+              if (recallHistory(e.currentTarget, e.key === 'ArrowUp' ? -1 : 1, before)) {
                 e.preventDefault()
                 return
               }
+              if (e.altKey || e.ctrlKey || e.metaKey) stepped.current = null
             }
             const sendKey = { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, composing }
             if (isComposerSendKey(sendKey, sendWithModifierEnter)) {
@@ -240,24 +278,16 @@ export const Composer = memo(function Composer({
             }
           }}
           onPaste={(e) => pasteFiles(e, takeFiles)}
-          placeholder={
-            target === 'answer'
-              ? 'Type your answer to the question'
-              : target === 'drops'
-                ? 'Sending starts a new turn and drops the question card — answer on the card instead'
-                : 'Type a message'
-          }
-          data-testid="prompt-input"
+          placeholder={mail ? 'Reply' : PLACEHOLDER[target]}
+          aria-label={mail ? 'Your reply' : undefined}
+          data-testid={mail ? 'mail-reply' : 'prompt-input'}
           aria-haspopup="listbox"
           aria-expanded={ac.open}
           aria-controls={ac.open ? suggestionsId : undefined}
           aria-activedescendant={ac.open && ac.items[ac.index] ? suggestionId(suggestionsId, ac.index) : undefined}
           data-composer-session={sessionId}
         />
-        <AttachButton take={takeFiles} />
-        <SendOrStop sessionId={sessionId} empty={empty && uploading === 0} blocked={empty || uploading > 0} testId="send" shown={shown} />
       </ComposerCard>
-      <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />
     </form>
   )
 })

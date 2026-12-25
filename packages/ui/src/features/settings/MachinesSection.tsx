@@ -522,7 +522,7 @@ function OtherCredentials({ m }: { m: MachineInfo }) {
             </span>
             {!c.gone && (
               <Button
-                variant="danger"
+                variant="danger-quiet"
                 size="sm"
                 onClick={() => void useStore.getState().revokeMachineCredential(m.id, c.id)}
                 data-testid={`machine-credential-revoke-${c.id}`}

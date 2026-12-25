@@ -954,7 +954,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
         throw new Error(`Unknown method: ${method}`)
       },
       lastKnown: () => null,
-      observe: () => {},
+      askList: (_kind, ask) => ask(),
       hides: () => false,
     }
     hub.mgr.late.reader.set(linkedReader(() => [...hub.links.all(), desk], (method, params) => hub.call(method, params)))
@@ -1005,7 +1005,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
         throw new Error(`Unknown method: ${method}`)
       },
       lastKnown: () => null,
-      observe: () => {},
+      askList: (_kind, ask) => ask(),
       hides: () => false,
     }
     let deadWaits = 0

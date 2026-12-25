@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DragEvent, ReactNode, RefObject } from 'react'
-import { shouldMarkRead } from '@cc/core'
+import { unseenStop } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { useFocusedSession } from '../../store/selectors.js'
 import { Kbd } from '../../components/primitives.jsx'
@@ -12,7 +12,8 @@ import { MINIAPP_LINK_DROP_EVENT, type MiniappLinkDrop } from '../miniapp-frame/
 import { paneTakes } from './dragLink.js'
 import { ChatStream } from './chat-stream/ChatStream.jsx'
 import { SessionStart } from './SessionStart.jsx'
-import { MessageBox } from './MessageBox.jsx'
+import { Composer } from './Composer.jsx'
+import { DOCK_SHADOW, MessageDock, useHeightAs } from './MessageDock.jsx'
 import type { ComposerDrop } from './useComposerDrop.jsx'
 import { SessionHeader } from './SessionHeader.jsx'
 import { AwayNote, DormantNote, StopNote, useSessionNotes } from './SessionNotes.jsx'
@@ -24,6 +25,8 @@ const FOLD_SHARE = 1 / 6
 const UNFOLD_SHARE = 0.16
 
 const RISE_MS = 300
+
+const SLIDE = 'transition-[translate] duration-300 ease-out motion-reduce:transition-none'
 
 const CommandRunnerOverlay = lazyComponent(() =>
   import('./CommandRunner.jsx').then((m) => m.CommandRunnerOverlay),
@@ -67,7 +70,6 @@ export function SessionPane({
   const session = useStore((s) => s.sessions[sessionId])
   const chat = useStore((s) => s.chat[sessionId] ?? EMPTY_CHAT)
   const projectRoot = useSessionFolder(sessionId)
-  const markRead = useStore((s) => s.markRead)
 
   const [runOpen, setRunOpen] = useState(false)
   const runPresence = usePresence(runOpen)
@@ -94,6 +96,7 @@ export function SessionPane({
     return () => pane.removeEventListener(MINIAPP_LINK_DROP_EVENT, onAppDrop)
   }, [])
   const composerRef = useRef<HTMLDivElement>(null)
+  useHeightAs('--composer-height', composerRef, !!session)
   const away = useSessionAway(sessionId)
   const notes = useSessionNotes(session, away)
   const short = useShortPane(foldWhenShort, paneRef, composerRef, notes.hasButton)
@@ -112,17 +115,6 @@ export function SessionPane({
   }, [rising])
   const composerUp = !fold || nearComposer || overComposer || composerFocused || composerMenu || droppedIn
 
-  const [composerH, setComposerH] = useState(0)
-  useLayoutEffect(() => {
-    const el = composerRef.current
-    if (!fold || !el) return
-    const measure = () => setComposerH(el.getBoundingClientRect().height)
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [fold])
-
   const loadHistory = useStore((s) => s.loadHistory)
   const loaded = useStore((s) => !!s.history[sessionId])
   useEffect(() => {
@@ -130,23 +122,11 @@ export function SessionPane({
   }, [sessionId, loaded, loadHistory])
 
   const appFocused = useStore((s) => s.appFocused)
+  const markSeen = useStore((s) => s.markSeen)
+  const seesStop = !!session && appFocused && unseenStop(session)
   useEffect(() => {
-    if (!session || !appFocused) return
-    const t = setTimeout(() => {
-      const el = scrollRef.current
-      const atBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 40 : true
-      if (shouldMarkRead({ focused: useStore.getState().appFocused, atBottom, focusedForMs: 3000 }))
-        void markRead(session.id)
-    }, 3000)
-    return () => clearTimeout(t)
-  }, [session, chat.length, markRead, appFocused])
-
-  const markOpened = useStore((s) => s.markOpened)
-  const sessionShownId = session?.id
-  const shownAppSession = !!session?.appId
-  useEffect(() => {
-    if (sessionShownId && shownAppSession && appFocused) void markOpened(sessionShownId)
-  }, [sessionShownId, shownAppSession, appFocused, markOpened])
+    if (seesStop) void markSeen(sessionId)
+  }, [seesStop, sessionId, markSeen])
 
   if (!session) return null
 
@@ -164,6 +144,7 @@ export function SessionPane({
       ref={paneRef}
       className={`relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor ${fold || rising ? 'overflow-clip' : ''}`}
       data-testid="session-view"
+      data-dock-pane
       onMouseMove={
         foldWhenShort
           ? (e) => {
@@ -182,7 +163,7 @@ export function SessionPane({
       }
       onDragOver={(e) => {
         if (!paneTakes(e.dataTransfer.types)) return
-        if (takesItself(composerRef.current, e.target)) {
+        if (takesItself(e.target)) {
           setDragOver(false)
           return
         }
@@ -195,7 +176,7 @@ export function SessionPane({
       onDrop={(e) => {
         if (!paneTakes(e.dataTransfer.types)) return
         setDragOver(false)
-        if (takesItself(composerRef.current, e.target)) return
+        if (takesItself(e.target)) return
         e.preventDefault()
         void composerDrop.current?.accept(e.dataTransfer).then((landed) => {
           if (landed) setDroppedIn(true)
@@ -226,8 +207,8 @@ export function SessionPane({
       )}
       <ChatStream
         yieldSpace={starting}
-        bottomPeek={fold}
-        bottomPad={fold ? composerH : undefined}
+        folded={fold}
+        dockUp={composerUp}
         scrollRef={scrollRef}
         chat={chat}
         pending={session.pendingApproval}
@@ -237,37 +218,28 @@ export function SessionPane({
         working={session.state === 'working'}
       />
 
-      {away ? <AwayNote machine={session.machine ?? null} /> : notes.dormant && <DormantNote sessionId={session.id} />}
-
-      <StopNote key={session.id} sessionId={session.id} stop={notes.stop} />
-
-      <div
-        className={
-          fold
-            ?
-              `absolute inset-x-0 bottom-0 z-20 rounded-t-lg rounded-b-[calc(var(--radius-lg)-1px)] border border-line bg-surface-floor px-1 pt-1 transition-[translate,box-shadow] duration-300 ease-out motion-reduce:transition-none ${
-                composerUp
-                  ?
-                    'translate-y-0 shadow-(--shadow-dock-raised)'
-                  :
-                    'translate-y-full shadow-none'
-              }`
-            : rising
-              ? 'cc-composer-rise'
-              : undefined
-        }
-        ref={composerRef}
-        data-testid="composer-shell"
-        data-up={fold ? composerUp || undefined : undefined}
-        onMouseEnter={() => setOverComposer(true)}
-        onMouseLeave={() => setOverComposer(false)}
-        onFocusCapture={() => setComposerFocused(true)}
-        onBlurCapture={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) setComposerFocused(false)
-        }}
-      >
-        <MessageBox sessionId={session.id} framed={!fold} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
-      </div>
+      <MessageDock>
+        <div className={`px-conversation ${SLIDE} ${composerUp ? 'translate-y-0' : 'translate-y-(--composer-height)'}`}>
+          {away ? <AwayNote machine={session.machine ?? null} /> : notes.dormant && <DormantNote sessionId={session.id} />}
+          <StopNote key={session.id} sessionId={session.id} stop={notes.stop} />
+        </div>
+        <div
+          className={`${fold ? SLIDE : rising ? 'cc-composer-rise' : ''} ${
+            composerUp ? `translate-y-0 ${DOCK_SHADOW}` : 'translate-y-full [--card-shadow:none]'
+          }`}
+          ref={composerRef}
+          data-testid="composer-shell"
+          data-up={fold ? composerUp || undefined : undefined}
+          onMouseEnter={() => setOverComposer(true)}
+          onMouseLeave={() => setOverComposer(false)}
+          onFocusCapture={() => setComposerFocused(true)}
+          onBlurCapture={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setComposerFocused(false)
+          }}
+        >
+          <Composer sessionId={session.id} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
+        </div>
+      </MessageDock>
 
       {runPresence.shown && session.projectId && (
         <CommandRunnerOverlay
@@ -281,8 +253,7 @@ export function SessionPane({
   )
 }
 
-const takesItself = (composer: HTMLElement | null, at: EventTarget): boolean =>
-  at instanceof Element && (!!composer?.contains(at) || at.closest('[data-composer-card]') !== null)
+const takesItself = (at: EventTarget): boolean => at instanceof Element && at.closest('[data-composer-card]') !== null
 
 function useShortPane(
   enabled: boolean,
@@ -316,11 +287,9 @@ function useShortPane(
 }
 
 function restingHeight(shell: HTMLElement): number {
-  const card = shell.querySelector<HTMLElement>('[data-composer-card]')
-  const input = card?.querySelector('textarea')
-  const strip = input?.parentElement?.offsetTop ?? 0
-  const first = card?.parentElement?.firstElementChild
-  if (!card || !input || !(first instanceof HTMLElement)) return shell.offsetHeight
-  const line = Math.max(22, parseFloat(getComputedStyle(input).lineHeight) || 0)
-  return shell.offsetHeight - (card.offsetTop - first.offsetTop) - strip - Math.max(0, input.offsetHeight - line)
+  const input = shell.querySelector('textarea')
+  if (!input) return shell.offsetHeight
+  const style = getComputedStyle(input)
+  const oneLine = Math.max(parseFloat(style.minHeight), parseFloat(style.lineHeight) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom))
+  return shell.offsetHeight - input.offsetTop - Math.max(0, input.offsetHeight - oneLine)
 }

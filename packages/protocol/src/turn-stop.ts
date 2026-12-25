@@ -26,8 +26,25 @@ export function turnStop(s: { state: SessionState; interruption?: Interruption |
   return error ? { kind: 'error' } : null
 }
 
-export function inboxListing(s: CardFacts & { interruption?: Interruption | null }): 'always' | 'unread' | 'never' {
-  if (s.interruption?.reason === 'reconnecting' || needsAnswer(s)) return 'always'
-  if (s.interruption && !isInTurn(s.state)) return 'unread'
-  return s.state === 'error' ? 'always' : 'never'
+type Stopped = { state: unknown; interruption?: Interruption | null }
+
+export const unseenStop = (s: Stopped): boolean => !!s.interruption && !s.interruption.seen && !isInTurn(s.state)
+
+export type StopMark = { seq: number; at?: number }
+
+export function stopSeen(s: Stopped & { lastSeq: number }, { seq, at }: StopMark): Interruption | null {
+  const i = s.interruption
+  return i && unseenStop(s) && (at === undefined ? seq >= s.lastSeq : at === i.at) ? { ...i, seen: true } : null
+}
+
+export const inInbox = (s: CardFacts & Stopped): boolean =>
+  needsAnswer(s) || s.interruption?.reason === 'reconnecting' || unseenStop(s) || (s.state === 'error' && !s.interruption)
+
+type ReadNumbered = Stopped & { lastSeq: number; lastReadSeq?: number }
+
+export const readNumberOf = (s: ReadNumbered): number => (unseenStop(s) ? s.lastSeq - 1 : s.lastSeq)
+
+export function stopOfReadNumbered(s: ReadNumbered): Interruption | null {
+  const i = s.interruption ?? null
+  return s.lastReadSeq === undefined ? i : (stopSeen(s, { seq: s.lastReadSeq }) ?? i)
 }

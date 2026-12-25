@@ -461,10 +461,7 @@ export class LinkedMachineConnection {
       await this.sessionMarks.apply((method, params) => client.call(method, params), () => client.connected)
       try {
         await Promise.all(
-          (['sessions', 'projects'] as const).map(async (kind) => {
-            const list = await client.call(kind === 'sessions' ? 'sessions.list' : 'projects.list', {})
-            if (Array.isArray(list)) this.mirror.observe(kind, list)
-          }),
+          (['sessions', 'projects'] as const).map((kind) => this.mirror.askList(kind, () => client.call(kind === 'sessions' ? 'sessions.list' : 'projects.list', {}))),
         )
         await this.mirror.stampFromList((method, params) => client.call(method, params))
       } catch (err) {

@@ -564,7 +564,7 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
       const tool: ToolName = si % 7 === 3 ? 'codex' : 'claude'
       const name = si === 0 ? 'A long conversation' : m.text(g.int(14, 40)).replace(/\.\s*$/, '')
       const createdAt = T0 + si * 3_600_000
-      const info = (lastSeq: number, lastReadSeq: number) =>
+      const info = (lastSeq: number) =>
         SessionInfo.parse({
           id,
           projectId: project.id,
@@ -577,10 +577,9 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
           live: false,
           createdAt,
           lastSeq,
-          lastReadSeq,
           ...sessionLiveDefaults(),
         })
-      store.sessions.upsertSession(info(0, 0))
+      store.sessions.upsertSession(info(0))
       const s = seedSession(store, g, m, {
         id,
         projectId: project.id,
@@ -601,7 +600,7 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
       approvals += s.approvals
       images += s.images
       imageBytes += s.imageBytes
-      store.sessions.upsertSession(info(s.lastSeq, si % 4 === 1 ? Math.max(0, s.lastSeq - g.int(3, 40)) : s.lastSeq))
+      store.sessions.upsertSession(info(s.lastSeq))
       sessions.push({ id, name, projectId: project.id, tool, rows: s.rows, lastSeq: s.lastSeq })
     })
 

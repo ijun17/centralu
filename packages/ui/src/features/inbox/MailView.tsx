@@ -1,31 +1,40 @@
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { closingFiles, type MailItem } from '@cc/protocol/client'
-import { needsAnswer, partyName, type SessionSummary } from '@cc/core'
+import { needsAnswer, partyName, takesDone, type SessionSummary } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
+import type { OwnRow } from '../../components/ChoiceList.js'
 import { Fold } from '../../components/Fold.js'
-import { IconButton } from '../../components/IconButton.js'
-import { StepIcon } from '../../components/icons.js'
+import { usePresence } from '../../components/presence.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
 import { useStore } from '../../store/store.js'
 import { ReplyBox } from '../session/ReplyBox.js'
+import { emptyDraft } from '../session/useReply.js'
 import { CompactHeader } from '../session/SessionHeader.js'
+import { DOCK_FADE, DOCK_ROOM, MessageDock } from '../session/MessageDock.js'
+import { isAtEnd } from '../session/scroll.js'
+import { EDGE_FADE_PX, useEdgeFade } from '../session/useEdgeFade.js'
 import { MailFiles } from '../session/MailFiles.js'
 import { MailSecrets } from '../session/SecretMark.js'
 import { Markdown } from '../session/Markdown.js'
-import { MailChoices, pickedIn } from './MailChoices.js'
+import { MailChoices, answerIn } from './MailChoices.js'
 import { ApprovalCard } from '../approval/ApprovalCard.js'
 import { QuestionCard } from '../approval/QuestionCard.js'
 import { LastAnswer } from '../session/LastAnswer.js'
 import { MailReports } from '../reports/ReplyReports.js'
 import { mailPane, type PaneShows } from './inboxList.js'
-import { RowActions } from './RowActions.js'
-import { replyMode } from './replyMode.js'
+import { ContinueButton, opensAs } from './RowActions.js'
 
-export function MailView({ shows: { mail: m, about, thread }, onOpenSession, onBack }: { shows: PaneShows; onOpenSession: (id: string) => void; onBack?: () => void }) {
-  const done = useStore((s) => s.doneMail)
+export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; onOpenSession: (id: string) => void; onBack?: () => void }) {
+  const { mail: m, about, thread } = shows
   const { reply: theirs, waits, sessionId } = mailPane(m)
   const session = useStore((s) => s.sessions[about?.id ?? sessionId ?? ''])
+  const ownRow = useRef<HTMLButtonElement>(null)
+  const [own, setOwn] = useState(() => ({ open: !emptyDraft(m.id), pressed: 0 }))
+  const choosing = m.needsReply && !!m.choices
+  const line = about && !needsCard(session) ? about : undefined
+  const done = usePresence(about ? !!line && takesDone(line) : waits)
+  const opens = about?.id ?? session?.id
   const scroller = useRef<HTMLDivElement>(null)
   const chain = thread.length > 1
   const above = thread.findIndex((t) => t.id === m.id)
@@ -34,44 +43,98 @@ export function MailView({ shows: { mail: m, about, thread }, onOpenSession, onB
     const opened = el?.querySelector<HTMLElement>('[data-opened]')
     if (el && opened) el.scrollTop += opened.getBoundingClientRect().top - el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).paddingTop)
   }, [m.id, above, chain])
+  useHeldEnd(scroller, thread.length)
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-surface-floor" data-testid="mail-view">
-      {session ? (
-        <CompactHeader session={session} onOpenSession={() => onOpenSession(session.id)} onBack={onBack} />
-      ) : (
-        onBack && (
-          <header className="flex items-center gap-2 border-b border-line px-4 py-2.5">
-            <IconButton label="Back to the list" onClick={onBack} testId="pane-back">
-              <StepIcon dir={-1} />
-            </IconButton>
-          </header>
-        )
+    <div className="relative flex min-h-0 flex-1 flex-col bg-surface-floor" data-testid="mail-view" data-dock-pane>
+      <CompactHeader
+        name={session?.name ?? about?.name ?? partyName(theirs ? m.sender : m.to)}
+        projectId={session?.projectId}
+        onBack={onBack}
+        actions={
+          <>
+            {line && <ContinueButton it={line} at="pane" size="sm" />}
+            {done.shown && (
+              <span className={`flex ${done.leaving ? 'cc-fade-out' : 'cc-fade'}`} inert={done.leaving}>
+                <Button
+                  size="sm"
+                  onClick={() => void (about ? useStore.getState().markDone(about.id) : useStore.getState().doneMail(m.id))}
+                  data-testid={about ? `pane-done-${about.id}` : `mail-done-${m.id}`}
+                >
+                  Done
+                </Button>
+              </span>
+            )}
+            {opens && (
+              <Button size="sm" onClick={() => onOpenSession(opens)} data-testid={session ? 'pane-open-session' : `pane-open-${opens}`}>
+                {about ? opensAs(about) : 'Open session'}
+              </Button>
+            )}
+          </>
+        }
+      />
+      <Thread key={chain ? 'chain' : 'one'} scroller={scroller} shows={shows} session={session} ownRow={theirs ? { ref: ownRow, onPick: () => setOwn({ open: true, pressed: own.pressed + 1 }) } : undefined} />
+      {theirs && (
+        <MessageDock>
+          <Fold open={!choosing || own.open}>
+            <ReplyBox
+              mail={m}
+              own={choosing}
+              pressed={own.pressed}
+              onClose={() => {
+                setOwn({ open: false, pressed: own.pressed + (choosing ? 0 : 1) })
+                ownRow.current?.focus()
+              }}
+            />
+          </Fold>
+        </MessageDock>
       )}
+    </div>
+  )
+}
 
-      <div key={chain ? 'chain' : 'one'} ref={scroller} className="cc-fade flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" data-testid="mail-message">
-        {thread.map((t) =>
-          t.id === m.id ? (
-            <MailBubble key={t.id} mail={m} plain={about !== undefined} opened={chain}>
-              <MailChoices mail={m} open={theirs && m.needsReply} pickedBefore={pickedIn(thread, m.id)} className="w-[85%] pt-2" />
-            </MailBubble>
-          ) : (
-            <MailBubble key={t.id} mail={t}>
-              <MailChoices mail={t} open={false} pickedBefore={pickedIn(thread, t.id)} className="w-[85%] pt-2" />
-            </MailBubble>
-          ),
-        )}
-        {about && session && <SessionAsk session={session} />}
-      </div>
+function useHeldEnd(scroller: RefObject<HTMLElement | null>, mails: number) {
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    let held = false
+    const note = () => {
+      held = isAtEnd(el)
+    }
+    const ro = new ResizeObserver(() => {
+      if (held) el.scrollTop = el.scrollHeight
+      note()
+    })
+    ro.observe(el)
+    el.addEventListener('scroll', note, { passive: true })
+    return () => {
+      ro.disconnect()
+      el.removeEventListener('scroll', note)
+    }
+  }, [scroller, mails])
+}
 
-      {about && !needsCard(session) && <RowActions it={about} at="pane" onOpen={() => onOpenSession(about.id)} className="border-t border-line px-4 py-2" />}
-      {theirs && <Reply mail={m} />}
-      <Fold open={waits}>
-        <div className="flex items-center gap-1.5 border-t border-line px-4 py-2">
-          <Button size="sm" onClick={() => void done(m.id)} data-testid={`mail-done-${m.id}`}>
-            Done
-          </Button>
+function Thread({ scroller, shows: { mail: m, about, thread }, session, ownRow }: { scroller: RefObject<HTMLDivElement | null>; shows: PaneShows; session: SessionSummary | undefined; ownRow: OwnRow | undefined }) {
+  const fade = useEdgeFade(scroller, [thread])
+  return (
+    <div className="cc-fade relative flex min-h-0 flex-1 flex-col">
+      <div ref={scroller} className={`flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-2 ${DOCK_ROOM}`} data-testid="mail-message">
+        <div className="flex shrink-0 grow flex-col gap-3">
+          {thread.map((t) =>
+            t.id === m.id ? (
+              <MailBubble key={t.id} mail={m} plain={about !== undefined} opened={thread.length > 1}>
+                <MailChoices mail={m} open={mailPane(m).reply && m.needsReply} answer={answerIn(thread, m.id)} ownRow={ownRow} className="w-[85%] pt-2" />
+              </MailBubble>
+            ) : (
+              <MailBubble key={t.id} mail={t}>
+                <MailChoices mail={t} open={false} answer={answerIn(thread, t.id)} className="w-[85%] pt-2" />
+              </MailBubble>
+            ),
+          )}
+          {about && session && <SessionAsk session={session} />}
         </div>
-      </Fold>
+      </div>
+      <div ref={fade.top} className="cc-edge-fade-top" style={{ height: EDGE_FADE_PX }} aria-hidden />
+      <div ref={fade.bottom} className="cc-edge-fade-bottom" style={{ height: DOCK_FADE }} aria-hidden />
     </div>
   )
 }
@@ -111,10 +174,4 @@ function MailBubble({ mail: m, plain = false, opened = false, children }: { mail
       {children}
     </div>
   )
-}
-
-function Reply({ mail: m }: { mail: MailItem }) {
-  const answer = useStore((s) => s.answerMail)
-  const mode = useMemo(() => replyMode(m, answer), [m, answer])
-  return <ReplyBox mode={mode} />
 }

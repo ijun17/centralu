@@ -362,7 +362,7 @@
         "shadow-dock-raised": {
           "type": "string",
           "maxLength": 400,
-          "description": "Shadows: Folded composer, raised. A CSS box-shadow"
+          "description": "Shadows: Message box. A CSS box-shadow"
         },
         "shadow-key": {
           "type": "string",

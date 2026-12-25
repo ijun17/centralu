@@ -13,6 +13,7 @@ let searchTargetAt = 0
 
 type FocusActions = Pick<
   AppState,
+  | 'goToRow'
   | 'openSearchHit'
   | 'clearSearchTarget'
   | 'openWaiting'
@@ -21,10 +22,15 @@ type FocusActions = Pick<
 >
 
 export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
-  openSearchHit(sessionId, seq) {
+  goToRow(sessionId, seq) {
     const at = ++searchTargetAt
     set((s) => ({ searchTargets: { ...s.searchTargets, [sessionId]: { seq, at } } }))
-    get().focusSession(sessionId, { targetSeq: seq })
+    if (!get().history[sessionId] || !get().chat[sessionId]?.some((it) => it.storedSeq === seq)) void get().loadHistoryAt(sessionId, seq)
+  },
+
+  openSearchHit(sessionId, seq) {
+    get().goToRow(sessionId, seq)
+    get().focusSession(sessionId)
   },
 
   clearSearchTarget(sessionId, at) {
@@ -92,12 +98,6 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
     }
 
     if (!id) return
-    void get().markRead(id)
-    const cur = get()
-    if (opts?.targetSeq !== undefined) {
-      const targetSeq = opts.targetSeq
-      set((s) => ({ history: { ...s.history, [id]: { oldestSeq: targetSeq, more: false, loading: true } } }))
-      void get().loadHistoryAt(id, targetSeq)
-    } else if (!cur.history[id]) void get().loadHistory(id)
+    if (!get().history[id]) void get().loadHistory(id)
   },
 })

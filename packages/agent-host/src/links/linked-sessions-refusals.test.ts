@@ -16,7 +16,7 @@ const m1: RoutedMachine = {
     return []
   },
   lastKnown: () => null,
-  observe: () => {},
+  askList: (_kind, ask) => ask(),
   hides: () => false,
 }
 

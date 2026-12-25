@@ -58,7 +58,6 @@ export function seedSession(
     name: id,
     autoNamed: false,
     state: 'idle',
-    lastReadSeq: 0,
     lastSeq: 0,
     createdAt: Date.now(),
     waitingSince: null,

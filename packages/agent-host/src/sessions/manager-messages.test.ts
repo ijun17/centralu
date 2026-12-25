@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFile
 import { dirname, join, relative, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo, StoredMessage } from '@cc/protocol'
-import { NormalizedEvent as NormalizedEventSchema } from '@cc/protocol'
+import { inInbox, NormalizedEvent as NormalizedEventSchema } from '@cc/protocol'
+import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { storedRows } from '../dev-services/stored-rows.test-helpers.js'
 import type { TestHost } from '../test-host.js'
@@ -142,23 +143,6 @@ describe('approvals, read state, and messages', () => {
     expect(((await rpc('messages.load', { sessionId: s.id, limit: 1, beforeSeq: before })) as { role: string }[]).map((m) => m.role)).toEqual([last.role])
     const asked = (await rpc('messages.load', { sessionId: s.id, limit: 1, beforeSeq: before, role: 'user' })) as { role: string; payload: { text?: string } }[]
     expect(asked.map((m) => [m.role, m.payload.text])).toEqual([['user', 'First message']])
-  })
-
-  it('a message I sent is automatically marked as read', async () => {
-    const p = await addProject()
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
-    await rpc('agents.send', { sessionId: s.id, text: 'x' })
-    const list = (await rpc('sessions.list', {})) as { lastReadSeq: number }[]
-    expect(list[0]!.lastReadSeq).toBeGreaterThan(0)
-  })
-
-  it('markRead does not go backward', async () => {
-    const p = await addProject()
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
-    await rpc('sessions.markRead', { sessionId: s.id, seq: 10 })
-    await rpc('sessions.markRead', { sessionId: s.id, seq: 3 })
-    const list = (await rpc('sessions.list', {})) as { lastReadSeq: number }[]
-    expect(list[0]!.lastReadSeq).toBe(10)
   })
 })
 
@@ -685,6 +669,89 @@ describe('resets, notices and switches the tool made (#304)', () => {
   })
 })
 
+describe('a stop the person has seen (#3098)', () => {
+  const stopped = async () => {
+    const p = await addProject()
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
+    const stop = async () => {
+      await rpc('agents.send', { sessionId: s.id, text: 'go on' })
+      adapter.handleOf(s.id)!.emitEvent({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: INTERRUPTED_BY_TOOL })
+      return row()
+    }
+    const row = async () => ((await rpc('sessions.list', {})) as SessionInfo[]).find((x) => x.id === s.id)!
+    return { s, stop, row }
+  }
+  const unreadBefore3098 = (r: SessionInfo) => r.lastSeq > r.lastReadSeq!
+
+  it.each(['sessions.markRead', 'sessions.clearError'])('%s marks it seen for every window and for the next start, and touches nothing else', async (method) => {
+    const { s, stop, row } = await stopped()
+    const before = await stop()
+    expect([inInbox(before), unreadBefore3098(before)]).toEqual([true, true])
+    const mark = events.length
+    await rpc(method, { sessionId: s.id, seq: before.lastSeq })
+    const interruption = { ...before.interruption, seen: true }
+    expect(events.slice(mark)).toEqual([{ type: 'interruption', sessionId: s.id, interruption }])
+    const after = await row()
+    expect(after).toEqual({ ...before, interruption, lastReadSeq: before.lastSeq })
+    expect([inInbox(after), unreadBefore3098(after)]).toEqual([false, false])
+    expect(store.sessions.listSessions().find((x) => x.id === s.id)!.interruption).toEqual(interruption)
+    await rpc(method, { sessionId: s.id, seq: before.lastSeq })
+    expect(events).toHaveLength(mark + 1)
+  })
+
+  it('leaves a newer stop unseen when an older window gives the number of a row it read before it', async () => {
+    const { s, stop, row } = await stopped()
+    const first = await stop()
+    const second = await stop()
+    await rpc('sessions.markRead', { sessionId: s.id, seq: first.lastSeq })
+    expect(inInbox(await row())).toBe(true)
+    await rpc('sessions.markRead', { sessionId: s.id, seq: second.lastSeq })
+    expect(inInbox(await row())).toBe(false)
+    expect(inInbox(await stop())).toBe(true)
+  })
+
+  it.each(['sessions.markRead', 'sessions.clearError'])('%s for a stop leaves the next one unseen, though no row came between them', async (method) => {
+    const clock = vi.spyOn(Date, 'now')
+    const { s, row } = await stopped()
+    const h = adapter.handleOf(s.id)!
+    const hitLimit = async (at: number) => {
+      clock.mockReturnValue(at)
+      h.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+      h.emitEvent({ type: 'limit_reached', sessionId: s.id })
+      const { lastSeq, interruption } = await row()
+      const fails = () => h.emitEvent({ type: 'error', sessionId: s.id, error: { code: 'internal', message: 'You have hit your limit', retryable: false } })
+      return { mark: { sessionId: s.id, seq: lastSeq, at: interruption!.at }, fails }
+    }
+    const first = await hitLimit(1_000)
+    first.fails()
+    const seenFirst = { ...first.mark, seq: (await row()).lastSeq }
+    const second = await hitLimit(2_000)
+    expect(second.mark.seq).toBe(seenFirst.seq)
+    await rpc(method, seenFirst)
+    expect(inInbox(await row())).toBe(true)
+    second.fails()
+    await rpc(method, seenFirst)
+    expect(inInbox(await row())).toBe(true)
+    expect(await rpc(method, second.mark)).not.toMatchObject({ newer: true })
+    expect(inInbox(await row())).toBe(false)
+  })
+
+  it.each(['a stop already seen', 'a stop whose Done is on its way'])('an error that comes at rest stands in the Inbox until its own Done, after %s', async (when) => {
+    const { s, stop, row } = await stopped()
+    const { lastSeq: seq, interruption } = await stop()
+    const done = () => rpc('sessions.clearError', { sessionId: s.id, seq, at: interruption!.at })
+    vi.spyOn(Date, 'now').mockReturnValue(interruption!.at + 1)
+    if (when === 'a stop already seen') await done()
+    adapter.handleOf(s.id)!.emitError('the conversation could not be opened again')
+    expect(await done()).toMatchObject({ cleared: false, newer: true })
+    const failed = await row()
+    expect([failed.state, inInbox(failed)]).toEqual(['error', true])
+    await rpc('sessions.clearError', { sessionId: s.id, seq: failed.lastSeq, at: failed.interruption!.at })
+    const after = await row()
+    expect([after.state, inInbox(after)]).toEqual(['idle', false])
+  })
+})
+
 describe("clearing a session's error (#1549)", () => {
   const failed = async () => {
     const p = await addProject()
@@ -694,14 +761,13 @@ describe("clearing a session's error (#1549)", () => {
     return { s, row }
   }
 
-  it('moves an error session to idle and reads it, and keeps the error line in the transcript', async () => {
+  it('moves an error session to idle, and keeps the error line in the transcript', async () => {
     const { s, row } = await failed()
     const seen = (await row()).lastSeq
     expect((await row()).state).toBe('error')
     expect(await rpc('sessions.clearError', { sessionId: s.id, seq: seen })).toEqual({ ok: true, cleared: true, newer: false })
     const after = await row()
     expect(after.state).toBe('idle')
-    expect(after.lastReadSeq).toBe(seen)
     const line = store.messages.loadMessages(s.id, 50).find((r) => r.kind === 'marker')
     expect(line!.payload).toMatchObject({ type: 'error', error: { message: 'app-server exited (code 0)' } })
   })
@@ -715,7 +781,7 @@ describe("clearing a session's error (#1549)", () => {
     expect((await row()).state).toBe('error')
   })
 
-  it('clears only the error the person saw: a later error stays and is not read', async () => {
+  it('clears only the error the person saw: a later error stays', async () => {
     const { s, row } = await failed()
     const seenA = (await row()).lastSeq
     adapter.handleOf(s.id)!.emitError('error B, after a Continue the person did not see')
@@ -725,8 +791,6 @@ describe("clearing a session's error (#1549)", () => {
     expect(await rpc('sessions.clearError', { sessionId: s.id, seq: seenA })).toEqual({ ok: true, cleared: false, newer: true })
     const after = await row()
     expect(after.state).toBe('error')
-    expect(after.lastReadSeq).toBe(seenA)
-    expect(after.lastReadSeq).toBeLessThan(b.lastSeq)
     expect(events.slice(mark).filter((e) => e.type === 'state_change')).toEqual([])
   })
 

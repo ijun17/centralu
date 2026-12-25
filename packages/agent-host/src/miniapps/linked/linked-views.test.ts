@@ -62,7 +62,7 @@ function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = 
       return { appId: d.app.appId, projectId: d.app.projectId, uri: d.uri, origin: d.origin, resource: d.resource }
     },
     lastKnown: () => null,
-    observe: () => {},
+    askList: (_kind, ask) => ask(),
     hides: () => false,
   }
   return { views, m, book }

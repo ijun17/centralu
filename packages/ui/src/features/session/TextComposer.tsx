@@ -1,31 +1,16 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isPlainEscape } from '../../app/keys.js'
 import { IconButton } from '../../components/IconButton.jsx'
 import { PlusIcon } from '../../components/icons.jsx'
 import { Menu, MenuItem, thenClose } from '../../components/Menu.jsx'
 import { isOsFileDrag } from '../files/dragPath.js'
 import { pasteFiles, type FileAttach } from './FileAttach.jsx'
-import { AttachmentStrip, type DraftSecrets } from './attachments.jsx'
+import { AttachmentStrip } from './attachments.jsx'
 import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert } from './ComposerCard.jsx'
-import { SecretEntryRow, type SecretEntering } from './SecretEntryRow.jsx'
-import { SendOrStop, type ButtonShown } from './SendOrStop.jsx'
 import { fitComposerHeight } from './composerFit.js'
+import { droppedText, isTextDrag, replyTakes } from './dragLink.js'
+import { useSecretRow, type ReplySecrets } from './useSecretRow.jsx'
 import { useSendKey } from './useSendKey.js'
-import { composerTakes, droppedText, isTextDrag, replyTakes } from './dragLink.js'
-
-export type InConversation = {
-  sessionId: string
-  inputRef: RefObject<HTMLTextAreaElement | null>
-  framed: boolean
-  strip: ReactNode
-  notice: ReactNode
-  footer: ReactNode
-  onDrop: (dt: DataTransfer) => void
-  onEscape: () => void
-  shown: ButtonShown
-}
-
-export type ReplySecrets = DraftSecrets & { entering: SecretEntering }
 
 export function TextComposer({
   text,
@@ -39,7 +24,9 @@ export function TextComposer({
   sendTestId,
   files,
   secrets,
-  inConversation: at,
+  strip,
+  onEscape,
+  pressed = 0,
 }: {
   text: string
   setText: (next: string | ((prev: string) => string)) => void
@@ -52,37 +39,24 @@ export function TextComposer({
   sendTestId: string
   files?: FileAttach | undefined
   secrets?: ReplySecrets | undefined
-  inConversation?: InConversation
+  strip?: ReactNode
+  onEscape?: (() => void) | undefined
+  pressed?: number
 }) {
   const sendKey = useSendKey()
-  const ownRef = useRef<HTMLTextAreaElement>(null)
-  const inputRef = at?.inputRef ?? ownRef
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const { insertDropped } = useCaretInsert(inputRef, setText)
-  const [opened, setOpened] = useState(0)
-  const openSecret = () => {
-    secrets?.entering.open()
-    setOpened((n) => n + 1)
-  }
-  const pressedIn = useRef<EventTarget | null>(null)
-  const heldKeyStays = (e: KeyboardEvent) => {
-    if (!e.repeat) pressedIn.current = e.target
-    else if (e.target !== pressedIn.current && (e.key === 'Enter' || e.key === 'Escape')) {
-      e.preventDefault()
-      e.stopPropagation()
-    }
-  }
-  const thenWrite = <A extends unknown[]>(act: (...a: A) => void) => (...a: A) => {
-    act(...a)
-    inputRef.current?.focus()
-  }
+  const secret = useSecretRow(inputRef, secrets)
   const words = text.trim()
   const uploading = (files?.uploading ?? 0) > 0
-  const empty = !words && !files?.attachments.length && !secrets?.held.length
-  const blocked = empty || sending || disabled || uploading
+  const blocked = (!words && !files?.attachments.length && !secrets?.held.length) || sending || disabled || uploading
 
   useLayoutEffect(() => {
     if (inputRef.current) fitComposerHeight(inputRef.current)
   }, [text, inputRef])
+  useEffect(() => {
+    if (pressed > 0) inputRef.current?.focus()
+  }, [pressed])
 
   const acceptDrop = (dt: DataTransfer) => {
     const types = [...dt.types]
@@ -93,27 +67,34 @@ export function TextComposer({
 
   return (
     <form
-      className={`px-conversation py-3 ${at?.framed === false ? '' : 'border-t border-line-chrome'}`}
-      onKeyDownCapture={heldKeyStays}
+      className="px-conversation py-3"
+      {...secret.heldKeyStays}
       onSubmit={(e) => {
         e.preventDefault()
         if (!blocked) onSend(words)
       }}
     >
-      {files && <AttachmentStrip attachments={files.attachments} uploading={files.uploading} onRemove={thenWrite(files.remove)} secrets={secrets && { held: secrets.held, remove: thenWrite(secrets.remove) }} />}
-      {secrets && <SecretEntryRow {...secrets.entering} add={thenWrite(secrets.entering.add)} close={thenWrite(() => secrets.entering.change(null))} opened={opened} />}
-      {at?.notice}
       <ComposerCard
-        takes={(types) => (at ? composerTakes(types) : replyTakes(types, !!files))}
-        onDrop={at?.onDrop ?? acceptDrop}
+        takes={(types) => replyTakes(types, !!files)}
+        onDrop={(dt, on) => {
+          if (secret.takesDrop(dt, on)) acceptDrop(dt)
+        }}
         onKeyDown={(e) => {
-          if (!at || !isPlainEscape(e.nativeEvent)) return
+          if (!onEscape || !isPlainEscape(e.nativeEvent)) return
           e.preventDefault()
           e.stopPropagation()
-          at.onEscape()
+          onEscape()
         }}
-        strip={at?.strip}
+        strip={strip}
+        actions={
+          <>
+            {files && <AttachButton take={files.take} onSecret={secret.open} />}
+            <SendButton disabled={blocked} testId={sendTestId} />
+          </>
+        }
       >
+        {files && <AttachmentStrip attachments={files.attachments} uploading={files.uploading} onRemove={secret.thenWrite(files.remove)} secrets={secret.marks} />}
+        {secret.row}
         <textarea
           ref={inputRef}
           className={BOX_TEXT}
@@ -126,16 +107,8 @@ export function TextComposer({
           placeholder={placeholder}
           aria-label={label}
           data-testid={testId}
-          data-composer-session={at?.sessionId}
         />
-        {files && <AttachButton take={files.take} onSecret={secrets && openSecret} />}
-        {at ? (
-          <SendOrStop sessionId={at.sessionId} empty={empty && !uploading} blocked={blocked} testId={sendTestId} shown={at.shown} />
-        ) : (
-          <SendButton disabled={blocked} testId={sendTestId} />
-        )}
       </ComposerCard>
-      {at?.footer}
     </form>
   )
 }
@@ -170,7 +143,9 @@ export function AttachButton({ take, onSecret }: Pick<FileAttach, 'take'> & { on
         placement="top"
         className="shrink-0"
       >
-        <PlusIcon size={15} />
+        <span className="flex size-4.5 items-center justify-center">
+          <PlusIcon size={22} />
+        </span>
       </IconButton>
       {onSecret && (
         <Menu open={open} onClose={close} anchor={trigger.current} trigger={trigger.current} side="above" testId="attach-menu" className="w-36">

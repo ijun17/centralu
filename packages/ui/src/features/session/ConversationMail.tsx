@@ -3,7 +3,7 @@ import { closingFiles, type MailItem, type MailParty } from '@cc/protocol/client
 import { partyName, partyOnComputer } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
-import type { OtherChoice } from '../../components/ChoiceList.js'
+import type { OwnRow } from '../../components/ChoiceList.js'
 import { Fold } from '../../components/Fold.js'
 import { MailIcon } from '../../components/icons.js'
 import { NameAndNote } from '../../components/NameAndNote.js'
@@ -11,7 +11,8 @@ import { Pill } from '../../components/Pill.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
 import { useStore } from '../../store/store.js'
 import { mailPane } from '../inbox/inboxList.js'
-import { MailChoices, pickedIn } from '../inbox/MailChoices.js'
+import { MailChoices, answerIn } from '../inbox/MailChoices.js'
+import { AnsweredQuestion } from './AnsweredQuestion.js'
 import { MailReports } from '../reports/ReplyReports.js'
 import { MailFiles } from './MailFiles.js'
 import { Markdown } from './Markdown.js'
@@ -51,6 +52,7 @@ function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: st
   return (
     <div className={`flex min-w-0 flex-col gap-2 ${sent ? 'items-start' : 'items-end'}`}>
       <div className={`min-w-0 ${byPerson ? 'max-w-[75%]' : 'w-full'} text-md transition-colors duration-150 ${messageBubble(byPerson ? 'mine' : 'theirs', waits)}`} data-mail-by={byPerson ? 'person' : 'other'}>
+        {byPerson && m.replyTo && <AnsweredQuestion mailId={m.replyTo} sessionId={sessionId} />}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 pb-1 text-xs text-ink-muted" data-testid="mail-line-head">
           <span className="flex min-w-0 items-center gap-1.5">
             <MailIcon />
@@ -68,7 +70,7 @@ function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: st
         {byPerson && <MailSecrets secrets={byPerson.secrets} />}
       </div>
       <MailReports mail={m} className="" />
-      {m.choices && <Choices mail={m} open={waits} other={replies && waited ? { label: 'Something else', onPick: reply } : undefined} />}
+      {m.choices && <Choices mail={m} open={waits} ownRow={replies && waited ? { onPick: reply } : undefined} />}
       {replies && (
         <Fold open={!waits || !m.choices} className="pb-1">
           <Button variant="ghost" size="xs" onClick={reply} data-testid="mail-line-reply">
@@ -97,7 +99,7 @@ function Party({ party, from }: { party: MailParty; from: string }) {
   )
 }
 
-function Choices({ mail: m, open, other }: { mail: MailItem; open: boolean; other: OtherChoice | undefined }) {
-  const picked = useStore((s) => (open ? null : pickedIn(Object.values(s.mailPeeks).flatMap((p) => (p.state === 'read' ? [p.mail] : [])), m.id)))
-  return <MailChoices mail={m} open={open} pickedBefore={picked} other={other} className="w-full" />
+function Choices({ mail: m, open, ...row }: { mail: MailItem; open: boolean; ownRow: OwnRow | undefined }) {
+  const answer = useStore((s) => (open ? null : answerIn(Object.values(s.mailPeeks).flatMap((p) => (p.state === 'read' ? [p.mail] : [])), m.id)))
+  return <MailChoices mail={m} open={open} answer={answer} {...row} className="w-full" />
 }

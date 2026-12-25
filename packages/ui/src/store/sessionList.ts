@@ -1,4 +1,4 @@
-import type { NormalizedEvent, SessionInfo } from '@cc/protocol/client'
+import { stopOfReadNumbered, type NormalizedEvent, type SessionInfo } from '@cc/protocol/client'
 import { initialSession, type SessionSummary } from '@cc/core'
 import type { AppState } from './state.js'
 
@@ -19,7 +19,7 @@ function liveFactsOf(
     agentVersion: s.agentVersion,
     machine: s.machine ?? null,
     unreachable: s.unreachable === true,
-    interruption: s.interruption ?? null,
+    interruption: stopOfReadNumbered(s),
     startedFromHub: s.startedFromHub === true,
   }
 }
@@ -40,7 +40,6 @@ export function sessionFromInfo(f: SessionInfo, cur?: SessionSummary): SessionSu
     state: f.state,
     live: f.live,
     lastSeq: Math.max(cur?.lastSeq ?? 0, f.lastSeq),
-    lastReadSeq: f.lastReadSeq,
     waitingSince: f.waitingSince,
     model: f.model,
     effort: f.effort,
