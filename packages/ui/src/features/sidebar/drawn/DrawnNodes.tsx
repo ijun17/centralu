@@ -1,5 +1,5 @@
-import { createElement, memo, useMemo, type HTMLAttributes, type ReactNode, type Ref } from 'react'
-import { layoutClass, layoutFact, layoutTag, type LayoutCondition, type LayoutElement, type LayoutNode, type LayoutTextPart } from '@cc/protocol/sidebar-layout'
+import { memo, useMemo, type ReactNode } from 'react'
+import type { LayoutCondition, LayoutElement, LayoutNode, LayoutTextPart } from '@cc/protocol/sidebar-layout'
 import { useStore } from '../../../store/store.js'
 import { Fold } from '../../../components/Fold.jsx'
 import { AssistantButton } from '../AssistantButton.jsx'
@@ -9,24 +9,13 @@ import { SearchField } from '../../palette/SearchField.jsx'
 import { useDropLine, dropLine } from '../dragDrop.js'
 import { PendingSessionRow } from '../rows/PendingSessionRow.jsx'
 import { AddProjectButton } from '../AddProjectButton.jsx'
+import { drawTag, factAttributes, type TagProps } from './drawTag.js'
 import { DrawnRow } from './DrawnRow.jsx'
 import { DrawnScroll } from './DrawnScroll.jsx'
 import { NoProjects } from '../NoProjects.jsx'
 import { NONE, useListed, useLists } from './lists.js'
-import { layoutFactsOf, PlaceContext, useFlag, useMiniapp, useNameOf, usePlace, useProject, useSession, type DrawnThing, type Place } from './things.jsx'
+import { PlaceContext, useFlag, useMiniapp, useNameOf, usePlace, useProject, useSession, type DrawnThing, type Place } from './things.jsx'
 import { Actions, Arrow, Badges, Counts, Mark, Name } from './RowParts.jsx'
-
-type Props = HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> } & { [data: `data-${string}`]: string | undefined }
-
-export function drawTag(node: Pick<LayoutElement, 'name' | 'classes'>, props: Props, ...inside: ReactNode[]): ReactNode {
-  const className = [...node.classes.map(layoutClass), props.className].filter(Boolean).join(' ')
-  return createElement(layoutTag(node.name), { ...props, className: className || undefined }, ...inside)
-}
-
-export function factAttributes(thing: DrawnThing | null): Props {
-  if (!thing) return {}
-  return Object.fromEntries(Object.entries(layoutFactsOf(thing)).map(([fact, value]) => [layoutFact(fact), value]))
-}
 
 export const DrawnNodes = memo(function DrawnNodes({ nodes }: { nodes: readonly LayoutNode[] }) {
   return nodes.map((node, i) => {
@@ -57,11 +46,12 @@ const WhenFlag = ({ flag, of, children }: { flag: Parameters<typeof useFlag>[0];
 const hasText = (node: LayoutElement): string | undefined => (node.inside.some((inside) => inside.kind === 'text') ? '' : undefined)
 
 function DrawnElement({ node }: { node: LayoutElement }) {
+  const inside = <DrawnNodes nodes={node.inside} />
   switch (node.name) {
     case 'scroll':
-      return <DrawnScroll node={node} />
+      return <DrawnScroll node={node}>{inside}</DrawnScroll>
     case 'row':
-      return <DrawnRow node={node} />
+      return <DrawnRow node={node}>{inside}</DrawnRow>
     case 'fold':
       return <DrawnFold node={node} />
     case 'children':
@@ -89,7 +79,7 @@ function DrawnElement({ node }: { node: LayoutElement }) {
     case 'add-project':
       return drawTag(node, {}, <AddProjectButton />)
     default:
-      return drawTag(node, { 'data-sl-text': hasText(node) }, <DrawnNodes nodes={node.inside} />)
+      return drawTag(node, { 'data-sl-text': hasText(node) }, inside)
   }
 }
 
@@ -139,7 +129,7 @@ export function StartingHere({ projectId }: { projectId: string }) {
   return <PendingSessionRow projectId={projectId} sessions={sessions ?? []} />
 }
 
-function Here({ place, node, props }: { place: Place & { thing: DrawnThing }; node: LayoutElement; props?: Props }) {
+function Here({ place, node, props }: { place: Place & { thing: DrawnThing }; node: LayoutElement; props?: TagProps }) {
   const drawn = drawTag(node, { ...factAttributes(place.thing), ...props, role: 'listitem' }, <DrawnNodes nodes={node.inside} />)
   return <PlaceContext value={place}>{node.when ? <When condition={node.when}>{drawn}</When> : drawn}</PlaceContext>
 }

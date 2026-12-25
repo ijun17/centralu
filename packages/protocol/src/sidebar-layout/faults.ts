@@ -1,4 +1,4 @@
-import { LAYOUT_LIMITS } from './names.js'
+import { LAYOUT_LIMITS } from './limits.js'
 
 export type LayoutFault = { line: number; reason: string }
 

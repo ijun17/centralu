@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isRecord } from '../tolerant.js'
 import { AgentModels } from './tools.js'
-import { LAYOUT_LIMITS } from '../sidebar-layout/names.js'
+import { LAYOUT_LIMITS } from '../sidebar-layout/limits.js'
 
 const LayoutText = z.string().max(LAYOUT_LIMITS.chars).nullable()
 

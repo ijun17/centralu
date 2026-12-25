@@ -1,5 +1,6 @@
 import { oneOf, shortQuote, type Faults } from './faults.js'
-import { LAYOUT_LIMITS, LAYOUT_ROOT, layoutClass } from './names.js'
+import { LAYOUT_LIMITS } from './limits.js'
+import { LAYOUT_ROOT, layoutClass } from './names.js'
 import { isClassName, readSelector } from './selector.js'
 import { isSign, styleTokens, written, type StyleToken } from './style-tokens.js'
 import { StyleValue } from './style-value.js'

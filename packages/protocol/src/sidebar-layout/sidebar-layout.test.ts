@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LAYOUT_GUIDE } from './guide.js'
 import { LAYOUTS, layoutNamed, nameOfLayout } from './layouts.js'
-import { LAYOUT_COLORS, LAYOUT_ELEMENTS, LAYOUT_FACTS, LAYOUT_LIMITS } from './names.js'
+import { LAYOUT_LIMITS } from './limits.js'
+import { LAYOUT_COLORS, LAYOUT_ELEMENTS, LAYOUT_FACTS } from './names.js'
 import { readSidebarLayout, layoutWithoutComments } from './parse.js'
 import { STYLE_PROPERTIES } from './style-values.js'
 

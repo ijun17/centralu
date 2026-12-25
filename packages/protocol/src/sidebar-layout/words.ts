@@ -1,6 +1,6 @@
 import { oneLineText } from '../plain-line.js'
 import { shortQuote, type Faults } from './faults.js'
-import { LAYOUT_LIMITS } from './names.js'
+import { LAYOUT_LIMITS } from './limits.js'
 
 const ENTITIES: ReadonlyMap<string, string> = new Map([
   ['amp', '&'],

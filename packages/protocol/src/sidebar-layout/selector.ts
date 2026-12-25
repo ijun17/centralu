@@ -1,5 +1,6 @@
 import { oneOf, shortQuote, type Faults } from './faults.js'
-import { LAYOUT_ELEMENTS, LAYOUT_FACTS, LAYOUT_LIMITS, LAYOUT_ROOT, layoutClass, layoutFact, layoutTag } from './names.js'
+import { LAYOUT_LIMITS } from './limits.js'
+import { LAYOUT_ELEMENTS, LAYOUT_FACTS, LAYOUT_ROOT, layoutClass, layoutFact, layoutTag } from './names.js'
 import { isSign, written, type StyleToken } from './style-tokens.js'
 
 const CARRIES_FACTS: ReadonlySet<string> = new Set(['project', 'session', 'miniapp', 'row'])

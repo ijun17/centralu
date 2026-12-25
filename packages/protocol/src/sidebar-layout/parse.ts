@@ -1,7 +1,7 @@
 import { Faults, lineFinder, TooManyFaults, type LayoutFault } from './faults.js'
 import type { SidebarLayout } from './layout.js'
 import { readMarkup, type Markup } from './markup.js'
-import { LAYOUT_LIMITS } from './names.js'
+import { LAYOUT_LIMITS } from './limits.js'
 import { readStyle } from './style.js'
 
 export type LayoutReading = { ok: true; layout: SidebarLayout } | { ok: false; faults: LayoutFault[] }

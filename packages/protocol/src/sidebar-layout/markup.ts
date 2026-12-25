@@ -1,6 +1,7 @@
 import { oneOf, shortQuote, type Faults } from './faults.js'
 import type { LayoutCondition, LayoutElement, LayoutNode, LayoutTextPart } from './layout.js'
-import { isLayoutFlag, LAYOUT_ELEMENTS, LAYOUT_FACTS, LAYOUT_LIMITS, LAYOUT_LISTS, type LayoutElementDef, type LayoutThing } from './names.js'
+import { LAYOUT_LIMITS } from './limits.js'
+import { isLayoutFlag, LAYOUT_ELEMENTS, LAYOUT_FACTS, LAYOUT_LISTS, type LayoutElementDef, type LayoutThing } from './names.js'
 import { readWords } from './words.js'
 import { readAttributes, type Attribute } from './attributes.js'
 import { misplaced, nearest, takesInside, type Holders, type Open } from './placement.js'

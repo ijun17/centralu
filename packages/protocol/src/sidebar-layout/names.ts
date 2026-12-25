@@ -1,16 +1,5 @@
 import type { AgentLook } from '../session-state.js'
 
-export const LAYOUT_LIMITS = {
-  chars: 64 * 1024,
-  elements: 200,
-  deep: 12,
-  inSessions: 40,
-  textPiece: 200,
-  selectors: 200,
-  selectorTokens: 24,
-  faults: 20,
-} as const
-
 export type LayoutThing = 'project' | 'session' | 'miniapp'
 export type LayoutList = 'projects' | `sessions.${AgentLook}` | 'project.sessions' | 'project.miniapps' | 'miniapp.sessions'
 export type LayoutListDef = { of: LayoutThing; within: LayoutThing | null }

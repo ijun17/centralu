@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { LayoutElement, LayoutNode } from '@cc/protocol/sidebar-layout'
 import { Popover } from '../../../components/Popover.jsx'
 import { Tooltip } from '../../../components/primitives.jsx'
@@ -6,20 +6,22 @@ import { useDropLine, dropLine } from '../dragDrop.js'
 import { ProjectDetail } from '../project/ProjectDetail.jsx'
 import { menuAtPointer } from '../menus/RowMenu.jsx'
 import { foldKeys } from '../rows/groupFold.js'
-import { DrawnNodes, drawTag, factAttributes } from './DrawnNodes.jsx'
+import { drawTag, factAttributes } from './drawTag.js'
 import { endRenaming, hold, RowContext, startRenaming, useHeldUi, useRenamingHere } from './held.js'
 import { usePlace, type DrawnProject, type DrawnThing } from './things.jsx'
-import { HeldNameInput } from './RowParts.jsx'
+import { HeldNameInput } from './HeldNameInput.jsx'
 
 const holdsPart = (nodes: readonly LayoutNode[], name: LayoutElement['name']): boolean =>
   nodes.some((node) => node.kind === 'element' && (node.name === name || holdsPart(node.inside, name)))
 
-export function DrawnRow({ node }: { node: LayoutElement }) {
+type RowProps = { node: LayoutElement; children: ReactNode }
+
+export function DrawnRow(props: RowProps) {
   const { thing } = usePlace()
-  return thing && <RowOf node={node} thing={thing} />
+  return thing && <RowOf {...props} thing={thing} />
 }
 
-function RowOf({ node, thing }: { node: LayoutElement; thing: DrawnThing }) {
+function RowOf({ node, children, thing }: RowProps & { thing: DrawnThing }) {
   const presser = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLElement | null>(null)
   const foldsBothWays = node.pressFolds && holdsPart(node.inside, 'arrow')
@@ -71,9 +73,7 @@ function RowOf({ node, thing }: { node: LayoutElement; thing: DrawnThing }) {
         }}
       />
     ),
-    <RowContext value={row}>
-      <DrawnNodes nodes={node.inside} />
-    </RowContext>,
+    <RowContext value={row}>{children}</RowContext>,
     renaming && sessionId && !holdsPart(node.inside, 'name') && (
       <Popover open anchor={box} onClose={endRenaming} testId="rename-popover">
         <NameOnItsOwn id={sessionId} name={thing.name} />

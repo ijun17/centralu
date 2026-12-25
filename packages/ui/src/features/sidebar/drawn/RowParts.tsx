@@ -1,7 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { LayoutElement } from '@cc/protocol/sidebar-layout'
 import type { SessionSummary } from '@cc/core'
-import { useStore } from '../../../store/store.js'
 import { useProjectMachine } from '../../../store/selectors.js'
 import { DotsIcon, ChevronIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
@@ -15,29 +14,14 @@ import { SessionBadges } from '../marks/SessionBadges.jsx'
 import { AppHint } from '../apps/AppHint.jsx'
 import { holdsBusy, StopApp } from '../apps/StopApp.jsx'
 import { SessionMark } from '../rows/SessionChildRow.jsx'
-import { SessionNameInput } from '../rows/SessionNameInput.jsx'
-import { drawTag } from './DrawnNodes.jsx'
+import { drawTag } from './drawTag.js'
 import { ProjectName } from './DrawnRow.jsx'
-import { endRenaming, hold, menuIsOf, toggleMenu, useHeldUi, useRow, type HeldMenu } from './held.js'
+import { HeldNameInput } from './HeldNameInput.jsx'
+import { hold, menuIsOf, toggleMenu, useHeldUi, useRow, type HeldMenu } from './held.js'
 import { useLists } from './lists.js'
 import { usePlace, type DrawnMiniapp, type DrawnProject, type DrawnSession } from './things.jsx'
 
 type Part = { node: LayoutElement }
-
-export function HeldNameInput({ id, name }: { id: string; name: string }) {
-  return (
-    <SessionNameInput
-      id={id}
-      initial={name}
-      draft={useHeldUi.getState().draft}
-      onDraft={(draft) => hold({ draft })}
-      onDone={(next) => {
-        endRenaming()
-        if (next && next !== name) void useStore.getState().rename(id, next)
-      }}
-    />
-  )
-}
 
 export function Name({ node }: Part) {
   const { thing } = usePlace()
