@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { closingFiles, type MailItem } from '@cc/protocol/client'
 import { needsAnswer, partyName, takesDone, type SessionSummary } from '@cc/core'
-import { messageBubble } from '../../components/bubble.js'
+import { mailBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
 import type { OwnRow } from '../../components/ChoiceList.js'
 import { Fold } from '../../components/Fold.js'
@@ -122,11 +122,11 @@ function Thread({ scroller, shows: { mail: m, about, thread }, session, ownRow }
           {thread.map((t) =>
             t.id === m.id ? (
               <MailBubble key={t.id} mail={m} plain={about !== undefined} opened={thread.length > 1}>
-                <MailChoices mail={m} open={mailPane(m).reply && m.needsReply} answer={answerIn(thread, m.id)} ownRow={ownRow} className="w-[85%] pt-2" />
+                <MailChoices mail={m} open={mailPane(m).reply && m.needsReply} answer={answerIn(thread, m.id)} ownRow={ownRow} className="w-full pt-2" />
               </MailBubble>
             ) : (
               <MailBubble key={t.id} mail={t}>
-                <MailChoices mail={t} open={false} answer={answerIn(thread, t.id)} className="w-[85%] pt-2" />
+                <MailChoices mail={t} open={false} answer={answerIn(thread, t.id)} className="w-full pt-2" />
               </MailBubble>
             ),
           )}
@@ -165,7 +165,7 @@ function MailBubble({ mail: m, plain = false, opened = false, children }: { mail
       <span className={`text-2xs ${opened ? 'text-ink' : 'text-ink-faint'}`} data-testid={`mail-head-${m.id}`}>
         {partyName(m.sender)} → {partyName(m.to)} · <RelativeAge when={m.createdAt} />
       </span>
-      <div className={`max-w-[75%] break-words text-md ${own || plain ? 'whitespace-pre-wrap' : ''} ${messageBubble(mine ? 'mine' : 'theirs')}`}>
+      <div className={`break-words ${own || plain ? 'whitespace-pre-wrap' : ''} ${mailBubble(mine ? 'mine' : 'theirs')}`}>
         {own || plain ? (own?.text ?? m.body) : <Markdown text={m.body} projectRoot={null} />}
         {own && <MailFiles files={own.attachments} sessionId={m.to.sessionId} />}
         {own && <MailSecrets secrets={own.secrets} />}
