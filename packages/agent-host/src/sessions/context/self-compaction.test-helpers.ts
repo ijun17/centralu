@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { DEFAULT_AUTO_COMPACT } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../../idle.js'
@@ -9,6 +10,20 @@ export { COMPACT_TEXTS, compactAnswer }
 
 function info(over: Partial<SessionInfo> = {}): SessionInfo {
   return { id: 's1', tool: 'claude', state: 'waiting_input', live: true, context: { used: 150_000, window: 200_000, exactness: 'exact' }, ...over } as SessionInfo
+}
+
+const promisesSettled = () => new Promise<void>((resolve) => process.nextTick(resolve))
+
+export async function passFakeTime(ms: number): Promise<void> {
+  let passed = ms === 0
+  if (!passed) setTimeout(() => (passed = true), ms)
+  await promisesSettled()
+  while (!passed) {
+    vi.advanceTimersToNextTimer()
+    await promisesSettled()
+  }
+  vi.advanceTimersByTime(0)
+  await promisesSettled()
 }
 
 export function memorySettings() {

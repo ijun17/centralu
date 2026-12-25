@@ -5,7 +5,7 @@ import { MINUTE_MS } from '../../kernel/time-constants.js'
 import { forAllRuns, type Rng } from '../../property.test-helpers.js'
 import { ContextNudges } from './context-nudges.js'
 import { COMPACT_FLOOR_TOKENS } from './self-compaction.js'
-import { COMPACT_TEXTS, memorySettings, world } from './self-compaction.test-helpers.js'
+import { COMPACT_TEXTS, memorySettings, passFakeTime, world } from './self-compaction.test-helpers.js'
 
 const WINDOW = 400_000
 const SETTING = { ...DEFAULT_AUTO_COMPACT, share: 0.6, idleShare: 0.3, nudgeFirst: 0.3 }
@@ -241,7 +241,7 @@ class Conversation {
 
   private async pass(ms: number): Promise<void> {
     this.w.state.now += ms
-    await vi.advanceTimersByTimeAsync(ms)
+    await passFakeTime(ms)
   }
 
   async take(s: Step): Promise<void> {
@@ -280,7 +280,7 @@ class Conversation {
     if (s.do === 'takes') this.quiet = s.quiet
     if (s.do === 'hook') this.asking = s.asked
     if (s.do === 'letGo') this.letGo()
-    await vi.advanceTimersByTimeAsync(0)
+    await passFakeTime(0)
     this.settle()
   }
 
@@ -319,8 +319,9 @@ describe('a compaction in any order of what can happen to a session (#3190)', ()
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  const always = (holds: (c: Conversation) => void) =>
-    forAllRuns(
+  it('compacts only after enough growth, loses no next step and tells no stale size', async () => {
+    let [sentAgain, arrived, told] = [0, 0, 0]
+    await forAllRuns(
       anyStep,
       LENGTH,
       async (steps) => {
@@ -328,36 +329,18 @@ describe('a compaction in any order of what can happen to a session (#3190)', ()
         const c = new Conversation()
         for (const s of steps) await c.take(s)
         await c.rest()
-        holds(c)
+        const outcomes = c.outcomes()
+        sentAgain += c.sent.filter((s) => s.least !== COMPACT_FLOOR_TOKENS).length
+        arrived += outcomes.filter((s) => s.said === 1).length
+        told += c.notices.length
+        expect(c.sent.filter((s) => s.size < s.least), 'no /compact is sent unless the conversation has grown by enough since its last compaction').toEqual([])
+        expect(outcomes.filter((s) => s.said !== (s.is === 'open' ? 1 : 0)), 'every next step arrives exactly once, or is said to be lost, never neither and never both').toEqual([])
+        expect(c.notices.filter((n) => n.from !== n.read || !n.said.includes(`(${Math.round(n.size / 1000)}k of `)), 'no notice tells a size from before the last compaction').toEqual([])
       },
       RUNS,
     )
-
-  it('no /compact is sent unless the conversation has grown by enough since its last compaction', async () => {
-    let sentAgain = 0
-    await always((c) => {
-      sentAgain += c.sent.filter((s) => s.least !== COMPACT_FLOOR_TOKENS).length
-      expect(c.sent.filter((s) => s.size < s.least)).toEqual([])
-    })
     expect(sentAgain).toBeGreaterThan(RUNS / 10)
-  })
-
-  it('every next step arrives exactly once, or is said to be lost, never neither and never both', async () => {
-    let arrived = 0
-    await always((c) => {
-      const steps = c.outcomes()
-      arrived += steps.filter((s) => s.said === 1).length
-      expect(steps.filter((s) => s.said !== (s.is === 'open' ? 1 : 0))).toEqual([])
-    })
     expect(arrived).toBeGreaterThan(RUNS / 2)
-  })
-
-  it('no notice tells a size from before the last compaction', async () => {
-    let told = 0
-    await always((c) => {
-      told += c.notices.length
-      expect(c.notices.filter((n) => n.from !== n.read || !n.said.includes(`(${Math.round(n.size / 1000)}k of `))).toEqual([])
-    })
     expect(told).toBeGreaterThan(RUNS / 4)
   })
 })
