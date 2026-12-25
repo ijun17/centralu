@@ -16,7 +16,7 @@ function rekeyAgainst(incoming: ChatItem[], taken: Set<number>): ChatItem[] {
   return incoming.map((it) => (taken.has(it.seq) ? { ...it, seq: nextChatKey() } : it))
 }
 
-function settle(live: ChatItem, row: ChatItem): ChatItem {
+export function settle(live: ChatItem, row: ChatItem): ChatItem {
   if ((live.kind === 'assistant' || live.kind === 'reasoning') && row.kind === live.kind && live.text.startsWith(row.text)) {
     return live
   }
@@ -31,7 +31,7 @@ function settle(live: ChatItem, row: ChatItem): ChatItem {
 const isUnsure = (it: ChatItem): boolean => it.kind === 'user' && !!it.pending
 
 function sameLine(live: ChatItem, row: ChatItem): boolean {
-  if (live.kind === 'user' && row.kind === 'user') return isPendingSend(live, row)
+  if (live.kind === 'user' && row.kind === 'user') return isPendingSend(live, row, row.storedSeq)
   if (live.kind === 'mark' && row.kind === 'mark') return live.text === row.text
   return false
 }

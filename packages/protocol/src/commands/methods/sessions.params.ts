@@ -104,6 +104,7 @@ export const sessionsParams = {
     limit: z.number().default(200),
     beforeSeq: z.number().optional(),
     role: StoredMessage.shape.role.optional(),
+    settled: z.boolean().optional(),
   }),
   'messages.mailRow': z.object({ sessionId: SessionId, mailId: z.string() }),
   'messages.subagent': z.object({

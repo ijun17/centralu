@@ -298,6 +298,7 @@ jobs:
       - name: Upload the test times
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        continue-on-error: true
         with:
           name: linux-test-times-${{ matrix.shard }}
           path: ${{ runner.temp }}/vitest-times.json
@@ -404,6 +405,7 @@ jobs:
       - name: Upload the test times
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        continue-on-error: true
         with:
           name: windows-test-times-${{ matrix.shard }}
           path: ${{ runner.temp }}\vitest-times.json
@@ -519,6 +521,7 @@ jobs:
       - name: Upload the test times
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        continue-on-error: true
         with:
           name: macos-test-times-${{ matrix.shard }}
           path: ${{ runner.temp }}/vitest-times.json
@@ -931,6 +934,7 @@ jobs:
       - name: Upload the test times
         if: ${{ !cancelled() && matrix.shards > 1 }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        continue-on-error: true
         with:
           name: windows-test-times-remote-node-${{ matrix.shard }}
           path: ${{ runner.temp }}/vitest-times.json
