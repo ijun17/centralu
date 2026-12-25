@@ -205,14 +205,14 @@ describe('which builds can still read the store (#292)', () => {
     raw(file, (db) => expect(floorOf(db)).toBe(String(FLOOR)))
   })
 
-  it('every step declares whether it breaks older readers; v13, v28, v32, v56, v69, v74, v75, v76 and v78 do, and v3, v11, v21 and v40 are heavy', () => {
+  it('every step declares whether it breaks older readers; v13, v28, v32, v56, v69, v74, v75, v76 and v78 do, and v3, v11, v21, v40 and v88 are heavy', () => {
     type Step = { to: number; breaksOlderReaders: boolean; heavy?: true; minReader?: number }
     const steps = (new Store() as unknown as { migrationSteps(): Step[] }).migrationSteps()
     expect(steps.map((s) => s.to)).toEqual(Array.from({ length: KNOWN - 1 }, (_, i) => i + 2))
     expect(steps.every((s) => typeof s.breaksOlderReaders === 'boolean')).toBe(true)
     expect(steps.filter((s) => s.breaksOlderReaders).map((s) => s.to)).toEqual([13, 28, 32, 56, 69, 74, 75, 76, 78])
     expect(steps.filter((s) => s.minReader !== undefined).map((s) => [s.to, s.minReader])).toEqual([[69, 68], [74, 70], [75, 74], [76, 75], [78, 75]])
-    expect(steps.filter((s) => s.heavy).map((s) => s.to)).toEqual([3, 11, 21, 40])
+    expect(steps.filter((s) => s.heavy).map((s) => s.to)).toEqual([3, 11, 21, 40, 88])
   })
 
   it('a host given a store it cannot read says so on stdout and exits with 1', () => {

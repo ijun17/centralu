@@ -206,7 +206,7 @@ export function CommandPalette() {
     [focusSession, focusProject, askComposerFocus, openSearchHit, openApp, sessions, toggle],
   )
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (composingKey(e)) return

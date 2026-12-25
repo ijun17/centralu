@@ -133,6 +133,31 @@ for (const { key, next } of [
     }).toPass()
   })
 
+test('d pressed just as a failed session starts again does nothing to the next one, though it was marked done here before the Inbox was closed (#3164)', async ({ page }) => {
+  const { a, b } = await threeSessions(page)
+  await failTurn(page, a)
+  await failTurn(page, b)
+  const onB = async () => {
+    await page.getByTestId('counter').click()
+    await row(page, b).click({ position: { x: 40, y: 12 } })
+    await expect(lit(page).getByTestId(`mail-waiting-${b}`)).toBeVisible()
+  }
+  await onB()
+  await page.keyboard.press('d')
+  await expect(row(page, b)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('inbox')).toHaveCount(0)
+  await failTurn(page, b)
+  await onB()
+  await pressOnceShown(page, [{ type: 'state_change', sessionId: b, state: 'working' }], { where: `[data-cursor] [data-testid="mail-waiting-${a}"]` }, 'd')
+  await expect(row(page, a)).toBeVisible()
+  expect(await page.evaluate(() => (window as any).__store.getState().settledHere.id)).toBe(b)
+  await expect(async () => {
+    await page.keyboard.press('d')
+    await expect(row(page, a)).toHaveCount(0, { timeout: 200 })
+  }).toPass()
+})
+
 for (const place of ['session', 'Inbox'] as const)
   test(`y does nothing to a request that has just taken the place of one answered elsewhere, on its card in the ${place} (#3094)`, async ({ page }) => {
     const { b, front } = await threeSessions(page)
