@@ -1,6 +1,5 @@
 import { errorMessage } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
-import { ensureToolPath } from '../env-path.js'
 import { startFolder, usesShippedConpty } from '../os.js'
 import { onShellExit } from './shell-exit.mjs'
 import { KILL_GRACE_MS, killTree, stopTree } from '../os/kill-tree.js'
@@ -69,7 +68,6 @@ export class PtySlot {
     } catch (err) {
       return this.fail(failure('load', errorMessage(err)))
     }
-    ensureToolPath()
     try {
       const handle = spawnPty(mod, launch(), {
         name: 'xterm-256color',

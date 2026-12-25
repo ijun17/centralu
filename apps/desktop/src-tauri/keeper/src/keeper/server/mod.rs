@@ -172,7 +172,7 @@ fn accept_loop(k: &Arc<Keeper>) {
 }
 
 pub(super) fn log(msg: &str) {
-    eprintln!("[keeper] {msg}");
+    eprintln!("{}", super::stamped("keeper", msg));
 }
 
 impl Keeper {

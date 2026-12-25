@@ -78,7 +78,7 @@ export function hubSide(store: Store) {
       },
       o.version,
     )
-    const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links, ...o.services }), machines: () => links.all() })
+    const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links, ...o.services }), machines: () => links.all(), reportsChanged: () => server.broadcast({ type: 'reports_changed' }) })
     handle = without(router.handle, [], o.onCall)
     mgr.layout.links.set(links)
     mgr.late.reader.set(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))

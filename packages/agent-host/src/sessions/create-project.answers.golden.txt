@@ -110,6 +110,12 @@
 
 ## places.make > is removed as the next host starts when a host stopped while making it; a place whose project was deleted keeps its folder
 
+## places.make > one begun while the clean-up at a start runs is not taken for one the last host left
+
+## places.make > one made while the clean-up at a start runs is not settled before its session comes
+
+## places.make > one left part way that cannot be removed keeps none of the others
+
 ## places.make > refuses a branch that is not one, and an address it does not clone, before making anything
 
 ## places.make > keeps its record only for a place, and deletes it with the project
@@ -117,6 +123,8 @@
 ## places.make > goes, folder, project and record, when its last session is archived and nothing in it is unsaved (#2677 D2)
 
 ## places.make > stays while the process of a start that was given up on may still come up in it
+
+## places.make > stays when a session came into its folder after the round had read which folders are in use
 
 ## places.make > goes while a window watches folders in its clone, which on Windows holds the folder too (#2932)
 

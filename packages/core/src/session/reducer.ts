@@ -1,4 +1,4 @@
-import { applyBackgroundTasks, failureExcerpt, lossWithoutStop, nextContext, toolCallLine } from '@cc/protocol/client'
+import { applyBackgroundTasks, failureExcerpt, isInTurn, lossWithoutStop, nextContext, toolCallLine, unseenLoss } from '@cc/protocol/client'
 import type {
   BackgroundTask,
   Interruption,
@@ -53,6 +53,7 @@ export type SessionSummary = {
   machine?: string | null
   unreachable?: boolean
   interruption?: Interruption | null
+  lostInTurn?: boolean
   starred?: boolean
   lastError?: string | null
 }
@@ -70,6 +71,9 @@ export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | '
 
 const PREVIEW_MAX = 80
 const truncate = (s: string) => (s.length > PREVIEW_MAX ? s.slice(0, PREVIEW_MAX) + '…' : s)
+
+export const lossCame = (before: Pick<SessionSummary, 'interruption' | 'lostInTurn'>, now: Interruption | null | undefined): boolean =>
+  unseenLoss(now) && (before.lostInTurn === true || !unseenLoss(before.interruption))
 
 export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: number): SessionSummary {
   const { state, illegal, changed: stateChanged, waitingSince, recovered, cardsDead } = stepSessionState(s, event, now)
@@ -92,6 +96,7 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
         ...s, state, waitingSince, activity, thinking, plan,
         ...(recovered ? { limit: null, lastError: null } : {}),
         ...(stateChanged && state === 'working' ? { interruption: lossWithoutStop(s.interruption) } : {}),
+        ...(s.lostInTurn && !isInTurn(state) ? { lostInTurn: false } : {}),
         ...(cardsDead ? { pendingApproval: null, pendingQuestions: [] } : {}),
       }
 
@@ -139,7 +144,7 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
     case 'agent_version':
       return { ...next, agentVersion: event.version }
     case 'interruption':
-      return { ...next, interruption: event.interruption }
+      return { ...next, interruption: event.interruption, lostInTurn: isInTurn(state) && lossCame(s, event.interruption) }
     case 'session_live':
       return { ...next, live: event.live }
     case 'session_title':

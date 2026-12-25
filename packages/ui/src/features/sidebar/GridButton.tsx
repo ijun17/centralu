@@ -2,13 +2,8 @@ import { useState } from 'react'
 import { useStore } from '../../store/store.js'
 import { GridIcon } from '../../components/icons.jsx'
 import { catalogByKey } from '../../store/app-catalog.js'
+import { menuRow } from './layout.js'
 import { droppedGridList, droppedGridPanel, gridTakes } from '../grid/drop.js'
-
-const SIDEBAR_TILE = 'flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm transition-colors'
-
-export function sidebarTileClass(active: boolean): string {
-  return `${SIDEBAR_TILE} ${active ? 'border-line-strong bg-surface-hover text-ink' : 'border-line bg-surface-raised text-ink-muted hover:border-line-strong hover:text-ink'}`
-}
 
 export function GridButton() {
   const view = useStore((s) => s.view)
@@ -20,7 +15,7 @@ export function GridButton() {
 
   return (
     <button
-      className={`${sidebarTileClass(active)} ${over ? 'shadow-[inset_0_0_0_2px_var(--color-focus)]' : ''}`}
+      className={`${menuRow(active)} ${over ? 'shadow-[inset_0_0_0_2px_var(--color-focus)]' : ''}`}
       onClick={() => setView('grid')}
       aria-pressed={active}
       data-testid="grid-button"
@@ -46,7 +41,7 @@ export function GridButton() {
       }}
     >
       <GridIcon />
-      <span className="truncate font-medium tracking-tight">Grid</span>
+      <span className="truncate">Grid</span>
     </button>
   )
 }

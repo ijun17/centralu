@@ -1,16 +1,21 @@
 import { randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
 import { acquireInstanceLock } from '../dev-services/instance-lock.js'
+import { PROBE_TIMEOUT_MS } from '../env-path.js'
 import { LAUNCH_VARIABLES } from './launch-env.js'
 import { OWNER_MARK, ownerMarkFor } from '../terminal/terminal.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { alive, pidIn } from '../process.test-helpers.js'
 import { refusedHost, posix, setup, startHost, settle, fakeCliOnPath, rpc, hello, endHosts, exitsSoon } from './host-process.test-helpers.js'
 
-afterEach(endHosts)
+const waitingShells: (() => void)[] = []
+afterEach(() => {
+  for (const letItAnswer of waitingShells.splice(0)) letItAnswer()
+  return endHosts()
+})
 
 describe('the host process, started for real', () => {
   const token = 'token-handed-on-stdin-0123456789'
@@ -24,6 +29,7 @@ describe('the host process, started for real', () => {
       CLAUDE_CODE_MESSAGING_TOKEN: 'parent-inbox-secret',
     })
     await host.ready
+    await eventually(() => s.log().includes('PATH augmented (login shell)'), 30_000)
     const probe = s.probeEnv()
     const names = probe.split('\n').map((line) => line.split('=')[0])
     expect(names.filter((n) => (LAUNCH_VARIABLES as readonly string[]).includes(n!))).toEqual([])
@@ -44,6 +50,18 @@ describe('the host process, started for real', () => {
     expect(await hello(port, token)).toBe('hello_ok')
     expect(Array.isArray(await rpc(port, token, 'projects.list', {}))).toBe(true)
     expect(await hello(port, 'some-other-token')).toBe('closed 4001')
+    host.p.stdin.end()
+    expect(await host.exited).toBe(0)
+  }, 60_000 * SLOW)
+
+  it.runIf(!posix)('Windows: asks which rights it runs with once its programs end with it, and before it builds its services (#3188)', async () => {
+    const s = setup()
+    const asked = join(s.dir, 'asked')
+    const noted = `import cp from 'node:child_process'; import { appendFileSync, existsSync, readFileSync } from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const { spawn } = cp; cp.spawn = (...a) => { if (a[0].endsWith('whoami.exe')) appendFileSync(${JSON.stringify(asked)}, JSON.stringify({ inItsJob: readFileSync(${JSON.stringify(join(s.dir, 'host.log'))}, 'utf8').includes('work processes end with this host'), services: existsSync(${JSON.stringify(join(s.dir, 'themes'))}) }) + '\\n'); return spawn(...a) }; syncBuiltinESMExports()`
+    const host = startHost(s, ['--watch-parent'], {}, ['--import', `data:text/javascript,${encodeURIComponent(noted)}`])
+    await host.ready
+    expect(existsSync(join(s.dir, 'themes'))).toBe(true)
+    expect(readFileSync(asked, 'utf8')).toBe('{"inItsJob":true,"services":false}\n')
     host.p.stdin.end()
     expect(await host.exited).toBe(0)
   }, 60_000 * SLOW)
@@ -88,12 +106,14 @@ describe('the host process, started for real', () => {
   async function sweptLog(s: ReturnType<typeof setup>, db: string, worktrees: string, extra: Record<string, string> = {}) {
     const project = randomUUID()
     mkdirSync(join(worktrees, project, randomUUID()), { recursive: true })
+    const partWay = join(worktrees, 'places', `.gone-${randomUUID()}`)
+    mkdirSync(partWay, { recursive: true })
     const host = startHost({ ...s, db }, ['--watch-parent'], extra)
     await host.ready
     const file = join(dirname(db), 'host.log')
     const log = () => (existsSync(file) ? readFileSync(file, 'utf8') : '')
     const said = `kept 1 folder(s) in ${join(worktrees, project)} that no session owns`
-    await eventually(() => log().includes(said), 30_000)
+    await eventually(() => log().includes(said) && !existsSync(partWay), 30_000)
     host.p.stdin?.end()
     expect(await host.exited).toBe(0)
     expect(log()).toContain(said)
@@ -156,7 +176,7 @@ describe('the host process, started for real', () => {
     expect(existsSync(home)).toBe(false)
   }, 60_000 * SLOW)
 
-  it('the log is on before PATH and the lock: a refused start says why in host.log, after the banner', () => {
+  it('the log is on before the lock: a refused start says why in host.log, after the banner', () => {
     const s = setup()
     const owner = acquireInstanceLock(s.db)
     expect(owner.ok).toBe(true)
@@ -166,11 +186,83 @@ describe('the host process, started for real', () => {
       const log = s.log()
       const banner = log.indexOf('[agent-host] started')
       expect(banner).toBeGreaterThanOrEqual(0)
-      expect(log.indexOf(`PATH augmented (${posix ? 'login shell' : 'default candidates'})`)).toBeGreaterThan(banner)
       expect(log.indexOf('Another Centralu is already using this data')).toBeGreaterThan(banner)
     } finally {
       if (owner.ok) owner.release()
     }
+  }, 60_000 * SLOW)
+
+  it('the PATH its launcher hands over is the one it uses, and no login shell runs for it (#3188)', async () => {
+    const s = setup()
+    const host = startHost(s, ['--watch-parent'], { CC_SHELL_PATH: s.appData })
+    await host.ready
+    await eventually(() => s.log().includes('PATH augmented (login shell)'), 30_000)
+    host.p.stdin.end()
+    expect(await host.exited).toBe(0)
+    expect(existsSync(join(s.dir, 'probe-env'))).toBe(false)
+  }, 60_000 * SLOW)
+
+  it('tells the window which Node the login shell finds, its own on Windows, and no one else (#3188)', async () => {
+    const own = { path: realpathSync.native(process.execPath), version: process.version }
+    for (const [startedBy, told] of [['app', [{ node: posix ? null : own }]], ['', []]] as const) {
+      const s = setup()
+      const host = startHost(s, ['--watch-parent'], { CC_STARTED_BY: startedBy })
+      let said = ''
+      host.p.stdout.on('data', (d: Buffer) => (said += String(d)))
+      const nodes = () => said.split('\n').filter((l) => l.startsWith('{"node"')).map((l) => JSON.parse(l) as unknown)
+      await host.ready
+      await eventually(() => s.log().includes('PATH augmented') && nodes().length >= told.length, 30_000)
+      host.p.stdin.end()
+      expect(await host.exited).toBe(0)
+      expect(nodes()).toEqual(told)
+    }
+  }, 120_000 * SLOW)
+
+  const WITHOUT_THE_SHELL_LIMIT = `globalThis.setTimeout = new Proxy(setTimeout, { apply: (t, self, [f, ms, ...rest]) => Reflect.apply(t, self, [f, ms === ${PROBE_TIMEOUT_MS} ? 600_000 : ms, ...rest]) })`
+
+  async function hostWhoseShellWaits() {
+    const s = setup()
+    mkdirSync(join(s.dir, 'worktrees', 'p-gone', randomUUID()), { recursive: true })
+    const cleaning = () => s.log().includes('[worktree] kept 1 folder(s)')
+    const pidFile = join(s.dir, 'shell-pid')
+    const go = join(s.dir, 'shell-may-answer')
+    writeFileSync(s.shell, `#!/bin/sh\necho $$ > "${pidFile}"\ni=0\nwhile [ $i -lt 1200 ] && [ ! -e "${go}" ]; do sleep 0.1; i=$((i+1)); done\necho "__CC_PATH__:${s.appData}"\n`)
+    const letItAnswer = () => writeFileSync(go, '')
+    waitingShells.push(letItAnswer)
+    const host = startHost(s, [], { CC_HOST_TOKEN: token }, ['--import', `data:text/javascript,${encodeURIComponent(WITHOUT_THE_SHELL_LIMIT)}`])
+    return { s, host, cleaning, port: await host.ready, shell: await pidIn(pidFile, 30_000), letItAnswer }
+  }
+
+  it.skipIf(!posix)('is ready while its login shell has not answered: the lists come at once, what runs git and the clean-up wait for the PATH (#3188)', async () => {
+    const { host, cleaning, port, shell, letItAnswer } = await hostWhoseShellWaits()
+    let withGit = false
+    const waiting = rpc(port, token, 'projects.list', {}).then(() => (withGit = true))
+    expect(await rpc(port, token, 'projects.list', { withoutGit: true })).toEqual([])
+    expect(await rpc(port, token, 'sessions.list', {})).toEqual([])
+    expect({ asked: alive(shell), withGit, cleaning: cleaning() }).toEqual({ asked: true, withGit: false, cleaning: false })
+    letItAnswer()
+    await waiting
+    await eventually(cleaning, 30_000)
+    host.p.kill('SIGTERM')
+    expect(await host.exited).toBe(0)
+  }, 60_000 * SLOW)
+
+  it.skipIf(!posix)('takes the login shell it is still asking with it when it is stopped (#3188)', async () => {
+    const { host, shell } = await hostWhoseShellWaits()
+    expect(alive(shell)).toBe(true)
+    host.p.kill('SIGTERM')
+    expect(await host.exited).toBe(0)
+    await eventually(() => !alive(shell))
+  }, 60_000 * SLOW)
+
+  it.skipIf(!posix)('ends, for its launcher to start it again, when what waited for the PATH cannot start (#3188)', async () => {
+    const { s, host, letItAnswer } = await hostWhoseShellWaits()
+    const db = new Database(s.db)
+    db.exec('ALTER TABLE projects RENAME TO projects_gone')
+    db.close()
+    letItAnswer()
+    expect(await exitsSoon(host)).toBe(1)
+    expect(s.log()).toContain('failed to start: no such table: projects')
   }, 60_000 * SLOW)
 
   it('a store a newer Centralu wrote is refused like a lock conflict: exit 1 with the reason on stdout and in the log, no stack, the store untouched (#292)', () => {

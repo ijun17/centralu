@@ -101,11 +101,11 @@ export class ReportsMock {
       const { html: _html, ...entry } = report
       return entry
     },
-    frame: async ({ id, machine, capture }) => {
+    frame: async ({ id, machine, capture, print }) => {
       const report = this.reportFiles.get(reportKey({ id, machine: machine ?? null }))
       if (!report) return { url: null, refused: 'gone' }
       const html = capture ? `<script>parent.postMessage({ ${REPORT_POST}: { kind: 'preview', png: '${this.capturedPng}' } }, '*')</script>` : report.html
-      return { url: URL.createObjectURL(new Blob([html], { type: 'text/html' })), refused: null }
+      return { url: URL.createObjectURL(new Blob([html], { type: 'text/html' })), refused: null, prints: print }
     },
     preview: async ({ id, machine }) => ({ png: this.previews.get(reportKey({ id, machine: machine ?? null })) ?? null }),
     savePreview: async ({ id, png, machine }) => {

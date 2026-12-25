@@ -38,11 +38,11 @@ import {
 import { canonicalKey, canonicalPath, isMissingPathError } from '../../dev-services/path-guard.js'
 import { prepareWorktreeDependencies } from './worktree-dependencies.js'
 import { worktreeFolderState } from './worktree-folder.js'
+import { LeftoverWorktrees } from './worktree-sweep.js'
 import { ownBranch, UnstartedWorktrees } from './worktree-unstarted.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { durationText } from '../../timing.js'
 import { realOs } from '../../os/real.js'
-import { isUuid } from '../../kernel/uuid.js'
 import type { SessionCore } from '../session-core.js'
 import type { SessionsModules } from '../other-modules.js'
 
@@ -59,17 +59,9 @@ type Found = Omit<ForkFound, 'fact'> & { fact: ForkNote }
 
 type TakenBranch = Found & { sha: string; existing: boolean }
 
-function childFolders(dir: string): string[] {
-  try {
-    return realOs().files.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
-  } catch {
-    return []
-  }
-}
-
 export type WorktreeStatus = { path: string; branch: string; dirty: boolean; changedFiles: number; more?: true; unknown?: true }
 
-export type WorktreeHost = Pick<SessionCore, 'meta' | 'store'> & { readonly sessionTexts: Pick<SessionTexts, 'forkNote'>; readonly worktreeRoot: string }
+export type WorktreeHost = Pick<SessionCore, 'meta' | 'starting' | 'store'> & { readonly sessionTexts: Pick<SessionTexts, 'forkNote'>; readonly worktreeRoot: string }
 
 export type WorktreeOwn = {
   readonly access: Pick<SessionAccess, 'sessionsInside'>
@@ -77,20 +69,29 @@ export type WorktreeOwn = {
 }
 
 export class WorktreeSessions {
+  readonly worktreeCleanup = new Map<string, string>()
+
   constructor(
     private readonly host: WorktreeHost,
     private readonly own: () => WorktreeOwn,
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {
+    this.leftovers = new LeftoverWorktrees({
+      host,
+      projects: () => modules().projects,
+      unstarted: () => this.unstarted.ids(),
+      removing: this.worktreeCleanup,
+    })
     this.unstarted = new UnstartedWorktrees({
       host,
       projects: () => modules().projects,
       pathFor: (projectId, id) => this.worktreePathFor(projectId, id),
-      owned: (path) => this.ownedFolder(path),
+      owned: (path) => this.leftovers.owned(path),
       discard: (...asked) => this.discardNewWorktree(...asked),
     })
   }
 
+  readonly leftovers: LeftoverWorktrees
   readonly unstarted: UnstartedWorktrees
 
   async createWorktree(
@@ -207,46 +208,6 @@ export class WorktreeSessions {
     console.error(`[worktree] removed the archived session ${sid.slice(0, 8)}'s worktree at ${holder.path} to start a new one on ${branch}`)
   }
 
-  sweepLeftoverWorktrees(): Promise<void> {
-    const root = this.host.worktreeRoot
-    const projects = childFolders(root)
-      .filter(isProjectId)
-      .map((projectId) => ({ projectId, folders: childFolders(join(root, projectId)).filter(isUuid).map((name) => join(root, projectId, name)) }))
-    return (async () => {
-      for (const { projectId, folders } of projects) {
-        const orphans = folders.filter((path) => !this.ownedFolder(path) && !this.unstarted.has(basename(path)))
-        if (!orphans.length) continue
-        let repo: string
-        try {
-          repo = this.modules().projects.registry.cwdOf(projectId)
-        } catch {
-          console.error(`[worktree] kept ${orphans.length} folder(s) in ${join(root, projectId)} that no session owns: no project ${projectId} is registered here`)
-          continue
-        }
-        for (const path of orphans) {
-          if (this.ownedFolder(path) || !realOs().files.existsSync(path)) continue
-          await gitWorktreeRemove(repo, path, { worktreeRoot: root, leftoverOnly: true }).then(
-            () => console.error(`[worktree] removed ${path}: a worktree removal had left it part way, and no session owns it`),
-            (e: Error) => console.error(`[worktree] kept ${path}, which no session owns: ${e.message.trim()}`),
-          )
-        }
-      }
-    })()
-  }
-
-  private ownedFolder(path: string): boolean {
-    const id = basename(path)
-    if (this.host.meta.has(id) || this.host.store.trash.isTrashed(id)) return true
-    const roots = [this.host.worktreeRoot, canonicalPath(this.host.worktreeRoot)]
-    const real = canonicalPath(path)
-    const sessions = [...this.host.meta.values(), ...this.host.store.sessions.readSessions('1 = 1')]
-    return sessions.some((s) => {
-      if (s.id === id) return true
-      const used = [s.worktree?.path, this.host.store.sessions.sessionCwd(s.id)]
-      return used.some((p) => p != null && roots.some((r) => realOs().paths.inside(r, p)) && realOs().paths.inside(real, canonicalPath(p)))
-    })
-  }
-
   async discardNewWorktree(cwd: string, worktree: Worktree, projectId: string, keepBranch = false, recheck?: () => Promise<unknown>): Promise<LeftBehind[]> {
     this.unstarted.removing(basename(worktree.path))
     const left: LeftBehind[] = []
@@ -334,8 +295,6 @@ export class WorktreeSessions {
     return problems
   }
 
-  readonly worktreeCleanup = new Map<string, string>()
-
   async worktreeStatus(sessionId: string): Promise<WorktreeStatus | null> {
     const m = this.host.meta.get(sessionId)
     if (!m?.worktree) return null
@@ -351,7 +310,11 @@ export class WorktreeSessions {
     if (this.worktreeCleanup.size === 0) return false
     if (this.worktreeCleanup.has(sessionId)) return true
     const cwd = this.host.store.sessions.sessionCwd(sessionId) ?? this.host.meta.get(sessionId)?.worktree?.path
-    if (!cwd) return false
+    return !!cwd && this.beingRemoved(cwd)
+  }
+
+  beingRemoved(cwd: string): boolean {
+    if (this.worktreeCleanup.size === 0) return false
     const path = canonicalPath(cwd)
     for (const folder of this.worktreeCleanup.values()) if (realOs().paths.inside(folder, path)) return true
     return false
