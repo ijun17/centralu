@@ -434,9 +434,9 @@ export class Conversation {
   }
 
   private async swap(left: 'nothing' | 'limit' | 'window'): Promise<void> {
-    await this.letGo()
     this.leaving.now = true
     this.context.stop()
+    await this.letGo()
     const told = this.told.length
     this.context.observe(requestOf(MOST), false)
     this.context.observe({ type: 'turn_complete', sessionId: 's1' }, true)

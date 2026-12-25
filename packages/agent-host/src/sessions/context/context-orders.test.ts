@@ -80,6 +80,24 @@ const STOPPED_WHILE_THE_NEXT_STEP_IS_ON_ITS_WAY: Step[] = [
   { do: 'end', how: 'limit', read: false },
 ]
 
+const HOST_LEAVES_AS_A_STOPPED_STEP_IS_HELD_AND_A_NOTE_WAITS: Step[] = [
+  { do: 'takes', notes: 'not now' },
+  { do: 'begin' },
+  { do: 'work', grow: 90_000, ms: 1_000 },
+  { do: 'ask', then: true },
+  { do: 'end', how: 'stopped', read: true },
+  { do: 'begin' },
+  { do: 'ask', then: true },
+  { do: 'end', how: 'done', read: true },
+  { do: 'begin' },
+  { do: 'hook', asked: true },
+  { do: 'compacts', to: 5_000 },
+  { do: 'end', how: 'done', read: true },
+  { do: 'begin' },
+  { do: 'end', how: 'stopped', read: false },
+  { do: 'swap', left: 'nothing' },
+]
+
 const AT_LEAST = {
   message: 5_000, begin: 8_000, work: 9_000, ask: 2_000, shrinks: 900, compacts: 300, read: 3_000, end: 8_000, refuse: 30, card: 600, answer: 400, gone: 700, deleted: 650, woke: 270, back: 700, swap: 800, reset: 300, blank: 600, time: 8_000, background: 200, takes: 1_000, hook: 1_000, restart: 600, letGo: 600, model: 800, renamed: 700, setting: 800,
   'sent after a compaction': 100, 'step arrived': 500, 'reminder told': 600, 'reminder waited': 100, refusal: 1_000, 'stopped with a request': 200, 'own compaction': 200, 'marked turn': 300, 'unmarked turn': 8_000, 'second reminder': 100, 'share told before a restart': 70, 'older reading left out': 200, 'estimate shown': 2_000, 'limit read': 1_000, 'window forgotten': 40,
@@ -113,6 +131,7 @@ describe('the context of a session, in any order of what can happen to it (#3196
     }
     await play(NEXT_STEP_ASKED_WHILE_ANOTHER_IS_ON_ITS_WAY)
     await play(STOPPED_WHILE_THE_NEXT_STEP_IS_ON_ITS_WAY)
+    await play(HOST_LEAVES_AS_A_STOPPED_STEP_IS_HELD_AND_A_NOTE_WAITS)
     await forAllRuns(anyStep, LENGTH, play, RUNS)
     expect(console.error).not.toHaveBeenCalledWith(expect.stringMatching(/sweep failed/))
     const rare = (Object.keys(AT_LEAST) as Seen[]).filter((what) => (seen.get(what) ?? 0) < AT_LEAST[what])

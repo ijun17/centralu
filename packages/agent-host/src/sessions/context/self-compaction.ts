@@ -739,7 +739,6 @@ export class SelfCompaction {
     this.waits.clear()
     for (const t of this.settling.values()) clearTimeout(t)
     this.settling.clear()
-    this.owed.clear()
   }
 
   private sweepSafely(): void {
