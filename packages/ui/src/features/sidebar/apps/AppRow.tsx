@@ -19,6 +19,7 @@ const APP_HINT: Partial<Record<MiniappStatus, string>> = {
   invalid: 'invalid',
   unconfirmed: 'not enabled',
 }
+const BROKEN: ReadonlySet<MiniappStatus> = new Set(['crashed', 'failed', 'invalid'])
 
 export function AppRow({
   app,
@@ -70,7 +71,7 @@ export function AppRow({
         <span className="truncate">{app.title}</span>
         {hint && (
           <span
-            className={`ml-auto shrink-0 text-2xs ${waitsForYou ? 'text-ink' : 'text-ink-faint'}`}
+            className={`ml-auto shrink-0 text-2xs ${waitsForYou || BROKEN.has(app.info.status) ? 'text-ink' : 'text-ink-faint'}`}
             data-testid="app-row-hint"
             data-asking={waitsForYou || undefined}
           >
