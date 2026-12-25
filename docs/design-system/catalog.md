@@ -190,7 +190,7 @@ Drawn by: design-system.md §5.
 
 `packages/ui/src/components/ListRow.tsx`
 
-A row of a list the person moves through with keys (the Inbox's): `ListRow`: the row is one button, the row the keys are on is filled, and its content wraps on a narrow width (§6). `trailing` holds the row's own actions, `below` what stands under it, `compact` takes less height for a long list of two-line rows, and `current` marks the page the person is on. The sidebar's tree rows are drawn their own way
+A row of a list the person moves through with keys (the Inbox's): `ListRow`: the row is one button, the row the keys are on is filled, and its content wraps on a narrow width (§6). `trailing` holds the row's own actions, `below` what stands under it, `compact` takes less height for a long list of two-line rows, and `current` marks the page the person is on. The sidebar's rows are drawn their own way
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
