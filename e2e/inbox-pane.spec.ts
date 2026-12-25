@@ -389,6 +389,24 @@ test('a read that failed with the cursor on its mail is tried again when the lis
   await expect(right(page).getByTestId(`mail-bubble-${reply}`)).toContainText('Did WebKit pass?')
 })
 
+test('a message its session never got is a row with no Continue, and opening the session takes the row away (#3111)', async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Deploy')
+  await newSession(page, 'alpha', 'In front')
+  await page.evaluate((s) => {
+    const m = (window as any).__mock
+    m.emit({ type: 'interruption', sessionId: s, interruption: { reason: 'interrupted', at: Date.now(), undelivered: true } })
+    m.emit({ type: 'state_change', sessionId: s, state: 'waiting_input', reason: 'interrupted' })
+  }, sid)
+  await page.getByTestId('counter').click()
+  await expect(page.getByTestId(`mail-waiting-${sid}`)).toContainText('stopped before it got your message. Send it again')
+  await expect(page.locator(`[data-testid="inbox-continue-${sid}"], [data-testid="pane-continue-${sid}"]`)).toHaveCount(0)
+  await page.getByTestId(`inbox-open-${sid}`).click()
+  await expect(page.getByTestId('stop-note-words')).toHaveText('Stopped: message not delivered')
+  await expect(page.getByTestId('stop-note-continue')).toHaveCount(0)
+  await expect(page.getByTestId('count-waiting')).toHaveText('0')
+})
+
 test('the rows read as mail: a long name cut in the line, and every stop leads to its session (#2985)', async ({ page }) => {
   await wide(page)
   const names = ['Checkout flow: payment retries and the declined-card message for the new provider', 'Deploy', 'Docs', 'Parser', 'Search']

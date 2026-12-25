@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { APP_CALL_TIMEOUT_MS, APP_CARD_ANSWER_MS, DEFAULT_CALL_BUDGET_MS, GIT_WRITE_TIMEOUT_MS, callBudgetMs, unsentBudgetMs } from './call-budget.js'
 
 describe('callBudgetMs (#2170)', () => {
-  it('gives a call that can revive a session 180 s, and an unlisted one 30 s', () => {
+  it('gives a call that can revive a session or has a tool check a key 180 s, and an unlisted one 30 s', () => {
     expect(callBudgetMs('agents.resumeSession')).toBe(180_000)
     expect(callBudgetMs('projects.create')).toBe(180_000)
+    expect(callBudgetMs('agents.signInWithKey')).toBe(180_000)
     expect(callBudgetMs('sessions.list')).toBe(DEFAULT_CALL_BUDGET_MS)
     expect(callBudgetMs('no.such.method')).toBe(30_000)
   })

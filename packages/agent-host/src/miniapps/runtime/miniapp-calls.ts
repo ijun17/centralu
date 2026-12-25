@@ -4,6 +4,7 @@ import type { CallToolResult, Tool } from '@modelcontextprotocol/client'
 import type { MiniappLifecycle } from './miniapp-lifecycle.js'
 import type { MiniappEntry, Blocker, OpenRun } from './miniapp-entry.js'
 import type { MiniappProcess } from '../process/miniapp-process.js'
+import { isTooLarge, toolAnswerTooLarge } from '../process/large-answer.js'
 import { chainStart, madeFor as madeForSession } from './chain-start.js'
 import { RUN_META, type AgentCaller, type CallOrigin } from '../rules/broker-terms.js'
 import type { NewError } from './errors.js'
@@ -170,7 +171,7 @@ export class MiniappCalls {
         } catch (err) {
           if (abort.signal.aborted) return done('cancelled', null, 'The caller cancelled this call')
           if (proc.stoppedFor) return done('error', null, `${e.ref.appId} was stopped while this call ran (${proc.stoppedFor}), so it may have done part of it.`)
-          return done('error', null, (err as Error).message)
+          return done('error', null, isTooLarge(err) ? toolAnswerTooLarge(name) : (err as Error).message)
         } finally {
           this.openRuns.delete(runId)
           abort.abort()

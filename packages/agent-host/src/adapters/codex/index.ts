@@ -1,13 +1,16 @@
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
-import { type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
+import { setupOfDetection, type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
 import { whichTool } from '../../env-path.js'
 import { toolCommand, toolLaunch } from '../../tool-launch.js'
 import { execTool } from '../../tool-run.js'
 import { installedCliVersion, newerOnNpm } from '../../kernel/cli-version.js'
 import { stillOld, updateItself, type UpdateRun } from '../self-update.js'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
+import { openInBrowser } from '../../os/open-browser.js'
+import { ToolSignIn } from '../core/sign-in.js'
 import { withCodexClient } from './short-lived.js'
+import { CODEX_SIGN_IN_WAYS, codexSignIn } from './sign-in.js'
 import { CODEX_DESCRIPTOR } from './descriptor.js'
 import { codexHome } from './home.js'
 import { codexApiUrl } from './api-url.js'
@@ -40,7 +43,14 @@ function signInFileStamp(path: string): string | undefined {
 
 export class CodexAdapter implements AgentAdapter {
   readonly tool = 'codex' as const
-  constructor(private readonly deps: { git: SandboxGit; spawn?: (spec: AgentSpawnSpec) => AgentProcess }) {}
+  readonly setup: ToolSignIn
+  constructor(private readonly deps: { git: SandboxGit; spawn?: (spec: AgentSpawnSpec) => AgentProcess; openUrl?: (url: string) => void }) {
+    this.setup = new ToolSignIn({
+      label: CODEX_DESCRIPTOR.label,
+      ways: CODEX_SIGN_IN_WAYS,
+      run: codexSignIn({ openUrl: deps.openUrl ?? openInBrowser, ...(deps.spawn ? { spawn: deps.spawn } : {}) }),
+    })
+  }
   apiUrl(): Promise<string> {
     return codexApiUrl()
   }
@@ -103,6 +113,7 @@ export class CodexAdapter implements AgentAdapter {
         installed: true,
         loggedIn,
         detail: loggedIn ? version : `${version} · login required`,
+        setup: this.setup.detected(setupOfDetection(true, loggedIn), signInStamp),
         ...(signInStamp === undefined ? {} : { signInStamp }),
       }
     } catch {
@@ -111,6 +122,7 @@ export class CodexAdapter implements AgentAdapter {
         installed: false,
         loggedIn: false,
         detail: 'codex CLI not found (check with `which codex` in a terminal)',
+        setup: this.setup.detected(setupOfDetection(false, false)),
       }
     }
   }

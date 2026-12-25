@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import type { SessionHandle } from '../contract.js'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 type Input = { uuid: string; shouldQuery?: boolean; message: { content: { text: string }[] } }
@@ -158,6 +159,65 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
   })
 })
 
+describe('a session that closes on a message the CLI holds (#3141)', () => {
+  const back = (events: NormalizedEvent[]) => events.flatMap((e) => (e.type === 'notice' && e.undelivered ? [e.undelivered] : []))
+  const receipt = (input: Input, state: string) => ({ type: 'command_lifecycle', command_uuid: input.uuid, state })
+
+  it.each([
+    ['before its first word', '2.1.296', [], [['hello']]],
+    ['once it queued it', '2.1.296', ['queued'], [['hello']]],
+    ['once it queued it, its version not known yet', undefined, ['queued'], [['hello']]],
+    ['once it started it', '2.1.296', ['queued', 'started'], []],
+  ])('gives it back once or not at all, by what the CLI said: %s', async (_when, version, states, words) => {
+    const { handle, events } = await session('close', version)
+    cli.answer = (input, say) => {
+      for (const state of states) say(receipt(input, state))
+    }
+    handle.send('hello', { origin: { kind: 'human' } })
+    await vi.waitFor(() => expect(cli.read).toHaveLength(1))
+    await new Promise((r) => setImmediate(r))
+    await handle.dispose()
+    await handle.dispose()
+    expect(back(events)).toEqual(words)
+  })
+
+  it('keeps a message that joined the running turn, and gives back the one behind it', async () => {
+    const { handle, events } = await ran('close-joined')
+    cli.answer = (input, say) => {
+      say(receipt(input, 'queued'))
+      if (input.message.content[0]!.text !== 'third') say(receipt(input, 'started'))
+    }
+    for (const text of ['first', 'second', 'third']) handle.send(text, { origin: { kind: 'human' } })
+    await vi.waitFor(() => expect(cli.read).toHaveLength(4))
+    await new Promise((r) => setImmediate(r))
+    await handle.dispose()
+    expect(back(events)).toEqual([['third']])
+  })
+
+  it('gives back a message it had started and lost to the refresh race, once it is written again', async () => {
+    const { handle, events } = await ran('close-race')
+    cli.answer = (input, say) => {
+      cli.answer = () => {}
+      say(receipt(input, 'started'))
+      say({ type: 'result', subtype: 'success', is_error: true, result: RACE, user_message_uuids: [input.uuid], modelUsage: {} })
+    }
+    handle.send('hello again', { origin: { kind: 'human' } })
+    await vi.waitFor(() => expect(cli.read).toHaveLength(3))
+    await handle.dispose()
+    expect(back(events)).toEqual([['hello again']])
+  })
+
+  it('keeps the message of the turn when the CLI sends no receipts', async () => {
+    cli.version = '2.1.280'
+    const { handle, events } = await ran('close-older')
+    cli.answer = () => {}
+    for (const text of ['first', 'second']) handle.send(text, { origin: { kind: 'human' } })
+    await vi.waitFor(() => expect(cli.read).toHaveLength(3))
+    await handle.dispose()
+    expect(back(events)).toEqual([['second']])
+  })
+})
+
 describe('a message with a text ahead of it', () => {
   const told = (input: Input) => ({ type: 'result', subtype: 'success', is_error: false, num_turns: 0, result: '', user_message_uuid: input.uuid, user_message_uuids: [input.uuid], modelUsage: {} })
   const texts = () => cli.read.map((r) => r.message.content[0]!.text)
@@ -199,6 +259,20 @@ describe('a message with a text ahead of it', () => {
     await handle.dispose()
   })
 
+  it.each([
+    ['a Stop', (handle: SessionHandle) => handle.interrupt()],
+    ['a close', (handle: SessionHandle) => handle.dispose()],
+  ])('joined to a notice gives back only the person’s words on %s (#3141)', async (_how, end) => {
+    const { handle, events } = await ran('joined')
+    cli.answer = (input) => void cli.cancelled.push(input.uuid)
+    handle.send('first')
+    handle.send('a notice\n\nhello', { words: 'hello' })
+    await vi.waitFor(() => expect(cli.cancelled).toHaveLength(2))
+    void end(handle)
+    await vi.waitFor(() => expect(events.flatMap((e) => (e.type === 'notice' && e.undelivered ? [e.undelivered] : []))).toEqual([['hello']]))
+    await handle.dispose()
+  })
+
   it('a Stop while the CLI still starts ends the turn and gives the message back', async () => {
     const { handle, events } = await session('ahead-starting')
     cli.answer = (input) => {
@@ -234,7 +308,10 @@ describe('a message with a text ahead of it', () => {
     }
     handle.send('hello', HELLO)
     await vi.advanceTimersByTimeAsync(TURN_START_MS)
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { message: expect.stringMatching(/^1 message\(s\) got no turn from Claude Code/) } })
+    expect(events.slice(-2)).toEqual([
+      expect.objectContaining({ type: 'notice', level: 'warning', text: expect.stringMatching(/^1 message\(s\) got no turn from Claude Code/), undelivered: ['hello'] }),
+      expect.objectContaining({ type: 'error', error: expect.objectContaining({ message: expect.stringMatching(/^Claude Code started no turn/) }) }),
+    ])
     await handle.dispose()
   })
 
@@ -275,13 +352,16 @@ describe('input the CLI starts no turn for (#2377)', () => {
     await handle.dispose()
   })
 
-  it('the person’s input is said not delivered', async () => {
+  it('the person’s input is said not delivered, and goes back to them (#3141)', async () => {
     vi.useFakeTimers()
     const { handle, events } = await ran('silent-person')
     cli.answer = () => {}
     handle.send('hello', { origin: { kind: 'human' } })
     await vi.advanceTimersByTimeAsync(TURN_START_MS)
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { message: expect.stringMatching(/^1 message\(s\) got no turn from Claude Code/) } })
+    expect(events.slice(-2)).toEqual([
+      expect.objectContaining({ type: 'notice', level: 'warning', text: expect.stringMatching(/^1 message\(s\) got no turn from Claude Code/), undelivered: ['hello'] }),
+      expect.objectContaining({ type: 'error', error: expect.objectContaining({ message: expect.stringMatching(/^Claude Code started no turn/) }) }),
+    ])
     expect(handle.queuedInputs!()).toBe(0)
     await handle.dispose()
   })

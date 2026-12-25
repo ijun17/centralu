@@ -1,6 +1,6 @@
 import type { ToolSetupFailureReason } from '@cc/protocol'
 
-export class InstallFailure extends Error {
+export class SetupFailure extends Error {
   constructor(
     readonly reason: ToolSetupFailureReason,
     message: string,

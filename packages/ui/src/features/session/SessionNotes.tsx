@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { CONTINUE_WORDS, turnStop, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
+import { CONTINUE_WORDS, continuable, turnStop, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
 import { lastTurnRefusedModel, useStore } from '../../store/store.js'
 import { useMachineName } from '../../store/selectors.js'
 import { turnStopLabel } from '../../components/primitives.jsx'
@@ -65,7 +65,7 @@ export function StopNote({ sessionId, stop: current }: { sessionId: string; stop
             {pickModel && ' · pick another model'}
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-2">
-            {said.kind === 'stopped' && (
+            {continuable(said) && (
               <Button
                 size="sm"
                 className="shrink-0"

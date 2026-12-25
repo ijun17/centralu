@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ToolSetup, ToolStatus } from '@cc/protocol/client'
-import { changedSetupTools, setupOf, setupStates, setupView, signedOutTools, verifyUriOf, withLiveSetups } from './setupLine.js'
+import { changedSetupTools, offersMore, setsUpHere, setupOf, setupStates, setupView, signedOutTools, verifyUriOf, withLiveSetups } from './setupLine.js'
 
 const managed = (over: Partial<ToolSetup>): ToolSetup => ({ state: 'ready', install: 'centralu', signIn: 'centralu', ...over })
 const status = (name: string, installed: boolean, loggedIn: boolean, setup?: ToolSetup): ToolStatus => ({
@@ -72,6 +72,65 @@ describe('setupView: what a tool\'s line says', () => {
     expect(setupView(ineligible(), false)).toEqual({ kind: 'ineligible', verifyUri: null })
     expect(verifyUriOf(ineligible('http://evil.example'))).toBeNull()
     expect(verifyUriOf(ineligible('javascript:alert(1)'))).toBeNull()
+  })
+})
+
+describe('setupView: a tool with ways to sign in from Centralu (#3104)', () => {
+  const web = { id: 'web', label: 'Account', needs: 'browser' as const }
+  const device = { id: 'device', label: 'Account with a code', needs: 'code' as const }
+  const own = (over: Partial<ToolSetup>): ToolSetup => ({ state: 'signed_out', install: 'terminal', signIn: 'terminal', ways: [web, device], ...over })
+
+  it('signed out offers its ways; a failure keeps them, a cancel is not a failure', () => {
+    const ways = [{ ...web, elsewhere: false }, { ...device, elsewhere: false }]
+    expect(setupView(own({}), false)).toEqual({ kind: 'choose_way', ways, failed: null })
+    expect(setupView(own({ failure: { reason: 'failed', message: 'no' } }), false)).toEqual({ kind: 'choose_way', ways, failed: { reason: 'failed', message: 'no' } })
+    expect(setupView(own({ failure: { reason: 'cancelled', message: 'c' } }), false)).toMatchObject({ failed: null })
+  })
+
+  it('on a linked machine a browser way is only for that machine, and a tool with nothing else keeps its terminal hint', () => {
+    expect(setupView(own({}), true)).toMatchObject({ ways: [{ id: 'web', elsewhere: true }, { id: 'device', elsewhere: false }] })
+    expect(setupView(own({ ways: [web] }), true)).toEqual({ kind: 'terminal_login' })
+    expect(setsUpHere(own({ ways: [web] }), true)).toBe(false)
+    expect(setsUpHere(own({ ways: [web] }), false)).toBe(true)
+  })
+
+  it('a sign-in under way shows its code with an https page only, here and on a linked machine', () => {
+    const waiting = (url: string) => own({ state: 'signing_in', waiting: { url, code: 'ABCD' } })
+    for (const linked of [false, true]) {
+      expect(setupView(own({ state: 'signing_in' }), linked)).toEqual({ kind: 'signing_in' })
+      expect(setupView(waiting('https://example.com/device'), linked)).toEqual({ kind: 'enter_code', url: 'https://example.com/device', code: 'ABCD' })
+      expect(setupView(waiting('javascript:alert(1)'), linked)).toEqual({ kind: 'enter_code', url: null, code: 'ABCD' })
+    }
+  })
+})
+
+describe('a linked tool that can only be signed in to on its own computer (#3104)', () => {
+  it('keeps the terminal hint there, also while someone signs in on it', () => {
+    const claude: ToolSetup = { state: 'signing_in', install: 'terminal', signIn: 'terminal', ways: [{ id: 'claudeai', label: 'Claude subscription', needs: 'browser' }] }
+    expect(setupView(claude, true)).toEqual({ kind: 'terminal_login' })
+    expect(setupView(claude, false)).toEqual({ kind: 'signing_in' })
+  })
+})
+
+describe('a tool that works without a sign-in, and has ways to add one (#3104)', () => {
+  const device = { id: 'openai', label: 'ChatGPT', needs: 'code' as const }
+  const free = (over: Partial<ToolSetup>): ToolSetup => ({ state: 'ready', install: 'terminal', signIn: 'none', ways: [device], ...over })
+
+  it('has a line only where more is asked for, and it says a failure there', () => {
+    const ways = [{ ...device, elsewhere: false }]
+    expect(setupView(free({}), false)).toEqual({ kind: 'ready' })
+    expect(setupView(free({}), false, true)).toEqual({ kind: 'choose_way', ways, failed: null, optional: true })
+    expect(setupView(free({ failure: { reason: 'failed', message: 'no' } }), false, true)).toMatchObject({ failed: { reason: 'failed', message: 'no' } })
+    expect(setupView(managed({ ways: [device] }), false, true)).toEqual({ kind: 'ready' })
+    expect(offersMore(free({ state: 'not_installed' }), false)).toBe(false)
+    expect(offersMore(free({ ways: undefined }), false)).toBe(false)
+  })
+
+  it('stays usable while one runs: signed in as before, and no signed-out donut', () => {
+    const running = free({ state: 'signing_in' })
+    const [tool] = withLiveSetups([status('opencode', true, true, free({}))], { opencode: running })
+    expect(tool).toMatchObject({ installed: true, loggedIn: true })
+    expect(signedOutTools([status('opencode', true, true, running)])).toEqual([])
   })
 })
 

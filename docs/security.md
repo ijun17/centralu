@@ -22,8 +22,10 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    program the repository chose. Guard: `sessions/manager-projects.test.ts`, `dev-services/git-untrusted.test.ts`,
    `guard/git-start`, `guard/repo-programs`, `miniapps/reach/miniapp-access.test.ts`.
 4. **A new project's trust follows where its files came from.** An existing folder and a clone start untrusted; only an
-   empty folder Centralu made in the default location starts trusted; a folder in a parent the model names asks under
-   every preset. Guard: `sessions/create-project.test.ts`, `sessions/clone-project.test.ts`.
+   empty folder Centralu made starts trusted. Under `ask` one in a parent the model names asks first. One known to
+   be inside an untrusted project asks under every preset, and so does one in a named parent where that is not known: on
+   a network share while any project is untrusted, or on a linked machine that does not say.
+   Guard: `sessions/create-project.test.ts`, `sessions/clone-project.test.ts`, `links/links-assistant.test.ts`.
 5. **`auto` waives cards, never trust.** No preset opens a trust gate, the agent depth or the role table.
    Guard: `sessions/auto-boundaries.test.ts`.
 6. **A linked machine is the person's own device, and the less trusted side.** Starting work there needs no card, but a
@@ -105,6 +107,14 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    mini app's permanent values stay in its own secrets. Guard: `dev-services/secret-files.test.ts`,
    `agent-host/src/rpc.test.ts`, `mail/delivery.test.ts`, `links/links-lifecycle.test.ts`, `rpc-client.test.ts`,
    `e2e/secret-host.spec.ts`.
+7. **A tool's sign-in is the tool's own.** Centralu starts the tool's official sign-in and keeps nothing of it. An API
+   key goes from the field to the tool on its stdin: only a full credential can send it, and it is in no file of
+   Centralu, log, event, mail or command line. The address of a browser sign-in is opened by the host and told to no
+   window; a page or code a window shows is one the tool gave, over https on that tool's own host;
+   the hub checks the host again for a linked computer. Left open: whose sign-in its code belongs to
+   (security-known-gaps.md §3.8). A sign-in that runs ends with the host. Guard: `adapters/core/sign-in.test.ts`, `adapters/codex/sign-in.test.ts`,
+   `adapters/claude/sign-in.test.ts`, `adapters/grok/sign-in-command.test.ts`, `adapters/opencode/sign-in.test.ts`,
+   `lifecycle/shutdown.test.ts`, `links/links-lifecycle.test.ts`, `links/router.test.ts`, `rpc-client.test.ts`.
 
 ### Local transport
 

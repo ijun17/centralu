@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KILL_GRACE_MS } from '../os/kill-tree.js'
-import { goneWithin, helperPid, killLeftovers } from './fake-agent-cli.test-helpers.js'
+import { alive, goneWithin, helperPid, killLeftovers } from './fake-agent-cli.test-helpers.js'
 import { FIND_CLI, HOST_WATCH, spawnLocalAgent } from './local-process.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { pidIn } from '../process.test-helpers.js'
@@ -53,6 +53,22 @@ describe('a CLI that must end with its host', () => {
     started.push(cli, h.pid!)
     h.kill('SIGKILL')
     expect(await goneWithin(cli, 10_000)).toBe(true)
+  })
+
+  it('leaves what a sign-in opened running once the sign-in has ended by itself, and what any other CLI started ends with it', async () => {
+    const opens = "const c = require('node:child_process').spawn(process.execPath, ['-e', \"console.log('up'); setInterval(() => {}, 1000)\"], { stdio: ['ignore', 'pipe', 'ignore'], detached: process.platform === 'win32' }); c.stdout.once('data', () => process.stdout.write(c.pid + '\\n', () => process.exit(0)))"
+    const run = async (opensBrowser: boolean) => {
+      const p = spawnLocalAgent({ command: process.execPath, args: ['-e', opens], env: process.env, endsWithHost: true, ...(opensBrowser ? { opensBrowser } : {}) })
+      const exited = new Promise((r) => p.once('exit', r))
+      const child = await helperPid(p.stdout)
+      started.push(child)
+      await exited
+      return child
+    }
+    const browser = await run(true)
+    const helper = await run(false)
+    expect(await goneWithin(helper, 20_000)).toBe(true)
+    expect(alive(browser)).toBe(true)
   })
 
   it.skipIf(!unix)('ends, with it, a helper it started in a group of its own, once its tree was noted', async () => {

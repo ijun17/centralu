@@ -9,7 +9,7 @@ import {
   SessionId,
   ToolName,
 } from '../../entities.js'
-import { MAIL_SECRET_FILE, MAIL_SECRET_MAX_CHARS } from '../files.js'
+import { MAIL_SECRET_FILE, MAIL_SECRET_MAX_CHARS, SIGN_IN_KEY_MAX_CHARS } from '../files.js'
 import { machineParam } from '../machine-fields.js'
 import { CreateSessionParams, UpdateSettingsParams } from '../session-params.js'
 import { StoredMessage, SUBAGENT_STEPS_PAGE } from '../sessions.js'
@@ -76,8 +76,9 @@ export const sessionsParams = {
   'agents.detect': z.object({ ...machineParam }),
   'agents.installTool': z.object({ tool: ToolName, ...machineParam }),
   'agents.cancelInstallTool': z.object({ tool: ToolName, ...machineParam }),
-  'agents.signIn': z.object({ tool: ToolName }),
-  'agents.cancelSignIn': z.object({ tool: ToolName }),
+  'agents.signIn': z.object({ tool: ToolName, way: z.string().max(80).optional(), ...machineParam }),
+  'agents.cancelSignIn': z.object({ tool: ToolName, ...machineParam }),
+  'agents.signInWithKey': z.object({ tool: ToolName, key: z.string().min(1).max(SIGN_IN_KEY_MAX_CHARS, 'This key is too long'), ...machineParam }),
   'agents.versions': z.object({ force: z.boolean().default(false), ...machineParam }),
   'agents.setAutoApplyVersions': z.object({ enabled: z.boolean(), ...machineParam }),
   'agents.applyVersions': z.object({ ...machineParam, keepQuiet: z.boolean().optional() }),

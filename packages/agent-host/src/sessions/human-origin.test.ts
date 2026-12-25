@@ -54,7 +54,7 @@ describe('nothing else is stamped', () => {
     expect(adapter.last!.origins).toEqual([{ kind: 'channel', server: 'centralu' }])
   })
 
-  it("a person's message with a line of Centralu's in front of it (the Assistant's one-time root apps notice)", async () => {
+  it("a person's message with a line of Centralu's in front of it (the Assistant's one-time root apps notice): their words go beside it (#3141)", async () => {
     const s = await session()
     const apps = (mgr as unknown as { apps: { rootAppsNotice(id: string): string | null } }).apps
     const notice = vi.spyOn(apps, 'rootAppsNotice').mockReturnValueOnce('Your root mini apps are gone.')
@@ -63,12 +63,14 @@ describe('nothing else is stamped', () => {
     expect(notice).toHaveBeenCalled()
     expect(adapter.last!.sent).toEqual(['[Centralu] Notice: Your root mini apps are gone.\n\nhello', 'hello again'])
     expect(adapter.last!.origins).toEqual([undefined, human])
+    expect(adapter.last!.words).toEqual(['hello', undefined])
   })
 
   it('a send with no flag: a Centralu frame the host sends on the person\'s click', async () => {
     const s = await session()
     await mgr.inputs.send(s.id, '[Centralu] A frame')
     expect(adapter.last!.origins).toEqual([undefined])
+    expect(adapter.last!.words).toEqual([undefined])
   })
 
   it('an inline app view\'s message', async () => {

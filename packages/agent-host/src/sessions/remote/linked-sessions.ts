@@ -309,10 +309,10 @@ export function linkedSessions(
       if (!r.ok) return r
       const preview = RpcMethods['projects.createPreview'].result.safeParse(r.raw)
       if (!preview.success) return refusal({ fact: 'unreadable', computer: m.name })
-      const { error } = preview.data
+      const { error, insideUntrusted } = preview.data
       if (error || !preview.data.path) return { ok: false, error: oneLineText(error ?? 'Give a name for the folder') }
       const path = onePath(preview.data.path)
-      return { ok: true, name: spec.name.trim() || (path.split(/[\\/]/).pop() ?? path), path }
+      return { ok: true, name: spec.name.trim() || (path.split(/[\\/]/).pop() ?? path), path, insideUntrusted }
     },
 
     async createProject(machineId, spec) {

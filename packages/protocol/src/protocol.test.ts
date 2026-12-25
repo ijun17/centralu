@@ -27,6 +27,7 @@ import {
   type BackgroundTask,
   liveBackgroundTasks,
   workTasks,
+  Interruption,
   NormalizedEvent,
   miniappEventName,
   miniappMethodName,
@@ -451,6 +452,14 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend',
     undelivered: ['first', 'second'],
   },
+  {
+    type: 'notice',
+    sessionId: 's1',
+    level: 'warning',
+    text: '1 message(s) were sent while it was opening and were not delivered — please resend',
+    undelivered: ['first'],
+    closed: true,
+  },
   { type: 'handoff', sessionId: 's1', from: 'Mea' },
   { type: 'history_synced', sessionId: 's1', added: 2 },
   { type: 'session_deleted', sessionId: 's1' },
@@ -558,6 +567,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'agent_versions', status: { installed: { codex: '0.177.0' }, notUpdated: { codex: 'No permission to install the update' } } },
   { type: 'tool_setup', tool: 'some-tool', setup: { state: 'installing', install: 'centralu', signIn: 'centralu', progress: { received: 1048576, total: null } } },
   { type: 'tool_setup', tool: 'some-tool', setup: { state: 'signed_out', install: 'centralu', signIn: 'centralu', failure: { reason: 'timed_out', message: 'Sign-in timed out' } } },
+  { type: 'tool_setup', tool: 'some-tool', setup: { state: 'signing_in', install: 'terminal', signIn: 'terminal', ways: [{ id: 'chatgpt', label: 'ChatGPT', needs: 'browser' }, { id: 'device', label: 'ChatGPT with a code', needs: 'code' }, { id: 'key', label: 'API key…', needs: 'key' }], waiting: { url: 'https://example.com/device', code: 'ABCD-EFGHI' } } },
   {
     type: 'error',
     sessionId: 's1',
@@ -591,6 +601,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     sessionId: 's1',
     interruption: { reason: 'limit', at: 1, detail: "You've hit your usage limit", resetAt: 2, autoContinue: { at: 60_002, tries: 0 } },
   },
+  { type: 'interruption', sessionId: 's1', interruption: { reason: 'interrupted', at: 1, undelivered: true } },
   { type: 'interruption', sessionId: 's1', interruption: null },
 ]
 
@@ -860,6 +871,15 @@ describe('forward compatibility (docs/compatibility.md "The wire")', () => {
       const parsed = before.safeParse(sent)
       expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true)
     }
+  })
+
+  it('keeps what says the process closed under undelivered words, and an older window reads that stop as interrupted (#3111)', () => {
+    const notice = GOLDEN_EVENTS_V1.find((e) => 'closed' in (e as object))
+    expect(parseEventLenient(notice)).toEqual(notice)
+    expect(parseEventLenient({ ...(notice as object), closed: 'yes' })).toEqual({ ...(notice as object), closed: undefined })
+    const stop = { reason: 'interrupted', at: 1, undelivered: true }
+    expect(Interruption.parse(stop)).toEqual(stop)
+    expect(Interruption.omit({ undelivered: true }).parse(stop)).toEqual({ reason: 'interrupted', at: 1 })
   })
 
   it('keeps the mark of a mail the session sent, and reads one malformed as absent, keeping the line (#2985)', () => {

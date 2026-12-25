@@ -9,11 +9,14 @@ import {
   isRecord,
   parseRpcResult,
   parseServerFrame,
+  secretCall,
+  secretFlags,
   unsentBudgetMs,
   type NormalizedEvent,
   type RpcMethodName,
   type RpcParams,
   type RpcResult,
+  type SecretFlag,
 } from '@cc/protocol/client'
 import { EventCursor } from '@cc/common'
 import type { ConnectionState, Unsubscribe } from '../ports/index.js'
@@ -63,7 +66,7 @@ export class RpcClient {
   private greeted = false
   private ready = false
   private miniappNames = false
-  private takesSecrets = false
+  private takes: readonly SecretFlag[] = []
   private attempt = 0
   private closed = false
   private hostDown = false
@@ -197,7 +200,7 @@ export class RpcClient {
       this.greeted = true
       this.ready = true
       this.miniappNames = frame.miniappNames === true
-      this.takesSecrets = frame.takesSecrets === true
+      this.takes = secretFlags(frame)
       this.attempt = 0
       const c = this.cursor.greet(frame)
       const resync = c.firstContact ? greeted : c.resync
@@ -289,8 +292,9 @@ export class RpcClient {
   call<M extends RpcMethodName>(method: M, params: RpcParams<M>): Promise<RpcResult<M>>
   call(method: RpcMethodName, params: object): Promise<unknown> {
     if (this.closed) return Promise.reject(rpcError('Connection closed', 'connection_closed', false))
-    if (method === 'secrets.save' && !this.ready) return Promise.reject(rpcError('Centralu is not connected right now, and a secret does not wait for it. Send again once it is back. Nothing was sent.', 'refused', false))
-    if (method === 'secrets.save' && !this.takesSecrets) return Promise.reject(rpcError('This Centralu host is older than the window and cannot take a secret. Update it, then send again. Nothing was sent.', 'refused', false))
+    const secret = secretCall(method)
+    if (secret && !this.ready) return Promise.reject(rpcError(`Centralu is not connected right now, and ${secret.what} does not wait for it. Once it is back, ${secret.again}. Nothing was sent.`, 'refused', false))
+    if (secret && !this.takes.includes(secret.flag)) return Promise.reject(rpcError(`This Centralu host is older than the window and cannot take ${secret.what}. Update it, then ${secret.again}. Nothing was sent.`, 'refused', false))
     const id = String(this.nextId++)
     const body = JSON.stringify(params)
     const maxPending = this.opts.maxPendingCalls ?? DEFAULT_MAX_PENDING_CALLS

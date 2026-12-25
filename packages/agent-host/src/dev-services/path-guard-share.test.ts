@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, symlinkSync, w
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeAll, beforeEach, describe, expect, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { itSymlink } from '../link.test-helpers.js'
 
 const followed = vi.hoisted(() => [] as string[])
@@ -26,7 +26,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...fs, realpathSync: Object.assign((...a: unknown[]) => (fs.realpathSync as (...b: unknown[]) => string)(...a), { native }) }
 })
 
-const { assertExistingPath, assertExistingPathSync, UnsafePathError } = await import('./path-guard.js')
+const { assertExistingPath, assertExistingPathSync, insideOneOf, UnsafePathError } = await import('./path-guard.js')
 
 const shortName = (path: string) =>
   basename(
@@ -142,5 +142,11 @@ describe.skipIf(process.platform !== 'win32')('a link leading to a share, on the
       expect(() => assertExistingPathSync(onShare, rel), rel).toThrow('leads off this machine')
       expect(followed, rel).toEqual([onShare, onShare])
     }
+  })
+
+  it('knows a folder inside a project by the folder itself when the share spells it another way', () => {
+    expect(insideOneOf([root], join(share(root), 'inside', 'not-made-yet'))).toBe(true)
+    expect(insideOneOf([share(root)], join(root, 'inside'))).toBe(true)
+    expect(insideOneOf([root], share(join(top, 'kept')))).toBe(false)
   })
 })

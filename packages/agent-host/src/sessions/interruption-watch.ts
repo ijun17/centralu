@@ -27,7 +27,7 @@ export class InterruptionWatch {
   trackInterruption(e: NormalizedEvent, m: Readonly<SessionInfo>, endedTurn: boolean): void {
     const next = interruptionAfter(e, Date.now(), endedTurn, m)
     const stillReconnecting = m.interruption?.reason === 'reconnecting' && m.state === 'working' && m.activity === 'retrying'
-    if (next !== undefined && !stillReconnecting) this.host.writeSession(m, { interruption: next })
+    if (next !== undefined && (!stillReconnecting || next?.undelivered)) this.host.writeSession(m, { interruption: next })
     const retrying = m.state === 'working' && m.activity === 'retrying'
     if (retrying) {
       if (!this.reconnecting.has(m.id)) this.watchReconnecting(m.id)
