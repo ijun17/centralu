@@ -10,6 +10,7 @@ import { useStore } from '../../store/store.js'
 import { REPORT_FRAME_SANDBOX } from './PreviewCapture.jsx'
 import { reportPostOf } from './previews.js'
 import { ReportMenu } from './ReportMenu.jsx'
+import { useShownMode } from './useShownMode.js'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 const OPENABLE = /^(https?:|mailto:)/i
@@ -22,12 +23,13 @@ export function ReportFull({ report }: { report: ReportEntry }) {
   const [frame, setFrame] = useState<RpcResult<'reports.frame'> | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [link, setLink] = useState<string | null>(null)
+  const mode = useShownMode()
 
   useEffect(() => {
     let live = true
     setFrame(null)
     setFailed(null)
-    platform.reports.frame({ id: report.id, hostOrigin: window.location.origin, machine: report.machine, modifiedAt: report.modifiedAt }).then(
+    platform.reports.frame({ id: report.id, hostOrigin: window.location.origin, machine: report.machine, modifiedAt: report.modifiedAt, mode }).then(
       (f) => {
         if (!live) return
         setFrame(f)
@@ -42,7 +44,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
     return () => {
       live = false
     }
-  }, [platform, report.id, report.modifiedAt, report.machine])
+  }, [platform, report.id, report.modifiedAt, report.machine, mode])
 
   useEffect(() => {
     const heard = (e: MessageEvent) => {

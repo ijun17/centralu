@@ -109,7 +109,7 @@ if (movedNote) console.error(movedNote)
 if (madePrivate.length > 0) console.error(`[agent-host] data folder made private: ${madePrivate.join(', ')}`)
 
 start.at('path')
-const pathResult = ensureToolPath()
+const pathResult = ensureToolPath(launch.shellPath)
 if (pathResult.source !== 'unchanged') {
   console.error(`[agent-host] PATH augmented (${pathResult.source === 'shell' ? 'login shell' : 'default candidates'})`)
 }
@@ -337,6 +337,7 @@ if (hostUpdates.copyFollowsHost({ entry: process.argv[1], hubInstall: join(dataR
 }
 links.start()
 void mgr.worktree.removeUnstarted()
+void mgr.worktree.sweepLeftovers()
 mgr.apps.lateTexts.goOnAfterRestart()
 agentVersions.start()
 sleeper.start()
@@ -360,4 +361,4 @@ const endings = wireEndings({
 stopNow = endings.stopAsked
 if (stopAsked) stopNow()
 
-start.done()
+console.error(start.done())

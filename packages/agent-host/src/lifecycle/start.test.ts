@@ -48,6 +48,15 @@ describe('the start sequence', () => {
     expect(() => s.done()).not.toThrow()
   })
 
+  it('says how long each step took, and what ran before the first one', () => {
+    const clock = [180.4, 200, 1500.6, 1510]
+    const s = new StartSequence(['log', 'store', 'listen'], () => clock.shift()!)
+    s.at('log')
+    s.at('store')
+    s.at('listen')
+    expect(s.done()).toBe('[agent-host] start took 1510 ms: before the first step 180, log 20, store 1301, listen 9')
+  })
+
   it('throws at a step taken out of turn', () => {
     const s = new StartSequence()
     s.at('launch variables')
@@ -125,6 +134,13 @@ describe("the launcher's variables", () => {
     })
     for (const name of LAUNCH_VARIABLES) expect(env, name).not.toHaveProperty(name)
     expect(env).toEqual({ CC_DATA_DIR: '/d', PATH: '/bin' })
+  })
+
+  it("hand over the login shell's PATH, or nothing from a launcher that does not (#3188)", () => {
+    const env = { CC_KEEPER: '1', CC_SHELL_PATH: '/shell/bin:/bin' }
+    expect(takeLaunchEnv(env).shellPath).toBe('/shell/bin:/bin')
+    expect(env).toEqual({})
+    expect(takeLaunchEnv({ CC_KEEPER: '1' }).shellPath).toBeUndefined()
   })
 
   it('say who started the host and, for centralu serve, from where; nothing it cannot trust', () => {
