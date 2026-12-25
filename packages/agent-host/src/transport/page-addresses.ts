@@ -27,6 +27,10 @@ export class PageAddresses<T> {
     return address.url
   }
 
+  forget(gone: (page: T) => boolean): void {
+    for (const [key, { page }] of this.given) if (gone(page)) this.given.delete(key)
+  }
+
   at(key: string): Address<T> | undefined {
     return this.given.get(key)
   }

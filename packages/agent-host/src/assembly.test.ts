@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setupOfDetection } from '@cc/protocol'
 import { ToolSignIn } from './adapters/core/sign-in.js'
-import { assemble } from './assembly.js'
+import { assemble, link } from './assembly.js'
 import { Store } from './dev-services/store.js'
 import { Drain } from './drain.js'
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
@@ -37,9 +37,8 @@ class SignsIn extends FakeAdapter {
   }
 }
 
-it('the host holds back an update while a sign-in runs, and its stop ends the sign-in without starting the tool again (#3104)', async () => {
-  const adapter = new SignsIn()
-  const host = assemble({
+const assembled = (adapter: FakeAdapter = new FakeAdapter()) => {
+  const deps = {
     store,
     adapters: new Map([[adapter.tool, adapter]]),
     launch: takeLaunchEnv({}),
@@ -56,7 +55,31 @@ it('the host holds back an update while a sign-in runs, and its stop ends the si
     dataRoot: dir,
     themesFolder: `${dir}/themes`,
     drain: new Drain(),
-  })
+  }
+  return { host: assemble(deps), deps }
+}
+
+it('one door serves the pages of mini app views and of reports', async () => {
+  const { host, deps } = assembled()
+  const { server } = link(host, deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {} })
+  const only = (wanted: string) => async (key: string) => (key === wanted ? { status: 200, headers: {}, body: `the ${wanted}` } : null)
+  vi.spyOn(host.apps.views, 'page').mockImplementation(only('view'))
+  vi.spyOn(host.reports, 'page').mockImplementation(only('report'))
+  const port = await server.listen()
+  try {
+    const at = async (key: string) => {
+      const answer = await fetch(`http://127.0.0.1:${port}/${key}/`)
+      return answer.ok ? answer.text() : answer.status
+    }
+    expect([await at('view'), await at('report'), await at('neither')]).toEqual(['the view', 'the report', 404])
+  } finally {
+    await server.close()
+  }
+})
+
+it('the host holds back an update while a sign-in runs, and its stop ends the sign-in without starting the tool again (#3104)', async () => {
+  const adapter = new SignsIn()
+  const { host } = assembled(adapter)
   host.hostUpdates.updates.setAutoApply(true)
   expect(host.hostUpdates.updateAtRest()).toBe(true)
   adapter.setup.signIn('web')

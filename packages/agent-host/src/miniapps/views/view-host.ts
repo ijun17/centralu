@@ -288,6 +288,7 @@ export class ViewHost {
     const inst = this.instances.get(instanceId)
     if (!inst) return
     this.instances.delete(instanceId)
+    this.pages.forget((page) => page.instanceId === instanceId)
     inst.release?.()
     if (!this.disposed) this.closeGoneOrigins()
   }
