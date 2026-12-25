@@ -493,6 +493,18 @@ describe('a turn a quit stopped (#698)', () => {
     expect(info(b, s.id).lastSeq).toBe(last.seq)
   })
 
+  it('a session started from another computer is marked in the list and the store alike, and keeps its mark (#3191)', async () => {
+    const a = host()
+    const project = await trustedProject(a.mgr, root)
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', fromHub: { callerPreset: 'ask' } })
+    await a.mgr.inputs.send(s.id, 'a long job')
+
+    const b = host()
+    const { interruption, lastSeq } = store.sessions.listSessions().find((x) => x.id === s.id)!
+    expect(interruption).toMatchObject({ reason: 'quit' })
+    expect(info(b, s.id)).toMatchObject({ state: 'idle', interruption, lastSeq, startedFromHub: true })
+  })
+
   it('a session at rest is left alone by the next start', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
