@@ -2,7 +2,7 @@ pub mod install;
 pub mod start;
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -125,8 +125,8 @@ pub fn start_keeper(
     log(&format!("opening shell {} at {} through LaunchServices", p.shell_version, p.request.shell_app.display()));
     match start::start(&p.request, world) {
         Outcome::KeeperAnswering => None,
-        Outcome::Started { reported } => {
-            log(if reported { "the shell started the keeper" } else { "a keeper answers; the shell's report did not arrive" });
+        Outcome::Started => {
+            log("a keeper answers");
             if install::finish(&install::shell_dir(data)) {
                 log("removed the shell the upgrade had moved aside");
             }
@@ -173,11 +173,11 @@ impl World for Real {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("cannot run {}: {e}", program.display()))?;
-        let deadline = std::time::Instant::now() + OPEN_TIMEOUT;
+        let deadline = Instant::now() + OPEN_TIMEOUT;
         let status = loop {
             match child.try_wait() {
                 Ok(Some(s)) => break s,
-                Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+                Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
                 Ok(None) => {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -199,6 +199,10 @@ impl World for Real {
 
     fn read_status(&self) -> Option<Value> {
         serde_json::from_slice(&std::fs::read(&self.status).ok()?).ok()
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
     }
 
     fn sleep(&self, d: Duration) {
