@@ -11,7 +11,11 @@ import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { alive, pidIn } from '../process.test-helpers.js'
 import { refusedHost, posix, setup, startHost, settle, fakeCliOnPath, rpc, hello, endHosts, exitsSoon } from './host-process.test-helpers.js'
 
-afterEach(endHosts)
+const waitingShells: (() => void)[] = []
+afterEach(() => {
+  for (const letItAnswer of waitingShells.splice(0)) letItAnswer()
+  return endHosts()
+})
 
 describe('the host process, started for real', () => {
   const token = 'token-handed-on-stdin-0123456789'
@@ -210,9 +214,11 @@ describe('the host process, started for real', () => {
     mkdirSync(partWay, { recursive: true })
     const pidFile = join(s.dir, 'shell-pid')
     const go = join(s.dir, 'shell-may-answer')
-    writeFileSync(s.shell, `#!/bin/sh\necho $$ > "${pidFile}"\nwhile [ -e "$0" ] && [ ! -e "${go}" ]; do sleep 0.1; done\necho "__CC_PATH__:${s.appData}"\n`)
+    writeFileSync(s.shell, `#!/bin/sh\necho $$ > "${pidFile}"\ni=0\nwhile [ $i -lt 1200 ] && [ ! -e "${go}" ]; do sleep 0.1; i=$((i+1)); done\necho "__CC_PATH__:${s.appData}"\n`)
+    const letItAnswer = () => writeFileSync(go, '')
+    waitingShells.push(letItAnswer)
     const host = startHost(s, [], { CC_HOST_TOKEN: token }, ['--import', `data:text/javascript,${encodeURIComponent(WITHOUT_THE_SHELL_LIMIT)}`])
-    return { s, host, partWay, port: await host.ready, shell: await pidIn(pidFile, 30_000), letItAnswer: () => writeFileSync(go, '') }
+    return { s, host, partWay, port: await host.ready, shell: await pidIn(pidFile, 30_000), letItAnswer }
   }
 
   it.skipIf(!posix)('is ready while its login shell has not answered: the lists come at once, what runs git and the clean-up wait for the PATH (#3188)', async () => {
@@ -243,8 +249,8 @@ describe('the host process, started for real', () => {
     db.exec('ALTER TABLE projects RENAME TO projects_gone')
     db.close()
     letItAnswer()
-    expect(await exitsSoon(host)).toBe(0)
-    expect(readFileSync(join(s.dir, 'host-errors.log'), 'utf8')).toMatch(/Uncaught exception: .*no such table: projects/)
+    expect(await exitsSoon(host)).toBe(1)
+    expect(s.log()).toContain('failed to start: no such table: projects')
   }, 60_000 * SLOW)
 
   it('a store a newer Centralu wrote is refused like a lock conflict: exit 1 with the reason on stdout and in the log, no stack, the store untouched (#292)', () => {

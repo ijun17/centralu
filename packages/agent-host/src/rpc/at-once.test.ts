@@ -24,10 +24,11 @@ const { seedSession } = await import('../links/links-world.test-helpers.js')
 const { withMachine } = await import('../links/linked-pair.test-helpers.js')
 const { storeMirror } = await import('../links/stored.js')
 const { FakeAdapter } = await import('../sessions/manager.test-helpers.js')
+const { realOs } = await import('../os/real.js')
 const { removeTree, tempRoot } = await import('../temp-dir.test-helpers.js')
 const { wire: wireTerminal } = await import('../terminal/index.js')
 const { TEST_HOST_ENV } = await import('../updates/updates.test-helpers.js')
-const { quietFor } = await import('../../../../tooling/test-timing.js')
+const { quietFor, SLOW } = await import('../../../../tooling/test-timing.js')
 
 let dir = ''
 let store: InstanceType<typeof Store>
@@ -40,6 +41,13 @@ afterEach(async () => {
   vi.restoreAllMocks()
   store.close()
   await removeTree(dir)
+})
+
+it('notes a program the host starts', async () => {
+  const os = realOs()
+  started.length = 0
+  await os.processes.run(os.env.execPath, ['--version'], { cwd: dir, timeoutMs: 30_000 * SLOW })
+  expect(started).toContain(os.env.execPath)
 })
 
 async function hostWhosePathIsUnknown() {

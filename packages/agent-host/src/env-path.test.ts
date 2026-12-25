@@ -11,6 +11,25 @@ import { sleepSync } from './timing.js'
 import { eventually, quietFor, SLOW } from '../../../tooling/test-timing.js'
 
 describe('CLI search path augmentation', () => {
+  it('the login shell gives no folders when the computer has no room for another process', async () => {
+    vi.resetModules()
+    vi.doMock('node:child_process', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('node:child_process')>()),
+      spawn: () => {
+        const neverStarted = new EventEmitter()
+        process.nextTick(() => neverStarted.emit('error', new Error('spawn EMFILE')))
+        return neverStarted
+      },
+    }))
+    try {
+      const { probeLoginShell: probe } = await import('./env-path.js')
+      expect(await probe('linux', { SHELL: process.execPath })).toEqual([])
+    } finally {
+      vi.doUnmock('node:child_process')
+      vi.resetModules()
+    }
+  })
+
   it("finds a tool the shell knows even from the GUI app's meager PATH", async () => {
     const original = process.env.PATH
     try {
@@ -211,25 +230,6 @@ describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
   it('text a configuration leaves without a line end does not hide the marked line', async () => {
     const open = shell('leaves-a-line-open', `printf 'hi'\nshift\neval "$1"`)
     expect(await probeLoginShell('linux', { SHELL: open, PATH: '/a:/b' })).toEqual(['/a', '/b'])
-  })
-
-  it('gives no folders when the computer has no room for another process', async () => {
-    vi.resetModules()
-    vi.doMock('node:child_process', async (importOriginal) => ({
-      ...(await importOriginal<typeof import('node:child_process')>()),
-      spawn: () => {
-        const neverStarted = new EventEmitter()
-        process.nextTick(() => neverStarted.emit('error', new Error('spawn EMFILE')))
-        return neverStarted
-      },
-    }))
-    try {
-      const { probeLoginShell: probe } = await import('./env-path.js')
-      expect(await probe('linux', { SHELL: process.execPath })).toEqual([])
-    } finally {
-      vi.doUnmock('node:child_process')
-      vi.resetModules()
-    }
   })
 
   it('Windows runs no probe at all, even with a SHELL that could run', async () => {

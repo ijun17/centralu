@@ -321,11 +321,10 @@ void shellPath.known
   .then(() => {
     if (!shutdown.leaving) startPrograms()
   })
-  .catch((e: unknown) =>
-    setImmediate(() => {
-      throw e
-    }),
-  )
+  .catch((e: unknown) => {
+    console.error(e)
+    refuse(`[agent-host] failed to start: ${errorMessage(e)}`)
+  })
 if (launch.startedBy === 'keeper' || launch.startedBy === 'app') {
   void shellPath.node(realOs())
     .then((node) => node !== undefined && hostStdout.line(JSON.stringify({ node })))
