@@ -180,18 +180,16 @@ export function assistantSessionsTests(): void {
       await assistantWith(page, 'alpha')
       await newSession(page, 'consumer')
       await page.setViewportSize({ width: 560, height: 800 })
-      const go = (to: 'alpha' | 'the Assistant') =>
-        page.evaluate((id) => {
-          const s = (window as unknown as AppWindow).__store.getState()
-          return id ? s.focusSession(id) : s.openAssistant()
-        }, to === 'alpha' ? 'orc-child-alpha' : null)
       await page.getByTestId('evidence-open').click()
       await expect(page.getByTestId('evidence-panel')).toBeVisible()
-      await go('alpha')
+      await page.evaluate(() => (window as unknown as AppWindow).__store.getState().focusSession('orc-child-alpha'))
       await expect(page.getByTestId('assistant-sessions-open')).toBeVisible()
       await expect(panel(page)).toHaveCount(0)
+    })
 
-      await go('the Assistant')
+    test('in a narrow window the panel that lost its last session comes back closed', async ({ page }) => {
+      await assistantWith(page, 'alpha')
+      await page.setViewportSize({ width: 560, height: 800 })
       await page.getByTestId('assistant-sessions-open').click()
       await expect(panel(page)).toBeVisible()
       await page.evaluate(() => (window as unknown as AppWindow).__mock.emit({ type: 'session_deleted', sessionId: 'orc-child-alpha' }))
