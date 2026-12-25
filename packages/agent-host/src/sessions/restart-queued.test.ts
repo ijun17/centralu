@@ -289,7 +289,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
   describe('the turn it cuts had not begun (#3155)', () => {
     const person = async (words: string) => {
       await host.inputs.send(id, words, undefined, { fromPerson: true })
-      await reads(words)
+      return (await eventually(() => run().read.find((x) => x.text.includes(words))))!
     }
     const restsOnCliWithReceipts = async () => {
       run().say({ type: 'system', subtype: 'init', claude_code_version: '2.1.296', capabilities: RECEIPTS, slash_commands: [] })
@@ -327,10 +327,10 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
         await hears(spoken, speaks)
       },
       'a sign-in refresh failed it halfway and it is to be sent again': async () => {
-        await person('first')
+        const first = await person('first')
         await hears(spoken, speaks)
         await hears((e) => e.type === 'notice' && e.label === 'sign-in refresh', () =>
-          run().say({ type: 'result', subtype: 'success', is_error: true, result: 'Another Claude Code process is refreshing the sign-in', user_message_uuids: [run().read.at(-1)!.uuid], modelUsage: {}, total_cost_usd: 0 }))
+          run().say({ type: 'result', subtype: 'success', is_error: true, result: 'Another Claude Code process is refreshing the sign-in', user_message_uuids: [first.uuid], modelUsage: {}, total_cost_usd: 0 }))
       },
       'the CLI runs a turn of its own before the message': async () => {
         await person('first')
