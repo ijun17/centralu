@@ -4,6 +4,7 @@ import { ToolSignIn } from './adapters/core/sign-in.js'
 import { assemble, link } from './assembly.js'
 import { Store } from './dev-services/store.js'
 import { Drain } from './drain.js'
+import type { HostToken } from './elevation.js'
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { withMachine } from './links/linked-pair.test-helpers.js'
 import { seedSession } from './links/links-world.test-helpers.js'
@@ -152,28 +153,30 @@ it('answers what the first screen asks while the login shell has not answered, a
   expect(host.detect).not.toHaveBeenCalled()
 })
 
-it.each(['app', 'keeper'])('started by the %s, it holds every other call until the first screen has its lists, or 3 seconds without a window (#3188)', async (by) => {
+it.each(['app', 'keeper'])('started by the %s, it holds every other call until the first screen has its lists, or 3 seconds after it can listen without a window (#3188)', async (by) => {
   const env: Record<string, string> = by === 'app' ? { CC_STARTED_BY: 'app' } : { CC_KEEPER: '1' }
-  const rig = () => {
+  const rig = (hostToken: Promise<HostToken>) => {
     const deps = { ...hostOn(new FakeAdapter()), launch: takeLaunchEnv({ ...env }) }
-    const { router, programsMayStart } = link(assemble(deps), deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown: Promise.resolve(), hostToken: Promise.resolve({ elevated: null, logon: null }) })
+    const { router, programsMayStart } = link(assemble(deps), deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown: Promise.resolve(), hostToken })
     const seen = { start: false, detected: false }
     void programsMayStart.then(() => (seen.start = true))
     void router.handle('agents.detect', {}).then(() => (seen.detected = true))
     return { router, seen }
   }
   const said = () => vi.mocked(console.error).mock.calls.filter(([line]) => String(line).includes("the first screen's lists: asked "))
-  const { router, seen } = rig()
+  const { router, seen } = rig(Promise.resolve({ elevated: null, logon: null }))
   const [last, ...others] = FIRST_SCREEN
   for (const [method, params] of others) await router.handle(method, params ?? {})
   await new Promise((r) => setImmediate(r))
   expect([seen, said().length]).toEqual([{ start: false, detected: false }, 0])
   await router.handle(last![0], last![1])
+  for (let sending = 0; sending < 50; sending++) await Promise.resolve()
+  expect(seen.start).toBe(false)
   await vi.waitFor(() => expect([seen, said().length]).toEqual([{ start: true, detected: true }, 1]))
 
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const alone = rig()
-  await vi.advanceTimersByTimeAsync(2_999)
+  const alone = rig(new Promise(() => {}))
+  await vi.advanceTimersByTimeAsync(5_999)
   expect(alone.seen).toEqual({ start: false, detected: false })
   await vi.advanceTimersByTimeAsync(1)
   expect(alone.seen.start).toBe(true)

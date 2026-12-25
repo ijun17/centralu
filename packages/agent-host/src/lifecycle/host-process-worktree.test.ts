@@ -19,7 +19,7 @@ it('a real host of the app looks for leftover worktrees once the first screen ha
   const token = randomUUID()
   const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN: token, CC_STARTED_BY: 'app' })
   const port = await host.ready
-  for (const method of ['sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'apps.list', 'themes.list', 'machines.list', 'workspace.load']) await rpc(port, token, method, {})
+  await Promise.all(['sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'apps.list', 'themes.list', 'machines.list', 'workspace.load'].map((method) => rpc(port, token, method, {})))
   expect(s.log()).not.toContain('[worktree] kept')
   await rpc(port, token, 'projects.list', { withoutGit: true })
   await vi.waitFor(() => expect(s.log()).toContain('[worktree] kept 1 folder(s)'), WAIT)
@@ -33,8 +33,20 @@ it('a real host of the app looks for leftover worktrees once the first screen ha
   const alone = startHost(s, ['--watch-parent'], { CC_STARTED_BY: 'app' })
   await alone.ready
   await vi.waitFor(() => expect(sweeps()).toBe(2), WAIT)
+  expect(s.log()).toMatch(/the first screen's lists did not all come within 3000 ms; left: sessions\.list, .*, projects\.list/)
   alone.p.stdin.end()
   expect(await exitsSoon(alone)).toBe(0)
+}, 60_000 * SLOW)
+
+it('a window that comes back to a new host is answered without waiting for a first screen it does not ask for (#3188)', async () => {
+  const s = setup()
+  const token = randomUUID()
+  const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN: token, CC_STARTED_BY: 'app' })
+  const port = await host.ready
+  await rpc(port, token, 'projects.list', {}, 'the host before')
+  expect(s.log()).not.toContain("the first screen's lists")
+  host.p.stdin.end()
+  expect(await exitsSoon(host)).toBe(0)
 }, 60_000 * SLOW)
 
 it('a real host killed while a start is being set up leaves a worktree that the next host removes, with its branch', async () => {

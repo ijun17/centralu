@@ -28,19 +28,20 @@ export class FirstScreen {
   private readonly left = new Set<string>([...STARTS_NO_PROGRAM, PROJECTS])
   private readonly thread = monitorEventLoopDelay({ resolution: HELD_TICK_MS })
   private askedAt: number | undefined
-  private lastAnswered = () => {}
+  private end = (_: 'shown' | 'returned') => {}
   readonly over: Promise<void>
 
-  constructor(windowComes: boolean, say: (line: string) => void) {
+  constructor(windowComes: boolean, listens: Promise<unknown>, say: (line: string) => void) {
     if (!windowComes) {
       this.over = Promise.resolve()
       return
     }
     this.thread.enable()
-    const answered = new Promise<true>((resolve) => (this.lastAnswered = () => resolve(true)))
-    this.over = raceTimeout(answered, FIRST_SCREEN_WAIT_MS, false).then((shown) => {
+    const end = new Promise<'shown' | 'returned'>((resolve) => (this.end = resolve))
+    this.over = listens.then(() => raceTimeout(end, FIRST_SCREEN_WAIT_MS, 'late')).then((how) => {
       this.thread.disable()
-      if (!shown) return
+      if (how === 'late') say(`[agent-host] the first screen's lists did not all come within ${FIRST_SCREEN_WAIT_MS} ms; left: ${[...this.left].join(', ')}`)
+      if (how !== 'shown') return
       const held = Math.max(0, Math.round(this.thread.max / 1e6) - HELD_TICK_MS)
       say(`[agent-host] the first screen's lists: asked ${Math.round(this.askedAt ?? 0)} ms and answered ${Math.round(performance.now())} ms after the start; until then the thread was held for ${held} ms at most`)
     })
@@ -51,6 +52,10 @@ export class FirstScreen {
   }
 
   answered(method: string): void {
-    if (this.left.delete(method) && this.left.size === 0) this.lastAnswered()
+    if (this.left.delete(method) && this.left.size === 0) setImmediate(() => this.end('shown'))
+  }
+
+  windowReturned(): void {
+    this.end('returned')
   }
 }

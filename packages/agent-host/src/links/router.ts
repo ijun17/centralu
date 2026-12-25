@@ -275,18 +275,18 @@ export class Router {
 
   private async mergeLists(machines: RoutedMachine[], kind: 'sessions' | 'projects', params: unknown, ctx?: CallContext): Promise<unknown> {
     const method = kind === 'sessions' ? 'sessions.list' : 'projects.list'
+    const withoutGit = kind === 'projects' && isObj(params) && params.withoutGit === true
     const [local, ...remote] = await Promise.all([
       this.opts.local(method, params) as Promise<unknown[]>,
-      ...machines.map((m) => this.listOf(m, kind, params, ctx)),
+      ...machines.map((m) => this.listOf(m, kind, ctx, withoutGit)),
     ])
     const all = [...local, ...remote.flat()]
     return kind === 'projects' && machines.length > 0 ? this.inPersonsOrder(all) : all
   }
 
-  private async listOf(m: RoutedMachine, kind: 'sessions' | 'projects', params: unknown, ctx?: CallContext): Promise<unknown[]> {
+  private async listOf(m: RoutedMachine, kind: 'sessions' | 'projects', ctx?: CallContext, withoutGit = false): Promise<unknown[]> {
     if (m.reachable) {
       try {
-        const withoutGit = kind === 'projects' && isObj(params) && params.withoutGit === true
         const ask = () => readForMerge(m, kind === 'sessions' ? 'sessions.list' : 'projects.list', withoutGit ? { withoutGit } : {}, ctx)
         const list = await (withoutGit ? ask() : m.askList(kind, ask))
         if (Array.isArray(list)) return this.present(m, kind, list, false)

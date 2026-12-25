@@ -44,8 +44,6 @@ export function windowHost(deps: WindowHostDeps) {
   memoryProbe.start()
   startStallWatch({ calls: deps.drain })
   const windowComes = !launch.startedByServe && (launch.startedBy === 'app' || launch.startedBy === 'keeper')
-  const firstScreen = new FirstScreen(windowComes, (line) => console.error(line))
-  const programsMayStart = Promise.all([deps.pathKnown, firstScreen.over])
   const requests: HostRequests = new HostRequests({
     emit: deps.emit,
     trashFlow: (askHost, rpc) => members.archive.asking(askHost, rpc),
@@ -56,6 +54,20 @@ export function windowHost(deps: WindowHostDeps) {
   const usedCredentials = new UsedCredentials()
   const usedCredentialsFile = launch.serveState ? new UsedCredentialsFile(usedCredentialsPath(launch.serveState, os), usedCredentials, os) : null
   usedCredentialsFile?.load()
+  let elevated: boolean | null = null
+  let logon: HostLogon | null = null
+  const elevation = raceTimeout(deps.hostToken.then((t) => {
+    elevated = t.elevated
+    logon = t.logon
+    if (t.elevated) console.error('[agent-host] this host runs with administrator rights (an elevated token, or root): so does every agent it starts')
+    if (t.logon === 'network') {
+      console.error(
+        '[agent-host] this host runs in a network logon (started over ssh), not in the Windows sign-in: Git here cannot use a sign-in saved in Windows Credential Manager',
+      )
+    }
+  }), 3_000, undefined)
+  const firstScreen = new FirstScreen(windowComes, elevation, (line) => console.error(line))
+  const programsMayStart = Promise.all([deps.pathKnown, firstScreen.over])
   let handover: HostHandover | null = null
   const router: Router = new Router({
     routes: ROUTES,
@@ -81,18 +93,6 @@ export function windowHost(deps: WindowHostDeps) {
     order: storeProjectOrder(deps.store),
     reportsChanged: () => deps.emit({ type: 'reports_changed' }),
   })
-  let elevated: boolean | null = null
-  let logon: HostLogon | null = null
-  const elevation = deps.hostToken.then((t) => {
-    elevated = t.elevated
-    logon = t.logon
-    if (t.elevated) console.error('[agent-host] this host runs with administrator rights (an elevated token, or root): so does every agent it starts')
-    if (t.logon === 'network') {
-      console.error(
-        '[agent-host] this host runs in a network logon (started over ssh), not in the Windows sign-in: Git here cannot use a sign-in saved in Windows Credential Manager',
-      )
-    }
-  })
   function onFullHello(c: FullCredential | KeyCredential): void {
     const first = usedCredentials.saw(c)
     if (!first) return
@@ -117,6 +117,7 @@ export function windowHost(deps: WindowHostDeps) {
     onShowing: (count) => requests.showingChanged(count),
     knowsSession: (sessionId) => members.table.sessionInfo(sessionId) !== undefined,
     onClientGone: deps.clientGone,
+    onWindowReturned: () => firstScreen.windowReturned(),
     elevated: () => elevated,
     logon: () => logon,
     handover: () => handover,
@@ -126,6 +127,6 @@ export function windowHost(deps: WindowHostDeps) {
     router,
     server,
     programsMayStart,
-    elevation: raceTimeout(elevation, 3_000, undefined),
+    elevation,
   }
 }
