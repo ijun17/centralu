@@ -145,20 +145,25 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     expect([...new Set(claimed.keys)]).toEqual([`loss:${sessionId}:at 7`])
   })
 
-  it.each<[string, Omit<Interruption, 'at'>]>([['a stop', { reason: 'limit' }], ['a wait', { reason: 'limit', autoContinue: { at: 90, tries: 0 } }]])('a loss that a window opened with, under %s, notifies of nothing as the next turn takes the stop away (#3166)', async (_, stop) => {
+  it.each<[string, Omit<Interruption, 'at'>, saysStop: boolean]>([
+    ['a stop', { reason: 'limit' }, false],
+    ['a wait', { reason: 'limit', autoContinue: { at: 90, tries: 0 } }, true],
+    ['a wait whose hand-over says nothing', { reason: 'limit', autoContinue: { at: 91, tries: 0 } }, false],
+  ])('a loss that a window opened with, under %s, notifies of nothing as the next turn takes the stop away (#3166)', async (_, stop, saysStop) => {
     const mock = new MockPlatform()
-    const interruption = { ...stop, at: 17, undelivered: true }
-    const sessionId = `held-${stop.autoContinue ? 'wait' : 'stop'}`
-    mock.heldSessions.set(sessionId, sessionInfo(sessionId, { state: 'error', interruption }))
+    const sessionId = `held-${stop.autoContinue?.at ?? 'stop'}`
+    const loss = { at: 17, undelivered: true }
+    mock.heldSessions.set(sessionId, sessionInfo(sessionId, { state: 'error', interruption: { ...stop, ...loss } }))
     useStore.setState({ appFocused: false })
     await useStore.getState().attach(mock)
-    const alone = { reason: 'interrupted' as const, at: 17, undelivered: true }
-    for (const next of [{ reason: stop.reason, at: 17, undelivered: true }, alone]) mock.emit({ type: 'interruption', sessionId, interruption: next })
+    if (saysStop) mock.emit({ type: 'interruption', sessionId, interruption: { reason: stop.reason, ...loss } })
+    mock.emit({ type: 'interruption', sessionId, interruption: { reason: 'interrupted', ...loss } })
+    await settled()
     mock.emit({ type: 'state_change', sessionId, state: 'working' })
     mock.emit({ type: 'turn_complete', sessionId })
     await settled()
     expect(computeInbox(useStore.getState()).map((i) => i.id)).toEqual([sessionId])
-    expect([mock.notifications, claimed.keys]).toEqual([[], stop.autoContinue ? [`stop:limit:${sessionId}:at 17`] : []])
+    expect([mock.notifications, claimed.keys]).toEqual([[], saysStop ? [`stop:limit:${sessionId}:at 17`] : []])
   })
 
   it('a limit over a lost message notifies once with both, for each session, and not again after the next turn (#3166)', async () => {

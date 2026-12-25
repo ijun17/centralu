@@ -47,7 +47,8 @@ const arrivalKey = (arrival: Arrival | null, s: SessionSummary, id: string | und
 export function raiseSession(before: SessionSummary, now: SessionSummary, event: string | undefined, set: StoreSet, get: StoreGet): void {
   const arrival = arrivalOf(now)
   const loss = !isInTurn(now.state) && lossCame(before, now.interruption)
-  const listed = waitsFor(before) !== null && arrivalOf(before)?.what === arrival?.what
+  const sameError = arrival?.what === 'error' && before.state === 'error'
+  const listed = waitsFor(before) !== null && (sameError || arrivalOf(before)?.what === arrival?.what)
   if (!loss && (!arrival || listed)) return
   if (unseenStop(now) && get().appFocused && sessionOnScreen(get(), now.id)) return
   raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => loss || arrivalOf(it)?.what === arrival?.what)
