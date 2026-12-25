@@ -76,8 +76,7 @@ async function hostWhosePathIsUnknown() {
   }
   let known = () => {}
   const pathKnown = new Promise<void>((r) => (known = r))
-  const { router, elevation } = link(assemble(deps), deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown })
-  await elevation
+  const { router } = link(assemble(deps), deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown, hostToken: Promise.resolve({ elevated: null, logon: null }) })
   started.length = 0
   return { call: (method: string, params: unknown = {}) => router.handle(method, params), known: () => known(), detect }
 }

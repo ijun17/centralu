@@ -3,6 +3,7 @@ import type { AgentAdapter } from './adapters/contract.js'
 import { sweepSecrets } from './dev-services/secret-files.js'
 import type { Store } from './dev-services/store.js'
 import type { Drain } from './drain.js'
+import type { HostToken } from './elevation.js'
 import { activityCounts, activityOf } from './idle.js'
 import { PERSON } from './kernel/address.js'
 import { later } from './kernel/later.js'
@@ -122,6 +123,7 @@ export type LinkDeps = {
   stopHost: ((o: { forUpdate: boolean }) => void) | undefined
   systemEnding: (cancelled: boolean) => void
   pathKnown: Promise<unknown>
+  hostToken: Promise<HostToken>
 }
 
 export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
@@ -189,6 +191,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     links,
     drain: deps.drain,
     launch,
+    hostToken: o.hostToken,
     server: {
       port: deps.port,
       token: deps.token,

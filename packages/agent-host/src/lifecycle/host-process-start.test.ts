@@ -54,6 +54,21 @@ describe('the host process, started for real', () => {
     expect(await host.exited).toBe(0)
   }, 60_000 * SLOW)
 
+  it.runIf(!posix)('Windows: asks which rights it runs with while it still waits for its token, not once it could listen (#3188)', async () => {
+    const s = setup()
+    const programs = join(s.dir, 'programs')
+    const noted = `import cp from 'node:child_process'; import { appendFileSync } from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const { spawn } = cp; cp.spawn = (...a) => { appendFileSync(${JSON.stringify(programs)}, a[0] + '\\n'); return spawn(...a) }; syncBuiltinESMExports()`
+    const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN_ON_STDIN: '1' }, ['--import', `data:text/javascript,${encodeURIComponent(noted)}`])
+    const asked = () => (existsSync(programs) ? readFileSync(programs, 'utf8').split('\n').filter((p) => p.endsWith('whoami.exe')).length : 0)
+    await eventually(() => asked() === 1, 30_000)
+    expect(existsSync(s.db)).toBe(false)
+    host.p.stdin.write(`${JSON.stringify({ token })}\n`)
+    await host.ready
+    expect(asked()).toBe(1)
+    host.p.stdin.end()
+    expect(await host.exited).toBe(0)
+  }, 60_000 * SLOW)
+
   it('ends the start, saying why, when the token line the launcher promised is not one', async () => {
     const s = setup()
     const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN_ON_STDIN: '1' })

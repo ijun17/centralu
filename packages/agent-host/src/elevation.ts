@@ -9,6 +9,8 @@ type Probe = {
   run?: (file: string, args: string[]) => Promise<string>
 }
 
+const LONGER_THAN_A_STORE_BLOCKS_THE_START_MS = 10 * 60_000
+
 export type HostToken = { elevated: boolean | null; logon: HostLogon | null }
 
 export function detectToken(o: Probe = {}): Promise<HostToken> {
@@ -19,7 +21,7 @@ export function detectToken(o: Probe = {}): Promise<HostToken> {
   }
   const run =
     o.run ??
-    (async (file: string, args: string[]) => (await execText(file, args, { timeoutMs: 10_000 })).stdout)
+    (async (file: string, args: string[]) => (await execText(file, args, { timeoutMs: LONGER_THAN_A_STORE_BLOCKS_THE_START_MS })).stdout)
   return run(source.file, source.args).then(
     (out) => ({ elevated: elevatedFromGroups(out), logon: logonFromGroups(out) }),
     () => ({ elevated: null, logon: null }),

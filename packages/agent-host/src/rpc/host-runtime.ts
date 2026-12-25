@@ -2,7 +2,7 @@ import type { HostHandover, HostLogon, NormalizedEvent, ToolName } from '@cc/pro
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import type { Drain } from '../drain.js'
-import { detectToken } from '../elevation.js'
+import type { HostToken } from '../elevation.js'
 import { HostRequests } from '../host-requests.js'
 import { createMemoryProbe } from '../memory-probe.js'
 import { startStallWatch } from '../lifecycle/stall-watch.js'
@@ -12,6 +12,7 @@ import { Router, type RoutedMachine } from '../links/router.js'
 import { storeProjectOrder } from '../links/stored.js'
 import { realOs } from '../os/real.js'
 import { createRpcHandler, METHOD_RIGHTS, ROUTES } from '../rpc.js'
+import { raceTimeout } from '../timing.js'
 import { HostServer, type HostServerOptions } from '../transport/server.js'
 import type { HostMembers, RpcServices } from './whole-host.js'
 
@@ -24,6 +25,7 @@ export type WindowHostDeps = {
   links: { all(): Iterable<RoutedMachine>; followsHub(machineId: string): boolean }
   drain: Drain
   launch: { startedByServe: boolean; serveState: string | undefined }
+  hostToken: Promise<HostToken>
   server: Pick<HostServerOptions, 'port' | 'token' | 'allowedOrigins' | 'http' | 'build' | 'updateContinued'>
   updateAtRest: () => boolean
   clientGone: (client: number) => void
@@ -72,7 +74,7 @@ export function windowHost(deps: WindowHostDeps) {
   })
   let elevated: boolean | null = null
   let logon: HostLogon | null = null
-  const elevation = detectToken().then((t) => {
+  const elevation = deps.hostToken.then((t) => {
     elevated = t.elevated
     logon = t.logon
     if (t.elevated) console.error('[agent-host] this host runs with administrator rights (an elevated token, or root): so does every agent it starts')
@@ -114,6 +116,6 @@ export function windowHost(deps: WindowHostDeps) {
   return {
     router,
     server,
-    elevation,
+    elevation: raceTimeout(elevation, 3_000, undefined),
   }
 }
