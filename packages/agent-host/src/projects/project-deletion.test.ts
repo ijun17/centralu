@@ -119,7 +119,7 @@ describe('deleting a project', () => {
       await Promise.allSettled(spy.mock.results.map((r) => r.value))
       spy.mockRestore()
     }
-    return { deletion, id, meta, release, listProjects, folders, forgetPlace, left: () => fs.readdirSync(places).sort(), unfinished }
+    return { deletion, id, clone, meta, release, listProjects, folders, forgetPlace, left: () => fs.readdirSync(places).sort(), unfinished }
   }
 
   it('what a stopped host left is removed while the host goes on, and no place is settled before it is gone (#3164)', async () => {
@@ -158,6 +158,14 @@ describe('deleting a project', () => {
     deletion.sweepUnfinishedPlaces()
     await deletion.settlePlaces(['earlier', id])
     expect(left()).toEqual([])
+  })
+
+  it('a place with unsaved work that a session of another project still uses is left, not kept as unused', async () => {
+    const { deletion, id, clone, meta } = await removalHeld()
+    realOs().files.writeFileSync(realOs().paths.path.join(clone, 'draft.txt'), 'unsaved')
+    meta.set('s1', { id: 's1', projectId: 'other' })
+
+    expect(await deletion.settlePlace(id, [clone])).toBe('left')
   })
 
   it('a quit does not wait for a folder that takes long to remove, and leaves its record for the next start (#3164)', async () => {
