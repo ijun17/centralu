@@ -27,13 +27,20 @@ export function turnStop(s: { state: SessionState; interruption?: Interruption |
   return error ? { kind: 'error' } : null
 }
 
-export const continuable = (stop: TurnStop | null): boolean => stop?.kind === 'wait' || (stop?.kind === 'stopped' && !stop.undelivered)
+export const isLossAlone = (stop: Pick<Interruption, 'reason' | 'undelivered'>): boolean => !!stop.undelivered && stop.reason === 'interrupted'
+
+export const continuable = (stop: TurnStop | null): boolean => stop?.kind === 'wait' || (stop?.kind === 'stopped' && !isLossAlone(stop))
 
 type Stopped = { state: unknown; interruption?: Interruption | null }
 
 export const unseenStop = (s: Stopped): boolean => !!s.interruption && !s.interruption.seen && !isInTurn(s.state)
 
 export const unseenLoss = (i: Interruption | null | undefined): boolean => !!i?.undelivered && !i.seen
+
+export function lossWithoutStop(i: Interruption | null | undefined, at = i?.at): Interruption | null {
+  if (!i || at === undefined || !unseenLoss(i)) return null
+  return isLossAlone(i) && at === i.at ? i : { reason: 'interrupted', at, undelivered: true }
+}
 
 export type StopMark = { seq: number; at?: number }
 

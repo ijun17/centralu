@@ -12,6 +12,10 @@ export function machineNameOf(machines: Readonly<Record<string, { name: string }
   return machines[machine]?.name ?? machine
 }
 
+export function sessionNameOf(machines: Readonly<Record<string, { name: string }>>, session: { name: string; machine?: string | null }): string {
+  return session.machine ? `${session.name} on ${machineNameOf(machines, session.machine)}` : session.name
+}
+
 export function projectMachineOf(projects: Readonly<Record<string, Placed>>, projectId: string | null | undefined): string | null {
   return projectId ? (blockProjectOf(projects, projectId)?.machine ?? null) : null
 }

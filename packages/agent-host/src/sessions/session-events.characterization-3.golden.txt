@@ -151,8 +151,7 @@ turnContinue.observe({"role":"assistant","sessionId":"unborn-1","text":"early","
 ## a turn with no reading, then a request’s estimate and the turn before’s late reading
 turnContinue.observe({"exactness":"exact","sessionId":"id1","type":"context_update","used":1000,"window":200000})
 context.contextMeter.stale({"exactness":"exact","sessionId":"id1","type":"context_update","used":1000,"window":200000})
-modelWindows.note("<session id1 waiting_input {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>", 200000, )
-modelWindows.shareWindow("<session id1 waiting_input {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>", 200000)
+modelWindows.shareWindow("<session id1 waiting_input {\"context\":null,\"externalId\":\"ext-2\",\"interruption\":null}>", {"exactness":"exact","sessionId":"id1","type":"context_update","used":1000,"window":200000})
 restartPolicy.endingSaid({"exactness":"exact","sessionId":"id1","type":"context_update","used":1000,"window":200000})
 cardRests.note({"exactness":"exact","sessionId":"id1","type":"context_update","used":1000,"window":200000}, "id1", "waiting_input")
 interruptions.trackInterruption({"exactness":"exact","sessionId":"id1","type":"context_update","used":1000,"window":200000}, "<session id1 waiting_input {\"context\":{\"exactness\":\"exact\",\"used\":1000,\"window\":200000},\"externalId\":\"ext-2\",\"interruption\":null}>", false)

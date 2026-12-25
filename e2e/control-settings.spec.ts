@@ -362,7 +362,7 @@ test("The session's settings say when Centralu has not read the model's window t
   await newSession(page, 'alpha', 'task')
   await page.getByTestId('settings-open').click()
   const note = page.getByTestId('settings-auto-compact-note')
-  await expect(note).toContainText("has not read this model's window yet")
+  await expect(note).toHaveText("Centralu has not read this model's window yet. It sets this when the session next starts after its first turn.")
 
   const fail = (message: string) =>
     page.evaluate((m) => {
