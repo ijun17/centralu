@@ -11,7 +11,7 @@ function watch(repository: object, changed: () => void): object {
       if (typeof key !== 'string' || !MUTATORS.has(key)) return (...args: unknown[]): unknown => Reflect.apply(value, target, args)
       return (...args: unknown[]): unknown => {
         const out: unknown = Reflect.apply(value, target, args)
-        changed()
+        if (out !== 0) changed()
         return out
       }
     },

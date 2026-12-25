@@ -24,7 +24,7 @@ const REMOTE_NODE_READ = [
 const WINDOW = [/^packages\/(ui|core|platform)\//, /^apps\/web\//]
 const HOST_PRODUCT = [/^packages\/(agent-host|protocol|common)\//]
 const SCREEN_INPUTS = [
-  /^packages\/agent-host\/src\/(links\/scripted-agent|adapters\/frames\/(replay-agent|replay|scenarios|fakes)|adapters\/(claude|codex)\/recorded|adapters\/claude\/own-answers|adapters\/codex\/no-git|mail\/(mail|host-mail|mail-tool|mail-texts|messages|old-wake|delivery)|miniapps\/miniapps|machines\/machines|usage\/usage)\.test-helpers\.ts$/,
+  /^packages\/agent-host\/src\/(links\/scripted-agent|adapters\/frames\/(replay-agent|replay|scenarios|fakes)|adapters\/(claude|codex)\/recorded|adapters\/claude\/own-answers|adapters\/codex\/no-git|mail\/(mail|host-mail|mail-tool|mail-texts|messages|old-wake|delivery)|miniapps\/miniapps|machines\/machines|usage\/usage|kernel\/recall-match)\.test-helpers\.ts$/,
   /^tooling\/(pure-calls\.mjs|served-policy\.ts)$/,
   /^apps\/desktop\/src\//,
   /^apps\/desktop\/src-tauri\/(tauri\.conf\.json|src\/traffic_lights\.rs)$/,

@@ -8,7 +8,6 @@ export type ResumeWatchHost = {
   emit: EventSink
   closed(): boolean
   ready: Promise<void>
-  unsentNote(): string
   dispose(): Promise<void>
 }
 
@@ -20,7 +19,7 @@ export function watchBackgroundResume(host: ResumeWatchHost): void {
       sessionId: host.sessionId,
       error: {
         code: 'adapter_crashed',
-        message: `Resuming codex did not finish within ${durationText(BACKGROUND_RESUME_CAP_MS)}${host.unsentNote()}`,
+        message: `Resuming codex did not finish within ${durationText(BACKGROUND_RESUME_CAP_MS)}`,
         retryable: true,
       },
     })
@@ -31,12 +30,11 @@ export function watchBackgroundResume(host: ResumeWatchHost): void {
     (e: Error & { code?: string }) => {
       clearTimeout(timer)
       if (host.closed()) return
-      const note = host.unsentNote()
       const locked = e.code === 'conversation_locked'
       host.emit({
         type: 'error',
         sessionId: host.sessionId,
-        error: { code: locked ? 'conversation_locked' : 'adapter_crashed', message: e.message + note, retryable: true },
+        error: { code: locked ? 'conversation_locked' : 'adapter_crashed', message: e.message, retryable: true },
       })
       void host.dispose().catch(() => {})
     },

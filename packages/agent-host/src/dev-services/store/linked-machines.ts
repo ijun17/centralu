@@ -175,11 +175,21 @@ export class LinkedMachineRecords {
       .run(machineId, item.id, JSON.stringify(item), pos)
   }
 
-  patchMachineSession(machineId: string, sessionId: string, patch: Record<string, unknown>): void {
+  machineSession(machineId: string, sessionId: string): unknown {
     const row = this.db
       .prepare<unknown[], { info: string }>(`SELECT info FROM machine_headers WHERE machine_id = ? AND kind = 'session' AND item_id = ?`)
       .get(machineId, sessionId)
-    const info = parseJson(row?.info)
+    return parseJson(row?.info)
+  }
+
+  patchMachineSessions(machineId: string, patches: readonly (readonly [sessionId: string, patch: Record<string, unknown>])[]): void {
+    this.db.transaction(() => {
+      for (const [sessionId, patch] of patches) this.patchMachineSession(machineId, sessionId, patch)
+    })()
+  }
+
+  patchMachineSession(machineId: string, sessionId: string, patch: Record<string, unknown>): void {
+    const info = this.machineSession(machineId, sessionId)
     if (!isObj(info)) return
     const next = { ...info, ...patch }
     this.db

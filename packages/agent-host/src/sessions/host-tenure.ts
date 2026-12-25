@@ -36,7 +36,7 @@ export type HostTenureOwn = {
   readonly cards: Pick<SessionCards, 'cardRests' | 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
   readonly context: Pick<SessionContext, 'stop'>
-  readonly events: Pick<SessionEvents, 'applyStateHint'>
+  readonly events: Pick<SessionEvents, 'applyStateHint' | 'settleState'>
   readonly externals: Pick<ExternalConversations, 'stampExternalSynced'>
   readonly handoffs: Pick<SessionHandoff, 'handoffFlow' | 'handoffNotes'>
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
@@ -47,7 +47,7 @@ export type HostTenureOwn = {
   readonly remote: Pick<SessionRemote, 'remoteAgents'>
   readonly restartPolicy: Pick<RestartPolicy, 'continuingTurns'>
   readonly toolQueries: Pick<ToolQueries, 'usageFor'>
-  readonly turnContinue: Pick<TurnContinue, 'restore' | 'stopAll' | 'unanswered' | 'wakeAfterUpdate'>
+  readonly turnContinue: Pick<TurnContinue, 'cutTurnsStanding' | 'restore' | 'stopAll' | 'unanswered' | 'wakeAfterUpdate'>
   readonly worktree: Pick<SessionWorktree, 'sweepAtStart'>
 }
 
@@ -93,6 +93,7 @@ export class HostTenure {
       const m = this.host.meta.get(sessionId)
       if (m) this.turnLostInSwap(m)
     }
+    if (step === 'dropped' && turn) console.error(`[agent-host] ${sessionId.slice(0, 8)}: the turn an update ended is not continued (the session was ${this.host.meta.get(sessionId)?.state ?? 'gone'})`)
     if (step === 'dropped' || (step === 'failed' && turn)) this.notContinued(sessionId)
     this.updateLists?.done(sessionId, step === 'dropped')
   }
@@ -128,16 +129,25 @@ export class HostTenure {
     this.modules().usage.recorder.stop()
     this.own().context.stop()
     const woken = this.stoppingForUpdate ? this.own().turnContinue.unanswered() : []
+    const standing = this.own().turnContinue.cutTurnsStanding()
     this.own().turnContinue.stopAll()
     this.disposing = true
     this.leaveHost('Centralu is shutting down')
     const sessions = this.stoppingForUpdate && this.host.keeperOpts.updateResume ? this.host.listSessions() : []
-    const cut = cutTurns({ sessions, terminals: 0, commandRuns: 0 }, woken.filter((w) => w.turn).map((w) => w.sessionId))
+    const running = cutTurns({ sessions, terminals: 0, commandRuns: 0 }, woken.filter((w) => w.turn).map((w) => w.sessionId))
     const stopped = this.modules().updates.stoppedAtUpdate(sessions, (id, callId) => this.host.store.messages.toolCallInput(id, callId), woken.flatMap((w) => (w.stopped ? [w.stopped] : [])))
     for (const [id, run] of this.own().record.streams) this.own().record.flushStream(id, run)
-    await Promise.allSettled([...[...this.host.handles.values()].map((h) => h.dispose()), raceTimeout(Promise.allSettled(this.own().processes.changing()), LATE_PROCESSES_MS, undefined), ...this.own().merges.mergeChecks, this.modules().projects.deletion.stop()])
+    const unbegun = new Set<string>()
+    const disposed = [...this.host.handles].map(async ([id, h]) => {
+      if ((await h.dispose()) !== 'turn_unbegun' || standing.has(id)) return
+      unbegun.add(id)
+      const m = this.host.meta.get(id)
+      if (m && inTurn(m.state)) this.own().events.settleState(m, { type: 'state_change', sessionId: id, state: 'waiting_input' })
+    })
+    await Promise.allSettled([...disposed, raceTimeout(Promise.allSettled([...this.own().processes.changing(), this.modules().projects.creation.filled()]), LATE_PROCESSES_MS, undefined), ...this.own().merges.mergeChecks, this.modules().projects.deletion.stop()])
     await Promise.allSettled([...this.host.adapters.values()].map((a) => a.settle?.() ?? Promise.resolve()))
     for (const id of [...this.own().record.streams.keys()]) this.own().record.closeStream(id)
+    const cut = running.filter((t) => !unbegun.has(t.id))
     if ((cut.length || stopped.length) && this.host.keeperOpts.updateResume) {
       const mark = (id: string) => this.host.store.messages.nextSeq(id) - 1
       this.modules().updates.recordUpdateCut(this.host.keeperOpts.updateResume, cut.map((t) => ({ ...t, seq: mark(t.id) })), stopped.map((x) => ({ ...x, seq: mark(x.id) })))
@@ -170,7 +180,7 @@ export class HostTenure {
     void this.own().handoffs.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
     void this.own().archive.trash.sweepSessionFiles()
     this.own().worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
-    this.modules().projects.creation.sweepUnfinishedPlaces()
+    this.modules().projects.deletion.sweepUnfinishedPlaces()
     void this.modules().projects.deletion.settlePlaces()
     for (const pid of new Set([...this.host.meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
       this.own().merges.checkMergedInBackground(pid)

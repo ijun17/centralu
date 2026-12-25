@@ -12,6 +12,7 @@ import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { itSymlink } from '../link.test-helpers.js'
+import { realOs } from '../os/real.js'
 import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
 let root: string
@@ -82,6 +83,31 @@ describe('projects.create', () => {
     expect(store.projects.listProjects().map((p) => p.name)).toEqual(['db'])
   })
 
+  it('a quit waits for the folder of a project that could not be filled to be gone (#3164)', async () => {
+    const quitting = testHost(store, new Map(), () => {})
+    expect(await quitting.projects.deletion.settlePlace('none')).toBe('left')
+    const folder = join(root, 'half')
+    const files = realOs().files.promises
+    const rm = files.rm
+    const left: Promise<boolean>[] = []
+    const spy = vi.spyOn(files, 'rm').mockImplementation(async (path, o) => {
+      left.push(quitting.tenure.disposeAll().then(() => existsSync(folder)))
+      let over = false
+      void left[0]?.then(() => (over = true))
+      for (let turn = 0; turn < 500 && !over; turn++) await new Promise((resolve) => setImmediate(resolve))
+      return rm(path, o)
+    })
+    try {
+      const filled = quitting.projects.creation.createProject('half', root, undefined, () => {
+        throw new Error('no template')
+      })
+      await expect(filled).rejects.toThrow('no template')
+      expect(await Promise.all(left)).toEqual([false])
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('registers an empty folder as trusted, so its first session reads the project settings (#655)', async () => {
     const info = (await rpc('projects.create', { name: 'game' })) as { id: string; path: string; trusted: boolean }
     expect(info.trusted).toBe(true)
@@ -142,7 +168,7 @@ describe('projects.create', () => {
 
   it('previews where the folder would go, and why it would be refused, without making anything', async () => {
     expect(await rpc('projects.createPreview', { name: '' })).toEqual({ parent: centralu, path: null, error: null })
-    expect(await rpc('projects.createPreview', { name: 'game' })).toEqual({ parent: centralu, path: join(centralu, 'game'), error: null })
+    expect(await rpc('projects.createPreview', { name: 'game' })).toEqual({ parent: centralu, path: join(centralu, 'game'), error: null, insideUntrusted: false })
     expect(((await rpc('projects.createPreview', { name: 'a/b' })) as { error: string }).error).toMatch(/one folder/)
     expect(existsSync(centralu)).toBe(false)
   })
@@ -151,7 +177,7 @@ describe('projects.create', () => {
 describe('create_project (the Assistant)', () => {
   const away = 'https://127.0.0.1:1/shop.git'
 
-  it('an empty folder in a parent given asks first, under every preset: one inside an untrusted project is not trusted unasked (#2643)', async () => {
+  it('an empty folder in a parent inside an untrusted project asks first, under every preset (#2643)', async () => {
     const outer = join(root, 'cloned')
     mkdirSync(outer)
     const kept = (await rpc('projects.add', { path: outer })) as { id: string; trusted: boolean }
@@ -166,6 +192,44 @@ describe('create_project (the Assistant)', () => {
       expect((await call).text).toMatch(/did not approve/)
       expect(existsSync(join(outer, preset))).toBe(false)
     }
+  })
+
+  itSymlink('a parent that names an untrusted project another way, or a share, asks first too, auto included (#3163)', async () => {
+    const outer = join(root, 'cloned')
+    mkdirSync(join(outer, 'deep'), { recursive: true })
+    await rpc('projects.add', { path: outer })
+    const link = join(root, 'cloned-link')
+    symlinkSync(join(outer, 'deep'), link, 'junction')
+    const macLongSpelling = `/System/Volumes/Data${outer}`
+    const shareOfAnotherFolder = `\\\\localhost\\${home[0]}$${home.slice(2)}`
+    const orc = await askAssistant()
+    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
+    for (const parent of [link, macLongSpelling, shareOfAnotherFolder].filter((p) => existsSync(p))) {
+      const call = mgr.projects.creation.createProjectWhere(orc.id, { name: 'inner', parent })
+      await eventually(() => !!card(orc.id))
+      mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
+      expect((await call).ok, parent).toBe(false)
+      expect(existsSync(join(parent, 'inner')), parent).toBe(false)
+    }
+  })
+
+  it('an empty folder in any other parent is made and trusted with no card under auto, and asks first under ask (#3163)', async () => {
+    const parent = join(root, 'work')
+    mkdirSync(parent)
+    const orc = await askAssistant()
+    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
+    const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'auto', parent } })
+    expect(card(orc.id)).toBeUndefined()
+    expect(r.isError, r.text).toBeFalsy()
+    const listed = (await rpc('projects.list', {})) as { path: string; trusted: boolean }[]
+    expect(listed.find((p) => p.path === join(parent, 'auto'))?.trusted).toBe(true)
+    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'ask' })
+    const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'ask', parent } })
+    await eventually(() => !!card(orc.id))
+    expect(card(orc.id)!.detail).toEqual({ kind: 'project_create', name: 'ask', path: join(parent, 'ask') })
+    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
+    expect((await call).text).toMatch(/did not approve/)
+    expect(existsSync(join(parent, 'ask'))).toBe(false)
   })
 
   it('the default location inside an untrusted project asks first, auto included; trusted, it does not (#2643)', async () => {
@@ -424,8 +488,7 @@ describe('places.make', () => {
     await settled(place)
     expect(existsSync(place.path)).toBe(true)
     await archive(two)
-    await eventually(() => !existsSync(join(worktrees, 'places', place.id)) && placeStore.projects.listProjects().length === 0)
-    expect(readdirSync(join(worktrees, 'places'))).toEqual([])
+    await eventually(() => readdirSync(join(worktrees, 'places')).length === 0 && placeStore.projects.listProjects().length === 0)
     expect(placeStore.settings.appSetting(`place_of:${place.id}`)).toBeNull()
   })
 
@@ -523,8 +586,7 @@ describe('places.make', () => {
     rmSync(join(dirty.path, 'notes.md'))
     const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
     try {
-      await eventually(() => placeStore.projects.listProjects().length === 0)
-      expect(readdirSync(join(worktrees, 'places'))).toEqual([])
+      await eventually(() => readdirSync(join(worktrees, 'places')).length === 0 && placeStore.projects.listProjects().length === 0)
     } finally {
       await next.tenure.disposeAll()
     }

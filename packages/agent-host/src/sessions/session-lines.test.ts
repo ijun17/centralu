@@ -1,7 +1,7 @@
 import type { StoredMessage } from '@cc/protocol'
 import { describe, expect, it } from 'vitest'
 import { budgetOf, fitLines, fitMachineLines, lineCutOf, sessionLines } from './session-lines.js'
-import { SESSION_TEXTS } from '../tools/session-texts.js'
+import { SESSION_TEXTS } from './session-texts.test-helpers.js'
 
 const row = (seq: number, payload: Record<string, unknown>): StoredMessage => ({ sessionId: 's1', seq, role: 'user', kind: 'text', payload, ts: Date.UTC(2026, 9, 21, 9, 30) })
 

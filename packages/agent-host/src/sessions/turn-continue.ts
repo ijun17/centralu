@@ -144,6 +144,7 @@ export class TurnContinue {
   }
 
   armAfter(e: NormalizedEvent, m: SessionInfo, endedTurn: boolean): void {
+    if (m.state === 'error' || m.state === 'limited') this.dropWaitingCut(m.id)
     const i = m.interruption
     if (!endedTurn && e.type === 'limit_reached') return this.retime(m)
     if (!endedTurn || (i?.reason !== 'network' && i?.reason !== 'limit')) return
@@ -202,16 +203,28 @@ export class TurnContinue {
     return this.held.get(sessionId)?.phase === 'waiting'
   }
 
-  waitsToContinue(sessionId: string): boolean {
+  cutTurnWaits(sessionId: string): boolean {
+    return this.waitingCut(sessionId) !== null
+  }
+
+  cutTurnsStanding(): Set<string> {
+    return new Set([...this.updates.values()].flatMap((u) => (u.turn ? [u.sessionId] : [])))
+  }
+
+  private waitingCut(sessionId: string): UpdateWait | null {
     const u = this.updates.get(sessionId)
-    return this.stops.has(sessionId) || this.held.has(sessionId) || (!!u && u.phase !== 'waking' && !!u.turn)
+    return u?.turn && u.phase !== 'waking' ? u : null
+  }
+
+  private dropWaitingCut(sessionId: string): boolean {
+    const u = this.waitingCut(sessionId)
+    if (u) this.endUpdate(sessionId, u, 'dropped')
+    return u !== null
   }
 
   cancel(sessionId: string): RetryPhase | null {
     this.stopContinue(sessionId)
-    const u = this.updates.get(sessionId)
-    const cut = !!u && u.phase !== 'waking' && u.turn
-    if (cut) this.endUpdate(sessionId, u, 'dropped')
+    const cut = this.dropWaitingCut(sessionId)
     return this.cancelHeld(sessionId) ?? (cut ? 'waiting' : null)
   }
 
@@ -401,7 +414,8 @@ export class TurnContinue {
   }
 
   unanswered(): UpdateCut[] {
-    return [...this.updates.values()].filter((w) => w.phase === 'waking').map(({ sessionId, turn, stopped }) => ({ sessionId, turn, stopped }))
+    const atRest = (w: UpdateWait) => w.turn && !inTurn(this.host.meta.get(w.sessionId)?.state ?? 'idle')
+    return [...this.updates.values()].filter((w) => w.phase === 'waking' || atRest(w)).map(({ sessionId, turn, stopped }) => ({ sessionId, turn, stopped }))
   }
 
   private pump(): void {
@@ -423,10 +437,10 @@ export class TurnContinue {
   private async fireUpdate(id: string, w: UpdateWait): Promise<void> {
     if (this.own().tenure.disposing) return
     const m = this.host.meta.get(id)
-    if (!m || (w.turn && !inTurn(m.state))) return this.endUpdate(id, w, 'dropped')
+    if (!m) return this.endUpdate(id, w, 'dropped')
     w.phase = 'sending'
     this.own().tenure.updateStep(w, 'going')
-    const live = () => this.updates.get(id) === w && (!w.turn || inTurn(this.host.meta.get(id)?.state ?? 'idle'))
+    const live = () => this.updates.get(id) === w
     let handed = false
     const note = { cause: 'update' as const, text: this.modules().updates.updateNote(w.turn, w.stopped), line: w.turn ? UPDATE_CONTINUE_LINE : UPDATE_TASKS_LINE, label: 'update' }
     try {

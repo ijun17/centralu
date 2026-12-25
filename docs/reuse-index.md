@@ -42,6 +42,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `changedFileCount` | `(files: readonly Pick<GitFileStatus, 'path'>[]): number` | git.ts |
 | `closingFiles` | `({ body, choice }: { body: string; choice?: MailItem['choice'] \| undefined }): MailFiles & { text: string }` | entities/mail.ts |
 | `contextShare` | `(context: ContextReading): ContextShare \| null` | session-state.ts |
+| `continuable` | `(stop: TurnStop \| null): boolean` | turn-stop.ts |
 | `continuesStreamRow` | `(open: OpenStreamRow \| undefined, e: NormalizedEvent): boolean` | transcript-rows.ts |
 | `displayName` | `(value: unknown, max = Infinity): string` | plain-line.ts |
 | `endsStreamRow` | `(e: NormalizedEvent): boolean` | transcript-rows.ts |
@@ -163,7 +164,9 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `turnsRunning` | `(a: HostActivity \| null \| undefined): number` | machines.ts |
 | `turnStop` | `(s: { state: SessionState; interruption?: Interruption \| null }): TurnStop \| null` | turn-stop.ts |
 | `unheard` | `<T extends { state?: unknown; backgroundTasks?: unknown }>(row: T): T` | session-state.ts |
+| `unseenLoss` | `(i: Interruption \| null \| undefined): boolean` | turn-stop.ts |
 | `unseenStop` | `(s: Stopped): boolean` | turn-stop.ts |
+| `unsentBudgetMs` | `(method: string): number` | call-budget.ts |
 | `usableDefaults` | `(saved: ToolDefaults \| undefined, models: () => Promise<{ supported: boolean; models: readonly ModelOption[] }>): Promise<ToolDefaults>` | commands/projects.ts |
 | `usesLines` | `(uses: AppUses): string[]` | entities/apps.ts |
 | `waitStands` | `(i: Interruption \| null \| undefined): boolean` | turn-stop.ts |
@@ -303,7 +306,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 | env-path.ts | `__resetToolPathCache`, `ensureToolPath`, `fallbackDirs`, `probeLoginShell`, `whichTool` |
 | os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `npmMachine`, `openCodeMatchesAnyCase`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `startFolder`, `systemSettingsFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty`, `xdgDataFile` |
 | os/ask-http.ts | `askHttpUntilAnswered` |
-| os/copy.ts | `copiedLinkKind`, `copySteps`, `copyTreeAsync`, `copyTreeSync`, `folderOverOther` |
+| os/copy.ts | `copiedLinkKind`, `copySteps`, `copyTreeAsync`, `folderOverOther` |
 | os/errors.ts | `abortReason`, `asError`, `asOsError`, `errnoCode`, `isMissing` |
 | os/exec.ts | `execText`, `execTextSync`, `isExecFailure` |
 | os/held.ts | `isHeld`, `retryHeld`, `retryHeldSync` |
@@ -320,7 +323,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 | projects/project-folder.ts | `makeProjectFolder`, `projectFolderTarget`, `projectsHome` |
 | terminal/terminal.ts | `commandShell`, `interactiveShell`, `loadNodePty`, `shellPath` |
 | tool-launch.ts | `__forgetPrograms`, `launchFor`, `nodeShimEntry`, `notOnPath`, `programPath`, `rememberedRunJs`, `resolveCommand`, `shimTarget`, `toolCommand`, `toolExecutable`, `toolLaunch` |
-| `Os.files` | `appendFileSync`, `chmodSync`, `closeSync`, `constants`, `copyFileSync`, `cpSync`, `createReadStream`, `existsSync`, `fchmodSync`, `freeBytesSync`, `fstatSync`, `fsyncDirSync`, `fsyncSync`, `linkSync`, `lstatSync`, `mkdirSync`, `mkdtempSync`, `openSync`, `promises`, `readdirSync`, `readFileSync`, `readlinkSync`, `readSync`, `realpathNativeSync`, `realpathSync`, `renameSync`, `rmdirSync`, `rmSync`, `statSync`, `symlinkSync`, `unlinkSync`, `utimesSync`, `watch`, `writeFileSync`, `writeSync` |
+| `Os.files` | `appendFileSync`, `chmodSync`, `closeSync`, `constants`, `copyFileSync`, `createReadStream`, `existsSync`, `fchmodSync`, `freeBytesSync`, `fstatSync`, `fsyncDirSync`, `fsyncSync`, `linkSync`, `lstatSync`, `mkdirSync`, `mkdtempSync`, `openSync`, `promises`, `readdirSync`, `readFileSync`, `readlinkSync`, `readSync`, `realpathNativeSync`, `realpathSync`, `renameSync`, `rmdirSync`, `rmSync`, `statSync`, `symlinkSync`, `unlinkSync`, `utimesSync`, `watch`, `writeFileSync`, `writeSync` |
 | `Os.paths` | `devNull`, `fromFileUrl`, `inside`, `key`, `path`, `retarget`, `same`, `toFileUrl` |
 | `Os.processes` | `alive`, `pid`, `run`, `runShell`, `runSync`, `signal`, `start`, `stop`, `stopAll` |
 | `Os.tools` | `find`, `program`, `resolve` |

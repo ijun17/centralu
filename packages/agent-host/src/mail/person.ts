@@ -54,28 +54,30 @@ export class MailPerson {
 
   inbox(before?: string): { waiting: WindowMail[]; feed: WindowMail[]; older: boolean } {
     const page = this.records.messages.feedOf(PERSON, { ...(before !== undefined ? { before } : {}), limit: FEED_PAGE + 1 })
-    const shown = (m: MailRow) => this.shown(m)
+    const item = this.items()
     return {
-      waiting: waitingForPerson(this.records).map((m) => this.item(m)),
-      feed: page.slice(0, FEED_PAGE).filter(shown).map((m) => this.item(m)),
+      waiting: waitingForPerson(this.records).map(item),
+      feed: page.slice(0, FEED_PAGE).filter((m) => this.shown(m)).map(item),
       older: page.length > FEED_PAGE,
     }
   }
 
   peek(id: string): { mail: WindowMail } {
-    return { mail: this.item(this.kept(id)) }
+    return { mail: this.items()(this.kept(id)) }
   }
 
   read(id: string): MailOpened {
     const m = this.kept(id)
     const answered = m.replyTo === null ? undefined : this.records.messages.message(m.replyTo)
-    const chain = this.chainOf(m)
+    const chainOf = this.chains()
+    const item = this.items(chainOf)
+    const chain = chainOf(m)
     this.readBy(...chain.map((c) => c.id))
     return {
-      mail: this.item(m),
-      answers: answered ? this.item(answered) : null,
-      replies: this.records.messages.repliesTo(m.id).map((r) => this.item(r)),
-      chain: chain.map((c) => this.item(c)),
+      mail: item(m),
+      answers: answered ? item(answered) : null,
+      replies: this.records.messages.repliesTo(m.id).map(item),
+      chain: chain.map(item),
     }
   }
 
@@ -126,8 +128,18 @@ export class MailPerson {
     if (unread.length > 0 && this.records.delivery.markRead(PERSON, unread, Date.now()) > 0) this.mailbox.announce()
   }
 
-  private chainOf(m: MailRow): MailRow[] {
-    return this.records.messages.chainOf(m.rootId).filter((c) => c.id === m.id || this.shown(c))
+  private chains(): (m: MailRow) => MailRow[] {
+    const { messages } = this.records
+    const threads = new Map<string, { mails: MailRow[]; hidden: Set<string> }>()
+    return (m) => {
+      const thread = threads.get(m.rootId) ?? { mails: messages.chainOf(m.rootId), hidden: new Set(messages.chainRowsOf(m.rootId, PERSON).filter(hiddenFromPerson).map((r) => r.messageId)) }
+      threads.set(m.rootId, thread)
+      return thread.mails.filter((c) => !thread.hidden.has(c.id) || c.id === m.id)
+    }
+  }
+
+  private items(chainOf = this.chains()): (m: MailRow) => WindowMail {
+    return (m) => this.item(m, chainOf(m))
   }
 
   private shown(m: MailRow): boolean {
@@ -160,10 +172,9 @@ export class MailPerson {
     return { messageId, from: this.party(m.sender), needsReply: m.needsReply, preview: plainLine(m.body, PREVIEW_CHARS) }
   }
 
-  private item(m: MailRow): WindowMail {
+  private item(m: MailRow, chain: readonly MailRow[]): WindowMail {
     const rows = this.records.messages.recipients(m.id)
     const mine = rows.find((r) => r.recipient === PERSON)
-    const chain = this.chainOf(m)
     const first = chain[0] ?? m
     return {
       id: m.id,

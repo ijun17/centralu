@@ -162,6 +162,12 @@ export class TrashRecords {
     return { session, record: parseTrashRecord(row.trash), deletedAt: row.deletedAt }
   }
 
+  trashedNames(prefix = ''): { id: string; name: string }[] {
+    return this.db
+      .prepare<[string, string], { id: string; name: string }>(`SELECT id, name FROM sessions WHERE deleted_at IS NOT NULL AND substr(lower(id), 1, length(?)) = ? ORDER BY deleted_at DESC, rowid DESC`)
+      .all(prefix, prefix)
+  }
+
   listTrash(): TrashedRow[] {
     const rows = this.db
       .prepare<unknown[], (Omit<TrashedRow, 'record' | 'worktree' | 'hasConversationFile' | 'isAssistant'> & {

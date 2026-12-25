@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import { Store } from './store.js'
 import { MailConflict, MailTargetMissing, type MailFacts, type MailRow, type MailStore, type NewMail, type NewRecipient } from './store/mailbox.js'
 import { DAY_MS } from '../kernel/time-constants.js'
+import { plansOf } from './stored-rows.test-helpers.js'
 
 const NOW = 1_800_000_000_000
 const A = 'session:h1/a'
@@ -385,41 +386,19 @@ describe('what a store must not trust', () => {
   })
 
   it('the per-recipient reads use an index, not a scan of the tables', () => {
-    const { box, send, db } = world()
-    const prepare = db.prepare.bind(db)
-    const used: { sql: string; args: unknown[] }[] = []
-    vi.spyOn(db, 'prepare').mockImplementation((sql: string) => {
-      const stmt = prepare(sql)
-      if (!/^\s*SELECT/i.test(sql)) return stmt
-      return new Proxy(stmt, {
-        get(target, key) {
-          if (key === 'all' || key === 'get') {
-            return (...args: unknown[]) => {
-              used.push({ sql, args })
-              return key === 'all' ? target.all(...args) : target.get(...args)
-            }
-          }
-          const v: unknown = Reflect.get(target, key)
-          return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v
-        },
-      })
-    })
+    const { store, box, send } = world()
     const id = send({ sender: A }, B)
     box.delivery.markDelivered(B, [id], NOW, 1)
     const reads: [string, () => unknown][] = [
       ['pendingFor', () => box.delivery.pendingFor(B, NOW, true)],
       ['feedOf', () => box.messages.feedOf(B, { limit: 10 })],
+      ['search of a party', () => box.messages.search({ party: B, hidden: ORC })],
+      ['search of what waits on a reader', () => box.messages.search({ unansweredBy: B })],
     ]
     for (const [name, read] of reads) {
-      used.length = 0
-      read()
-      expect(used.length, name).toBeGreaterThan(0)
-      for (const u of used) {
-        const plan = prepare(`EXPLAIN QUERY PLAN ${u.sql}`)
-          .all(...u.args)
-          .map((p) => (p as { detail: string }).detail)
-        expect(plan.filter((d) => /^SCAN (m|r|mail|mail_recipients)\b/.test(d)), `${name}: ${plan.join(' | ')}`).toEqual([])
-      }
+      const plan = plansOf(store, read)
+      expect(plan.length, name).toBeGreaterThan(0)
+      expect(plan.filter((d) => /^SCAN (m|r|mail|mail_recipients)\b/.test(d)), `${name}: ${plan.join(' | ')}`).toEqual([])
     }
   })
 })

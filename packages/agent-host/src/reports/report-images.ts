@@ -7,16 +7,16 @@ const MAX_LISTED = 2000
 
 export type ReportImage = { file: string; mime: string; stats: OsStats }
 
-export type ReportImages = ReadonlyMap<string, ReportImage>
+type ReportImages = ReadonlyMap<string, ReportImage>
 
-export function reportImages(os: Os, folder: string): ReportImages {
+export async function reportImages(os: Os, folder: string): Promise<ReportImages> {
   const found = new Map<string, ReportImage>()
   const folders = [{ path: folder, prefix: '' }]
   let listed = 0
   for (const { path, prefix } of folders) {
-    for (const entry of entriesOf(os, path)) {
+    for (const entry of await entriesOf(os, path)) {
       const at = os.paths.path.join(path, entry.name)
-      const image = entry.isFile() ? imageAt(os, at) : null
+      const image = entry.isFile() ? await imageAt(os, at) : null
       if (image) found.set(`${prefix}${entry.name}`.normalize('NFC'), image)
       if (entry.isDirectory()) folders.push({ path: at, prefix: `${prefix}${entry.name}/` })
       if ((image || entry.isDirectory()) && ++listed === MAX_LISTED) return found
@@ -25,23 +25,15 @@ export function reportImages(os: Os, folder: string): ReportImages {
   return found
 }
 
-function entriesOf(os: Os, folder: string): OsDirent[] {
-  try {
-    return os.files.readdirSync(folder, { withFileTypes: true })
-  } catch {
-    return []
-  }
+function entriesOf(os: Os, folder: string): Promise<OsDirent[]> {
+  return os.files.promises.readdir(folder, { withFileTypes: true }).catch(() => [])
 }
 
-function imageAt(os: Os, file: string): ReportImage | null {
+async function imageAt(os: Os, file: string): Promise<ReportImage | null> {
   const mime = imageMime(file)
   if (!mime) return null
-  try {
-    const st = os.files.lstatSync(file)
-    return st.isFile() ? { file, mime, stats: st } : null
-  } catch {
-    return null
-  }
+  const stats = await os.files.promises.lstat(file).catch(() => null)
+  return stats?.isFile() ? { file, mime, stats } : null
 }
 
 const FRACTIONS_OF_A_MS = 4096

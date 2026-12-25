@@ -1,6 +1,6 @@
 import type { NormalizedEvent } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions } from '../../kernel/linked-sessions.js'
-import type { RecallHit } from '../../kernel/linked-sessions.js'
+import type { RecallMatch } from '../../kernel/linked-sessions.js'
 import { listedSession, shortId, type SessionDirectory, type SessionRow } from '../../kernel/session-ref.js'
 import { startOutcome } from '../local-ports.js'
 import type { RemoteAgents } from './remote-agents.js'
@@ -54,9 +54,9 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
       if (!reader) return { lists: [] }
       const { hits, notSearched } = await reader.recall(text, limit)
       const lists = hits.map((list) =>
-        list.flatMap((h): RecallHit[] => {
+        list.flatMap((h): RecallMatch[] => {
           const seen = readable(reader, h.sessionId)
-          return !seen ? [] : seen.untrusted ? [{ ...h, project: h.project + host.sessionTexts.notTrusted }] : [h]
+          return seen ? [{ sessionId: h.sessionId, seq: h.seq, read: () => (seen.untrusted ? { ...h, project: h.project + host.sessionTexts.notTrusted } : h) }] : []
         }),
       )
       return { lists, ...(notSearched.length ? { notSearched } : {}) }

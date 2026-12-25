@@ -43,6 +43,10 @@ describe('the line of each row of the Inbox (owner, 2026-12-22)', () => {
     expect(line({ state: 'working', interruption: { reason: 'reconnecting', at } })).toBe('Parser has been retrying for more than 5 minutes')
   })
 
+  it('a message the agent never got (#3111)', () => {
+    expect(line({ interruption: { reason: 'interrupted', at: NOW, undelivered: true } })).toBe('Parser stopped before it got your message. Send it again')
+  })
+
   it('a new app, and what it may do', () => {
     const arrival = { key: 'p/a', projectId: 'p', appId: 'a', title: 'Board', asks: ['Read this project'], at: NOW }
     expect(line({ name: 'Board', arrival })).toBe('Board is a new mini app. Can read this project')
