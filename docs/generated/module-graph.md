@@ -97,7 +97,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | miniapps/hooks | miniapps/used-in | 1 |
 | miniapps/hooks | sessions | 3 |
 | miniapps/main | base/agents | 9 |
-| miniapps/main | base/kernel | 35 |
+| miniapps/main | base/kernel | 37 |
 | miniapps/main | base/lifecycle | 10 |
 | miniapps/main | base/link | 17 |
 | miniapps/main | base/os | 21 |
