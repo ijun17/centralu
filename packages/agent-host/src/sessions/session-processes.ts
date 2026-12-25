@@ -135,7 +135,7 @@ export class SessionProcesses {
       return false
     }
     const late = outdated()
-    while (this.processesClosing.has(sessionId)) await this.processesClosing.get(sessionId)
+    if (this.processesClosing.has(sessionId)) await this.processesClosing.get(sessionId)
     if (late || m.tool === tool) return asItIs()
 
     const change = () => {

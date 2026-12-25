@@ -639,21 +639,34 @@ describe('a message the process closed on (#3111)', () => {
     expect(store.settings.appSetting(`external_synced:${id}`)).toMatch(/^\d+$/)
   })
 
-  it('a tool picked twice, whose second check ends once it runs, is not closed again (#3192)', async () => {
+  it.each<[string, ToolName[]]>([
+    ['the same tool picked again', ['codex', 'codex']],
+    ['another tool picked before it', ['grok', 'codex']],
+  ])('a tool that runs is not closed by %s, whose check ends late (#3192)', async (_, [slow, quick]) => {
     const { a, id } = await opening(true)
     let found = () => {}
     const checked = new Promise<void>((r) => (found = r))
-    const first = a.mgr.processes.switchTool(id, 'codex')
-    vi.spyOn(a.mgr.toolRegistry, 'usable').mockImplementationOnce(async (adapter) => {
-      await checked
-      return adapter.detect()
-    })
-    const second = a.mgr.processes.switchTool(id, 'codex')
-    await first
+    const late = () => {
+      vi.spyOn(a.mgr.toolRegistry, 'usable').mockImplementationOnce(async (adapter) => {
+        await checked
+        return adapter.detect()
+      })
+      return a.mgr.processes.switchTool(id, slow!)
+    }
+    const before = slow === quick ? null : late()
+    const picked = a.mgr.processes.switchTool(id, quick!)
+    const overtaken = before ?? late()
+    await picked
     await a.mgr.inputs.send(id, 'and the tests', undefined, { fromPerson: true })
     const { externalId } = info(a, id)
     found()
-    expect(await second).toMatchObject({ tool: 'codex', live: true, externalId })
+    expect(await overtaken).toMatchObject({ tool: quick, live: true, externalId })
+  })
+
+  it('a tool whose close fails is switched all the same (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    h.dispose = () => Promise.reject(new Error('the tool did not close'))
+    expect(await a.mgr.processes.switchTool(id, 'codex')).toMatchObject({ tool: 'codex', live: false })
   })
 
   it('a session deleted while a tool switch closes it does not come back (#3192)', async () => {
