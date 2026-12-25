@@ -1,15 +1,36 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { EventEmitter } from 'node:events'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { __resetToolPathCache, ensureToolPath, fallbackDirs, probeLoginShell, whichTool } from './env-path.js'
+import { ensureToolPath, fallbackDirs, probeLoginShell, whichTool } from './env-path.js'
 import { execText } from './os/exec.js'
 import { alive as isAlive } from './process.test-helpers.js'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
-import { eventually, SLOW } from '../../../tooling/test-timing.js'
+import { sleepSync } from './timing.js'
+import { eventually, quietFor, SLOW } from '../../../tooling/test-timing.js'
 
 describe('CLI search path augmentation', () => {
-  it("finds a tool the shell knows even from the GUI app's meager PATH", () => {
+  it('the login shell gives no folders when the computer has no room for another process', async () => {
+    vi.resetModules()
+    vi.doMock('node:child_process', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('node:child_process')>()),
+      spawn: () => {
+        const neverStarted = new EventEmitter()
+        process.nextTick(() => neverStarted.emit('error', new Error('spawn EMFILE')))
+        return neverStarted
+      },
+    }))
+    try {
+      const { probeLoginShell: probe } = await import('./env-path.js')
+      expect(await probe('linux', { SHELL: process.execPath })).toEqual([])
+    } finally {
+      vi.doUnmock('node:child_process')
+      vi.resetModules()
+    }
+  })
+
+  it("finds a tool the shell knows even from the GUI app's meager PATH", async () => {
     const original = process.env.PATH
     try {
       let probe: string
@@ -29,17 +50,17 @@ describe('CLI search path augmentation', () => {
       process.env.PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
       expect(whichTool(toolName)).toBeNull()
 
-      ensureToolPath()
+      await ensureToolPath()
       expect(whichTool(toolName)).toBeTruthy()
     } finally {
       process.env.PATH = original
     }
   }, 30_000 * SLOW)
 
-  it('does not add a path that is already present a second time', () => {
+  it('does not add a path that is already present a second time', async () => {
     const original = process.env.PATH
     try {
-      const { path } = ensureToolPath()
+      const { path } = await ensureToolPath()
       const dirs = path.split(delimiter)
       expect(new Set(dirs).size).toBe(dirs.length)
     } finally {
@@ -47,24 +68,8 @@ describe('CLI search path augmentation', () => {
     }
   })
 
-  it('a PATH with as many duplicates as new folders still gets the new folders, once each', () => {
-    const original = process.env.PATH
-    try {
-      process.env.PATH = ''
-      const added = ensureToolPath().path.split(delimiter).filter(Boolean)
-      if (added.length < 2) return
-      const inherited = [added[0]!, ...added.slice(0, -1)]
-      process.env.PATH = inherited.join(delimiter)
-      const dirs = ensureToolPath().path.split(delimiter)
-      expect(dirs).toContain(added.at(-1))
-      expect(new Set(dirs).size).toBe(dirs.length)
-    } finally {
-      process.env.PATH = original
-    }
-  })
-
   it('whichTool returns the actual executable path (the same job as `which`)', async () => {
-    ensureToolPath()
+    await ensureToolPath()
     const found = whichTool('node')
     expect(found).toBeTruthy()
     expect((await execText(found!, ['--version'], { timeoutMs: 30_000 })).stdout).toMatch(/^v\d+/)
@@ -77,27 +82,34 @@ describe('CLI search path augmentation', () => {
 
 describe('the PATH a launcher that asked the login shell hands over (#3188)', () => {
   const folder = (name: string) => (process.platform === 'win32' ? `C:\\${name}` : `/${name}`)
-  const withPath = (body: () => void) => {
+  const withPath = async (body: () => Promise<void>) => {
     const saved = { PATH: process.env.PATH, SHELL: process.env.SHELL }
     try {
       process.env.PATH = [folder('usr'), folder('bin')].join(delimiter)
       process.env.SHELL = folder('no-such-shell')
-      __resetToolPathCache()
-      body()
+      await body()
     } finally {
       process.env.PATH = saved.PATH
       process.env.SHELL = saved.SHELL
-      __resetToolPathCache()
     }
   }
 
-  it('is added as the answer of the shell is, the folders already there first, and stays the answer', () => {
-    withPath(() => {
-      const handed = ['mine', 'bin', 'other', 'mine'].map(folder).join(delimiter)
-      expect(ensureToolPath(handed)).toEqual({ path: ['usr', 'bin', 'mine', 'other'].map(folder).join(delimiter), source: 'shell' })
-      expect(ensureToolPath().source).toBe('unchanged')
-    })
-  })
+  it('is added as the answer of the shell is, the folders already there first, and stays the answer', () =>
+    withPath(async () => {
+      const handed = ['mine', 'bin', 'other', 'mine'].map(folder)
+      const all = ['usr', 'bin', 'mine', 'other'].map(folder).join(delimiter)
+      const asked = ensureToolPath(handed.join(delimiter))
+      expect(process.env.PATH).toBe(all)
+      expect(await asked).toEqual({ path: all, source: 'shell', shell: handed })
+      expect((await ensureToolPath(handed.join(delimiter))).source).toBe('unchanged')
+    }))
+
+  it('brings its new folders, once each, to a PATH with as many duplicates as new folders', () =>
+    withPath(async () => {
+      const handed = ['mine', 'other', 'new'].map(folder)
+      process.env.PATH = ['mine', 'mine', 'other'].map(folder).join(delimiter)
+      expect((await ensureToolPath(handed.join(delimiter))).path).toBe(handed.join(delimiter))
+    }))
 })
 
 describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
@@ -111,7 +123,7 @@ describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
     return path
   }
 
-  it('a tool only the login shell knows is found from a bare PATH', () => {
+  it('a tool only the login shell knows is found from a bare PATH', async () => {
     const tools = join(dir, 'only-the-shell-knows')
     mkdirSync(tools, { recursive: true })
     const tool = join(tools, 'cc-probe-tool')
@@ -121,69 +133,102 @@ describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
     try {
       process.env.PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
       process.env.SHELL = shell('knows-a-tool', `echo "noise from a .zshrc"\necho "__CC_PATH__:/usr/bin:${tools}"`)
-      __resetToolPathCache()
       expect(whichTool('cc-probe-tool')).toBeNull()
-      expect(ensureToolPath().source).toBe('shell')
+      expect((await ensureToolPath()).source).toBe('shell')
       expect(whichTool('cc-probe-tool')).toBe(tool)
     } finally {
       process.env.PATH = saved.PATH
       process.env.SHELL = saved.SHELL
-      __resetToolPathCache()
     }
   })
 
-  it('a shell that never answers is cut off at the bound and the fallback is used', () => {
+  it('a shell that never answers is cut off at the bound and the fallback is used', async () => {
     const hangs = shell('hangs', 'exec sleep 30')
     const began = Date.now()
-    expect(probeLoginShell('darwin', { SHELL: hangs }, 300)).toEqual([])
+    expect(await probeLoginShell('darwin', { SHELL: hangs }, 300)).toEqual([])
     expect(Date.now() - began).toBeLessThan(3000)
   })
 
-  it('a shell that ignores SIGTERM is still cut off at the bound: the probe is killed, not asked', () => {
+  it('a shell that ignores SIGTERM is still cut off at the bound: the probe is killed, not asked', async () => {
     const ignores = shell('ignores-term', "trap '' TERM\ni=0\nwhile [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done")
     const began = Date.now()
-    expect(probeLoginShell('darwin', { SHELL: ignores }, 300)).toEqual([])
+    expect(await probeLoginShell('darwin', { SHELL: ignores }, 300)).toEqual([])
     expect(Date.now() - began).toBeLessThan(3000)
   })
 
-  it('a shell stopped by its terminal (SIGTTOU, SIGSTOP) is cut off too', () => {
+  it('a shell stopped by its terminal (SIGTTOU, SIGSTOP) is cut off too', async () => {
     const stops = shell('stops', 'kill -STOP $$\necho "__CC_PATH__:/never"')
     const began = Date.now()
-    expect(probeLoginShell('linux', { SHELL: stops }, 300)).toEqual([])
+    expect(await probeLoginShell('linux', { SHELL: stops }, 300)).toEqual([])
     expect(Date.now() - began).toBeLessThan(3000)
   })
 
   it('a shell cut off at the bound takes what it started with it', async () => {
     const pidFile = join(dir, 'helper-pid')
     const starts = shell('starts-a-helper', `sleep 30 &\necho $! > "${pidFile}"\nexec sleep 30`)
-    expect(probeLoginShell('darwin', { SHELL: starts }, 2000)).toEqual([])
+    expect(await probeLoginShell('darwin', { SHELL: starts }, 2000)).toEqual([])
     const helper = Number(readFileSync(pidFile, 'utf8'))
     const left = await eventually(() => !isAlive(helper), 2_000).then(() => false, () => true)
     if (left) process.kill(helper, 'SIGKILL')
     expect(left).toBe(false)
   })
 
-  it('reads the marked line a shell printed before it was cut off', () => {
+  it('reads the marked line a shell printed before it was cut off', async () => {
     const late = shell('hangs-after', `echo "__CC_PATH__:/before-the-hang"\nexec sleep 30`)
-    expect(probeLoginShell('linux', { SHELL: late }, 1000)).toEqual(['/before-the-hang'])
+    expect(await probeLoginShell('linux', { SHELL: late }, 1000)).toEqual(['/before-the-hang'])
   })
 
-  it('reads the marked line with the spaces or carriage return a config leaves around it', () => {
+  it('answers as soon as the marked line is there, not when the shell ends', async () => {
+    const pidFile = join(dir, 'slow-to-end-pid')
+    const slow = shell('slow-to-end', `echo $$ > "${pidFile}"\necho "__CC_PATH__:/at-once"\nexec sleep 30`)
+    const began = Date.now()
+    expect(await probeLoginShell('linux', { SHELL: slow }, 25_000)).toEqual(['/at-once'])
+    expect(Date.now() - began).toBeLessThan(10_000)
+    process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL')
+  }, 30_000 * SLOW)
+
+  it('waits for the whole line when it comes in two pieces', async () => {
+    const pieces = shell('two-pieces', `printf '__CC_PATH__:/a:/b'\nsleep 0.3\nprintf '/c\\n'`)
+    expect(await probeLoginShell('linux', { SHELL: pieces })).toEqual(['/a', '/b/c'])
+  })
+
+  it('an answer that came in time counts though the host was too busy to read it before the bound', async () => {
+    const said = join(dir, 'said')
+    const inTime = shell('in-time', `echo "__CC_PATH__:/in-time"\ntouch "${said}"\nexec sleep 30`)
+    const asked = probeLoginShell('linux', { SHELL: inTime }, 200)
+    const bound = Date.now() + 400
+    const giveUp = Date.now() + 10_000
+    while ((Date.now() < bound || !existsSync(said)) && Date.now() < giveUp) sleepSync(10)
+    expect(await asked).toEqual(['/in-time'])
+  })
+
+  it('what an answered shell left running lives on past the bound', async () => {
+    const pidFile = join(dir, 'left-pid')
+    const leaves = shell('leaves-a-helper', `sleep 30 &\necho $! > "${pidFile}"\necho "__CC_PATH__:/a"`)
+    expect(await probeLoginShell('linux', { SHELL: leaves }, 1000)).toEqual(['/a'])
+    const helper = Number(readFileSync(pidFile, 'utf8'))
+    await quietFor(1500)
+    const lives = isAlive(helper)
+    if (lives) process.kill(helper, 'SIGKILL')
+    expect(lives).toBe(true)
+  })
+
+  it('reads the marked line with the spaces or carriage return a config leaves around it', async () => {
     const crlf = shell('crlf', `printf '  __CC_PATH__:/a:/b\\r\\n'`)
-    expect(probeLoginShell('linux', { SHELL: crlf })).toEqual(['/a', '/b'])
+    expect(await probeLoginShell('linux', { SHELL: crlf })).toEqual(['/a', '/b'])
   })
 
-  it('text a configuration leaves without a line end does not hide the marked line', () => {
+  it('text a configuration leaves without a line end does not hide the marked line', async () => {
     const open = shell('leaves-a-line-open', `printf 'hi'\nshift\neval "$1"`)
-    expect(probeLoginShell('linux', { SHELL: open, PATH: '/a:/b' })).toEqual(['/a', '/b'])
+    expect(await probeLoginShell('linux', { SHELL: open, PATH: '/a:/b' })).toEqual(['/a', '/b'])
   })
 
-  it('Windows runs no probe at all, even with a SHELL that could run', () => {
+  it('Windows runs no probe at all, even with a SHELL that could run', async () => {
     const marker = join(dir, 'probe-ran')
     const records = shell('records', `touch "${marker}"\necho "__CC_PATH__:/somewhere"`)
-    expect(probeLoginShell('win32', { SHELL: records })).toEqual([])
+    expect(await probeLoginShell('win32', { SHELL: records })).toEqual([])
     expect(existsSync(marker)).toBe(false)
-    expect(probeLoginShell('linux', { SHELL: records })).toEqual(['/somewhere'])
+    expect(await probeLoginShell('linux', { SHELL: records })).toEqual(['/somewhere'])
     expect(existsSync(marker)).toBe(true)
   })
 })

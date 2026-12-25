@@ -1,8 +1,10 @@
 use std::fs::File;
 use std::io;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::Command;
 
 use super::ShellAnswer;
@@ -189,6 +191,16 @@ pub fn kill_group_now(pid: u32) {
 pub fn group_left(pgid: u32) -> bool {
     let Some(target) = signal_target(pgid) else { return false };
     target != unsafe { libc::getpgrp() } && unsafe { libc::kill(-target, 0) } == 0
+}
+
+pub fn create_private(path: &Path) -> io::Result<File> {
+    let file = File::options().create_new(true).write(true).mode(0o600).open(path)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    Ok(file)
+}
+
+pub fn inode_of(path: &Path) -> io::Result<u64> {
+    path.metadata().map(|m| m.ino())
 }
 
 pub fn random_bytes<const N: usize>() -> io::Result<[u8; N]> {
