@@ -184,6 +184,5 @@ async function loadNewest(sessionId: string, platform: Platform, asking: Asking,
   } catch {
     return
   }
-  fillNear(sessionId, set, get)
   await syncInlineViews(get, set, sessionId)
 }

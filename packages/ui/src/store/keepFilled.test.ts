@@ -380,6 +380,23 @@ describe('a place with missing messages that is near the view (#3170)', () => {
     await settle()
   })
 
+  it('waits while a jump loads, and is asked for as soon as that has failed', async () => {
+    const { mock } = await farSession()
+    await s().attach(mock)
+    useStore.setState({ history: { [ID]: { oldestSeq: 101, more: true, loading: false } } })
+    const fails: ((e: Error) => void)[] = []
+    mock.messages.load = () => new Promise((_, no) => fails.push(no))
+    void s().loadHistoryAt(ID, 40)
+    const load = vi.fn(async () => useStore.setState({ history: {} }))
+    const leave = s().keepFilled(ID, 'top', load)
+    await settle()
+    expect(load).not.toHaveBeenCalled()
+    for (const fail of fails) fail(new Error('down'))
+    await settle()
+    expect(load).toHaveBeenCalledTimes(1)
+    leave()
+  })
+
   it('has one load out, also when the person leaves and comes back while it is', async () => {
     let land!: () => void
     const load = vi.fn(() => new Promise<void>((r) => (land = r)))

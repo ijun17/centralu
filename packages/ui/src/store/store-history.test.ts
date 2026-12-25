@@ -343,11 +343,17 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     const machine = await mock.machines.add({ name: 'Box', sshTarget: 'me@box' })
     mock.heldSessions.set(ID, sessionInfo(ID, { machine: machine.id, live: false }))
     useStore.setState((st) => ({ sessions: { ...st.sessions, [ID]: { ...st.sessions[ID]!, machine: machine.id } }, machines: { [machine.id]: machine } }))
+    const says = (seq: number) => mock.emit({ type: 'user_message', sessionId: ID, seq, text: `line ${seq}` })
     return {
       leaves: () => mock.emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable' } }),
+      missed(last: number) {
+        mock.heldMessages.set(ID, seqs(1, last).map(textRow))
+        mock.emit({ type: 'machine_resync', machineId: machine.id })
+      },
+      says,
       returnsWith(last: number) {
         mock.heldMessages.set(ID, seqs(1, last - 1).map(textRow))
-        mock.emit({ type: 'user_message', sessionId: ID, seq: last, text: `line ${last}` })
+        says(last)
         mock.emit({ type: 'machine_status', machine })
         mock.emit({ type: 'machine_resync', machineId: machine.id })
       },
@@ -376,6 +382,17 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     computer.returnsWith(351)
     await s().loadHistory(ID)
     expect(held()).toEqual([...seqs(1, 100), ...seqs(252, 351)])
+    expect(cursor().gap).toEqual({ after: 100, before: 252 })
+  })
+
+  it('are marked where a computer says that some were missed, though nobody saw it leave (#3136)', async () => {
+    const computer = await onAComputer()
+    await s().loadHistory(ID)
+    s().focusSession(ID)
+    s().setStickToBottom(ID, false)
+    computer.missed(350)
+    computer.says(351)
+    await vi.waitFor(() => expect(held()).toEqual([...seqs(1, 100), ...seqs(252, 351)]))
     expect(cursor().gap).toEqual({ after: 100, before: 252 })
   })
 
@@ -410,6 +427,20 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     useStore.setState((st) => ({ history: Object.fromEntries(Object.entries(st.history).filter(([id]) => id !== ID)) }))
     await jump(250)
     expect(s().missedAfter).toEqual({})
+  })
+
+  it('are none below a jump that opened the conversation after a loss, however many rows come in live from then on (#3136)', async () => {
+    const mock = await far(seqs(1, 300))
+    mock.setConnectionState('resync_required')
+    await s().recoverAfterReconnect(true)
+    expect(s().missedAfter).toHaveProperty(ID)
+    await jump(250)
+    s().setStickToBottom(ID, false)
+    for (const seq of seqs(301, 450)) mock.emit({ type: 'user_message', sessionId: ID, seq, text: `line ${seq}` })
+    mock.emit({ type: 'history_synced', sessionId: ID, added: 0 })
+    await s().loadHistory(ID)
+    expect(held()).toEqual(seqs(151, 450))
+    expect(cursor().gap).toBeUndefined()
   })
 
   it.each([100, 200])('are none above the first of exactly %i messages', async (stored) => {
