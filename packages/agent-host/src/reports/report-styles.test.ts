@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { inMode } from './report-styles.js'
+import { atScreenHeight, inMode } from './report-styles.js'
 
-const YES = '(min-width: 0px)'
-const NO = '(max-width: 0px)'
+const YES = '(min-width:0px)'
+const NO = '(max-width:0px)'
 
 describe('a report in one mode', () => {
   it('has every rule and scheme for both modes settled to it, in style sheets, attributes and the scheme it names (#3213)', () => {
@@ -37,4 +37,12 @@ describe('a report in one mode', () => {
     ].join('\r\n')
     for (const mode of ['dark', 'light'] as const) expect(inMode(report, mode)).toBe(report)
   })
+})
+
+it('a height that follows the screen is that of one screen on paper, in style sheets and attributes, and names and words that only look like one stay (#3201)', () => {
+  const report = (whole: string, half: string, less: string) =>
+    `<style>.h-\\[100vh\\],.w-5vh{height:${whole};min-height:calc(${half} - 1px);margin-top:-${less}}</style><p style="height:${half}">100vh</p><script>"100vh"</script>`
+  expect(atScreenHeight(report('100vh', '50dvh', '.5VH'), 800)).toBe(report('800px', '400px', '4px'))
+  for (const kept of ['a{background:url(data:image/png;base64,AAAA+4vH/BBB=)}', `a{background:url("data:,(1)+4vh 'x")}`, '.min-h-\\[calc\\(100vh-4rem\\)\\]{}', ".a\\'b{}", 'a:before{content:"it\\"s 100vh"}', "/* it's 100vh */"])
+    expect(atScreenHeight(`<style>${kept}b{height:100vh}</style>`, 800)).toBe(`<style>${kept}b{height:800px}</style>`)
 })

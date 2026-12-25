@@ -5,6 +5,7 @@ import { memoryOs, type MemoryOs } from '../os/memory.js'
 import type { OsFamily } from '../os/rules.js'
 import { REPORT_MAX_BYTES, reportTitle } from './report-files.js'
 import { DECLARATIONS } from './rpc.js'
+import { forPrint } from './print-script.js'
 import { LinkedReportPages } from './linked-reports.js'
 import { Reports } from './reports.js'
 import { isPreviewPng, ReportPreviews } from './report-previews.js'
@@ -68,6 +69,7 @@ function rig(as: OsFamily): Rig {
     mailsLink: (id, written) => mailed.has(`${id} ${written}`),
     writtenPath: (id, written) => (live.has(id) ? writtenAt(os, written) : null),
     page: (documentUrl, hostOrigin) => ({ csp: 'frames the document', body: JSON.stringify({ documentUrl, hostOrigin }), documentCsp: 'isolated' }),
+    printPage: (documentUrl, title) => ({ csp: 'frames the printed document', body: JSON.stringify({ documentUrl, title }), documentCsp: 'isolated, with dialogs' }),
     allowedOrigins: [ORIGIN],
     hostPort: () => 4100,
     changed: () => changes.push(os.clock.now()),
@@ -527,7 +529,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     expect(r.linkedAsked).toHaveLength(1)
   })
 
-  it('serves a report in the mode its window shows, as a preview and from a linked machine too, and as it is written when no mode is named (#3213)', async () => {
+  it('serves a report in the mode its window shows, as a preview and from a linked machine too, and as it is written when no mode is named, but for a preview (#3213)', async () => {
     const r = rig(as)
     const html = '<style>:root{color-scheme:light dark}</style><p>both</p>'
     write(r, '2026-12-15-plan', html)
@@ -540,7 +542,29 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     for (const from of [{}, { capture: true }, { machine: 'm1' }]) {
       expect(await shownFor({ ...from, mode: 'light' })).toContain('<style>:root{color-scheme:light}</style><p>both</p>')
       expect(await shownFor({ ...from, mode: 'dark' })).toContain('<style>:root{color-scheme:dark}</style><p>both</p>')
-      expect(await shownFor(from)).toContain(html)
+    }
+    for (const from of [{}, { machine: 'm1' }]) expect(await shownFor(from)).toContain(html)
+    expect(await shownFor({ capture: true })).toContain('<style>:root{color-scheme:dark}</style><p>both</p>')
+    for (const from of [{}, { machine: 'm1' }]) {
+      expect(await shownFor({ ...from, print: true })).toBe(forPrint(html))
+      expect(await frame.handler({ id: '2026-12-15-plan', hostOrigin: ORIGIN, ...from, print: true } as never, { reports: r.reports })).toMatchObject({ prints: true })
+    }
+  })
+
+  it("serves a page that prints the report, titled as it is, in the mode shown, and from a linked machine too (#3201)", async () => {
+    const r = rig(as)
+    const html = '<title>Costs &amp; plans</title><style>:root{color-scheme:light dark}main{min-height:50vh}</style>'
+    write(r, '2026-12-15-plan', html)
+    r.linkedDocs.set('m1/2026-12-15-plan', html)
+    const look = { mode: 'light', print: true } as const
+    for (const { url } of [r.reports.frame('2026-12-15-plan', ORIGIN, false, look), await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, 1, look)]) {
+      const page = await answerAt(r, url ?? '')
+      expect(page?.headers).toMatchObject({ 'Content-Security-Policy': 'frames the printed document', 'Cache-Control': 'no-store' })
+      expect(JSON.parse(String(page?.body))).toEqual({ documentUrl: `${url}document`, title: 'Costs & plans' })
+      const document = await answerAt(r, `${url}document`)
+      expect(document?.headers).toMatchObject({ 'Content-Security-Policy': 'isolated, with dialogs' })
+      expect(document?.body).toBe(forPrint('<title>Costs &amp; plans</title><style>:root{color-scheme:light}main{min-height:50vh}</style>'))
+      expect(await answerAt(r, `${url}other`)).toBeNull()
     }
   })
 

@@ -124,7 +124,7 @@ export const CAPTURE_SCRIPT = `(function () {
   else window.addEventListener('load', later)
 })()`
 
-const withFirst = (html: string, first: string): string => `<!doctype html>${first}${html.replace(/^\uFEFF/, '')}`
+export const withFirst = (html: string, first: string): string => `<!doctype html>${first}${html.replace(/^\uFEFF/, '')}`
 
 export function withLinkRelay(html: string): string {
   return withFirst(html, `<script>${LINK_RELAY_SCRIPT}</script>`)
