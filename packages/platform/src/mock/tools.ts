@@ -86,7 +86,7 @@ export class ToolsMock {
     const t = ((machine && this.machineDetected[machine]) || this.detected).find((x) => x.name === tool)
     return t?.setup ?? setupOfDetection(t?.installed ?? false, t?.loggedIn ?? false)
   }
-  readonly agents: Pick<HostCalls['agents'], 'installTool' | 'cancelInstallTool' | 'signIn' | 'signInWithKey' | 'cancelSignIn' | 'models' | 'commands' | 'capabilities' | 'detect'> = {
+  readonly agents: Pick<HostCalls['agents'], 'installTool' | 'cancelInstallTool' | 'signIn' | 'signInWithKey' | 'cancelSignIn' | 'models' | 'commands' | 'capabilities' | 'detect' | 'known'> = {
     installTool: async ({ tool, machine }) => {
       this.setupCalls.push({ action: 'install', tool, machine })
       return this.setSetup(tool, { ...this.setupOf(tool, machine), state: 'installing', failure: undefined, appFound: undefined, progress: { received: 0, total: 100 } }, machine)
@@ -127,6 +127,7 @@ export class ToolsMock {
       ...this.mockToolProfiles.get(tool)?.capabilities,
       ...this.capabilityLimits[tool],
     }),
+    known: async () => this.detected,
     detect: async ({ machine } = {}) => (machine && this.machineDetected[machine]) || this.detected,
   }
 }

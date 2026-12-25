@@ -20,6 +20,7 @@ With the limited credential: runs.
 - `agents.detect`
 - `agents.exportHandoffRecord`
 - `agents.interrupt`
+- `agents.known`
 - `agents.listExternalSessions`
 - `agents.mcpProposals`
 - `agents.models`

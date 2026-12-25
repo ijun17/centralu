@@ -1,8 +1,8 @@
 import { declare, type Declaration } from './declare.js'
-import { toolUsable, type ToolName, type ToolSetup } from '@cc/protocol'
+import { toolUsable, type KnownTool, type ToolName, type ToolSetup } from '@cc/protocol'
 import type { RpcServices } from './whole-host.js'
 import type { ToolQueries, ToolRegistry } from '../sessions/port.js'
-import { each, session, type ResultFix } from '../links/routes.js'
+import { each, HUB, session, type ResultFix } from '../links/routes.js'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { setupOf } from '../tool-sign-ins.js'
@@ -40,6 +40,8 @@ const ownPageOnly: ResultFix = (tool, q) => {
   return { ...tool, setup: withoutPage(tool.setup, q) }
 }
 
+const knownTool = (a: AgentAdapter): KnownTool => ({ ...a.descriptor, deletesConversation: !!a.deleteExternalConversation })
+
 export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
   declare('agents.capabilities', {
     rights: 'everyday',
@@ -60,9 +62,15 @@ export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
           const { installed, detail } = d
           const shape = signIns?.detected(a.tool, setupOf(d), d.signInStamp) ?? setupOf(d)
           const loggedIn = d.loggedIn && toolUsable(shape)
-          return { ...a.descriptor, installed, loggedIn, detail, setup: shape, deletesConversation: !!a.deleteExternalConversation }
+          return { ...knownTool(a), installed, loggedIn, detail, setup: shape }
         }),
       ),
+  }),
+  declare('agents.known', {
+    rights: 'everyday',
+    route: HUB,
+    raw: true,
+    handler: async (_p: unknown, { adapters }) => [...adapters.values()].map(knownTool),
   }),
   declare('agents.installTool', {
     rights: 'asks',

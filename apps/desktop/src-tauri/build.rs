@@ -4,6 +4,7 @@ fn main() {
             "host_info",
             "host_error",
             "host_store_work",
+            "first_screen_shown",
             "restart_host",
             "set_badge",
             "alert",

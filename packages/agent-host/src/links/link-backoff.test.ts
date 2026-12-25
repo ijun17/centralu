@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Store } from '../dev-services/store.js'
 import { linksOf, withMachine } from './linked-pair.test-helpers.js'
+import { storeMirror } from './stored.js'
 import type { Tunnel } from './tunnel.js'
+import { eventually } from '../../../../tooling/test-timing.js'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -17,6 +19,23 @@ function awayTunnel(at: number[]): Tunnel {
     close: async () => {},
   }
 }
+
+it('a linked machine is listed with what it last showed before its connection is started (#3188)', async () => {
+  const store = withMachine(new Store())
+  storeMirror(store).replace('m1', 'projects', [{ id: 'p1', name: 'far' }])
+  const at: number[] = []
+  const links = linksOf(store, { tunnelFor: () => awayTunnel(at) })
+  links.load()
+  expect(links.list()).toMatchObject([{ id: 'm1', status: 'connecting' }])
+  expect(links.get('m1')!.lastKnown('projects')).toMatchObject([{ id: 'p1', name: 'far' }])
+  expect(at).toEqual([])
+  const loaded = links.get('m1')
+  links.start()
+  await eventually(() => at.length === 1)
+  expect(links.get('m1')).toBe(loaded)
+  await links.stop()
+  store.close()
+})
 
 describe('a linked machine that cannot be reached (#1134)', () => {
   it('is tried again from 2 s, doubling, until the attempts are 5 minutes apart', async () => {

@@ -121,6 +121,7 @@ export type LinkDeps = {
   selfName: () => string
   stopHost: ((o: { forUpdate: boolean }) => void) | undefined
   systemEnding: (cancelled: boolean) => void
+  pathKnown: Promise<unknown>
 }
 
 export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
@@ -143,6 +144,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     autoUpdate: () => hostUpdates.machinesFollow(),
   })
   const { hubs, reverseCalls, links } = linked
+  links.load()
   hostMailbox.linked({ reverse: reverseCalls, selfName: o.selfName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings })
   apps.across({
     machines: links,
@@ -158,6 +160,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     members: mgr,
     adapters: deps.adapters,
     services: {
+      pathKnown: o.pathKnown,
       signIns: mgr.signIns,
       themes: host.themes,
       reports: host.reports,
