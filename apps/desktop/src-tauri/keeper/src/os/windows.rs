@@ -7,6 +7,10 @@ pub fn stop_earlier_keeper(_dev: bool) -> Option<String> {
     None
 }
 
+pub fn log_window(_data: &std::path::Path, msg: &str) {
+    eprintln!("[window] {msg}");
+}
+
 pub fn serve_launcher() -> Option<PathBuf> {
     let data = crate::data_folder::data_dir_with(false);
     [data.join("remote").join("bin").join("centralu.cmd"), data.join("bin").join("centralu.cmd")].into_iter().find(|p| p.is_file())
