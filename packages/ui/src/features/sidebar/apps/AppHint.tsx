@@ -11,6 +11,7 @@ const APP_HINT: Partial<Record<MiniappStatus, string>> = {
   invalid: 'invalid',
   unconfirmed: 'not enabled',
 }
+const BROKEN: ReadonlySet<MiniappStatus> = new Set(['crashed', 'failed', 'invalid'])
 
 export function AppHint({ app, sessions }: { app: ExternalCatalogApp; sessions: SessionSummary[] }) {
   const waitsForYou = appSessionsNeedAttention(sessions)
@@ -18,7 +19,7 @@ export function AppHint({ app, sessions }: { app: ExternalCatalogApp; sessions: 
   if (!hint) return null
   return (
     <span
-      className={`ml-auto shrink-0 text-2xs ${waitsForYou ? 'text-ink' : 'text-ink-faint'}`}
+      className={`ml-auto shrink-0 text-2xs ${waitsForYou || BROKEN.has(app.info.status) ? 'text-ink' : 'text-ink-faint'}`}
       data-testid="app-row-hint"
       data-asking={waitsForYou || undefined}
     >
