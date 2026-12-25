@@ -1,7 +1,7 @@
 use super::node::*;
 #[cfg(unix)]
 use crate::os::{ask_shell, pid_alive, probe_login_shell, signal_target};
-use crate::os::parse_probe_output;
+use crate::os::ShellAnswer;
 use crate::start_plan::Os;
 use super::*;
 use std::io::BufReader;
@@ -383,18 +383,36 @@ fn a_missing_node_is_not_remembered_but_a_found_one_is() {
     );
 }
 
+fn read(out: &str) -> ShellAnswer {
+    let mut answer = ShellAnswer::default();
+    let _ = out.lines().any(|line| answer.read_line(line));
+    answer
+}
+
 #[cfg(unix)]
 #[test]
-fn picks_the_marked_line_only() {
-    let out = "Welcome to zsh!\n__CC_NODE__:/bin/sh\nsome trailing noise\n";
-    assert_eq!(parse_probe_output(out), Some("/bin/sh".to_string()));
+fn picks_the_marked_lines_only() {
+    let out = "Welcome to zsh!\n__CC_NODE__:/bin/sh\n  __CC_PATH__:/usr/bin:/bin\r\nsome trailing noise\n";
+    assert_eq!(read(out), ShellAnswer { node: Some("/bin/sh".into()), path: Some("/usr/bin:/bin".into()) });
+}
+
+#[test]
+fn the_path_goes_only_to_the_start_that_asked_the_shell_so_a_later_host_asks_it_again() {
+    let node = fake_node("v99.0.0", "cc-test-node-hands-path");
+    let cache = std::sync::OnceLock::new();
+    let first = resolve_with(&cache, || ShellAnswer { node: Some(node.clone()), path: Some("/shell/bin".into()) }).unwrap();
+    assert_eq!(first, FoundNode { program: node.clone(), path_of_the_shell_asked_just_now: Some("/shell/bin".into()) });
+    assert_eq!(handed_path(&first), vec![("CC_SHELL_PATH".to_string(), "/shell/bin".to_string())]);
+    let later = resolve_with(&cache, || panic!("a Node that was found is not looked for again")).unwrap();
+    assert_eq!(later, FoundNode { program: node, path_of_the_shell_asked_just_now: None });
+    assert!(handed_path(&later).is_empty());
 }
 
 #[test]
 fn ignores_a_path_that_is_not_there() {
-    assert_eq!(parse_probe_output("__CC_NODE__:\n"), None);
-    assert_eq!(parse_probe_output("__CC_NODE__:/nope/node\n"), None);
-    assert_eq!(parse_probe_output("node not found\n"), None);
+    for out in ["__CC_NODE__:\n__CC_PATH__:\n", "__CC_NODE__:/nope/node\n", "node not found\n"] {
+        assert_eq!(read(out), ShellAnswer::default(), "{out}");
+    }
 }
 
 #[test]
@@ -526,14 +544,17 @@ fn finds_the_node_this_shell_knows() {
         return;
     }
     let is_node = |line: &str| Path::new(line.trim()).is_absolute().then(|| line.trim().to_string());
-    let Some(expected) = ask_shell(&shell, "command -v node", std::time::Duration::from_secs(30), is_node) else {
-        return;
-    };
+    let mut said = None;
+    ask_shell(&shell, "command -v node", std::time::Duration::from_secs(30), |line| {
+        said = is_node(line);
+        said.is_some()
+    });
+    let Some(expected) = said else { return };
     if !Path::new(&expected).exists() {
         return;
     }
-    assert_eq!(probe_login_shell(), Some(expected.clone()));
-    assert_eq!(resolve_node(), Ok(expected));
+    assert_eq!(probe_login_shell().node, Some(expected.clone()));
+    assert_eq!(resolve_node().map(|n| n.program), Ok(expected));
 }
 
 #[test]

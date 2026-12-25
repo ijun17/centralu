@@ -13,7 +13,7 @@ pub mod store_work;
 
 pub use crate::os::{hide_console, kill_group, kill_group_now, kill_pid};
 use crate::os;
-pub use node::resolve_node;
+pub use node::{resolve_node, FoundNode};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HostInfo {
@@ -514,7 +514,11 @@ pub fn host_cmd_override() -> Option<(String, Vec<String>)> {
 
 pub fn bundled_launch(main_mjs: &Path, extra: &[String]) -> Result<HostLaunch, LaunchError> {
     let node = resolve_node().map_err(LaunchError::Fatal)?;
-    Ok(HostLaunch { program: node, args: bundled_args(main_mjs, extra), env: Vec::new(), token: None })
+    Ok(HostLaunch { env: handed_path(&node), program: node.program, args: bundled_args(main_mjs, extra), token: None })
+}
+
+fn handed_path(node: &FoundNode) -> Vec<(String, String)> {
+    node.path_of_the_shell_asked_just_now.iter().map(|path| ("CC_SHELL_PATH".into(), path.clone())).collect()
 }
 
 pub fn bundled_args(main_mjs: &Path, extra: &[String]) -> Vec<String> {
@@ -549,14 +553,15 @@ pub fn source_launch(extra: &[String]) -> HostLaunch {
         "--watch-parent".into(),
     ];
     args.extend(extra.iter().cloned());
-    let program = if os::RUNS_SH_SCRIPTS {
+    if os::RUNS_SH_SCRIPTS {
         args.splice(0..0, ["--import".to_string(), format!("{root}/node_modules/tsx/dist/loader.mjs")]);
-        resolve_node().unwrap_or_else(|_| "node".into())
     } else {
         args.insert(0, format!("{root}/node_modules/tsx/dist/cli.mjs"));
-        resolve_node().unwrap_or_else(|_| "node".into())
-    };
-    HostLaunch { program, args, env: vec![("CC_DEV".into(), "1".into())], token: None }
+    }
+    let node = resolve_node().unwrap_or_else(|_| FoundNode { program: "node".into(), path_of_the_shell_asked_just_now: None });
+    let mut env = handed_path(&node);
+    env.push(("CC_DEV".into(), "1".into()));
+    HostLaunch { program: node.program, args, env, token: None }
 }
 
 pub fn workspace_root() -> String {

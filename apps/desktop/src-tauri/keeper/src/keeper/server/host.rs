@@ -82,6 +82,7 @@ pub(in crate::keeper) fn launcher(k: &Arc<Keeper>) -> Launcher {
         let mut launch: HostLaunch = if desired.host_dir.is_some() {
             let held = k.copies.claim(&desired).map_err(LaunchError::Retry)?;
             running.copy_dir = Some(held.path().to_string_lossy().to_string());
+            log("host files ready; looking for Node");
             let launch = host_proc::bundled_launch(&held.path().join("main.mjs"), &extra)?;
             held_from_cleanup_until_the_state_names_it = Some(held);
             launch

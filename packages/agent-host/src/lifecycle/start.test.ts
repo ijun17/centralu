@@ -127,6 +127,13 @@ describe("the launcher's variables", () => {
     expect(env).toEqual({ CC_DATA_DIR: '/d', PATH: '/bin' })
   })
 
+  it("hand over the login shell's PATH, or nothing from a launcher that does not (#3188)", () => {
+    const env = { CC_KEEPER: '1', CC_SHELL_PATH: '/shell/bin:/bin' }
+    expect(takeLaunchEnv(env).shellPath).toBe('/shell/bin:/bin')
+    expect(env).toEqual({})
+    expect(takeLaunchEnv({ CC_KEEPER: '1' }).shellPath).toBeUndefined()
+  })
+
   it('say who started the host and, for centralu serve, from where; nothing it cannot trust', () => {
     const take = (env: Record<string, string | undefined>) => {
       const l = takeLaunchEnv(env)

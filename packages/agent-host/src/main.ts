@@ -110,7 +110,7 @@ if (movedNote) console.error(movedNote)
 if (madePrivate.length > 0) console.error(`[agent-host] data folder made private: ${madePrivate.join(', ')}`)
 
 start.at('path')
-const pathResult = ensureToolPath()
+const pathResult = ensureToolPath(launch.shellPath)
 if (pathResult.source !== 'unchanged') {
   console.error(`[agent-host] PATH augmented (${pathResult.source === 'shell' ? 'login shell' : 'default candidates'})`)
 }

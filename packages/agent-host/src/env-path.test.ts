@@ -75,6 +75,35 @@ describe('CLI search path augmentation', () => {
   })
 })
 
+describe('the PATH a launcher that asked the login shell hands over (#3188)', () => {
+  const folder = (name: string) => (process.platform === 'win32' ? `C:\\${name}` : `/${name}`)
+  const withPath = (body: () => void) => {
+    const saved = { PATH: process.env.PATH, SHELL: process.env.SHELL }
+    try {
+      process.env.PATH = [folder('usr'), folder('bin')].join(delimiter)
+      process.env.SHELL = folder('no-such-shell')
+      __resetToolPathCache()
+      body()
+    } finally {
+      process.env.PATH = saved.PATH
+      process.env.SHELL = saved.SHELL
+      __resetToolPathCache()
+    }
+  }
+
+  it('is added as the answer of the shell is, the folders already there first, and stays the answer', () => {
+    withPath(() => {
+      const handed = ['mine', 'bin', 'other', 'mine'].map(folder).join(delimiter)
+      expect(ensureToolPath(handed)).toEqual({ path: ['usr', 'bin', 'mine', 'other'].map(folder).join(delimiter), source: 'shell' })
+      expect(ensureToolPath().source).toBe('unchanged')
+    })
+  })
+
+  it('is asked of the shell here when the launcher handed none', () => {
+    withPath(() => expect(ensureToolPath(undefined).source).not.toBe('shell'))
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
   let dir = ''
   beforeAll(() => void (dir = tempRoot('cc-probe-')))

@@ -63,8 +63,10 @@ export function probeLoginShell(
     .split('\n')
     .map((l) => l.trim())
     .find((l) => l.startsWith('__CC_PATH__:'))
-  return line ? line.slice('__CC_PATH__:'.length).split(delimiter).filter(Boolean) : []
+  return line ? foldersOf(line.slice('__CC_PATH__:'.length)) : []
 }
+
+const foldersOf = (path: string): string[] => path.split(delimiter).filter(Boolean)
 
 let cachedShellPath: string[] | null = null
 
@@ -72,10 +74,10 @@ export function __resetToolPathCache(): void {
   cachedShellPath = null
 }
 
-export function ensureToolPath(): { path: string; source: 'shell' | 'fallback' | 'unchanged' } {
-  const current = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
+export function ensureToolPath(askedByTheLauncher = ''): { path: string; source: 'shell' | 'fallback' | 'unchanged' } {
+  const current = foldersOf(process.env.PATH ?? '')
 
-  cachedShellPath ??= probeLoginShell()
+  cachedShellPath ??= askedByTheLauncher ? foldersOf(askedByTheLauncher) : probeLoginShell()
   const fromShell = cachedShellPath
   const source = fromShell.length > 0 ? 'shell' : 'fallback'
   const candidates = fromShell.length > 0 ? fromShell : fallbackDirs().filter((p) => existsSync(p))
