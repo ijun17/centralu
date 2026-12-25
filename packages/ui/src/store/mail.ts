@@ -2,10 +2,10 @@ import { errorMessage, notifyPolicyOf, ProtocolErrorCode } from '@cc/protocol/cl
 import type { MailItem, MailSecret, NormalizedEvent } from '@cc/protocol/client'
 import { mailNotification, mailTitle } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
-import type { AppState, StoreGet, StoreSet } from './state.js'
+import { EMPTY_DRAFT, type AppState, type StoreGet, type StoreSet } from './state.js'
 import { alertPerson, raiseLine } from './events/notices.js'
 import { coalescedRead } from './single-flight.js'
-import { omitKey, withDraft } from './patch.js'
+import { omitKey, withDraft, withUnsent } from './patch.js'
 import { heldPeeks, peekEach, READING, withAnswers, type Peeks } from './mailPeeks.js'
 import { unsettled } from './settledHere.js'
 import { shownFirst, type Field } from './shownFirst.js'
@@ -170,6 +170,11 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
     },
 
     replyTo(sessionId, mail) {
+      const kept = get().replyDrafts[mail.id]
+      if (kept?.unsent) {
+        get().setDraft(sessionId, withUnsent(get().drafts[sessionId] ?? EMPTY_DRAFT, kept.text, kept.attachments))
+        get().setReplyDraft(mail.id, { ...kept, ...EMPTY_DRAFT, unsent: false })
+      }
       set((s) => ({ replyingTo: { ...s.replyingTo, [sessionId]: mail }, composerFocusFor: sessionId }))
     },
 

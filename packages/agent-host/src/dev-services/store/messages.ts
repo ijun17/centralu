@@ -231,6 +231,15 @@ export class MessageRecords {
       .map((r) => r.id)
   }
 
+  mailRow(sessionId: string, mailId: string): number | null {
+    const row = this.db
+      .prepare<unknown[], { seq: number }>(
+        `SELECT seq FROM messages WHERE session_id = ? AND kind = 'marker' AND instr(payload, '"messageId":' || json_quote(?)) > 0 ORDER BY seq LIMIT 1`,
+      )
+      .get(sessionId, mailId)
+    return row?.seq ?? null
+  }
+
   nextSeq(sessionId: string): number {
     const row = oneRow(this.db.prepare<unknown[], { m: number }>(`SELECT COALESCE(MAX(seq), 0) as m FROM messages WHERE session_id = ?`).get(sessionId))
     return row.m + 1
