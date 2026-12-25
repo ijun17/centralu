@@ -144,6 +144,10 @@ export type ShellHostBuild = {
   shell?: ShellStart
 }
 
+export async function firstScreenShown(): Promise<void> {
+  await invoke('first_screen_shown').catch(() => {})
+}
+
 export async function hostBuild(): Promise<ShellHostBuild> {
   return invoke<ShellHostBuild>('host_build').catch(rethrowAsError)
 }
@@ -312,15 +316,13 @@ export async function createTauriPlatform({ onStoreWork }: { onStoreWork?: (work
 }
 
 async function createOnHost(onEndpointChange: (cb: (info: HostInfo | null) => void) => () => void, onStoreWork?: (work: StoreWork | null) => void): Promise<TauriPlatform> {
-  const { port, token } = await waitForHost(undefined, onStoreWork)
-
-  const windowControlsInset = await invoke<number>('window_controls_inset').catch(() => 0)
-
-  const shortcutKeys = await invoke<ShortcutKeys>('shortcut_keys').catch((): ShortcutKeys => MAC_SHORTCUT_KEYS)
-
-  const fileManagerName = await invoke<string>('file_manager_name').catch(() => ANY_FILE_MANAGER)
-
-  const windowControls = await invoke<boolean>('window_controls_drawn').catch(() => false)
+  const [{ port, token }, windowControlsInset, shortcutKeys, fileManagerName, windowControls] = await Promise.all([
+    waitForHost(undefined, onStoreWork),
+    invoke<number>('window_controls_inset').catch(() => 0),
+    invoke<ShortcutKeys>('shortcut_keys').catch((): ShortcutKeys => MAC_SHORTCUT_KEYS),
+    invoke<string>('file_manager_name').catch(() => ANY_FILE_MANAGER),
+    invoke<boolean>('window_controls_drawn').catch(() => false),
+  ])
 
   const mode = await hostBuild()
     .then((b) => b.mode)

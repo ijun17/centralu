@@ -7,7 +7,7 @@ import { runGit } from '../src/dev-services/git-exec.js'
 import { ensureToolPath } from '../src/env-path.js'
 import type { UsageSnapshot } from '@cc/protocol'
 
-ensureToolPath()
+await ensureToolPath()
 const show = (name: string, s: UsageSnapshot) => {
   console.log(`\n[${name}] plan=${s.plan ?? '?'}`)
   for (const w of s.windows) {

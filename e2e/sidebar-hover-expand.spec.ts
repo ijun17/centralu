@@ -153,6 +153,7 @@ test('Project row: hovering row background lights the chevron and row tint, whil
       },
     })
   })
+  await page.getByTestId('grid-button').click()
   const hdr = header(page, 'alpha')
   const foldBtn = page.getByTestId('project-fold-alpha')
   const nameBtn = name(page, 'alpha')

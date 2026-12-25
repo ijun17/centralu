@@ -58,6 +58,11 @@ fn host_store_work(sup: State<'_, Supervisor>) -> Option<centralu_keeper_core::h
 }
 
 #[tauri::command]
+fn first_screen_shown(sup: State<'_, Supervisor>) {
+    sup.log_first_screen();
+}
+
+#[tauri::command]
 fn host_build(sup: State<'_, Supervisor>) -> HostBuild {
     sup.build()
 }
@@ -290,6 +295,7 @@ pub fn run() {
             host_info,
             host_error,
             host_store_work,
+            first_screen_shown,
             restart_host,
             set_badge,
             alert,

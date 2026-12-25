@@ -79,14 +79,15 @@ pub(in crate::keeper) fn launcher(k: &Arc<Keeper>) -> Launcher {
         let extra = vec!["--db".to_string(), db];
         let mut running = desired.clone();
         let mut held_from_cleanup_until_the_state_names_it = None;
-        let mut search = None;
+        let mut found = String::new();
         let mut launch: HostLaunch = if desired.host_dir.is_some() {
             let held = k.copies.claim(&desired).map_err(LaunchError::Retry)?;
             running.copy_dir = Some(held.path().to_string_lossy().to_string());
             log("host files ready; looking for Node");
-            let node = host_proc::resolve_node().map_err(LaunchError::Fatal)?;
-            search = node.search.clone();
-            let launch = host_proc::bundled_launch_on(node, &held.path().join("main.mjs"), &extra);
+            let remembered = host_proc::RememberedNode::in_folder(&k.data);
+            let node = host_proc::resolve_node(Some(&remembered)).map_err(LaunchError::Fatal)?;
+            found = how_found(&node);
+            let launch = host_proc::bundled_launch_on(node, remembered, &held.path().join("main.mjs"), &extra);
             held_from_cleanup_until_the_state_names_it = Some(held);
             launch
         } else {
@@ -94,7 +95,7 @@ pub(in crate::keeper) fn launcher(k: &Arc<Keeper>) -> Launcher {
         };
         launch.env.extend(host_env(&k.data, &running));
         hand_token(&new_token().map_err(|e| LaunchError::Retry(format!("could not make a token for the host: {e}")))?, &mut launch);
-        log(&format!("starting host {} from {}{}", running.key(), running.copy_dir.as_deref().unwrap_or("source"), search.map(|s| search_times(&s)).unwrap_or_default()));
+        log(&format!("starting host {} from {}{}", running.key(), running.copy_dir.as_deref().unwrap_or("source"), found));
         if let Ok(mut st) = k.state.lock() {
             st.source = Some(running);
         }
@@ -104,8 +105,12 @@ pub(in crate::keeper) fn launcher(k: &Arc<Keeper>) -> Launcher {
     })
 }
 
-fn search_times(s: &host_proc::NodeSearch) -> String {
-    format!(" (login shell {} ms, Node's version {} ms)", s.shell.as_millis(), s.version.as_millis())
+fn how_found(node: &host_proc::FoundNode) -> String {
+    if node.of_the_last_start {
+        return " (the Node of the last start)".into();
+    }
+    let times = |s: &host_proc::NodeSearch| format!(" (login shell {} ms, Node's version {} ms)", s.shell.as_millis(), s.version.as_millis());
+    node.search.as_ref().map(times).unwrap_or_default()
 }
 
 pub(super) fn host_env(data: &Path, running: &BuildSource) -> Vec<(String, String)> {

@@ -34,6 +34,7 @@
     "allow-host-info",
     "allow-host-error",
     "allow-host-store-work",
+    "allow-first-screen-shown",
     "allow-restart-host",
     "allow-set-badge",
     "allow-alert",

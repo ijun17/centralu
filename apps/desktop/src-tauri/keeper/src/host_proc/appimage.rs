@@ -93,7 +93,7 @@ mod tests {
     fn a_host_started_from_an_appimage_gets_none_of_its_environment_but_what_the_launch_sets() {
         use crate::host_proc::{host_command, HostLaunch};
         use std::ffi::OsStr;
-        let launch = HostLaunch { program: "/bin/true".into(), args: vec![], env: vec![("PATH".into(), "/opt/node/bin".into()), ("CC_STARTED_BY".into(), "app".into())], token: None };
+        let launch = HostLaunch { program: "/bin/true".into(), args: vec![], env: vec![("PATH".into(), "/opt/node/bin".into()), ("CC_STARTED_BY".into(), "app".into())], token: None, node: None };
         let cmd = host_command(&launch, &inside_an_appimage());
         let set: Vec<(&OsStr, Option<&OsStr>)> = cmd.get_envs().collect();
         let get = |k: &str| set.iter().rev().find(|(n, _)| *n == OsStr::new(k)).map(|(_, v)| v.and_then(OsStr::to_str));
