@@ -62,6 +62,16 @@ describe("Claude Code's conversation delete, by the installed SDK", () => {
     expect(left()).toEqual([])
   })
 
+  it('passes over a plain file among the folders, such as the .DS_Store of macOS', async () => {
+    const file = join(config, 'projects', '.DS_Store')
+    const left = conversation()
+    writeFileSync(file, 'kept')
+    const rm = files.promises.rm.bind(files.promises)
+    vi.spyOn(files.promises, 'rm').mockImplementation((path, options) => (String(path).startsWith(file) ? Promise.reject(refusal('ENOTDIR')) : rm(path, options)))
+    await deleteClaudeSession(id, join(config, 'link-that-is-gone'))
+    expect([left(), readFileSync(file, 'utf8')]).toEqual([[], 'kept'])
+  })
+
   it('takes the subagents that a delete cut short left behind', async () => {
     const left = conversation(folder, id, { transcript: false })
     await deleteClaudeSession(id, folder)
