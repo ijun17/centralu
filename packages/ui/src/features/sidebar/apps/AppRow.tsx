@@ -1,25 +1,14 @@
 import { appKeyOf, type SessionSummary } from '@cc/core'
-import type { MiniappStatus } from '@cc/protocol/client'
-import { appSessionsNeedAttention } from '../tree.js'
 import { useStore } from '../../../store/store.js'
-import { miniappStateClass } from '../../../components/miniapp-state.js'
 import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
 import { StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { APP_MIME, projectItemMime } from '../reorder.js'
 import { INDENT, rowButton } from '../layout.js'
+import { AppHint } from './AppHint.jsx'
 import { GroupToggle } from '../rows/GroupToggle.jsx'
 import { foldKeys } from '../rows/groupFold.js'
-
-const APP_HINT: Partial<Record<MiniappStatus, string>> = {
-  starting: 'starting',
-  crashed: 'crashed',
-  failed: 'failed',
-  untrusted: 'not trusted',
-  invalid: 'invalid',
-  unconfirmed: 'not enabled',
-}
 
 export function AppRow({
   app,
@@ -38,9 +27,7 @@ export function AppRow({
     (s) => s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === app.key,
   )
   const hidesScreen = useStore((s) => folded && s.view === 'focus' && sessions.some((x) => x.id === s.focusedSessionId))
-  const waitsForYou = appSessionsNeedAttention(sessions)
   const busy = app.info.status === 'running' && app.info.busy ? `Running: ${app.info.busy}` : null
-  const hint = waitsForYou ? 'asks you' : APP_HINT[app.info.status]
   return (
     <li
       className={`relative ${INDENT[1]}`}
@@ -75,15 +62,7 @@ export function AppRow({
           <MiniappIcon miniapp={app.info} />
         </span>
         <span className="truncate">{app.title}</span>
-        {hint && (
-          <span
-            className={miniappStateClass(waitsForYou || app.status.tone === 'alert')}
-            data-testid="app-row-hint"
-            data-asking={waitsForYou || undefined}
-          >
-            {hint}
-          </span>
-        )}
+        <AppHint app={app} sessions={sessions} />
       </button>
       {busy && (
         <span className="absolute right-1.5 top-1/2 flex -translate-y-1/2">

@@ -2,7 +2,10 @@ import type { ReactNode } from 'react'
 import { Menu } from '../../../components/Menu.jsx'
 import { SIDEBAR_VARS } from '../layout.js'
 
-export function menuTrigger(anchorEl: HTMLElement | null): HTMLElement | null {
+export type RowMenuAnchor = HTMLElement | { x: number; y: number } | null
+
+export function menuTrigger(anchorEl: RowMenuAnchor): HTMLElement | null {
+  if (anchorEl && !(anchorEl instanceof HTMLElement)) return null
   return anchorEl?.querySelector('button') ?? anchorEl
 }
 
@@ -15,7 +18,7 @@ export function RowMenu({
   className,
 }: {
   open: boolean
-  anchorEl: HTMLElement | null
+  anchorEl: RowMenuAnchor
   testId: string
   onClose: () => void
   children: ReactNode

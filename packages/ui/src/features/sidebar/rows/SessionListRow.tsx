@@ -9,8 +9,7 @@ import { IconButton } from '../../../components/IconButton.jsx'
 import { Fold } from '../../../components/Fold.jsx'
 import { MAX_LEVEL, ROW_MENU_PAD, rowButton, rowMenuSpot, type INDENT } from '../layout.js'
 import { GroupToggle } from './GroupToggle.jsx'
-import { StarMark } from '../marks/StarMark.jsx'
-import { ReplacingMark } from '../marks/ReplacingMark.jsx'
+import { SessionBadges } from '../marks/SessionBadges.jsx'
 import { foldKeys } from './groupFold.js'
 import { SessionRow } from './SessionRow.jsx'
 import { SessionNameInput } from './SessionNameInput.jsx'
@@ -132,27 +131,7 @@ function SessionListRowView({
           >
             <SessionMarkName s={s} background={{ tasks: s.backgroundTasks, testId: `background-mark-${s.id}` }} />
             {elsewhere && <MachineBadgePlaceholder ref={badge.ref} machine={elsewhere} />}
-            {s.starred && <StarMark testId={`star-mark-${s.id}`} />}
-            <ReplacingMark sessionId={s.id} />
-            {s.merged && (
-              <span
-                className="shrink-0 rounded-md border border-line px-1 text-2xs leading-body text-ink-faint"
-                data-testid={`merged-badge-${s.id}`}
-                title="Branch merged into the trunk — safe to clean up from the delete dialog"
-              >
-                merged
-              </span>
-            )}
-            {s.pr && !s.merged && (
-              <span
-                className="shrink-0 rounded-md border border-line px-1 text-2xs leading-body text-ink-faint"
-                data-testid={`pr-badge-${s.id}`}
-                title={`Pull request #${s.pr.number} — ${s.pr.state}\n${s.pr.url}`}
-              >
-                #{s.pr.number}
-                {s.pr.state === 'closed' ? ' ✕' : ''}
-              </span>
-            )}
+            <SessionBadges s={s} />
           </button>
           {elsewhere && (
             <MachineBadge

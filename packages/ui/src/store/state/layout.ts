@@ -10,6 +10,7 @@ export type LayoutSlice = {
   panelWidth: number
   sidebarWidth: number
   sidebarHidden: boolean
+  sidebarLayout: string | null
   over: 'sidebar' | 'panel' | null
   foldedProjects: string[]
   toggleProjectFold(projectId: string): void
@@ -25,6 +26,7 @@ export type LayoutSlice = {
   setPanelSplit(share: number): void
   setPanelWidth(px: number): void
   setSidebarWidth(px: number): void
+  setSidebarLayout(text: string | null): void
   toggleDir(projectId: string, path: string): void
   setShowIgnored(show: boolean): void
   setMarkdownSource(source: boolean): void

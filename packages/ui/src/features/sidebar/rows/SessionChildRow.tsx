@@ -41,18 +41,26 @@ export function SessionChildRow({
   )
 }
 
-export function SessionMarkName({ s, background }: { s: SessionSummary; background?: { tasks: SessionSummary['backgroundTasks']; testId: string } }) {
+type Marked = { s: SessionSummary; background?: { tasks: SessionSummary['backgroundTasks']; testId: string } }
+
+export function SessionMark({ s, background }: Marked) {
   const machines = useStore((st) => st.machines)
   return (
+    <ToolMark
+      tool={s.tool}
+      state={s.state}
+      look={sessionLook(s)}
+      asleep={!s.live && !isMirrored(s, machines)}
+      interruption={s.interruption ?? null}
+      background={background}
+    />
+  )
+}
+
+export function SessionMarkName({ s, background }: Marked) {
+  return (
     <>
-      <ToolMark
-        tool={s.tool}
-        state={s.state}
-        look={sessionLook(s)}
-        asleep={!s.live && !isMirrored(s, machines)}
-        interruption={s.interruption ?? null}
-        background={background}
-      />
+      <SessionMark s={s} background={background} />
       <span className="truncate">{s.name}</span>
     </>
   )

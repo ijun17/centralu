@@ -42,15 +42,11 @@ export function ProjectHeader({
   setDeleting: (deleting: boolean) => void
 }) {
   const focusProject = useStore((s) => s.focusProject)
-  const openNewSession = useStore((s) => s.openNewSession)
-  const startSessionNow = useStore((s) => s.startSessionNow)
   const projectShown = useIsProjectSelected(projectId)
   const proposalHere = useStore((s) => s.worktreeProposals.some((p) => p.projectId === projectId))
   const [menuOpen, setMenuOpen] = useState(false)
-  const setProjectTrusted = useStore((s) => s.setProjectTrusted)
   const menuAnchor = useRef<HTMLSpanElement>(null)
   const openApp = useStore((s) => s.openApp)
-  const askTrust = useStore((s) => s.askTrust)
   const appShown = useStore(
     (s) =>
       !!rootApp && s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === rootApp.key,
@@ -133,9 +129,7 @@ export function ProjectHeader({
         project={project}
         anchorEl={menuAnchor.current}
         onClose={() => setMenuOpen(false)}
-        onNewSession={() => (proposalHere ? openNewSession(projectId) : void startSessionNow(projectId))}
-        onToggleTrust={() => (!project.trusted && appCount > 0 ? askTrust(projectId) : void setProjectTrusted(projectId, !project.trusted))}
-        trustListsApps={!project.trusted && appCount > 0}
+        appCount={appCount}
         onDelete={() => setDeleting(true)}
       />
     </>

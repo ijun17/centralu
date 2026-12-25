@@ -1,0 +1,83 @@
+import { useLayoutEffect, useRef, type MouseEvent } from 'react'
+import type { LayoutElement, LayoutNode } from '@cc/protocol/client'
+import { Popover } from '../../../components/Popover.jsx'
+import { useDropLine, dropLine } from '../dragDrop.js'
+import { foldKeys } from '../rows/groupFold.js'
+import { DrawnNodes, drawTag, factAttributes } from './DrawnNodes.jsx'
+import { hold, startRenaming, useHeldUi } from './held.js'
+import { usePlace, type DrawnThing } from './things.jsx'
+import { HeldNameInput } from './RowParts.jsx'
+
+const holdsPart = (nodes: readonly LayoutNode[], name: LayoutElement['name']): boolean =>
+  nodes.some((node) => node.kind === 'element' && (node.name === name || holdsPart(node.inside, name)))
+
+export function DrawnRow({ node }: { node: LayoutElement }) {
+  const { thing } = usePlace()
+  return thing && <RowOf node={node} thing={thing} />
+}
+
+function RowOf({ node, thing }: { node: LayoutElement; thing: DrawnThing }) {
+  const presser = useRef<HTMLButtonElement>(null)
+  const row = useRef<HTMLElement | null>(null)
+  const foldsBothWays = node.pressFolds && holdsPart(node.inside, 'arrow')
+  const press = node.pressFolds ? () => thing.setFolded(!thing.folded) : thing.open
+  const sessionId = thing.kind === 'session' ? thing.session.id : null
+  const renaming = useHeldUi((h) => sessionId !== null && h.renaming === sessionId)
+  const drop = useDropLine(thing.kind === 'session' ? (thing.drop?.mime ?? null) : null, (dragged, before) => thing.drop?.take(dragged, before))
+  useLayoutEffect(() => {
+    if (useHeldUi.getState().focused === thing.key && document.activeElement === document.body) presser.current?.focus({ preventScroll: true })
+  }, [thing.key])
+
+  const nested = (e: MouseEvent) => {
+    const inside = e.target instanceof Element ? e.target.closest('button, a, input, [role="menu"]') : null
+    return !(e.target instanceof Node && e.currentTarget.contains(e.target)) || (inside !== null && inside !== presser.current)
+  }
+  return drawTag(
+    node,
+    {
+      ...factAttributes(thing),
+      ...drop.handlers,
+      className: dropLine(drop.edge),
+      draggable: !renaming,
+      onClick: (e) => {
+        if (!nested(e)) press()
+      },
+      onDoubleClick: (e) => {
+        if (sessionId && !nested(e)) startRenaming(sessionId)
+      },
+      onContextMenu: (e) => {
+        if (thing.kind === 'miniapp' || !e.currentTarget.contains(e.target instanceof Node ? e.target : null)) return
+        e.preventDefault()
+        hold({ menu: { of: thing.kind, id: thing.kind === 'session' ? thing.session.id : thing.key.slice('project:'.length), anchor: { x: e.clientX, y: e.clientY } } })
+      },
+      onDragStart: (e) => {
+        thing.drag(e.dataTransfer)
+        e.dataTransfer.effectAllowed = 'move'
+      },
+      'data-testid': `drawn-${thing.key}`,
+    },
+    !foldsBothWays && !renaming && (
+      <button
+        ref={presser}
+        type="button"
+        className="pointer-events-none absolute inset-0 rounded-md focus-visible:-outline-offset-1"
+        aria-label={thing.name}
+        aria-current={thing.selected ? 'page' : undefined}
+        aria-expanded={thing.holds > 0 ? !thing.folded : undefined}
+        onKeyDown={foldKeys(thing.holds > 0, thing.folded, thing.setFolded)}
+        onFocus={() => hold({ focused: thing.key })}
+        onBlur={(e) => {
+          if (e.currentTarget.isConnected) hold({ focused: null })
+        }}
+      />
+    ),
+    <DrawnNodes nodes={node.inside} />,
+    renaming && sessionId && !holdsPart(node.inside, 'name') && (
+      <span ref={(el) => void (row.current = el?.parentElement ?? null)}>
+        <Popover open anchor={row} onClose={() => startRenaming(null)} testId="rename-popover">
+          <HeldNameInput id={sessionId} name={thing.name} />
+        </Popover>
+      </span>
+    ),
+  )
+}

@@ -78,6 +78,7 @@ export function resetStore() {
     showIgnored: true,
     markdownSource: false,
     sidebarHidden: false,
+    sidebarLayout: null,
     over: null,
     foldedProjects: [],
     projectPanels: {},

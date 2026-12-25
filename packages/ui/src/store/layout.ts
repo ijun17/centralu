@@ -58,6 +58,7 @@ type LayoutActions = Pick<
   | 'setPanelWidth'
   | 'setPanelSplit'
   | 'setSidebarWidth'
+  | 'setSidebarLayout'
   | 'openFile'
   | 'revealFile'
   | 'openGit'
@@ -141,6 +142,10 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     if (clamped === get().panelSplit) return
     set({ panelSplit: clamped })
     get().saveWorkspace()
+  },
+
+  setSidebarLayout(text) {
+    set({ sidebarLayout: text })
   },
 
   setSidebarWidth(px) {
