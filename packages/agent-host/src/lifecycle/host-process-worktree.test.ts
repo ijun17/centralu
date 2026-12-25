@@ -13,11 +13,11 @@ const { join } = realOs().paths.path
 
 const WAIT = { timeout: 30_000 * SLOW, interval: 50 }
 
-it('a real host looks for leftover worktrees once the first screen has its lists, and says when that was (#3188)', async () => {
+it('a real host of the app looks for leftover worktrees once the first screen has its lists, and without a window all the same (#3188)', async () => {
   const s = setup()
   mkdirSync(join(s.dir, 'worktrees', 'p-gone', randomUUID()), { recursive: true })
   const token = randomUUID()
-  const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN: token })
+  const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN: token, CC_STARTED_BY: 'app' })
   const port = await host.ready
   for (const method of ['sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'apps.list', 'themes.list', 'machines.list', 'workspace.load']) await rpc(port, token, method, {})
   expect(s.log()).not.toContain('[worktree] kept')
@@ -28,6 +28,13 @@ it('a real host looks for leftover worktrees once the first screen has its lists
   expect(at).toEqual([...at].sort((a, b) => a - b))
   host.p.stdin.end()
   expect(await exitsSoon(host)).toBe(0)
+
+  const sweeps = () => s.log().split('[worktree] kept 1 folder(s)').length - 1
+  const alone = startHost(s, ['--watch-parent'], { CC_STARTED_BY: 'app' })
+  await alone.ready
+  await vi.waitFor(() => expect(sweeps()).toBe(2), WAIT)
+  alone.p.stdin.end()
+  expect(await exitsSoon(alone)).toBe(0)
 }, 60_000 * SLOW)
 
 it('a real host killed while a start is being set up leaves a worktree that the next host removes, with its branch', async () => {

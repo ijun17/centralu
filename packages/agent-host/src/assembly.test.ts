@@ -152,12 +152,14 @@ it('answers what the first screen asks while the login shell has not answered, a
   expect(host.detect).not.toHaveBeenCalled()
 })
 
-it('says the first screen is over at the last of its answers, or after 5 seconds without a window (#3188)', async () => {
-  const deps = hostOn(new FakeAdapter())
+it.each(['app', 'keeper'])('started by the %s, it holds every other call until the first screen has its lists, or 3 seconds without a window (#3188)', async (by) => {
+  const env: Record<string, string> = by === 'app' ? { CC_STARTED_BY: 'app' } : { CC_KEEPER: '1' }
   const rig = () => {
-    const { router, firstScreenOver } = link(assemble(deps), deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown: Promise.resolve(), hostToken: Promise.resolve({ elevated: null, logon: null }) })
-    const seen = { over: false }
-    void firstScreenOver.then(() => (seen.over = true))
+    const deps = { ...hostOn(new FakeAdapter()), launch: takeLaunchEnv({ ...env }) }
+    const { router, programsMayStart } = link(assemble(deps), deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown: Promise.resolve(), hostToken: Promise.resolve({ elevated: null, logon: null }) })
+    const seen = { start: false, detected: false }
+    void programsMayStart.then(() => (seen.start = true))
+    void router.handle('agents.detect', {}).then(() => (seen.detected = true))
     return { router, seen }
   }
   const said = () => vi.mocked(console.error).mock.calls.filter(([line]) => String(line).includes("the first screen's lists: asked "))
@@ -165,16 +167,17 @@ it('says the first screen is over at the last of its answers, or after 5 seconds
   const [last, ...others] = FIRST_SCREEN
   for (const [method, params] of others) await router.handle(method, params ?? {})
   await new Promise((r) => setImmediate(r))
-  expect([seen.over, said().length]).toEqual([false, 0])
+  expect([seen, said().length]).toEqual([{ start: false, detected: false }, 0])
   await router.handle(last![0], last![1])
-  await vi.waitFor(() => expect([seen.over, said().length]).toEqual([true, 1]))
+  await vi.waitFor(() => expect([seen, said().length]).toEqual([{ start: true, detected: true }, 1]))
 
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const alone = rig()
-  await vi.advanceTimersByTimeAsync(4_999)
-  expect(alone.seen.over).toBe(false)
+  await vi.advanceTimersByTimeAsync(2_999)
+  expect(alone.seen).toEqual({ start: false, detected: false })
   await vi.advanceTimersByTimeAsync(1)
-  expect([alone.seen.over, said().length]).toEqual([true, 1])
+  expect(alone.seen.start).toBe(true)
+  expect(said()).toHaveLength(1)
 })
 
 it('listens after 3 seconds without the rights it runs with, when Windows never says them (#3188)', async () => {

@@ -246,7 +246,7 @@ const systemEndingTold = (cancelled: boolean): void => {
 control?.on('system-ending', (m) => systemEndingTold(m.cancelled === true))
 
 start.at('links')
-const { links, server, elevation, firstScreenOver } = link(host, assembleDeps, {
+const { links, server, elevation, programsMayStart } = link(host, assembleDeps, {
   selfName: () => hostname().replace(/\.local$/i, '') || 'a linked computer',
   stopHost: launch.startedByServe && !launch.underKeeper ? (o) => stopFromRequest(o) : undefined,
   systemEnding: systemEndingTold,
@@ -317,7 +317,7 @@ start.at('ready')
 hostStdout.line(JSON.stringify({ ready: true, port, token, db: dbPath }))
 warmProcessTable()
 if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { stopsForUpdate: true } }))
-void shellPath.known
+void programsMayStart
   .then(() => {
     if (!shutdown.leaving) startPrograms()
   })
@@ -354,19 +354,13 @@ function startPrograms(): void {
     void updates.followHost()
   }
   links.start()
-  void firstScreenOver.then(() => {
-    if (!shutdown.leaving) startUpkeep()
-  })
-  mgr.apps.lateTexts.goOnAfterRestart()
-  sleeper.start()
-  mgr.context.start()
-}
-
-function startUpkeep(): void {
   void mgr.worktree.removeUnstarted()
   void mgr.worktree.sweepLeftovers()
   void mgr.tenure.tidy()
+  mgr.apps.lateTexts.goOnAfterRestart()
   agentVersions.start()
+  sleeper.start()
+  mgr.context.start()
 }
 
 if (launch.underKeeper) {

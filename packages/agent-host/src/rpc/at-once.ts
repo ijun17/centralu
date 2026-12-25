@@ -16,12 +16,12 @@ const STARTS_NO_PROGRAM: ReadonlySet<string> = new Set<RpcMethodName>([
 
 const PROJECTS = 'projects.list' satisfies RpcMethodName
 
-export function answeredBeforeThePathIsKnown(method: string, params: unknown): boolean {
+export function answeredBeforeProgramsStart(method: string, params: unknown): boolean {
   if (method === PROJECTS) return isObj(params) && params.withoutGit === true
   return STARTS_NO_PROGRAM.has(method)
 }
 
-const FIRST_SCREEN_WAIT_MS = 5_000
+const FIRST_SCREEN_WAIT_MS = 3_000
 const HELD_TICK_MS = 10
 
 export class FirstScreen {
@@ -31,7 +31,11 @@ export class FirstScreen {
   private lastAnswered = () => {}
   readonly over: Promise<void>
 
-  constructor(say: (line: string) => void) {
+  constructor(windowComes: boolean, say: (line: string) => void) {
+    if (!windowComes) {
+      this.over = Promise.resolve()
+      return
+    }
     this.thread.enable()
     const answered = new Promise<true>((resolve) => (this.lastAnswered = () => resolve(true)))
     this.over = raceTimeout(answered, FIRST_SCREEN_WAIT_MS, false).then((shown) => {

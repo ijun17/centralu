@@ -33,7 +33,7 @@ import type {
 } from '@cc/protocol'
 
 export type RpcServices = {
-  pathKnown?: Promise<unknown>
+  programsMayStart?: Promise<unknown>
   firstScreen?: Pick<FirstScreen, 'asked' | 'answered'>
   terminals?: TerminalService
   updates?: UpdateService

@@ -5,6 +5,7 @@ import type { Drain } from '../drain.js'
 import type { HostToken } from '../elevation.js'
 import { HostRequests } from '../host-requests.js'
 import { createMemoryProbe } from '../memory-probe.js'
+import type { LaunchEnv } from '../lifecycle/launch-env.js'
 import { startStallWatch } from '../lifecycle/stall-watch.js'
 import { credentialsReport, readCredentialFile, UsedCredentials, usedEvent, type FullCredential, type KeyCredential } from '../lifecycle/serve-credentials.js'
 import { UsedCredentialsFile, usedCredentialsPath } from '../lifecycle/used-credentials-file.js'
@@ -20,12 +21,13 @@ import type { HostMembers, RpcServices } from './whole-host.js'
 export type WindowHostDeps = {
   members: HostMembers
   adapters: Map<ToolName, AgentAdapter>
-  services: Omit<RpcServices, 'firstScreen' | 'requests' | 'handover' | 'serveCredentials' | 'devTab'>
+  services: Omit<RpcServices, 'firstScreen' | 'programsMayStart' | 'requests' | 'handover' | 'serveCredentials' | 'devTab'>
+  pathKnown: Promise<unknown>
   store: Store
   emit: (e: NormalizedEvent) => void
   links: { all(): Iterable<RoutedMachine>; followsHub(machineId: string): boolean }
   drain: Drain
-  launch: { startedByServe: boolean; serveState: string | undefined }
+  launch: Pick<LaunchEnv, 'startedBy' | 'startedByServe' | 'serveState'>
   hostToken: Promise<HostToken>
   server: Pick<HostServerOptions, 'port' | 'token' | 'allowedOrigins' | 'http' | 'build' | 'updateContinued'>
   updateAtRest: () => boolean
@@ -41,7 +43,9 @@ export function windowHost(deps: WindowHostDeps) {
   const memoryProbe = createMemoryProbe()
   memoryProbe.start()
   startStallWatch({ calls: deps.drain })
-  const firstScreen = new FirstScreen((line) => console.error(line))
+  const windowComes = !launch.startedByServe && (launch.startedBy === 'app' || launch.startedBy === 'keeper')
+  const firstScreen = new FirstScreen(windowComes, (line) => console.error(line))
+  const programsMayStart = Promise.all([deps.pathKnown, firstScreen.over])
   const requests: HostRequests = new HostRequests({
     emit: deps.emit,
     trashFlow: (askHost, rpc) => members.archive.asking(askHost, rpc),
@@ -58,6 +62,7 @@ export function windowHost(deps: WindowHostDeps) {
     local: createRpcHandler(members, deps.adapters, {
       ...deps.services,
       firstScreen,
+      programsMayStart,
       serveCredentials: (nonce) => {
         if (!launch.serveState) return null
         usedCredentialsFile?.refresh()
@@ -120,7 +125,7 @@ export function windowHost(deps: WindowHostDeps) {
   return {
     router,
     server,
-    firstScreenOver: firstScreen.over,
+    programsMayStart,
     elevation: raceTimeout(elevation, 3_000, undefined),
   }
 }
