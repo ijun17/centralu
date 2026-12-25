@@ -382,11 +382,12 @@ describe('a message the process closed on (#3111)', () => {
     expect(info(a, id)).toMatchObject({ state: 'error', interruption: null })
   })
 
-  it('leaves a stop that Centralu waits to continue, and a crash whose session shows a card again', () => {
+  it('leaves a stop that Centralu waits to continue, and an error a card opened or closed over', () => {
     const closed = undeliveredNotice('s1', 1, 'were still queued when the session closed', ['and the docs'], true)!
     const waiting: Interruption = { reason: 'limit', at: 1, resetAt: 5_000, autoContinue: { at: 5_000, tries: 0 } }
     expect(interruptionAfter(closed, 1_000, false, { interruption: waiting })).toBeUndefined()
-    expect(interruptionAfter(closed, 1_000, false, { lastError: 'the tool crashed' })).toBeUndefined()
+    expect(interruptionAfter(closed, 1_000, false, { state: 'waiting_approval', lastError: 'the tool crashed' })).toBeUndefined()
+    expect(interruptionAfter(closed, 1_000, false, { state: 'error', lastError: null })).toBeUndefined()
     expect(interruptionAfter(closed, 1_000, false, { interruption: { reason: 'limit', at: 1 } })).toMatchObject({ undelivered: true })
   })
 })
