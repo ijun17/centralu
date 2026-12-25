@@ -11,7 +11,7 @@ export function MessageDock({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useHeightAs('--dock-height', ref)
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 top-10 z-20 flex flex-col">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 top-header z-20 flex flex-col">
       <div ref={ref} className="mt-auto">
         {children}
       </div>

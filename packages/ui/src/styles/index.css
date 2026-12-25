@@ -136,6 +136,7 @@
   --radius-full: calc(infinity * 1px);
 
   --container-conversation: 48rem;
+  --spacing-header: 34px;
 
   --font-weight-*: initial;
   --font-weight-medium: 500;

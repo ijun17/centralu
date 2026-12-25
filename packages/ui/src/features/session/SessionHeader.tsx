@@ -41,7 +41,7 @@ export function SessionHeader({
   const noteSaysLimit = (stop?.kind === 'wait' ? stop.interruption.reason : stop?.kind === 'stopped' && stop.reason) === 'limit'
   const limit = session.limit?.usedPercent != null || limitResets || !noteSaysLimit ? session.limit : null
 
-  const HEADER = 'flex h-10 items-center gap-2.5 border-b border-line-chrome px-4'
+  const HEADER = 'flex h-header items-center gap-2.5 border-b border-line-chrome px-4'
   const header = (
     <>
       {isAssistantKind(session.kind) && (
@@ -58,7 +58,7 @@ export function SessionHeader({
       <PresetTag preset={session.permissionPreset} startedFromHub={session.startedFromHub} testId="session-preset" />
 
       {limit && (
-        <span className="readout text-xs text-ink-muted" data-testid="limit-badge">
+        <span className="readout text-xs leading-tight text-ink-muted" data-testid="limit-badge">
           Limit {limit.usedPercent != null ? `${limit.usedPercent}%` : 'reached'}
           {limitResets ? ` · resets ${formatWhen(new Date(limitResets))}` : ''}
         </span>
@@ -127,7 +127,7 @@ export function SessionHeader({
 export function CompactHeader({ name, projectId = null, onBack, actions }: { name: string; projectId?: string | null; onBack?: () => void; actions: ReactNode }) {
   const project = useStore((s) => projectLabelOf(s.projects, projectId))
   return (
-    <div className={`flex h-10 shrink-0 items-center border-b border-line-chrome pr-4 ${onBack ? 'gap-1.5 pl-2' : 'gap-2.5 pl-4'}`} data-testid="pane-header-compact">
+    <div className={`flex h-header shrink-0 items-center border-b border-line-chrome pr-4 ${onBack ? 'gap-1.5 pl-2' : 'gap-2.5 pl-4'}`} data-testid="pane-header-compact">
       {onBack && (
         <span className="flex shrink-0">
           <IconButton label="Back to the list" onClick={onBack} testId="pane-back">

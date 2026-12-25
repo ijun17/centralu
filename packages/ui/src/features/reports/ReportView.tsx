@@ -84,7 +84,7 @@ function ReportGrid({
   const found = all.filter(({ report }) => matchesSearch(report.title, projectNameOf({ projects }, report), typed))
   return (
     <section className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-floor" data-testid="report-view">
-      <DragRegion className="flex min-h-10 shrink-0 items-center gap-3 border-b border-line px-4 py-2">
+      <DragRegion className="flex h-header shrink-0 items-center gap-3 border-b border-line px-4">
         <h1 className="shrink-0 text-md font-medium text-ink" data-testid="report-view-name">
           Report
         </h1>

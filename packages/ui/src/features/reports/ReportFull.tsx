@@ -52,7 +52,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor" data-testid="report-full">
-      <DragRegion className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line px-2 py-1.5">
+      <DragRegion className="flex h-header shrink-0 items-center gap-2 border-b border-line px-2">
         <IconButton label="All reports" onClick={() => useStore.getState().openReport(null)} testId="report-back">
           <StepIcon dir={-1} />
         </IconButton>
