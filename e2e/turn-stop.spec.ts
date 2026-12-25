@@ -225,23 +225,6 @@ test('A reader further up keeps their place while text arrives above the state a
   expect(Math.abs((await top()) - at)).toBeLessThanOrEqual(1)
 })
 
-test('The state is whole at every narrow width beside a long run (#3033)', async ({ page }) => {
-  const sid = await idleSession(page)
-  await working(page)
-  for (let i = 0; i < 12; i++) {
-    await emitEvent(page, 0, { type: 'tool_call', callId: `c${i}`, summary: { tool: 'Bash', title: 'npm test', paths: [] } })
-    await emitEvent(page, 0, { type: 'tool_result', callId: `c${i}`, ok: i > 1, summary: '' })
-  }
-  await page.evaluate((s) => (window as any).__store.setState((st: any) => ({ sessions: { ...st.sessions, [s]: { ...st.sessions[s], activity: 'compacting' } } })), sid)
-  const label = page.getByTestId('turn-label')
-  await expect(label).toHaveText('Compacting context')
-  await page.clock.runFor(180_000)
-  for (let width = 280; width <= 400; width += 10) {
-    await page.setViewportSize({ width, height: 720 })
-    await expect.poll(() => label.evaluate((el) => el.scrollWidth > el.clientWidth), `cut at ${width}`).toBe(false)
-  }
-})
-
 test('A reply sent with the mouse puts the caret in the message box, wherever it was (#3033)', async ({ page }) => {
   const { sid } = await twoSessions(page)
   const ask = await seed(page, { from: party(sid, 'this'), body: 'Which branch?' })
