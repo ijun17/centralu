@@ -40,6 +40,17 @@ async function settled(page: Page) {
   await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition).length)).toBe(0)
 }
 
+async function widthRuns(page: Page) {
+  await page.evaluate(() => {
+    const seen = window as unknown as { __widthRuns: number }
+    seen.__widthRuns = 0
+    document.addEventListener('transitionrun', (e) => {
+      if (e.propertyName === 'width' && (e.target as HTMLElement).dataset.testid === 'assistant-sessions-panel') seen.__widthRuns++
+    })
+  })
+  return () => page.evaluate(() => (window as unknown as { __widthRuns: number }).__widthRuns)
+}
+
 export function assistantSessionsTests(): void {
   test.describe("the Assistant's sessions stand in a panel at its right (#3257)", () => {
     test('the panel lists them at once with their number and state, and the sidebar lists none', async ({ page }) => {
@@ -66,10 +77,37 @@ export function assistantSessionsTests(): void {
       await assistantWith(page)
       await expect(panel(page)).toHaveCount(0)
       await expect(rail(page)).toHaveCount(0)
+      const grew = await widthRuns(page)
       await start(page, 'late')
       await expect(row(page, 'late')).toBeVisible()
+      await expect.poll(grew).toBe(1)
       await start(page, 'later')
       await expect(row(page, 'later')).toBeVisible()
+      await page.getByTestId('grid-button').click()
+      await expect(panel(page)).toHaveCount(0)
+      await button(page).click()
+      await expect(row(page, 'late')).toBeVisible()
+      await settled(page)
+      expect(await grew()).toBe(1)
+    })
+
+    test('the last session that is archived takes the panel along, which stays until it has closed', async ({ page }) => {
+      await assistantWith(page, 'alpha')
+      await settled(page)
+      await conversation(page).evaluate((el) => (el.dataset.before = 'yes'))
+      const wide = (await conversation(page).boundingBox())!.width + (await panel(page).boundingBox())!.width
+      await page.clock.install()
+      await page.clock.pauseAt(new Date(Date.now() + 60_000))
+      const shrank = await widthRuns(page)
+      await page.evaluate(() => (window as unknown as AppWindow).__mock.emit({ type: 'session_deleted', sessionId: 'orc-child-alpha' }))
+      await expect(panel(page)).toHaveAttribute('inert')
+      await expect(row(page, 'alpha')).toHaveCount(1)
+      await expect.poll(shrank).toBe(1)
+      await expect.poll(() => panel(page).evaluate((el) => el.getBoundingClientRect().width)).toBe(0)
+      await page.clock.runFor(200)
+      await expect(panel(page)).toHaveCount(0)
+      await expect(conversation(page)).toHaveAttribute('data-before', 'yes')
+      expect((await conversation(page).boundingBox())!.width).toBe(wide)
     })
 
     test('those of an earlier assistant stand below, under their heading', async ({ page }) => {

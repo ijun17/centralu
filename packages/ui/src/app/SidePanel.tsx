@@ -1,8 +1,9 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { DragRegion } from '../components/DragRegion.jsx'
 import { IconButton } from '../components/IconButton.jsx'
 import { ResizeHandle } from '../components/ResizeHandle.jsx'
 import { ChevronIcon } from '../components/icons.jsx'
+import { usePresence } from '../components/presence.js'
 import { PANEL_MAX, PANEL_MIN, useStore, useTextZoom } from '../store/store.js'
 import { useShortcut } from './shortcut.js'
 import { OVER_SLIDE, overToggles, useOver, type Over } from './useNarrow.js'
@@ -11,10 +12,14 @@ const PANEL_FOLD_ICON = 16
 
 const RAIL_W = 32
 
+const WIDTH_MS = 200
+const WIDTH_MOVES = 'transition-[width] duration-200 ease-out motion-reduce:transition-none'
+
 type PanelId = Exclude<Over, 'sidebar'>
 
 export function SidePanel({
   id,
+  stands = true,
   open,
   width,
   defaultWidth,
@@ -24,6 +29,7 @@ export function SidePanel({
   children,
 }: {
   id: PanelId
+  stands?: boolean
   open: boolean
   width: number
   defaultWidth: number
@@ -38,6 +44,16 @@ export function SidePanel({
   const { narrow, over } = useOver(id, overRef, leavesOver)
   const [overOnce, setOverOnce] = useState(over)
   if (over && !overOnce) setOverOnce(true)
+  const { shown } = usePresence(stands, WIDTH_MS)
+  const shellRef = useRef<HTMLElement>(null)
+  const [wide, setWide] = useState(stands)
+  if (!stands && wide) setWide(false)
+  useLayoutEffect(() => {
+    if (!stands || wide) return
+    void shellRef.current?.offsetWidth
+    setWide(true)
+  }, [stands, wide])
+  if (!shown) return null
   const content = (
     <>
       <PanelHeader id={id}>{header}</PanelHeader>
@@ -48,7 +64,13 @@ export function SidePanel({
   if (narrow) {
     return (
       <>
-        <aside className="relative flex h-full shrink-0 flex-col border-l border-line-chrome bg-surface-side" style={{ width: RAIL_W }} data-testid={`${id}-rail-shell`}>
+        <aside
+          ref={shellRef}
+          inert={!stands}
+          className={`relative flex h-full shrink-0 flex-col overflow-hidden border-line-chrome bg-surface-side ${WIDTH_MOVES} ${wide ? 'border-l' : ''}`}
+          style={{ width: wide ? RAIL_W : 0 }}
+          data-testid={`${id}-rail-shell`}
+        >
           <CollapsedRail id={id} />
         </aside>
         <aside
@@ -68,10 +90,10 @@ export function SidePanel({
 
   return (
     <aside
-      className={`relative flex h-full min-w-0 shrink flex-col overflow-hidden border-l border-line-chrome bg-surface-side ${
-        resizing ? '' : 'transition-[width] duration-200 ease-out motion-reduce:transition-none'
-      }`}
-      style={{ width: open ? width : RAIL_W }}
+      ref={shellRef}
+      inert={!stands}
+      className={`relative flex h-full min-w-0 shrink flex-col overflow-hidden border-line-chrome bg-surface-side ${resizing ? '' : WIDTH_MOVES} ${wide ? 'border-l' : ''}`}
+      style={{ width: !wide ? 0 : open ? width : RAIL_W }}
       data-testid={open ? `${id}-panel` : `${id}-rail-shell`}
     >
       {open ? (

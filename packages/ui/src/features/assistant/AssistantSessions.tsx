@@ -7,6 +7,7 @@ import { MenuItem, thenClose } from '../../components/Menu.jsx'
 import { NameAndNote } from '../../components/NameAndNote.jsx'
 import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
 import { DotsIcon } from '../../components/icons.jsx'
+import { useHeld } from '../../components/presence.js'
 import { useSelectedSessionId } from '../../store/selectors.js'
 import { assistantOnScreen, assistantPanelShown, assistantSessions } from '../../store/assistant-sessions.js'
 import { ASSISTANT_PANEL_DEFAULT, useStore, type AppState } from '../../store/store.js'
@@ -26,19 +27,20 @@ export function AssistantSessions() {
 function SessionsPanel() {
   const sessions = useStore((s) => s.sessions)
   const assistantId = useStore((s) => s.assistantId)
-  const { current, earlier } = useMemo(() => assistantSessions({ sessions, assistantId }), [sessions, assistantId])
+  const now = useMemo(() => assistantSessions({ sessions, assistantId }), [sessions, assistantId])
+  const stands = now.current.length + now.earlier.length > 0
+  const { current, earlier } = useHeld(stands ? now : null) ?? now
   const open = useStore((s) => s.assistantPanelOpen)
   const width = useStore((s) => s.assistantPanelWidth)
   const listRef = useRef<HTMLDivElement>(null)
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
-  const listed = [...current, ...earlier]
-  if (listed.length === 0) return null
-  const confirming = listed.find((s) => s.id === confirmingId)
+  const confirming = [...now.current, ...now.earlier].find((s) => s.id === confirmingId)
   const row = (s: SessionSummary) => <Row key={s.id} s={s} onArchive={() => setConfirmingId(s.id)} />
   return (
     <>
       <SidePanel
         id="assistant-sessions"
+        stands={stands}
         open={open}
         width={width}
         defaultWidth={ASSISTANT_PANEL_DEFAULT}
@@ -47,7 +49,7 @@ function SessionsPanel() {
         header={
           <span className="flex min-w-0 items-baseline gap-2 text-sm text-ink" data-testid="assistant-sessions-heading">
             <span className="truncate">Sessions</span>
-            <span className="readout text-ink-faint">{listed.length}</span>
+            <span className="readout text-ink-faint">{current.length + earlier.length}</span>
           </span>
         }
       >
@@ -57,7 +59,7 @@ function SessionsPanel() {
               {current.map(row)}
               {earlier.length > 0 && (
                 <>
-                  <li className={`${ROW_PAD} pb-0.5 pt-2.5 text-2xs text-ink-faint first:pt-0`} data-testid="assistant-sessions-earlier">
+                  <li className={`${ROW_PAD} truncate pb-0.5 pt-2.5 text-2xs text-ink-faint first:pt-0`} data-testid="assistant-sessions-earlier">
                     Started by an earlier assistant
                   </li>
                   {earlier.map(row)}
