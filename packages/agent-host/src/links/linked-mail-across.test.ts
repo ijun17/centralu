@@ -450,6 +450,7 @@ describe("a machine's handoff of a session that has mail from elsewhere (#3182)"
     await eventually(() => !hub.links.get('m1')!.reachable && machine.hubs.mailHubs().every((h) => !h.reachable))
   }
   const linkAgain = (hub: Hub) => hub.router.handle('machines.reconnect', { machineId: 'm1' })
+  const unread = { deliveredAt: null, readAt: null, settled: null, settledAt: null, answerId: null, releasedAt: null, releasedWhy: null }
 
   it("names the successor in the hub's copy, and the successor's answer ends the ask", async () => {
     const { machine, hub } = await rig()
@@ -473,6 +474,17 @@ describe("a machine's handoff of a session that has mail from elsewhere (#3182)"
     off()
   })
 
+  it("tells the hub's windows of the successor also when nothing else changed", async () => {
+    const { hub } = await rig()
+    const id = `${hub.id}.m_01JTHRDTEST00000000000001`
+    hub.mail!.mailbox.sentAcross(PERSON, { id, to: at(hub, `m1.${W1}`), text: 'Is the build green?', needsReply: true })
+    const named: string[][] = []
+    const off = hub.mail!.mailbox.onChange((c) => c.recipients.includes(PERSON) && named.push(recipients(hub, id)))
+    await hub.mail!.across.rows([{ ...unread, messageId: id, recipient: at(hub, `m1.${C1}`) }], { machine: 'm1' })
+    off()
+    expect(named).toEqual([[at(hub, `m1.${C1}`)]])
+  })
+
   it('names the successor once the link is back, though the machine started again meanwhile', async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'which branch?', kind: 'ask' }))
@@ -482,6 +494,14 @@ describe("a machine's handoff of a session that has mail from elsewhere (#3182)"
     expect(recipients(hub, id)).toEqual([at(hub, `m1.${W1}`)])
     await linkAgain(hub)
     await eventually(() => recipients(hub, id)[0] === at(hub, `m1.${C1}`))
+  })
+
+  it('leaves the ask with the successor when a hub that has not heard of the handoff withdraws it', async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'which branch?', kind: 'ask' }))
+    handOver(machine)
+    await machine.mail!.across.rows([{ ...unread, messageId: id, recipient: at(hub, `m1.${W1}`), sender: at(hub, H1), settled: 'withdrawn', settledAt: Date.now() }], { hub: hub.id })
+    expect(recipients(machine, id)).toEqual([at(machine, C1)])
   })
 
   it('withdraws the ask from the successor when the hub withdrew it long before it heard of the handoff', async () => {
@@ -524,21 +544,26 @@ describe("a machine's handoff of a session that has mail from elsewhere (#3182)"
     await eventually(() => recipients(machine, id)[0] === at(hub, `m2.${W3}`))
   })
 
-  it('moves nothing when told twice, or when the mail or the session it names is on another computer', async () => {
+  it('moves nothing when told twice, when the mail or the session it names is on another computer, or when the mail went to several', async () => {
     const { hub } = await rig()
     const across = hub.mail!.across
-    const state = { deliveredAt: null, readAt: null, settled: null, settledAt: null, answerId: null, releasedAt: null, releasedWhy: null, sender: at(hub, H1) }
+    const state = { ...unread, sender: at(hub, H1) }
     const theirs = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'which branch?', kind: 'ask' }))
     const persons = idOf(await tool(hub, H1, 'send', { to: 'person', text: 'may I merge?', kind: 'ask' }))
     const thirds = `${hub.id}.m_01JTHRDTEST00000000000000`
     hub.mail!.mailbox.sentAcross(at(hub, H1), { id: thirds, to: at(hub, `m2.${W2}`), text: 'which port?', needsReply: true })
+    const several = `${hub.id}.m_01JTHRDTEST00000000000002`
+    const { messages } = hub.store.mailbox
+    const both = [at(hub, `m1.${W1}`), at(hub, `m1.${W3}`)]
+    messages.insert({ ...messages.message(theirs)!, id: several, rootId: several, dedupeKey: null }, both.map((recipient) => ({ ...messages.recipient(theirs, both[0]!)!, recipient })))
     const say = (messageId: string, recipient: string) => across.rows([{ ...state, messageId, recipient }], { machine: 'm1' })
     await say(theirs, at(hub, `m2.${W2}`))
     expect(recipients(hub, theirs)).toEqual([at(hub, `m1.${W1}`)])
-    for (const id of [theirs, theirs, persons, thirds]) await say(id, at(hub, `m1.${C1}`))
+    for (const id of [theirs, theirs, persons, thirds, several]) await say(id, at(hub, `m1.${C1}`))
     expect(recipients(hub, theirs)).toEqual([at(hub, `m1.${C1}`)])
     expect(recipients(hub, persons)).toEqual([PERSON])
     expect(recipients(hub, thirds)).toEqual([at(hub, `m2.${W2}`)])
+    expect(recipients(hub, several).sort()).toEqual([...both].sort())
   })
 })
 
