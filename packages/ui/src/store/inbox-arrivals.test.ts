@@ -116,6 +116,19 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     expect(mock.heldSessions.get('u')?.interruption).toBeNull()
   })
 
+  it.each([['at rest', 'rest'], ['in a turn others started', 'turn']])('a crash %s notifies over a lost message that was listed before, once (#3142)', async (_, id) => {
+    const mock = await working(id)
+    mock.emit({ type: 'interruption', sessionId: id, interruption: { reason: 'interrupted', at: 5, undelivered: true } })
+    mock.emit({ type: 'state_change', sessionId: id, state: 'waiting_input', reason: 'interrupted' })
+    await vi.waitFor(() => expect(mock.notifications).toHaveLength(1))
+    if (id === 'turn') mock.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    fails(id, 3)
+    await vi.waitFor(() => expect(mock.notifications).toHaveLength(2))
+    fails(id, 4)
+    await settled()
+    expect(mock.notifications).toHaveLength(2)
+  })
+
   it('several sessions stopped by one cause are each listed and in the header, with one desktop notification; errors notify one by one', async () => {
     const mock = await working('a', 'b', 'c', 'x', 'y')
     for (const [i, id] of ['a', 'b', 'c'].entries()) stops(id, 10 + i, { reason: 'limit' })

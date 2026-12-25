@@ -385,11 +385,24 @@ describe('a message the process closed on (#3111)', () => {
     ])
   })
 
-  it('gives way to a crash in a turn another started (#3142)', async () => {
+  const crash = (sessionId: string): NormalizedEvent => ({ type: 'error', sessionId, error: { code: 'adapter_crashed', message: 'the tool crashed', retryable: false } })
+
+  it.each([['at rest', false], ['in a turn another started', true]])('stays through a crash %s, which the session shows as well (#3142)', async (_, inTurn) => {
+    const { a, id, h } = await lost()
+    const { interruption } = info(a, id)
+    if (inTurn) h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    h.emit(crash(id))
+    expect(info(a, id)).toMatchObject({ state: 'error', lastError: 'the tool crashed', interruption })
+    expect(inInbox(info(a, id))).toBe(true)
+  })
+
+  it('gives way to a crash once it was seen, so the crash is listed (#3142)', async () => {
     const { a, id, h } = await lost()
     h.emit({ type: 'state_change', sessionId: id, state: 'working' })
-    h.emit({ type: 'error', sessionId: id, error: { code: 'adapter_crashed', message: 'the tool crashed', retryable: false } })
+    a.mgr.sessionSettings.markRead(id, { seq: 0, at: info(a, id).interruption!.at })
+    h.emit(crash(id))
     expect(info(a, id)).toMatchObject({ state: 'error', interruption: null })
+    expect(inInbox(info(a, id))).toBe(true)
   })
 
   it('tells a window that shows the session working that it rests, when no new process says so', async () => {
