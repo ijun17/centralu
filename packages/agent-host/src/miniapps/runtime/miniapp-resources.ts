@@ -3,6 +3,7 @@ import { invalidReason, type MiniappEntry } from './miniapp-entry.js'
 import type { MiniappLifecycle } from './miniapp-lifecycle.js'
 import type { MiniappRef } from '../rules/ref.js'
 import type { RuntimeTiming } from './runtime-types.js'
+import { isTooLarge, resourceTooLarge } from '../process/large-answer.js'
 import { maskedError } from '../process/secrets.js'
 import { MiniappUnavailableError } from '../rules/unavailable.js'
 import { resourceUriOf } from '../rules/visibility.js'
@@ -20,7 +21,7 @@ export class MiniappResourceReads {
       try {
         return await proc.client.readResource({ uri }, { timeout: this.timing.connectTimeoutMs })
       } catch (err) {
-        throw maskedError(err, (t) => proc.log.mask(t))
+        throw maskedError(isTooLarge(err) ? new Error(resourceTooLarge(uri)) : err, (t) => proc.log.mask(t))
       }
     })
   }
