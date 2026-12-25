@@ -43,7 +43,7 @@ export function SessionHeader({
 
   const limitText = limit && `Limit ${limit.usedPercent != null ? `${limit.usedPercent}%` : 'reached'}${limitResets ? ` · resets ${formatWhen(new Date(limitResets))}` : ''}`
 
-  const HEADER = 'flex h-header items-center gap-2.5 border-b border-line-chrome px-4'
+  const HEADER = 'flex h-header shrink-0 items-center gap-2.5 border-b border-line-chrome px-4'
   const header = (
     <>
       {isAssistantKind(session.kind) && (
