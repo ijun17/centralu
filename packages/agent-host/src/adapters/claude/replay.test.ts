@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyBackgroundTasks, pausedOnBackground, PermissionPreset, type BackgroundTask, type NormalizedEvent } from '@cc/protocol'
+import { applyBackgroundTasks, nextContext, pausedOnBackground, PermissionPreset, type BackgroundTask, type NormalizedEvent } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
 import { callOrder, loadRecording, of, recordedFolders, replaySpawner, temporaryFolder, type Recording } from '../frames/replay.test-helpers.js'
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
@@ -184,6 +184,16 @@ describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`
     const { events } = await run('compact')
     expect(of(events, 'compaction')).toMatchObject([{ failed: false, trigger: 'manual', before: expect.any(Number), after: expect.any(Number) }])
     expect(ended(events)).toBe(3)
+  })
+
+  it('compact: the gauge never takes the size the CLI reports, which leaves out what every request carries, and gets a reading before the next answer (#3183)', async () => {
+    const { events } = await run('compact')
+    const at = events.findIndex((e) => e.type === 'compaction')
+    const next = events.findIndex((e, i) => i > at && e.type === 'message_delta')
+    expect(events.slice(at, next).some((e) => e.type === 'context_update')).toBe(true)
+    let context: ReturnType<typeof nextContext> = null
+    const shown = events.map((e) => (context = nextContext(context, e))?.used)
+    expect(Math.min(...shown.slice(at).map(Number))).toBeGreaterThan(20_000)
   })
 
   it('resume: the conversation goes on in a new process that knows the first one’s word', async () => {

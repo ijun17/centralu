@@ -321,7 +321,20 @@ export class ClaudeSession implements SessionHandle {
       this.stopMidTurnRead()
       void this.reportContext(q)
     }
-    else if (m.type === 'assistant' && (m as { parent_tool_use_id?: unknown }).parent_tool_use_id == null) this.readContextMidTurn(q)
+    else if (m.type === 'assistant' && (m as { parent_tool_use_id?: unknown }).parent_tool_use_id == null) {
+      if (this.compactedUnread) this.outdateReadings()
+      this.readContextMidTurn(q)
+    }
+    if (events.some((e) => e.type === 'compaction' && !e.failed)) {
+      this.outdateReadings()
+      this.compactedUnread = true
+      void this.reportContext(q)
+    }
+  }
+
+  private outdateReadings(): void {
+    this.contextApplied = this.contextAsked + 1
+    this.compactedUnread = false
   }
 
   private readContextMidTurn(q: QueryHandle): void {
@@ -506,6 +519,7 @@ export class ClaudeSession implements SessionHandle {
       const own = model ? modelWindow(this.modelUsage, model) : null
       const window = own ?? limit
       if (limit > 0 && used >= 0 && used <= window) {
+        this.compactedUnread = false
         const threshold = Number(usage?.autoCompactThreshold ?? 0)
         const compactAt = claudeCompactAt(this.opts, threshold)
         this.emit({ type: 'context_update', sessionId: this.sessionId, used, window, exactness: 'exact', ...(own ? {} : { capped: true }), ...(model ? { model } : {}), ...(compactAt !== undefined ? { compactAt } : {}) })
@@ -525,6 +539,7 @@ export class ClaudeSession implements SessionHandle {
   private compactPointSaid = false
   private contextAsked = 0
   private contextApplied = 0
+  private compactedUnread = false
   private readonly modelUsage: Obj = {}
 
   interrupt(): void {

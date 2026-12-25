@@ -126,7 +126,6 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
       return { ...next, usage: event.tokens }
     case 'context_update':
     case 'conversation_reset':
-    case 'compaction':
       return { ...next, context: nextContext(s.context, event) }
     case 'limit_reached':
       return {

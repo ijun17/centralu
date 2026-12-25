@@ -244,6 +244,28 @@ describe('the first message of a session that was handed off', () => {
   })
 })
 
+describe('what a mini app adds to the next step of a compaction', () => {
+  it.each([
+    ['not named while it is not read again', null, null],
+    ['the one read since', 60_000, 6],
+  ])('is asked for with the size after it: %s (#3183)', async (_what, read, percent) => {
+    const { id } = await start()
+    const handle = w.adapter.last!
+    handle.queuedInputs = () => 0
+    const works = () => handle.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    works()
+    handle.emitContext(840_000, 1_000_000)
+    w.mgr.context.compact(id, undefined, 'go on with step 3')
+    handle.finishTurn()
+    await vi.waitFor(() => expect(handle.sent.at(-1)).toContain('/compact'))
+    works()
+    handle.emitEvent({ type: 'compaction', sessionId: id, failed: false, trigger: 'manual' })
+    if (read !== null) handle.emitContext(read, 1_000_000)
+    handle.finishTurn()
+    await vi.waitFor(() => expect(at('compact').filter((a) => 'phase' in a.given && a.given.phase === 'done').map((a) => a.given)).toEqual([{ phase: 'done', percent }]))
+  })
+})
+
 describe('what a mini app adds after a compaction nobody set a step for', () => {
   const COMPACTED = '[Centralu] Notice: The conversation was compacted.\n\nnote at compact'
 
