@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { isPlainEscape } from '../../app/keys.js'
-import { evidenceProjectOf, useStore } from '../../store/store.js'
+import { evidenceProjectOf, useStore, type AppState } from '../../store/store.js'
 import { isCovered, type CoveringLayers } from '../../store/layers.js'
 import { Kbd } from '../../components/primitives.jsx'
 import { Button } from '../../components/Button.jsx'
@@ -10,13 +10,16 @@ import { lazyComponent } from '../../components/lazy.jsx'
 const CodeViewer = lazyComponent(() => import('../viewer/CodeViewer.jsx').then((m) => m.CodeViewer))
 const GitPanel = lazyComponent(() => import('../git/GitPanel.jsx').then((m) => m.GitPanel))
 
+const overlayProjectOf = (s: AppState): string | null =>
+  s.overlay?.kind === 'viewer' && s.viewerProjectId ? s.viewerProjectId : evidenceProjectOf(s)
+
+export const overlayCovers = (s: AppState): boolean => s.overlay !== null && !!overlayProjectOf(s)
+
 export function Overlay() {
   const overlay = useStore((s) => s.overlay)
   useFocusReturn(overlay !== null)
   const close = useStore((s) => s.closeOverlay)
-  const projectId = useStore((s) =>
-    s.overlay?.kind === 'viewer' && s.viewerProjectId ? s.viewerProjectId : evidenceProjectOf(s),
-  )
+  const projectId = useStore(overlayProjectOf)
   const sessionId = useStore((s) => (s.overlay?.kind === 'viewer' && s.viewerProjectId ? s.viewerSessionId : null))
 
   useEffect(() => {
