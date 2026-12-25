@@ -241,7 +241,9 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `isProposalId` | `(id: string): boolean` | inbox/inbox.ts |
 | `laneCount` | `(rows: GraphRow[]): number` | git/graph.ts |
 | `layoutCommits` | `(commits: GitCommit[]): GraphRow[]` | git/graph.ts |
+| `listedAlready` | `(before: SessionSummary, now: SessionSummary): boolean` | inbox/inbox.ts |
 | `logonNote` | `(m: Pick<MachineInfo, 'logon' \| 'name'> & Partial<Pick<MachineInfo, 'handover'>>): { title: string; fix: string } \| null` | machines/machines.ts |
+| `lossCame` | `(before: Pick<SessionSummary, 'interruption' \| 'lostInTurn'>, now: Interruption \| null \| undefined): boolean` | session/reducer.ts |
 | `machineAway` | `(machine: Reached \| undefined): boolean` | machines/machines.ts |
 | `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect' \| 'reach'>>): MachineProblem \| null` | machines/machines.ts |
 | `machineReach` | `(m: Reached): MachineReach` | machines/machines.ts |
