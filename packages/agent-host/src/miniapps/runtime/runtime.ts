@@ -417,7 +417,7 @@ export class Miniapps {
     this.rescanScopeOf(ref)
     const e = this.require(ref)
     resetLife(e.life)
-    void this.reflector.reloadIfChanged(ref, { startIfStopped: true, why: 'a previous version was restored' })
+    void this.reflector.reloadIfChanged(ref, 'a previous version was restored')
     this.appsChanged()
     return this.info(e)
   }
