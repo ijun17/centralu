@@ -236,7 +236,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | usage | sessions | 1 |
 | window | base/agents | 7 |
 | window | base/kernel | 10 |
-| window | base/lifecycle | 11 |
+| window | base/lifecycle | 12 |
 | window | base/link | 10 |
 | window | base/os | 1 |
 | window | base/store | 1 |
