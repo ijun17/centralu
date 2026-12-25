@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
 import { dropsLeft, moveTo } from '../sidebar/reorder.js'
 
+function leaveUnseenOutOfPicture(card: HTMLElement) {
+  const seen = card.getBoundingClientRect()
+  const unseen = [...card.querySelectorAll<HTMLElement>('[data-index], [data-sized-rows] ~ *')].filter((el) => {
+    const r = el.getBoundingClientRect()
+    return r.top >= seen.bottom || (r.bottom <= seen.top && el.dataset.index !== undefined)
+  })
+  for (const el of unseen) el.style.display = 'none'
+  requestAnimationFrame(() => unseen.forEach((el) => el.style.removeProperty('display')))
+}
+
 function usePanelCards() {
   const cards = useRef(new Map<string, HTMLDivElement>())
   const scrolls = useRef(new Map<string, number>())
@@ -33,6 +43,7 @@ function usePanelCards() {
     const card = cards.current.get(id)
     if (card) {
       const r = card.getBoundingClientRect()
+      leaveUnseenOutOfPicture(card)
       e.dataTransfer.setDragImage(card, e.clientX - r.left, e.clientY - r.top)
     }
   }, [])
