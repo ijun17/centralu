@@ -1,9 +1,11 @@
-import { MAX_AGENT_DEPTH, MAX_AUTO_COMPACT_SHARE, MAX_NUDGE_SHARE, MIN_AUTO_COMPACT_SHARE, MIN_IDLE_COMPACT_SHARE, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, agentDepthOf, autoCompactOf, hubAutoOf, nudgeShares, type UiPreferencesPatch } from '@cc/protocol/client'
+import { COMPACT_GROWTH_TOKENS, MAX_AGENT_DEPTH, MAX_AUTO_COMPACT_SHARE, MAX_NUDGE_SHARE, MIN_AUTO_COMPACT_SHARE, MIN_IDLE_COMPACT_SHARE, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, agentDepthOf, autoCompactOf, hubAutoOf, nudgeShares, type UiPreferencesPatch } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { SettingsGroup, SettingsPage } from './SettingsLayout.jsx'
 import { SettingSlider } from './SettingSlider.jsx'
 import { SettingToggle } from './SettingToggle.jsx'
 import { AgentModelsSection } from './AgentModelsSection.jsx'
+
+const COMPACT_GROWTH = `${COMPACT_GROWTH_TOKENS.toLocaleString('en-US')} tokens`
 
 export function AgentsPage() {
   const depth = useStore((s) => agentDepthOf(s.prefs))
@@ -78,9 +80,9 @@ function AutoCompactSetting({ setPrefs }: { setPrefs: (patch: UiPreferencesPatch
             compact on for Claude if you turned it off in your own Claude settings. A running session takes a change when
             its process next starts; a model Centralu has not read a window from yet takes it from its second start.
             Claude never compacts before 67,000 tokens. Separately, Centralu compacts a session that has been at rest for 10
-            minutes once it is over the resting share below and over 100,000 tokens (never one waiting for you or running
-            background work), so the next turn starts small. Linked computers are told this setting when they connect and when
-            it changes; one from before it applies nothing.
+            minutes once it is over the resting share below and has grown by {COMPACT_GROWTH} since its last compaction
+            (never one waiting for you or running background work), so the next turn starts small. Linked computers are
+            told this setting when they connect and when it changes; one from before it applies nothing.
           </>
         }
       />
@@ -117,10 +119,10 @@ function AutoCompactSetting({ setPrefs }: { setPrefs: (patch: UiPreferencesPatch
           hint={
             <>
               When a session&apos;s context passes the first share, Centralu tells it once, quietly with its next message or
-              tool result, to call compact_self when the step it is on is done, with its next step as the prompt it continues with; it tells it once more at the second share,
+              tool result, to compact itself when the step it is on is done, with its next step as the prompt it continues with; it tells it once more at the second share,
               which stays below the share agents compact at, where the compaction would come in the middle of work. It
-              never starts or interrupts a turn, and starts again after the session compacts. Only sessions that have
-              compact_self, and over 100,000 tokens.
+              never starts or interrupts a turn, and starts again after the session compacts. Only sessions that can
+              compact themselves, once they have grown by {COMPACT_GROWTH} since their last compaction.
             </>
           }
         />

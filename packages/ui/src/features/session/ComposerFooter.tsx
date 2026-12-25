@@ -17,7 +17,7 @@ export const ComposerFooter = memo(function ComposerFooter({
   if (!session) return null
   const share = contextShare(session.context)
   const ctxPct = share ? Math.round(share.fraction * 100) : null
-  const compactPct = share?.compactAt?.fraction != null ? Math.round(share.compactAt.fraction * 100) : null
+  const compactPct = share?.compactAt ? Math.round(share.compactAt.fraction * 100) : null
   const estimated = session.context?.exactness === 'estimate'
   const warn = ctxPct !== null && ctxPct >= (compactPct !== null ? Math.max(1, compactPct - WARN_BEFORE_COMPACT) : 80)
   return (
@@ -52,12 +52,8 @@ export const ComposerFooter = memo(function ComposerFooter({
             ? `Context ${formatCount(session.context.used)} / ${formatCount(session.context.window)} tokens${
                 estimated ? ' (estimated until the next turn ends)' : ''
               }${
-                share?.capped
-                  ? " — the model's full window is not known yet, so this is the share of a smaller window the tool reported: the real share is at most this"
-                  : ''
-              }${
                 share?.compactAt
-                  ? ` · compacts at ${formatCount(share.compactAt.tokens)} tokens${compactPct !== null ? ` (${compactPct}%)` : ''}`
+                  ? ` · compacts at ${formatCount(share.compactAt.tokens)} tokens (${compactPct}%)`
                   : ''
               }`
             : 'Context unknown — this session has never reported one'
@@ -65,7 +61,7 @@ export const ComposerFooter = memo(function ComposerFooter({
       >
         <span className="leading-none">
           <span className="@max-[15rem]:hidden">Context </span>
-          {ctxPct === null ? '—' : `${share?.capped ? '≤' : ''}${ctxPct}%`}
+          {ctxPct === null ? '—' : `${ctxPct}%`}
         </span>
         <span className="h-1 overflow-hidden rounded-full bg-line" aria-hidden>
           {ctxPct !== null && (

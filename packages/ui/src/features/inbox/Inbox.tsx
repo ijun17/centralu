@@ -6,7 +6,7 @@ import { useStore } from '../../store/store.js'
 import { useInbox } from '../../store/selectors.js'
 import { useFocusReturn } from '../../components/focusReturn.js'
 import { useAnswerGuard } from '../approval/answerGuard.js'
-import { useRowsSettled } from '../approval/RowApproval.jsx'
+import { RowsSettled, useRowsSettled } from '../approval/RowApproval.jsx'
 import { emptyDraft } from '../session/useReply.js'
 import { arrangeInbox, CURSOR_START, doneByKey, keyMailOf, lineKey, openedLeft, paneShows, rowOfMail, settleCursor, type InboxCursor, type InboxRow } from './inboxList.js'
 import { besideOrAcross, INBOX_WIDE, InboxHeader, InboxPane, InboxPanel, useRoomRight } from './InboxPanel.jsx'
@@ -143,7 +143,11 @@ function ShownInbox({ panelRef, leaving }: { panelRef: RefObject<HTMLDivElement 
         data-testid="inbox"
         header={<InboxHeader count={list.length} choices={choices} done={doneByKey(onRow) !== undefined} />}
         list={<InboxRows list={list} cursor={cursor} settled={settled} show={show} openSession={openSession} everythingOpen={everythingOpen} onToggleEverything={() => setEverythingOpen((o) => !o)} />}
-        pane={<InboxPane shows={right} onOpenSession={openSession} onBack={wide ? undefined : back} />}
+        pane={
+          <RowsSettled.Provider value={settled}>
+            <InboxPane shows={right} onOpenSession={openSession} onBack={wide ? undefined : back} />
+          </RowsSettled.Provider>
+        }
       />
     </>
   )

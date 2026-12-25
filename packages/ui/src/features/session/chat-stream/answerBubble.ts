@@ -1,5 +1,6 @@
 import { linkedReportName, REPORT_FILE, writtenReports } from '@cc/protocol/client'
 import { dayKey, formatDayLong } from '../../../app/format.js'
+import { GAP_ROW } from '../../../store/historyGap.js'
 import type { ChatItem } from '../../../store/store.js'
 
 export type BubblePart = 'solo' | 'first' | 'mid' | 'last'
@@ -37,6 +38,10 @@ function answersOf(chat: readonly ChatItem[]): number[][] {
     return open
   }
   chat.forEach((item, i) => {
+    if (item === GAP_ROW) {
+      open = before = undefined
+      return
+    }
     if (item.kind === 'mark') {
       if (inBubble(before) && opensTurnAfterWords(item)) open = undefined
       return
