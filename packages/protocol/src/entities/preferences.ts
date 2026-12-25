@@ -60,6 +60,8 @@ export const MAX_NUDGE_SHARE = 0.9
 export const MIN_NUDGE_SECOND = 0.15
 export const NUDGE_SECOND_GAP = 0.1
 export const NUDGE_MARGIN = 0.05
+export const COMPACT_GROWTH_TOKENS = 50_000
+
 export const DEFAULT_AUTO_COMPACT: AutoCompact = {
   controlled: true,
   share: 0.65,

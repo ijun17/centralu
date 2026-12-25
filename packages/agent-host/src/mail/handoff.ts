@@ -1,5 +1,5 @@
-import type { HandOverScope, MailFacts, MailKind, MailStore } from '../dev-services/store/mailbox.js'
-import { parseAddress } from '../kernel/address.js'
+import type { HandOverScope, MailFacts, MailKind, MailRow, MailStore } from '../dev-services/store/mailbox.js'
+import { PERSON, parseAddress } from '../kernel/address.js'
 import { shownWords } from './port.js'
 import type { MailReach } from './reach.js'
 import { hash16 } from './rules.js'
@@ -13,6 +13,7 @@ type HandoffDeps = {
   now: () => number
   run: <T>(fn: () => T) => T
   centralu: (recipient: string, m: { kind: MailKind; body: string; facts: MailFacts; dedupeKey: string }) => unknown
+  changed: (m: MailRow, recipients: readonly string[]) => void
   across: (address: string) => boolean
 }
 
@@ -37,6 +38,7 @@ export class Handoffs {
         if (this.d.across(row.recipient)) across.push(m.id)
       }
       this.movedNotice(to, fresh.map((p) => p.messageId))
+      this.movedFromPerson(to, plan.map((p) => p.messageId))
       for (const child of children.filter((c) => this.d.across(c))) {
         const first = this.d.records.messages.firstOf(child, 'start_agent')
         if (first?.sender !== from || across.includes(first.id)) continue
@@ -84,6 +86,13 @@ export class Handoffs {
       this.movedNotice(to, ids)
       return ids.length
     })
+  }
+
+  private movedFromPerson(to: string, messageIds: readonly string[]): void {
+    for (const id of messageIds) {
+      const m = this.d.records.messages.message(id)
+      if (m?.sender === PERSON) this.d.changed(m, [to])
+    }
   }
 
   private movedNotice(to: string, messageIds: readonly string[]): void {

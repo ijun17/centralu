@@ -1000,6 +1000,14 @@ describe('a model request, for prompt cache accounting', () => {
     expect(requests(stream.push(sdk({ type: 'stream_event', event: { type: 'message_delta', usage: { output_tokens: 50 } } })))).toEqual([])
   })
 
+  it('lets a held request go before a compaction, never as the first request after it (#3190)', () => {
+    const stream = new ClaudeStreamNormalizer(SID)
+    stream.push(sdk({ type: 'stream_event', event: { type: 'message_start', message: { id: 'msg_a', usage: { output_tokens: 1 } } } }))
+    stream.push(sdk(block('msg_a', [{ type: 'text', text: 'Part' }])))
+    const compacted = stream.push(sdk({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 84_634 } }))
+    expect(compacted.map((e) => e.type)).toEqual(['usage_update', 'compaction'])
+  })
+
   it('lets a held request go when the process ends mid-stream, and a message_delta of another stream does not take it (#2135)', () => {
     const stream = new ClaudeStreamNormalizer(SID)
     const start = (id: string) => sdk({ type: 'stream_event', event: { type: 'message_start', message: { id, usage: { output_tokens: 1 } } } })

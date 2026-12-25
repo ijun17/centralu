@@ -62,8 +62,8 @@ export class FakeHandle implements SessionHandle {
     this.emit({ type: 'tool_call', sessionId: this.sessionId, callId, summary: { tool: 'Bash', title, paths: [] }, input })
     this.emit({ type: 'tool_result', sessionId: this.sessionId, callId, ok: true, summary: output.slice(0, 300), output })
   }
-  emitContext(used: number, window: number, model?: string, compactAt?: number) {
-    this.emit({ type: 'context_update', sessionId: this.sessionId, used, window, exactness: 'exact', ...(model ? { model } : {}), ...(compactAt ? { compactAt } : {}) })
+  emitContext(used: number, window: number, model?: string, compactAt?: number, capped = false) {
+    this.emit({ type: 'context_update', sessionId: this.sessionId, used, window, exactness: 'exact', ...(model ? { model } : {}), ...(compactAt ? { compactAt } : {}), ...(capped ? { capped } : {}) })
   }
   emitError(message: string) {
     this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'internal', message, retryable: true } })

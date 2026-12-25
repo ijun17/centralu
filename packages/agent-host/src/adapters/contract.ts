@@ -170,7 +170,7 @@ export interface AgentAdapter {
   readonly contextAtRequest?: boolean
   readonly quietInput?: boolean
   readonly capabilities: AdapterCapabilities
-  windowCeilingFor?(autoCompactTokens: number): number
+  readonly largestCompactTokens?: number
   compactCommand?(focus: string | null): string
   apiUrl?(): string | Promise<string>
   readonly descriptor: ToolDescriptor

@@ -78,9 +78,12 @@ export function useMissingRows({
     if (useStore.getState().history[sessionId]?.loading) return
     const mine = { inGap, range: rangeLoaded(sessionId, inGap) }
     asked.current = mine
-    await useStore.getState().loadOlder(sessionId, inGap ? (readsBelowLine() ? 'before' : 'after') : undefined)
-    await new Promise(requestAnimationFrame)
-    if (asked.current === mine) asked.current = null
+    try {
+      await useStore.getState().loadOlder(sessionId, inGap ? (readsBelowLine() ? 'before' : 'after') : undefined)
+    } finally {
+      await new Promise(requestAnimationFrame)
+      if (asked.current === mine) asked.current = null
+    }
   }
 
   return { listRef, load, beforeCommit, afterCommit }

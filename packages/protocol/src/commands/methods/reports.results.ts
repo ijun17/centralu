@@ -9,6 +9,7 @@ export const reportsResults = {
   'reports.frame': z.object({
     url: z.string().nullable().default(null),
     refused: ReportRefusal,
+    prints: z.boolean().optional(),
   }),
   'reports.document': z.object({
     html: z.string().nullable().default(null),

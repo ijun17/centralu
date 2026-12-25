@@ -306,7 +306,7 @@ export class ClaudeStreamNormalizer {
         events = [...events, ...this.releaseRequest(tokenCount(e.usage?.output_tokens))]
       }
     }
-    if (type === 'result') events = [...this.releaseRequest(), ...events]
+    if (type === 'result' || (type === 'system' && msg.subtype === 'compact_boundary')) events = [...this.releaseRequest(), ...events]
     const wholeId = msg.type === 'assistant' ? str(msg.message?.id) || undefined : undefined
     const messageId = type === 'stream_event' ? this.streamMessageId : wholeId
     if (messageId) events = events.map((e) => ((e.type === 'message_delta' || e.type === 'reasoning_delta') && !e.messageId ? { ...e, messageId } : e))

@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders, RequestListener } from 'node:http'
+import { errorMessage } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 
 type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'DELETE'
@@ -12,7 +13,7 @@ type HttpRequest = {
   params: readonly string[]
 }
 
-type HttpResponse = {
+export type HttpResponse = {
   status: number
   headers?: Readonly<Record<string, string>>
   body?: string | Buffer
@@ -27,6 +28,7 @@ export type HttpRoute = {
 export type HttpGate = {
   secret: string
   routes: readonly HttpRoute[]
+  page?: (key: string, path: string) => Promise<HttpResponse | null>
 }
 
 const SECRET_MIN_LENGTH = 32
@@ -91,8 +93,8 @@ export function createHttpHandler(gate: HttpGate | undefined): RequestListener {
       }
       const slash = url.pathname.indexOf('/', 1)
       const first = slash < 0 ? url.pathname.slice(1) : url.pathname.slice(1, slash)
-      if (!sameSecret(first, gate.secret)) return NOT_FOUND
       const path = slash < 0 ? '/' : url.pathname.slice(slash)
+      if (!sameSecret(first, gate.secret)) return (req.method === 'GET' && (await gate.page?.(first, path))) || NOT_FOUND
       for (const { route, match } of routes) {
         if (route.method !== req.method) continue
         const params = match(path)
@@ -107,6 +109,9 @@ export function createHttpHandler(gate: HttpGate | undefined): RequestListener {
       return NOT_FOUND
     }
 
-    void answer().then(send, () => send(NOT_FOUND))
+    void answer().then(send, (e) => {
+      console.error(`[agent-host] http page failed: ${errorMessage(e)}`)
+      send(NOT_FOUND)
+    })
   }
 }

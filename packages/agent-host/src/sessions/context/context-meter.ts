@@ -52,7 +52,6 @@ export class ContextMeter {
       used,
       window: m.context.window,
       exactness: 'estimate',
-      ...(m.context.capped ? { capped: true } : {}),
       ...(m.context.compactAt !== undefined ? { compactAt: m.context.compactAt } : {}),
     }
   }

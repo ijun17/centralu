@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PERSON } from '../kernel/address.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
 import { MailPerson } from './person.js'
 
@@ -145,6 +146,65 @@ describe('a mail opened', () => {
   it('that is not there is refused in the sentence the agent reads for it', () => {
     const w = ready()
     expect(() => w.person.read('hub-aaaaaaaa.m_gone')).toThrow('refused unknown_message')
+  })
+})
+
+describe('the news of a mail that changed', () => {
+  it('names the chain of a mail between agents, new, answered or settled, and none when the person is a side of it (#3164)', () => {
+    const w = ready()
+    const newsOf = (act: () => void) => {
+      w.news.length = 0
+      act()
+      return w.news.map((e) => (e as { chain?: string }).chain)
+    }
+    let asked = ''
+    const chains = newsOf(() => (asked = w.send(A, B, 'Which port?')))
+    expect(chains).toEqual([asked])
+    const later = newsOf(() => w.mail.reply(B, { mailId: asked, kind: 'answer', text: '8080' }))
+    expect(new Set(later)).toEqual(new Set([asked]))
+    const settled = w.send(A, B, 'And the host?')
+    const told = newsOf(() => w.mail.handled(B, settled))
+    expect(told).toContain(settled)
+    expect(told).not.toContain(undefined)
+    let own = ''
+    expect(newsOf(() => (own = w.send(PERSON, A, 'Port the lexer.')))).toEqual([undefined])
+    expect(newsOf(() => w.mail.handled(A, own))).toEqual([undefined])
+    expect(newsOf(() => w.send(A, PERSON, 'Merge it?'))).toEqual([undefined])
+  })
+
+  it('comes for a mail the person sent that a handoff gives to another session, and names no chain, so every row is read again (#3164)', () => {
+    const w = ready()
+    const own = w.send(PERSON, A, 'Port the lexer.')
+    w.news.length = 0
+    w.mail.handoffs.handOver(A, B, 'all')
+    expect(w.person.inbox().feed.find((m) => m.id === own)?.to.address).toBe(B)
+    expect(w.news).toContainEqual({ type: 'mail_changed', toPerson: false })
+  })
+
+  const sweepOneByOne = (w: ReturnType<typeof ready>) => w.store.mailbox.messages.sweep(w.clock.t + 181 * DAY_MS, { batch: 1 })
+
+  it('comes for what a clean-up removed before it failed (#3164)', () => {
+    const w = ready()
+    const [, kept] = ['one', 'two'].map((text) => w.send(A, B, text))
+    dbOf(w).exec(`CREATE TRIGGER keep BEFORE DELETE ON mail WHEN OLD.id = '${kept}' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+    w.news.length = 0
+    expect(() => sweepOneByOne(w)).toThrow('disk full')
+    expect(w.news).toEqual([{ type: 'mail_changed', toPerson: true }])
+  })
+
+  it.each([
+    ['old mail is cleaned up', sweepOneByOne],
+    ['the mail of a deleted session is removed', (w: ReturnType<typeof ready>) => {
+      w.store.mailbox.messages.purgeParty(B)
+    }],
+  ])('comes once, and names no chain, when %s, and not when there was nothing to remove (#3164)', (_, cleanUp) => {
+    const w = ready()
+    for (const text of ['one', 'two', 'three']) w.send(A, B, text)
+    w.news.length = 0
+    cleanUp(w)
+    expect(w.news).toEqual([{ type: 'mail_changed', toPerson: true }])
+    cleanUp(w)
+    expect(w.news).toHaveLength(1)
   })
 })
 

@@ -6,7 +6,7 @@ import { GIT_WRITE_TIMEOUT_MS } from '@cc/protocol'
 import { cloneEnv, gitIn, type GitIn } from './git-exec.js'
 import { git, gitHeadSha, gitIgnoredPaths, gitRevParse, gitSummary, isRepo, type GitAt, type SummaryLimits } from './git.js'
 import { removeData } from './data-folder.js'
-import { canonicalKey, canonicalPath } from './path-guard.js'
+import { canonicalKey, canonicalPath, canonicalPathLater } from './path-guard.js'
 import { realOs } from '../os/real.js'
 
 
@@ -207,18 +207,19 @@ export async function gitWorktreeRemove(
   { unlocked = false, worktreeRoot, leftoverOnly = false, resumable = false, recheck }: { unlocked?: boolean; worktreeRoot?: string; leftoverOnly?: boolean; resumable?: boolean; recheck?: () => Promise<unknown> } = {},
 ): Promise<void> {
   if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${path} is a link, not a worktree; nothing was removed`)
-  const real = canonicalPath(path)
-  const key = canonicalKey(path)
-  const list = await gitWorktreeList(repoCwd)
-  const entry = list.find((w) => canonicalKey(w.path) === key)
+  const { paths } = realOs()
+  const list = await Promise.all((await gitWorktreeList(repoCwd)).map(async (w) => ({ ...w, real: await canonicalPathLater(w.path) })))
+  const real = await canonicalPathLater(path)
+  const root = worktreeRoot === undefined ? null : await canonicalPathLater(worktreeRoot)
+  const entry = list.find((w) => paths.key(w.real) === paths.key(real))
   if (entry?.main) throw new Error(`${path} is the project's own folder, not a worktree`)
   if (entry && leftoverOnly) throw new Error(`git still lists ${path} as a worktree of ${repoCwd}; nothing was removed (git worktree remove takes it if it is not wanted)`)
   if (entry?.locked && !unlocked) throw new Error(`${path} is a locked worktree; unlock it first`)
-  const below = (root: string, p: string) => canonicalKey(root) !== canonicalKey(p) && realOs().paths.inside(canonicalPath(root), canonicalPath(p))
-  const held = list.find((w) => w !== entry && below(real, w.path))
+  const below = (top: string, p: string) => paths.key(top) !== paths.key(p) && paths.inside(top, p)
+  const held = list.find((w) => w !== entry && below(real, w.real))
   if (held) throw new Error(`${path} holds ${held.path}, which git lists as a checkout; nothing was removed`)
-  const leftover = worktreeRoot !== undefined && below(worktreeRoot, real) && relative(canonicalPath(worktreeRoot), real).split(sep).length === 2
-  if (!entry && (list.length === 0 || !leftover || existsSync(join(path, '.git')) || list.some((w) => below(w.path, real)))) {
+  const leftover = root !== null && below(root, real) && relative(root, real).split(sep).length === 2
+  if (!entry && (list.length === 0 || !leftover || existsSync(join(path, '.git')) || list.some((w) => below(w.real, real)))) {
     throw new Error(`${path} is not a worktree of ${repoCwd}`)
   }
   await (resumable ? removeWhileGitCanTell(path, recheck) : removeData(path)).catch((e: Error) => {

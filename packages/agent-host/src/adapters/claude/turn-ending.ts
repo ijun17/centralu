@@ -1,5 +1,6 @@
 import type { NormalizedEvent } from '@cc/protocol'
 import { tokenCount } from '../token-usage.js'
+import { asObj, finite, type Obj } from '../../kernel/json-value.js'
 import { str, type Json } from './json.js'
 
 export function rateLimitEvents(m: Json, sessionId: string): NormalizedEvent[] {
@@ -15,6 +16,11 @@ export function rateLimitEvents(m: Json, sessionId: string): NormalizedEvent[] {
     })
   }
   return out
+}
+
+export function modelWindow(modelUsage: Obj, model: string): number | null {
+  const usage = asObj(modelUsage[model] ?? Object.values(modelUsage).find((u) => asObj(u).canonicalModel === model))
+  return finite(usage.contextWindow) || null
 }
 
 export function resultEvents(m: Json, sessionId: string): NormalizedEvent[] {

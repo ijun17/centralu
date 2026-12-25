@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatItem, FoldFacts, NoticeLine } from '../../../store/store.js'
-import { dayBreaksOnPage, foldIsOpen, foldKeys, foldRuns, foldSummary, liveRun, rowsBeyond, runningCall } from './foldRuns.js'
+import { dayBreaksOnPage, drawnRows, foldIsOpen, foldKeys, foldRuns, foldSummary, liveRun, rowsBeyond, runningCall } from './foldRuns.js'
 
 let n = 0
 type Draft = ChatItem extends infer T ? (T extends unknown ? Omit<T, 'seq'> & { seq?: number } : never) : never
@@ -206,6 +206,14 @@ describe('runningCall and liveRun', () => {
     expect(liveRun(chat, runs, false)).toBeNull()
     const answered = [tool(), said()]
     expect(liveRun(answered, foldRuns(answered, none).runs, true)).toBeNull()
+  })
+})
+
+describe('drawnRows', () => {
+  it('gives the line of a closed run and what is around it, and none of the rows it hides (#3165)', () => {
+    const hidden = new Uint8Array(5_000)
+    hidden.fill(1, 3, 4_998)
+    expect(drawnRows(Array.from(hidden.keys()), hidden)).toEqual([0, 1, 2, 4_998, 4_999])
   })
 })
 

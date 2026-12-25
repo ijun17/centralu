@@ -1,7 +1,8 @@
 import { errorMessage, oneLineText, type HostMailParams, type HubMailParams, type MailMoveParams, type MailRowState } from '@cc/protocol'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON_ID, isPerson, parseAddress, sessionAddress } from '../kernel/address.js'
-import { AcrossCore, type AcrossPeers, type Route } from './across-core.js'
+import { AcrossCore, sideOf, type AcrossPeers, type Route } from './across-core.js'
+import { onlyOne } from './across-ids.js'
 
 const TOLD_SLACK_MS = 10 * 60_000
 
@@ -131,7 +132,7 @@ export class AcrossReceipts extends AcrossCore {
         }
       }),
     )
-    if (all) this.d.toldAt?.set(at)
+    if (all && !this.again) this.d.toldAt?.set(at)
   }
 
   async rows(rows: readonly (MailRowState & { sender?: string })[], from: { hub: string } | { machine: string }): Promise<void> {
@@ -141,7 +142,7 @@ export class AcrossReceipts extends AcrossCore {
       const sender = raw.sender === undefined ? undefined : 'hub' in from ? this.fromHubNames(from.hub, raw.sender) : raw.sender
       const row = { ...pickState(raw), recipient }
       if (this.tells(from, recipient)) this.adopt(row.messageId, recipient)
-      const here = this.d.records.messages.recipient(row.messageId, recipient)
+      const here = this.d.records.messages.recipient(row.messageId, recipient) ?? this.rowMovedThere(row.messageId, recipient)
       if (here) {
         const side = this.foreign(recipient) ? 'copy' : 'recipient'
         const message = this.d.records.messages.message(row.messageId)
@@ -152,8 +153,10 @@ export class AcrossReceipts extends AcrossCore {
           this.untoldMoves.set(from.machine, [...(this.untoldMoves.get(from.machine) ?? []), { from: sender, to: stored, ids: [row.messageId] }])
           this.changed()
         }
-        if (this.d.records.moves.mergeAcross(row, side)) {
-          if (isPerson(recipient)) this.d.mailbox.announce(message?.rootId)
+        const renamed = here.recipient !== recipient
+        if (renamed) this.rename(here, recipient)
+        if (this.d.records.moves.mergeAcross(row, side) || renamed) {
+          if ([recipient, stored ?? ''].some(isPerson)) this.d.mailbox.announce(message?.rootId)
           const merged = this.d.records.messages.recipient(row.messageId, recipient)
           const sig = merged && JSON.stringify(stateOf(merged))
           if (sig && sig === JSON.stringify(stateOf(row))) this.told.set(`${row.messageId}|${recipient}`, sig)
@@ -172,6 +175,19 @@ export class AcrossReceipts extends AcrossCore {
         if (m?.reachable) await m.call('host.mailRows', { rows: list }).catch((e) => this.d.log?.(`[mail] ${m.name} could not be told what became of ${list.length} message(s): ${errorMessage(e)}`))
       }),
     )
+  }
+
+  private rowMovedThere(messageId: string, recipient: string): RecipientRow | undefined {
+    const side = sideOf(recipient)
+    if (!side.endsWith('.')) return undefined
+    const only = onlyOne(this.d.records.messages.recipients(messageId))
+    return only && sideOf(only.recipient) === side ? only : undefined
+  }
+
+  private rename(row: RecipientRow, to: string): void {
+    const told = this.d.toldAt?.get() ?? null
+    if (row.settled === 'withdrawn' && row.settledAt !== null && told !== null) this.d.toldAt?.set(Math.min(told, row.settledAt))
+    this.d.records.moves.renameRow(row.messageId, row.recipient, to)
   }
 
   protected tells(from: { hub: string } | { machine: string }, address: string | undefined): boolean {
