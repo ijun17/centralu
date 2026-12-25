@@ -168,6 +168,41 @@ test('the menu opens the report in the browser and copies its folder', async ({ 
   await expect(page.getByTestId('report-copy-path')).toHaveText('Copied')
 })
 
+test("Save as PDF… opens a page that prints the report in the mode shown, a linked machine's too, and says why when there is none (#3201)", async ({ page }) => {
+  await start(page, [{ id: '2026-12-15-plan', title: 'Plan', ago: HOUR, machine: 'box' }])
+  await page.evaluate(() => {
+    const m = (window as any).__mock
+    ;(window as any).__store.getState().setPrefs({ themeMode: 'light' })
+    const shown = m.reports.frame
+    m.reports.frame = async (p: { print?: boolean }) => {
+      if (!p.print) return shown(p)
+      ;(window as any).__asked = p
+      const { __refused: refused, __older: older } = window as any
+      return refused ? { url: null, refused } : { url: 'http://127.0.0.1:4100/print/', refused: null, prints: older ? undefined : true }
+    }
+  })
+  const save = async () => {
+    await page.getByTestId('report-card').hover()
+    await page.getByTestId('report-menu').click()
+    await expect(page.getByTestId('report-save-pdf')).toHaveText('Save as PDF…')
+    await screenshots(page, 'report-menu')
+    await page.getByTestId('report-save-pdf').click()
+  }
+  await save()
+  const opened = () => page.evaluate(() => (window as any).__mock.openedUrls)
+  await expect.poll(opened).toEqual(['http://127.0.0.1:4100/print/'])
+  expect(await page.evaluate(() => (window as any).__asked)).toMatchObject({ id: '2026-12-15-plan', machine: 'box', mode: 'light', print: true })
+  for (const [refused, why] of [['gone', 'its folder was moved or deleted'], ['too_large', 'it is too large']] as const) {
+    await page.evaluate((r) => ((window as any).__refused = r), refused)
+    await save()
+    await expect(page.getByTestId('toast')).toContainText(`Could not save this report as a PDF: ${why}`)
+  }
+  await page.evaluate(() => Object.assign(window, { __refused: null, __older: true }))
+  await save()
+  await expect(page.getByTestId('toast')).toContainText('Update Centralu to save reports as PDF')
+  expect(await opened()).toHaveLength(1)
+})
+
 test('a report deleted outside leaves the full view for the grid', async ({ page }) => {
   await start(page, [{ id: '2026-12-15-plan', title: 'Plan', ago: HOUR }])
   await page.getByTestId('report-card').getByRole('button', { name: /Plan/ }).click()

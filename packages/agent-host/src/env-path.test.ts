@@ -75,6 +75,31 @@ describe('CLI search path augmentation', () => {
   })
 })
 
+describe('the PATH a launcher that asked the login shell hands over (#3188)', () => {
+  const folder = (name: string) => (process.platform === 'win32' ? `C:\\${name}` : `/${name}`)
+  const withPath = (body: () => void) => {
+    const saved = { PATH: process.env.PATH, SHELL: process.env.SHELL }
+    try {
+      process.env.PATH = [folder('usr'), folder('bin')].join(delimiter)
+      process.env.SHELL = folder('no-such-shell')
+      __resetToolPathCache()
+      body()
+    } finally {
+      process.env.PATH = saved.PATH
+      process.env.SHELL = saved.SHELL
+      __resetToolPathCache()
+    }
+  }
+
+  it('is added as the answer of the shell is, the folders already there first, and stays the answer', () => {
+    withPath(() => {
+      const handed = ['mine', 'bin', 'other', 'mine'].map(folder).join(delimiter)
+      expect(ensureToolPath(handed)).toEqual({ path: ['usr', 'bin', 'mine', 'other'].map(folder).join(delimiter), source: 'shell' })
+      expect(ensureToolPath().source).toBe('unchanged')
+    })
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
   let dir = ''
   beforeAll(() => void (dir = tempRoot('cc-probe-')))
@@ -146,6 +171,11 @@ describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
   it('reads the marked line with the spaces or carriage return a config leaves around it', () => {
     const crlf = shell('crlf', `printf '  __CC_PATH__:/a:/b\\r\\n'`)
     expect(probeLoginShell('linux', { SHELL: crlf })).toEqual(['/a', '/b'])
+  })
+
+  it('text a configuration leaves without a line end does not hide the marked line', () => {
+    const open = shell('leaves-a-line-open', `printf 'hi'\nshift\neval "$1"`)
+    expect(probeLoginShell('linux', { SHELL: open, PATH: '/a:/b' })).toEqual(['/a', '/b'])
   })
 
   it('Windows runs no probe at all, even with a SHELL that could run', () => {

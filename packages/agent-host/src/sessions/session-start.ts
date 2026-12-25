@@ -40,7 +40,7 @@ function externalMissingReason(label: string, cwd: string): string {
 export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'dropSession' | 'emit' | 'handles' | 'meta' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> & Pick<HostValues, 'endpoint'> & { readonly sessionTexts: SessionTexts; readonly hook: HookPort; readonly hookOn: MiniappHookPort['isOn'] }
 
 export type SessionStartsOwn = {
-  readonly access: Pick<SessionAccess, 'cwdFor' | 'openSession'>
+  readonly access: Pick<SessionAccess, 'cwdFor' | 'folderNotBeingRemoved' | 'openSession'>
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'lateTexts' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'approvalRules'>
   readonly context: Pick<SessionContext, 'autoCompactPlan'>
@@ -143,6 +143,7 @@ export class SessionStarts {
     const id = randomUUID()
     const permissionPreset = presetFromHub(params, this.modules().preferences.store.uiPreferences())
 
+    this.own().access.folderNotBeingRemoved(params.cwd)
     const start: StartInFlight = { projectId: params.projectId, cwd: params.cwd, row: null, early: [] }
     this.host.starting.set(id, start)
     let worktree: Worktree | null = null
