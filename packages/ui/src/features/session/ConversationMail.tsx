@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { closingFiles, type MailItem, type MailParty } from '@cc/protocol/client'
 import { partyName, partyOnComputer } from '@cc/core'
-import { messageBubble } from '../../components/bubble.js'
+import { mailBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
 import type { OwnRow } from '../../components/ChoiceList.js'
 import { Fold } from '../../components/Fold.js'
@@ -51,7 +51,7 @@ function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: st
   const reply = () => useStore.getState().replyTo(sessionId, m)
   return (
     <div className={`flex min-w-0 flex-col gap-2 ${sent ? 'items-start' : 'items-end'}`}>
-      <div className={`min-w-0 ${byPerson ? 'max-w-[75%]' : 'w-full'} text-md transition-colors duration-150 ${messageBubble(byPerson ? 'mine' : 'theirs', waits)}`} data-mail-by={byPerson ? 'person' : 'other'}>
+      <div className={`transition-colors duration-150 ${mailBubble(byPerson ? 'mine' : 'theirs', waits)}`} data-mail-by={byPerson ? 'person' : 'other'}>
         {byPerson && m.replyTo && <AnsweredQuestion mailId={m.replyTo} sessionId={sessionId} />}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 pb-1 text-xs text-ink-muted" data-testid="mail-line-head">
           <span className="flex min-w-0 items-center gap-1.5">
@@ -101,5 +101,5 @@ function Party({ party, from }: { party: MailParty; from: string }) {
 
 function Choices({ mail: m, open, ...row }: { mail: MailItem; open: boolean; ownRow: OwnRow | undefined }) {
   const answer = useStore((s) => (open ? null : answerIn(Object.values(s.mailPeeks).flatMap((p) => (p.state === 'read' ? [p.mail] : [])), m.id)))
-  return <MailChoices mail={m} open={open} answer={answer} {...row} className="w-full" />
+  return <MailChoices mail={m} open={open} answer={answer} {...row} />
 }
