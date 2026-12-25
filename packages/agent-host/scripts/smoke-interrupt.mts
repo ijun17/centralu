@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { ensureToolPath } from '../src/env-path.js'
 import type { NormalizedEvent } from '@cc/protocol'
 
-ensureToolPath()
+await ensureToolPath()
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const { CodexAdapter } = await import('../src/adapters/codex/index.js')

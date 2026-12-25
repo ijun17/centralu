@@ -11,7 +11,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 |---|---|---|
 | assembly | base/agents | 4 |
 | assembly | base/kernel | 4 |
-| assembly | base/lifecycle | 20 |
+| assembly | base/lifecycle | 21 |
 | assembly | base/link | 1 |
 | assembly | base/os | 6 |
 | assembly | base/store | 3 |
@@ -37,12 +37,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/kernel | base/lifecycle | 1 |
 | base/kernel | base/os | 2 |
 | base/lifecycle | base/agents | 2 |
-| base/lifecycle | base/kernel | 5 |
-| base/lifecycle | base/os | 35 |
+| base/lifecycle | base/kernel | 6 |
+| base/lifecycle | base/os | 37 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/link | base/kernel | 25 |
-| base/link | base/lifecycle | 3 |
+| base/link | base/lifecycle | 4 |
 | base/link | base/os | 6 |
 | base/link | base/store | 4 |
 | base/link | base/transport | 4 |
@@ -144,7 +144,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/link | 4 |
 | reports | base/os | 8 |
 | reports | base/store | 1 |
-| reports | base/transport | 2 |
+| reports | base/transport | 3 |
 | sessions | base/agents | 27 |
 | sessions | base/kernel | 42 |
 | sessions | base/lifecycle | 19 |
@@ -211,10 +211,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/worktree | base/kernel | 4 |
 | sessions/worktree | base/lifecycle | 5 |
 | sessions/worktree | base/link | 2 |
-| sessions/worktree | base/os | 16 |
-| sessions/worktree | sessions | 14 |
+| sessions/worktree | base/os | 19 |
+| sessions/worktree | sessions | 16 |
 | terminal | base/kernel | 4 |
-| terminal | base/lifecycle | 2 |
+| terminal | base/lifecycle | 1 |
 | terminal | base/link | 2 |
 | terminal | base/os | 14 |
 | terminal | projects | 1 |
@@ -235,8 +235,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | usage | base/store | 4 |
 | usage | sessions | 1 |
 | window | base/agents | 7 |
-| window | base/kernel | 9 |
-| window | base/lifecycle | 9 |
+| window | base/kernel | 10 |
+| window | base/lifecycle | 10 |
 | window | base/link | 10 |
 | window | base/os | 1 |
 | window | base/store | 1 |
@@ -307,8 +307,8 @@ other's port is no cycle.
 | base/kernel | base/lifecycle | 1 |
 | base/kernel | base/os | 2 |
 | base/lifecycle | base/agents | 2 |
-| base/lifecycle | base/kernel | 5 |
-| base/lifecycle | base/os | 35 |
+| base/lifecycle | base/kernel | 6 |
+| base/lifecycle | base/os | 37 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/os | base/agents | 2 |
@@ -351,7 +351,7 @@ other's port is no cycle.
 | miniapps/main | projects/workspace port | 2 |
 | miniapps/main | sessions port | 2 |
 | miniapps/main | window | 1 |
-| miniapps/main port | miniapps/main | 25 |
+| miniapps/main port | miniapps/main | 26 |
 | miniapps/resources | miniapps/resources port | 3 |
 | miniapps/resources port | miniapps/resources | 5 |
 | miniapps/used-in | miniapps/used-in port | 2 |

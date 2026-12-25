@@ -6,6 +6,8 @@ pub use unix::*;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
+pub use macos::running_for;
+#[cfg(target_os = "macos")]
 use macos as this_unix;
 
 #[cfg(target_os = "linux")]
@@ -23,16 +25,30 @@ mod windows;
 #[cfg(windows)]
 pub use windows::*;
 
+#[cfg(not(target_os = "macos"))]
+pub fn running_for() -> std::io::Result<std::time::Duration> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "how long this process has run is not read here"))
+}
+
 pub fn is_system_stop(sender: i32) -> bool {
     sender == 1
 }
 
-pub fn parse_probe_output(out: &str) -> Option<String> {
-    out.lines()
-        .find_map(|l| l.trim().strip_prefix("__CC_NODE__:"))
-        .map(str::trim)
-        .filter(|p| !p.is_empty() && std::path::Path::new(p).exists())
-        .map(str::to_string)
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct ShellAnswer {
+    pub node: Option<String>,
+    pub path: Option<String>,
+}
+
+impl ShellAnswer {
+    pub fn read_line(&mut self, line: &str) -> bool {
+        let after = |mark: &str| line.trim().strip_prefix(mark).map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+        if let Some(node) = after("__CC_NODE__:").filter(|p| std::path::Path::new(p).exists()) {
+            self.node = Some(node);
+        }
+        self.path = after("__CC_PATH__:");
+        self.path.is_some()
+    }
 }
 
 #[cfg(test)]

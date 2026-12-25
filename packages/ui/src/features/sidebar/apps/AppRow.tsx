@@ -2,13 +2,12 @@ import { appKeyOf, type SessionSummary } from '@cc/core'
 import type { MiniappStatus } from '@cc/protocol/client'
 import { appSessionsNeedAttention } from '../tree.js'
 import { useStore } from '../../../store/store.js'
-import { miniappStateClass } from '../../../components/miniapp-state.js'
-import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
 import { StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { APP_MIME, projectItemMime } from '../reorder.js'
-import { INDENT, rowButton } from '../layout.js'
+import { groupRow, pressBeside, rowButton, ROW_END } from '../layout.js'
+import { MiniappMark } from '../marks/MiniappMark.jsx'
 import { GroupToggle } from '../rows/GroupToggle.jsx'
 import { foldKeys } from '../rows/groupFold.js'
 
@@ -20,6 +19,7 @@ const APP_HINT: Partial<Record<MiniappStatus, string>> = {
   invalid: 'invalid',
   unconfirmed: 'not enabled',
 }
+const BROKEN: ReadonlySet<MiniappStatus> = new Set(['crashed', 'failed', 'invalid'])
 
 export function AppRow({
   app,
@@ -37,21 +37,48 @@ export function AppRow({
   const active = useStore(
     (s) => s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === app.key,
   )
+  const hidesScreen = useStore((s) => folded && s.view === 'focus' && sessions.some((x) => x.id === s.focusedSessionId))
   const waitsForYou = appSessionsNeedAttention(sessions)
   const busy = app.info.status === 'running' && app.info.busy ? `Running: ${app.info.busy}` : null
   const hint = waitsForYou ? 'asks you' : APP_HINT[app.info.status]
+  const open = () => openApp(app.projectId, app.appId)
   return (
     <li
-      className={`relative ${INDENT[1]} pr-1.5`}
+      className={groupRow(1, active || hidesScreen)}
       data-level={1}
       data-folded={folded || undefined}
       draggable
+      onClick={pressBeside(open)}
       onDragStart={(e) => {
         e.dataTransfer.setData(APP_MIME, app.key)
         e.dataTransfer.setData(projectItemMime(app.projectId), app.projectId)
         e.dataTransfer.effectAllowed = 'move'
       }}
     >
+      <button
+        type="button"
+        onClick={open}
+        onKeyDown={foldKeys(sessions.length > 0, folded, onFold)}
+        data-testid={`app-row-${app.key}`}
+        data-status={app.info.status}
+        aria-current={active ? 'page' : undefined}
+        title={app.status.reason ?? app.info.description ?? undefined}
+        className={rowButton}
+      >
+        <span className={`shrink-0 ${app.status.runnable ? '' : 'opacity-50'}`}>
+          <MiniappMark miniapp={app.info} size={17} />
+        </span>
+        <span className="truncate">{app.title}</span>
+        {hint && (
+          <span
+            className={`ml-auto shrink-0 text-2xs ${waitsForYou || BROKEN.has(app.info.status) ? 'text-ink' : 'text-ink-faint'}`}
+            data-testid="app-row-hint"
+            data-asking={waitsForYou || undefined}
+          >
+            {hint}
+          </span>
+        )}
+      </button>
       {sessions.length > 0 && (
         <GroupToggle
           folded={folded}
@@ -60,32 +87,8 @@ export function AppRow({
           onToggle={() => onFold(!folded)}
         />
       )}
-      <button
-        type="button"
-        onClick={() => openApp(app.projectId, app.appId)}
-        onKeyDown={foldKeys(sessions.length > 0, folded, onFold)}
-        data-testid={`app-row-${app.key}`}
-        data-status={app.info.status}
-        aria-current={active ? 'page' : undefined}
-        title={app.status.reason ?? app.info.description ?? undefined}
-        className={rowButton(active, busy ? 'pr-9' : 'pr-3')}
-      >
-        <span className={`flex size-[17px] shrink-0 items-center justify-center ${app.status.runnable ? '' : 'opacity-50'}`}>
-          <MiniappIcon miniapp={app.info} />
-        </span>
-        <span className="truncate">{app.title}</span>
-        {hint && (
-          <span
-            className={miniappStateClass(waitsForYou || app.status.tone === 'alert')}
-            data-testid="app-row-hint"
-            data-asking={waitsForYou || undefined}
-          >
-            {hint}
-          </span>
-        )}
-      </button>
-      {busy && (
-        <span className="absolute right-2 top-1/2 flex -translate-y-1/2">
+      <span className={ROW_END}>
+        {busy && (
           <IconButton
             label={`Stop ${app.title}: running ${app.info.busy}. It starts again the next time something needs it`}
             onClick={() => void stopApp({ key: app.key, appId: app.appId, projectId: app.projectId })}
@@ -94,8 +97,8 @@ export function AppRow({
           >
             <StopIcon />
           </IconButton>
-        </span>
-      )}
+        )}
+      </span>
     </li>
   )
 }

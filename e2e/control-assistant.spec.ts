@@ -69,14 +69,16 @@ test('While viewing the Assistant, no session appears selected in the sidebar', 
 
   const row = page.getByTestId(`session-row-${id}`)
   await row.click()
-  const selected = (await row.getAttribute('class')) ?? ''
+  const fill = row.locator('xpath=ancestor::li[1]')
+  await expect(fill).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 
   await page.getByTestId('assistant-button').click()
   await expect(page.getByTestId('assistant-button')).toHaveAttribute('aria-pressed', 'true')
-  expect(await row.getAttribute('class')).not.toBe(selected)
+  await expect(fill).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 
   await row.click()
-  expect(await row.getAttribute('class')).toBe(selected)
+  await page.mouse.move(900, 600)
+  await expect(fill).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
 test("The Assistant's session never joins the project list", async ({ page }) => {

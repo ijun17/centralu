@@ -53,7 +53,7 @@ export function InboxPanel({
 
 export function InboxHeader({ count, choices, done }: { count: number; choices: number; done: boolean }) {
   return (
-    <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1.5 border-b border-line px-4 py-2.5">
+    <header className="flex min-h-header flex-wrap content-center items-baseline gap-x-2 gap-y-1.5 border-b border-line px-4 py-1">
       <h2 className="text-sm font-medium text-ink">Waiting</h2>
       <span className="readout text-xs text-ink-faint" data-testid="inbox-count">
         {count}

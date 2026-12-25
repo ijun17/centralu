@@ -32,7 +32,7 @@ describe("a linked machine's mail, opened from the hub (#2268)", () => {
   it("stays on the hub for the hub's own mail, whose id starts with the hub's host id, shaped as a machine id, even with such a machine linked", async () => {
     const local: unknown[] = []
     const shaped = new FakeMachine(HUB, 1)
-    const router = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), { ok: true }), machines: () => [shaped] })
+    const router = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), { ok: true }), machines: () => [shaped], reportsChanged: () => {} })
     const own = id(HUB, '08')
     await router.handle('mail.read', { id: own })
     expect(local).toEqual([{ method: 'mail.read', params: { id: own } }])

@@ -73,11 +73,17 @@ async function waitForHost(timeoutMs = 30_000, onStoreWork: (work: StoreWork | n
         .then((err) => fail(err ?? 'agent-host did not become ready in time'))
     }
     let timer = setTimeout(expire, timeoutMs)
+    const waitAnew = () => {
+      clearTimeout(timer)
+      timer = setTimeout(expire, timeoutMs)
+    }
+    let starts = 0
     let saidWork: string | undefined
 
     const unlisten = listenHostStatus((p) => {
       if (p.state === 'ready') finish({ port: p.port, token: p.token })
       else if (p.state === 'failed') fail(p.message)
+      else if (p.state === 'starting' && !done && ++starts === 1) waitAnew()
     })
 
     const check = () => {
@@ -94,9 +100,7 @@ async function waitForHost(timeoutMs = 30_000, onStoreWork: (work: StoreWork | n
           const key = JSON.stringify(work)
           if (key !== saidWork) onStoreWork(work)
           saidWork = key
-          if (!work) return
-          clearTimeout(timer)
-          timer = setTimeout(expire, timeoutMs)
+          if (work) waitAnew()
         })
         .catch(() => {})
     }
@@ -142,6 +146,10 @@ export type ShellHostBuild = {
   stopsForUpdate?: boolean
   busy?: boolean
   shell?: ShellStart
+}
+
+export async function firstScreenShown(): Promise<void> {
+  await invoke('first_screen_shown').catch(() => {})
 }
 
 export async function hostBuild(): Promise<ShellHostBuild> {
@@ -312,15 +320,13 @@ export async function createTauriPlatform({ onStoreWork }: { onStoreWork?: (work
 }
 
 async function createOnHost(onEndpointChange: (cb: (info: HostInfo | null) => void) => () => void, onStoreWork?: (work: StoreWork | null) => void): Promise<TauriPlatform> {
-  const { port, token } = await waitForHost(undefined, onStoreWork)
-
-  const windowControlsInset = await invoke<number>('window_controls_inset').catch(() => 0)
-
-  const shortcutKeys = await invoke<ShortcutKeys>('shortcut_keys').catch((): ShortcutKeys => MAC_SHORTCUT_KEYS)
-
-  const fileManagerName = await invoke<string>('file_manager_name').catch(() => ANY_FILE_MANAGER)
-
-  const windowControls = await invoke<boolean>('window_controls_drawn').catch(() => false)
+  const [{ port, token }, windowControlsInset, shortcutKeys, fileManagerName, windowControls] = await Promise.all([
+    waitForHost(undefined, onStoreWork),
+    invoke<number>('window_controls_inset').catch(() => 0),
+    invoke<ShortcutKeys>('shortcut_keys').catch((): ShortcutKeys => MAC_SHORTCUT_KEYS),
+    invoke<string>('file_manager_name').catch(() => ANY_FILE_MANAGER),
+    invoke<boolean>('window_controls_drawn').catch(() => false),
+  ])
 
   const mode = await hostBuild()
     .then((b) => b.mode)

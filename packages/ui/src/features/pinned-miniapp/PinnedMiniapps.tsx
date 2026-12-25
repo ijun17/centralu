@@ -159,7 +159,7 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
       aria-label={app?.title ?? pv.appId}
     >
       {visible && (
-        <header className="flex h-9 shrink-0 items-center border-b border-line px-3">
+        <header className="flex h-header shrink-0 items-center border-b border-line px-3">
           <span className="flex min-w-0 flex-1 items-center">
             <span className="flex min-w-0 items-center gap-2 overflow-hidden">
               <span className="shrink-0 text-ink-muted">

@@ -125,8 +125,10 @@ export const reportActions = (set: StoreSet, get: StoreGet, ask = answersInOrder
       if (overtaken()) return
       set((s) => {
         const handedSince = s.handedReport === handedReport ? null : s.handedReport
-        const open = reportOpen({ reports, openReportId: s.openReportId, handedReport: handedSince })
-        return { reports, reportsTrouble: null, handedReport: handedSince, openReportId: open ? s.openReportId : null }
+        const listed = reportOpen({ reports, openReportId: s.openReportId, handedReport: handedSince })
+        const open = reportOpen(s)
+        const held = !listed && open?.machine && s.machines[open.machine] ? open : undefined
+        return { reports, reportsTrouble: null, handedReport: held ?? handedSince, openReportId: listed || held ? s.openReportId : null }
       })
     } catch (e) {
       if (overtaken()) return

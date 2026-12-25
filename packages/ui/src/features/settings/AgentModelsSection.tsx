@@ -1,4 +1,4 @@
-import { listedModel, type AgentDifficulty, type AgentModelChoice, type AgentModels, type ModelOption, type ToolStatus } from '@cc/protocol/client'
+import { listedModel, type AgentDifficulty, type AgentModelChoice, type AgentModels, type ModelOption, type KnownTool } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { useTools } from '../../store/selectors.js'
 import { useModels } from '../session/SessionSettings.jsx'
@@ -53,7 +53,7 @@ function ToolRows({
   chosen,
   onPick,
 }: {
-  tool: ToolStatus
+  tool: KnownTool
   chosen: AgentModels[string] | undefined
   onPick: (level: AgentDifficulty, choice: AgentModelChoice | null) => void
 }) {
