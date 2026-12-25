@@ -2,7 +2,6 @@ import { appKeyOf, type SessionSummary } from '@cc/core'
 import type { MiniappStatus } from '@cc/protocol/client'
 import { appSessionsNeedAttention } from '../tree.js'
 import { useStore } from '../../../store/store.js'
-import { miniappStateClass } from '../../../components/miniapp-state.js'
 import { StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
@@ -71,7 +70,7 @@ export function AppRow({
         <span className="truncate">{app.title}</span>
         {hint && (
           <span
-            className={miniappStateClass(waitsForYou || app.status.tone === 'alert')}
+            className={`ml-auto shrink-0 text-2xs ${waitsForYou ? 'text-ink' : 'text-ink-faint'}`}
             data-testid="app-row-hint"
             data-asking={waitsForYou || undefined}
           >
