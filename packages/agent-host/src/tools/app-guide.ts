@@ -12,8 +12,9 @@ const STATIC: Record<Exclude<AppGuideTopic, 'assistant' | 'apps'>, string> = {
   overview: `# Centralu overview
 A desktop app that runs, watches, and steers several Claude Code, Codex and other coding agent sessions in one window.
 (⌘ in shortcuts is for macOS. On other operating systems it is Ctrl.)
-- Left sidebar (⌘B hides it): the Assistant and Grid buttons at the top, the project and session
-  list below them, and Add project at the bottom. A project is one local directory.
+- Left sidebar (⌘B hides it): search, Assistant, Grid and Report at the top, below them the heading
+  Projects with the button that adds one, then the project and session list. A sidebar layout
+  (see settings) can place all of it differently. A project is one local directory.
 - Center: the conversation of the chosen session. Pressing the sidebar's Grid button shows several
   sessions side by side (dragging a session onto that button also puts it in the grid).
 - Right evidence panel: it stands only while viewing a single session. It has Git, History (commit
@@ -31,14 +32,14 @@ One session = one agent process (Claude Code, Codex or another coding agent).
 - Creating one: hover over a project row in the sidebar for the ⋯ menu → New session. In the
   window that opens, start a new conversation, or pick and load a past conversation that tool had
   in that folder (Load).
-- Projects: **Add project** at the bottom of the sidebar adds a folder that exists (it opens a
-  folder picker); **New folder** beside it makes a new, empty folder in ~/Centralu/projects (or another
-  location) and adds it, or clones a git repository (https or ssh) into it with that machine's own
-  git and saved sign-ins. A linked machine's + offers both, made on that machine. The Assistant
-  makes a new project with create_project, and adds a folder that exists (here or on a linked
+- Projects: the folder button beside the sidebar's heading Projects, or Add a project in the
+  palette, adds a folder that exists (it opens a folder picker). With linked machines the button asks
+  first on which one; there the person types the folder's path. The Assistant makes a new project
+  with create_project (an empty folder in ~/Centralu/projects or another location, or a clone of a
+  git repository, here or on a linked machine), and adds a folder that exists (here or on a linked
   machine) with its add_project command, which the person approves on a
   card first. With zero projects there is no place to open New session from, so for "make me a
-  project" use create_project, and for "add my folder" use add_project or point to Add project.
+  project" use create_project, and for "add my folder" use add_project or point to that button.
 - Sleeping and waking: turning Centralu off and on again keeps the record and only drops the
   process — choosing the session, clicking the input box, or sending it a message wakes it back up.
 - Worktree option (git repositories only): turning on "Run in a git worktree" in the New session
@@ -82,7 +83,7 @@ asks).
 Changing a live session's settings restarts the conversation in place — the change applies from
 the next turn on.
 Centralu's settings (the Settings button in the top bar): Assistant (change the Centralu tools
-and approved skills; every session can always look at other sessions), Agents (how deep agents may start agents, which model each difficulty runs), Mini apps (the list of Centralu mini apps), Notifications, Appearance, Permissions (saved approval rules),
+and approved skills; every session can always look at other sessions), Agents (how deep agents may start agents, which model each difficulty runs), Mini apps (the list of Centralu mini apps), Notifications, Appearance (theme, text, and the sidebar's layout: the Assistant changes it with set_preferences sidebarLayout, and the page goes back to the one before or to Centralu's own), Permissions (saved approval rules),
 Shortcuts (the shortcut list), Archive (archived sessions: read or delete for good), and Updates.`,
 
   updates: `# Updates

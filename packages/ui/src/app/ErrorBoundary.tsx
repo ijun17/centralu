@@ -21,7 +21,7 @@ export function reportCrash(platform: Platform | null | undefined, thrown: unkno
   } catch {}
 }
 
-export class ErrorBoundary extends Component<{ children: ReactNode; platform: Platform }, { error: Error | null }> {
+export class ErrorBoundary extends Component<{ children: ReactNode; platform: Platform; instead?: ReactNode }, { error: Error | null }> {
   override state: { error: Error | null } = { error: null }
 
   static getDerivedStateFromError(error: Error): { error: Error } {
@@ -36,6 +36,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; platform: Pl
   override render(): ReactNode {
     const { error } = this.state
     if (!error) return this.props.children
+    if (this.props.instead) return this.props.instead
 
     const detail = [error.message, error.stack?.split('\n').slice(1, 4).join('\n')].filter(Boolean).join('\n')
     return (

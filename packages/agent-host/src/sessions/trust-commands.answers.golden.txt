@@ -310,6 +310,7 @@ Arguments:
   - foldedGroups (object): Which sidebar groups of children are folded; the rest stay as they are.
   - agentModels (object): The model (and effort) sessions(action="create_sub", args={difficulty: "…"}) runs, per tool then light, standard or heavy; null clears one. The rest stay.
   - themeFile (object): Writes a theme file as Settings does; pick it afterwards with theme (its id or name).
+  - sidebarLayout (string): Draws the sidebar: the name of a layout get_preferences lists, or a layout file as text (get_preferences sidebarLayout shows the one in use); empty for Centralu's own.
   - deleteThemeFile (string): The id of a theme file to remove (kept in the themes folder under .removed); a side that showed it goes back to its preset.
   - notifications (object): The notification switches to change; the rest stay.
   - autoCompact (object): When agents compact by themselves.
@@ -335,6 +336,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 

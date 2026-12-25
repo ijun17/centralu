@@ -5,6 +5,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { newSessionProjectOf, useStore, type AppState } from '../../store/store.js'
 import { useAppCatalog } from '../../store/app-catalog.js'
 import { projectLabelOf } from '../../store/names.js'
+import { addPickedFolder } from '../../app/addPickedFolder.js'
+import { AddRemoteProjectDialog } from '../machines/AddRemoteProjectDialog.jsx'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useNavShortcut, useShortcut } from '../../app/shortcut.js'
 import { Kbd } from '../../components/primitives.jsx'
@@ -72,6 +74,7 @@ export function CommandPalette() {
   const openNewSession = useStore((s) => s.openNewSession)
   const openApp = useStore((s) => s.openApp)
   const newSessionIn = useStore((s) => newSessionProjectOf(s))
+  const machines = useStore((s) => s.machines)
   const catalog = useAppCatalog()
   const platform = usePlatform()
   const sc = useShortcut()
@@ -80,6 +83,7 @@ export function CommandPalette() {
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState(0)
   const [keys, setKeys] = useState(false)
+  const [addingOn, setAddingOn] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const asked = query.trim()
   const searching = open && asked.length >= 2
@@ -114,6 +118,13 @@ export function CommandPalette() {
       ...(newIn
         ? [{ kind: 'action' as const, id: 'new-session', label: 'New session', sub: `in ${newIn.name}`, run: () => openNewSession(newIn.id) }]
         : []),
+      { kind: 'action', id: 'assistant', label: 'Assistant', sub: 'The conversation that directs your sessions', run: () => void useStore.getState().openAssistant() },
+      { kind: 'action', id: 'grid', label: 'Grid', sub: 'Sessions and mini apps side by side', run: () => useStore.getState().setView('grid') },
+      { kind: 'action', id: 'report', label: 'Report', sub: 'The HTML reports agents made', run: () => useStore.getState().openReport(null) },
+      { kind: 'action', id: 'add-project', label: 'Add a project', sub: 'A folder on this computer', run: () => void addPickedFolder(platform) },
+      ...Object.entries(machines)
+        .filter(([, m]) => m.status === 'connected')
+        .map<Item>(([id, m]) => ({ kind: 'action', id: `add-project-${id}`, label: 'Add a project', sub: `A folder on ${m.name}`, run: () => setAddingOn(id) })),
       { kind: 'action', id: 'settings', label: 'Open settings',
       sub: 'Notifications · appearance · permissions', run: () => toggleSettings(true) },
       { kind: 'action', id: 'shortcuts', label: 'Keyboard shortcuts', sub: 'The keys on this keyboard', run: () => setKeys(true), keepOpen: true },
@@ -176,6 +187,7 @@ export function CommandPalette() {
     toggleSettings,
     toggleInbox,
     devServer,
+    machines,
     platform,
     sc,
     nav,
@@ -252,9 +264,12 @@ export function CommandPalette() {
     window.addEventListener('resize', read)
     return () => window.removeEventListener('resize', read)
   }, [shown])
-  if (!shown) return null
+  const adding = addingOn && <AddRemoteProjectDialog machine={addingOn} onClose={() => setAddingOn(null)} />
+  if (!shown) return adding || null
 
   return (
+    <>
+    {adding}
     <div
       ref={catcher}
       className={`absolute inset-0 z-40 flex items-start justify-start ${leaving ? 'pointer-events-none' : ''}`}
@@ -347,6 +362,7 @@ export function CommandPalette() {
         )}
       </div>
     </div>
+    </>
   )
 }
 

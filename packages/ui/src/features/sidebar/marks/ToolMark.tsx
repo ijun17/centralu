@@ -1,6 +1,6 @@
-import { turnStop, type AgentLook, type BackgroundTask, type Interruption, type SessionState, type ToolName } from '@cc/protocol/client'
+import type { AgentLook, BackgroundTask, Interruption, SessionState, ToolName } from '@cc/protocol/client'
 import { useToolMeta } from '../../../store/selectors.js'
-import { Tooltip, interruptionLabel, stateLabel, turnStopLabel } from '../../../components/primitives.jsx'
+import { Tooltip, stateLabel, whyStopped } from '../../../components/primitives.jsx'
 import { backgroundNote } from '../../session/BackgroundTasks.jsx'
 import { usePresence } from '../../../components/presence.js'
 
@@ -22,8 +22,7 @@ export function ToolMark({
   const meta = useToolMeta(tool)
   const note = background ? backgroundNote(background.tasks) : null
   const dot = usePresence(note !== null)
-  const stop = turnStop({ state, interruption })
-  const why = stop && stop.kind !== 'error' ? turnStopLabel(stop, Date.now()) : interruption?.reason === 'reconnecting' ? interruptionLabel(interruption) : null
+  const why = whyStopped({ state, interruption })
   const base = `${meta.label} · ${stateLabel(state)}${why ? ` · ${why}` : ''}`
   const lines = note ? [`${base} · ${note.summary}`, ...note.running] : [base]
   const label = lines.join('\n')
