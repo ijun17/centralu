@@ -52,11 +52,12 @@ describe('ModelWindows', () => {
 
   const full = (window: number, model?: string) => ({ window, ...(model ? { model } : {}) })
 
-  it("keeps a default model's window per project: the default differs between them", () => {
+  it("keeps a window per tool, and a default model's per project: the default differs between them", () => {
     const w = new ModelWindows(settings())
     w.shareWindow(m(null, 'codex', 'p1'), full(400_000))
     expect(w.of(m(null, 'codex', 'p1'))).toBe(400_000)
     expect(w.of(m(null, 'codex', 'p2'))).toBeNull()
+    expect(w.of(m(null, 'claude', 'p1'))).toBeNull()
   })
 })
 
