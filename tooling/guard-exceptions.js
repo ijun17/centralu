@@ -76,7 +76,7 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/sessions/machine-commands.test.ts': 1,
     'packages/agent-host/src/sessions/manager-resume.test.ts': 1,
     'packages/agent-host/src/sessions/mcp-apps.test.ts': 1,
-    'packages/agent-host/src/sessions/remote/linked-sessions.test.ts': 5,
+    'packages/agent-host/src/sessions/remote/linked-sessions.test.ts': 3,
     'packages/agent-host/src/sessions/session-lifecycle.test.ts': 1,
     'packages/agent-host/src/sessions/setting-files.test.ts': 1,
     'packages/agent-host/src/sessions/sleep.test.ts': 2,
