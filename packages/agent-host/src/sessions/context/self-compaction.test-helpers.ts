@@ -1,9 +1,11 @@
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { DEFAULT_AUTO_COMPACT } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../../idle.js'
-import { COMPACT_TEXTS } from '../../tools/compact-texts.js'
+import { COMPACT_TEXTS, compactAnswer } from '../../tools/compact-texts.js'
 import { SelfCompaction, type SelfCompactionHost } from './self-compaction.js'
 import { settingThenKeep } from './then-keep.js'
+
+export { COMPACT_TEXTS, compactAnswer }
 
 function info(over: Partial<SessionInfo> = {}): SessionInfo {
   return { id: 's1', tool: 'claude', state: 'waiting_input', live: true, context: { used: 150_000, window: 200_000, exactness: 'exact' }, ...over } as SessionInfo

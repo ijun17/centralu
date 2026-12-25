@@ -3,10 +3,9 @@ import { COMPACT_GROWTH_TOKENS, DEFAULT_AUTO_COMPACT, type NormalizedEvent, type
 import { inTurn } from '../../idle.js'
 import { MINUTE_MS } from '../../kernel/time-constants.js'
 import { forAllRuns, type Rng } from '../../property.test-helpers.js'
-import { COMPACT_TEXTS } from '../../tools/compact-texts.js'
 import { ContextNudges } from './context-nudges.js'
 import { COMPACT_FLOOR_TOKENS } from './self-compaction.js'
-import { memorySettings, world } from './self-compaction.test-helpers.js'
+import { COMPACT_TEXTS, memorySettings, world } from './self-compaction.test-helpers.js'
 
 const WINDOW = 400_000
 const SETTING = { ...DEFAULT_AUTO_COMPACT, share: 0.6, idleShare: 0.3, nudgeFirst: 0.3 }

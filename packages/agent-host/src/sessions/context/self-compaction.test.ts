@@ -3,9 +3,8 @@ import { COMPACT_GROWTH_TOKENS, DEFAULT_AUTO_COMPACT, type NormalizedEvent, type
 import type { SessionToolCalls } from '../../adapters/contract.js'
 import { managerWorld, projectDirs } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
-import { compactAnswer } from '../../tools/compact-texts.js'
 import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS, IDLE_COMPACT_MINUTES, type SelfCompaction, THEN_KEEP_MS, THEN_QUEUE_MAX_MS, THEN_SETTLE_MS, WARN_COMPACT_CYCLES_PER_HOUR } from './self-compaction.js'
-import { world } from './self-compaction.test-helpers.js'
+import { compactAnswer, world } from './self-compaction.test-helpers.js'
 import { MINUTE_MS } from '../../kernel/time-constants.js'
 
 const answered = (c: Pick<SelfCompaction, 'request'>, ...a: Parameters<SelfCompaction['request']>) => compactAnswer(c.request(...a))

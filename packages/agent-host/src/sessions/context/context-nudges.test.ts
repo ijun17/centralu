@@ -6,8 +6,8 @@ import { COMPACT_GROWTH_TOKENS, DEFAULT_AUTO_COMPACT, nudgeShares, readAutoCompa
 import { managerWorld, projectDirs } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
 import { ContextNudges, type ContextNudgesHost } from './context-nudges.js'
-import { COMPACT_TEXTS } from '../../tools/compact-texts.js'
 import { COMPACT_FLOOR_TOKENS } from './self-compaction.js'
+import { COMPACT_TEXTS } from './self-compaction.test-helpers.js'
 
 const WINDOW = 1_000_000
 
