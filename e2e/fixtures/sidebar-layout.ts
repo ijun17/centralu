@@ -151,6 +151,20 @@ export function sidebarLayoutTests(): void {
     })
   })
 
+  test('a session listed twice is renamed in the row that was pressed (#3197)', async ({ page }) => {
+    const twice = '<session for="sessions.finished"><row><name/></row></session><project for="projects"><session for="project.sessions"><row><name/></row></session></project>'
+    await scene(page, LAYOUTS['by state'])
+    await show(page, twice)
+    await expect(row(page, 'two')).toHaveCount(2)
+    await row(page, 'two').first().dblclick()
+    const field = page.getByTestId('session-name-input-two')
+    await expect(field).toHaveCount(1)
+    await expect(field).toBeFocused()
+    await field.fill('Fog horn')
+    await field.press('Enter')
+    await expect(row(page, 'two').locator('sl-name')).toHaveText(['Fog horn', 'Fog horn'])
+  })
+
   test.describe('a layout file stays inside the sidebar (#3197)', () => {
     test('its style is taken under the content policy of the packaged window', async ({ page }) => {
       const policy = /style-src [^;]+/.exec(fromRepo('apps/desktop/src-tauri/tauri.conf.json'))![0]

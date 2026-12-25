@@ -4,7 +4,7 @@ import { Popover } from '../../../components/Popover.jsx'
 import { useDropLine, dropLine } from '../dragDrop.js'
 import { foldKeys } from '../rows/groupFold.js'
 import { DrawnNodes, drawTag, factAttributes } from './DrawnNodes.jsx'
-import { hold, startRenaming, useHeldUi } from './held.js'
+import { endRenaming, hold, RowContext, startRenaming, useHeldUi, useRenamingHere } from './held.js'
 import { usePlace, type DrawnThing } from './things.jsx'
 import { HeldNameInput } from './RowParts.jsx'
 
@@ -18,11 +18,11 @@ export function DrawnRow({ node }: { node: LayoutElement }) {
 
 function RowOf({ node, thing }: { node: LayoutElement; thing: DrawnThing }) {
   const presser = useRef<HTMLButtonElement>(null)
-  const row = useRef<HTMLElement | null>(null)
+  const box = useRef<HTMLElement | null>(null)
   const foldsBothWays = node.pressFolds && holdsPart(node.inside, 'arrow')
   const press = node.pressFolds ? () => thing.setFolded(!thing.folded) : thing.open
   const sessionId = thing.kind === 'session' ? thing.session.id : null
-  const renaming = useHeldUi((h) => sessionId !== null && h.renaming === sessionId)
+  const { row, renaming } = useRenamingHere(sessionId)
   const drop = useDropLine(thing.kind === 'session' ? (thing.drop?.mime ?? null) : null, (dragged, before) => thing.drop?.take(dragged, before))
   useLayoutEffect(() => {
     if (useHeldUi.getState().focused === thing.key && document.activeElement === document.body) presser.current?.focus({ preventScroll: true })
@@ -43,12 +43,12 @@ function RowOf({ node, thing }: { node: LayoutElement; thing: DrawnThing }) {
         if (!nested(e)) press()
       },
       onDoubleClick: (e) => {
-        if (sessionId && !nested(e)) startRenaming(sessionId)
+        if (sessionId && !nested(e)) startRenaming(sessionId, row)
       },
       onContextMenu: (e) => {
         if (thing.kind === 'miniapp' || !e.currentTarget.contains(e.target instanceof Node ? e.target : null)) return
         e.preventDefault()
-        hold({ menu: { of: thing.kind, id: thing.kind === 'session' ? thing.session.id : thing.key.slice('project:'.length), anchor: { x: e.clientX, y: e.clientY } } })
+        hold({ menu: { of: thing.kind, id: thing.kind === 'session' ? thing.session.id : thing.key.slice('project:'.length), row, anchor: { x: e.clientX, y: e.clientY } } })
       },
       onDragStart: (e) => {
         thing.drag(e.dataTransfer)
@@ -71,10 +71,12 @@ function RowOf({ node, thing }: { node: LayoutElement; thing: DrawnThing }) {
         }}
       />
     ),
-    <DrawnNodes nodes={node.inside} />,
+    <RowContext value={row}>
+      <DrawnNodes nodes={node.inside} />
+    </RowContext>,
     renaming && sessionId && !holdsPart(node.inside, 'name') && (
-      <span ref={(el) => void (row.current = el?.parentElement ?? null)}>
-        <Popover open anchor={row} onClose={() => startRenaming(null)} testId="rename-popover">
+      <span ref={(el) => void (box.current = el?.parentElement ?? null)}>
+        <Popover open anchor={box} onClose={endRenaming} testId="rename-popover">
           <HeldNameInput id={sessionId} name={thing.name} />
         </Popover>
       </span>

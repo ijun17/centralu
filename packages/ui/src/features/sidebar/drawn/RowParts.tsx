@@ -18,7 +18,7 @@ import { AppHint } from '../apps/AppHint.jsx'
 import { SessionMark } from '../rows/SessionChildRow.jsx'
 import { SessionNameInput } from '../rows/SessionNameInput.jsx'
 import { drawTag } from './DrawnNodes.jsx'
-import { hold, menuIsOf, startRenaming, toggleMenu, useHeldUi, type HeldMenu } from './held.js'
+import { endRenaming, hold, menuIsOf, toggleMenu, useHeldUi, useRow, type HeldMenu } from './held.js'
 import { useLists } from './lists.js'
 import { usePlace, type DrawnMiniapp, type DrawnProject, type DrawnSession } from './things.jsx'
 
@@ -33,7 +33,7 @@ export function HeldNameInput({ id, name }: { id: string; name: string }) {
       draft={useHeldUi.getState().draft}
       onDraft={(draft) => hold({ draft })}
       onDone={(next) => {
-        startRenaming(null)
+        endRenaming()
         if (next && next !== name) void useStore.getState().rename(id, next)
       }}
     />
@@ -42,7 +42,8 @@ export function HeldNameInput({ id, name }: { id: string; name: string }) {
 
 export function Name({ node }: Part) {
   const { thing } = usePlace()
-  const renaming = useHeldUi((h) => thing?.kind === 'session' && h.renaming === thing.session.id)
+  const row = useRow()
+  const renaming = useHeldUi((h) => thing?.kind === 'session' && h.renaming?.id === thing.session.id && h.renaming.row === row)
   if (!thing) return null
   if (thing.kind === 'project') return drawTag(node, {}, <ProjectName thing={thing} />)
   if (thing.kind === 'session' && renaming) return drawTag(node, {}, <HeldNameInput id={thing.session.id} name={thing.name} />)
@@ -135,18 +136,19 @@ export function Actions({ node }: Part) {
 }
 
 function MenuButton({ node, of, id, name }: Part & { of: HeldMenu['of']; id: string; name: string }) {
+  const row = useRow()
   const open = useHeldUi((h) => menuIsOf(h.menu, of, id))
   const spot = useRef<HTMLButtonElement | null>(null)
   const place = useCallback((el: HTMLSpanElement | null) => void (spot.current = el?.querySelector('button') ?? null), [])
   useLayoutEffect(() => {
     const { menu } = useHeldUi.getState()
-    if (spot.current && menuIsOf(menu, of, id) && menu?.anchor instanceof HTMLElement && !menu.anchor.isConnected) hold({ menu: { of, id, anchor: spot.current } })
-  }, [of, id])
+    if (spot.current && menuIsOf(menu, of, id) && menu?.anchor instanceof HTMLElement && !menu.anchor.isConnected) hold({ menu: { of, id, row, anchor: spot.current } })
+  }, [of, id, row])
   return drawTag(
     node,
     { 'data-sl-open': open ? '' : undefined },
     <span ref={place} className="flex">
-      <IconButton label={`Actions for ${name}`} onClick={(e) => toggleMenu(of, id, e.currentTarget)} testId={`drawn-menu-${of}-${id}`}>
+      <IconButton label={`Actions for ${name}`} onClick={(e) => toggleMenu(of, id, row, e.currentTarget)} testId={`drawn-menu-${of}-${id}`}>
         <DotsIcon size={14} />
       </IconButton>
     </span>,
