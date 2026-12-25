@@ -37,7 +37,7 @@ const render = (node: React.ReactNode) => {
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
   return { html, text: text.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') }
 }
-const row = (item: ChatItem, over: { nested?: boolean; leaving?: boolean } = {}) =>
+const row = (item: ChatItem, over: { insideCall?: string; leaving?: boolean } = {}) =>
   render(<ChatRow item={item} projectRoot="/repo" projectId="p1" sessionId="s1" {...over} />)
 const testIds = (html: string) => [...html.matchAll(/data-testid="([^"]+)"/g)].map((m) => m[1])
 
