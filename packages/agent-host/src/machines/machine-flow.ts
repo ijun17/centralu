@@ -9,7 +9,7 @@ export type MachineOps = {
   list(): MachineInfo[]
   resolve(sshTarget: string): Promise<{ hostName: string | null; user: string | null; port: number | null; proxyCommand?: string | null; proxyJump?: string | null; error: string | null }>
   probe(sshTarget: string): Promise<MachineProbe>
-  add(spec: { name: string; sshTarget: string; shell: RemoteShell; wslDistro?: string | null }): MachineInfo
+  add(spec: { name: string; sshTarget: string; shell: RemoteShell; wslDistro?: string | null }): Promise<MachineInfo>
   remove(id: string): Promise<void>
   reconnect(id: string, opts?: { start?: boolean }): MachineInfo
   startHeldBack(id: string): string | null
@@ -62,7 +62,6 @@ export type MachineTexts = {
   osUnknown(target: string): string
   noWsl(target: string): string
   noDistro(target: string, distro: string, has: readonly string[]): string
-  alreadyLinked(target: string, name: string): string
   linked(target: string, name: string, os: string): string
   denied: string
   withdrawn: string
@@ -334,9 +333,7 @@ export class MachineFlow {
     } else {
       shell = 'powershell'
     }
-    const same = ops.list().find((m) => m.sshTarget === target && m.shell === shell && (shell !== 'wsl' || (m.wslDistro ?? '').toLowerCase() === (wslDistro ?? '').toLowerCase()))
-    if (same) return { ok: false, error: this.texts.alreadyLinked(target, same.name) }
-    return this.done(this.texts.linked(target, name, osOf({ shell, wslDistro, autostart: null })), ops.add({ name, sshTarget: target, shell, wslDistro }))
+    return this.done(this.texts.linked(target, name, osOf({ shell, wslDistro, autostart: null })), await ops.add({ name, sshTarget: target, shell, wslDistro }))
   }
 
   private async ask(sessionId: string, question: string, signal?: AbortSignal): Promise<string | null> {

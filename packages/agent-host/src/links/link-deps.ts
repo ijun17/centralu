@@ -13,6 +13,7 @@ export type MachineRecord = {
   autoReconnect?: boolean
   lastConnectedAt?: number
   revoked?: Record<string, number>
+  mark?: string | null
 }
 
 export interface MachineRegistry {
@@ -23,6 +24,7 @@ export interface MachineRegistry {
   setAutoReconnect(id: string, autoReconnect: boolean): void
   setLastConnected?(id: string, at: number): void
   setRevoked?(id: string, revoked: Record<string, number>): void
+  setMark?(id: string, mark: string | null): void
 }
 
 export type ReverseCalls = (machine: { id: string; name: string }, method: string, params: unknown, signal: AbortSignal) => Promise<unknown>

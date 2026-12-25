@@ -186,7 +186,6 @@ export const MACHINE_TEXTS: MachineTexts = {
   osUnknown: (target) => `Could not tell what runs on ${target}, so nothing was linked; the person can add it from Settings, Machines, choosing what it runs.`,
   noWsl: (target) => `${target} runs a Unix shell, not Windows, so it has no WSL distro; nothing was linked.`,
   noDistro: (target, distro, has) => `${target} has no WSL distro ${distro}${has.length ? `; it has ${has.join(', ')}` : ''}. Nothing was linked.`,
-  alreadyLinked: (target, name) => `${target} is already linked that way, as ${name}, so nothing more was linked.`,
   linked: (target, name, os) => `Linked ${target} as ${name} (${os}).`,
   denied: cardDenied('nothing changed'),
   withdrawn: cardWithdrawn('nothing changed'),

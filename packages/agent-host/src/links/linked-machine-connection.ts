@@ -10,6 +10,7 @@ import { RemoteClient, linkAuth, type RemoteHello, type RemoteRefusal } from './
 import { dataDirError, shimNames, type Endpoint, type Tunnel } from './tunnel.js'
 import { isNoAnswer } from './away.js'
 import { reachOf } from './machine-reach.js'
+import { AlreadyLinked, claimComputer } from './same-computer.js'
 import { SessionMirror } from './session-mirror.js'
 
 const RETRY_MS: [number, number] = [2_000, 5 * 60_000]
@@ -72,6 +73,7 @@ export class LinkedMachineConnection {
   private updateContinued: ReadonlyMap<string, number> | null = null
   private takes: readonly SecretFlag[] = []
   private parked = false
+  private second: string | null = null
   private readsOnly = false
   private quietRetry = false
   private nextAttemptAt: number | null = null
@@ -122,6 +124,9 @@ export class LinkedMachineConnection {
   }
   get client(): RemoteClient | null {
     return this.socket
+  }
+  get secondTo(): string | null {
+    return this.second
   }
   get stopped(): boolean {
     return this.ended
@@ -219,6 +224,7 @@ export class LinkedMachineConnection {
   }
 
   async disconnect(why?: string): Promise<void> {
+    this.second = null
     this.parked = true
     this.ended = true
     this.clearRetry()
@@ -309,6 +315,7 @@ export class LinkedMachineConnection {
 
   private async doOpen(): Promise<void> {
     if (this.ended) return
+    this.second = null
     const readsOnly = this.readsOnly
     this.readsOnly = false
     const quiet = this.quietRetry
@@ -381,10 +388,16 @@ export class LinkedMachineConnection {
   private async openTunnel(): Promise<Endpoint | null> {
     let endpoint: Endpoint
     try {
-      endpoint = await this.tunnel.open()
+      endpoint = await this.tunnel.open({ known: !!this.entry.mark, claim: (mark) => this.claim(mark) })
     } catch (err) {
       if (this.ended) return null
       this.steps.notReached()
+      if (err instanceof AlreadyLinked) {
+        this.second = err.first.id
+        this.parked = true
+        this.setStatus('unreachable', err.message)
+        return null
+      }
       const message = (err as Error).message
       this.setStatus(isNoAnswer(message) ? 'away' : 'unreachable', message)
       this.retryLater()
@@ -395,6 +408,13 @@ export class LinkedMachineConnection {
       return null
     }
     return endpoint
+  }
+
+  private claim(mark: string): void {
+    if (mark === this.entry.mark) return
+    this.entry = { ...this.entry, mark: null }
+    claimComputer(this.deps.registry, this.id, mark)
+    this.entry = { ...this.entry, mark }
   }
 
   private connectClient(endpoint: Endpoint): void {
