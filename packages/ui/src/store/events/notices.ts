@@ -6,7 +6,7 @@ import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { computeInbox } from '../inbox.js'
 import { inboxLine } from '../inboxLine.js'
 import { sessionOnScreen } from '../screens.js'
-import { machineNameOf } from '../names.js'
+import { sessionNameOf } from '../names.js'
 
 const CENTRALU = { kind: 'centralu', name: null, address: 'centralu' } as const
 
@@ -30,8 +30,7 @@ export function raiseRow(id: string, event: string, set: StoreSet, get: StoreGet
   const it = row()
   if (!it) return
   const { appFocused, prefs, machines, sessions } = get()
-  const machine = sessions[id]?.machine
-  const line = inboxLine(it, Date.now(), machine ? `${it.name} on ${machineNameOf(machines, machine)}` : it.name)
+  const line = inboxLine(it, Date.now(), sessionNameOf(machines, { name: it.name, machine: sessions[id]?.machine ?? null }))
   raiseLine(id, line, set)
   const notice = mailNotification({ from: CENTRALU, needsReply: needsAnswer(it), preview: line }, { appFocused, policy: notifyPolicyOf(prefs) })
   if (notice) alertPerson(notice, alertKind(it), event, set, get, () => row() !== undefined)

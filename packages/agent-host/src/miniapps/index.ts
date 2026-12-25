@@ -10,6 +10,7 @@ import { MINIAPP_NAMES_PREFIX, namedMiniapp } from './reach/miniapp-names.js'
 import { SessionMiniappsHub } from './reach/session-miniapps.js'
 import { miniappsRuntime } from './host-runtime.js'
 import { opaquePage } from './views/opaque-page.js'
+import { printPage } from './views/print-page.js'
 import type { MiniappsModuleDeps, HostMiniapps } from './port.js'
 
 export type {
@@ -36,5 +37,6 @@ export function wire(deps: MiniappsModuleDeps): HostMiniapps {
     RUN_STATUS_TOOL,
     runtime: miniappsRuntime,
     opaquePage,
+    printPage,
   }
 }

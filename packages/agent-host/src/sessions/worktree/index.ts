@@ -15,19 +15,15 @@ export function wire(deps: WorktreeDeps): SessionWorktree {
     worktreeRecoveryBytes: (sessionId) => worktreeRecoveryBytes(sessionId),
     sweepAtStart: (trashed) => {
       unstarted = worktrees.unstarted.ids()
-      swept = worktrees.sweepLeftoverWorktrees().catch((e: Error) => console.error(`[worktree] the sweep of leftover worktrees stopped: ${e.message}`))
       repaired = repairWorktreeRecoveryRemovals(trashed).catch((e) => console.error(`[archive] recovery folders left by an interrupted purge were not repaired: ${errorMessage(e)}`))
     },
+    sweepLeftovers: () => worktrees.leftovers.sweep().catch((e: unknown) => console.error(`[worktree] the sweep of leftover worktrees stopped: ${errorMessage(e)}`)),
     removeUnstarted: () => worktrees.unstarted.remove(unstarted.splice(0)),
-    get swept() {
-      return swept
-    },
     get repaired() {
       return repaired
     },
   }
   let unstarted: string[] = []
-  let swept: Promise<void> = Promise.resolve()
   let repaired: Promise<void> = Promise.resolve()
   return module
 }

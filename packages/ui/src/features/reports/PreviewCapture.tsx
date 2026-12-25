@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
+import { activeTheme } from '../miniapp-frame/hostStyles.js'
 import { reportPostOf, reportPreviews, shotKey, useNextCapture } from './previews.js'
 
 export const REPORT_FRAME_SANDBOX = 'allow-scripts allow-same-origin'
@@ -25,12 +26,13 @@ export function PreviewCapture() {
       const post = live && e.source === frame.current?.contentWindow ? reportPostOf(e.data) : null
       if (post?.kind !== 'preview') return
       clearTimeout(timer)
+      if (post.png === null) return finish()
       live = false
       void platform.reports.savePreview({ id: shot.id, modifiedAt: shot.modifiedAt, png: post.png, machine: shot.machine }).catch(() => {})
       reportPreviews.put(shot, post.png)
     }
     window.addEventListener('message', heard)
-    platform.reports.frame({ id: shot.id, hostOrigin: window.location.origin, capture: true, machine: shot.machine }).then(
+    platform.reports.frame({ id: shot.id, hostOrigin: window.location.origin, capture: true, machine: shot.machine, modifiedAt: shot.modifiedAt, mode: activeTheme() }).then(
       (f) => (live && f.url ? setUrl(f.url) : finish()),
       finish,
     )

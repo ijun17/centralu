@@ -119,6 +119,8 @@ export function dayBreaksOnPage(breaks: Map<number, string>, runs: readonly Fold
   return out
 }
 
+export const drawnRows = (rows: readonly number[], hidden: ArrayLike<number>): number[] => rows.filter((i) => !hidden[i])
+
 export function rowsBeyond(range: { startIndex: number; endIndex: number }, index: number, hidden: ArrayLike<number>, limit = 1_000): number {
   let drawn = 0
   if (index < range.startIndex) for (let i = index; i < range.startIndex && drawn <= limit; i++) drawn += hidden[i] ? 0 : 1

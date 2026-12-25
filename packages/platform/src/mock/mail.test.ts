@@ -12,6 +12,8 @@ describe('the mock mailbox', () => {
     p.events.subscribe((e) => void heard.push(e))
     const id = p.seedMail({ from: worker, body: 'main or release?' })
     expect(heard).toEqual([{ type: 'mail_changed', toPerson: true }])
+    const asked = p.seedMail({ from: worker, to: mockSessionParty('s2', 'Lexer'), body: 'Which port?' })
+    expect(heard.at(-1)).toEqual({ type: 'mail_changed', toPerson: false, chain: asked })
     expect((await p.mail.inbox()).waiting).toMatchObject([{ id, unread: true, needsReply: true, sender: { name: 'Parser' } }])
     expect((await p.mail.read({ id })).mail.body).toBe('main or release?')
     expect((await p.mail.inbox()).waiting).toMatchObject([{ id, unread: false, needsReply: true }])

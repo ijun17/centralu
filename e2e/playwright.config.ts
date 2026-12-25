@@ -10,7 +10,7 @@ const STARTUP_SPEC = /startup\.spec\.ts/
 
 const RECOVERY_PORT = 5177
 const RECOVERY_URL = `http://127.0.0.1:${RECOVERY_PORT}`
-const RECOVERY_SPEC = /(recovery|older-host|ask-card-host|secret-host|perf-socket|perf-keystroke)\.spec\.ts/
+const RECOVERY_SPEC = /(recovery|older-host|ask-card-host|secret-host|perf-socket|perf-keystroke|perf-report)\.spec\.ts/
 
 const LINKED_PORT = 5179
 const LINKED_URL = `http://127.0.0.1:${LINKED_PORT}`

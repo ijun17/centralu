@@ -44,6 +44,8 @@ type UnsureSend = {
 }
 const unsureSends = new Map<number, UnsureSend>()
 
+export const sendIsUnsure = (sessionId: string): boolean => [...unsureSends.values()].some((u) => u.sessionId === sessionId)
+
 function unsend(
   set: (fn: (s: AppState) => Partial<AppState>) => void,
   u: UnsureSend & { seq: number },
@@ -103,12 +105,15 @@ export async function settleUnsureSends(
 ): Promise<void> {
   const mine = [...unsureSends].filter(([, u]) => get().sessions[u.sessionId])
   for (const [seq] of [...unsureSends]) if (!mine.some(([s]) => s === seq)) unsureSends.delete(seq)
-  for (const id of new Set(mine.map(([, u]) => u.sessionId))) await get().loadHistory(id, { rowsChanged: true })
-  for (const [seq, u] of mine) {
-    unsureSends.delete(seq)
-    const item = get().chat[u.sessionId]?.find((i) => i.seq === seq)
-    if (item?.kind === 'user' && item.pending) unsend(set, { ...u, seq }, 'Connection lost')
+  const settleIn = async (sessionId: string) => {
+    await get().loadHistory(sessionId, { rowsChanged: true })
+    for (const [seq, u] of mine.filter(([, sent]) => sent.sessionId === sessionId).reverse()) {
+      unsureSends.delete(seq)
+      const item = get().chat[sessionId]?.find((i) => i.seq === seq)
+      if (item?.kind === 'user' && item.pending) unsend(set, { ...u, seq }, 'Connection lost')
+    }
   }
+  await Promise.all([...new Set(mine.map(([, u]) => u.sessionId))].map(settleIn))
 }
 
 type SendActions = Pick<AppState, 'setDraft' | 'dismissKeptDraft' | 'attachFile' | 'send'>

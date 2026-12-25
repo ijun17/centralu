@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { imageMime } from '../dev-services/fs.js'
 import type { Os, OsDirent, OsStats } from '../os/port.js'
-import { decodeEntities } from './html-text.js'
+import { decodeEntities, spliced, tagsOf, type Written } from './html-text.js'
 
 const MAX_LISTED = 2000
 
@@ -60,46 +60,6 @@ export function throughNoLink(os: Os, folder: string, file: string): boolean {
   }
 }
 
-const COMMENT_OR_TAG = /<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<(\/?[a-z][^\s/>]*)/gi
-
-const ATTRIBUTE = /[\s/]*([^\s/>=][^\s/>=]*)(?:\s*=\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\s"'>][^\s>]*)))?/dy
-
-const TEXT_ENDS: Record<string, RegExp> = { script: /<\/script(?=[\s/>])|$/gi, style: /<\/style(?=[\s/>])|$/gi, textarea: /<\/textarea(?=[\s/>])|$/gi, title: /<\/title(?=[\s/>])|$/gi }
-
-type Written = { value: string; from: number; to: number }
-
-function* imageSources(html: string): Generator<Written> {
-  const next = new RegExp(COMMENT_OR_TAG)
-  for (let m = next.exec(html); m; m = next.exec(html)) {
-    const tag = m[1]?.toLowerCase()
-    if (!tag) continue
-    const { end, src } = attributesFrom(html, next.lastIndex)
-    next.lastIndex = endOfText(html, tag, end)
-    if (tag === 'img' && src) yield src
-  }
-}
-
-function endOfText(html: string, tag: string, from: number): number {
-  const ends = Object.hasOwn(TEXT_ENDS, tag) ? TEXT_ENDS[tag] : undefined
-  if (!ends) return from
-  ends.lastIndex = from
-  return ends.exec(html)?.index ?? html.length
-}
-
-function attributesFrom(html: string, start: number): { end: number; src: Written | null } {
-  const attribute = new RegExp(ATTRIBUTE)
-  attribute.lastIndex = start
-  let end = start
-  let src: Written | null = null
-  for (let a = attribute.exec(html); a; a = attribute.exec(html)) {
-    end = attribute.lastIndex
-    if (src || a[1]?.toLowerCase() !== 'src') continue
-    const [from, to] = a.indices?.[2] ?? a.indices?.[3] ?? a.indices?.[4] ?? [end, end]
-    src = { value: html.slice(from, to), from, to }
-  }
-  return { end, src }
-}
-
 function namedImage(images: ReportImages, src: string): ReportImage | undefined {
   const path = decodeEntities(src).trim().replace(/[?#][\s\S]*$/, '').replace(/^(?:\.\/)+/, '')
   try {
@@ -112,11 +72,11 @@ function namedImage(images: ReportImages, src: string): ReportImage | undefined 
 export async function withImages(html: string, images: ReportImages, max: number, read: (image: ReportImage, max: number) => Promise<Buffer | null>): Promise<string> {
   if (images.size === 0) return html
   let left = max - Buffer.byteLength(html)
-  const parts: string[] = []
-  let done = 0
+  const changes: Written[] = []
   const seen = new Map<ReportImage, string | null>()
-  for (const { value, from, to } of imageSources(html)) {
-    const image = namedImage(images, value)
+  for (const { name, attributes } of tagsOf(html)) {
+    const src = name === 'img' ? attributes.get('src') : undefined
+    const image = src && namedImage(images, src.value)
     if (!image) continue
     let uri = seen.get(image)
     if (uri === undefined) {
@@ -127,8 +87,7 @@ export async function withImages(html: string, images: ReportImages, max: number
     }
     if (uri === null || uri.length > left) continue
     left -= uri.length
-    parts.push(html.slice(done, from), uri)
-    done = to
+    changes.push({ ...src, value: uri })
   }
-  return parts.join('') + html.slice(done)
+  return spliced(html, changes)
 }
