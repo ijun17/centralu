@@ -396,7 +396,7 @@ mod tests {
     }
 
     #[test]
-    fn a_window_that_quits_before_its_host_is_chosen_starts_none() {
+    fn a_host_asked_for_after_the_window_was_shut_down_is_not_started() {
         struct Quiet;
         impl StatusSink for Quiet {
             fn status(&self, _: &HostStatus) {}
