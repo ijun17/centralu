@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -185,23 +185,41 @@ describe('the host process, started for real', () => {
     expect(existsSync(join(s.dir, 'probe-env'))).toBe(false)
   }, 60_000 * SLOW)
 
+  it('tells the window which Node the login shell finds, its own on Windows, and no one else (#3188)', async () => {
+    const own = { path: realpathSync.native(process.execPath), version: process.version }
+    for (const [startedBy, told] of [['app', [{ node: posix ? null : own }]], ['', []]] as const) {
+      const s = setup()
+      const host = startHost(s, ['--watch-parent'], { CC_STARTED_BY: startedBy })
+      let said = ''
+      host.p.stdout.on('data', (d: Buffer) => (said += String(d)))
+      const nodes = () => said.split('\n').filter((l) => l.startsWith('{"node"')).map((l) => JSON.parse(l) as unknown)
+      await host.ready
+      await eventually(() => s.log().includes('PATH augmented') && nodes().length >= told.length, 30_000)
+      host.p.stdin.end()
+      expect(await host.exited).toBe(0)
+      expect(nodes()).toEqual(told)
+    }
+  }, 120_000 * SLOW)
+
   async function hostWhoseShellHangs() {
     const s = setup()
+    const partWay = join(s.dir, 'worktrees', 'places', `.gone-${randomUUID()}`)
+    mkdirSync(partWay, { recursive: true })
     const pidFile = join(s.dir, 'shell-pid')
     writeFileSync(s.shell, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 30\n`)
     const host = startHost(s, [], { CC_HOST_TOKEN: token })
-    return { host, port: await host.ready, shell: await pidIn(pidFile, 30_000) }
+    return { host, partWay, port: await host.ready, shell: await pidIn(pidFile, 30_000) }
   }
 
-  it.skipIf(!posix)('is ready while its login shell has not answered: the lists come at once, what runs git waits for the PATH (#3188)', async () => {
-    const { host, port, shell } = await hostWhoseShellHangs()
+  it.skipIf(!posix)('is ready while its login shell has not answered: the lists come at once, what runs git and the clean-up wait for the PATH (#3188)', async () => {
+    const { host, partWay, port, shell } = await hostWhoseShellHangs()
     let withGit = false
     const waiting = rpc(port, token, 'projects.list', {}).then(() => (withGit = true))
     expect(await rpc(port, token, 'projects.list', { withoutGit: true })).toEqual([])
     expect(await rpc(port, token, 'sessions.list', undefined)).toEqual([])
-    expect({ asked: alive(shell), withGit }).toEqual({ asked: true, withGit: false })
+    expect({ asked: alive(shell), withGit, leftOver: existsSync(partWay) }).toEqual({ asked: true, withGit: false, leftOver: true })
     await waiting
-    await eventually(() => !alive(shell))
+    await eventually(() => !alive(shell) && !existsSync(partWay), 30_000)
     host.p.kill('SIGTERM')
     expect(await host.exited).toBe(0)
   }, 60_000 * SLOW)

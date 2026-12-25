@@ -18,6 +18,8 @@ const { Store } = await import('../dev-services/store.js')
 const { Drain } = await import('../drain.js')
 const { takeLaunchEnv } = await import('../lifecycle/launch-env.js')
 const { seedSession } = await import('../links/links-world.test-helpers.js')
+const { withMachine } = await import('../links/linked-pair.test-helpers.js')
+const { storeMirror } = await import('../links/stored.js')
 const { FakeAdapter } = await import('../sessions/manager.test-helpers.js')
 const { removeTree, tempRoot } = await import('../temp-dir.test-helpers.js')
 const { wire: wireTerminal } = await import('../terminal/index.js')
@@ -40,6 +42,7 @@ afterEach(async () => {
 async function hostWhosePathIsUnknown() {
   store.projects.addProject({ id: 'p1', path: dir, name: 'p1' })
   seedSession(store, 'p1', 's1')
+  storeMirror(withMachine(store)).replace('m1', 'projects', [{ id: 'far', path: '/far', name: 'far' }])
   const adapter = new FakeAdapter()
   const detect = vi.spyOn(adapter, 'detect')
   const deps: Parameters<typeof assemble>[0] = {
@@ -82,7 +85,7 @@ it('answers what the first screen asks while the login shell has not answered, a
     ['workspace.load'],
   ]
   const answers = Object.fromEntries(await Promise.all(asked.map(async ([method, params]) => [method, await host.call(method, params)])))
-  expect(answers).toMatchObject({ 'projects.list': [{ id: 'p1' }], 'sessions.list': [{ id: 's1' }], 'agents.known': [{ name: 'claude' }], 'machines.list': [] })
+  expect(answers).toMatchObject({ 'projects.list': [{ id: 'p1' }, { id: 'm1.far', unreachable: true }], 'sessions.list': [{ id: 's1' }], 'agents.known': [{ name: 'claude' }], 'machines.list': [{ id: 'm1', status: 'connecting' }] })
   expect(started).toEqual([])
   expect(host.detect).not.toHaveBeenCalled()
 })
