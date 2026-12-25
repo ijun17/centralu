@@ -65,7 +65,7 @@ export function useMissingRows({
     virtualizer.scrollOffset = el.scrollTop
     let settled = el.scrollTop === from
     for (const { index, size } of drawn) {
-      const height = heightDrawn(index) ?? size
+      const height = heightDrawn(index) || size
       if (height === size) continue
       virtualizer.resizeItem(index, height)
       settled = false

@@ -274,6 +274,98 @@ test('dropping leaves it exactly as previewed — the preview moves no panel nod
   expect(await readScroll()).toBe(scrolled)
 })
 
+test('the picture of a dragged panel takes in no message out of sight (#3254)', async ({ page }) => {
+  await setup(page)
+  const a = await newSession(page, 'alpha', 'claude', 'first')
+  const b = await newSession(page, 'alpha', 'claude', 'second')
+  await openGrid(page, [a, b])
+  await page.evaluate((sid: string) => {
+    const store = (window as never as { __store: any }).__store
+    const said = Array.from({ length: 200 }, (_, i) => ({ kind: i % 2 ? 'assistant' : 'user', seq: 1000 + i, text: `past conversation ${i}` }))
+    store.setState({ chat: { ...store.getState().chat, [sid]: said } })
+    ;(window as never as { __mock: any }).__mock.emit({ type: 'state_change', sessionId: sid, state: 'working' })
+  }, a)
+  const stream = page.getByTestId(`grid-panel-${a}`).getByTestId('chat-stream')
+  const drawn = () => stream.evaluate((el) => ({ top: el.scrollTop, height: el.scrollHeight, rows: [...el.querySelectorAll<HTMLElement>('[data-index]')].map((row) => row.offsetHeight) }))
+  await expect
+    .poll(async () => {
+      await stream.evaluate((el) => (el.scrollTop = 5000))
+      const was = await drawn()
+      return stream.evaluate(async (el, was) => {
+        for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r))
+        const view = el.getBoundingClientRect()
+        const tops = [...el.querySelectorAll('[data-index]')].map((row) => row.getBoundingClientRect().top)
+        return el.scrollTop === was.top && el.scrollHeight === was.height && tops.some((top) => top < view.top - 200) && tops.some((top) => top > view.bottom + 200)
+      }, was)
+    })
+    .toBe(true)
+  await expect(stream.locator('[data-sized-rows] ~ *').getByTestId('turn-state')).toBeAttached()
+
+  await page.evaluate(() => {
+    const w = window as never as { __picture: { beyond: number; row: number; list: number } }
+    DataTransfer.prototype.setDragImage = (card) => {
+      const seen = card.getBoundingClientRect()
+      const boxes = [...card.querySelectorAll('*')]
+        .filter((el) => {
+          const style = getComputedStyle(el)
+          return style.position !== 'static' || style.overflow !== 'visible' || style.opacity !== '1' || style.transform !== 'none'
+        })
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0)
+      w.__picture = {
+        beyond: Math.max(...boxes.map((r) => Math.max(seen.top - r.top, r.bottom - seen.bottom))),
+        row: Math.max(...[...card.querySelectorAll('[data-index]')].map((el) => el.getBoundingClientRect().height)),
+        list: card.querySelector('[data-testid="chat-stream"]')!.scrollHeight,
+      }
+    }
+  })
+  const before = await drawn()
+  await startDrag(page, a)
+  const picture = await page.evaluate(() => (window as never as { __picture: { beyond: number; row: number; list: number } }).__picture)
+  expect(picture.list).toBeGreaterThan(5000)
+  expect(picture.row).toBeGreaterThan(0)
+  expect(picture.beyond).toBeLessThan(picture.row)
+  await expect.poll(drawn).toEqual(before)
+})
+
+test('the picture of a dragged panel shows what the panel shows, with a card of its session out of sight above (#3254)', async ({ page }) => {
+  await setup(page)
+  const a = await newSession(page, 'alpha', 'claude', 'first')
+  const b = await newSession(page, 'alpha', 'claude', 'second')
+  await openGrid(page, [a, b])
+  await page.evaluate((sid: string) => {
+    for (const requestId of ['q1', 'q2']) {
+      const options = Array.from({ length: 30 }, (_, i) => ({ label: `${requestId} choice ${i}` }))
+      ;(window as never as { __mock: any }).__mock.emit({ type: 'question_request', sessionId: sid, requestId, questions: [{ question: 'Which one?', header: 'Pick', options, multiSelect: false }] })
+    }
+  }, a)
+  const stream = page.getByTestId(`grid-panel-${a}`).getByTestId('chat-stream')
+  await expect(stream.getByTestId('question-card')).toHaveCount(2)
+  const place = () =>
+    stream.evaluate(async (el) => {
+      for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r))
+      const [first, second] = [...el.querySelectorAll('[data-testid="question-card"]')].map((card) => card.getBoundingClientRect())
+      const aboveView = first!.bottom < el.getBoundingClientRect().top - 40
+      const awayFromEnd = el.scrollHeight - el.clientHeight - el.scrollTop > 150
+      return aboveView && awayFromEnd ? second!.top : null
+    })
+  await expect
+    .poll(async () => {
+      await stream.evaluate((el) => (el.scrollTop = el.scrollHeight - el.clientHeight - 200))
+      return place()
+    })
+    .not.toBeNull()
+
+  await page.evaluate(() => {
+    DataTransfer.prototype.setDragImage = (card) => {
+      ;(window as never as { __second: number }).__second = card.querySelectorAll('[data-testid="question-card"]')[1]!.getBoundingClientRect().top
+    }
+  })
+  const before = await place()
+  await startDrag(page, a)
+  expect(await page.evaluate(() => (window as never as { __second: number }).__second)).toBe(before)
+})
+
 test('a finished session opened from the inbox that is in the grid goes to that panel in the grid', async ({ page }) => {
   await setup(page)
   const a = await newSession(page, 'alpha', 'claude', 'first')
