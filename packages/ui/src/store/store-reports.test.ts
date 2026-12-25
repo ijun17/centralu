@@ -92,6 +92,15 @@ describe('the Report view', () => {
     expect(useStore.getState().reports?.map((r) => r.id)).toEqual(['2026-12-15-new'])
   })
 
+  it('sees a report opened from its card change before the first list (#3200)', async () => {
+    const platform = withReports()
+    const [entry] = await platform.reports.list()
+    useStore.getState().openReport('2026-12-15-new', entry)
+    platform.mockReports.write(report('2026-12-15-new', 9))
+    rereadFor({ type: 'reports_changed' }, useStore.setState, useStore.getState)
+    await expect.poll(() => reportOpen(useStore.getState())?.modifiedAt).toBe(9)
+  })
+
   it('lists the reports left after one opened from its card is deleted before the first list (#3200)', async () => {
     const platform = withReports()
     const [entry] = await platform.reports.list()
