@@ -186,8 +186,10 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    the person or the Assistant deletes it. The host reads its `index.html` and puts into the page the image files of
    that folder its `<img src>` name: regular files only, never through a link, and nothing outside the folder. Each
    page has an address of its own, which opens that page and nothing else, and its frame
-   can show no other. Guard: `reports/reports.test.ts`, `miniapps/views/opaque-page.test.ts`, `transport/server.test.ts`,
-   `e2e/reports.spec.ts`.
+   can show no other. The page that prints a report, opened in the default browser, isolates it the same way and lets it
+   show dialogs besides, since the report itself asks to print. Guard: `reports/reports.test.ts`,
+   `miniapps/views/opaque-page.test.ts`, `miniapps/views/print-page.test.ts`, `transport/server.test.ts`,
+   `e2e/reports.spec.ts`, `e2e/report-print.spec.ts`.
 9. **Nothing sends a mini app's error bundles to an agent by itself**: an agent could break and fix a mini app in a loop
    behind the person's back. Guard: UNGUARDED.
 10. **A linked machine's view is served on the hub's own door, under the hub's own secret, and one call reaches one
