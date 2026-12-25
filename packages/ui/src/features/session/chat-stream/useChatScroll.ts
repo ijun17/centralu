@@ -301,7 +301,7 @@ export function useChatScroll({
     if (!el) return
 
     if (stillLanding.current) {
-      lastTop.current = el.scrollTop
+      if (isAtEnd(el)) lastTop.current = el.scrollTop
       lastHeight.current = el.scrollHeight
       return
     }

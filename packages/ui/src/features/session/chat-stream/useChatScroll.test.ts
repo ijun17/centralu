@@ -155,6 +155,19 @@ describe('landing when a conversation opens', () => {
     expect(scroller.scrollTop).toBe(300)
     expect(view.settling).toBe(false)
   })
+
+  it('a view moved up as the rows measure taller stays there, its scroll event coming after them (#3148)', () => {
+    const chat = rows(1, 20)
+    show('s1', chat)
+    runFrames(2)
+    scroller.scrollTop = 0
+    show('s1', chat, 700)
+    act(() => view.onScroll())
+    runFrames()
+    show('s1', chat, 1000)
+    runFrames()
+    expect(scroller.scrollTop).toBe(0)
+  })
 })
 
 describe('landing on a search hit', () => {
