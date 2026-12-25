@@ -8,7 +8,7 @@ import { omitKey } from './patch.js'
 import { coalescedRead } from './single-flight.js'
 import { computeInbox } from './inbox.js'
 import { blockProjectIds, machineNameOf } from './names.js'
-import { assistantPanelShown } from './screens.js'
+import { assistantPanelShown } from './assistant-sessions.js'
 
 const nextPick = (o: Overlay): number => (o?.kind === 'git' ? o.pick : 0) + 1
 

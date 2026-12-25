@@ -253,7 +253,7 @@ export function assistantSessionsTests(): void {
 
     test('a sidebar drawn from a layout file lists none of them, and its Assistant row stays lit', async ({ page }) => {
       await assistantWith(page, 'alpha')
-      await page.evaluate((text) => (window as unknown as AppWindow).__store.getState().setPrefs({ sidebarLayout: { now: text, before: null } }), LAYOUTS.centralu!.text)
+      await page.evaluate((text) => (window as unknown as AppWindow).__store.getState().setPrefs({ sidebarLayout: { now: text, before: null } }), LAYOUTS.centralu.text)
       await expect(page.getByTestId('drawn-sidebar')).toBeVisible()
       await row(page, 'alpha').click()
       await expect.poll(() => focused(page)).toBe('orc-child-alpha')

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@cc/core'
 import { MockPlatform } from '@cc/platform/mock'
-import { ASSISTANT_PANEL_DEFAULT, PANEL_DEFAULT, PANEL_MIN, SIDEBAR_MAX, assistantOnScreen, assistantPanelShown, assistantSessions, useStore } from './store.js'
+import { ASSISTANT_PANEL_DEFAULT, PANEL_DEFAULT, PANEL_MIN, SIDEBAR_MAX, useStore } from './store.js'
+import { assistantOnScreen, assistantPanelShown, assistantSessions } from './assistant-sessions.js'
 import { resetStore } from './store.test-helpers.js'
 
 const row = (id: string, over: Partial<SessionSummary> = {}) => ({ id, kind: 'worker', projectId: null, appId: null, askedBy: null, ...over }) as SessionSummary

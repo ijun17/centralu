@@ -1,4 +1,5 @@
-import { assistantOnScreen, useStore } from '../../store/store.js'
+import { assistantOnScreen } from '../../store/assistant-sessions.js'
+import { useStore } from '../../store/store.js'
 import { menuRow } from './layout.js'
 import { CrownIcon } from '../../components/icons.jsx'
 import { SESSION_MIME } from './reorder.js'

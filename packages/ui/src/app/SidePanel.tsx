@@ -95,13 +95,12 @@ export function SidePanel({
 }
 
 function PanelHeader({ id, children }: { id: PanelId; children: ReactNode }) {
-  const togglePanel = useStore((s) => s.togglePanel)
   const sc = useShortcut()
   return (
     <DragRegion className="flex h-header items-center gap-2 border-b border-line-chrome px-3">
       {children}
       <span className="ml-auto flex shrink-0">
-        <IconButton label={`Collapse panel (${sc('mod', 'alt', 'B')})`} onClick={() => togglePanel(false)} testId={`${id}-close`} align="right">
+        <IconButton label={`Collapse panel (${sc('mod', 'alt', 'B')})`} onClick={() => useStore.getState().togglePanel(false)} testId={`${id}-close`} align="right">
           <ChevronIcon open={false} size={PANEL_FOLD_ICON} />
         </IconButton>
       </span>
@@ -110,12 +109,11 @@ function PanelHeader({ id, children }: { id: PanelId; children: ReactNode }) {
 }
 
 function CollapsedRail({ id }: { id: PanelId }) {
-  const togglePanel = useStore((s) => s.togglePanel)
   const sc = useShortcut()
   return (
     <div className="flex h-full w-8 shrink-0 flex-col items-center" data-testid={`${id}-rail`}>
       <DragRegion className="flex h-header w-full shrink-0 items-center justify-center">
-        <IconButton ref={overToggles[id]} label={`Expand panel (${sc('mod', 'alt', 'B')})`} onClick={() => togglePanel(true)} testId={`${id}-open`} align="right">
+        <IconButton ref={overToggles[id]} label={`Expand panel (${sc('mod', 'alt', 'B')})`} onClick={() => useStore.getState().togglePanel(true)} testId={`${id}-open`} align="right">
           <span className="inline-flex rotate-180">
             <ChevronIcon open={false} size={PANEL_FOLD_ICON} />
           </span>

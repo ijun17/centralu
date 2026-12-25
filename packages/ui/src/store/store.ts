@@ -26,9 +26,6 @@ import type { ProjectMiniapp } from './appKeys.js'
 export { gridAppViewKey, isApp } from './appKeys.js'
 import { rootAppOf, screenOf } from './screens.js'
 export {
-  assistantOnScreen,
-  assistantPanelShown,
-  assistantSessions,
   evidenceProjectOf,
   rootAppOf,
   gridScreenAppKeys,
