@@ -18,6 +18,7 @@ export type LifecycleHost = {
   blocker(e: MiniappEntry): Blocker | null
   spawnSpec(e: MiniappEntry, pipeId: number): SpawnSpec
   snapshot(e: MiniappEntry, stamp: string): void
+  folderChanged(e: MiniappEntry): void
   find(ref: MiniappRef): MiniappEntry | undefined
   label(ref: MiniappRef): string
   busyRecorded(e: MiniappEntry, reason: string | null): void
@@ -30,11 +31,11 @@ export class MiniappLifecycle {
   private pipeSeq = 0
   private spawned = new Set<MiniappProcess>()
 
-  async use<T>(e: MiniappEntry, fn: (proc: MiniappProcess) => Promise<T>): Promise<T> {
+  async use<T>(e: MiniappEntry, fn: (proc: MiniappProcess) => Promise<T>, stamp?: string): Promise<T> {
     e.life.inflight += 1
     this.clearIdle(e)
     try {
-      return await fn(await this.ensureRunning(e))
+      return await fn(await this.ensureRunning(e, stamp))
     } finally {
       e.life.inflight -= 1
       if (e.life.inflight === 0) for (const w of e.life.idleWaiters.splice(0)) w()
@@ -58,7 +59,7 @@ export class MiniappLifecycle {
     })
   }
 
-  private ensureRunning(e: MiniappEntry): Promise<MiniappProcess> {
+  private ensureRunning(e: MiniappEntry, stamp?: string): Promise<MiniappProcess> {
     const L = e.life
     const blocked = this.host.blocker(e)
     if (blocked) throw new MiniappUnavailableError(blocked.reason)
@@ -72,10 +73,8 @@ export class MiniappLifecycle {
       if (L.epoch !== epoch || this.host.disposed()) throw new MiniappUnavailableError('The mini app changed or was stopped, so this start was abandoned')
       const usedPrior = L.verdict !== undefined
       const pipeId = ++this.pipeSeq
-      if (keepsVersions(e)) {
-        L.stamp = folderFingerprint(e.dir)
-        this.host.snapshot(e, L.stamp)
-      }
+      L.stamp = stamp ?? folderFingerprint(e.dir)
+      if (keepsVersions(e)) this.host.snapshot(e, L.stamp)
       let proc: MiniappProcess
       try {
         proc = await MiniappProcess.start({
@@ -112,7 +111,11 @@ export class MiniappLifecycle {
       }
       this.remember(proc)
       L.verdict = proc.verdict() ?? L.verdict
-      L.stamp = folderFingerprint(e.dir)
+      const readyStamp = folderFingerprint(e.dir)
+      const changed = readyStamp !== L.stamp
+      if (changed && !L.changedInLastStart) this.host.folderChanged(e)
+      else L.stamp = readyStamp
+      L.changedInLastStart = changed
       L.loaded = L.stamp
       L.proc = proc
       L.pipeId = pipeId

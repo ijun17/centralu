@@ -26,6 +26,7 @@ export type Life = {
   idleWaiters: (() => void)[]
   stamp: string | null
   loaded: string | null
+  changedInLastStart: boolean
   idle: NodeJS.Timeout | null
   tools: MiniappTool[] | null
   toolWarnings: string[]
@@ -105,6 +106,7 @@ export function newEntry(scope: Scope, found: ScannedMiniapp, reservedIds: reado
       idleWaiters: [],
       stamp: null,
       loaded: null,
+      changedInLastStart: false,
       idle: null,
       tools: null,
       toolWarnings: [],

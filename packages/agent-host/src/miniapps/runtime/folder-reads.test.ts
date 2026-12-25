@@ -56,12 +56,12 @@ afterEach(async () => {
 })
 
 describe('how often a mini app folder is read', () => {
-  it('a start reads it once', async () => {
+  it('a start reads it before and when it is ready', async () => {
     plant('notes')
     rt.refresh()
     reads.mockClear()
     await start('notes')
-    expect(foldersRead()).toEqual(['notes'])
+    expect(foldersRead()).toEqual(['notes', 'notes'])
   })
 
   it('an event outside every mini app folder reads none', async () => {

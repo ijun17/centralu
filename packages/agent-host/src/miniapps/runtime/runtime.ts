@@ -87,6 +87,7 @@ export class Miniapps {
       blocker: (e) => this.blocker(e),
       spawnSpec: (e, pipeId) => this.startEnv.spawnSpec(e, pipeId),
       snapshot: (e, stamp) => void this.handover.snapshot(appKeyOf(e.ref), e.dir, 'started', stamp),
+      folderChanged: (e) => this.reflector.folderChanged(e),
       find: (ref) => this.find(ref),
       label: (ref) => this.label(ref),
       busyRecorded: (e, reason) =>
