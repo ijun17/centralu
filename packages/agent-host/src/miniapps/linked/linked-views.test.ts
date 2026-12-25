@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { request } from 'node:http'
 import { HostServer } from '../../transport/server.js'
 import { OriginPorts, type PortBook } from '../views/origin-ports.js'
@@ -12,8 +12,6 @@ import { Qualifier } from '../../links/qualifier.js'
 import { Router, type RoutedMachine } from '../../links/router.js'
 import { METHOD_RIGHTS, ROUTES } from '../../rpc.js'
 
-const HUB_SECRET = 'linked-views-hub-secret-0123456789abcdef'
-const REMOTE_SECRET = 'linked-views-remote-secret-0123456789abc'
 const HOST_ORIGIN = 'http://127.0.0.1:5174'
 
 const closers: (() => Promise<void>)[] = []
@@ -45,7 +43,7 @@ function memoryBook() {
 
 function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = {}) {
   const book = memoryBook()
-  const views = new ViewHost({ secret: REMOTE_SECRET, allowedOrigins: [HOST_ORIGIN], source: source(docs, modes), ports: book.ports, hostPort: () => 17175, log: () => {} })
+  const views = new ViewHost({ allowedOrigins: [HOST_ORIGIN], source: source(docs, modes), ports: book.ports, hostPort: () => 17175, log: () => {} })
   closers.push(() => views.dispose())
   const m: RoutedMachine & { reachable: boolean; asked: unknown[]; answer?: (p: { instanceId: string }) => unknown } = {
     id: 'm1',
@@ -54,9 +52,10 @@ function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = 
     reachable: true,
     asked: [],
     async call(method, params) {
+      const p = params as { instanceId: string }
+      if (method === 'apps.closeView') return views.close(p.instanceId)
       if (method !== 'apps.viewDocument') throw new Error(`unexpected ${method}`)
       this.asked.push(params)
-      const p = params as { instanceId: string }
       if (this.answer) return this.answer(p)
       const d = await views.document(p.instanceId)
       return { appId: d.app.appId, projectId: d.app.projectId, uri: d.uri, origin: d.origin, resource: d.resource }
@@ -69,11 +68,18 @@ function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = 
 }
 
 async function hub(m: RoutedMachine, own: { docs?: Record<string, Doc>; modes?: Record<string, OriginMode>; remote?: RemoteViews; port?: number } = {}) {
-  const router = new Router({ routes: ROUTES, local: async () => Promise.reject(new Error('This mini app view is not open')), machines: () => [m], reportsChanged: () => {} })
+  const router = new Router({
+    routes: ROUTES,
+    local: async (method, params) => {
+      if (method !== 'apps.closeView') throw new Error('This mini app view is not open')
+      views.close((params as { instanceId: string }).instanceId)
+    },
+    machines: () => [m],
+    reportsChanged: () => {},
+  })
   const book = memoryBook()
   let port: number | null = null
   const views = new ViewHost({
-    secret: HUB_SECRET,
     allowedOrigins: [HOST_ORIGIN],
     source: source(own.docs ?? {}, own.modes ?? {}),
     ports: book.ports,
@@ -81,13 +87,13 @@ async function hub(m: RoutedMachine, own: { docs?: Record<string, Doc>; modes?: 
     remote: own.remote ?? linkedViews((method, params) => router.handle(method, params)),
     log: () => {},
   })
-  const server = new HostServer({ rights: METHOD_RIGHTS, port: own.port ?? 0, token: 'tok', onRpc: async () => ({}), http: { secret: HUB_SECRET, routes: views.routes } })
+  const server = new HostServer({ rights: METHOD_RIGHTS, port: own.port ?? 0, token: 'tok', onRpc: async () => ({}), http: views })
   port = await server.listen()
   closers.push(async () => {
     await views.dispose()
     await server.close()
   })
-  return { views, port, book }
+  return { views, port, book, close: (instanceId: string) => router.handle('apps.closeView', { instanceId }) }
 }
 
 function get(url: string) {
@@ -101,6 +107,16 @@ function get(url: string) {
     req.on('error', reject)
     req.end()
   })
+}
+
+async function laterGet(url: string) {
+  const now = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 60_000)
+  try {
+    return await get(url)
+  } finally {
+    clock.mockRestore()
+  }
 }
 
 function pageConfig(body: string): Record<string, string> {
@@ -124,7 +140,7 @@ describe('the hub serves a linked machine’s app views (security.md §6.10)', (
     const h = await hub(remote.m)
 
     const frame = await h.views.frame({ app: HUB_BOARD, instanceId: `m1.${instanceId}`, hostOrigin: HOST_ORIGIN })
-    expect(frame.url.startsWith(`http://127.0.0.1:${h.port}/${HUB_SECRET}/views/m1.${instanceId}/?`)).toBe(true)
+    expect(frame.url).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${h.port}/[\\w-]{43}/views/m1\\.${instanceId}/$`))
     expect(frame.sandbox.csp.connectDomains).toEqual(['https://api.example.com'])
     expect(remote.m.asked).toEqual([{ instanceId }])
 
@@ -136,10 +152,7 @@ describe('the hub serves a linked machine’s app views (security.md §6.10)', (
     expect(cfg).toMatchObject({ mode: 'opaque', hostOrigin: HOST_ORIGIN, sandbox: 'allow-scripts allow-forms' })
     expect(cfg.html).toContain('from-the-machine')
     expect(cfg.html).toContain('<script')
-    for (const text of [frame.url, page.body]) {
-      expect(text).not.toContain(REMOTE_SECRET)
-      expect(text).not.toContain('17175')
-    }
+    for (const text of [frame.url, page.body]) expect(text).not.toContain('17175')
     expect(remote.book.assigned()).toEqual({})
   })
 
@@ -183,6 +196,8 @@ describe('the hub serves a linked machine’s app views (security.md §6.10)', (
     expect((await get(swap(served.hubProject!.src, remoteProject))).status).toBe(404)
     expect((await get(swap(served.remoteProject!.src, hubProject))).status).toBe(404)
     expect((await get(swap(served.remoteProject!.src, remoteUser))).status).toBe(404)
+    const at = (to: string) => served.remoteProject!.src.replace(served.remoteProject!.appOrigin, served[to]!.appOrigin)
+    expect(await Promise.all(['remoteProject', 'remoteUser', 'hubProject'].map(async (to) => (await get(at(to))).status))).toEqual([200, 404, 404])
   })
 
   it('the instance decides the app, and a machine’s answer has to name its own machine', async () => {
@@ -208,32 +223,72 @@ describe('the hub serves a linked machine’s app views (security.md §6.10)', (
   it('an instance closed on its machine is no longer served', async () => {
     const remote = machine({ 'p1/board ui://board/main': { html: '<p>b</p>' } })
     const { instanceId } = remote.views.open(BOARD, 'ui://board/main')
-    remote.views.close(instanceId)
     const h = await hub(remote.m)
+    const { url } = await h.views.frame({ app: HUB_BOARD, instanceId: `m1.${instanceId}`, hostOrigin: HOST_ORIGIN })
+    remote.views.close(instanceId)
     await expect(h.views.frame({ app: HUB_BOARD, instanceId: `m1.${instanceId}`, hostOrigin: HOST_ORIGIN })).rejects.toThrow(/not open/)
-    const page = await get(`http://127.0.0.1:${h.port}/${HUB_SECRET}/views/m1.${instanceId}/?host=${encodeURIComponent(HOST_ORIGIN)}`)
-    expect(page.status).toBe(404)
+    expect((await laterGet(url)).status).toBe(404)
   })
 
-  it('a hub that never gave the address out serves it all the same: nothing is held on the hub (a swap)', async () => {
+  it('a hub that never showed the view gives it an address all the same: nothing of the view is held on the hub (a swap)', async () => {
     const remote = machine({ 'p1/board ui://board/main': { html: '<p id="still">b</p>' } })
     const id = `m1.${remote.views.open(BOARD, 'ui://board/main').instanceId}`
     const first = await hub(remote.m)
     const url = (await first.views.frame({ app: HUB_BOARD, instanceId: id, hostOrigin: HOST_ORIGIN })).url
     const next = await hub(remote.m)
-    const page = await get(url.replace(`:${first.port}/`, `:${next.port}/`))
+    expect((await get(url.replace(`:${first.port}/`, `:${next.port}/`))).status).toBe(404)
+    const page = await laterGet((await next.views.frame({ app: HUB_BOARD, instanceId: id, hostOrigin: HOST_ORIGIN })).url)
     expect(page.status).toBe(200)
     expect(pageConfig(page.body).html).toContain('still')
+  })
+
+  it.each([
+    { kept: 'machine', others: 'hub', closed: 'here' },
+    { kept: 'machine', others: 'machine', closed: 'here' },
+    { kept: 'hub', others: 'machine', closed: 'on the machine alone' },
+  ] as const)('an open view of the $kept keeps its addresses after 1001 others of the $others, closed $closed', async ({ kept, others, closed }) => {
+    const docs = { 'p1/board ui://board/main': { html: '<p>b</p>' } }
+    const modes = { 'p1/board': 'app' } as const
+    const remote = machine(docs, modes)
+    const h = await hub(remote.m, { docs, modes })
+    const shown = async (whose: 'hub' | 'machine') => {
+      const { instanceId } = (whose === 'hub' ? h : remote).views.open(BOARD, 'ui://board/main')
+      const id = whose === 'hub' ? instanceId : `m1.${instanceId}`
+      const { url } = await h.views.frame({ app: whose === 'hub' ? BOARD : HUB_BOARD, instanceId: id, hostOrigin: HOST_ORIGIN })
+      return { url, close: async () => (closed === 'here' ? h.close(id) : remote.views.close(instanceId)) }
+    }
+
+    const { url } = await shown(kept)
+    const { src } = pageConfig((await get(url)).body)
+    for (let i = 0; i < 1001; i++) await (await shown(others)).close()
+    expect([(await get(src!)).status, (await get(url)).status]).toEqual([200, 200])
+  })
+
+  it('a machine’s view closed from here is found at neither address any more', async () => {
+    const docs = { 'p1/board ui://board/main': { html: '<p>b</p>' } }
+    const remote = machine(docs, { 'p1/board': 'app' })
+    const h = await hub(remote.m)
+    const id = `m1.${remote.views.open(BOARD, 'ui://board/main').instanceId}`
+    const { url } = await h.views.frame({ app: HUB_BOARD, instanceId: id, hostOrigin: HOST_ORIGIN })
+    const { src } = pageConfig((await get(url)).body)
+    const statuses = async () => [(await get(url)).status, (await get(src!)).status]
+    remote.m.reachable = false
+    await expect(h.close(id)).rejects.toThrow()
+    expect(await statuses()).toEqual([200, 200])
+    remote.m.reachable = true
+    await h.close(id)
+    expect(await statuses()).toEqual([404, 404])
   })
 
   it('a machine that is away: the address fails, saying to retry, and the page is a 404', async () => {
     const remote = machine({ 'p1/board ui://board/main': { html: '<p>b</p>' } })
     const id = `m1.${remote.views.open(BOARD, 'ui://board/main').instanceId}`
     const h = await hub(remote.m)
+    const { url } = await h.views.frame({ app: HUB_BOARD, instanceId: id, hostOrigin: HOST_ORIGIN })
     remote.m.reachable = false
     const err = await h.views.frame({ app: HUB_BOARD, instanceId: id, hostOrigin: HOST_ORIGIN }).catch((e: unknown) => e)
     expect(err).toMatchObject({ retryable: true, data: { machine: 'm1', reason: 'unreachable' } })
-    expect((await get(`http://127.0.0.1:${h.port}/${HUB_SECRET}/views/${id}/?host=${encodeURIComponent(HOST_ORIGIN)}`)).status).toBe(404)
+    expect((await laterGet(url)).status).toBe(404)
   })
 
   it('a machine the person disconnected: the view tells the person where to connect it', async () => {
