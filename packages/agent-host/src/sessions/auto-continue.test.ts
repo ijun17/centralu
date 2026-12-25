@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { inInbox, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { LIMIT_NOTE, NETWORK_NOTE } from '../adapters/input-receipts.js'
+import { MAIL_ACCEPT_MS } from '../mail/mail.test-helpers.js'
 import { undeliveredNotice } from '../adapters/session-kit.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -182,6 +183,130 @@ describe('a turn the network stopped (#2238)', () => {
     await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[1] + TICK_MS)
     expect(handle.sent).toEqual([NETWORK_NOTE, NETWORK_NOTE])
     expect(a.session(id).state).toBe('working')
+  })
+
+  const said = (mark: number) => events.slice(mark).flatMap((e) => (e.type === 'interruption' ? [e.interruption] : []))
+  const working = (id: string): NormalizedEvent => ({ type: 'state_change', sessionId: id, state: 'working' })
+
+  async function handedOver(a = host(), before: (id: string) => Promise<unknown> = async () => {}) {
+    const { id, handle } = await cutByNetwork(a)
+    await before(id)
+    const mark = events.length
+    const take = handle.slowTake(false)
+    online = true
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS)
+    expect(handle.sent).toEqual([NETWORK_NOTE])
+    expect(said(mark)).toEqual([])
+    return { a, id, handle, mark, take }
+  }
+
+  it.each(['before', 'after'])('a continue whose turn begins late is never said to be a stop left for the person; the tool took the note %s it began, and it counts as a try (#3211)', async (taken) => {
+    const { a, id, handle, mark, take } = await handedOver()
+    if (taken === 'before') take()
+    handle.emit({ type: 'session_live', sessionId: id, live: true })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(said(mark)).toEqual([])
+    handle.emit(working(id))
+    take()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(said(mark)).toEqual([null])
+    handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: NO_DNS, retryable: true } })
+    expect(a.session(id).interruption?.autoContinue).toEqual({ tries: 1 })
+  })
+
+  it('a note counted as taken and refused once its turn runs says nothing of a continue that failed (#3211)', async () => {
+    const { id, handle, mark } = await handedOver()
+    await vi.advanceTimersByTimeAsync(MAIL_ACCEPT_MS)
+    handle.emit(working(id))
+    handle.refuseHeld(new Error('stopped'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(said(mark)).toEqual([null])
+    expect(lines(id, 'continue').filter((l) => l.level === 'warning')).toEqual([])
+  })
+
+  it('a turn the tool begins by itself ends the wait: nothing is sent after it', async () => {
+    const { id, handle } = await cutByNetwork()
+    const mark = events.length
+    handle.emit(working(id))
+    handle.emit({ type: 'turn_complete', sessionId: id })
+    online = true
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[4])
+    expect(said(mark)).toEqual([null])
+    expect(handle.sent).toEqual([])
+  })
+
+  it.each<[string, (w: Awaited<ReturnType<typeof handedOver>>) => unknown]>([
+    ['the tool refuses the note', ({ handle }) => handle.refuseHeld(new Error('no'))],
+    ['the tool refuses the note after it was counted as taken', async ({ handle }) => {
+      await vi.advanceTimersByTimeAsync(MAIL_ACCEPT_MS)
+      handle.refuseHeld(new Error('no'))
+    }],
+    ['the tool fails, and then refuses the note', ({ id, handle }) => {
+      handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'no thread', retryable: true } })
+      handle.refuseHeld(new Error('no'))
+    }],
+    ['its process goes after it took the note', ({ id, handle, take }) => {
+      take()
+      handle.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
+    }],
+    ['the person stops it', ({ a, id }) => a.rpc('agents.interrupt', { sessionId: id })],
+  ])('a continue that was handed over and never began ends in an unseen stop, said once: %s (#3211)', async (_why, ends) => {
+    const w = await handedOver()
+    await ends(w)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(said(w.mark)).toEqual([{ reason: 'network', at: expect.any(Number), detail: NO_DNS }])
+    expect(store.sessions.listSessions().find((s) => s.id === w.id)!.interruption).toEqual(w.a.session(w.id).interruption)
+  })
+
+  it.each<[string, (w: Awaited<ReturnType<typeof handedOver>>) => unknown]>([
+    ['a message of the person’s', ({ a, id }) => void a.mgr.inputs.send(id, 'go on')],
+    ['Don’t continue', async ({ a, id }) => expect(await a.rpc('sessions.stopContinue', { sessionId: id })).toEqual({ ok: true, stopped: false })],
+    ['the setting turned off', ({ a }) => void a.mgr.preferences.store.setUiPreferences({ continueOnNetwork: false })],
+  ])('%s after the hand-over says no stop: the continue is on its way (#3211)', async (_what, act) => {
+    const w = await handedOver()
+    w.handle.sendTracked = undefined
+    w.handle.send = (text) => void w.handle.sent.push(text)
+    await act(w)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(said(w.mark)).toEqual([])
+    w.handle.emit(working(w.id))
+    expect(said(w.mark)).toEqual([null])
+  })
+
+  it('a tool switch after the hand-over ends the stop and the wait: what the session loses later is said once (#3211)', async () => {
+    const { a, id, mark } = await handedOver()
+    await a.mgr.processes.switchTool(id, 'codex')
+    expect(said(mark)).toEqual([null])
+    a.mgr.events.onEvent(undeliveredNotice(id, 1, 'were still queued when the session closed', ['and the docs'], true)!)
+    a.mgr.events.onEvent({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
+    expect(said(mark)).toEqual([null, { reason: 'interrupted', at: expect.any(Number), undelivered: true }])
+  })
+
+  it('a host that ends between the hand-over and the turn leaves an unseen stop, not a wait: nothing is continued twice (#3211)', async () => {
+    const a = host()
+    const { id } = await handedOver(a, (id) => a.rpc('sessions.markRead', { sessionId: id, seq: a.session(id).lastSeq, at: a.session(id).interruption!.at }))
+    const b = host()
+    expect(b.session(id).interruption).toEqual({ reason: 'network', at: expect.any(Number), detail: NO_DNS })
+    expect(inInbox(b.session(id))).toBe(true)
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[4] * 2)
+    expect(b.adapter.created).toEqual([])
+  })
+
+  it('two sessions that one answer of the API sets free each say only their own turn (#3211)', async () => {
+    const a = host()
+    const one = await cutByNetwork(a)
+    const two = await cutByNetwork(a)
+    for (const { handle } of [one, two]) handle.slowTake(false)
+    const mark = events.length
+    online = true
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS + STAGGER_MS)
+    expect([one.handle.sent, two.handle.sent]).toEqual([[NETWORK_NOTE], [NETWORK_NOTE]])
+    expect(said(mark)).toEqual([])
+    one.handle.emit(working(one.id))
+    expect(said(mark)).toEqual([null])
+    two.handle.refuseHeld(new Error('no'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(said(mark)).toEqual([null, { reason: 'network', at: expect.any(Number), detail: NO_DNS }])
   })
 
   it('a finished turn starts the count over', async () => {
