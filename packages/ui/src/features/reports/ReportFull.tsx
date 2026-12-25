@@ -10,6 +10,7 @@ import { useStore } from '../../store/store.js'
 import { REPORT_FRAME_SANDBOX } from './PreviewCapture.jsx'
 import { reportPostOf } from './previews.js'
 import { ReportMenu } from './ReportMenu.jsx'
+import { useShownMode } from './useShownMode.js'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 const OPENABLE = /^(https?:|mailto:)/i
@@ -22,12 +23,13 @@ export function ReportFull({ report }: { report: ReportEntry }) {
   const [frame, setFrame] = useState<RpcResult<'reports.frame'> | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [link, setLink] = useState<string | null>(null)
+  const mode = useShownMode()
 
   useEffect(() => {
     let live = true
     setFrame(null)
     setFailed(null)
-    platform.reports.frame({ id: report.id, hostOrigin: window.location.origin, machine: report.machine, modifiedAt: report.modifiedAt }).then(
+    platform.reports.frame({ id: report.id, hostOrigin: window.location.origin, machine: report.machine, modifiedAt: report.modifiedAt, mode }).then(
       (f) => {
         if (!live) return
         setFrame(f)
@@ -42,7 +44,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
     return () => {
       live = false
     }
-  }, [platform, report.id, report.modifiedAt, report.machine])
+  }, [platform, report.id, report.modifiedAt, report.machine, mode])
 
   useEffect(() => {
     const heard = (e: MessageEvent) => {
@@ -62,7 +64,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor" data-testid="report-full">
-      <DragRegion className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line px-2 py-1.5">
+      <DragRegion className="flex h-header shrink-0 items-center gap-2 border-b border-line px-2">
         <IconButton label="All reports" onClick={() => useStore.getState().openReport(null)} testId="report-back">
           <StepIcon dir={-1} />
         </IconButton>

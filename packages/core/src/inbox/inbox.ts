@@ -1,4 +1,4 @@
-import { turnStop } from '@cc/protocol/client'
+import { isLossAlone, turnStop } from '@cc/protocol/client'
 import { waitsFor } from '../session/attention.js'
 import type { SessionSummary } from '../session/reducer.js'
 
@@ -95,8 +95,16 @@ export function arrivalOf(c: Partial<Pick<InboxCandidate, 'pendingApproval' | 'p
   const card = c.pendingApproval?.requestId ?? c.pendingQuestions?.[0]?.requestId
   if (card !== undefined) return { what: `card:${card}`, sharedCause: false }
   const stop = turnStop(c)
-  if (stop?.kind === 'error') return { what: 'error', sharedCause: false }
-  return stop?.kind === 'stopped' ? { what: `stop:${stop.reason}`, sharedCause: stop.reason !== 'interrupted' && !stop.undelivered } : null
+  if (!stop || stop.kind === 'wait') return null
+  const lossAlone = stop.kind === 'stopped' && isLossAlone(stop)
+  if (stop.kind === 'error' || (lossAlone && stop.error)) return { what: 'error', sharedCause: false }
+  return lossAlone ? null : { what: `stop:${stop.reason}`, sharedCause: stop.reason !== 'interrupted' && !stop.undelivered }
+}
+
+export function listedAlready(before: SessionSummary, now: SessionSummary): boolean {
+  const arrival = arrivalOf(now)?.what
+  const sameError = arrival === 'error' && before.state === 'error'
+  return waitsFor(before) !== null && (sameError || arrivalOf(before)?.what === arrival)
 }
 
 export function nextWaitingSession(inbox: readonly InboxItem[], currentId: string | null): string | null {

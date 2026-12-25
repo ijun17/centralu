@@ -241,7 +241,9 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `isProposalId` | `(id: string): boolean` | inbox/inbox.ts |
 | `laneCount` | `(rows: GraphRow[]): number` | git/graph.ts |
 | `layoutCommits` | `(commits: GitCommit[]): GraphRow[]` | git/graph.ts |
+| `listedAlready` | `(before: SessionSummary, now: SessionSummary): boolean` | inbox/inbox.ts |
 | `logonNote` | `(m: Pick<MachineInfo, 'logon' \| 'name'> & Partial<Pick<MachineInfo, 'handover'>>): { title: string; fix: string } \| null` | machines/machines.ts |
+| `lossCame` | `(before: Pick<SessionSummary, 'interruption' \| 'lostInTurn'>, now: Interruption \| null \| undefined): boolean` | session/reducer.ts |
 | `machineAway` | `(machine: Reached \| undefined): boolean` | machines/machines.ts |
 | `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect' \| 'reach'>>): MachineProblem \| null` | machines/machines.ts |
 | `machineReach` | `(m: Reached): MachineReach` | machines/machines.ts |
@@ -305,7 +307,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 |---|---|
 | adapters/antigravity/agent-files.ts | `agyAppFinder`, `agyAppPaths`, `agyHome`, `agyHomeWithVersion`, `agyPlatformKey`, `agyProgram`, `browserFolder`, `decodedLength`, `findInstalledAgy`, `findInstalledAgyVersions`, `hasSignIn`, `installAgy`, `isInstalled`, `notOwnFolder`, `ownerGone`, `ownerTag`, `posixTemp`, `posixTempRoot`, `readCachedAgyModels`, `removeLeftovers`, `removeStale`, `sessionTemp`, `spareFolder`, `sweepSessionTemps`, `usagePlace`, `windowsBrowserCommand`, `writeCachedAgyModels` |
 | adapters/claude/exe-link.ts | `windowsStart` |
-| env-path.ts | `__resetToolPathCache`, `ensureToolPath`, `fallbackDirs`, `probeLoginShell`, `whichTool` |
+| env-path.ts | `ensureToolPath`, `fallbackDirs`, `probeLoginShell`, `whichTool` |
 | os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `npmMachine`, `openCodeMatchesAnyCase`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `startFolder`, `systemSettingsFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty`, `xdgDataFile` |
 | os/ask-http.ts | `askHttpUntilAnswered` |
 | os/copy.ts | `copiedLinkKind`, `copySteps`, `copyTreeAsync`, `folderOverOther` |

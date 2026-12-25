@@ -1,5 +1,5 @@
 import type {
-  ToolStatus,
+  KnownTool,
   PermissionPreset,
   ToolName,
   SessionInfo,
@@ -10,7 +10,7 @@ import type {
 
 export type SessionsSlice = {
   sessions: Record<string, SessionSummary>
-  tools: ToolStatus[]
+  tools: KnownTool[]
   focusedSessionId: string | null
   newSessionFor: string | null
   worktreeProposals: { projectId: string; branch: string }[]

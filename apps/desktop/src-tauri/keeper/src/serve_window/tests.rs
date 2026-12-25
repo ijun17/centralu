@@ -104,7 +104,7 @@ fn falls_back_for_good_after_a_serve_attempt_that_never_got_ready_and_not_after_
 fn fake_launcher(name: &str, out: &str, wait_s: u32) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("cc-serve-ask-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let node = resolve_node().expect("node for the test");
+    let node = resolve_node(None).expect("node for the test").program;
     let js = dir.join("say.js");
     std::fs::write(&js, format!("setTimeout(() => console.log({}), {})", serde_json::to_string(out).unwrap(), wait_s * 1000)).unwrap();
     if cfg!(windows) {
@@ -144,7 +144,7 @@ fn a_serve_window_that_ends_before_its_ready_line_leaves_a_working_bundled_host(
             self.0.lock().unwrap().push(status.clone());
         }
     }
-    let node = resolve_node().expect("node for the test");
+    let node = resolve_node(None).expect("node for the test").program;
     let fallback = Arc::new(ServeFallback::default());
     let launcher: Launcher = {
         let fallback = fallback.clone();
@@ -154,7 +154,7 @@ fn a_serve_window_that_ends_before_its_ready_line_leaves_a_working_bundled_host(
                 Pick::Serve => "process.stderr.write('unknown option for serve: --window\\n'); process.exit(2)",
                 Pick::Bundle => "console.log(JSON.stringify({ ready: true, port: 4242, token: 't' })); process.stdin.on('end', () => process.exit(0)); process.stdin.resume()",
             };
-            Ok(HostLaunch { program: node.clone(), args: vec!["-e".into(), script.into()], env: Vec::new(), token: None })
+            Ok(HostLaunch { program: node.clone(), args: vec!["-e".into(), script.into()], env: Vec::new(), token: None, node: None })
         })
     };
     let seen = Arc::new(Seen(Mutex::new(Vec::new())));

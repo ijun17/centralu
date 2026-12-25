@@ -1,6 +1,7 @@
 import type { PanelTab } from '../../store/store.js'
 import { FileTree } from '../files/FileTree.jsx'
 import { lazyComponent } from '../../components/lazy.jsx'
+import { SkeletonLines } from '../../components/Skeleton.jsx'
 import { GitChanges } from './GitChanges.jsx'
 import { CommitHistory } from './CommitHistory.jsx'
 
@@ -14,11 +15,13 @@ export function TabBody({
 }: {
   tab: PanelTab
   projectId: string
-  project: { git?: { denied?: boolean } | null }
+  project: { git?: { denied?: boolean } | null; gitUnread?: true }
 }) {
   const isRepo = !!project.git
 
   if (tab === 'terminal') return <TerminalPane projectId={projectId} />
+
+  if (tab !== 'files' && project.gitUnread) return <SkeletonLines className="px-3 py-2" label="Loading the git state" testId="evidence-git-loading" />
 
   if (tab === 'files' || !isRepo) {
     return (

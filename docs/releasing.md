@@ -416,8 +416,8 @@ Publishing a shell version:
    switches people over and macOS asks for the permissions once more, in the shell's name: say so in that release's
    notes.
 5. On the release that first carries it, check on a real Mac what the tests cannot (plan §10.2 "Checked by hand"): the
-   shell is installed into `~/.centralu/shell/`, a fresh start goes through it (`[window] the shell started the keeper`
-   in `keeper.log`), the window keeps focus, the Dock shows one icon, and Screen Recording granted once survives the
+   shell is installed into `~/.centralu/shell/`, a fresh start goes through it (`[shell] started the keeper` in
+   `keeper.log`), the window keeps focus, the Dock shows one icon, and Screen Recording granted once survives the
    next update.
 
 Never rebuild a published version. If a run fails before `publish`, run it again. If the release exists but its entry

@@ -450,14 +450,62 @@ describe('places.make', () => {
     mkdirSync(join(worktrees, 'places', older, 'shop'), { recursive: true })
     const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
     try {
-      await next.projects.deletion.settlePlaces()
-      expect(existsSync(join(worktrees, 'places', stopped))).toBe(false)
-      expect(placeStore.projects.unfinishedPlaces()).toEqual([])
+      expect(existsSync(join(worktrees, 'places', stopped))).toBe(true)
+      await eventually(() => !existsSync(join(worktrees, 'places', stopped)) && placeStore.projects.unfinishedPlaces().length === 0)
+      await next.tenure.tidy()
       expect(existsSync(kept.path)).toBe(true)
       expect(existsSync(deleted.path)).toBe(true)
       expect(existsSync(join(worktrees, 'places', older, 'shop'))).toBe(true)
     } finally {
       await next.tenure.disposeAll()
+    }
+  })
+
+  it('one begun while the clean-up at a start runs is not taken for one the last host left', async () => {
+    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    const begun = randomUUID()
+    try {
+      placeStore.projects.beginPlace(begun, { hub: HUB, project: spec.project })
+      mkdirSync(join(worktrees, 'places', begun, 'shop'), { recursive: true })
+      await next.tenure.tidy()
+      expect(existsSync(join(worktrees, 'places', begun, 'shop'))).toBe(true)
+      expect(placeStore.projects.unfinishedPlaces()).toEqual([begun])
+    } finally {
+      await next.tenure.disposeAll()
+    }
+  })
+
+  it('one made while the clean-up at a start runs is not settled before its session comes', async () => {
+    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    try {
+      const made = (await call('places.make', spec, { client: LINK })) as Made
+      await next.tenure.tidy()
+      expect(existsSync(join(made.path, 'README.md'))).toBe(true)
+      expect(placeStore.projects.listProjects().map((p) => p.id)).toEqual([made.id])
+    } finally {
+      await next.tenure.disposeAll()
+    }
+  }, 30_000 * SLOW)
+
+  it('one left part way that cannot be removed keeps none of the others', async () => {
+    const [held, free] = [randomUUID(), randomUUID()]
+    for (const id of [held, free]) {
+      placeStore.projects.beginPlace(id, { hub: HUB, project: spec.project })
+      mkdirSync(join(worktrees, 'places', id, 'shop'), { recursive: true })
+    }
+    const files = realOs().files.promises
+    const rm = files.rm
+    const spy = vi.spyOn(files, 'rm').mockImplementation(async (path, opts) => {
+      if (String(path).includes(held)) throw new Error('EBUSY')
+      return rm(path, opts)
+    })
+    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    try {
+      await next.tenure.tidy()
+      expect(placeStore.projects.unfinishedPlaces()).toEqual([held])
+    } finally {
+      await next.tenure.disposeAll()
+      spy.mockRestore()
     }
   })
 
@@ -515,6 +563,15 @@ describe('places.make', () => {
     expect(existsSync(place.path)).toBe(true)
     answer()
     await eventually(() => host.table.starting.size === 0)
+    expect(await settled(place)).toBe('gone')
+  })
+
+  it('stays when a session came into its folder after the round had read which folders are in use', async () => {
+    const place = (await call('places.make', spec, { client: LINK })) as Made
+    host.table.starting.set('came', { projectId: 'other', cwd: place.path } as never)
+    expect(await host.projects.deletion.settlePlace(place.id, [])).toBe('left')
+    expect(existsSync(place.path)).toBe(true)
+    host.table.starting.delete('came')
     expect(await settled(place)).toBe('gone')
   })
 
@@ -605,7 +662,7 @@ describe('places.make', () => {
     const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
     try {
       await eventually(() => !existsSync(join(worktrees, 'places', forgotten.id)) && !placeStore.projects.listProjects().some((p) => p.id === forgotten.id))
-      await next.projects.deletion.settlePlaces()
+      await next.tenure.tidy()
       expect(placeStore.projects.listProjects().map((p) => p.id).sort()).toEqual([kept.id, elsewhere.id].sort())
       expect([existsSync(kept.path), existsSync(elsewhere.path)]).toEqual([true, true])
     } finally {

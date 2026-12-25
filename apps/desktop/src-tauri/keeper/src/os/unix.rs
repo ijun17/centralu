@@ -1,9 +1,14 @@
 use std::fs::File;
 use std::io;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::Command;
+
+use super::ShellAnswer;
+use crate::host_proc::appimage;
 
 pub use super::this_unix::{code_signature_display, exe_of_pid, on_system_stop, peer_pid, peer_uid, process_started, RELAUNCH_WITHOUT_KEEPER, SHEDS_APPIMAGE_ENV};
 
@@ -88,6 +93,11 @@ pub fn stop_earlier_keeper(dev: bool) -> Option<String> {
         Stopped::Refused(e) => Some(format!("a keeper an earlier build started on {at} did not take the stop: {e}")),
         Stopped::StillAnswering => Some(format!("a keeper an earlier build started on {at} is still running after {}s; starting the host anyway", wait.as_secs())),
     }
+}
+
+pub fn log_window(data: &std::path::Path, msg: &str) {
+    eprintln!("[window] {msg}");
+    crate::keeper::log_line(data, "window", msg);
 }
 
 pub fn serve_launcher() -> Option<std::path::PathBuf> {
@@ -183,6 +193,16 @@ pub fn group_left(pgid: u32) -> bool {
     target != unsafe { libc::getpgrp() } && unsafe { libc::kill(-target, 0) } == 0
 }
 
+pub fn create_private(path: &Path) -> io::Result<File> {
+    let file = File::options().create_new(true).write(true).mode(0o600).open(path)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    Ok(file)
+}
+
+pub fn inode_of(path: &Path) -> io::Result<u64> {
+    path.metadata().map(|m| m.ino())
+}
+
 pub fn random_bytes<const N: usize>() -> io::Result<[u8; N]> {
     use std::io::Read;
     let mut bytes = [0u8; N];
@@ -190,27 +210,31 @@ pub fn random_bytes<const N: usize>() -> io::Result<[u8; N]> {
     Ok(bytes)
 }
 
-pub fn probe_login_shell() -> Option<String> {
-    let shell = std::env::var("SHELL").ok()?;
-    probe_shell(&shell, PROBE_TIMEOUT)
+pub fn probe_login_shell() -> ShellAnswer {
+    std::env::var("SHELL").map(|shell| probe_shell(&shell, PROBE_TIMEOUT)).unwrap_or_default()
 }
 
 pub const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 const SHELL_CONFIGURATION_PROMPTS_FOR_NOTHING: [(&str, &str); 2] = [("TERM", "dumb"), ("CI", "1")];
 
-pub fn probe_shell(shell: &str, timeout: std::time::Duration) -> Option<String> {
-    ask_shell(shell, "command -p echo \"__CC_NODE__:$(command -v node)\"", timeout, super::parse_probe_output)
+const NODE_THEN_PATH_SO_A_PATH_THAT_IS_NOT_TEXT_COSTS_NO_NODE: &str =
+    "command -p echo; command -p echo \"__CC_NODE__:$(command -v node)\"; command -p echo \"__CC_PATH__:$PATH\"";
+
+pub fn probe_shell(shell: &str, timeout: std::time::Duration) -> ShellAnswer {
+    let mut answer = ShellAnswer::default();
+    ask_shell(shell, NODE_THEN_PATH_SO_A_PATH_THAT_IS_NOT_TEXT_COSTS_NO_NODE, timeout, |line| answer.read_line(line));
+    answer
 }
 
-pub fn ask_shell(shell: &str, script: &str, timeout: std::time::Duration, pick: impl Fn(&str) -> Option<String>) -> Option<String> {
+pub fn ask_shell(shell: &str, script: &str, timeout: std::time::Duration, mut has_all: impl FnMut(&str) -> bool) {
     use std::io::BufReader;
     use std::path::Path;
     use std::process::Stdio;
     use std::thread;
 
     if !Path::new(shell).exists() {
-        return None;
+        return;
     }
 
     let mut cmd = Command::new(shell);
@@ -219,11 +243,12 @@ pub fn ask_shell(shell: &str, script: &str, timeout: std::time::Duration, pick: 
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .envs(SHELL_CONFIGURATION_PROMPTS_FOR_NOTHING);
+    appimage::without_appimage_env(&mut cmd, &appimage::inherited_env());
     new_session(&mut cmd);
 
-    let mut child = cmd.spawn().ok()?;
+    let Ok(mut child) = cmd.spawn() else { return };
     let pid = child.id();
-    let stdout = child.stdout.take()?;
+    let Some(stdout) = child.stdout.take() else { return };
     let deadline = std::time::Instant::now() + timeout;
 
     let (tx, rx) = std::sync::mpsc::channel();
@@ -236,13 +261,11 @@ pub fn ask_shell(shell: &str, script: &str, timeout: std::time::Duration, pick: 
             }
         }
     });
-    let mut found = None;
     loop {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         match rx.recv_timeout(left) {
             Ok(line) => {
-                found = pick(&line);
-                if found.is_some() {
+                if has_all(&line) {
                     break;
                 }
             }
@@ -251,7 +274,7 @@ pub fn ask_shell(shell: &str, script: &str, timeout: std::time::Duration, pick: 
                 kill_group(pid);
                 let _ = child.kill();
                 let _ = child.wait();
-                return None;
+                return;
             }
         }
     }
@@ -263,7 +286,14 @@ pub fn ask_shell(shell: &str, script: &str, timeout: std::time::Duration, pick: 
         let _ = child.kill();
     }
     let _ = child.wait();
-    found
+}
+
+pub fn utc_now() -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let seconds = now.as_secs() as libc::time_t;
+    let mut at: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::gmtime_r(&seconds, &mut at) };
+    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", at.tm_year + 1900, at.tm_mon + 1, at.tm_mday, at.tm_hour, at.tm_min, at.tm_sec, now.subsec_millis())
 }
 
 
@@ -309,25 +339,64 @@ mod tests {
 
     fn fake_shell(name: &str, body: &str) -> String {
         let dir = std::env::temp_dir().join(format!("cc-keeper-probe-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(name).to_string_lossy().to_string();
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let path = path.to_string_lossy().to_string();
         crate::host_proc::tests::write_script_through_a_child_so_no_forking_test_thread_holds_it_open(&format!("#!/bin/sh\n{body}\n"), &path);
         path
+    }
+
+    fn answer(node: Option<String>, path: Option<&str>) -> ShellAnswer {
+        ShellAnswer { node, path: path.map(str::to_string) }
+    }
+
+    #[test]
+    fn a_real_shell_answers_both_questions_in_one_run_with_the_path_its_configuration_made() {
+        let node = fake_shell("bin-node/node", "exit 0");
+        let bin = std::path::Path::new(&node).parent().unwrap().display().to_string();
+        let shell = fake_shell("adds-a-folder", &format!("PATH=\"$PATH:{bin}\"\nshift\neval \"$1\""));
+        let got = probe_shell(&shell, PROBE_TIMEOUT);
+        assert!(got.node.is_some(), "{got:?}");
+        assert_eq!(got.path, Some(format!("{}:{bin}", std::env::var("PATH").unwrap())));
+    }
+
+    #[test]
+    fn text_a_configuration_leaves_without_a_line_end_hides_no_answer() {
+        let node = fake_shell("bin-after-text/node", "exit 0");
+        let bin = std::path::Path::new(&node).parent().unwrap().display().to_string();
+        let shell = fake_shell("leaves-a-line-open", &format!("printf 'hi'\nPATH=\"{bin}:$PATH\"\nshift\neval \"$1\""));
+        let path = format!("{bin}:{}", std::env::var("PATH").unwrap());
+        assert_eq!(probe_shell(&shell, PROBE_TIMEOUT), answer(Some(node), Some(&path)));
+    }
+
+    #[test]
+    fn a_path_that_is_not_text_is_left_to_the_host_and_costs_no_node() {
+        let node = fake_shell("node-beside-bytes", "exit 0");
+        let shell = fake_shell("bytes", &format!("echo \"__CC_NODE__:{node}\"\nprintf '__CC_PATH__:/a\\377\\n'"));
+        assert_eq!(probe_shell(&shell, PROBE_TIMEOUT), answer(Some(node), None));
+    }
+
+    #[test]
+    fn a_line_in_the_log_says_when_it_was_written_as_the_hosts_log_does() {
+        let at = utc_now();
+        let shape: String = at.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+        assert_eq!(shape, "0000-00-00T00:00:00.000Z", "{at}");
+        assert!(at.as_str() > "2025", "{at}");
     }
 
     #[test]
     fn the_node_the_login_shell_names_is_found_whatever_else_it_prints() {
         let node = fake_shell("node", "exit 0");
-        let shell = fake_shell("knows-node", &format!("echo 'noise from a .zshrc'\necho \"__CC_NODE__:{node}\""));
-        assert_eq!(probe_shell(&shell, PROBE_TIMEOUT), Some(node));
+        let shell = fake_shell("knows-node", &format!("echo 'noise from a .zshrc'\necho \"__CC_NODE__:{node}\"\necho '__CC_PATH__:/a:/b c'\necho 'more noise'"));
+        assert_eq!(probe_shell(&shell, PROBE_TIMEOUT), answer(Some(node), Some("/a:/b c")));
     }
 
     #[test]
     fn the_answer_does_not_wait_for_a_background_process_holding_the_output() {
         let node = fake_shell("node-bg", "exit 0");
-        let shell = fake_shell("leaves-a-job", &format!("echo \"__CC_NODE__:{node}\"\nsleep 4 &"));
+        let shell = fake_shell("leaves-a-job", &format!("echo \"__CC_NODE__:{node}\"\necho '__CC_PATH__:/a'\nsleep 4 &"));
         let began = std::time::Instant::now();
-        assert_eq!(probe_shell(&shell, std::time::Duration::from_secs(2)), Some(node));
+        assert_eq!(probe_shell(&shell, std::time::Duration::from_secs(2)), answer(Some(node), Some("/a")));
         assert!(began.elapsed() < std::time::Duration::from_secs(1), "{:?}", began.elapsed());
     }
 
@@ -335,7 +404,7 @@ mod tests {
     fn a_shell_that_never_answers_is_cut_off_at_the_bound() {
         let shell = fake_shell("hangs", "exec sleep 30");
         let began = std::time::Instant::now();
-        assert_eq!(probe_shell(&shell, std::time::Duration::from_millis(300)), None);
+        assert_eq!(probe_shell(&shell, std::time::Duration::from_millis(300)), ShellAnswer::default());
         assert!(began.elapsed() < std::time::Duration::from_secs(3), "{:?}", began.elapsed());
     }
 
@@ -343,7 +412,7 @@ mod tests {
     fn a_shell_configuration_is_told_it_has_a_dumb_terminal_under_ci_so_it_prompts_for_nothing() {
         let node = fake_shell("node-quiet", "exit 0");
         let shell = fake_shell("prompts", &format!("[ \"$TERM\" = dumb ] && [ \"$CI\" = 1 ] || exec sleep 30\necho \"__CC_NODE__:{node}\""));
-        assert_eq!(probe_shell(&shell, std::time::Duration::from_secs(3)), Some(node));
+        assert_eq!(probe_shell(&shell, std::time::Duration::from_secs(3)), answer(Some(node), None));
     }
 
     #[test]
@@ -378,7 +447,7 @@ mod tests {
     fn a_shell_that_job_control_would_stop_still_answers() {
         let node = fake_shell("node-ttou", "exit 0");
         let shell = fake_shell("ttou", &format!("kill -TTOU $$\necho \"__CC_NODE__:{node}\""));
-        assert_eq!(probe_shell(&shell, std::time::Duration::from_secs(3)), Some(node));
+        assert_eq!(probe_shell(&shell, std::time::Duration::from_secs(3)), answer(Some(node), None));
     }
 
     #[test]

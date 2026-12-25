@@ -40,13 +40,17 @@ export function formatSaidAt(at: number): string {
   return new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 }
 
+const LONG_DAY = new Intl.DateTimeFormat('en-US', {
+  weekday: 'long',
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  timeZone: 'UTC',
+})
+
 export function formatDayLong(at: number): string {
-  return new Date(at).toLocaleDateString('en-US', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  })
+  const d = new Date(at)
+  return LONG_DAY.format(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
 }
 
 export function dayKey(at: number): string {

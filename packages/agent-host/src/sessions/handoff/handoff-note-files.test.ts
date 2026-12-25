@@ -30,10 +30,25 @@ describe('where a note lives (#142)', () => {
     const path = await writeHandoffNote(seat, 's1', 'note')
     expect(path).toBe(join(data, 'handoff', 'assistant', 's1.md'))
     await writeHandoffNote(seat, 'gone', 'orphaned')
-    await sweepHandoffNotes((id) => id === 's1')
+    await sweepHandoffNotes(() => (id) => id === 's1')
     expect(readdirSync(handoffNoteDir(seat))).toEqual(['s1.md'])
-    await sweepHandoffNotes(() => false, seat)
+    await sweepHandoffNotes(() => () => false, seat)
     expect(readdirSync(handoffNoteDir(seat))).toEqual([])
+  })
+
+  it('a note whose owner is known only after the sweep began stays: the owners are read once, after the notes are listed', async () => {
+    const owners = new Set(['kept'])
+    let reads = 0
+    for (const id of ['kept', 'later', 'gone', 'gone-too']) await writeHandoffNote('p1', id, 'note')
+    const sweep = sweepHandoffNotes(() => {
+      reads += 1
+      const now = new Set(owners)
+      return (id) => now.has(id)
+    }, 'p1')
+    owners.add('later')
+    await sweep
+    expect(readdirSync(handoffNoteDir('p1')).sort()).toEqual(['kept.md', 'later.md'])
+    expect(reads).toBe(1)
   })
 
   it('an id that is a path is denied a spot — neither the project id nor the session id', () => {
@@ -51,7 +66,7 @@ describe('where a note lives (#142)', () => {
       linkDir(outside, join(data, 'handoff', 'p2'))
       symlinkSync(join(outside, 'NOTES.md'), join(data, 'handoff', 'p1', 'link.md'))
 
-      await sweepHandoffNotes(() => false)
+      await sweepHandoffNotes(() => () => false)
       expect(existsSync(join(data, 'handoff', 'p1', 'gone.md'))).toBe(false)
       expect(readdirSync(outside)).toEqual(['NOTES.md'])
       expect(readFileSync(join(outside, 'NOTES.md'), 'utf8')).toBe('outside text')

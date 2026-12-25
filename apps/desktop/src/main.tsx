@@ -6,6 +6,7 @@ import {
   autoRestart,
   buildBar,
   createTauriPlatform,
+  firstScreenShown,
   focusWindow,
   hostBuild,
   keepRunningThenQuit,
@@ -60,6 +61,10 @@ function DesktopRoot({ platform }: { platform: TauriPlatform }) {
   const [servesHost, setServesHost] = useState(platform.capabilities.servesHost)
   const [quitError, setQuitError] = useState<string | null>(null)
   const running = useStore(busyHere)
+  const screenStands = useStore((s) => s.workspaceReady)
+  useEffect(() => {
+    if (screenStands) void firstScreenShown()
+  }, [screenStands])
   const [leaving, setLeaving] = useState(false)
   const leavingRef = useRef(false)
   const quit = useCallback(

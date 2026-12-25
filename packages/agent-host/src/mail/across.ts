@@ -2,7 +2,7 @@ import { HostMailParams, HubMailResult, errorMessage, oneLineText, type HubMailP
 import { CENTRALU, PERSON, PERSON_ID, isPerson, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import { refusalReason } from './rules.js'
 import { MailRefused, type Ending, type Refusal } from './port.js'
-import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
+import { sideOf, unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
 import { endedOf, forPeer, writeReply, type KindFields } from './kinds-across.js'
 import { completes } from './shown-ids.js'
 import { noSession, onlyOne, otherMachineSession, partyShown } from './across-ids.js'
@@ -272,13 +272,6 @@ export class MailAcross extends AcrossReceipts {
     if (!r) return JSON.stringify(oneLineText(address, 200))
     return r.kind === 'here' ? this.label(address) : (this.foreignName(address)?.name ?? this.d.reach.shownId(address))
   }
-}
-
-function sideOf(address: string): string {
-  const p = parseAddress(address)
-  if (p?.kind !== 'session') return address
-  const dot = p.sessionId.indexOf('.')
-  return dot < 0 ? `session:${p.host}/` : `session:${p.host}/${p.sessionId.slice(0, dot + 1)}`
 }
 
 function pick(p: { needsReply?: boolean | undefined; replyTo?: string | undefined; ends?: boolean | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined; later?: MailLater | undefined }) {

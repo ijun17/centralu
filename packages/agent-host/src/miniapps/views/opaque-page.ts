@@ -3,7 +3,7 @@ import { PROXY_SCRIPT_HASH, proxyPageHtml } from './proxy-page.js'
 
 const SANDBOX = 'allow-scripts'
 
-type OpaquePage = { csp: string; body: string; documentCsp: string }
+export type OpaquePage = { csp: string; body: string; documentCsp: string }
 
 export function opaquePage(documentUrl: string, hostOrigin: string): OpaquePage {
   return {

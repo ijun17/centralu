@@ -19,7 +19,7 @@ export function EvidencePanel() {
   const setPanelWidth = useStore((s) => s.setPanelWidth)
   const zoom = useTextZoom()
   const [resizing, setResizing] = useState(false)
-  const isRepo = !!project?.git
+  const isRepo = !!project?.git || !!project?.gitUnread
   const overRef = useRef<HTMLElement>(null)
   const { narrow, over } = useOver('panel', overRef)
   const [overOnce, setOverOnce] = useState(over)
@@ -111,7 +111,7 @@ function PanelHeader({ projectName, branch }: { projectName: string; branch: str
   const openBranches = useStore((s) => s.openBranches)
 
   return (
-    <DragRegion className="flex h-10 items-center gap-2 border-b border-line-chrome px-3">
+    <DragRegion className="flex h-header items-center gap-2 border-b border-line-chrome px-3">
       <span className="truncate text-sm text-ink" data-testid="evidence-project">
         {projectName}
       </span>
@@ -149,7 +149,7 @@ function CollapsedRail() {
 
   return (
     <div className="flex h-full w-8 shrink-0 flex-col items-center" data-testid="evidence-rail">
-      <DragRegion className="flex h-10 w-full shrink-0 items-center justify-center">
+      <DragRegion className="flex h-header w-full shrink-0 items-center justify-center">
         <IconButton
           ref={overToggles.panel}
           label={`Expand panel (${sc('mod', 'alt', 'B')})`}

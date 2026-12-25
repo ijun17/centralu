@@ -230,7 +230,7 @@ fn a_window_that_stops_reading_holds_up_no_push() {
 
 #[test]
 fn a_host_gets_the_token_on_stdin() {
-    let mut l = HostLaunch { program: "node".into(), args: vec![], env: vec![], token: None };
+    let mut l = HostLaunch { program: "node".into(), args: vec![], env: vec![], token: None, node: None };
     host::hand_token("host-token", &mut l);
     assert_eq!(l.token, Some(host_proc::HandedToken("host-token".into())));
     assert!(l.env.contains(&("CC_HOST_TOKEN_ON_STDIN".into(), "1".into())));
@@ -586,7 +586,7 @@ fn keeper_with_a_fake_host(data: &Path, script: &str) -> (Arc<Keeper>, PathBuf, 
     let script = format!(r#"echo '{{"ready":true,"port":1,"token":"t"}}'; {script}"#);
     let f = file.to_string_lossy().to_string();
     let launcher: host_proc::Launcher = Arc::new(move || {
-        Ok(host_proc::HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), script.clone()], env: vec![("F".into(), f.clone())], token: None })
+        Ok(host_proc::HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), script.clone()], env: vec![("F".into(), f.clone())], token: None, node: None })
     });
     assert!(k.sup.start(Arc::new(Quiet), launcher));
     let end = Instant::now() + Duration::from_secs(10);

@@ -2,7 +2,7 @@ import type { ProjectFiles } from './workspace/port.js'
 import type { SessionCore } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage } from '@cc/protocol'
-import { settlePlace, sweepUnfinishedPlaces, whileHeld, type Settled, type SettleHost } from './places.js'
+import { realFoldersInUse, settlePlace, sweepUnfinishedPlaces, whileHeld, type Settled, type SettleHost } from './places.js'
 import { realOs } from '../os/real.js'
 import { TrashRefused, trashFolder } from '../os/trash.js'
 import { isHeld } from '../os/held.js'
@@ -55,11 +55,11 @@ export class ProjectDeletion {
     this.swept = this.inRound(() => sweepUnfinishedPlaces(this.host, this.stopping.signal)).catch((e: unknown) => console.error(`[projects] what an earlier host left of its places was not removed: ${errorMessage(e)}`))
   }
 
-  settlePlace(projectId: string): Promise<Settled> {
+  settlePlace(projectId: string, inUse?: readonly string[]): Promise<Settled> {
     const under = this.settling.get(projectId)
     if (under) return under
     const run = this.swept
-      .then(() => this.stopping.signal.aborted ? 'left' : settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.projects.files.releaseWatchers(id, during), stopping: this.stopping.signal }, projectId))
+      .then(() => this.stopping.signal.aborted ? 'left' : settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.projects.files.releaseWatchers(id, during), stopping: this.stopping.signal }, projectId, inUse))
       .then((settled) => {
         if (settled === 'kept') this.kept.add(projectId)
         else this.kept.delete(projectId)
@@ -74,8 +74,12 @@ export class ProjectDeletion {
     await this.settleEach([projectId, ...[...this.kept].filter((id) => id !== projectId)])
   }
 
-  async settlePlaces(): Promise<void> {
-    await this.settleEach(this.host.store.projects.listProjects().map((p) => p.id))
+  settlePlaces(projectIds: readonly string[]): Promise<void> {
+    return this.inRound(async () => {
+      await this.swept
+      if (this.stopping.signal.aborted) return
+      await this.settleEach(projectIds, await realFoldersInUse(this.host))
+    })
   }
 
   private readonly rounds = new Set<Promise<void>>()
@@ -87,10 +91,10 @@ export class ProjectDeletion {
     await Promise.allSettled([...this.rounds])
   }
 
-  private settleEach(ids: readonly string[]): Promise<void> {
+  private settleEach(ids: readonly string[], inUse?: readonly string[]): Promise<void> {
     return this.inRound(async () => {
       for (const id of ids) {
-        await this.settlePlace(id).catch((e: unknown) => console.error(`[projects] the place ${id} was not settled: ${errorMessage(e)}`))
+        await this.settlePlace(id, inUse).catch((e: unknown) => console.error(`[projects] the place ${id} was not settled: ${errorMessage(e)}`))
       }
     })
   }

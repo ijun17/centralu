@@ -1,6 +1,6 @@
 use super::*;
 use serde_json::json;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 
 #[derive(Default)]
 struct Fake {
@@ -10,6 +10,9 @@ struct Fake {
     status: Option<(usize, Value)>,
     reads: Cell<usize>,
     opened: RefCell<Vec<(PathBuf, Vec<String>)>>,
+    began: OnceCell<Instant>,
+    passed: Cell<Duration>,
+    an_answer_takes: Duration,
     slept: Cell<u32>,
 }
 
@@ -17,6 +20,7 @@ impl World for Fake {
     fn keeper_alive(&self) -> bool {
         let n = self.checks.get();
         self.checks.set(n + 1);
+        self.passed.set(self.passed.get() + self.an_answer_takes);
         self.alive_from.is_some_and(|from| n >= from)
     }
     fn open_shell(&self, shell_app: &Path, args: &[String]) -> Result<(), String> {
@@ -37,7 +41,11 @@ impl World for Fake {
         }
         Some(v)
     }
-    fn sleep(&self, _: Duration) {
+    fn now(&self) -> Instant {
+        *self.began.get_or_init(Instant::now) + self.passed.get()
+    }
+    fn sleep(&self, d: Duration) {
+        self.passed.set(self.passed.get() + d);
         self.slept.set(self.slept.get() + 1);
     }
 }
@@ -66,7 +74,7 @@ fn a_keeper_answering_opens_no_shell() {
 #[test]
 fn the_shell_starting_a_keeper_means_no_direct_start() {
     let w = Fake { status: Some((3, json!({ "format": 1, "result": "started", "keeperPid": 42 }))), ..Default::default() };
-    assert_eq!(start(&request(), &w), Outcome::Started { reported: true });
+    assert_eq!(start(&request(), &w), Outcome::Started);
     let opened = w.opened.borrow();
     assert_eq!(opened.len(), 1, "opened once");
     assert_eq!(opened[0].0, PathBuf::from("/Users/a/.centralu/shell/Centralu.app"));
@@ -103,7 +111,7 @@ fn a_report_from_another_start_is_not_this_ones() {
         Outcome::Fallback(f) => assert_eq!(f.reason, "no-report"),
         other => panic!("{other:?}"),
     }
-    assert!(w.slept.get() >= (REPORT_TIMEOUT.as_millis() / POLL.as_millis()) as u32 - 1, "waited the whole timeout");
+    assert_eq!(w.passed.get(), REPORT_TIMEOUT, "waited the whole timeout");
 }
 
 #[test]
@@ -120,11 +128,30 @@ fn launch_services_failing_falls_back_at_once() {
 }
 
 #[test]
-fn a_keeper_that_answers_without_a_report_counts_as_started_after_a_grace() {
+fn a_keeper_that_answers_ends_the_wait_before_the_shell_has_reported() {
     let w = Fake { alive_from: Some(5), ..Default::default() };
-    assert_eq!(start(&request(), &w), Outcome::Started { reported: false });
-    let grace = (REPORT_GRACE.as_millis() / POLL.as_millis()) as u32;
-    assert!(w.slept.get() >= grace && w.slept.get() < grace + 10, "waited the grace, not the timeout: {}", w.slept.get());
+    assert_eq!(start(&request(), &w), Outcome::Started);
+    assert_eq!(w.slept.get(), 4, "one look for each pause, and none after the answer");
+}
+
+#[test]
+fn a_keeper_that_comes_up_in_the_last_pause_is_still_seen() {
+    let looks = (REPORT_TIMEOUT.as_millis() / POLL.as_millis()) as usize;
+    let w = Fake { alive_from: Some(looks + 1), ..Default::default() };
+    assert_eq!(start(&request(), &w), Outcome::Started);
+}
+
+#[test]
+fn a_refusal_already_written_counts_though_a_keeper_answers() {
+    let w = Fake { alive_from: Some(1), status: Some((0, refused("downgrade", "older"))), ..Default::default() };
+    assert_eq!(start(&request(), &w), Outcome::Fallback(Fallback::new("downgrade", "older")));
+}
+
+#[test]
+fn a_keeper_that_takes_the_question_and_never_answers_does_not_stretch_the_wait() {
+    let w = Fake { an_answer_takes: Duration::from_secs(2), ..Default::default() };
+    assert!(matches!(start(&request(), &w), Outcome::Fallback(f) if f.reason == "no-report"));
+    assert!(w.passed.get() <= REPORT_TIMEOUT + Duration::from_secs(5), "{:?}", w.passed.get());
 }
 
 #[test]

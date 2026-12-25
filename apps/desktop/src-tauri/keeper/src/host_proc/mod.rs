@@ -9,11 +9,13 @@ use serde::{Deserialize, Serialize};
 
 pub mod appimage;
 mod node;
+mod remembered;
 pub mod store_work;
 
 pub use crate::os::{hide_console, kill_group, kill_group_now, kill_pid};
 use crate::os;
-pub use node::resolve_node;
+pub use node::{resolve_node, FoundNode, NodeSearch};
+pub use remembered::RememberedNode;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HostInfo {
@@ -43,6 +45,21 @@ pub struct HostLaunch {
     pub args: Vec<String>,
     pub env: Vec<(String, String)>,
     pub token: Option<HandedToken>,
+    pub node: Option<LaunchedNode>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LaunchedNode {
+    pub remembered: RememberedNode,
+    pub of_the_last_start: bool,
+}
+
+impl HostLaunch {
+    fn never_got_ready(&self) {
+        if let Some(node) = self.node.as_ref().filter(|n| n.of_the_last_start) {
+            node.remembered.forget();
+        }
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -82,6 +99,7 @@ struct Inner {
     shutting_down: bool,
     running: bool,
     last_output: Vec<String>,
+    was_ready: bool,
 }
 
 #[derive(Clone, Default)]
@@ -270,7 +288,12 @@ impl Supervisor {
                         }
                         let reason = me.take_last_output();
                         match after_exit(attempt, started.elapsed(), &reason, code) {
-                            AfterExit::Retry { attempt: next } => attempt = next,
+                            AfterExit::Retry { attempt: next } => {
+                                if !me.was_ready() {
+                                    launch.never_got_ready();
+                                }
+                                attempt = next;
+                            }
                             AfterExit::GiveUp(message) => {
                                 me.give_up(&*sink, message);
                                 return;
@@ -278,6 +301,7 @@ impl Supervisor {
                         }
                     }
                     Err(e) => {
+                        launch.never_got_ready();
                         attempt += 1;
                         if attempt > MAX_RESTARTS {
                             me.give_up(&*sink, format!("failed to start agent-host: {e}"));
@@ -297,6 +321,7 @@ impl Supervisor {
     fn spawn_once(&self, sink: &dyn StatusSink, launch: &HostLaunch) -> Result<Option<i32>, String> {
         if let Ok(mut inner) = self.inner.lock() {
             inner.last_output.clear();
+            inner.was_ready = false;
         }
         let mut child = spawn_host(launch)?;
         let stdout = child.stdout.take().ok_or("could not open stdout")?;
@@ -314,18 +339,25 @@ impl Supervisor {
             }
             inner.child = Some(HostProc(child));
         }
-        Ok(self.pump(sink, lines))
+        Ok(self.pump(sink, lines, launch.node.as_ref().map(|n| &n.remembered)))
     }
 
-    fn pump(&self, sink: &dyn StatusSink, lines: Lines) -> Option<i32> {
+    fn pump(&self, sink: &dyn StatusSink, lines: Lines, remembered: Option<&RememberedNode>) -> Option<i32> {
         for line in lines {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) {
                 if let Some(info) = parse_ready(&v) {
                     if let Ok(mut inner) = self.inner.lock() {
                         inner.info = Some(info.clone());
+                        inner.was_ready = true;
                         inner.status_text = None;
                     }
                     sink.status(&HostStatus::Ready(info));
+                    continue;
+                }
+                if let Some(node) = v.get("node") {
+                    if let Some(remembered) = remembered {
+                        remembered.told(node);
+                    }
                     continue;
                 }
                 if sink.json_line(&v) {
@@ -355,6 +387,10 @@ impl Supervisor {
         if let Ok(mut inner) = self.inner.lock() {
             inner.status_text = Some(msg.to_string());
         }
+    }
+
+    fn was_ready(&self) -> bool {
+        self.inner.lock().map(|i| i.was_ready).unwrap_or(false)
     }
 
     fn take_last_output(&self) -> String {
@@ -400,6 +436,7 @@ fn host_command(launch: &HostLaunch, inherited: &[(String, String)]) -> Command 
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
     appimage::without_appimage_env(&mut cmd, inherited);
+    cmd.env_remove(SHELL_PATH_VARIABLE);
     for (k, v) in &launch.env {
         cmd.env(k, v);
     }
@@ -512,9 +549,22 @@ pub fn host_cmd_override() -> Option<(String, Vec<String>)> {
     Some((program, parts))
 }
 
-pub fn bundled_launch(main_mjs: &Path, extra: &[String]) -> Result<HostLaunch, LaunchError> {
-    let node = resolve_node().map_err(LaunchError::Fatal)?;
-    Ok(HostLaunch { program: node, args: bundled_args(main_mjs, extra), env: Vec::new(), token: None })
+pub fn bundled_launch(data: &Path, main_mjs: &Path, extra: &[String]) -> Result<HostLaunch, LaunchError> {
+    let remembered = RememberedNode::in_folder(data);
+    let node = resolve_node(Some(&remembered)).map_err(LaunchError::Fatal)?;
+    Ok(bundled_launch_on(node, remembered, main_mjs, extra))
+}
+
+pub fn bundled_launch_on(node: FoundNode, remembered: RememberedNode, main_mjs: &Path, extra: &[String]) -> HostLaunch {
+    let env = handed_path(&node);
+    let launched = LaunchedNode { remembered, of_the_last_start: node.of_the_last_start };
+    HostLaunch { program: node.program, args: bundled_args(main_mjs, extra), env, token: None, node: Some(launched) }
+}
+
+const SHELL_PATH_VARIABLE: &str = "CC_SHELL_PATH";
+
+fn handed_path(node: &FoundNode) -> Vec<(String, String)> {
+    node.path_of_the_shell_asked_just_now.iter().map(|path| (SHELL_PATH_VARIABLE.into(), path.clone())).collect()
 }
 
 pub fn bundled_args(main_mjs: &Path, extra: &[String]) -> Vec<String> {
@@ -549,14 +599,15 @@ pub fn source_launch(extra: &[String]) -> HostLaunch {
         "--watch-parent".into(),
     ];
     args.extend(extra.iter().cloned());
-    let program = if os::RUNS_SH_SCRIPTS {
+    if os::RUNS_SH_SCRIPTS {
         args.splice(0..0, ["--import".to_string(), format!("{root}/node_modules/tsx/dist/loader.mjs")]);
-        resolve_node().unwrap_or_else(|_| "node".into())
     } else {
         args.insert(0, format!("{root}/node_modules/tsx/dist/cli.mjs"));
-        resolve_node().unwrap_or_else(|_| "node".into())
-    };
-    HostLaunch { program, args, env: vec![("CC_DEV".into(), "1".into())], token: None }
+    }
+    let node = resolve_node(None).unwrap_or_else(|_| FoundNode { program: "node".into(), path_of_the_shell_asked_just_now: None, search: None, of_the_last_start: false });
+    let mut env = handed_path(&node);
+    env.push(("CC_DEV".into(), "1".into()));
+    HostLaunch { program: node.program, args, env, token: None, node: None }
 }
 
 pub fn workspace_root() -> String {
