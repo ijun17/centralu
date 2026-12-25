@@ -128,6 +128,7 @@ const router: Router = new Router({ routes: ROUTES,
   local: createRpcHandler(mgr, adapters, { terminals, commands, machines: links, externalApps, views, ...(mail ? { mailPerson: mail.person } : {}) }),
   machines: () => links.all(),
   order: storeProjectOrder(store),
+  reportsChanged: () => server.broadcast({ type: 'reports_changed' }),
 })
 const server: HostServer = new HostServer({
   rights: METHOD_RIGHTS,

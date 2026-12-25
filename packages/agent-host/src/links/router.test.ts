@@ -291,6 +291,7 @@ describe('the hub router', () => {
           return { instanceId: 'own-instance-0000', tool: 'show', resourceUri: 'ui://x/main', toolInput: {}, toolResult: { content: [] }, runId: 'r' }
         },
         machines: () => [m1],
+        reportsChanged: () => {},
       })
       const ctx = { client: 7 }
       await router.handle('apps.openView', { appId: 'board', projectId: 'p1', lease: true }, ctx)
@@ -734,9 +735,35 @@ describe('the hub router', () => {
         expect(await read()).toEqual(['quick', 'own'])
       })
 
-      it('waits for every machine when an agent asks', async () => {
+      it('says a new list once when several windows wait for it, and again when it changes back', async () => {
+        const { read, answer, reportsChanged } = lateRig()
+        for (let window = 0; window < 3; window++) await read()
+        for (let window = 0; window < 3; window++) await answer(window, [report('late', 3)])
+        expect(reportsChanged).toHaveLength(1)
+        for (let window = 0; window < 2; window++) await read()
+        await answer(3, [])
+        expect(reportsChanged).toHaveLength(2)
+        await answer(4, [report('late', 3)])
+        expect(await read()).toEqual(['late', 'quick', 'own'])
+        await read()
+        await answer(5, [])
+        await answer(6, [report('late', 3)])
+        expect(reportsChanged).toHaveLength(3)
+      })
+
+      it('keeps the newest list when an older read is answered last', async () => {
+        const { read, answer, reportsChanged } = lateRig()
+        await read()
+        await read()
+        await answer(1, [report('new', 4)])
+        await answer(0, [report('old', 3)])
+        expect(reportsChanged).toHaveLength(1)
+        expect(await read()).toEqual(['new', 'quick', 'own'])
+      })
+
+      it.each([undefined, { client: 2, rights: 'limited' }, { client: 3, rights: 'full' }] as const)('waits for every machine when no window asks: %o', async (caller) => {
         const { router, answer, reportsChanged } = lateRig()
-        const list = router.handle('reports.list', {}) as Promise<{ id: string }[]>
+        const list = router.handle('reports.list', {}, caller) as Promise<{ id: string }[]>
         await vi.advanceTimersByTimeAsync(5000)
         await answer(0, [report('late', 3)])
         expect((await list).map((r) => r.id)).toEqual(['late', 'quick', 'own'])
@@ -914,7 +941,7 @@ describe('the hub router', () => {
       m1.answers['projects.list'] = [{ id: 'b' }, { id: 'a' }]
       const m2 = new FakeMachine('m2', 2)
       m2.answers['projects.list'] = [{ id: 'c' }]
-      const router = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2], order })
+      const router = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2], reportsChanged: () => {}, order })
 
       const r = (await router.handle('projects.reorder', { orderedIds: ['m1.b', 'h2', 'm1.a', 'h1'] })) as { id: string }[]
       expect(saved).toEqual([['m1.b', 'h2', 'm1.a', 'h1']])
@@ -949,6 +976,7 @@ describe('the hub router', () => {
           return typeof a === 'function' ? (a as (p: unknown) => unknown)(params) : a
         },
         machines: () => [m1, m2],
+        reportsChanged: () => {},
         order,
       })
       const ids = async (method: string, params: unknown) => ((await router.handle(method, params)) as { id: string }[]).map((p) => p.id)
@@ -997,13 +1025,13 @@ describe('the hub router', () => {
       const linked = ordered(['m1.a', 'h1', 'm2.c', 'h2', 'm1.b'])
       linked.hubIds.push('h3')
       expect((await linked.ids('projects.list', {})).at(-1)).toBe('h3')
-      const alone = new Router({ routes: ROUTES, local: async () => [{ id: 'h1' }, { id: 'h2' }, { id: 'h3' }], machines: () => [], order: { read: () => ['h2', 'h1'], write: () => {} } })
+      const alone = new Router({ routes: ROUTES, local: async () => [{ id: 'h1' }, { id: 'h2' }, { id: 'h3' }], machines: () => [], reportsChanged: () => {}, order: { read: () => ['h2', 'h1'], write: () => {} } })
       expect(((await alone.handle('projects.list', {})) as { id: string }[]).at(-1)!.id).toBe('h3')
     })
 
     it('with no machine linked, lists the hub’s projects in its own order whatever was kept (#734)', async () => {
       const order = { read: () => ['m1.b', 'h2', 'h1'], write: () => {} }
-      const router = new Router({ routes: ROUTES, local: async () => [{ id: 'h1' }, { id: 'h2' }], machines: () => [], order })
+      const router = new Router({ routes: ROUTES, local: async () => [{ id: 'h1' }, { id: 'h2' }], machines: () => [], reportsChanged: () => {}, order })
       expect(((await router.handle('projects.list', {})) as { id: string }[]).map((p) => p.id)).toEqual(['h1', 'h2'])
     })
 
@@ -1016,7 +1044,7 @@ describe('the hub router', () => {
       const m3 = new FakeMachine('m3', 3)
       m3.answers['projects.reorder'] = new Error('dropped')
       m3.mirror.projects = [{ id: 'e', path: '/srv/e', name: 'e' }]
-      const routed = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2, m3] })
+      const routed = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2, m3], reportsChanged: () => {} })
       const r = (await routed.handle('projects.reorder', { orderedIds: ['m1.b', 'm2.d', 'h1', 'm1.a', 'm2.c', 'm3.e'] })) as { id: string; unreachable?: boolean }[]
       expect(local.at(-1)!.params).toEqual({ orderedIds: ['h1'] })
       expect(m2.calls).toEqual([{ method: 'projects.reorder', params: { orderedIds: ['d', 'c'] } }])

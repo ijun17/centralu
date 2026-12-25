@@ -65,8 +65,10 @@ export type RouterOptions = {
   routes: ReadonlyMap<string, Route>
   machines: () => Iterable<RoutedMachine>
   order?: ProjectOrder
-  reportsChanged?: () => void
+  reportsChanged: () => void
 }
+
+type ReportsHeard = { reports: unknown; read: number; announced: boolean }
 
 export class MachineUnreachableError extends Error {
   readonly code = 'internal'
@@ -87,7 +89,8 @@ class AcrossMachinesError extends Error {
 }
 
 export class Router {
-  private readonly lastReports = new WeakMap<RoutedMachine, unknown>()
+  private readonly reportsHeard = new WeakMap<RoutedMachine, ReportsHeard>()
+  private reportReads = 0
 
   constructor(private readonly opts: RouterOptions) {}
 
@@ -356,15 +359,26 @@ export class Router {
   }
 
   private async reportsSoon(m: RoutedMachine, read: Promise<unknown>): Promise<unknown> {
+    const turn = ++this.reportReads
     let shown: { reports: unknown } | null = null
-    const heard = read.then((reports) => {
-      this.lastReports.set(m, reports)
-      if (shown && !isDeepStrictEqual(shown.reports, reports)) this.opts.reportsChanged?.()
-      return { reports }
+    const answered = read.then((reports) => {
+      const newest = this.newestReports(m, reports, turn)
+      if (shown && !newest.announced && !isDeepStrictEqual(shown.reports, newest.reports)) {
+        newest.announced = true
+        this.opts.reportsChanged()
+      }
+      return newest
     })
-    const soon = await raceTimeout(heard, REPORTS_WAIT_MS, null)
-    shown = soon ?? { reports: this.lastReports.get(m) ?? [] }
+    shown = (await raceTimeout(answered, REPORTS_WAIT_MS, null)) ?? this.reportsHeard.get(m) ?? { reports: [] }
     return shown.reports
+  }
+
+  private newestReports(m: RoutedMachine, reports: unknown, read: number): ReportsHeard {
+    const last = this.reportsHeard.get(m)
+    if (last && last.read > read) return last
+    const newest = { reports, read, announced: !!last?.announced && isDeepStrictEqual(last.reports, reports) }
+    this.reportsHeard.set(m, newest)
+    return newest
   }
 
   private async mergeSimple(method: RpcMethodName, machines: RoutedMachine[], params: unknown, ctx?: CallContext): Promise<unknown> {

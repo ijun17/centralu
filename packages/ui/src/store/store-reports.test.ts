@@ -189,6 +189,7 @@ describe('the Report view', () => {
     platform.mockReports.reportFiles.delete('box/2026-12-15-new')
     machineEvent({ type: 'machine_status', machine: box('unreachable') }, useStore.setState, useStore.getState)
     await expect.poll(() => useStore.getState().reports?.map(reportKey)).toEqual(['2026-12-15-new', '2026-12-14-old'])
+    expect(useStore.getState().openReportId).toBe('box/2026-12-15-new')
   })
 
   it("keeps a linked machine's report open while a list comes without it, and leaves it once the machine is no longer linked (#3220)", async () => {
