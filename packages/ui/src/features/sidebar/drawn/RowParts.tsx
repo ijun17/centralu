@@ -40,7 +40,7 @@ export function Mark({ node }: Part) {
       node,
       {},
       <span className={thing.app.status.runnable ? '' : 'opacity-50'} title={thing.app.status.reason ?? thing.app.info.description ?? thing.name}>
-        <MiniappMark miniapp={thing.app.info} size={17} />
+        <MiniappMark miniapp={thing.app.info} />
       </span>,
     )
   return null
@@ -79,7 +79,7 @@ function ProjectBadges({ thing }: { thing: DrawnProject }) {
     <>
       {thing.rootApp && (
         <span className={thing.rootApp.status.runnable ? '' : 'opacity-50'}>
-          <MiniappMark miniapp={thing.rootApp.info} size={16} />
+          <MiniappMark miniapp={thing.rootApp.info} />
         </span>
       )}
       {thing.project.machine ? (

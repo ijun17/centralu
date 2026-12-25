@@ -95,7 +95,7 @@ export function ProjectHeader({
                   data-testid={`project-app-mark-${project.name}`}
                   data-status={rootApp.info.status}
                 >
-                  <MiniappMark miniapp={rootApp.info} size={16} />
+                  <MiniappMark miniapp={rootApp.info} />
                 </span>
               )}
             </button>
