@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { sameApp, type AgentUse } from '@cc/protocol'
+import { textHead } from '../../kernel/cut-text.js'
 
 const FAILURES_KEPT = 20
 const SUMMARY_CHARS = 200
+const KEPT_CHARS = 10_000
 
 export type MiniappRunRow = {
   id: string
@@ -127,8 +129,8 @@ export class RunRow {
           runId: this.id,
           projectId: this.head.projectId,
           appId: this.head.appId,
-          args: this.described!.json,
-          result: result ? maskedJson(result, this.redact) : null,
+          args: textHead(this.described!.json, KEPT_CHARS),
+          result: result ? textHead(maskedJson(result, this.redact), KEPT_CHARS) : null,
           createdAt: t0,
         },
         FAILURES_KEPT,

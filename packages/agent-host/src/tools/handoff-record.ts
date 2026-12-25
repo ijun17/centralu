@@ -1,8 +1,9 @@
 import { SUMMARY_FIRST } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
+import { cutBeforePair, num } from '../kernel/cut-text.js'
 import type { HandoffRecordFacts, RecordBackground, RecordChild } from '../sessions/port.js'
 import { trustedJsonText } from '../kernel/json-value.js'
-import { RESULT_HEAD, collapsedLine, cutBeforePair, endingReplies, escapedLine, indent, isTool, num, resultHead, toEntries, toolLine, touchedPaths } from './handoff-entries.js'
+import { RESULT_HEAD, collapsedLine, endingReplies, escapedLine, indent, isTool, resultHead, toEntries, toolLine, touchedPaths } from './handoff-entries.js'
 
 export const RECORD_CAP = 2 * 1024 * 1024
 

@@ -1,11 +1,11 @@
 import type { StoredMessage } from '@cc/protocol'
 import { z } from 'zod'
 import { scriptLabel } from '../transport/script-label.js'
+import { num, textHead } from '../kernel/cut-text.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 
 export const RESULT_HEAD = 500
 const TOUCHED_MAX = 60
-export const num = (n: number) => n.toLocaleString('en-US')
 const distinct = (xs: string[]) => [...new Set(xs)]
 
 export type ToolEntry = {
@@ -126,13 +126,4 @@ export function endingReplies(entries: Entry[]): { seq: number; text: string }[]
   return out
 }
 
-export function cutBeforePair(s: string, n: number): string {
-  const last = s.charCodeAt(n - 1)
-  return s.slice(0, last >= 0xd800 && last <= 0xdbff ? n - 1 : n)
-}
-
-export function resultHead(result: string): string {
-  if (result.length <= RESULT_HEAD) return result
-  const end = cutBeforePair(result, RESULT_HEAD).length
-  return `${result.slice(0, end).trimEnd()}\n… (${num(result.length - end)} more characters cut — re-run it to see the rest)`
-}
+export const resultHead = (result: string): string => textHead(result, RESULT_HEAD, ' — re-run it to see the rest')
