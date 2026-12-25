@@ -2,7 +2,6 @@ import type {
   QuestionAnswer,
   StoredMessage,
 } from '@cc/protocol/client'
-import type { LoadFailure, MissingPlace } from '../keepFilled.js'
 import type { ChatAttachment, ChatItem } from '../transcript.js'
 
 export type AnswerOutcome = 'sent' | 'unsure' | 'failed'
@@ -15,6 +14,8 @@ export type KeptDraft = { sessionId: string; name: string | null; text: string }
 export type SubagentSteps = { open: boolean; rows: StoredMessage[]; more: boolean; loading: boolean; error: string | null; trashed?: number }
 
 export type HistoryGap = { after: number; before: number }
+export type MissingPlace = 'top' | 'gap'
+export type LoadFailure = { reason: string | null; raw: string }
 
 export type ConversationSlice = {
   chat: Record<string, ChatItem[]>

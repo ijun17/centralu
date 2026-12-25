@@ -1,5 +1,6 @@
 import type { Ref } from 'react'
-import { fillKey, type LoadFailure, type MissingPlace } from '../../../store/keepFilled.js'
+import { fillKey } from '../../../store/keepFilled.js'
+import type { LoadFailure, MissingPlace } from '../../../store/state/conversation.js'
 import { useMachineName, useSessionAway } from '../../../store/selectors.js'
 import { useStore } from '../../../store/store.js'
 

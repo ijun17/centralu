@@ -1,10 +1,9 @@
 import { errorMessage } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
+import type { LoadFailure, MissingPlace } from './state/conversation.js'
 import { omitKey } from './patch.js'
 import { retryUntilStopped } from './retry.js'
 
-export type MissingPlace = 'top' | 'gap'
-export type LoadFailure = { reason: string | null; raw: string }
 type Load = () => Promise<void>
 type Near = { places: Map<MissingPlace, Load>; askNow: (() => void) | null }
 

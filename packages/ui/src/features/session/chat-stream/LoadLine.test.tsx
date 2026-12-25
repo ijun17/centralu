@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { LoadFailure } from '../../../store/keepFilled.js'
+import type { LoadFailure } from '../../../store/state/conversation.js'
 import { LoadWords } from './LoadLine.jsx'
 
 const shown = (failure: LoadFailure | null, waitsFor: string | null = null) => {
