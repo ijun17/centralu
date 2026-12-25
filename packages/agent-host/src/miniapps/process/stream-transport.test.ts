@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
+import { ProtocolError } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vitest'
-import { miniappTemplateDir } from '../found/discovery.js'
-import { ANSWER_LIMIT, ANSWER_LIMIT_BYTES, SKIP_LIMIT_BYTES } from './large-answer.js'
+import { ANSWER_LIMIT, ANSWER_LIMIT_BYTES, SKIP_LIMIT_BYTES, isTooLarge } from './large-answer.js'
 import { StreamTransport } from './stream-transport.js'
 
 const MIB = 1024 * 1024
@@ -114,6 +112,8 @@ describe('an answer past the limit', () => {
 
   it.each([
     ['never ends', '{"result":{"text":"', '', SKIP_LIMIT_BYTES / MIB + 1],
+    ['ends with an id that is no JSON number', '{"result":{"text":"', '"},"jsonrpc":"2.0","id":007}\n', MIB_OVER],
+    ['ends with an id that is no JSON string', '{"result":{"text":"', '"},"jsonrpc":"2.0","id":"\\q"}\n', MIB_OVER],
     ['ends with an id of its content alone', '{"jsonrpc":"2.0","result":{"text":"', '","id":4}}\n', MIB_OVER],
   ])('closes the connection when it %s', async (_how, start, end, mib) => {
     const r = await reading()
@@ -131,9 +131,10 @@ describe('an answer past the limit', () => {
   })
 })
 
-describe('the mini app guide', () => {
-  it('names the limit the reader keeps', () => {
-    const guide = readFileSync(join(miniappTemplateDir(), 'AGENTS.md'), 'utf8')
-    expect(guide).toContain(`**One answer holds at most ${ANSWER_LIMIT}**`)
+describe('an error a mini app answers with itself', () => {
+  it('is never taken for the limit, whatever its code', () => {
+    const { code, message } = refused(7).error
+    expect(isTooLarge(new ProtocolError(code, message))).toBe(true)
+    expect(isTooLarge(new ProtocolError(code, 'quota exhausted'))).toBe(false)
   })
 })

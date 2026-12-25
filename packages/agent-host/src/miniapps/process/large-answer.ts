@@ -1,4 +1,4 @@
-import { ProtocolError, type JSONRPCMessage } from '@modelcontextprotocol/client'
+import { ProtocolError } from '@modelcontextprotocol/client'
 import { bytesText } from '../../kernel/bytes-text.js'
 import { Tail } from '../../kernel/stream-text.js'
 
@@ -8,7 +8,7 @@ export const SKIP_LIMIT_BYTES = 512 * MIB
 export const ANSWER_LIMIT = bytesText(ANSWER_LIMIT_BYTES)
 
 const OVER_LIMIT = `over ${ANSWER_LIMIT}, the most one answer may hold`
-const ANSWER_TOO_LARGE = -32050
+const ANSWER_TOO_LARGE = { code: -32050, message: `The answer is ${OVER_LIMIT}.` }
 const KEPT_BYTES = 200
 
 const ID = String.raw`(-?\d+|"(?:[^"\\]|\\.)*")`
@@ -20,7 +20,7 @@ const ID_AT_END = new RegExp(String.raw`,\s*"id"\s*:\s*${ID}\s*(?:,\s*${VERSION}
 export const toolAnswerTooLarge = (tool: string) => `${tool} ran, but its answer was ${OVER_LIMIT}, so the answer was dropped. Ask for less at a time.`
 export const resourceTooLarge = (uri: string) => `${uri} is ${OVER_LIMIT}.`
 
-export const isTooLarge = (err: unknown): boolean => err instanceof ProtocolError && err.code === ANSWER_TOO_LARGE
+export const isTooLarge = (err: unknown): boolean => err instanceof ProtocolError && err.code === ANSWER_TOO_LARGE.code && err.message === ANSWER_TOO_LARGE.message
 
 export class OutputLine {
   private bytes = 0
@@ -52,9 +52,8 @@ export class OutputLine {
     return this.tooLong && (this.bytes > SKIP_LIMIT_BYTES || !ANSWER_START.test(this.start))
   }
 
-  refusal(): JSONRPCMessage | null {
+  refusal(): string | null {
     const id = ID_MEMBER.exec(ANSWER_START.exec(this.start)?.[0] ?? '')?.[1] ?? ID_AT_END.exec(this.tail.text)?.[1]
-    if (id === undefined) return null
-    return { jsonrpc: '2.0', id: JSON.parse(id) as string | number, error: { code: ANSWER_TOO_LARGE, message: `The answer is ${OVER_LIMIT}.` } }
+    return id === undefined ? null : `{"jsonrpc":"2.0","id":${id},"error":${JSON.stringify(ANSWER_TOO_LARGE)}}`
   }
 }

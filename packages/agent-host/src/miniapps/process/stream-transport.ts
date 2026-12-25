@@ -49,7 +49,8 @@ export class StreamTransport implements Transport {
     line.add(chunk)
     if (line.hopeless) return this.breakOff()
     if (!endsLine) return
-    const message = line.tooLong ? line.refusal() : this.read(line.text)
+    const text = line.tooLong ? line.refusal() : line.text
+    const message = text === null ? null : this.read(text)
     if (line.tooLong && !message) return this.breakOff()
     this.line = new OutputLine()
     if (message) this.onmessage?.(message)
