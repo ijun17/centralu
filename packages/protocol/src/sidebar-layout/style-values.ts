@@ -4,12 +4,14 @@ import { isSign, type StyleToken } from './style-tokens.js'
 
 const LONGEST_LENGTH = 1000
 const LONGEST_TIME = 60_000
-const SHORTEST_ANIMATION = 200
+const SHORTEST_ANIMATION = 350
+const MOST_MOTIONS = 4
+const LARGEST_FONT = 100
 const DEEPEST_COLOR = 4
 
 export class StyleValue {
   private at = 0
-  readonly animations: string[] = []
+  readonly animations: { name: string; lasts: number }[] = []
 
   constructor(private readonly tokens: readonly StyleToken[]) {}
 
@@ -79,8 +81,8 @@ const plain = (min: number, max: number): Read => (value) => {
   return found && String(found.amount)
 }
 
-const measured = (min: number, units: readonly string[]): Read => (value) => {
-  const found = value.number(min, LONGEST_LENGTH, new Set([...units, '']))
+const measured = (min: number, units: readonly string[], max = LONGEST_LENGTH): Read => (value) => {
+  const found = value.number(min, max, new Set([...units, '']))
   if (!found || (found.unit === '' && found.amount !== 0)) return null
   return `${found.amount}${found.unit}`
 }
@@ -106,13 +108,13 @@ const upTo = (most: number, read: Read): Read => (value) => {
   return found.length > 0 ? found.join(' ') : null
 }
 
-const list = (read: Read): Read => (value) => {
+const list = (most: number, read: Read): Read => (value) => {
   const found: string[] = []
   do {
     const one = read(value)
     if (one === null) return null
     found.push(one)
-  } while (value.sign(','))
+  } while (found.length < most && value.sign(','))
   return found.join(', ')
 }
 
@@ -173,7 +175,7 @@ const time = (min: number, max: number): Read => (value) => {
 const BEZIER = new Set(['cubic-bezier'])
 const easing: Read = (value) => {
   if (!value.call(BEZIER)) return words('ease', 'linear', 'ease-in', 'ease-out', 'ease-in-out')(value)
-  const points = list(plain(-5, 5))(value)
+  const points = list(4, plain(-5, 5))(value)
   return points?.split(', ').length === 4 && value.sign(')') ? `cubic-bezier(${points})` : null
 }
 
@@ -195,15 +197,33 @@ const transformStep: Read = (value) => {
   const name = value.call(TRANSFORM_NAMES)
   const def = name && TRANSFORMS.get(name)
   if (!def) return null
-  const inside = list(def.read)(value)
-  return inside && inside.split(', ').length <= def.most && value.sign(')') ? `${name}(${inside})` : null
+  const inside = list(def.most, def.read)(value)
+  return inside && value.sign(')') ? `${name}(${inside})` : null
 }
 
 const animationName: Read = (value) => {
   if (value.next?.kind !== 'word') return null
   const name = value.take()?.text ?? ''
-  value.animations.push(name)
+  value.animations.push({ name, lasts: 0 })
   return layoutClass(name)
+}
+const animation = anyOrder(
+  {
+    duration: time(SHORTEST_ANIMATION, LONGEST_TIME),
+    delay: time(0, LONGEST_TIME),
+    easing,
+    count: first(words('infinite'), plain(0, 1000)),
+    direction: words('normal', 'reverse', 'alternate', 'alternate-reverse'),
+    fill: words('none', 'forwards', 'backwards', 'both'),
+    name: animationName,
+  },
+  ['name', 'duration'],
+)
+const timedAnimation: Read = (value) => {
+  const read = animation(value)
+  const played = value.animations.at(-1)
+  if (read && played) played.lasts = Number.parseFloat(read)
+  return read
 }
 
 const none = words('none')
@@ -246,7 +266,7 @@ export const STYLE_PROPERTIES: ReadonlyMap<string, StylePropertyDef> = new Map([
   ['border-radius', { read: side, takes: `one to four of: ${A_LENGTH}` }],
   ['opacity', { read: plain(0, 1), takes: 'a number from 0 to 1' }],
   ['color', { read: color, takes: A_COLOR }],
-  ['font-size', { read: measured(0, ['px']), takes: 'a length in px' }],
+  ['font-size', { read: measured(0, ['px'], LARGEST_FONT), takes: `a length in px, up to ${LARGEST_FONT}` }],
   ['font-weight', { read: first(words('normal', 'bold'), plain(100, 900)), takes: 'a number from 100 to 900, normal or bold' }],
   ['line-height', { read: first(plain(0, 10), measured(0, ['px'])), takes: 'a number up to 10 or a length in px' }],
   ['letter-spacing', { read: first(words('normal'), measured(-LONGEST_LENGTH, ['px', 'em'])), takes: 'a length in px or em, or normal' }],
@@ -258,7 +278,7 @@ export const STYLE_PROPERTIES: ReadonlyMap<string, StylePropertyDef> = new Map([
     {
       read: alone(
         none,
-        list(anyOrder({ property: words('transform', 'opacity', 'color', 'background-color'), duration: time(0, LONGEST_TIME), easing, delay: time(0, LONGEST_TIME) }, ['property', 'duration'])),
+        list(MOST_MOTIONS, anyOrder({ property: words('transform', 'opacity', 'color', 'background-color'), duration: time(0, LONGEST_TIME), easing, delay: time(0, LONGEST_TIME) }, ['property', 'duration'])),
       ),
       takes: 'none, or for each of transform, opacity, color and background-color a time such as 150ms and an easing',
     },
@@ -266,24 +286,8 @@ export const STYLE_PROPERTIES: ReadonlyMap<string, StylePropertyDef> = new Map([
   [
     'animation',
     {
-      read: alone(
-        none,
-        list(
-          anyOrder(
-            {
-              duration: time(SHORTEST_ANIMATION, LONGEST_TIME),
-              delay: time(0, LONGEST_TIME),
-              easing,
-              count: first(words('infinite'), plain(0, 1000)),
-              direction: words('normal', 'reverse', 'alternate', 'alternate-reverse'),
-              fill: words('none', 'forwards', 'backwards', 'both'),
-              name: animationName,
-            },
-            ['name', 'duration'],
-          ),
-        ),
-      ),
-      takes: `none, or the name of a @keyframes with a time of at least ${SHORTEST_ANIMATION}ms, an easing and how often`,
+      read: alone(none, list(MOST_MOTIONS, timedAnimation)),
+      takes: `none, or up to ${MOST_MOTIONS} of: the name of a @keyframes with a time of at least ${SHORTEST_ANIMATION}ms, an easing and how often`,
     },
   ],
 ])

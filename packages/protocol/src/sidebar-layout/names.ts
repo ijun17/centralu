@@ -5,7 +5,11 @@ export const LAYOUT_LIMITS = {
   elements: 200,
   deep: 12,
   inSessions: 60,
+  textPiece: 200,
+  attributes: 8,
+  classes: 8,
   selectors: 200,
+  selectorTokens: 24,
   keyframes: 8,
   faults: 20,
 } as const

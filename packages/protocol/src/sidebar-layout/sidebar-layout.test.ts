@@ -55,9 +55,14 @@ describe('a sidebar layout file (#3197)', () => {
     expect(css[0]).toContain('[data-sl-level="2"]')
   })
 
+  it('keeps the motion of its own @keyframes', () => {
+    expect(layoutOf(styled('@keyframes beat { from, to { opacity: 1; } 50% { opacity: 0.4; } } row { animation: beat 1600ms ease-in-out infinite; }')).css).toContain('animation: 1600ms ease-in-out infinite sl-beat')
+  })
+
   it('warns when waiting or stopped sessions can stay out of sight', () => {
     expect(layoutOf(inProject(LIST)).warnings).toHaveLength(2)
     expect(layoutOf(`<session for="sessions.waiting"><row><name/></row></session>${inProject(LIST)}`).warnings).toHaveLength(1)
+    expect(layoutOf(`<session for="sessions.waiting"/>${inProject(LIST)}`).warnings).toHaveLength(2)
   })
 })
 
@@ -108,7 +113,15 @@ describe('what a layout file cannot do (#3197)', () => {
     ['an inherited fact name', 'row[constructor] { opacity: 0; }'],
     ['layout motion', 'row { transition: height 1s; }'],
     ['every kind of motion', 'row { transition: all 1s; }'],
-    ['a flicker', '@keyframes a { to { opacity: 0; } } row { animation: a 20ms infinite; }'],
+    ['a flicker', '@keyframes a { to { opacity: 0; } } row { animation: a 200ms infinite; }'],
+    ['a flicker made of steps', '@keyframes a { 20%, 60% { opacity: 0; } 40%, 80% { opacity: 1; } } row { animation: a 800ms infinite; }'],
+    ['a flicker in a corner of a long motion', '@keyframes a { 1% { opacity: 0; } 2% { opacity: 1; } } row { animation: a 10s infinite; }'],
+    ['motions without end', `@keyframes a { to { opacity: 0; } } row { animation: ${'a 1s, '.repeat(4)}a 1s; }`],
+    ['the pointer over anything', ':hover { display: none; }'],
+    ['the pointer over anything in a row', 'row :hover { display: none; }'],
+    ['the end of the style in a string', 'row { color: "</style>"; }'],
+    ['a letter that only looks like one', 'r\u043ew { opacity: 0; }'],
+    ['a character without a sign', 'row\u0000 { opacity: 0; }'],
     ['layout in a @keyframes', '@keyframes a { to { height: 0; } } row { animation: a 1s; }'],
     ['a motion of the app', 'row { animation: spin 1s; }'],
     ['a length without end', 'row { height: 99999px; }'],
@@ -174,17 +187,27 @@ describe('the limits of a layout file (#3197)', () => {
   const repeated = (n: number, one: string) => one.repeat(n)
   const deep = (n: number) => `${repeated(n, '<div>')}${repeated(n, '</div>')}`
   const inSession = (n: number) => inProject(`<session for="project.sessions">${repeated(n, '<div/>')}</session>`)
+  const textInSession = (n: number) => inProject(`<session for="project.sessions">${repeated(n, '{session.name}')}</session>`)
   const keyframes = (n: number) => styled(Array.from({ length: n }, (_, i) => `@keyframes k${i} { to { opacity: 0; } }`).join(''))
   it.each([
     ['elements', LAYOUT_LIMITS.elements, (n: number) => repeated(n, '<div/>')],
     ['depth', LAYOUT_LIMITS.deep, deep],
     ['elements inside sessions', LAYOUT_LIMITS.inSessions, inSession],
+    ['values', LAYOUT_LIMITS.inSessions, textInSession],
+    ['pieces of text', LAYOUT_LIMITS.elements, (n: number) => repeated(n, 'a<!---->')],
+    ['letters in a piece of text', LAYOUT_LIMITS.textPiece, (n: number) => repeated(n, 'a')],
+    ['classes', LAYOUT_LIMITS.classes, (n: number) => `<div class="${repeated(n, 'a ')}"/>`],
     ['selectors', LAYOUT_LIMITS.selectors, (n: number) => styled(`${repeated(n - 1, 'row, ')}row { opacity: 1; }`)],
     ['@keyframes', LAYOUT_LIMITS.keyframes, keyframes],
     ['characters', LAYOUT_LIMITS.chars, (n: number) => `<div/>${repeated(n - 6, ' ')}`],
   ])('takes the most %s and refuses one more', (_, most, write) => {
     expect(reasons(write(most))).toBe('')
     expect(reasons(write(most + 1))).toContain('than')
+  })
+
+  it('refuses a selector and an element without end before it reads them', () => {
+    expect(reasons(styled(`row[${repeated(30_000, 'a ')}] { opacity: 1; }`))).toContain('A selector is')
+    expect(reasons(`<div ${Array.from({ length: 9 }, (_, i) => `a${i}`).join(' ')}/>`)).toContain('more than 8 attributes')
   })
 
   it('stops at its most faults, so a file of faults costs no more than a few', () => {

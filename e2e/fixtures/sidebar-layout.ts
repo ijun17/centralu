@@ -7,6 +7,7 @@ const fromRepo = (path: string) => readFileSync(new URL(`../../${path}`, import.
 const example = (name: string) => fromRepo(`packages/protocol/src/sidebar-layout/examples/${name}.html`)
 
 const LAYOUTS = { 'the present sidebar': PRESENT_LAYOUT, 'by state': example('2-by-state'), 'very dense': example('3-dense') }
+const FINISHED = '<session for="sessions.finished"><row><name/></row></session>'
 const KEEPS_OWN_ORDER = ['the present sidebar', 'very dense']
 const SESSION_TYPE = 'application/x-cc-session'
 
@@ -199,6 +200,23 @@ export function sidebarLayoutTests(): void {
       const handle = (await page.getByTestId('sidebar-resize').boundingBox())!
       const onTop = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[data-testid]')?.getAttribute('data-testid'), [handle.x + handle.width / 2 - 1, handle.y + handle.height / 2])
       expect(onTop).toBe('sidebar-resize')
+    })
+
+    test('a person who wants less motion sees none, also on an element without a class', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await scene(page, `<style>@keyframes beat { to { opacity: 0; } } div, add-project, row { animation: beat 1s infinite; transition: opacity 1s; }</style><div>a</div><add-project/>${FINISHED}`)
+      for (const tag of ['sl-div', 'sl-add-project', 'sl-row']) {
+        await expect(page.locator(tag).first()).toHaveCSS('animation-name', 'none')
+        await expect(page.locator(tag).first()).toHaveCSS('transition-duration', '0s')
+      }
+    })
+
+    test('the question whether to trust a folder stands above it and can be pressed', async ({ page }) => {
+      await scene(page, `<style>div { width: 1000px; height: 1000px; background-color: #ff0000; transform: translate(-100px, -500px) scale(10); }</style>${FINISHED}<div/>`)
+      const beta = await projectIdOf(page, 'beta')
+      await page.evaluate((trustAsk) => (window as unknown as AppWindow).__store.setState({ trustAsk }), beta)
+      await page.getByTestId('trust-ask-no-beta').click()
+      await expect(page.getByTestId('trust-ask-beta')).toHaveCount(0)
     })
 
     test('names a session gives itself are text', async ({ page }) => {

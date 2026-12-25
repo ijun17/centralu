@@ -39,7 +39,7 @@ class MarkupReader {
   private readonly nodes: LayoutNode[] = []
   private readonly open: Open[] = []
   private style: Markup['style'] = null
-  private elements = 0
+  private drawn = 0
   private inSessions = 0
   private readonly lists = new Set<string>()
   private readonly startedOnes = new Set<string>()
@@ -102,6 +102,7 @@ class MarkupReader {
       this.at = ATTRIBUTE.lastIndex
       const name = hit[1] ?? ''
       if (found.some((a) => a.name === name)) this.faults.add(line, `${name} is written twice.`)
+      if (found.length >= LAYOUT_LIMITS.attributes) this.faults.overLimit(line, `An element has more than ${LAYOUT_LIMITS.attributes} attributes.`)
       found.push({ name, value: (hit[2] ?? hit[3] ?? '').trim() })
     }
     return found
@@ -129,21 +130,26 @@ class MarkupReader {
   private element(name: string, attributes: Attribute[], closed: boolean, line: number): void {
     const def = LAYOUT_ELEMENTS.get(name)
     if (!def) return this.faults.overLimit(line, `<${name}> is no element of this format. Elements: ${oneOf(LAYOUT_ELEMENTS.keys())}.`)
-    if (++this.elements > LAYOUT_LIMITS.elements) this.faults.overLimit(line, `The file has more than ${LAYOUT_LIMITS.elements} elements.`)
+    this.count(line)
     if (this.open.length >= LAYOUT_LIMITS.deep) this.faults.overLimit(line, `Elements stand more than ${LAYOUT_LIMITS.deep} deep.`)
-    if (this.place?.things.has('session') && ++this.inSessions > LAYOUT_LIMITS.inSessions)
-      this.faults.overLimit(line, `More than ${LAYOUT_LIMITS.inSessions} elements stand inside sessions. Each of them is drawn once for every session.`)
     const problem = this.misplaced(def)
     if (problem) this.faults.add(line, problem)
     const node: LayoutElement = { kind: 'element', name: def.name, classes: [], list: null, when: null, pressFolds: false, inside: [] }
     this.put(node, line)
     if (def.kind === 'children') this.startedOnes.add(this.nearest('session')?.list ?? '')
     const around = this.place
+    if (def.name === 'row') this.lists.add(this.open.findLast((o) => IS_THING.has(o.node.name))?.node.list ?? '')
     const thing = def.kind === 'thing' ? def.name : (around?.thing ?? null)
     const things = new Set(around?.things)
     if (def.kind === 'thing') things.add(def.name).add('project')
     this.readAttributes(node, def, attributes, line, thing)
     if (!closed) this.open.push({ node, line, thing, things, row: def.name === 'row' ? node : (around?.row ?? null), scrolls: def.name === 'scroll' || around?.scrolls === true })
+  }
+
+  private count(line: number): void {
+    if (++this.drawn > LAYOUT_LIMITS.elements) this.faults.overLimit(line, `The file has more than ${LAYOUT_LIMITS.elements} elements and pieces of text.`)
+    if (this.place?.things.has('session') && ++this.inSessions > LAYOUT_LIMITS.inSessions)
+      this.faults.overLimit(line, `More than ${LAYOUT_LIMITS.inSessions} elements and pieces of text stand inside sessions. Each of them is drawn once for every session.`)
   }
 
   private put(node: LayoutNode, line: number): void {
@@ -205,6 +211,7 @@ class MarkupReader {
     const classes = valueOf('class')?.split(/\s+/).filter(Boolean) ?? []
     const wrong = classes.find((c) => !isClassName(c))
     if (wrong) this.faults.add(line, `${quoted(wrong)} is no class name: a letter, then letters, digits, - and _, at most 40.`)
+    if (classes.length > LAYOUT_LIMITS.classes) this.faults.add(line, `An element has more than ${LAYOUT_LIMITS.classes} classes.`)
     node.classes = classes
   }
 
@@ -225,7 +232,6 @@ class MarkupReader {
       this.faults.add(line, `for="${list.name}" stands ${where}.`)
     }
     node.list = list.name
-    this.lists.add(list.name)
   }
 
   private thingInReach(name: string | undefined, def: LayoutElementDef | null): LayoutThing | null {
@@ -250,14 +256,17 @@ class MarkupReader {
     const line = this.lineOf(at + raw.search(/\S/))
     const parts: LayoutTextPart[] = []
     for (const piece of raw.split(/(\{[^{}]*\})/)) {
+      if (!piece) continue
+      this.count(line)
       if (piece.startsWith('{') && piece.endsWith('}')) parts.push(this.value(piece.slice(1, -1).trim(), line))
       else if (/[{}]/.test(piece)) this.faults.add(line, `A { or } stands alone. Values are written {session.name}.`)
-      else if (piece) parts.push(this.words(piece, line))
+      else parts.push(this.words(piece, line))
     }
     this.put({ kind: 'text', parts }, line)
   }
 
   private words(piece: string, line: number): string {
+    if (piece.trim().length > LAYOUT_LIMITS.textPiece) this.faults.add(line, `A piece of text is longer than ${LAYOUT_LIMITS.textPiece} characters.`)
     const flat = oneLineText(`|${piece}|`).slice(1, -1)
     return flat.replace(/&(#?\w+);/g, (whole, name: string) => {
       const character = ENTITIES.get(name)

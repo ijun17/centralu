@@ -1317,7 +1317,7 @@ sl-project {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sidebar-layout :is([class*='sl-'], sl-row, sl-name, sl-mark, sl-arrow, sl-badges, sl-counts, sl-actions, sl-project, sl-session, sl-miniapp) {
+  .sidebar-layout :is(sl-div, sl-span, sl-scroll, sl-project, sl-session, sl-miniapp, sl-row, sl-fold, sl-children, sl-name, sl-mark, sl-arrow, sl-badges, sl-counts, sl-actions, sl-search, sl-assistant, sl-grid, sl-report, sl-add-project) {
     animation: none !important;
     transition: none !important;
   }

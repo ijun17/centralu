@@ -40,11 +40,11 @@ STYLE
 A selector is an element, a .class or both, with [fact] and :hover, and at most one more of these before it: row:hover actions. Commas are fine; which rule wins is as in CSS. Text of your own is cut with … like a name.
 Properties: display (block, flex, contents, none), flex-direction, flex-wrap, flex, align-items, justify-content, gap; width, height and their min- and max-; padding, margin (not negative) and their sides; background-color, border and its sides, border-radius, opacity; color, font-size, font-weight, line-height, letter-spacing, text-align, white-space; transform, transition, animation.
 Lengths in px, em or %, times in ms or s. Colors: #hex, color-mix(), or the person's theme, also inside color-mix(): var(--ink), --ink-muted, --ink-faint, --ink-signal, --surface-raised, --surface-selected, --surface-hover, --line. Prefer the theme's, so the layout follows it. --ink-signal is for what waits on the person.
-transition takes transform, opacity, color and background-color. @keyframes may change transform and opacity only. Centralu stops motion for a person who wants less.
+transition takes transform, opacity, color and background-color. @keyframes may change transform and opacity only. An animation takes at least 350ms with 175ms between two steps, so nothing flickers. Centralu stops motion for a person who wants less.
 The narrow shape: @container (max-width: 210px) { … }. The sidebar is 180 to 480 px wide.
 
 LIMITS
-64 KB; 200 elements, 12 deep, at most 60 of them inside sessions; 200 selectors; 8 @keyframes.
+64 KB; 200 elements and pieces of text, 12 deep, at most 60 of them inside sessions; 200 selectors; 8 @keyframes.
 A fault answers with its line and reason, and the last good layout stays. Leaving out sessions.waiting or sessions.stopped where no other list shows them is allowed, with a warning.
 
 EXAMPLE
