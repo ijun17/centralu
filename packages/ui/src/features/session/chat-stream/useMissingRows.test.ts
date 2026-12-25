@@ -196,6 +196,15 @@ describe('what is read stays in place as earlier messages come in', () => {
     expect([page.top, onScreen(43)]).toEqual([4400, 0])
   })
 
+  it('scrolled on until a last sliver of the held message shows, then it grows: the messages below stay', () => {
+    loadsWhileReading(100)
+    pageComesIn(whole)
+    personScrollsTo(3599)
+    itsEventComes()
+    shows({ taller: { 36: 200 } })
+    expect([page.top, onScreen(37)]).toEqual([3799, 1])
+  })
+
   it('another conversation opened meanwhile is not moved', () => {
     loadsWhileReading(100)
     shows({ session: 's2', chat: whole, loading: false })
@@ -248,6 +257,14 @@ describe('the page is in, and the list still draws the rows of the old place unt
     expect(drawnNow().at(-1)).toBe(13)
     shows({ taller: { 36: 900, 13: 400 } })
     expect([page.top, onScreen(36)]).toEqual([4100, -200])
+  })
+
+  it('also after a small scroll the app has not heard of yet', () => {
+    loadsWhileReading(100)
+    pageComesIn(whole)
+    personScrollsTo(3560)
+    shows({ taller: { 11: 400 } })
+    expect([page.top, onScreen(37)]).toEqual([3960, 40])
   })
 
   it('also after the conversation followed its end for a moment', () => {

@@ -50,10 +50,8 @@ export function useMissingRows({
     const isInView = ({ start, end }: HeldRow) => top + end > 0 && top + start < viewHeight()
     const rows = drawn.map(({ index, start, end }) => ({ seq: chat[index]?.seq, start, end }))
     const side = readsBelowLine() ? rows.slice(lineAt + 1) : rows.slice(0, lineAt)
-    const row =
-      !loading && kept && isInView(kept)
-        ? kept
-        : (side.find(beginsInView) ?? side.findLast(({ start }) => top + start < 0) ?? side[0])
+    const known = kept && !loading ? [kept, ...side] : side
+    const row = known.find(beginsInView) ?? known.find(isInView) ?? side.findLast(({ start }) => top + start < 0) ?? side[0]
     return row ? { sessionId, seq: row.seq, top: top + row.start } : null
   }
 
