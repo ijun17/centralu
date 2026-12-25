@@ -66,6 +66,7 @@ export function resetStore() {
     platform: null,
     connection: 'connecting',
     projects: {},
+    machines: {},
     sessions: {},
     chat: {},
     drafts: {},
