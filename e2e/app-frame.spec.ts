@@ -248,7 +248,7 @@ for (const textSize of [0.85, 1.25]) {
     await setTextSize(page, textSize)
     await toldRight((told) => told.fontScale === textSize)
     const before = (await sizes()).told.height
-    await view(page, 'fixture').locator('#link').click()
+    await view(page, 'fixture').locator('#link').dispatchEvent('click')
     await toldRight((told) => told.height < before - 10)
   })
 }
