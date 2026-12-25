@@ -89,6 +89,25 @@ describe("Claude Code's conversation delete, by the installed SDK", () => {
     expect(existsSync(join(at, `${id}.jsonl`))).toBe(false)
   })
 
+  it("also looks where the person's settings send Claude Code", async () => {
+    const other = join(config, 'other')
+    const at = join(other, 'projects', claudeKey(folder))
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, `${id}.jsonl`), '{}\n')
+    writeFileSync(join(config, 'settings.json'), JSON.stringify({ env: { CLAUDE_CONFIG_DIR: other } }))
+    await deleteClaudeSession(id, folder)
+    expect(existsSync(join(at, `${id}.jsonl`))).toBe(false)
+  })
+
+  it.each([
+    ['empty', () => vi.stubEnv('CLAUDE_CONFIG_DIR', '')],
+    ['relative', () => vi.stubEnv('CLAUDE_CONFIG_DIR', 'no-such-config')],
+    ['relative in the settings', () => writeFileSync(join(config, 'settings.json'), JSON.stringify({ env: { CLAUDE_CONFIG_DIR: '~/claude' } }))],
+  ])('does not say the conversation went when the config folder is %s: Claude Code reads that from the folder of the session', async (_how, set) => {
+    set()
+    await expect(deleteClaudeSession(id, folder)).rejects.toThrow(`Session ${id} not found`)
+  })
+
   it('takes only an id for a name', async () => {
     mkdirSync(join(config, 'projects', 'any'), { recursive: true })
     writeFileSync(join(config, 'other'), 'kept')

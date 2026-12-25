@@ -80,6 +80,7 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
   { name: 'emptying the trash (#1875)', paths: ['packages/agent-host/src/sessions/archive/session-trash.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'deleting an archived session for good', paths: ['packages/agent-host/src/sessions/archive/session-purge.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'a worktree whose session never started', paths: ['packages/agent-host/src/sessions/worktree/worktree-unstarted.ts'], tier: 'deep', rule: 'deletion' },
+  { name: "removing a conversation from Claude Code's folder", paths: ['packages/agent-host/src/adapters/claude/conversation-delete.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'restoring an app version', paths: ['packages/agent-host/src/miniapps/runtime/versions.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'the delete most removals go through', paths: ['packages/agent-host/src/dev-services/data-folder.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'an app project a failed start leaves', paths: ['packages/agent-host/src/miniapps/reach/miniapp-sessions.ts'], tier: 'deep', rule: 'deletion' },
