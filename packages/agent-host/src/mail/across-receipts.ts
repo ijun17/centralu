@@ -1,8 +1,8 @@
 import { errorMessage, oneLineText, type HostMailParams, type HubMailParams, type MailMoveParams, type MailRowState } from '@cc/protocol'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON_ID, isPerson, parseAddress, sessionAddress } from '../kernel/address.js'
-import { AcrossCore, sideOf, type AcrossPeers, type Route } from './across-core.js'
-import { onlyOne } from './across-ids.js'
+import { AcrossCore, type AcrossPeers, type Route } from './across-core.js'
+import { onSameComputer, onlyOne, sideOf } from './across-ids.js'
 
 const TOLD_SLACK_MS = 10 * 60_000
 
@@ -178,10 +178,9 @@ export class AcrossReceipts extends AcrossCore {
   }
 
   private rowMovedThere(messageId: string, recipient: string): RecipientRow | undefined {
-    const side = sideOf(recipient)
-    if (!side.endsWith('.')) return undefined
+    if (!sideOf(recipient).endsWith('.')) return undefined
     const only = onlyOne(this.d.records.messages.recipients(messageId))
-    return only && sideOf(only.recipient) === side ? only : undefined
+    return only && onSameComputer(only.recipient, recipient) ? only : undefined
   }
 
   private rename(row: RecipientRow, to: string): void {

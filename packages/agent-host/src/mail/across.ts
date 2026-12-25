@@ -2,10 +2,9 @@ import { HostMailParams, HubMailResult, errorMessage, oneLineText, type HubMailP
 import { CENTRALU, PERSON, PERSON_ID, isPerson, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import { refusalReason } from './rules.js'
 import { MailRefused, type Ending, type Refusal } from './port.js'
-import { sideOf, unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
+import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
 import { endedOf, forPeer, writeReply, type KindFields } from './kinds-across.js'
-import { completes } from './shown-ids.js'
-import { noSession, onlyOne, otherMachineSession, partyShown } from './across-ids.js'
+import { mayStandFor, noSession, onlyOne, otherMachineSession, partyShown, sideOf } from './across-ids.js'
 import { later } from '../kernel/later.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
@@ -87,7 +86,7 @@ export class MailAcross extends AcrossReceipts {
 
   private completed(named: string, answered: string, from: { hubId: string } | { machineId: string }): string {
     const here = 'hubId' in from ? this.fromHubNames(from.hubId, answered) : this.machineSession(from.machineId, answered)
-    return completes(named, here) ? here : named
+    return mayStandFor(named, here) ? here : named
   }
 
   private machineSession(machineId: string, address: string): string {
@@ -173,6 +172,8 @@ export class MailAcross extends AcrossReceipts {
     const sender = this.d.mailbox.sessionAddress(`${machine.id}.${p.sessionId}`)
     if (p.name) this.names.set(sender, `${displayName(p.name, 120)} on ${machine.name}`)
     else if (p.notice && p.sessionId === CENTRALU) this.names.set(sender, `Centralu on ${machine.name}`)
+    const repeated = this.repeated(sender, p)
+    if (repeated) return repeated
     let to: string
     if (p.to === undefined) {
       const parentId = this.peers?.parentOf?.(`${machine.id}.${p.sessionId}`)
@@ -209,7 +210,15 @@ export class MailAcross extends AcrossReceipts {
     if (from !== CENTRALU && (party?.kind !== 'session' || party.host !== hub.id)) return { ok: false, why: 'not_allowed', text: `${hub.name} may send mail only from its own side.` }
     if (from !== CENTRALU) this.names.set(from, p.name ? displayName(p.name, 200) : `a session on ${hub.name}`)
     const to = this.d.mailbox.sessionAddress(p.to)
-    return this.write(from, this.shared(to) ?? to, p)
+    return this.repeated(from, p) ?? this.write(from, this.shared(to) ?? to, p)
+  }
+
+  private repeated(from: string, p: { id?: string | undefined; to?: string | undefined }): HubMailResult | null {
+    const had = p.id === undefined || from === CENTRALU ? undefined : this.d.records.messages.message(p.id)
+    if (had?.sender !== from) return null
+    const has = onlyOne(this.d.records.messages.recipients(had.id))?.recipient
+    if (has === undefined || isPerson(has) !== isPerson(p.to ?? '') || (!isPerson(has) && this.foreign(has))) return null
+    return { ok: true, messageId: had.id, to: this.label(has, from), address: has, ended: this.d.records.replies.isAnswer(had) }
   }
 
   private shared(address: string): string | null {
@@ -226,11 +235,7 @@ export class MailAcross extends AcrossReceipts {
   ): HubMailResult {
     if (p.id !== undefined) {
       if (!FOREIGN_ID.test(p.id) || p.id.startsWith(`${this.d.hostId}.`)) return { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is not an id another computer may give a message.` }
-      const had = this.d.records.messages.message(p.id)
-      if (had) {
-        if (had.sender === from && this.d.records.messages.recipient(p.id, to)) return { ok: true, messageId: p.id, to: this.label(to, from), address: to, ended: this.d.records.replies.isAnswer(had) }
-        return { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is the id of another message on ${this.selfName()}.` }
-      }
+      if (this.d.records.messages.message(p.id)) return { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is the id of another message on ${this.selfName()}.` }
     }
     if (p.replyTo !== undefined) this.adopt(p.replyTo, from)
     try {
@@ -244,7 +249,7 @@ export class MailAcross extends AcrossReceipts {
       const id = p.id ? { id: p.id } : {}
       if (p.replyTo && !p.notice) {
         const r = writeReply(this.d, from, { ...p, replyTo: p.replyTo })
-        return { ok: true, messageId: r.id, to: this.label(to), address: to, ended: r.ended }
+        return { ok: true, messageId: r.id, to: this.label(r.to), address: r.to, ended: r.ended }
       }
       const sent = this.d.mailbox.send(from, { to, text: p.text, needsReply: p.notice ? false : (p.needsReply ?? true), ...(p.choices ? { choices: p.choices } : {}), ...id })
       return { ok: true, messageId: sent.id, to: this.label(to), address: to }

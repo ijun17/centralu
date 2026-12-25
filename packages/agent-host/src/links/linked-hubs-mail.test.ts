@@ -124,7 +124,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
     expect(calls).toEqual([])
   })
 
-  it("keeps its copy under the session the hub completed a short id to, and under the id it used when the hub names another", async () => {
+  it("keeps its copy under the session the hub completed a short id to, or that has the mail there now", async () => {
     const FULL = (lead: string) => `session:${MAC.id}/${lead}-0000-4000-8000-000000000000`
     const answer = { address: '' }
     const kept: string[] = []
@@ -144,7 +144,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
     expect(await a.send('c1', { to: short, text: 'which branch?', needsReply: true })).toMatchObject({ ok: true, address: FULL('68310000') })
     answer.address = FULL('77310000')
     await a.send('c1', { to: short, text: 'and the tag?', needsReply: true })
-    expect(kept).toEqual([FULL('68310000'), short])
+    expect(kept).toEqual([FULL('68310000'), FULL('77310000')])
   })
 
   it('a hub that offers mail with its switch off takes mail; off without mail forgets it', async () => {

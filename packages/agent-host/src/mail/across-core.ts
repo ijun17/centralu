@@ -7,7 +7,8 @@ import { PERSON, PERSON_ID, inHubTerms, isSessionId, parseAddress, sessionAddres
 import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
-import { completes, type RefComputers } from './shown-ids.js'
+import type { RefComputers } from './shown-ids.js'
+import { mayStandFor } from './across-ids.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 
@@ -72,13 +73,6 @@ export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyT
 export type Answer = { ok: true; messageId: string; to: string; address: string; ended?: boolean } | { ok: false; why: string; said: AcrossFact; text?: string; maybe?: boolean }
 
 export const unreachable = (peer: AcrossPeer) => ({ ok: false as const, why: 'link_down', said: peer.away?.() ?? { fact: 'away' as const, computer: peer.name } })
-
-export function sideOf(address: string): string {
-  const p = parseAddress(address)
-  if (p?.kind !== 'session') return address
-  const dot = p.sessionId.indexOf('.')
-  return dot < 0 ? `session:${p.host}/` : `session:${p.host}/${p.sessionId.slice(0, dot + 1)}`
-}
 
 export class AcrossCore {
   protected peers: AcrossPeers | null = null
@@ -185,7 +179,7 @@ export class AcrossCore {
 
   protected adopt(messageId: string, recipient: string): void {
     const u = this.unsure.get(messageId)
-    if (!u || !completes(u.to, recipient) || this.d.records.messages.message(messageId)) return
+    if (!u || !mayStandFor(u.to, recipient) || this.d.records.messages.message(messageId)) return
     try {
       this.d.mailbox.sentAcross(u.sender, { id: messageId, to: recipient, ...u.fields })
     } catch (e) {
