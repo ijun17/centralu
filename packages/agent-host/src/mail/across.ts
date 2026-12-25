@@ -135,7 +135,10 @@ export class MailAcross extends AcrossReceipts {
     const h = this.peers?.hub?.(started.id)
     const name = h?.name ?? (displayName(started.name, 120) || 'the computer that started this session')
     if (!h) return { ok: false, why: 'link_down', said: { fact: 'unlinked', computer: name } }
-    if (!h.reachable) this.refusedAway.peek()?.({ id: started.id, name }, sessionId, 'your parent')
+    if (!h.reachable) {
+      this.refusedAway.peek()?.({ id: started.id, name }, sessionId, 'your parent')
+      return unreachable(h)
+    }
     const id = this.idFor(sender, 'parent', kept, name)
     const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...this.fieldsFor(fields, h), id } satisfies HubMailParams))
     if (!r.ok && (r.why === 'not_yours' || r.why === 'gone')) return { ok: false, why: 'gone', said: { fact: 'parent_gone', computer: name } }

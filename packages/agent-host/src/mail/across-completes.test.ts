@@ -70,6 +70,13 @@ describe('an answer a peer crafted never fails the send nor moves the copy (#270
     expect(kept).toEqual([successor, named])
   })
 
+  it("on a machine, a hub's session answered as the person", async () => {
+    const { a, kept, answer } = host((call) => ({ selfName: () => 'Box', hub: () => ({ name: 'Hub', reachable: true, you: 'm1', call }) }))
+    answer.address = at(HUB, 'person')
+    expect(await a.send('w1', { to: at(HUB, FULL), text: 'hello', needsReply: true })).toMatchObject({ ok: true })
+    expect(kept).toEqual([at(HUB, FULL)])
+  })
+
   it.each([['m1.'], ['m1..x'], ['m1.-x']])("on a machine, the hub's name of this machine's own session that is no id: %s", async (own) => {
     const { a, kept, answer } = host((call) => ({ selfName: () => 'Box', hub: () => ({ name: 'Hub', reachable: true, you: 'm1', call }) }))
     const named = at(HUB, '68310000')
