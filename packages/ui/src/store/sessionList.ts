@@ -129,6 +129,7 @@ export function forgetSessions(s: AppState, gone: ReadonlySet<string>): Partial<
     inlineViews: keep(s.inlineViews),
     scrollAnchor: keep(s.scrollAnchor),
     history: keep(s.history),
+    missedAfter: keep(s.missedAfter),
     askBefore: keep(s.askBefore),
     subagentSteps: keep(s.subagentSteps),
     foldOpen: keep(s.foldOpen),

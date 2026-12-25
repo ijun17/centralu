@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { SHUTDOWN_WORDS, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
+import { SHUTDOWN_WORDS, isLossAlone, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
 import { useCapability } from '../app/PlatformProvider.jsx'
 import { formatWhen } from '../app/format.js'
 import { useAnchoredPlacement } from './anchored.js'
@@ -17,9 +17,8 @@ const SIGNAL: Record<SessionState, { glyph: string; tone: string; label: string 
 
 export const stateLabel = (state: SessionState): string => SIGNAL[state].label
 
-export function interruptionLabel(i: Pick<Interruption, 'reason' | 'undelivered'>): string {
-  if (i.undelivered) return 'Stopped: message not delivered'
-  switch (i.reason) {
+export function interruptionLabel({ reason }: Pick<Interruption, 'reason'>): string {
+  switch (reason) {
     case 'network':
       return 'Stopped: network'
     case 'limit':
@@ -39,16 +38,20 @@ export const waitedFor = (at: number, now: number): string => (at <= now ? 'soon
 
 export const gaveUpWords = (tries: number): string => `Centralu gave up after ${tries} ${tries === 1 ? 'try' : 'tries'}`
 
+const NOT_DELIVERED = ' · message not delivered'
+
 export function turnStopLabel(stop: TurnStop, now: number): string {
   switch (stop.kind) {
     case 'wait': {
       const at = stop.interruption.autoContinue?.at
-      return at === undefined ? 'Network lost · continues when the network is back' : `Usage limit · continues ${waitedFor(at, now)}`
+      const wait = at === undefined ? 'Network lost · continues when the network is back' : `Usage limit · continues ${waitedFor(at, now)}`
+      return `${wait}${stop.interruption.undelivered ? NOT_DELIVERED : ''}`
     }
     case 'stopped': {
+      if (isLossAlone(stop)) return stop.error ? `Stopped: error${NOT_DELIVERED}` : 'Stopped: message not delivered'
       const reset = stop.resetAt !== undefined ? ` · resets ${waitedFor(stop.resetAt, now)}` : ''
       const gaveUp = stop.gaveUpAfter !== undefined ? ` · ${gaveUpWords(stop.gaveUpAfter)}` : ''
-      return `${interruptionLabel(stop)}${reset}${gaveUp}`
+      return `${interruptionLabel(stop)}${reset}${gaveUp}${stop.undelivered ? NOT_DELIVERED : ''}`
     }
     case 'error':
       return 'Stopped: error'

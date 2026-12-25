@@ -199,8 +199,8 @@ export class HostTenure {
     const lists = keeperOpts.updateResume ? new (this.modules().updates.UpdateResumeLists)(keeperOpts.updateResume) : null
     this.updateLists = lists
     for (const s of store.sessions.listSessions()) {
-      const { fixed, lost, goesOn, bySystem } = resetLiveState(s, lists, store, keeperOpts.systemEnd)
-      this.host.putSession(withHubMark(store.settings, fixed))
+      const { fixed, lost, goesOn, bySystem } = resetLiveState(withHubMark(store.settings, s), lists, store, keeperOpts.systemEnd)
+      this.host.putSession(fixed)
       if (lost) {
         console.error(`[agent-host] stale state reset: ${s.id.slice(0, 8)} ${s.state} -> idle${bySystem ? ' (the system was ending)' : ''}`)
         this.own().interruptions.markTurnLost(fixed, false, bySystem ? 'shutdown' : 'quit')

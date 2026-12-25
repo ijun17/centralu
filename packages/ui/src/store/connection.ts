@@ -28,11 +28,12 @@ import {
   watchLiveEvents,
 } from './sessionList.js'
 import { holdPinnedViews } from './apps.js'
+import { noteMissed } from './missedRows.js'
 import { machinesHoldingMirror, reloadCommandRuns } from './machines.js'
 import { settleUnsureSends } from './sessions/send.js'
 import { readProjectGit } from './projects.js'
 import { rereadAll } from './events/rereads.js'
-import { RETRY_MS, retryLadder, type RetrySteps } from './retry.js'
+import { askAgain, RETRY_MS, retryLadder, type RetrySteps } from './retry.js'
 import { framedOutput } from './events/framedOutput.js'
 
 export let restoringWorkspace = false
@@ -241,7 +242,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
         const was = get().connection
         const resync = connection === 'resync_required'
         if (resync) {
-          set({ connection: 'connected', hostResyncs: get().hostResyncs + 1 })
+          set((s) => ({ connection: 'connected', hostResyncs: s.hostResyncs + 1, ...noteMissed(s, Object.keys(s.sessions)) }))
           reloadCommandRuns(get)
         }
         else set(connection === 'connected' ? { connection } : { connection, toolSetups: {} })
@@ -251,6 +252,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           void get().checkAgentVersions(false)
           void get().loadMail()
           get().peekFailedMail()
+          askAgain()
           if (!resync) void get().recoverAfterReconnect()
         }
         if (resync) void get().recoverAfterReconnect(true)

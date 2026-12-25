@@ -149,7 +149,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
             effort: info.effort,
             verbosity: info.verbosity,
             serviceTier: info.serviceTier,
-            live: false,
+            live: info.live,
           },
         },
       })))

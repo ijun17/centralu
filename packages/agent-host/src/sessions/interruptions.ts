@@ -1,4 +1,4 @@
-import { failureExcerpt, unseenLoss, waitStands, type Interruption, type NormalizedEvent, type SessionState } from '@cc/protocol'
+import { failureExcerpt, isLossAlone, lossWithoutStop, unseenLoss, type Interruption, type NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
 import { isNetworkFailure, isPlanLimit, planLimitResetAt } from './error-kind.js'
 
@@ -6,18 +6,16 @@ export function interruptionAfter(
   e: NormalizedEvent,
   now: number,
   endedTurn: boolean,
-  session: { state?: SessionState; lastError?: string | null; limit?: SessionLimit | null; interruption?: Interruption | null } = {},
+  session: { limit?: SessionLimit | null; interruption?: Interruption | null } = {},
 ): Interruption | null | undefined {
   const limit = session.limit ?? undefined
   switch (e.type) {
     case 'error':
-      if (e.error.code === 'adapter_crashed' && session.interruption?.undelivered) return unseenLoss(session.interruption) ? unseenFrom(now, session.interruption) : null
-      if (e.sessionId && !endedTurn) return raisedAgain(session.interruption, e.error.message, now)
-      if (!e.sessionId || e.error.code === 'adapter_crashed') return undefined
+      if (!endedTurn) return raisedAgain(session.interruption, e.error.message, now)
+      if (e.error.code === 'adapter_crashed') return lossWithoutStop(session.interruption, now)
       if (isNetworkFailure(e.error.message)) return { reason: 'network', at: now, detail: failureExcerpt(e.error.message) }
-      return isPlanLimit(e.error.message) ? { reason: 'limit', at: now, detail: failureExcerpt(e.error.message), ...resetOf(e, limit, now) } : null
+      return isPlanLimit(e.error.message) ? { reason: 'limit', at: now, detail: failureExcerpt(e.error.message), ...resetOf(e, limit, now) } : lossWithoutStop(session.interruption, now)
     case 'limit_reached': {
-      if (!e.sessionId) return undefined
       if (endedTurn) return { reason: 'limit', at: now, ...resetOf(e, limit, now) }
       const current = session.interruption
       if (current?.reason !== 'limit') return undefined
@@ -29,14 +27,14 @@ export function interruptionAfter(
       return resetAt !== undefined && resetAt !== current.resetAt ? { ...current, resetAt } : undefined
     }
     case 'notice':
-      if (!e.closed || session.state === 'error' || session.lastError != null || waitStands(session.interruption)) return undefined
-      return { reason: 'interrupted', at: now, undelivered: true }
+      if (!e.closed) return undefined
+      return { ...unseenFrom(now, { reason: 'interrupted', at: now, ...(session.interruption?.reason === 'reconnecting' ? null : session.interruption) }), undelivered: true }
     case 'turn_complete':
-      return unseenLoss(session.interruption) ? undefined : null
+      return null
     case 'state_change':
-      if (e.state === 'working') return unseenLoss(session.interruption) ? undefined : null
+      if (e.state === 'working') return null
       if (e.state === 'waiting_input' && e.reason === INTERRUPTED_BY_TOOL) return { reason: 'interrupted', at: now }
-      if (e.state === 'waiting_input' && e.reason === 'interrupted') return session.interruption?.undelivered ? undefined : null
+      if (e.state === 'waiting_input' && e.reason === 'interrupted') return null
       return undefined
     default:
       return undefined
@@ -44,14 +42,16 @@ export function interruptionAfter(
 }
 
 function raisedAgain(standing: Interruption | null | undefined, error: string, now: number): Interruption | null | undefined {
-  if (standing?.undelivered) return null
   const itsOwnError = standing?.reason === 'limit' && isPlanLimit(error)
   if (!standing || itsOwnError) return undefined
-  return unseenFrom(now, standing)
+  return isLossAlone(standing) ? lossWithoutStop(standing, now) : unseenFrom(now, standing)
 }
 
-export function unseenFrom(now: number, { seen: _, ...stop }: Interruption): Interruption {
-  return { ...stop, at: now }
+export const overLoss = <T extends Interruption | null | undefined>(standing: Interruption | null | undefined, stop: T): T | Interruption | null =>
+  stop === null ? lossWithoutStop(standing) : stop && unseenLoss(standing) ? { ...stop, undelivered: true } : stop
+
+export function unseenFrom(now: number, { seen, undelivered, ...stop }: Interruption): Interruption {
+  return { ...stop, at: now, ...(undelivered && !seen ? { undelivered } : {}) }
 }
 
 function limitReset(e: NormalizedEvent, limit: SessionLimit | undefined, now: number): number | undefined {

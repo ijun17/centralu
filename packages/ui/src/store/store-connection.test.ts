@@ -530,6 +530,56 @@ describe('a message sent at the instant of disconnect (#173)', () => {
     expect(st.chat['cl-1']!.map(line)).toEqual([])
     expect(st.toast).toBe('Could not send: Connection lost')
   })
+
+  async function unsureIn(...sent: (readonly [id: string, text: string])[]) {
+    const mock = new MockPlatform()
+    for (const [id] of sent) mock.heldSessions.set(id, sessionInfo(id))
+    await useStore.getState().attach(mock)
+    const send = vi.spyOn(mock.agents, 'send').mockRejectedValue(Object.assign(new Error('Connection lost'), { code: 'connection_lost' }))
+    for (const [id, text] of sent) await useStore.getState().send(id, text)
+    mock.setConnectionState('disconnected')
+    return { mock, send }
+  }
+  const draft = (id: string) => useStore.getState().drafts[id]?.text ?? ''
+
+  it('a session that cannot be read keeps its message pending and holds back no other, and is settled once it answers (#3170)', async () => {
+    const { mock, send } = await unsureIn(['off', 'TO OFF'], ['on', 'TO ON'])
+    const real = mock.messages.load.bind(mock.messages)
+    let away = true
+    vi.spyOn(mock.messages, 'load').mockImplementation((p) => (away && p.sessionId === 'off' ? Promise.reject(new Error('away')) : real(p)))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      mock.setConnectionState('connected')
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(draft('on')).toBe('TO ON')
+      expect(draft('off')).toBe('')
+      expect(useStore.getState().chat.off).toMatchObject([{ text: 'TO OFF', pending: true }])
+
+      away = false
+      mock.heldMessages.set('off', [{ sessionId: 'off', seq: 1, role: 'user', kind: 'text', payload: { text: 'TO OFF' }, ts: 1 }])
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(useStore.getState().chat.off).toMatchObject([{ text: 'TO OFF', pending: false, storedSeq: 1 }])
+      expect(draft('off')).toBe('')
+      expect(send).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a message that never arrived comes back as a draft, also when rows of the session came in below it first', async () => {
+    const { mock } = await unsureIn(['busy', 'WORDS'])
+    mock.emit({ type: 'user_message', sessionId: 'busy', seq: 1, text: 'from another window' })
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(draft('busy')).toBe('WORDS'))
+    expect(useStore.getState().chat.busy).toMatchObject([{ text: 'from another window' }])
+  })
+
+  it('two messages of one session that never arrived come back in the order they were written', async () => {
+    const { mock } = await unsureIn(['two', 'FIRST'], ['two', 'SECOND'])
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(draft('two')).toBe('FIRST\nSECOND'))
+    expect(useStore.getState().chat.two).toEqual([])
+  })
 })
 
 describe('linked machines (#82)', () => {

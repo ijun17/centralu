@@ -2,7 +2,7 @@ import type { HostTenure } from './port.js'
 import type { SessionCore } from './session-core.js'
 import { SHUTDOWN_WORDS, unseenLoss, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import type { SessionRecord } from './session-record.js'
-import { RECONNECTING_FLAG_MS, interruptionAfter } from './interruptions.js'
+import { RECONNECTING_FLAG_MS, interruptionAfter, overLoss } from './interruptions.js'
 
 export type InterruptionWatchHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'>
 
@@ -25,7 +25,7 @@ export class InterruptionWatch {
   readonly reconnecting = new Map<string, { since: number; timer: ReturnType<typeof setTimeout> }>()
 
   trackInterruption(e: NormalizedEvent, m: Readonly<SessionInfo>, endedTurn: boolean): void {
-    const next = interruptionAfter(e, Date.now(), endedTurn, m)
+    const next = overLoss(m.interruption, interruptionAfter(e, Date.now(), endedTurn, m))
     const stillReconnecting = m.interruption?.reason === 'reconnecting' && m.state === 'working' && m.activity === 'retrying'
     if (next !== undefined && (!stillReconnecting || next?.undelivered)) this.host.writeSession(m, { interruption: next })
     const retrying = m.state === 'working' && m.activity === 'retrying'
@@ -59,7 +59,7 @@ export class InterruptionWatch {
   }
 
   markTurnLost(m: Readonly<SessionInfo>, announce: boolean, reason: 'quit' | 'shutdown' = 'quit'): void {
-    const interruption = { reason, at: Date.now() }
+    const interruption = overLoss(m.interruption, { reason, at: Date.now() })
     this.host.writeSession(m, { interruption })
     const notice: NormalizedEvent = {
       type: 'notice',

@@ -7,6 +7,8 @@ import { delta, line, readAll, resetStore, sessionInfo, trustedProject } from '.
 
 beforeEach(resetStore)
 
+const seqs = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
+
 describe('history cursor', () => {
   const many = (id: string, n: number) =>
     Array.from({ length: n }, (_, i) => ({
@@ -74,7 +76,7 @@ describe('history cursor', () => {
 
     await vi.waitFor(() => expect(useStore.getState().chat.h590?.some((row) => row.storedSeq === 40)).toBe(true))
     const rows = useStore.getState().chat.h590!
-    expect(rows.map((row) => row.storedSeq)).toEqual(Array.from({ length: 140 }, (_, i) => i + 1))
+    expect(rows.map((row) => row.storedSeq)).toEqual([...seqs(1, 140), ...seqs(161, 260)])
     expect(useStore.getState().searchTargets.h590).toMatchObject({ seq: 40 })
     expect(mock.resumeCalls).toEqual([])
   })
@@ -128,6 +130,335 @@ describe('history cursor', () => {
     expect(useStore.getState().history.h3084).toEqual(history.h3084)
     expect(useStore.getState().chat.h3084).toBe(chat.h3084)
     expect(useStore.getState().searchTargets).not.toHaveProperty('h3084')
+  })
+})
+
+describe('the rows missing between a jump and the newest ones (#3125)', () => {
+  const ID = 'far'
+  const s = () => useStore.getState()
+  const held = () => s().chat[ID]!.map((row) => row.storedSeq)
+  const cursor = () => s().history[ID]!
+  const textRow = (seq: number) => ({ sessionId: ID, seq, role: 'user' as const, kind: 'text' as const, payload: { text: `line ${seq}` }, ts: seq })
+
+  async function far(seqsStored: number[]) {
+    const mock = new MockPlatform()
+    mock.heldSessions.set(ID, sessionInfo(ID, { live: false }))
+    mock.heldSessions.set('other', sessionInfo('other', { live: false }))
+    mock.heldMessages.set(ID, seqsStored.map(textRow))
+    await s().attach(mock)
+    return mock
+  }
+  async function jump(seq: number) {
+    s().openSearchHit(ID, seq)
+    await vi.waitFor(() => {
+      expect(held()).toContain(seq)
+      expect(cursor().loading).toBe(false)
+    })
+  }
+
+  it.each([['after', [700, 800, 900]], ['before', [801, 701, 601]]] as const)(
+    'come in page by page from the edge the person comes from (%s), each once and in place, while live rows arrive',
+    async (edge, firstPages) => {
+      const mock = await far(seqs(1, 1000))
+      await jump(500)
+      expect(held()).toEqual([...seqs(401, 600), ...seqs(901, 1000)])
+      expect(cursor()).toMatchObject({ oldestSeq: 401, more: true, gap: { after: 600, before: 901 } })
+
+      for (const at of firstPages) {
+        const loading = s().loadOlder(ID, edge)
+        mock.emit({ sessionId: ID, type: 'message_delta', role: 'assistant', text: 'live', messageId: `m${at}` })
+        await loading
+        expect(held().filter((n) => n! <= 1000)).toEqual(
+          edge === 'after' ? [...seqs(401, at), ...seqs(901, 1000)] : [...seqs(401, 600), ...seqs(at, 1000)],
+        )
+        expect(cursor().gap).toEqual(at === 900 || at === 601 ? undefined : edge === 'after' ? { after: at, before: 901 } : { after: 600, before: at })
+      }
+      expect(held().slice(0, 600)).toEqual(seqs(401, 1000))
+      expect(held().length).toBeGreaterThan(600)
+      await s().loadOlder(ID)
+      expect(held().slice(0, 700)).toEqual(seqs(301, 1000))
+    },
+  )
+
+  it('are asked for once more where numbers have no row, and the line goes when the edges meet', async () => {
+    await far([...seqs(1, 300), ...seqs(451, 600)])
+    await jump(150)
+    expect(cursor().gap).toEqual({ after: 250, before: 501 })
+    await s().loadOlder(ID, 'after')
+    expect(cursor().gap).toEqual({ after: 350, before: 501 })
+    await s().loadOlder(ID, 'before')
+    expect(cursor().gap).toBeUndefined()
+    expect(held()).toEqual([...seqs(51, 300), ...seqs(451, 600)])
+  })
+
+  it('stay missing while older rows come in above them, and while the newest stretch alone is shorter than what a left conversation keeps', async () => {
+    await far(seqs(1, 1000))
+    await jump(500)
+    const gap = cursor().gap
+    await s().loadOlder(ID)
+    expect(held()).toEqual([...seqs(301, 600), ...seqs(901, 1000)])
+    expect(cursor()).toMatchObject({ oldestSeq: 301, gap })
+    useStore.setState((st) => ({ chat: { ...st.chat, [ID]: st.chat[ID]!.slice(0, 330) } }))
+    s().focusSession('other')
+    expect(held()).toEqual([...seqs(581, 600), ...seqs(901, 930)])
+    expect(cursor()).toMatchObject({ oldestSeq: 581, more: true, gap })
+  })
+
+  it('are none where the target is near the newest rows, and nothing older is offered above the first row', async () => {
+    await far(seqs(1, 260))
+    await jump(120)
+    expect(cursor().gap).toBeUndefined()
+    await jump(5)
+    expect(held()).toEqual(seqs(1, 260))
+    expect(cursor()).toMatchObject({ more: false })
+  })
+
+  it.each([
+    ['to the same row', 500, [...seqs(401, 600), ...seqs(901, 1000)], { after: 600, before: 901 }],
+    ['to a row further back', 50, [...seqs(1, 150), ...seqs(901, 1000)], { after: 150, before: 901 }],
+  ])('a second jump %s before the first one has loaded still ends with the newest rows and the line above them', async (_where, second, rows, gap) => {
+    await far(seqs(1, 1000))
+    s().goToRow(ID, 500)
+    s().goToRow(ID, second)
+    await vi.waitFor(() => expect(held()).toEqual(rows))
+    expect(cursor()).toMatchObject({ loading: false, gap })
+  })
+
+  it('a second jump that fails before anything has loaded leaves the conversation to be opened as if there had been none', async () => {
+    const mock = await far(seqs(1, 1000))
+    const load = vi.spyOn(mock.messages, 'load').mockRejectedValue(new Error('link down'))
+    s().goToRow(ID, 500)
+    s().goToRow(ID, 50)
+    await vi.waitFor(() => expect(s().toast).toBe('Could not load past conversation: link down'))
+    expect(s().history).not.toHaveProperty(ID)
+    load.mockRestore()
+    await s().loadHistory(ID)
+    expect(held()).toEqual(seqs(901, 1000))
+  })
+
+  it.each(['before', 'after'] as const)('a page from the %s edge that reaches past the rows above the gap leaves those to the top line, so none is out of order', async (edge) => {
+    await far([...seqs(1, 600), ...seqs(641, 1000)])
+    await jump(500)
+    useStore.setState((st) => ({
+      chat: { ...st.chat, [ID]: st.chat[ID]!.filter((row) => row.storedSeq! > 580) },
+      history: { ...st.history, [ID]: { ...cursor(), oldestSeq: 581 } },
+    }))
+    for (let i = 0; i < 4 && cursor().gap; i++) await s().loadOlder(ID, edge)
+    expect(held()).toEqual([...seqs(581, 600), ...seqs(641, 1000)])
+    await s().loadOlder(ID)
+    expect(held()).toEqual([...seqs(481, 600), ...seqs(641, 1000)])
+  })
+
+  it('a second jump keeps only the newest stretch, and going back to the first target loads it again', async () => {
+    await far(seqs(1, 1000))
+    await jump(500)
+    await jump(50)
+    expect(held()).toEqual([...seqs(1, 150), ...seqs(901, 1000)])
+    expect(cursor().gap).toEqual({ after: 150, before: 901 })
+    await jump(500)
+    expect(held()).toEqual([...seqs(401, 600), ...seqs(901, 1000)])
+    expect(cursor().gap).toEqual({ after: 600, before: 901 })
+  })
+
+  it('a load that fails says so to who asked, and leaves the rows and the gap as they were', async () => {
+    const mock = await far(seqs(1, 1000))
+    await jump(500)
+    const before = { chat: s().chat[ID], cursor: cursor() }
+    const load = vi.spyOn(mock.messages, 'load').mockRejectedValueOnce(new Error('link down'))
+    await expect(s().loadOlder(ID, 'before')).rejects.toThrow('link down')
+    expect({ chat: s().chat[ID], cursor: cursor() }).toEqual(before)
+    load.mockRestore()
+    await s().loadOlder(ID, 'before')
+    expect(cursor()).toMatchObject({ gap: { after: 600, before: 801 } })
+  })
+
+  it('are still missing after the newest rows are read again, less what that brought', async () => {
+    await far(seqs(1, 1000))
+    await jump(500)
+    s().focusSession('other')
+    await jump(500)
+    expect(cursor().gap).toEqual({ after: 600, before: 951 })
+    await s().loadHistory(ID, { rowsChanged: true })
+    expect(held()).toEqual([...seqs(401, 600), ...seqs(901, 1000)])
+    expect(cursor().gap).toEqual({ after: 600, before: 901 })
+  })
+
+  async function missedWhileAway(mock: MockPlatform, last: number) {
+    s().focusSession(ID)
+    s().setStickToBottom(ID, false)
+    mock.heldMessages.set(ID, seqs(1, last).map(textRow))
+    mock.emit({ type: 'history_synced', sessionId: ID, added: 1 })
+    mock.emit({ type: 'user_message', sessionId: ID, seq: last + 1, text: `line ${last + 1}` })
+    await s().loadHistory(ID)
+    expect(s().missedAfter).toEqual({})
+  }
+
+  it('are marked where a reconnect missed more than a page and a row arrives before the newest ones (#3136)', async () => {
+    const mock = await far(seqs(1, 100))
+    await s().loadHistory(ID)
+    await missedWhileAway(mock, 350)
+    expect(held()).toEqual([...seqs(1, 100), ...seqs(251, 351)])
+    expect(cursor()).toMatchObject({ oldestSeq: 1, gap: { after: 100, before: 251 } })
+    for (let i = 0; i < 2; i++) await s().loadOlder(ID, 'before')
+    expect(held()).toEqual(seqs(1, 351))
+    expect(cursor().gap).toBeUndefined()
+  })
+
+  it('are none where the page that is read again meets the rows on hand', async () => {
+    const mock = await far(seqs(1, 200))
+    await s().loadHistory(ID)
+    await s().loadOlder(ID)
+    await missedWhileAway(mock, 250)
+    expect(held()).toEqual(seqs(1, 251))
+    expect(cursor().gap).toBeUndefined()
+  })
+
+  it('stay one stretch when a second one opens below them: the rows between the two go, those above keep their place (#3136)', async () => {
+    const mock = await far(seqs(1, 1000))
+    await jump(500)
+    const above = s().chat[ID]!.slice(0, 200)
+    await missedWhileAway(mock, 1300)
+    expect(held()).toEqual([...seqs(401, 600), ...seqs(1201, 1301)])
+    expect(s().chat[ID]!.slice(0, 200).map((row) => row.seq)).toEqual(above.map((row) => row.seq))
+    expect(cursor()).toMatchObject({ oldestSeq: 401, more: true, gap: { after: 600, before: 1201 } })
+  })
+
+  it('are marked from the first loss on when rows come in between and more are missed before the page is read (#3136)', async () => {
+    const mock = await far(seqs(1, 100))
+    await s().loadHistory(ID)
+    s().focusSession(ID)
+    s().setStickToBottom(ID, false)
+    const load = vi.spyOn(mock.messages, 'load').mockReturnValueOnce(new Promise(() => {}))
+    mock.heldMessages.set(ID, seqs(1, 300).map(textRow))
+    mock.emit({ type: 'history_synced', sessionId: ID, added: 200 })
+    for (const seq of seqs(301, 450)) mock.emit({ type: 'user_message', sessionId: ID, seq, text: `line ${seq}` })
+    expect(load).toHaveBeenCalledTimes(1)
+    await missedWhileAway(mock, 700)
+    expect(held()).toEqual([...seqs(1, 100), ...seqs(601, 701)])
+    expect(cursor().gap).toEqual({ after: 100, before: 601 })
+  })
+
+  async function onAComputer() {
+    const mock = await far(seqs(1, 100))
+    const machine = await mock.machines.add({ name: 'Box', sshTarget: 'me@box' })
+    mock.heldSessions.set(ID, sessionInfo(ID, { machine: machine.id, live: false }))
+    useStore.setState((st) => ({ sessions: { ...st.sessions, [ID]: { ...st.sessions[ID]!, machine: machine.id } }, machines: { [machine.id]: machine } }))
+    const says = (seq: number) => mock.emit({ type: 'user_message', sessionId: ID, seq, text: `line ${seq}` })
+    return {
+      leaves: () => mock.emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable' } }),
+      missed(last: number) {
+        mock.heldMessages.set(ID, seqs(1, last).map(textRow))
+        mock.emit({ type: 'machine_resync', machineId: machine.id })
+      },
+      says,
+      returnsWith(last: number) {
+        mock.heldMessages.set(ID, seqs(1, last - 1).map(textRow))
+        says(last)
+        mock.emit({ type: 'machine_status', machine })
+        mock.emit({ type: 'machine_resync', machineId: machine.id })
+      },
+      holdNextPage() {
+        const real = mock.messages.load.bind(mock.messages)
+        let land!: () => void
+        vi.spyOn(mock.messages, 'load').mockImplementationOnce(async (p) => {
+          const page = await real(p)
+          await new Promise<void>((r) => (land = r))
+          return page
+        })
+        return async () => {
+          await vi.waitFor(() => land())
+          await s().loadHistory(ID)
+        }
+      },
+    }
+  }
+
+  it('are marked where a computer left, also when its rows come in before it says that some were missed (#3136)', async () => {
+    const computer = await onAComputer()
+    await s().loadHistory(ID)
+    s().focusSession(ID)
+    s().setStickToBottom(ID, false)
+    computer.leaves()
+    computer.returnsWith(351)
+    await s().loadHistory(ID)
+    expect(held()).toEqual([...seqs(1, 100), ...seqs(252, 351)])
+    expect(cursor().gap).toEqual({ after: 100, before: 252 })
+  })
+
+  it('are marked where a computer says that some were missed, though nobody saw it leave (#3136)', async () => {
+    const computer = await onAComputer()
+    await s().loadHistory(ID)
+    s().focusSession(ID)
+    s().setStickToBottom(ID, false)
+    computer.missed(350)
+    computer.says(351)
+    await vi.waitFor(() => expect(held()).toEqual([...seqs(1, 100), ...seqs(252, 351)]))
+    expect(cursor().gap).toEqual({ after: 100, before: 252 })
+  })
+
+  it('are marked below a page that was read before the computer left and lands after it (#3136)', async () => {
+    const computer = await onAComputer()
+    const firstPageLands = computer.holdNextPage()
+    s().focusSession(ID)
+    s().setStickToBottom(ID, false)
+    void s().loadHistory(ID)
+    computer.leaves()
+    await firstPageLands()
+    expect(held()).toEqual(seqs(1, 100))
+
+    const secondPageLands = computer.holdNextPage()
+    computer.returnsWith(351)
+    await vi.waitFor(() => expect(s().platform!.messages.load).toHaveBeenCalled())
+    computer.leaves()
+    await secondPageLands()
+    expect(held()).toEqual([...seqs(1, 100), ...seqs(252, 351)])
+
+    computer.returnsWith(702)
+    await s().loadHistory(ID)
+    expect(held()).toEqual([...seqs(1, 100), ...seqs(603, 702)])
+    expect(cursor().gap).toEqual({ after: 100, before: 603 })
+    expect(s().missedAfter).toEqual({})
+  })
+
+  it('are marked from the last loss on once a jump has opened the conversation again (#3136)', async () => {
+    const mock = await far(seqs(1, 300))
+    await s().loadHistory(ID)
+    mock.emit({ type: 'history_synced', sessionId: ID, added: 1 })
+    useStore.setState((st) => ({ history: Object.fromEntries(Object.entries(st.history).filter(([id]) => id !== ID)) }))
+    await jump(250)
+    expect(s().missedAfter).toEqual({})
+  })
+
+  it('are none below a jump that opened the conversation after a loss, however many rows come in live from then on (#3136)', async () => {
+    const mock = await far(seqs(1, 300))
+    mock.setConnectionState('resync_required')
+    await s().recoverAfterReconnect(true)
+    expect(s().missedAfter).toHaveProperty(ID)
+    await jump(250)
+    s().setStickToBottom(ID, false)
+    for (const seq of seqs(301, 450)) mock.emit({ type: 'user_message', sessionId: ID, seq, text: `line ${seq}` })
+    mock.emit({ type: 'history_synced', sessionId: ID, added: 0 })
+    await s().loadHistory(ID)
+    expect(held()).toEqual(seqs(151, 450))
+    expect(cursor().gap).toBeUndefined()
+  })
+
+  it.each([100, 200])('are none above the first of exactly %i messages', async (stored) => {
+    await far(seqs(1, stored))
+    await s().loadHistory(ID)
+    if (stored > 100) await s().loadOlder(ID)
+    expect(held()).toEqual(seqs(1, stored))
+    expect(cursor().more).toBe(false)
+  })
+
+  it('leave with the rows above them when the person leaves, and no question from up there is pinned', async () => {
+    const mock = await far(seqs(1, 1000))
+    mock.heldMessages.set(ID, seqs(1, 1000).map((n) => ({ ...textRow(n), role: n > 900 ? ('assistant' as const) : ('user' as const) })))
+    await jump(500)
+    s().focusSession('other')
+    expect(held()).toEqual(seqs(951, 1000))
+    expect(cursor()).toEqual({ oldestSeq: 951, more: true, loading: false, gap: undefined })
+    expect(s().askBefore[ID]).toBeUndefined()
   })
 })
 

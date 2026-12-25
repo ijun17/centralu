@@ -7,7 +7,7 @@ import { dataRoot } from '../../data-dir.js'
 import { whichTool } from '../../env-path.js'
 import { toolExecutable, toolLaunch, type ToolLaunch } from '../../tool-launch.js'
 import { installedCliVersion } from '../../kernel/cli-version.js'
-import { claudeAutoCompactWindow } from './sdk-query.js'
+import { CLAUDE_AUTO_COMPACT_MAX } from './sdk-query.js'
 import { claudeApiUrl } from './api-url.js'
 import { ClaudeLinks, windowsStart, type ExeFs } from './exe-link.js'
 import { StartGate } from './start-gate.js'
@@ -122,9 +122,7 @@ export class ClaudeAdapter implements AgentAdapter {
     for (const q of ClaudeAdapter.liveQueries) last = q
     return last
   }
-  windowCeilingFor(autoCompactTokens: number): number {
-    return claudeAutoCompactWindow(autoCompactTokens)
-  }
+  readonly largestCompactTokens = CLAUDE_AUTO_COMPACT_MAX
   compactCommand(focus: string | null): string {
     return focus ? `/compact ${focus}` : '/compact'
   }
