@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, nextFrames, setup } from './fixtures/control.js'
+import { entrancesOver } from './fixtures/motion.js'
 
 const ROWS = 1000
 const TARGET = 500
@@ -387,6 +388,8 @@ async function openCardAndNotice(page: Page) {
   await page.getByTestId('mark-toggle').click()
   await page.getByTestId('notice-original-toggle').click()
   await expect.poll(() => openedParts(page)).toEqual(EVERY_PART)
+  await entrancesOver(page.getByTestId('chat-stream'))
+  await nextFrames(page, 10)
   return id
 }
 
