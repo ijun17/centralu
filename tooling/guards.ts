@@ -143,6 +143,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/no-comments.test.ts',
     'tooling/node-pin.test.ts',
     'tooling/npm-protocol-version.test.ts',
+    'tooling/open-reply.test.ts',
     'tooling/platform-checks.test.ts',
     'tooling/pre-pr-reports.test.ts',
     'tooling/pre-pr-store-steps.test.ts',

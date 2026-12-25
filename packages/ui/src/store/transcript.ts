@@ -15,6 +15,7 @@ import {
   projectAccessQuestion,
   projectCreateQuestion,
 } from '@cc/core'
+import { withPiece, withStored, type Unbroken } from './streamedText.js'
 
 export type ChatAttachment = Attachment & { data?: string; readable?: true }
 
@@ -31,8 +32,8 @@ export type ChatItem =
         fromApp?: { appId: string; projectId: string | null; name: string }
         fromScript?: { credential: string }
       }
-    | { kind: 'assistant'; seq: number; text: string; messageId?: string }
-    | { kind: 'reasoning'; seq: number; text: string }
+    | { kind: 'assistant'; seq: number; text: string; messageId?: string; unbroken?: Unbroken | undefined }
+    | { kind: 'reasoning'; seq: number; text: string; unbroken?: Unbroken | undefined }
     | { kind: 'image'; seq: number; readable?: true; path?: string; name?: string; note?: string }
     | {
         kind: 'tool'
@@ -115,22 +116,30 @@ function toolItem(
   }
 }
 
-function appendText(items: ChatItem[], kind: 'assistant' | 'reasoning', e: { seq?: number; text: string; messageId?: string }): ChatItem[] {
+type Piece = Pick<Extract<NormalizedEvent, { type: 'message_delta' }>, 'seq' | 'text' | 'messageId' | 'storedTextLength'>
+
+function appendText(items: ChatItem[], kind: 'assistant' | 'reasoning', e: Piece): ChatItem[] {
   const last = items[items.length - 1]
   if (continues(last, kind, e.seq)) {
     return replaceAt(items, items.length - 1, {
       ...last,
-      text: last.text + e.text,
+      ...withPiece(last, e),
       ...(last.storedSeq === undefined ? stored(e.seq) : {}),
     })
   }
   const at = e.seq === undefined ? -1 : items.findLastIndex((i) => i.kind === kind && i.storedSeq === e.seq)
   const aside = items[at]
-  if (continues(aside, kind, e.seq)) return replaceAt(items, at, { ...aside, text: aside.text + e.text })
+  if (continues(aside, kind, e.seq)) return replaceAt(items, at, { ...aside, ...withPiece(aside, e) })
   const seq = e.seq
   if (seq !== undefined && items.some((i) => i.storedSeq !== undefined && i.storedSeq > seq)) return items
   if (!e.text) return items
-  return [...items, { kind, seq: ++chatSeq, ...stored(e.seq), text: e.text, ...(e.messageId ? { messageId: e.messageId } : {}) }]
+  return [...items, { kind, seq: ++chatSeq, ...stored(e.seq), ...withPiece({ text: '' }, e), ...(e.messageId ? { messageId: e.messageId } : {}) }]
+}
+
+export function streamedAs(live: ChatItem, row: ChatItem): ReturnType<typeof withStored> | undefined {
+  if ((live.kind !== 'assistant' && live.kind !== 'reasoning') || row.kind !== live.kind) return undefined
+  const joined = withStored(live, row.text)
+  return joined.text === live.text ? live : joined
 }
 
 export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
@@ -138,7 +147,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
     case 'message_delta':
       return appendText(items, 'assistant', e)
     case 'reasoning_delta':
-      return e.text ? appendText(items, 'reasoning', { seq: e.seq, text: e.text }) : items
+      return e.text ? appendText(items, 'reasoning', { seq: e.seq, text: e.text, storedTextLength: e.storedTextLength }) : items
     case 'tool_call':
       if (holds(items, e.seq)) return items
       return [...items, toolItem(++chatSeq, stored(e.seq), e.callId, e.summary)]

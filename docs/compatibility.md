@@ -35,6 +35,11 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   person's own mail, also when a handoff gives it to another session, or a clean-up that removed mail) it reads
   everything shown again. Guard:
   `mail/person.test.ts`, `store-mail.test.ts`.
+- **`storedTextLength` on a piece of a reply** is the length of the reply's stored row once the piece is in it, so a host
+  that changes the text on its way to the row counts the row. A window adds from its live text what a page of messages
+  lacks. Without the number (an older host, or an older hub, which drops it) the page's text stands, unless the live text
+  begins with it. Guard: `sessions/stored-text-length.test.ts`, `streamedText.test.ts`, `heardAside.test.ts`,
+  `tooling/open-reply.test.ts`.
 - **A secret is sent only to a host whose `hello_ok` has `takesSecrets`, an API key for a tool only to one that has
   `takesSignInKey`**, from the window and from a hub on its link to
   a machine: the value never reaches a host that would refuse the call. Guard: `rpc-client.test.ts`,

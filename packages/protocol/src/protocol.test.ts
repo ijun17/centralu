@@ -50,6 +50,7 @@ import { currentSession } from './test-helpers.js'
 const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'message_delta', sessionId: 's1', role: 'assistant', text: 'hi' },
   { type: 'message_delta', sessionId: 's1', role: 'assistant', text: 'hi', messageId: 'm1' },
+  { type: 'message_delta', sessionId: 's1', seq: 13, role: 'assistant', text: 'hi', storedTextLength: 42 },
   {
     type: 'tool_call',
     sessionId: 's1',
@@ -352,6 +353,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     reason: 'This mini app was removed',
   },
   { type: 'reasoning_delta', sessionId: 's1', seq: 14, text: '**Reviewing path constraints**' },
+  { type: 'reasoning_delta', sessionId: 's1', seq: 14, text: ' further', storedTextLength: 38 },
   { type: 'reasoning_delta', sessionId: 's1', estTokens: 150 },
   {
     type: 'plan_update',

@@ -10,7 +10,7 @@ import type { SessionRecord } from './session-record.js'
 import type { SessionCards } from './cards/port.js'
 import type { Attachment, Interruption, NormalizedEvent, SessionInfo, TurnBy, TurnWho } from '@cc/protocol'
 import { TurnStarts, type InputSource } from './turn-starts.js'
-import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, type LiveStateFields } from '@cc/protocol'
+import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, streamRowKind, type LiveStateFields } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import { centraluInputId } from '../adapters/input-receipts.js'
 import { gitHeadSha } from '../dev-services/git.js'
@@ -41,7 +41,7 @@ export type SessionEventsOwn = {
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
   readonly interruptions: Pick<InterruptionWatch, 'trackInterruption'>
   readonly processes: Pick<SessionProcesses, 'processesClosing' | 'resumeSession' | 'resuming' | 'running'>
-  readonly record: Pick<SessionRecord, 'closeStream' | 'persistMessage' | 'recordSubagentStep' | 'recordToolSettings'>
+  readonly record: Pick<SessionRecord, 'closeStream' | 'persistMessage' | 'recordSubagentStep' | 'recordToolSettings' | 'streams'>
   readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'continuingTurns' | 'deferredRestarts' | 'endingSaid' | 'trustRestartNotice'>
   readonly tenure: Pick<HostTenure, 'refuseWhileLettingGo'>
   readonly toolQueries: Pick<ToolQueries, 'usageFor'>
@@ -58,7 +58,7 @@ export type InputGiven = {
 
 type TurnStarter = ReturnType<SessionChildren['children']['turnEnded']>
 
-type Applied = { seq: number | null; endedTurn: boolean; interruptionBefore?: Interruption | null; by?: TurnBy | null }
+type Applied = { seq: number | null; storedTextLength?: number | undefined; endedTurn: boolean; interruptionBefore?: Interruption | null; by?: TurnBy | null }
 
 const NOT_APPLIED: Applied = { seq: null, endedTurn: false }
 
@@ -167,10 +167,12 @@ export class SessionEvents {
     const endedTurn = turnEnds()
     const by = endedTurn ? this.turnStarts.ended(m.id, handle?.turnInputs?.()) : undefined
     if (by !== undefined) this.host.writeSession(m, { turnBy: by })
-    const seq = this.own().record.persistMessage(e, m)
+    const { record } = this.own()
+    const seq = record.persistMessage(e, m)
+    const storedTextLength = streamRowKind(e) ? record.streams.get(m.id)?.text.length : undefined
     if (e.type === 'tool_call' || e.type === 'tool_result') this.observeCommit(e, m)
     this.host.saveIfChanged(m, () => this.host.store.sessions.upsertSession(m))
-    return { seq, endedTurn, interruptionBefore, by }
+    return { seq, storedTextLength, endedTurn, interruptionBefore, by }
   }
 
   private asleep(sessionId: string, from: SessionHandle): void {
@@ -210,7 +212,8 @@ export class SessionEvents {
     const turnBy = e.sessionId && applied.endedTurn && this.own().context.selfCompaction.compactTurn(e.sessionId) ? { ...owned, compaction: true as const } : owned
     const endsTurn = e.type === 'turn_complete' || e.type === 'state_change' || e.type === 'error' || e.type === 'limit_reached'
     const turnSaid = turnBy && Object.keys(turnBy).length > 0 && endsTurn ? { ...e, turn: turnBy } : e
-    return applied.seq != null ? ({ ...turnSaid, seq: applied.seq } as NormalizedEvent) : turnSaid
+    if (applied.seq === null) return turnSaid
+    return { ...turnSaid, seq: applied.seq, ...(applied.storedTextLength === undefined ? {} : { storedTextLength: applied.storedTextLength }) } as NormalizedEvent
   }
 
   private answerTurnEnd(e: NormalizedEvent, id: string, end: TurnEnd, nowInterrupted: Interruption | null): void {

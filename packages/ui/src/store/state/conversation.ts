@@ -25,6 +25,7 @@ export type ConversationSlice = {
   scrollAnchor: Record<string, { seq: number; offset: number }>
   workingSince: Record<string, number>
   stopping: Record<string, { turn: number | undefined; failed?: string }>
+  heardAside: Record<string, ChatItem>
   missedAfter: Record<string, { after: number; loss: number }>
   history: Record<string, { oldestSeq: number; more: boolean; loading: boolean; opening?: boolean; gap?: HistoryGap | undefined }>
   filling: Record<string, LoadFailure | null>
