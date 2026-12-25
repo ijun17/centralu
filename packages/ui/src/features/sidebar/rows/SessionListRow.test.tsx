@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState } from '../../../store/store.js'
 import { PlatformProvider } from '../../../app/PlatformProvider.jsx'
+import { childrenGroupKey } from '../../../store/foldGroups.js'
+import { groupRow, type RowLevel } from '../layout.js'
 
 let state: Partial<AppState> = {}
 vi.mock('../../../store/store.js', async (importOriginal) => {
@@ -12,7 +15,9 @@ vi.mock('../../../store/store.js', async (importOriginal) => {
   return { ...real, useStore: Object.assign(useStore, real.useStore) }
 })
 
-const { SessionListRow } = await import('./SessionListRow.jsx')
+const { SessionListRow, SessionListRows } = await import('./SessionListRow.jsx')
+
+const { useStore } = await import('../../../store/store.js')
 
 const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥' } } } as unknown as Platform
 
@@ -34,25 +39,20 @@ function session(over: Partial<SessionSummary> = {}): SessionSummary {
   } as unknown as SessionSummary
 }
 
-function render(s: SessionSummary, inApp: boolean, nested = false, depth = nested ? 1 : 0) {
-  return renderToStaticMarkup(
-    <PlatformProvider platform={platform}>
-      <SessionListRow
-        row={{ s, nested, depth, parentId: null, below: [], folded: false }}
-        projectId="p1"
-        inApp={inApp}
-        onReorder={() => {}}
-        focusedSessionId={null}
-        renaming={null}
-        setRenaming={() => {}}
-        sessionMenu={null}
-        setSessionMenu={() => {}}
-        setHandingOff={() => {}}
-        setConfirming={() => {}}
-      />
-    </PlatformProvider>,
-  )
+const rowProps = {
+  projectId: 'p1',
+  onReorder: () => {},
+  focusedSessionId: null,
+  renaming: null,
+  setRenaming: () => {},
+  sessionMenu: null,
+  setSessionMenu: () => {},
+  setHandingOff: () => {},
+  setConfirming: () => {},
 }
+const markup = (rows: ReactNode) => renderToStaticMarkup(<PlatformProvider platform={platform}>{rows}</PlatformProvider>)
+const render = (s: SessionSummary, inApp: boolean, nested = false, depth = nested ? 1 : 0) =>
+  markup(<SessionListRow row={{ s, nested, depth, parentId: null, below: [], folded: false }} inApp={inApp} {...rowProps} />)
 
 describe('SessionListRow', () => {
   it('tells a merged session in an app list what the badge means, as it does in the project list', () => {
@@ -117,6 +117,21 @@ describe('SessionListRow', () => {
     const working = (interruption: SessionSummary['interruption']) => render(session({ state: 'working', interruption }), false)
     expect(working({ reason: 'interrupted', at: 1, undelivered: true })).not.toContain('not delivered')
     expect(working({ reason: 'reconnecting', at: 1 })).toContain('Retrying for 5+ min')
+  })
+
+  it('marks the row whose folded sessions hold the one on screen, and no longer once they are unfolded (#3189)', () => {
+    const family = [session(), session({ id: 'child', askedBy: 's1' }), session({ id: 'grandchild', askedBy: 'child' }), session({ id: 'other' })]
+    const marked = (foldedGroups: string[]) => {
+      const { prefs } = useStore.getState()
+      state = { prefs: { ...prefs, foldedGroups } }
+      const html = markup(<SessionListRows sessions={family} {...rowProps} focusedSessionId="grandchild" />)
+      return [...html.matchAll(/data-level="(\d)" class="([^"]*)".*?data-testid="session-row-([^"]+)"/g)]
+        .filter(([, level, look]) => look!.includes(groupRow(Number(level) as RowLevel, true)))
+        .map((m) => m[3])
+    }
+    expect(marked([childrenGroupKey('s1')])).toEqual(['s1'])
+    expect(marked([childrenGroupKey('child')])).toEqual(['child'])
+    expect(marked([])).toEqual(['grandchild'])
   })
 
   it('keeps each list its own test id and indentation', () => {

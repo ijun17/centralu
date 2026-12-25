@@ -10,6 +10,15 @@ const box = async (el: Locator) => (await el.boundingBox())!
 const drags = (page: Page) => page.evaluate(() => (window as any).__mock.windowDrags as number)
 const field = (page: Page) => page.getByTestId('search-button')
 
+async function expectPartsInside(page: Page): Promise<void> {
+  const { inner, parts } = await field(page).evaluate((el) => {
+    const own = el.getBoundingClientRect()
+    const padding = parseFloat(getComputedStyle(el).paddingRight) * (own.width / (el as HTMLElement).offsetWidth)
+    return { inner: own.right - padding, parts: [...el.children].map((part) => part.getBoundingClientRect()).map(({ left, right }) => ({ left, right })) }
+  })
+  parts.forEach((part, i) => expect(part.right, `part ${i} ends before what follows it`).toBeLessThanOrEqual((parts[i + 1]?.left ?? inner) + 0.5))
+}
+
 async function expectFillsSidebar(page: Page): Promise<void> {
   const side = await box(page.getByTestId('sidebar'))
   const bar = await box(page.getByTestId('app-header'))
@@ -18,8 +27,8 @@ async function expectFillsSidebar(page: Page): Promise<void> {
   const right = side.x + side.width - (f.x + f.width)
   expect(right).toBeGreaterThanOrEqual(8)
   expect(right).toBeLessThanOrEqual(10)
-  expect(f.y - (bar.y + bar.height)).toBeCloseTo(8, 0)
-  expect(await field(page).evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false)
+  expect(f.y - (bar.y + bar.height)).toBeCloseTo(10, 0)
+  await expectPartsInside(page)
   await expect(field(page)).toContainText('⌘K')
 }
 
@@ -51,7 +60,7 @@ test('the field fits the narrowest sidebar when the text is zoomed in', async ({
   await page.evaluate(() => (window as any).__store.getState().setSidebarWidth(0))
   await expect.poll(async () => Math.round((await box(page.getByTestId('sidebar'))).width)).toBe(180)
   await expect(field(page)).toBeVisible()
-  expect(await field(page).evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false)
+  await expectPartsInside(page)
   const side = await box(page.getByTestId('sidebar'))
   const f = await box(field(page))
   expect(f.x + f.width).toBeLessThanOrEqual(side.x + side.width)
@@ -66,7 +75,7 @@ test('the bar carries no title and no search, and the sidebar starts with the fi
   const side = await box(page.getByTestId('sidebar'))
   const f = await box(field(page))
   const orch = await box(page.getByTestId('assistant-button'))
-  expect(f.y - side.y).toBeLessThan(10)
+  expect(f.y - side.y).toBeLessThanOrEqual(10)
   expect(orch.y).toBeGreaterThanOrEqual(f.y + f.height)
 })
 

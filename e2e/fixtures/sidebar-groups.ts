@@ -59,21 +59,18 @@ export function sidebarGroupTests(): void {
       await setup(page, ['/tmp/alpha'])
     })
 
-    test('sessions stand one level under the project, children and app sessions one level further', async ({ page }) => {
+    test('sessions start under the project’s name, children and app sessions one level further', async ({ page }) => {
       const { plain, appKey } = await seed(page)
 
-      const sectionX = (await page.getByTestId('project-alpha').boundingBox())!.x
-      const level1 = (await page.getByTestId(`session-row-${plain}`).locator('xpath=ancestor::li[1]').boundingBox())!.x - sectionX
-      const level2 = (await page.getByTestId(`session-row-${KIDS[0]}`).locator('xpath=ancestor::li[1]').boundingBox())!.x - sectionX
-      expect(level2).toBeGreaterThan(level1)
+      const level1 = await markX(page, `session-row-${plain}`)
+      expect(level1).toBeCloseTo(await x(page, 'project-header-alpha'), 0)
+      expect(await markX(page, `session-row-${KIDS[0]}`)).toBeCloseTo(level1 + 20, 0)
       await expect(page.locator(`li[data-level="1"]`).filter({ has: page.getByTestId(`session-row-${plain}`) })).toHaveCount(1)
       await expect(page.locator(`li[data-level="2"]`).filter({ has: page.getByTestId(`session-row-${KIDS[0]}`) })).toHaveCount(1)
 
       await expect(page.locator('li[data-level="1"]').filter({ has: page.getByTestId(`app-row-${appKey}`) })).toHaveCount(1)
       await expect(page.locator('li[data-level="2"]').filter({ has: page.getByTestId(`app-session-row-${APP_SESSION}`) })).toHaveCount(1)
       await expect(page.locator('li[data-level="3"]').filter({ has: page.getByTestId(`app-session-row-${APP_KID}`) })).toHaveCount(1)
-
-      expect(await x(page, `children-fold-${PARENT}`)).toBeLessThan(await markX(page, `session-row-${PARENT}`))
 
       const spill = await page.evaluate(() => {
         const bar = document.querySelector('[data-testid="sidebar"]')!
@@ -93,7 +90,7 @@ export function sidebarGroupTests(): void {
     })
 
     for (const [label, width] of [['narrow', 0], ['wide', 420]] as const) {
-      test(`every fold button stands clear of the content beside it and the drop line is as wide as its row, ${label} sidebar`, async ({ page }) => {
+      test(`every fold button stands clear of the content beside it, a row’s box runs from its mark to the row’s end and so does the drop line, ${label} sidebar`, async ({ page }) => {
         const { plain, appKey } = await seed(page)
         await page.evaluate((w) => (window as any).__store.getState().setSidebarWidth(w), width)
         await page.evaluate(
@@ -112,21 +109,20 @@ export function sidebarGroupTests(): void {
 
         const left = async (locator: ReturnType<Page['locator']>) => (await locator.first().boundingBox())!.x
         const name = await left(page.getByTestId('project-header-alpha'))
-        const parentMark = await markX(page, `session-row-${PARENT}`)
-        const appIcon = await left(page.getByTestId(`app-row-${appKey}`).locator('> span').first())
-        const appSessionMark = await markX(page, `app-session-row-${APP_SESSION}`)
-
-        const gutter = async (testId: string, contentX: number) => {
-          const box = (await page.getByTestId(testId).boundingBox())!
-          return { right: box.x + box.width, contentX }
-        }
         const project = (await page.getByTestId('project-fold-alpha').boundingBox())!
         expect(project.x + project.width).toBeLessThanOrEqual(name)
         expect(project.x + project.width / 2).toBeGreaterThan(name - 16)
-        for (const [id, mark] of [[`children-fold-${PARENT}`, parentMark], [`app-fold-${appKey}`, appIcon], [`children-fold-${APP_SESSION}`, appSessionMark]] as const) {
-          const { right, contentX } = await gutter(id, mark)
-          expect(right).toBeLessThanOrEqual(contentX)
-          expect(contentX - right).toBeLessThan(16)
+        const header = (await page.getByTestId('project-alpha').locator('> header').boundingBox())!
+        const dots = (await page.getByTestId('project-menu-alpha').boundingBox())!
+        for (const [fold, row] of [[`children-fold-${PARENT}`, `session-row-${PARENT}`], [`app-fold-${appKey}`, `app-row-${appKey}`], [`children-fold-${APP_SESSION}`, `app-session-row-${APP_SESSION}`]] as const) {
+          const content = (await page.getByTestId(row).boundingBox())!
+          const box = (await page.getByTestId(row).locator('xpath=ancestor::li[1]').boundingBox())!
+          const arrow = (await page.getByTestId(fold).boundingBox())!
+          const mark = await left(page.getByTestId(row).locator('> span'))
+          expect(box.x, row).toBeCloseTo(mark - 6, 0)
+          expect(box.x + box.width, row).toBeCloseTo(header.x + header.width, 0)
+          expect(arrow.x + 1, fold).toBeGreaterThanOrEqual(content.x + content.width - 0.5)
+          expect(arrow.x + arrow.width / 2, fold).toBeCloseTo(dots.x - 11, 0)
         }
 
         const spill = await page.evaluate(() => {
@@ -145,8 +141,8 @@ export function sidebarGroupTests(): void {
             el.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 5, clientY: r.top + 2 }))
           }, parent)
           await expect
-            .poll(() => li.evaluate((el) => parseFloat(getComputedStyle(el, '::after').width) - el.getBoundingClientRect().width))
-            .toBeCloseTo(0, 0)
+            .poll(() => li.evaluate((el) => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el, '::after').width)))
+            .toBeCloseTo(await markX(page, `session-row-${id}`), 0)
           await li.evaluate((el) => el.dispatchEvent(new DragEvent('dragleave', { bubbles: true })))
         }
       })
@@ -214,6 +210,86 @@ export function sidebarGroupTests(): void {
           return bar.scrollWidth - bar.clientWidth
         })
         expect(fit).toBeLessThanOrEqual(0)
+      })
+    }
+
+    test('the fold arrow of a session ends where the counts of its project end', async ({ page }) => {
+      await seed(page)
+      await page.evaluate((id) => (window as any).__mock.emit({ type: 'state_change', sessionId: id, state: 'working' }), PARENT)
+      const counts = (await page.getByTestId('fold-summary-alpha').boundingBox())!
+      const arrow = (await page.getByTestId(`children-fold-${PARENT}`).locator('path').boundingBox())!
+      expect(Math.abs(arrow.x + arrow.width - (counts.x + counts.width))).toBeLessThanOrEqual(2)
+    })
+
+    test('a row opens at every point its box covers, beside the dots and in the empty place of an app’s Stop too', async ({ page }) => {
+      const { plain, appKey } = await seed(page)
+      await page.setViewportSize({ width: 1280, height: 1200 })
+      for (const [id, fromRight] of [[`session-row-${KIDS[0]}`, 3], [`app-row-${appKey}`, 3], [`session-row-${plain}`, 3], [`app-row-${appKey}`, 17]] as const) {
+        const li = page.getByTestId(id).locator('xpath=ancestor::li[1]')
+        const { width, height } = (await li.boundingBox())!
+        await li.click({ position: { x: width - fromRight, y: height / 2 } })
+        await expect(page.getByTestId(id), `${id}, ${fromRight} px from its end`).toHaveAttribute('aria-current', 'page')
+      }
+    })
+
+    test('a press on the fold arrow folds and opens nothing', async ({ page }) => {
+      const { plain } = await seed(page)
+      await page.getByTestId(`session-row-${plain}`).click()
+      await page.getByTestId(`children-fold-${PARENT}`).dblclick()
+      await page.getByTestId(`children-fold-${PARENT}`).click()
+      await expect(page.getByTestId(`session-row-${KIDS[0]}`)).toHaveCount(0)
+      await expect(page.getByTestId(`session-row-${plain}`)).toHaveAttribute('aria-current', 'page')
+      await expect(page.getByTestId(`session-name-input-${PARENT}`)).toHaveCount(0)
+    })
+
+    for (const [label, width, textSize] of [['usual', 240, 1], ['narrowest', 0, 1], ['narrowest at 125 % text', 0, 1.25]] as const) {
+      test(`marks, badges, arrow and dots never lie on each other down to the fifth level, ${label} sidebar`, async ({ page }) => {
+        await seed(page)
+        await page.evaluate((parent) => {
+          const w = window as any
+          w.__store.setState((s: any) => ({ machines: { ...s.machines, m1: { id: 'm1', name: 'Studio computer', status: 'connected', sshTarget: 'studio' } } }))
+          const base = w.__store.getState().sessions[parent]
+          let above = parent
+          for (let level = 2; level <= 6; level++) {
+            const id = `deep-${level}`
+            w.__mock.emit({
+              type: 'session_created',
+              sessionId: id,
+              session: { ...base, id, name: 'a session name far too long to fit', machine: level === 4 ? 'm1' : null, starred: true, pr: { number: 1234, state: 'open', url: 'https://example.test/pull/1234' }, parentSessionId: above, askedBy: above },
+            })
+            above = id
+          }
+        }, PARENT)
+        await page.evaluate(([w, size]) => {
+          const state = (window as any).__store.getState()
+          void state.setPrefs({ textSize: size })
+          state.setSidebarWidth(w)
+        }, [width, textSize] as const)
+        await expect.poll(async () => Math.round((await page.getByTestId('sidebar').boundingBox())!.width)).toBe(width || 180)
+        await expect(page.locator('li[data-level="5"]').first()).toBeVisible()
+
+        const faults = await page.getByTestId('project-alpha').evaluate((project) => {
+          const out: string[] = []
+          for (const li of project.querySelectorAll('li[data-level]')) {
+            li.scrollIntoView({ block: 'nearest' })
+            const id = li.querySelector('[data-testid*="-row-"]')!.getAttribute('data-testid')
+            const mark = li.querySelector('[data-testid^="tool-mark-"]')?.getBoundingClientRect()
+            const parts = [...li.children].map((el) => el.getBoundingClientRect())
+            parts.forEach((part, i) => {
+              const next = parts[i + 1]
+              if (next && part.right > next.left + 0.5) out.push(`${id}: part ${i} ends at ${part.right}, the next begins at ${next.left}`)
+            })
+            if (parts.at(-1)!.right > li.getBoundingClientRect().right + 0.5) out.push(`${id}: runs out of its box`)
+            if (mark && !(document.elementFromPoint(mark.right - 1, mark.top + mark.height / 2)?.closest('[data-testid^="tool-mark-"]') && mark.right <= parts[0]!.right)) out.push(`${id}: its mark is cut or covered`)
+            for (const held of li.querySelectorAll('button[data-testid^="session-row-"] > *, [data-testid^="session-machine-"]')) {
+              const r = held.getBoundingClientRect()
+              const seen = document.elementsFromPoint(r.right - 1, r.top + r.height / 2).includes(held)
+              if (seen && r.right > parts[0]!.right + 0.5) out.push(`${id}: ${held.getAttribute('data-testid')} shows past its part`)
+            }
+          }
+          return out
+        })
+        expect(faults).toEqual([])
       })
     }
 

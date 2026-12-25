@@ -5,7 +5,7 @@ import { ClaudeAdapter } from '../src/adapters/claude/index.js'
 import { ensureToolPath } from '../src/env-path.js'
 import type { NormalizedEvent } from '@cc/protocol'
 
-ensureToolPath()
+await ensureToolPath()
 const cwd = mkdtempSync(join(tmpdir(), 'cc-ctx-'))
 const events: NormalizedEvent[] = []
 const adapter = new ClaudeAdapter({ userSettings: false })

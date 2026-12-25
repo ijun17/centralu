@@ -316,7 +316,7 @@ export function sidebarMachinesTests(): void {
         .toEqual(['alpha', 'api', 'beta'])
       const ids = await page.evaluate(() => ((window as unknown as MockWindow).__mock.projectsList as { id: string }[]).map((p) => p.id))
       expect(ids[1]).toMatch(/^box\./)
-      await page.dragAndDrop('[data-testid="project-header-api"]', '[data-testid="project-beta"]', { targetPosition: { x: 10, y: 30 } })
+      await page.dragAndDrop('[data-testid="project-header-api"]', '[data-testid="project-beta"]', { targetPosition: { x: 10, y: 26 } })
       await expect.poll(() => listed(page)).toEqual(['alpha', 'beta', 'api'])
     })
 

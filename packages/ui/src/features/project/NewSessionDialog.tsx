@@ -8,6 +8,7 @@ import { Dialog } from '../../components/Dialog.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { Button } from '../../components/Button.jsx'
 import { Segmented } from '../../components/Segmented.jsx'
+import { SkeletonLines } from '../../components/Skeleton.jsx'
 import { MachineTag } from '../machines/MachineTag.jsx'
 import { PastList } from './PastList.jsx'
 import { WorktreeOptions } from './WorktreeOptions.jsx'
@@ -32,7 +33,7 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const setup = useWorktreeSetup(projectId)
-  const { isRepo, worktree, setWorktree, branch, baseValue } = setup
+  const { isRepo, gitLoading, worktree, setWorktree, branch, baseValue } = setup
   const { past, resume, setResume, step } = usePastConversations(projectId, tool)
   const focusSession = useStore((s) => s.focusSession)
   const askComposerFocus = useStore((s) => s.askComposerFocus)
@@ -84,7 +85,7 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
           type="submit"
           variant="primary"
           autoFocus
-          disabled={busy || blocked || (!!project && !project.trusted)}
+          disabled={busy || blocked || gitLoading || (!!project && !project.trusted)}
           data-testid="create-session-confirm"
         >
           {busy ? (resume ? 'Loading…' : 'Starting…') : resume ? 'Load' : 'Start'}
@@ -139,6 +140,7 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
           changes.
         </p>
       )}
+      {gitLoading && <SkeletonLines lines={2} label="Loading the git state" testId="new-session-git-loading" />}
       {isRepo && (
         <CheckRow checked={worktree} onChange={setWorktree} testId="worktree-toggle">
           Run in a git worktree

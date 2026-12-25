@@ -77,7 +77,7 @@ export const projectsParams = {
     projectId: ProjectId,
     setup: z.object({ command: z.string(), copyFiles: z.array(z.string()) }).nullable(),
   }),
-  'projects.list': z.object({}),
+  'projects.list': z.object({ withoutGit: z.boolean().optional() }),
   'projects.gitStatus': z.object({ projectId: ProjectId }),
   'projects.origin': z.object({ projectId: ProjectId }),
   'files.search': z.object({ projectId: ProjectId, query: z.string(), limit: z.number().default(20) }),

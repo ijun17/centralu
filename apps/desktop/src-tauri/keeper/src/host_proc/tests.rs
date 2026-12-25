@@ -89,7 +89,7 @@ fn the_dev_host_is_started_directly_never_through_a_package_manager() {
 #[test]
 fn a_host_leads_a_process_group_of_its_own() {
     use std::io::BufRead;
-    let launch = HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), "echo $$ $(ps -o pgid= -p $$)".into()], env: vec![], token: None };
+    let launch = HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), "echo $$ $(ps -o pgid= -p $$)".into()], env: vec![], token: None, node: None };
     let mut child = spawn_host(&launch).unwrap();
     let mut line = String::new();
     BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
@@ -255,6 +255,7 @@ fn a_host_launched_while_quitting_is_stopped_at_once() {
                 args: vec!["-c".into(), "echo $$ > \"$F\"; while :; do sleep 0.05; done".into()],
                 env: vec![("F".into(), file.clone())],
                 token: None,
+                node: None,
             })
         })
     };
@@ -296,7 +297,7 @@ fn a_host_is_asked_to_stop_for_an_update_and_not_started_again() {
             let (launches, file, script) = (launches.clone(), file.to_string_lossy().to_string(), script.to_string());
             Arc::new(move || {
                 launches.fetch_add(1, Ordering::SeqCst);
-                Ok(HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), script.clone()], env: vec![("F".into(), file.clone())], token: None })
+                Ok(HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), script.clone()], env: vec![("F".into(), file.clone())], token: None, node: None })
             })
         };
         let sup = Supervisor::new();
@@ -350,7 +351,7 @@ fn a_host_that_ended_is_reported_down_before_the_wait_that_precedes_its_restart(
         let launches = launches.clone();
         Arc::new(move || {
             launches.fetch_add(1, Ordering::SeqCst);
-            Ok(HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), "exit 1".into()], env: vec![], token: None })
+            Ok(HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), "exit 1".into()], env: vec![], token: None, node: None })
         })
     };
     let sup = Supervisor::new();
@@ -400,18 +401,75 @@ fn picks_the_marked_lines_only() {
 fn the_path_goes_only_to_the_start_that_asked_the_shell_so_a_later_host_asks_it_again() {
     let node = fake_node("v99.0.0", "cc-test-node-hands-path");
     let cache = std::sync::OnceLock::new();
-    let first = resolve_with(&cache, || ShellAnswer { node: Some(node.clone()), path: Some("/shell/bin".into()) }).unwrap();
+    let first = resolve_with(&cache, None, || ShellAnswer { node: Some(node.clone()), path: Some("/shell/bin".into()) }).unwrap();
     let search = first.search.clone();
     assert!(search.is_some(), "the times of a search are said once it was made");
-    assert_eq!(first, FoundNode { program: node.clone(), path_of_the_shell_asked_just_now: Some("/shell/bin".into()), search });
+    assert_eq!(first, FoundNode { program: node.clone(), path_of_the_shell_asked_just_now: Some("/shell/bin".into()), search, of_the_last_start: false });
     assert_eq!(path_the_host_gets(first), Some("/shell/bin".into()));
-    let later = resolve_with(&cache, || panic!("a Node that was found is not looked for again")).unwrap();
-    assert_eq!(later, FoundNode { program: node, path_of_the_shell_asked_just_now: None, search: None });
+    let later = resolve_with(&cache, None, || panic!("a Node that was found is not looked for again")).unwrap();
+    assert_eq!(later, FoundNode { program: node, path_of_the_shell_asked_just_now: None, search: None, of_the_last_start: false });
     assert_eq!(path_the_host_gets(later), None, "nor one this process inherited");
 }
 
+#[test]
+fn the_node_of_the_last_start_is_not_asked_for_its_version_again_and_spares_the_shell_where_one_is_asked() {
+    let node = fake_node("v18.0.0", "cc-test-node-of-the-last-start");
+    let known = Path::new(&node).canonicalize().unwrap();
+    let cache = std::sync::OnceLock::new();
+    if Os::current() == Os::Windows {
+        let found = resolve_with(&cache, Some(&known), || ShellAnswer { node: Some(node.clone()), path: None }).unwrap();
+        assert_eq!((found.program, found.of_the_last_start), (node, false));
+        return;
+    }
+    let found = resolve_with(&cache, Some(&known), || panic!("the login shell is not asked")).unwrap();
+    let program = known.to_string_lossy().to_string();
+    assert_eq!(found, FoundNode { program, path_of_the_shell_asked_just_now: None, search: None, of_the_last_start: true });
+    assert_eq!(cache.get(), None, "it is compared again at the next start");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_remembered_node_whose_host_never_got_ready_is_forgotten_and_one_that_did_is_kept() {
+    struct Quiet;
+    impl StatusSink for Quiet {
+        fn status(&self, _: &HostStatus) {}
+    }
+    let data = std::env::temp_dir().join(format!("cc-node-forgotten-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    std::fs::create_dir_all(&data).unwrap();
+    let node = fake_node("v99.0.0", "cc-test-node-forgotten");
+    let said = serde_json::json!({ "node": { "path": node, "version": "v99.0.0" } }).to_string();
+    let remembered = RememberedNode::in_folder(&data);
+    let ready = r#"echo '{"ready":true,"port":1,"token":"t"}'"#;
+    let known_at_each_launch = |first: &str| {
+        remembered.told(&serde_json::json!({ "path": node, "version": "v99.0.0" }));
+        let known = Arc::new(Mutex::new(Vec::new()));
+        let launcher: Launcher = {
+            let (known, remembered, first, second) = (known.clone(), remembered.clone(), first.to_string(), format!("{ready}; echo '{said}'; exec sleep 30"));
+            Arc::new(move || {
+                let mut known = known.lock().unwrap();
+                known.push(remembered.still_the_same_file().is_some());
+                let script = if known.len() == 1 { first.clone() } else { second.clone() };
+                let node = LaunchedNode { remembered: remembered.clone(), of_the_last_start: known.len() == 1 };
+                Ok(HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), script], env: vec![], token: None, node: Some(node) })
+            })
+        };
+        let sup = Supervisor::new();
+        assert!(sup.start(Arc::new(Quiet), launcher));
+        let again = wait_until(Duration::from_secs(10), || known.lock().unwrap().len() == 2 && sup.info().is_some());
+        let told = wait_until(Duration::from_secs(10), || remembered.still_the_same_file().is_some());
+        sup.shutdown();
+        assert!(again && told, "second launch {again}, told its Node {told}");
+        let known = known.lock().unwrap().clone();
+        known
+    };
+    assert_eq!(known_at_each_launch("exit 1"), [true, false]);
+    assert_eq!(known_at_each_launch(&format!("{ready}; exit 1")), [true, true]);
+    let _ = std::fs::remove_dir_all(&data);
+}
+
 fn path_the_host_gets(node: FoundNode) -> Option<std::ffi::OsString> {
-    let cmd = host_command(&bundled_launch_on(node, std::path::Path::new("main.mjs"), &[]), &[]);
+    let cmd = host_command(&bundled_launch_on(node, RememberedNode::in_folder(Path::new("no-such-folder")), std::path::Path::new("main.mjs"), &[]), &[]);
     let set = cmd.get_envs().find(|(name, _)| *name == "CC_SHELL_PATH");
     set.expect("the variable is set or removed, never inherited").1.map(Into::into)
 }
@@ -562,27 +620,27 @@ fn finds_the_node_this_shell_knows() {
         return;
     }
     assert_eq!(probe_login_shell().node, Some(expected.clone()));
-    assert_eq!(resolve_node().map(|n| n.program), Ok(expected));
+    assert_eq!(resolve_node(None).map(|n| n.program), Ok(expected));
 }
 
 #[test]
 fn moves_on_when_the_shell_node_is_too_old() {
     let old = fake_node("v18.20.4", "cc-test-node-shell-old");
     let new = fake_node("v22.15.0", "cc-test-node-brew-new");
-    assert_eq!(pick_node(Some(old), vec![new.clone()]), Ok(new));
+    assert_eq!(pick_node(Some(old), vec![new.clone()], check_node_version), Ok(new));
 }
 
 #[test]
 fn explains_the_old_version_when_there_is_nothing_newer() {
     let old = fake_node("v18.20.4", "cc-test-node-only-old");
-    let err = pick_node(Some(old), vec!["/nope/node".into()]).unwrap_err();
+    let err = pick_node(Some(old), vec!["/nope/node".into()], check_node_version).unwrap_err();
     assert!(err.contains("v18.20.4"), "{err}");
     assert!(!err.contains("Could not find"), "{err}");
 }
 
 #[test]
 fn reports_every_place_it_looked_when_nothing_is_there() {
-    let err = pick_node(None, vec!["/nope/a/node".into(), "/nope/b/node".into()]).unwrap_err();
+    let err = pick_node(None, vec!["/nope/a/node".into(), "/nope/b/node".into()], check_node_version).unwrap_err();
     assert!(err.contains(first_look(Os::current())), "{err}");
     assert!(err.contains("/nope/a/node") && err.contains("/nope/b/node"), "{err}");
 }
@@ -641,7 +699,7 @@ fn a_relative_path_entry_is_never_searched() {
 #[test]
 fn falls_back_to_a_real_path_when_the_shell_says_nothing() {
     let ok = fake_node("v22.14.0", "cc-test-node-fallback");
-    assert_eq!(pick_node(None, vec!["/nope/node".into(), ok.clone()]), Ok(ok));
+    assert_eq!(pick_node(None, vec!["/nope/node".into(), ok.clone()], check_node_version), Ok(ok));
 }
 
 #[test]
@@ -683,6 +741,7 @@ fn a_host_is_stopped_pid_first_then_its_group_with_stdin_held() {
         args: vec!["-c".into(), script.into()],
         env: vec![("F".into(), file.to_string_lossy().to_string())],
         token: None,
+        node: None,
     };
     let mut child = spawn_host(&launch).unwrap();
     let _ends_the_group = GroupGuard(Some(child.id()));
@@ -721,7 +780,7 @@ fn a_host_is_stopped_pid_first_then_its_group_with_stdin_held() {
 #[test]
 fn a_windows_host_is_asked_to_stop_by_closing_its_stdin() {
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
-    let launch = HostLaunch { program: format!("{root}\\System32\\findstr.exe"), args: vec!["x".into()], env: vec![], token: None };
+    let launch = HostLaunch { program: format!("{root}\\System32\\findstr.exe"), args: vec!["x".into()], env: vec![], token: None, node: None };
     let mut child = spawn_host(&launch).unwrap();
     let started = Instant::now();
     stop_child(&mut child);
@@ -732,12 +791,12 @@ fn host_that_ignores_the_polite_stop() -> HostLaunch {
     #[cfg(windows)]
     {
         let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
-        HostLaunch { program: format!("{root}\\System32\\PING.EXE"), args: vec!["-n".into(), "60".into(), "127.0.0.1".into()], env: vec![], token: None }
+        HostLaunch { program: format!("{root}\\System32\\PING.EXE"), args: vec!["-n".into(), "60".into(), "127.0.0.1".into()], env: vec![], token: None, node: None }
     }
     #[cfg(not(windows))]
     {
         let script = "trap '' TERM; while kill -0 $PPID 2>/dev/null; do sleep 0.05; done";
-        HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), script.into()], env: vec![], token: None }
+        HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), script.into()], env: vec![], token: None, node: None }
     }
 }
 
@@ -797,6 +856,7 @@ fn the_token_is_the_first_line_on_the_hosts_stdin_and_never_printed() {
         args: vec!["-c".into(), "read line; echo \"$line\" > \"$F\"; env > \"$F.env\"".into()],
         env: vec![("F".into(), file.to_string_lossy().to_string())],
         token: Some(HandedToken("tok-0123456789abcdef".into())),
+        node: None,
     };
     assert!(!format!("{launch:?}").contains("tok-0123"), "{launch:?}");
     let mut child = spawn_host(&launch).unwrap();

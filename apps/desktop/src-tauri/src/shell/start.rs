@@ -1,11 +1,10 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 pub const REPORT_TIMEOUT: Duration = Duration::from_secs(45);
-pub const REPORT_GRACE: Duration = Duration::from_secs(3);
-pub const POLL: Duration = Duration::from_millis(100);
+pub const POLL: Duration = Duration::from_millis(20);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
@@ -42,6 +41,7 @@ pub trait World {
     fn keeper_alive(&self) -> bool;
     fn open_shell(&self, shell_app: &Path, args: &[String]) -> Result<(), String>;
     fn read_status(&self) -> Option<Value>;
+    fn now(&self) -> Instant;
     fn sleep(&self, d: Duration);
 }
 
@@ -60,7 +60,7 @@ impl Fallback {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     KeeperAnswering,
-    Started { reported: bool },
+    Started,
     Fallback(Fallback),
 }
 
@@ -71,25 +71,18 @@ pub fn start(r: &Request, w: &dyn World) -> Outcome {
     if let Err(e) = w.open_shell(&r.shell_app, &shell_args(r)) {
         return Outcome::Fallback(Fallback::new("open", format!("macOS did not open the shell at {}: {e}", r.shell_app.display())));
     }
-    let polls = |d: Duration| (d.as_millis() / POLL.as_millis()).max(1) as u32;
-    let mut alive_for = None::<u32>;
-    for _ in 0..polls(REPORT_TIMEOUT) {
+    let deadline = w.now() + REPORT_TIMEOUT;
+    loop {
         if let Some(status) = w.read_status().filter(|s| s.get("nonce").and_then(Value::as_str) == Some(r.nonce.as_str())) {
             return from_status(&status);
         }
-        if alive_for.is_none() && w.keeper_alive() {
-            alive_for = Some(0);
+        if w.keeper_alive() {
+            return Outcome::Started;
         }
-        if let Some(n) = alive_for.as_mut() {
-            if *n >= polls(REPORT_GRACE) {
-                return Outcome::Started { reported: false };
-            }
-            *n += 1;
+        if w.now() >= deadline {
+            break;
         }
         w.sleep(POLL);
-    }
-    if alive_for.is_some() || w.keeper_alive() {
-        return Outcome::Started { reported: false };
     }
     Outcome::Fallback(Fallback::new(
         "no-report",
@@ -100,7 +93,7 @@ pub fn start(r: &Request, w: &dyn World) -> Outcome {
 fn from_status(s: &Value) -> Outcome {
     let text = |k: &str| s.get(k).and_then(Value::as_str);
     match text("result") {
-        Some("started") => Outcome::Started { reported: true },
+        Some("started") => Outcome::Started,
         Some("refused") => Outcome::Fallback(Fallback::new(
             text("reason").filter(|r| !r.is_empty() && r.len() <= 32).unwrap_or("refused"),
             text("message").unwrap_or("the shell refused to start the keeper"),

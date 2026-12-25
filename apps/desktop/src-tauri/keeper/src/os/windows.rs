@@ -1,8 +1,14 @@
-use std::path::PathBuf;
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub fn stop_earlier_keeper(_dev: bool) -> Option<String> {
     None
+}
+
+pub fn log_window(_data: &std::path::Path, msg: &str) {
+    eprintln!("[window] {msg}");
 }
 
 pub fn serve_launcher() -> Option<PathBuf> {
@@ -24,6 +30,7 @@ extern "system" {
     fn GetExitCodeProcess(process: *mut std::ffi::c_void, code: *mut u32) -> i32;
     fn GetProcessTimes(process: *mut std::ffi::c_void, created: *mut u64, exited: *mut u64, kernel: *mut u64, user: *mut u64) -> i32;
     fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+    fn GetFileInformationByHandle(file: *mut std::ffi::c_void, information: *mut [u32; 13]) -> i32;
 }
 
 const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
@@ -62,6 +69,22 @@ pub fn process_created_ms(pid: u32) -> Option<u64> {
         CloseHandle(handle);
         (read != 0 && created >= UNIX_EPOCH_AS_FILETIME).then(|| (created - UNIX_EPOCH_AS_FILETIME) / 10_000)
     }
+}
+
+pub fn create_private(path: &Path) -> io::Result<File> {
+    File::options().create_new(true).write(true).open(path)
+}
+
+pub fn inode_of(path: &Path) -> io::Result<u64> {
+    use std::os::windows::io::AsRawHandle;
+    const FILE_INDEX_HIGH: usize = 11;
+    const FILE_INDEX_LOW: usize = 12;
+    let file = File::open(path)?;
+    let mut information = [0u32; 13];
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut information) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(u64::from(information[FILE_INDEX_HIGH]) << 32 | u64::from(information[FILE_INDEX_LOW]))
 }
 
 pub fn process_start_text(_pid: u32) -> Option<String> {

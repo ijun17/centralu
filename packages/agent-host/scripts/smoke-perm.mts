@@ -5,7 +5,7 @@ import { ClaudeAdapter } from '../src/adapters/claude/index.js'
 import { ensureToolPath } from '../src/env-path.js'
 import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
 
-ensureToolPath()
+await ensureToolPath()
 
 async function run(preset: PermissionPreset) {
   const cwd = mkdtempSync(join(tmpdir(), `cc-perm-${preset}-`))
