@@ -12,7 +12,9 @@ function world() {
     read: (machine, kind) => (machine === 'm1' && kind === 'sessions' ? sessions : null),
     replace: () => {},
     upsertSession: () => {},
+    session: () => undefined,
     patchSession: () => {},
+    patchSessions: () => {},
     removeSession: () => {},
     forget: () => {},
   }
