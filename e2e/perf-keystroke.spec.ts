@@ -239,8 +239,7 @@ async function countCalls(cdp: CDPSession, run: () => Promise<Measured>): Promis
 }
 
 async function showMailReads(page: Page, pages: number): Promise<void> {
-  const oldest = await page.evaluate(() => (window as any).__store.getState().mail.feed.at(-1))
-  await showReadsOf(page, `${pages} page(s) of mail shown, one with its chain`, oldest.rootId ?? oldest.id)
+  await showReadsOf(page, `${pages} page(s) of mail shown, one with its chain`, await oldestShown(page, pages))
   await showReadsOf(page, `${pages} page(s) of mail shown, none with its chain`, 'no-chain-shown')
 }
 
@@ -256,17 +255,19 @@ async function showReadsOf(page: Page, label: string, chain: string): Promise<vo
   )
 }
 
-async function showMorePages(page: Page): Promise<void> {
+async function oldestShown(page: Page, pages: number): Promise<string> {
   await page.getByTestId('counter').click()
   await page.getByTestId('inbox-everything-toggle').click()
   const rows = page.getByTestId('inbox').locator('[data-testid^="mail-row-"]')
-  for (let i = 1; i < MAIL_PAGES; i++) {
+  for (let i = 1; i < pages; i++) {
     const shown = await rows.count()
     await page.getByTestId('mail-earlier').click()
     await expect.poll(() => rows.count()).toBeGreaterThan(shown)
   }
+  const oldest = await rows.last().getAttribute('data-testid')
   await page.getByTestId('inbox-backdrop').click({ position: { x: 5, y: 700 } })
   await expect(page.getByTestId('inbox')).toBeHidden()
+  return oldest!.slice('mail-row-'.length)
 }
 
 async function runningTurn(page: Page, { id: sessionId, lastSeq }: { id: string; lastSeq: number }) {
@@ -381,7 +382,6 @@ test('a key typed while two sessions stream and 24 are listed: what it waits for
     console.log(`${HELD_EVENTS} events held for one frame: longest task ${(await measured(page)).longest.toFixed(0)} ms`)
 
     await showMailReads(page, 1)
-    await showMorePages(page)
     await showMailReads(page, MAIL_PAGES)
   })
 })
