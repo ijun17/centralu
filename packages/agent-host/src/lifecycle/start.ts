@@ -20,22 +20,33 @@ export const START_ORDER = [
 export type StartStep = (typeof START_ORDER)[number]
 
 export class StartSequence {
-  private next = 0
+  private readonly began: number[] = []
 
-  constructor(private readonly order: readonly StartStep[] = START_ORDER) {}
+  constructor(
+    private readonly order: readonly StartStep[] = START_ORDER,
+    private readonly now: () => number = () => performance.now(),
+  ) {}
 
   at(step: StartStep): void {
-    const expected = this.order[this.next]
+    const expected = this.order[this.began.length]
     if (step !== expected) {
       throw new Error(`host start out of order: "${step}" where "${expected ?? '(the end)'}" comes next (lifecycle/start.ts)`)
     }
-    this.next += 1
+    this.began.push(this.now())
   }
 
-  done(): void {
-    if (this.next !== this.order.length) {
-      throw new Error(`host start ended before "${this.order[this.next]}" (lifecycle/start.ts)`)
+  done(): string {
+    if (this.began.length !== this.order.length) {
+      throw new Error(`host start ended before "${this.order[this.began.length]}" (lifecycle/start.ts)`)
     }
+    let last = 0
+    const took = ['before the first step', ...this.order].map((step, i) => {
+      const end = Math.round(this.began[i] ?? this.now())
+      const said = `${step} ${end - last}`
+      last = end
+      return said
+    })
+    return `[agent-host] start took ${last} ms: ${took.join(', ')}`
   }
 }
 
