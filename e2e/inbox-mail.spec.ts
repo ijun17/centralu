@@ -252,7 +252,7 @@ test('Inbox: Tab goes round inside it, into the pane, through the pane and the l
   await newSession(page, 'alpha', 'In front')
   await page.evaluate((s) => (window as any).__mock.requestApproval(s, { kind: 'command', command: 'ls -la', cwd: '/tmp/alpha' }, 'r-tab'), sid)
   await page.getByTestId('counter').click()
-  await expect(right(page).getByTestId('approval-card')).toBeVisible()
+  await expect(right(page).getByTestId('approve-allow')).toBeEnabled()
   const where = () =>
     page.evaluate(() => {
       const el = document.activeElement

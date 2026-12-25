@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { closingFiles, type MailItem } from '@cc/protocol/client'
 import { needsAnswer, partyName, takesDone, type SessionSummary } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
@@ -20,6 +20,7 @@ import { Markdown } from '../session/Markdown.js'
 import { MailChoices, answerIn } from './MailChoices.js'
 import { ApprovalCard } from '../approval/ApprovalCard.js'
 import { QuestionCard } from '../approval/QuestionCard.js'
+import { RowsSettled } from '../approval/RowApproval.js'
 import { LastAnswer } from '../session/LastAnswer.js'
 import { MailReports } from '../reports/ReplyReports.js'
 import { mailPane, type PaneShows } from './inboxList.js'
@@ -142,9 +143,10 @@ function Thread({ scroller, shows: { mail: m, about, thread }, session, ownRow }
 const needsCard = (session: SessionSummary | undefined): boolean => session !== undefined && needsAnswer(session)
 
 function SessionAsk({ session: { id, pendingApproval: approval, pendingQuestions: questions } }: { session: SessionSummary }) {
+  const settled = useContext(RowsSettled)
   return (
     <>
-      {approval && <ApprovalCard sessionId={id} requestId={approval.requestId} detail={approval.detail} />}
+      {approval && <ApprovalCard sessionId={id} requestId={approval.requestId} detail={approval.detail} settled={settled} />}
       {questions.map((q) => (
         <QuestionCard key={q.requestId} sessionId={id} requestId={q.requestId} questions={q.questions} />
       ))}
