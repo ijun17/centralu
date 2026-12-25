@@ -236,6 +236,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     workspaceReading = true
     workspaceUnread = true
     set({ platform })
+    let firstReading = !get().workspaceReady
     subscriptions.push(
       platform.events.subscribe(framedOutput((e, id) => get().dispatchEvent(e, id), (run) => requestAnimationFrame(run))),
       platform.events.onConnectionChange((connection) => {
@@ -246,7 +247,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           reloadCommandRuns(get)
         }
         else set(connection === 'connected' ? { connection } : { connection, toolSetups: {} })
-        if ((connection === 'connected' || resync) && was !== 'connected') {
+        if ((connection === 'connected' || resync) && was !== 'connected' && !firstReading) {
           workspaceSave.steps.at = 0
           void flushWorkspace(get, set)
           void get().checkAgentVersions(false)
@@ -308,7 +309,10 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           (failure: unknown) => ({ failure }),
         ),
       ])
-        .finally(watch.stop)
+        .finally(() => {
+          firstReading = false
+          watch.stop()
+        })
         .catch((e: unknown) => {
           workspaceReading = false
           throw e

@@ -134,6 +134,36 @@ describe('the first screen (#3188)', () => {
     expect(listed.mock.calls).toEqual([[{ withoutGit: true }]])
   })
 
+  it('asks nothing twice when its first connection opens while it reads, and asks again after a later drop', async () => {
+    const { mock } = await withProject()
+    const listed = vi.spyOn(mock.projects, 'list')
+    const sessions = vi.spyOn(mock.sessions, 'list')
+    mock.workspace.load = async () => {
+      mock.setConnectionState('connected')
+      return {}
+    }
+    mock.setConnectionState('connecting')
+    useStore.setState({ connection: 'connecting', workspaceReady: false })
+    await useStore.getState().attach(mock)
+    expect(useStore.getState()).toMatchObject({ workspaceReady: true, connection: 'connected' })
+    expect([listed.mock.calls, sessions.mock.calls.length]).toEqual([[[{ withoutGit: true }]], 1])
+
+    mock.setConnectionState('disconnected')
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect([listed.mock.calls.length, sessions.mock.calls.length]).toEqual([2, 2]))
+  })
+
+  it('reads everything again on the next connection when the first one broke off before the lists were read', async () => {
+    const { mock } = await withProject()
+    useStore.setState({ connection: 'connecting', workspaceReady: false })
+    vi.spyOn(mock.sessions, 'list').mockRejectedValueOnce(new Error('Connection lost'))
+    await expect(useStore.getState().attach(mock)).rejects.toThrow('Connection lost')
+    mock.heldSessions.set('first-s2', sessionInfo('first-s2'))
+    mock.setConnectionState('disconnected')
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(useStore.getState().sessions['first-s2']).toBeDefined())
+  })
+
   it('asks the tools themselves on a host that does not know the shorter question', async () => {
     const { mock } = await withProject()
     vi.spyOn(mock.agents, 'known').mockRejectedValue(new Error('Unknown method: agents.known'))
