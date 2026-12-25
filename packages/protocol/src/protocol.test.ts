@@ -1023,6 +1023,12 @@ describe('envelope', () => {
     expect(load.safeParse({ sessionId: 's1', role: 'person' }).success).toBe(false)
   })
 
+  it('messages.load carries an optional wait for the messages on their way (#3225)', () => {
+    const load = RpcMethods['messages.load'].params
+    expect(load.parse({ sessionId: 's1', settled: true })).toMatchObject({ settled: true })
+    expect(load.parse({ sessionId: 's1' })).not.toHaveProperty('settled')
+  })
+
   it('hello_ok / event / res server frames', () => {
     expect(
       parseServerFrame({ kind: 'hello_ok', protocolVersion: 1, resyncRequired: false, currentSeq: 0 })

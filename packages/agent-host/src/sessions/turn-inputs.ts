@@ -26,9 +26,17 @@ export class TurnInputs {
   ) {}
 
   readonly turnObservers = new Map<string, Set<TurnWait>>()
+  private readonly sending = new Map<Promise<void>, string>()
+
   async send(sessionId: string, text: string, attachments?: Attachment[], from: Pick<InputGiven, 'fromPerson' | 'fromScript'> = {}): Promise<void> {
     if (from.fromScript && attachments?.length) throw rpcError(SCRIPT_ATTACHMENTS, 'refused')
-    await this.own().events.deliver(sessionId, text, { ...(attachments ? { attachments } : {}), ...from, fromPerson: from.fromPerson === true && !from.fromScript })
+    const delivery = this.own().events.deliver(sessionId, text, { ...(attachments ? { attachments } : {}), ...from, fromPerson: from.fromPerson === true && !from.fromScript })
+    this.sending.set(delivery, sessionId)
+    await delivery.finally(() => this.sending.delete(delivery))
+  }
+
+  async sendsSettled(sessionId: string): Promise<void> {
+    await Promise.allSettled([...this.sending.keys()].filter((delivery) => this.sending.get(delivery) === sessionId))
   }
 
   async sendFromApp(sessionId: string, text: string, app: AppMessageSource, place: AppViewPlace = 'inline'): Promise<void> {

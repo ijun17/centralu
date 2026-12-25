@@ -3,11 +3,12 @@ import type { SessionSummary } from '@cc/core'
 import { formatBytes } from '../../app/format.js'
 import type { AppState, Draft, StoreGet, StoreSet } from '../state.js'
 import { EMPTY_DRAFT } from '../state.js'
-import { ifSessionStill, omitKey, withDraft, withUnsent } from '../patch.js'
+import { ifSessionStill, omitKey, withDraft } from '../patch.js'
 import { trackWorkingSince } from '../sessionList.js'
 import { attachmentKey, images } from '../images.js'
 import { nextChatKey, type ChatAttachment, type ChatItem } from '../transcript.js'
 import { STILL_SENDING_ANSWER } from './answers.js'
+import { draftsWith, holdUnsure, settleUnsureSends, unsend } from './unsureSends.js'
 
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 
@@ -35,53 +36,7 @@ export function droppedQuestionsText(questions: string[]): string {
     : `Questions dropped — this message started a new turn instead of answering ${quoted}`
 }
 
-type UnsureSend = {
-  sessionId: string
-  text: string
-  attachments?: ChatAttachment[]
-}
-const unsureSends = new Map<number, UnsureSend>()
-
 const linkDropped = (e: unknown): boolean => isRecord(e) && isRecord(e.data) && e.data.reason === 'dropped'
-
-export const sendIsUnsure = (sessionId: string): boolean => [...unsureSends.values()].some((u) => u.sessionId === sessionId)
-
-function unsend(
-  set: (fn: (s: AppState) => Partial<AppState>) => void,
-  u: UnsureSend & { seq: number; prevState?: SessionSummary['state']; prevInterruption?: SessionSummary['interruption'] },
-  reason: string,
-): void {
-  set((s) => {
-    const sessions =
-      s.sessions[u.sessionId] && u.prevState
-        ? {
-            ...s.sessions,
-            [u.sessionId]: {
-              ...s.sessions[u.sessionId]!,
-              state: u.prevState,
-              interruption: u.prevInterruption ?? null,
-            },
-          }
-        : s.sessions
-    const drafts = draftsWith(s.drafts, u.sessionId, u.text, u.attachments)
-    return {
-      chat: { ...s.chat, [u.sessionId]: (s.chat[u.sessionId] ?? []).filter((i) => i.seq !== u.seq) },
-      drafts,
-      sessions,
-      workingSince: trackWorkingSince(s.workingSince, sessions, Date.now()),
-      toast: `Could not send: ${reason}`,
-    }
-  })
-}
-
-function draftsWith(
-  drafts: Record<string, Draft>,
-  sessionId: string,
-  text: string,
-  attachments?: ChatAttachment[],
-): Record<string, Draft> {
-  return { ...drafts, [sessionId]: withUnsent(drafts[sessionId] ?? EMPTY_DRAFT, text, attachments) }
-}
 
 export function withUndelivered(drafts: Record<string, Draft>, sessionId: string, texts: readonly string[]): Record<string, Draft> {
   const back = texts.filter((t) => t !== '').join('\n\n')
@@ -97,23 +52,6 @@ function restoreDraft(
   attachments?: ChatAttachment[],
 ): void {
   set((s) => (s.sessions[sessionId] ? { drafts: draftsWith(s.drafts, sessionId, text, attachments) } : {}))
-}
-
-export async function settleUnsureSends(
-  get: () => AppState,
-  set: (fn: (s: AppState) => Partial<AppState>) => void,
-): Promise<void> {
-  const mine = [...unsureSends].filter(([, u]) => get().sessions[u.sessionId])
-  for (const [seq] of [...unsureSends]) if (!mine.some(([s]) => s === seq)) unsureSends.delete(seq)
-  const settleIn = async (sessionId: string) => {
-    await get().loadHistory(sessionId, { rowsChanged: true })
-    for (const [seq, u] of mine.filter(([, sent]) => sent.sessionId === sessionId).reverse()) {
-      unsureSends.delete(seq)
-      const item = get().chat[sessionId]?.find((i) => i.seq === seq)
-      if (item?.kind === 'user' && item.pending) unsend(set, { ...u, seq }, 'Connection lost')
-    }
-  }
-  await Promise.all([...new Set(mine.map(([, u]) => u.sessionId))].map(settleIn))
 }
 
 type SendActions = Pick<AppState, 'setDraft' | 'dismissKeptDraft' | 'attachFile' | 'send'>
@@ -174,6 +112,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
 
     const seq = nextChatKey()
     const prevState = get().sessions[sessionId]?.state
+    const after = get().sessions[sessionId]?.lastSeq ?? 0
     const prevInterruption = get().sessions[sessionId]?.interruption ?? null
     set((s) => {
       const sessions = s.sessions[sessionId]
@@ -193,6 +132,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
               text,
               ...(attachments?.length ? { attachments } : {}),
               pending: true,
+              after,
               at: Date.now(),
             },
           ],
@@ -226,7 +166,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
       const e = err as Error & { code?: string }
       const behindLink = linkDropped(err)
       if (behindLink || e.code === 'connection_lost') {
-        unsureSends.set(seq, { sessionId, text, attachments })
+        holdUnsure(seq, { sessionId, text, attachments })
         set({ toast: 'Connection lost while sending — checking whether it arrived once reconnected' })
         if (behindLink) void settleUnsureSends(get, set)
         return

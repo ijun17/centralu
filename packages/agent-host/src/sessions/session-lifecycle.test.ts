@@ -324,6 +324,30 @@ describe('a setting changed while waking or restarting still reaches the process
   })
 })
 
+describe('a read of the messages while a send wakes its session (#3225)', () => {
+  it.each([
+    { what: 'answers with the message once the session is awake', fails: false, stored: ['first'] },
+    { what: 'answers without it once the start has failed', fails: true, stored: [] },
+  ])('that waits for the messages on their way $what; one that does not wait, or for another session, answers at once', async ({ fails, stored }) => {
+    const id = await newSession()
+    await mgr.processes.sleepSession(id)
+    let finish = () => {}
+    claude.gate = new Promise((start, refuse) => (finish = fails ? () => refuse(new Error('no start today')) : start))
+    const said = async (sessionId: string, settled?: true) =>
+      ((await rpc('messages.load', { sessionId, role: 'user', ...(settled ? { settled } : {}) })) as { payload: { text: string } }[]).map((m) => m.payload.text)
+    const asked = claude.asked.length
+    const sent = rpc('agents.send', { sessionId: id, text: 'first' }).then(() => 'sent', () => 'failed')
+    await eventually(() => claude.asked.length > asked)
+    const read = said(id, true)
+    expect(await said(id)).toEqual([])
+    expect(await said('another-session', true)).toEqual([])
+    finish()
+    expect(await read).toEqual(stored)
+    expect(await sent).toBe(fails ? 'failed' : 'sent')
+    expect(await said(id, true)).toEqual(stored)
+  })
+})
+
 describe('deleting or switching tools while a session is waking up (#163)', () => {
   async function sleeping() {
     const id = await newSession()
