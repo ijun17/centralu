@@ -8,7 +8,7 @@ import { StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { APP_MIME, projectItemMime } from '../reorder.js'
-import { groupRow, rowButton, ROW_END } from '../layout.js'
+import { groupRow, pressBeside, rowButton, ROW_END } from '../layout.js'
 import { GroupToggle } from '../rows/GroupToggle.jsx'
 import { foldKeys } from '../rows/groupFold.js'
 
@@ -41,12 +41,14 @@ export function AppRow({
   const waitsForYou = appSessionsNeedAttention(sessions)
   const busy = app.info.status === 'running' && app.info.busy ? `Running: ${app.info.busy}` : null
   const hint = waitsForYou ? 'asks you' : APP_HINT[app.info.status]
+  const open = () => openApp(app.projectId, app.appId)
   return (
     <li
       className={groupRow(1, active || hidesScreen)}
       data-level={1}
       data-folded={folded || undefined}
       draggable
+      onClick={pressBeside(open)}
       onDragStart={(e) => {
         e.dataTransfer.setData(APP_MIME, app.key)
         e.dataTransfer.setData(projectItemMime(app.projectId), app.projectId)
@@ -55,7 +57,7 @@ export function AppRow({
     >
       <button
         type="button"
-        onClick={() => openApp(app.projectId, app.appId)}
+        onClick={open}
         onKeyDown={foldKeys(sessions.length > 0, folded, onFold)}
         data-testid={`app-row-${app.key}`}
         data-status={app.info.status}

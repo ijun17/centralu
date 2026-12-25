@@ -221,6 +221,15 @@ export function sidebarGroupTests(): void {
       expect(Math.abs(arrow.x + arrow.width - (counts.x + counts.width))).toBeLessThanOrEqual(2)
     })
 
+    test('a row opens at every point its box covers, beside the dots and in the empty place of an app’s Stop too', async ({ page }) => {
+      const { plain, appKey } = await seed(page)
+      for (const [id, fromRight] of [[`session-row-${plain}`, 3], [`app-row-${appKey}`, 3], [`session-row-${KIDS[0]}`, 3], [`app-row-${appKey}`, 17]] as const) {
+        const box = (await page.getByTestId(id).locator('xpath=ancestor::li[1]').boundingBox())!
+        await page.mouse.click(box.x + box.width - fromRight, box.y + box.height / 2)
+        await expect(page.getByTestId(id), `${id}, ${fromRight} px from its end`).toHaveAttribute('aria-current', 'page')
+      }
+    })
+
     test('a press on the fold arrow folds and opens nothing', async ({ page }) => {
       const { plain } = await seed(page)
       await page.getByTestId(`session-row-${plain}`).click()
@@ -260,6 +269,7 @@ export function sidebarGroupTests(): void {
         const faults = await page.getByTestId('project-alpha').evaluate((project) => {
           const out: string[] = []
           for (const li of project.querySelectorAll('li[data-level]')) {
+            li.scrollIntoView({ block: 'nearest' })
             const id = li.querySelector('[data-testid*="-row-"]')!.getAttribute('data-testid')
             const mark = li.querySelector('[data-testid^="tool-mark-"]')?.getBoundingClientRect()
             const parts = [...li.children].map((el) => el.getBoundingClientRect())
@@ -268,7 +278,7 @@ export function sidebarGroupTests(): void {
               if (next && part.right > next.left + 0.5) out.push(`${id}: part ${i} ends at ${part.right}, the next begins at ${next.left}`)
             })
             if (parts.at(-1)!.right > li.getBoundingClientRect().right + 0.5) out.push(`${id}: runs out of its box`)
-            if (mark && mark.right > parts[0]!.right) out.push(`${id}: its mark is cut`)
+            if (mark && !(document.elementFromPoint(mark.right - 1, mark.top + mark.height / 2)?.closest('[data-testid^="tool-mark-"]') && mark.right <= parts[0]!.right)) out.push(`${id}: its mark is cut or covered`)
             for (const held of li.querySelectorAll('button[data-testid^="session-row-"] > *, [data-testid^="session-machine-"]')) {
               const r = held.getBoundingClientRect()
               const seen = document.elementsFromPoint(r.right - 1, r.top + r.height / 2).includes(held)

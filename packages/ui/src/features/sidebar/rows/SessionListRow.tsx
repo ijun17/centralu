@@ -7,7 +7,7 @@ import { MachineBadge, MachineBadgePlaceholder, useBadgePlace } from '../../mach
 import { DotsIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import { Fold } from '../../../components/Fold.jsx'
-import { MAX_LEVEL, rowButton, rowMenuSpot, type RowLevel } from '../layout.js'
+import { MAX_LEVEL, ROW_CONTENT, rowButton, rowMenuSpot, type RowLevel } from '../layout.js'
 import { GroupToggle } from './GroupToggle.jsx'
 import { StarMark } from '../marks/StarMark.jsx'
 import { ReplacingMark } from '../marks/ReplacingMark.jsx'
@@ -103,6 +103,7 @@ function SessionListRowView({
       level={Math.min((inApp ? 2 : 1) + depth, MAX_LEVEL) as RowLevel}
       onScreen={focused || hidesScreen || renaming === s.id}
       draggable={renaming !== s.id}
+      onPress={() => focusSession(s.id)}
       onReorder={(draggedId, before) => onReorder(s.id, draggedId, before)}
     >
       {renaming === s.id ? (
@@ -119,7 +120,7 @@ function SessionListRowView({
         </div>
       ) : (
         <>
-          <div className="relative flex h-full min-w-0 flex-1 overflow-hidden">
+          <div className={ROW_CONTENT}>
             <button
               onClick={() => focusSession(s.id)}
               onKeyDown={foldKeys(below.length > 0, childrenFolded, (next) => setGroupsFolded([groupKey], next))}
