@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupOfDetection, type ToolSetup, type ToolSignInWay } from '@cc/protocol'
-import { stopSignIns } from '../../tool-sign-ins.js'
+import { signInsRunning, stopSignIns } from '../../tool-sign-ins.js'
 import { SetupFailure } from './setup-failure.js'
 import { httpsPage, ToolSignIn, type SignInHow } from './sign-in.js'
 
@@ -110,8 +110,10 @@ describe('an API key', () => {
     const saved = s.signInWithKey('sk-marker')
     expect(started[0]!.how.key).toBe('sk-marker')
     expect(s.current().state).toBe('signed_out')
+    expect(signInsRunning(new Map([['tool', { setup: s }]]))).toBe(1)
     started[0]!.fail(new Error('refused sk-marker'))
     expect((await saved).failure).toEqual({ reason: 'failed', message: 'refused (key)' })
+    expect(signInsRunning(new Map([['tool', { setup: s }]]))).toBe(0)
     expect(JSON.stringify([told, logged])).not.toContain('sk-marker')
     expect(told.map((t) => t.state)).toEqual(['signed_out'])
   })

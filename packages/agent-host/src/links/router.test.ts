@@ -193,6 +193,11 @@ describe('the hub router', () => {
       ...own,
       ...others.map(({ name }) => ({ name, setup: { state: 'signing_in', install: 'terminal', signIn: 'terminal' } })),
     ])
+    const { waiting: _waiting, ...started } = own[0]!.setup
+    for (const m of ['agents.signIn', 'agents.cancelSignIn', 'agents.signInWithKey'] as const) {
+      m2.answers[m] = own[0]!.setup
+      expect(await router.handle(m, { tool: 'codex', machine: 'm2', way: 'code', key: 'k' })).toEqual(started)
+    }
   })
 
   it("makes a new project on the machine it is for, which names its own ~/Centralu (#515)", async () => {

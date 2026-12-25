@@ -144,7 +144,7 @@ export class ToolSignIns {
 }
 
 export const signInsRunning = (adapters: ReadonlyMap<ToolName, Pick<AgentAdapter, 'setup'>>): number =>
-  [...adapters.values()].filter((a) => a.setup?.current().state === 'signing_in').length
+  [...adapters.values()].filter((a) => a.setup?.signInRuns()).length
 
 export async function stopSignIns(adapters: ReadonlyMap<ToolName, Pick<AgentAdapter, 'setup'>>): Promise<void> {
   await Promise.all([...adapters.values()].map(async (a) => a.setup?.cancelSignIn()))

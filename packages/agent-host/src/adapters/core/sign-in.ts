@@ -50,6 +50,10 @@ export class ToolSignIn implements ToolSetupControl {
     return this.run.failure ? { ...base, failure: this.run.failure } : base
   }
 
+  signInRuns(): boolean {
+    return this.run.on
+  }
+
   onChange(listener: (setup: ToolSetup) => void): () => void {
     return this.listeners.add(listener)
   }

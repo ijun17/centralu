@@ -1,5 +1,5 @@
 import { declare, type Declaration } from './declare.js'
-import type { ToolName, ToolSetup } from '@cc/protocol'
+import { toolUsable, type ToolName, type ToolSetup } from '@cc/protocol'
 import type { RpcServices } from './whole-host.js'
 import type { ToolQueries, ToolRegistry } from '../sessions/port.js'
 import { each, session, type ResultFix } from '../links/routes.js'
@@ -29,10 +29,15 @@ const terminalOnly = (tool: ToolName, what: string): never => {
 const settled = async (signIns: ToolsContext['signIns'], tool: ToolName, setup: ToolSetup): Promise<ToolSetup> =>
   setup.signIn === 'terminal' ? ((await signIns?.settled(tool)) ?? setup) : setup
 
-const ownPageOnly: ResultFix = (tool) => {
+const withoutPage: ResultFix = (setup) => {
+  if (!isObj(setup)) return setup
+  const { waiting: _waiting, ...rest } = setup
+  return rest
+}
+
+const ownPageOnly: ResultFix = (tool, q) => {
   if (!isObj(tool) || !isObj(tool.setup) || !isObj(tool.setup.waiting) || namesOwnPage(tool.name, tool.setup.waiting)) return tool
-  const { waiting: _waiting, ...setup } = tool.setup
-  return { ...tool, setup }
+  return { ...tool, setup: withoutPage(tool.setup, q) }
 }
 
 export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
@@ -54,7 +59,7 @@ export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
           const d = await toolRegistry.detect(a)
           const { installed, detail } = d
           const shape = signIns?.detected(a.tool, setupOf(d), d.signInStamp) ?? setupOf(d)
-          const loggedIn = d.loggedIn && shape.state !== 'signed_out'
+          const loggedIn = d.loggedIn && toolUsable(shape)
           return { ...a.descriptor, installed, loggedIn, detail, setup: shape, deletesConversation: !!a.deleteExternalConversation }
         }),
       ),
@@ -71,17 +76,17 @@ export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
   }),
   declare('agents.signIn', {
     rights: 'asks',
-    route: { kind: 'machine' },
+    route: { kind: 'machine', result: withoutPage },
     handler: async (p, { adapters }) => toolSetup(adapters, p.tool).signIn(p.way),
   }),
   declare('agents.cancelSignIn', {
     rights: 'everyday',
-    route: { kind: 'machine' },
+    route: { kind: 'machine', result: withoutPage },
     handler: async (p, { adapters, signIns }) => settled(signIns, p.tool, await toolSetup(adapters, p.tool).cancelSignIn()),
   }),
   declare('agents.signInWithKey', {
     rights: 'window',
-    route: { kind: 'machine' },
+    route: { kind: 'machine', result: withoutPage },
     handler: async (p, { adapters, signIns }) => {
       const setup = await toolSetup(adapters, p.tool).signInWithKey?.(p.key)
       return settled(signIns, p.tool, setup ?? terminalOnly(p.tool, 'pass an API key to'))

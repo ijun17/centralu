@@ -65,6 +65,10 @@ export class AgySetup implements ToolSetupControl {
     return this.currentHome
   }
 
+  signInRuns(): boolean {
+    return this.signingIn.on
+  }
+
   checkUpdate(): Promise<boolean> {
     if (this.deps.autoUpdate === false || !this.deps.platformKey) return Promise.resolve(false)
     if (!this.installed() || this.installing.on || this.signingIn.on) return Promise.resolve(false)

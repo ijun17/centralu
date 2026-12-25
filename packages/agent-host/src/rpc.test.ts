@@ -166,6 +166,13 @@ describe('agents.detect and the setup actions', () => {
     expect(found.every((t) => RpcMethods['agents.detect'].result.safeParse([t]).success)).toBe(true)
   })
 
+  it('a tool whose refused sign-in is being replaced cannot be used before it ends (#3104)', async () => {
+    const setup = (state: string) => ({ state, install: 'terminal', signIn: 'terminal' })
+    const inState = (state: string) => ({ ...(adapter('t1', { installed: true, loggedIn: true }) as object), detect: async () => ({ installed: true, loggedIn: true, detail: '', setup: setup(state) }) }) as never
+    const usable = async (state: string) => ((await createRpcHandler(NO_HOST, new Map([['t1', inState(state)]]), {})('agents.detect', {})) as { loggedIn: boolean }[])[0]!.loggedIn
+    expect([await usable('signed_out'), await usable('signing_in'), await usable('ready')]).toEqual([false, false, true])
+  })
+
   it('tells the windows a tool a turn found signed out is signed in again, once its detect says so', async () => {
     const told: unknown[] = []
     const signIns = new ToolSignIns((e) => told.push(e), () => 't1', async () => null)
