@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { isAway } from '@cc/core'
+import { appKeyOf, isAway } from '@cc/core'
 import { groupProjectAppSessions } from '../tree.js'
 import { rootAppOf, useStore } from '../../../store/store.js'
 import { NewSessionDialog } from '../../project/NewSessionDialog.jsx'
@@ -38,6 +38,9 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
   const rootApp = apps.find((a) => a.info === root)
   const projectApps = useMemo(() => apps.filter((a) => a.info !== root), [apps, root])
   const groupedSessions = useMemo(() => groupProjectAppSessions(sessions, projectApps.map((app) => app.appId), projectId), [sessions, projectApps, projectId])
+  const rowOnScreen = useStore((s) =>
+    s.view === 'app' ? projectApps.some((a) => a.key === appKeyOf(s.focusedApp)) : sessions.some((x) => x.id === s.focusedSessionId),
+  )
   const [deleting, setDeleting] = useState(false)
   const folded = useStore((s) => s.foldedProjects.includes(projectId))
   const workspaceReady = useStore((s) => s.workspaceReady)
@@ -50,6 +53,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
   })
 
   if (!project) return null
+  const onScreen = open && (folded || !rowOnScreen)
 
   return (
     <section
@@ -62,13 +66,13 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
       {...(places ? {} : drop.handlers)}
     >
       {places ? (
-        <PlacesHeader project={project} folded={folded} hidesScreen={folded && open} onToggleFold={toggleFold} sessions={sessions} />
+        <PlacesHeader project={project} folded={folded} onScreen={onScreen} onToggleFold={toggleFold} sessions={sessions} />
       ) : (
         <ProjectHeader
           project={project}
           projectId={projectId}
           folded={folded}
-          hidesScreen={folded && open}
+          onScreen={onScreen}
           onToggleFold={toggleFold}
           sessions={sessions}
           rootApp={rootApp}

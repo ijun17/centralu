@@ -10,13 +10,13 @@ import { ProjectFold } from './ProjectFold.jsx'
 export function PlacesHeader({
   project,
   folded,
-  hidesScreen,
+  onScreen,
   onToggleFold,
   sessions,
 }: {
   project: ProjectInfo
   folded: boolean
-  hidesScreen: boolean
+  onScreen: boolean
   onToggleFold: () => void
   sessions: SessionSummary[]
 }) {
@@ -25,7 +25,7 @@ export function PlacesHeader({
   const hubName = project.placeOf?.hubName
   return (
     <header
-      className={projectRow(hidesScreen)}
+      className={projectRow(onScreen)}
       onClick={(e) => {
         if (e.target instanceof Element && e.target.closest('button')) return
         onToggleFold()

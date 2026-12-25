@@ -103,7 +103,7 @@ Every card that waits on the person is drawn alike, by `WaitingCard`:
 
 ## 10. States
 
-- **Hover**: a translucent `surface-hover` and the ink one step up, never white.
+- **Hover**: a translucent `surface-hover` and the ink one step up, never white. A row of the sidebar takes its own fill (§11).
 - **A button that destroys is a solid red fill with white text** (`Button variant="danger"`), a darker red under the pointer: the last press of a confirmation. **In a row of a list, a delete or revoke that does not ask first** is gray like the buttons beside it and takes that red fill under the pointer and on keyboard focus, in the same size and place (`variant="danger-quiet"`), so a long list is not a column of red. A button that only opens "are you sure?" stays gray (`ghost`, or framed) and takes no red or white under the pointer; so does one that sets aside something that is not lost, such as a theme file, which goes to the trash.
 - **Pressed, open**: `surface-hover`, held while what it opened is open. A `ghost` button takes it from `aria-pressed`, so the look and what a screen reader hears are one.
 - **Selected**: `surface-selected` and `ink`; a picked option in a waiting card adds the white edge.
@@ -142,7 +142,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A bar for work with a known end | `ProgressBar` |
 | A list that failed to load | `LoadFailed` (what could not be read, why, Retry), never an empty list |
 | A row of a list the person moves through with keys (the Inbox's) | `ListRow`: the row is one button, the row the keys are on is filled, and its content wraps on a narrow width (§6). `trailing` holds the row's own actions, `below` what stands under it, `compact` takes less height for a long list of two-line rows, and `current` marks the page the person is on. The sidebar's rows are drawn their own way |
-| A row of the sidebar (a menu entry, a project, a session, an app) | `menuRow`, `projectRow` or `rowButton` (`features/sidebar/layout.ts`): text and space, no frame and no fill of its own. **Only the place on screen has a fill**, `surface-selected` with full ink; while it is folded away, the row that folds it stands for it. The row under the pointer takes half of that fill, so it stays between the sidebar's surface and the fill in every theme. A project is told apart by its name's ink and the space under its rows, a level by its indent alone. The search field is the one fill at rest |
+| A row of the sidebar (a menu entry, a project, a session, an app) | `menuRow`, `projectRow` or `rowButton` (`features/sidebar/layout.ts`): text and space, no frame and no fill of its own. **Only the place on screen has a fill**, `surface-selected` with full ink, and so has a name being edited; a place with no row in sight is marked on the row that folds it or on its project. The row under the pointer takes half of that fill, so it stays between the sidebar's surface and the fill in every theme. A project is told apart by its name's ink and the space under its open rows, a level by its indent alone. The search field is the one fill at rest |
 | A list or a pane with nothing to show | `EmptyState`: `pane` for an empty pane (the title, a fainter hint, the action that fills it), `line` for a quiet line inside a list; the words say there is none and how to get some ([ux-writing.md](ux-writing.md) §1.6) |
 | A hub's merged list that a linked machine could not add to | `Unreached`, folding in and out under the list |
 | Still loading | `SkeletonLines`, `ChatSkeleton` |

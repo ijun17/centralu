@@ -2,7 +2,6 @@ import { appKeyOf, type SessionSummary } from '@cc/core'
 import type { MiniappStatus } from '@cc/protocol/client'
 import { appSessionsNeedAttention } from '../tree.js'
 import { useStore } from '../../../store/store.js'
-import { useSelectedSessionId } from '../../../store/selectors.js'
 import { miniappStateClass } from '../../../components/miniapp-state.js'
 import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
 import { StopIcon } from '../../../components/icons.jsx'
@@ -38,8 +37,7 @@ export function AppRow({
   const active = useStore(
     (s) => s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === app.key,
   )
-  const selected = useSelectedSessionId()
-  const hidesScreen = folded && sessions.some((s) => s.id === selected)
+  const hidesScreen = useStore((s) => folded && s.view === 'focus' && sessions.some((x) => x.id === s.focusedSessionId))
   const waitsForYou = appSessionsNeedAttention(sessions)
   const busy = app.info.status === 'running' && app.info.busy ? `Running: ${app.info.busy}` : null
   const hint = waitsForYou ? 'asks you' : APP_HINT[app.info.status]

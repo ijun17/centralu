@@ -24,7 +24,7 @@ export function ProjectHeader({
   project,
   projectId,
   folded,
-  hidesScreen,
+  onScreen,
   onToggleFold,
   sessions,
   rootApp,
@@ -34,7 +34,7 @@ export function ProjectHeader({
   project: ProjectInfo
   projectId: string
   folded: boolean
-  hidesScreen: boolean
+  onScreen: boolean
   onToggleFold: () => void
   sessions: SessionSummary[]
   rootApp?: ExternalCatalogApp
@@ -63,7 +63,7 @@ export function ProjectHeader({
   return (
     <>
       <header
-        className={projectRow(selected || hidesScreen)}
+        className={projectRow(onScreen)}
         draggable
         onClick={(e) => {
           if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return

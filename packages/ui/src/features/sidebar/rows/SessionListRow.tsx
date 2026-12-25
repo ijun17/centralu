@@ -22,18 +22,18 @@ export const SessionListRow = memo(SessionListRowView, sameRow)
 
 type Props = Parameters<typeof SessionListRowView>[0]
 
-export function SessionListRows({ sessions, ...rowProps }: Omit<Props, 'row'> & { sessions: SessionSummary[] }) {
+export function SessionListRows({ sessions, ...rowProps }: Omit<Props, 'row' | 'hidesScreen'> & { sessions: SessionSummary[] }) {
   const foldedGroups = useStore((s) => s.prefs.foldedGroups)
   return <SessionBranches rows={treeRows(sessions, (id) => foldedGroups.includes(childrenGroupKey(id)))} {...rowProps} />
 }
 
-function SessionBranches({ rows, ...rowProps }: Omit<Props, 'row'> & { rows: TreeRow[] }) {
+function SessionBranches({ rows, ...rowProps }: Omit<Props, 'row' | 'hidesScreen'> & { rows: TreeRow[] }) {
   const ready = useStore((s) => s.workspaceReady)
   return (
     <>
       {rows.map((row) => (
         <Fragment key={row.s.id}>
-          <SessionListRow row={row} {...rowProps} />
+          <SessionListRow row={row} hidesScreen={row.folded && holdsSession(row.below, rowProps.focusedSessionId)} {...rowProps} />
           {row.below.length > 0 && (
             <li>
               <Fold open={!row.folded} quick instant={!ready} testId={`children-of-${row.s.id}`}>
@@ -60,6 +60,7 @@ function sameRow(a: Props, b: Props): boolean {
 
 function SessionListRowView({
   row: { s, nested, depth, parentId, below, folded: childrenFolded },
+  hidesScreen = false,
   projectId,
   inApp = false,
   onReorder,
@@ -72,6 +73,7 @@ function SessionListRowView({
   setConfirming,
 }: {
   row: TreeRow
+  hidesScreen?: boolean
   projectId: string
   inApp?: boolean
   onReorder: (rowId: string, draggedId: string, before: boolean) => void
@@ -87,7 +89,6 @@ function SessionListRowView({
   const renameSession = useStore((s) => s.rename)
   const setGroupsFolded = useStore((s) => s.setGroupsFolded)
   const focused = focusedSessionId === s.id
-  const hidesScreen = childrenFolded && focusedSessionId !== null && holdsSession(below, focusedSessionId)
   const groupKey = childrenGroupKey(s.id)
   const blockMachine = useProjectMachine(projectId)
   const elsewhere = s.machine && s.machine !== blockMachine ? s.machine : null

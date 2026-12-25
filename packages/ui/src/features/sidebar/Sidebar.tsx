@@ -7,7 +7,7 @@ import { ResizeHandle } from '../../components/ResizeHandle.jsx'
 import { FolderPlusIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { AddRemoteProjectDialog } from '../machines/AddRemoteProjectDialog.jsx'
-import { GROUP_END, SIDEBAR_VARS } from './layout.js'
+import { GROUP_END, INDENT, ROW_PAD, SIDEBAR_VARS } from './layout.js'
 import { AssistantButton } from './AssistantButton.jsx'
 import { GridButton } from './GridButton.jsx'
 import { ReportButton } from './ReportButton.jsx'
@@ -159,7 +159,7 @@ function SidebarSkeleton() {
       data-testid="sidebar-skeleton"
     >
       {[0, 1].map((i) => (
-        <div key={i} className={`pl-7.5 ${GROUP_END}`}>
+        <div key={i} className={`${INDENT[1]} ${ROW_PAD} ${GROUP_END}`}>
           <div className="flex h-7.25 items-center">
             <div className="h-3 w-1/3 animate-pulse rounded-md bg-surface-hover/50" />
           </div>

@@ -367,15 +367,15 @@ export const EXCEPTIONS = {
     },
     'packages/ui/src/features/sidebar/AssistantButton.tsx': {
       counts: { button: 1 },
-      reason: "the Assistant's row at the sidebar's top",
+      reason: "the Assistant's tile",
     },
     'packages/ui/src/features/sidebar/GridButton.tsx': {
       counts: { button: 1 },
-      reason: "a row at the sidebar's top",
+      reason: "a tile of the sidebar's head",
     },
     'packages/ui/src/features/sidebar/ReportButton.tsx': {
       counts: { button: 1 },
-      reason: "a row at the sidebar's top",
+      reason: "a tile of the sidebar's head",
     },
     'packages/ui/src/features/sidebar/apps/AppRow.tsx': {
       counts: { button: 1 },
