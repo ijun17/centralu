@@ -1,5 +1,5 @@
 export const MUTATORS = new Set([
-  'insert', 'repoint', 'markAttempt', 'markDelivered', 'markRead', 'failedTry', 'takeBack', 'undeliver', 'deleteRows', 'settle', 'answer', 'handledWhy',
+  'insert', 'repoint', 'markAttempt', 'markDelivered', 'markRead', 'failedTry', 'takeBack', 'undeliver', 'releaseGone', 'deleteRows', 'settle', 'answer', 'handledWhy',
   'answerHeld', 'answerDropped', 'markReleased', 'moveRows', 'renameRow', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
 ])
 

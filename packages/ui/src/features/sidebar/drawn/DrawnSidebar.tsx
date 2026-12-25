@@ -4,7 +4,7 @@ import { ErrorBoundary } from '../../../app/ErrorBoundary.jsx'
 import { usePlatform } from '../../../app/PlatformProvider.jsx'
 import { useStore } from '../../../store/store.js'
 import { AddProjectButton } from '../AddProjectButton.jsx'
-import { NoProjects } from '../NoProjects.jsx'
+import { FirstReadFailed, NoProjects } from '../NoProjects.jsx'
 import { DrawnNodes, StartingHere } from './DrawnNodes.jsx'
 import { idsOf, sidebarLists, useLists } from './lists.js'
 import { projectFlag } from './onScreen.js'
@@ -35,6 +35,7 @@ function WhatTheLayoutHasNoPlaceFor({ nodes }: { nodes: readonly LayoutNode[] })
   const addsProjects = useHasPlaceFor(nodes, 'add-project')
   return (
     <div className="shrink-0 px-2">
+      <FirstReadFailed />
       {projects.length === 0 && !listsProjects && <NoProjects />}
       {projects.length === 0 && !addsProjects && (
         <div className="flex justify-center py-1">

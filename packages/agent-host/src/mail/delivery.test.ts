@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CENTRALU } from '../kernel/address.js'
 import { DAY_MS } from '../kernel/time-constants.js'
@@ -23,6 +24,7 @@ const send = (w: ReturnType<typeof world>, text: string, needsReply = false, fro
   w.clock.t += 10
   return w.mailbox.send(from, { to, text, needsReply })
 }
+const dbOf = (w: ReturnType<typeof world>) => (w.store as unknown as { db: Database.Database }).db
 const notices = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.messages.feedOf(to, { limit: 20 }).filter((m) => m.sender === CENTRALU)
 
 describe('delivery', () => {
@@ -95,6 +97,105 @@ describe('the sweep', () => {
     w.behaviour.fail = null
     await w.advance(60_000)
     expect(w.row(other.id, C)?.deliveredAt).not.toBeNull()
+  })
+})
+
+describe('mail left waiting for a session that is gone (#3242)', () => {
+  const waiting = async (to: string, texts: readonly [string, boolean][] = [['Merge it.', false]]) => {
+    const w = world()
+    w.states.set(to, { kind: 'busy', why: 'turn' })
+    const mails = texts.map(([text, needsReply]) => send(w, text, needsReply, A, at(to)))
+    await w.advance(0)
+    return { w, mails, leave: () => delete w.table[to] }
+  }
+
+  it('is settled at the next sweep, a note and an ask alike, and removed after 30 days, not 180', async () => {
+    const { w, mails, leave } = await waiting('b', [['Merge it.', false], ['Which branch?', true]])
+    leave()
+    await w.advance(60_000)
+    for (const m of mails) expect(w.row(m.id, B)).toMatchObject({ deliveredAt: null, readAt: null, releasedAt: expect.any(Number), releasedWhy: 'gone' })
+    expect(w.store.mailbox.delivery.dueRecipients()).toEqual([])
+    w.clock.t += 29 * DAY_MS
+    await w.advance(60_000)
+    for (const m of mails) expect(w.row(m.id, B)).toBeDefined()
+    w.clock.t += DAY_MS
+    await w.advance(60_000)
+    for (const m of mails) expect(w.row(m.id, B)).toBeUndefined()
+  })
+
+  it('leaves mail that was delivered but not read, and mail on hold, as they are', async () => {
+    const { w, mails: given } = await waiting('b', [['Merge it.', false], ['And the docs.', false]])
+    w.states.delete('b')
+    await w.advance(60_000)
+    w.states.set('b', { kind: 'busy', why: 'turn' })
+    const [held, late] = [send(w, 'Push it.'), send(w, 'Tag it.')]
+    dbOf(w).prepare(`UPDATE mail_recipients SET held = 'policy' WHERE message_id = ?`).run(held.id)
+    delete w.table.b
+    await w.advance(60_000)
+    for (const m of given) expect(w.row(m.id, B)).toMatchObject({ deliveredAt: expect.any(Number), readAt: null, releasedAt: null })
+    expect(w.row(held.id, B)).toMatchObject({ held: 'policy', releasedAt: null })
+    expect(w.row(late.id, B)).toMatchObject({ releasedWhy: 'gone' })
+  })
+
+  it('is settled for all such sessions in one transaction, and one that fails is tried again and holds up no other mail', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const w = world()
+    for (const id of ['b', 'c', 'w']) w.states.set(id, { kind: 'busy', why: 'turn' })
+    const [one, two, living] = [send(w, 'Merge it.'), send(w, 'Tag it.', false, A, C), send(w, 'Push it.', false, A, at('w'))]
+    await w.advance(0)
+    dbOf(w).exec(`CREATE TEMP TRIGGER fails BEFORE UPDATE OF released_at ON mail_recipients WHEN NEW.message_id = '${two.id}' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+    delete w.table.b
+    delete w.table.c
+    w.states.delete('w')
+    await w.advance(60_000)
+    for (const [m, to] of [[one, B], [two, C]] as const) expect(w.row(m.id, to)).toMatchObject({ releasedAt: null })
+    expect(w.row(living.id, at('w'))).toMatchObject({ deliveredAt: expect.any(Number) })
+    expect(said.mock.calls.join(' ')).toContain('disk full')
+    said.mockRestore()
+    dbOf(w).exec('DROP TRIGGER fails')
+    await w.advance(60_000)
+    for (const [m, to] of [[one, B], [two, C]] as const) expect(w.row(m.id, to)).toMatchObject({ releasedWhy: 'gone' })
+  })
+
+  it('waits on while the session is only in a turn', async () => {
+    const { w, mails } = await waiting('b')
+    await w.advance(60_000)
+    expect(w.row(mails[0]!.id, B)).toMatchObject({ deliveredAt: null, releasedAt: null })
+  })
+
+  it('reaches the session that took over, when it was handed over before', async () => {
+    const { w, mails, leave } = await waiting('b')
+    w.hooks.handOver?.('b', 'c', 'all', [])
+    leave()
+    await w.advance(60_000)
+    expect(w.row(mails[0]!.id, C)).toMatchObject({ deliveredAt: expect.any(Number), releasedAt: null })
+  })
+
+  it("waits for the next Assistant, when it was sent to the Assistant's role", async () => {
+    const { w, leave } = await waiting('orc', [])
+    await w.tool('a', 'send', { to: 'assistant', text: 'Can you look?', kind: 'note' })
+    const [mail] = w.store.mailbox.messages.feedOf(at('orc'), { limit: 1 })
+    leave()
+    await w.advance(60_000)
+    expect(w.row(mail!.id, at('orc'))).toMatchObject({ deliveredAt: null, releasedAt: null })
+    w.hooks.roleMoved?.('c')
+    await w.advance(0)
+    expect(w.row(mail!.id, C)).toMatchObject({ deliveredAt: expect.any(Number), releasedAt: null })
+  })
+
+  it('is settled only once a delivery on its way at the archive has failed', async () => {
+    const w = world()
+    let fail = (_: Error): void => {}
+    w.behaviour.hold = new Promise((_, reject) => (fail = reject))
+    const m = send(w, 'Merge it.')
+    await w.advance(0)
+    delete w.table.b
+    await w.advance(60_000)
+    expect(w.row(m.id, B)).toMatchObject({ attemptAt: expect.any(Number), releasedAt: null })
+    fail(new Error('the process ended'))
+    await w.advance(0)
+    await w.advance(60_000)
+    expect(w.row(m.id, B)).toMatchObject({ deliveredAt: null, releasedWhy: 'gone' })
   })
 })
 

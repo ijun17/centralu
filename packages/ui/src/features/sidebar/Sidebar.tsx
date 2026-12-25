@@ -8,12 +8,12 @@ import { AssistantButton } from './AssistantButton.jsx'
 import { DrawnSidebar } from './drawn/DrawnSidebar.jsx'
 import { useShownLayout } from './drawn/useShownLayout.js'
 import { GridButton } from './GridButton.jsx'
-import { NoProjects } from './NoProjects.jsx'
+import { FirstReadFailed, NoProjects } from './NoProjects.jsx'
 import { ReportButton } from './ReportButton.jsx'
 import { SearchField } from '../palette/SearchField.jsx'
 import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
 import { ProjectBlock } from './project/ProjectBlock.jsx'
-import { OVER_SLIDE, useOver } from '../../app/useNarrow.js'
+import { OVER_SLIDE, useOver, useSidebarShown } from '../../app/useNarrow.js'
 
 export function Sidebar() {
   const drawn = useShownLayout()
@@ -21,9 +21,8 @@ export function Sidebar() {
   const setSidebarWidth = useStore((s) => s.setSidebarWidth)
   const zoom = useTextZoom()
   const asideRef = useRef<HTMLElement>(null)
-  const { narrow, over } = useOver('sidebar', asideRef)
-  const hidden = useStore((s) => s.sidebarHidden)
-  const shown = narrow ? over : !hidden
+  const { narrow } = useOver('sidebar', asideRef)
+  const shown = useSidebarShown()
   const [was, setWas] = useState(shown)
   const [moving, setMoving] = useState(false)
   if (was !== shown) {
@@ -63,6 +62,15 @@ export function Sidebar() {
   )
 }
 
+export function SidebarFailureInTheMiddle() {
+  const inSidebar = useSidebarShown()
+  return (
+    <div className="m-auto max-w-sm">
+      <FirstReadFailed here={!inSidebar} />
+    </div>
+  )
+}
+
 function PresentSidebar() {
   const projectIds = useStore((s) => blockProjectIds(s.projects).join(','))
   const ids = projectIds ? projectIds.split(',') : []
@@ -83,6 +91,7 @@ function PresentSidebar() {
       </div>
       <div className="relative flex min-h-[4.5rem] flex-1 flex-col">
         <div ref={listRef} className="cc-scroll-overlay min-h-0 flex-1 overflow-y-auto" data-testid="sidebar-projects">
+          <FirstReadFailed />
           {ids.length === 0 ? (
             <NoProjects />
           ) : (

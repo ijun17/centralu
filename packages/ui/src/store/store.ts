@@ -122,6 +122,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     platform: null,
     connection: 'connecting',
     workspaceReady: false,
+    firstReadFailed: null,
     hostResyncs: 0,
     machineResyncs: {},
     projects: {},
