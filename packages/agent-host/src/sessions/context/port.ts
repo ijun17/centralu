@@ -22,7 +22,7 @@ export type SessionContext = {
   start(): void
   stop(): void
   observe(e: NormalizedEvent, ended: boolean): void
-  readonly selfCompaction: Pick<SelfCompaction, 'compactTurn' | 'stepOpens' | 'compacts' | 'requested' | 'goesOn' | 'observe' | 'forget' | 'takeHeld'>
+  readonly selfCompaction: Pick<SelfCompaction, 'compactTurn' | 'compacts' | 'requested' | 'observe' | 'forget' | 'takeHeld'>
   readonly modelWindows: Pick<ModelWindows, 'shareWindow' | 'of'>
   readonly contextMeter: Pick<ContextMeter, 'stale' | 'observe'>
 }

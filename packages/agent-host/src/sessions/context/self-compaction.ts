@@ -112,7 +112,7 @@ export class SelfCompaction {
   private readonly lastRequest = new Map<string, number>()
   private readonly bases = new Map<string, Base>()
   private readonly owed = new Map<string, string[]>()
-  private readonly stepping = new Map<string, { opened: boolean; forgotten: boolean; withdrawn: boolean }>()
+  private readonly stepping = new Map<string, { forgotten: boolean; withdrawn: boolean }>()
   private readonly doneAsked = new Set<string>()
   private timer: ReturnType<typeof setInterval> | null = null
   private stopped = false
@@ -187,19 +187,8 @@ export class SelfCompaction {
     return this.pending.has(sessionId)
   }
 
-  goesOn(sessionId: string): boolean {
-    return !!this.pending.get(sessionId)?.then || !!this.compacting.get(sessionId)?.then || this.stepping.get(sessionId)?.opened === false
-  }
-
-  stepOpens(sessionId: string): boolean {
-    const step = this.stepping.get(sessionId)
-    if (!step || step.opened) return false
-    step.opened = true
-    return true
-  }
-
   private async goOn(id: string, text: string, line: string, label: string, compacted = false): Promise<'sent' | 'dropped' | 'withdrawn'> {
-    const step = { opened: false, forgotten: false, withdrawn: false }
+    const step = { forgotten: false, withdrawn: false }
     this.stepping.set(id, step)
     try {
       await this.host.sendThen(id, text, line, label, () => !step.forgotten && !step.withdrawn, compacted)
@@ -327,14 +316,12 @@ export class SelfCompaction {
   }
 
   private releaseHeld(id: string, m: SessionInfo): boolean {
-    const req = this.pending.get(id)
-    if (!req?.held) return false
     if (!this.host.running(id)) {
       this.drop(id, 'the session had no process left', true)
       return true
     }
     if (inTurn(m.state) || this.cardOpen(id)) return false
-    this.decide(id, req.size ?? this.reading(id, m), m.tool)
+    this.decide(id, this.pending.get(id)?.size ?? this.reading(id, m), m.tool)
     return true
   }
 
@@ -603,10 +590,9 @@ export class SelfCompaction {
     } catch {}
   }
 
-  recover(only?: (sessionId: string) => boolean): void {
+  recover(): void {
     if (this.stopped) return
     for (const m of this.host.sessions()) {
-      if (only && !only(m.id)) continue
       if (this.pending.has(m.id) || this.compacting.has(m.id)) continue
       let rec: StoredThen | null = null
       let notes: string[] = []
@@ -718,9 +704,9 @@ export class SelfCompaction {
     if (c && (c.ended || now - c.sentAt < COMPACT_STALE_MS)) return false
     if (now - since < IDLE_COMPACT_MINUTES * 60_000) return false
     const ctx = m.context
-    if (!ctx || ctx.window <= 0 || this.bases.get(m.id)?.unread) return false
+    if (!ctx || this.bases.get(m.id)?.unread) return false
     const window = this.host.window(m)
-    if (window === null || window <= 0) return false
+    if (window === null) return false
     return ctx.used >= this.floor(m.id) && ctx.used >= window * setting.idleShare
   }
 

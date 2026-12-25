@@ -80,7 +80,7 @@ export class ContextNudges {
     const m = this.host.session(id)
     if (!m || !setting.controlled || !setting.nudge || !this.host.hasCompactTool(id)) return
     const window = this.host.window(m)
-    if (window === null || window <= 0) return
+    if (window === null) return
     const c = this.cycle(id, m, window, setting)
     c.size = size
     const { keys: crossed, point } = this.crossed(c, size / window, m, window, setting)
