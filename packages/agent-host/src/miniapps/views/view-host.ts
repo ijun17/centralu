@@ -82,6 +82,7 @@ export class ViewHost {
   private readonly origins: OriginServers
   private readonly remotes: RemoteDocuments
   private readonly linked = new Map<string, Linked>()
+  private readonly closing = new Set<string>()
   private readonly unsubscribeApps: (() => void) | null
   private readonly allowed: ReadonlySet<string>
   private readonly log: (line: string) => void
@@ -198,13 +199,16 @@ export class ViewHost {
   private async closeLinked(ids: readonly string[]): Promise<void> {
     const { linked } = this.opts
     if (!linked || ids.length === 0) return
-    for (const id of ids) this.linked.delete(id)
-    await Promise.all(ids.map((id) => linked.close(id).catch(() => this.linked.has(id) || this.owe(id))))
+    for (const id of ids) {
+      this.linked.delete(id)
+      this.closing.add(id)
+    }
+    await Promise.all(ids.map((id) => linked.close(id).catch(() => this.linked.has(id) || this.owe(id)).finally(() => this.closing.delete(id))))
     this.keepLinked()
   }
 
   private keepLinked(): void {
-    if (!this.disposed) this.opts.linked?.write([...this.linked.keys()])
+    if (!this.disposed) this.opts.linked?.write([...this.linked.keys(), ...this.closing])
   }
 
   private leased(): (Instance | Linked)[] {

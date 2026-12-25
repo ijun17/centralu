@@ -69,6 +69,10 @@ async function hub() {
       await remote.close()
       await eventually(() => !links.get('m1')?.reachable)
     },
+    disconnected: async () => {
+      await links.disconnect('m1')
+      await remote.close()
+    },
     linkBack: async () => {
       await remoteUp()
       links.reconnect('m1')
@@ -112,16 +116,16 @@ describe("a linked computer's mini app view, once its window here is gone (#3212
     expect(await stays.call('apps.holdViews', { instanceIds: [a, b] })).toEqual({ missing: [a] })
   })
 
-  it('is closed there once the link is back, when the grace ended without it; a lost link alone closes nothing', async () => {
+  it.each(['linkLost', 'disconnected'] as const)('is closed there once the link is back, when the grace ended without it; %s alone closes nothing', async (away) => {
     const h = await hub()
     const [leaves, stays] = [await h.window(), await h.window()]
     const a = (await leaves.call('apps.openView', BOARD)).instanceId as string
     const b = (await stays.call('apps.openView', BOARD)).instanceId as string
-    await h.linkLost()
+    await h[away]()
     leaves.close()
     await unclaimed(h, a)
     h.graceOver()
-    await eventually(() => h.held().has(a))
+    if (away === 'disconnected') await eventually(() => h.held().has(a))
     expect(openThere()).toEqual([a, b])
     await h.linkBack()
     await eventually(() => !openThere().includes(a))
@@ -140,6 +144,14 @@ describe("a linked computer's mini app view, once its window here is gone (#3212
     h.graceOver()
     await eventually(() => !openThere().includes(a))
     expect(openThere()).toEqual([b])
+  })
+
+  it('stays in the stored list while its close is under way, whatever else is written meanwhile', () => {
+    let stored = ['m1.a']
+    const views = new ViewHost({ allowedOrigins: [], source: null, ports: null as never, hostPort: () => null, linked: { read: () => stored, write: (ids) => (stored = [...ids]), close: () => new Promise(() => {}) } })
+    views.sweepUnclaimed(Date.now() + LEASE_GRACE_MS)
+    views.openLinked('m2.b', 1)
+    expect(stored.sort()).toEqual(['m1.a', 'm2.b'])
   })
 
   it('is closed there when the window left while it was opening', async () => {
