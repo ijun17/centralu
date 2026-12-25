@@ -220,7 +220,7 @@ export class MailAcross extends AcrossReceipts {
     const had = p.id === undefined || from === CENTRALU ? undefined : this.d.records.messages.message(p.id)
     if (had?.sender !== from) return null
     const has = onlyOne(this.d.records.messages.recipients(had.id))?.recipient
-    if (has === undefined || isPerson(has) !== isPerson(p.to ?? '') || (!isPerson(has) && this.foreign(has))) return null
+    if (has === undefined || isPerson(has) !== isPerson(p.to ?? '')) return null
     return { ok: true, messageId: had.id, to: this.label(has, from), address: has, ended: this.d.records.replies.isAnswer(had) }
   }
 

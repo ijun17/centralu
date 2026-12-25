@@ -783,6 +783,15 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
     expect(bodies(hub, H1)).toEqual(['which port?'])
   })
 
+  it('the same words to another session of that computer are a new mail, not the lost one again (#3224)', async () => {
+    const { machine, hub } = await rig()
+    losesNextAnswer(hub)
+    const send = (to: string) => tool(hub, H1, 'send', { to: `m1.${to}`, text: 'which port?', kind: 'ask' })
+    expect((await send(C1)).isError).toBe(true)
+    expect((await send(W1)).text).toMatch(/^Sent /)
+    expect([C1, W1].map((s) => bodies(machine, s))).toEqual([['which port?'], ['which port?']])
+  })
+
   it.each([['lives', false], ['is archived', true]])('a send whose recipient handed over and %s before it is sent again ends at the successor, whom the sender reads (#3224)', async (_case, archived) => {
     const { machine, hub } = await rig()
     tellsNothing(machine)
