@@ -627,6 +627,7 @@ describe('what became of mail between two linked computers, told while one of th
 
   it('sends only the rest again when a later part of many failed', async () => {
     const { hub } = await asked()
+    await eventually(() => hub.store.settings.appSetting(WAITING) === null)
     const link = hub.links.get('m1')!
     const call = link.call.bind(link)
     let calls = 0
