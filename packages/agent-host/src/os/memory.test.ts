@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CONTRACT, expectedFor, memoryContext, outcome } from './contract.test-helpers.js'
 import { memoryOs, type MemoryOs, type ProgramContext } from './memory.js'
-import { forAll } from '../property.test-helpers.js'
+import { forAll, forAllAsync } from '../property.test-helpers.js'
 import { name, recase, sameOnNtfs } from './property.test-helpers.js'
 import type { OsFamily } from './rules.js'
 import type { OsChild } from './port.js'
@@ -48,12 +48,9 @@ describe('the in-memory OS answers the contract as each family does', () => {
     os.files.mkdirSync(join(t, 'd'), { recursive: true })
     os.files.symlinkSync(join(t, 'd'), join(t, 'j'), 'junction')
     os.files.symlinkSync(t, join(t, 'd', 'up'), 'junction')
-    expect(await outcome(() => (os.files.cpSync(t, join(os.env.temp, 'c'), { recursive: true }), 'ok'))).toBe(
-      'ok',
-    )
     expect(
       await outcome(
-        async () => (await os.files.promises.cp(t, join(os.env.temp, 'c2'), { recursive: true }), 'ok'),
+        async () => (await os.files.promises.cp(t, join(os.env.temp, 'c'), { recursive: true }), 'ok'),
       ),
     ).toBe('ok')
     expect(os.files.readlinkSync(join(os.env.temp, 'c', 'd', 'up'))).toBe(t)
@@ -126,10 +123,10 @@ describe('names, by property', () => {
       )
     })
 
-    it(`${family}: a tree copied, renamed and removed leaves exactly what the steps say`, () => {
-      forAll(
+    it(`${family}: a tree copied, renamed and removed leaves exactly what the steps say`, async () => {
+      await forAllAsync(
         (r) => Array.from({ length: r.int(1, 6) }, () => [name(r), name(r)] as const),
-        (pairs) => {
+        async (pairs) => {
           const os = memoryOs({ as: family })
           const { join } = os.paths.path
           const root = os.files.mkdtempSync(join(os.env.temp, 't-'))
@@ -143,7 +140,7 @@ describe('names, by property', () => {
             os.files.writeFileSync(join(root, 'src', dir, file), `${dir}/${file}`)
           }
           const before = os.files.readdirSync(join(root, 'src'), { recursive: true }).sort()
-          os.files.cpSync(join(root, 'src'), join(root, 'copy'), { recursive: true })
+          await os.files.promises.cp(join(root, 'src'), join(root, 'copy'), { recursive: true })
           os.files.renameSync(join(root, 'src'), join(root, 'moved'))
           expect(os.files.readdirSync(join(root, 'moved'), { recursive: true }).sort()).toEqual(before)
           expect(os.files.readdirSync(join(root, 'copy'), { recursive: true }).sort()).toEqual(before)

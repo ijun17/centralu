@@ -211,20 +211,6 @@ export function* copySteps(
   }
 }
 
-export type CopyFilesSync = {
-  lstatSync(path: string, options: { throwIfNoEntry: false }): OsStats | undefined
-  statSync(path: string, options: { throwIfNoEntry: false }): OsStats | undefined
-  readdirSync(path: string, options: { withFileTypes: true }): OsDirent[]
-  realpathNativeSync(path: string): string
-  readlinkSync(path: string): string
-  mkdirSync(path: string, options?: { recursive?: boolean }): void
-  copyFileSync(from: string, to: string): void
-  symlinkSync(target: string, path: string, kind?: LinkKind): void
-  unlinkSync(path: string): void
-  chmodSync(path: string, mode: number): void
-  utimesSync(path: string, atime: number | Date, mtime: number | Date): void
-}
-
 export type CopyFilesAsync = {
   lstat(path: string): Promise<OsStats>
   stat(path: string): Promise<OsStats>
@@ -241,52 +227,6 @@ export type CopyFilesAsync = {
 
 const DONE: CopyAnswer = { op: 'done' }
 const isMissing = (e: unknown) => errnoCode(e) === 'ENOENT'
-
-function answerSync(f: CopyFilesSync, s: CopyStep): CopyAnswer {
-  switch (s.op) {
-    case 'lstat':
-      return { op: 'lstat', stat: f.lstatSync(s.path, { throwIfNoEntry: false }) }
-    case 'stat':
-      return { op: 'stat', stat: f.statSync(s.path, { throwIfNoEntry: false }) }
-    case 'list':
-      return { op: 'list', entries: f.readdirSync(s.path, { withFileTypes: true }) }
-    case 'leadsToFolder':
-      try {
-        return {
-          op: 'leadsToFolder',
-          yes: f.statSync(s.path, { throwIfNoEntry: false })?.isDirectory() ?? false,
-        }
-      } catch {
-        return { op: 'leadsToFolder', yes: false }
-      }
-    case 'real':
-      try {
-        return { op: 'real', path: f.realpathNativeSync(s.path) }
-      } catch {
-        return { op: 'real', path: null }
-      }
-    case 'readlink':
-      return { op: 'readlink', text: f.readlinkSync(s.path) }
-    case 'mkdir':
-      f.mkdirSync(s.path, { recursive: s.parents })
-      return DONE
-    case 'copyFile':
-      f.copyFileSync(s.from, s.to)
-      return DONE
-    case 'symlink':
-      f.symlinkSync(s.target, s.path, s.kind)
-      return DONE
-    case 'unlink':
-      f.unlinkSync(s.path)
-      return DONE
-    case 'chmod':
-      f.chmodSync(s.path, s.mode)
-      return DONE
-    case 'utimes':
-      f.utimesSync(s.path, s.atimeMs / 1000, s.mtimeMs / 1000)
-      return DONE
-  }
-}
 
 async function answerAsync(f: CopyFilesAsync, s: CopyStep): Promise<CopyAnswer> {
   switch (s.op) {
@@ -337,18 +277,6 @@ async function answerAsync(f: CopyFilesAsync, s: CopyStep): Promise<CopyAnswer> 
       await f.utimes(s.path, s.atimeMs / 1000, s.mtimeMs / 1000)
       return DONE
   }
-}
-
-export function copyTreeSync(
-  f: CopyFilesSync,
-  from: string,
-  to: string,
-  o: CopyTreeOptions | undefined,
-  family: OsFamily,
-  P: PlatformPath,
-): void {
-  const steps = copySteps(from, to, o ?? {}, family, P)
-  for (let s = steps.next(); !s.done;) s = steps.next(answerSync(f, s.value))
 }
 
 function answeredWithin(answer: Promise<CopyAnswer>, ms: number | undefined, step: CopyStep): Promise<CopyAnswer> {

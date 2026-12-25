@@ -66,7 +66,8 @@ export function readCredentialFile(
   now: () => number = Date.now,
 ): CredentialsRead {
   let code = ''
-  for (let i = 0; i < 5; i++) {
+  const tries = failing.has(path) ? 1 : 5
+  for (let i = 0; i < tries; i++) {
     if (i > 0) pause(10 * i)
     let parsed: unknown
     try {
@@ -75,6 +76,7 @@ export function readCredentialFile(
       code = errnoCode(e) ?? 'EUNREADABLE'
       continue
     }
+    failing.delete(path)
     refusedSince.delete(path)
     const o = asObj(parsed)
     if (o.v !== 2 || !Array.isArray(o.full)) {
@@ -91,6 +93,7 @@ export function readCredentialFile(
     lastRead.set(path, { full, keys, at: now() })
     return { full, open: full, unreadable: null, keys, openKeys: keys }
   }
+  failing.add(path)
   if (code === 'ENOENT') {
     lastRead.delete(path)
     refusedSince.delete(path)
@@ -311,6 +314,8 @@ export const LAST_READ_KEPT_MS = 5_000
 const lastRead = new Map<string, { full: FullCredential[]; keys: KeyCredential[]; at: number }>()
 
 const refusedSince = new Map<string, number>()
+
+const failing = new Set<string>()
 
 export function isFullCredential(full: readonly FullCredential[], given: string): FullCredential | null {
   const found = matchCredential(full, given)

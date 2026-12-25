@@ -414,12 +414,7 @@ describe('the real OS is made of the layer modules', () => {
       os.files.writeFileSync(win32.join(s, 'f'), '')
       const share = `\\\\localhost\\${root[0]}$${root.slice(2)}`
       if (!os.files.existsSync(share)) return ctx.skip()
-      expect({
-        copy: await outcome(() => os.files.cpSync(s, win32.join(share, 's', 'sub'), { recursive: true })),
-        promised: await outcome(() =>
-          os.files.promises.cp(s, win32.join(share, 's', 'sub'), { recursive: true }),
-        ),
-      }).toEqual({ copy: { error: 'ERR_FS_CP_EINVAL' }, promised: { error: 'ERR_FS_CP_EINVAL' } })
+      expect(await outcome(() => os.files.promises.cp(s, win32.join(share, 's', 'sub'), { recursive: true }))).toEqual({ error: 'ERR_FS_CP_EINVAL' })
     },
   )
 })

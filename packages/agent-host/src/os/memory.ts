@@ -57,7 +57,7 @@ import {
   type OsFamily,
 } from './rules.js'
 import { abortReason, asError, asOsError, errnoCode, isMissing } from './errors.js'
-import { copyTreeAsync, copyTreeSync } from './copy.js'
+import { copyTreeAsync } from './copy.js'
 import { runChild } from './run.js'
 
 const FREE_BYTES = 2 ** 40
@@ -1012,7 +1012,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     mkdtempSync: mkdtemp,
     renameSync: rename,
     copyFileSync: copyFile,
-    cpSync: (a, b, o) => copyTreeSync(files, a, b, o, family, P),
     unlinkSync: unlink,
     rmdirSync: rmdir,
     rmSync: (p, o) => rm(p, o, true),
