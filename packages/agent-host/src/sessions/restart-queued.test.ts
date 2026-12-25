@@ -55,7 +55,7 @@ const { Store } = await import('../dev-services/store.js')
 const { testHost } = await import('../test-host.js')
 const { addressOf, wireHostMail } = await import('./host-mail.test-helpers.js')
 const { trustedProject } = await import('./trusted-project.test-helpers.js')
-const { AgentVersionService } = await import('../updates/updates.test-helpers.js')
+const { AgentVersionService, memoryUpdateFolder } = await import('../updates/updates.test-helpers.js')
 
 const HELD = /still queued/
 
@@ -67,7 +67,9 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
   let versions: InstanceType<typeof AgentVersionService>
   let place: ReturnType<typeof temporaryFolder>
   let id: string
+  let asker: string
   let asked: string
+  let folder: ReturnType<typeof memoryUpdateFolder>
   let messages = 0
 
   beforeEach(async () => {
@@ -77,9 +79,8 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     cli.receipts = true
     store = new Store()
     events = []
-    const adapter = offlineClaude(new ClaudeAdapter(CLAUDE_CLI))
-    host = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
-    mail = wireHostMail(host, store)
+    folder = memoryUpdateFolder()
+    startHost()
     versions = new AgentVersionService({
       tools: () => [{ tool: 'claude', installedVersion: async () => cli.version }],
       sessions: host.table,
@@ -89,10 +90,9 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
       quietMs: 0,
     })
     place = temporaryFolder('cc-queued-')
-    const folder = place.path
-    const project = await trustedProject(host, folder)
-    const start = async () => (await host.starts.createSession({ projectId: project.id, cwd: folder, tool: 'claude', permissionPreset: 'ask', model: 'old' })).id
-    const asker = await start()
+    const project = await trustedProject(host, place.path)
+    const start = async () => (await host.starts.createSession({ projectId: project.id, cwd: place.path, tool: 'claude', permissionPreset: 'ask', model: 'old' })).id
+    asker = await start()
     id = await start()
     asked = mail.mailbox.send(addressOf(asker), { to: addressOf(id), text: 'fix it', needsReply: true }).id
     await mail.delivery.process(addressOf(id))
@@ -108,6 +108,11 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     place.remove()
   })
 
+  const startHost = () => {
+    const adapter = offlineClaude(new ClaudeAdapter(CLAUDE_CLI))
+    host = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { updateResume: folder })
+    mail = wireHostMail(host, store)
+  }
   const run = () => cli.runs.at(-1)!
   const session = () => host.table.listSessions().find((s) => s.id === id)!
   const speaks = (usage: Frame = { usage: { input_tokens: 150_000, output_tokens: 5 } }) => {
@@ -279,5 +284,63 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     await eventually(() => cli.runs.length === before + 1)
     expect(run().model).toBe('new')
     expect(said()).toEqual([])
+  })
+
+  describe('the turn it cuts had not begun (#3155)', () => {
+    const person = async (words: string) => {
+      await host.inputs.send(id, words, undefined, { fromPerson: true })
+      await reads(words)
+    }
+    const atRest = async () => {
+      ends()
+      await eventually(() => session().state === 'waiting_input')
+    }
+    const nextHost = async (update: boolean) => {
+      mail.delivery.stop()
+      if (update) host.tenure.stopForUpdate()
+      await host.tenure.disposeAll()
+      startHost()
+    }
+    const LOST = { interruption: { reason: 'interrupted', undelivered: true } }
+
+    it.each([['an update', true], ['a quit', false]])('%s hands the message back and leaves the session at rest, with no turn to continue', async (_how, update) => {
+      await atRest()
+      await person('and the docs')
+      expect(session().state).toBe('working')
+      await nextHost(update)
+      expect(folder.turns()).toBeNull()
+      expect(host.tenure.updateContinued()).toEqual([])
+      expect(session()).toMatchObject({ state: 'waiting_input', ...LOST })
+      expect(events.flatMap((e) => (e.type === 'notice' && e.sessionId === id && e.undelivered ? [e.undelivered] : []))).toEqual([['and the docs']])
+    })
+
+    const begins: Record<string, () => Promise<void>> = {
+      'the agent has begun the person’s message': async () => {
+        await person('first')
+        speaks()
+      },
+      'the CLI runs a turn of its own before the message': async () => {
+        await person('first')
+        run().say({ type: 'assistant', parent_tool_use_id: null, message: { id: `m${++messages}`, role: 'assistant', content: [{ type: 'text', text: 'a schedule fired' }] } })
+      },
+      'a mail started it': async () => {
+        mail.mailbox.send(addressOf(asker), { to: addressOf(id), text: 'one more ask', needsReply: true })
+        await mail.delivery.process(addressOf(id))
+        await reads('one more ask')
+      },
+    }
+    it.each(Object.keys(begins))('an update still continues the turn when %s, and a message queued behind it is handed back', async (how) => {
+      await atRest()
+      const spoken = () => events.filter((e) => e.type === 'message_delta' && e.sessionId === id).length
+      const before = spoken()
+      await begins[how]!()
+      if (how !== 'a mail started it') await eventually(() => spoken() > before)
+      await person('second')
+      const runs = cli.runs.length
+      await nextHost(true)
+      expect(folder.turns()).toMatchObject([{ id }])
+      expect(session().interruption).toMatchObject(LOST.interruption)
+      await eventually(() => cli.runs.slice(runs).some((r) => r.read.some((x) => x.text.includes('was updated while your turn was running'))))
+    })
   })
 })

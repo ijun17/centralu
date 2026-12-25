@@ -1,6 +1,6 @@
 import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import { withStderrTail } from '../../kernel/stream-text.js'
-import { INTERRUPTED_BY_TOOL, type AgentProcess, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
+import { INTERRUPTED_BY_TOOL, type AgentProcess, type Disposed, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
 import { InputReceipts } from '../input-receipts.js'
 import { personsWords, stopNotEnded, undeliveredNotice, type PersonsWords } from '../session-kit.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
@@ -301,8 +301,13 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     }
   }
 
+  private unsentInput(): Queued | null {
+    return this.turn && this.wire.unsent?.() ? this.turn.input : null
+  }
+
   private requeueUnsent(): void {
-    if (this.turn && this.wire.unsent?.()) this.queue.unshift(this.turn.input)
+    const unsent = this.unsentInput()
+    if (unsent) this.queue.unshift(unsent)
   }
 
   private handBackQueue(when: string): void {
@@ -313,8 +318,9 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     if (said) this.emit(said)
   }
 
-  async dispose(): Promise<void> {
+  async dispose(): Promise<Disposed> {
     const open = this.phase !== 'closed'
+    const unbegun = this.unsentInput()?.words !== undefined
     this.phase = 'closed'
     if (open) this.wire.releaseCards()
     this.handBackQueue('were still queued when the session closed')
@@ -328,5 +334,6 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     }
     await this.wire.close({ turnRunning: turn !== null }).catch(() => {})
     await this.process.close()
+    if (unbegun) return 'turn_unbegun'
   }
 }

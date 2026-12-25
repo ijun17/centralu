@@ -141,8 +141,10 @@ export interface SessionHandle {
   listCommands?(): Promise<{ name: string; description?: string; argumentHint?: string }[]>
   interrupt(): void
   stopBackgroundTask?(taskId: string): Promise<void>
-  dispose(): Promise<void>
+  dispose(): Promise<Disposed>
 }
+
+export type Disposed = void | 'turn_unbegun'
 
 export type CacheBilling = 'anthropic' | 'openai'
 
