@@ -1184,6 +1184,14 @@ type Step = { name?: string; uses?: string; run?: string; if?: string; id?: stri
 type WorkflowJob = { steps: Step[]; 'timeout-minutes'?: number; strategy?: { matrix: Record<string, unknown>; 'fail-fast'?: boolean }; name?: string; 'runs-on'?: string; env?: Record<string, string> }
 const fullWorkflow = parseDocument(readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, WorkflowJob> }
 
+describe('the test times are kept when they can be, and never decide a job', () => {
+  it('lets every job go on when their upload fails', () => {
+    const uploads = Object.entries(fullWorkflow.jobs).flatMap(([job, { steps }]) => steps.filter((s) => s.name === 'Upload the test times' || s.with?.name?.includes('test-times')).map((step) => ({ job, step })))
+    expect(uploads).toHaveLength(4)
+    for (const { job, step } of uploads) expect(step['continue-on-error'], job).toBe(true)
+  })
+})
+
 describe('every Linux job that installs system packages does it through the apt-packages action (#1603)', () => {
   const installers = ['bundle', 'keeper-linux']
   const installStep = (id: string) => fullWorkflow.jobs[id]!.steps.find((s) => s.name === 'Install Linux system dependencies')!
