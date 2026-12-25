@@ -70,6 +70,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `isCentraluApply` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `isInTurn` | `(state: unknown): boolean` | session-state.ts |
 | `isLocalBuildVersion` | `(v: string \| null \| undefined): boolean` | semver.ts |
+| `isLossAlone` | `(stop: Pick<Interruption, 'reason' \| 'undelivered'>): boolean` | turn-stop.ts |
 | `isMachineChange` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `isNewerVersion` | `(a: string, b: string): boolean` | semver.ts |
 | `isPresetThemeId` | `(id: string): boolean` | theme.ts |
@@ -86,6 +87,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `linkedReportName` | `(path: string): string \| null` | entities/reports.ts |
 | `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
+| `lossWithoutStop` | `(i: Interruption \| null \| undefined, at = i?.at): Interruption \| null` | turn-stop.ts |
 | `lowestPreset` | `(...presets: readonly PermissionPreset[]): PermissionPreset` | entities/presets.ts |
 | `markPictureDrag` | `(e: DragEvent, mark: string): void` | app-drag.ts |
 | `matchesAllowRule` | `(key: string, matcher: string): boolean` | always-allow.ts |
