@@ -329,7 +329,7 @@ export class SessionsMock {
     list: async () => [...this.store.sessions.values()].map((s) => ({ ...s })),
   }
 
-  readonly messages: Pick<HostCalls['messages'], 'load' | 'image' | 'subagent' | 'subagentTrashed'> = {
+  readonly messages: Pick<HostCalls['messages'], 'load' | 'image' | 'mailRow' | 'subagent' | 'subagentTrashed'> = {
     load: async ({ sessionId, limit = 200, beforeSeq, role }) => {
       const all = this.store.messages.get(sessionId) ?? []
       const filtered = all.filter((m) => (!beforeSeq || m.seq < beforeSeq) && (!role || m.role === role))
@@ -340,6 +340,10 @@ export class SessionsMock {
       const saved = this.savedAttachments.find((a) => a.path === path && a.kind === 'image')
       if (saved) return { ok: true, mime: saved.mime ?? '', data: this.attachmentData.get(path) ?? '', file: path }
       return this.messageImages.get(path) ?? { ok: false, reason: 'not_found', message: `There is no file at ${path}` }
+    },
+    mailRow: async ({ sessionId, mailId }) => {
+      const row = this.store.messages.get(sessionId)?.find((m) => m.kind === 'marker' && JSON.stringify(m.payload).includes(`"messageId":${JSON.stringify(mailId)}`))
+      return { seq: row?.seq ?? null }
     },
     subagent: async ({ sessionId, parentCallId, afterSeq = 0, limit = SUBAGENT_STEPS_PAGE }) => {
       this.store.subagentReads += 1

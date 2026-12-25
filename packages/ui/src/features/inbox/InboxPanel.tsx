@@ -118,7 +118,7 @@ export function inboxTabTarget(panel: HTMLElement, back: boolean): HTMLElement |
   const all = focusablesIn(panel)
   const pane = panel.querySelector(PANE)
   const inPane = all.filter((el) => pane?.contains(el))
-  const box = inPane.find((el) => el.tagName === 'TEXTAREA')
+  const box = inPane.find((el) => el.tagName === 'TEXTAREA') ?? inPane.find((el) => el.matches('[data-testid^="mail-ask-choices-"][data-testid$="-own"]'))
   const order = [...(box ? [box] : []), ...inPane.filter((el) => el !== box), ...all.filter((el) => !pane?.contains(el))]
   const active = document.activeElement
   return trapTarget(order, active && panel.contains(active) && active !== panel ? active : panel, panel, back)

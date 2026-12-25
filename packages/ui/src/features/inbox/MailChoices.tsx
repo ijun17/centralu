@@ -1,15 +1,20 @@
-import type { MailItem } from '@cc/protocol/client'
-import { ChoiceList, type OtherChoice } from '../../components/ChoiceList.js'
+import { closingFiles, osPathBaseName, type MailItem } from '@cc/protocol/client'
+import { ChoiceList, type OwnRow } from '../../components/ChoiceList.js'
 import { choicesLabel } from './mailLabels.js'
 import { useMailPick } from './useMailPick.js'
 
-export const pickedIn = (replies: readonly MailItem[], askId: string): number | null =>
-  replies.find((r) => r.replyTo === askId && r.sender.kind === 'person' && r.choice !== null && r.choice.n > 0)?.choice?.n ?? null
+export const answerIn = (mails: readonly MailItem[], askId: string): MailItem | null =>
+  mails.reduce<MailItem | null>((first, m) => (m.replyTo === askId && m.sender.kind === 'person' && (first === null || m.createdAt < first.createdAt) ? m : first), null)
 
-export function MailChoices({ mail: m, open, pickedBefore, other, className }: { mail: MailItem; open: boolean; pickedBefore: number | null; other?: OtherChoice; className: string }) {
+function ownWordsIn(answer: MailItem): string {
+  const { text, attachments, secrets } = closingFiles(answer)
+  return text || [...secrets.map((s) => s.name), ...attachments.map((a) => osPathBaseName(a.path))].join(', ')
+}
+
+export function MailChoices({ mail: m, open, answer, ownRow, className }: { mail: MailItem; open: boolean; answer: MailItem | null; ownRow?: OwnRow | undefined; className: string }) {
   const { picked: sending, pick } = useMailPick(m)
   if (!m.choices) return null
-  const picked = sending ?? pickedBefore
+  const picked = sending ?? (answer?.choice?.n || null)
   return (
     <div className={className}>
       <ChoiceList
@@ -18,7 +23,8 @@ export function MailChoices({ mail: m, open, pickedBefore, other, className }: {
         picked={picked === null ? null : picked - 1}
         locked={sending !== null || !open}
         onPick={pick}
-        other={other}
+        ownRow={ownRow}
+        ownWords={answer && picked === null ? ownWordsIn(answer) : null}
         testId={`mail-ask-choices-${m.id}`}
       />
     </div>

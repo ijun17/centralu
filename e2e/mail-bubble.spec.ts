@@ -87,9 +87,11 @@ test('A mail answered in the Inbox closes its choices in the conversation (#2985
   const ask = await seed(page, { from: party(sid, 'this'), body: 'Which branch?', choices: ['main', 'release'] })
   await mailLine(page, sid, [ask], true)
   await expect(page.getByTestId(`mail-ask-choices-${ask}-1`)).toBeEnabled()
-  await page.evaluate((id) => (window as any).__mock.mail.answer({ id, text: 'neither' }), ask)
+  const { id: answer } = await page.evaluate((id) => (window as any).__mock.mail.answer({ id, text: 'neither' }) as Promise<{ id: string }>, ask)
   await expect(page.getByTestId(`mail-ask-choices-${ask}`)).toContainText('Answered')
   await expect(page.getByTestId(`mail-ask-choices-${ask}-1`)).toBeDisabled()
+  await mailLine(page, sid, [answer])
+  await expect(page.getByTestId(`mail-ask-choices-${ask}-own-words`)).toHaveText('neither')
 })
 
 const LONG = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of the draft`)

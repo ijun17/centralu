@@ -34,7 +34,7 @@ type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
   readonly mail: { readonly view: Pick<MailSessionsView, 'stoppedBy'> }
   readonly processes: Pick<SessionProcesses, 'restartSession' | 'resumeSession' | 'switchTool'>
-  readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'saveSecret' | 'searchMessages'>
+  readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'mailRow' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'saveSecret' | 'searchMessages'>
   readonly sessionSettings: Pick<SessionSettings, 'clearBackgroundTasks' | 'clearError' | 'markRead' | 'rename' | 'stopBackgroundTask' | 'updateSettings'>
   readonly starts: Pick<SessionStarts, 'createSession'>
   readonly table: Pick<SessionTable, 'listSessions' | 'sessionOf'>
@@ -181,6 +181,11 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     rights: 'everyday',
     route: session(messages),
     handler: async (p, { record }) => record.loadMessages(p.sessionId, p.limit, p.beforeSeq, p.role),
+  }),
+  declare('messages.mailRow', {
+    rights: 'everyday',
+    route: session(),
+    handler: async (p, { record }) => record.mailRow(p.sessionId, p.mailId),
   }),
   declare('messages.subagent', {
     rights: 'everyday',

@@ -157,6 +157,14 @@ describe('Store (dev sqlite)', () => {
     expect(after.externalId).toBeNull()
   })
 
+  it('the row a mail stands in is found by the mail’s id, in its own session alone (#3084)', () => {
+    const s = seeded()
+    const line = (seq: number, ...ids: string[]): StoredMessage => ({ sessionId: 's1', seq, role: 'system', kind: 'marker', ts: seq, payload: { type: 'notice', label: 'mail', sent: true, mail: ids.map((messageId) => ({ messageId })) } })
+    s.messages.appendMessages([line(3, 'h.m_1'), line(5, 'h.m_12', 'h."q'), line(9, 'h.m_1'), { sessionId: 's1', seq: 1, role: 'user', kind: 'text', ts: 1, payload: { text: '"messageId":"h.m_1"' } }])
+    expect(['h.m_1', 'h.m_12', 'h."q', 'h.m_', '%'].map((id) => s.messages.mailRow('s1', id))).toEqual([3, 5, 5, null, null])
+    expect(s.messages.mailRow('s2', 'h.m_1')).toBeNull()
+  })
+
   it('message append/load and seq incrementing', () => {
     const s = seeded()
     expect(s.messages.nextSeq('s1')).toBe(1)

@@ -97,6 +97,7 @@ test('Done and a pick made here take the mail away though its box holds words, w
     const id = await seed(page, { from: party(b, 'B'), body: 'Which port?', choices: ['8080', '9090'] })
     if (await page.getByTestId('inbox').isHidden()) await page.getByTestId('counter').click()
     await row(page, id).click()
+    await page.getByTestId(`mail-ask-choices-${id}-own`).click()
     await page.getByTestId('mail-reply').fill('Not sure')
     await page.getByTestId(press + id + (press === 'mail-done-' ? '' : '-1')).click()
     await expect(page.getByTestId('mail-reply')).toHaveCount(0)

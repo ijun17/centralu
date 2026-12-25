@@ -6,7 +6,7 @@ import { foldFacts } from './mailPeeks.js'
 import { withUnsentReply } from './patch.js'
 import { inboxCounts } from './inbox.js'
 import { resetStore } from './store.test-helpers.js'
-import { replyMode } from '../features/inbox/replyMode.js'
+import { giveReply } from '../features/session/useReply.js'
 
 beforeEach(resetStore)
 
@@ -327,16 +327,18 @@ describe("the window's copy of the mails a conversation names (#2985)", () => {
     expect(asked).toHaveLength(settled)
   })
 
-  it('lets a peek go once no conversation held here has its mail, keeps the one being answered, and reads it again when its row is back', async () => {
+  it('lets a peek go once no conversation held here has its mail, keeps the one being answered and the question of an answer shown, and reads it again when its row is back', async () => {
     const platform = attached()
     const [shown, answering, left, next] = ['A?', 'B?', 'C?', 'D?'].map((body) => platform.seedMail({ from: worker, body }))
+    const question = platform.seedMail({ from: worker, body: 'E?' })
+    const answer = platform.seedMail({ from: worker, body: 'E.', replyTo: question })
     const asked = peekWith(platform, () => null)
     const rowOf = (messageId: string) => ({ kind: 'mark' as const, seq: 1, text: '', notice: { delivered: [{ messageId }] } }) as unknown as ChatItem
-    useStore.setState({ chat: { s1: [rowOf(shown!)], s2: [rowOf(left!)] }, replyingTo: { s1: item(answering!) } })
-    await useStore.getState().peekMail([shown!, answering!, left!])
+    useStore.setState({ chat: { s1: [rowOf(shown!), rowOf(answer)], s2: [rowOf(left!)] }, replyingTo: { s1: item(answering!) } })
+    await useStore.getState().peekMail([shown!, answering!, left!, question, answer])
     useStore.setState((s) => ({ chat: { ...s.chat, s2: [] } }))
     await useStore.getState().peekMail([next!])
-    expect(Object.keys(peeks()).sort()).toEqual([shown, answering, next].sort())
+    expect(Object.keys(peeks()).sort()).toEqual([shown, answering, question, answer, next].sort())
     await useStore.getState().peekMail([left!])
     expect(asked.filter((id) => id === left)).toHaveLength(2)
     expect(peeks()[left!]).toMatchObject({ state: 'read', mail: { body: 'C?' } })
@@ -377,21 +379,35 @@ describe('the OS notification for mail (#1630)', () => {
 describe('a reply written in a mail’s reply box (ReplyBox)', () => {
   it('is kept per mail apart from the sessions’ drafts, through the Inbox closing and opening, and an empty one is dropped', () => {
     const st = () => useStore.getState()
-    st().setReplyDraft('m1', { text: 'Half a reply', attachments: [], secrets: [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }], entry: null })
+    st().setReplyDraft('m1', { text: 'Half a reply', attachments: [], secrets: [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }], entry: null, waited: true })
     st().setDraft('s1', { text: 'A turn', attachments: [] })
     st().toggleInbox(true)
     st().toggleInbox(false)
     st().toggleInbox(true)
-    expect(st().replyDrafts).toEqual({ m1: { text: 'Half a reply', attachments: [], secrets: [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }], entry: null } })
+    expect(st().replyDrafts).toEqual({ m1: { text: 'Half a reply', attachments: [], secrets: [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }], entry: null, waited: true } })
     expect(st().drafts).toEqual({ s1: { text: 'A turn', attachments: [] } })
-    st().setReplyDraft('m1', { text: '', attachments: [], secrets: [], entry: null })
+    st().setReplyDraft('m1', { text: '', attachments: [], secrets: [], entry: null, waited: true })
     expect(st().replyDrafts).toEqual({})
+  })
+
+  it('that was not sent and waits with its mail begins the next reply to it in front of the box’s words; one written in the Inbox stays there (#3084)', () => {
+    const st = () => useStore.getState()
+    const secrets = [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }]
+    const written = { text: 'main', attachments: [], secrets, entry: null, waited: true }
+    st().setDraft('s1', { text: 'and more', attachments: [] })
+    st().setReplyDraft('m1', written)
+    st().replyTo('s1', item('m1'))
+    expect(st()).toMatchObject({ drafts: { s1: { text: 'and more' } }, replyDrafts: { m1: written } })
+    st().setReplyDraft('m1', { ...written, unsent: true })
+    for (let i = 0; i < 2; i++) st().replyTo('s1', item('m1'))
+    expect(st().drafts).toEqual({ s1: { text: 'main\nand more', attachments: [] } })
+    expect(st().replyDrafts.m1).toMatchObject({ text: '', secrets })
   })
 
   it('is never written into the workspace snapshot', async () => {
     const platform = new MockPlatform()
     await useStore.getState().attach(platform)
-    useStore.getState().setReplyDraft('m1', { text: 'Half a reply', attachments: [], secrets: [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }], entry: null })
+    useStore.getState().setReplyDraft('m1', { text: 'Half a reply', attachments: [], secrets: [{ name: 'NPM_TOKEN', file: 'f', value: 'marker-value' }], entry: null, waited: true })
     useStore.getState().setShowIgnored(false)
     await vi.waitFor(() => expect(platform.workspaceSnapshot).toMatchObject({ showIgnored: false }))
     expect(JSON.stringify(platform.workspaceSnapshot)).not.toContain('Half a reply')
@@ -404,9 +420,9 @@ describe('a reply written in a mail’s reply box (ReplyBox)', () => {
     const send = vi.spyOn(platform.agents, 'send')
     const asked = platform.seedMail({ from: worker, body: 'main or release?', choices: ['main', 'release'] })
     const plain = platform.seedMail({ from: worker, body: 'Anything else?' })
-    const of = (id: string) => ({ id, sender: worker, choices: id === asked ? ['main', 'release'] : undefined })
-    expect(await replyMode(of(asked), useStore.getState().answerMail).send('neither: a hotfix branch')).toBe(true)
-    expect(await replyMode(of(plain), useStore.getState().answerMail).send('No')).toBe(true)
+    const words = (text: string) => ({ text, attachments: [], secrets: [] })
+    expect(await giveReply({ ...item(asked), choices: ['main', 'release'] }, words('neither: a hotfix branch'))).toBe(true)
+    expect(await giveReply(item(plain), words('No'))).toBe(true)
     expect(answer.mock.calls).toEqual([
       [{ id: asked, text: 'neither: a hotfix branch', choice: 0 }],
       [{ id: plain, text: 'No', choice: undefined }],
@@ -445,7 +461,7 @@ describe('the secrets of a reply, written before its mail (#3014)', () => {
 
   it('that did not go come back beside the ones added since; one entered again under the same name stays the new one', () => {
     const unsent = { text: 'Use it', attachments: [], secrets: [secret('A'), secret('B')] }
-    const since = { text: 'and this', attachments: [], secrets: [{ name: 'B', file: 'file-newer', value: 'newer' }], entry: secret('C') }
-    expect(withUnsentReply(since, unsent)).toEqual({ text: 'Use it\nand this', attachments: [], secrets: [secret('A'), { name: 'B', file: 'file-newer', value: 'newer' }], entry: secret('C') })
+    const since = { text: 'and this', attachments: [], secrets: [{ name: 'B', file: 'file-newer', value: 'newer' }], entry: secret('C'), waited: true }
+    expect(withUnsentReply(since, unsent)).toEqual({ text: 'Use it\nand this', attachments: [], secrets: [secret('A'), { name: 'B', file: 'file-newer', value: 'newer' }], entry: secret('C'), waited: true })
   })
 })

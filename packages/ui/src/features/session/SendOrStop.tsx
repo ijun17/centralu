@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { interruptNotice } from '@cc/core'
 import { IconButton } from '../../components/IconButton.jsx'
 import { RingIcon, StopIcon } from '../../components/icons.jsx'
@@ -8,24 +8,21 @@ import { SendButton } from './ComposerCard.jsx'
 
 const SETTLE_MS = 500
 
-export type ButtonShown = RefObject<{ button: string; since: number } | null>
-
 export function SendOrStop({
   sessionId,
   empty,
   blocked,
   testId,
-  shown,
 }: {
   sessionId: string
   empty: boolean
   blocked: boolean
   testId: string
-  shown: ButtonShown
 }) {
   const stops = useStore((s) => s.sessions[sessionId]?.state === 'working') && empty
   const button = stops ? 'stop' : testId
   const place = useRef<HTMLSpanElement>(null)
+  const shown = useRef<{ button: string; since: number } | null>(null)
   const pressedAt = useRef(0)
   const enabled = stops || !blocked
   const drawn = useRef({ button, enabled })
@@ -35,7 +32,7 @@ export function SendOrStop({
     drawn.current = { button, enabled }
     if (shown.current?.button !== button) shown.current = { button, since: shown.current ? performance.now() : -Infinity }
     if (hadFocus) place.current?.closest('form')?.querySelector('textarea')?.focus({ preventScroll: true })
-  }, [button, enabled, hadFocus, shown])
+  }, [button, enabled, hadFocus])
   return (
     <span
       ref={place}
