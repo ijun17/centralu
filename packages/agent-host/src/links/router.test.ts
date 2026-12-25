@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CALL_BUDGET_MS } from '@cc/protocol'
 import { encodeNumber } from './machine-ids.js'
 import { Qualifier } from './qualifier.js'
@@ -674,6 +674,74 @@ describe('the hub router', () => {
         expect.objectContaining({ id: '2026-12-15-one', sessionId: 'm1.s1', projectId: 'm1.p1', machine: 'm1' }),
         expect.objectContaining({ id: '2026-12-14-hub', sessionId: 'h1', machine: null }),
       ])
+    })
+
+    describe('reports of a machine that answers late (#3220)', () => {
+      const window = { client: 1, rights: 'full', window: true } as const
+      const report = (id: string, modifiedAt: number) => ({ id, modifiedAt, sessionId: null, projectId: null })
+      const lateRig = () => {
+        const { router, localAnswers, m1, m2, reportsChanged } = rig()
+        const asked: { resolve(reports: unknown): void; reject(why: Error): void }[] = []
+        localAnswers['reports.list'] = [report('own', 1)]
+        m2.answers['reports.list'] = [report('quick', 2)]
+        m1.answers['reports.list'] = () => new Promise((resolve, reject) => asked.push({ resolve, reject }))
+        const read = async () => {
+          let listed: string[] | null = null
+          void (router.handle('reports.list', {}, window) as Promise<{ id: string }[]>).then((rows) => (listed = rows.map((r) => r.id)))
+          await vi.advanceTimersByTimeAsync(1000)
+          return listed
+        }
+        const answer = async (n: number, reports: unknown[]) => {
+          asked[n]!.resolve(reports)
+          await vi.advanceTimersByTimeAsync(0)
+        }
+        return { router, m1, asked, read, answer, reportsChanged }
+      }
+
+      beforeEach(() => void vi.useFakeTimers())
+      afterEach(() => void vi.useRealTimers())
+
+      it('lists the others at once, says once that the list changed, and then lists all', async () => {
+        const { read, answer, reportsChanged } = lateRig()
+        expect(await read()).toEqual(['quick', 'own'])
+        expect(reportsChanged).toHaveLength(0)
+        await answer(0, [report('late', 3)])
+        expect(reportsChanged).toHaveLength(1)
+        expect(await read()).toEqual(['late', 'quick', 'own'])
+        await answer(1, [report('late', 3)])
+        expect(reportsChanged).toHaveLength(1)
+        expect(await read()).toEqual(['late', 'quick', 'own'])
+        await answer(2, [report('late', 3), report('later', 4)])
+        expect(reportsChanged).toHaveLength(2)
+      })
+
+      it('says nothing when the late machine has no reports or its link is lost, and lists its last known ones until it is away', async () => {
+        const { m1, asked, read, answer, reportsChanged } = lateRig()
+        await read()
+        await answer(0, [])
+        await read()
+        asked[1]!.reject(new Error('dropped'))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(reportsChanged).toHaveLength(0)
+        await read()
+        await answer(2, [report('late', 3)])
+        expect(reportsChanged).toHaveLength(1)
+        expect(await read()).toEqual(['late', 'quick', 'own'])
+        asked[3]!.reject(new Error('dropped'))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(reportsChanged).toHaveLength(1)
+        m1.reachable = false
+        expect(await read()).toEqual(['quick', 'own'])
+      })
+
+      it('waits for every machine when an agent asks', async () => {
+        const { router, answer, reportsChanged } = lateRig()
+        const list = router.handle('reports.list', {}) as Promise<{ id: string }[]>
+        await vi.advanceTimersByTimeAsync(5000)
+        await answer(0, [report('late', 3)])
+        expect((await list).map((r) => r.id)).toEqual(['late', 'quick', 'own'])
+        expect(reportsChanged).toHaveLength(0)
+      })
     })
 
     it("asks a linked machine's session for its report link, and a linked machine for its report's page and preview (#2919)", async () => {

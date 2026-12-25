@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { RpcMethods, SessionInfo, callBudgetMs, readNumberOf, stopOfReadNumbered, unheard, type RpcMethodName, type StopMark } from '@cc/protocol'
 import type { CallContext } from '../transport/server.js'
 import { decodeNumber, encodeNumber, findMachine, qualifiedMachine } from './machine-ids.js'
@@ -7,6 +8,7 @@ import { SCRIPT_TEXT, type Route } from './routes.js'
 import { isObj, type Obj } from '../kernel/json-value.js'
 import { refusedWith, rpcError } from '../kernel/rpc-error.js'
 import { parseMailId } from '../kernel/ids.js'
+import { raceTimeout } from '../timing.js'
 
 export type RpcHandler = (method: string, params: unknown, ctx?: CallContext) => Promise<unknown>
 
@@ -48,6 +50,7 @@ const callOn = (m: RoutedMachine, method: string, params: unknown, ctx?: CallCon
 const FIRST_SCREEN_LISTS: ReadonlySet<string> = new Set(['sessions.list', 'projects.list', 'apps.list'])
 const FIRST_SCREEN_LIST_MS = 10_000
 const MERGED_READ_MS = 25_000
+const REPORTS_WAIT_MS = 300
 
 const readForMerge = (m: RoutedMachine, method: string, params: unknown, ctx?: CallContext): Promise<unknown> =>
   ctx?.window ? m.call(method, params, FIRST_SCREEN_LISTS.has(method) ? FIRST_SCREEN_LIST_MS : MERGED_READ_MS) : callOn(m, method, params, ctx)
@@ -62,6 +65,7 @@ export type RouterOptions = {
   routes: ReadonlyMap<string, Route>
   machines: () => Iterable<RoutedMachine>
   order?: ProjectOrder
+  reportsChanged?: () => void
 }
 
 export class MachineUnreachableError extends Error {
@@ -83,6 +87,8 @@ class AcrossMachinesError extends Error {
 }
 
 export class Router {
+  private readonly lastReports = new WeakMap<RoutedMachine, unknown>()
+
   constructor(private readonly opts: RouterOptions) {}
 
   readonly handle: RpcHandler = async (method, params, ctx) => {
@@ -343,8 +349,25 @@ export class Router {
     return this.forward(m, 'approvals.deleteRule', { id: folded.n }, ctx)
   }
 
+  private partOf(m: RoutedMachine, method: RpcMethodName, params: unknown, ctx?: CallContext): Promise<unknown> {
+    if (method === 'trash.empty') return callOn(m, method, params, ctx)
+    const read = readForMerge(m, method, params, ctx)
+    return method === 'reports.list' && ctx?.window ? this.reportsSoon(m, read) : read
+  }
+
+  private async reportsSoon(m: RoutedMachine, read: Promise<unknown>): Promise<unknown> {
+    let shown: { reports: unknown } | null = null
+    const heard = read.then((reports) => {
+      this.lastReports.set(m, reports)
+      if (shown && !isDeepStrictEqual(shown.reports, reports)) this.opts.reportsChanged?.()
+      return { reports }
+    })
+    const soon = await raceTimeout(heard, REPORTS_WAIT_MS, null)
+    shown = soon ?? { reports: this.lastReports.get(m) ?? [] }
+    return shown.reports
+  }
+
   private async mergeSimple(method: RpcMethodName, machines: RoutedMachine[], params: unknown, ctx?: CallContext): Promise<unknown> {
-    const ask = method === 'trash.empty' ? callOn : readForMerge
     const local = await this.opts.local(method, params)
     const missed: RoutedMachine[] = machines.filter((m) => !m.reachable)
     const answers = await Promise.all(
@@ -352,7 +375,7 @@ export class Router {
         .filter((m) => m.reachable)
         .map(async (m) => {
           try {
-            return { m, r: await ask(m, method, params, ctx) }
+            return { m, r: await this.partOf(m, method, params, ctx) }
           } catch {
             missed.push(m)
             return null
