@@ -1,16 +1,17 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beforeHostStart, clockOf, decodeSwitch, lockIsLive, parseServeArgs, processStartTime, prune, readSwitch, runSwitch, RUNNER_ENV, SWITCH_FILE, SWITCH_LOCK, SWITCH_RUNNER } from '../packaging/npm/centralu/bin/serve.mjs'
+import { beforeHostStart, clockOf, decodeSwitch, lockIsLive, parseServeArgs, processStartTime, prune, readSwitch, runSwitch, runSwitchRun, RUNNER_ENV, SWITCH_FILE, SWITCH_LOCK, SWITCH_RUNNER } from '../packaging/npm/centralu/bin/serve.mjs'
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '../packaging/npm/centralu/bin/centralu.mjs')
 const NODE = '24.21.0'
 const v = (version: string) => ({ version, node: NODE })
 const dirs: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
@@ -33,6 +34,9 @@ function switchAt(d: string, step: string, holder: { pid: number; started: strin
   )
   if (holder) writeFileSync(join(d, 'remote', SWITCH_LOCK), JSON.stringify({ id: 'switch-test-0001', ...holder }))
 }
+
+const switchTo3 = (id: string) =>
+  Buffer.from(JSON.stringify({ id, by: 'hub-b', to: v('3.0.0'), keep: null, was: { current: v('1.0.0'), previous: null }, saveStore: false })).toString('base64url')
 
 const live = () => ({ pid: process.pid, started: processStartTime(process.pid), at: Date.now() })
 const dead = () => ({ pid: spawnSync(process.execPath, ['-e', '']).pid, started: null, at: Date.now() })
@@ -110,7 +114,7 @@ describe('no host starts beside a switch', () => {
     switchAt(d, 'switch', live())
     writeFileSync(join(d, 'remote', SWITCH_RUNNER), `2.0.0 ${NODE}\n`)
     const lines: string[] = []
-    const raw = Buffer.from(JSON.stringify({ id: 'switch-test-0002', by: 'hub-b', to: v('3.0.0'), keep: null, was: { current: v('1.0.0'), previous: null }, saveStore: false })).toString('base64url')
+    const raw = switchTo3('switch-test-0002')
     let started = 0
     const env = { CC_DATA_DIR: d, [RUNNER_ENV]: `3.0.0 ${NODE}` }
     const code = await runSwitch({ env, home: d, raw, cliPath: 'centralu.mjs', start: async () => (started++, { ok: true, pid: 1 }), write: (l: string) => void lines.push(l) })
@@ -120,6 +124,40 @@ describe('no host starts beside a switch', () => {
     expect(started).toBe(0)
     expect(readSwitch(d)?.id).toBe('switch-test-0001')
     expect(readFileSync(join(d, 'remote', SWITCH_RUNNER), 'utf8')).toBe(`2.0.0 ${NODE}\n`)
+  })
+
+  it('says it has a switch whose switcher took the lock too late to be waited for, while switch.json still names the one before (#3130)', async () => {
+    const d = placed('2.0.0', '1.0.0')
+    switchAt(d, 'prune', null)
+    writeFileSync(join(d, 'remote', SWITCH_FILE), JSON.stringify({ ...readSwitch(d), outcome: 'done' }))
+    let passed = 0
+    const now = Date.now
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + (passed += 5_000))
+    let started = 0
+    const start = async () => {
+      started++
+      writeFileSync(join(d, 'remote', SWITCH_LOCK), JSON.stringify({ id: 'switch-test-0002', ...live() }))
+      return { ok: true, pid: process.pid }
+    }
+    const lines: string[] = []
+    const handOver = () => runSwitch({ env: { CC_DATA_DIR: d }, home: d, raw: switchTo3('switch-test-0002'), cliPath: 'centralu.mjs', start, write: (l: string) => void lines.push(l) })
+    expect(await handOver()).toBe(0)
+    expect(await handOver()).toBe(0)
+    const taken = { v: 1, switch: { ok: true, id: 'switch-test-0002', pid: process.pid } }
+    expect(lines.map((l) => JSON.parse(l) as unknown)).toEqual([taken, taken])
+    expect(started).toBe(1)
+    expect(readSwitch(d)?.id).toBe('switch-test-0001')
+  })
+
+  it('does not run a switch again when its switcher starts only after the switch was done without it (#3130)', async () => {
+    const d = placed('2.0.0', '1.0.0')
+    switchAt(d, 'prune', null)
+    const done = { ...readSwitch(d), outcome: 'done' }
+    writeFileSync(join(d, 'remote', SWITCH_FILE), JSON.stringify(done))
+    expect(await runSwitchRun({ env: { CC_DATA_DIR: d }, home: d, raw: switchTo3('switch-test-0001') })).toBe(1)
+    expect(readSwitch(d)).toEqual(done)
+    expect(readFileSync(join(d, 'remote', 'current'), 'utf8')).toBe(`2.0.0 ${NODE}\n`)
+    expect(existsSync(join(d, 'remote', SWITCH_LOCK))).toBe(false)
   })
 
   it('finishes a dead switcher before the launcher refuses for a reason of its own, here a missing host entry', () => {

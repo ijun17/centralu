@@ -230,9 +230,17 @@ export async function handOver(c: HostControl, runners: InstalledVersion[], p: O
   const machine = c.machine ?? c.target
   const busy = (by: unknown, at: unknown) =>
     new Error(`An update of ${machine} started from ${typeof by === 'string' ? by : 'another computer'} at ${timeOfDay(typeof at === 'number' ? at : null)} is still running; try again when it ends`)
-  const there = await readSwitchStatus(c).catch(() => undefined)
-  if (there && !there.outcome) throw busy(there.by, there.startedAt)
+  const lastEnded = async () => {
+    const s = await readSwitchStatus(c).catch(() => undefined)
+    if (s && !s.outcome) throw busy(s.by, s.startedAt)
+    return s
+  }
+  const planned = await lastEnded()
   const stoppedTurns = (await c.beforeStop?.()) ?? null
+  const there = await lastEnded()
+  if (there && planned !== undefined && there.id !== planned?.id) {
+    throw new Error(`Another update of ${machine}, from ${there.by} at ${timeOfDay(there.startedAt)}, ended while this one waited; nothing was switched. Update it again if it is still needed`)
+  }
   await c.hold()
   c.step('stop')
   const params: SwitchParams = { id: randomUUID(), by: c.by ?? thisHubName(), ...p }

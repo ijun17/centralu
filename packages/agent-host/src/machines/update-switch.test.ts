@@ -144,6 +144,21 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     expect(await readSwitchStatus(next)).toMatchObject({ outcome: 'done', seen: true })
   }, 90_000 * SLOW)
 
+  it('is refused when another computer updated the machine while it waited, and leaves the version from there running (#3130)', async () => {
+    await installedAndRunning()
+    const updatedFromElsewhere = async () => {
+      await update('9.9.3').done
+      rmSync(data('events'))
+      return null
+    }
+    const ours = update('9.9.2', {}, { beforeStop: updatedFromElsewhere })
+    await expect(ours.done).rejects.toThrow(/^Another update of box, from \S+ at \d\d:\d\d, ended while this one waited; nothing was switched\. Update it again if it is still needed$/)
+    expect(ours.seen).not.toContain('hold')
+    expect(events()).toEqual([])
+    expect(running()).toBe('9.9.3')
+    expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.3 ${NODE_V}\n`)
+  }, 90_000 * SLOW)
+
   describe('an update handed over once the last one said its end and still holds its lock (#3112)', () => {
     const STILL_RUNNING = /^An update of box started from \S+ at \d\d:\d\d is still running; try again when it ends$/
     const tenSecondsPass = () => {
@@ -152,16 +167,17 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     }
     afterEach(() => void vi.restoreAllMocks())
 
-    async function nextUpdate({ atRefusal = () => {}, beforeHandOver = () => {} }: { atRefusal?: (refused: number, letGo: () => void) => void; beforeHandOver?: () => void }) {
+    async function nextUpdate({ atRefusal = () => {}, atReading = () => {} }: { atRefusal?: (refused: number, letGo: () => void) => void; atReading?: (reading: number) => void }) {
       await installedAndRunning()
       await update('9.9.2').done
       const letGo = () => rmSync(remote('switch.lock'), { force: true })
       writeFileSync(remote('switch.lock'), JSON.stringify({ id: switchNow().id, pid: process.pid, at: Date.now() }))
       let refused = 0
+      let readings = 0
       const { send } = control()
       const exec: HostControl['exec'] = async (cmd) => {
         const r = await send(cmd)
-        if (r.stdout.includes('"switchStatus":{')) beforeHandOver()
+        if (r.stdout.includes('"switchStatus":{')) atReading(++readings)
         if (r.stdout.includes('"reason":"busy"')) {
           refused++
           atRefusal(refused, letGo)
@@ -191,13 +207,17 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
       expect(next.refused()).toBe(1)
     }, 90_000 * SLOW)
 
-    it('is refused at once when another computer began its update in between', async () => {
+    it.each([
+      ['while it waited', 1, 0],
+      ['right before the hand-over', 2, 1],
+    ])('is refused at once when another computer began its update %s', async (_when, began, refusals) => {
       const next = await nextUpdate({
-        beforeHandOver: () =>
+        atReading: (reading) =>
+          reading === began &&
           writeFileSync(remote('switch.json'), JSON.stringify({ ...switchNow(), id: 'switch-test-0002', by: 'other-hub', step: 'stop', startedAt: 1, outcome: undefined })),
       })
       await expect(next.done).rejects.toThrow(/^An update of box started from other-hub at /)
-      expect(next.refused()).toBe(1)
+      expect(next.refused()).toBe(refusals)
       expect(running()).toBe('9.9.2')
     }, 90_000 * SLOW)
   })
