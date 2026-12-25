@@ -207,7 +207,7 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
             Runs
           </Button>
           {!!app?.info.secrets?.length && (
-            <Button variant="ghost" size="sm" className="min-w-0 truncate"
+            <Button variant="ghost" size="sm"
               aria-pressed={secretsOpen}
               onClick={() => setSecretsOpen((v) => !v)}
               data-testid="pinned-secrets-toggle"
