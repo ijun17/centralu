@@ -229,6 +229,10 @@ export const EXCEPTIONS = {
         textarea: "an answer of several lines beside the options, sent by the card's own button",
       },
     },
+    'packages/ui/src/features/assistant/AssistantSessions.tsx': {
+      counts: { button: 1 },
+      reason: "a session's row in the Assistant's panel",
+    },
     'packages/ui/src/features/evidence/GitChanges.tsx': {
       counts: { button: 1 },
       reason: "a folder or file row of the changes tree, indented by its depth",
@@ -392,10 +396,6 @@ export const EXCEPTIONS = {
     'packages/ui/src/features/sidebar/rows/GroupToggle.tsx': {
       counts: { button: 1 },
       reason: "the row that folds a group of sessions, set to the sessions' indent",
-    },
-    'packages/ui/src/features/sidebar/rows/SessionChildRow.tsx': {
-      counts: { button: 1 },
-      reason: "a sub-session's row in the sidebar",
     },
     'packages/ui/src/features/sidebar/rows/SessionListRow.tsx': {
       counts: { button: 1 },

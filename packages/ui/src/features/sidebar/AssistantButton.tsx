@@ -1,143 +1,33 @@
-import { isAssistantKind } from '@cc/protocol/client'
-import { useMemo, useState } from 'react'
-import { isInTurn, type SessionSummary } from '@cc/core'
-import { useStore, type AppState } from '../../store/store.js'
-import { useSelectedSessionId } from '../../store/selectors.js'
-import { GROUP_END, ROW_PAD, menuRow, rowMenuSpot, rowStart } from './layout.js'
-import { RowMenu, type RowMenuAnchor } from './menus/RowMenu.jsx'
-import { MenuItem, thenClose } from '../../components/Menu.jsx'
-import { IconButton } from '../../components/IconButton.jsx'
-import { ConfirmDelete } from './dialogs/ConfirmDelete.jsx'
-import { CrownIcon, DotsIcon } from '../../components/icons.jsx'
+import { assistantOnScreen, useStore } from '../../store/store.js'
+import { menuRow } from './layout.js'
+import { CrownIcon } from '../../components/icons.jsx'
 import { SESSION_MIME } from './reorder.js'
-import { SessionChildRow } from './rows/SessionChildRow.jsx'
-import { Fold } from '../../components/Fold.jsx'
 
 export function AssistantButton() {
-  const view = useStore((s) => s.view)
   const open = useStore((s) => s.openAssistant)
   const id = useStore((s) => s.assistantId)
-  const active = view === 'assistant'
+  const active = useStore(assistantOnScreen)
 
   return (
-    <div>
-      <button
-        className={menuRow(active)}
-        onClick={() => void open()}
-        draggable={!!id}
-        onDragStart={(e) => {
-          if (!id) return
-          e.dataTransfer.setData(SESSION_MIME, id)
-          e.dataTransfer.effectAllowed = 'move'
-        }}
-        aria-pressed={active}
-        data-testid="assistant-button"
-        title={
-          id
-            ? 'One conversation that directs your sessions. Drag it to Grid to watch it beside other sessions.'
-            : 'One conversation that directs your sessions.'
-        }
-      >
-        <CrownIcon />
-        <span className="truncate">Assistant</span>
-      </button>
-      <AssistantChildren assistantId={id} view={view} />
-    </div>
-  )
-}
-
-export function assistantChildren(
-  sessions: Record<string, SessionSummary>,
-  assistantId: string | null,
-): { current: SessionSummary[]; earlier: SessionSummary[] } {
-  const assistants = new Set(Object.values(sessions).filter((s) => isAssistantKind(s.kind) && !s.machine).map((s) => s.id))
-  if (assistantId) assistants.add(assistantId)
-  const started = Object.values(sessions).filter((s) => !s.projectId && !s.appId && !s.machine && !isAssistantKind(s.kind) && !!s.askedBy)
-  return {
-    current: started.filter((s) => assistants.has(s.askedBy!)),
-    earlier: started.filter((s) => !assistants.has(s.askedBy!) && !sessions[s.askedBy!]),
-  }
-}
-
-export function assistantListShown(
-  view: AppState['view'],
-  selectedId: string | null,
-  children: { current: readonly { id: string }[]; earlier: readonly { id: string }[] },
-): boolean {
-  return view === 'assistant' || (selectedId !== null && [...children.current, ...children.earlier].some((s) => s.id === selectedId))
-}
-
-function AssistantChildren({ assistantId, view }: { assistantId: string | null; view: AppState['view'] }) {
-  const all = useStore((s) => s.sessions)
-  const selected = useSelectedSessionId()
-  const { current, earlier } = useMemo(() => assistantChildren(all, assistantId), [all, assistantId])
-  const shown = assistantListShown(view, selected, { current, earlier })
-  const [confirmingId, setConfirmingId] = useState<string | null>(null)
-  const deleteSession = useStore((st) => st.deleteSession)
-  const confirming = confirmingId === null ? undefined : [...current, ...earlier].find((c) => c.id === confirmingId)
-  const dialog = confirming && (
-    <ConfirmDelete
-      sessionId={confirming.id}
-      name={confirming.name}
-      tool={confirming.tool}
-      onCancel={() => setConfirmingId(null)}
-      onDone={() => setConfirmingId(null)}
-      onConfirm={(deleteWorktree, deleteExternal) => {
-        void deleteSession(confirming.id, deleteWorktree, deleteExternal)
-        setConfirmingId(null)
+    <button
+      className={menuRow(active)}
+      onClick={() => void open()}
+      draggable={!!id}
+      onDragStart={(e) => {
+        if (!id) return
+        e.dataTransfer.setData(SESSION_MIME, id)
+        e.dataTransfer.effectAllowed = 'move'
       }}
-    />
-  )
-  const row = (s: SessionSummary) => <AssistantChildRow key={s.id} s={s} setConfirming={(on) => setConfirmingId(on ? s.id : null)} />
-  return (
-    <>
-      <Fold open={shown} quick className={current.length > 0 || earlier.length > 0 ? GROUP_END : undefined} testId="assistant-fold">
-        <ul data-testid="assistant-children">
-          {current.map(row)}
-          {earlier.length > 0 && (
-            <>
-              <li className={`${rowStart(1)} ${ROW_PAD} pt-1 text-2xs text-ink-faint`} data-testid="assistant-children-earlier">
-                Started by an earlier assistant
-              </li>
-              {earlier.map(row)}
-            </>
-          )}
-        </ul>
-      </Fold>
-      {dialog}
-    </>
-  )
-}
-
-function AssistantChildRow({ s, setConfirming }: { s: SessionSummary; setConfirming: (on: boolean) => void }) {
-  const interrupt = useStore((st) => st.interrupt)
-  const [menu, setMenu] = useState<RowMenuAnchor>(null)
-  const pick = thenClose(() => setMenu(null))
-  return (
-    <SessionChildRow
-      s={s}
-      testId={`assistant-child-row-${s.id}`}
-      onMenu={setMenu}
-      actions={
-        <>
-          <span className={rowMenuSpot(!!menu)}>
-            <IconButton
-              label={`Actions for ${s.name}`}
-              onClick={(e) => {
-                const el = e.currentTarget
-                setMenu((cur) => (cur ? null : el))
-              }}
-              testId={`session-menu-${s.id}`}
-            >
-              <DotsIcon size={14} />
-            </IconButton>
-          </span>
-          <RowMenu open={!!menu} anchorEl={menu} testId={`session-menu-open-${s.id}`} onClose={() => setMenu(null)}>
-            {isInTurn(s.state) && <MenuItem label="Stop" onClick={pick(() => void interrupt(s.id))} testId={`stop-session-${s.id}`} />}
-            <MenuItem label="Archive session…" onClick={pick(() => setConfirming(true))} testId={`delete-session-${s.id}`} danger />
-          </RowMenu>
-        </>
+      aria-pressed={active}
+      data-testid="assistant-button"
+      title={
+        id
+          ? 'One conversation that directs your sessions. Drag it to Grid to watch it beside other sessions.'
+          : 'One conversation that directs your sessions.'
       }
-    />
+    >
+      <CrownIcon />
+      <span className="truncate">Assistant</span>
+    </button>
   )
 }

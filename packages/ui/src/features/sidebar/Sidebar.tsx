@@ -13,7 +13,7 @@ import { ReportButton } from './ReportButton.jsx'
 import { SearchField } from '../palette/SearchField.jsx'
 import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
 import { ProjectBlock } from './project/ProjectBlock.jsx'
-import { OVER_SLIDE, useOver } from '../../app/useNarrow.js'
+import { OVER_SLIDE, screenChanged, useOver } from '../../app/useNarrow.js'
 
 export function Sidebar() {
   const drawn = useShownLayout()
@@ -21,7 +21,7 @@ export function Sidebar() {
   const setSidebarWidth = useStore((s) => s.setSidebarWidth)
   const zoom = useTextZoom()
   const asideRef = useRef<HTMLElement>(null)
-  const { narrow, over } = useOver('sidebar', asideRef)
+  const { narrow, over } = useOver('sidebar', asideRef, screenChanged)
   const hidden = useStore((s) => s.sidebarHidden)
   const shown = narrow ? over : !hidden
   const [was, setWas] = useState(shown)

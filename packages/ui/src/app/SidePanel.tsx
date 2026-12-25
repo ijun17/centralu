@@ -1,0 +1,126 @@
+import { useRef, useState, type ReactNode } from 'react'
+import { DragRegion } from '../components/DragRegion.jsx'
+import { IconButton } from '../components/IconButton.jsx'
+import { ResizeHandle } from '../components/ResizeHandle.jsx'
+import { ChevronIcon } from '../components/icons.jsx'
+import { PANEL_MAX, PANEL_MIN, useStore, useTextZoom } from '../store/store.js'
+import { useShortcut } from './shortcut.js'
+import { OVER_SLIDE, overToggles, useOver, type Over } from './useNarrow.js'
+
+const PANEL_FOLD_ICON = 16
+
+const RAIL_W = 32
+
+type PanelId = Exclude<Over, 'sidebar'>
+
+export function SidePanel({
+  id,
+  open,
+  width,
+  defaultWidth,
+  onWidth,
+  leavesOver,
+  header,
+  children,
+}: {
+  id: PanelId
+  open: boolean
+  width: number
+  defaultWidth: number
+  onWidth: (px: number) => void
+  leavesOver: Parameters<typeof useOver>[2]
+  header: ReactNode
+  children: ReactNode
+}) {
+  const zoom = useTextZoom()
+  const [resizing, setResizing] = useState(false)
+  const overRef = useRef<HTMLElement>(null)
+  const { narrow, over } = useOver(id, overRef, leavesOver)
+  const [overOnce, setOverOnce] = useState(over)
+  if (over && !overOnce) setOverOnce(true)
+  const content = (
+    <>
+      <PanelHeader id={id}>{header}</PanelHeader>
+      {children}
+    </>
+  )
+
+  if (narrow) {
+    return (
+      <>
+        <aside className="relative flex h-full shrink-0 flex-col border-l border-line-chrome bg-surface-side" style={{ width: RAIL_W }} data-testid={`${id}-rail-shell`}>
+          <CollapsedRail id={id} />
+        </aside>
+        <aside
+          ref={overRef}
+          inert={!over}
+          className={`absolute inset-y-0 right-0 z-30 flex flex-col overflow-hidden border-l border-line-chrome bg-surface-side ${OVER_SLIDE} ${
+            over ? '' : 'translate-x-full opacity-0'
+          }`}
+          style={{ width: `min(${width}px, 100% - 48px)` }}
+          data-testid={over ? `${id}-panel` : `${id}-over-closed`}
+        >
+          {overOnce && content}
+        </aside>
+      </>
+    )
+  }
+
+  return (
+    <aside
+      className={`relative flex h-full min-w-0 shrink flex-col overflow-hidden border-l border-line-chrome bg-surface-side ${
+        resizing ? '' : 'transition-[width] duration-200 ease-out motion-reduce:transition-none'
+      }`}
+      style={{ width: open ? width : RAIL_W }}
+      data-testid={open ? `${id}-panel` : `${id}-rail-shell`}
+    >
+      {open ? (
+        <>
+          <ResizeHandle
+            side="left"
+            min={PANEL_MIN / zoom}
+            max={PANEL_MAX}
+            onResize={onWidth}
+            onReset={() => onWidth(defaultWidth)}
+            onDraggingChange={setResizing}
+            testId={`${id}-resize`}
+          />
+          {content}
+        </>
+      ) : (
+        <CollapsedRail id={id} />
+      )}
+    </aside>
+  )
+}
+
+function PanelHeader({ id, children }: { id: PanelId; children: ReactNode }) {
+  const togglePanel = useStore((s) => s.togglePanel)
+  const sc = useShortcut()
+  return (
+    <DragRegion className="flex h-header items-center gap-2 border-b border-line-chrome px-3">
+      {children}
+      <span className="ml-auto flex shrink-0">
+        <IconButton label={`Collapse panel (${sc('mod', 'alt', 'B')})`} onClick={() => togglePanel(false)} testId={`${id}-close`} align="right">
+          <ChevronIcon open={false} size={PANEL_FOLD_ICON} />
+        </IconButton>
+      </span>
+    </DragRegion>
+  )
+}
+
+function CollapsedRail({ id }: { id: PanelId }) {
+  const togglePanel = useStore((s) => s.togglePanel)
+  const sc = useShortcut()
+  return (
+    <div className="flex h-full w-8 shrink-0 flex-col items-center" data-testid={`${id}-rail`}>
+      <DragRegion className="flex h-header w-full shrink-0 items-center justify-center">
+        <IconButton ref={overToggles[id]} label={`Expand panel (${sc('mod', 'alt', 'B')})`} onClick={() => togglePanel(true)} testId={`${id}-open`} align="right">
+          <span className="inline-flex rotate-180">
+            <ChevronIcon open={false} size={PANEL_FOLD_ICON} />
+          </span>
+        </IconButton>
+      </DragRegion>
+    </div>
+  )
+}

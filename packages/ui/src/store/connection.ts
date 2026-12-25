@@ -176,6 +176,8 @@ function applyWorkspaceSnapshot(snap: WorkspaceSnapshot, get: () => AppState, se
     }
   }
   if (typeof snap.panelWidth === 'number') get().setPanelWidth(snap.panelWidth)
+  if (typeof snap.assistantPanelOpen === 'boolean') set({ assistantPanelOpen: snap.assistantPanelOpen })
+  if (typeof snap.assistantPanelWidth === 'number') get().setAssistantPanelWidth(snap.assistantPanelWidth)
   if (typeof snap.sidebarWidth === 'number') get().setSidebarWidth(snap.sidebarWidth)
   if (typeof snap.sidebarHidden === 'boolean') set({ sidebarHidden: snap.sidebarHidden })
   const savedPolicy = (snap as { notifyPolicy?: unknown }).notifyPolicy
@@ -384,6 +386,8 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
       panelLayout: s.panelLayout,
       panelSplit: s.panelSplit,
       panelWidth: s.panelWidth,
+      assistantPanelOpen: s.assistantPanelOpen,
+      assistantPanelWidth: s.assistantPanelWidth,
       sidebarWidth: s.sidebarWidth,
       sidebarHidden: s.sidebarHidden,
       foldedProjects: s.foldedProjects,

@@ -2,7 +2,7 @@ import type { Platform } from '@cc/platform/ports'
 import { errorMessage } from '@cc/protocol/client'
 import { usePresence } from '../../components/presence.js'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { newSessionProjectOf, useStore, type AppState } from '../../store/store.js'
+import { assistantPanelShown, newSessionProjectOf, useStore, type AppState } from '../../store/store.js'
 import { useAppCatalog } from '../../store/app-catalog.js'
 import { projectLabelOf } from '../../store/names.js'
 import { addPickedFolder } from '../../app/addPickedFolder.js'
@@ -69,6 +69,7 @@ export function CommandPalette() {
   const askComposerFocus = useStore((s) => s.askComposerFocus)
   const openGit = useStore((s) => s.openGit)
   const togglePanel = useStore((s) => s.togglePanel)
+  const onAssistantPanel = useStore((s) => s.paletteOpen && assistantPanelShown(s))
   const toggleSettings = useStore((s) => s.toggleSettings)
   const toggleInbox = useStore((s) => s.toggleInbox)
   const openNewSession = useStore((s) => s.openNewSession)
@@ -130,7 +131,7 @@ export function CommandPalette() {
       { kind: 'action', id: 'shortcuts', label: 'Keyboard shortcuts', sub: 'The keys on this keyboard', run: () => setKeys(true), keepOpen: true },
       { kind: 'action', id: 'open-git', label: 'Open Git', sub: 'Changes · history · branches', run: () => openGit() },
       { kind: 'action', id: 'toggle-sidebar', label: 'Sidebar', sub: `${sc('mod', 'B')} · projects · sessions`, run: () => useStore.getState().toggleSidebar() },
-      { kind: 'action', id: 'toggle-panel', label: 'Evidence panel', sub: `${sc('mod', 'alt', 'B')} · changes · files`, run: () => togglePanel() },
+      { kind: 'action', id: 'toggle-panel', ...(onAssistantPanel ? { label: 'Sessions panel', sub: `${sc('mod', 'alt', 'B')} · the Assistant's sessions` } : { label: 'Evidence panel', sub: `${sc('mod', 'alt', 'B')} · changes · files` }), run: () => togglePanel() },
       { kind: 'action', id: 'nav-back', label: 'Go back', sub: `${nav(-1)} · the screen before`, run: () => useStore.getState().goBack() },
       { kind: 'action', id: 'nav-forward', label: 'Go forward', sub: `${nav(1)} · the screen after`, run: () => useStore.getState().goForward() },
       { kind: 'action', id: 'waiting', label: 'Waiting list', sub: `${sc('mod', 'I')} · everything waiting on you`, run: () => toggleInbox(true) },
@@ -184,6 +185,7 @@ export function CommandPalette() {
     openNewSession,
     openGit,
     togglePanel,
+    onAssistantPanel,
     toggleSettings,
     toggleInbox,
     devServer,

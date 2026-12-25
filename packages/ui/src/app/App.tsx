@@ -14,6 +14,7 @@ import { dialogOpen } from '../store/layers.js'
 import { useCounts } from '../store/selectors.js'
 import { Sidebar } from '../features/sidebar/Sidebar.jsx'
 import { EvidencePanel } from '../features/evidence/EvidencePanel.jsx'
+import { AssistantSessions } from '../features/assistant/AssistantSessions.jsx'
 import { Overlay, overlayCovers } from '../features/evidence/Overlay.jsx'
 import { SessionView } from '../features/session/SessionView.jsx'
 import { KeptDraftCard } from '../features/session/KeptDraft.jsx'
@@ -202,6 +203,7 @@ function Body() {
         <Overlay />
       </div>
       {hasEvidenceLane && <EvidencePanel />}
+      <AssistantSessions />
     </div>
   )
 }

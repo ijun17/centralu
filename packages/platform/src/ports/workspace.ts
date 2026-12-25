@@ -6,6 +6,8 @@ export type WorkspaceSnapshot = {
   panelLayout?: { tabs: string[]; active: string }[]
   panelSplit?: number
   panelWidth?: number
+  assistantPanelOpen?: boolean
+  assistantPanelWidth?: number
   sidebarWidth?: number
   sidebarHidden?: boolean
   markdownSource?: boolean

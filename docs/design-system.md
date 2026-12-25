@@ -92,7 +92,7 @@ Every card that waits on the person is drawn alike, by `WaitingCard`:
 ## 9. Motion
 
 - **Every change on screen is animated**: a fold or unfold, something appearing or leaving, a switch of view, rows added or removed, in about 150–200ms. It never delays or blocks input, and what leaves stays in the DOM until its exit ends, so nothing blinks (`Fold`, `usePresence`).
-- **The sidebar folds in 100ms**: a project, a session's children and the Assistant's children open and close faster than the rest, as the person folds them often while looking for a row (`Fold` `quick`). Reduced motion keeps its short fade.
+- **The sidebar folds in 100ms**: a project and a session's children open and close faster than the rest, as the person folds them often while looking for a row (`Fold` `quick`). Reduced motion keeps its short fade.
 - **A layer comes from where it opens and leaves the same way** (`cc-drop`, `cc-hang`, `cc-fade` and their `-out` classes in `index.css`).
 - **An exit is decided during render**, not in an effect (`usePresence`), so a layer does not blink before its exit.
 - **A line that changes its words changes in place** (`.cc-setup-swap`); a progress bar is a transition of its width.
@@ -135,7 +135,8 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A card that rests on the floor (a form, a settings card, a note in the conversation) | `Surface`, `dim` while it is not available; its pressed part is a `SurfaceButton` when it holds another button. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one |
 | A card that waits on the person (an approval, a question, a program's request) | `WaitingCard` and `WaitingFooter`, drawn as §8 says |
 | The answers of a card that asks for permission | `AnswerFooter` (`ApprovalCard.tsx`): the allow, named for what it does, then Deny, then Always when the card offers it, each a `Button` with `shape="answer"`: no frame, its key before the label |
-| A session's row under something that is not a project (the Assistant's children) | `SessionChildRow` (`features/sidebar/rows/`), with the project session row's look |
+| A panel at the right of the screen | `SidePanel` (`app/`): folding to its strip, its width by dragging and sliding over in a narrow window; the panel gives its header, its content and its own stored fold and width. One stands at a time, and ⌘⌥B folds the one on screen. |
+| A session's row in a panel (the Assistant's sessions) | `panelRow` (`features/sidebar/layout.ts`), with the sidebar row's fills, `SessionMark`, and the state in words at the end (`standing`), cut last |
 | A sidebar row that folds a group | Its chevron alone says it is folded: no count and no dot for what it hides |
 | A tooltip, or a list with a look of its own, placed under its anchor | `useAnchoredPlacement` (`anchored.ts`), closed by `useDismiss` |
 | "Are you sure?" in place | `InlineConfirm` (the question, Cancel, then the action, disabled while busy; `danger` when it destroys) |
