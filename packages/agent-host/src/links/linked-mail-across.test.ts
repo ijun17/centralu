@@ -579,7 +579,7 @@ describe('what became of mail between two linked computers, told while one of th
   const bothTakeMail = (hub: Hub) => eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
   const asked = async () => {
     const sender = await machineHost({ sessions: ['w1'], mail: true })
-    const recipient = await machineHost({ sessions: ['w2'], mail: true })
+    const recipient = await machineHost({ sessions: ['w2', 'w3'], mail: true })
     const hub = await hubHost(sender.port, { mail: true, second: recipient.port })
     await bothTakeMail(hub)
     await eventually(() => sender.hubs.mailHubs().length === 1 && recipient.hubs.mailHubs().length === 1)
@@ -617,6 +617,47 @@ describe('what became of mail between two linked computers, told while one of th
     broken = false
     hub.mail!.across.changed()
     await eventually(() => settledFor(sender, id, there) === 'done')
+  })
+
+  const told = (hub: Hub, count: number) =>
+    hub.mail!.across.rows(
+      Array.from({ length: count }, (_, i) => ({ messageId: `m2.m_${i}`, recipient: at(hub, `m2.${W2}`), sender: at(hub, `m1.${W1}`), deliveredAt: 1, readAt: null, settled: null, settledAt: null, answerId: null, releasedAt: null, releasedWhy: null })),
+      { machine: 'm2' },
+    )
+
+  it('sends only the rest again when a later part of many failed', async () => {
+    const { hub } = await asked()
+    await eventually(() => hub.store.settings.appSetting(WAITING) === null)
+    const link = hub.links.get('m1')!
+    const call = link.call.bind(link)
+    let calls = 0
+    link.call = async (method, ...rest) => {
+      if (method === 'host.mailRows' && calls++ > 0) throw new Error('The link is closed before the machine answered')
+      return call(method, ...rest)
+    }
+    await told(hub, 250)
+    await eventually(() => waiting(hub).length === 50)
+  })
+
+  it('waits for no computer that does not answer: neither the one that tells nor the receipts to others', async () => {
+    const { sender, hub } = await asked()
+    let answer = () => {}
+    sender.holdMethod('host.mailRows', new Promise<void>((r) => (answer = r)))
+    await told(hub, 1)
+    await hub.mail!.across.sync()
+    expect(waiting(hub).map((w) => w.row.messageId)).toContain('m2.m_0')
+    answer()
+    await eventually(() => hub.store.settings.appSetting(WAITING) === null)
+  })
+
+  it("names the successor to the sender's computer when the handoff came while that was away", async () => {
+    const { sender, recipient, hub, id } = await asked()
+    await linked(hub, 'm1', false)
+    recipient.mail!.hooks.handOver?.(W2, W3, 'all', [])
+    await eventually(() => waiting(hub).length > 0)
+    await linked(hub, 'm1', true)
+    await eventually(() => sender.store.mailbox.messages.recipient(id, at(hub, `m2.${W3}`)) !== undefined)
+    expect(sender.store.mailbox.messages.recipients(id)).toHaveLength(1)
   })
 
   it("tells the recipient's computer of an ask withdrawn while it was away", async () => {

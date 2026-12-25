@@ -13,8 +13,8 @@ export function onwardStore(settings: ListSettings | undefined): OnwardStore | u
   return settings?.list<OnwardRow>('mail.onwardRows', (x) => OnwardRow.safeParse(x).success)
 }
 
-export function waitingFor(store: OnwardStore | undefined, computer: string): OnwardRow[] {
-  return (store?.read() ?? []).filter((w) => w.computer === computer)
+export function waitingFor(store: OnwardStore | undefined, computer: string, most: number): OnwardRow[] {
+  return (store?.read() ?? []).filter((w) => w.computer === computer).slice(0, most)
 }
 
 export function keepOnward(store: OnwardStore | undefined, computer: string, rows: readonly MailRowState[], linked: (computer: string) => boolean): number {
@@ -22,7 +22,7 @@ export function keepOnward(store: OnwardStore | undefined, computer: string, row
   const newest = new Map<string, OnwardRow>()
   const all = [...before, ...rows.map((row) => ({ computer, row }))].filter((w) => linked(w.computer))
   for (const w of all.filter((a) => a.computer === computer)) {
-    const key = `${w.row.messageId}|${w.row.recipient}`
+    const key = `${w.row.messageId}|${w.row.recipient}|${w.row.sender ?? ''}`
     newest.delete(key)
     newest.set(key, w)
   }

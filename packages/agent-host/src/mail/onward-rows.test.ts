@@ -18,8 +18,8 @@ it('keeps 500 receipts for each computer and says how many of the oldest were dr
   expect(keepOnward(store, 'm1', rows(500), linked)).toBe(0)
   expect(keepOnward(store, 'm2', rows(3), linked)).toBe(0)
   expect(keepOnward(store, 'm1', rows(2, 500), linked)).toBe(2)
-  expect(waitingFor(store, 'm1').map((w) => w.row.messageId)).toEqual(rows(500, 2).map((r) => r.messageId))
-  expect(waitingFor(store, 'm2')).toHaveLength(3)
+  expect(waitingFor(store, 'm1', 1000).map((w) => w.row.messageId)).toEqual(rows(500, 2).map((r) => r.messageId))
+  expect(waitingFor(store, 'm2', 1000)).toHaveLength(3)
 })
 
 it('drops the receipts of a computer that is no longer linked when others are kept, and keeps no new ones for it', () => {
@@ -36,8 +36,8 @@ it('writes nothing when told the same again, and keeps a state that came while a
   keepOnward(store, 'm1', [row(1), row(2)], linked)
   keepOnward(store, 'm1', [row(1), row(2)], linked)
   expect(store.writes).toBe(1)
-  const passing = waitingFor(store, 'm1')
+  const passing = waitingFor(store, 'm1', 1000)
   keepOnward(store, 'm1', [row(1, 5)], linked)
   passedOnward(store, passing)
-  expect(waitingFor(store, 'm1').map((w) => w.row)).toEqual([row(1, 5)])
+  expect(waitingFor(store, 'm1', 1000).map((w) => w.row)).toEqual([row(1, 5)])
 })
