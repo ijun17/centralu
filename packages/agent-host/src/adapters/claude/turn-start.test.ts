@@ -249,7 +249,10 @@ describe('a message with a text ahead of it', () => {
     }
     handle.send('hello', HELLO)
     await vi.advanceTimersByTimeAsync(TURN_START_MS)
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { message: expect.stringMatching(/^1 message\(s\) got no turn from Claude Code/) } })
+    expect(events.slice(-2)).toEqual([
+      expect.objectContaining({ type: 'notice', level: 'warning', text: expect.stringMatching(/^1 message\(s\) got no turn from Claude Code/), undelivered: ['hello'] }),
+      expect.objectContaining({ type: 'error', error: expect.objectContaining({ message: expect.stringMatching(/^Claude Code started no turn/) }) }),
+    ])
     await handle.dispose()
   })
 
@@ -290,13 +293,16 @@ describe('input the CLI starts no turn for (#2377)', () => {
     await handle.dispose()
   })
 
-  it('the person’s input is said not delivered', async () => {
+  it('the person’s input is said not delivered, and goes back to them (#3141)', async () => {
     vi.useFakeTimers()
     const { handle, events } = await ran('silent-person')
     cli.answer = () => {}
     handle.send('hello', { origin: { kind: 'human' } })
     await vi.advanceTimersByTimeAsync(TURN_START_MS)
-    expect(events.at(-1)).toMatchObject({ type: 'error', error: { message: expect.stringMatching(/^1 message\(s\) got no turn from Claude Code/) } })
+    expect(events.slice(-2)).toEqual([
+      expect.objectContaining({ type: 'notice', level: 'warning', text: expect.stringMatching(/^1 message\(s\) got no turn from Claude Code/), undelivered: ['hello'] }),
+      expect.objectContaining({ type: 'error', error: expect.objectContaining({ message: expect.stringMatching(/^Claude Code started no turn/) }) }),
+    ])
     expect(handle.queuedInputs!()).toBe(0)
     await handle.dispose()
   })

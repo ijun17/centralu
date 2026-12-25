@@ -123,7 +123,7 @@ function world(kind: Kind, opts: { stopConfirmMs?: number; resume?: string | nul
   const spawned: FakeProc[] = []
   const wire = new ScriptedWire(kind, spawned, opts.turns)
   const events: NormalizedEvent[] = []
-  const session = new CoreSession(
+  const session: CoreSession = new CoreSession(
     {
       sessionId: 's1',
       resumeExternalId: opts.resume ?? null,
@@ -137,7 +137,10 @@ function world(kind: Kind, opts: { stopConfirmMs?: number; resume?: string | nul
       },
       stopConfirmMs: opts.stopConfirmMs ?? 60_000,
     },
-    (e) => events.push(e),
+    (e) => {
+      events.push(e)
+      if (e.type === 'error' && e.error.code === 'adapter_crashed') void session.dispose()
+    },
     wire,
   )
   return { wire, events, session, spawned }
@@ -148,7 +151,7 @@ function said(events: readonly NormalizedEvent[]): string[] {
     if (e.type === 'state_change') return [e.state === 'working' ? 'working' : `waiting:${e.reason ?? ''}`]
     if (e.type === 'turn_complete') return ['complete']
     if (e.type === 'session_live') return [`live:${e.reason ?? ''}`]
-    if (e.type === 'error') return [e.error.code === 'adapter_crashed' ? 'crashed' : e.error.message.includes('still queued') ? 'undelivered' : `error:${e.error.retryable}`]
+    if (e.type === 'error') return [e.error.code === 'adapter_crashed' ? 'crashed' : `error:${e.error.retryable}`]
     if (e.type === 'notice' && e.text.includes('still queued')) return ['handed back']
     return []
   })
@@ -192,10 +195,10 @@ class Model {
         if (this.phase === 'closed' || !this.procAlive) break
         this.procAlive = false
         this.phase = 'closed'
-        if (this.queue.length) this.said.push('undelivered')
-        for (const q of this.queue.splice(0)) this.outcome.set(q, 'fail')
         if (this.running) for (const r of this.running) this.outcome.set(r, 'fail')
         this.said.push(this.running ? 'crashed' : 'live:asleep')
+        if (this.queue.length) this.said.push('handed back')
+        for (const q of this.queue.splice(0)) this.outcome.set(q, 'fail')
         this.running = null
         break
       case 'dispose':
@@ -527,9 +530,25 @@ describe('a tool whose Stop ends its process (agy)', () => {
       const waiting = w.session.sendTracked('two')
       await expect(waiting).rejects.toThrow()
       await settle()
-      expect(said(w.events)).toEqual(['working', 'waiting:interrupted', 'undelivered', 'crashed'])
+      expect(said(w.events)).toEqual(['working', 'waiting:interrupted', 'crashed', 'handed back'])
       expect(w.spawned[1]?.exitCode).not.toBeNull()
     }
+  })
+
+  it.each(['crash', 'no restart', 'uninstalled'] as const)('gives the person back what waited, after the error that says why: %s (#3141)', async (how) => {
+    const w = world('agy')
+    await w.session.ready
+    w.session.send('one')
+    if (how !== 'crash') w.session.interrupt()
+    if (how === 'no restart') w.wire.open = async () => Promise.reject(new Error('no init'))
+    if (how === 'uninstalled') w.wire.gone = 'launch'
+    w.session.send('two', { origin: { kind: 'human' } })
+    if (how === 'crash') w.spawned[0]?.exit(1)
+    await settle()
+    expect(w.events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
+      expect.objectContaining({ type: 'error', error: expect.objectContaining({ code: how === 'uninstalled' ? 'tool_not_installed' : 'adapter_crashed', message: expect.not.stringContaining('message(s)') }) }),
+      expect.objectContaining({ type: 'notice', level: 'warning', undelivered: ['two'], closed: true }),
+    ])
   })
 
   it('fails the input a wire could not write, and goes on with the next', async () => {
@@ -558,7 +577,6 @@ describe('a tool whose Stop ends its process (agy)', () => {
       await settle()
       const errors = w.events.filter((e) => e.type === 'error')
       expect(errors, gone).toMatchObject([
-        { error: { code: 'internal', retryable: false } },
         { error: { code: 'tool_not_installed', message: 'Tool is not installed. Install it with its installer.', retryable: false } },
       ])
     }

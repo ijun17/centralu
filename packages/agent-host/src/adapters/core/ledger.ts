@@ -2,7 +2,7 @@ import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { INTERRUPTED_BY_TOOL, type AgentProcess, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
 import { InputReceipts } from '../input-receipts.js'
-import { personsWords, stopNotEnded, undeliveredError, undeliveredNotice, type PersonsWords } from '../session-kit.js'
+import { personsWords, stopNotEnded, undeliveredNotice, type PersonsWords } from '../session-kit.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
 import { isMissingProgram, SessionProcess, toolNotInstalled, type ToolStart } from './tool-process.js'
 
@@ -185,7 +185,6 @@ export class CoreSession<W extends ToolWire = ToolWire> {
       if (Reflect.get(failure, 'code') === 'tool_not_installed') return this.goneMissing()
       const proc = this.live
       this.phase = 'closed'
-      this.dropQueue('were still queued when the agent could not start again')
       this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'adapter_crashed', message: withStderrTail(`${this.wire.label} could not start again: ${failure.message}`, proc), retryable: true } })
       await this.process.close()
       return
@@ -199,9 +198,9 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     if (this.closed) return
     this.phase = 'closed'
     this.launching = false
-    this.dropQueue('were still queued when the agent could not start again')
     const answer = toolNotInstalled(this.wire.label, this.wire.install)
     this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'tool_not_installed', message: answer.message, retryable: false } })
+    this.handBackQueue('were still queued when the agent could not start again')
     await this.process.close()
   }
 
@@ -288,7 +287,6 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     this.wire.releaseCards()
     this.turn = null
     if (turn?.stopTimer) clearTimeout(turn.stopTimer)
-    this.dropQueue('were still queued when the agent exited')
     const failure = new Error(`${this.wire.label} exited${code === null ? '' : ` (code ${code})`}`)
     if (turn) {
       this.wire.turnOver()
@@ -301,29 +299,20 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     }
   }
 
-  private dropQueue(when: string): void {
-    const count = this.takeQueue(when).length
-    if (count > 0) this.emit(undeliveredError(this.sessionId, count, when))
-  }
-
   private handBackQueue(when: string): void {
-    const dropped = this.takeQueue(when)
+    const dropped = this.queue.splice(0)
+    this.receipts.fail(dropped.map((q) => q.input.id), new Error(`${dropped.length} message(s) ${when}`))
     const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => q.words ?? []), this.phase === 'closed')
     if (said) this.emit(said)
   }
 
-  private takeQueue(when: string): Queued[] {
-    const taken = this.queue.splice(0)
-    if (taken.length > 0) this.receipts.fail(taken.map((q) => q.input.id), new Error(`${taken.length} message(s) ${when}`))
-    return taken
-  }
-
   async dispose(): Promise<void> {
-    if (this.phase === 'closed') return
-    const turn = this.turn
+    const open = this.phase !== 'closed'
     this.phase = 'closed'
-    this.wire.releaseCards()
+    if (open) this.wire.releaseCards()
     this.handBackQueue('were still queued when the session closed')
+    if (!open) return
+    const turn = this.turn
     this.turn = null
     if (turn) {
       this.wire.turnOver('Centralu stopped this session while the call ran')

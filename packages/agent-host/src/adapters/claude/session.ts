@@ -12,7 +12,7 @@ import { startToolProcess, toolNotInstalled } from '../core/tool-process.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { ClaudeStreamNormalizer } from './normalize.js'
 import { noCodeIntelligenceSettings } from './lsp-plugins.js'
-import { adapterNotice, couldNotStop, personsWords, stopUndelivered, undeliveredError, undeliveredNotice } from '../session-kit.js'
+import { adapterNotice, couldNotStop, personsWords, stopUndelivered, undeliveredNotice } from '../session-kit.js'
 import { MidTurnLedger } from '../core/mid-turn-ledger.js'
 import { ClaudeCards } from './session-cards.js'
 import { ClaudeServers } from './session-servers.js'
@@ -577,14 +577,15 @@ export class ClaudeSession implements SessionHandle {
   }
 
   private notStarted(): void {
-    const untracked = this.untrackedInputs()
-    if (this.closed || untracked + this.ledger.untaken === 0) return
+    if (this.closed || this.untrackedInputs() + this.ledger.untaken === 0) return
     const within = `in ${TURN_START_MS / 1000} s`
+    const lost = [...this.personInputs.values(), ...this.queue.filter(ofPerson)]
     this.queue = this.queue.filter((input) => input.quiet)
     this.personInputs.clear()
     this.ledger.failTracked(new Error(`Claude Code started no turn for it ${within}`))
-    const ended = untracked > 0 ? undeliveredError(this.sessionId, untracked, `got no turn from Claude Code ${within}`) : { type: 'error' as const, sessionId: this.sessionId, error: { code: 'internal' as const, message: `Claude Code started no turn for its input ${within}, so it did not run`, retryable: true } }
-    this.ledger.endSaid([ended], undefined, null)
+    const said = undeliveredNotice(this.sessionId, lost.length, `got no turn from Claude Code ${within}`, lost.flatMap((input) => input.words ?? []))
+    const error = { code: 'internal' as const, message: `Claude Code started no turn for its input ${within}, so it did not run`, retryable: true }
+    this.ledger.endSaid([...(said ? [said] : []), { type: 'error', sessionId: this.sessionId, error }], undefined, null)
   }
 
   private reportUndelivered(count: number, mine: readonly string[]): void {

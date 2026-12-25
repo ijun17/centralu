@@ -15,17 +15,9 @@ export function personsWords(text: string, opts: { origin?: InputOrigin; words?:
   return words === undefined ? {} : { words: withAttachmentPaths(words, opts.attachments) }
 }
 
-export function undeliveredText(count: number, when: string): string {
-  return `${count} message(s) ${when} and were not delivered — please resend`
-}
-
-export function undeliveredError(sessionId: string, count: number, when: string): NormalizedEvent {
-  return { type: 'error', sessionId, error: { code: 'internal', message: undeliveredText(count, when), retryable: false } }
-}
-
 export function undeliveredNotice(sessionId: string, count: number, when: string, mine: readonly string[], closed = false): NormalizedEvent | null {
   if (count === 0) return null
-  const text = undeliveredText(count, when)
+  const text = `${count} message(s) ${when} and were not delivered — please resend`
   const back = mine.map((m) => m.replace(/^\n+/, '')).filter((m) => m !== '')
   return { type: 'notice', sessionId, level: 'warning', text, ...(back.length > 0 ? { undelivered: back, ...(closed ? { closed } : {}) } : {}) }
 }

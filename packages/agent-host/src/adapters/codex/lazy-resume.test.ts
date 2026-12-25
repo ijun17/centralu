@@ -104,29 +104,21 @@ describe('codex lazy resume — like Claude', () => {
     ).rejects.toThrow(/already open elsewhere/)
   })
 
-  it('a lock error after the window keeps conversation_locked, said once, naming the message it swallowed (#168)', { timeout: 10_000 * SLOW }, async () => {
+  it('a lock error after the window keeps conversation_locked, said once, and gives the message sent meanwhile back after it (#168, #3141)', { timeout: 10_000 * SLOW }, async () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
     const h = await new CodexAdapter({ git: NO_GIT }).createSession(
       { sessionId: 's5', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'held' },
       (e) => events.push(e),
     )
-    h.send('message sent while it was opening')
+    h.send('message sent while it was opening', { origin: { kind: 'human' } })
 
     state.rejecters.get('thread/resume')!(new Error('thread 01a0fd98-ac0b-7cf3-8dd9-a342a98dcac6 already has an active writer'))
     await tick()
     await tick()
-    const errors = events.filter((e) => e.type === 'error')
-    expect(errors).toEqual([
-      {
-        type: 'error',
-        sessionId: 's5',
-        error: {
-          code: 'conversation_locked',
-          message: expect.stringMatching(/already open elsewhere.*1 message\(s\) were sent while it was opening and were not delivered/),
-          retryable: true,
-        },
-      },
+    expect(events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
+      { type: 'error', sessionId: 's5', error: { code: 'conversation_locked', message: expect.stringMatching(/already open elsewhere(?!.*message\(s\))/), retryable: true } },
+      { type: 'notice', sessionId: 's5', level: 'warning', text: expect.stringMatching(/^1 message\(s\) were sent while it was opening and were not delivered/), undelivered: ['message sent while it was opening'], closed: true },
     ])
     expect(methods()).not.toContain('turn/start')
   })
@@ -150,7 +142,7 @@ describe('codex lazy resume — like Claude', () => {
     expect(methods()).not.toContain('turn/start')
   })
 
-  it('a resume past its cap names the messages sent meanwhile in the crash, once', { timeout: 10_000 * SLOW }, async () => {
+  it('a resume past its cap is said once, and gives the messages sent meanwhile back after it (#3141)', { timeout: 10_000 * SLOW }, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       state.hang.add('thread/resume')
@@ -159,21 +151,13 @@ describe('codex lazy resume — like Claude', () => {
         { sessionId: 's7', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'slow-thread' },
         (e) => events.push(e),
       )
-      h.send('message while it wakes')
+      h.send('message while it wakes', { origin: { kind: 'human' } })
       await vi.advanceTimersByTimeAsync(150_000)
       state.rejecters.get('thread/resume')!(new Error('request cancelled while closing the codex connection'))
       await vi.advanceTimersByTimeAsync(0)
-      const errors = events.filter((e) => e.type === 'error')
-      expect(errors).toEqual([
-        {
-          type: 'error',
-          sessionId: 's7',
-          error: {
-            code: 'adapter_crashed',
-            message: expect.stringMatching(/did not finish within 150 seconds — 1 message\(s\) were sent while it was opening and were not delivered/),
-            retryable: true,
-          },
-        },
+      expect(events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
+        { type: 'error', sessionId: 's7', error: { code: 'adapter_crashed', message: 'Resuming codex did not finish within 150 seconds', retryable: true } },
+        { type: 'notice', sessionId: 's7', level: 'warning', text: expect.stringMatching(/^1 message\(s\) were sent while it was opening and were not delivered/), undelivered: ['message while it wakes'], closed: true },
       ])
     } finally {
       vi.useRealTimers()

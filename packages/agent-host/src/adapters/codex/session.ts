@@ -15,7 +15,7 @@ import { reconcileOpenedThread, threadSettingsChanged, threadSettingsOf, type Co
 import { CodexRequestInputs } from './token-readings.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { RetryActivity } from '../retry-activity.js'
-import { personsWords, undeliveredText } from '../session-kit.js'
+import { personsWords } from '../session-kit.js'
 import { sandboxConfig, type SandboxGit } from './sandbox.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { CodexRequests } from './server-requests.js'
@@ -389,14 +389,8 @@ export class CodexSession implements SessionHandle {
       emit: (e) => this.emit(e),
       closed: () => this.ledger.closed,
       ready: this.ready,
-      unsentNote: () => this.unsentNote(),
       dispose: () => this.dispose(),
     })
-  }
-
-  private unsentNote(): string {
-    const unsent = this.ledger.takeQueued()
-    return unsent > 0 ? ` — ${undeliveredText(unsent, 'were sent while it was opening')}` : ''
   }
 
   dispose(): Promise<void> {

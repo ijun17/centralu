@@ -105,12 +105,13 @@ describe('a tool that takes input mid-turn: the queue', () => {
     expect(wire.writes.map((w) => [w.texts, w.queued])).toEqual([[['a'], false], [['b'], false]])
   })
 
-  it('a Stop while it opens drops what was sent, fails the tracked, and says the stop itself, as no turn will (#168)', async () => {
-    const { wire, ledger, said, observe } = setup()
-    ledger.send('a')
+  it('a Stop while it opens gives back what was sent, fails the tracked, and says the stop itself, as no turn will (#168, #3141)', async () => {
+    const { wire, ledger, said, events, observe } = setup()
+    ledger.send('a', undefined, { words: 'a' })
     void ledger.sendTracked('b', observe('b')).catch(() => {})
     ledger.interrupt()
-    expect(said).toEqual(['b:fail The parent note was stopped before it finished', 'waiting_input:interrupted'])
+    expect(said).toEqual(['b:fail The parent note was stopped before it finished', 'notice', 'waiting_input:interrupted'])
+    expect(events[0]).toMatchObject({ text: expect.stringMatching(/^1 message\(s\) were sent while it was opening/), undelivered: ['a'] })
     ledger.send('c')
     wire.opened.resolve()
     await ledger.ready
@@ -392,6 +393,28 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
     await tick()
     expect(said.slice(-2)).toEqual(['b:fail busy', 'error'])
     expect(wire.log).toEqual(['releaseCards'])
+  })
+
+  it('a write whose answer is lost after its turn began keeps the words: the tool runs them (#3141)', async () => {
+    const { wire, ledger, events } = await ready()
+    ledger.send('a', undefined, { words: 'a' })
+    await tick()
+    ledger.taken(wire.writes[0]!.inputs, 't1')
+    wire.writes[0]!.reply.reject(new Error('no response'))
+    await tick()
+    expect(events).toEqual([expect.objectContaining({ type: 'error' })])
+  })
+
+  it('a write the tool refused gives the person back their words, beside the error (#3141)', async () => {
+    const { wire, ledger, events } = await ready()
+    ledger.send('a notice\n\na', undefined, { words: 'a' })
+    await tick()
+    wire.writes[0]!.reply.reject(new Error('busy'))
+    await tick()
+    expect(events).toEqual([
+      { type: 'notice', sessionId: 's1', level: 'warning', text: '1 message(s) got no turn from Tool and were not delivered — please resend', undelivered: ['a'] },
+      expect.objectContaining({ type: 'error', error: expect.objectContaining({ message: 'refused: busy' }) }),
+    ])
   })
 })
 
