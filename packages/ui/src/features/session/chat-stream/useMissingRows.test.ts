@@ -1,7 +1,7 @@
 import { act, createElement, Fragment, useLayoutEffect, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
+import { _resetIOSDetectionForTests as looksAtTheDeviceAgain, useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import { GAP_ROW } from '../../../store/historyGap.js'
 import { useStore, type ChatItem } from '../../../store/store.js'
 import { writeScroll } from '../scroll.js'
@@ -126,6 +126,7 @@ function rowsAreMeasured() {
 }
 const personScrollsTo = (top: number) => void (page.top = keepInside(top))
 const itsEventComes = () => act(() => hears(page.top, true))
+const scrollingEnds = () => act(() => hears(page.top, false))
 const listSettles = () => {
   itsEventComes()
   rowsAreMeasured()
@@ -182,6 +183,7 @@ afterEach(() => {
   act(() => root.unmount())
   useStore.setState({ chat: {}, history: {}, loadOlder })
   vi.unstubAllGlobals()
+  looksAtTheDeviceAgain()
 })
 
 describe('the words read stay in place as earlier messages come in', () => {
@@ -247,6 +249,7 @@ describe('the words read stay in place as earlier messages come in', () => {
 
   it('a message above the view grows before the app hears of the new place', () => {
     loadsWhileReading(100)
+    scrollingEnds()
     pageComesIn(whole)
     const before = wordsInView()
     const above = page.drawn.findLast(({ seq }) => wordsAt(seq) + heightOf(seq) <= 0)!
@@ -296,6 +299,16 @@ describe('nothing is moved', () => {
     listSettles()
     expect(wordsAt(36)).toBe(before)
   })
+
+  it('once more when the scroll ends on an iPhone, where the list puts its own corrections off until then', () => {
+    vi.stubGlobal('navigator', { userAgent: 'iPhone' })
+    looksAtTheDeviceAgain()
+    loadsWhileReading(100)
+    pageComesIn(whole)
+    const before = wordsInView()
+    scrollingEnds()
+    expect(wordsInView()).toEqual(before)
+  })
 })
 
 it('a page on its way is not asked for again', () => {
@@ -342,8 +355,8 @@ describe('at a line for messages not loaded', () => {
   })
 
   it('read above it while a page for the top is on its way: the newest messages read again below it move nothing', () => {
-    loadsWhileReading(above, { chat: around })
-    expectWordsStay(sideOf(wordsInView(), false), () => pageComesIn([...upper, GAP_ROW, ...rows(15, 20), ...lower]))
+    loadsWhileReading(above - ROW, { chat: [...rows(2, 10), GAP_ROW, ...lower] })
+    expectWordsStay(sideOf(wordsInView(), false), () => pageComesIn([...rows(2, 10), GAP_ROW, ...rows(15, 20), ...lower]))
   })
 
   it('scrolled far from it while the page loads, where it is not drawn: the words read now stay', () => {
