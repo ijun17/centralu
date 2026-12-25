@@ -90,7 +90,7 @@ export function sidebarGroupTests(): void {
     })
 
     for (const [label, width] of [['narrow', 0], ['wide', 420]] as const) {
-      test(`every fold button stands clear of the content beside it and the drop line is as wide as its row, ${label} sidebar`, async ({ page }) => {
+      test(`every fold button stands clear of the content beside it and the drop line runs from its mark to the row's end, ${label} sidebar`, async ({ page }) => {
         const { plain, appKey } = await seed(page)
         await page.evaluate((w) => (window as any).__store.getState().setSidebarWidth(w), width)
         await page.evaluate(
@@ -142,8 +142,8 @@ export function sidebarGroupTests(): void {
             el.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 5, clientY: r.top + 2 }))
           }, parent)
           await expect
-            .poll(() => li.evaluate((el) => parseFloat(getComputedStyle(el, '::after').width) - el.getBoundingClientRect().width))
-            .toBeCloseTo(0, 0)
+            .poll(() => li.evaluate((el) => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el, '::after').width)))
+            .toBeCloseTo(await markX(page, `session-row-${id}`), 0)
           await li.evaluate((el) => el.dispatchEvent(new DragEvent('dragleave', { bubbles: true })))
         }
       })
