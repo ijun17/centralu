@@ -281,7 +281,7 @@ export function useChatScroll({
     }
   }, [sessionId, scrollRef, setStickToBottom, setScrollAnchor, stickToBottom, setAnchoring])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (searchTarget && landedSearchAt.current !== searchTarget.at) {
       landed.current = false
       landedSearchAt.current = searchTarget.at
@@ -334,7 +334,7 @@ export function useChatScroll({
     toEnd(el)
   }, [totalSize, scrollRef, stickToBottom, toEnd])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
 
