@@ -42,9 +42,10 @@ export const CAPTURE_SCRIPT = `(function () {
   function picture(page, scheme) {
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" style="color-scheme:' + scheme + '"><foreignObject width="100%" height="100%">' +
       new XMLSerializer().serializeToString(page) + '</foreignObject></svg>'
-    return new Promise(function (loaded) {
+    return new Promise(function (loaded, failed) {
       var pic = new Image()
       pic.onload = function () { loaded(pic) }
+      pic.onerror = failed
       pic.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
     })
   }
@@ -79,11 +80,6 @@ export const CAPTURE_SCRIPT = `(function () {
       } catch (e) {}
     }
     clone.querySelectorAll('script').forEach(function (s) { s.remove() })
-    clone.querySelectorAll('style').forEach(function (s) {
-      s.textContent = s.textContent.replace(/[(] *prefers-color-scheme *: *(dark|light) *[)]/gi, function (_, m) {
-        return m.toLowerCase() === mode ? '(min-width: 0px)' : '(max-width: 0px)'
-      })
-    })
     clone.style.minHeight = H + 'px'
     clone.style.background = bg
     clone.style.colorScheme = scheme
@@ -106,7 +102,7 @@ export const CAPTURE_SCRIPT = `(function () {
     var whole = picture(clone, scheme)
     if (!held.length) return whole.then(draw).then(send)
     held.forEach(function (h) { h.copy.style.setProperty('object-position', '-99999px 0', 'important') })
-    Promise.all([whole, picture(clone, scheme)]).then(function (pics) {
+    return Promise.all([whole, picture(clone, scheme)]).then(function (pics) {
       var bare = draw(pics[1]), until = performance.now() + IMAGES_MS
       function again() {
         var now = draw(pics[0])
@@ -117,16 +113,24 @@ export const CAPTURE_SCRIPT = `(function () {
       again()
     })
   }
+  function start() {
+    Promise.resolve().then(capture).catch(function () { post({ kind: 'preview', png: null }) })
+  }
   function later() {
     var fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()
-    fonts.then(function () { requestAnimationFrame(function () { requestAnimationFrame(capture) }) })
+    fonts.then(function () { requestAnimationFrame(function () { requestAnimationFrame(start) }) })
   }
   if (document.readyState === 'complete') later()
   else window.addEventListener('load', later)
 })()`
 
+export const withFirst = (html: string, first: string): string => `<!doctype html>${first}${html.replace(/^\uFEFF/, '')}`
+
+export function withLinkRelay(html: string): string {
+  return withFirst(html, `<script>${LINK_RELAY_SCRIPT}</script>`)
+}
+
 export function captureOnly(html: string, nonce: string): string {
-  const doctype = /^\s*<!doctype[^>]*>/i.exec(html)?.[0] ?? ''
   const policy = `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'">`
-  return `${doctype}${policy}${html.slice(doctype.length)}<script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`
+  return `${withFirst(html, policy)}<script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`
 }

@@ -83,6 +83,13 @@ export class MailMoves {
     })
   }
 
+  renameRow(messageId: string, from: string, to: string): void {
+    this.t.transaction(() => {
+      this.t.db.prepare(`UPDATE mail_recipients SET recipient = ? WHERE message_id = ? AND recipient = ?`).run(to, messageId, from)
+      this.carryRelease(messageId, from, to)
+    })
+  }
+
   movable(from: string, to: string, scope: HandOverScope): string[] {
     const inScope =
       scope === 'all'

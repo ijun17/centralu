@@ -8,10 +8,23 @@ import { endHosts, exitsSoon, rpc, setup, startHost } from './host-process.test-
 
 afterEach(endHosts)
 
-const { existsSync, readdirSync, rmSync, writeFileSync } = realOs().files
+const { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } = realOs().files
 const { join } = realOs().paths.path
 
 const WAIT = { timeout: 30_000 * SLOW, interval: 50 }
+
+it('a real host answers first, says where its start took the time, and only then looks for leftover worktrees', async () => {
+  const s = setup()
+  mkdirSync(join(s.dir, 'worktrees', 'p-gone', randomUUID()), { recursive: true })
+  const host = startHost(s, ['--watch-parent'])
+  await host.ready
+  await vi.waitFor(() => expect(s.log()).toContain('[worktree] kept 1 folder(s)'), WAIT)
+  const [took, swept] = ['[agent-host] start took ', '[worktree] kept 1 folder(s)'].map((line) => s.log().indexOf(line))
+  expect(took).toBeGreaterThan(-1)
+  expect(swept).toBeGreaterThan(took!)
+  host.p.stdin.end()
+  expect(await exitsSoon(host)).toBe(0)
+}, 60_000 * SLOW)
 
 it('a real host killed while a start is being set up leaves a worktree that the next host removes, with its branch', async () => {
   const s = setup()

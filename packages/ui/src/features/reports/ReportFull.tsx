@@ -10,9 +10,12 @@ import { useStore } from '../../store/store.js'
 import { REPORT_FRAME_SANDBOX } from './PreviewCapture.jsx'
 import { reportPostOf } from './previews.js'
 import { ReportMenu } from './ReportMenu.jsx'
+import { useShownMode } from './useShownMode.js'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 const OPENABLE = /^(https?:|mailto:)/i
+
+const listAgain = () => void useStore.getState().refreshReports()
 
 export function ReportFull({ report }: { report: ReportEntry }) {
   const platform = usePlatform()
@@ -20,19 +23,28 @@ export function ReportFull({ report }: { report: ReportEntry }) {
   const [frame, setFrame] = useState<RpcResult<'reports.frame'> | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [link, setLink] = useState<string | null>(null)
+  const mode = useShownMode()
 
   useEffect(() => {
     let live = true
     setFrame(null)
     setFailed(null)
-    platform.reports.frame({ id: report.id, hostOrigin: window.location.origin, machine: report.machine }).then(
-      (f) => live && setFrame(f),
-      (e: unknown) => live && setFailed(errorMessage(e)),
+    platform.reports.frame({ id: report.id, hostOrigin: window.location.origin, machine: report.machine, modifiedAt: report.modifiedAt, mode }).then(
+      (f) => {
+        if (!live) return
+        setFrame(f)
+        if (!f.url) listAgain()
+      },
+      (e: unknown) => {
+        if (!live) return
+        setFailed(errorMessage(e))
+        listAgain()
+      },
     )
     return () => {
       live = false
     }
-  }, [platform, report.id, report.modifiedAt, report.machine])
+  }, [platform, report.id, report.modifiedAt, report.machine, mode])
 
   useEffect(() => {
     const heard = (e: MessageEvent) => {
@@ -96,6 +108,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
             key={frame.url}
             ref={frameRef}
             src={frame.url}
+            onLoad={listAgain}
             title={report.title}
             sandbox={REPORT_FRAME_SANDBOX}
             className="cc-fade min-h-0 w-full flex-1 border-0"
