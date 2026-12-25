@@ -13,6 +13,7 @@ export function useMissingRows({
   virtualizer,
   stickToBottom,
   stillLanding,
+  knownTop,
 }: {
   sessionId: string
   scrollRef: RefObject<HTMLDivElement | null>
@@ -20,6 +21,7 @@ export function useMissingRows({
   virtualizer: Virtualizer<HTMLDivElement, Element>
   stickToBottom: RefObject<boolean>
   stillLanding: RefObject<boolean>
+  knownTop: RefObject<number>
 }) {
   const listRef = useRef<HTMLDivElement>(null)
   const reading = useRef<{ seq: number; bottom: number; inGap: boolean } | null>(null)
@@ -32,7 +34,12 @@ export function useMissingRows({
   }
   const readsBelowLine = (inGap: boolean) => ((inGap ? bottomOf(GAP_ROW.seq) : listTop()) ?? 0) < (scrollRef.current?.clientHeight ?? 0) / 2
 
+  const noteTop = () => {
+    knownTop.current = scrollRef.current?.scrollTop ?? 0
+  }
+
   const noteReading = (inGap: boolean) => {
+    noteTop()
     const top = listTop()
     const line = readsBelowLine(inGap) ? (inGap ? bottomOf(GAP_ROW.seq) : top) : null
     const row = anchorAt(Math.max(0, line ?? 0) - top, virtualizer.measurementsCache, chat)
@@ -49,13 +56,21 @@ export function useMissingRows({
     const held = reading.current
     if (!el || !held || stickToBottom.current || stillLanding.current) return
     const bottom = bottomOf(held.seq)
-    if (bottom !== null && Math.abs(bottom - held.bottom) >= 1) el.scrollTop += bottom - held.bottom
+    if (bottom === null) return
+    const unseenUp = knownTop.current - el.scrollTop
+    noteTop()
+    if (Math.abs(bottom - held.bottom) < 1) return
+    if (unseenUp > el.clientHeight) return void (reading.current = null)
+    held.bottom += unseenUp
+    el.scrollTop += bottom - held.bottom
+    noteTop()
   })
 
   const onScroll = () => {
     const held = reading.current
     if (!held) return
     if (useStore.getState().history[sessionId]?.loading) return noteReading(held.inGap)
+    noteTop()
     const bottom = bottomOf(held.seq)
     reading.current = bottom === null || bottom > (scrollRef.current?.clientHeight ?? 0) ? null : { ...held, bottom }
   }
