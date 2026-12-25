@@ -24,8 +24,19 @@ async function session() {
     const r = await answerOrCard(() => sdk.canUseTool!(name, input), () => asks().length)
     return r === 'still asking' ? r : r.behavior
   }
-  return { handle, canUseTool: sdk.canUseTool!, asks, answer }
+  return { handle, events, canUseTool: sdk.canUseTool!, asks, answer }
 }
+
+describe('closing with a card open and a message queued (#3111)', () => {
+  it('takes the card down first, so the session’s last word is the message it never got', async () => {
+    const { handle, events, canUseTool } = await session()
+    handle.send('and the docs', { origin: { kind: 'human' } })
+    void canUseTool('Edit', EDIT)
+    await handle.dispose()
+    expect(events.map((e) => e.type).filter((t) => t === 'approval_resolved' || t === 'notice')).toEqual(['approval_resolved', 'notice'])
+    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', undelivered: ['and the docs'], closed: true }))
+  })
+})
 
 describe('"Always allow" for Claude file edits (#170)', () => {
   it('does not ask again for the next edit to an always-allowed path — other files still get asked', async () => {

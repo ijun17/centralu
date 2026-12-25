@@ -1,6 +1,7 @@
 import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import type { AgentProcess } from '../contract.js'
 import type { InputReceipt } from '../input-receipts.js'
+import type { PersonsWords } from '../session-kit.js'
 import type { ToolLaunch } from './tool-process.js'
 
 type ProtocolErrorOf = Extract<NormalizedEvent, { type: 'error' }>['error']
@@ -45,7 +46,7 @@ export interface ToolWire {
   close(opts: { turnRunning: boolean }): Promise<void>
 }
 
-export type MidTurnInput = { readonly text: string; readonly receipt: InputReceipt | null; readonly name?: string; readonly mine?: true }
+export type MidTurnInput = PersonsWords & { readonly text: string; readonly receipt: InputReceipt | null; readonly name?: string }
 
 export type ToolTurnEnding = { how: 'complete' | 'interrupted' } | { how: 'failed'; error: ProtocolErrorOf }
 
