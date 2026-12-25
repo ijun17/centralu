@@ -2,8 +2,11 @@ import type { StoredMessage } from '@cc/protocol/client'
 import type { AppState } from './state.js'
 import type { HistoryGap } from './state/conversation.js'
 import { gapBetween } from './historyGap.js'
+import { HISTORY_PAGE, settle } from './historyPages.js'
 import { omitKey } from './patch.js'
 import type { ChatItem } from './transcript.js'
+
+export const PAGE_OVERLAP = 20
 
 let losses = 0
 
@@ -27,4 +30,18 @@ export function keptAbove(have: ChatItem[], held: AppState['history'][string] | 
   if (missedAfter === undefined || first <= missedAfter + 1) return { kept: above, gap: held.gap && gapBetween(held.gap.after, Math.min(held.gap.before, first)) }
   const last = held.gap?.after ?? missedAfter
   return { kept: above.filter((it) => (it.storedSeq ?? 0) <= last), gap: gapBetween(last, first) }
+}
+
+export function completedBy(have: ChatItem[], read: ChatItem[]): ChatItem[] {
+  const rows = new Map(read.map((it) => [it.storedSeq, it]))
+  return have.map((it) => {
+    const row = rows.get(it.storedSeq)
+    return row ? settle(it, row) : it
+  })
+}
+
+export function pageOf(read: StoredMessage[], readItems: ChatItem[], { before = Infinity, rows = HISTORY_PAGE } = {}) {
+  const msgs = read.filter((m) => m.seq < before).slice(-rows)
+  const inPage = new Set<number | undefined>(msgs.map((m) => m.seq))
+  return { msgs, items: readItems.filter((it) => inPage.has(it.storedSeq)) }
 }
