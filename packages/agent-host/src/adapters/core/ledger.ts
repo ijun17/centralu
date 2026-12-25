@@ -227,6 +227,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     const turn = this.turn
     if (!turn || this.phase !== 'ready' || turn.stopAsked) return
     turn.stopAsked = true
+    if (this.wire.unsent?.()) return
     this.wire.interrupt?.()
     this.wire.releaseCards()
     if (!turn.stopTimer) {
@@ -284,6 +285,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     }
     const wasOpen = this.phase === 'ready'
     this.phase = 'closed'
+    this.requeueUnsent()
     this.wire.releaseCards()
     this.turn = null
     if (turn?.stopTimer) clearTimeout(turn.stopTimer)
@@ -299,7 +301,12 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     }
   }
 
+  private requeueUnsent(): void {
+    if (this.turn && this.wire.unsent?.()) this.queue.unshift(this.turn.input)
+  }
+
   private handBackQueue(when: string): void {
+    this.requeueUnsent()
     const dropped = this.queue.splice(0)
     this.receipts.fail(dropped.map((q) => q.input.id), new Error(`${dropped.length} message(s) ${when}`))
     const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => q.words ?? []), this.phase === 'closed')

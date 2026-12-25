@@ -94,6 +94,42 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     await vi.waitFor(() => expect(mock.notifications).toHaveLength(1))
   })
 
+  it('a message its session never got is listed again after a turn others started, notifies once, and goes with the next message (#3142)', async () => {
+    const mock = await working('u')
+    const listed = () => computeInbox(useStore.getState()).map((i) => i.id)
+    const interruption = { reason: 'interrupted' as const, at: 5, undelivered: true }
+    mock.emit({ type: 'interruption', sessionId: 'u', interruption })
+    mock.emit({ type: 'state_change', sessionId: 'u', state: 'waiting_input', reason: 'interrupted' })
+    await vi.waitFor(() => expect(mock.notifications.map((n) => n.body)).toEqual(['Session u stopped before it got your message. Send it again']))
+    const ends: NormalizedEvent[] = [{ type: 'turn_complete', sessionId: 'u' }, { type: 'state_change', sessionId: 'u', state: 'waiting_input', reason: 'interrupted' }]
+    for (const end of ends) {
+      mock.emit({ type: 'state_change', sessionId: 'u', state: 'working' })
+      expect(listed()).toEqual([])
+      mock.emit(end)
+      await settled()
+      expect(listed()).toEqual(['u'])
+    }
+    expect(mock.heldSessions.get('u')?.interruption).toEqual(interruption)
+    expect(claimed.keys).toHaveLength(1)
+    await useStore.getState().send('u', 'and the docs')
+    expect(listed()).toEqual([])
+    expect(mock.heldSessions.get('u')?.interruption).toBeNull()
+  })
+
+  it.each([['at rest', 'rest'], ['in a turn others started', 'turn']])('a crash %s notifies over a lost message that was listed before, once (#3142)', async (_, id) => {
+    const mock = await working(id)
+    mock.emit({ type: 'interruption', sessionId: id, interruption: { reason: 'interrupted', at: 5, undelivered: true } })
+    mock.emit({ type: 'state_change', sessionId: id, state: 'waiting_input', reason: 'interrupted' })
+    await vi.waitFor(() => expect(mock.notifications).toHaveLength(1))
+    if (id === 'turn') mock.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    mock.emit({ type: 'interruption', sessionId: id, interruption: { reason: 'interrupted', at: 9, undelivered: true } })
+    fails(id, 3)
+    await vi.waitFor(() => expect(mock.notifications).toHaveLength(2))
+    fails(id, 4)
+    await settled()
+    expect(mock.notifications).toHaveLength(2)
+  })
+
   it('several sessions stopped by one cause are each listed and in the header, with one desktop notification; errors notify one by one', async () => {
     const mock = await working('a', 'b', 'c', 'x', 'y')
     for (const [i, id] of ['a', 'b', 'c'].entries()) stops(id, 10 + i, { reason: 'limit' })

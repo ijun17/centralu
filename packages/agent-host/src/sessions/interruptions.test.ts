@@ -327,15 +327,100 @@ describe('a message the process closed on (#3111)', () => {
     return { a, id, h: a.claude.handles.get(id) as OpeningHandle }
   }
 
-  it('is in the Inbox when the conversation was still opening, and goes with the next turn', async () => {
+  it('is in the Inbox when the conversation was still opening, and goes with the person’s next message', async () => {
     const { a, id } = await opening(true)
     await a.mgr.processes.restartSession(id)
     expect(info(a, id)).toMatchObject({ interruption: { reason: 'interrupted', undelivered: true } })
     expect(inInbox(info(a, id))).toBe(true)
     expect(interruptions(id)).toEqual([expect.objectContaining({ interruption: expect.objectContaining({ undelivered: true }) })])
 
-    await a.mgr.inputs.send(id, 'and the docs')
+    await a.mgr.inputs.send(id, 'and the docs', undefined, { fromPerson: true })
     expect(info(a, id).interruption).toBeNull()
+  })
+
+  const lost = async () => {
+    const { a, id } = await opening(true)
+    await a.mgr.processes.restartSession(id)
+    return { a, id, h: a.claude.handles.get(id)! }
+  }
+
+  it.each<[string, (l: Awaited<ReturnType<typeof lost>>) => unknown]>([
+    ['the mail of another session', ({ a, id }) => a.mgr.events.deliverMail(id, { text: 'how far are you?', quiet: false, line: '1 mail', by: 'agentMail' })],
+    ['a script', ({ a, id }) => a.mgr.inputs.send(id, 'nightly check')],
+    ['the tool itself', ({ id, h }) => h.emit({ type: 'state_change', sessionId: id, state: 'working' })],
+  ])('stays through a turn started by %s (#3142)', async (_, starts) => {
+    const l = await lost()
+    const { interruption } = info(l.a, l.id)
+    await starts(l)
+    expect(info(l.a, l.id)).toMatchObject({ state: 'working', interruption })
+    expect(inInbox(info(l.a, l.id))).toBe(false)
+    l.h.answer('done')
+    expect(info(l.a, l.id).interruption).toEqual(interruption)
+    expect(inInbox(info(l.a, l.id))).toBe(true)
+    expect(store.sessions.listSessions().find((s) => s.id === l.id)?.interruption).toEqual(interruption)
+  })
+
+  it('stays through a turn that retried past the bound and then ended normally (#3142)', async () => {
+    const { a, id, h } = await lost()
+    const { interruption } = info(a, id)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    h.emit({ type: 'activity', sessionId: id, activity: 'retrying' })
+    vi.advanceTimersByTime(RECONNECTING_FLAG_MS + 1000)
+    expect(info(a, id)).toMatchObject({ state: 'working', activity: 'retrying', interruption })
+    h.answer('done')
+    expect(info(a, id).interruption).toEqual(interruption)
+    expect(inInbox(info(a, id))).toBe(true)
+  })
+
+  it('goes with the next turn once it was seen (#3142)', async () => {
+    const { a, id, h } = await lost()
+    a.mgr.sessionSettings.markRead(id, { seq: 0, at: info(a, id).interruption!.at })
+    h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    expect(info(a, id).interruption).toBeNull()
+  })
+
+  it('goes with a message the person sends into a turn another started, and every window hears it (#3142)', async () => {
+    const { a, id, h } = await lost()
+    h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    await a.mgr.inputs.send(id, 'and the docs', undefined, { fromPerson: true })
+    expect(info(a, id).interruption).toBeNull()
+    expect(interruptions(id).at(-1)).toMatchObject({ interruption: null })
+  })
+
+  it('comes back when the message sent for it is lost as well (#3142)', async () => {
+    const { a, id, h } = await lost()
+    h.send = () => h.emit(undeliveredNotice(id, 1, 'were still queued when the session closed', ['and the docs'], true)!)
+    await a.mgr.inputs.send(id, 'and the docs', undefined, { fromPerson: true })
+    expect(interruptions(id).slice(-2)).toEqual([
+      expect.objectContaining({ interruption: null }),
+      expect.objectContaining({ interruption: expect.objectContaining({ undelivered: true }) }),
+    ])
+  })
+
+  const crash = (sessionId: string): NormalizedEvent => ({ type: 'error', sessionId, error: { code: 'adapter_crashed', message: 'the tool crashed', retryable: false } })
+
+  it.each([['at rest', false], ['in a turn another started', true]])('stays through a crash %s, which the session shows as well (#3142)', async (_, inTurn) => {
+    const { a, id, h } = await lost()
+    const { interruption } = info(a, id)
+    if (inTurn) h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    h.emit(crash(id))
+    expect(info(a, id)).toMatchObject({ state: 'error', lastError: 'the tool crashed', interruption: { ...interruption, at: expect.any(Number) } })
+    expect(inInbox(info(a, id))).toBe(true)
+  })
+
+  it.each([['at rest', false], ['that ended a turn', true]])('is a new stop after a crash %s, so a Done given before the crash does not hide it (#3142)', (_, endedTurn) => {
+    const interruption: Interruption = { reason: 'interrupted', at: 1, undelivered: true }
+    expect(interruptionAfter(crash('s1'), 1_000, endedTurn, { interruption })).toEqual({ ...interruption, at: 1_000 })
+  })
+
+  it('gives way to a crash once it was seen, so the crash is listed (#3142)', async () => {
+    const { a, id, h } = await lost()
+    h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    a.mgr.sessionSettings.markRead(id, { seq: 0, at: info(a, id).interruption!.at })
+    h.emit(crash(id))
+    expect(info(a, id)).toMatchObject({ state: 'error', interruption: null })
+    expect(inInbox(info(a, id))).toBe(true)
   })
 
   it('tells a window that shows the session working that it rests, when no new process says so', async () => {
