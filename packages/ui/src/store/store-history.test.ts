@@ -288,7 +288,6 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     s().setStickToBottom(ID, false)
     mock.heldMessages.set(ID, seqs(1, last).map(textRow))
     mock.emit({ type: 'history_synced', sessionId: ID, added: 1 })
-    mock.heldMessages.set(ID, seqs(1, last + 1).map(textRow))
     mock.emit({ type: 'user_message', sessionId: ID, seq: last + 1, text: `line ${last + 1}` })
     await s().loadHistory(ID)
     expect(s().missedAfter).toEqual({})
@@ -330,6 +329,7 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     s().focusSession(ID)
     s().setStickToBottom(ID, false)
     const load = vi.spyOn(mock.messages, 'load').mockReturnValueOnce(new Promise(() => {}))
+    mock.heldMessages.set(ID, seqs(1, 300).map(textRow))
     mock.emit({ type: 'history_synced', sessionId: ID, added: 200 })
     for (const seq of seqs(301, 450)) mock.emit({ type: 'user_message', sessionId: ID, seq, text: `line ${seq}` })
     expect(load).toHaveBeenCalledTimes(1)
@@ -341,11 +341,12 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
   async function onAComputer() {
     const mock = await far(seqs(1, 100))
     const machine = await mock.machines.add({ name: 'Box', sshTarget: 'me@box' })
+    mock.heldSessions.set(ID, sessionInfo(ID, { machine: machine.id, live: false }))
     useStore.setState((st) => ({ sessions: { ...st.sessions, [ID]: { ...st.sessions[ID]!, machine: machine.id } }, machines: { [machine.id]: machine } }))
     return {
       leaves: () => mock.emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable' } }),
       returnsWith(last: number) {
-        mock.heldMessages.set(ID, seqs(1, last).map(textRow))
+        mock.heldMessages.set(ID, seqs(1, last - 1).map(textRow))
         mock.emit({ type: 'user_message', sessionId: ID, seq: last, text: `line ${last}` })
         mock.emit({ type: 'machine_status', machine })
         mock.emit({ type: 'machine_resync', machineId: machine.id })

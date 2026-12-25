@@ -82,6 +82,7 @@ async function world(random: ReturnType<typeof randomFrom>) {
   }
 
   const tellMissed = () => {
+    mock.heldMessages.set(ID, rows.slice(0, rows.length - at.missed))
     for (const seq of rows.slice(rows.length - at.missed).map((r) => r.seq)) mock.emit({ type: 'user_message', sessionId: ID, seq, text: `line ${seq}` })
     at.missed = 0
   }
@@ -375,6 +376,8 @@ describe('a place with missing messages that is near the view (#3170)', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(load).toHaveBeenCalledTimes(3)
     leave()
+    fail(new Error('down'))
+    await settle()
   })
 
   it('has one load out, also when the person leaves and comes back while it is', async () => {
