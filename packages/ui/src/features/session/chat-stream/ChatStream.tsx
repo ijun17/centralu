@@ -17,6 +17,7 @@ import { FoldLine } from './FoldLine.jsx'
 import { TurnLine, type Turn } from './TurnState.jsx'
 import { dayBreaksOnPage, foldIsOpen, foldRuns, liveRun, rowsBeyond, runningCall, type Fold } from './foldRuns.js'
 import { AroundCommit } from './AroundCommit.jsx'
+import { LoadLine } from './LoadLine.jsx'
 import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
@@ -230,6 +231,7 @@ export function ChatStream({
         <StickyUser sticky={sticky} />
 
         <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} load={missing.load} />
+        {gaveUp && <LoadLine sessionId={sessionId} place="newest" />}
 
         <div
           ref={missing.listRef}

@@ -54,4 +54,4 @@ export const REPORT_PREVIEW ={ width: 640, height: 400, maxBytes: 1024 * 1024 } 
 
 export const REPORT_POST = 'centraluReport'
 
-export type ReportPost = { kind: 'link'; href: string } | { kind: 'preview'; png: string }
+export type ReportPost = { kind: 'link'; href: string } | { kind: 'preview'; png: string | null }

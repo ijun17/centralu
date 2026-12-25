@@ -4,7 +4,7 @@ import { request, type IncomingHttpHeaders } from 'node:http'
 import { connect as tcpConnect, type Socket } from 'node:net'
 import { ATTACHMENT_MAX_BASE64, PROTOCOL_VERSION, SHOWS_MINIAPP_NAMES, SHOWS_HOST_REQUESTS, parseServerFrame, type NormalizedEvent } from '@cc/protocol'
 import { HostServer, parseAllowedOrigins, versionMismatchMessage, type HostServerOptions, type RpcHandler } from './server.js'
-import { sameSecret, type HttpRoute } from './http.js'
+import { sameSecret, type HttpGate, type HttpRoute } from './http.js'
 import { bridgeToken } from './bridge-token.js'
 import { limitedToken } from './limited-token.js'
 import { sessionToken } from './session-token.js'
@@ -961,8 +961,8 @@ describe('HTTP door', () => {
 
   type Seen = { method: string; path: string; query: Record<string, string>; probe?: string; params: readonly string[] }
 
-  async function startHttp(routes: HttpRoute[]) {
-    server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: async () => ({ ok: true }), http: { secret: SECRET, routes } })
+  async function startHttp(routes: HttpRoute[], page?: HttpGate['page']) {
+    server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: async () => ({ ok: true }), http: { secret: SECRET, routes, page } })
     return server.listen()
   }
 
@@ -1035,6 +1035,25 @@ describe('HTTP door', () => {
     expect(late).toMatchObject({ status: 200, body: 'late' })
     expect(seen[0]).toEqual({ method: 'GET', path: '/echo', query: { x: '1', y: 'two' }, probe: 'hello', params: [] })
     expect(seen[1]).toMatchObject({ path: '/items/abc/42', params: ['abc', '42'] })
+  })
+
+  it('a page that cannot be made is not found, and the log says why without the address', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const port = await startHttp([], async () => Promise.reject(new Error('the disk is away')))
+      expect(await raw(port, 'GET', `/${'k'.repeat(43)}/`)).toMatchObject({ status: 404 })
+      expect(log.mock.calls).toEqual([['[agent-host] http page failed: the disk is away']])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('a page with an address of its own opens by a GET of that address, and the address opens no route', async () => {
+    const KEY = 'K'.repeat(43)
+    const port = await startHttp(echoRoutes([]), async (key, path) => (key === KEY && path === '/' ? { status: 200, body: 'page' } : null))
+    expect(await raw(port, 'GET', `/${KEY}/`)).toMatchObject({ status: 200, body: 'page' })
+    for (const [method, path] of [['POST', `/${KEY}/`], ['GET', `/${KEY}/echo`], ['GET', `/${SECRET}/`], ['GET', `/${'L'.repeat(43)}/`]] as const)
+      expect({ method, path, status: (await raw(port, method, path)).status }).toEqual({ method, path, status: 404 })
   })
 
   it('a different method or a path that does not match in full is a 404', async () => {

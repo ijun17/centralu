@@ -5,6 +5,7 @@ import { DragRegion } from '../../components/DragRegion.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { LEAVE_MS } from '../../components/presence.js'
 import { TextInput } from '../../components/TextField.jsx'
+import { reportOpen } from '../../store/navigation.js'
 import { useStore } from '../../store/store.js'
 import { PreviewCapture } from './PreviewCapture.jsx'
 import { projectNameOf, ReportCard } from './ReportCard.jsx'
@@ -60,10 +61,9 @@ function useLeaving(reports: readonly ReportEntry[]): { report: ReportEntry; lea
 
 export function ReportView() {
   const reports = useStore((s) => s.reports)
-  const openId = useStore((s) => s.openReportId)
   const trouble = useStore((s) => s.reportsTrouble)
   const [typed, setTyped] = useState('')
-  const open = openId ? reports?.find((r) => reportKey(r) === openId) : undefined
+  const open = useStore(reportOpen)
   if (open) return <ReportFull key={reportKey(open)} report={open} />
   return <ReportGrid reports={reports} trouble={trouble} typed={typed} onType={setTyped} />
 }
