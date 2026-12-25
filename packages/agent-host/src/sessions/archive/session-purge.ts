@@ -74,7 +74,9 @@ export class SessionPurge {
     const { root, worktrees } = this.own().worktree
     const { files } = realOs()
     const refused = (cause: string, inside: readonly string[] = []) => {
-      const next = inside.length ? ` until ${inside.length === 1 ? 'that session is' : 'those sessions are'} archived too.` : '; remove the folder or fix the cause, then delete it again.'
+      const next = inside.length
+        ? `. Once ${inside.length === 1 ? 'that session is' : 'those sessions are'} archived too, you can delete this entry again; that also deletes any uncommitted files in the folder.`
+        : '; remove the folder or fix the cause, then delete it again.'
       throw rpcError(`Could not remove the worktree at ${path}: ${cause}. It stays in the session archive${next}`)
     }
     const remove = async () => {

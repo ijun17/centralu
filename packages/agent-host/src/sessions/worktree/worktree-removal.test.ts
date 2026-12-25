@@ -73,7 +73,7 @@ describe('a removal of a worktree folder (#3206)', () => {
     store.sessions.upsertSession(wtMgr.table.sessionOf(s.id))
     await archive(s, { deleteWorktree: true, deleteExternal: true })
 
-    await expect(purge(s)).rejects.toThrow(`Could not remove the worktree at ${path}: it has "helper" working in it. It stays in the session archive until that session is archived too.`)
+    await expect(purge(s)).rejects.toThrow(`Could not remove the worktree at ${path}: it has "helper" working in it. It stays in the session archive. Once that session is archived too, you can delete this entry again; that also deletes any uncommitted files in the folder.`)
 
     expect(readFileSync(join(at, 'unsaved.txt'), 'utf8')).toBe('only here\n')
     expect(readFileSync(join(path, 'a.txt'), 'utf8')).toBe('hello\n')
@@ -123,7 +123,7 @@ describe('a removal of a worktree folder (#3206)', () => {
     for (const name of ['one', 'two']) wtMgr.sessionSettings.rename((await startIn(s.worktree!.path)).id, name)
     await archive(s, { deleteWorktree: true })
 
-    await expect(purge(s)).rejects.toThrow('it has "one", "two" working in it. It stays in the session archive until those sessions are archived too.')
+    await expect(purge(s)).rejects.toThrow('it has "one", "two" working in it. It stays in the session archive. Once those sessions are archived too, you can delete this entry again; that also deletes any uncommitted files in the folder.')
   })
 
   const removals: [string, () => Promise<{ folder: () => string; remove: () => Promise<unknown>; host?: TestHost }>][] = [
