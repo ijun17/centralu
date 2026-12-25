@@ -862,7 +862,9 @@ describe('the hub router', () => {
         for (const method of reads) expect(m1.timeouts[method], method).toBeLessThan(DEFAULT_CALL_BUDGET_MS)
         expect(m1.timeouts['trash.empty']).toBe(DEFAULT_CALL_BUDGET_MS)
         const agent = rig()
-        for (const method of [...reads, 'sessions.list', 'projects.list', 'apps.list']) {
+        const lists = ['sessions.list', 'projects.list', 'apps.list']
+        for (const method of lists) agent.localAnswers[method] = []
+        for (const method of [...reads, ...lists]) {
           await agent.router.handle(method, {})
           expect(agent.m1.timeouts, method).toHaveProperty([method], undefined)
           await agent.router.handle(method, {}, { client: 2, rights: 'limited' })
