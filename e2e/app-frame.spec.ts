@@ -230,7 +230,7 @@ for (const textSize of [0.85, 1.25]) {
       content.evaluate(() => {
         const told = { fontScale: 0, width: 0, height: 0 }
         for (const li of document.querySelectorAll<HTMLElement>('li[data-k="connected"], li[data-k="host-context-changed"]')) {
-          const said = JSON.parse(li.textContent!.slice(li.dataset.k!.length + 1))
+          const said = JSON.parse(li.textContent.slice(li.dataset.k!.length + 1))
           const context = said.hostContext ?? said
           Object.assign(told, context.containerDimensions, context.centralu && { fontScale: context.centralu.fontScale })
         }
