@@ -5,6 +5,7 @@ import { toolMeta, useProjectMachine, useTools } from '../../store/selectors.js'
 import { useLoad } from '../../app/useLoad.js'
 import { useRefusals } from '../project/useToolChoice.js'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
+import { setsUpHere } from '../tools/setupLine.js'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 import { PastConversations } from './PastConversations.jsx'
 
@@ -51,7 +52,7 @@ function useToolOffer(projectId: string, tool: string) {
   }
   const needsSetup = (t: ToolName) => {
     const d = list?.find((x) => x.name === t)
-    return !!d && (d.setup?.install === 'centralu' || d.setup?.signIn === 'centralu') && !(d.installed && d.loggedIn)
+    return !!d && setsUpHere(d.setup, !!machine) && !(d.installed && d.loggedIn)
   }
   const shown = tools.filter((t) => t.name === tool || ready(t.name) || needsSetup(t.name))
   const asking = found.loading && !found.data && !found.error
@@ -66,6 +67,7 @@ function ToolSwitch({ sessionId, tool, offer }: { sessionId: string; tool: strin
     if (setupFor !== null && !stillNeeds) setSetupFor(null)
   }, [setupFor, stillNeeds])
   const lit = stillNeeds ? setupFor : tool
+  const { label, login } = toolMeta(tools, lit)
 
   const pick = (t: ToolName) => {
     if (t === tool) {
@@ -116,13 +118,13 @@ function ToolSwitch({ sessionId, tool, offer }: { sessionId: string; tool: strin
       )}
     </div>
     <ToolSetupLine
-      status={list?.find((x) => x.name === setupFor)}
-      label={setupFor ? toolMeta(tools, setupFor).label : ''}
-      login={setupFor ? toolMeta(tools, setupFor).login : ''}
+      status={list?.find((x) => x.name === lit)}
+      label={label}
+      login={login}
       machine={machine}
-      shown={stillNeeds}
-      refusal={setupFor ? refusal(setupFor) : null}
-      redetect={() => void found.reload()}
+      shown={needsSetup(lit)}
+      refusal={refusal(lit)}
+      redetect={found.reload}
       testId="session-start-tool-blocked"
       className="mt-2 max-w-[560px] text-center text-xs leading-body text-ink-muted"
     />

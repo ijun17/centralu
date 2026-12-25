@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { OuterLayer, useLayer } from './outerLayer.js'
 import { useDismiss } from './useDismiss.js'
 import { createPortal } from 'react-dom'
 import { useStore } from '../store/store.js'
@@ -25,8 +26,9 @@ export function Modal({
   align?: 'center' | 'top'
 }) {
   useOpenLayer()
-  useDismiss({ onClose, closeOverWindow: false })
   const panelRef = useRef<HTMLDivElement>(null)
+  const { layer } = useLayer(panelRef)
+  useDismiss({ onClose, closeOverWindow: false, layer })
   const dialog = useDialogFocus(panelRef)
 
   return createPortal(
@@ -38,7 +40,7 @@ export function Modal({
       data-testid={testId}
     >
       <div ref={panelRef} {...dialog} className="outline-none" onClick={(e) => e.stopPropagation()}>
-        {children}
+        <OuterLayer.Provider value={layer}>{children}</OuterLayer.Provider>
       </div>
     </div>,
     document.body,

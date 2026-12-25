@@ -558,6 +558,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'agent_versions', status: { installed: { codex: '0.177.0' }, notUpdated: { codex: 'No permission to install the update' } } },
   { type: 'tool_setup', tool: 'some-tool', setup: { state: 'installing', install: 'centralu', signIn: 'centralu', progress: { received: 1048576, total: null } } },
   { type: 'tool_setup', tool: 'some-tool', setup: { state: 'signed_out', install: 'centralu', signIn: 'centralu', failure: { reason: 'timed_out', message: 'Sign-in timed out' } } },
+  { type: 'tool_setup', tool: 'some-tool', setup: { state: 'signing_in', install: 'terminal', signIn: 'terminal', ways: [{ id: 'chatgpt', label: 'ChatGPT', needs: 'browser' }, { id: 'device', label: 'ChatGPT with a code', needs: 'code' }, { id: 'key', label: 'API key…', needs: 'key' }], waiting: { url: 'https://example.com/device', code: 'ABCD-EFGHI' } } },
   {
     type: 'error',
     sessionId: 's1',

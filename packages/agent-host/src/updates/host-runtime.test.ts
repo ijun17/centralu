@@ -36,6 +36,7 @@ function hostUpdates(o: { build?: string; rows?: Record<string, string>; env?: R
     family: 'posix',
     windows: () => 0,
     sessions: {
+      signIns: { changed: () => {} },
       table: { listSessions: () => [] },
       processes: {
         sessionIdle: () => {

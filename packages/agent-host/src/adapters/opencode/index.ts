@@ -5,10 +5,11 @@ import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import type { ToolRecords } from '../folder-records.js'
 import { realOs } from '../../os/real.js'
 import { openCodeDb, openCodeRecords, openCodeRunning } from './folder-records.js'
-import { readsRepoFiles, type DetectResult } from '../contract.js'
+import { readsRepoFiles } from '../contract.js'
 import { readOpenCodeConfigs } from './config-files.js'
 import { deleteOpenCodeConversation } from './conversation-delete.js'
 import { presetEnv } from './config.js'
+import { openCodeDetection } from './detection.js'
 import { findOpenCode } from './install.js'
 import { openCodeRefusal } from './refusal.js'
 import { OPENCODE_SURFACE } from './surface.js'
@@ -23,7 +24,6 @@ import { execText } from '../../os/exec.js'
 import { xdgDataFile } from '../../os.js'
 import { OPENCODE_AUTH_FILE } from './usage-contract.js'
 import { dataRoot } from '../../data-dir.js'
-import { keptFor } from '../kept-for.js'
 import { updateItself } from '../self-update.js'
 
 const CAPABILITIES: AdapterCapabilities = {
@@ -38,8 +38,6 @@ const DESCRIPTOR: ToolDescriptor = {
   install: 'npm i -g opencode-ai (or: curl -fsSL https://opencode.ai/install | bash)',
   login: 'opencode auth login',
 }
-
-const VERSION_FOR_MS = 60_000
 
 export type OpenCodeProfileDeps = {
   version?: () => Promise<string | null>
@@ -60,15 +58,11 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     now: Date.now,
     log: (line) => console.error(line),
   })
-  const readVersion = async (): Promise<string | null> => {
-    const l = findOpenCode()
-    return l ? await execText(l.command, [...l.args, '--version'], { timeoutMs: 20_000 }).then((r) => r.stdout.trim() || null, () => null) : null
-  }
-  const kept = keptFor(VERSION_FOR_MS, readVersion)
-  const version = deps.version ?? kept
+  const { setup, detect, version, readVersion, forgetVersion } = openCodeDetection(DESCRIPTOR, authFile, deps.version)
   const offered = offeredModels(realOs().paths.path.join(dataRoot(), 'acp-models', 'opencode.json'), version)
   return {
     descriptor: DESCRIPTOR,
+    setup,
     capabilities: CAPABILITIES,
     surface: OPENCODE_SURFACE,
     infersCompaction: true,
@@ -89,14 +83,10 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
       const l = findOpenCode()
       if (!l) return null
       const why = await updateItself({ launch: { command: l.command, args: [...l.args, 'upgrade'] }, run, version: readVersion, failedAnyway: /Upgrade failed.*|Couldn't check for updates.*/ })
-      kept.forget()
+      forgetVersion()
       return why
     },
-    async detect(): Promise<DetectResult> {
-      if (!findOpenCode()) return { tool: DESCRIPTOR.name, installed: false, loggedIn: false, detail: 'OpenCode not found (npm i -g opencode-ai)', setup: { state: 'not_installed', install: 'terminal', signIn: 'none' } }
-      const v = await version()
-      return { tool: DESCRIPTOR.name, installed: true, loggedIn: true, detail: `${v ? `opencode ${v}` : 'opencode'} · free models need no sign-in; run opencode auth login in a terminal to add providers`, setup: { state: 'ready', install: 'terminal', signIn: 'none' } }
-    },
+    detect,
   }
 }
 

@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { ownServer } from '../tooling/dev-server-checkout.js'
 import { assertBrowserSandbox } from './browser-sandbox.js'
 
 const port = Number(process.env.STYLE_SNAPSHOT_PORT ?? '5198')
@@ -15,8 +16,6 @@ export default defineConfig({
   use: { baseURL: `http://127.0.0.1:${port}`, trace: 'off' },
   webServer: {
     command: `pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${port} --strictPort`,
-    url: `http://127.0.0.1:${port}`,
-    reuseExistingServer: false,
-    timeout: 60_000,
+    ...ownServer(`http://127.0.0.1:${port}`),
   },
 })

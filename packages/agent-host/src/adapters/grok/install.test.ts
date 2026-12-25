@@ -3,6 +3,8 @@ import { memoryOs, type MemoryOs } from '../../os/memory.js'
 import { findGrok, grokSignedIn, installedGrok } from './install.js'
 import { grokProfile } from './index.js'
 
+const SIGNED_IN = '{"https://auth.x.ai::client":{"key":"stored"}}'
+
 const grokAt = (os: MemoryOs, path: string, answer = 'grok 1.0.106 (f5c6f2a85b5a)\n') =>
   os.programs.add(path, (ctx) => {
     ctx.stdout.write(answer)
@@ -50,7 +52,7 @@ describe('finding Grok Build', () => {
 })
 
 describe('whether Grok Build is signed in', () => {
-  it('is its stored sign-in in the Grok home, or its API key, and neither is no sign-in', () => {
+  it('is an entry in its stored sign-ins, or its API key; the empty file an unfinished sign-in leaves is neither', () => {
     const os = memoryOs({ as: 'posix' })
     expect(grokSignedIn(os)).toBe(false)
     os.env.set('XAI_API_KEY', 'xai-test')
@@ -58,6 +60,8 @@ describe('whether Grok Build is signed in', () => {
     os.env.set('XAI_API_KEY', undefined)
     os.files.mkdirSync('/home/person/.grok', { recursive: true })
     os.files.writeFileSync('/home/person/.grok/auth.json', '{}')
+    expect(grokSignedIn(os)).toBe(false)
+    os.files.writeFileSync('/home/person/.grok/auth.json', SIGNED_IN)
     expect(grokSignedIn(os)).toBe(true)
     os.env.set('GROK_HOME', '/opt/grok-home')
     expect(grokSignedIn(os)).toBe(false)
@@ -72,7 +76,7 @@ describe('the Grok Build line', () => {
     expect(await line.detect()).toMatchObject({ tool: 'grok', installed: false, loggedIn: false, detail: 'Grok Build not found (install it from https://x.ai/cli)' })
     grokAt(os, '/home/person/.grok/bin/grok')
     expect(await line.detect()).toMatchObject({ installed: true, loggedIn: false, detail: 'grok 1.0.106 · login required' })
-    os.files.writeFileSync('/home/person/.grok/auth.json', '{}')
+    os.files.writeFileSync('/home/person/.grok/auth.json', SIGNED_IN)
     expect(await line.detect()).toMatchObject({ installed: true, loggedIn: true, detail: 'grok 1.0.106' })
   })
 

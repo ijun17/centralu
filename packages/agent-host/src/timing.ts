@@ -34,7 +34,7 @@ export function sleep(ms: number, signal?: AbortSignal, opts: { unref?: boolean 
   })
 }
 
-function unrefTimer(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
+export function unrefTimer(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
   const t = setTimeout(fn, ms)
   t.unref?.()
   return t

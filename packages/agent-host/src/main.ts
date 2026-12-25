@@ -294,6 +294,7 @@ const shutdown = new Shutdown({
       links,
       apps: apps.externalApps,
       sessions: mgr.tenure,
+      signIns: host.signIns,
       appChanges: apps.appChanges,
       themes,
       reports,

@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { isObj } from '../packages/agent-host/src/kernel/json-value.js'
@@ -30,10 +32,15 @@ function resumeAndSignal(child: ChildProcess, signal: NodeJS.Signals): void {
   child.kill(signal)
 }
 
+export function keepingPowerShellCacheAtHome<E extends NodeJS.ProcessEnv>(env: E): E {
+  if (process.platform === 'win32' && env.USERPROFILE) mkdirSync(join(env.USERPROFILE, 'AppData', 'Local'), { recursive: true })
+  return env
+}
+
 export function startHostProcess(o: { args: string[]; env: NodeJS.ProcessEnv & { CC_DATA_DIR: string }; node?: string[]; what?: string }): HostProcess {
   const { args, env, node = fromSource(), what = 'the host' } = o
   const run = randomUUID()
-  const child = spawn(process.execPath, [...node, ...args], { cwd: ROOT, env: { ...env, ...TEST_HOST_ENV, [HOST_MARK]: run }, stdio: 'pipe' })
+  const child = spawn(process.execPath, [...node, ...args], { cwd: ROOT, env: { ...keepingPowerShellCacheAtHome(env), ...TEST_HOST_ENV, [HOST_MARK]: run }, stdio: 'pipe' })
   if (!process.listeners('exit').includes(endWithWorker)) process.on('exit', endWithWorker)
   running.add(child)
   let stderr = ''

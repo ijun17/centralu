@@ -193,6 +193,7 @@ With the limited credential: refused, never a card: the person's own answers and
 - `agents.resolveMcpProposal`
 - `agents.resolveSkillProposal`
 - `agents.respondApproval`
+- `agents.signInWithKey`
 - `apps.closeView`
 - `apps.holdViews`
 - `apps.inlineReopen`

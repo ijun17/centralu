@@ -9,10 +9,10 @@ import { toolExecutable, toolLaunch, type ToolLaunch } from '../../tool-launch.j
 import { installedCliVersion } from '../../kernel/cli-version.js'
 import { claudeAutoCompactWindow } from './sdk-query.js'
 import { claudeApiUrl } from './api-url.js'
-import { ClaudeLinks, ClaudePlaceholderError, windowsStart, type ExeFs } from './exe-link.js'
+import { ClaudeLinks, windowsStart, type ExeFs } from './exe-link.js'
 import { StartGate } from './start-gate.js'
 import { deleteClaudeSession, listClaudeSessions, readClaudeHistory } from './history.js'
-import { accountFingerprint, readUsageFromAny, UNSUPPORTED, type UsageQuery } from './usage.js'
+import { readUsageFromAny, UNSUPPORTED, type UsageQuery } from './usage.js'
 import { readClaudeModels, type ModelQuery } from './models.js'
 import { NO_SESSION_FOR_MODELS, notLoggedInHere, type AgentAdapter, type CreateSessionOpts, type DetectResult, type EventSink, type SessionHandle } from '../contract.js'
 import { raceTimeout } from '../../timing.js'
@@ -22,13 +22,13 @@ import { personsDefaultMode } from './permissions.js'
 import { CLAUDE_SURFACE } from './surface.js'
 import { CLAUDE_SUBAGENT_TOOL } from './centralu-mcp.js'
 import { STOP_CONFIRM_MS } from '../core/ledger.js'
-import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
 import type { ToolRecords } from '../folder-records.js'
 import { stillOld, updateItself, type UpdateRun } from '../self-update.js'
 import { claudeRecords } from './folder-records.js'
 import { claudeConfigDir } from './lsp-plugins.js'
 import { CLAUDE_DESCRIPTOR } from './descriptor.js'
+import { ClaudeAccount } from './account.js'
 
 export { personsDefaultMode }
 
@@ -36,30 +36,10 @@ export { personsDefaultMode }
 const CLAUDE_PACKAGE = '@anthropic-ai/claude-code'
 const PROBE_USAGE_MS = 20_000
 const PROBE_USAGE_RETRY_MS = 500
-const ACCOUNT_CACHE_MS = 60_000
 const PROBE_CACHE_MS = 5 * 60_000
 const PROBE_DIR_PREFIX = 'centralu-usage-probe-'
 const PROBE_DIR_STALE_MS = 10 * 60_000
 const PROBE_EXIT_WAIT_MS = 10_000
-
-async function claudeAuthStatus(bin: ToolLaunch): Promise<unknown> {
-  let out = ''
-  try {
-    out = (await execText(bin.command, [...bin.args, 'auth', 'status', '--json'], { timeoutMs: 5000 })).stdout
-  } catch (e) {
-    out = typeof (e as { stdout?: unknown }).stdout === 'string' ? (e as { stdout: string }).stdout : ''
-  }
-  try {
-    return JSON.parse(out) as unknown
-  } catch {
-    return null
-  }
-}
-
-async function claudeLoggedIn(bin: ToolLaunch): Promise<boolean> {
-  const flag = (await claudeAuthStatus(bin) as { loggedIn?: unknown } | null)?.loggedIn
-  return typeof flag === 'boolean' ? flag : true
-}
 
 async function sweepProbeDirs(now = Date.now()): Promise<void> {
   try {
@@ -102,6 +82,13 @@ export class ClaudeAdapter implements AgentAdapter {
   private readonly launch: ClaudeLaunch
   private readonly probeAskMs: number
   private readonly probeRetryMs: number
+  private readonly signedIn = new ClaudeAccount(
+    () => this.statusLaunch(),
+    () => {
+      this.probed = null
+    },
+  )
+  readonly setup = this.signedIn.setup
 
   constructor(options: ClaudeAdapterOptions = {}) {
     const platform = options.platform
@@ -164,33 +151,8 @@ export class ClaudeAdapter implements AgentAdapter {
     return JSON.stringify({ v: settings.permissionPreset === 'auto' ? 3 : 2, cwd: settings.cwd, permission: settings.permissionPreset, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles, ...(settings.noCodeIntelligence ? { noLsp: true } : {}) })
   }
 
-  async detect(): Promise<DetectResult> {
-    const path = whichTool('claude')
-    try {
-      let launch: ToolLaunch
-      try {
-        launch = await this.statusLaunch()
-      } catch (err) {
-        if (!(err instanceof ClaudePlaceholderError)) throw err
-        return { tool: 'claude', installed: false, loggedIn: false, detail: err.message }
-      }
-      const { stdout } = await execText(launch.command, [...launch.args, '--version'], { timeoutMs: 5000 })
-      const version = `${stdout.trim()} · ${path ?? 'PATH'}`
-      const loggedIn = await claudeLoggedIn(launch)
-      return {
-        tool: 'claude',
-        installed: true,
-        loggedIn,
-        detail: loggedIn ? version : `${version} · login required`,
-      }
-    } catch {
-      return {
-        tool: 'claude',
-        installed: false,
-        loggedIn: false,
-        detail: 'claude CLI not found (check with `which claude` in a terminal)',
-      }
-    }
+  detect(): Promise<DetectResult> {
+    return this.signedIn.detect()
   }
 
   readonly npm = { package: CLAUDE_PACKAGE, path: () => whichTool('claude'), notWithPnpm: 'it goes to npm and leaves the copy installed with pnpm old' }
@@ -283,20 +245,9 @@ export class ClaudeAdapter implements AgentAdapter {
     }
   }
 
-  async account(): Promise<{ loggedIn: boolean | null; fingerprint: string | null }> {
-    if (this.accountCache && Date.now() - this.accountCache.at < ACCOUNT_CACHE_MS) return this.accountCache.value
-    let value: { loggedIn: boolean | null; fingerprint: string | null }
-    try {
-      const status = await claudeAuthStatus(await this.statusLaunch())
-      const flag = (status as { loggedIn?: unknown } | null)?.loggedIn
-      value = { loggedIn: typeof flag === 'boolean' ? flag : null, fingerprint: accountFingerprint(status) }
-    } catch {
-      value = { loggedIn: null, fingerprint: null }
-    }
-    this.accountCache = { value, at: Date.now() }
-    return value
+  account() {
+    return this.signedIn.read()
   }
-  private accountCache: { value: { loggedIn: boolean | null; fingerprint: string | null }; at: number } | null = null
 
   private async statusLaunch(): Promise<ToolLaunch> {
     const exe = this.launch.windows ? this.launch.executable() : null

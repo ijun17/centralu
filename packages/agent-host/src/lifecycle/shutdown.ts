@@ -17,6 +17,7 @@ export type HostParts = {
   links: { stop(): Promise<void> }
   apps: { dispose(): Promise<void> }
   sessions: { disposeAll(): Promise<void> }
+  signIns: { stop(): Promise<void> }
   appChanges: { dispose(): void }
   themes: { close(): void }
   reports: { close(): void }
@@ -47,8 +48,8 @@ export function stopPlan(p: HostParts): Step[] {
   steps.push(
     { name: 'the linked machines', run: () => p.links.stop() },
     {
-      name: 'mini app processes and sessions',
-      run: () => both(() => p.apps.dispose(), () => p.sessions.disposeAll()),
+      name: 'mini app processes, sessions and sign-ins',
+      run: () => both(() => p.apps.dispose(), () => both(() => p.sessions.disposeAll(), () => p.signIns.stop())),
     },
     { name: 'mini app change signals', run: () => p.appChanges.dispose() },
     { name: 'the themes watcher', run: () => p.themes.close() },

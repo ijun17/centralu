@@ -318,6 +318,8 @@ export async function runSwitcher({ dataDir, params, env, platform = process.pla
   const release = takeLock(l.root, params.id)
   if (!release) return null
   try {
+    const last = readSwitch(dataDir)
+    if (last?.id === params.id && last.outcome) return null
     const state = { v: 1, ...params, from: params.was.current, step: 'stop', startedAt: Date.now(), pid: process.pid, started: processStartTime(process.pid) }
     const w = switchWork(dataDir, state, { env, platform, touch: release.touch })
     w.write({})
@@ -456,11 +458,13 @@ export async function runSwitch({ env, home, raw, cliPath, execPath = process.ex
   const l = remoteLayout(dataDir)
   mkdirSync(l.root, { recursive: true })
   await reconcile(dataDir, { env, platform, start: false })
-  const busy = () => {
+  const heldThere = () => {
     const s = readSwitch(dataDir)
+    const own = [readJson(join(l.root, SWITCH_LOCK)), s].find((held) => held?.id === params.id)
+    if (own) return answerLine(write, 'switch', { ok: true, id: params.id, pid: own.pid })
     return answerLine(write, 'switch', { ok: false, reason: 'busy', by: s?.by ?? null, startedAt: s?.startedAt ?? null, message: `another switch runs there${s ? `, from ${s.by} since ${clockOf(s.startedAt)}` : ''}` })
   }
-  if (lockIsLive(readJson(join(l.root, SWITCH_LOCK)))) return busy()
+  if (lockIsLive(readJson(join(l.root, SWITCH_LOCK)))) return heldThere()
   const runner = parsePointer(env[RUNNER_ENV])
   if (runner) replaceFile(join(l.root, SWITCH_RUNNER), line(runner))
   const startOutside = start ?? (await import('./serve-detach.mjs')).startDetached
@@ -470,7 +474,7 @@ export async function runSwitch({ env, home, raw, cliPath, execPath = process.ex
   }
   if (created.ok && readSwitch(dataDir)?.id !== params.id) await created.stop?.()
   let said = false
-  const done = await runSwitcher({
+  await runSwitcher({
     dataDir,
     params,
     env,
@@ -480,9 +484,7 @@ export async function runSwitch({ env, home, raw, cliPath, execPath = process.ex
       answerLine(write, 'switch', { ok: true, id: params.id, pid: process.pid, inSession: true })
     },
   })
-  if (said) return 0
-  const s = readSwitch(dataDir)
-  return s?.id === params.id ? answerLine(write, 'switch', { ok: true, id: params.id, pid: s.pid }) : done === null ? busy() : 1
+  return said ? 0 : heldThere()
 }
 
 export async function runSwitchRun({ env, home, raw, dataDir: dataArg = null, platform = process.platform }) {

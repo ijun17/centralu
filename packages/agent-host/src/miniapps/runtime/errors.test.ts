@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Miniapps, type MiniappRef } from './runtime.js'
 import { miniappTemplateDir } from '../found/discovery.js'
 import { scaffoldMiniapp } from './miniapp-template.test-helpers.js'
+import { ANSWER_LIMIT, ANSWER_LIMIT_BYTES } from '../process/large-answer.js'
 import { until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
@@ -118,7 +119,7 @@ describe('keeps recent errors per app', () => {
     // Ignores the end of its input and every way out but a kill
     process.exit = () => {}
     setInterval(() => {}, 1000)
-    process.stdout.write('x'.repeat(11 * 1024 * 1024))
+    process.stdout.write('x'.repeat(${ANSWER_LIMIT_BYTES + 1}))
     return { content: [{ type: 'text', text: 'never read' }] }
   })`))
     const r = make()
@@ -127,6 +128,43 @@ describe('keeps recent errors per app', () => {
     const recent = await until(() => r.errors(ref('flood')).recent, (l) => l.some((b) => b.kind === 'crash'))
     expect(recent.find((b) => b.kind === 'crash')!.message).toContain('its connection was closed')
     await until(() => r.list().find((a) => a.appId === 'flood')?.status, (s) => s !== 'running')
+  })
+
+  it('answered past the limit — only that call fails: one beside it, one after answers nobody waits for and later ones work in the same process, and it is no crash', async () => {
+    miniapp(
+      'large',
+      `serveStdio(() => {
+  const server = new McpServer({ name: 'x', version: '0' }, { capabilities: { tools: {}, resources: {} } })
+  let letGo
+  const waiting = new Promise((resolve) => (letGo = resolve))
+  const text = (t) => ({ content: [{ type: 'text', text: t }] })
+  const readOnly = { description: 'Reads', annotations: { readOnlyHint: true } }
+  centralu.tool(server, 'large', readOnly, async () => (setImmediate(letGo), text('x'.repeat(${ANSWER_LIMIT_BYTES}))))
+  centralu.tool(server, 'beside', readOnly, async () => (await waiting, text('beside')))
+  centralu.tool(server, 'pid', readOnly, async () => text(String(process.pid)))
+  centralu.tool(server, 'stray', readOnly, async () => {
+    for (const id of [99999, 'nobody']) process.stdout.write(JSON.stringify({ result: { text: 'x'.repeat(${ANSWER_LIMIT_BYTES}) }, jsonrpc: '2.0', id }) + String.fromCharCode(10))
+    return text('after the strays')
+  })
+  server.registerResource('page', 'ui://large/page', {}, async (uri) => ({ contents: [{ uri: uri.href, text: 'x'.repeat(${ANSWER_LIMIT_BYTES}) }] }))
+  return server
+})`,
+    )
+    const r = make()
+    const pid = await r.call(ref('large'), 'pid', {}, SESSION)
+    expect(pid.status).toBe('ok')
+    const beside = r.call(ref('large'), 'beside', {}, SESSION)
+    for (let i = 0; i < 6; i++) {
+      expect(await r.call(ref('large'), 'large', {}, SESSION)).toMatchObject({
+        status: 'error',
+        error: `large ran, but its answer was over ${ANSWER_LIMIT}, the most one answer may hold, so the answer was dropped. Ask for less at a time.`,
+      })
+    }
+    expect(await r.call(ref('large'), 'stray', {}, SESSION)).toMatchObject({ status: 'ok', result: { content: [{ text: 'after the strays' }] } })
+    await expect(r.readResource(ref('large'), 'ui://large/page')).rejects.toThrow(`ui://large/page is over ${ANSWER_LIMIT}, the most one answer may hold.`)
+    expect(await beside).toMatchObject({ status: 'ok', result: { content: [{ text: 'beside' }] } })
+    expect((await r.call(ref('large'), 'pid', {}, SESSION)).result).toEqual(pid.result)
+    expect(r.errors(ref('large')).recent.map((b) => b.kind)).not.toContain('crash')
   })
 
   it('secrets stay out of the reason, the arguments and stderr alike', async () => {

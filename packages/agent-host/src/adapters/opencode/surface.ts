@@ -52,7 +52,7 @@ export const OPENCODE_SURFACE: AdapterSurface = {
       treatment: 'blocked',
       measured: `${MEASURED}: session/new works without authenticate (its own free models), and a provider's key is the person's OpenCode settings`,
       offeredWhenMeasured: true,
-      note: 'Never called: logging in stays `opencode auth login` in a terminal.',
+      note: 'Never called: ChatGPT, GitHub Copilot and SuperGrok are signed in to with a code from the first screen, over `opencode serve`; other providers with `opencode auth login` in a terminal.',
     },
     {
       kind: 'capability',

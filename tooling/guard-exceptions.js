@@ -94,7 +94,6 @@ export const EXCEPTIONS = {
     'packages/ui/src/store/store-projects.test.ts': 1,
     'packages/ui/src/store/store-sessions.test.ts': 2,
     'tooling/e2e-lock.test.ts': 1,
-    'tooling/e2e-web-server.test.ts': 2,
     'tooling/host-process.test-helpers.ts': 1,
     'tooling/launcher-serve-run.test.ts': 1,
     'tooling/launcher-serve.test.ts': 1,

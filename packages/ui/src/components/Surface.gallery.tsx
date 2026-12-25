@@ -1,8 +1,10 @@
 import { entry } from '../../../../apps/web/src/design/entry.js'
-import { Surface } from './Surface.js'
+import { Button } from './Button.js'
+import { Surface, SurfaceButton } from './Surface.js'
 
 export default entry({
   name: 'Surface',
+  also: ['SurfaceButton'],
   file: 'packages/ui/src/components/Surface.tsx',
   rows: { prop: 'as', values: ['div', 'button'], default: 'div' },
   render: ({ row }) =>
@@ -28,6 +30,18 @@ export default entry({
         </Surface>
       ),
       why: 'One card for a list, its rows split by hairlines, as a settings card is (design-system.md §11)',
+    },
+    {
+      draw: () => (
+        <Surface className="w-72 text-sm">
+          <SurfaceButton className="px-4 pt-3 text-ink">OpenCode</SurfaceButton>
+          <span className="flex items-center justify-between px-4 pt-1.5 pb-3 text-ink-muted">
+            Free models need no sign-in.
+            <Button size="sm">Sign in</Button>
+          </span>
+        </Surface>
+      ),
+      why: 'A card pressed for one thing that holds a button for another: `SurfaceButton` is its pressed part, so no button sits inside a button',
     },
   ],
   dont: [
