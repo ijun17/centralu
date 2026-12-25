@@ -111,6 +111,7 @@ export function resetStore() {
     pinnedViews: [],
     focusedApp: null,
     reports: null,
+    reportsAsked: false,
     reportsTrouble: null,
     openReportId: null,
   })

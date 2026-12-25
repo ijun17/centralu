@@ -43,6 +43,21 @@ describe('the Report view', () => {
     expect(useStore.getState().openReportId).toBeNull()
   })
 
+  it('lists a report written while the first list is on its way (#3164)', async () => {
+    const platform = withReports()
+    const { reports } = platform.mockReports
+    const list = reports.list
+    const before = await list()
+    let answer = (_: typeof before) => {}
+    reports.list = () => new Promise((resolve) => (answer = resolve))
+    useStore.getState().openReport(null)
+    reports.list = list
+    platform.mockReports.write(report('2026-12-16-late', 3))
+    answer(before)
+    rereadFor({ type: 'reports_changed' }, useStore.setState, useStore.getState)
+    await expect.poll(() => useStore.getState().reports?.length).toBe(3)
+  })
+
   it('takes a deleted report off at once, and keeps it with the reason when the Trash refuses', async () => {
     const platform = withReports()
     useStore.getState().openReport(null)
