@@ -89,10 +89,9 @@ function Hint({ keys, word }: { keys: string[]; word: string }) {
   )
 }
 
-export function useRoomRight(panel: RefObject<HTMLElement | null>, shown: boolean): { right: number; window: number } | null {
+export function useRoomRight(panel: RefObject<HTMLElement | null>): { right: number; window: number } | null {
   const [room, setRoom] = useState<{ right: number; window: number } | null>(null)
   useLayoutEffect(() => {
-    if (!shown) return
     const read = () => {
       const from = panel.current?.offsetParent?.getBoundingClientRect().left
       if (from === undefined) return
@@ -108,7 +107,7 @@ export function useRoomRight(panel: RefObject<HTMLElement | null>, shown: boolea
       besideCapsule.disconnect()
       window.removeEventListener('resize', read)
     }
-  }, [panel, shown])
+  }, [panel])
   return room
 }
 

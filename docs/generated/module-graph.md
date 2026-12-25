@@ -75,7 +75,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions/context | 1 |
 | mail | sessions/remote | 1 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 105 |
+| mcp | base/kernel | 107 |
 | mcp | base/lifecycle | 5 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -97,10 +97,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 | miniapps/hooks | miniapps/used-in | 1 |
 | miniapps/hooks | sessions | 3 |
 | miniapps/main | base/agents | 9 |
-| miniapps/main | base/kernel | 37 |
+| miniapps/main | base/kernel | 38 |
 | miniapps/main | base/lifecycle | 10 |
 | miniapps/main | base/link | 17 |
-| miniapps/main | base/os | 21 |
+| miniapps/main | base/os | 22 |
 | miniapps/main | base/store | 6 |
 | miniapps/main | base/transport | 6 |
 | miniapps/main | mail | 3 |
@@ -123,7 +123,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | sessions | 1 |
 | preferences | window | 1 |
 | projects | base/kernel | 19 |
-| projects | base/lifecycle | 3 |
+| projects | base/lifecycle | 5 |
 | projects | base/link | 2 |
 | projects | base/os | 20 |
 | projects | base/store | 1 |
@@ -142,7 +142,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/agents | 1 |
 | reports | base/kernel | 3 |
 | reports | base/link | 4 |
-| reports | base/os | 7 |
+| reports | base/os | 8 |
 | reports | base/store | 1 |
 | reports | base/transport | 2 |
 | sessions | base/agents | 27 |
