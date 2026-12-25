@@ -111,8 +111,9 @@ export async function settlePlace(host: SettleHost, ops: SettleOps, id: string, 
   if (!path || !inPlaceFolder(host, id, path)) return 'left'
   const folder = canonicalPath(path)
   const holds = (real: readonly string[]) => real.some((used) => realOs().paths.inside(folder, used))
-  const occupied = () => inProject() || holds(foldersInUse(host).map(canonicalPath))
-  if (holds(inUse ?? foldersInUse(host).map(canonicalPath))) return 'left'
+  const held = () => holds(foldersInUse(host).map(canonicalPath))
+  const occupied = () => inProject() || held()
+  if ((!inUse || holds(inUse)) && held()) return 'left'
   if (!host.store.projects.placeOf(id)) console.error(`[projects] settling ${path} as the place it was made as: an earlier build kept it as a project of this machine`)
   const work = realOs().files.existsSync(path) ? await workIn(path) : null
   if (work ? inProject() : occupied()) return 'left'

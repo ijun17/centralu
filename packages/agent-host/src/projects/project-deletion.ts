@@ -77,6 +77,7 @@ export class ProjectDeletion {
   settlePlaces(projectIds: readonly string[]): Promise<void> {
     return this.inRound(async () => {
       await this.swept
+      if (this.stopping.signal.aborted) return
       await this.settleEach(projectIds, await realFoldersInUse(this.host))
     })
   }

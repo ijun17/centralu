@@ -92,6 +92,7 @@ describe('deleting a project', () => {
     for (const name of [unfinished, `.gone-${id}`]) fs.mkdirSync(path.join(places, name, 'shop'), { recursive: true })
     const listProjects = vi.fn(() => [{ id, path: clone }])
     const forgetPlace = vi.fn()
+    const folders = vi.fn(() => [{ id: 's1', cwd: clone }])
     const meta = new Map<string, { id: string; projectId: string }>()
     const host = {
       emit: vi.fn(),
@@ -99,7 +100,7 @@ describe('deleting a project', () => {
       meta,
       store: {
         projects: { listProjects, placeOf: () => ({ hubId: 'hub', projectId: 'p' }), unfinishedPlaces: () => [unfinished], forgetPlace },
-        sessions: { folders: () => [{ id: 's1', cwd: clone }] },
+        sessions: { folders },
         trash: { deleteProject: vi.fn() },
       },
       worktreeRoot: path.join(root, 'worktrees'),
@@ -118,7 +119,7 @@ describe('deleting a project', () => {
       await Promise.allSettled(spy.mock.results.map((r) => r.value))
       spy.mockRestore()
     }
-    return { deletion, id, meta, release, listProjects, forgetPlace, left: () => fs.readdirSync(places).sort(), unfinished }
+    return { deletion, id, meta, release, listProjects, folders, forgetPlace, left: () => fs.readdirSync(places).sort(), unfinished }
   }
 
   it('what a stopped host left is removed while the host goes on, and no place is settled before it is gone (#3164)', async () => {
@@ -148,14 +149,26 @@ describe('deleting a project', () => {
     expect(left()).toEqual([])
   })
 
+  it('a session that ends while an earlier place is settled does not keep its place', async () => {
+    const { deletion, id, meta, release, listProjects, left } = await removalHeld()
+    release()
+    meta.set('s1', { id: 's1', projectId: 'other' })
+    listProjects.mockImplementationOnce(() => (meta.clear(), []))
+
+    deletion.sweepUnfinishedPlaces()
+    await deletion.settlePlaces(['earlier', id])
+    expect(left()).toEqual([])
+  })
+
   it('a quit does not wait for a folder that takes long to remove, and leaves its record for the next start (#3164)', async () => {
-    const { deletion, forgetPlace, listProjects, left, id, unfinished } = await removalHeld()
+    const { deletion, folders, forgetPlace, listProjects, left, id, unfinished } = await removalHeld()
 
     deletion.sweepUnfinishedPlaces()
     const settled = deletion.settlePlace(id)
+    void deletion.settlePlaces([id])
     await deletion.stop()
 
-    expect([await settled, listProjects.mock.calls.length, forgetPlace.mock.calls.length, left()]).toEqual(['left', 0, 0, [`.gone-${id}`, id, unfinished].sort()])
+    expect([await settled, folders.mock.calls.length, listProjects.mock.calls.length, forgetPlace.mock.calls.length, left()]).toEqual(['left', 0, 0, 0, [`.gone-${id}`, id, unfinished].sort()])
   })
 
   it('a place is not moved once the host is stopping, and stays where it is (#2932)', async () => {
