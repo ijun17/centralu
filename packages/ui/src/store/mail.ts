@@ -1,14 +1,14 @@
-import { errorMessage, notifyPolicyOf, ProtocolErrorCode } from '@cc/protocol/client'
+import { chainRoot, errorMessage, notifyPolicyOf, ProtocolErrorCode } from '@cc/protocol/client'
 import type { MailItem, MailSecret, NormalizedEvent } from '@cc/protocol/client'
 import { mailNotification, mailTitle } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
 import { EMPTY_DRAFT, type AppState, type StoreGet, type StoreSet } from './state.js'
 import { alertPerson, raiseLine } from './events/notices.js'
-import { coalescedRead } from './single-flight.js'
 import { omitKey, withDraft, withUnsent } from './patch.js'
-import { heldPeeks, peekEach, READING, withAnswers, type Peeks } from './mailPeeks.js'
+import { heldPeeks, mailRefused, peekEach, READING, withAnswers, type Peeks } from './mailPeeks.js'
 import { unsettled } from './settledHere.js'
 import { shownFirst, type Field } from './shownFirst.js'
+import { coalescedRead } from './single-flight.js'
 
 const hostAnswered = (e: unknown): e is Error & { code: unknown } => e instanceof Error && 'code' in e && ProtocolErrorCode.safeParse(e.code).success
 
@@ -26,14 +26,16 @@ function waits(s: AppState, id: string, needsReply: boolean): Partial<AppState> 
 
 type MailActions = Pick<AppState, 'saveSecrets' | 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'peekMail' | 'peekFailedMail' | 'answerMail' | 'doneMail' | 'setReplyDraft' | 'replyTo' | 'endReply'>
 
-async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
-  const platform = get().platform
-  const id = get().mailOpen?.mail.id
-  if (!platform || id === undefined) return
-  try {
-    const opened = await platform.mail.read({ id })
-    if (get().platform === platform && get().mailOpen?.mail.id === id) set({ mailOpen: opened })
-  } catch {}
+const showsChain = ({ mail, mailOpen }: AppState, chain: string) =>
+  [...(mail?.feed ?? []), ...(mail?.waiting ?? []), ...(mailOpen ? [mailOpen.mail] : [])].some((m) => chainRoot(m) === chain)
+
+async function readShown(platform: Platform, shown: number): Promise<NonNullable<AppState['mail']>> {
+  let read = await platform.mail.inbox()
+  while (read.older && read.feed.length < shown) {
+    const page = await platform.mail.inbox({ before: read.feed.at(-1)?.id })
+    read = { ...page, feed: [...read.feed, ...page.feed] }
+  }
+  return read
 }
 
 async function rereadSettled(get: StoreGet, set: StoreSet): Promise<void> {
@@ -46,6 +48,8 @@ async function rereadSettled(get: StoreGet, set: StoreSet): Promise<void> {
 }
 
 export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
+  let missed = false
+
   const act = async (what: string, run: (platform: Platform) => Promise<unknown>): Promise<boolean> => {
     const platform = get().platform
     if (!platform) return false
@@ -66,21 +70,25 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
   }
 
   return {
-    loadMail() {
+    loadMail(chain) {
+      if (chain !== undefined && !missed && !showsChain(get(), chain)) return Promise.resolve()
       return coalescedRead(
         'mail',
         get,
         async (platform) => {
-          const shown = get().mail?.feed.length ?? 0
-          let read = await platform.mail.inbox()
-          while (read.older && read.feed.length < shown) {
-            const page = await platform.mail.inbox({ before: read.feed.at(-1)?.id })
-            read = { ...page, feed: [...read.feed, ...page.feed] }
-          }
-          return read
+          missed = true
+          let openedMissed = false
+          const { mail: held, mailOpen } = get()
+          const reopened = mailOpen && platform.mail.read({ id: mailOpen.mail.id }).catch((e: unknown) => {
+            openedMissed = !mailRefused(e)
+            return null
+          })
+          const [mail, opened] = await Promise.all([readShown(platform, held?.feed.length ?? 0), reopened])
+          missed = openedMissed
+          return { mail, opened }
         },
-        (mail) => {
-          set({ mail })
+        ({ mail, opened }) => {
+          set((s) => ({ mail, ...(opened && s.mailOpen?.mail.id === opened.mail.id ? { mailOpen: opened } : {}) }))
           void rereadSettled(get, set)
         },
       )
@@ -110,7 +118,9 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
         const opened = await platform.mail.read({ id: mail.id })
         if (stillShown()) set({ mailOpen: opened })
       } catch (e) {
-        if (stillShown()) set({ toast: `Could not open this mail: ${errorMessage(e)}` })
+        if (!stillShown()) return
+        missed ||= !mailRefused(e)
+        set({ toast: `Could not open this mail: ${errorMessage(e)}` })
       }
     },
 
@@ -189,11 +199,10 @@ export function mailEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): boo
   const notice = e.arrived ? mailNotification(e.arrived, { appFocused: get().appFocused, policy: notifyPolicyOf(get().prefs) }) : null
   if (notice && e.arrived) alertPerson(notice, 'done', `mail:${e.arrived.messageId}`, set, get)
   void get()
-    .loadMail()
+    .loadMail(e.chain)
     .then(() => {
       const id = e.arrived?.messageId
       if (e.arrived && get().mail?.waiting.some((m) => m.id === id)) raiseLine(e.arrived.messageId, mailTitle(e.arrived), set)
     })
-  void refreshOpen(get, set)
   return true
 }

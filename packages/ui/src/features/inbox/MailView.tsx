@@ -23,6 +23,7 @@ import { QuestionCard } from '../approval/QuestionCard.js'
 import { RowsSettled } from '../approval/RowApproval.js'
 import { LastAnswer } from '../session/LastAnswer.js'
 import { MailReports } from '../reports/ReplyReports.js'
+import { usePartyName } from './PartyName.js'
 import { mailPane, type PaneShows } from './inboxList.js'
 import { ContinueButton, opensAs } from './RowActions.js'
 
@@ -158,6 +159,7 @@ function SessionAsk({ session: { id, pendingApproval: approval, pendingQuestions
 function MailBubble({ mail: m, plain = false, opened = false, children }: { mail: MailItem; plain?: boolean; opened?: boolean; children?: ReactNode }) {
   const mine = m.sender.kind === 'person'
   const own = mine ? closingFiles(m) : null
+  const [from, to] = [usePartyName(m.sender), usePartyName(m.to)]
   return (
     <div
       className={`flex flex-col gap-0.5 ${mine ? 'items-end' : 'items-start'}`}
@@ -165,7 +167,7 @@ function MailBubble({ mail: m, plain = false, opened = false, children }: { mail
       data-opened={opened || undefined}
     >
       <span className={`text-2xs ${opened ? 'text-ink' : 'text-ink-faint'}`} data-testid={`mail-head-${m.id}`}>
-        {partyName(m.sender)} → {partyName(m.to)} · <RelativeAge when={m.createdAt} />
+        {from} → {to} · <RelativeAge when={m.createdAt} />
       </span>
       <div className={`max-w-[75%] break-words text-md ${own || plain ? 'whitespace-pre-wrap' : ''} ${messageBubble(mine ? 'mine' : 'theirs')}`}>
         {own || plain ? (own?.text ?? m.body) : <Markdown text={m.body} projectRoot={null} />}

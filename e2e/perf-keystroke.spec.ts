@@ -239,14 +239,20 @@ async function countCalls(cdp: CDPSession, run: () => Promise<Measured>): Promis
 }
 
 async function showMailReads(page: Page, pages: number): Promise<void> {
+  const oldest = await page.evaluate(() => (window as any).__store.getState().mail.feed.at(-1))
+  await showReadsOf(page, `${pages} page(s) of mail shown, one with its chain`, oldest.rootId ?? oldest.id)
+  await showReadsOf(page, `${pages} page(s) of mail shown, none with its chain`, 'no-chain-shown')
+}
+
+async function showReadsOf(page: Page, label: string, chain: string): Promise<void> {
   const before = { inbox: await callsOf(page, 'mail.inbox'), read: await callsOf(page, 'mail.read') }
   for (let i = 0; i < AGENT_MAILS; i++) {
-    await inject(page, [{ type: 'mail_changed', toPerson: false }])
+    await inject(page, [{ type: 'mail_changed', toPerson: false, chain }])
     await pause(1_000)
   }
   const per = (n: number) => (n / AGENT_MAILS).toFixed(1)
   console.log(
-    `${pages} page(s) of mail shown: ${per((await callsOf(page, 'mail.inbox')) - before.inbox)} mail.inbox and ${per((await callsOf(page, 'mail.read')) - before.read)} mail.read calls for each mail between agents`,
+    `${label}: ${per((await callsOf(page, 'mail.inbox')) - before.inbox)} mail.inbox and ${per((await callsOf(page, 'mail.read')) - before.read)} mail.read calls for each mail between agents`,
   )
 }
 

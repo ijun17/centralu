@@ -153,7 +153,7 @@ export class AcrossReceipts extends AcrossCore {
           this.changed()
         }
         if (this.d.records.moves.mergeAcross(row, side)) {
-          if (isPerson(recipient)) this.d.mailbox.announce(message?.rootId)
+          if ([recipient, stored ?? ''].some(isPerson)) this.d.mailbox.announce(message?.rootId)
           const merged = this.d.records.messages.recipient(row.messageId, recipient)
           const sig = merged && JSON.stringify(stateOf(merged))
           if (sig && sig === JSON.stringify(stateOf(row))) this.told.set(`${row.messageId}|${recipient}`, sig)

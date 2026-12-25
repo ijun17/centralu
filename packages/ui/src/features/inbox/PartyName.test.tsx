@@ -5,11 +5,12 @@ import type { MailParty } from '@cc/protocol/client'
 import type { AppState } from '../../store/store.js'
 
 let sessions: Record<string, SessionSummary> = {}
+const machines = { m1: { name: 'Studio' } }
 let selected: unknown[] = []
 vi.mock('../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../store/store.js')>()
   const useStore = (selector: (s: AppState) => unknown) => {
-    const value = selector({ ...real.useStore.getState(), sessions })
+    const value = selector({ ...real.useStore.getState(), sessions, machines } as unknown as AppState)
     selected.push(value)
     return value
   }
@@ -20,11 +21,19 @@ const { PartyName } = await import('./PartyName.jsx')
 
 const party = (state: string | null): MailParty => ({ address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state })
 const mark = (state: string | null, held?: object) => {
-  sessions = held ? { s1: { id: 's1', pendingQuestions: [], ...held } as unknown as SessionSummary } : {}
+  sessions = held ? { s1: { id: 's1', name: 'Parser', pendingQuestions: [], ...held } as unknown as SessionSummary } : {}
   selected = []
   return renderToStaticMarkup(<PartyName party={party(state)} />)
 }
 const dot = (state: string | null, held?: object) => /data-testid="dot-([^"]+)"/.exec(mark(state, held))?.[1] ?? null
+
+describe('the name of a party', () => {
+  it('is the one its session has now, with its computer, else the one the mail was listed with (#3164)', () => {
+    expect(mark('idle', { state: 'idle', name: 'Lexer' })).toContain('>Lexer</span>')
+    expect(mark('idle', { state: 'idle', name: 'Lexer', machine: 'm1' })).toContain('>Lexer on Studio</span>')
+    expect(mark('idle')).toContain('>Parser</span>')
+  })
+})
 
 describe('the dot beside a party (#2953)', () => {
   it('is not there while the session only works (#3041)', () => {

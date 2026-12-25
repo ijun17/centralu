@@ -89,6 +89,148 @@ describe('the list', () => {
   })
 })
 
+describe('a mail between agents (#3164)', () => {
+  const lexer = mockSessionParty('s2', 'Lexer')
+
+  async function threePages() {
+    const platform = attached()
+    const ids = Array.from({ length: 120 }, (_, i) => platform.seedMail({ from: worker, body: `m${i}`, needsReply: false })).reverse()
+    await useStore.getState().loadMail()
+    for (let i = 0; i < 2; i++) await useStore.getState().loadOlderMail()
+    expect(useStore.getState().mail?.feed.map((m) => m.id)).toEqual(ids)
+    const { inbox, read } = platform.mail
+    const asked: (string | undefined)[] = []
+    platform.mail.inbox = async (page) => {
+      asked.push(page?.before)
+      return inbox(page)
+    }
+    const opened: string[] = []
+    platform.mail.read = async (m) => {
+      opened.push(m.id)
+      return read(m)
+    }
+    const between = (replyTo?: string) => platform.seedMail({ from: worker, to: lexer, body: 'Which port?', needsReply: false, ...(replyTo ? { replyTo } : {}) })
+    const settled = () => vi.waitFor(async () => {
+      const seen = asked.length
+      await new Promise((r) => setImmediate(r))
+      expect(asked).toHaveLength(seen)
+    })
+    const sizeOf = (id: string) => useStore.getState().mail?.feed.find((m) => m.id === id)?.chainSize
+    return { platform, ids, asked, opened, between, settled, sizeOf }
+  }
+
+  it('reads nothing again when no mail shown is of its chain', async () => {
+    const { ids, asked, opened, between, settled } = await threePages()
+    await useStore.getState().openMail(item(ids[0]!))
+    await settled()
+    asked.length = opened.length = 0
+    const before = useStore.getState().mail
+    between(between())
+    await settled()
+    expect({ asked, opened }).toEqual({ asked: [], opened: [] })
+    expect(useStore.getState().mail).toBe(before)
+  })
+
+  it.each([0, 119])('reads every page shown again when row %i is of its chain', async (at) => {
+    const { ids, asked, between, sizeOf } = await threePages()
+    between(ids[at])
+    await vi.waitFor(() => expect(sizeOf(ids[at]!)).toBe(2))
+    expect(asked).toHaveLength(3)
+    expect(useStore.getState().mail!.feed.map((m) => m.id)).toEqual(ids)
+  })
+
+  it('is read into the opened mail when only that is of its chain', async () => {
+    const { opened, between, settled } = await threePages()
+    const port = between()
+    await useStore.getState().openMail(item(port))
+    await settled()
+    opened.length = 0
+    between()
+    await settled()
+    expect(opened).toEqual([])
+    between(port)
+    await vi.waitFor(() => expect(useStore.getState().mailOpen?.chain).toHaveLength(2))
+  })
+
+  it('makes up for a read of the list, or of the opened mail, that failed, whatever its chain', async () => {
+    const { platform, ids, between, settled, sizeOf } = await threePages()
+    await useStore.getState().openMail(item(ids[60]!))
+    await settled()
+    const failsOnce = (what: 'inbox' | 'read', error: Error) => {
+      const real = platform.mail[what]
+      const failing = vi.fn(async () => {
+        Object.assign(platform.mail, { [what]: real })
+        throw error
+      })
+      Object.assign(platform.mail, { [what]: failing })
+      return failing
+    }
+    const linkDown = new Error('link down')
+    const hostFailed = Object.assign(new Error('database is locked'), { code: 'internal' })
+    for (const [what, error, size] of [['inbox', linkDown, 2], ['read', linkDown, 3], ['read', hostFailed, 4]] as const) {
+      const failing = failsOnce(what, error)
+      between(ids[60])
+      await vi.waitFor(() => expect(failing).toHaveBeenCalled())
+      await settled()
+      between()
+      await vi.waitFor(() => expect([sizeOf(ids[60]!), useStore.getState().mailOpen?.chain.length]).toEqual([size, size]))
+    }
+  })
+
+  it('that comes while the first read is under way is not lost', async () => {
+    const { platform, ids, between, sizeOf } = await threePages()
+    useStore.setState({ mail: null })
+    const inbox = platform.mail.inbox
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    platform.mail.inbox = async (page) => {
+      platform.mail.inbox = inbox
+      const read = await inbox(page)
+      await held
+      return read
+    }
+    const first = useStore.getState().loadMail()
+    await vi.waitFor(() => expect(platform.mail.inbox).toBe(inbox))
+    between(ids[0])
+    release()
+    await first
+    expect(sizeOf(ids[0]!)).toBe(2)
+  })
+
+  it('that no news told of is in the opened mail after the read a reconnect makes', async () => {
+    const { platform, ids, between, settled } = await threePages()
+    await useStore.getState().openMail(item(ids[0]!))
+    await settled()
+    useStore.setState({ platform: null })
+    between(ids[0])
+    await settled()
+    expect(useStore.getState().mailOpen?.chain).toHaveLength(1)
+    useStore.setState({ platform })
+    await useStore.getState().loadMail()
+    expect(useStore.getState().mailOpen?.chain).toHaveLength(2)
+  })
+
+  it('reads nothing again after the host refused the opened mail, which it no longer has', async () => {
+    const { platform, ids, asked, between, settled } = await threePages()
+    await useStore.getState().openMail(item(ids[60]!))
+    await settled()
+    platform.mail.read = async () => {
+      throw Object.assign(new Error('no longer kept'), { code: 'refused' })
+    }
+    await useStore.getState().loadMail()
+    asked.length = 0
+    between()
+    await settled()
+    expect(asked).toEqual([])
+  })
+
+  it('from a host that names no chain reads every page shown again', async () => {
+    const { asked } = await threePages()
+    useStore.getState().dispatchEvent({ type: 'mail_changed', toPerson: false })
+    await vi.waitFor(() => expect(asked).toHaveLength(3))
+  })
+})
+
 describe('a mail in the Inbox', () => {
   it('opens with the one it answers and its replies, takes the person’s reply, and is read again with it', async () => {
     const platform = attached()
