@@ -19,7 +19,7 @@ const newest = rows(35, 84)
 const whole = rows(1, 84)
 
 type Look = { day: number[]; folded: number[]; taller: Record<number, number> }
-type Scene = Look & { session: string; line: number; follows: boolean; browserMoves: number }
+type Scene = Look & { session: string; line: number; follows: boolean; browserMoves: number; pictured: boolean }
 let scene: Scene
 const page = { top: 0, list: 0, line: 0, writes: 0, drawn: [] as { index: number; seq: number }[], starts: new Map<number, number>() }
 
@@ -47,7 +47,7 @@ const list = {
   getBoundingClientRect: () => ({ top: page.line - page.top, bottom: page.line - page.top + page.list }),
   querySelector(selector: string) {
     const height = heightDrawn(Number(/\d+/.exec(selector)![0]))
-    return height === undefined ? null : { offsetHeight: height }
+    return height === undefined ? null : { offsetHeight: scene.pictured ? 0 : height }
   },
 }
 
@@ -169,7 +169,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f))
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
   Object.assign(page, { top: 0, list: 0, line: 0, writes: 0, drawn: [], starts: new Map() })
-  scene = { session: 's1', day: [], folded: [], taller: {}, line: 0, follows: false, browserMoves: 0 }
+  scene = { session: 's1', day: [], folded: [], taller: {}, line: 0, follows: false, browserMoves: 0, pictured: false }
   useStore.setState({ chat: {}, history: {}, loadOlder: vi.fn(() => new Promise<void>(() => {})) })
   const doc = { addEventListener() {}, removeEventListener() {}, defaultView: { document: { activeElement: null }, HTMLIFrameElement: class {} } }
   root = createRoot({
@@ -245,6 +245,15 @@ describe('the words read stay in place as earlier messages come in', () => {
   it('the load fails as the last message grows in view', () => {
     loadsWhileReading(4450)
     expectWordsStay(wordsInView(), () => shows({ loading: false, taller: { 84: 300 } }))
+  })
+
+  it('the panel is dragged as they come in, and its picture leaves messages out for a frame', () => {
+    loadsWhileReading(100)
+    expectWordsStay(wordsInView(), () => {
+      pageComesIn(whole, { pictured: true })
+      expect(page.drawn.map(({ index }) => virtualizer.measurementsCache[index]!.size)).not.toContain(0)
+      scene.pictured = false
+    })
   })
 
   it('a message above the view grows before the app hears of the new place', () => {
