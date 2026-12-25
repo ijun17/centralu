@@ -12,7 +12,7 @@ const WINDOW = 400_000
 const SETTING = { ...DEFAULT_AUTO_COMPACT, share: 0.6, idleShare: 0.3, nudgeFirst: 0.3 }
 const LENGTH = 80
 const LAST_TURNS = 50
-const RUNS = 200
+const RUNS = 2_000
 
 type End = 'done' | 'stopped' | 'error' | 'limit'
 type Step =
@@ -30,9 +30,9 @@ type Step =
 const small = (r: Rng) => r.int(5_000, 140_000)
 const STEPS: readonly (readonly [number, (r: Rng) => Step])[] = [
   [2, () => ({ do: 'message' })],
-  [8, () => ({ do: 'begin' })],
-  [10, (r) => ({ do: 'work', grow: r.int(0, 70_000) })],
-  [6, (r) => ({ do: 'ask', then: r.bool(0.8) })],
+  [14, () => ({ do: 'begin' })],
+  [14, (r) => ({ do: 'work', grow: r.int(0, 70_000) })],
+  [8, (r) => ({ do: 'ask', then: r.bool(0.8) })],
   [2, (r) => ({ do: 'auto', to: small(r) })],
   [6, (r) => ({ do: 'compacts', to: r.bool(0.85) ? small(r) : null })],
   [3, () => ({ do: 'read' })],
@@ -41,7 +41,7 @@ const STEPS: readonly (readonly [number, (r: Rng) => Step])[] = [
   [2, () => ({ do: 'card' })],
   [2, (r) => ({ do: 'answer', turn: r.bool() })],
   [1, () => ({ do: 'gone' })],
-  [2, () => ({ do: 'back' })],
+  [8, () => ({ do: 'back' })],
   [1, () => ({ do: 'swap' })],
   [1, () => ({ do: 'reset' })],
   [2, () => ({ do: 'blank' })],
@@ -246,11 +246,15 @@ class Conversation {
   }
 
   async take(s: Step): Promise<void> {
+    if (s.do === 'compacts' && this.alive && !this.turn && !this.card && this.queue[0] === 'compact') this.begin()
     const working = this.alive && this.turn !== null && !this.card
     const compacting = working && this.turn === 'compact' && !this.compacted
     const talking = working && this.turn !== 'compact'
     if (s.do === 'message' && this.alive) this.queue.push('message')
-    if (s.do === 'begin' && this.alive && !this.turn && !this.card) this.begin()
+    if (s.do === 'begin' && this.alive && !this.turn && !this.card) {
+      if (this.queue.length === 0) this.queue.push('message')
+      this.begin()
+    }
     if (s.do === 'work' && talking) this.work(s.grow)
     if (s.do === 'ask' && talking) this.ask(s.then)
     if (s.do === 'auto' && talking) this.shrink(s.to, 'auto')
@@ -336,7 +340,7 @@ describe('a compaction in any order of what can happen to a session (#3190)', ()
       sentAgain += c.sent.filter((s) => s.least !== COMPACT_FLOOR_TOKENS).length
       expect(c.sent.filter((s) => s.size < s.least)).toEqual([])
     })
-    expect(sentAgain).toBeGreaterThan(0)
+    expect(sentAgain).toBeGreaterThan(RUNS / 10)
   })
 
   it('every next step arrives exactly once, or is said to be lost, never neither and never both', async () => {

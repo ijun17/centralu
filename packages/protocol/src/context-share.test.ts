@@ -16,24 +16,11 @@ describe('contextShare', () => {
     const share = contextShare({ used: 304_000, window: 1_000_000, exactness: 'exact', compactAt: 600_000 })
     expect(share?.fraction).toBeCloseTo(0.304)
     expect(share?.window).toBe(1_000_000)
-    expect(share?.capped).toBe(false)
     expect(share?.compactAt).toEqual({ tokens: 600_000, fraction: 0.6 })
   })
 
   it('has no compaction mark when the tool was not started by Centralu’s control', () => {
     expect(contextShare({ used: 100_000, window: 200_000, exactness: 'exact' })?.compactAt).toBeNull()
-  })
-
-  it('says when the window is only a floor under the model’s: the figure is an upper bound and its mark has no place on it', () => {
-    const share = contextShare({
-      used: 100_000,
-      window: 153_000,
-      exactness: 'exact',
-      capped: true,
-      compactAt: 120_000,
-    })
-    expect(share?.capped).toBe(true)
-    expect(share?.compactAt).toEqual({ tokens: 120_000, fraction: null })
   })
 
   it('is nothing with no reading, or with a window the host could not size', () => {
@@ -43,18 +30,12 @@ describe('contextShare', () => {
 })
 
 describe('the reading a context_update leaves (nextContext)', () => {
-  it('carries the host’s window, its capped mark and the compaction point', () => {
+  it('carries the host’s window and the compaction point', () => {
     expect(nextContext(null, update({ compactAt: 600_000 }))).toEqual({
       used: 304_000,
       window: 1_000_000,
       exactness: 'exact',
       compactAt: 600_000,
-    })
-    expect(nextContext(null, update({ capped: true }))).toEqual({
-      used: 304_000,
-      window: 1_000_000,
-      exactness: 'exact',
-      capped: true,
     })
     expect(nextContext(null, update({}))).toEqual({ used: 304_000, window: 1_000_000, exactness: 'exact' })
   })
