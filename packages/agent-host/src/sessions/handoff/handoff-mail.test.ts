@@ -342,9 +342,21 @@ describe('the re-check of the review fixes (#1580)', () => {
     const heir = await handOff(h, project, parent, false)
     give(h, parent, heir, 'A gives B work')
     const question = ask(h, heir, [parent], 'which branch?')
+    await eventually(() => expect(pendingFor(parent, question.id)).toBe(false))
     await h.mgr.archive.trash.trashSession(parent)
     expect(read.row(question.id, at(heir))).toBeUndefined()
     expect(pendingFor(parent, question.id)).toBe(false)
+  })
+
+  it('leaves mail on its way to a session at rest undelivered when it is archived, and tells the one who asked once (#3198)', async () => {
+    const h = host()
+    const { project, parent } = await parentOf(h)
+    const x = await session(h, project)
+    const question = ask(h, x, [parent], 'which branch?')
+    await h.mgr.archive.trash.trashSession(parent)
+    await eventually(() => expect(read.row(question.id, at(parent))?.lastError).toContain('Session not found'))
+    expect(read.row(question.id, at(parent))).toMatchObject({ deliveredAt: null, settled: 'done' })
+    expect(read.to(at(x)).map((m) => m.message.body)).toEqual([expect.stringMatching(/stopped \(it was archived\) without answering/)])
   })
 
   it("previews only the mail that goes to the heir, not the heir's own answer, and with the right article", async () => {
