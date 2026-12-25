@@ -11,6 +11,7 @@ import {
   parseServerFrame,
   secretCall,
   secretFlags,
+  unsentBudgetMs,
   type NormalizedEvent,
   type RpcMethodName,
   type RpcParams,
@@ -263,8 +264,17 @@ export class RpcClient {
       const params = p.queued
       p.queued = null
       this.queuedBytes -= p.bytes
+      clearTimeout(p.timer)
+      p.timer = this.expire(id, callBudgetMs(p.method))
       ws.send(this.callFrame(id, p.method, params))
     }
+  }
+
+  private expire(id: string, budgetMs: number): Pending['timer'] {
+    return setTimeout(() => {
+      const p = this.take(id)
+      p?.reject(Object.assign(rpcError(`RPC timed out: ${p.method}`, 'timeout', true), { sent: p.queued === null }))
+    }, this.opts.callTimeoutMs ?? budgetMs)
   }
 
   private callFrame(id: string, method: RpcMethodName, params: string): string {
@@ -297,12 +307,8 @@ export class RpcClient {
       return Promise.reject(rpcError('Too much is waiting for the host to reconnect; this request was not sent', 'overloaded', true))
     }
     return new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        const p = this.take(id)
-        if (!p) return
-        reject(Object.assign(rpcError(`RPC timed out: ${method}`, 'timeout', true), { sent: p.queued === null }))
-      }, this.opts.callTimeoutMs ?? callBudgetMs(method))
       const ws = this.ready ? this.ws : null
+      const timer = this.expire(id, ws ? callBudgetMs(method) : unsentBudgetMs(method))
       const viewRead = ['apps.viewFrame', 'apps.recoverView', 'apps.inlineReopen', 'apps.inlineViews', 'apps.holdViews'].includes(method) ||
         (method === 'apps.openView' && 'openKey' in params && typeof params.openKey === 'string')
       this.pending.set(id, { method, viewRead, resolve, reject, timer, queued: ws ? null : body, bytes })
