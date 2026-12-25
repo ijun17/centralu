@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 
-export const INDENT = { 1: '[--row-indent:30px]', 2: '[--row-indent:50px]', 3: '[--row-indent:70px]', 4: '[--row-indent:90px]', 5: '[--row-indent:110px]' } as const
+export const INDENT = { 1: '[--row-indent:46px]', 2: '[--row-indent:66px]', 3: '[--row-indent:86px]', 4: '[--row-indent:106px]', 5: '[--row-indent:126px]' } as const
 export const MAX_LEVEL = 5
 export const SIDEBAR_VARS = { '--color-line': 'var(--color-line-chrome)' } as CSSProperties
 export const GUTTER_WIDTH = 'w-7'

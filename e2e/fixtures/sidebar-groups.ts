@@ -62,7 +62,10 @@ export function sidebarGroupTests(): void {
     test('sessions stand one level under the project, children and app sessions one level further', async ({ page }) => {
       const { plain, appKey } = await seed(page)
 
-      expect(await markX(page, `session-row-${KIDS[0]}`)).toBeGreaterThan(await markX(page, `session-row-${plain}`))
+      const level1 = await markX(page, `session-row-${plain}`)
+      expect(level1).toBeGreaterThan(await x(page, 'project-header-alpha'))
+      expect(await x(page, `children-fold-${PARENT}`)).toBeGreaterThan(await x(page, 'project-fold-alpha'))
+      expect(await markX(page, `session-row-${KIDS[0]}`)).toBeGreaterThan(level1)
       await expect(page.locator(`li[data-level="1"]`).filter({ has: page.getByTestId(`session-row-${plain}`) })).toHaveCount(1)
       await expect(page.locator(`li[data-level="2"]`).filter({ has: page.getByTestId(`session-row-${KIDS[0]}`) })).toHaveCount(1)
 
