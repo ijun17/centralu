@@ -4,6 +4,7 @@ import { useMachineName } from '../../../store/selectors.js'
 import { useStore } from '../../../store/store.js'
 import { formatChangedCount } from '../../../app/format.js'
 import { BranchIcon, ChangesIcon } from '../../../components/icons.jsx'
+import { SkeletonLines } from '../../../components/Skeleton.jsx'
 import { UNTRUSTED_OFF } from '../../project/TrustCard.jsx'
 
 export function ProjectDetail({ project, appBlocked }: { project: ProjectInfo; appBlocked?: string }) {
@@ -44,6 +45,8 @@ export function ProjectDetail({ project, appBlocked }: { project: ProjectInfo; a
             )}
           </span>
         </span>
+      ) : project.gitUnread ? (
+        <SkeletonLines lines={2} label="Loading the branch and changes" testId="project-detail-git-loading" />
       ) : (
         <span className="text-ink-faint">Not a git repository</span>
       )}

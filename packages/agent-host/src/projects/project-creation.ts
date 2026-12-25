@@ -18,7 +18,7 @@ import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { realOs } from '../os/real.js'
-import { makePlace, sweepUnfinishedPlaces, type PlaceSpec } from './places.js'
+import { makePlace, partWayPlaces, removePartWayPlaces, type PartWayPlaces, type PlaceSpec } from './places.js'
 
 export type FolderRefused = { where: string; why: 'missing' | 'file' } | { where: string; why: 'project'; project: { name: string; id: string } }
 
@@ -213,8 +213,12 @@ export class ProjectCreation {
     return makePlace(this.host, this.registry, this.clonePlace, hub, spec)
   }
 
-  sweepUnfinishedPlaces(): void {
-    sweepUnfinishedPlaces(this.host)
+  partWayPlaces(): PartWayPlaces {
+    return partWayPlaces(this.host)
+  }
+
+  removePartWayPlaces(left: PartWayPlaces): Promise<void> {
+    return removePartWayPlaces(this.host, left)
   }
 
   private placed<T>(

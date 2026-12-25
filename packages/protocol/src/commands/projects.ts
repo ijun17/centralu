@@ -51,6 +51,7 @@ export const ProjectInfo = z.object({
     })
     .nullable()
     .default(null),
+  gitUnread: z.literal(true).optional(),
   ...machineField,
   unreachable: z.boolean().optional(),
 })

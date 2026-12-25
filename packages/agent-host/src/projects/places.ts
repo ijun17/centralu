@@ -4,7 +4,7 @@ import { errorMessage, gitSourceError } from '@cc/protocol'
 import type { SessionCore } from '../sessions/port.js'
 import { gitValidBranchName, gitWorktreeDirty, gitWorktreeList, uncommittedWork, UNPUBLISHED_UNKNOWN } from '../dev-services/git-worktree.js'
 import { runGit } from '../dev-services/git-exec.js'
-import { canonicalPath } from '../dev-services/path-guard.js'
+import { canonicalPath, canonicalPathLater } from '../dev-services/path-guard.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { isUuid } from '../kernel/uuid.js'
 import { realOs } from '../os/real.js'
@@ -42,7 +42,7 @@ export async function makePlace(
     await runGit(target.path, ['switch', '--create', spec.branch])
     host.store.projects.addPlace({ id, path: target.path, name: spec.project.name }, { hub, project: spec.project })
   } catch (e) {
-    dropPlace(host, id)
+    await dropPlace(host, id)
     console.error(`[projects] place in ${parent} not made, folder removed: ${errorMessage(e)}`)
     throw e
   }
@@ -50,16 +50,24 @@ export async function makePlace(
   return { ...(await registry.projectInfo(id, target.path)), base }
 }
 
-export function sweepUnfinishedPlaces(host: PlaceHost): void {
-  for (const id of host.store.projects.unfinishedPlaces()) {
-    if (!isUuid(id)) continue
-    dropPlace(host, id)
+export type PartWayPlaces = { unfinished: string[]; gone: string[] }
+
+export function partWayPlaces(host: PlaceHost): PartWayPlaces {
+  const places = realOs().paths.path.join(host.worktreeRoot, 'places')
+  return {
+    unfinished: host.store.projects.unfinishedPlaces().filter(isUuid),
+    gone: realOs().files.existsSync(places) ? realOs().files.readdirSync(places).filter((n) => n.startsWith('.gone-') && isUuid(n.slice('.gone-'.length))) : [],
+  }
+}
+
+export async function removePartWayPlaces(host: PlaceHost, { unfinished, gone }: PartWayPlaces): Promise<void> {
+  for (const id of unfinished) {
+    await dropPlace(host, id)
     console.error(`[projects] removed ${placeFolder(host, id)}: a place left part way`)
   }
   const places = realOs().paths.path.join(host.worktreeRoot, 'places')
-  const aside = realOs().files.existsSync(places) ? realOs().files.readdirSync(places).filter((n) => n.startsWith('.gone-') && isUuid(n.slice('.gone-'.length))) : []
-  for (const name of aside) {
-    realOs().files.rmSync(realOs().paths.path.join(places, name), { recursive: true, force: true })
+  for (const name of gone) {
+    await realOs().files.promises.rm(realOs().paths.path.join(places, name), { recursive: true, force: true })
     console.error(`[projects] removed ${name} in ${places}: a place left part way through its removal`)
   }
 }
@@ -72,19 +80,24 @@ type Release = <T>(projectId: string, during: () => Promise<T>) => Promise<T>
 
 type SettleOps = { deleteProject: (id: string) => Promise<void>; release: Release; stopping: AbortSignal }
 
-export async function settlePlace(host: SettleHost, ops: SettleOps, id: string): Promise<Settled> {
+function foldersInUse(host: SettleHost): string[] {
+  const stored = host.store.sessions.folders().flatMap((s) => (s.cwd && host.meta.has(s.id) ? [s.cwd] : []))
+  return [...new Set([...stored, ...[...host.starting.values()].map((s) => s.cwd)])]
+}
+
+export const realFoldersInUse = (host: SettleHost): Promise<string[]> => Promise.all(foldersInUse(host).map(canonicalPathLater))
+
+export async function settlePlace(host: SettleHost, ops: SettleOps, id: string, inUse?: readonly string[]): Promise<Settled> {
+  const inProject = () => [...host.meta.values(), ...host.starting.values()].some((s) => s.projectId === id)
+  if (inProject()) return 'left'
   const path = host.store.projects.listProjects().find((p) => p.id === id)?.path
   if (!path || !inPlaceFolder(host, id, path)) return 'left'
   const folder = canonicalPath(path)
-  const occupied = () =>
-    [...host.meta.values()].some((s) => {
-      const cwd = host.store.sessions.sessionCwd(s.id)
-      return s.projectId === id || (!!cwd && realOs().paths.inside(folder, canonicalPath(cwd)))
-    }) || [...host.starting.values()].some((s) => s.projectId === id || realOs().paths.inside(folder, canonicalPath(s.cwd)))
-  if (occupied()) return 'left'
+  const occupied = (real: readonly string[] = foldersInUse(host).map(canonicalPath)) => inProject() || real.some((used) => realOs().paths.inside(folder, used))
+  if (occupied(inUse)) return 'left'
   if (!host.store.projects.placeOf(id)) console.error(`[projects] settling ${path} as the place it was made as: an earlier build kept it as a project of this machine`)
   const work = realOs().files.existsSync(path) ? await workIn(path) : null
-  if (occupied()) return 'left'
+  if (work ? inProject() : occupied()) return 'left'
   if (work) {
     console.error(`[projects] kept the place ${path} for now: no session is in it any more, but it ${work}; it is settled again at the next start`)
     return 'kept'
@@ -155,7 +168,7 @@ const inPlaceFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string, path: 
 export const isPlace = (host: Pick<PlaceHost, 'store' | 'worktreeRoot'>, project: { id: string; path: string }): boolean =>
   host.store.projects.placeOf(project.id) !== undefined || inPlaceFolder(host, project.id, project.path)
 
-function dropPlace(host: PlaceHost, id: string): void {
-  realOs().files.rmSync(placeFolder(host, id), { recursive: true, force: true })
+async function dropPlace(host: PlaceHost, id: string): Promise<void> {
+  await realOs().files.promises.rm(placeFolder(host, id), { recursive: true, force: true })
   host.store.projects.forgetPlace(id)
 }

@@ -39,6 +39,38 @@ describe('events arriving before session registration (U2)', () => {
   })
 })
 
+describe('the first screen (#3188)', () => {
+  const git = { branch: 'main', changedFiles: 3, isRepo: true }
+  async function withProject() {
+    const mock = new MockPlatform()
+    const { id } = await trustedProject(mock, '/tmp/first')
+    return { mock, id }
+  }
+
+  it('shows the projects, the sessions and the names of the tools while no tool and no git has answered', async () => {
+    const { mock, id } = await withProject()
+    mock.heldSessions.set('first-s1', sessionInfo('first-s1'))
+    vi.spyOn(mock.agents, 'detect').mockReturnValue(new Promise(() => {}))
+    let answer!: (p: never) => void
+    vi.spyOn(mock.projects, 'gitStatus').mockReturnValue(new Promise((r) => (answer = r)))
+    await useStore.getState().attach(mock)
+    expect(useStore.getState().sessions['first-s1']).toBeDefined()
+    expect(useStore.getState().tools.map((t) => t.label)).toEqual(['Claude Code', 'Codex'])
+    expect(useStore.getState().projects[id]).toMatchObject({ git: null, gitUnread: true })
+
+    answer({ ...useStore.getState().projects[id], git, gitUnread: undefined } as never)
+    await vi.waitFor(() => expect(useStore.getState().projects[id]!.git).toEqual(git))
+    expect(useStore.getState().projects[id]).not.toHaveProperty('gitUnread')
+  })
+
+  it('asks the tools themselves on a host that does not know the shorter question', async () => {
+    const { mock } = await withProject()
+    vi.spyOn(mock.agents, 'known').mockRejectedValue(new Error('Unknown method: agents.known'))
+    await useStore.getState().attach(mock)
+    expect(useStore.getState().tools.map((t) => t.label)).toEqual(['Claude Code', 'Codex'])
+  })
+})
+
 describe('handling resync_required (U3)', () => {
   it('marks the connection as connected and runs a full resync', async () => {
     const mock = new MockPlatform()

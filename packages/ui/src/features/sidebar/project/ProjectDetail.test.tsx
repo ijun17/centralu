@@ -1,0 +1,17 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { ProjectInfo } from '@cc/protocol'
+import { ProjectDetail } from './ProjectDetail.jsx'
+import { TabBody } from '../../evidence/TabBody.jsx'
+
+const project = (over: object) => ProjectInfo.parse({ id: 'p1', path: '/tmp/p1', name: 'p1', ...over })
+const NOT_A_REPOSITORY = 'Not a git repository'
+
+describe('a project whose git state has not been read yet (#3188)', () => {
+  it('is not called a folder without git, on its card or in the panel, until git has said so', () => {
+    const [unread, plain] = [project({ gitUnread: true }), project({})]
+    expect(renderToStaticMarkup(<ProjectDetail project={unread} />)).not.toContain(NOT_A_REPOSITORY)
+    expect(renderToStaticMarkup(<ProjectDetail project={plain} />)).toContain(NOT_A_REPOSITORY)
+    expect(renderToStaticMarkup(<TabBody tab="git" projectId="p1" project={unread} />)).toContain('evidence-git-loading')
+  })
+})

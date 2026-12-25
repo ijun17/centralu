@@ -43,7 +43,7 @@ export function writeHandoffNoteSync(seat: string, sessionId: string, text: stri
   return path
 }
 
-export async function sweepHandoffNotes(owned: (sessionId: string) => boolean, seat?: string): Promise<void> {
+export async function sweepHandoffNotes(ownersNow: () => (sessionId: string) => boolean, seat?: string): Promise<void> {
   let dirs: string[]
   try {
     dirs = seat
@@ -52,6 +52,7 @@ export async function sweepHandoffNotes(owned: (sessionId: string) => boolean, s
   } catch {
     return
   }
+  const notes: { path: string; owner: string }[] = []
   for (const pid of dirs) {
     let dir: string
     try {
@@ -62,9 +63,10 @@ export async function sweepHandoffNotes(owned: (sessionId: string) => boolean, s
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
     for (const e of entries) {
       if (!e.isFile() || !e.name.endsWith('.md')) continue
-      const owner = e.name.slice(0, -'.md'.length)
-      if (owned(owner)) continue
-      await removeData(join(dir, e.name)).catch(() => {})
+      notes.push({ path: join(dir, e.name), owner: e.name.slice(0, -'.md'.length) })
     }
   }
+  if (!notes.length) return
+  const owned = ownersNow()
+  for (const { path } of notes.filter(({ owner }) => !owned(owner))) await removeData(path).catch(() => {})
 }

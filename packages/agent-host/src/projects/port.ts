@@ -10,6 +10,7 @@ import type { ProjectApps, TrustFlow, TrustFlowHost } from './trust-flow.js'
 import type { ProjectFilesHost, ProjectWorkspace } from './workspace/port.js'
 
 export type { FolderRefused, ProjectCreationTexts } from './project-creation.js'
+export type { PartWayPlaces } from './places.js'
 export type { ProjectFindTexts, Projects } from './project-find.js'
 export type { ProjectChoice, ProjectLookupTexts } from './project-lookup.js'
 export type { ProjectRegistryTexts } from './project-registry.js'

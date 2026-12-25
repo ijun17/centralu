@@ -7,6 +7,7 @@ import type { SessionInfo } from '@cc/protocol'
 import { errorMessage } from '@cc/protocol'
 import { cutTurns, inTurn, turnCut } from '../idle.js'
 import { crashedInSystemEnd, cutBySystemEnd, lastErrorIn, type SystemEnd } from '../lifecycle/system-end.js'
+import type { PartWayPlaces } from '../projects/port.js'
 import type { Ended, Stopped, UpdateResumeLists } from '../updates/port.js'
 import { refusedWith } from '../kernel/rpc-error.js'
 import type { SessionCards } from './cards/port.js'
@@ -63,6 +64,7 @@ export class HostTenure {
   private stoppingForUpdate = false
   disposing = false
   private keptAtStart: ReadonlySet<string> = new Set()
+  private partWay: PartWayPlaces = { unfinished: [], gone: [] }
 
   keptInTurn(sessionId: string): boolean {
     const m = this.host.meta.get(sessionId)
@@ -167,15 +169,20 @@ export class HostTenure {
     )
     this.restoreAtStart()
     this.own().assistantSlot.renameFromOldName()
-    void this.own().handoffs.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
     void this.own().handoffs.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
-    void this.own().archive.trash.sweepSessionFiles()
     this.own().worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
-    this.modules().projects.creation.sweepUnfinishedPlaces()
-    void this.modules().projects.deletion.settlePlaces()
+    this.partWay = this.modules().projects.creation.partWayPlaces()
+  }
+
+  async tidy(): Promise<void> {
+    void this.own().handoffs.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
+    void this.own().archive.trash.sweepSessionFiles()
     for (const pid of new Set([...this.host.meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
       this.own().merges.checkMergedInBackground(pid)
     }
+    const { creation, deletion } = this.modules().projects
+    await creation.removePartWayPlaces(this.partWay).catch((e: unknown) => console.error(`[projects] places left part way were not all removed: ${errorMessage(e)}`))
+    await deletion.settlePlaces().catch((e: unknown) => console.error(`[projects] places were not settled: ${errorMessage(e)}`))
   }
 
   private restoreAtStart(): void {

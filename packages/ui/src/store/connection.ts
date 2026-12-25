@@ -5,7 +5,7 @@ import type {
   GridSpan,
   MachineInfo,
   ThemeFileEntry,
-  ToolStatus,
+  KnownTool,
 } from '@cc/protocol/client'
 import {
   readNotifyPolicy,
@@ -30,6 +30,7 @@ import {
 import { holdPinnedViews } from './apps.js'
 import { machinesHoldingMirror, reloadCommandRuns } from './machines.js'
 import { settleUnsureSends } from './sessions/send.js'
+import { readProjectGit } from './projects.js'
 import { rereadAll } from './events/rereads.js'
 import { RETRY_MS, retryLadder, type RetrySteps } from './retry.js'
 import { framedOutput } from './events/framedOutput.js'
@@ -284,13 +285,16 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
       }
     const [projects, sessions, gridPanels, tools, prefs, miniapps, themeFiles, machines] =
       await Promise.all([
-        platform.projects.list(),
+        platform.projects.list({ withoutGit: true }),
         platform.sessions.list(),
         platform.grid
           .get({ tagged: true })
           .then(sanitizeGridPanels)
           .catch(orEmpty('the grid layout', [] as GridPanel[])),
-        platform.agents.detect().catch(orEmpty('the installed agent CLIs', [] as ToolStatus[])),
+        platform.agents
+          .known()
+          .catch(() => platform.agents.detect())
+          .catch(orEmpty('the agent CLIs', [] as KnownTool[])),
         platform.prefs
           .get()
           .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),
@@ -329,6 +333,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     replayPendingEvents(get)
     get().pruneFoldedGroups()
     for (const id of machinesHoldingMirror(get())) void get().recoverMachine(id)
+    for (const p of projects) if (p.gitUnread) void readProjectGit(p.id, set, get)
 
     void get().refreshMcpProposals(true)
     void get().refreshHostRequests()

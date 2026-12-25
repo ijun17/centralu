@@ -2,7 +2,7 @@ import type { ProjectFiles } from './workspace/port.js'
 import type { SessionCore } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage } from '@cc/protocol'
-import { settlePlace, whileHeld, type Settled, type SettleHost } from './places.js'
+import { realFoldersInUse, settlePlace, whileHeld, type Settled, type SettleHost } from './places.js'
 import { realOs } from '../os/real.js'
 import { TrashRefused, trashFolder } from '../os/trash.js'
 import { isHeld } from '../os/held.js'
@@ -49,10 +49,10 @@ export class ProjectDeletion {
 
   private readonly kept = new Set<string>()
 
-  settlePlace(projectId: string): Promise<Settled> {
+  settlePlace(projectId: string, inUse?: readonly string[]): Promise<Settled> {
     const under = this.settling.get(projectId)
     if (under) return under
-    const run = settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.projects.files.releaseWatchers(id, during), stopping: this.stopping.signal }, projectId)
+    const run = settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.projects.files.releaseWatchers(id, during), stopping: this.stopping.signal }, projectId, inUse)
       .then((settled) => {
         if (settled === 'kept') this.kept.add(projectId)
         else this.kept.delete(projectId)
@@ -68,7 +68,7 @@ export class ProjectDeletion {
   }
 
   async settlePlaces(): Promise<void> {
-    await this.settleEach(this.host.store.projects.listProjects().map((p) => p.id))
+    await this.settleEach(this.host.store.projects.listProjects().map((p) => p.id), await realFoldersInUse(this.host))
   }
 
   private readonly rounds = new Set<Promise<void>>()
@@ -80,10 +80,11 @@ export class ProjectDeletion {
     await Promise.allSettled([...this.rounds])
   }
 
-  private settleEach(ids: readonly string[]): Promise<void> {
+  private settleEach(ids: readonly string[], inUse?: readonly string[]): Promise<void> {
     const round = (async () => {
       for (const id of ids) {
-        await this.settlePlace(id).catch((e: unknown) => console.error(`[projects] the place ${id} was not settled: ${errorMessage(e)}`))
+        if (this.stopping.signal.aborted) return
+        await this.settlePlace(id, inUse).catch((e: unknown) => console.error(`[projects] the place ${id} was not settled: ${errorMessage(e)}`))
       }
     })().finally(() => this.rounds.delete(round))
     this.rounds.add(round)

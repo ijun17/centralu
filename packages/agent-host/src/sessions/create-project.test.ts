@@ -424,12 +424,26 @@ describe('places.make', () => {
     mkdirSync(join(worktrees, 'places', older, 'shop'), { recursive: true })
     const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
     try {
+      expect(existsSync(join(worktrees, 'places', stopped))).toBe(true)
+      await eventually(() => !existsSync(join(worktrees, 'places', stopped)) && placeStore.projects.unfinishedPlaces().length === 0)
       await next.projects.deletion.settlePlaces()
-      expect(existsSync(join(worktrees, 'places', stopped))).toBe(false)
-      expect(placeStore.projects.unfinishedPlaces()).toEqual([])
       expect(existsSync(kept.path)).toBe(true)
       expect(existsSync(deleted.path)).toBe(true)
       expect(existsSync(join(worktrees, 'places', older, 'shop'))).toBe(true)
+    } finally {
+      await next.tenure.disposeAll()
+    }
+  })
+
+  it('one begun while the clean-up at a start runs is not taken for one the last host left', async () => {
+    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    const begun = randomUUID()
+    try {
+      placeStore.projects.beginPlace(begun, { hub: HUB, project: spec.project })
+      mkdirSync(join(worktrees, 'places', begun, 'shop'), { recursive: true })
+      await next.tenure.tidy()
+      expect(existsSync(join(worktrees, 'places', begun, 'shop'))).toBe(true)
+      expect(placeStore.projects.unfinishedPlaces()).toEqual([begun])
     } finally {
       await next.tenure.disposeAll()
     }
@@ -490,6 +504,15 @@ describe('places.make', () => {
     expect(existsSync(place.path)).toBe(true)
     answer()
     await eventually(() => host.table.starting.size === 0)
+    expect(await settled(place)).toBe('gone')
+  })
+
+  it('stays when a session came into its folder after the round had read which folders are in use', async () => {
+    const place = (await call('places.make', spec, { client: LINK })) as Made
+    host.table.starting.set('came', { projectId: 'other', cwd: place.path } as never)
+    expect(await host.projects.deletion.settlePlace(place.id, [])).toBe('left')
+    expect(existsSync(place.path)).toBe(true)
+    host.table.starting.delete('came')
     expect(await settled(place)).toBe('gone')
   })
 
