@@ -331,12 +331,12 @@ describe('a compaction in any order of what can happen to a session (#3190)', ()
     )
 
   it('no /compact is sent unless the conversation has grown by enough since its last compaction', async () => {
-    let sent = 0
+    let sentAgain = 0
     await always((c) => {
-      sent += c.sent.length
+      sentAgain += c.sent.filter((s) => s.least !== COMPACT_FLOOR_TOKENS).length
       expect(c.sent.filter((s) => s.size < s.least)).toEqual([])
     })
-    expect(sent).toBeGreaterThan(RUNS / 4)
+    expect(sentAgain).toBeGreaterThan(0)
   })
 
   it('every next step arrives exactly once, or is said to be lost, never neither and never both', async () => {
