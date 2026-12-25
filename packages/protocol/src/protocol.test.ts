@@ -577,6 +577,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'update_status', status: { current: '0.1.0-beta.2' } },
   { type: 'mail_changed', toPerson: true },
   { type: 'mail_changed', toPerson: true, arrived: { messageId: 'hub-aaaaaaaa.m_01J', from: { address: 'session:hub-aaaaaaaa/s1', kind: 'session' }, needsReply: true, preview: 'Which branch?' } },
+  { type: 'mail_changed', toPerson: false, chain: 'hub-aaaaaaaa.m_01J' },
   {
     type: 'update_status',
     status: {

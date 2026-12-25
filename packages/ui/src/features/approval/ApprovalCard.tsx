@@ -33,14 +33,16 @@ export function ApprovalCard({
   requestId,
   detail,
   waits,
+  settled = true,
 }: {
   sessionId: string
   requestId: string
   detail: ApprovalDetail
   waits?: () => boolean
+  settled?: boolean
 }) {
   const respond = useStore((s) => s.respondApproval)
-  const busy = useStore((s) => !!s.approvalsInFlight[inFlightKey(sessionId, requestId)])
+  const busy = useStore((s) => !!s.approvalsInFlight[inFlightKey(sessionId, requestId)]) || !settled
   const sc = useShortcut()
   const inComposer = useComposerFocused(sessionId)
   const updateCard = sessionOnlyAlways(detail)

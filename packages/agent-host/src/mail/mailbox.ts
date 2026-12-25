@@ -48,7 +48,7 @@ export class Mailbox {
     this.ulids = opts.ids ?? new UlidMaker()
     this.changes = new MailChanges((fn) => records.transaction(fn))
     this.handoffs = new Handoffs({
-      records, reach, now: () => this.now(), run: (fn) => this.run(fn), centralu: (to, n) => this.centralu(to, n), across: (a) => this.across(a),
+      records, reach, now: () => this.now(), run: (fn) => this.run(fn), centralu: (to, n) => this.centralu(to, n), changed: (m, to) => this.changed(m, to), across: (a) => this.across(a),
     })
     this.reads = new MailReads({ records, reach, now: () => this.now(), assistant: opts.assistant })
     this.owed = new OwedReplies({
