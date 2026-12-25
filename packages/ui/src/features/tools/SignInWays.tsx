@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Button } from '../../components/Button.jsx'
 import { Menu, MenuItem, thenClose } from '../../components/Menu.jsx'
 import { TextInput } from '../../components/TextField.jsx'
+import { isPlainEnter } from '../../app/keys.js'
 import { useCopied } from '../../app/useCopied.js'
 import { signInFailureText, type WayHere } from './setupLine.js'
 import type { useToolSetupActions } from './useToolSetup.js'
@@ -89,7 +90,7 @@ function KeyField({ label, actions, onDone, id }: { label: string; actions: Acti
           value={key}
           onChange={(e) => setKey(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+            if (!isPlainEnter(e.nativeEvent)) return
             e.preventDefault()
             void save()
           }}

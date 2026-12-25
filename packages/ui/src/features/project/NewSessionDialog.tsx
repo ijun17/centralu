@@ -72,7 +72,7 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
       onClose={onClose}
       onSubmit={() => void start()}
       onKeyDown={(e) => {
-        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && past.status === 'ok' && !isTextEntry(e.target)) {
+        if (!e.defaultPrevented && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && past.status === 'ok' && !isTextEntry(e.target)) {
           e.preventDefault()
           step(e.key === 'ArrowDown' ? 1 : -1)
         }

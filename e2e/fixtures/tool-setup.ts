@@ -183,13 +183,19 @@ export function signInWaysTests(): void {
 
     test('the ways are reached and picked with the keyboard, inside the dialog too', async ({ page }) => {
       await codex(page, ownSignIn('signed_out'))
+      await page.evaluate(() => {
+        const past = { externalId: 'ext-0', tool: 'codex', title: 'past conversation', updatedAt: Date.now(), createdAt: null, branch: null, imported: false, importedAs: null }
+        ;(window as unknown as MockWindow).__mock.externalSessions = { supported: true, sessions: [past] }
+      })
       await pickCodex(page)
+      await expect(page.getByTestId('past-ext-0')).toBeVisible()
       await page.getByTestId('tool-blocked-sign-in').focus()
       await page.keyboard.press('Enter')
       await expect(page.getByTestId('tool-blocked-ways')).toBeVisible()
       await page.keyboard.press('Tab')
       await expect(page.getByTestId('tool-blocked-way-chatgpt')).toBeFocused()
       await page.keyboard.press('ArrowDown')
+      await expect(page.getByTestId('past-new')).toHaveAttribute('aria-pressed', 'true')
       await page.keyboard.press('Enter')
       await expect(page.getByTestId('tool-blocked-code')).toHaveText('ABCD-EFGHI')
     })
