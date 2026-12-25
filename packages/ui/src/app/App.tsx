@@ -12,6 +12,7 @@ import { canStep, centerFloor, projectScreenOf, screenExists, usableThemeFiles, 
 import { showsIntro } from '../store/screens.js'
 import { dialogOpen } from '../store/layers.js'
 import { useCounts } from '../store/selectors.js'
+import { FirstReadFailed } from '../features/sidebar/NoProjects.jsx'
 import { Sidebar } from '../features/sidebar/Sidebar.jsx'
 import { EvidencePanel } from '../features/evidence/EvidencePanel.jsx'
 import { Overlay, overlayCovers } from '../features/evidence/Overlay.jsx'
@@ -154,7 +155,7 @@ function Body() {
   const projectScreen = useStore(projectScreenOf)
   const covered = useStore(overlayCovers)
   const ready = useStore((s) => s.workspaceReady)
-  const narrow = useNarrow()
+  const { narrow, shown: sidebarShown } = useSidebarShown()
   const closeOver = useStore((s) => s.closeOver)
   useEffect(() => {
     if (!narrow) closeOver()
@@ -164,7 +165,11 @@ function Body() {
     return (
       <div className="relative flex min-h-0 flex-1">
         <Sidebar />
-        <div className="relative flex min-h-0 min-w-0 flex-1" data-testid="screen-waiting" />
+        <div className="relative flex min-h-0 min-w-0 flex-1" data-testid="screen-waiting">
+          <div className="m-auto max-w-sm">
+            <FirstReadFailed here={!sidebarShown} />
+          </div>
+        </div>
       </div>
     )
   }
@@ -238,9 +243,13 @@ function TopBar() {
   )
 }
 
-function SidebarToggle() {
+function useSidebarShown() {
   const narrow = useNarrow()
-  const shown = useStore((s) => (narrow ? s.over === 'sidebar' : !s.sidebarHidden))
+  return { narrow, shown: useStore((s) => (narrow ? s.over === 'sidebar' : !s.sidebarHidden)) }
+}
+
+function SidebarToggle() {
+  const { shown } = useSidebarShown()
   const sc = useShortcut()
   return (
     <IconButton

@@ -1,10 +1,13 @@
+import { askAgain } from '../../store/retry.js'
 import { useStore } from '../../store/store.js'
 import { EmptyState } from '../../components/EmptyState.jsx'
+import { LoadFailedFold } from '../../components/LoadFailed.jsx'
 import { GROUP_END, ROW_PAD, rowStart } from './layout.js'
 
 export function NoProjects() {
   const listed = useStore((s) => s.workspaceReady)
-  if (!listed) return <SidebarSkeleton />
+  const failed = useStore((s) => s.firstReadFailed !== null)
+  if (!listed) return failed ? null : <SidebarSkeleton />
   return (
     <EmptyState size="sm" className="cc-fade whitespace-normal px-4 py-6">
       No projects yet.
@@ -12,6 +15,11 @@ export function NoProjects() {
       Add a folder, or ask the Assistant for a new mini app.
     </EmptyState>
   )
+}
+
+export function FirstReadFailed({ here = true }: { here?: boolean }) {
+  const failed = useStore((s) => s.firstReadFailed)
+  return <LoadFailedFold what="the projects and sessions" error={here ? failed : null} onRetry={askAgain} className="whitespace-normal break-words px-4 py-2" testId="first-read-failed" />
 }
 
 function SidebarSkeleton() {

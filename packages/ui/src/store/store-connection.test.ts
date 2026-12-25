@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isAway } from '@cc/core'
 import { pausedOnBackground, RpcMethods, SessionState, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
@@ -7,6 +7,7 @@ import { PENDING_EVENTS_MAX, PENDING_EVENTS_MAX_AGE_MS, useStore } from './store
 import { computeInbox } from './inbox.js'
 import { resyncsOf } from './machines.js'
 import { readProjectGit } from './projects.js'
+import { askAgain, RETRY_MS } from './retry.js'
 import { sessionFromInfo } from './sessionList.js'
 import { appInfo, delta, holdList, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
@@ -46,6 +47,12 @@ describe('the first screen (#3188)', () => {
     const mock = new MockPlatform()
     const { id } = await trustedProject(mock, '/tmp/first')
     return { mock, id }
+  }
+
+  async function firstReadingFails(mock: MockPlatform) {
+    void useStore.getState().attach(mock)
+    await new Promise((done) => setTimeout(done, 0))
+    expect(useStore.getState().workspaceReady).toBe(false)
   }
 
   it('shows the projects, the sessions and the names of the tools while no tool and no git has answered', async () => {
@@ -193,7 +200,7 @@ describe('the first screen (#3188)', () => {
     const { mock } = await withProject()
     useStore.setState({ connection: 'connecting', workspaceReady: false })
     vi.spyOn(mock.sessions, 'list').mockRejectedValueOnce(new Error('Connection lost'))
-    await expect(useStore.getState().attach(mock)).rejects.toThrow('Connection lost')
+    await firstReadingFails(mock)
     mock.heldSessions.set('first-s2', sessionInfo('first-s2'))
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
@@ -207,9 +214,9 @@ describe('the first screen (#3188)', () => {
     vi.spyOn(mock.sessions, 'list').mockRejectedValueOnce(new Error('Connection lost'))
     vi.spyOn(mock.reports, 'list').mockRejectedValueOnce(new Error('Connection lost'))
     useStore.setState({ connection: 'connecting', workspaceReady: false })
-    const attaching = useStore.getState().attach(mock)
+    const failed = firstReadingFails(mock)
     useStore.getState().openReport(null)
-    await expect(attaching).rejects.toThrow('Connection lost')
+    await failed
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
     await vi.waitFor(() => expect(useStore.getState().workspaceReady).toBe(true))
@@ -233,12 +240,85 @@ describe('the first screen (#3188)', () => {
       vi.spyOn(mock.workspace, 'load').mockImplementationOnce(breaksOff)
     }
     useStore.setState({ connection: 'connected', workspaceReady: false })
-    await expect(useStore.getState().attach(mock)).rejects.toThrow('Connection lost')
+    await firstReadingFails(mock)
     expect(detect).not.toHaveBeenCalled()
     mock.setConnectionState('connected')
     mock.setConnectionState('resync_required')
     await vi.waitFor(() => expect(useStore.getState().workspaceReady).toBe(true))
     expect(listed.mock.calls).toEqual([[{ withoutGit: true }], [{ withoutGit: true }]])
+  })
+
+  describe('a first list that answers with an error while the connection stands (#3266)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      useStore.setState({ connection: 'connected', workspaceReady: false, firstReadFailed: null })
+    })
+    afterEach(() => vi.useRealTimers())
+    const shown = () => ({ ready: useStore.getState().workspaceReady, failed: useStore.getState().firstReadFailed })
+    const after = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+    const broken = (code = 'internal') => Object.assign(new Error('disk I/O error'), { code })
+
+    it('is read again on its own, and said from the second failure until the lists are there', async () => {
+      const mock = new MockPlatform()
+      mock.heldSessions.set('first-s1', sessionInfo('first-s1'))
+      const listed = vi.spyOn(mock.sessions, 'list').mockRejectedValueOnce(broken()).mockRejectedValueOnce(broken())
+      void useStore.getState().attach(mock)
+      await after(RETRY_MS[0] - 1)
+      expect(shown()).toEqual({ ready: false, failed: null })
+      await after(1)
+      expect(shown()).toEqual({ ready: false, failed: 'disk I/O error' })
+      await after(RETRY_MS[1] - 1)
+      expect([listed.mock.calls.length, shown().failed]).toEqual([2, 'disk I/O error'])
+      await after(1)
+      expect(shown()).toEqual({ ready: true, failed: null })
+      expect(useStore.getState().sessions['first-s1']).toBeDefined()
+      await after(RETRY_MS[2])
+      expect(listed).toHaveBeenCalledTimes(3)
+    })
+
+    it('is said at once when no answer came in time', async () => {
+      const mock = new MockPlatform()
+      vi.spyOn(mock.projects, 'list').mockRejectedValue(broken('timeout'))
+      void useStore.getState().attach(mock)
+      await after(0)
+      expect(shown()).toEqual({ ready: false, failed: 'no answer yet' })
+    })
+
+    it('is read at once when the person asks, and the line goes while it is asked', async () => {
+      const mock = new MockPlatform()
+      const listed = vi.spyOn(mock.projects, 'list').mockRejectedValue(broken())
+      void useStore.getState().attach(mock)
+      await after(RETRY_MS[0])
+      listed.mockReturnValue(new Promise(() => {}))
+      askAgain()
+      await after(0)
+      expect(shown()).toEqual({ ready: false, failed: null })
+      expect(listed).toHaveBeenCalledTimes(3)
+    })
+
+    it('is read once, not twice, when the connection returns during the wait', async () => {
+      const mock = new MockPlatform()
+      const listed = vi.spyOn(mock.sessions, 'list').mockRejectedValueOnce(broken())
+      void useStore.getState().attach(mock)
+      await after(0)
+      mock.setConnectionState('disconnected')
+      mock.setConnectionState('connected')
+      await after(0)
+      expect(shown()).toEqual({ ready: true, failed: null })
+      await after(RETRY_MS[2])
+      expect(listed).toHaveBeenCalledTimes(2)
+    })
+
+    it('is not asked again of a platform the window has left', async () => {
+      const [left, next] = [new MockPlatform(), new MockPlatform()]
+      const listed = vi.spyOn(left.projects, 'list').mockRejectedValue(broken())
+      void useStore.getState().attach(left)
+      await after(0)
+      await useStore.getState().attach(next)
+      await after(RETRY_MS[2])
+      expect(listed).toHaveBeenCalledTimes(1)
+      expect(useStore.getState()).toMatchObject({ platform: next, workspaceReady: true, firstReadFailed: null })
+    })
   })
 
   it('asks the tools themselves on a host that does not know the shorter question', async () => {

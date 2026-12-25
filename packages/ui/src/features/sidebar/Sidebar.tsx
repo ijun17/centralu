@@ -8,7 +8,7 @@ import { AssistantButton } from './AssistantButton.jsx'
 import { DrawnSidebar } from './drawn/DrawnSidebar.jsx'
 import { useShownLayout } from './drawn/useShownLayout.js'
 import { GridButton } from './GridButton.jsx'
-import { NoProjects } from './NoProjects.jsx'
+import { FirstReadFailed, NoProjects } from './NoProjects.jsx'
 import { ReportButton } from './ReportButton.jsx'
 import { SearchField } from '../palette/SearchField.jsx'
 import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
@@ -83,6 +83,7 @@ function PresentSidebar() {
       </div>
       <div className="relative flex min-h-[4.5rem] flex-1 flex-col">
         <div ref={listRef} className="cc-scroll-overlay min-h-0 flex-1 overflow-y-auto" data-testid="sidebar-projects">
+          <FirstReadFailed />
           {ids.length === 0 ? (
             <NoProjects />
           ) : (
