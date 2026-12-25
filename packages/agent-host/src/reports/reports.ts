@@ -136,7 +136,7 @@ export class Reports {
     const page = this.deps.page(`${shown.url}${DOCUMENT}`, hostOrigin)
     if (path === '/') return htmlAnswer(page.body, page.csp)
     if (path !== `/${DOCUMENT}`) return null
-    const html = machine === null ? (await this.documentHtml(id)).html : await this.deps.linked.html(machine, id, modifiedAt).catch(() => null)
+    const html = machine === null ? (await this.documentHtml(id)).html : await this.deps.linked.html(machine, id, modifiedAt)
     return html ? htmlAnswer(capture ? captureOnly(html, randomBytes(16).toString('hex')) : withLinkRelay(html), page.documentCsp) : null
   }
 

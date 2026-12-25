@@ -29,7 +29,7 @@ function png(width: number, height: number): string {
   return b.toString('base64')
 }
 
-type Rig = { os: MemoryOs; store: Store; reports: Reports; root: string; changes: number[]; named: Set<string>; mailed: Set<string>; live: Set<string>; linkedDocs: Map<string, string>; linkedAsked: unknown[] }
+type Rig = { os: MemoryOs; store: Store; reports: Reports; root: string; changes: number[]; named: Set<string>; mailed: Set<string>; live: Set<string>; linkedDocs: Map<string, string>; linkedAsked: unknown[]; linkAway: { reason: string } }
 
 let stores: Store[] = []
 
@@ -49,7 +49,9 @@ function rig(as: OsFamily): Rig {
   const changes: number[] = []
   const linkedDocs = new Map<string, string>()
   const linkedAsked: unknown[] = []
+  const linkAway = { reason: '' }
   const call = async (method: string, params: unknown) => {
+    if (linkAway.reason) throw new Error(linkAway.reason)
     linkedAsked.push({ method, params })
     const { id, machine } = params as { id: string; machine: string }
     const html = linkedDocs.get(`${machine}/${id}`)
@@ -71,7 +73,7 @@ function rig(as: OsFamily): Rig {
     changed: () => changes.push(os.clock.now()),
     linked: new LinkedReportPages(call),
   })
-  return { os, store, reports, root, changes, named, mailed, live, linkedDocs, linkedAsked }
+  return { os, store, reports, root, changes, named, mailed, live, linkedDocs, linkedAsked, linkAway }
 }
 
 async function answerAt(r: Rig, url: string) {
@@ -482,6 +484,15 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     expect((await served(r, url))?.body).toBe(withLinkRelay('<p>second</p>'))
   })
 
+  it('says why a linked report cannot be read once its machine went away before the page was loaded (#3200)', async () => {
+    const r = rig(as)
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>from m1</p>')
+    const { url } = await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, 1)
+    await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, 2)
+    r.linkAway.reason = 'm1 is not reachable right now'
+    await expect(served(r, url)).rejects.toThrow('m1 is not reachable right now')
+  })
+
   it('lets go of the oldest linked reports once those kept pass twice the size cap (#3200)', async () => {
     const r = rig(as)
     const open = (id: string) => r.reports.linkedFrame('m1', id, ORIGIN, false, 1)
@@ -621,11 +632,11 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     const r = rig(as)
     write(r, '2026-12-15-plan', '<!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p>')
     const page = async (capture: boolean) => String((await served(r, r.reports.frame('2026-12-15-plan', ORIGIN, capture).url))?.body)
-    expect(await page(false)).toBe(`<!DOCTYPE html><script>${LINK_RELAY_SCRIPT}</script><script>draw()</script><p onclick="x()">hi</p>`)
+    expect(await page(false)).toBe(`<!doctype html><script>${LINK_RELAY_SCRIPT}</script><!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p>`)
     const captured = await page(true)
     const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(captured)?.[1]
     expect(captured).toBe(
-      `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'"><script>draw()</script><p onclick="x()">hi</p><script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`,
+      `<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'"><!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p><script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`,
     )
     expect(await page(true)).not.toContain(nonce)
   })

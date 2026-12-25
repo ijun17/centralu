@@ -79,13 +79,14 @@ test('a card opens its report before the list of reports is asked for, and with 
     const { reports } = (window as any).__mock
     const asked: string[] = ((window as any).__asked = [])
     const frame = reports.frame
-    reports.frame = (p: unknown) => (asked.push('page'), frame(p))
+    const { modifiedAt } = (window as any).__mock.mockReports.reportFiles.get('2026-12-15-costs')
+    reports.frame = (p: { modifiedAt?: number }) => (asked.push(p.modifiedAt === modifiedAt ? 'page as it was last changed' : 'page'), frame(p))
     reports.list = () => (asked.push('list'), new Promise(() => {}))
   })
   await page.getByTestId('report-card').getByRole('button', { name: /Report costs/ }).click()
   await expect(page.getByTestId('report-title')).toHaveText('Report costs')
   await expect(page.frameLocator('[data-testid="report-frame"]').locator('h1')).toHaveText('2026-12-15-costs')
-  await expect.poll(() => page.evaluate(() => (window as any).__asked)).toEqual(['page', 'list'])
+  await expect.poll(() => page.evaluate(() => (window as any).__asked)).toEqual(['page as it was last changed', 'list'])
 })
 
 test('a card whose report cannot be shown says so, and the list is read again (#3200)', async ({ page }) => {
