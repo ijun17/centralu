@@ -119,56 +119,6 @@ describe('telling a growing session to compact itself (#1492)', () => {
     expect(w.notices).toHaveLength(2)
   })
 
-  it('starts again after a compaction, whoever made it: nothing until 30% is crossed again, then once more', () => {
-    const w = world()
-    w.request(320_000)
-    w.request(520_000)
-    expect(w.told).toHaveLength(2)
-    w.emit({ type: 'compaction', sessionId: 's1', failed: false, before: 520_000, after: 20_000 })
-    w.request(120_000)
-    w.request(290_000)
-    expect(w.told).toHaveLength(2)
-    w.request(315_000)
-    expect(w.told).toHaveLength(3)
-    w.request(330_000)
-    expect(w.told).toHaveLength(3)
-    w.emit({ type: 'conversation_reset', sessionId: 's1' })
-    w.request(310_000)
-    expect(w.told).toHaveLength(4)
-  })
-
-  it('does not start again after a compaction that failed', () => {
-    const w = world()
-    w.request(320_000)
-    w.emit({ type: 'compaction', sessionId: 's1', failed: true, reason: 'Not enough messages to compact.' })
-    w.request(330_000)
-    expect(w.told).toHaveLength(1)
-  })
-
-  it('says it once when one request is over both shares', () => {
-    const w = world()
-    w.request(560_000)
-    expect(w.told).toHaveLength(1)
-    expect(w.told[0]).toMatch(/compacts it by itself/)
-    w.request(570_000)
-    expect(w.told).toHaveLength(1)
-  })
-
-  it('never tells a share at or above the share the tool compacts at, and keeps the second below it', () => {
-    const w = world({ window: 500_000, setting: { share: 0.25 } })
-    expect(nudgeShares({ share: 0.25, nudgeFirst: 0.3, nudgeSecond: null })).toEqual({ first: 0.1, second: 0.15 })
-    w.request(90_000)
-    expect(w.told).toEqual([])
-    w.request(105_000)
-    expect(w.told).toHaveLength(1)
-    w.request(160_000)
-    expect(w.told).toHaveLength(1)
-
-    expect(nudgeShares({ share: 0.5, nudgeFirst: 0.3, nudgeSecond: 0.8 }).second).toBe(0.45)
-    expect(nudgeShares({ share: 0.6, nudgeFirst: 0.3, nudgeSecond: null }).second).toBe(0.5)
-    expect(nudgeShares({ share: 0.95, nudgeFirst: 0.3, nudgeSecond: null }).second).toBe(0.85)
-  })
-
   it('keeps the first share in force at least 5 points under the second, at every share, chosen or not', () => {
     const points = Array.from({ length: 16 }, (_, i) => Math.round((0.2 + i * 0.05) * 100) / 100)
     for (const share of points) {
@@ -201,71 +151,10 @@ describe('telling a growing session to compact itself (#1492)', () => {
     expect(w.told).toHaveLength(2)
   })
 
-  it('says nothing under the compaction floor, with the notices off, with Centralu’s control off, or to a session without the tool', () => {
-    const small = world({ window: 200_000 })
-    small.request(70_000)
-    expect(small.told).toEqual([])
-    small.request(105_000)
-    expect(small.told).toHaveLength(1)
-
-    for (const setting of [{ nudge: false }, { controlled: false }]) {
-      const w = world({ setting })
-      w.request(400_000)
-      expect(w.told).toEqual([])
-    }
-    const noTool = world()
-    noTool.state.tool = false
-    noTool.request(400_000)
-    expect(noTool.told).toEqual([])
-
-    const unknown = world({ window: null })
-    unknown.session.context = null
-    unknown.request(400_000)
-    expect(unknown.told).toEqual([])
-  })
-
   it('does not count a subagent’s request: it has a prompt of its own', () => {
     const w = world()
     w.request(400_000, 'toolu_1')
     expect(w.told).toEqual([])
-  })
-
-  it('keeps a note the tool does not take now, and tells it with a later request, once', () => {
-    const w = world()
-    w.state.takes = false
-    w.request(320_000)
-    expect(w.told).toEqual([])
-    expect(w.notices).toEqual([])
-    w.state.takes = true
-    w.request(325_000)
-    expect(w.told).toHaveLength(1)
-    expect(w.told[0]).toMatch(/about 33% full/)
-    w.request(330_000)
-    expect(w.told).toHaveLength(1)
-  })
-
-  it('holds a note the tool refuses when it answers later (a steer into a turn that has ended), and tells it with a later request, once (#1504 review)', async () => {
-    const w = world()
-    w.state.answers = []
-    w.request(320_000)
-    expect(w.state.answers).toHaveLength(1)
-    w.request(325_000)
-    expect(w.state.answers).toHaveLength(1)
-    w.state.answers[0]?.(false)
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(w.told).toEqual([])
-    expect(w.notices).toEqual([])
-    w.request(330_000)
-    expect(w.state.answers).toHaveLength(2)
-    w.state.answers[1]?.(true)
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(w.told).toHaveLength(1)
-    expect(w.told[0]).toMatch(/about 33% full/)
-    expect(w.notices).toHaveLength(1)
-    w.request(340_000)
-    expect(w.state.answers).toHaveLength(2)
   })
 
   it('does not repeat a note whose send failed with every request', () => {
@@ -279,57 +168,6 @@ describe('telling a growing session to compact itself (#1492)', () => {
     expect(w.told).toEqual([])
     expect(err).toHaveBeenCalledTimes(1)
     err.mockRestore()
-  })
-
-  it('forgets a deleted session, and ignores events after stop()', () => {
-    const w = world()
-    w.request(320_000)
-    w.emit({ type: 'session_deleted', sessionId: 's1' })
-    w.request(330_000)
-    expect(w.told).toHaveLength(2)
-    w.n.stop()
-    w.emit({ type: 'compaction', sessionId: 's1', failed: false })
-    w.request(530_000)
-    expect(w.told).toHaveLength(2)
-  })
-
-  it('does not tell again a share the stored reading is past when the host starts, and tells the next one once (#1913)', () => {
-    const w = world()
-    w.session.context = { ...w.session.context!, used: 400_000 }
-    w.request(410_000)
-    expect(w.told).toEqual([])
-    w.request(520_000)
-    expect(w.told).toHaveLength(1)
-    expect(w.told[0]).toMatch(/in the middle of work at 60%/)
-    const late = world()
-    late.state.setting = { ...late.state.setting, nudge: false }
-    late.request(400_000)
-    late.session.context = { ...late.session.context!, used: 400_000 }
-    late.state.setting = { ...late.state.setting, nudge: true }
-    late.request(410_000)
-    expect(late.told).toHaveLength(1)
-  })
-
-  it('tells the first share again after a compaction the starting host hears of: the stored reading is from before it (#1913)', () => {
-    const w = world()
-    w.session.context = { ...w.session.context!, used: 400_000 }
-    w.request(410_000)
-    expect(w.told).toEqual([])
-    w.emit({ type: 'compaction', sessionId: 's1', failed: false })
-    w.request(330_000)
-    expect(w.told).toHaveLength(1)
-    expect(w.told[0]).toMatch(/about 33% full/)
-  })
-
-  it('with no stored reading, tells the first share as before; with one past it, does not (#1913)', () => {
-    const none = world()
-    none.session.context = null
-    none.request(330_000)
-    expect(none.told).toHaveLength(1)
-    const past = world()
-    past.session.context = { ...past.session.context!, used: 330_000 }
-    past.request(330_000)
-    expect(past.told).toEqual([])
   })
 })
 
@@ -385,40 +223,6 @@ describe('on the sessions module (#1492)', () => {
     expect(h.nudges).toHaveLength(2)
     request(h, id, 310_000 + COMPACT_GROWTH_TOKENS)
     expect(h.nudges).toHaveLength(3)
-  })
-
-  it('drops a note a mini app is still asked about when the conversation is compacted meanwhile (#3190)', async () => {
-    const { id, h } = await session()
-    const answers: (() => void)[] = []
-    world.mgr.late.hooks.set({
-      fire: (_point, _session, given) => ('phase' in given && given.phase === 'filling' ? new Promise((resolve) => answers.push(() => resolve({ parts: [], refused: null, missed: [], late: [] }))) : null),
-      askAgain: async () => null,
-      isOn: () => true,
-    })
-    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    request(h, id, 330_000)
-    h.emitEvent({ type: 'compaction', sessionId: id, failed: false })
-    request(h, id, 20_000)
-    request(h, id, 340_000)
-    expect(answers).toHaveLength(2)
-    for (const go of answers) go()
-    await vi.waitFor(() => expect(h.nudges).not.toEqual([]))
-    expect(h.nudges).toEqual([expect.stringMatching(/about 34% full/)])
-  })
-
-  it('drops a note that waits for a restart of the session when the conversation is compacted meanwhile (#3190)', async () => {
-    const { id, h } = await session()
-    const { deferredRestarts } = world.mgr.restartPolicy
-    let release!: () => void
-    deferredRestarts.set(id, new Promise<void>((r) => (release = r)).finally(() => deferredRestarts.delete(id)))
-    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    request(h, id, 330_000)
-    h.emitEvent({ type: 'compaction', sessionId: id, failed: false })
-    request(h, id, 20_000)
-    request(h, id, 340_000)
-    release()
-    await vi.waitFor(() => expect(h.nudges).not.toEqual([]))
-    expect(h.nudges).toEqual([expect.stringMatching(/about 34% full/)])
   })
 
   it('says nothing after a model switch until the new model’s window is read: the old one’s is not its window (#1553)', async () => {

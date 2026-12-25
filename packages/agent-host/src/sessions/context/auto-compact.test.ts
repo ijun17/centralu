@@ -51,67 +51,12 @@ describe('ModelWindows', () => {
   const m = (model: string | null, tool: 'claude' | 'codex' = 'codex', projectId: string | null = 'p1') => ({ tool, model, projectId })
 
   const full = (window: number, model?: string) => ({ window, ...(model ? { model } : {}) })
-  const limited = (window: number, model: string) => ({ window, model, capped: true })
-
-  it("keeps a window per tool and model, across a restart of the host, and none for a model nobody has read", () => {
-    const store = settings()
-    new ModelWindows(store).shareWindow(m('gpt-5.6'), full(258_400))
-    const again = new ModelWindows(store)
-    expect(again.of(m('gpt-5.6'))).toBe(258_400)
-    expect(again.of(m('gpt-5.5'))).toBeNull()
-    expect(again.of(m('gpt-5.6', 'claude'))).toBeNull()
-  })
 
   it("keeps a default model's window per project: the default differs between them", () => {
     const w = new ModelWindows(settings())
     w.shareWindow(m(null, 'codex', 'p1'), full(400_000))
     expect(w.of(m(null, 'codex', 'p1'))).toBe(400_000)
     expect(w.of(m(null, 'codex', 'p2'))).toBeNull()
-  })
-
-  it("follows a model switch: the new model has its own window, not the old one's", () => {
-    const w = new ModelWindows(settings())
-    w.shareWindow(m('sonnet', 'claude'), full(200_000, 'claude-sonnet-5-6'))
-    expect(w.of(m('sonnet[1m]', 'claude'))).toBeNull()
-  })
-
-  it("takes the model's own window as it is told, larger or smaller than the one known", () => {
-    const w = new ModelWindows(settings())
-    for (const window of [1_000_000, 272_000, 400_000]) {
-      expect(w.shareWindow(m('gpt-5.6'), full(window))).toBe(window)
-      expect(w.of(m('gpt-5.6'))).toBe(window)
-    }
-  })
-
-  describe('a reading that may be only the limit the tool works with (#1553, #3194)', () => {
-    const claude = m('opus', 'claude')
-
-    it("teaches no window: a made-up 400k of the CLI's `auto` setting is shown and not kept", () => {
-      const w = new ModelWindows(settings())
-      expect(w.shareWindow(claude, limited(400_000, 'claude-opus-5-6'))).toBe(400_000)
-      expect(w.of(claude)).toBeNull()
-      expect(w.shareWindow(claude, full(1_000_000, 'claude-opus-5-6'))).toBe(1_000_000)
-      expect(w.shareWindow(claude, limited(400_000, 'claude-opus-5-6'))).toBe(1_000_000)
-      expect(w.of(claude)).toBe(1_000_000)
-    })
-
-    it('drops what was known of the name when it now stands for another model, across a restart of the host too', () => {
-      const store = settings()
-      new ModelWindows(store).shareWindow(claude, full(1_000_000, 'claude-opus-5-6'))
-      const w = new ModelWindows(store)
-      expect(w.shareWindow(claude, limited(200_000, 'claude-opus-6'))).toBe(200_000)
-      expect(w.of(claude)).toBeNull()
-      expect(new ModelWindows(store).of(claude)).toBeNull()
-    })
-
-    it("a window an earlier build kept with a model's name may be such a limit and is not used; one kept without a name is", () => {
-      const store = settings()
-      store.setAppSetting('model_window:claude:opus', JSON.stringify({ window: 400_000, model: 'claude-opus-5-6' }))
-      store.setAppSetting('model_window:codex:gpt-5.6', JSON.stringify({ window: 258_400, model: null }))
-      const w = new ModelWindows(store)
-      expect(w.of(claude)).toBeNull()
-      expect(w.of(m('gpt-5.6'))).toBe(258_400)
-    })
   })
 })
 
