@@ -13,7 +13,7 @@ const recording = agyRecording
 const recording152 = (name: string) => agyRecording(name, '1.5.2')
 
 const data: { done(): void }[] = []
-const opened: { dispose(): Promise<void> }[] = []
+const opened: { dispose(): Promise<unknown> }[] = []
 afterEach(async () => {
   await Promise.all(opened.splice(0).map((h) => h.dispose().catch(() => {})))
   for (const d of data.splice(0)) d.done()

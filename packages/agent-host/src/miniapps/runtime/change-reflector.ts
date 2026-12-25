@@ -16,33 +16,45 @@ export type ReflectHost = {
   emitChanged(ref: MiniappRef): void
 }
 
+const QUIETS_BETWEEN_LOOKS = 5
+
 export class ChangeReflector {
-  private quietTimers = new Map<string, NodeJS.Timeout>()
+  private quietTimers = new Map<string, { timer: NodeJS.Timeout; since: number; unsettled: string | undefined }>()
   private reloading = new Map<string, Promise<boolean>>()
 
   constructor(private host: ReflectHost) {}
 
   dispose(): void {
-    for (const t of this.quietTimers.values()) clearTimeout(t)
+    for (const { timer } of this.quietTimers.values()) clearTimeout(timer)
     this.quietTimers.clear()
   }
 
-  folderChanged(e: MiniappEntry): void {
-    const key = appKeyOf(e.ref)
-    clearTimeout(this.quietTimers.get(key))
-    const ref = e.ref
-    const t = setTimeout(() => {
-      this.quietTimers.delete(key)
-      const found = this.host.find(ref)
-      const revive = found !== undefined && found.life.gaveUp && !found.life.revivedBySave && folderFingerprint(found.dir) !== found.life.gaveUpStamp
-      if (found && revive) found.life.revivedBySave = true
-      void this.reloadIfChanged(ref, { startIfStopped: revive, why: 'the mini app folder changed and stayed quiet' })
-    }, this.host.timing.reloadQuietMs)
-    t.unref()
-    this.quietTimers.set(key, t)
+  folderChanged({ ref }: MiniappEntry): void {
+    const waiting = this.quietTimers.get(appKeyOf(ref))
+    clearTimeout(waiting?.timer)
+    this.waitForQuiet(ref, waiting?.since ?? performance.now(), waiting?.unsettled)
   }
 
-  reloadIfChanged(ref: MiniappRef, opts: { startIfStopped: boolean; why: string }): Promise<boolean> {
+  private waitForQuiet(ref: MiniappRef, since: number, unsettled?: string): void {
+    const key = appKeyOf(ref)
+    const quietMs = this.host.timing.reloadQuietMs
+    const leftMs = since + QUIETS_BETWEEN_LOOKS * quietMs - performance.now()
+    const timer = setTimeout(() => {
+      this.quietTimers.delete(key)
+      const e = this.host.find(ref)
+      if (!e || (!e.life.proc?.alive && (!e.life.gaveUp || e.life.revivedBySave))) return
+      if (leftMs < quietMs) {
+        const stamp = folderFingerprint(e.dir)
+        if (stamp === e.life.stamp) return
+        if (stamp !== unsettled) return this.waitForQuiet(ref, performance.now(), stamp)
+      }
+      void this.reloadIfChanged(ref, 'the mini app folder changed')
+    }, Math.min(quietMs, leftMs))
+    timer.unref()
+    this.quietTimers.set(key, { timer, since, unsettled })
+  }
+
+  reloadIfChanged(ref: MiniappRef, why: string): Promise<boolean> {
     const key = appKeyOf(ref)
     const running = this.reloading.get(key)
     if (running) return running
@@ -50,18 +62,21 @@ export class ChangeReflector {
       const e = this.host.find(ref)
       if (!e || this.host.blocker(e, { fresh: true }) || this.host.disposed()) return false
       const L = e.life
-      if (L.stamp === null || folderFingerprint(e.dir) === L.stamp) return false
-      if (!opts.startIfStopped && !L.proc?.alive) return false
+      if (L.stamp === null) return false
+      const stamp = folderFingerprint(e.dir)
+      if (stamp === L.stamp) return false
+      if (L.gaveUp) L.revivedBySave = true
+      const callsRan = L.inflight > 0
       while (L.inflight > 0) await this.host.lifecycle.drain(e, 60_000)
       if (this.host.find(ref) !== e || this.host.disposed()) return false
       const pid = L.proc?.child.pid
-      L.proc?.log.note(`reloading: ${opts.why}`)
-      void this.host.lifecycle.halt(e, opts.why)
+      L.proc?.log.note(`reloading: ${why}`)
+      void this.host.lifecycle.halt(e, why)
       resetLife(L)
       this.host.appsChanged()
       try {
-        await this.host.lifecycle.use(e, async () => {})
-        console.error(`[mini apps] ${this.host.label(ref)} reloaded (${opts.why})${pid ? `, was pid ${pid}` : ''}`)
+        await this.host.lifecycle.use(e, async () => {}, callsRan ? undefined : stamp)
+        console.error(`[mini apps] ${this.host.label(ref)} reloaded (${why})${pid ? `, was pid ${pid}` : ''}`)
         this.host.emitChanged(ref)
       } catch (err) {
         console.error(`[mini apps] ${this.host.label(ref)} reload failed: ${(err as Error).message.split('\n')[0]}`)
