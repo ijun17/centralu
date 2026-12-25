@@ -8,6 +8,7 @@ import type { GitSource, PresetAction, ProjectInfo, RpcResult } from '@cc/protoc
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions } from '../kernel/linked-sessions.js'
+import { removeData } from '../dev-services/data-folder.js'
 import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
@@ -17,8 +18,7 @@ import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { realOs } from '../os/real.js'
-import { makePlace, partWayPlaces, removePartWayPlaces, type PartWayPlaces, type PlaceSpec } from './places.js'
+import { makePlace, type PlaceSpec } from './places.js'
 
 export type FolderRefused = { where: string; why: 'missing' | 'file' } | { where: string; why: 'project'; project: { name: string; id: string } }
 
@@ -183,42 +183,41 @@ export class ProjectCreation {
   async createProject(name: string, parent?: string, source?: GitSource, fill?: (path: string) => void): Promise<ProjectInfo> {
     const target = await this.newProjectTarget(name, parent, source)
     makeProjectFolder(target)
-    if (source) {
-      console.error(`[projects] cloning ${shownRepository(source.git)}${source.branch ? ` (${source.branch})` : ''} into ${target.path}`)
-      try {
+    await this.filledOrRemoved(target.path, async () => {
+      if (source) {
+        console.error(`[projects] cloning ${shownRepository(source.git)}${source.branch ? ` (${source.branch})` : ''} into ${target.path}`)
         await cloneInto(source.git, target.path, target.parent, source.branch)
-      } catch (e) {
-        realOs().files.rmSync(target.path, { recursive: true, force: true })
-        console.error(`[projects] clone into ${target.path} failed, folder removed: ${errorMessage(e)}`)
-        throw e
       }
-    }
-    if (fill) {
-      try {
-        fill(target.path)
-      } catch (e) {
-        realOs().files.rmSync(target.path, { recursive: true, force: true })
-        throw e
-      }
-    }
+      fill?.(target.path)
+    })
     console.error(`[projects] made ${target.path}`)
     const info = await this.addProject(target.path, { trusted: !source })
     this.host.emit({ type: 'projects_changed' })
     return info
   }
 
+  private readonly filling = new Set<Promise<void>>()
+
+  async filled(): Promise<void> {
+    await Promise.allSettled(this.filling)
+  }
+
+  private filledOrRemoved(path: string, fill: () => Promise<void>): Promise<void> {
+    const run = fill()
+      .catch(async (e: unknown) => {
+        await removeData(path)
+        console.error(`[projects] ${path} was not filled, folder removed: ${errorMessage(e)}`)
+        throw e
+      })
+      .finally(() => this.filling.delete(run))
+    this.filling.add(run)
+    return run
+  }
+
   clonePlace: (git: string, into: string, cwd: string) => Promise<void> = cloneInto
 
   makePlace(hub: { id: string; name: string }, spec: PlaceSpec): Promise<ProjectInfo & { base: string }> {
     return makePlace(this.host, this.registry, this.clonePlace, hub, spec)
-  }
-
-  partWayPlaces(): PartWayPlaces {
-    return partWayPlaces(this.host)
-  }
-
-  removePartWayPlaces(left: PartWayPlaces): Promise<void> {
-    return removePartWayPlaces(this.host, left)
   }
 
   private placed<T>(

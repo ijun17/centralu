@@ -7,7 +7,6 @@ import type { SessionInfo } from '@cc/protocol'
 import { errorMessage } from '@cc/protocol'
 import { cutTurns, inTurn, turnCut } from '../idle.js'
 import { crashedInSystemEnd, cutBySystemEnd, lastErrorIn, type SystemEnd } from '../lifecycle/system-end.js'
-import type { PartWayPlaces } from '../projects/port.js'
 import type { Ended, Stopped, UpdateResumeLists } from '../updates/port.js'
 import { refusedWith } from '../kernel/rpc-error.js'
 import type { SessionCards } from './cards/port.js'
@@ -64,7 +63,7 @@ export class HostTenure {
   private stoppingForUpdate = false
   disposing = false
   private keptAtStart: ReadonlySet<string> = new Set()
-  private placesAtStart: { partWay: PartWayPlaces; projects: string[] } = { partWay: { unfinished: [], gone: [] }, projects: [] }
+  private projectsAtStart: readonly string[] = []
 
   keptInTurn(sessionId: string): boolean {
     const m = this.host.meta.get(sessionId)
@@ -146,7 +145,7 @@ export class HostTenure {
       const m = this.host.meta.get(id)
       if (m && inTurn(m.state)) this.own().events.settleState(m, { type: 'state_change', sessionId: id, state: 'waiting_input' })
     })
-    await Promise.allSettled([...disposed, raceTimeout(Promise.allSettled(this.own().processes.changing()), LATE_PROCESSES_MS, undefined), ...this.own().merges.mergeChecks, this.modules().projects.deletion.stop()])
+    await Promise.allSettled([...disposed, raceTimeout(Promise.allSettled([...this.own().processes.changing(), this.modules().projects.creation.filled()]), LATE_PROCESSES_MS, undefined), ...this.own().merges.mergeChecks, this.modules().projects.deletion.stop()])
     await Promise.allSettled([...this.host.adapters.values()].map((a) => a.settle?.() ?? Promise.resolve()))
     for (const id of [...this.own().record.streams.keys()]) this.own().record.closeStream(id)
     const cut = running.filter((t) => !unbegun.has(t.id))
@@ -180,7 +179,8 @@ export class HostTenure {
     this.own().assistantSlot.renameFromOldName()
     void this.own().handoffs.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
     this.own().worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
-    this.placesAtStart = { partWay: this.modules().projects.creation.partWayPlaces(), projects: this.host.store.projects.listProjects().map((p) => p.id) }
+    this.modules().projects.deletion.sweepUnfinishedPlaces()
+    this.projectsAtStart = this.host.store.projects.listProjects().map((p) => p.id)
   }
 
   async tidy(): Promise<void> {
@@ -189,9 +189,7 @@ export class HostTenure {
     for (const pid of new Set([...this.host.meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
       this.own().merges.checkMergedInBackground(pid)
     }
-    const { creation, deletion } = this.modules().projects
-    await creation.removePartWayPlaces(this.placesAtStart.partWay)
-    await deletion.settlePlaces(this.placesAtStart.projects).catch((e: unknown) => console.error(`[projects] places were not settled: ${errorMessage(e)}`))
+    await this.modules().projects.deletion.settlePlaces(this.projectsAtStart).catch((e: unknown) => console.error(`[projects] places were not settled: ${errorMessage(e)}`))
   }
 
   private restoreAtStart(): void {
