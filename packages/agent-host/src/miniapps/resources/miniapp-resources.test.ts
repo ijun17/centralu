@@ -15,6 +15,7 @@ let usedIn: UsedIn
 let resources: MiniappResources
 let names: Record<string, string>
 let asking: Set<string>
+let askingReads: number
 let told: string[]
 let stop: () => void
 
@@ -34,13 +35,14 @@ beforeEach(() => {
   usedIn = wireUsedIn(store.settings)
   names = { here: 'here', far: 'far' }
   asking = new Set()
+  askingReads = 0
   told = []
   const reader = new ResourceReader({
     sessions: () => [],
     projects: () => Object.entries(names).map(([id, name]) => ({ id, name })),
     projectOf: (id) => projectOf[id] ?? null,
     messages: () => [],
-    asksPerson: () => asking,
+    asksPerson: () => (askingReads++, asking),
     git: async () => ({}),
   })
   resources = new MiniappResources({ reader, usedIn })
@@ -93,6 +95,13 @@ describe('the notices of a mini app', () => {
     expect(afterWindow()).toEqual([SESSIONS])
     heard(mail, projects)
     expect(afterWindow()).toEqual([])
+  })
+
+  it('read who waits for the person once for all running mini apps', () => {
+    for (let i = 0; i < 5; i++) resources.open(board).listen(() => {})
+    askingReads = 0
+    heard({ type: 'mail_changed', toPerson: true })
+    expect(askingReads).toBe(1)
   })
 
   it('end when it stops, those that waited too', () => {

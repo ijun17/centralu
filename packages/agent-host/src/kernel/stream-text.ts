@@ -47,16 +47,20 @@ export function lineSplitter(
 ): LineSplitter {
   const decode = decoderFor()
   let partial = ''
+  let unsearched = ''
   const emit = (line: string) => onLine(line.endsWith('\r') ? line.slice(0, -1) : line)
   return {
     push(chunk) {
-      partial += decode(chunk)
+      unsearched += decode(chunk)
       let nl
-      while ((nl = partial.indexOf('\n')) >= 0) {
-        const line = partial.slice(0, nl)
-        partial = partial.slice(nl + 1)
+      while ((nl = unsearched.indexOf('\n')) >= 0) {
+        const line = partial + unsearched.slice(0, nl)
+        partial = ''
+        unsearched = unsearched.slice(nl + 1)
         emit(line)
       }
+      partial += unsearched
+      unsearched = ''
       if (opts.maxLine !== undefined && partial.length > opts.maxLine) {
         const { line, keep } = opts.cut ? opts.cut(partial) : { line: partial, keep: '' }
         partial = keep
@@ -64,8 +68,9 @@ export function lineSplitter(
       }
     },
     flush() {
-      const line = partial
+      const line = partial + unsearched
       partial = ''
+      unsearched = ''
       if (line) emit(line)
     },
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
 import { staleSessionHint } from './stale-session-id.js'
-import { SESSION_TEXTS } from '../tools/session-texts.js'
+import { SESSION_TEXTS } from './session-texts.test-helpers.js'
 
 const live = (id: string, name: string, projectId: string) => ({ id, name, projectId, kind: 'session' }) as unknown as SessionInfo
 const hostWith = (trashedProject: string, sessions: SessionInfo[]) => ({

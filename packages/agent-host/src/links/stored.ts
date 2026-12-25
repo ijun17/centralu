@@ -46,11 +46,13 @@ const withIds = (list: unknown[]) =>
 export function storeMirror(store: Store): HeadersMirror {
   return {
     read: (machine, kind) => store.machines.machineHeaders(machine, kindOf(kind)),
+    session: (machine, sessionId) => store.machines.machineSession(machine, sessionId),
     replace: (machine, kind, list) => store.machines.replaceMachineHeaders(machine, kindOf(kind), withIds(list)),
     upsertSession: (machine, session) => {
       if (typeof session.id === 'string') store.machines.upsertMachineSession(machine, session as { id: string })
     },
     patchSession: (machine, sessionId, patch) => store.machines.patchMachineSession(machine, sessionId, patch),
+    patchSessions: (machine, patches) => store.machines.patchMachineSessions(machine, patches),
     removeSession: (machine, sessionId) => store.machines.removeMachineSession(machine, sessionId),
     forget: () => {},
   }

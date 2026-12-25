@@ -11,16 +11,8 @@ import { others, sessionNamed, type ToolContext } from './context.js'
 import { resolve, shortId, unresolvedText } from '../kernel/session-ref.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 import { archivedRefusal, mailRefusal } from './mail-texts.js'
-import { appName, listLine, mailText, partyText } from './mail-reading.js'
+import { READ_CHARS, appName, listLine, mailText, partyText, withinRead } from './mail-reading.js'
 import { replied, sentText, toPerson } from './mail-results.js'
-
-const READ_CHARS = 20_000
-
-function withinRead(all: readonly string[]): { lines: string[]; more: number } {
-  let chars = 0
-  const lines = all.filter((l) => (chars += l.length + 1) <= READ_CHARS)
-  return { lines, more: all.length - lines.length }
-}
 
 const MAIL_ID = z.string().describe('a mail\'s id, as a mail, a notice or find gave it: "m_01…" (with "<computer>." before it from another computer)')
 
@@ -108,7 +100,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
           ...(party && typeof party.to === 'object' && 'sessionId' in party.to ? { sessionId: party.to.sessionId } : {}),
         })
         if (items.length === 0) return a.words || a.since || a.unanswered || a.sessionId ? 'No mail matches.' : 'No unread mail, and none waits for your answer.'
-        const { lines, more } = withinRead(items.map((i) => `- ${listLine(i, ops)}`))
+        const { lines, more } = withinRead(items, ops)
         return [...lines, ...(more ? [`${more} more: add words or since.`] : []), `Read one: ${call('mail', 'read', { mailId: FILL })}.`].join('\n')
       }),
   }),

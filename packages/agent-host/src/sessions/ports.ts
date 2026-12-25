@@ -16,7 +16,7 @@ import type { ListedSession, ProjectRow, SessionDirectory } from '../kernel/sess
 import type { CompactOutcome } from './context/port.js'
 import type { TurnProgress } from './transcript-view.js'
 import type { Started } from './start-facts.js'
-import type { OrchestratedSession, RecallHit } from '../kernel/linked-sessions.js'
+import type { OrchestratedSession, RecallMatch } from '../kernel/linked-sessions.js'
 
 export type ChildRunResult =
   | ({
@@ -61,7 +61,7 @@ export type SessionReads = {
     query: string,
     limit?: number,
   ): Promise<{
-    hits: RecallHit[]
+    hits: RecallMatch[]
     notSearched?: AcrossFact[]
   }>
 }
@@ -99,13 +99,13 @@ export type SettingsChanged = { ok: boolean; error?: string; deferred?: boolean;
 
 export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive' | 'updateSettings'> & {
   sidebar(): Promise<Sidebar>
-  recall(caller: string, text: string, limit?: number): Promise<{ lists: RecallHit[][]; notSearched?: AcrossFact[] }>
+  recall(caller: string, text: string, limit?: number): Promise<{ lists: RecallMatch[][]; notSearched?: AcrossFact[] }>
   start(caller: string, opts: StartOpts & AskedStart, place: StartPlace): Promise<StartOutcome>
 }
 
 export type SessionsPort = {
   directory: SessionDirectory
-  recall(caller: string, text: string, limit?: number): Promise<{ hits: RecallHit[]; notSearched?: AcrossFact[] }>
+  recall(caller: string, text: string, limit?: number): Promise<{ hits: RecallMatch[]; notSearched?: AcrossFact[] }>
   read(caller: string, sessionId: string, opts: SessionReadOpts): Promise<SessionRead>
   start(caller: string, opts: StartOpts): Promise<StartOutcome>
   callerRefusal(caller: string): string | null
