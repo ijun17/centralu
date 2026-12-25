@@ -521,14 +521,23 @@ describe('a message sent at the instant of disconnect (#173)', () => {
       expect(draft('box.far')).toBe('')
 
       away = false
+      mock.emit({ type: 'state_change', sessionId: 'box.far', state: 'waiting_input' })
       if (arrived) mock.heldMessages.set('box.far', [{ sessionId: 'box.far', seq: 1, role: 'user', kind: 'text', payload: { text: 'FAR WORDS' }, ts: 1 }])
       await vi.advanceTimersByTimeAsync(30_000)
       expect(useStore.getState().chat['box.far']).toMatchObject(arrived ? [{ text: 'FAR WORDS', pending: false, storedSeq: 1 }] : [])
       expect(draft('box.far')).toBe(arrived ? '' : 'FAR WORDS')
+      expect(useStore.getState().sessions['box.far']?.state).toBe('waiting_input')
       expect(send).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('a session that goes away while its message waits for its fate leaves the words behind (#3216)', async () => {
+    const { mock } = await unsureIn(['leaving', 'LAST WORDS'])
+    useStore.getState().setDraft('leaving', { text: 'and more', attachments: [] })
+    mock.emit({ type: 'session_deleted', sessionId: 'leaving' })
+    expect(useStore.getState().keptDrafts).toMatchObject([{ sessionId: 'leaving', text: 'LAST WORDS\nand more' }])
   })
 
   it('a message a linked computer refused without a dropped link comes back as a draft at once', async () => {

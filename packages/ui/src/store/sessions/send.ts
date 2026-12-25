@@ -39,8 +39,6 @@ type UnsureSend = {
   sessionId: string
   text: string
   attachments?: ChatAttachment[]
-  prevState?: SessionSummary['state']
-  prevInterruption?: SessionSummary['interruption']
 }
 const unsureSends = new Map<number, UnsureSend>()
 
@@ -50,7 +48,7 @@ export const sendIsUnsure = (sessionId: string): boolean => [...unsureSends.valu
 
 function unsend(
   set: (fn: (s: AppState) => Partial<AppState>) => void,
-  u: UnsureSend & { seq: number },
+  u: UnsureSend & { seq: number; prevState?: SessionSummary['state']; prevInterruption?: SessionSummary['interruption'] },
   reason: string,
 ): void {
   set((s) => {
@@ -228,7 +226,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
       const e = err as Error & { code?: string }
       const behindLink = linkDropped(err)
       if (behindLink || e.code === 'connection_lost') {
-        unsureSends.set(seq, { sessionId, text, attachments, prevState, prevInterruption })
+        unsureSends.set(seq, { sessionId, text, attachments })
         set({ toast: 'Connection lost while sending — checking whether it arrived once reconnected' })
         if (behindLink) void settleUnsureSends(get, set)
         return
