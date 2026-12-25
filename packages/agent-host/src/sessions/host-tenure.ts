@@ -64,7 +64,7 @@ export class HostTenure {
   private stoppingForUpdate = false
   disposing = false
   private keptAtStart: ReadonlySet<string> = new Set()
-  private partWay: PartWayPlaces = { unfinished: [], gone: [] }
+  private placesAtStart: { partWay: PartWayPlaces; projects: string[] } = { partWay: { unfinished: [], gone: [] }, projects: [] }
 
   keptInTurn(sessionId: string): boolean {
     const m = this.host.meta.get(sessionId)
@@ -171,7 +171,7 @@ export class HostTenure {
     this.own().assistantSlot.renameFromOldName()
     void this.own().handoffs.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
     this.own().worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
-    this.partWay = this.modules().projects.creation.partWayPlaces()
+    this.placesAtStart = { partWay: this.modules().projects.creation.partWayPlaces(), projects: this.host.store.projects.listProjects().map((p) => p.id) }
   }
 
   async tidy(): Promise<void> {
@@ -181,8 +181,8 @@ export class HostTenure {
       this.own().merges.checkMergedInBackground(pid)
     }
     const { creation, deletion } = this.modules().projects
-    await creation.removePartWayPlaces(this.partWay).catch((e: unknown) => console.error(`[projects] places left part way were not all removed: ${errorMessage(e)}`))
-    await deletion.settlePlaces().catch((e: unknown) => console.error(`[projects] places were not settled: ${errorMessage(e)}`))
+    await creation.removePartWayPlaces(this.placesAtStart.partWay)
+    await deletion.settlePlaces(this.placesAtStart.projects).catch((e: unknown) => console.error(`[projects] places were not settled: ${errorMessage(e)}`))
   }
 
   private restoreAtStart(): void {

@@ -7,6 +7,7 @@ import { basename, join } from 'node:path'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
+import { realOs } from '../os/real.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
@@ -426,7 +427,7 @@ describe('places.make', () => {
     try {
       expect(existsSync(join(worktrees, 'places', stopped))).toBe(true)
       await eventually(() => !existsSync(join(worktrees, 'places', stopped)) && placeStore.projects.unfinishedPlaces().length === 0)
-      await next.projects.deletion.settlePlaces()
+      await next.tenure.tidy()
       expect(existsSync(kept.path)).toBe(true)
       expect(existsSync(deleted.path)).toBe(true)
       expect(existsSync(join(worktrees, 'places', older, 'shop'))).toBe(true)
@@ -446,6 +447,40 @@ describe('places.make', () => {
       expect(placeStore.projects.unfinishedPlaces()).toEqual([begun])
     } finally {
       await next.tenure.disposeAll()
+    }
+  })
+
+  it('one made while the clean-up at a start runs is not settled before its session comes', async () => {
+    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    try {
+      const made = (await call('places.make', spec, { client: LINK })) as Made
+      await next.tenure.tidy()
+      expect(existsSync(join(made.path, 'README.md'))).toBe(true)
+      expect(placeStore.projects.listProjects().map((p) => p.id)).toEqual([made.id])
+    } finally {
+      await next.tenure.disposeAll()
+    }
+  }, 30_000 * SLOW)
+
+  it('one left part way that cannot be removed keeps none of the others', async () => {
+    const [held, free] = [randomUUID(), randomUUID()]
+    for (const id of [held, free]) {
+      placeStore.projects.beginPlace(id, { hub: HUB, project: spec.project })
+      mkdirSync(join(worktrees, 'places', id, 'shop'), { recursive: true })
+    }
+    const files = realOs().files.promises
+    const rm = files.rm
+    const spy = vi.spyOn(files, 'rm').mockImplementation(async (path, opts) => {
+      if (String(path).includes(held)) throw new Error('EBUSY')
+      return rm(path, opts)
+    })
+    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    try {
+      await next.tenure.tidy()
+      expect(placeStore.projects.unfinishedPlaces()).toEqual([held])
+    } finally {
+      await next.tenure.disposeAll()
+      spy.mockRestore()
     }
   })
 
@@ -604,7 +639,7 @@ describe('places.make', () => {
     const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
     try {
       await eventually(() => !existsSync(join(worktrees, 'places', forgotten.id)) && !placeStore.projects.listProjects().some((p) => p.id === forgotten.id))
-      await next.projects.deletion.settlePlaces()
+      await next.tenure.tidy()
       expect(placeStore.projects.listProjects().map((p) => p.id).sort()).toEqual([kept.id, elsewhere.id].sort())
       expect([existsSync(kept.path), existsSync(elsewhere.path)]).toEqual([true, true])
     } finally {

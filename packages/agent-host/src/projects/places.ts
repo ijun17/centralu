@@ -61,15 +61,15 @@ export function partWayPlaces(host: PlaceHost): PartWayPlaces {
 }
 
 export async function removePartWayPlaces(host: PlaceHost, { unfinished, gone }: PartWayPlaces): Promise<void> {
-  for (const id of unfinished) {
-    await dropPlace(host, id)
-    console.error(`[projects] removed ${placeFolder(host, id)}: a place left part way`)
+  const remove = async (folder: string, run: () => Promise<void>) => {
+    await run().then(
+      () => console.error(`[projects] removed ${folder}: a place left part way`),
+      (e: unknown) => console.error(`[projects] ${folder}, a place left part way, stays until the next start: ${errorMessage(e)}`),
+    )
   }
+  for (const id of unfinished) await remove(placeFolder(host, id), () => dropPlace(host, id))
   const places = realOs().paths.path.join(host.worktreeRoot, 'places')
-  for (const name of gone) {
-    await realOs().files.promises.rm(realOs().paths.path.join(places, name), { recursive: true, force: true })
-    console.error(`[projects] removed ${name} in ${places}: a place left part way through its removal`)
-  }
+  for (const folder of gone.map((name) => realOs().paths.path.join(places, name))) await remove(folder, () => realOs().files.promises.rm(folder, { recursive: true, force: true }))
 }
 
 export type SettleHost = Pick<SessionCore, 'emit' | 'meta' | 'starting' | 'store'> & { readonly worktreeRoot: string }

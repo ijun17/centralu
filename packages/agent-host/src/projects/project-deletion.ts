@@ -67,8 +67,8 @@ export class ProjectDeletion {
     await this.settleEach([projectId, ...[...this.kept].filter((id) => id !== projectId)])
   }
 
-  async settlePlaces(): Promise<void> {
-    await this.settleEach(this.host.store.projects.listProjects().map((p) => p.id), await realFoldersInUse(this.host))
+  async settlePlaces(projectIds: readonly string[]): Promise<void> {
+    await this.settleEach(projectIds, await realFoldersInUse(this.host))
   }
 
   private readonly rounds = new Set<Promise<void>>()

@@ -6,6 +6,7 @@ import { answerGuard } from '../features/approval/answerGuard.js'
 import { PENDING_EVENTS_MAX, PENDING_EVENTS_MAX_AGE_MS, useStore } from './store.js'
 import { computeInbox } from './inbox.js'
 import { resyncsOf } from './machines.js'
+import { readProjectGit } from './projects.js'
 import { sessionFromInfo } from './sessionList.js'
 import { delta, holdList, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
@@ -61,6 +62,34 @@ describe('the first screen (#3188)', () => {
     answer({ ...useStore.getState().projects[id], git, gitUnread: undefined } as never)
     await vi.waitFor(() => expect(useStore.getState().projects[id]!.git).toEqual(git))
     expect(useStore.getState().projects[id]).not.toHaveProperty('gitUnread')
+  })
+
+  it('takes a git state that could not be read for unknown, and the next answer in its place', async () => {
+    const { mock, id } = await withProject()
+    const asked = vi.spyOn(mock.projects, 'gitStatus').mockRejectedValue(new Error('RPC timed out'))
+    await useStore.getState().attach(mock)
+    await vi.waitFor(() => expect(useStore.getState().projects[id]!.git).toMatchObject({ unknown: true }))
+    expect(useStore.getState().projects[id]).not.toHaveProperty('gitUnread')
+
+    asked.mockRestore()
+    const [listed] = await mock.projects.list()
+    vi.spyOn(mock.projects, 'list').mockResolvedValue([{ ...listed!, git }])
+    await useStore.getState().refreshProjects()
+    expect(useStore.getState().projects[id]!.git).toEqual(git)
+  })
+
+  it('keeps the newer of two git answers when the first question is answered last', async () => {
+    const { mock, id } = await withProject()
+    const answers: ((p: never) => void)[] = []
+    vi.spyOn(mock.projects, 'gitStatus').mockImplementation(() => new Promise((r) => void answers.push(r)))
+    await useStore.getState().attach(mock)
+    const earlier = readProjectGit(id, useStore.setState, useStore.getState)
+    const later = readProjectGit(id, useStore.setState, useStore.getState)
+    answers.at(-1)!({ git } as never)
+    await later
+    answers.at(-2)!({ git: { ...git, branch: 'older' } } as never)
+    await earlier
+    expect(useStore.getState().projects[id]!.git).toEqual(git)
   })
 
   it('asks the tools themselves on a host that does not know the shorter question', async () => {

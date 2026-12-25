@@ -38,7 +38,7 @@ function applyProjects({ list, began }: { list: ProjectInfo[]; began: number }, 
         changed = true
         continue
       }
-      const known = cur.gitUnread && !p.gitUnread ? withGit(cur, p.git) : cur
+      const known = (cur.gitUnread || cur.git?.unknown) && !p.gitUnread ? withGit(cur, p.git) : cur
       if (known !== cur) {
         next[p.id] = known
         changed = true
@@ -65,12 +65,17 @@ const GIT_REFRESH_MS = 800
 
 const gitRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
+const gitReads = { begun: 0, newestAnswered: new Map<string, number>() }
+
 export async function readProjectGit(projectId: string, set: StoreSet, get: StoreGet): Promise<void> {
+  const mine = ++gitReads.begun
   const read = await get().platform?.projects.gitStatus({ projectId }).catch(() => null)
-  if (!read) return
-  const { git } = read
+  if ((gitReads.newestAnswered.get(projectId) ?? 0) > mine) return
+  if (read) gitReads.newestAnswered.set(projectId, mine)
   set((s) => {
     const cur = s.projects[projectId]
+    if (!read && !cur?.gitUnread) return {}
+    const git = read ? read.git : { isRepo: true, branch: '', changedFiles: 0, unknown: true }
     if (!cur || (!cur.gitUnread && (sameGit(cur.git, git) || (git?.unknown && cur.git)))) return {}
     return { projects: { ...s.projects, [projectId]: withGit(cur, git) } }
   })
