@@ -628,6 +628,7 @@ describe('a message the process closed on (#3111)', () => {
   it('the tool a session has, picked again while a switch closes it, stays with its conversation (#3192)', async () => {
     const { a, id, h } = await opening(true)
     const { externalId } = info(a, id)
+    a.claude.capabilities.exclusiveWriter = true
     const { exit } = stoppable(h)
     const { switching } = await pick(a, id, 'codex')
     const back = a.mgr.processes.switchTool(id, 'claude')
@@ -635,6 +636,24 @@ describe('a message the process closed on (#3111)', () => {
     expect(await switching).toMatchObject({ tool: 'claude' })
     expect(await back).toMatchObject({ tool: 'claude', externalId, live: false })
     expect(info(a, id)).toMatchObject({ tool: 'claude', externalId })
+    expect(store.settings.appSetting(`external_synced:${id}`)).toMatch(/^\d+$/)
+  })
+
+  it('a tool picked twice, whose second check ends once it runs, is not closed again (#3192)', async () => {
+    const { a, id } = await opening(true)
+    let found = () => {}
+    const checked = new Promise<void>((r) => (found = r))
+    const first = a.mgr.processes.switchTool(id, 'codex')
+    vi.spyOn(a.mgr.toolRegistry, 'usable').mockImplementationOnce(async (adapter) => {
+      await checked
+      return adapter.detect()
+    })
+    const second = a.mgr.processes.switchTool(id, 'codex')
+    await first
+    await a.mgr.inputs.send(id, 'and the tests', undefined, { fromPerson: true })
+    const { externalId } = info(a, id)
+    found()
+    expect(await second).toMatchObject({ tool: 'codex', live: true, externalId })
   })
 
   it('a session deleted while a tool switch closes it does not come back (#3192)', async () => {
@@ -670,6 +689,7 @@ describe('a message the process closed on (#3111)', () => {
   it('comes back when two tools are picked at once (#3192)', async () => {
     const { a, id, h } = await opening(true)
     const { exit } = stoppable(h)
+    const dispose = vi.spyOn(h, 'dispose')
     h.send('and the docs')
     await new Promise((r) => setImmediate(r))
     const first = a.mgr.processes.switchTool(id, 'codex')
@@ -677,6 +697,7 @@ describe('a message the process closed on (#3111)', () => {
     exit()
     await Promise.all([first, last.switching])
     expect(info(a, id)).toMatchObject({ tool: 'grok', interruption: { undelivered: true } })
+    expect(dispose).toHaveBeenCalledTimes(1)
   })
 
   const loss: Interruption = { reason: 'interrupted', at: 5, undelivered: true }
