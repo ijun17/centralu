@@ -51,7 +51,6 @@ const hostOn = (adapter: FakeAdapter): Parameters<typeof assemble>[0] => ({
   launch: takeLaunchEnv({}),
   build: 'test',
   token: 'token',
-  httpSecret: 'secret'.repeat(6),
   port: 0,
   listening: () => undefined,
   events: () => {},
@@ -77,6 +76,25 @@ class SignsIn extends FakeAdapter {
     return { ...(await super.detect()), loggedIn: false, setup: this.setup.detected(setupOfDetection(true, false)) }
   }
 }
+
+it('one door serves the pages of mini app views and of reports', async () => {
+  const deps = hostOn(new FakeAdapter())
+  const host = assemble(deps)
+  const { server } = link(host, deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown: Promise.resolve(), hostToken: Promise.resolve({ elevated: null, logon: null }) })
+  const only = (wanted: string) => async (key: string) => (key === wanted ? { status: 200, headers: {}, body: `the ${wanted}` } : null)
+  vi.spyOn(host.apps.views, 'page').mockImplementation(only('view'))
+  vi.spyOn(host.reports, 'page').mockImplementation(only('report'))
+  const port = await server.listen()
+  try {
+    const at = async (key: string) => {
+      const answer = await fetch(`http://127.0.0.1:${port}/${key}/`)
+      return answer.ok ? answer.text() : answer.status
+    }
+    expect([await at('view'), await at('report'), await at('neither')]).toEqual(['the view', 'the report', 404])
+  } finally {
+    await server.close()
+  }
+})
 
 it('the host holds back an update while a sign-in runs, and its stop ends the sign-in without starting the tool again (#3104)', async () => {
   const adapter = new SignsIn()

@@ -23,7 +23,6 @@ function host(retain: ViewSource['retain'] = () => () => {}): ViewHost {
     retain,
   }
   return new ViewHost({
-    secret: 'view-handover-test-secret-0123456789abcdef',
     allowedOrigins: ['http://127.0.0.1:5174'],
     source,
     ports: new OriginPorts({ load: () => null, save: () => {} }, { log: () => {} }),

@@ -70,7 +70,6 @@ if (values.db === '') refuse('[agent-host] --db names no file: give the store a 
 const control = launch.underKeeper || launch.startedBy === 'app' ? new ControlChannel(process.stdin) : null
 
 const token = values.token || handedToken || randomBytes(16).toString('hex')
-const httpSecret = randomBytes(32).toString('base64url')
 
 start.at('data folder')
 let movedNote: string | null = null
@@ -195,7 +194,6 @@ const assembleDeps: AssembleDeps = {
   launch,
   build: BUILD,
   token,
-  httpSecret,
   port: Number(values.port),
   listening: () => port,
   events: events.push,

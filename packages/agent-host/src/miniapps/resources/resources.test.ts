@@ -67,7 +67,7 @@ beforeEach(() => {
     sessions: mgr.apps,
     projects: mgr.projects.registry,
     data: mgr.appsModule.sessions,
-    views: { secret: 'secret', allowedOrigins: [], hostPort: () => null, call: async () => ({}) },
+    views: { allowedOrigins: [], hostPort: () => null, call: async () => ({}) },
   })
   hear = (e) => miniapps.resources.heard(e)
 })

@@ -66,7 +66,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
   }),
   declare('apps.closeView', {
     rights: 'window',
-    route: view(['instanceId']),
+    route: { kind: 'view', keys: ['instanceId'], thenHere: true },
     handler: async ({ instanceId }, { inlineViews, views }) => ack(inlineViews?.close(instanceId) || requireService(views, NO_VIEWS).close(instanceId)),
   }),
   declare('apps.recoverView', {
