@@ -170,10 +170,10 @@ describe('create_project (the Assistant)', () => {
 
   itSymlink('a parent that names an untrusted project another way, or a share, asks first too, auto included (#3163)', async () => {
     const outer = join(root, 'cloned')
-    mkdirSync(outer)
+    mkdirSync(join(outer, 'deep'), { recursive: true })
     await rpc('projects.add', { path: outer })
     const link = join(root, 'cloned-link')
-    symlinkSync(outer, link, 'junction')
+    symlinkSync(join(outer, 'deep'), link, 'junction')
     const macLongSpelling = `/System/Volumes/Data${outer}`
     const shareOfAnotherFolder = `\\\\localhost\\${home[0]}$${home.slice(2)}`
     const orc = await askAssistant()
