@@ -1,7 +1,7 @@
 import type { StoredMessage } from '@cc/protocol'
 import { z } from 'zod'
 import { scriptLabel } from '../transport/script-label.js'
-import { num, textHead } from '../kernel/cut-text.js'
+import { num, textHead } from '../kernel/quoting.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 
 export const RESULT_HEAD = 500

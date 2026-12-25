@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { sameApp, type AgentUse } from '@cc/protocol'
-import { textHead } from '../../kernel/cut-text.js'
+import { textHead } from '../../kernel/quoting.js'
 
 const FAILURES_KEPT = 20
 const SUMMARY_CHARS = 200
