@@ -45,6 +45,13 @@ export interface RoutedMachine {
 const callOn = (m: RoutedMachine, method: string, params: unknown, ctx?: CallContext): Promise<unknown> =>
   m.call(method, params, ctx === undefined ? undefined : callBudgetMs(method))
 
+const FIRST_SCREEN_LISTS: ReadonlySet<string> = new Set(['sessions.list', 'projects.list', 'apps.list'])
+const FIRST_SCREEN_LIST_MS = 10_000
+const MERGED_READ_MS = 25_000
+
+const readForMerge = (m: RoutedMachine, method: string, params: unknown, ctx?: CallContext): Promise<unknown> =>
+  ctx?.window ? m.call(method, params, FIRST_SCREEN_LISTS.has(method) ? FIRST_SCREEN_LIST_MS : MERGED_READ_MS) : callOn(m, method, params, ctx)
+
 export interface ProjectOrder {
   read(): string[]
   write(orderedIds: readonly string[]): void
@@ -269,7 +276,7 @@ export class Router {
   private async listOf(m: RoutedMachine, kind: 'sessions' | 'projects', ctx?: CallContext): Promise<unknown[]> {
     if (m.reachable) {
       try {
-        const list = await m.askList(kind, () => callOn(m, kind === 'sessions' ? 'sessions.list' : 'projects.list', {}, ctx))
+        const list = await m.askList(kind, () => readForMerge(m, kind === 'sessions' ? 'sessions.list' : 'projects.list', {}, ctx))
         if (Array.isArray(list)) return this.present(m, kind, list, false)
       } catch {}
     }
@@ -337,6 +344,7 @@ export class Router {
   }
 
   private async mergeSimple(method: RpcMethodName, machines: RoutedMachine[], params: unknown, ctx?: CallContext): Promise<unknown> {
+    const ask = method === 'trash.empty' ? callOn : readForMerge
     const local = await this.opts.local(method, params)
     const missed: RoutedMachine[] = machines.filter((m) => !m.reachable)
     const answers = await Promise.all(
@@ -344,7 +352,7 @@ export class Router {
         .filter((m) => m.reachable)
         .map(async (m) => {
           try {
-            return { m, r: await callOn(m, method, params, ctx) }
+            return { m, r: await ask(m, method, params, ctx) }
           } catch {
             missed.push(m)
             return null

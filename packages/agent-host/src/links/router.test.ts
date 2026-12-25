@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_CALL_BUDGET_MS } from '@cc/protocol'
 import { encodeNumber } from './machine-ids.js'
 import { Qualifier } from './qualifier.js'
 import { ROUTES } from '../rpc.js'
@@ -729,6 +730,50 @@ describe('the hub router', () => {
       m1.answers['projects.list'] = new Error('dropped')
       m1.mirror.projects = [{ id: 'p1', path: '/srv/p1', name: 'p1' }]
       expect(await router.handle('projects.list', {})).toEqual([expect.objectContaining({ id: 'm1.p1', unreachable: true })])
+    })
+
+    describe('a machine that is connected and does not answer (#3223)', () => {
+      const window = { client: 1, rights: 'full', window: true } as const
+      const silentRig = () => {
+        const { router, localAnswers, m1, m2 } = rig()
+        m2.reachable = false
+        m1.call = (method, _params, timeoutMs) => new Promise((_, reject) => setTimeout(() => reject(new Error(`RPC timed out: ${method}`)), timeoutMs))
+        return { router, localAnswers, m1 }
+      }
+
+      afterEach(() => void vi.useRealTimers())
+
+      it('gives a window its own rows and the last known ones long before the window gives up', async () => {
+        vi.useFakeTimers()
+        const { router, localAnswers, m1 } = silentRig()
+        localAnswers['sessions.list'] = [session('h1')]
+        localAnswers['projects.list'] = [{ id: 'p-hub' }]
+        localAnswers['apps.list'] = [{ appId: 'own' }]
+        m1.mirror = { sessions: [session('a')], projects: [{ id: 'p1' }] }
+        const lists: Record<string, unknown> = {}
+        for (const method of ['sessions.list', 'projects.list', 'apps.list']) void router.handle(method, {}, window).then((list) => (lists[method] = list))
+        await vi.advanceTimersByTimeAsync(DEFAULT_CALL_BUDGET_MS / 2)
+        expect(lists).toEqual({
+          'sessions.list': [expect.objectContaining({ id: 'h1' }), expect.objectContaining({ id: 'm1.a', unreachable: true })],
+          'projects.list': [{ id: 'p-hub' }, expect.objectContaining({ id: 'm1.p1', unreachable: true })],
+          'apps.list': [{ appId: 'own' }],
+        })
+      })
+
+      it('ends every other merged read of a window before the window’s own limit, and leaves an agent’s reads and a write their time', async () => {
+        const reads = ['messages.search', 'approvals.rules', 'trash.list', 'subagents.usage', 'reports.list']
+        const { router, m1 } = rig()
+        for (const method of [...reads, 'trash.empty']) await router.handle(method, {}, window)
+        for (const method of reads) expect(m1.timeouts[method], method).toBeLessThan(DEFAULT_CALL_BUDGET_MS)
+        expect(m1.timeouts['trash.empty']).toBe(DEFAULT_CALL_BUDGET_MS)
+        const agent = rig()
+        for (const method of [...reads, 'sessions.list', 'projects.list', 'apps.list']) {
+          await agent.router.handle(method, {})
+          expect(agent.m1.timeouts, method).toHaveProperty([method], undefined)
+          await agent.router.handle(method, {}, { client: 2, rights: 'limited' })
+          expect(agent.m1.timeouts[method], method).toBe(DEFAULT_CALL_BUDGET_MS)
+        }
+      })
     })
 
     it('names each machine whose trash it could not read, and only when one was missed', async () => {
