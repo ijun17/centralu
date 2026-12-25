@@ -30,7 +30,7 @@ import type { SessionsModules } from './other-modules.js'
 
 const QUIET = { origin: { kind: 'channel', server: 'centralu' }, quiet: true } as const
 
-export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts } & TurnHooksHost
+export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'saveIfChanged' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts } & TurnHooksHost
 
 export type SessionEventsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'notBeingRemoved' | 'openSession'>
@@ -170,7 +170,7 @@ export class SessionEvents {
     if (by !== undefined) this.host.writeSession(m, { turnBy: by })
     const seq = this.own().record.persistMessage(e, m)
     if (e.type === 'tool_call' || e.type === 'tool_result') this.observeCommit(e, m)
-    this.host.store.sessions.upsertSession(m)
+    this.host.saveIfChanged(m, () => this.host.store.sessions.upsertSession(m))
     return { seq, endedTurn, interruptionBefore, by }
   }
 
