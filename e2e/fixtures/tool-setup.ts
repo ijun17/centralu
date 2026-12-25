@@ -281,6 +281,8 @@ export function signInWaysTests(): void {
       await page.getByTestId('usage-signed-out-line-sign-in').click()
       await page.getByTestId('usage-signed-out-line-way-chatgpt').click()
       await expect(line).toContainText('Waiting for the browser…')
+      await page.getByTestId('usage-signed-out-line-stop-sign-in').click()
+      await expect(line).toContainText('Codex is not signed in.')
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('usage-drop')).toHaveCount(0)
     })
