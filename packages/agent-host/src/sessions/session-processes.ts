@@ -3,7 +3,7 @@ import type { SessionAccess } from './session-access.js'
 import type { ExternalConversations } from './external-conversations.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { RunningConfig, SessionCore, SessionTable } from './session-core.js'
-import type { RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
+import { lossWithoutStop, type RebuildCause, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { SessionRecord } from './session-record.js'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
@@ -137,11 +137,12 @@ export class SessionProcesses {
       this.endTurnWithProcess(sessionId)
     }
 
-    const interrupted = !!m.interruption
-    this.own().starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null, interruption: null })
+    const before = m.interruption ?? null
+    const interruption = lossWithoutStop(before)
+    this.own().starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null, interruption })
     this.own().turnContinue.forget(sessionId)
     this.own().context.selfCompaction.forget(sessionId)
-    if (interrupted) this.host.emit({ type: 'interruption', sessionId, interruption: null })
+    if (interruption !== before) this.host.emit({ type: 'interruption', sessionId, interruption })
     this.own().events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
 
     return { ...m, live: false }

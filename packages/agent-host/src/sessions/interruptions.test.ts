@@ -111,7 +111,7 @@ class Adapter implements AgentAdapter {
     approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
   }
   handles = new Map<string, Handle>()
-  readonly tool: ToolName = 'claude'
+  constructor(readonly tool: ToolName = 'claude') {}
   async detect() {
     return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
   }
@@ -144,7 +144,7 @@ afterEach(async () => {
 
 function host(o: { updateResume?: UpdateResumeFolder } = {}) {
   const claude = new Adapter()
-  const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
+  const adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', new Adapter('codex')]])
   const mgr = testHost(store, adapters, (e) => events.push(e), undefined, {
     worktreeRoot: join(root, 'worktrees'),
     ...(o.updateResume ? { updateResume: o.updateResume } : {}),
@@ -547,6 +547,56 @@ describe('a message the process closed on (#3111)', () => {
     expect(ledger.waiting).toBe(1)
     ledger.exited(false, 'the tool crashed')
     expect(info(a, id)).toMatchObject({ state: 'error', interruption: { undelivered: true } })
+  })
+
+  it.each([['alone', false], ['while a restart closes the tool', true]])('comes back and is listed when the tool is switched %s (#3192)', async (_, restarting) => {
+    const { a, id, h } = await opening(true)
+    let exit = () => {}
+    const exited = new Promise<void>((r) => (exit = r))
+    let closes = 0
+    const ledger = new MidTurnLedger(id, h.emit, {
+      label: 'Tool',
+      write: () => ({ answer: new Promise(() => {}) }),
+      interrupt: async () => {},
+      releaseCards() {},
+      connectionEnded() {},
+      close: () => (closes++ === 0 ? exited : Promise.resolve()),
+    })
+    let disposals = 0
+    h.dispose = () => {
+      disposals++
+      return ledger.dispose()
+    }
+    ledger.send('and the docs', undefined, { words: 'and the docs' })
+    await new Promise((r) => setImmediate(r))
+    expect(ledger.waiting).toBe(1)
+
+    const restart = restarting ? a.mgr.processes.restartSession(id) : null
+    const switching = a.mgr.processes.switchTool(id, 'codex')
+    await eventually(() => disposals === (restarting ? 2 : 1))
+    await new Promise((r) => setImmediate(r))
+    exit()
+    await Promise.all([restart, switching])
+
+    expect(events.flatMap((e) => (e.type === 'notice' && e.undelivered ? e.undelivered : []))).toEqual(['and the docs'])
+    expect(info(a, id)).toMatchObject({ tool: 'codex', interruption: { reason: 'interrupted', undelivered: true } })
+    expect(inInbox(info(a, id))).toBe(true)
+    expect(store.sessions.listSessions().find((s) => s.id === id)?.interruption).toEqual(info(a, id).interruption)
+  })
+
+  const loss: Interruption = { reason: 'interrupted', at: 5, undelivered: true }
+  it.each<[string, Interruption, Interruption | null]>([
+    ['keeps a loss as it is', loss, loss],
+    ['keeps only the loss of a stop that carries one', { reason: 'limit', at: 5, resetAt: 9, undelivered: true }, loss],
+    ['takes a loss that was seen', { ...loss, seen: true }, null],
+    ['takes a stop without a loss', { reason: 'limit', at: 5 }, null],
+  ])('a tool switch %s, and tells the windows only a change (#3192)', async (_, before, after) => {
+    const { a, id } = await lost()
+    a.mgr.table.writeSession(a.mgr.table.sessionOf(id), { interruption: before })
+    events = []
+    expect((await a.mgr.processes.switchTool(id, 'codex')).interruption).toEqual(after)
+    expect(info(a, id).interruption).toEqual(after)
+    expect(interruptions(id).map((e) => e.type === 'interruption' && e.interruption)).toEqual(before === after ? [] : [after])
   })
 
   it('joins the stop that stands, unseen and at its own time, and a reconnecting mark gives way to it (#3166)', () => {

@@ -36,6 +36,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   private live: AgentProcess | null = null
   private readonly expectedExits = new WeakSet<AgentProcess>()
   private launching = false
+  private disposal: Promise<void> | null = null
   private lastTurnInputs: string[] = []
   private readonly stopConfirmMs: number
 
@@ -313,7 +314,11 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     if (said) this.emit(said)
   }
 
-  async dispose(): Promise<void> {
+  dispose(): Promise<void> {
+    return (this.disposal ??= this.closeDown())
+  }
+
+  private async closeDown(): Promise<void> {
     const open = this.phase !== 'closed'
     this.phase = 'closed'
     if (open) this.wire.releaseCards()
