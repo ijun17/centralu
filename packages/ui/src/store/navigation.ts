@@ -90,8 +90,9 @@ export function reportOpen({ reports, openReportId, handedReport }: Pick<AppStat
   return (reports ?? (handedReport ? [handedReport] : [])).find((r) => reportKey(r) === openReportId)
 }
 
-export const reportState = (): Pick<AppState, 'reports' | 'reportsTrouble' | 'openReportId' | 'handedReport'> => ({
+export const reportState = (): Pick<AppState, 'reports' | 'reportsAsked' | 'reportsTrouble' | 'openReportId' | 'handedReport'> => ({
   reports: null,
+  reportsAsked: false,
   reportsTrouble: null,
   openReportId: null,
   handedReport: null,
@@ -116,7 +117,7 @@ export const reportActions = (set: StoreSet, get: StoreGet): ReportActions => ({
   },
 
   openReport(id, handed) {
-    set({ view: 'report', openReportId: id, handedReport: handed ?? null, introSeen: true, overlay: null })
+    set({ view: 'report', openReportId: id, handedReport: handed ?? null, reportsAsked: true, introSeen: true, overlay: null })
     get().saveWorkspace()
     if (!reportOpen(get())) void get().refreshReports()
   },

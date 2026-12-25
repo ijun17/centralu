@@ -2,6 +2,7 @@ import type { ReportEntry } from '@cc/protocol/client'
 
 export type ReportsSlice = {
   reports: ReportEntry[] | null
+  reportsAsked: boolean
   reportsTrouble: string | null
   openReportId: string | null
   handedReport: ReportEntry | null

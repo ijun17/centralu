@@ -63,6 +63,24 @@ describe('the Report view', () => {
     expect(useStore.getState().openReportId).toBeNull()
   })
 
+  it.each([
+    ['reports change', () => rereadFor({ type: 'reports_changed' }, useStore.setState, useStore.getState)],
+    ['a machine comes', () => machineEvent({ type: 'machine_status', machine: { id: 'box', name: 'Box', status: 'unreachable' } as unknown as MachineInfo }, useStore.setState, useStore.getState)],
+  ])('lists again when %s while the first list is on its way (#3164)', async (_what, happens) => {
+    const platform = withReports()
+    const { reports } = platform.mockReports
+    const list = reports.list
+    const before = await list()
+    let answer = (_: typeof before) => {}
+    reports.list = () => new Promise((resolve) => (answer = resolve))
+    useStore.getState().openReport(null)
+    reports.list = list
+    platform.mockReports.write(report('2026-12-16-late', 3))
+    answer(before)
+    happens()
+    await expect.poll(() => useStore.getState().reports?.length).toBe(3)
+  })
+
   it('takes a deleted report off at once, and keeps it with the reason when the Trash refuses', async () => {
     const platform = withReports()
     useStore.getState().openReport(null)

@@ -190,8 +190,8 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     r.os.files.writeFileSync(r.os.paths.path.join(outside, 'in.png'), 'S')
     put(r, 'img/in.png', 'I')
     const img = r.os.paths.path.join(r.root, REPORT, 'img')
-    const list = r.os.files.readdirSync.bind(r.os.files) as (path: string, options?: object) => never
-    r.os.files.readdirSync = (path: string, options?: object) => {
+    const list = r.os.files.promises.readdir.bind(r.os.files.promises) as (path: string, options?: object) => Promise<never>
+    r.os.files.promises.readdir = (path: string, options?: object) => {
       if (path === img && r.os.files.lstatSync(img).isDirectory()) {
         r.os.files.rmSync(img, { recursive: true })
         r.os.files.symlinkSync(outside, img, 'dir')
@@ -244,30 +244,30 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     for (const open of ['<!-- ', '<script>', '<script ']) expect(await shown(r, `${open}${img}`)).toBe(`${open}${img}`)
   })
 
-  it('does not use a preview an older build kept, which may show the images broken (#3066)', () => {
+  it('does not use a preview an older build kept, which may show the images broken (#3066)', async () => {
     const r = rig(as)
     write(r, REPORT, '<img src="a.png">')
     put(r, 'a.png', 'A')
     const kept = r.os.paths.path.join(r.os.env.home, '.centralu', 'report-previews')
-    const { modifiedAt } = r.reports.list()[0]!
+    const { modifiedAt } = (await r.reports.list())[0]!
     r.os.files.mkdirSync(kept, { recursive: true })
     r.os.files.writeFileSync(r.os.paths.path.join(kept, `${createHash('sha256').update(REPORT).digest('hex').slice(0, 32)}-${Math.round(modifiedAt)}.png`), Buffer.from(png(640, 400), 'base64'))
-    expect(r.reports.preview(REPORT)).toEqual({ png: null })
-    expect(r.reports.savePreview(REPORT, modifiedAt, png(640, 400))).toEqual({ saved: true })
+    expect(await r.reports.preview(REPORT)).toEqual({ png: null })
+    expect(await r.reports.savePreview(REPORT, modifiedAt, png(640, 400))).toEqual({ saved: true })
     expect(r.os.files.readdirSync(kept)).toHaveLength(1)
   })
 
-  it('does not use a preview kept without the images of its report, and keeps one of the two (#3131)', () => {
+  it('does not use a preview kept without the images of its report, and keeps one of the two (#3131)', async () => {
     const r = rig(as)
     write(r, REPORT, '<title>Plan</title>')
     const kept = r.os.paths.path.join(r.os.env.home, '.centralu', 'report-previews')
-    const { modifiedAt } = r.reports.list()[0]!
+    const { modifiedAt } = (await r.reports.list())[0]!
     const old = `${createHash('sha256').update(REPORT).digest('hex').slice(0, 32)}-${modifiedAt}.png`
     r.os.files.mkdirSync(kept, { recursive: true })
     r.os.files.writeFileSync(r.os.paths.path.join(kept, old), Buffer.from(png(640, 400), 'base64'))
-    expect(r.reports.preview(REPORT)).toEqual({ png: null })
-    expect(r.reports.savePreview(REPORT, modifiedAt, png(640, 400))).toEqual({ saved: true })
-    expect(r.reports.preview(REPORT)).toEqual({ png: png(640, 400) })
+    expect(await r.reports.preview(REPORT)).toEqual({ png: null })
+    expect(await r.reports.savePreview(REPORT, modifiedAt, png(640, 400))).toEqual({ saved: true })
+    expect(await r.reports.preview(REPORT)).toEqual({ png: png(640, 400) })
     expect(r.os.files.readdirSync(kept)).toHaveLength(1)
     expect(r.os.files.readdirSync(kept)).not.toContain(old)
   })
@@ -296,7 +296,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
   it('counts an image copied in with its old file times, replaced so, or deleted as a change, and the HTML edited after it, without moving the report (#3066)', async () => {
     const r = rig(as)
     const file = write(r, REPORT, '<img src="a.png">')
-    const written = r.reports.list()[0]!.modifiedAt
+    const written = (await r.reports.list())[0]!.modifiedAt
     const at = (path: string, data: string, time: number) => {
       r.os.files.writeFileSync(path, data)
       r.os.files.utimesSync(path, time, time)
@@ -307,7 +307,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     for (const step of steps) {
       await r.os.clock.advance(10)
       step()
-      seen.push(r.reports.list()[0]!.modifiedAt)
+      seen.push((await r.reports.list())[0]!.modifiedAt)
     }
     expect(new Set([written, ...seen]).size).toBe(6)
     expect(seen.map(Math.floor)).toEqual(Array(5).fill(written))
@@ -317,14 +317,14 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     const r = rig(as)
     write(r, REPORT, '<img src="img/a.png">')
     put(r, 'img/a.png', 'A')
-    const before = r.reports.list()[0]!.modifiedAt
-    expect(r.reports.savePreview(REPORT, before, png(640, 400))).toEqual({ saved: true })
+    const before = (await r.reports.list())[0]!.modifiedAt
+    expect(await r.reports.savePreview(REPORT, before, png(640, 400))).toEqual({ saved: true })
     await r.os.clock.advance(5000)
     put(r, 'img/a.png', 'B')
     await r.os.clock.advance(1000)
     expect(r.changes.length).toBeGreaterThan(0)
-    expect(r.reports.list()[0]!.modifiedAt).toBeGreaterThan(before)
-    expect(r.reports.preview(REPORT)).toEqual({ png: null })
+    expect((await r.reports.list())[0]!.modifiedAt).toBeGreaterThan(before)
+    expect(await r.reports.preview(REPORT)).toEqual({ png: null })
   })
 
   it('lists each dated folder holding an index.html, newest first, titled by its <title>, and nothing else in the folder', async () => {
@@ -335,7 +335,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     write(r, 'not-a-report', '<title>x</title>')
     r.os.files.mkdirSync(r.os.paths.path.join(r.root, '2026-12-15-empty'), { recursive: true })
     r.os.files.writeFileSync(r.os.paths.path.join(r.root, '2026-12-15-a-file'), 'x')
-    const listed = r.reports.list()
+    const listed = await r.reports.list()
     expect(listed.map((e) => [e.id, e.title])).toEqual([
       ['2026-12-15-gpu-memory', 'GPU memory'],
       ['2026-12-14-older', 'Older & wiser'],
@@ -343,63 +343,63 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     expect(listed[0]!.path).toBe(r.os.paths.path.join(r.root, '2026-12-15-gpu-memory'))
   })
 
-  it('skips a report folder or an index.html that is a link', () => {
+  it('skips a report folder or an index.html that is a link', async () => {
     const r = rig(as)
     const real = write(r, '2026-12-15-real', '<title>Real</title>')
     r.os.files.mkdirSync(r.os.paths.path.join(r.root, '2026-12-15-file-link'))
     r.os.files.symlinkSync(real, r.os.paths.path.join(r.root, '2026-12-15-file-link', 'index.html'))
     r.os.files.symlinkSync(r.os.paths.path.join(r.root, '2026-12-15-real'), r.os.paths.path.join(r.root, '2026-12-15-folder-link'), 'dir')
-    expect(r.reports.list().map((e) => e.id)).toEqual(['2026-12-15-real'])
+    expect((await r.reports.list()).map((e) => e.id)).toEqual(['2026-12-15-real'])
     expect(r.reports.frame('2026-12-15-folder-link', ORIGIN)).toEqual({ url: null, refused: 'gone' })
     expect(() => r.reports.folder('2026-12-15-file-link')).toThrow('This report is gone')
   })
 
-  it('records the session whose reply links a report, first one only, and keeps its project once the session is gone', () => {
+  it('records the session whose reply links a report, first one only, and keeps its project once the session is gone', async () => {
     const r = rig(as)
     const file = write(r, '2026-12-15-plan', '<h1>The <em>plan</em></h1>')
     r.reports.noteLinks('s1', `Done: [the plan](${file}) and again ${file}.`)
     r.reports.noteLinks('s2', `See ${file}`)
-    expect(r.reports.list()[0]).toMatchObject({ id: '2026-12-15-plan', title: 'The plan', sessionId: 's1', projectId: 'p1' })
+    expect((await r.reports.list())[0]).toMatchObject({ id: '2026-12-15-plan', title: 'The plan', sessionId: 's1', projectId: 'p1' })
     r.live.delete('s1')
-    expect(r.reports.list()[0]).toMatchObject({ sessionId: null, projectId: 'p1' })
+    expect((await r.reports.list())[0]).toMatchObject({ sessionId: null, projectId: 'p1' })
   })
 
-  it('takes a link only when it names this machine\'s reports folder, as ~, a relative path or a file URL', () => {
+  it('takes a link only when it names this machine\'s reports folder, as ~, a relative path or a file URL', async () => {
     const r = rig(as)
     write(r, '2026-12-15-a', '')
     write(r, '2026-12-15-b', '')
     write(r, '2026-12-15-c', '')
     const elsewhere = r.os.paths.path.join(r.os.env.home, 'other', 'reports', '2026-12-15-a', 'index.html')
     r.reports.noteLinks('s2', `[x](${elsewhere})`)
-    expect(r.reports.list().every((e) => e.sessionId === null)).toBe(true)
+    expect((await r.reports.list()).every((e) => e.sessionId === null)).toBe(true)
     const url = r.os.paths.toFileUrl(r.os.paths.path.join(r.root, '2026-12-15-c', 'index.html')).href
     r.reports.noteLinks('s2', `[a](~/Centralu/reports/2026-12-15-a/index.html) [b](../Centralu/reports/2026-12-15-b/index.html) [c](${url})`)
-    expect(r.reports.list().map((e) => e.sessionId)).toEqual(['s2', 's2', 's2'])
+    expect((await r.reports.list()).map((e) => e.sessionId)).toEqual(['s2', 's2', 's2'])
   })
 
-  it('resolves a report a reply names only when that reply names it, and links it then', () => {
+  it('resolves a report a reply names only when that reply names it, and links it then', async () => {
     const r = rig(as)
     const file = write(r, '2026-12-15-plan', '<title>Plan</title>')
-    expect(r.reports.resolve('s1', file)).toBeNull()
+    expect(await r.reports.resolve('s1', file)).toBeNull()
     r.named.add(file)
-    expect(r.reports.resolve('s1', file)).toMatchObject({ id: '2026-12-15-plan', title: 'Plan', sessionId: 's1', projectId: 'p1' })
+    expect(await r.reports.resolve('s1', file)).toMatchObject({ id: '2026-12-15-plan', title: 'Plan', sessionId: 's1', projectId: 'p1' })
     const other = r.os.paths.path.join(r.os.env.home, 'notes', 'index.html')
     r.named.add(other)
-    expect(r.reports.resolve('s1', other)).toBeNull()
-    expect(r.reports.resolve('gone', file)).toBeNull()
+    expect(await r.reports.resolve('s1', other)).toBeNull()
+    expect(await r.reports.resolve('gone', file)).toBeNull()
   })
 
-  it('resolves a report a mail of that session links, for no other session, and keeps the first link (#3093)', () => {
+  it('resolves a report a mail of that session links, for no other session, and keeps the first link (#3093)', async () => {
     const r = rig(as)
     const file = write(r, '2026-12-15-plan', '<title>Plan</title>')
     r.mailed.add(`s1 ${file}`)
-    expect(r.reports.resolve('s2', file)).toBeNull()
-    expect(r.reports.resolve('s1', file)).toMatchObject({ id: '2026-12-15-plan', sessionId: 's1', projectId: 'p1' })
+    expect(await r.reports.resolve('s2', file)).toBeNull()
+    expect(await r.reports.resolve('s1', file)).toMatchObject({ id: '2026-12-15-plan', sessionId: 's1', projectId: 'p1' })
     r.mailed.add(`s2 ${file}`)
-    expect(r.reports.resolve('s2', file)).toMatchObject({ sessionId: 's1', projectId: 'p1' })
+    expect(await r.reports.resolve('s2', file)).toMatchObject({ sessionId: 's1', projectId: 'p1' })
   })
 
-  it('says the list changed when a report gets its session, and only then (#3093)', () => {
+  it('says the list changed when a report gets its session, and only then (#3093)', async () => {
     const r = rig(as)
     const [plan, costs] = ['2026-12-15-plan', '2026-12-15-costs'].map((id) => write(r, id, ''))
     r.reports.noteLinks('s1', `See ${plan}`)
@@ -407,7 +407,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     r.reports.noteLinks('s2', `See ${plan}`)
     expect(r.changes).toHaveLength(1)
     r.mailed.add(`s1 ${costs}`)
-    r.reports.resolve('s1', costs!)
+    await r.reports.resolve('s1', costs!)
     expect(r.changes).toHaveLength(2)
   })
 
@@ -537,14 +537,14 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
   it('says once that reports changed after a burst of writes, also when the folder is made after the first look', async () => {
     const r = rig(as)
     r.os.files.mkdirSync(r.os.paths.path.join(r.os.env.home, 'Centralu'), { recursive: true })
-    expect(r.reports.list()).toEqual([])
+    expect(await r.reports.list()).toEqual([])
     write(r, '2026-12-15-a', '<title>A</title>')
     await r.os.clock.advance(1000)
     write(r, '2026-12-15-b', '<title>B</title>')
     write(r, '2026-12-15-b', '<title>B2</title>')
     await r.os.clock.advance(1000)
     expect(r.changes.length).toBe(2)
-    expect(r.reports.list().map((e) => e.title)).toEqual(['B2', 'A'])
+    expect((await r.reports.list()).map((e) => e.title)).toEqual(['B2', 'A'])
   })
 
   it('lets go of the folder\'s watcher once the folder is deleted, so a watcher that keeps firing starves nothing', async () => {
@@ -556,7 +556,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
       return watch(path, options, listener)
     }
     write(r, '2026-12-15-a', '<title>A</title>')
-    expect(r.reports.list()).toHaveLength(1)
+    expect(await r.reports.list()).toHaveLength(1)
     r.os.files.rmSync(r.root, { recursive: true })
     const spinning = listeners.get(r.root)
     for (let i = 0; i < 20; i++) {
@@ -568,7 +568,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
 
   it('takes no notice of other files written beside the folder it waits for', async () => {
     const r = rig(as)
-    expect(r.reports.list()).toEqual([])
+    expect(await r.reports.list()).toEqual([])
     r.os.files.writeFileSync(r.os.paths.path.join(r.os.env.home, '.tool.json'), '{}')
     await r.os.clock.advance(1000)
     expect(r.changes).toEqual([])
@@ -580,7 +580,7 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
 
   it('keeps saying when reports change after the folder is deleted and made again, and when even its parent is made later', async () => {
     const r = rig(as)
-    expect(r.reports.list()).toEqual([])
+    expect(await r.reports.list()).toEqual([])
     write(r, '2026-12-15-a', '<title>A</title>')
     await r.os.clock.advance(1000)
     expect(r.changes.length).toBe(1)
@@ -602,18 +602,18 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
   it('keeps a captured preview for the report as it is, and drops it once the report changes or goes', async () => {
     const r = rig(as)
     write(r, '2026-12-15-plan', '<title>Plan</title>')
-    const [entry] = r.reports.list()
-    expect(r.reports.preview('2026-12-15-plan')).toEqual({ png: null })
-    expect(r.reports.savePreview('2026-12-15-plan', entry!.modifiedAt, png(640, 400))).toEqual({ saved: true })
-    expect(r.reports.preview('2026-12-15-plan')).toEqual({ png: png(640, 400) })
-    expect(r.reports.savePreview('2026-12-15-plan', entry!.modifiedAt, png(640, 401))).toEqual({ saved: false })
-    expect(r.reports.savePreview('2026-12-15-plan', entry!.modifiedAt, Buffer.from('<svg/>').toString('base64'))).toEqual({ saved: false })
-    expect(r.reports.savePreview('2026-12-15-plan', entry!.modifiedAt - 1, png(640, 400))).toEqual({ saved: false })
+    const [entry] = await r.reports.list()
+    expect(await r.reports.preview('2026-12-15-plan')).toEqual({ png: null })
+    expect(await r.reports.savePreview('2026-12-15-plan', entry!.modifiedAt, png(640, 400))).toEqual({ saved: true })
+    expect(await r.reports.preview('2026-12-15-plan')).toEqual({ png: png(640, 400) })
+    expect(await r.reports.savePreview('2026-12-15-plan', entry!.modifiedAt, png(640, 401))).toEqual({ saved: false })
+    expect(await r.reports.savePreview('2026-12-15-plan', entry!.modifiedAt, Buffer.from('<svg/>').toString('base64'))).toEqual({ saved: false })
+    expect(await r.reports.savePreview('2026-12-15-plan', entry!.modifiedAt - 1, png(640, 400))).toEqual({ saved: false })
     await r.os.clock.advance(1000)
     write(r, '2026-12-15-plan', '<title>Plan, again</title>')
-    expect(r.reports.preview('2026-12-15-plan')).toEqual({ png: null })
+    expect(await r.reports.preview('2026-12-15-plan')).toEqual({ png: null })
     r.os.files.rmSync(r.os.paths.path.join(r.root, '2026-12-15-plan'), { recursive: true })
-    r.reports.list()
+    await r.reports.list()
     expect(r.os.files.readdirSync(r.os.paths.path.join(r.os.env.home, '.centralu', 'report-previews'))).toEqual([])
   })
 
@@ -636,12 +636,60 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     r.reports.noteLinks('s2', `Soon: ${file}`)
     write(r, '2026-12-16-future', '<title>Future</title>')
     r.reports.noteLinks('s1', `Here: ${file}`)
-    expect(r.reports.list()[0]).toMatchObject({ sessionId: 's1' })
+    expect((await r.reports.list())[0]).toMatchObject({ sessionId: 's1' })
     r.os.files.rmSync(r.os.paths.path.join(r.root, '2026-12-16-future'), { recursive: true })
-    expect(r.reports.list()).toEqual([])
+    expect(await r.reports.list()).toEqual([])
     write(r, '2026-12-16-future', '<title>Future</title>')
     r.reports.noteLinks('s2', `Again: ${file}`)
-    expect(r.reports.list()[0]).toMatchObject({ sessionId: 's2', projectId: null })
+    expect((await r.reports.list())[0]).toMatchObject({ sessionId: 's2', projectId: null })
+  })
+
+  it('keeps the link of a report written while the list is read, and lists it for everyone who asks from then on, in one more look (#3164)', async () => {
+    const r = rig(as)
+    write(r, REPORT, '<title>Plan</title>')
+    const { promises } = r.os.files
+    const readdir = promises.readdir.bind(promises) as (path: string, options?: object) => Promise<never>
+    const later: ReturnType<Reports['list']>[] = []
+    promises.readdir = (path: string, options?: object) => {
+      promises.readdir = readdir
+      r.reports.noteLinks('s1', `See ${write(r, '2026-12-16-new', '<title>New</title>')}`)
+      later.push(r.reports.list(), r.reports.list())
+      return readdir(path, options)
+    }
+    expect((await r.reports.list()).map((e) => e.id)).toEqual([REPORT])
+    expect(later[0]).toBe(later[1])
+    expect((await later[0])?.map((e) => [e.title, e.sessionId])).toEqual([
+      ['Plan', null],
+      ['New', 's1'],
+    ])
+  })
+
+  it('looks at nothing in a report folder on the thread but its index.html (#3164)', async () => {
+    const r = rig(as)
+    write(r, REPORT, '<title>Plan</title>')
+    put(r, 'img/a.png', 'A')
+    const held = new Set<string>()
+    const readdir = r.os.files.readdirSync.bind(r.os.files) as (path: string, options?: object) => never
+    const lstat = r.os.files.lstatSync.bind(r.os.files) as (path: string, options?: object) => never
+    const open = r.os.files.openSync.bind(r.os.files)
+    r.os.files.readdirSync = (path: string, options?: object) => (held.add(path), readdir(path, options))
+    r.os.files.lstatSync = (path: string, options?: object) => (held.add(path), lstat(path, options))
+    r.os.files.openSync = (path, flags, mode) => (held.add(path), open(path, flags, mode))
+    expect((await r.reports.list()).map((e) => e.title)).toEqual(['Plan'])
+    const folder = r.os.paths.path.join(r.root, REPORT)
+    expect([...held].filter((path) => r.os.paths.inside(r.root, path))).toEqual([r.root, folder, r.os.paths.path.join(folder, 'index.html')])
+  })
+
+  it('lists the reports again after a look that failed (#3164)', async () => {
+    const r = rig(as)
+    write(r, REPORT, '<title>Plan</title>')
+    const all = r.store.reportLinks.all.bind(r.store.reportLinks)
+    r.store.reportLinks.all = () => {
+      r.store.reportLinks.all = all
+      throw new Error('busy')
+    }
+    await expect(r.reports.list()).rejects.toThrow('busy')
+    expect(await r.reports.list()).toHaveLength(1)
   })
 
   it('names the folder for the Trash only for a report there', () => {

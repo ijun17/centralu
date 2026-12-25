@@ -8,7 +8,10 @@ import { TrashRefused } from '../os/trash.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 
 const roots: string[] = []
+let endHold = async () => {}
 afterEach(async () => {
+  await endHold()
+  endHold = async () => {}
   await Promise.all(roots.splice(0).map(removeTree))
 })
 
@@ -77,6 +80,69 @@ describe('deleting a project', () => {
     expect(fs.existsSync(clone)).toBe(true)
   })
 
+  async function removalHeld() {
+    const root = tempRoot('cc-sweep-places-')
+    roots.push(root)
+    const { files: fs, paths: { path } } = realOs()
+    const [id, unfinished] = [randomUUID(), randomUUID()]
+    const places = path.join(root, 'worktrees', 'places')
+    const clone = path.join(places, id, 'shop')
+    fs.mkdirSync(clone, { recursive: true })
+    await runGit(clone, ['init', '-q'])
+    for (const name of [unfinished, `.gone-${id}`]) fs.mkdirSync(path.join(places, name, 'shop'), { recursive: true })
+    const listProjects = vi.fn(() => [{ id, path: clone }])
+    const forgetPlace = vi.fn()
+    const host = {
+      emit: vi.fn(),
+      forgetProjectApps: vi.fn(),
+      meta: new Map(),
+      store: {
+        projects: { listProjects, placeOf: () => ({ hubId: 'hub', projectId: 'p' }), unfinishedPlaces: () => [unfinished], forgetPlace },
+        sessions: { sessionCwd: () => null },
+        trash: { deleteProject: vi.fn() },
+      },
+      worktreeRoot: path.join(root, 'worktrees'),
+      starting: new Map(),
+    } as unknown as ProjectDeletionHost
+    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn(), releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    const rm = fs.promises.rm
+    const spy = vi.spyOn(fs.promises, 'rm').mockImplementation(async (target, o) => {
+      await released
+      return rm(target, o)
+    })
+    endHold = async () => {
+      release()
+      await Promise.allSettled(spy.mock.results.map((r) => r.value))
+      spy.mockRestore()
+    }
+    return { deletion, id, release, listProjects, forgetPlace, left: () => fs.readdirSync(places).sort(), unfinished }
+  }
+
+  it('what a stopped host left is removed while the host goes on, and no place is settled before it is gone (#3164)', async () => {
+    const { deletion, id, release, listProjects, forgetPlace, left, unfinished } = await removalHeld()
+
+    deletion.sweepUnfinishedPlaces()
+    const settled = deletion.settlePlace(id)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect([listProjects.mock.calls.length, forgetPlace.mock.calls.length, left()]).toEqual([0, 0, [`.gone-${id}`, id, unfinished].sort()])
+
+    release()
+    expect(await settled).toBe('gone')
+    expect([forgetPlace.mock.calls, left()]).toEqual([[[unfinished]], []])
+  })
+
+  it('a quit does not wait for a folder that takes long to remove, and leaves its record for the next start (#3164)', async () => {
+    const { deletion, forgetPlace, listProjects, left, id, unfinished } = await removalHeld()
+
+    deletion.sweepUnfinishedPlaces()
+    const settled = deletion.settlePlace(id)
+    await deletion.stop()
+
+    expect([await settled, listProjects.mock.calls.length, forgetPlace.mock.calls.length, left()]).toEqual(['left', 0, 0, [`.gone-${id}`, id, unfinished].sort()])
+  })
+
   it('a place is not moved once the host is stopping, and stays where it is (#2932)', async () => {
     const root = tempRoot('cc-settle-place-')
     roots.push(root)
@@ -85,9 +151,10 @@ describe('deleting a project', () => {
     const clone = path.join(root, 'worktrees', 'places', id, 'shop')
     fs.mkdirSync(clone, { recursive: true })
     await runGit(clone, ['init', '-q'])
+    let reads = 0
     const host = {
       emit: vi.fn(),
-      meta: new Map(),
+      meta: { values: () => (++reads === 2 && void deletion.stop(), [].values()) },
       store: {
         projects: { listProjects: () => [{ id, path: clone }], placeOf: () => ({ hubId: 'hub', projectId: 'p' }) },
         sessions: { sessionCwd: () => null },
@@ -98,9 +165,8 @@ describe('deleting a project', () => {
     const forgetProject = vi.fn()
     const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject, releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
 
-    await deletion.stop()
     expect(await deletion.settlePlace(id)).toBe('left')
-    expect([fs.existsSync(clone), forgetProject.mock.calls.length]).toEqual([true, 0])
+    expect([reads, fs.existsSync(clone), forgetProject.mock.calls.length]).toEqual([3, true, 0])
   })
 
   it('a place moved aside while a session came into it is moved back and left (#2932)', async () => {

@@ -4,8 +4,10 @@ import type { ReportLinkRecords } from '../dev-services/store/messages.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { Os, OsWatcher } from '../os/port.js'
 import type { HttpResponse } from '../transport/http.js'
-import { listReportFiles, readReport, readTitleOf, reportFileOf, servableReport, type ReportFile } from './report-files.js'
+import { nextRun } from './next-run.js'
+import { readReport, reportFileOf, reportNames, servableReport, type ReportFile } from './report-files.js'
 import type { LinkedReportPages, ReportDocument } from './linked-reports.js'
+import { ReportLooks, type ReportLook } from './report-looks.js'
 import type { ReportPreviews } from './report-previews.js'
 import { captureOnly, withLinkRelay } from './report-scripts.js'
 
@@ -41,29 +43,38 @@ function htmlAnswer(body: string, csp: string): HttpResponse {
 }
 
 export class Reports {
-  private readonly titles = new Map<string, { modifiedAt: number; size: number; title: string }>()
+  private readonly looks: ReportLooks
   private readonly allowed: ReadonlySet<string>
   private readonly watchers = new Map<string, { watcher: OsWatcher; ino: bigint | null }>()
   private readonly pages = new Map<string, ShownPage & { url: string }>()
   private timer: { cancel(): void } | null = null
   private closed = false
 
+  readonly list = nextRun(() => this.walk())
+
   constructor(private readonly deps: ReportsDeps) {
     this.allowed = new Set(deps.allowedOrigins.filter((o) => o !== '' && o !== 'null'))
+    this.looks = new ReportLooks(deps.os, deps.root)
   }
 
-  list(): ReportEntry[] {
+  private async walk(): Promise<ReportEntry[]> {
     this.watch()
-    const files = listReportFiles(this.deps.os, this.deps.root)
-    if (files) this.keepOnly(files.map((r) => r.id))
+    const names = reportNames(this.deps.os, this.deps.root)
+    if (names) this.keepOnly(names)
+    const found: ReportLook[] = []
+    for (const id of names ?? []) {
+      const look = await this.looks.at(id).catch(() => null)
+      if (look) found.push(look)
+    }
     const links = this.deps.links.all()
-    return (files ?? []).map((r) => this.entry(r, links))
+    return found.sort((a, b) => b.modifiedAt - a.modifiedAt || a.id.localeCompare(b.id)).map((look) => this.entry(look, links))
   }
 
-  resolve(sessionId: string, written: string): ReportEntry | null {
+  async resolve(sessionId: string, written: string): Promise<ReportEntry | null> {
     if (!this.deps.repliesName(sessionId, written) && !this.deps.mailsLink(sessionId, written)) return null
     const report = this.linkedFrom(sessionId, written)
-    return report && this.entry(report, this.deps.links.all())
+    const look = report && (await this.looks.at(report.id))
+    return look && this.entry(look, this.deps.links.all())
   }
 
   noteLinks(sessionId: string, text: string): void {
@@ -80,14 +91,13 @@ export class Reports {
     return report
   }
 
-  preview(id: string): { png: string | null } {
-    const report = reportFileOf(this.deps.os, this.deps.root, id)
-    return { png: report ? this.deps.previews.read(id, report.modifiedAt) : null }
+  async preview(id: string): Promise<{ png: string | null }> {
+    const report = await this.looks.at(id)
+    return { png: report && this.deps.previews.read(id, report.modifiedAt) }
   }
 
-  savePreview(id: string, modifiedAt: number, png: string): { saved: boolean } {
-    const report = reportFileOf(this.deps.os, this.deps.root, id)
-    return { saved: report?.modifiedAt === modifiedAt && this.deps.previews.save(id, modifiedAt, png) }
+  async savePreview(id: string, modifiedAt: number, png: string): Promise<{ saved: boolean }> {
+    return { saved: (await this.looks.at(id))?.modifiedAt === modifiedAt && this.deps.previews.save(id, modifiedAt, png) }
   }
 
   frame(id: string, hostOrigin: string, capture = false): ReportFrame {
@@ -163,24 +173,15 @@ export class Reports {
   }
 
   private keepOnly(ids: readonly string[]): void {
-    const kept = new Set(ids)
-    for (const id of this.titles.keys()) if (!kept.has(id)) this.titles.delete(id)
+    this.looks.keepOnly(ids)
     this.deps.previews.keepOnly(ids)
     this.deps.links.keepOnly(ids)
   }
 
-  private entry(r: ReportFile, links: ReturnType<ReportLinkRecords['all']>): ReportEntry {
-    const link = links.get(r.id)
+  private entry(look: ReportLook, links: ReturnType<ReportLinkRecords['all']>): ReportEntry {
+    const link = links.get(look.id)
     const sessionId = link?.sessionId && this.deps.liveSession(link.sessionId) ? link.sessionId : null
-    return { id: r.id, title: this.titleOf(r), modifiedAt: r.modifiedAt, path: this.deps.os.paths.path.dirname(r.file), sessionId, projectId: link?.projectId ?? null, machine: null }
-  }
-
-  private titleOf(r: ReportFile): string {
-    const known = this.titles.get(r.id)
-    if (known && known.modifiedAt === r.modifiedAt && known.size === r.size) return known.title
-    const title = readTitleOf(this.deps.os, r)
-    this.titles.set(r.id, { modifiedAt: r.modifiedAt, size: r.size, title })
-    return title
+    return { ...look, sessionId, projectId: link?.projectId ?? null, machine: null }
   }
 
   private watch(): void {

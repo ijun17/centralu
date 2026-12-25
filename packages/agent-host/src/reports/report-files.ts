@@ -1,8 +1,8 @@
 import { isReportName, REPORT_FILE } from '@cc/protocol'
 import { errnoCode } from '../os/errors.js'
-import type { Os } from '../os/port.js'
+import type { Os, OsFileHandle, OsStats } from '../os/port.js'
 import { decodeEntities } from './html-text.js'
-import { modifiedWith, reportImages, throughNoLink, withImages, type ReportImages } from './report-images.js'
+import { modifiedWith, reportImages, throughNoLink, withImages } from './report-images.js'
 
 export const REPORT_MAX_BYTES = 20 * 1024 * 1024
 
@@ -10,12 +10,12 @@ const TITLE_SCAN_BYTES = 64 * 1024
 
 const TITLE_MAX_CHARS = 200
 
-export type ReportFile = { id: string; file: string; modifiedAt: number; size: number; images: ReportImages }
+export type ReportFile = { id: string; file: string; stats: OsStats }
 
 export function servableReport(os: Os, root: string, id: string): { refused: 'gone' | 'too_large' | null; report: ReportFile | null } {
   const report = reportFileOf(os, root, id)
   if (!report) return { refused: 'gone', report: null }
-  return report.size > REPORT_MAX_BYTES ? { refused: 'too_large', report: null } : { refused: null, report }
+  return report.stats.size > REPORT_MAX_BYTES ? { refused: 'too_large', report: null } : { refused: null, report }
 }
 
 export function reportFileOf(os: Os, root: string, id: string): ReportFile | null {
@@ -24,43 +24,39 @@ export function reportFileOf(os: Os, root: string, id: string): ReportFile | nul
   const dir = os.files.lstatSync(folder, { throwIfNoEntry: false })
   if (!dir?.isDirectory() || dir.isSymbolicLink()) return null
   const file = os.paths.path.join(folder, REPORT_FILE)
-  const st = os.files.lstatSync(file, { throwIfNoEntry: false })
-  if (!st?.isFile() || st.isSymbolicLink()) return null
-  const images = reportImages(os, folder)
-  return { id, file, modifiedAt: modifiedWith(images, st), size: st.size, images }
+  const stats = os.files.lstatSync(file, { throwIfNoEntry: false })
+  return stats?.isFile() && !stats.isSymbolicLink() ? { id, file, stats } : null
 }
 
-export function listReportFiles(os: Os, root: string): ReportFile[] | null {
-  let names: string[]
+export async function modifiedAtOf(os: Os, report: ReportFile): Promise<number> {
+  return modifiedWith(await reportImages(os, os.paths.path.dirname(report.file)), report.stats)
+}
+
+export function reportNames(os: Os, root: string): string[] | null {
   try {
-    names = os.files.readdirSync(root)
+    return os.files.readdirSync(root).filter(isReportName)
   } catch (e) {
     return errnoCode(e) === 'ENOENT' ? [] : null
   }
-  return names
-    .map((id) => {
-      try {
-        return reportFileOf(os, root, id)
-      } catch {
-        return null
-      }
-    })
-    .filter((r): r is ReportFile => r !== null)
-    .sort((a, b) => b.modifiedAt - a.modifiedAt || a.id.localeCompare(b.id))
 }
 
 export async function readReport(os: Os, report: ReportFile): Promise<string | null> {
   const html = (await readRegular(os, report.file, REPORT_MAX_BYTES))?.toString('utf8')
   if (!html) return null
-  return withImages(html, report.images, REPORT_MAX_BYTES, async (image, max) => {
+  const folder = os.paths.path.dirname(report.file)
+  return withImages(html, await reportImages(os, folder), REPORT_MAX_BYTES, async (image, max) => {
     const bytes = await readRegular(os, image.file, max, image.stats)
-    return throughNoLink(os, os.paths.path.dirname(report.file), image.file) ? bytes : null
+    return throughNoLink(os, folder, image.file) ? bytes : null
   })
 }
 
-async function readRegular(os: Os, file: string, max: number, listed?: { dev: bigint; ino: bigint }): Promise<Buffer | null> {
+function openNoLink(os: Os, file: string): Promise<OsFileHandle | null> {
   const { O_RDONLY, O_NONBLOCK, O_NOFOLLOW } = os.files.constants
-  const handle = await os.files.promises.open(file, O_RDONLY | O_NONBLOCK | O_NOFOLLOW).catch(() => null)
+  return os.files.promises.open(file, O_RDONLY | O_NONBLOCK | O_NOFOLLOW).catch(() => null)
+}
+
+async function readRegular(os: Os, file: string, max: number, listed?: { dev: bigint; ino: bigint }): Promise<Buffer | null> {
+  const handle = await openNoLink(os, file)
   if (!handle) return null
   try {
     const info = await handle.stat()
@@ -95,17 +91,15 @@ export function reportTitle(html: string, id: string): string {
   return id.slice('YYYY-MM-DD-'.length).replace(/-+/g, ' ').trim() || id
 }
 
-export function readTitleOf(os: Os, report: ReportFile): string {
+export async function readTitleOf(os: Os, report: ReportFile): Promise<string> {
+  const handle = await openNoLink(os, report.file)
   try {
-    const fd = os.files.openSync(report.file, os.files.constants.O_RDONLY | os.files.constants.O_NONBLOCK | os.files.constants.O_NOFOLLOW)
-    try {
-      const buf = Buffer.allocUnsafe(TITLE_SCAN_BYTES)
-      const n = os.files.readSync(fd, buf, 0, TITLE_SCAN_BYTES, 0)
-      return reportTitle(buf.subarray(0, n).toString('utf8'), report.id)
-    } finally {
-      os.files.closeSync(fd)
-    }
+    const buf = Buffer.allocUnsafe(TITLE_SCAN_BYTES)
+    const read = await handle?.read(buf, 0, TITLE_SCAN_BYTES, 0)
+    return reportTitle(buf.toString('utf8', 0, read?.bytesRead ?? 0), report.id)
   } catch {
     return reportTitle('', report.id)
+  } finally {
+    await handle?.close().catch(() => {})
   }
 }

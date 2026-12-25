@@ -144,7 +144,7 @@ export class HostTenure {
       const m = this.host.meta.get(id)
       if (m && inTurn(m.state)) this.own().events.settleState(m, { type: 'state_change', sessionId: id, state: 'waiting_input' })
     })
-    await Promise.allSettled([...disposed, raceTimeout(Promise.allSettled(this.own().processes.changing()), LATE_PROCESSES_MS, undefined), ...this.own().merges.mergeChecks, this.modules().projects.deletion.stop()])
+    await Promise.allSettled([...disposed, raceTimeout(Promise.allSettled([...this.own().processes.changing(), this.modules().projects.creation.filled()]), LATE_PROCESSES_MS, undefined), ...this.own().merges.mergeChecks, this.modules().projects.deletion.stop()])
     await Promise.allSettled([...this.host.adapters.values()].map((a) => a.settle?.() ?? Promise.resolve()))
     for (const id of [...this.own().record.streams.keys()]) this.own().record.closeStream(id)
     const cut = running.filter((t) => !unbegun.has(t.id))
@@ -180,7 +180,7 @@ export class HostTenure {
     void this.own().handoffs.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
     void this.own().archive.trash.sweepSessionFiles()
     this.own().worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
-    this.modules().projects.creation.sweepUnfinishedPlaces()
+    this.modules().projects.deletion.sweepUnfinishedPlaces()
     void this.modules().projects.deletion.settlePlaces()
     for (const pid of new Set([...this.host.meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
       this.own().merges.checkMergedInBackground(pid)

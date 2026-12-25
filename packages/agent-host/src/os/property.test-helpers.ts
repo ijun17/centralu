@@ -31,11 +31,25 @@ export function forAll<T>(make: (r: Rng) => T, check: (value: T) => void, runs =
     try {
       check(value)
     } catch (e) {
-      const error = e as Error
-      error.message = `property failed for CC_PROPERTY_SEED=${seed} on ${JSON.stringify(value)}: ${error.message}`
-      throw error
+      throw failedFor(seed, value, e)
     }
   }
+}
+
+export async function forAllAsync<T>(make: (r: Rng) => T, check: (value: T) => Promise<void>, runs = 300): Promise<void> {
+  const values: T[] = []
+  forAll(make, (value) => void values.push(value), runs)
+  for (const [i, value] of values.entries()) {
+    await check(value).catch((e: unknown) => {
+      throw failedFor(SEED + i, value, e)
+    })
+  }
+}
+
+function failedFor(seed: number, value: unknown, e: unknown): Error {
+  const error = e as Error
+  error.message = `property failed for CC_PROPERTY_SEED=${seed} on ${JSON.stringify(value)}: ${error.message}`
+  return error
 }
 
 const CASE_PAIRS: ReadonlyArray<readonly [string, string]> = [
