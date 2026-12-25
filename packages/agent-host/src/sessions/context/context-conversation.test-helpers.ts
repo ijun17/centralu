@@ -1,4 +1,3 @@
-import { vi } from 'vitest'
 import { COMPACT_GROWTH_TOKENS, DEFAULT_AUTO_COMPACT, nextContext, nudgeShares, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import type { SessionHandle } from '../../adapters/contract.js'
 import { inTurn, type SessionIdle } from '../../idle.js'
@@ -7,7 +6,7 @@ import type { HookAnswer } from '../hooks.js'
 import { ESTIMATE_GAP_MS } from './context-meter.js'
 import { wire, type ContextDeps, type SessionContext } from './index.js'
 import { COMPACT_FLOOR_TOKENS, IDLE_COMPACT_MINUTES } from './self-compaction.js'
-import { COMPACT_TEXTS, memorySettings } from './self-compaction.test-helpers.js'
+import { COMPACT_TEXTS, memorySettings, passFakeTime } from './self-compaction.test-helpers.js'
 
 const OWN_WINDOW = { 'opus-5': 400_000, 'opus-6': 500_000, 'sonnet-5': 350_000 } as const
 const TOOLS_LIMIT = 295_000
@@ -455,12 +454,12 @@ export class Conversation {
   private async letGo(): Promise<void> {
     this.restarting.clear()
     for (const go of this.held.splice(0)) go()
-    await vi.advanceTimersByTimeAsync(0)
+    await passFakeTime(0)
     this.cycle.onItsWay = null
   }
 
   private async pass(ms: number): Promise<void> {
-    await vi.advanceTimersByTimeAsync(ms)
+    await passFakeTime(ms)
   }
 
   private takes(notes: 'now' | 'not now' | 'never'): void {
@@ -563,7 +562,7 @@ export class Conversation {
     if (!this.can(s)) return
     this.saw(s.do)
     await this.act(s)
-    await vi.advanceTimersByTimeAsync(0)
+    await passFakeTime(0)
   }
 
   async rest(): Promise<void> {
