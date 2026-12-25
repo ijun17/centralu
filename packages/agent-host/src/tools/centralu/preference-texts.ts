@@ -47,7 +47,7 @@ function agentModelsText(models: UiPreferences['agentModels']): string {
 }
 
 const layoutShown = (now: string | null): string => {
-  if (now === null) return "Centralu's own"
+  if (now === null) return "Centralu's own look"
   const name = nameOfLayout(now)
   return name ? `the layout ${name}` : 'a layout file of the person'
 }

@@ -21,7 +21,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 
@@ -48,7 +48,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 
@@ -75,7 +75,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 
@@ -101,7 +101,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 
@@ -113,13 +113,17 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 > centralu {"action":"set_preferences","args":{"sidebarLayout":"<style>row { color: #eee; }</style>/n<session for=/"sessions.waiting/"><row><name/></row></session><session for=/"sessions.stopped/"><row><name/></row></session>"}}
 < Now: the sidebar is drawn by a layout file of the person; Settings, Appearance takes the person back to the one before.
 > centralu {"action":"set_preferences","args":{"sidebarLayout":""}}
-< Now: the sidebar is drawn by Centralu's own; Settings, Appearance takes the person back to the one before.
+< Now: the sidebar is drawn by Centralu's own look; Settings, Appearance takes the person back to the one before.
 
 ## a sidebar layout (#3197) > with a fault it answers with the line and the reason, and the last good one stays
 > centralu {"action":"set_preferences","args":{"sidebarLayout":"<style>row { color: #fff; }</style>/n<session for=/"sessions.waiting/"><row><name/></row></session><session for=/"sessions.stopped/"><row><name/></row></session>"}}
 < Now: the sidebar is drawn by a layout file of the person; Settings, Appearance takes the person back to the one before.
 > centralu {"action":"set_preferences","args":{"sidebarLayout":"<style>row { color: #fff; }</style>/n<session for=/"sessions.waiting/"><row><name/></row></session><session for=/"sessions.stopped/"><row><name/></row></session>/n<img/>","textSize":1.25}}
 <! Nothing changed: The sidebar stays as it is. Line 3: <img> is no element of this format. Elements: div, span, scroll, project, session, miniapp, row, fold, children, name, mark, arrow, badges, counts, actions, search, assistant, grid, report, add-project.
+
+## a sidebar layout (#3197) > a name that is no layout answers with the names, and nothing changes
+> centralu {"action":"set_preferences","args":{"sidebarLayout":"Ground"}}
+<! Nothing changed: The sidebar stays as it is. "Ground" is no layout. Layouts: centralu, ground, by-state, dense, or a layout file as text.
 
 ## a sidebar layout (#3197) > says which sessions a layout leaves out, and shows it
 > centralu {"action":"set_preferences","args":{"sidebarLayout":"<search/>"}}
@@ -148,7 +152,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 > centralu {"action":"set_preferences","args":{"sidebarLayout":"ground"}}
@@ -179,6 +183,18 @@ Interface
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 
+## a sidebar layout (#3197) > the name of the own look stores no copy, so a later look of Centralu is not held back
+> centralu {"action":"set_preferences","args":{"sidebarLayout":"ground"}}
+< Now: the sidebar is drawn by the layout ground; Settings, Appearance takes the person back to the one before.
+> centralu {"action":"set_preferences","args":{"sidebarLayout":"centralu"}}
+< Now: the sidebar is drawn by Centralu's own look; Settings, Appearance takes the person back to the one before.
+
+## a sidebar layout (#3197) > the unchanged file of the own look stores no copy, so a later look of Centralu is not held back
+> centralu {"action":"set_preferences","args":{"sidebarLayout":"ground"}}
+< Now: the sidebar is drawn by the layout ground; Settings, Appearance takes the person back to the one before.
+> centralu {"action":"set_preferences","args":{"sidebarLayout":"<style>/n  .top { padding: 10px 8px 0; }/n  search { margin-bottom: 8px; }/n  .head { display: flex; align-items: center; margin: 20px 8px 0 17px; padding-bottom: 4px; }/n  .head span { flex: 1; color: var(--ink-faint); font-size: 12px; font-weight: 500; }/n  scroll { padding: 1px 8px 10px; }/n  project[away] { opacity: 0.6; }/n/n  row { display: flex; align-items: center; height: 27px; margin-left: 24px; padding: 0 6px; border-radius: 6px;/n        color: var(--ink-muted); font-size: 13px; transition: background-color 150ms, color 150ms; }/n  row[level=/"2/"] { margin-left: 44px; }/n  row[level=/"3/"] { margin-left: 64px; }/n  row[level=/"4/"] { margin-left: 84px; }/n  row[level=/"5/"] { margin-left: 104px; }/n  row:hover { background-color: color-mix(in oklab, var(--surface-selected) 50%, transparent); color: var(--ink); }/n  row[selected] { background-color: var(--surface-selected); color: var(--ink); }/n/n  mark { margin-right: 8px; }/n  badges { flex: 1 0 auto; margin-left: 6px; }/n  .app badges { justify-content: flex-end; }/n  actions { width: 22px; justify-content: center; opacity: 0; transition: opacity 150ms; }/n  row:hover actions { opacity: 1; }/n/n  .project { height: 29px; margin-left: 0; padding-left: 2px; color: var(--ink); font-weight: 500; letter-spacing: -0.025em; }/n  .project arrow { width: 28px; }/n  .project counts { margin: 0 8px; }/n  .rows { padding-bottom: 10px; }/n/n  @container (max-width: 210px) {/n    row[level=/"2/"] { margin-left: 32px; }/n    row[level=/"3/"] { margin-left: 40px; }/n    row[level=/"4/"] { margin-left: 48px; }/n    row[level=/"5/"] { margin-left: 56px; }/n  }/n</style>/n/n<div class=/"top/"><search/><assistant/><grid/><report/></div>/n<div class=/"head/"><span>Projects</span><add-project/></div>/n<scroll>/n  <project for=/"projects/">/n    <row class=/"project/" press=/"fold/"><arrow/><name/><badges/><counts/><actions/></row>/n    <fold>/n      <div class=/"rows/">/n        <session for=/"project.sessions/">/n          <row><mark/><name/><badges/><arrow/><actions/></row>/n          <fold><children/></fold>/n        </session>/n        <miniapp for=/"project.miniapps/">/n          <row class=/"app/"><mark/><name/><badges/><arrow/><actions/></row>/n          <fold>/n            <session for=/"miniapp.sessions/">/n              <row><mark/><name/><badges/><arrow/><actions/></row>/n              <fold><children/></fold>/n            </session>/n          </fold>/n        </miniapp>/n      </div>/n    </fold>/n  </project>/n</scroll>"}}
+< Now: the sidebar is drawn by Centralu's own look; Settings, Appearance takes the person back to the one before.
+
 ## a sidebar layout (#3197) > answers with the file alone or the rules alone, each only when asked for
 > centralu {"action":"get_preferences","args":{}}
 < Appearance
@@ -202,7 +218,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 > centralu {"action":"get_preferences","args":{"sidebarLayout":"rules"}}
@@ -212,7 +228,7 @@ One file draws everything inside the person's sidebar: one <style>, then markup.
 LISTS
 for="…" on <project>, <session> or <miniapp> repeats that element. Inside it, project, session or miniapp is the current one. Inside a session, project is the session's own project.
   projects
-  sessions.waiting, .stopped, .working, .paused, .finished   every session with that look, from all projects
+  sessions.waiting, .stopped, .working, .paused, .finished   every session with that look, from all projects; not inside another list
   project.sessions   the project's own sessions; the ones they started come through <children/>
   project.miniapps, miniapp.sessions
 
@@ -221,7 +237,7 @@ ELEMENTS
   <scroll>        the part that scrolls; once in a file
   <row>           what is pressed and dragged: opens its project, session or mini app. On a project, press="fold" folds it instead, and <name/> opens it
   <fold>          hidden while its project, session or mini app is folded
-  <children/>     in a session: the sessions it started, drawn with the same markup. Put it in a <fold>, with an <arrow/> in the row, to make it fold
+  <children/>     in a session: the sessions it started, drawn with the same markup. Put it in a <fold>, with an <arrow/> in the row, to make it fold. Not in the sessions.… lists: they have every session already
 In a row, for the thing it stands for:
   <name/>         its name, cut with … and renamed in place
   <mark/>         the agent tool's letter, framed by the session's look; a mini app's icon. 17 px; its tooltip has the state
@@ -229,16 +245,16 @@ In a row, for the thing it stands for:
   <badges/>       machine, star, merged, pull request, a mini app's status
   <counts/>       a project's sessions that wait, stopped, work or are paused
   <actions/>      the button with its menu, always shown unless your style hides it
-Ready parts, placed once each or left out:
+Ready parts, placed once each outside every list, or left out:
   <search/>, <assistant/>, <grid/> (sessions side by side), <report/> (the list of reports): one row each, 29 px
   <add-project/> a small button
 
 TEXT AND CONDITIONS
 {project.name} {session.name} {miniapp.name} print a name, {sessions.waiting.count} the length of a list; any list has .count.
-if="…" draws an element only when a list is not empty or a fact is true.
+if="…" draws an element only when a list is not empty (if="sessions.waiting") or .selected, .folded or .away is true (if="project.folded").
 
 FACTS
-A <project>, <session> or <miniapp> and its <row> carry them; use them in if="session.selected" and in selectors: row[selected], row[look="waiting"], row[level="2"].
+A <project>, <session> or <miniapp> and its <row> carry them, for selectors: row[selected], row[look="waiting"], row[level="2"].
   selected   what is on screen is this, or is folded away inside it
   folded     its sessions or rows are folded away
   away       project: its machine is not connected
@@ -248,12 +264,12 @@ A <project>, <session> or <miniapp> and its <row> carry them; use them in if="se
 STYLE
 A selector is an element, a .class or both, with [fact] and :hover, and at most one more of these before it: row:hover actions. Commas are fine; which rule wins is as in CSS. Text of your own is cut with … like a name.
 Properties: display (block, flex, contents, none), flex-direction, flex-wrap, flex, align-items, justify-content, gap; width, height and their min- and max-; padding, margin (not negative) and their sides; background-color, border and its sides, border-radius, opacity; color, font-size, font-weight, line-height, letter-spacing, text-align, white-space; transform, transition, animation.
-Lengths in px, em or %, times in ms or s. Colors: #hex, color-mix(), or the person's theme, also inside color-mix(): var(--ink), --ink-muted, --ink-faint, --ink-signal, --surface-raised, --surface-selected, --surface-hover, --line. Prefer the theme's, so the layout follows it. --ink-signal is for what waits on the person.
-transition takes transform, opacity, color and background-color. @keyframes may change transform and opacity only. An animation takes at least 350ms with 175ms between two steps, so nothing flickers. It plays on what the file draws once, on the row on screen and on sessions that wait; on every other row it stands still. Centralu stops all motion for a person who wants less.
+Lengths in px, em or %, up to 1000, times in ms or s. px alone: font-size (up to 100) and border, written width style color. line-height takes a number or px, letter-spacing px or em. transform takes translate, translateX, translateY and scale (a number). Colors: #hex, color-mix(), or the person's theme, also inside color-mix(): var(--ink), --ink-muted, --ink-faint, --ink-signal, --surface-raised, --surface-selected, --surface-hover, --line. Prefer the theme's, so the layout follows it. --ink-signal is for what waits on the person.
+transition takes transform, opacity, color and background-color. @keyframes may change transform and opacity only. An element has one animation, of at least 350ms with 175ms between two steps, so it does not flicker. It plays on what the file draws once, as a heading, and on the row on screen; on every other row it stands still. Centralu stops all motion for a person who wants less.
 The narrow shape: @container (max-width: 210px) { … }. The sidebar is 180 to 480 px wide.
 
 LIMITS
-64 KB; 200 elements and pieces of text, 12 deep, at most 40 of them inside sessions; 200 selectors.
+64 KB; 200 elements and pieces of text, 12 deep, at most 40 of them in a <session>, itself included; 200 selectors.
 A fault answers with its line and reason, and the last good layout stays. Leaving out sessions.waiting or sessions.stopped where no other list shows them is allowed, with a warning.
 
 EXAMPLE
@@ -272,7 +288,7 @@ EXAMPLE
 </scroll>
 <assistant/>
 > centralu {"action":"get_preferences","args":{"sidebarLayout":"now"}}
-< The sidebar is drawn by Centralu's own, here written as a layout file. To change it, give set_preferences sidebarLayout the whole file again. The rules, for more than a size, a color or an order: get_preferences sidebarLayout "rules".
+< The sidebar is drawn by Centralu's own look, here written as a layout file. To change it, give set_preferences sidebarLayout the whole file again. The rules, for more than a size, a color or an order: get_preferences sidebarLayout "rules".
 
 <style>
   .top { padding: 10px 8px 0; }
@@ -369,7 +385,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 > centralu {"action":"set_preferences","args":{"autoCompact":{"share":0.5}}}
@@ -398,7 +414,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 
@@ -425,7 +441,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 > centralu {"action":"set_preferences","args":{"autoCompact":{"nudgeFirst":0.4,"nudgeSecond":0.55}}}
@@ -506,7 +522,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 
@@ -533,7 +549,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 
@@ -1022,7 +1038,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 > centralu {"action":"get_preferences","args":{}}
@@ -1047,7 +1063,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 
@@ -1418,7 +1434,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 > centralu {"action":"get_preferences","args":{"themeFile":"mist"}}
@@ -1446,7 +1462,7 @@ Updates
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
-- Sidebar drawn by Centralu's own (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
+- Sidebar drawn by Centralu's own look (set_preferences sidebarLayout takes one of these names, or a file: centralu (Centralu's own look); ground (Centralu's own look, with a soft ground behind each open project); by-state (sessions by state, the waiting ones first and largest); dense (one line of marks for each project); get_preferences sidebarLayout "now" shows the file in use, to change it)
 Limits on agents (set_agent_limits changes them, behind the person's card)
 - Levels of sessions in a project: 2
 

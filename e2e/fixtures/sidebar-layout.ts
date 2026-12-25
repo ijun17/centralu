@@ -212,7 +212,7 @@ export function sidebarLayoutTests(): void {
         expect(onTop).toBe('sidebar-resize')
       })
 
-    test('an animation plays on what is drawn once, on the row on screen and on a session that waits, and nowhere else', async ({ page }) => {
+    test('an animation plays on what is drawn once and on the row on screen, and nowhere else', async ({ page }) => {
       const beat = '<style>@keyframes beat { to { opacity: 0.5; } } span { animation: beat 1s infinite; }</style>'
       const lists = ['waiting', 'finished', 'working'].map((look) => `<session for="sessions.${look}"><row><name/><span>a</span></row></session>`).join('')
       await scene(page, `${beat}<span>a</span>${lists}<project for="projects"><span>a</span></project>`)
@@ -220,11 +220,8 @@ export function sidebarLayoutTests(): void {
       const plays = (where: string) => page.locator(`${where} sl-span`).first().evaluate((el) => getComputedStyle(el).animationName)
       expect(await page.locator('.sidebar-layout > sl-span').evaluate((el) => getComputedStyle(el).animationName)).toBe('sl-beat')
       await expect.poll(() => plays(rowSelector('two'))).toBe('sl-beat')
-      expect(await plays(rowSelector('asks'))).toBe('sl-beat')
-      expect(await plays(rowSelector('one'))).toBe('none')
+      for (const id of ['asks', 'one']) expect(await plays(rowSelector(id))).toBe('none')
       expect(await plays('sl-project')).toBe('none')
-      await nowIn(page, 'asks', 'working')
-      await expect.poll(() => plays(rowSelector('asks'))).toBe('none')
     })
 
     test('a person who wants less motion sees none, also on an element without a class', async ({ page }) => {
@@ -312,6 +309,7 @@ export function sidebarLayoutTests(): void {
     await expect(page.getByTestId('session-name-input-two')).toBeFocused()
     await nowIn(page, 'two', 'working')
     await expect(row(page, 'two')).toHaveCount(0)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
     await nowIn(page, 'two', 'idle')
     await expect(row(page, 'two')).toBeVisible()
     await expect(page.getByTestId('session-name-input-two')).toHaveCount(0)

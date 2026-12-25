@@ -1316,8 +1316,7 @@ sl-session,
 sl-miniapp {
   --sl-still: none;
 }
-:is(sl-project, sl-session, sl-miniapp)[data-sl-selected],
-sl-session[data-sl-look='waiting'] {
+:is(sl-project, sl-session, sl-miniapp)[data-sl-selected] {
   --sl-still: initial;
 }
 sl-project {

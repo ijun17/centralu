@@ -138,7 +138,7 @@ export const LAYOUTS: Record<LayoutName, { shows: string; text: string }> = {
     shows: 'sessions by state, the waiting ones first and largest',
     text: `<style>
   .top { padding: 10px 8px 0; }
-  .title { display: flex; gap: 6px; padding: 16px 14px 4px; color: var(--ink-faint); font-size: 11px; }
+  .title { display: flex; align-items: center; gap: 6px; padding: 16px 14px 4px; color: var(--ink-faint); font-size: 11px; }
   .loud { color: var(--ink); font-weight: 600; }
 
   row { display: flex; align-items: center; gap: 8px; margin: 0 8px; padding: 3px 6px; border-radius: 6px;
@@ -160,9 +160,9 @@ export const LAYOUTS: Record<LayoutName, { shows: string; text: string }> = {
 
 <div class="top"><search/></div>
 <scroll>
-  <div class="title loud" if="sessions.waiting"><span>Waiting for you</span><span>{sessions.waiting.count}</span></div>
+  <div class="title loud" if="sessions.waiting"><span>Waiting for you</span><span>{sessions.waiting.count}</span><div class="dot"/></div>
   <session for="sessions.waiting">
-    <row><mark/><div class="text"><name/><div class="where">{project.name}</div></div><div class="dot"/><actions/></row>
+    <row><mark/><div class="text"><name/><div class="where">{project.name}</div></div><actions/></row>
   </session>
   <div class="title loud" if="sessions.stopped"><span>Stopped</span><span>{sessions.stopped.count}</span></div>
   <session for="sessions.stopped">
@@ -201,7 +201,7 @@ export const LAYOUTS: Record<LayoutName, { shows: string; text: string }> = {
   .line name { width: 72px; font-size: 11px; line-height: 21px; }
   .tiles { display: flex; flex-wrap: wrap; flex: 1; gap: 1px; min-width: 0; }
   .tiles row { padding: 2px; }
-  session, miniapp { display: contents; }
+  session, miniapp, children { display: contents; }
   @container (max-width: 210px) { .line { display: block; } }
 </style>
 
@@ -228,7 +228,7 @@ export const LAYOUTS: Record<LayoutName, { shows: string; text: string }> = {
   },
 }
 
-const NAMED = Object.entries(LAYOUTS)
-export const layoutNamed = (name: string): string | undefined => NAMED.find(([known]) => known === name)?.[1].text
-export const nameOfLayout = (text: string): string | undefined => NAMED.find(([, layout]) => layout.text === text)?.[0]
-export const layoutsToChoose = (): string => NAMED.map(([name, { shows }]) => `${name} (${shows})`).join('; ')
+const named = () => Object.entries(LAYOUTS)
+export const layoutNamed = (name: string): string | undefined => named().find(([known]) => known === name)?.[1].text
+export const nameOfLayout = (text: string): string | undefined => named().find(([, layout]) => layout.text === text)?.[0]
+export const layoutsToChoose = (): string => named().map(([name, { shows }]) => `${name} (${shows})`).join('; ')
