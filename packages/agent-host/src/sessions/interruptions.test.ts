@@ -360,6 +360,19 @@ describe('a message the process closed on (#3111)', () => {
     expect(store.sessions.listSessions().find((s) => s.id === l.id)?.interruption).toEqual(interruption)
   })
 
+  it('stays through a turn that retried past the bound and then ended normally (#3142)', async () => {
+    const { a, id, h } = await lost()
+    const { interruption } = info(a, id)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    h.emit({ type: 'activity', sessionId: id, activity: 'retrying' })
+    vi.advanceTimersByTime(RECONNECTING_FLAG_MS + 1000)
+    expect(info(a, id)).toMatchObject({ state: 'working', activity: 'retrying', interruption })
+    h.answer('done')
+    expect(info(a, id).interruption).toEqual(interruption)
+    expect(inInbox(info(a, id))).toBe(true)
+  })
+
   it('goes with the next turn once it was seen (#3142)', async () => {
     const { a, id, h } = await lost()
     a.mgr.sessionSettings.markRead(id, { seq: 0, at: info(a, id).interruption!.at })
