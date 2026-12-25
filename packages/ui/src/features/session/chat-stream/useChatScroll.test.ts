@@ -8,7 +8,7 @@ import { useChatScroll } from './useChatScroll.js'
 class Scroller {
   clientHeight = 500
   scrollHeight = 0
-  style = { setProperty: () => {} }
+  style: { setProperty(name: string, value: string): void } = { setProperty: () => {} }
   private top = 0
   get scrollTop() {
     return this.top
@@ -80,6 +80,11 @@ function show(sessionId: string, chat: ChatItem[], grown = 0, hit: Hit | null = 
 }
 
 let resized: () => void
+let heard: Map<string, (e: { buttons: number }) => void>
+
+function pointer(type: string, buttons = 0) {
+  act(() => heard.get(type)!({ buttons }))
+}
 
 function resizeTo(height: number) {
   scroller.clientHeight = height
@@ -105,7 +110,8 @@ beforeEach(() => {
     return nextFrame
   })
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
-  vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
+  heard = new Map()
+  vi.stubGlobal('window', { addEventListener: (type: string, tell: () => void) => heard.set(type, tell), removeEventListener() {} })
   vi.stubGlobal('getComputedStyle', () => ({ paddingBottom: '0px' }))
   vi.stubGlobal('ResizeObserver', class {
     constructor(tell: () => void) {
@@ -289,6 +295,124 @@ describe('the oldest rows are cut while the person holds the pointer at the end 
     measure(105, 4928)
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+})
+
+describe('a press in the conversation (#3203)', () => {
+  let above: number
+  let connected: boolean
+  const button = {
+    get isConnected() {
+      return connected
+    },
+    getBoundingClientRect: () => ({ top: above - scroller.scrollTop }),
+  } as unknown as Element
+  const press = () => act(() => view.press(button))
+  const onScreen = () => above - scroller.scrollTop
+
+  function pressedAtTheEnd() {
+    show('s1', rows(1, 20))
+    runFrames()
+    above = 1900
+    connected = true
+    press()
+    return onScreen()
+  }
+
+  it.each([
+    ['is let go', 'pointerup'],
+    ['opens a menu that takes the release', 'contextmenu'],
+    ['was let go where no one heard it, and moves', 'pointermove'],
+  ])('keeps its place on the screen while rows below it and the message box grow, and the end is back once it %s', (_, event) => {
+    const place = pressedAtTheEnd()
+    show('s1', rows(1, 25))
+    resizeTo(400)
+    pointer('pointermove', 1)
+    runFrames()
+    expect(onScreen()).toBe(place)
+    pointer(event)
+    expect(onScreen()).toBe(place)
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('keeps its place while rows above it grow, grow again and shrink, and is not taken for a person who scrolled up', () => {
+    const place = pressedAtTheEnd()
+    for (const [n, grown] of [[25, 70], [30, 200], [35, -40], [40, -40]] as const) {
+      above = 1900 + grown
+      show('s1', rows(1, n), grown)
+      runFrames()
+      expect(onScreen()).toBe(place)
+    }
+    pointer('pointerup')
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('takes the browser’s own scroll anchoring off until it ends', () => {
+    const set: string[] = []
+    scroller.style.setProperty = (_: string, value: string) => void set.push(value)
+    pressedAtTheEnd()
+    act(() => view.noteInput())
+    expect(set.at(-1)).toBe('none')
+    pointer('pointerup')
+    expect(set.at(-1)).toBe('')
+  })
+
+  it('that begins just after new rows were followed keeps its place too', () => {
+    pressedAtTheEnd()
+    pointer('pointerup')
+    show('s1', rows(1, 25))
+    press()
+    const place = onScreen()
+    scroller.scrollHeight += 50
+    runFrames()
+    expect(onScreen()).toBe(place)
+    pointer('pointerup')
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('whose button left the page moves nothing', () => {
+    pressedAtTheEnd()
+    const { scrollTop } = scroller
+    connected = false
+    above = 0
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scrollTop)
+  })
+
+  it('ends with its session: the next one follows its own end', () => {
+    pressedAtTheEnd()
+    show('s2', rows(1, 30))
+    runFrames()
+    show('s2', rows(1, 35))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('that moved the view up is not pulled back to the end', () => {
+    pressedAtTheEnd()
+    show('s1', rows(1, 25))
+    scroller.scrollTop = 300
+    act(() => view.onScroll())
+    pointer('pointerup')
+    runFrames()
+    expect(scroller.scrollTop).toBe(300)
+  })
+
+  it('with nothing new under it moves nothing when it ends, also after a press that had', () => {
+    pressedAtTheEnd()
+    show('s1', rows(1, 25))
+    pointer('pointerup')
+    runFrames()
+    press()
+    const { scrollTop } = scroller
+    scroller.scrollHeight += 50
+    pointer('pointerup')
+    runFrames()
+    expect(scroller.scrollTop).toBe(scrollTop)
   })
 })
 
