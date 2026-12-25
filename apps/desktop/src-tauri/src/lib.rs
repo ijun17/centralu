@@ -58,8 +58,8 @@ fn host_store_work(sup: State<'_, Supervisor>) -> Option<centralu_keeper_core::h
 }
 
 #[tauri::command]
-fn first_screen_shown(sup: State<'_, Supervisor>) {
-    sup.log_first_screen();
+fn first_screen_shown(sup: State<'_, Supervisor>, ago: [u32; sidecar::PAGE_STEPS.len()]) {
+    sup.log_first_screen(ago);
 }
 
 #[tauri::command]

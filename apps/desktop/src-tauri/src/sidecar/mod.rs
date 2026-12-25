@@ -170,6 +170,16 @@ fn off_this_thread_if(slow: bool, work: impl FnOnce() + Send + 'static) {
     }
 }
 
+pub const PAGE_STEPS: [&str; 6] = ["page opened", "its code ran", "host's address", "fonts read", "connected", "lists read"];
+
+static SETUP_AT: std::sync::OnceLock<std::time::Duration> = std::sync::OnceLock::new();
+
+fn first_screen_line(ran: u128, setup: Option<u128>, ago: [u32; PAGE_STEPS.len()]) -> String {
+    let page = PAGE_STEPS.iter().zip(ago).map(|(step, ago)| (*step, ran.saturating_sub(ago.into())));
+    let steps: Vec<String> = setup.map(|at| ("window set up", at)).into_iter().chain(page).map(|(step, at)| format!("{step} {at}")).collect();
+    format!("first screen {ran} ms after the window's process started: {}", steps.join(", "))
+}
+
 impl Supervisor {
     pub fn new() -> Self {
         Self::default()
@@ -204,18 +214,21 @@ impl Supervisor {
         host_proc::store_work::read(&data)
     }
 
-    pub fn log_first_screen(&self) {
+    pub fn log_first_screen(&self, ago: [u32; PAGE_STEPS.len()]) {
         use centralu_keeper_core::os;
         static ONCE_PER_WINDOW: std::sync::Once = std::sync::Once::new();
         ONCE_PER_WINDOW.call_once(|| {
             let data = self.data.lock().ok().and_then(|d| d.clone());
             if let (Some(data), Ok(ran)) = (data, os::running_for()) {
-                os::log_window(&data, &format!("first screen {} ms after the window's process started", ran.as_millis()));
+                os::log_window(&data, &first_screen_line(ran.as_millis(), SETUP_AT.get().map(|d| d.as_millis()), ago));
             }
         });
     }
 
     pub fn start(&self, app: AppHandle) {
+        if let Ok(ran) = centralu_keeper_core::os::running_for() {
+            let _ = SETUP_AT.set(ran);
+        }
         let seen = look(&app);
         let me = self.clone();
         off_this_thread_if(seen.asks_the_launcher(), move || me.start_as_planned(start_plan(seen), app));
@@ -368,6 +381,15 @@ mod tests {
         if cfg!(debug_assertions) && std::env::var("CC_USE_KEEPER").is_err() && std::env::var("CC_HOST_CMD").is_err() {
             assert!(!start_plan::plan(&Facts::window(Env::current(), true, false)).mode.keeper());
         }
+    }
+
+    #[test]
+    fn the_first_screen_says_when_each_step_before_it_was() {
+        assert_eq!(
+            first_screen_line(4681, Some(640), [4000, 3700, 1800, 3400, 780, 300]),
+            "first screen 4681 ms after the window's process started: window set up 640, page opened 681, its code ran 981, host's address 2881, fonts read 1281, connected 3901, lists read 4381"
+        );
+        assert!(first_screen_line(100, None, [200, 90, 60, 50, 40, 10]).ends_with("started: page opened 0, its code ran 10, host's address 40, fonts read 50, connected 60, lists read 90"));
     }
 
     #[test]

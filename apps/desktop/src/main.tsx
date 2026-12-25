@@ -26,7 +26,9 @@ import { BuildBarView, RestartKeeperDialog } from './build-bar.js'
 import { QuitDialog } from './quit-dialog.js'
 import '../../../packages/ui/src/styles/index.css'
 
-const firstPaint = prepareFirstPaint()
+const steps = { code: performance.now(), address: 0, fonts: 0, connected: 0, lists: 0 }
+
+const firstPaint = prepareFirstPaint().finally(() => (steps.fonts = performance.now()))
 
 const root = createRoot(document.getElementById('root')!)
 
@@ -38,11 +40,26 @@ function boot() {
   root.render(<Starting />)
   createTauriPlatform({ onStoreWork: (work) => root.render(<Starting work={work} />) })
     .then(async (platform) => {
+      steps.address = performance.now()
+      noteWhenConnected(platform)
       await firstPaint
       root.render(<DesktopRoot platform={platform} />)
       await registerGlobalShortcut()
     })
     .catch((err: Error) => root.render(<StartupFailure message={err.message} onRetry={retry} />))
+}
+
+function noteWhenConnected(platform: TauriPlatform) {
+  const stop = platform.events.onConnectionChange((state) => {
+    if (state !== 'connected') return
+    steps.connected = performance.now()
+    stop()
+  })
+  const stopLists = useStore.subscribe((s) => {
+    if (!s.workspaceReady) return
+    steps.lists = performance.now()
+    stopLists()
+  })
 }
 
 function retry() {
@@ -63,7 +80,7 @@ function DesktopRoot({ platform }: { platform: TauriPlatform }) {
   const running = useStore(busyHere)
   const screenStands = useStore((s) => s.workspaceReady)
   useEffect(() => {
-    if (screenStands) void firstScreenShown()
+    if (screenStands) void firstScreenShown(steps)
   }, [screenStands])
   const [leaving, setLeaving] = useState(false)
   const leavingRef = useRef(false)
