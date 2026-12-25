@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import type { LayoutElement, LayoutNode } from '@cc/protocol/client'
 import { Popover } from '../../../components/Popover.jsx'
 import { Tooltip } from '../../../components/primitives.jsx'
@@ -86,13 +86,9 @@ function RowOf({ node, thing }: { node: LayoutElement; thing: DrawnThing }) {
 }
 
 function NameOnItsOwn(named: { id: string; name: string }) {
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => box.current?.querySelector('input')?.focus(), [])
-  return (
-    <div ref={box}>
-      <HeldNameInput {...named} />
-    </div>
-  )
+  const [placed, setPlaced] = useState(false)
+  useEffect(() => setPlaced(true), [])
+  return placed && <HeldNameInput {...named} />
 }
 
 export function ProjectName({ thing }: { thing: DrawnProject }) {
