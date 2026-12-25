@@ -201,6 +201,20 @@ describe('the first screen (#3188)', () => {
     expect(useStore.getState().sessions['first-s2']).toBeDefined()
   })
 
+  it('keeps the reports opened before the first reading broke off, once the lists are read again (#3260)', async () => {
+    const { mock } = await withProject()
+    mock.workspaceSnapshot = { view: 'grid' }
+    vi.spyOn(mock.sessions, 'list').mockRejectedValueOnce(new Error('Connection lost'))
+    useStore.setState({ connection: 'connecting', workspaceReady: false })
+    const attaching = useStore.getState().attach(mock)
+    useStore.getState().openReport(null)
+    await expect(attaching).rejects.toThrow('Connection lost')
+    mock.setConnectionState('disconnected')
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(useStore.getState().workspaceReady).toBe(true))
+    expect(useStore.getState().view).toBe('report')
+  })
+
   it.each(['agents', 'sessions'] as const)('reads its first screen once more on a new host when the old one ended while it asked for the %s (#3260)', async (left) => {
     const { mock } = await withProject()
     const detect = vi.spyOn(mock.agents, 'detect')
