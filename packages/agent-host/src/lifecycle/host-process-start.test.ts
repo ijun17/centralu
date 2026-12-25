@@ -54,17 +54,14 @@ describe('the host process, started for real', () => {
     expect(await host.exited).toBe(0)
   }, 60_000 * SLOW)
 
-  it.runIf(!posix)('Windows: asks which rights it runs with while it still waits for its token, not once it could listen (#3188)', async () => {
+  it.runIf(!posix)('Windows: asks which rights it runs with once its programs end with it, and before it builds its services (#3188)', async () => {
     const s = setup()
-    const programs = join(s.dir, 'programs')
-    const noted = `import cp from 'node:child_process'; import { appendFileSync } from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const { spawn } = cp; cp.spawn = (...a) => { appendFileSync(${JSON.stringify(programs)}, a[0] + '\\n'); return spawn(...a) }; syncBuiltinESMExports()`
-    const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN_ON_STDIN: '1' }, ['--import', `data:text/javascript,${encodeURIComponent(noted)}`])
-    const asked = () => (existsSync(programs) ? readFileSync(programs, 'utf8').split('\n').filter((p) => p.endsWith('whoami.exe')).length : 0)
-    await eventually(() => asked() === 1, 30_000)
-    expect(existsSync(s.db)).toBe(false)
-    host.p.stdin.write(`${JSON.stringify({ token })}\n`)
+    const asked = join(s.dir, 'asked')
+    const noted = `import cp from 'node:child_process'; import { appendFileSync, existsSync, readFileSync } from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; const { spawn } = cp; cp.spawn = (...a) => { if (a[0].endsWith('whoami.exe')) appendFileSync(${JSON.stringify(asked)}, JSON.stringify({ inItsJob: readFileSync(${JSON.stringify(join(s.dir, 'host.log'))}, 'utf8').includes('work processes end with this host'), services: existsSync(${JSON.stringify(join(s.dir, 'themes'))}) }) + '\\n'); return spawn(...a) }; syncBuiltinESMExports()`
+    const host = startHost(s, ['--watch-parent'], {}, ['--import', `data:text/javascript,${encodeURIComponent(noted)}`])
     await host.ready
-    expect(asked()).toBe(1)
+    expect(existsSync(join(s.dir, 'themes'))).toBe(true)
+    expect(readFileSync(asked, 'utf8')).toBe('{"inItsJob":true,"services":false}\n')
     host.p.stdin.end()
     expect(await host.exited).toBe(0)
   }, 60_000 * SLOW)

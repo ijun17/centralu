@@ -36,7 +36,6 @@ const start = new StartSequence()
 
 start.at('launch variables')
 const launch = takeLaunchEnv()
-const hostToken = detectToken()
 const terminalModule = wireTerminal()
 if (workJobWanted()) terminalModule.startBroker((line) => console.error(`[agent-host] ${line}`))
 const workJob = joinWorkJob()
@@ -184,6 +183,7 @@ if (folderMove.kind === 'planned') {
 start.at('work job')
 const workJobSaid = workJobLine(await workJob)
 if (workJobSaid) console.error(workJobSaid)
+const hostToken = detectToken()
 
 start.at('services')
 const screens = new Gate<Parameters<HostServer['pushTerminal']>[0]>()
