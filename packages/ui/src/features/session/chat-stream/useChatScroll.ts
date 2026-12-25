@@ -62,6 +62,7 @@ export function useChatScroll({
 
   const lastInputAt = useRef(-Infinity)
   const held = useRef(false)
+  const behind = useRef(false)
   const writtenSinceFold = useRef<number | null>(null)
   const closingIn = useRef<ChatItem[] | null>(null)
   const letGoAt = useRef<number | null>(null)
@@ -69,6 +70,14 @@ export function useChatScroll({
     el.scrollTop = el.scrollHeight
     return (lastTop.current = el.scrollTop)
   }, [])
+  const toEndUnlessHeld = useCallback(
+    (el: HTMLElement): boolean => {
+      behind.current = held.current
+      if (!held.current) toEnd(el)
+      return !held.current
+    },
+    [toEnd],
+  )
   const setAnchoring = useCallback(
     (on: boolean) => scrollRef.current?.style.setProperty('overflow-anchor', on ? '' : 'none'),
     [scrollRef],
@@ -83,6 +92,10 @@ export function useChatScroll({
       if (!held.current) return
       held.current = false
       noteInput()
+      if (behind.current) requestAnimationFrame(() => scrollRef.current && followRef.current(scrollRef.current))
+    }
+    const onMove = (e: PointerEvent) => {
+      if (e.buttons === 0) release()
     }
     const onKey = (e: KeyboardEvent) => {
       const el = scrollRef.current
@@ -92,12 +105,14 @@ export function useChatScroll({
       if (el.contains(t) || t === document.body || t === document.documentElement) noteInput()
     }
     window.addEventListener('pointerup', release)
+    window.addEventListener('pointermove', onMove)
     window.addEventListener('pointercancel', release)
     window.addEventListener('touchend', release)
     window.addEventListener('touchcancel', release)
     window.addEventListener('keydown', onKey, true)
     return () => {
       window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointercancel', release)
       window.removeEventListener('touchend', release)
       window.removeEventListener('touchcancel', release)
@@ -213,9 +228,7 @@ export function useChatScroll({
       touched: !isAtEnd(el) && personIsScrolling({ now: performance.now(), lastInputAt: lastInputAt.current, held: held.current }),
     })
     if (decision === 'release') letGo()
-    if (decision !== 'follow') return false
-    toEnd(el)
-    return true
+    return decision === 'follow' && toEndUnlessHeld(el)
   }
   const followRef = useRef(follow)
   followRef.current = follow
@@ -323,11 +336,10 @@ export function useChatScroll({
     setAnchoring(true)
     const id = requestAnimationFrame(() => {
       const later = scrollRef.current
-      if (!later || !shouldFollowAgain(later)) return
-      toEnd(later)
+      if (later && shouldFollowAgain(later)) toEndUnlessHeld(later)
     })
     return () => cancelAnimationFrame(id)
-  }, [totalSize, pending, working, scrollRef, stickToBottom, sessionId, setStickToBottom, setAnchoring, toEnd])
+  }, [totalSize, pending, working, scrollRef, stickToBottom, sessionId, setStickToBottom, setAnchoring, toEndUnlessHeld])
 
   return { onScroll, endLanding, noteInput, held, settling, letGo, followOnceFolded }
 }

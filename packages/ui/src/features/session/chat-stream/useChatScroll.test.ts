@@ -80,6 +80,11 @@ function show(sessionId: string, chat: ChatItem[], grown = 0, hit: Hit | null = 
 }
 
 let resized: () => void
+let heard: Map<string, (e: { buttons: number }) => void>
+
+function pointer(type: string, buttons = 0) {
+  act(() => heard.get(type)!({ buttons }))
+}
 
 function resizeTo(height: number) {
   scroller.clientHeight = height
@@ -105,7 +110,8 @@ beforeEach(() => {
     return nextFrame
   })
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
-  vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
+  heard = new Map()
+  vi.stubGlobal('window', { addEventListener: (type: string, tell: () => void) => heard.set(type, tell), removeEventListener() {} })
   vi.stubGlobal('getComputedStyle', () => ({ paddingBottom: '0px' }))
   vi.stubGlobal('ResizeObserver', class {
     constructor(tell: () => void) {
@@ -287,8 +293,66 @@ describe('the oldest rows are cut while the person holds the pointer at the end 
     measure(155, 6134)
     measure(105, 4465)
     measure(105, 4928)
+    pointer('pointerup')
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+})
+
+describe('a press in the conversation (#3203)', () => {
+  function pressedAtTheEnd() {
+    show('s1', rows(1, 20))
+    runFrames()
+    view.held.current = true
+    return scroller.scrollTop
+  }
+
+  it.each([
+    ['is let go', 'pointerup'],
+    ['was let go where no one heard it, and moves', 'pointermove'],
+  ])('holds the rows still under it while rows and the message box grow, and the end is back once it %s', (_, event) => {
+    const place = pressedAtTheEnd()
+    show('s1', rows(1, 25))
+    resizeTo(400)
+    pointer('pointermove', 1)
+    runFrames()
+    expect(scroller.scrollTop).toBe(place)
+    pointer(event)
+    expect(scroller.scrollTop).toBe(place)
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('that begins just after new rows were followed holds the rows still too', () => {
+    pressedAtTheEnd()
+    pointer('pointerup')
+    show('s1', rows(1, 25))
+    view.held.current = true
+    const place = scroller.scrollTop
+    scroller.scrollHeight += 50
+    runFrames()
+    expect(scroller.scrollTop).toBe(place)
+    pointer('pointerup')
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('that moved the view up is not pulled back to the end', () => {
+    pressedAtTheEnd()
+    show('s1', rows(1, 25))
+    scroller.scrollTop = 300
+    act(() => view.onScroll())
+    pointer('pointerup')
+    runFrames()
+    expect(scroller.scrollTop).toBe(300)
+  })
+
+  it('with nothing new under it moves nothing when it ends', () => {
+    const place = pressedAtTheEnd()
+    scroller.scrollHeight += 50
+    pointer('pointerup')
+    runFrames()
+    expect(scroller.scrollTop).toBe(place)
   })
 })
 

@@ -184,6 +184,23 @@ test('A reply is a state of the one message box: its words, files and caret stay
   expect(await turnsSent(page, sid)).toEqual([FIRST_WORDS])
 })
 
+test('A press on Reply takes although the agent writes on between press and release, and the end is back in view after it (#3203)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 })
+  const { sid, ask } = await asked(page)
+  const reply = bubble(page, ask).getByRole('button', { name: 'Reply', exact: true })
+  await expect.poll(() => fromBottom(page)).toBeLessThanOrEqual(1)
+  await reply.hover()
+  await page.mouse.down()
+  const top = (await reply.boundingBox())!.y
+  await page.evaluate((s) => (window as any).__mock.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text: 'One more line.\n\n'.repeat(12) }), sid)
+  await expect(stream(page)).toContainText('One more line.')
+  await nextFrames(page, 5)
+  expect((await reply.boundingBox())!.y).toBe(top)
+  await page.mouse.up()
+  await expect(strip(page)).toContainText('Which branch?')
+  await expect.poll(() => fromBottom(page)).toBeLessThanOrEqual(1)
+})
+
 test('Enter held on the last choice begins the reply and does not send the words that stood in the box (#3084)', async ({ page }) => {
   const { ask } = await asked(page, { choices: ['main', 'release'] })
   await messageBox(page).click()
