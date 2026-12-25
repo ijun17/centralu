@@ -171,16 +171,20 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
                 </span>
                 <span className="text-xs text-ink-faint">{scope}</span>
               </NameAndNote>
-              {app && (
-                <span className="readout min-w-0 shrink-[9999] truncate text-2xs text-ink-faint" data-testid="pinned-status">
-                  {app.status.label}
-                </span>
-              )}
-              {busy && (
-                <span className="min-w-0 shrink-[9999] truncate text-2xs text-ink-faint" data-testid="pinned-busy" title={`Running: ${busy}`}>
-                  Running: {busy}
-                </span>
-              )}
+              <span className="flex min-w-0 shrink-[9999] items-center gap-2">
+                <NameAndNote>
+                  {app && (
+                    <span className="readout text-2xs text-ink-faint" data-testid="pinned-status">
+                      {app.status.label}
+                    </span>
+                  )}
+                  {busy && (
+                    <span className="text-2xs text-ink-faint" data-testid="pinned-busy" title={`Running: ${busy}`}>
+                      Running: {busy}
+                    </span>
+                  )}
+                </NameAndNote>
+              </span>
               {pv.phase === 'open' && pv.updatedAt && <UpdatedCue key={pv.updatedAt} at={pv.updatedAt} testId="pinned-updated" />}
             </span>
             <span className="flex min-w-0 max-w-full shrink-0 grow items-center gap-2 overflow-x-clip px-2">
