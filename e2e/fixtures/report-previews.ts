@@ -1,7 +1,7 @@
 import { expect, test, type FrameLocator, type Page } from '@playwright/test'
-import { opaquePage } from '../../packages/agent-host/src/miniapps/views/opaque-page.js'
 import { captureOnly } from '../../packages/agent-host/src/reports/report-scripts.js'
 import { openMock } from './mock-page.js'
+import { serveReportPage } from './report-page.js'
 
 type Rgb = [number, number, number]
 
@@ -32,14 +32,9 @@ const photo = (page: Page, width: number, height: number, color: Rgb): Promise<s
 const at = (left: number, top: number, more = '') => `style="position:absolute;left:${left}px;top:${top}px;width:200px;height:120px;${more}"`
 
 async function showReport(page: Page, html: string): Promise<void> {
-  await page.route('**/served-report*', async (route) => {
-    const url = new URL(route.request().url())
-    const served = opaquePage(url.searchParams.has('capture') ? captureOnly(html, 'n') : html, url.origin, [])
-    await route.fulfill({ contentType: 'text/html; charset=utf-8', headers: { 'Content-Security-Policy': served.csp }, body: served.body })
-  })
+  await serveReportPage(page, (capture) => (capture ? captureOnly(html, 'n') : html))
   await page.evaluate(() => {
     const m = (window as any).__mock
-    m.reports.frame = async ({ capture }: { capture?: boolean }) => ({ url: `${location.origin}/served-report${capture ? '?capture=1' : ''}`, refused: null })
     m.mockReports.write({ id: '2026-12-15-photos', title: 'Photos', modifiedAt: Date.now(), path: '/Users/you/Centralu/reports/2026-12-15-photos', sessionId: null, projectId: null, machine: null, html: '' })
   })
   await page.getByTestId('report-button').click()

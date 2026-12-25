@@ -61,7 +61,7 @@ export function ReplyReports({ sessionId, written, className = 'pt-2' }: { sessi
     <div role="group" aria-label="Linked reports" className={`cc-fade flex w-full flex-col gap-2.5 ${className}`} data-testid="reply-reports">
       {known === null
         ? reportsNamed(written).map((name) => <ReportRowLoading key={name} />)
-        : shown.map((r) => <ReportRow key={reportKey(r)} report={r} onOpen={() => useStore.getState().openReport(reportKey(r))} />)}
+        : shown.map((r) => <ReportRow key={reportKey(r)} report={r} onOpen={() => useStore.getState().openReport(reportKey(r), r)} />)}
       {known !== null && <PreviewCapture />}
     </div>
   )
