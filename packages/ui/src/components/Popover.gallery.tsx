@@ -21,6 +21,7 @@ export default entry({
     { name: 'closeOnBlur', values: ['true', 'into-frame'], meaning: '`into-frame` for one whose work goes on in the browser: it stays when the window loses focus, and a press in a report or a mini app still closes it' },
     { name: 'align', values: ['left', 'right'], meaning: 'The anchor edge it lines up with; `right` for a button at the right end of a row' },
     { name: 'role, label', meaning: '`dialog` with its name for a popover of controls or figures; a `Menu` sets its own role. A `dialog` takes the keyboard when it opens and gives it back when it closes' },
+    { name: 'focusOn', meaning: 'What inside it takes the keyboard when it opens, for a layer that is not a `dialog`: a `Menu` opened by a key starts on its first item. It gives the keyboard back when it closes' },
     { name: 'className', meaning: 'Its width only' },
     { name: 'OuterLayer', meaning: 'What a popover and a `Modal` give their content, so a layer opened inside stands above and closes first; nothing else sets it' },
   ],

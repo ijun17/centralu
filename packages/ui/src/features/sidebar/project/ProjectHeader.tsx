@@ -17,7 +17,8 @@ import { appBlocked, opensRootApp } from '../apps/appBlocked.js'
 import { ProjectDetail } from './ProjectDetail.jsx'
 import { ProjectFold } from './ProjectFold.jsx'
 import { ProjectMenu } from '../menus/ProjectMenu.jsx'
-import { menuAtPointer, type RowMenuAnchor } from '../menus/RowMenu.jsx'
+import { contextMenu } from '../../../components/contextMenu.js'
+import type { RowMenuAnchor } from '../menus/RowMenu.jsx'
 import { MiniappMark } from '../marks/MiniappMark.jsx'
 import { ProjectMarks } from '../marks/ProjectMarks.jsx'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
@@ -61,7 +62,7 @@ export function ProjectHeader({
     <>
       <header
         className={projectRow(onScreen)}
-        onContextMenu={menuAtPointer(setMenuAt)}
+        {...contextMenu(setMenuAt)}
         draggable
         onClick={(e) => {
           if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return

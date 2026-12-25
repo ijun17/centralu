@@ -5,7 +5,7 @@ import { Tooltip } from '../../../components/primitives.jsx'
 import { useDropLine, dropLine } from '../dragDrop.js'
 import { appBlocked } from '../apps/appBlocked.js'
 import { ProjectDetail } from '../project/ProjectDetail.jsx'
-import { menuAtPointer } from '../menus/RowMenu.jsx'
+import { contextMenu } from '../../../components/contextMenu.js'
 import { foldKeys } from '../rows/groupFold.js'
 import { drawTag, factAttributes } from './drawTag.js'
 import { endRenaming, hold, RowContext, startRenaming, useHeldUi, useRenamingHere, useRow } from './held.js'
@@ -66,7 +66,7 @@ function RowOf({ node, children, thing }: RowProps & { thing: DrawnThing }) {
       onDoubleClick: (e) => {
         if (sessionId && !nested(e)) startRenaming(sessionId, row)
       },
-      onContextMenu: thing.kind === 'miniapp' || isPlaces ? undefined : menuAtPointer((anchor) => hold({ menu: { of: thing.kind === 'session' ? 'session' : 'project', id: sessionId ?? thing.key.slice('project:'.length), row, anchor } })),
+      ...(thing.kind !== 'miniapp' && !isPlaces && contextMenu((anchor) => hold({ menu: { of: thing.kind === 'session' ? 'session' : 'project', id: sessionId ?? thing.key.slice('project:'.length), row, anchor } }))),
       onDragStart: (e) => {
         thing.drag(e.dataTransfer)
         e.dataTransfer.effectAllowed = 'move'

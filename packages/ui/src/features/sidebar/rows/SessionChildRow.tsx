@@ -4,7 +4,7 @@ import { useStore } from '../../../store/store.js'
 import { useSelectedSessionId } from '../../../store/selectors.js'
 import { SESSION_MIME } from '../reorder.js'
 import { groupRow, pressBeside, rowButton } from '../layout.js'
-import { menuAtPointer } from '../menus/RowMenu.jsx'
+import { contextMenu, type MenuPoint } from '../../../components/contextMenu.js'
 import { ToolMark } from '../marks/ToolMark.jsx'
 
 export function SessionChildRow({
@@ -16,7 +16,7 @@ export function SessionChildRow({
   s: SessionSummary
   testId: string
   actions: ReactNode
-  onMenu: (at: { x: number; y: number }) => void
+  onMenu: (at: MenuPoint) => void
 }) {
   const selected = useSelectedSessionId()
   const focused = selected === s.id
@@ -27,7 +27,7 @@ export function SessionChildRow({
       className={`group/row ${groupRow(1, focused)}`}
       draggable
       onClick={pressBeside(open)}
-      onContextMenu={menuAtPointer(onMenu)}
+      {...contextMenu(onMenu)}
       onDragStart={(e) => {
         e.dataTransfer.setData(SESSION_MIME, s.id)
         e.dataTransfer.effectAllowed = 'move'
