@@ -231,69 +231,71 @@ export function ChatStream({
 
         <div
           ref={missing.listRef}
-          className="relative w-full [overflow-anchor:none]"
+          className="w-full [overflow-anchor:none]"
           style={{ height: `${virtualizer.getTotalSize()}px` }}
           data-sized-rows={virtualizer.itemSizeCache.size}
         >
-          {virtualizer.getVirtualItems().map((v) => {
-            const item = chat[v.index]
-            if (!item) return null
-            const head = folds.heads.get(v.index)
-            const inMotion = mine !== null && v.index > mine.first && v.index <= (folds.heads.get(mine.first)?.fold.last ?? -1)
-            const hit = searchTarget !== null && item.storedSeq === searchTarget.seq
-            return (
-            <div
-              key={v.key}
-              ref={virtualizer.measureElement}
-              data-index={v.index}
-              className={`absolute left-0 w-full min-w-0 has-[[data-mail]]:pb-6 ${
-                item.kind === 'user'
-                  ? 'pb-6 pt-3'
-                  : joinsNext(bubbleOf(chat, v.index))
-                    ? ''
-                    : folds.heads.has(v.index + 1) || (head && !head.open)
-                      ? 'pb-1'
-                      : 'pb-3'
-              } ${v.index === stickyIndex && sticky.stickyCovers ? 'invisible' : ''} ${
-                inMotion ? (mine.kind === 'in' ? 'cc-fade' : 'cc-fade-out') : ''
-              } ${
-                hit ? 'rounded-md bg-surface-hover/70 ring-1 ring-ink-muted' : ''
-              }`}
-              data-search-hit={hit ? 'true' : undefined}
-              style={{ top: v.start }}
-            >
-              {dayBreaks.has(v.index) && <DayDivider label={dayBreaks.get(v.index)!} />}
-              {head && (
-                <FoldLine
-                  fold={head.fold}
-                  open={head.open && !head.closing}
-                  live={head.fold === live}
-                  plannedIn={head.fold === live ? sessionId : null}
-                  turn={head.fold === stated ? turn : null}
-                  onToggle={() => toggleFold(head.fold, head.open)}
-                />
-              )}
-              {item === GAP_ROW && <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} load={missing.load} inGap />}
-              {item !== GAP_ROW && (!head || head.open) && (
-                <AnswerBubble
-                  part={bubbleOf(chat, v.index)}
-                  at={answerEnds.has(v.index) ? item.at : undefined}
-                  after={links.has(v.index) ? <ReplyReports sessionId={sessionId} written={links.get(v.index) ?? []} /> : undefined}
-                >
-                  <ChatRow
-                    item={item}
-                    projectRoot={projectRoot}
-                    projectId={projectId}
-                    sessionId={sessionId}
-                    leaving={isLeaving(virtualizer.range, v.index, folds.hidden)}
-                    hit={hit}
-                    arriving={wasUnread.current.has(item)}
+          <div className="relative">
+            {virtualizer.getVirtualItems().map((v) => {
+              const item = chat[v.index]
+              if (!item) return null
+              const head = folds.heads.get(v.index)
+              const inMotion = mine !== null && v.index > mine.first && v.index <= (folds.heads.get(mine.first)?.fold.last ?? -1)
+              const hit = searchTarget !== null && item.storedSeq === searchTarget.seq
+              return (
+              <div
+                key={v.key}
+                ref={virtualizer.measureElement}
+                data-index={v.index}
+                className={`absolute left-0 w-full min-w-0 has-[[data-mail]]:pb-6 ${
+                  item.kind === 'user'
+                    ? 'pb-6 pt-3'
+                    : joinsNext(bubbleOf(chat, v.index))
+                      ? ''
+                      : folds.heads.has(v.index + 1) || (head && !head.open)
+                        ? 'pb-1'
+                        : 'pb-3'
+                } ${v.index === stickyIndex && sticky.stickyCovers ? 'invisible' : ''} ${
+                  inMotion ? (mine.kind === 'in' ? 'cc-fade' : 'cc-fade-out') : ''
+                } ${
+                  hit ? 'rounded-md bg-surface-hover/70 ring-1 ring-ink-muted' : ''
+                }`}
+                data-search-hit={hit ? 'true' : undefined}
+                style={{ top: v.start }}
+              >
+                {dayBreaks.has(v.index) && <DayDivider label={dayBreaks.get(v.index)!} />}
+                {head && (
+                  <FoldLine
+                    fold={head.fold}
+                    open={head.open && !head.closing}
+                    live={head.fold === live}
+                    plannedIn={head.fold === live ? sessionId : null}
+                    turn={head.fold === stated ? turn : null}
+                    onToggle={() => toggleFold(head.fold, head.open)}
                   />
-                </AnswerBubble>
-              )}
-            </div>
-            )
-          })}
+                )}
+                {item === GAP_ROW && <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} load={missing.load} inGap />}
+                {item !== GAP_ROW && (!head || head.open) && (
+                  <AnswerBubble
+                    part={bubbleOf(chat, v.index)}
+                    at={answerEnds.has(v.index) ? item.at : undefined}
+                    after={links.has(v.index) ? <ReplyReports sessionId={sessionId} written={links.get(v.index) ?? []} /> : undefined}
+                  >
+                    <ChatRow
+                      item={item}
+                      projectRoot={projectRoot}
+                      projectId={projectId}
+                      sessionId={sessionId}
+                      leaving={isLeaving(virtualizer.range, v.index, folds.hidden)}
+                      hit={hit}
+                      arriving={wasUnread.current.has(item)}
+                    />
+                  </AnswerBubble>
+                )}
+              </div>
+              )
+            })}
+          </div>
         </div>
         <AroundCommit before={missing.beforeCommit} after={missing.afterCommit} />
 
