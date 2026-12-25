@@ -50,7 +50,7 @@ const hostOn = (adapter: FakeAdapter): Parameters<typeof assemble>[0] => ({
   launch: takeLaunchEnv({}),
   build: 'test',
   token: 'token',
-  httpSecret: 'secret',
+  httpSecret: 'secret'.repeat(6),
   port: 0,
   listening: () => undefined,
   events: () => {},
