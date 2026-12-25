@@ -12,6 +12,8 @@ async function wide(page: Page, projects: string[] = ['/tmp/alpha']): Promise<vo
   await setup(page, { projects })
 }
 
+const painted = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+
 async function noConversation(page: Page): Promise<void> {
   for (const id of ['chat-stream', 'msg-user', 'prompt-input']) await expect(right(page).getByTestId(id)).toHaveCount(0)
 }
@@ -329,6 +331,45 @@ test('↑ on the first row, the cursor on a mail, keeps the mail shown and reads
   await page.keyboard.press('k')
   await expect(right(page).getByTestId('mail-message')).toContainText('Did WebKit pass?')
   expect(await page.evaluate(() => (window as any).__reads as number)).toBe(before)
+})
+
+test('a closed Inbox opens no mail: what waits, and what arrives, is still unread when it is opened again (#3164)', async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Lexer')
+  const first = await seed(page, { from: party(sid, 'Lexer'), body: 'Merge now?' })
+  await page.getByTestId('counter').click()
+  await expect(right(page).getByTestId(`mail-bubble-${first}`)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('inbox')).toBeHidden()
+  const later = await seed(page, { from: party(sid, 'Lexer'), body: 'Which port?' })
+  const held = () =>
+    page.evaluate((id) => {
+      const { mail, mailOpen } = (window as any).__store.getState()
+      return { open: mailOpen?.mail.id ?? null, unread: mail.waiting.find((m: { id: string }) => m.id === id)?.unread }
+    }, later)
+  await expect.poll(async () => (await held()).unread).toBe(true)
+  await painted(page)
+  expect(await held()).toEqual({ open: null, unread: true })
+  await page.getByTestId('counter').click()
+  await expect(right(page).getByTestId(`mail-bubble-${later}`)).toBeVisible()
+  await expect.poll(async () => (await held()).unread).toBe(false)
+})
+
+for (const { waited, locked } of [{ waited: 60_000, locked: false }, { waited: 0, locked: true }]) test(`an approval that came ${waited} ms before the Inbox opened ${locked ? 'is locked on its row, then can be answered' : 'can be answered on its row at once'} (#3164)`, async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Cleaner')
+  await newSession(page, 'alpha', 'In front')
+  await page.evaluate((s) => (window as any).__mock.requestApproval(s, { kind: 'command', command: 'ls', cwd: '/tmp/alpha' }, 'r1'), sid)
+  await expect(page.getByTestId('count-waiting')).toContainText('1')
+  const disabledWhenPainted = await page.evaluate(async ([id, ago]) => {
+    const store = (window as any).__store
+    store.setState((s: any) => ({ sessions: { ...s.sessions, [id]: { ...s.sessions[id], waitingSince: Date.now() - ago } } }))
+    store.getState().toggleInbox(true)
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+    return document.querySelector<HTMLButtonElement>(`[data-testid="inbox-approve-allow-${id}"]`)?.disabled
+  }, [sid, waited] as const)
+  expect(disabledWhenPainted).toBe(locked)
+  await expect(page.getByTestId(`inbox-approve-allow-${sid}`)).toBeEnabled()
 })
 
 test('a read that failed with the cursor on its mail is tried again when the list is read again', async ({ page }) => {

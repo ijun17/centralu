@@ -3,11 +3,13 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 let shared: ResizeObserver | null = null
 let measured = false
 
-function markWide(el: Element): void {
-  const wide = el.scrollWidth > el.clientWidth
-  el.toggleAttribute('data-wide', wide)
-  if (wide) el.setAttribute('tabindex', '0')
-  else el.removeAttribute('tabindex')
+function markWide(blocks: readonly Element[]): void {
+  const read = blocks.map((el) => ({ el, wide: el.scrollWidth > el.clientWidth }))
+  for (const { el, wide } of read) {
+    el.toggleAttribute('data-wide', wide)
+    if (wide) el.setAttribute('tabindex', '0')
+    else el.removeAttribute('tabindex')
+  }
 }
 
 function measureScrollbar(): void {
@@ -26,9 +28,10 @@ export function useWideBlocks(root: RefObject<HTMLElement | null>): void {
     const el = root.current
     if (!el || typeof ResizeObserver === 'undefined') return
     measureScrollbar()
-    shared ??= new ResizeObserver((entries) => entries.forEach((e) => markWide(e.target)))
-    for (const b of el.querySelectorAll('pre, table')) {
-      markWide(b)
+    shared ??= new ResizeObserver((entries) => markWide(entries.map((e) => e.target)))
+    const blocks = [...el.querySelectorAll('pre, table')]
+    markWide(blocks)
+    for (const b of blocks) {
       if (observed.current.has(b)) continue
       observed.current.add(b)
       shared.observe(b)

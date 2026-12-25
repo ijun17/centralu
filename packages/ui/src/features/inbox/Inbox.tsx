@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { MailItem } from '@cc/protocol/client'
 import { usePresence } from '../../components/presence.js'
 import { useKeepInView } from '../../app/useKeepInView.js'
@@ -6,7 +6,7 @@ import { useStore } from '../../store/store.js'
 import { useInbox } from '../../store/selectors.js'
 import { useFocusReturn } from '../../components/focusReturn.js'
 import { useAnswerGuard } from '../approval/answerGuard.js'
-import { useRowsSettled } from '../approval/RowApproval.jsx'
+import { RowsSettled, useRowsSettled } from '../approval/RowApproval.jsx'
 import { emptyDraft } from '../session/useReply.js'
 import { arrangeInbox, CURSOR_START, doneByKey, keyMailOf, lineKey, openedLeft, paneShows, rowOfMail, settleCursor, type InboxCursor, type InboxRow } from './inboxList.js'
 import { besideOrAcross, INBOX_WIDE, InboxHeader, InboxPane, InboxPanel, useRoomRight } from './InboxPanel.jsx'
@@ -15,6 +15,18 @@ import { useInboxKeys } from './useInboxKeys.js'
 
 export function Inbox() {
   const open = useStore((s) => s.inboxOpen)
+  const closeMail = useStore((s) => s.closeMail)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const { shown, leaving } = usePresence(open)
+  useFocusReturn(open, panelRef)
+  useEffect(() => {
+    if (!open) closeMail()
+  }, [open, closeMail])
+  return shown ? <ShownInbox panelRef={panelRef} leaving={leaving} /> : null
+}
+
+function ShownInbox({ panelRef, leaving }: { panelRef: RefObject<HTMLDivElement | null>; leaving: boolean }) {
+  const open = !leaving
   const toggle = useStore((s) => s.toggleInbox)
   const openWaiting = useStore((s) => s.openWaiting)
   const openMail = useStore((s) => s.openMail)
@@ -31,9 +43,7 @@ export function Inbox() {
   const covering = coverId === null ? undefined : list.find((r) => r.mail.id === coverId)
   if (coverId !== null && !covering) setCoverId(null)
   const [fromList, setFromList] = useState<string | null>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
-  const { shown, leaving } = usePresence(open)
-  const room = useRoomRight(panelRef, shown)
+  const room = useRoomRight(panelRef)
   const wide = room !== null && room.right >= INBOX_WIDE && (list.length > 0 || mailOpen !== null)
   const covered = !wide && (mailOpen !== null || covering !== undefined)
   const cursor = mailOpen ? rowOfMail(list, mailOpen.mail.id) : placed.row
@@ -45,8 +55,7 @@ export function Inbox() {
   const keyMail = keyMailOf(right)
   const choices = keyMail?.choices?.length ?? 0
   useKeepInView(panelRef, cursor)
-  useFocusReturn(open, panelRef)
-  const settled = useRowsSettled(list.map((r) => r.mail.id).join('|'))
+  const settled = useRowsSettled(list.map((r) => r.mail.id).join('|'), true)
 
   const openSession = useCallback(
     (id: string) => {
@@ -69,7 +78,7 @@ export function Inbox() {
   }, [left, closeMail])
   const lines = list.map(lineKey)
   const waits = useAnswerGuard(open ? 'open' : 'closed', lines[cursor] ?? null, lines)
-  const cursorMail = wide && onRow && !onRow.about ? onRow.mail : null
+  const cursorMail = open && wide && onRow && !onRow.about ? onRow.mail : null
   const nothingOpen = mailOpen === null
   useEffect(() => {
     if (cursorMail !== null && nothingOpen) openListed(cursorMail)
@@ -98,21 +107,19 @@ export function Inbox() {
 
   useEffect(() => {
     if (!open) {
-      closeMail()
       setCoverId(null)
       setEverythingOpen(false)
     }
-  }, [open, closeMail])
+  }, [open])
 
   useEffect(() => {
     if (!open) return
     ;(document.activeElement as HTMLElement | null)?.blur()
     panelRef.current?.focus()
-  }, [open])
+  }, [open, panelRef])
 
   useInboxKeys({ open, panelRef, list, cursor, covered, waits, wide, right, keyMail, moveTo, back, show, openSession, openListed })
 
-  if (!shown) return null
   return (
     <>
       {!leaving && (
@@ -136,7 +143,11 @@ export function Inbox() {
         data-testid="inbox"
         header={<InboxHeader count={list.length} choices={choices} done={doneByKey(onRow) !== undefined} />}
         list={<InboxRows list={list} cursor={cursor} settled={settled} show={show} openSession={openSession} everythingOpen={everythingOpen} onToggleEverything={() => setEverythingOpen((o) => !o)} />}
-        pane={<InboxPane shows={right} onOpenSession={openSession} onBack={wide ? undefined : back} />}
+        pane={
+          <RowsSettled.Provider value={settled}>
+            <InboxPane shows={right} onOpenSession={openSession} onBack={wide ? undefined : back} />
+          </RowsSettled.Provider>
+        }
       />
     </>
   )

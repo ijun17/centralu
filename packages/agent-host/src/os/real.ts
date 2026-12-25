@@ -52,7 +52,7 @@ import {
   type OsFamily,
 } from './rules.js'
 import { abortReason, asOsError, errnoCode } from './errors.js'
-import { copyTreeAsync, copyTreeSync } from './copy.js'
+import { copyTreeAsync } from './copy.js'
 import { retryHeld, retryHeldSync, type CannotClear, type HeldRetry } from './held.js'
 import { runChild } from './run.js'
 
@@ -213,7 +213,6 @@ const files: OsFiles = {
   mkdtempSync: (prefix) => fs.mkdtempSync(prefix),
   renameSync: (a, b) => held(() => fs.renameSync(a, b), undefined, undefined, () => renameCannotClear(a, b)),
   copyFileSync: (a, b, mode) => fs.copyFileSync(a, b, mode),
-  cpSync: (a, b, o) => copyTreeSync(files, a, b, o, HOST_FAMILY, pathsOf()),
   unlinkSync: (p) => fs.unlinkSync(p),
   rmdirSync: (p) => fs.rmdirSync(p),
   rmSync: (p, o) => held(() => fs.rmSync(p, o)),

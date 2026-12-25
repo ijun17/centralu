@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { wireJoin, wireSegments, type ApprovalDetail } from '@cc/protocol/client'
 import { answersInPlace, type SessionSummary } from '@cc/core'
 import { inFlightKey, useStore } from '../../store/store.js'
@@ -266,11 +266,21 @@ export function rowsKey(sessions: Record<string, Pick<SessionSummary, 'id' | 'pe
     .join('|')
 }
 
-export function useRowsSettled(extra = ''): boolean {
+export function settleLeft(sessions: Record<string, Pick<SessionSummary, 'pendingApproval' | 'waitingSince'>>, now: number): number {
+  const came = Object.values(sessions).flatMap(({ pendingApproval, waitingSince: at }) => (pendingApproval && at !== null && at <= now ? [at] : []))
+  return Math.max(0, ...came.map((at) => at + SETTLE_MS - now))
+}
+
+export const RowsSettled = createContext(true)
+
+export function useRowsSettled(extra = '', firstByArrival = false): boolean {
   const key = useStore((s) => rowsKey(s.sessions)) + '#' + extra
-  const [settledFor, setSettledFor] = useState<string | null>(null)
+  const [firstWait] = useState(() => (firstByArrival ? settleLeft(useStore.getState().sessions, Date.now()) : SETTLE_MS))
+  const wait = useRef(firstWait)
+  const [settledFor, setSettledFor] = useState<string | null>(firstWait === 0 ? key : null)
   useEffect(() => {
-    const t = setTimeout(() => setSettledFor(key), SETTLE_MS)
+    const t = setTimeout(() => setSettledFor(key), wait.current)
+    wait.current = SETTLE_MS
     return () => clearTimeout(t)
   }, [key])
   return settledFor === key

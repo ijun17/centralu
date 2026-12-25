@@ -3,6 +3,7 @@ import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { SessionSummary } from '@cc/core'
 import { foldFacts, mailUnread } from '../../../store/mailPeeks.js'
+import { GAP_ROW, withGapRow } from '../../../store/historyGap.js'
 import { inFlightKey, inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
 import { currentStop, useWorkingSince } from '../../../store/selectors.js'
 import { ChatSkeleton } from '../../../components/Skeleton.jsx'
@@ -15,9 +16,11 @@ import { ChatRow, SaidAt } from '../chat-rows/ChatRow.jsx'
 import { FoldLine } from './FoldLine.jsx'
 import { TurnLine, type Turn } from './TurnState.jsx'
 import { dayBreaksOnPage, foldIsOpen, foldRuns, liveRun, rowsBeyond, runningCall, type Fold } from './foldRuns.js'
+import { AroundCommit } from './AroundCommit.jsx'
 import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
+import { useMissingRows } from './useMissingRows.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
 import { DOCK_FADE, DOCK_ROOM } from '../MessageDock.jsx'
 import { EDGE_FADE_PX, useEdgeFade } from '../useEdgeFade.js'
@@ -28,7 +31,7 @@ import { forgetUnlistedSizes, rowKeys, writeScroll } from '../scroll.js'
 
 export function ChatStream({
   scrollRef,
-  chat: whole,
+  chat: loaded,
   pending,
   questions,
   sessionId,
@@ -49,6 +52,8 @@ export function ChatStream({
   dockUp?: boolean
   yieldSpace?: boolean
 }) {
+  const gap = useStore((s) => s.history[sessionId]?.gap)
+  const whole = useMemo(() => withGapRow(loaded, gap), [loaded, gap])
   const peeks = useStore((s) => s.mailPeeks)
   const unread = useMemo(() => new Set(whole.filter((item) => mailUnread(item, peeks))), [whole, peeks])
   const wasUnread = useRef(unread)
@@ -160,6 +165,8 @@ export function ChatStream({
     working,
   })
 
+  const missing = useMissingRows({ sessionId, scrollRef, chat, virtualizer, stickToBottom })
+
   const waits = useAnswerGuard(sessionId, pending && inFlightKey(sessionId, pending.requestId))
   const wasSettling = useRef(false)
   const fadeIn = useCallback(() => {
@@ -222,9 +229,10 @@ export function ChatStream({
       >
         <StickyUser sticky={sticky} />
 
-        <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} />
+        <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} load={missing.load} />
 
         <div
+          ref={missing.listRef}
           className="relative w-full [overflow-anchor:none]"
           style={{ height: `${virtualizer.getTotalSize()}px` }}
           data-sized-rows={virtualizer.itemSizeCache.size}
@@ -267,7 +275,8 @@ export function ChatStream({
                   onToggle={() => toggleFold(head.fold, head.open)}
                 />
               )}
-              {(!head || head.open) && (
+              {item === GAP_ROW && <OlderSentinel sessionId={sessionId} scrollRef={scrollRef} load={missing.load} inGap />}
+              {item !== GAP_ROW && (!head || head.open) && (
                 <AnswerBubble
                   part={bubbleOf(chat, v.index)}
                   at={answerEnds.has(v.index) ? item.at : undefined}
@@ -288,6 +297,7 @@ export function ChatStream({
             )
           })}
         </div>
+        <AroundCommit before={missing.beforeCommit} after={missing.afterCommit} />
 
         {pending && (
           <ApprovalCard sessionId={sessionId} requestId={pending.requestId} detail={pending.detail} waits={waits} />

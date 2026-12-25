@@ -28,18 +28,23 @@ async function mailOverApproval(page: Page) {
   return { a, id }
 }
 
-const pressOnceShown = (page: Page, changes: Record<string, unknown>[], shown: { where: string; says?: string }, key: string) =>
+const pressOnceShown = (page: Page, changes: Record<string, unknown>[], shown: { where: string; says?: string }, key: string, opening?: { id: string; waited: number }) =>
   page.evaluate(
-    async ([events, { where, says }, pressed]) => {
+    async ([events, { where, says }, pressed, opens]) => {
       const frame = () => new Promise((r) => requestAnimationFrame(r))
       for (const event of events) (window as any).__mock.emit(event)
+      if (opens) {
+        const store = (window as any).__store
+        store.setState((s: any) => ({ sessions: { ...s.sessions, [opens.id]: { ...s.sessions[opens.id], waitingSince: Date.now() - opens.waited } } }))
+        store.getState().toggleInbox(true)
+      }
       while (!document.querySelector(where)?.textContent?.includes(says ?? '')) await frame()
       await frame()
       await frame()
       const code = /^[a-z]$/.test(pressed) ? `Key${pressed.toUpperCase()}` : pressed
       ;(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: pressed, code, bubbles: true, cancelable: true }))
     },
-    [changes, shown, key] as const,
+    [changes, shown, key, opening] as const,
   )
 
 test('a mail answered elsewhere while a reply is typed stays with its words, and no key of them answers the request behind it (#3094)', async ({ page }) => {
@@ -131,6 +136,45 @@ for (const { key, next } of [
       await page.keyboard.press(key)
       await expect(untouched()).rejects.toThrow()
     }).toPass()
+  })
+
+test('d pressed just as a failed session starts again does nothing to the next one, though it was marked done here before the Inbox was closed (#3164)', async ({ page }) => {
+  const { a, b } = await threeSessions(page)
+  await failTurn(page, a)
+  await failTurn(page, b)
+  const onB = async () => {
+    await page.getByTestId('counter').click()
+    await row(page, b).click({ position: { x: 40, y: 12 } })
+    await expect(lit(page).getByTestId(`mail-waiting-${b}`)).toBeVisible()
+  }
+  await onB()
+  await page.keyboard.press('d')
+  await expect(row(page, b)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('inbox')).toHaveCount(0)
+  await failTurn(page, b)
+  await onB()
+  await pressOnceShown(page, [{ type: 'state_change', sessionId: b, state: 'working' }], { where: `[data-cursor] [data-testid="mail-waiting-${a}"]` }, 'd')
+  await expect(row(page, a)).toBeVisible()
+  expect(await page.evaluate(() => (window as any).__store.getState().settledHere.id)).toBe(b)
+  await expect(async () => {
+    await page.keyboard.press('d')
+    await expect(row(page, a)).toHaveCount(0, { timeout: 200 })
+  }).toPass()
+})
+
+for (const { waited, locked } of [{ waited: 0, locked: true }, { waited: 60_000, locked: false }])
+  test(`y pressed as the Inbox opens with a long command that came ${waited} ms before ${locked ? 'does nothing on its card, and answers it once it could be read' : 'answers it at once'} (#3174)`, async ({ page }) => {
+    const { a } = await threeSessions(page)
+    await emit(page, requested(a, 'ra', LONG))
+    await expect(page.getByTestId('count-waiting')).toContainText('1')
+    await pressOnceShown(page, [], { where: '[data-testid="inbox-right"] [data-testid="approval-detail"]', says: LONG.trim() }, 'y', { id: a, waited })
+    if (!locked) return expect.poll(() => answers(page)).toEqual(['ra:allow'])
+    expect(await answers(page)).toEqual([])
+    await expect(page.getByTestId(`inbox-approve-open-${a}`)).toBeVisible()
+    await expect(page.getByTestId('inbox-right').getByTestId('approve-allow')).toBeEnabled()
+    await page.keyboard.press('y')
+    await expect.poll(() => answers(page)).toEqual(['ra:allow'])
   })
 
 for (const place of ['session', 'Inbox'] as const)

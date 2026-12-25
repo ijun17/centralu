@@ -58,7 +58,7 @@ export function ReplyReports({ sessionId, written, className = 'pt-2' }: { sessi
   const shown = stillListed(known ?? [], listed)
   if (known && shown.length === 0) return null
   return (
-    <div role="group" aria-label="Linked reports" className={`cc-fade flex w-full max-w-[36rem] flex-col gap-2.5 ${className}`} data-testid="reply-reports">
+    <div role="group" aria-label="Linked reports" className={`cc-fade flex w-full flex-col gap-2.5 ${className}`} data-testid="reply-reports">
       {known === null
         ? reportsNamed(written).map((name) => <ReportRowLoading key={name} />)
         : shown.map((r) => <ReportRow key={reportKey(r)} report={r} onOpen={() => useStore.getState().openReport(reportKey(r))} />)}
