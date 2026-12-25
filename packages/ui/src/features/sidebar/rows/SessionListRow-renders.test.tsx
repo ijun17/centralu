@@ -2,12 +2,12 @@ import { act, createElement, Fragment, useMemo } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol/client'
-import { childrenGroupKey } from '../../../store/foldGroups.js'
 import { sessionFromInfo } from '../../../store/sessionList.js'
 import { useCounts, useSidebarSessionsOf } from '../../../store/selectors.js'
 import { useStore } from '../../../store/store.js'
 import { resetStore, sessionInfo } from '../../../store/store.test-helpers.js'
 import { groupProjectAppSessions } from '../tree.js'
+import { childrenGroupKey } from '../../../store/foldGroups.js'
 
 const drawn: string[] = []
 vi.mock('./SessionRow.jsx', () => ({
