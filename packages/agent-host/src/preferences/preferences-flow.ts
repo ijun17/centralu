@@ -201,9 +201,9 @@ export class PreferencesFlow {
         patch.foldedGroups = keys
       }
       if (changes.sidebarLayout !== undefined) {
-        const text = layoutNamed(changes.sidebarLayout.trim()) ?? layoutWithoutComments(changes.sidebarLayout)
-        const isOwn = ['', LAYOUTS.centralu.text].includes(text.trim())
-        if (!isOwn && !text.includes('<')) return { ok: false, error: this.texts.noSuchLayout(text.trim()) }
+        const text = layoutNamed(changes.sidebarLayout.trim()) ?? layoutWithoutComments(changes.sidebarLayout).trim()
+        const isOwn = ['', LAYOUTS.centralu.text].includes(text)
+        if (!isOwn && !text.includes('<')) return { ok: false, error: this.texts.noSuchLayout(text) }
         const reading = isOwn ? null : readSidebarLayout(text)
         if (reading?.ok === false) return { ok: false, error: this.texts.layoutFaults(reading.faults) }
         if (reading?.layout.warnings.length) notes.push(this.texts.layoutWarnings(reading.layout.warnings))

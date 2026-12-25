@@ -9,6 +9,7 @@ export type LayoutElement = {
   list: LayoutList | null
   when: LayoutCondition | null
   pressFolds: boolean
+  holdsList: boolean
   inside: LayoutNode[]
 }
 export type LayoutNode = { kind: 'text'; parts: LayoutTextPart[] } | LayoutElement

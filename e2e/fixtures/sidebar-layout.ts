@@ -213,14 +213,15 @@ export function sidebarLayoutTests(): void {
       })
 
     test('an animation plays on what is drawn once and on the row on screen, and nowhere else', async ({ page }) => {
-      const beat = '<style>@keyframes beat { to { opacity: 0.5; } } span { animation: beat 1s infinite; }</style>'
+      const beat = '<style>@keyframes beat { to { opacity: 0.5; } } scroll, span { animation: beat 1s infinite; }</style>'
       const lists = ['waiting', 'finished', 'working'].map((look) => `<session for="sessions.${look}"><row><name/><span>a</span></row></session>`).join('')
-      await scene(page, `${beat}<span>a</span>${lists}<project for="projects"><span>a</span></project>`)
+      await scene(page, `${beat}<span>a</span><scroll>${lists}<project for="projects"><span>a</span></project></scroll>`)
       await row(page, 'two').click()
       const plays = (where: string) => page.locator(`${where} sl-span`).first().evaluate((el) => getComputedStyle(el).animationName)
       expect(await page.locator('.sidebar-layout > sl-span').evaluate((el) => getComputedStyle(el).animationName)).toBe('sl-beat')
       await expect.poll(() => plays(rowSelector('two'))).toBe('sl-beat')
       for (const id of ['asks', 'one']) expect(await plays(rowSelector(id))).toBe('none')
+      await expect(page.locator('sl-scroll')).toHaveCSS('animation-name', 'none')
       expect(await plays('sl-project')).toBe('none')
     })
 
@@ -258,12 +259,20 @@ export function sidebarLayoutTests(): void {
     })
   })
 
-  test('a layout that hides an empty list still says that there are no projects, whole, and offers to add one (#3197)', async ({ page }) => {
-    await scene(page, '<div if="projects"><project for="projects"><row><name/></row><div if="project.sessions"><session for="project.sessions"><row><name/></row></session></div></project><add-project/></div>')
+  for (const [name, layout] of [
+    ['a list', '<div if="projects"><project for="projects"><row><name/></row><div if="project.sessions"><session for="project.sessions"><row><name/></row></session></div></project><add-project/></div>'],
+    ['itself', '<project for="projects" if="projects"><row><name/></row><session for="project.sessions" if="project.sessions"><row><name/></row></session></project>'],
+    ['all with another list', '<div if="sessions.finished"><project for="projects"><row><name/></row><session for="project.sessions"><row><name/></row></session></project><add-project/></div>'],
+  ] as const)
+  test(`a layout that hides ${name} when it is empty still says once that there are no projects, whole, and offers to add one (#3197)`, async ({ page }) => {
+    await scene(page, layout)
     const beta = await projectIdOf(page, 'beta')
     await page.evaluate((id) => (window as unknown as AppWindow).__store.setState({ startingSessions: { [id]: { tool: 'claude', had: [] } } }), beta)
     await expect(page.getByTestId(`pending-session-${beta}`)).toHaveCount(1)
     await page.evaluate(() => (window as unknown as AppWindow).__store.setState({ projects: {}, startingSessions: {} }))
+    await expect(page.getByTestId('add-project')).toHaveCount(1)
+    await page.evaluate(() => (window as unknown as AppWindow).__store.setState({ sessions: {} }))
+    await expect(page.locator('sl-row')).toHaveCount(0)
     await expect(page.getByTestId('add-project')).toHaveCount(1)
     const says = page.getByText('No projects yet.')
     await expect(says).toHaveCount(1)
@@ -283,6 +292,13 @@ export function sidebarLayoutTests(): void {
     await expect(row(page, 'one').getByText('Lamp timer')).toHaveAttribute('aria-hidden', 'true')
     await show(page, LAYOUTS.dense.text)
     await expect(page.getByTestId('drawn-sidebar').getByRole('button', { name: 'alpha', exact: true })).toHaveCount(1)
+    await show(page, '<project for="projects"><row press="fold"><name/></row></project><session for="sessions.paused"><row><mark/></row></session>')
+    await expect(page.getByTestId('drawn-sidebar').getByRole('button', { name: 'alpha', exact: true })).toHaveCount(1)
+    await expect(page.getByTestId('drawn-sidebar').getByRole('button', { name: 'Collapse alpha', exact: true })).toHaveCount(1)
+    await page.evaluate(() =>
+      (window as unknown as AppWindow).__store.setState((s: any) => ({ sessions: { ...s.sessions, two: { ...s.sessions.two, backgroundTasks: [{ id: 't', status: 'running', description: 'build', ambient: false }] } } })),
+    )
+    await expect(row(page, 'two').getByRole('button', { name: 'Fog signal, waiting on background work' })).toHaveCount(1)
   })
 
   test('the places a hub keeps here have no menu and cannot be dragged (#3197)', async ({ page }) => {

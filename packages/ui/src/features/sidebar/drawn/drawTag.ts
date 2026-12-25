@@ -4,9 +4,9 @@ import { layoutFactsOf, type DrawnThing } from './things.jsx'
 
 export type TagProps = HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> } & { [data: `data-${string}`]: string | undefined }
 
-export function drawTag(node: Pick<LayoutElement, 'name' | 'classes'>, props: TagProps, ...inside: ReactNode[]): ReactNode {
+export function drawTag(node: Pick<LayoutElement, 'name' | 'classes' | 'holdsList'>, props: TagProps, ...inside: ReactNode[]): ReactNode {
   const className = [...node.classes.map(layoutClass), props.className].filter(Boolean).join(' ')
-  return createElement(layoutTag(node.name), { ...props, className }, ...inside)
+  return createElement(layoutTag(node.name), { 'data-sl-holds-list': node.holdsList ? '' : undefined, ...props, className }, ...inside)
 }
 
 export function factAttributes(thing: DrawnThing): TagProps {

@@ -8,7 +8,7 @@ import { menuAtPointer } from '../menus/RowMenu.jsx'
 import { foldKeys } from '../rows/groupFold.js'
 import { drawTag, factAttributes } from './drawTag.js'
 import { endRenaming, hold, RowContext, startRenaming, useHeldUi, useNameOpens, useRenamingHere } from './held.js'
-import { usePlace, type DrawnProject, type DrawnThing } from './things.jsx'
+import { foldWords, usePlace, type DrawnProject, type DrawnThing } from './things.jsx'
 import { HeldNameInput } from './HeldNameInput.jsx'
 
 const holdsPart = (nodes: readonly LayoutNode[], name: LayoutElement['name']): boolean =>
@@ -65,8 +65,8 @@ function RowOf({ node, children, thing }: RowProps & { thing: DrawnThing }) {
         ref={presser}
         type="button"
         className="pointer-events-none absolute inset-0 rounded-md focus-visible:-outline-offset-1"
-        aria-label={thing.spoken}
-        aria-current={thing.onScreen ? 'page' : undefined}
+        aria-label={node.pressFolds ? foldWords(thing) : thing.spoken}
+        aria-current={thing.onScreen && !node.pressFolds ? 'page' : undefined}
         aria-expanded={thing.holds > 0 ? !thing.folded : undefined}
         onKeyDown={foldKeys(thing.holds > 0, thing.folded, thing.setFolded)}
         onFocus={() => hold({ focused: thing.key })}

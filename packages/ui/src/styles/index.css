@@ -1319,6 +1319,9 @@ sl-miniapp {
 :is(sl-project, sl-session, sl-miniapp)[data-sl-selected] {
   --sl-still: initial;
 }
+.sidebar-layout [data-sl-holds-list] {
+  animation: none !important;
+}
 sl-project {
   position: relative;
 }

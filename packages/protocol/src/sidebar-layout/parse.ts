@@ -25,13 +25,15 @@ export function readSidebarLayout(file: string): LayoutReading {
 
 const MARKUP_COMMENT_OR_STYLE = /<!--[\s\S]*?(?:-->|$)|<style\s*>[\s\S]*?(?:<\/style>|$)/g
 const STYLE_COMMENT = /\/\*[\s\S]*?(?:\*\/|$)/g
-const onlyLineEnds = (part: string): string => part.replace(/[^\n]/g, '')
 
-export const layoutWithoutComments = (file: string): string =>
-  file.replace(MARKUP_COMMENT_OR_STYLE, (part) => {
-    if (part.startsWith('<!--')) return part.endsWith('-->') ? onlyLineEnds(part) : part
-    return part.replace(STYLE_COMMENT, (comment) => (comment.endsWith('*/') ? ` ${onlyLineEnds(comment)}` : comment))
-  })
+const spaceFor = (comment: string, end: string): string => (comment.endsWith(end) ? ` ${comment.replace(/[^\n]/g, '')}` : comment)
+
+export function layoutWithoutComments(file: string): string {
+  const text = file.replace(MARKUP_COMMENT_OR_STYLE, (part) =>
+    part.startsWith('<!--') ? spaceFor(part, '-->') : part.replace(STYLE_COMMENT, (comment) => spaceFor(comment, '*/')),
+  )
+  return text === file ? text : layoutWithoutComments(text)
+}
 
 function warnings({ lists, startedOnes }: Markup): string[] {
   const missing = [

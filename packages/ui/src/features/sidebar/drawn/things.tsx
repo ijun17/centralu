@@ -6,10 +6,10 @@ import { appGroupKey, childrenGroupKey } from '../../../store/foldGroups.js'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { blockProjectOf, projectLabelOf } from '../../../store/names.js'
 import { rootAppOf, useStore, type AppState } from '../../../store/store.js'
-import { stateLabel } from '../../../components/primitives.jsx'
 import { tintedProjectOf } from '../../../store/selectors.js'
 import { APP_MIME, PROJECT_MIME, SESSION_MIME, moveTo, ownOrder, projectItemMime, siblingsMime } from '../reorder.js'
 import { MAX_LEVEL } from '../layout.js'
+import { lookLabel } from '../fold.js'
 import { sidebarLists, useLists, type Around, type SidebarLists } from './lists.js'
 
 type Common = {
@@ -29,6 +29,8 @@ export type DrawnProject = Common & { kind: 'project'; project: ProjectInfo; roo
 export type DrawnSession = Common & { kind: 'session'; session: SessionSummary; level: number }
 export type DrawnMiniapp = Common & { kind: 'miniapp'; app: ExternalCatalogApp }
 export type DrawnThing = DrawnProject | DrawnSession | DrawnMiniapp
+
+export const foldWords = (thing: DrawnThing): string => `${thing.folded ? 'Expand' : 'Collapse'} ${thing.name}`
 
 export type Place = Around & { thing: DrawnThing | null; children: React.ReactNode }
 export const PlaceContext = createContext<Place>({ projectId: null, appKey: null, thing: null, children: null })
@@ -123,7 +125,7 @@ export function useSession(id: string, level: number, ownOrderOf: string | null)
       kind: 'session',
       key: `session:${id}`,
       name: session.name,
-      spoken: `${session.name}, ${stateLabel(session.state)}`,
+      spoken: `${session.name}, ${lookLabel(sessionLook(session))}`,
       session,
       level: Math.min(level, MAX_LEVEL),
       selected,

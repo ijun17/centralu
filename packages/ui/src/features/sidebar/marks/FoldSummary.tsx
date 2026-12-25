@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { ChipPresence } from '../../../components/ChipPresence.jsx'
-import { Tooltip, stateLabel } from '../../../components/primitives.jsx'
-import { FOLD_LOOKS, type FoldCount } from '../fold.js'
+import { Tooltip } from '../../../components/primitives.jsx'
+import { FOLD_LOOKS, LOOK_STATE, lookLabel, type FoldCount } from '../fold.js'
 import { BackgroundDot } from './ToolMark.jsx'
 
 export function FoldSummary({ name, counts }: { name: string; counts: FoldCount[] }) {
-  const label = counts.map((c) => `${c.count} ${foldLabel(c.look)}`).join(' · ')
+  const label = counts.map((c) => `${c.count} ${lookLabel(c.look)}`).join(' · ')
   return (
     <span className="-my-1 ml-auto flex shrink-0 self-center">
       <Tooltip content={label} testId={`fold-summary-tip-${name}`} align="right">
@@ -19,17 +19,13 @@ export function FoldSummary({ name, counts }: { name: string; counts: FoldCount[
   )
 }
 
-const FOLD_STATE = { waiting: 'waiting_approval', stopped: 'error', working: 'working', paused: 'background' } as const
-
-const foldLabel = (look: FoldCount['look']): string => (look === 'paused' ? 'waiting on background work' : stateLabel(FOLD_STATE[look]).toLowerCase())
-
 function LookCount({ look, count }: FoldCount) {
   const [held, setHeld] = useState(count)
   if (count > 0 && held !== count) setHeld(count)
   return (
     <ChipPresence shown={count > 0}>
       {(leaving) => (
-        <span className="cc-mark relative shrink-0 rounded-md" data-look={look} data-state={FOLD_STATE[look]} data-leaving={leaving || undefined}>
+        <span className="cc-mark relative shrink-0 rounded-md" data-look={look} data-state={LOOK_STATE[look]} data-leaving={leaving || undefined}>
           <span className="readout cc-chip flex h-[14px] min-w-[14px] items-center justify-center rounded-sm border border-line-strong px-[3px] text-2xs font-semibold leading-none text-ink">
             {held}
           </span>

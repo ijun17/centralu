@@ -19,7 +19,7 @@ import { ProjectName } from './DrawnRow.jsx'
 import { HeldNameInput } from './HeldNameInput.jsx'
 import { hold, menuIsOf, toggleMenu, useHeldUi, useRow, type HeldMenu } from './held.js'
 import { useLists } from './lists.js'
-import { usePlace, type DrawnMiniapp, type DrawnProject, type DrawnSession } from './things.jsx'
+import { foldWords, usePlace, type DrawnMiniapp, type DrawnProject, type DrawnSession } from './things.jsx'
 
 type Part = { node: LayoutElement }
 
@@ -50,12 +50,11 @@ export function Mark({ node }: Part) {
 export function Arrow({ node }: Part) {
   const { thing } = usePlace()
   if (!thing || (thing.kind !== 'project' && thing.holds === 0)) return drawTag(node, {})
-  const label = `${thing.folded ? 'Expand' : 'Collapse'} ${thing.name}`
   return drawTag(
     node,
     {},
     <span className="flex w-5.5 justify-center">
-      <IconButton label={label} onClick={() => thing.setFolded(!thing.folded)} testId={`drawn-fold-${thing.key}`} className={`-mx-px shrink-0 ${DISCLOSURE_BUTTON}`}>
+      <IconButton label={foldWords(thing)} onClick={() => thing.setFolded(!thing.folded)} testId={`drawn-fold-${thing.key}`} className={`-mx-px shrink-0 ${DISCLOSURE_BUTTON}`}>
         <ChevronIcon open={!thing.folded} size={DISCLOSURE_ICON} />
       </IconButton>
     </span>,

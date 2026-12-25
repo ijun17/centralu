@@ -106,8 +106,9 @@ class MarkupReader {
     if (this.open.length >= LAYOUT_LIMITS.deep) this.faults.overLimit(line, `Elements stand more than ${LAYOUT_LIMITS.deep} deep.`)
     const problem = misplaced(def, this.open, this.holders)
     if (problem) this.faults.add(line, problem)
-    const node: LayoutElement = { kind: 'element', name: def.name, classes: [], list: null, when: null, pressFolds: false, inside: [] }
+    const node: LayoutElement = { kind: 'element', name: def.name, classes: [], list: null, when: null, pressFolds: false, holdsList: false, inside: [] }
     this.put(node, line)
+    if (def.kind === 'children' || def.kind === 'thing') for (const o of this.open) o.node.holdsList = true
     if (def.kind === 'children') this.startedOnes.add(nearest(this.open, 'session')?.list ?? '')
     const around = this.place
     if (def.name === 'row') this.lists.add(this.open.findLast((o) => IS_THING.has(o.node.name))?.node.list ?? '')
@@ -121,7 +122,7 @@ class MarkupReader {
   private count(line: number, name?: LayoutElement['name']): void {
     if (++this.drawn > LAYOUT_LIMITS.elements) this.faults.overLimit(line, `The file has more than ${LAYOUT_LIMITS.elements} elements and pieces of text.`)
     if ((name === 'session' || this.place?.things.has('session')) && ++this.inSessions > LAYOUT_LIMITS.inSessions)
-      this.faults.overLimit(line, `More than ${LAYOUT_LIMITS.inSessions} elements and pieces of text are in a <session>, itself included. Each of them is drawn once for every session.`)
+      this.faults.overLimit(line, `More than ${LAYOUT_LIMITS.inSessions} elements and pieces of text are in the <session> elements of the file, themselves included. Each of them is drawn once for every session.`)
   }
 
   private put(node: LayoutNode, line: number): void {

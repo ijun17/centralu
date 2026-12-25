@@ -52,6 +52,7 @@ describe('a sidebar layout file (#3197)', () => {
         {
           name: 'row',
           pressFolds: true,
+          holdsList: false,
           classes: ['a', 'b'],
           when: { flag: 'selected', of: 'project' },
           inside: [{ name: 'span', inside: [{ parts: [{ name: 'project' }, ' · ', { count: 'project.sessions' }] }] }],
@@ -202,6 +203,16 @@ describe('what a layout file cannot do (#3197)', () => {
     ['a press that folds a session', '<session for="sessions.finished"><row press="fold"><name/></row></session>', 'press takes "fold"'],
   ])('refuses %s and says why', (_, file, why) => {
     expect(reasons(file)).toContain(why)
+  })
+
+  it.each([
+    ['a comment made of two', '<div/><!<!-- a -->-- b -->'],
+    ['a comment that hides the start of the style', '<st<!-- -->yle>/* b */ row { opacity: 1; }</style><div/>'],
+    ['a comment at the end of the start of the style', '<style<!-- -->>/* b */ row { opacity: 1; }</style><div/>'],
+  ])('no word of %s is left', (_, file) => {
+    const kept = layoutWithoutComments(file)
+    expect(layoutWithoutComments(kept)).toBe(kept)
+    expect(readSidebarLayout(file).ok && /<!--|\/\*/.test(kept)).toBe(false)
   })
 
   it('names of the file never reach a class, a tag or a motion of the app', () => {

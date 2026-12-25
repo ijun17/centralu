@@ -5,32 +5,41 @@ import { usePlatform } from '../../../app/PlatformProvider.jsx'
 import { AddProjectButton } from '../AddProjectButton.jsx'
 import { NoProjects } from '../NoProjects.jsx'
 import { DrawnNodes, StartingHere } from './DrawnNodes.jsx'
-import { useLists } from './lists.js'
+import { idsOf, useLists } from './lists.js'
 import { AskedAboveTheLayout, HeldMenus } from './HeldMenus.jsx'
 
-const hasPlaceFor = (nodes: readonly LayoutNode[], wanted: LayoutList | 'add-project', empty: LayoutList | null): boolean =>
+type Wanted = LayoutList | 'add-project'
+
+const hasPlaceFor = (nodes: readonly LayoutNode[], wanted: Wanted, isEmpty: (list: LayoutList) => boolean): boolean =>
   nodes.some((node) => {
-    if (node.kind === 'text' || (node.when && 'list' in node.when && node.when.list === empty)) return false
-    return node.list === wanted || node.name === wanted || hasPlaceFor(node.inside, wanted, empty)
+    if (node.kind === 'text') return false
+    if (node.list === wanted) return true
+    if (node.when && 'list' in node.when && isEmpty(node.when.list)) return false
+    return node.name === wanted || hasPlaceFor(node.inside, wanted, isEmpty)
   })
 
-function StartingAbove({ projectId, listedLater }: { projectId: string; listedLater: boolean }) {
-  const isEmpty = useLists((l) => !l.roots.has(projectId))
-  return (isEmpty || !listedLater) && <StartingHere projectId={projectId} />
+const useHasPlaceFor = (nodes: readonly LayoutNode[], wanted: Wanted, projectId: string | null = null): boolean =>
+  useLists((lists) => hasPlaceFor(nodes, wanted, (list) => idsOf(lists, list, { projectId, appKey: null }).length === 0))
+
+function StartingAbove({ nodes, projectId }: { nodes: readonly LayoutNode[]; projectId: string }) {
+  return !useHasPlaceFor(nodes, 'project.sessions', projectId) && <StartingHere projectId={projectId} />
 }
 
 function WhatTheLayoutHasNoPlaceFor({ nodes }: { nodes: readonly LayoutNode[] }) {
   const projects = useLists((l) => l.projects)
-  const isListed = hasPlaceFor(nodes, 'project.sessions', null)
+  const listsProjects = useHasPlaceFor(nodes, 'projects')
+  const addsProjects = useHasPlaceFor(nodes, 'add-project')
   return (
     <div className="shrink-0 px-2">
-      {projects.length === 0 && !hasPlaceFor(nodes, 'projects', 'projects') && <NoProjects />}
-      {projects.length === 0 && !hasPlaceFor(nodes, 'add-project', 'projects') && (
+      {projects.length === 0 && !listsProjects && <NoProjects />}
+      {projects.length === 0 && !addsProjects && (
         <div className="flex justify-center py-1">
           <AddProjectButton />
         </div>
       )}
-      {!hasPlaceFor(nodes, 'project.sessions', 'project.sessions') && projects.map((id) => <StartingAbove key={id} projectId={id} listedLater={isListed} />)}
+      {projects.map((id) => (
+        <StartingAbove key={id} nodes={nodes} projectId={id} />
+      ))}
     </div>
   )
 }
