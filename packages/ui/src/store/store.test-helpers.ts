@@ -85,6 +85,7 @@ export function resetStore() {
     view: 'focus',
     history: {},
     missedAfter: {},
+    filling: {},
     askBefore: {},
     subagentSteps: {},
     foldOpen: {},

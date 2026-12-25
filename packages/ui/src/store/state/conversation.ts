@@ -2,6 +2,7 @@ import type {
   QuestionAnswer,
   StoredMessage,
 } from '@cc/protocol/client'
+import type { LoadFailure, MissingPlace } from '../keepFilled.js'
 import type { ChatAttachment, ChatItem } from '../transcript.js'
 
 export type AnswerOutcome = 'sent' | 'unsure' | 'failed'
@@ -24,7 +25,8 @@ export type ConversationSlice = {
   workingSince: Record<string, number>
   stopping: Record<string, { turn: number | undefined; failed?: string }>
   missedAfter: Record<string, { after: number; loss: number }>
-  history: Record<string, { oldestSeq: number; more: boolean; loading: boolean; opening?: boolean; failed?: boolean; gap?: HistoryGap | undefined }>
+  history: Record<string, { oldestSeq: number; more: boolean; loading: boolean; opening?: boolean; gap?: HistoryGap | undefined }>
+  filling: Record<string, LoadFailure | null>
   askBefore: Record<string, { beforeSeq: number; row: ChatItem | null }>
   subagentSteps: Record<string, Record<string, SubagentSteps>>
   foldOpen: Record<string, Record<string, true>>
@@ -40,6 +42,7 @@ export type ConversationSlice = {
   loadHistory(sessionId: string, opts?: { rowsChanged?: boolean }): Promise<void>
   loadHistoryAt(sessionId: string, seq: number): Promise<void>
   loadOlder(sessionId: string, gapEdge?: keyof HistoryGap): Promise<void>
+  keepFilled(sessionId: string, place: MissingPlace, load: () => Promise<void>): () => void
   loadAskBefore(sessionId: string, beforeSeq: number): Promise<void>
   askComposerFocus(sessionId: string | null): void
   requestSettingsMenu(sessionId: string): void

@@ -32,7 +32,7 @@ import { noteMissed } from './missedRows.js'
 import { machinesHoldingMirror, reloadCommandRuns } from './machines.js'
 import { settleUnsureSends } from './sessions/send.js'
 import { rereadAll } from './events/rereads.js'
-import { RETRY_MS, retryLadder, type RetrySteps } from './retry.js'
+import { askAgain, RETRY_MS, retryLadder, type RetrySteps } from './retry.js'
 import { framedOutput } from './events/framedOutput.js'
 
 export let restoringWorkspace = false
@@ -251,6 +251,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           void get().checkAgentVersions(false)
           void get().loadMail()
           get().peekFailedMail()
+          askAgain()
           if (!resync) void get().recoverAfterReconnect()
         }
         if (resync) void get().recoverAfterReconnect(true)

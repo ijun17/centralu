@@ -170,7 +170,7 @@ type Cursor = AppState['history'][string]
 
 export const pageCursor = (msgs: readonly StoredMessage[], oldestSeq = 0): Cursor => ({
   oldestSeq: msgs[0]?.seq ?? oldestSeq,
-  more: msgs.length >= HISTORY_PAGE,
+  more: msgs.length >= HISTORY_PAGE && msgs[0]?.seq !== 1,
   loading: false,
 })
 

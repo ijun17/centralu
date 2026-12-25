@@ -3,8 +3,11 @@ import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { gapBetween, newestStretch } from './historyGap.js'
 import { HISTORY_PAGE, mergeBySeq, mergePage, pageCursor, prependPage, startsAfter, withPage } from './historyPages.js'
+import { fillNear, keepFilledActions, loadLine } from './keepFilled.js'
 import { keptAbove, noteLeftBy } from './missedRows.js'
-import { retryLadder } from './retry.js'
+import { RETRY_MS, retryUntilStopped } from './retry.js'
+import { sessionOnScreen } from './screens.js'
+import { sendIsUnsure } from './sessions/send.js'
 import { joinedLoad, type Asking } from './single-flight.js'
 import { syncInlineViews } from './apps.js'
 import { omitKey } from './patch.js'
@@ -18,20 +21,20 @@ type HistoryActions = Pick<
   | 'loadHistory'
   | 'loadHistoryAt'
   | 'loadOlder'
+  | 'keepFilled'
   | 'loadAskBefore'
   | 'setFoldOpen'
 > &
   SubagentStepsActions
 
-const notLoaded = (e: unknown) => `Could not load past conversation: ${errorMessage(e)}`
-
 export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => ({
   ...subagentStepsActions(set, get),
+  ...keepFilledActions(set, get),
 
   loadHistory(sessionId, { rowsChanged = false } = {}) {
     const platform = get().platform
     if (!platform) return Promise.resolve()
-    return joinedLoad(sessionId, platform, rowsChanged, (asking) => loadNewest(sessionId, platform, asking, set, get))
+    return joinedLoad(sessionId, platform, rowsChanged, (asking, replaced) => loadNewest(sessionId, platform, asking, replaced, set, get))
   },
 
   async loadHistoryAt(sessionId, seq) {
@@ -75,7 +78,9 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
       await syncInlineViews(get, set, sessionId)
     } catch (e) {
       set(giveUp)
-      if (get().searchTargets[sessionId]?.seq === seq) set((s) => ({ searchTargets: omitKey(s.searchTargets, sessionId), toast: notLoaded(e) }))
+      if (get().searchTargets[sessionId]?.seq === seq) set((s) => ({ searchTargets: omitKey(s.searchTargets, sessionId), toast: `Could not load past conversation: ${errorMessage(e)}` }))
+    } finally {
+      fillNear(sessionId, set, get)
     }
   },
 
@@ -86,7 +91,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     const missing = gapEdge ? cur.gap : cur.more ? gapBetween(0, cur.oldestSeq) : undefined
     if (!missing) return
     const beforeSeq = gapEdge === 'after' ? missing.after + HISTORY_PAGE + 1 : missing.before
-    const asked = { ...cur, loading: true, failed: false }
+    const asked = { ...cur, loading: true }
     set((s) => ({ history: { ...s.history, [sessionId]: asked } }))
     const stale = () => get().history[sessionId] !== asked
     try {
@@ -101,11 +106,8 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
       const cursor = gapEdge ? { ...asked, loading: false, gap: gapLeft } : { ...page, gap: cur.gap }
       set((s) => withPage(s, sessionId, prependPage(s.chat[sessionId] ?? [], older, gapEdge && missing), { msgs, mails }, cursor))
     } catch (e) {
-      if (stale()) return
-      set((s) => ({
-        history: { ...s.history, [sessionId]: { ...cur, loading: false, failed: true } },
-        toast: notLoaded(e),
-      }))
+      if (!stale()) set((s) => ({ history: { ...s.history, [sessionId]: cur } }))
+      throw e
     }
   },
 
@@ -143,23 +145,29 @@ async function newestWithMail(sessionId: string, platform: Platform, get: StoreG
   return { msgs, items, mails: await mailOfPage(platform, items, get().mailPeeks) }
 }
 
-async function loadNewest(sessionId: string, platform: Platform, asking: Asking, set: StoreSet, get: StoreGet): Promise<void> {
+async function loadNewest(sessionId: string, platform: Platform, asking: Asking, replaced: () => boolean, set: StoreSet, get: StoreGet): Promise<void> {
   let before: AppState['history'][string] | undefined
   let lossWhenAsked: number | undefined
-  const page = await retryLadder(
+  const line = loadLine(set, sessionId, 'newest')
+  const wanted = () => sessionOnScreen(get(), sessionId) || sendIsUnsure(sessionId)
+  const { done } = retryUntilStopped(
     () => {
       before = get().history[sessionId]
       lossWhenAsked = get().missedAfter[sessionId]?.loss
       return asking(newestWithMail(sessionId, platform, get))
     },
-    () => get().platform === platform && !!get().sessions[sessionId],
-    () =>
-      set((s) => {
-        if (!before || s.history[sessionId] !== before) return {}
-        const { [sessionId]: _dropped, ...history } = s.history
-        return { history }
-      }),
+    (failures) => !replaced() && get().platform === platform && !!get().sessions[sessionId] && (failures <= RETRY_MS.length || wanted()),
+    {
+      asks: () => !replaced() && line.asks(),
+      failed(e, inARow) {
+        if (replaced()) return
+        line.failed(e, inARow)
+        set((s) => (before && s.history[sessionId] === before ? { history: omitKey(s.history, sessionId) } : {}))
+      },
+    },
   )
+  const page = await done
+  if (!replaced()) line.ends()
   if (!page) return
   const { msgs, items, mails } = page
   try {
@@ -170,11 +178,12 @@ async function loadNewest(sessionId: string, platform: Platform, asking: Asking,
       if (held !== before && startsAfter(held, msgs)) return {}
       const { kept, gap } = keptAbove(have, held, msgs, s.missedAfter[sessionId]?.after)
       const merged = mergePage(have, items, msgs)
-      const cursor = kept.length && held ? { ...held, loading: false, failed: false, gap } : pageCursor(msgs)
+      const cursor = kept.length && held ? { ...held, loading: false, gap } : pageCursor(msgs)
       return { ...withPage(s, sessionId, kept.length ? prependPage(merged, kept) : merged, { msgs, mails }, cursor), ...noteLeftBy(s, sessionId, msgs, lossWhenAsked) }
     })
   } catch {
     return
   }
+  fillNear(sessionId, set, get)
   await syncInlineViews(get, set, sessionId)
 }

@@ -260,17 +260,16 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     expect(cursor().gap).toEqual({ after: 600, before: 901 })
   })
 
-  it('a load that fails says so and leaves the line to try again', async () => {
+  it('a load that fails says so to who asked, and leaves the rows and the gap as they were', async () => {
     const mock = await far(seqs(1, 1000))
     await jump(500)
     const before = { chat: s().chat[ID], cursor: cursor() }
     const load = vi.spyOn(mock.messages, 'load').mockRejectedValueOnce(new Error('link down'))
-    await s().loadOlder(ID, 'before')
-    expect(s().toast).toBe('Could not load past conversation: link down')
-    expect({ chat: s().chat[ID], cursor: cursor() }).toEqual({ ...before, cursor: { ...before.cursor, failed: true } })
+    await expect(s().loadOlder(ID, 'before')).rejects.toThrow('link down')
+    expect({ chat: s().chat[ID], cursor: cursor() }).toEqual(before)
     load.mockRestore()
     await s().loadOlder(ID, 'before')
-    expect(cursor()).toMatchObject({ failed: false, gap: { after: 600, before: 801 } })
+    expect(cursor()).toMatchObject({ gap: { after: 600, before: 801 } })
   })
 
   it('are still missing after the newest rows are read again, less what that brought', async () => {
@@ -282,9 +281,6 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     await s().loadHistory(ID, { rowsChanged: true })
     expect(held()).toEqual([...seqs(401, 600), ...seqs(901, 1000)])
     expect(cursor().gap).toEqual({ after: 600, before: 901 })
-    useStore.setState((st) => ({ history: { ...st.history, [ID]: { ...cursor(), failed: true } } }))
-    await s().loadHistory(ID, { rowsChanged: true })
-    expect(cursor().failed).toBe(false)
   })
 
   async function missedWhileAway(mock: MockPlatform, last: number) {
@@ -413,6 +409,14 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     useStore.setState((st) => ({ history: Object.fromEntries(Object.entries(st.history).filter(([id]) => id !== ID)) }))
     await jump(250)
     expect(s().missedAfter).toEqual({})
+  })
+
+  it.each([100, 200])('are none above the first of exactly %i messages', async (stored) => {
+    await far(seqs(1, stored))
+    await s().loadHistory(ID)
+    if (stored > 100) await s().loadOlder(ID)
+    expect(held()).toEqual(seqs(1, stored))
+    expect(cursor().more).toBe(false)
   })
 
   it('leave with the rows above them when the person leaves, and no question from up there is pinned', async () => {

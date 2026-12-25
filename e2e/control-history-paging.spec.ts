@@ -144,22 +144,11 @@ test('Old conversation can still be read back through even after compaction', as
   expect(first).toBe('old message 1')
 })
 
-test('Older conversation also loads by clicking a button', async ({ page }) => {
+test('Older conversation also loads from the scroll alone, when the browser never reports the line as near', async ({ page }) => {
   await page.addInitScript(() => {
-    ;(window as any).__observerDead = true
-    window.addEventListener(
-      'scroll',
-      (e) => {
-        if ((e.target as HTMLElement).dataset?.testid === 'chat-stream') e.stopPropagation()
-      },
-      { capture: true },
-    )
-    const Real = window.IntersectionObserver
-    window.IntersectionObserver = class extends Real {
-      constructor(cb: IntersectionObserverCallback, opts?: IntersectionObserverInit) {
-        super((entries, observer) => {
-          if (!(window as any).__observerDead) cb(entries, observer)
-        }, opts)
+    window.IntersectionObserver = class extends window.IntersectionObserver {
+      constructor(_cb: IntersectionObserverCallback, opts?: IntersectionObserverInit) {
+        super(() => {}, opts)
       }
     }
   })
@@ -186,19 +175,11 @@ test('Older conversation also loads by clicking a button', async ({ page }) => {
 
   const loaded = (sid: string) => (window as any).__store.getState().chat[sid].length
   expect(await page.evaluate(loaded, id)).toBe(100)
-  await page.getByTestId('chat-stream').evaluate(async (el) => {
-    el.scrollTo({ top: 0 })
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-  })
-  expect(await page.evaluate(loaded, id)).toBe(100)
-
-  const button = page.getByTestId('load-older').getByRole('button')
-  await button.click()
-  await expect.poll(() => page.evaluate(loaded, id)).toBe(200)
-  await expect(button).toBeEnabled()
-  await button.click()
-  await expect.poll(() => page.evaluate(loaded, id)).toBe(250)
-  await expect(page.getByTestId('load-older')).toBeHidden()
+  await expect(async () => {
+    await page.getByTestId('chat-stream').evaluate((el) => el.scrollTo({ top: 0 }))
+    await expect(page.getByTestId('load-older')).toBeHidden({ timeout: 500 })
+  }).toPass()
+  expect(await page.evaluate(loaded, id)).toBe(250)
 })
 
 test('A session whose events arrive first: an older-conversation path stands even in a grid panel, and opening it shows each line only once (#79)', async ({
