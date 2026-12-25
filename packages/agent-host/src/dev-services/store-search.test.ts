@@ -1,7 +1,7 @@
 import { SessionInfo } from '@cc/protocol'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Store } from './store.js'
-import { plansOf } from './stored-rows.test-helpers.js'
+import { countedLike, plansOf } from './stored-rows.test-helpers.js'
 
 let s: Store
 beforeEach(() => {
@@ -26,8 +26,19 @@ describe('every place a word is in', () => {
     expect(ranked).toEqual(s.messages.searchMessages(word, -1).map(place))
   })
 
-  it('for a word too short for the index, reads only the rows of each slice', () => {
-    expect(plansOf(s, () => [...s.messages.matchedPlaces('As', 7)]).join(' | ')).toContain('SEARCH messages_fts_content USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)')
+  it('looks at the rows of each slice only, and at most one more', () => {
+    let looked = 0
+    countedLike(s, () => looked++)
+    expect([...s.messages.matchedPlaces('As', 7)].flat().length).toBeGreaterThan(0)
+    expect(looked).toBeLessThanOrEqual(120 + Math.ceil(120 / 7))
+  })
+
+  it('a slice that fails after the first is an error, not a shorter list', () => {
+    const slices = s.messages.matchedPlaces('Assistant', 7)
+    expect(slices.next().value?.length).toBeGreaterThan(0)
+    s.close()
+    expect(() => slices.next()).toThrow()
+    s = new Store()
   })
 
   it('is empty for no word and for one the index cannot take', () => {

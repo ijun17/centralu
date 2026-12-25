@@ -16,13 +16,13 @@ export async function findSessions(args: { words?: string | string[]; project?: 
   const words = givenWords(args.words)
   const since = sinceOf(args.since, Date.now())
   if (since === null) return sinceRefused('listed', args.since ?? '')
+  const recalled = words.length ? await pastMatches(words, ctx, PAST_LINES) : []
   const { projects, sessions } = await ctx.sessions.directory.sidebar()
   if (args.project?.trim()) {
     const named = headingProject(projects, args.project)
     if (typeof named === 'string') return toolRefusal('listed', named)
   }
   const listed = sessions.filter(reads(ctx)).map((s) => ({ ...s, state: isInTurn(s.state) ? 'working' : 'resting', you: s.id === ctx.sessionId }))
-  const recalled = words.length ? await pastMatches(words, ctx, PAST_LINES) : []
   const lines = sidebarList(projects, listed, { ...(words.length ? { words } : {}), ...(args.project?.trim() ? { project: args.project } : {}), ...(since !== undefined ? { since } : {}), lines: LIST_LINES - recalled.length }, ctx.me.projectId)
   if (!lines.length) lines.push('No project or session matches.')
   const others = listed.filter((s) => s.id !== ctx.sessionId)
@@ -32,12 +32,12 @@ export async function findSessions(args: { words?: string | string[]; project?: 
 }
 
 async function pastMatches(words: readonly string[], ctx: ToolContext, room: number): Promise<string[]> {
+  const found = await Promise.all(words.map((w) => ctx.sessions.recall(ctx.sessionId, w)))
   const known = new Map(ctx.sessions.directory.here().map((s) => [s.id, s]))
   const readable = (id: string) => {
     const s = known.get(id) ?? ctx.sessions.directory.archived(id).find((a) => a.id === id)
     return !s || reads(ctx)(s)
   }
-  const found = await Promise.all(words.map((w) => ctx.sessions.recall(ctx.sessionId, w)))
   const hidden = new Set([...new Set(found.flatMap((r) => r.hits.map((h) => h.sessionId)))].filter((id) => !readable(id)))
   const byPlace = new Map<string, { hit: RecallMatch; words: number }>()
   for (const r of found) for (const h of r.hits.filter((x) => !hidden.has(x.sessionId))) {

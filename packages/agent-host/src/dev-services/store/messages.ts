@@ -79,16 +79,21 @@ export class MessageRecords {
   *matchedPlaces(query: string, sliceRows = SEARCH_SLICE_ROWS): Generator<MatchedPlace[]> {
     const q = query.trim()
     if (!q) return
-    const [select, wanted] = q.length < 3
-      ? [`SELECT session_id as sessionId, seq, -seq as rank FROM (SELECT id, c0 as body, c1 as session_id, c2 as seq FROM messages_fts_content)
-           WHERE body LIKE ? AND id > ? AND id <= ?`, `%${q}%`]
-      : [`SELECT session_id as sessionId, seq, rank FROM messages_fts WHERE messages_fts MATCH ? AND rowid > ? AND rowid <= ?`, `"${q.replace(/"/g, '""')}"`]
-    const slice = this.db.prepare<unknown[], MatchedPlace>(`${select} AND ${OUT_OF_TRASH}`)
+    const [rank, holds, wanted] = q.length < 3 ? ['-seq', 'body LIKE ?', `%${q}%`] : ['rank', 'messages_fts MATCH ?', `"${q.replace(/"/g, '""')}"`]
+    const slice = this.db.prepare<unknown[], MatchedPlace>(
+      `SELECT session_id as sessionId, seq, ${rank} as rank FROM messages_fts
+        WHERE ${holds} AND rowid > CAST(? AS INTEGER) AND rowid <= CAST(? AS INTEGER) AND ${OUT_OF_TRASH}`,
+    )
     const last = oneRow(this.db.prepare<unknown[], { n: number | null }>(`SELECT MAX(rowid) as n FROM messages`).get()).n ?? 0
-    try {
-      for (let from = 0; from < last; from += sliceRows) yield slice.all(wanted, from, from + sliceRows)
-    } catch {
-      return
+    for (let from = 0; from < last; from += sliceRows) {
+      let places: MatchedPlace[]
+      try {
+        places = slice.all(wanted, from, from + sliceRows)
+      } catch (e) {
+        if (from > 0) throw e
+        return
+      }
+      yield places
     }
   }
 

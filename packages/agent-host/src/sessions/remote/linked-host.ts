@@ -32,7 +32,7 @@ export class LinkedHost {
   }
 
   private shared(word: string, reads = (s: SessionRow) => !s.isAssistant): SessionRow | null {
-    const named = resolve({ ...localDirectory(this.host), remote: () => [] }, word, reads)
+    const named = resolve({ ...localDirectory(this.host), remote: () => [], heir: () => null }, word, reads)
     return named.ok ? named.session : null
   }
 

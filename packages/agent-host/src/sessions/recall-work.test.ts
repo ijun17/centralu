@@ -66,6 +66,27 @@ it('other work of the host runs between two slices of a search', async () => {
   expect(new Set(seen).size).toBe(slices)
 })
 
+it('searches at the same time take turns: one slice in a turn of the loop, whoever asked', async () => {
+  let turn = 0
+  const seen: number[] = []
+  vi.spyOn(store.messages, 'matchedPlaces').mockImplementation(function* () {
+    for (let n = 0; n < 4; n++) {
+      seen.push(turn)
+      yield [{ sessionId: 'b', seq: n * 50 + 1, rank: -n }]
+    }
+  })
+  let searching = true
+  const count = () => {
+    turn++
+    if (searching) setImmediate(count)
+  }
+  setImmediate(count)
+  await Promise.all([reader('a').recall('zebracorn'), reader('a').recall('corn'), reader('c').recall('zebra')])
+  searching = false
+  expect(seen).toHaveLength(12)
+  expect(new Set(seen).size).toBe(12)
+})
+
 it('names an archived session by its id without reading what the archive holds', async () => {
   const kept = { projectId: 'p1', projectName: null, projectPath: null, removeExternal: false, removeWorktree: false }
   for (const id of ['b', 'c']) {

@@ -18,11 +18,15 @@ export const hinted = (refusal: string, hint: string) => (hint ? `${refusal}.${h
 
 export type SessionReadsHost = Pick<SessionCore, 'meta' | 'store'> & { readonly sessionTexts: SessionTexts }
 
+let lastTurn: Promise<void> = Promise.resolve()
+const turnOfItsOwn = () => (lastTurn = lastTurn.then(() => turnOfTheLoop()))
+
 async function eachInItsTurn<T>(slices: Iterable<readonly T[]>): Promise<T[]> {
   const all: (readonly T[])[] = []
+  await turnOfItsOwn()
   for (const slice of slices) {
     all.push(slice)
-    await turnOfTheLoop()
+    await turnOfItsOwn()
   }
   return all.flat()
 }
@@ -72,17 +76,17 @@ export function sessionReads(host: SessionReadsHost, modules: () => Pick<Session
     },
 
     recall: async (query, limit) => {
-      const byId = projects()
       const cap = limit ?? Infinity
-      const lineage = ownLineage()
-      const own = ownProjectId()
       const found = (await eachInItsTurn(host.store.messages.matchedPlaces(query))).sort((x, y) => x.rank - y.rank).slice(0, cap * 12)
+      const lineage = ownLineage()
+      const earlier = dedupeNearbyHits((await eachInItsTurn(searchedIn(lineage, query))).slice(0, cap * 4))
+      const byId = projects()
+      const own = ownProjectId()
       const mine = found.filter((h) => {
         const s = host.meta.get(h.sessionId)
         return !!s && !lineage.includes(s.id) && (s.id === assistantId || readable(s))
       })
       if (own) mine.sort((x, y) => Number(host.meta.get(y.sessionId)?.projectId === own) - Number(host.meta.get(x.sessionId)?.projectId === own))
-      const earlier = dedupeNearbyHits((await eachInItsTurn(searchedIn(lineage, query))).slice(0, cap * 4))
       const live = dedupeNearbyHits(mine)
       const chosen: Pick<RecallMatch, 'sessionId' | 'seq'>[] = live.slice(0, cap - Math.min(earlier.length, cap >= 2 ? Math.max(1, Math.floor(cap / 4)) : 0))
       chosen.push(...earlier.slice(0, cap - chosen.length))

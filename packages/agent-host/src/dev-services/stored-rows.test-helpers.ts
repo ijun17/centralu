@@ -6,18 +6,27 @@ import { readRows } from './store/messages.js'
 
 const dbOf = (store: Store) => (store as unknown as { db: Database.Database }).db
 
-export function plansOf(store: Store, read: () => unknown): string[] {
+export function countedLike(store: Store, onRow: () => void): void {
+  dbOf(store).function('like', (pattern: string, text: string) => {
+    onRow()
+    return Number(String(text).toLowerCase().includes(pattern.replace(/%/g, '').toLowerCase()))
+  })
+}
+
+type Planned = { sql: string; plan: string[] }
+
+export function recordReads(store: Store): { reads: Planned[]; stop(): void } {
   const db = dbOf(store)
   const prepare = db.prepare.bind(db)
-  const plans: string[] = []
+  const reads: Planned[] = []
   const spy = vi.spyOn(db, 'prepare').mockImplementation((sql: string) => {
     const stmt = prepare(sql)
-    if (!/^\s*SELECT/i.test(sql)) return stmt
+    if (!/^\s*(\/\*.*?\*\/\s*)?(SELECT|WITH)\b/is.test(sql)) return stmt
     return new Proxy(stmt, {
       get(target, key) {
         if (key === 'all' || key === 'get') {
           return (...args: unknown[]) => {
-            plans.push(...prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map((p) => p.detail))
+            reads.push({ sql, plan: prepare<unknown[], { detail: string }>(`EXPLAIN QUERY PLAN ${sql}`).all(...args).map((p) => p.detail) })
             return key === 'all' ? target.all(...args) : target.get(...args)
           }
         }
@@ -26,12 +35,24 @@ export function plansOf(store: Store, read: () => unknown): string[] {
       },
     })
   })
+  return { reads, stop: () => spy.mockRestore() }
+}
+
+export function plansOf(store: Store, read: () => unknown): string[] {
+  const { reads, stop } = recordReads(store)
   try {
     read()
   } finally {
-    spy.mockRestore()
+    stop()
   }
-  return plans
+  return reads.flatMap((r) => r.plan)
+}
+
+const readsMessages = (r: Planned) => /\b(FROM|JOIN)\s+messages\b/i.test(r.sql)
+
+export function messageReads(reads: readonly Planned[]): { all: number; overEverySession: string[] } {
+  const all = reads.filter(readsMessages)
+  return { all: all.length, overEverySession: all.filter((r) => r.plan.some((d) => /^SCAN (?!\S+ VIRTUAL TABLE)/.test(d))).map((r) => `${r.sql.replace(/\s+/g, ' ')}: ${r.plan.join(' | ')}`) }
 }
 
 export function storedRows(store: Store, sessionId: string, launch?: string): StoredMessage[] {
