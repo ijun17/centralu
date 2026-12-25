@@ -76,7 +76,7 @@ export type LinkedSessions = {
   deleteSession(sessionId: string): Promise<Outcome | { ok: false; starred: true }>
   machineNamed(ref: string): { id: string; name: string } | null
   machineLinked(machineId: string): boolean
-  previewProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ name: string; path: string }> | { ok: false; error: string }>
+  previewProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ name: string; path: string; insideUntrusted?: boolean }> | { ok: false; error: string }>
   createProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ projectId: string; name: string; path: string }>>
   inspectFolder(machineId: string, path: string): Promise<Outcome<{ facts: RpcResult<'projects.inspect'> }>>
   addProject(machineId: string, path: string): Promise<Outcome<{ projectId: string; name: string; path: string }>>
