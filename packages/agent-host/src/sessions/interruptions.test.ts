@@ -620,7 +620,7 @@ describe('a message the process closed on (#3111)', () => {
     const first = await pick(a, id, 'codex')
     const last = await pick(a, id, 'grok')
     exit()
-    await expect(first.switching).rejects.toThrow('Another tool was picked')
+    expect(await first.switching).toMatchObject({ tool: 'claude' })
     await last.switching
     expect(info(a, id).tool).toBe('grok')
   })
@@ -632,7 +632,7 @@ describe('a message the process closed on (#3111)', () => {
     const { switching } = await pick(a, id, 'codex')
     const back = a.mgr.processes.switchTool(id, 'claude')
     exit()
-    await expect(switching).rejects.toThrow('Another tool was picked')
+    expect(await switching).toMatchObject({ tool: 'claude' })
     expect(await back).toMatchObject({ tool: 'claude', externalId, live: false })
     expect(info(a, id)).toMatchObject({ tool: 'claude', externalId })
   })
@@ -659,7 +659,7 @@ describe('a message the process closed on (#3111)', () => {
     const first = a.mgr.processes.switchTool(id, 'codex')
     await a.mgr.processes.switchTool(id, 'grok')
     found()
-    await expect(first).rejects.toThrow('Another tool was picked')
+    expect(await first).toMatchObject({ tool: 'grok' })
     expect(info(a, id).tool).toBe('grok')
   })
 

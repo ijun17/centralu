@@ -111,11 +111,12 @@ export class SessionProcesses {
     this.own().access.notBeingRemoved(sessionId)
     this.own().tenure.refuseWhileLettingGo()
     const m = this.host.sessionOf(sessionId)
+    const asItIs = () => ({ ...m, live: this.host.handles.has(sessionId) })
     const pick = ++this.picks
     if (m.tool === tool) {
       this.lastPick.set(m, pick)
       await this.processesClosing.get(sessionId)
-      return { ...m, live: this.host.handles.has(sessionId) }
+      return asItIs()
     }
 
     const adapter = this.host.adapters.get(tool)
@@ -127,16 +128,17 @@ export class SessionProcesses {
     if (!d.installed || !d.loggedIn) {
       throw rpcError(`Cannot use ${tool}: ${d.detail}`, 'tool_not_installed')
     }
-    const stillPicked = () => {
+    const outdated = () => {
       if (this.host.meta.get(sessionId) !== m) throw sessionNotFound(sessionId)
-      if ((this.lastPick.get(m) ?? 0) > pick) throw rpcError('Another tool was picked for this session meanwhile')
+      if ((this.lastPick.get(m) ?? 0) > pick) return true
       this.lastPick.set(m, pick)
+      return false
     }
-    stillPicked()
+    if (outdated()) return asItIs()
     await this.processesClosing.get(sessionId)
 
     const change = () => {
-      stillPicked()
+      if (outdated()) return
       const before = m.interruption ?? null
       const interruption = lossWithoutStop(before)
       this.own().starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null, interruption })
@@ -157,7 +159,7 @@ export class SessionProcesses {
       }))
     }
 
-    return { ...m, live: false }
+    return asItIs()
   }
 
   sessionIdle(sessionId: string): SessionIdle {
@@ -196,7 +198,7 @@ export class SessionProcesses {
   }
 
   private async closing(sessionId: string, going: Promise<void>): Promise<void> {
-    this.processesClosing.set(sessionId, going.catch(() => {}))
+    this.processesClosing.set(sessionId, going)
     try {
       await going
     } finally {
