@@ -168,22 +168,22 @@ describe('create_project (the Assistant)', () => {
     }
   })
 
-  itSymlink('a parent that is a link or a share to an untrusted project asks first too, auto included (#3163)', async () => {
+  itSymlink('a parent that names an untrusted project another way, or a share, asks first too, auto included (#3163)', async () => {
     const outer = join(root, 'cloned')
     mkdirSync(outer)
     await rpc('projects.add', { path: outer })
     const link = join(root, 'cloned-link')
     symlinkSync(outer, link, 'junction')
-    const share = `\\\\localhost\\${outer[0]}$${outer.slice(2)}`
-    const shared = process.platform === 'win32' && existsSync(share)
+    const macLongSpelling = `/System/Volumes/Data${outer}`
+    const shareOfAnotherFolder = `\\\\localhost\\${home[0]}$${home.slice(2)}`
     const orc = await askAssistant()
     await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
-    for (const parent of shared ? [link, share] : [link]) {
+    for (const parent of [link, macLongSpelling, shareOfAnotherFolder].filter((p) => existsSync(p))) {
       const call = mgr.projects.creation.createProjectWhere(orc.id, { name: 'inner', parent })
       await eventually(() => !!card(orc.id))
       mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
       expect((await call).ok, parent).toBe(false)
-      expect(existsSync(join(outer, 'inner')), parent).toBe(false)
+      expect(existsSync(join(parent, 'inner')), parent).toBe(false)
     }
   })
 

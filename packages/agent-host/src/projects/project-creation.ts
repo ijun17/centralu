@@ -12,7 +12,7 @@ import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto, shownRepository } from './project-clone.js'
-import { canonicalPath } from '../dev-services/path-guard.js'
+import { canonicalPath, insideOneOf } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from './project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
@@ -141,10 +141,9 @@ export class ProjectCreation {
   }
 
   private insideUntrusted(path: string): boolean | undefined {
-    const at = canonicalPath(path)
     const untrusted = this.host.store.projects.projectRoots().filter((p) => !p.trusted)
-    if (untrusted.some((p) => realOs().paths.inside(canonicalPath(p.path), at))) return true
-    const shareMayNameOne = untrusted.length > 0 && at.startsWith('\\\\')
+    if (insideOneOf(untrusted.map((p) => p.path), path)) return true
+    const shareMayNameOne = untrusted.length > 0 && canonicalPath(path).startsWith('\\\\')
     return shareMayNameOne ? undefined : false
   }
 
