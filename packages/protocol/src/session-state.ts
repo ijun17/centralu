@@ -213,7 +213,6 @@ export function nextContext(context: ContextReading, e: NormalizedEvent): Contex
         used: e.used,
         window: e.window,
         exactness: e.exactness,
-        ...(e.capped ? { capped: true } : {}),
         ...(e.compactAt !== undefined ? { compactAt: e.compactAt } : {}),
       }
     case 'conversation_reset':
@@ -229,18 +228,16 @@ export function nextContext(context: ContextReading, e: NormalizedEvent): Contex
 export type ContextShare = {
   fraction: number
   window: number
-  capped: boolean
-  compactAt: { tokens: number; fraction: number | null } | null
+  compactAt: { tokens: number; fraction: number } | null
 }
 
 export function contextShare(context: ContextReading): ContextShare | null {
   if (!context || !(context.window > 0)) return null
-  const capped = context.capped === true
   const compactAt =
     context.compactAt !== undefined && context.compactAt > 0
-      ? { tokens: context.compactAt, fraction: capped ? null : context.compactAt / context.window }
+      ? { tokens: context.compactAt, fraction: context.compactAt / context.window }
       : null
-  return { fraction: context.used / context.window, window: context.window, capped, compactAt }
+  return { fraction: context.used / context.window, window: context.window, compactAt }
 }
 
 export function blockedOnQuestion(

@@ -62,3 +62,5 @@ export function storedRows(store: Store, sessionId: string, launch?: string): St
     : db.prepare(`SELECT session_id as sessionId, seq, role, kind, payload, ts FROM subagent_messages WHERE session_id = ? AND parent_call_id = ? ORDER BY seq`).all(sessionId, launch)
   return readRows(raw as (StoredMessage & { payload: string })[])
 }
+
+export const storedSession = (store: Store, sessionId: string): unknown => dbOf(store).prepare(`SELECT * FROM sessions WHERE id = ?`).get(sessionId)

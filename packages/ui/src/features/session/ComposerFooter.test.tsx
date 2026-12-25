@@ -31,11 +31,6 @@ describe('the context gauge', () => {
     expect(html).toContain('estimated until the next turn ends')
   })
 
-  it('keeps ≤ for a capped reading, an estimate or not', () => {
-    expect(text(render({ used: 21000, window: 153000, exactness: 'estimate', capped: true }))).toContain('Context ≤14%')
-    expect(render({ used: 21000, window: 153000, exactness: 'estimate', capped: true })).not.toContain('≈')
-  })
-
   it.each([300000, 600000])('draws no compaction mark when compactAt is %i', (tokens) => {
     const html = render({ used: 304000, window: 1000000, exactness: 'exact', compactAt: tokens })
     expect(html).not.toContain('context-gauge-compact-mark')

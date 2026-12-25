@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import { INTERNAL_DRAG_MIME } from '@cc/protocol'
-import { opaquePage } from '../packages/agent-host/src/miniapps/views/opaque-page.js'
-import { LINK_RELAY_SCRIPT } from '../packages/agent-host/src/reports/report-scripts.js'
+import { captureOnly, withLinkRelay } from '../packages/agent-host/src/reports/report-scripts.js'
 import { openMock } from './fixtures/mock-page.js'
+import { serveReportPage, startReportServer } from './fixtures/report-page.js'
 import { screenshots } from './fixtures/screenshots.js'
 import { shownBytes } from './fixtures/shown-bytes.js'
 
@@ -189,6 +189,61 @@ test('a press in a report closes the usage panel, as a press anywhere else outsi
   await expect(page.getByTestId('usage-drop')).toHaveCount(0)
 })
 
+test('a report shows its first text while the rest of it still arrives, cannot take its frame elsewhere, and has no origin, also when opened by itself (#3200)', async ({ page }) => {
+  await start(page, [{ id: '2026-12-15-long', title: 'Long', ago: HOUR }])
+  await expect(page.getByTestId('report-preview')).toBeVisible()
+  let finish = () => {}
+  const server = await startReportServer(new URL(page.url()).origin, (res) => {
+    res.write(withLinkRelay(`<!doctype html><title>Long</title><h1>First words</h1>${'<p>and more</p>'.repeat(200)}`))
+    finish = () => res.end('<p id="last">Last words</p>')
+  })
+  try {
+    await page.evaluate((url) => ((window as any).__mock.reports.frame = async () => ({ url, refused: null })), server.url)
+    await page.getByTestId('report-card').getByRole('button', { name: /Long/ }).click()
+    const framing = page.frameLocator('[data-testid="report-frame"]')
+    const report = framing.frameLocator('iframe')
+    await expect(report.locator('h1')).toHaveText('First words')
+    await expect(report.locator('#last')).toHaveCount(0)
+    finish()
+    await expect(report.locator('#last')).toHaveText('Last words')
+    await framing.locator('body').evaluate(() => {
+      document.addEventListener('securitypolicyviolation', (e) => ((window as any).__blocked = e.effectiveDirective))
+    })
+    await report.locator('body').evaluate(() => void (location.href = '/elsewhere')).catch(() => {})
+    await expect.poll(() => framing.locator('body').evaluate(() => (window as any).__blocked)).toBe('frame-src')
+    expect(server.asked).toEqual(['/', '/document'])
+    expect(await report.locator('body').evaluate(() => self.origin)).toBe('null')
+    const byItself = await page.context().newPage()
+    await byItself.goto(`${server.url}document`, { waitUntil: 'commit' })
+    expect(await byItself.evaluate(() => self.origin)).toBe('null')
+    await byItself.close()
+  } finally {
+    server.close()
+  }
+})
+
+test('a preview that cannot be drawn lets the next one start without waiting for its time limit (#3200)', async ({ page }) => {
+  await start(page, [])
+  await expect(page.getByTestId('report-empty')).toBeVisible()
+  const picture = `<img width="80" height="60" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"/>')}">`
+  const asked = ['<!doctype html><p>&#1;</p>', `<!doctype html><p>&#1;</p>${picture}`, '<!doctype html><p>fine</p>']
+  await serveReportPage(page, () => captureOnly(asked.shift() ?? '', 'n'))
+  await page.evaluate(() => {
+    const real = window.setTimeout
+    window.setTimeout = ((run: () => void, ms?: number) => ((ms ?? 0) > 3000 ? 0 : real(run, ms))) as typeof window.setTimeout
+    const { mockReports, reports } = (window as any).__mock
+    const frame = reports.frame
+    const framed: unknown[] = ((window as any).__framed = [])
+    reports.frame = (p: { modifiedAt?: number }) => (framed.push(p.modifiedAt), frame(p))
+    for (const [id, modifiedAt] of [['2026-12-15-broken', 3], ['2026-12-15-broken-picture', 2], ['2026-12-15-fine', 1]] as const)
+      mockReports.write({ id, title: id, modifiedAt, path: `/r/${id}`, sessionId: null, projectId: null, html: '' })
+  })
+  await expect(page.getByTestId('report-card')).toHaveCount(3)
+  await expect.poll(() => page.evaluate(() => [...(window as any).__mock.mockReports.previews.keys()])).toEqual(['2026-12-15-fine'])
+  expect(asked).toEqual([])
+  expect(await page.evaluate(() => (window as any).__framed)).toEqual([3, 2, 1])
+})
+
 test('a link the report posts asks before it opens, keeps the first link asked, and drops one that is not web or mail', async ({ page }) => {
   const post = (href: string) => `parent.postMessage({ centraluReport: { kind: 'link', href: '${href}' } }, '*')`
   const html = `<title>Links</title><button id="bad" onclick="${post('file:///etc/passwd')}">bad</button><button id="go" onclick="${post('https://example.com/a')};${post('https://example.com/swapped')}">go</button>`
@@ -206,12 +261,9 @@ test('a link the report posts asks before it opens, keeps the first link asked, 
 
 test("an image dragged in a report carries Centralu's mark, in a link too, and dragged words or a dragged link still land as text (#2985)", async ({ page }) => {
   const html = `<!doctype html><title>Chart</title><body><img id="chart" width="80" height="60" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="teal"/></svg>')}"><p><span id="words">retries</span> <a id="plain" href="https://example.com/a">the run</a> <a id="pictured" href="https://example.com/b"><svg width="40" height="40"><rect width="40" height="40"/></svg></a></p><textarea id="notes"></textarea></body>`
-  await page.route('**/served-report', async (route) => {
-    const served = opaquePage(html, new URL(route.request().url()).origin, [LINK_RELAY_SCRIPT])
-    await route.fulfill({ contentType: 'text/html; charset=utf-8', headers: { 'Content-Security-Policy': served.csp }, body: served.body })
-  })
   await start(page, [{ id: '2026-12-15-chart', title: 'Chart', ago: HOUR }])
-  await page.evaluate(() => ((window as any).__mock.reports.frame = async () => ({ url: `${location.origin}/served-report`, refused: null })))
+  await expect(page.getByTestId('report-preview')).toBeVisible()
+  await serveReportPage(page, () => withLinkRelay(html))
   await page.getByTestId('report-card').getByRole('button', { name: /Chart/ }).click()
   const report = page.frameLocator('[data-testid="report-frame"]').frameLocator('iframe')
   await expect(report.locator('#chart')).toBeVisible()

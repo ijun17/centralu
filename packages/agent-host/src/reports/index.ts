@@ -12,5 +12,5 @@ export function wire(deps: ReportsModuleDeps): Reports {
   const { dataRoot, call, ...rest } = deps
   const os = realOs()
   const previews = new ReportPreviews(os, os.paths.path.join(dataRoot, 'report-previews'))
-  return new Reports({ ...rest, os, root: REPORTS_FOLDER, previews, linked: new LinkedReportPages(call, () => os.clock.now()) })
+  return new Reports({ ...rest, os, root: REPORTS_FOLDER, previews, linked: new LinkedReportPages(call) })
 }

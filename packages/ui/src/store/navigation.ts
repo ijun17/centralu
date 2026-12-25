@@ -1,4 +1,4 @@
-import { errorMessage, reportKey } from '@cc/protocol/client'
+import { errorMessage, reportKey, type ReportEntry } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { step, type Screen } from './navHistory.js'
 import { screenExists } from './screens.js'
@@ -86,35 +86,58 @@ export const navigationActions = (set: StoreSet, get: StoreGet): NavigationActio
   },
 })
 
-export const reportState = (): Pick<AppState, 'reports' | 'reportsAsked' | 'reportsTrouble' | 'openReportId'> => ({
+export function reportOpen({ reports, openReportId, handedReport }: Pick<AppState, 'reports' | 'openReportId' | 'handedReport'>): ReportEntry | undefined {
+  const listed = reports?.find((r) => reportKey(r) === openReportId)
+  const handed = handedReport && reportKey(handedReport) === openReportId ? handedReport : undefined
+  return listed && handed && handed.modifiedAt > listed.modifiedAt ? handed : (listed ?? handed)
+}
+
+export const reportState = (): Pick<AppState, 'reports' | 'reportsAsked' | 'reportsTrouble' | 'openReportId' | 'handedReport'> => ({
   reports: null,
   reportsAsked: false,
   reportsTrouble: null,
   openReportId: null,
+  handedReport: null,
 })
 
 type ReportActions = Pick<AppState, 'refreshReports' | 'openReport' | 'removeReport' | 'openReportInBrowser'>
 
-export const reportActions = (set: StoreSet, get: StoreGet): ReportActions => ({
+function answersInOrder(): () => () => boolean {
+  let asked = 0
+  let answered = 0
+  return () => {
+    const turn = ++asked
+    return () => {
+      if (turn < answered) return true
+      answered = turn
+      return false
+    }
+  }
+}
+
+export const reportActions = (set: StoreSet, get: StoreGet, ask = answersInOrder()): ReportActions => ({
   async refreshReports() {
-    const platform = get().platform
+    const { platform, handedReport } = get()
     if (!platform) return
+    const overtaken = ask()
     try {
       const reports = await platform.reports.list()
-      set((s) => ({
-        reports,
-        reportsTrouble: null,
-        openReportId: reports.some((r) => reportKey(r) === s.openReportId) ? s.openReportId : null,
-      }))
+      if (overtaken()) return
+      set((s) => {
+        const handedSince = s.handedReport === handedReport ? null : s.handedReport
+        const open = reportOpen({ reports, openReportId: s.openReportId, handedReport: handedSince })
+        return { reports, reportsTrouble: null, handedReport: handedSince, openReportId: open ? s.openReportId : null }
+      })
     } catch (e) {
+      if (overtaken()) return
       set({ reportsTrouble: unknownMethod(e) ? 'Update Centralu to see reports' : `Could not load the reports: ${errorMessage(e)}` })
     }
   },
 
-  openReport(id) {
-    set({ view: 'report', openReportId: id, reportsAsked: true, introSeen: true, overlay: null })
+  openReport(id, handed) {
+    set({ view: 'report', openReportId: id, handedReport: handed ?? null, reportsAsked: true, introSeen: true, overlay: null })
     get().saveWorkspace()
-    void get().refreshReports()
+    if (!reportOpen(get())) void get().refreshReports()
   },
 
   async removeReport(id) {
@@ -129,7 +152,9 @@ export const reportActions = (set: StoreSet, get: StoreGet): ReportActions => ({
     set((s) => ({
       reports: s.reports?.filter((r) => reportKey(r) !== id) ?? null,
       openReportId: s.openReportId === id ? null : s.openReportId,
+      handedReport: null,
     }))
+    if (get().reports === null) void get().refreshReports()
     return null
   },
 

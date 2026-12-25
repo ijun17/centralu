@@ -85,6 +85,8 @@ export function resetStore() {
     focusedProjectId: null,
     view: 'focus',
     history: {},
+    missedAfter: {},
+    filling: {},
     askBefore: {},
     subagentSteps: {},
     foldOpen: {},
@@ -115,5 +117,6 @@ export function resetStore() {
     reportsAsked: false,
     reportsTrouble: null,
     openReportId: null,
+    handedReport: null,
   })
 }

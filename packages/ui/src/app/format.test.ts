@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { dayKey, formatBytes, formatCount, formatDayLong, formatDuration, formatReadAt, formatSaidAt } from './format.js'
 
 describe('formatBytes', () => {
@@ -147,6 +147,15 @@ describe('formatDayLong', () => {
   it('names the weekday, the month and the year in English', () => {
     expect(formatDayLong(new Date(2026, 9, 18, 15, 42).getTime())).toBe('Sunday, October 18, 2026')
     expect(formatDayLong(new Date(2027, 0, 1, 0, 0).getTime())).toBe('Friday, January 1, 2027')
+  })
+
+  it('names the day of the computer time zone, also when that changes while the window is open (#3165)', () => {
+    const everyFiveHours = Array.from({ length: 1_800 }, (_, i) => Date.UTC(2026, 0, 1, i * 5))
+    for (const zone of ['Pacific/Kiritimati', 'America/Los_Angeles', 'Asia/Seoul', 'UTC']) {
+      vi.stubEnv('TZ', zone)
+      const inZone = new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeZone: zone })
+      expect(everyFiveHours.map(formatDayLong)).toEqual(everyFiveHours.map((at) => inZone.format(at)))
+    }
   })
 })
 

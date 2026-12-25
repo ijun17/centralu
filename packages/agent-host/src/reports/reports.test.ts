@@ -8,7 +8,7 @@ import { DECLARATIONS } from './rpc.js'
 import { LinkedReportPages } from './linked-reports.js'
 import { Reports } from './reports.js'
 import { isPreviewPng, ReportPreviews } from './report-previews.js'
-import { CAPTURE_SCRIPT, LINK_RELAY_SCRIPT } from './report-scripts.js'
+import { CAPTURE_SCRIPT, LINK_RELAY_SCRIPT, withLinkRelay } from './report-scripts.js'
 import { isReportName, writtenReports } from '@cc/protocol'
 
 const ORIGIN = 'tauri://localhost'
@@ -29,7 +29,7 @@ function png(width: number, height: number): string {
   return b.toString('base64')
 }
 
-type Rig = { os: MemoryOs; store: Store; reports: Reports; root: string; changes: number[]; named: Set<string>; mailed: Set<string>; live: Set<string>; linkedDocs: Map<string, string>; linkedAsked: unknown[] }
+type Rig = { os: MemoryOs; store: Store; reports: Reports; root: string; changes: number[]; named: Set<string>; mailed: Set<string>; live: Set<string>; linkedDocs: Map<string, string>; linkedAsked: unknown[]; linkAway: { reason: string } }
 
 let stores: Store[] = []
 
@@ -49,7 +49,9 @@ function rig(as: OsFamily): Rig {
   const changes: number[] = []
   const linkedDocs = new Map<string, string>()
   const linkedAsked: unknown[] = []
+  const linkAway = { reason: '' }
   const call = async (method: string, params: unknown) => {
+    if (linkAway.reason) throw new Error(linkAway.reason)
     linkedAsked.push({ method, params })
     const { id, machine } = params as { id: string; machine: string }
     const html = linkedDocs.get(`${machine}/${id}`)
@@ -65,14 +67,23 @@ function rig(as: OsFamily): Rig {
     repliesName: (_id, written) => named.has(written),
     mailsLink: (id, written) => mailed.has(`${id} ${written}`),
     writtenPath: (id, written) => (live.has(id) ? writtenAt(os, written) : null),
-    page: (html, hostOrigin, scripts) => ({ csp: 'isolated', body: JSON.stringify({ html, hostOrigin, scripts }) }),
+    page: (documentUrl, hostOrigin) => ({ csp: 'frames the document', body: JSON.stringify({ documentUrl, hostOrigin }), documentCsp: 'isolated' }),
     allowedOrigins: [ORIGIN],
     hostPort: () => 4100,
-    secret: 'S'.repeat(43),
     changed: () => changes.push(os.clock.now()),
-    linked: new LinkedReportPages(call, () => os.clock.now()),
+    linked: new LinkedReportPages(call),
   })
-  return { os, store, reports, root, changes, named, mailed, live, linkedDocs, linkedAsked }
+  return { os, store, reports, root, changes, named, mailed, live, linkedDocs, linkedAsked, linkAway }
+}
+
+async function answerAt(r: Rig, url: string) {
+  const [key = '', ...rest] = new URL(url).pathname.slice(1).split('/')
+  return r.reports.page(key, `/${rest.join('/')}`)
+}
+
+async function served(r: Rig, url: string | null) {
+  const page = await answerAt(r, url ?? '')
+  return page && answerAt(r, (JSON.parse(String(page.body)) as { documentUrl: string }).documentUrl)
 }
 
 function write(r: Rig, id: string, html: string): string {
@@ -402,22 +413,35 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     expect(r.changes).toHaveLength(2)
   })
 
-  it('gives a frame address only to an allowed window origin, behind the secret, and serves the report isolated', async () => {
+  it('gives a page only to an allowed window origin, and serves the report as an isolated document of its own, never kept on a disk (#3200)', async () => {
     const r = rig(as)
     write(r, '2026-12-15-plan', '<script>parent.postMessage(1, "*")</script><p>hi</p>')
     expect(() => r.reports.frame('2026-12-15-plan', 'http://evil.example')).toThrow('cannot be shown from origin')
+    const url = r.reports.frame('2026-12-15-plan', ORIGIN).url ?? ''
+    expect(await answerAt(r, url)).toMatchObject({
+      headers: { 'Content-Security-Policy': 'frames the document', 'Cache-Control': 'no-store' },
+      body: JSON.stringify({ documentUrl: `${url}document`, hostOrigin: ORIGIN }),
+    })
+    expect(await served(r, url)).toMatchObject({
+      headers: { 'Content-Security-Policy': 'isolated', 'Cache-Control': 'no-store' },
+      body: withLinkRelay('<script>parent.postMessage(1, "*")</script><p>hi</p>'),
+    })
+  })
+
+  it('gives each page an address of its own, which opens that page and nothing else, until 100 later ones were given', async () => {
+    const r = rig(as)
+    write(r, '2026-12-15-plan', '<p>plan</p>')
+    write(r, '2026-12-15-costs', '<p>costs</p>')
     const { url } = r.reports.frame('2026-12-15-plan', ORIGIN)
-    expect(url).toBe(`http://127.0.0.1:4100/${'S'.repeat(43)}/reports/2026-12-15-plan/?host=${encodeURIComponent(ORIGIN)}`)
-    const route = r.reports.routes[0]!
-    const serve = (host: string | null, id = '2026-12-15-plan') =>
-      route.handle({ method: 'GET', path: `/reports/${encodeURIComponent(id)}/`, query: new URLSearchParams(host ? { host } : {}), headers: {}, params: [encodeURIComponent(id)] })
-    const page = await serve(ORIGIN)
-    expect(page?.headers?.['Content-Security-Policy']).toBe('isolated')
-    const body = String(page?.body)
-    expect(JSON.parse(body)).toMatchObject({ html: '<script>parent.postMessage(1, "*")</script><p>hi</p>', hostOrigin: ORIGIN })
-    expect(await serve('http://evil.example')).toBeNull()
-    expect(await serve(null)).toBeNull()
-    expect(await serve(ORIGIN, '../2026-12-15-plan')).toBeNull()
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:4100\/[\w-]{43}\/$/)
+    const again = r.reports.frame('2026-12-15-plan', ORIGIN).url
+    expect(again).not.toBe(url)
+    expect(String((await served(r, url))?.body)).toContain('plan')
+    expect(await answerAt(r, `${url}2026-12-15-costs`)).toBeNull()
+    expect(await answerAt(r, `http://127.0.0.1:4100/${'S'.repeat(43)}/`)).toBeNull()
+    for (let i = 0; i < 99; i++) r.reports.frame('2026-12-15-costs', ORIGIN)
+    expect(await served(r, url)).toBeNull()
+    expect(String((await served(r, again))?.body)).toContain('plan')
   })
 
   it("serves a linked machine's report from this host's own isolated page, fetched once for the frame and its load, and says when it is gone (#2919)", async () => {
@@ -425,17 +449,67 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     r.linkedDocs.set('m1/2026-12-15-plan', '<p>from m1</p>')
     await expect(r.reports.linkedFrame('m1', '2026-12-15-plan', 'http://evil.example')).rejects.toThrow('cannot be shown from origin')
     const { url } = await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN)
-    expect(url).toBe(`http://127.0.0.1:4100/${'S'.repeat(43)}/reports/2026-12-15-plan/?host=${encodeURIComponent(ORIGIN)}&machine=m1`)
-    const route = r.reports.routes[0]!
-    const serve = () =>
-      route.handle({ method: 'GET', path: '/reports/2026-12-15-plan/', query: new URLSearchParams({ host: ORIGIN, machine: 'm1' }), headers: {}, params: ['2026-12-15-plan'] })
-    expect(JSON.parse(String((await serve())?.body))).toMatchObject({ html: '<p>from m1</p>', hostOrigin: ORIGIN })
+    expect((await served(r, url))?.body).toBe(withLinkRelay('<p>from m1</p>'))
     expect(r.linkedAsked).toHaveLength(1)
-    await r.os.clock.advance(16_000)
     r.linkedDocs.delete('m1/2026-12-15-plan')
-    expect(await serve()).toBeNull()
     expect(await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN)).toEqual({ url: null, refused: 'gone' })
+    expect(await served(r, url)).toBeNull()
     expect(r.linkedAsked).toHaveLength(3)
+  })
+
+  it("asks a linked machine for a report again only once it changed, or when nothing says whether it did (#3200)", async () => {
+    const r = rig(as)
+    const open = async (modifiedAt?: number) => (await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, modifiedAt)).url
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>\uD55C\uAE00</p>')
+    await open(1)
+    expect((await served(r, await open(1)))?.body).toBe(withLinkRelay('<p>\uD55C\uAE00</p>'))
+    expect(r.linkedAsked).toHaveLength(1)
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>second</p>')
+    expect((await served(r, await open(2)))?.body).toBe(withLinkRelay('<p>second</p>'))
+    expect(r.linkedAsked).toHaveLength(2)
+    await open()
+    await open()
+    expect(r.linkedAsked).toHaveLength(4)
+  })
+
+  it('shows a linked report as it is now though an answer from before its last change came in later (#3200)', async () => {
+    const r = rig(as)
+    const open = async (html: string, modifiedAt: number) => {
+      r.linkedDocs.set('m1/2026-12-15-plan', html)
+      return (await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, modifiedAt)).url
+    }
+    const url = await open('<p>second</p>', 2)
+    await open('<p>first</p>', 1)
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>second</p>')
+    expect((await served(r, url))?.body).toBe(withLinkRelay('<p>second</p>'))
+  })
+
+  it('says why a linked report cannot be read once its machine went away before the page was loaded (#3200)', async () => {
+    const r = rig(as)
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>from m1</p>')
+    const { url } = await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, 1)
+    await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, 2)
+    r.linkAway.reason = 'm1 is not reachable right now'
+    await expect(served(r, url)).rejects.toThrow('m1 is not reachable right now')
+  })
+
+  it('lets go of the oldest linked reports once those kept pass twice the size cap (#3200)', async () => {
+    const r = rig(as)
+    const open = (id: string) => r.reports.linkedFrame('m1', id, ORIGIN, false, 1)
+    r.linkedDocs.set('m1/2026-12-15-small', '<p>small</p>')
+    for (const id of ['2026-12-15-a', '2026-12-15-b']) r.linkedDocs.set(`m1/${id}`, '\uD55C'.repeat(Math.floor(REPORT_MAX_BYTES / 3)))
+    await open('2026-12-15-small')
+    await open('2026-12-15-a')
+    await open('2026-12-15-b')
+    await open('2026-12-15-a')
+    await open('2026-12-15-b')
+    expect(r.linkedAsked).toHaveLength(3)
+    await open('2026-12-15-small')
+    expect(r.linkedAsked).toHaveLength(4)
+    await open('2026-12-15-b')
+    expect(r.linkedAsked).toHaveLength(4)
+    await open('2026-12-15-a')
+    expect(r.linkedAsked).toHaveLength(5)
   })
 
   it('answers reports.frame with a machine from that machine, and without one from this computer (#2919)', async () => {
@@ -443,10 +517,13 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     write(r, '2026-12-15-plan', '<p>here</p>')
     r.linkedDocs.set('m1/2026-12-15-plan', '<p>from m1</p>')
     const frame = DECLARATIONS.find((d) => d.method === 'reports.frame')!
-    const ask = (params: object) => frame.handler(params as never, { reports: r.reports })
-    expect(await ask({ id: '2026-12-15-plan', hostOrigin: ORIGIN, machine: 'm1' })).toMatchObject({ url: expect.stringContaining('&machine=m1') })
+    const shownFor = async (params: object) => {
+      const { url } = (await frame.handler(params as never, { reports: r.reports })) as { url: string }
+      return String((await served(r, url))?.body)
+    }
+    expect(await shownFor({ id: '2026-12-15-plan', hostOrigin: ORIGIN, machine: 'm1' })).toContain('from m1')
     expect(r.linkedAsked).toHaveLength(1)
-    expect(await ask({ id: '2026-12-15-plan', hostOrigin: ORIGIN })).toMatchObject({ url: expect.not.stringContaining('machine') })
+    expect(await shownFor({ id: '2026-12-15-plan', hostOrigin: ORIGIN })).toContain('here')
     expect(r.linkedAsked).toHaveLength(1)
   })
 
@@ -461,10 +538,10 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
 
   it('does not serve a report over the size cap', async () => {
     const r = rig(as)
+    write(r, '2026-12-15-big', '<p>hi</p>')
+    const { url } = r.reports.frame('2026-12-15-big', ORIGIN)
     write(r, '2026-12-15-big', 'x'.repeat(REPORT_MAX_BYTES + 1))
-    const route = r.reports.routes[0]!
-    const page = await route.handle({ method: 'GET', path: '/reports/2026-12-15-big/', query: new URLSearchParams({ host: ORIGIN }), headers: {}, params: ['2026-12-15-big'] })
-    expect(page).toBeNull()
+    expect(await served(r, url)).toBeNull()
     expect(r.reports.frame('2026-12-15-big', ORIGIN)).toEqual({ url: null, refused: 'too_large' })
   })
 
@@ -554,20 +631,14 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
   it('adds the link relay to a report page, and for a preview runs only the capture, under a policy no script of the report passes', async () => {
     const r = rig(as)
     write(r, '2026-12-15-plan', '<!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p>')
-    const route = r.reports.routes[0]!
-    const page = async (capture: boolean) => {
-      const served = await route.handle({ method: 'GET', path: '/reports/2026-12-15-plan/', query: new URLSearchParams({ host: ORIGIN, ...(capture ? { capture: '1' } : {}) }), headers: {}, params: ['2026-12-15-plan'] })
-      return JSON.parse(String(served?.body)) as { html: string; scripts: string[] }
-    }
-    expect(await page(false)).toMatchObject({ html: '<!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p>', scripts: [LINK_RELAY_SCRIPT] })
+    const page = async (capture: boolean) => String((await served(r, r.reports.frame('2026-12-15-plan', ORIGIN, capture).url))?.body)
+    expect(await page(false)).toBe(`<!doctype html><script>${LINK_RELAY_SCRIPT}</script><!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p>`)
     const captured = await page(true)
-    expect(captured.scripts).toEqual([])
-    const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(captured.html)?.[1]
-    expect(captured.html).toBe(
-      `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'"><script>draw()</script><p onclick="x()">hi</p><script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`,
+    const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(captured)?.[1]
+    expect(captured).toBe(
+      `<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'"><!DOCTYPE html><script>draw()</script><p onclick="x()">hi</p><script nonce="${nonce}">${CAPTURE_SCRIPT}</script>`,
     )
-    expect((await page(true)).html).not.toContain(nonce)
-    expect(r.reports.frame('2026-12-15-plan', ORIGIN, true).url).toContain('&capture=1')
+    expect(await page(true)).not.toContain(nonce)
   })
 
   it('links a report only once it exists, and forgets the link when the report goes', async () => {

@@ -1,6 +1,7 @@
 import { posix, win32 } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { forAll, name, recase, sameOnNtfs, type Rng } from './property.test-helpers.js'
+import { forAll, type Rng } from '../property.test-helpers.js'
+import { name, recase, sameOnNtfs } from './property.test-helpers.js'
 import {
   envValue,
   expandHome,
