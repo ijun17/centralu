@@ -32,6 +32,7 @@ export type SessionCore = {
   rowOf: (sessionId: string) => Readonly<SessionInfo> | null
   putSession: (info: SessionInfo) => void
   writeSession: (m: Readonly<SessionInfo>, fields: Partial<SessionInfo>) => void
+  saveIfChanged: (m: Readonly<SessionInfo>, save: () => void) => void
   dropSession: (sessionId: string) => void
   orderSessions: (ids: readonly string[]) => void
   readonly store: Store
@@ -48,6 +49,7 @@ export function liveTools(core: Pick<SessionCore, 'handles' | 'meta'>): ToolName
 
 export class SessionTable {
   private readonly rows = new Map<string, SessionInfo>()
+  private readonly unsaved = new WeakSet<Readonly<SessionInfo>>()
   readonly meta: SessionCore['meta'] = this.rows
   readonly starting: SessionCore['starting'] = new Map()
   readonly rowOf: SessionCore['rowOf'] = (sessionId) => this.rows.get(sessionId) ?? this.starting.get(sessionId)?.row ?? null
@@ -55,8 +57,20 @@ export class SessionTable {
   readonly handles: SessionCore['handles'] = this.live
   readonly putHandle: SessionCore['putHandle'] = (sessionId, handle) => void this.live.set(sessionId, handle)
   readonly dropHandle: SessionCore['dropHandle'] = (sessionId) => void this.live.delete(sessionId)
-  readonly putSession: SessionCore['putSession'] = (info) => void this.rows.set(info.id, info)
-  readonly writeSession: SessionCore['writeSession'] = (m, fields) => void Object.assign(m, fields)
+  readonly putSession: SessionCore['putSession'] = (info) => {
+    this.rows.set(info.id, info)
+    this.unsaved.add(info)
+  }
+  readonly writeSession: SessionCore['writeSession'] = (m, fields) => {
+    const before: Record<string, unknown> = { ...m }
+    if (Object.entries(fields).some(([name, value]) => !Object.is(before[name], value))) this.unsaved.add(m)
+    Object.assign(m, fields)
+  }
+  readonly saveIfChanged: SessionCore['saveIfChanged'] = (m, save) => {
+    if (!this.unsaved.has(m)) return
+    save()
+    this.unsaved.delete(m)
+  }
   readonly dropSession: SessionCore['dropSession'] = (sessionId) => void this.rows.delete(sessionId)
   readonly orderSessions: SessionCore['orderSessions'] = (ids) => {
     const rank = new Map(ids.map((id, i) => [id, i]))

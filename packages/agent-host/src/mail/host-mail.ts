@@ -121,6 +121,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     return id ? addressOf(id) : null
   }
   const mailbox = new Mailbox(records, reach, { hostId, texts: opts.texts, ...(opts.now ? { now: opts.now } : {}), heirOf: heirAddress, assistant: assistantAddress })
+  records.tellRemovals(() => mailbox.announce())
   const across = new MailAcross({
     hostId,
     mailbox,

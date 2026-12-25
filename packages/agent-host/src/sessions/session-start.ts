@@ -43,7 +43,7 @@ export type SessionStartsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'folderNotBeingRemoved' | 'openSession'>
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'lateTexts' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'approvalRules'>
-  readonly context: Pick<SessionContext, 'ceilingOf' | 'modelWindows'>
+  readonly context: Pick<SessionContext, 'autoCompactPlan'>
   readonly events: Pick<SessionEvents, 'onEvent' | 'settleState'>
   readonly externals: Pick<ExternalConversations, 'externalGone' | 'holderOf' | 'importHistory' | 'syncImportedHistory'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'writeNote'>
@@ -372,7 +372,6 @@ export class SessionStarts {
     } catch (err) {
       if (handle) await this.takeDown(id, handle, announced)
       apps?.close()
-      this.own().context.modelWindows.forget(id)
       throw err
     }
   }
@@ -410,13 +409,13 @@ export class SessionStarts {
   }
 
   private autoCompactFor(m: Readonly<SessionInfo>): Pick<CreateSessionOpts, 'autoCompactTokens'> {
-    const tokens = this.own().context.ceilingOf(m)
-    this.own().context.modelWindows.started(m.id, tokens === null ? null : (this.host.adapters.get(m.tool)?.windowCeilingFor?.(tokens) ?? null))
+    const { controlled, tokens: share } = this.own().context.autoCompactPlan(m)
+    const tokens = share ?? (controlled ? this.host.adapters.get(m.tool)?.largestCompactTokens : undefined)
     if (m.context?.compactAt !== undefined) {
       const { compactAt: _before, ...rest } = m.context
       this.host.writeSession(m, { context: rest })
     }
-    return tokens === null ? {} : { autoCompactTokens: tokens }
+    return tokens === undefined ? {} : { autoCompactTokens: tokens }
   }
 
   private launchOptions(m: SessionInfo, launched: RunningConfig, how: BringUp, apps: SessionApps | undefined): CreateSessionOpts {

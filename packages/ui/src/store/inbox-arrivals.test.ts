@@ -130,6 +130,116 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     expect(mock.notifications).toHaveLength(2)
   })
 
+  it.each([['at rest', 'waiting_input'], ['in a turn', 'working']] as const)('a crash %s that lost the message itself notifies once (#3166)', async (_, state) => {
+    const mock = await working(`lost-${state}`)
+    const sessionId = `lost-${state}`
+    if (state !== 'working') mock.emit({ type: 'state_change', sessionId, state })
+    const interruption = { reason: 'interrupted' as const, at: 7, undelivered: true }
+    mock.emit({ type: 'interruption', sessionId, interruption })
+    mock.emit({ type: 'interruption', sessionId, interruption })
+    fails(sessionId, 3)
+    await settled()
+    const said = state === 'working' ? 'stopped with an error: the API key is not valid. It did not get your message. Send it again' : 'stopped before it got your message. Send it again'
+    expect(mock.notifications.map((n) => n.body)).toEqual([`Session ${sessionId} ${said}`])
+    expect(computeInbox(useStore.getState()).map((i) => i.id)).toEqual([sessionId])
+    expect(claimed.keys).toEqual([`stop:interrupted:${sessionId}:at 7`])
+  })
+
+  it.each<[string, Omit<Interruption, 'at'>]>([['a stop', { reason: 'limit' }], ['a wait', { reason: 'limit', autoContinue: { at: 90, tries: 0 } }]])('a loss that a window opened with, under %s, raises nothing as the next turn takes the stop away (#3166)', async (_, stop) => {
+    const mock = new MockPlatform()
+    const interruption = { ...stop, at: 17, undelivered: true }
+    const sessionId = `held-${stop.autoContinue ? 'wait' : 'stop'}`
+    mock.heldSessions.set(sessionId, sessionInfo(sessionId, { state: 'error', interruption }))
+    useStore.setState({ appFocused: false })
+    await useStore.getState().attach(mock)
+    const alone = { reason: 'interrupted' as const, at: 17, undelivered: true }
+    for (const next of [{ reason: stop.reason, at: 17, undelivered: true }, alone]) mock.emit({ type: 'interruption', sessionId, interruption: next })
+    mock.emit({ type: 'state_change', sessionId, state: 'working' })
+    mock.emit({ type: 'turn_complete', sessionId })
+    await settled()
+    expect(computeInbox(useStore.getState()).map((i) => i.id)).toEqual([sessionId])
+    expect([lines(), claimed.keys]).toEqual([[], []])
+  })
+
+  it('a limit over a lost message notifies once with both, for each session, and not again after the next turn (#3166)', async () => {
+    const mock = await working('l1', 'l2')
+    const interruption = { reason: 'limit' as const, at: 11, undelivered: true }
+    for (const sessionId of ['l1', 'l2']) {
+      mock.emit({ type: 'interruption', sessionId, interruption })
+      mock.emit({ type: 'limit_reached', sessionId })
+      fails(sessionId, 3, "You've hit your session limit")
+    }
+    await settled()
+    const both = (id: string) => `Session ${id} stopped at its usage limit. It did not get your message. Send it again`
+    expect(mock.notifications.map((n) => n.body)).toEqual([both('l1'), both('l2')])
+    mock.emit({ type: 'state_change', sessionId: 'l1', state: 'working' })
+    mock.emit({ type: 'turn_complete', sessionId: 'l1' })
+    await settled()
+    expect(mock.notifications).toHaveLength(2)
+    expect(computeInbox(useStore.getState()).find((i) => i.id === 'l1')?.interruption).toEqual({ reason: 'interrupted', at: 11, undelivered: true })
+    expect(mock.heldSessions.get('l1')?.interruption).toEqual({ reason: 'interrupted', at: 11, undelivered: true })
+  })
+
+  it('a message lost under a stop that is listed already notifies, and one under a wait does not (#3166)', async () => {
+    const mock = await working('s1', 'w1')
+    stops('s1', 3, { reason: 'network' })
+    stops('w1', 3, { reason: 'network', autoContinue: { tries: 0 } })
+    await vi.waitFor(() => expect(mock.notifications).toHaveLength(1))
+    send({ type: 'interruption', sessionId: 's1', interruption: { reason: 'network', at: 13, undelivered: true } })
+    send({ type: 'interruption', sessionId: 'w1', interruption: { reason: 'network', at: 13, autoContinue: { tries: 0 }, undelivered: true } })
+    await settled()
+    expect(mock.notifications.map((n) => n.body).slice(1)).toEqual(['Session s1 stopped: the network was lost. It did not get your message. Send it again'])
+  })
+
+  it('a message lost under a wait notifies once when the continue fails, however often the stop is said again (#3166)', async () => {
+    const mock = await working('w2')
+    stops('w2', 3, { reason: 'network', autoContinue: { tries: 0 } })
+    const lost = { reason: 'network' as const, at: 13, undelivered: true }
+    send({ type: 'interruption', sessionId: 'w2', interruption: { ...lost, autoContinue: { tries: 0 } } })
+    send({ type: 'interruption', sessionId: 'w2', interruption: lost })
+    await settled()
+    expect(mock.notifications).toEqual([])
+    for (const at of [14, 15, 16]) send({ type: 'interruption', sessionId: 'w2', interruption: { ...lost, at } })
+    await settled()
+    expect(mock.notifications.map((n) => n.body)).toEqual(['Session w2 stopped: the network was lost. It did not get your message. Send it again'])
+  })
+
+  it('a card over a lost message notifies, and one replaced at once only as the card that stands (#3166)', async () => {
+    const mock = await working('c1')
+    const listed = { reason: 'interrupted' as const, at: 21, undelivered: true }
+    mock.emit({ type: 'interruption', sessionId: 'c1', interruption: listed })
+    mock.emit({ type: 'turn_complete', sessionId: 'c1' })
+    await settled()
+    mock.emit({ type: 'state_change', sessionId: 'c1', state: 'working' })
+    ask('c1', 'r1')
+    ask('c1', 'r2')
+    await settled()
+    expect(mock.notifications.map((n) => n.body)).toEqual(['Session c1 stopped before it got your message. Send it again', 'Session c1 asks for approval'])
+  })
+
+  it('a stop the person has seen is said in the header when it comes again (#3166)', async () => {
+    await working('v1')
+    stops('v1', 3, { reason: 'quit' })
+    await settled()
+    send({ type: 'interruption', sessionId: 'v1', interruption: { reason: 'quit', at: 5, seen: true } })
+    await settled()
+    expect(lines()).toHaveLength(1)
+    useStore.setState({ raised: [] })
+    send({ type: 'interruption', sessionId: 'v1', interruption: { reason: 'quit', at: 6 } })
+    await settled()
+    expect(lines()).toEqual(['Session v1 stopped because Centralu quit or restarted'])
+  })
+
+  it.each([['in front', true, []], ['behind another app', false, ['Session o1 stopped because Centralu quit or restarted']]] as const)('a stop on screen is said only when the app is not in front, and a card always: %s', async (_, appFocused, stop) => {
+    const mock = await working('o1')
+    useStore.setState({ appFocused, view: 'focus', focusedSessionId: 'o1' })
+    stops('o1', 3, { reason: 'quit' })
+    expect(lines()).toEqual(stop)
+    mock.emit({ type: 'state_change', sessionId: 'o1', state: 'working' })
+    ask('o1', 'r1')
+    expect(lines()).toEqual(['Session o1 asks for approval'])
+  })
+
   it('several sessions stopped by one cause are each listed and in the header, with one desktop notification; errors notify one by one', async () => {
     const mock = await working('a', 'b', 'c', 'x', 'y')
     for (const [i, id] of ['a', 'b', 'c'].entries()) stops(id, 10 + i, { reason: 'limit' })

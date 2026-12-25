@@ -70,6 +70,7 @@ describe("a linked machine's mail news", () => {
   it('reaches the hub’s windows, never as something for the person to be told of', () => {
     const from = party(`session:${OWN}/w1`, { sessionId: 'w1' })
     expect(machine().event({ type: 'mail_changed', toPerson: true, arrived: { messageId: ROOT, from, needsReply: false, preview: 'hi' } })).toEqual({ type: 'mail_changed', toPerson: false })
+    expect(machine().event({ type: 'mail_changed', toPerson: false, chain: ROOT })).toEqual({ type: 'mail_changed', toPerson: false, chain: ROOT })
   })
 
   it("names the mails of a mail line in a session there as the machine's, live and stored alike", () => {

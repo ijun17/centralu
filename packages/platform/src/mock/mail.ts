@@ -26,7 +26,8 @@ export class MailMock {
   seed(spec: { from: MailParty; body: string; to?: MailParty; needsReply?: boolean; choices?: string[]; replyTo?: string }): string {
     const to = spec.to ?? PERSON
     const id = this.write({ sender: spec.from, to, body: spec.body, needsReply: spec.needsReply ?? true, ...(spec.choices ? { choices: spec.choices } : {}), ...(spec.replyTo ? { replyTo: spec.replyTo } : {}) })
-    this.emit({ type: 'mail_changed', toPerson: to.kind === 'person' })
+    const toPerson = to.kind === 'person'
+    this.emit({ type: 'mail_changed', toPerson, ...(toPerson || spec.from.kind === 'person' ? {} : { chain: this.must(id).item.rootId }) })
     return id
   }
 

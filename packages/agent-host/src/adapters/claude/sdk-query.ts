@@ -43,11 +43,11 @@ export const CLAUDE_AUTO_COMPACT_MIN = 100_000
 export const CLAUDE_AUTO_COMPACT_MAX = 1_000_000
 export const CLAUDE_AUTO_COMPACT_BUFFER = 33_000
 
-export function compactPointOff(passed: number | undefined, reported: number, modelWindow: number | null): number | null {
+export function compactPointOff(passed: number | undefined, reported: number, limit: number): number | null {
   if (!passed || !(reported > 0)) return null
   const expected = passed - CLAUDE_AUTO_COMPACT_BUFFER
   if (Math.abs(reported - expected) <= 1_000) return null
-  if (reported < expected && modelWindow !== null && modelWindow < passed) return null
+  if (reported < expected && limit < passed) return null
   return expected
 }
 

@@ -248,6 +248,18 @@ describe('mail kinds across a link (#2689)', () => {
     expect(seen.some((r) => r.includes(PERSON))).toBe(true)
   })
 
+  it('the hub’s windows hear when a session there settles a mail the person sent it (#3164)', async () => {
+    const { machine, hub } = await rig()
+    const sent = await hub.mail!.across.sendFrom(PERSON, { to: at(hub, `m1.${W1}`), text: 'Is the build green?', needsReply: true })
+    if (!sent.ok) throw new Error(sent.why)
+    const seen: string[][] = []
+    const off = hub.mail!.mailbox.onChange((c) => seen.push(c.recipients))
+    await tool(machine, W1, 'handled', { mailId: sent.messageId })
+    await eventually(() => hub.store.mailbox.messages.recipient(sent.messageId, at(hub, `m1.${W1}`))?.settled === 'done')
+    off()
+    expect(seen.some((r) => r.includes(PERSON))).toBe(true)
+  })
+
   it("a send made again after its answer was lost says whether it ended an ask there, as written the first time", async () => {
     const { hub } = await rig()
     const T = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, kind: 'ask', text: 'Fix it' }))

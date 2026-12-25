@@ -18,20 +18,25 @@ export type MailStore = {
   readonly moves: MailMoves
   transaction<T>(fn: () => T): T
   tellChanges(listener: () => void): void
+  tellRemovals(listener: () => void): void
 }
 
 export function mailStoreOf(db: Database.Database): MailStore {
   const t = new MailTable(db)
   const replies = new MailReplies(t)
   let listener = () => {}
+  let removed = () => {}
   const store: MailStore = {
-    messages: new MailMessages(t),
+    messages: new MailMessages(t, () => removed()),
     delivery: new MailDeliveryRows(t),
     replies,
     moves: new MailMoves(t, replies),
     transaction: (fn) => t.transaction(fn),
     tellChanges: (l) => {
       listener = l
+    },
+    tellRemovals: (l) => {
+      removed = l
     },
   }
   return watched(store, () => listener())
