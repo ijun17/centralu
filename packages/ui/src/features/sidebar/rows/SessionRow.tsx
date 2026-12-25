@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { SESSION_MIME, projectItemMime, siblingsMime } from '../reorder.js'
-import { INDENT } from '../layout.js'
+import { groupRow, type RowLevel } from '../layout.js'
 import { useDropLine, dropLine } from '../dragDrop.js'
 
 export function SessionRow({
@@ -11,6 +11,7 @@ export function SessionRow({
   draggable,
   nested,
   level,
+  onScreen,
   children,
 }: {
   id: string
@@ -19,7 +20,8 @@ export function SessionRow({
   onReorder: (draggedId: string, before: boolean) => void
   draggable: boolean
   nested?: boolean | number
-  level: keyof typeof INDENT
+  level: RowLevel
+  onScreen: boolean
   children: ReactNode
 }) {
   const drop = useDropLine(siblingsMime(parentId), onReorder)
@@ -27,7 +29,7 @@ export function SessionRow({
     <li
       data-nested={nested === true ? true : typeof nested === 'number' && nested > 0 ? nested : undefined}
       data-level={level}
-      className={`group/row relative ${INDENT[level]} ${dropLine(drop.edge)}`}
+      className={`group/row ${groupRow(level, onScreen)} ${dropLine(drop.edge, 'after:left-1.5')}`}
       draggable={draggable}
       onDragStart={(e) => {
         e.dataTransfer.setData(SESSION_MIME, id)

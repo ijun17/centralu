@@ -8,7 +8,7 @@ import { StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { APP_MIME, projectItemMime } from '../reorder.js'
-import { INDENT, rowButton } from '../layout.js'
+import { groupRow, rowButton, ROW_END } from '../layout.js'
 import { GroupToggle } from '../rows/GroupToggle.jsx'
 import { foldKeys } from '../rows/groupFold.js'
 
@@ -43,7 +43,7 @@ export function AppRow({
   const hint = waitsForYou ? 'asks you' : APP_HINT[app.info.status]
   return (
     <li
-      className={`relative ${INDENT[1]}`}
+      className={groupRow(1, active || hidesScreen)}
       data-level={1}
       data-folded={folded || undefined}
       draggable
@@ -53,14 +53,6 @@ export function AppRow({
         e.dataTransfer.effectAllowed = 'move'
       }}
     >
-      {sessions.length > 0 && (
-        <GroupToggle
-          folded={folded}
-          label={`${folded ? 'Show' : 'Hide'} the ${sessions.length === 1 ? 'session' : `${sessions.length} sessions`} of ${app.title}`}
-          testId={`app-fold-${app.key}`}
-          onToggle={() => onFold(!folded)}
-        />
-      )}
       <button
         type="button"
         onClick={() => openApp(app.projectId, app.appId)}
@@ -69,7 +61,7 @@ export function AppRow({
         data-status={app.info.status}
         aria-current={active ? 'page' : undefined}
         title={app.status.reason ?? app.info.description ?? undefined}
-        className={rowButton(active || hidesScreen, busy ? 'pr-9' : 'pr-3')}
+        className={rowButton}
       >
         <span className={`flex size-[17px] shrink-0 items-center justify-center ${app.status.runnable ? '' : 'opacity-50'}`}>
           <MiniappIcon miniapp={app.info} />
@@ -85,8 +77,16 @@ export function AppRow({
           </span>
         )}
       </button>
-      {busy && (
-        <span className="absolute right-1.5 top-1/2 flex -translate-y-1/2">
+      {sessions.length > 0 && (
+        <GroupToggle
+          folded={folded}
+          label={`${folded ? 'Show' : 'Hide'} the ${sessions.length === 1 ? 'session' : `${sessions.length} sessions`} of ${app.title}`}
+          testId={`app-fold-${app.key}`}
+          onToggle={() => onFold(!folded)}
+        />
+      )}
+      <span className={ROW_END}>
+        {busy && (
           <IconButton
             label={`Stop ${app.title}: running ${app.info.busy}. It starts again the next time something needs it`}
             onClick={() => void stopApp({ key: app.key, appId: app.appId, projectId: app.projectId })}
@@ -95,8 +95,8 @@ export function AppRow({
           >
             <StopIcon />
           </IconButton>
-        </span>
-      )}
+        )}
+      </span>
     </li>
   )
 }

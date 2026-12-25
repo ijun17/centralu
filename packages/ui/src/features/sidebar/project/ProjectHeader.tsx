@@ -13,7 +13,7 @@ import { MachineBadge } from '../../machines/MachineTag.jsx'
 import { APP_MIME, PROJECT_MIME, projectItemMime } from '../reorder.js'
 import { usePresence } from '../../../components/presence.js'
 import { foldSummary } from '../fold.js'
-import { projectRow } from '../layout.js'
+import { PROJECT_NAME, projectRow } from '../layout.js'
 import { ProjectDetail } from './ProjectDetail.jsx'
 import { ProjectFold } from './ProjectFold.jsx'
 import { ProjectMenu } from '../menus/ProjectMenu.jsx'
@@ -80,7 +80,7 @@ export function ProjectHeader({
         }}
       >
         <ProjectFold name={project.name} folded={folded} onToggle={onToggleFold} />
-        <span className="flex min-w-0 items-baseline gap-1">
+        <span className={PROJECT_NAME}>
           <Tooltip content={<ProjectDetail project={project} appBlocked={appBlocked} />} testId={`project-tip-${project.name}`}>
             <button
               type="button"

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { isInTurn, type SessionSummary } from '@cc/core'
 import { useStore, type AppState } from '../../store/store.js'
 import { useSelectedSessionId } from '../../store/selectors.js'
-import { GROUP_END, INDENT, ROW_PAD, menuRow, rowMenuSpot } from './layout.js'
+import { GROUP_END, ROW_PAD, menuRow, rowMenuSpot, rowStart } from './layout.js'
 import { RowMenu } from './menus/RowMenu.jsx'
 import { MenuItem, thenClose } from '../../components/Menu.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
@@ -96,7 +96,7 @@ function AssistantChildren({ assistantId, view }: { assistantId: string | null; 
           {current.map(row)}
           {earlier.length > 0 && (
             <>
-              <li className={`${INDENT[1]} ${ROW_PAD} pt-1 text-2xs text-ink-faint`} data-testid="assistant-children-earlier">
+              <li className={`${rowStart(1)} ${ROW_PAD} pt-1 text-2xs text-ink-faint`} data-testid="assistant-children-earlier">
                 Started by an earlier assistant
               </li>
               {earlier.map(row)}

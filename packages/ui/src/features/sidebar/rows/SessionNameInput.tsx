@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { isPlainEnter, isPlainEscape } from '../../../app/keys.js'
-import { rowButton } from '../layout.js'
 
 export function SessionNameInput({
   id,
@@ -23,7 +22,7 @@ export function SessionNameInput({
   return (
     <input
       autoFocus
-      className={`${rowButton(true, 'pr-3')} outline-none`}
+      className="h-full min-w-0 flex-1 bg-transparent pr-3 outline-none"
       value={text}
       onChange={(e) => setText(e.target.value)}
       onFocus={(e) => {
