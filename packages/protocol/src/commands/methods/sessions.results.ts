@@ -8,6 +8,7 @@ import {
   ModelOption,
   SleepPolicy,
   ToolSetup,
+  KnownTool,
   ToolStatus,
   UsageSnapshot,
 } from '../../entities.js'
@@ -94,6 +95,7 @@ export const sessionsResults = {
   }),
   'agents.capabilities': AdapterCapabilities,
   'agents.detect': z.array(ToolStatus),
+  'agents.known': z.array(KnownTool),
   'agents.installTool': ToolSetup,
   'agents.cancelInstallTool': ToolSetup,
   'agents.signIn': ToolSetup,

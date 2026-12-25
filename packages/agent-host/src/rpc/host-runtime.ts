@@ -69,6 +69,7 @@ export function windowHost(deps: WindowHostDeps) {
     }),
     machines: () => deps.links.all(),
     order: storeProjectOrder(deps.store),
+    reportsChanged: () => deps.emit({ type: 'reports_changed' }),
   })
   let elevated: boolean | null = null
   let logon: HostLogon | null = null

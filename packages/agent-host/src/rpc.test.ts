@@ -166,6 +166,17 @@ describe('agents.detect and the setup actions', () => {
     expect(found.every((t) => RpcMethods['agents.detect'].result.safeParse([t]).success)).toBe(true)
   })
 
+  it('names the tools without asking any of them, for a window that is starting (#3188)', async () => {
+    const detect = vi.fn()
+    const unasked = { ...(adapter('t1', { installed: true, loggedIn: true }) as object), detect, deleteExternalConversation: async () => {} } as never
+    const known = await createRpcHandler(NO_HOST, new Map([['t1', unasked], ['t2', adapter('t2', { installed: false, loggedIn: false })]]), {})('agents.known', {})
+    expect(known).toEqual([
+      { name: 't1', label: 'T1', mark: 't', install: 'install t1', login: 'login t1', deletesConversation: true },
+      { name: 't2', label: 'T2', mark: 't', install: 'install t2', login: 'login t2', deletesConversation: false },
+    ])
+    expect(detect).not.toHaveBeenCalled()
+  })
+
   it('a tool whose refused sign-in is being replaced cannot be used before it ends (#3104)', async () => {
     const setup = (state: string) => ({ state, install: 'terminal', signIn: 'terminal' })
     const inState = (state: string) => ({ ...(adapter('t1', { installed: true, loggedIn: true }) as object), detect: async () => ({ installed: true, loggedIn: true, detail: '', setup: setup(state) }) }) as never

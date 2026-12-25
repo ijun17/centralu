@@ -19,7 +19,7 @@ export function EvidencePanel() {
   const setPanelWidth = useStore((s) => s.setPanelWidth)
   const zoom = useTextZoom()
   const [resizing, setResizing] = useState(false)
-  const isRepo = !!project?.git
+  const isRepo = !!project?.git || !!project?.gitUnread
   const overRef = useRef<HTMLElement>(null)
   const { narrow, over } = useOver('panel', overRef)
   const [overOnce, setOverOnce] = useState(over)
