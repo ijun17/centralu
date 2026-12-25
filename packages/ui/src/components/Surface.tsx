@@ -1,4 +1,4 @@
-import type { ComponentPropsWithRef, ElementType, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ComponentPropsWithRef, ElementType, ReactNode } from 'react'
 
 export function Surface<T extends ElementType = 'div'>({
   as,
@@ -19,4 +19,8 @@ export function Surface<T extends ElementType = 'div'>({
       {children}
     </Tag>
   )
+}
+
+export function SurfaceButton({ className = '', ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'>) {
+  return <button type="button" className={`block w-full text-left ${className}`.trim()} {...rest} />
 }

@@ -3,7 +3,7 @@ import { AUTH_REQUIRED, RpcError } from '../acp/connection.js'
 import { FakeAcpPeer } from '../acp/fake-peer.test-helpers.js'
 import type { AgentSpawnSpec } from '../contract.js'
 import { ReplayPeer, replaySpawner } from '../frames/replay.test-helpers.js'
-import { InstallFailure } from './failure.js'
+import { SetupFailure } from '../core/setup-failure.js'
 import { runSignIn, signInFailure, signInUrl } from './sign-in.js'
 import { agyStderrLine } from './shape.js'
 import { agyRecording, exists, fakeInstall, HOST_TEST_PLATFORM, inVersion, leftovers, TEST_ARCHIVE, tempData } from './agent-files.test-helpers.js'
@@ -77,8 +77,8 @@ describe("Antigravity's sign-in", () => {
       () => null,
       (e: unknown) => e,
     )
-    expect(failure).toBeInstanceOf(InstallFailure)
-    expect((failure as InstallFailure).reason).toBe('cancelled')
+    expect(failure).toBeInstanceOf(SetupFailure)
+    expect((failure as SetupFailure).reason).toBe('cancelled')
     expect(peers[0]!.killed || peers[0]!.exitCode !== null).toBe(true)
   })
 
@@ -169,7 +169,7 @@ describe("Antigravity's sign-in", () => {
       () => null,
       (e: unknown) => e,
     )
-    expect((failure as InstallFailure).reason).toBe('failed')
+    expect((failure as SetupFailure).reason).toBe('failed')
     expect(leftovers(h, '.sign-in-')).toEqual([])
     expect(exists(h.geminiHome)).toBe(false)
   })
@@ -186,7 +186,7 @@ describe("Antigravity's sign-in", () => {
       () => null,
       (e: unknown) => e,
     )
-    expect((failure as InstallFailure).reason).toBe('failed')
+    expect((failure as SetupFailure).reason).toBe('failed')
     expect(leftovers(h, '.sign-in-')).toEqual([])
   })
 })

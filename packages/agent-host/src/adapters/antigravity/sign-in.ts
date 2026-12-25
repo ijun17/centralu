@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, RpcError } from '../acp/connection.js'
+import { httpsPage, scrubbed } from '../core/sign-in.js'
 import { startToolProcess } from '../core/tool-process.js'
 import { lineSplitter } from '../../transport/json-lines.js'
 import { asObj } from '../../kernel/json-value.js'
 import type { Platform } from '../../os.js'
-import { browserFolder, openInBrowser, type AgyHome, type HelperPlaces } from './agent-files.js'
-import { InstallFailure } from './failure.js'
+import { openInBrowser } from '../../os/open-browser.js'
+import { browserFolder, type AgyHome, type HelperPlaces } from './agent-files.js'
+import { SetupFailure } from '../core/setup-failure.js'
 import { agyLaunch } from './launch.js'
 import { AGY_RELEASE, type AgyArchive } from './release.js'
 import { agyStderrLine } from './shape.js'
@@ -29,14 +31,7 @@ const AuthResult = z.looseObject({ _meta: z.looseObject({ antigravity: z.looseOb
 const URL_LINE = /Open the following link to authenticate the ACP server:\s*(\S+)/
 
 export function signInUrl(raw: string): string | null {
-  try {
-    const url = new URL(raw.trim())
-    if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.port !== '') return null
-    if (url.hostname !== 'google.com' && !url.hostname.endsWith('.google.com')) return null
-    return url.toString()
-  } catch {
-    return null
-  }
+  return httpsPage(raw, (host) => host === 'google.com' || host.endsWith('.google.com'))?.toString() ?? null
 }
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
@@ -70,7 +65,7 @@ export async function runSignIn(home: AgyHome, archive: AgyArchive, signal: Abor
   const folder = await browserFolder(home, deps.platform, deps.helperPlaces)
   if (folder.browser === '') {
     console.error(`[Antigravity] sign-in refused: ${folder.why}`)
-    throw new InstallFailure('failed', `Antigravity cannot sign in: ${folder.why}`)
+    throw new SetupFailure('failed', `Antigravity cannot sign in: ${folder.why}`)
   }
   const openUrl = deps.openUrl ?? ((url: string) => openInBrowser(url, deps.platform))
   let opened = false
@@ -88,7 +83,7 @@ export async function runSignIn(home: AgyHome, archive: AgyArchive, signal: Abor
   const abort = () => void conn?.dispose(500)
   signal.addEventListener('abort', abort, { once: true })
   try {
-    if (signal.aborted) throw new InstallFailure('cancelled', 'The sign-in was cancelled')
+    if (signal.aborted) throw new SetupFailure('cancelled', 'The sign-in was cancelled')
     const launch = agyLaunch(home, archive, folder)
     const spec: AgentSpawnSpec = { ...launch, cwd: home.root, env: { ...process.env, ...launch.env } }
     const proc = startToolProcess(spec, deps.spawn ? { spawn: deps.spawn } : {})
@@ -123,28 +118,24 @@ export async function runSignIn(home: AgyHome, archive: AgyArchive, signal: Abor
   }
 }
 
-export function signInFailure(err: unknown, signal: AbortSignal): InstallFailure {
-  if (err instanceof InstallFailure) return err
-  if (signal.aborted) return new InstallFailure('cancelled', 'The sign-in was cancelled')
-  const timedOut = new InstallFailure('timed_out', 'Sign-in timed out: the browser did not finish within 5 minutes')
+export function signInFailure(err: unknown, signal: AbortSignal): SetupFailure {
+  if (err instanceof SetupFailure) return err
+  if (signal.aborted) return new SetupFailure('cancelled', 'The sign-in was cancelled')
+  const timedOut = new SetupFailure('timed_out', 'Sign-in timed out: the browser did not finish within 5 minutes')
   if (err instanceof RpcError) {
     if (AUTH_FLOW_TIMED_OUT.test(err.message)) return timedOut
     if (err.code === AUTH_REQUIRED && asObj(err.data).reason === 'onboarding_failed') {
       const verify = VERIFY_URL.exec(err.message)?.[1]
       const url = verify ? signInUrl(verify) : null
-      return new InstallFailure('ineligible', 'Google did not set up Antigravity for this account', url ?? undefined)
+      return new SetupFailure('ineligible', 'Google did not set up Antigravity for this account', url ?? undefined)
     }
-    return new InstallFailure('failed', `Antigravity's sign-in failed: ${scrubbed(err.message)}`)
+    return new SetupFailure('failed', `Antigravity's sign-in failed: ${scrubbed(err.message)}`)
   }
   const message = err instanceof Error ? err.message : String(err)
   if (/^No response for authenticate$/.test(message)) return timedOut
-  return new InstallFailure('failed', `Antigravity's sign-in failed: ${scrubbed(message)}`)
+  return new SetupFailure('failed', `Antigravity's sign-in failed: ${scrubbed(message)}`)
 }
 
 const VERIFY_URL = /Verification URL:\s*(\S+)/i
 
 const AUTH_FLOW_TIMED_OUT = /Timed out waiting for the authentication flow/i
-
-function scrubbed(text: string): string {
-  return text.replace(/https?:\/\/\S+/gi, '(address)').replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '(email)')
-}

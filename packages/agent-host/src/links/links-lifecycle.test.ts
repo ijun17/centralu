@@ -461,7 +461,7 @@ describe('a link to a host that can prove it holds the token', () => {
   })
 })
 
-describe('a secret for a session of a linked computer (#3014)', () => {
+describe('a secret for a linked computer (#3014, #3104)', () => {
   const MARKER = 'marker-value-3014'
 
   async function behindRelay(toHub: (frame: Record<string, unknown>) => Record<string, unknown>, cutAt?: string) {
@@ -496,7 +496,8 @@ describe('a secret for a session of a linked computer (#3014)', () => {
     const [project] = await u.call('projects.list')
     const session = await u.call('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude' })
     const save = () => u.call('secrets.save', { sessionId: session.id, file: 'ab'.repeat(16), value: `${MARKER}\r\n` })
-    return { save, logged, fromHub }
+    const signIn = (key: string) => u.call('agents.signInWithKey', { tool: 'claude', machine: hub.links.list()[0]!.id, key })
+    return { save, signIn, logged, fromHub }
   }
 
   it('is written there, byte for byte, and the window gets its path there', async () => {
@@ -511,6 +512,17 @@ describe('a secret for a session of a linked computer (#3014)', () => {
     await expect(save()).rejects.toThrow('Remote box runs an older Centralu that cannot take a secret. Update it, then send again. Nothing was sent.')
     expect(fromHub.join('\n')).not.toMatch(/secrets\.save|marker-value/)
     expect(logged.join('\n')).not.toContain(MARKER)
+  })
+
+  it('an API key goes to the tool there, and never to one that would not take it', async () => {
+    const now = await behindRelay((f) => f)
+    await expect(now.signIn(MARKER)).rejects.toThrow(/signed in from a terminal/)
+    expect(now.fromHub.join('\n')).toContain('agents.signInWithKey')
+    expect(now.logged.join('\n')).not.toContain(MARKER)
+    const older = await behindRelay(({ takesSignInKey: _, ...f }) => f)
+    await expect(older.signIn(MARKER)).rejects.toThrow('Remote box runs an older Centralu that cannot take an API key. Update it, then save it again. Nothing was sent.')
+    expect(older.fromHub.join('\n')).not.toMatch(/signInWithKey|marker-value/)
+    expect(older.logged.join('\n')).not.toContain(MARKER)
   })
 
   it('whose link breaks while it is on its way fails without its value in the reason or the log', async () => {

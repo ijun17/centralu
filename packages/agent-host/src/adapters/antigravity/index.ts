@@ -157,7 +157,7 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
 
 export class AntigravityAdapter extends AcpAdapter {
   readonly tool = 'antigravity'
-  readonly setup: AgySetup
+  override readonly setup: AgySetup
 
   constructor(profile: AgyProfile = antigravityProfile(), spawn?: (spec: AgentSpawnSpec) => AgentProcess) {
     super(profile, spawn)

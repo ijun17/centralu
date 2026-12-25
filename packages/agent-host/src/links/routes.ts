@@ -3,7 +3,7 @@ import { isObj, type Obj } from '../kernel/json-value.js'
 import type { Qualifier } from './qualifier.js'
 
 type ParamsFix = (p: Record<string, unknown>, q: Qualifier) => Record<string, unknown>
-type ResultFix = (r: unknown, q: Qualifier) => unknown
+export type ResultFix = (r: unknown, q: Qualifier) => unknown
 
 export type Route =
   | { kind: 'hub' }

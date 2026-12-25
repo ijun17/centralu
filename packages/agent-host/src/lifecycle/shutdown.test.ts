@@ -77,6 +77,7 @@ function parts() {
     sessions: {
       disposeAll: () => (did.push('sessions end'), sessionsDone),
     },
+    signIns: { stop: async () => void did.push('sign-ins') },
     appChanges: { dispose: rec('mini app changes') },
     themes: { close: rec('themes') },
     reports: { close: rec('reports') },
@@ -104,12 +105,13 @@ describe('the stop plan', () => {
     expect(stop.did.indexOf('record ended')).toBeLessThan(stop.did.indexOf('terminals end'))
   })
 
-  it('app processes stop while the sessions are still cleaning up, not after', async () => {
+  it('app processes and sign-ins stop while the sessions are still cleaning up, not after', async () => {
     const f = parts()
     const run = runSteps(stopPlan(f.p), () => {})
     await new Promise((r) => setTimeout(r, 0))
     expect(f.did).toContain('sessions end')
     expect(f.did).toContain('apps')
+    expect(f.did).toContain('sign-ins')
     expect(f.did).not.toContain('server')
     f.releaseSessions()
     await run
