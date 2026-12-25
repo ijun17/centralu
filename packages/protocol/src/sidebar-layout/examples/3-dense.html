@@ -1,0 +1,35 @@
+<style>
+  .top { padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  row { display: flex; align-items: center; gap: 6px; border-radius: 4px; color: var(--ink-muted); font-size: 12px; }
+  row:hover { background-color: var(--surface-hover); }
+  row[selected] { background-color: var(--surface-selected); color: var(--ink); }
+
+  .loud row { height: 24px; padding: 0 8px; color: var(--ink); }
+  .line { display: flex; gap: 6px; padding: 2px 6px; border-bottom: 1px solid var(--line); }
+  .line name { width: 72px; font-size: 11px; line-height: 21px; }
+  .tiles { display: flex; flex-wrap: wrap; flex: 1; gap: 1px; min-width: 0; }
+  .tiles row { padding: 2px; }
+  session, miniapp { display: contents; }
+  @container (max-width: 210px) { .line { display: block; } }
+</style>
+
+<div class="top"><assistant/></div>
+<scroll>
+  <div class="loud">
+    <session for="sessions.waiting"><row><mark/><name/></row></session>
+    <session for="sessions.stopped"><row><mark/><name/></row></session>
+  </div>
+  <project for="projects">
+    <div class="line">
+      <row><name/></row>
+      <div class="tiles">
+        <session for="project.sessions"><row><mark/></row><children/></session>
+        <miniapp for="project.miniapps">
+          <row><mark/></row>
+          <session for="miniapp.sessions"><row><mark/></row><children/></session>
+        </miniapp>
+      </div>
+    </div>
+  </project>
+</scroll>
+<div class="top"><add-project/></div>

@@ -1,0 +1,51 @@
+<style>
+  .top { padding: 10px 8px 0; }
+  .title { display: flex; gap: 6px; padding: 16px 14px 4px; color: var(--ink-faint); font-size: 11px; }
+  .loud { color: var(--ink); font-weight: 600; }
+
+  row { display: flex; align-items: center; gap: 8px; margin: 0 8px; padding: 3px 6px; border-radius: 6px;
+        color: var(--ink-muted); font-size: 12px; transition: background-color 150ms; }
+  row:hover { background-color: var(--surface-hover); }
+  row[selected] { background-color: var(--surface-selected); color: var(--ink); }
+  row[look="waiting"] { margin-bottom: 4px; padding: 8px 8px; border-left: 3px solid var(--ink-signal);
+                      background-color: var(--surface-raised); color: var(--ink); font-size: 14px; }
+  row[look="stopped"] { margin-bottom: 4px; padding: 6px 8px; border-left: 3px dashed var(--ink-signal); color: var(--ink); }
+
+  .text { flex: 1; min-width: 0; }
+  .where { color: var(--ink-faint); font-size: 11px; }
+  .dot { width: 6px; height: 6px; border-radius: 3px; background-color: var(--ink-muted); animation: beat 1600ms ease-in-out infinite; }
+  @keyframes beat { from { transform: scale(1); opacity: 1; } 50% { transform: scale(0.5); opacity: 0.4; } to { transform: scale(1); opacity: 1; } }
+  actions { opacity: 0; }
+  row:hover actions { opacity: 1; }
+  @container (max-width: 210px) { .where { display: none; } }
+</style>
+
+<div class="top"><search/></div>
+<scroll>
+  <div class="title loud" if="sessions.waiting"><span>Waiting for you</span><span>{sessions.waiting.count}</span></div>
+  <session for="sessions.waiting">
+    <row><mark/><div class="text"><name/><div class="where">{project.name}</div></div><actions/></row>
+  </session>
+  <div class="title loud" if="sessions.stopped"><span>Stopped</span><span>{sessions.stopped.count}</span></div>
+  <session for="sessions.stopped">
+    <row><mark/><div class="text"><name/><div class="where">{project.name}</div></div><actions/></row>
+  </session>
+  <div class="title" if="sessions.working"><span>Working</span><span>{sessions.working.count}</span></div>
+  <session for="sessions.working">
+    <row><mark/><div class="text"><name/></div><div class="dot"/><actions/></row>
+  </session>
+  <div class="title" if="sessions.paused"><span>Waiting on background work</span></div>
+  <session for="sessions.paused">
+    <row><mark/><div class="text"><name/></div><actions/></row>
+  </session>
+  <div class="title" if="sessions.finished"><span>At rest</span><span>{sessions.finished.count}</span></div>
+  <session for="sessions.finished">
+    <row><div class="text"><name/></div><span class="where">{project.name}</span><actions/></row>
+  </session>
+  <div class="title"><span>Projects</span><add-project/></div>
+  <project for="projects">
+    <row><div class="text"><name/></div><badges/><actions/></row>
+    <miniapp for="project.miniapps"><row><mark/><div class="text"><name/></div><badges/><actions/></row></miniapp>
+  </project>
+  <div class="top"><assistant/><grid/><report/></div>
+</scroll>

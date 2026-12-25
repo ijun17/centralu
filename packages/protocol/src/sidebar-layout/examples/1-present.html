@@ -1,0 +1,52 @@
+<style>
+  .top { padding: 10px 8px 0; }
+  search { margin-bottom: 8px; }
+  .head { display: flex; align-items: center; margin: 20px 8px 0 17px; padding-bottom: 4px; }
+  .head span { flex: 1; color: var(--ink-faint); font-size: 12px; font-weight: 500; }
+  scroll { padding: 1px 8px 10px; }
+  project[away] { opacity: 0.6; }
+  .list { padding-bottom: 10px; }
+
+  row { display: flex; align-items: center; height: 27px; padding: 0 6px 0 18px; border-radius: 4px;
+        color: var(--ink-muted); font-size: 13px; transition: background-color 150ms, color 150ms; }
+  row:hover { background-color: color-mix(in oklab, var(--surface-selected) 50%, transparent); color: var(--ink); }
+  row[selected] { background-color: var(--surface-selected); color: var(--ink); }
+  row[level="2"] { padding-left: 38px; }
+  row[level="3"] { padding-left: 58px; }
+  row[level="4"] { padding-left: 78px; }
+  row[level="5"] { padding-left: 98px; }
+  .project { height: 29px; padding-left: 2px; color: var(--ink); font-weight: 500; letter-spacing: -0.025em; }
+
+  arrow { width: 28px; }
+  mark { margin-right: 8px; }
+  badges { margin-left: 6px; }
+  counts { margin-left: auto; }
+  actions { margin-left: auto; opacity: 0; transition: opacity 150ms; }
+  .project actions { margin-left: 4px; }
+  row:hover actions { opacity: 1; }
+</style>
+
+<div class="top"><search/><assistant/><grid/><report/></div>
+<div class="head"><span>Projects</span><add-project/></div>
+<scroll>
+  <project for="projects">
+    <row class="project" press="fold"><arrow/><name/><badges/><counts/><actions/></row>
+    <fold>
+      <div class="list">
+        <session for="project.sessions">
+          <row><arrow/><mark/><name/><badges/><actions/></row>
+          <fold><children/></fold>
+        </session>
+        <miniapp for="project.miniapps">
+          <row><arrow/><mark/><name/><badges/><actions/></row>
+          <fold>
+            <session for="miniapp.sessions">
+              <row><arrow/><mark/><name/><badges/><actions/></row>
+              <fold><children/></fold>
+            </session>
+          </fold>
+        </miniapp>
+      </div>
+    </fold>
+  </project>
+</scroll>

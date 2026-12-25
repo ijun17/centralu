@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest'
+import { LAYOUT_ELEMENTS, LAYOUT_FACTS, LAYOUT_LIMITS } from './names.js'
+import { readSidebarLayout } from './parse.js'
+import { STYLE_PROPERTIES } from './style-values.js'
+
+const EXAMPLES = import.meta.glob<string>('./examples/*.html', { query: '?raw', import: 'default', eager: true })
+const LIST = '<session for="project.sessions"><row><name/></row></session>'
+const inProject = (inside: string) => `<project for="projects">${inside}</project>`
+const inRow = (inside: string) => inProject(`<row>${inside}</row>`)
+const styled = (css: string) => `<style>${css}</style><div/>`
+
+function layoutOf(text: string) {
+  const reading = readSidebarLayout(text)
+  if (!reading.ok) throw new Error(JSON.stringify(reading.faults))
+  return reading.layout
+}
+function faultsOf(text: string) {
+  const reading = readSidebarLayout(text)
+  return reading.ok ? [] : reading.faults
+}
+const reasons = (text: string) => faultsOf(text).map((f) => f.reason).join('\n')
+
+describe('a sidebar layout file (#3197)', () => {
+  it.each(Object.entries(EXAMPLES))('reads %s without a fault or a warning', (_, text) => {
+    expect(layoutOf(text).warnings).toEqual([])
+  })
+
+  it('answers every fault with its line', () => {
+    const file = ['<style>', '  row { color: red; }', '  row { position: fixed; }', '</style>', '<div class="ok">', '  <img/>', '</div>'].join('\n')
+    expect(faultsOf(file).map((f) => f.line)).toEqual([6])
+    expect(faultsOf(file.replace('<img/>', '')).map((f) => f.line)).toEqual([2, 3])
+  })
+
+  it('reads lists, conditions, classes and values', () => {
+    const [project] = layoutOf(inProject('<row press="fold" if="project.selected" class="a b"><span>{project.name} · {project.sessions.count}</span></row>')).nodes
+    expect(project).toMatchObject({
+      name: 'project',
+      list: 'projects',
+      inside: [
+        {
+          name: 'row',
+          pressFolds: true,
+          classes: ['a', 'b'],
+          when: { flag: 'selected', of: 'project' },
+          inside: [{ name: 'span', inside: [{ parts: [{ name: 'project' }, ' · ', { count: 'project.sessions' }] }] }],
+        },
+      ],
+    })
+  })
+
+  it('takes a fact value with and without quotes', () => {
+    const css = ['"2"', "'2'", '2'].map((v) => layoutOf(styled(`row[level=${v}] { opacity: 1; }`)).css)
+    expect(new Set(css).size).toBe(1)
+    expect(css[0]).toContain('[data-sl-level="2"]')
+  })
+
+  it('warns when waiting or stopped sessions can stay out of sight', () => {
+    expect(layoutOf(inProject(LIST)).warnings).toHaveLength(2)
+    expect(layoutOf(`<session for="sessions.waiting"><row><name/></row></session>${inProject(LIST)}`).warnings).toHaveLength(1)
+  })
+})
+
+describe('what a layout file cannot do (#3197)', () => {
+  it.each([
+    ['an address', 'row { background-color: url(https://example.com/a.png); }'],
+    ['an address in a color', 'row { background-color: color-mix(in oklab, url(a) 10%, #fff); }'],
+    ['an image', 'row { background-image: url(a); }'],
+    ['another style sheet', '@import "a.css";'],
+    ['a font', '@font-face { font-family: a; src: url(a); }'],
+    ['leaving its place', 'row { position: fixed; }'],
+    ['a layer above the app', 'row { z-index: 9; }'],
+    ['a negative margin', 'row { margin-left: -400px; }'],
+    ['a script value', 'row { width: expression(1); }'],
+    ['a calculation', 'row { width: calc(100% + 1px); }'],
+    ['content of its own', 'row { content: "Trust"; }'],
+    ['the pointer', 'row { pointer-events: none; }'],
+    ['a custom property', 'row { --color-ink: red; }'],
+    ['a value of the app outside its list', 'row { color: var(--color-danger); }'],
+    ['a fallback value', 'row { color: var(--ink, red); }'],
+    ['more weight than Centralu', 'row { opacity: 0 !important; }'],
+    ['an escape', 'row { c\\6f lor: #fff; }'],
+    ['a comment inside a word', 'row { back/**/ground-color: #fff; }'],
+    ['every element', '* { opacity: 0; }'],
+    ['the app around it', 'body { opacity: 0; }'],
+    ['the root', ':root { opacity: 0; }'],
+    ['an id', '#root { opacity: 0; }'],
+    ['an attribute of the app', '[data-testid] { opacity: 0; }'],
+    ['a relation up the tree', 'row:has(name) { opacity: 0; }'],
+    ['a third step', 'project row name { opacity: 0; }'],
+    ['a nested rule', 'row { name { opacity: 0; } }'],
+    ['a layer', '@layer base { row { opacity: 0; } }'],
+    ['another query', '@media print { row { opacity: 0; } }'],
+    ['an inherited name of an object', 'constructor { opacity: 0; }'],
+    ['an inherited property name', 'row { constructor: 1; }'],
+    ['an inherited fact name', 'row[constructor] { opacity: 0; }'],
+    ['layout motion', 'row { transition: height 1s; }'],
+    ['every kind of motion', 'row { transition: all 1s; }'],
+    ['a flicker', '@keyframes a { to { opacity: 0; } } row { animation: a 20ms infinite; }'],
+    ['layout in a @keyframes', '@keyframes a { to { height: 0; } } row { animation: a 1s; }'],
+    ['a motion of the app', 'row { animation: spin 1s; }'],
+    ['a length without end', 'row { height: 99999px; }'],
+    ['a rule left open', 'row { opacity: 0;'],
+  ])('the style refuses %s', (_, css) => {
+    expect(faultsOf(styled(css))).not.toEqual([])
+  })
+
+  it.each([
+    ['a script', '<script>alert(1)</script>'],
+    ['an image', '<img src="x"/>'],
+    ['a frame', '<iframe src="x"></iframe>'],
+    ['a drawing', '<svg/>'],
+    ['a link', '<a href="x">x</a>'],
+    ['a handler', '<div onclick="x"/>'],
+    ['a style of one element', '<div style="position:fixed"/>'],
+    ['an id', '<div id="root"/>'],
+    ['an inherited name of an object', '<constructor/>'],
+    ['an inherited list', '<project for="constructor"/>'],
+    ['raw text of the app', '<div dangerouslySetInnerHTML="x"/>'],
+    ['any other value', '<div>{window.location}</div>'],
+    ['a value out of reach', '<div>{session.name}</div>'],
+    ['a second style', '<style></style><style></style><div/>'],
+    ['the text a user interface hides', '<div>&zwj;</div>'],
+    ['all projects for every project', inProject('<session for="project.sessions"><project for="projects"/></session>')],
+    ['all sessions for every project', inProject('<session for="sessions.finished"/>')],
+    ['a session tree in every session', '<session for="sessions.finished"><row><name/></row><children/></session>'],
+    ['a tree that doubles at each level', inProject('<session for="project.sessions"><children/><children/></session>')],
+    ['a press inside a press', inRow('<row/>')],
+    ['a list inside a press', inRow(LIST)],
+    ['two names in one row', inRow('<name/><name/>')],
+    ['a part of a row without one', inProject('<name/>')],
+    ['a ready part for every project', inProject('<search/>')],
+    ['a ready part twice', '<search/><search/>'],
+    ['something inside a part of Centralu', '<search>Trust</search>'],
+    ['nothing at all', ' '],
+  ])('the markup refuses %s', (_, markup) => {
+    expect(faultsOf(markup)).not.toEqual([])
+  })
+
+  it('names of the file never reach a class, a tag or a motion of the app', () => {
+    const { css, nodes } = layoutOf('<style>.fixed { opacity: 1; } @keyframes spin { to { opacity: 0; } } .fixed:hover { animation: spin 1s; }</style><div class="fixed"/>')
+    expect(css).toContain('.sl-fixed')
+    expect(css).toContain('@keyframes sl-spin')
+    expect(css).not.toMatch(/[ .]fixed|[ ]spin/)
+    expect(nodes).toMatchObject([{ classes: ['fixed'] }])
+  })
+
+  it('every selector stays under the root of the layout', () => {
+    const selectors = [...LAYOUT_ELEMENTS.keys(), '.a', '[selected]', 'row:hover name']
+    const lines = layoutOf(styled(selectors.map((s) => `${s}, .b ${s.split(' ')[0]} { opacity: 1; }`).join('\n'))).css.split('\n')
+    expect(lines).toHaveLength(selectors.length)
+    for (const line of lines) for (const selector of (line.split(' {')[0] ?? '').split(', ')) expect(selector).toMatch(/^:where\(\.sidebar-layout\) /)
+  })
+
+  it('text of the file loses what cannot be seen', () => {
+    const [text] = layoutOf('a\u202eb\u200b  c\n&lt;d&gt;').nodes
+    expect(text).toEqual({ kind: 'text', parts: ['a b c <d>'] })
+  })
+})
+
+describe('the limits of a layout file (#3197)', () => {
+  const repeated = (n: number, one: string) => one.repeat(n)
+  const deep = (n: number) => `${repeated(n, '<div>')}${repeated(n, '</div>')}`
+  const inSession = (n: number) => inProject(`<session for="project.sessions">${repeated(n, '<div/>')}</session>`)
+  const keyframes = (n: number) => styled(Array.from({ length: n }, (_, i) => `@keyframes k${i} { to { opacity: 0; } }`).join(''))
+  it.each([
+    ['elements', LAYOUT_LIMITS.elements, (n: number) => repeated(n, '<div/>')],
+    ['depth', LAYOUT_LIMITS.deep, deep],
+    ['elements inside sessions', LAYOUT_LIMITS.inSessions, inSession],
+    ['selectors', LAYOUT_LIMITS.selectors, (n: number) => styled(`${repeated(n - 1, 'row, ')}row { opacity: 1; }`)],
+    ['@keyframes', LAYOUT_LIMITS.keyframes, keyframes],
+    ['characters', LAYOUT_LIMITS.chars, (n: number) => `<div/>${repeated(n - 6, ' ')}`],
+  ])('takes the most %s and refuses one more', (_, most, write) => {
+    expect(reasons(write(most))).toBe('')
+    expect(reasons(write(most + 1))).toContain('than')
+  })
+
+  it('stops at its most faults, so a file of faults costs no more than a few', () => {
+    expect(faultsOf(styled(repeated(3000, 'row{color:red}')))).toHaveLength(LAYOUT_LIMITS.faults)
+  })
+
+  it('names of a fault are the names of the format', () => {
+    expect(reasons('<img/>')).toContain([...LAYOUT_ELEMENTS.keys()].join(', '))
+    expect(reasons(styled('row { position: fixed; }'))).toContain([...STYLE_PROPERTIES.keys()].join(', '))
+    expect(reasons(styled('row[state] { opacity: 1; }'))).toContain([...LAYOUT_FACTS.keys()].join(', '))
+  })
+})
