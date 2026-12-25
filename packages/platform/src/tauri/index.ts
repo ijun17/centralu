@@ -144,6 +144,10 @@ export type ShellHostBuild = {
   shell?: ShellStart
 }
 
+export async function firstScreenShown(): Promise<void> {
+  await invoke('first_screen_shown').catch(() => {})
+}
+
 export async function hostBuild(): Promise<ShellHostBuild> {
   return invoke<ShellHostBuild>('host_build').catch(rethrowAsError)
 }

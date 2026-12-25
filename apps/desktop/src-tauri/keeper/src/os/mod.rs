@@ -6,6 +6,8 @@ pub use unix::*;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
+pub use macos::running_for;
+#[cfg(target_os = "macos")]
 use macos as this_unix;
 
 #[cfg(target_os = "linux")]
