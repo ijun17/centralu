@@ -1,7 +1,7 @@
 import { appKeyOf } from '@cc/protocol'
 import { MiniappProcess, MiniappStartError, type SpawnSpec } from '../process/miniapp-process.js'
 import { folderFingerprint } from '../found/fingerprint.js'
-import type { MiniappEntry, MiniappTool, Blocker } from './miniapp-entry.js'
+import { keepsVersions, type MiniappEntry, type MiniappTool, type Blocker } from './miniapp-entry.js'
 import type { NewError } from './errors.js'
 import { toolNameError } from '../rules/manifest.js'
 import type { MiniappRef } from '../rules/ref.js'
@@ -72,8 +72,10 @@ export class MiniappLifecycle {
       if (L.epoch !== epoch || this.host.disposed()) throw new MiniappUnavailableError('The mini app changed or was stopped, so this start was abandoned')
       const usedPrior = L.verdict !== undefined
       const pipeId = ++this.pipeSeq
-      L.stamp = folderFingerprint(e.dir)
-      this.host.snapshot(e, L.stamp)
+      if (keepsVersions(e)) {
+        L.stamp = folderFingerprint(e.dir)
+        this.host.snapshot(e, L.stamp)
+      }
       let proc: MiniappProcess
       try {
         proc = await MiniappProcess.start({
@@ -173,7 +175,7 @@ export class MiniappLifecycle {
     const where = this.host.label(e.ref)
     if (L.failures >= this.host.timing.maxFailures) {
       L.gaveUp = true
-      L.gaveUpStamp = folderFingerprint(e.dir)
+      L.stamp = folderFingerprint(e.dir)
       this.host.appsChanged()
       console.error(`[mini apps] ${where} stopped after ${L.failures} consecutive failures: ${reason.split('\n')[0]}`)
     } else {

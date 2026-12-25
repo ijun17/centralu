@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { PriorDiscovery, Tool } from '@modelcontextprotocol/client'
 import type { MiniappProcess } from '../process/miniapp-process.js'
 import type { ScannedMiniapp } from '../found/discovery.js'
+import { realOs } from '../../os/real.js'
 import { miniappIdRefusal, type MiniappManifest } from '../rules/manifest.js'
 import type { MiniappRef } from '../rules/ref.js'
 import type { MiniappCaller } from './runtime-types.js'
@@ -18,7 +19,6 @@ export type Life = {
   retryAt: number
   lastError: string | null
   gaveUp: boolean
-  gaveUpStamp: string | null
   revivedBySave: boolean
   verdict: PriorDiscovery | undefined
   epoch: number
@@ -39,7 +39,7 @@ export type MiniappTool = { tool: Tool; visibility: Audience[] }
 export type Blocker = { kind: 'invalid' | 'untrusted' | 'off' | 'failed'; reason: string }
 
 export function resetLife(L: Life): void {
-  Object.assign(L, { failures: 0, retryAt: 0, lastError: null, gaveUp: false, gaveUpStamp: null, verdict: undefined })
+  Object.assign(L, { failures: 0, retryAt: 0, lastError: null, gaveUp: false, verdict: undefined })
 }
 
 export type OpenRun = {
@@ -67,6 +67,12 @@ export function keepsVersions(e: MiniappEntry): boolean {
   return e.found.root === true && !existsSync(join(e.dir, '.git'))
 }
 
+export function reachesMiniapp(e: MiniappEntry, changedDir: string): boolean {
+  const { paths } = realOs()
+  const changed = join(e.scope.root, changedDir)
+  return paths.inside(e.dir, changed) || (changedDir !== '' && paths.inside(changed, e.dir))
+}
+
 export const invalidReason = (e: { error?: string | null }): string => `This mini app's manifest is invalid: ${e.error ?? 'unknown error'}`
 
 export function newEntry(scope: Scope, found: ScannedMiniapp, reservedIds: readonly string[]): MiniappEntry {
@@ -92,7 +98,6 @@ export function newEntry(scope: Scope, found: ScannedMiniapp, reservedIds: reado
       retryAt: 0,
       lastError: null,
       gaveUp: false,
-      gaveUpStamp: null,
       revivedBySave: false,
       verdict: undefined,
       epoch: 0,

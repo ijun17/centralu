@@ -16,30 +16,35 @@ export type ReflectHost = {
   emitChanged(ref: MiniappRef): void
 }
 
+const LONGEST_WAIT_IN_QUIETS = 5
+
 export class ChangeReflector {
-  private quietTimers = new Map<string, NodeJS.Timeout>()
+  private quietTimers = new Map<string, { timer: NodeJS.Timeout; since: number }>()
   private reloading = new Map<string, Promise<boolean>>()
 
   constructor(private host: ReflectHost) {}
 
   dispose(): void {
-    for (const t of this.quietTimers.values()) clearTimeout(t)
+    for (const { timer } of this.quietTimers.values()) clearTimeout(timer)
     this.quietTimers.clear()
   }
 
   folderChanged(e: MiniappEntry): void {
+    if (!e.life.proc?.alive && !e.life.gaveUp) return
     const key = appKeyOf(e.ref)
-    clearTimeout(this.quietTimers.get(key))
     const ref = e.ref
-    const t = setTimeout(() => {
+    const quietMs = this.host.timing.reloadQuietMs
+    const now = performance.now()
+    const waiting = this.quietTimers.get(key)
+    clearTimeout(waiting?.timer)
+    const since = waiting?.since ?? now
+    const timer = setTimeout(() => {
       this.quietTimers.delete(key)
-      const found = this.host.find(ref)
-      const revive = found !== undefined && found.life.gaveUp && !found.life.revivedBySave && folderFingerprint(found.dir) !== found.life.gaveUpStamp
-      if (found && revive) found.life.revivedBySave = true
-      void this.reloadIfChanged(ref, { startIfStopped: revive, why: 'the mini app folder changed and stayed quiet' })
-    }, this.host.timing.reloadQuietMs)
-    t.unref()
-    this.quietTimers.set(key, t)
+      const life = this.host.find(ref)?.life
+      void this.reloadIfChanged(ref, { startIfStopped: life?.gaveUp === true && !life.revivedBySave, why: 'the mini app folder changed' })
+    }, Math.min(quietMs, since + LONGEST_WAIT_IN_QUIETS * quietMs - now))
+    timer.unref()
+    this.quietTimers.set(key, { timer, since })
   }
 
   reloadIfChanged(ref: MiniappRef, opts: { startIfStopped: boolean; why: string }): Promise<boolean> {
@@ -50,8 +55,9 @@ export class ChangeReflector {
       const e = this.host.find(ref)
       if (!e || this.host.blocker(e, { fresh: true }) || this.host.disposed()) return false
       const L = e.life
-      if (L.stamp === null || folderFingerprint(e.dir) === L.stamp) return false
       if (!opts.startIfStopped && !L.proc?.alive) return false
+      if (L.stamp === null || folderFingerprint(e.dir) === L.stamp) return false
+      if (L.gaveUp) L.revivedBySave = true
       while (L.inflight > 0) await this.host.lifecycle.drain(e, 60_000)
       if (this.host.find(ref) !== e || this.host.disposed()) return false
       const pid = L.proc?.child.pid
