@@ -285,7 +285,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
         unread.push(what)
         return empty
       }
-    const [projects, sessions, gridPanels, tools, prefs, miniapps, themeFiles, machines] =
+    const [projects, sessions, gridPanels, tools, prefs, miniapps, themeFiles, machines, layout] =
       await Promise.all([
         platform.projects.list({ withoutGit: true }),
         platform.sessions.list(),
@@ -303,6 +303,10 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
         platform.apps.list().then(splitListedMiniapps).catch(orEmpty('the mini app list', splitListedMiniapps([]))),
         platform.themes.list().catch(orEmpty('the theme files', [] as ThemeFileEntry[])),
         platform.machines.list().catch(orEmpty('the linked machines', [] as MachineInfo[])),
+        platform.workspace.load().then(
+          (snap) => ({ snap }),
+          (failure: unknown) => ({ failure }),
+        ),
       ])
         .finally(watch.stop)
         .catch((e: unknown) => {
@@ -335,7 +339,6 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     replayPendingEvents(get)
     get().pruneFoldedGroups()
     for (const id of machinesHoldingMirror(get())) void get().recoverMachine(id)
-    for (const p of projects) if (p.gitUnread) void readProjectGit(p.id, set, get)
 
     void get().refreshMcpProposals(true)
     void get().refreshHostRequests()
@@ -348,9 +351,9 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     restoringWorkspace = true
     let screenLost = false
     try {
-      const snap = await platform.workspace.load()
+      if ('failure' in layout) throw layout.failure
       workspaceUnread = false
-      if (snap) screenLost = !applyWorkspaceSnapshot(snap, get, set, true)
+      if (layout.snap) screenLost = !applyWorkspaceSnapshot(layout.snap, get, set, true)
     } catch (e) {
       screenLost = screenOf(get()) === null && !showsIntro(get())
       workspaceReading = false
@@ -364,6 +367,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     if (screenLost) void get().openAssistant()
     const restored = screenOf(get())
     set({ nav: restored ? { entries: [restored], index: 0 } : EMPTY_NAV, workspaceReady: true })
+    for (const p of projects) if (p.gitUnread) void readProjectGit(p.id, set, get)
   },
 
   saveWorkspace() {

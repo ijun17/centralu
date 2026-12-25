@@ -53,9 +53,12 @@ describe('the first screen (#3188)', () => {
     mock.heldSessions.set('first-s1', sessionInfo('first-s1'))
     vi.spyOn(mock.agents, 'detect').mockReturnValue(new Promise(() => {}))
     let answer!: (p: never) => void
-    vi.spyOn(mock.projects, 'gitStatus').mockReturnValue(new Promise((r) => (answer = r)))
+    const gitAsked = vi.spyOn(mock.projects, 'gitStatus').mockReturnValue(new Promise((r) => (answer = r)))
+    const history = vi.spyOn(mock.messages, 'load')
+    mock.workspaceSnapshot = { focusedSessionId: 'first-s1' }
     await useStore.getState().attach(mock)
-    expect(useStore.getState().sessions['first-s1']).toBeDefined()
+    expect(useStore.getState().focusedSessionId).toBe('first-s1')
+    expect(history.mock.invocationCallOrder[0]).toBeLessThan(gitAsked.mock.invocationCallOrder[0]!)
     expect(useStore.getState().tools.map((t) => t.label)).toEqual(['Claude Code', 'Codex'])
     expect(useStore.getState().projects[id]).toMatchObject({ git: null, gitUnread: true })
 
@@ -63,6 +66,27 @@ describe('the first screen (#3188)', () => {
     await vi.waitFor(() => expect(useStore.getState().projects[id]!.git).toEqual(git))
     expect(useStore.getState().projects[id]).not.toHaveProperty('gitUnread')
   })
+
+  it.each([{ view: 'assistant' }, { view: 'focus', focusedSessionId: 'first-gone' }])(
+    'leaves open a session pressed as soon as its row is there, with the layout %o answered last',
+    async (left) => {
+      const { mock, id } = await withProject()
+      mock.heldSessions.set('first-s1', sessionInfo('first-s1', { projectId: id }))
+      mock.workspace.load = () => new Promise((r) => setTimeout(() => r(left), 0))
+      const pressed = new Promise<void>((done) => {
+        const off = useStore.subscribe((s) => {
+          if (!s.sessions['first-s1']) return
+          off()
+          setTimeout(() => {
+            useStore.getState().focusSession('first-s1')
+            done()
+          }, 0)
+        })
+      })
+      await Promise.all([useStore.getState().attach(mock), pressed])
+      expect(useStore.getState()).toMatchObject({ view: 'focus', focusedSessionId: 'first-s1', workspaceReady: true })
+    },
+  )
 
   it('takes a git state that could not be read for unknown, and the next answer in its place', async () => {
     const { mock, id } = await withProject()
