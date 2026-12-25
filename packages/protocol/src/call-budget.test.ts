@@ -14,6 +14,12 @@ describe('callBudgetMs (#2170)', () => {
     expect(GIT_WRITE_TIMEOUT_MS).toBe(10 * 60_000)
   })
 
+  it('gives an answer and a Done on a mail 180 s, so a busy host is not reported as a mail not sent (#3164)', () => {
+    expect(callBudgetMs('mail.answer')).toBe(180_000)
+    expect(callBudgetMs('mail.done')).toBe(180_000)
+    expect(callBudgetMs('mail.inbox')).toBe(DEFAULT_CALL_BUDGET_MS)
+  })
+
   it('gives an app call the person’s answer plus the app’s own bound, both taken from the host’s limits', () => {
     expect(callBudgetMs('apps.invoke')).toBe(APP_CARD_ANSWER_MS + APP_CALL_TIMEOUT_MS)
     expect(callBudgetMs('apps.invoke')).toBe(15 * 60_000)
