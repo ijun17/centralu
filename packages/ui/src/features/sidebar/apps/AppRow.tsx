@@ -3,12 +3,12 @@ import type { MiniappStatus } from '@cc/protocol/client'
 import { appSessionsNeedAttention } from '../tree.js'
 import { useStore } from '../../../store/store.js'
 import { miniappStateClass } from '../../../components/miniapp-state.js'
-import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
 import { StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { APP_MIME, projectItemMime } from '../reorder.js'
 import { groupRow, pressBeside, rowButton, ROW_END } from '../layout.js'
+import { MiniappMark } from '../marks/MiniappMark.jsx'
 import { GroupToggle } from '../rows/GroupToggle.jsx'
 import { foldKeys } from '../rows/groupFold.js'
 
@@ -65,8 +65,8 @@ export function AppRow({
         title={app.status.reason ?? app.info.description ?? undefined}
         className={rowButton}
       >
-        <span className={`flex size-[17px] shrink-0 items-center justify-center ${app.status.runnable ? '' : 'opacity-50'}`}>
-          <MiniappIcon miniapp={app.info} />
+        <span className={`shrink-0 ${app.status.runnable ? '' : 'opacity-50'}`}>
+          <MiniappMark miniapp={app.info} size={17} />
         </span>
         <span className="truncate">{app.title}</span>
         {hint && (

@@ -6,7 +6,6 @@ import { useStore } from '../../../store/store.js'
 import { useIsProjectSelected } from '../../../store/selectors.js'
 import { Tooltip } from '../../../components/primitives.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
-import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
 import { DotsIcon } from '../../../components/icons.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { MachineBadge } from '../../machines/MachineTag.jsx'
@@ -17,6 +16,7 @@ import { PROJECT_NAME, projectRow } from '../layout.js'
 import { ProjectDetail } from './ProjectDetail.jsx'
 import { ProjectFold } from './ProjectFold.jsx'
 import { ProjectMenu } from '../menus/ProjectMenu.jsx'
+import { MiniappMark } from '../marks/MiniappMark.jsx'
 import { ProjectMarks } from '../marks/ProjectMarks.jsx'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
 
@@ -97,7 +97,7 @@ export function ProjectHeader({
                   data-testid={`project-app-mark-${project.name}`}
                   data-status={rootApp.info.status}
                 >
-                  <MiniappIcon miniapp={rootApp.info} />
+                  <MiniappMark miniapp={rootApp.info} size={16} />
                 </span>
               )}
             </button>
