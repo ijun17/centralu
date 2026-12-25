@@ -7,8 +7,9 @@ import { memoryUpdateFolder, recordUpdateCut, updateNote, type UpdateResumeFolde
 import { createRpcHandler } from '../rpc.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { testHost, type TestHost } from '../test-host.js'
+import { HostTenure } from './host-tenure.js'
 import { TurnContinue, type TurnContinueOwn, UPDATE_SLOT_MS, UPDATE_WAKES_AT_ONCE } from './turn-continue.js'
-import { eventually, SLOW } from '../../../../tooling/test-timing.js'
+import { eventually, quietFor, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { SessionTable } from './session-core.js'
 import { modulesOver } from './other-modules.test-helpers.js'
@@ -164,7 +165,8 @@ function engine(n: number) {
   const engine = new TurnContinue(core, () => own, modulesOver({ mail: DELIVERY_STEPS, updates: { updateNote } }))
   const ids = Array.from({ length: n }, (_, i) => `s${i}`)
   for (const id of ids) meta.set(id, { id, state: 'idle' } as SessionInfo)
-  engine.wakeAfterUpdate(ids.map((sessionId) => ({ sessionId, turn: false, stopped: null })))
+  engine.queueAfterUpdate(ids.map((sessionId) => ({ sessionId, turn: false, stopped: null })))
+  engine.wakeAfterUpdate()
   return { engine, meta, sent, steps, ids }
 }
 
@@ -211,6 +213,18 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
     expect(new Set(order)).toEqual(new Set(all))
     for (const id of all) expect(b.adapter.handles.get(id)!.sent).toHaveLength(1)
     await eventually(() => folder.files.size === 0)
+  })
+
+  it('wakes none until the host starts its programs, the sessions being listed before (#3188)', async () => {
+    const { store, folder, ids } = await updated(1, 1)
+    const held = vi.spyOn(HostTenure.prototype, 'startPrograms').mockImplementation(() => {})
+    const b = host(store, folder)
+    expect(b.mgr.table.listSessions()).toHaveLength(2)
+    await quietFor(50)
+    expect(b.adapter.handles.size).toBe(0)
+    held.mockRestore()
+    b.mgr.tenure.startPrograms()
+    await eventually(() => [...ids.cut, ...ids.idle].every((id) => b.adapter.handles.get(id)?.sent.length === 1))
   })
 
   it('frees a slot when the person stops a woken turn before it answered', async () => {

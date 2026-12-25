@@ -76,6 +76,57 @@ describe('waiting for the host', () => {
   })
 })
 
+describe('what the shell knows without the host (#3188)', () => {
+  it('is asked while the host starts, and is in the platform once the host is up', async () => {
+    vi.useFakeTimers()
+    try {
+      let ready = false
+      const asked: string[] = []
+      invoke.mockImplementation(async (cmd: string) => {
+        asked.push(cmd)
+        if (cmd === 'host_info') return ready ? { port: 1, token: 't' } : null
+        if (cmd === 'window_controls_inset') return 78
+        if (cmd === 'file_manager_name') return 'Explorer'
+        return null
+      })
+      const starting = createTauriPlatform()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(asked).toEqual(expect.arrayContaining(['window_controls_inset', 'shortcut_keys', 'file_manager_name', 'window_controls_drawn']))
+      ready = true
+      await vi.advanceTimersByTimeAsync(1_000)
+      vi.useRealTimers()
+      const p = await starting
+      expect(p.capabilities).toMatchObject({ windowControlsInset: 78, fileManagerName: 'Explorer' })
+      await p.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('a host the shell takes a while to choose (#3188)', () => {
+  it('has the whole 30 seconds from its start, and one that starts over and over still reaches the failure screen', async () => {
+    vi.useFakeTimers()
+    try {
+      invoke.mockResolvedValue(null)
+      let failed = ''
+      void createTauriPlatform().catch((e: Error) => (failed = e.message))
+      await vi.advanceTimersByTimeAsync(15_000)
+      fire('host-status', { state: 'starting' })
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(failed).toBe('')
+      fire('host-status', { state: 'restarting', attempt: 1 })
+      fire('host-status', { state: 'starting' })
+      await vi.advanceTimersByTimeAsync(9_000)
+      expect(failed).toBe('')
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(failed).toBe('agent-host did not become ready in time')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('a host that works on its store before it answers (#2334)', () => {
   it('is waited for past the 30 seconds while the shell reports the work, which the screen is told, and then the wait is the usual one', async () => {
     vi.useFakeTimers()
@@ -177,8 +228,10 @@ describe('a host restart during startup (#972 item 1)', () => {
     invoke.mockImplementation(async (cmd: string) => {
       if (cmd === 'host_info') return { port: 1, token: 't' }
       if (cmd === 'host_error') return null
-      if (cmd === 'host_build') return { mode: 'direct' }
-      if (cmd === 'window_controls_inset') fire('host-status', { state: 'ready', port: 2, token: 'u' })
+      if (cmd === 'host_build') {
+        fire('host-status', { state: 'ready', port: 2, token: 'u' })
+        return { mode: 'direct' }
+      }
       return null
     })
     try {

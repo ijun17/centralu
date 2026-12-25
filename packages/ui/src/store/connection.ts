@@ -5,7 +5,7 @@ import type {
   GridSpan,
   MachineInfo,
   ThemeFileEntry,
-  ToolStatus,
+  KnownTool,
 } from '@cc/protocol/client'
 import {
   readNotifyPolicy,
@@ -31,6 +31,7 @@ import { holdPinnedViews } from './apps.js'
 import { noteMissed } from './missedRows.js'
 import { machinesHoldingMirror, reloadCommandRuns } from './machines.js'
 import { settleUnsureSends } from './sessions/send.js'
+import { readProjectGit } from './projects.js'
 import { rereadAll } from './events/rereads.js'
 import { askAgain, RETRY_MS, retryLadder, type RetrySteps } from './retry.js'
 import { framedOutput } from './events/framedOutput.js'
@@ -284,21 +285,28 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
         unread.push(what)
         return empty
       }
-    const [projects, sessions, gridPanels, tools, prefs, miniapps, themeFiles, machines] =
+    const [projects, sessions, gridPanels, tools, prefs, miniapps, themeFiles, machines, layout] =
       await Promise.all([
-        platform.projects.list(),
+        platform.projects.list({ withoutGit: true }),
         platform.sessions.list(),
         platform.grid
           .get({ tagged: true })
           .then(sanitizeGridPanels)
           .catch(orEmpty('the grid layout', [] as GridPanel[])),
-        platform.agents.detect().catch(orEmpty('the installed agent CLIs', [] as ToolStatus[])),
+        platform.agents
+          .known()
+          .catch(() => platform.agents.detect())
+          .catch(orEmpty('the agent CLIs', [] as KnownTool[])),
         platform.prefs
           .get()
           .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),
         platform.apps.list().then(splitListedMiniapps).catch(orEmpty('the mini app list', splitListedMiniapps([]))),
         platform.themes.list().catch(orEmpty('the theme files', [] as ThemeFileEntry[])),
         platform.machines.list().catch(orEmpty('the linked machines', [] as MachineInfo[])),
+        platform.workspace.load().then(
+          (snap) => ({ snap }),
+          (failure: unknown) => ({ failure }),
+        ),
       ])
         .finally(watch.stop)
         .catch((e: unknown) => {
@@ -343,9 +351,9 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     restoringWorkspace = true
     let screenLost = false
     try {
-      const snap = await platform.workspace.load()
+      if ('failure' in layout) throw layout.failure
       workspaceUnread = false
-      if (snap) screenLost = !applyWorkspaceSnapshot(snap, get, set, true)
+      if (layout.snap) screenLost = !applyWorkspaceSnapshot(layout.snap, get, set, true)
     } catch (e) {
       screenLost = screenOf(get()) === null && !showsIntro(get())
       workspaceReading = false
@@ -359,6 +367,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     if (screenLost) void get().openAssistant()
     const restored = screenOf(get())
     set({ nav: restored ? { entries: [restored], index: 0 } : EMPTY_NAV, workspaceReady: true })
+    for (const p of projects) if (p.gitUnread) void readProjectGit(p.id, set, get)
   },
 
   saveWorkspace() {

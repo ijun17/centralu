@@ -36,11 +36,18 @@ function applyProjects({ list, began }: { list: ProjectInfo[]; began: number }, 
       if (!cur) {
         next[p.id] = p
         changed = true
-      } else if (PROJECT_SETTING_KEYS.some((k) => JSON.stringify(cur[k]) !== JSON.stringify(p[k]))) {
+        continue
+      }
+      const known = (cur.gitUnread || cur.git?.unknown) && !p.gitUnread ? withGit(cur, p.git) : cur
+      if (known !== cur) {
+        next[p.id] = known
+        changed = true
+      }
+      if (PROJECT_SETTING_KEYS.some((k) => JSON.stringify(cur[k]) !== JSON.stringify(p[k]))) {
         if (projectWrites.flying.has(p.id)) projectWrites.held.add(p.id)
         else if ((projectWrites.last.get(p.id) ?? 0) > began) again = true
         else {
-          next[p.id] = { ...cur, ...Object.fromEntries(PROJECT_SETTING_KEYS.map((k) => [k, p[k]])) }
+          next[p.id] = { ...known, ...Object.fromEntries(PROJECT_SETTING_KEYS.map((k) => [k, p[k]])) }
           changed = true
         }
       }
@@ -57,6 +64,24 @@ function joinProject(s: Pick<AppState, 'projects' | 'trustAsk'>, p: ProjectInfo)
 const GIT_REFRESH_MS = 800
 
 const gitRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+const gitReads = { begun: 0, newestAnswered: new Map<string, number>() }
+
+export async function readProjectGit(projectId: string, set: StoreSet, get: StoreGet): Promise<void> {
+  const mine = ++gitReads.begun
+  const read = await get().platform?.projects.gitStatus({ projectId }).catch(() => null)
+  if ((gitReads.newestAnswered.get(projectId) ?? 0) > mine) return
+  if (read && !read.git?.unknown) gitReads.newestAnswered.set(projectId, mine)
+  set((s) => {
+    const cur = s.projects[projectId]
+    if (!read && !cur?.gitUnread) return {}
+    const git = read ? read.git : { isRepo: true, branch: '', changedFiles: 0, unknown: true }
+    if (!cur || (!cur.gitUnread && (sameGit(cur.git, git) || (git?.unknown && cur.git)))) return {}
+    return { projects: { ...s.projects, [projectId]: withGit(cur, git) } }
+  })
+}
+
+const withGit = ({ gitUnread: _read, ...p }: ProjectInfo, git: ProjectInfo['git']): ProjectInfo => ({ ...p, git })
 
 function sameGit(a: ProjectInfo['git'], b: ProjectInfo['git']): boolean {
   if (a === b) return true
@@ -212,20 +237,9 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
       projectId,
       setTimeout(() => {
         gitRefreshTimers.delete(projectId)
-        const platform = get().platform
-        if (!platform || !get().projects[projectId]) return
+        if (!get().platform || !get().projects[projectId]) return
         set((s) => ({ gitEpoch: { ...s.gitEpoch, [projectId]: (s.gitEpoch[projectId] ?? 0) + 1 } }))
-        void platform.projects
-          .gitStatus({ projectId })
-          .then(({ git }) =>
-            set((s) => {
-              const cur = s.projects[projectId]
-              if (!cur || sameGit(cur.git, git)) return {}
-              if (git?.unknown && cur.git) return {}
-              return { projects: { ...s.projects, [projectId]: { ...cur, git } } }
-            }),
-          )
-          .catch(() => {})
+        void readProjectGit(projectId, set, get)
       }, GIT_REFRESH_MS),
     )
   },

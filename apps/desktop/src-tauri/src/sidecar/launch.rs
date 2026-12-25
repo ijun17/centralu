@@ -10,6 +10,7 @@ pub(super) fn direct_launcher(start: &Start) -> Launcher {
         eprintln!("[window] CC_USE_KEEPER=1 is ignored: {}", start.plan.reason.text());
     }
     let earlier_keeper = std::sync::Once::new();
+    let data = centralu_keeper_core::data_folder::data_dir_with(dev);
     Arc::new(move || {
         if linux {
             earlier_keeper.call_once(|| {
@@ -21,7 +22,7 @@ pub(super) fn direct_launcher(start: &Start) -> Launcher {
         if let (Some(Host::Serve), Some(launcher)) = (host, &serve) {
             match (fallback.next(), &bundled) {
                 (Pick::Bundle, Some(dir)) => {
-                    let mut launch = host_proc::bundled_launch(&dir.join("main.mjs"), &[])?;
+                    let mut launch = host_proc::bundled_launch(&data, &dir.join("main.mjs"), &[])?;
                     launch.env.push(started_by_app());
                     return Ok(launch);
                 }
@@ -29,8 +30,8 @@ pub(super) fn direct_launcher(start: &Start) -> Launcher {
             }
         }
         let mut launch: HostLaunch = match (host, host_cmd.clone(), &bundled) {
-            (Some(Host::Command), Some((program, args)), _) => HostLaunch { program, args, env: Vec::new(), token: None },
-            (Some(Host::Bundle), _, Some(dir)) => host_proc::bundled_launch(&dir.join("main.mjs"), &[])?,
+            (Some(Host::Command), Some((program, args)), _) => HostLaunch { program, args, env: Vec::new(), token: None, node: None },
+            (Some(Host::Bundle), _, Some(dir)) => host_proc::bundled_launch(&data, &dir.join("main.mjs"), &[])?,
             _ => {
                 let mut source = host_proc::source_launch(&[]);
                 source.env.push(started_by_app());
@@ -55,7 +56,7 @@ fn started_by_app() -> (String, String) {
 }
 
 fn serve_launch(launcher: &std::path::Path) -> HostLaunch {
-    HostLaunch { program: launcher.to_string_lossy().to_string(), args: vec!["serve".into(), "--window".into()], env: Vec::new(), token: None }
+    HostLaunch { program: launcher.to_string_lossy().to_string(), args: vec!["serve".into(), "--window".into()], env: Vec::new(), token: None, node: None }
 }
 
 #[cfg(test)]

@@ -336,16 +336,16 @@ test('Entering the grid leaves only the grid marked as selected in the sidebar',
 
   const row = page.getByTestId(`session-row-${id}`)
   await row.click()
-  const focusedClass = (await row.getAttribute('class')) ?? ''
+  await expect(row).toHaveAttribute('aria-current', 'page')
 
   await page.getByTestId('grid-button').click()
   await expect(page.getByTestId('grid')).toBeVisible()
 
-  expect(await row.getAttribute('class')).not.toBe(focusedClass)
+  await expect(row).not.toHaveAttribute('aria-current')
   await expect(page.getByTestId('grid-button')).toHaveAttribute('aria-pressed', 'true')
 
   await row.click()
-  expect(await row.getAttribute('class')).toBe(focusedClass)
+  await expect(row).toHaveAttribute('aria-current', 'page')
 })
 
 test('The drop position is shown left or right while dragging a panel', async ({ page }) => {

@@ -122,7 +122,24 @@ pub fn process_started(pid: u32) -> io::Result<u64> {
     Ok(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
 
+pub fn running_for() -> io::Result<std::time::Duration> {
+    let started = std::time::Duration::from_micros(process_started(std::process::id())?);
+    (std::time::UNIX_EPOCH + started).elapsed().map_err(io::Error::other)
+}
+
 pub fn code_signature_display(exe: &std::path::Path) -> Option<String> {
     let out = std::process::Command::new("/usr/bin/codesign").arg("--display").arg("--verbose=2").arg(exe).output().ok()?;
     Some(String::from_utf8_lossy(&out.stderr).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_process_has_run_since_its_start_and_not_since_1970() {
+        let first = running_for().unwrap();
+        assert!(first < std::time::Duration::from_secs(24 * 60 * 60), "{first:?}");
+        assert!(running_for().unwrap() >= first);
+    }
 }

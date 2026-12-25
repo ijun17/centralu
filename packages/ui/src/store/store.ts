@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { isolatedListeners } from './isolated-listeners.js'
 import { errorMessage } from '@cc/protocol/client'
 import type {
-  ToolStatus,
+  KnownTool,
   GridPanel,
   GridSpan,
   ToolName,
@@ -127,7 +127,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     projects: {},
     gitEpoch: {},
     sessions: {},
-    tools: [] as ToolStatus[],
+    tools: [] as KnownTool[],
     chat: {},
     drafts: {},
     keptDrafts: [],
