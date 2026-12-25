@@ -267,6 +267,7 @@ export function useChatScroll({
     anchor.current = null
     writtenSinceFold.current = null
     letGoAt.current = null
+    pressed.current = null
     setAnchoring(true)
     return () => {
       cancelAnimationFrame(landing.current)

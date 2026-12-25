@@ -383,6 +383,15 @@ describe('a press in the conversation (#3203)', () => {
     expect(scroller.scrollTop).toBe(scrollTop)
   })
 
+  it('ends with its session: the next one follows its own end', () => {
+    pressedAtTheEnd()
+    show('s2', rows(1, 30))
+    runFrames()
+    show('s2', rows(1, 35))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
   it('that moved the view up is not pulled back to the end', () => {
     pressedAtTheEnd()
     show('s1', rows(1, 25))
