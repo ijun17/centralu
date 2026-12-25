@@ -42,9 +42,10 @@ export const CAPTURE_SCRIPT = `(function () {
   function picture(page, scheme) {
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" style="color-scheme:' + scheme + '"><foreignObject width="100%" height="100%">' +
       new XMLSerializer().serializeToString(page) + '</foreignObject></svg>'
-    return new Promise(function (loaded) {
+    return new Promise(function (loaded, failed) {
       var pic = new Image()
       pic.onload = function () { loaded(pic) }
+      pic.onerror = failed
       pic.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
     })
   }
@@ -106,7 +107,7 @@ export const CAPTURE_SCRIPT = `(function () {
     var whole = picture(clone, scheme)
     if (!held.length) return whole.then(draw).then(send)
     held.forEach(function (h) { h.copy.style.setProperty('object-position', '-99999px 0', 'important') })
-    Promise.all([whole, picture(clone, scheme)]).then(function (pics) {
+    return Promise.all([whole, picture(clone, scheme)]).then(function (pics) {
       var bare = draw(pics[1]), until = performance.now() + IMAGES_MS
       function again() {
         var now = draw(pics[0])
@@ -117,9 +118,12 @@ export const CAPTURE_SCRIPT = `(function () {
       again()
     })
   }
+  function start() {
+    Promise.resolve().then(capture).catch(function () { post({ kind: 'preview', png: null }) })
+  }
   function later() {
     var fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()
-    fonts.then(function () { requestAnimationFrame(function () { requestAnimationFrame(capture) }) })
+    fonts.then(function () { requestAnimationFrame(function () { requestAnimationFrame(start) }) })
   }
   if (document.readyState === 'complete') later()
   else window.addEventListener('load', later)

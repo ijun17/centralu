@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { INTERNAL_DRAG_MIME } from '@cc/protocol'
-import { withLinkRelay } from '../packages/agent-host/src/reports/report-scripts.js'
+import { captureOnly, withLinkRelay } from '../packages/agent-host/src/reports/report-scripts.js'
 import { openMock } from './fixtures/mock-page.js'
 import { serveReportPage, startReportServer } from './fixtures/report-page.js'
 import { screenshots } from './fixtures/screenshots.js'
@@ -215,6 +215,23 @@ test('a report shows its first text while the rest of it still arrives, and cann
   } finally {
     server.close()
   }
+})
+
+test('a preview that cannot be drawn lets the next one start without waiting for its time limit (#3200)', async ({ page }) => {
+  await start(page, [])
+  await expect(page.getByTestId('report-empty')).toBeVisible()
+  const asked = ['<!doctype html><p>&#1;</p>', '<!doctype html><p>fine</p>']
+  await serveReportPage(page, () => captureOnly(asked.shift() ?? '', 'n'))
+  await page.evaluate(() => {
+    const real = window.setTimeout
+    window.setTimeout = ((run: () => void, ms?: number) => ((ms ?? 0) > 3000 ? 0 : real(run, ms))) as typeof window.setTimeout
+    const { mockReports } = (window as any).__mock
+    for (const [id, modifiedAt] of [['2026-12-15-broken', 2], ['2026-12-15-fine', 1]] as const)
+      mockReports.write({ id, title: id, modifiedAt, path: `/r/${id}`, sessionId: null, projectId: null, html: '' })
+  })
+  await expect(page.getByTestId('report-card')).toHaveCount(2)
+  await expect.poll(() => page.evaluate(() => [...(window as any).__mock.mockReports.previews.keys()])).toEqual(['2026-12-15-fine'])
+  expect(asked).toEqual([])
 })
 
 test('a link the report posts asks before it opens, keeps the first link asked, and drops one that is not web or mail', async ({ page }) => {

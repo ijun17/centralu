@@ -25,6 +25,7 @@ export function PreviewCapture() {
       const post = live && e.source === frame.current?.contentWindow ? reportPostOf(e.data) : null
       if (post?.kind !== 'preview') return
       clearTimeout(timer)
+      if (post.png === null) return finish()
       live = false
       void platform.reports.savePreview({ id: shot.id, modifiedAt: shot.modifiedAt, png: post.png, machine: shot.machine }).catch(() => {})
       reportPreviews.put(shot, post.png)
