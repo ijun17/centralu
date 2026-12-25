@@ -149,6 +149,22 @@ describe('no host starts beside a switch', () => {
     expect(readSwitch(d)?.id).toBe('switch-test-0001')
   })
 
+  it('says it has a switch that was done just as the wait for it ended (#3130)', async () => {
+    const d = placed('2.0.0', '1.0.0')
+    switchAt(d, 'prune', null)
+    const done = { ...readSwitch(d), outcome: 'done' }
+    writeFileSync(join(d, 'remote', SWITCH_FILE), JSON.stringify(done))
+    let passed = 0
+    const now = Date.now
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + (passed += 5_000))
+    const stop = async () => writeFileSync(join(d, 'remote', SWITCH_FILE), JSON.stringify({ ...done, id: 'switch-test-0002', pid: 7 }))
+    const lines: string[] = []
+    const code = await runSwitch({ env: { CC_DATA_DIR: d }, home: d, raw: switchTo3('switch-test-0002'), cliPath: 'centralu.mjs', start: async () => ({ ok: true, pid: 7, stop }), write: (l: string) => void lines.push(l) })
+    expect(code).toBe(0)
+    expect(lines.map((l) => JSON.parse(l) as unknown)).toEqual([{ v: 1, switch: { ok: true, id: 'switch-test-0002', pid: 7 } }])
+    expect(readFileSync(join(d, 'remote', 'current'), 'utf8')).toBe(`2.0.0 ${NODE}\n`)
+  })
+
   it('does not run a switch again when its switcher starts only after the switch was done without it (#3130)', async () => {
     const d = placed('2.0.0', '1.0.0')
     switchAt(d, 'prune', null)
