@@ -366,6 +366,23 @@ test('a message its session never got is a row with no Continue, and opening the
   await expect(page.getByTestId('count-waiting')).toHaveText('0')
 })
 
+test('a limit over a message its session never got says both, and offers Continue (#3166)', async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Deploy')
+  await newSession(page, 'alpha', 'In front')
+  await page.evaluate((s) => {
+    const m = (window as any).__mock
+    m.emit({ type: 'interruption', sessionId: s, interruption: { reason: 'limit', at: Date.now(), undelivered: true } })
+    m.emit({ type: 'state_change', sessionId: s, state: 'waiting_input', reason: 'interrupted' })
+  }, sid)
+  await page.getByTestId('counter').click()
+  await expect(page.getByTestId(`mail-waiting-${sid}`)).toContainText('stopped at its usage limit. It did not get your message. Send it again')
+  await page.getByTestId(`inbox-open-${sid}`).click()
+  await expect(page.getByTestId('stop-note-words')).toHaveText('Stopped: usage limit · message not delivered')
+  await page.getByTestId('stop-note-continue').click()
+  await expect(page.getByTestId('stop-note')).toHaveCount(0)
+})
+
 test('the rows read as mail: a long name cut in the line, and every stop leads to its session (#2985)', async ({ page }) => {
   await wide(page)
   const names = ['Checkout flow: payment retries and the declined-card message for the new provider', 'Deploy', 'Docs', 'Parser', 'Search']
