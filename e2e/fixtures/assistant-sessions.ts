@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { LAYOUTS } from '@cc/protocol/sidebar-layout'
-import { newSession, setup } from './control.js'
+import { newSession, nextFrames, setup } from './control.js'
 
 type AppWindow = { __mock: any; __store: any }
 
@@ -108,6 +108,22 @@ export function assistantSessionsTests(): void {
       await expect(panel(page)).toHaveCount(0)
       await expect(conversation(page)).toHaveAttribute('data-before', 'yes')
       expect((await conversation(page).boundingBox())!.width).toBe(wide)
+    })
+
+    test('a session that starts while the panel closes brings it back whole', async ({ page }) => {
+      await assistantWith(page, 'alpha')
+      await settled(page)
+      const width = (await panel(page).boundingBox())!.width
+      await page.clock.install()
+      await page.clock.pauseAt(new Date(Date.now() + 60_000))
+      await page.evaluate(() => (window as unknown as AppWindow).__mock.emit({ type: 'session_deleted', sessionId: 'orc-child-alpha' }))
+      await expect(panel(page)).toHaveAttribute('inert')
+      await start(page, 'beta')
+      await expect(panel(page)).not.toHaveAttribute('inert')
+      await page.clock.runFor(500)
+      await expect(row(page, 'beta')).toBeVisible()
+      await expect(row(page, 'alpha')).toHaveCount(0)
+      await expect.poll(async () => (await panel(page).boundingBox())!.width).toBe(width)
     })
 
     test('those of an earlier assistant stand below, under their heading', async ({ page }) => {
@@ -263,6 +279,34 @@ export function assistantSessionsTests(): void {
       await expect(row(page, 'beta')).toBeVisible()
     })
 
+    test('an archive question that went with its session does not come back with it', async ({ page }) => {
+      await assistantWith(page, 'alpha', 'beta')
+      await row(page, 'alpha').click({ button: 'right' })
+      await page.getByTestId('delete-session-orc-child-alpha').click()
+      await expect(page.getByTestId('confirm-delete')).toBeVisible()
+      await page.evaluate(() => (window as unknown as AppWindow).__mock.emit({ type: 'session_deleted', sessionId: 'orc-child-alpha' }))
+      await expect(page.getByTestId('confirm-delete')).toHaveCount(0)
+      await start(page, 'alpha')
+      await expect(row(page, 'alpha')).toBeVisible()
+      await nextFrames(page)
+      await expect(page.getByTestId('confirm-delete')).toHaveCount(0)
+    })
+
+    test('at the smallest width and large text a long state leaves the name readable', async ({ page }) => {
+      const name = 'alpha-with-a-name-that-is-much-longer-than-the-panel'
+      await assistantWith(page, name)
+      await page.evaluate(() => {
+        const s = (window as unknown as AppWindow).__store.getState()
+        s.setPrefs({ textSize: 1.25 })
+        s.setAssistantPanelWidth(1)
+      })
+      await page.evaluate((id) => (window as unknown as AppWindow).__mock.emit({ type: 'background_tasks', sessionId: id, live: [{ id: 't', kind: 'shell', description: 'sleep 90', stopsWithTurn: false, stoppable: true }] }), `orc-child-${name}`)
+      await expect(row(page, name)).toContainText('Waiting on background work')
+      await settled(page)
+      const [nameWidth, wanted] = await row(page, name).evaluate((el) => [el.querySelector('[data-name-and-note]')!.children[0]!.getBoundingClientRect().width, parseFloat(getComputedStyle(document.documentElement).fontSize) * 4])
+      expect(nameWidth).toBeGreaterThanOrEqual(wanted! - 1)
+    })
+
     test('a session that waits for the person says so here and stands in the inbox', async ({ page }) => {
       await assistantWith(page, 'alpha')
       await page.evaluate(() => (window as unknown as AppWindow).__mock.requestApproval('orc-child-alpha', { kind: 'command', command: 'ls', cwd: '/tmp/consumer' }, 'r1'))
@@ -291,7 +335,7 @@ export function assistantSessionsTests(): void {
       await expect(entry).toContainText('Evidence panel')
     })
 
-    test('a sidebar drawn from a layout file lists none of them, and its Assistant row stays lit', async ({ page }) => {
+    test('the sidebar drawn from the layout "centralu" lists none of them, and its Assistant row stays lit', async ({ page }) => {
       await assistantWith(page, 'alpha')
       await page.evaluate((text) => (window as unknown as AppWindow).__store.getState().setPrefs({ sidebarLayout: { now: text, before: null } }), LAYOUTS.centralu.text)
       await expect(page.getByTestId('drawn-sidebar')).toBeVisible()

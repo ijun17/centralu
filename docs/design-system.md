@@ -136,7 +136,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A card that waits on the person (an approval, a question, a program's request) | `WaitingCard` and `WaitingFooter`, drawn as §8 says |
 | The answers of a card that asks for permission | `AnswerFooter` (`ApprovalCard.tsx`): the allow, named for what it does, then Deny, then Always when the card offers it, each a `Button` with `shape="answer"`: no frame, its key before the label |
 | A panel at the right of the screen | `SidePanel` (`app/`): folding to its strip, its width by dragging and sliding over in a narrow window; the panel gives its header, its content and its own stored fold and width. One that comes or goes while its screen stays says so with `stands`, and its width runs from or to 0. One stands at a time, and ⌘⌥B folds the one on screen. |
-| A session's row in a panel (the Assistant's sessions) | `panelRow` (`features/sidebar/layout.ts`), with the sidebar row's fills, `SessionMark`, and the state in words at the end (`standing`), cut last |
+| A session's row in a panel (the Assistant's sessions) | `panelRow` (`features/sidebar/layout.ts`), with the sidebar row's fills, `SessionMark`, and the state in words at the end (`standing`), which is cut only once the name is down to 4rem |
 | A sidebar row that folds a group | Its chevron alone says it is folded: no count and no dot for what it hides |
 | A tooltip, or a list with a look of its own, placed under its anchor | `useAnchoredPlacement` (`anchored.ts`), closed by `useDismiss` |
 | "Are you sure?" in place | `InlineConfirm` (the question, Cancel, then the action, disabled while busy; `danger` when it destroys) |

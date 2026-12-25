@@ -35,6 +35,7 @@ function SessionsPanel() {
   const listRef = useRef<HTMLDivElement>(null)
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const confirming = [...now.current, ...now.earlier].find((s) => s.id === confirmingId)
+  if (confirmingId && !confirming) setConfirmingId(null)
   const row = (s: SessionSummary) => <Row key={s.id} s={s} onArchive={() => setConfirmingId(s.id)} />
   return (
     <>
