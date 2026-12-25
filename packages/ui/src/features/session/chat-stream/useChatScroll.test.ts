@@ -8,7 +8,7 @@ import { useChatScroll } from './useChatScroll.js'
 class Scroller {
   clientHeight = 500
   scrollHeight = 0
-  style = { setProperty: () => {} }
+  style: { setProperty(name: string, value: string): void } = { setProperty: () => {} }
   private top = 0
   get scrollTop() {
     return this.top
@@ -293,48 +293,94 @@ describe('the oldest rows are cut while the person holds the pointer at the end 
     measure(155, 6134)
     measure(105, 4465)
     measure(105, 4928)
-    pointer('pointerup')
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
   })
 })
 
 describe('a press in the conversation (#3203)', () => {
+  let above: number
+  let connected: boolean
+  const button = {
+    get isConnected() {
+      return connected
+    },
+    getBoundingClientRect: () => ({ top: above - scroller.scrollTop }),
+  } as unknown as Element
+  const press = () => act(() => view.press(button))
+  const onScreen = () => above - scroller.scrollTop
+
   function pressedAtTheEnd() {
     show('s1', rows(1, 20))
     runFrames()
-    view.held.current = true
-    return scroller.scrollTop
+    above = 1900
+    connected = true
+    press()
+    return onScreen()
   }
 
   it.each([
     ['is let go', 'pointerup'],
+    ['opens a menu that takes the release', 'contextmenu'],
     ['was let go where no one heard it, and moves', 'pointermove'],
-  ])('holds the rows still under it while rows and the message box grow, and the end is back once it %s', (_, event) => {
+  ])('keeps its place on the screen while rows below it and the message box grow, and the end is back once it %s', (_, event) => {
     const place = pressedAtTheEnd()
     show('s1', rows(1, 25))
     resizeTo(400)
     pointer('pointermove', 1)
     runFrames()
-    expect(scroller.scrollTop).toBe(place)
+    expect(onScreen()).toBe(place)
     pointer(event)
-    expect(scroller.scrollTop).toBe(place)
+    expect(onScreen()).toBe(place)
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
   })
 
-  it('that begins just after new rows were followed holds the rows still too', () => {
-    pressedAtTheEnd()
-    pointer('pointerup')
-    show('s1', rows(1, 25))
-    view.held.current = true
-    const place = scroller.scrollTop
-    scroller.scrollHeight += 50
-    runFrames()
-    expect(scroller.scrollTop).toBe(place)
+  it('keeps its place while rows above it grow, and grow again', () => {
+    const place = pressedAtTheEnd()
+    for (const grown of [70, 200]) {
+      above = 1900 + grown
+      show('s1', rows(1, 20), grown)
+      runFrames()
+      expect(onScreen()).toBe(place)
+    }
     pointer('pointerup')
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('takes the browser’s own scroll anchoring off until it ends', () => {
+    const set: string[] = []
+    scroller.style.setProperty = (_: string, value: string) => void set.push(value)
+    pressedAtTheEnd()
+    act(() => view.noteInput())
+    expect(set.at(-1)).toBe('none')
+    pointer('pointerup')
+    expect(set.at(-1)).toBe('')
+  })
+
+  it('that begins just after new rows were followed keeps its place too', () => {
+    pressedAtTheEnd()
+    pointer('pointerup')
+    show('s1', rows(1, 25))
+    press()
+    const place = onScreen()
+    scroller.scrollHeight += 50
+    runFrames()
+    expect(onScreen()).toBe(place)
+    pointer('pointerup')
+    runFrames()
+    expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('whose button left the page moves nothing', () => {
+    pressedAtTheEnd()
+    const { scrollTop } = scroller
+    connected = false
+    above = 0
+    show('s1', rows(1, 25))
+    runFrames()
+    expect(scroller.scrollTop).toBe(scrollTop)
   })
 
   it('that moved the view up is not pulled back to the end', () => {
@@ -347,12 +393,17 @@ describe('a press in the conversation (#3203)', () => {
     expect(scroller.scrollTop).toBe(300)
   })
 
-  it('with nothing new under it moves nothing when it ends', () => {
-    const place = pressedAtTheEnd()
+  it('with nothing new under it moves nothing when it ends, also after a press that had', () => {
+    pressedAtTheEnd()
+    show('s1', rows(1, 25))
+    pointer('pointerup')
+    runFrames()
+    press()
+    const { scrollTop } = scroller
     scroller.scrollHeight += 50
     pointer('pointerup')
     runFrames()
-    expect(scroller.scrollTop).toBe(place)
+    expect(scroller.scrollTop).toBe(scrollTop)
   })
 })
 

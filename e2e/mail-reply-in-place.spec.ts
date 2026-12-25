@@ -188,6 +188,8 @@ test('A press on Reply takes although the agent writes on between press and rele
   await page.setViewportSize({ width: 1280, height: 480 })
   const { sid, ask } = await asked(page)
   const reply = bubble(page, ask).getByRole('button', { name: 'Reply', exact: true })
+  await page.evaluate((s) => (window as any).__mock.emit({ type: 'state_change', sessionId: s, state: 'working' }), sid)
+  await expect(stream(page).getByTestId('turn-state')).toBeVisible()
   await expect.poll(() => fromBottom(page)).toBeLessThanOrEqual(1)
   await reply.hover()
   await page.mouse.down()
