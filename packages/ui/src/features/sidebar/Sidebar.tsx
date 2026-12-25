@@ -21,9 +21,8 @@ export function Sidebar() {
   const setSidebarWidth = useStore((s) => s.setSidebarWidth)
   const zoom = useTextZoom()
   const asideRef = useRef<HTMLElement>(null)
-  const { narrow, over } = useOver('sidebar', asideRef)
-  const hidden = useStore((s) => s.sidebarHidden)
-  const shown = narrow ? over : !hidden
+  const { narrow } = useOver('sidebar', asideRef)
+  const shown = useSidebarShown()
   const [was, setWas] = useState(shown)
   const [moving, setMoving] = useState(false)
   if (was !== shown) {

@@ -247,7 +247,8 @@ async function readFirstLists(platform: Platform, set: StoreSet, get: StoreGet):
         reloadCommandRuns(get)
       }
       else set(connection === 'connected' ? { connection } : { connection, toolSetups: {} })
-      if (connection === 'connected' && !firstReading && !get().workspaceReady) {
+      if (!firstReading && !get().workspaceReady) {
+        if (connection !== 'connected') return
         if (get().reportsAsked) void get().refreshReports()
         return askAgain()
       }

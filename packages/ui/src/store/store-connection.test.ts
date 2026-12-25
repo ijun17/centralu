@@ -303,6 +303,7 @@ describe('the first screen (#3188)', () => {
       await after(0)
       mock.setConnectionState('disconnected')
       mock.setConnectionState('connected')
+      mock.setConnectionState('resync_required')
       await after(0)
       expect(shown()).toEqual({ ready: true, failed: null })
       await after(RETRY_MS[2])

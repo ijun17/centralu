@@ -1,13 +1,19 @@
 import { askAgain } from '../../store/retry.js'
 import { useStore } from '../../store/store.js'
 import { EmptyState } from '../../components/EmptyState.jsx'
+import { Fold } from '../../components/Fold.jsx'
 import { LoadFailedFold } from '../../components/LoadFailed.jsx'
 import { GROUP_END, ROW_PAD, rowStart } from './layout.js'
 
 export function NoProjects() {
   const listed = useStore((s) => s.workspaceReady)
   const failed = useStore((s) => s.firstReadFailed !== null)
-  if (!listed) return failed ? null : <SidebarSkeleton />
+  if (!listed)
+    return (
+      <Fold open={!failed}>
+        <SidebarSkeleton />
+      </Fold>
+    )
   return (
     <EmptyState size="sm" className="cc-fade whitespace-normal px-4 py-6">
       No projects yet.

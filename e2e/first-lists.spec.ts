@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { LAYOUTS } from '@cc/protocol/sidebar-layout'
 
+const SECOND_WAIT_MS = 5_000
 const SHOWN = 'Could not read the projects and sessions: disk I/O error'
 
 async function opensWithABrokenList(page: Page, layout: string | null = null) {
   await page.addInitScript((cached) => {
     if (cached) localStorage.setItem('cc-sidebar-layout', JSON.stringify(cached))
-    const w = window as unknown as { __mock: any; __mended: boolean }
+    const w = window as unknown as { __mock: any; __mended: boolean; __asked?: number }
     let held: any
     Object.defineProperty(w, '__mock', {
       get: () => held,
@@ -14,12 +15,14 @@ async function opensWithABrokenList(page: Page, layout: string | null = null) {
         held = mock
         const list = mock.projects.list
         mock.projects.list = async (...asked: unknown[]) => {
+          w.__asked = (w.__asked ?? 0) + 1
           if (!w.__mended) throw new Error('disk I/O error')
           return list(...asked)
         }
       },
     })
   }, layout)
+  await page.clock.install()
   await page.goto('/?mock=1')
 }
 
@@ -38,6 +41,8 @@ test('a project list that answers with an error is said in the sidebar, or in th
   await page.getByTestId('sidebar-toggle').click()
   await expect(inTheMiddle(page)).toHaveCount(0)
 
+  await page.clock.fastForward(SECOND_WAIT_MS)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(3)
   await mend(page)
   await page.getByTestId('first-read-failed-retry').click()
   await expect(page.getByTestId('screen-waiting')).toHaveCount(0)
