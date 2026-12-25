@@ -102,3 +102,17 @@ describe('mail to an archived session', () => {
     })
   })
 })
+
+describe('mail find', () => {
+  it('reads only the mails it shows, and counts the rest', async () => {
+    let read = 0
+    const message = { ...MAIL, sender: addressOf(CHILD), body: 'x'.repeat(90), facts: {}, createdAt: Date.now() } as MailRow
+    const all = Array.from({ length: 2000 }, () => () => (read++, { message, row: null, to: [], answer: false }))
+    const ctx = contextFor(PARENT, world(), { mail: { ...mailbox([]), find: async () => all } })
+    const lines = (await runTool(ctx, 'mail', { action: 'find', args: { words: 'x' } })).text.split('\n')
+    const shown = lines.filter((l) => l.startsWith('- ')).length
+    expect(shown).toBeGreaterThan(20)
+    expect(read).toBe(shown + 1)
+    expect(lines).toContain(`${2000 - shown} more: add words or since.`)
+  })
+})

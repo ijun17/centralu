@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, sidebarParentOf, type SessionInfo } from '@cc/protocol'
 import type { LinkedProject, LinkedSessions } from '../../kernel/linked-sessions.js'
-import type { RecallHit } from '../../kernel/linked-sessions.js'
+import type { RecallHit, RecallMatch } from '../../kernel/linked-sessions.js'
+import { matchOf } from '../../kernel/recall-match.test-helpers.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { Store } from '../../dev-services/store.js'
 import { localSessions, type LocalPortsHost, type LocalPortsOwn } from '../local-ports.js'
@@ -19,6 +20,7 @@ type World = {
 }
 
 const HIT = (sessionId: string): RecallHit => ({ sessionId, session: 'worker', project: 'shop', snippet: 'the plan', seq: 3 })
+const readAll = (lists: RecallMatch[][]) => lists.map((l) => l.map((m) => m.read()))
 const LINES = ['{"role":"user","text":"the plan"}']
 
 let store: Store
@@ -37,7 +39,7 @@ function localWorld(): World {
   const own = {
     sessionReads: () => ({
       readSession: async (id: string) => (id === 'w' ? { ok: true, state: 'working', lines: LINES } : { ok: false, error: `Not a session you can read: ${id}` }),
-      recall: async () => ({ hits: [HIT('w')] }),
+      recall: async () => ({ hits: [matchOf(HIT('w'))] }),
     }),
     archive: { archive: async (id: string) => (id === 'k' ? { state: 'refused', text: 'kept: refused where it lives' } : (archived.push(id), { state: 'done' })) },
     inputs: { interrupt: (id: string) => void stopped.push(id) },
@@ -102,7 +104,7 @@ describe.each([
 
   it("finds past words in the sessions it may read, in its own rank, never the Assistant's", async () => {
     const { impl, ids } = world()
-    expect((await impl.recall('caller', 'plan')).lists).toEqual([[HIT(ids.worker)]])
+    expect(readAll((await impl.recall('caller', 'plan')).lists)).toEqual([[HIT(ids.worker)]])
   })
 
   it('lists its sessions and their projects as the sidebar does', async () => {
@@ -138,7 +140,9 @@ describe("the linked machines' sessions, past what the port holds in common", ()
   it("marks what a session of a project its machine does not trust says, and names the machines it could not search", async () => {
     const { impl } = remote({ trusted: false })
     expect(await impl.read('caller', 'm1.c', {})).toMatchObject({ ok: true, untrusted: true })
-    expect(await impl.recall('caller', 'plan')).toEqual({ lists: [[{ ...HIT('m1.c'), project: 'shop (not trusted)' }]], notSearched: [{ fact: 'away', computer: 'Desk' }] })
+    const { lists, notSearched } = await impl.recall('caller', 'plan')
+    expect(readAll(lists)).toEqual([[{ ...HIT('m1.c'), project: 'shop (not trusted)' }]])
+    expect(notSearched).toEqual([{ fact: 'away', computer: 'Desk' }])
   })
 
   it('lists a place with the project here it was made of, and any other project with none (#2677)', async () => {

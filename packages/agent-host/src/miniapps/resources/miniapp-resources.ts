@@ -59,8 +59,9 @@ export class MiniappResources {
   }
 
   private compareShared(): void {
+    const asking = this.deps.reader.asksPerson()
     for (const l of this.listeners) {
-      const now = this.deps.reader.sharedFacts(l.on)
+      const now = this.deps.reader.sharedFacts(l.on, asking)
       if (now === l.shared) continue
       l.shared = now
       this.queue(l, SESSIONS_URI, OWN_LIST)

@@ -55,7 +55,7 @@ export class MailReads {
     return { items, more: all.length - items.length }
   }
 
-  find(reader: string, q: MailQuery): ReaderMail[] {
+  find(reader: string, q: MailQuery): (() => ReaderMail)[] {
     const assistant = this.d.assistant()
     if (q.party !== undefined && q.party === assistant && reader !== assistant) throw new MailRefused({ why: 'assistant_mail' })
     const hidden = reader === assistant || assistant === null ? undefined : assistant
@@ -70,7 +70,7 @@ export class MailReads {
             ...(q.unanswered === 'by me' ? { unansweredBy: reader } : q.unanswered === 'by them' ? { unansweredFrom: reader } : {}),
           })
     const ranked = q.words?.length ? find(q.words, rows, (m) => [m.body, this.d.reach.labelOf(m.sender, reader)]) : rows
-    return ranked.map((m) => this.item(m, reader))
+    return ranked.map((m) => () => this.item(m, reader))
   }
 
   private mine(reader: string): MailRow[] {
