@@ -191,6 +191,19 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     expect(mock.notifications.map((n) => n.body).slice(1)).toEqual(['Session s1 stopped: the network was lost. It did not get your message. Send it again'])
   })
 
+  it('a message lost under a wait notifies once when the continue fails, however often the stop is said again (#3166)', async () => {
+    const mock = await working('w2')
+    stops('w2', 3, { reason: 'network', autoContinue: { tries: 0 } })
+    const lost = { reason: 'network' as const, at: 13, undelivered: true }
+    send({ type: 'interruption', sessionId: 'w2', interruption: { ...lost, autoContinue: { tries: 0 } } })
+    send({ type: 'interruption', sessionId: 'w2', interruption: lost })
+    await settled()
+    expect(mock.notifications).toEqual([])
+    for (const at of [14, 15, 16]) send({ type: 'interruption', sessionId: 'w2', interruption: { ...lost, at } })
+    await settled()
+    expect(mock.notifications.map((n) => n.body)).toEqual(['Session w2 stopped: the network was lost. It did not get your message. Send it again'])
+  })
+
   it('several sessions stopped by one cause are each listed and in the header, with one desktop notification; errors notify one by one', async () => {
     const mock = await working('a', 'b', 'c', 'x', 'y')
     for (const [i, id] of ['a', 'b', 'c'].entries()) stops(id, 10 + i, { reason: 'limit' })

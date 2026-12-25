@@ -58,10 +58,13 @@ export function raiseSession(before: SessionSummary, now: SessionSummary, event:
   const lossToSay = lossSaid(now)
   const at = now.interruption?.at
   if (lossToSay && toldLoss.get(now.id) === at) return
+  const nothingMore = lossToSay <= lossSaid(before)
   const sameLoss = lossToSay > 0 && before.interruption?.at === at
+  if (nothingMore && sameLoss) return
+  const lossWasTold = !lossToSay || toldLoss.get(now.id) === before.interruption?.at
   const sameArrival = waitsFor(before) !== null && arrivalOf(before)?.what === arrival.what
-  if (lossToSay <= lossSaid(before) && (sameLoss || sameArrival)) return
   if (lossToSay && at !== undefined) toldLoss.set(now.id, at)
+  if (nothingMore && sameArrival && lossWasTold) return
   if (unseenStop(now) && get().appFocused && sessionOnScreen(get(), now.id)) return
   raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => arrivalOf(it)?.what === arrival.what)
 }
