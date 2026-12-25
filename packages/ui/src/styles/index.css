@@ -132,7 +132,6 @@
   --radius-md: 4px;
   --radius-lg: 8px;
   --radius-field: 10px;
-  --radius-field-key: calc(var(--radius-field) - 5px);
   --radius-bubble: 14px;
   --radius-full: calc(infinity * 1px);
 
