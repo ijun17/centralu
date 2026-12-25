@@ -1,5 +1,5 @@
 import { tmpdir } from 'node:os'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_AUTO_COMPACT, autoCompactOf, nudgeShares, readAutoCompact } from '@cc/protocol'
 import type { SessionHandle } from '../../adapters/contract.js'
 import { FakeHandle, managerWorld } from '../manager.test-helpers.js'
@@ -48,138 +48,70 @@ describe('ModelWindows', () => {
     const values = new Map<string, string>()
     return { appSetting: (k: string) => values.get(k) ?? null, setAppSetting: (k: string, v: string) => void values.set(k, v) }
   }
-  const m = (id: string, model: string | null, tool: 'claude' | 'codex' = 'codex', projectId: string | null = 'p1') => ({ id, tool, model, projectId })
+  const m = (model: string | null, tool: 'claude' | 'codex' = 'codex', projectId: string | null = 'p1') => ({ tool, model, projectId })
+
+  const full = (window: number, model?: string) => ({ window, ...(model ? { model } : {}) })
+  const limited = (window: number, model: string) => ({ window, model, capped: true })
 
   it("keeps a window per tool and model, across a restart of the host, and none for a model nobody has read", () => {
     const store = settings()
-    new ModelWindows(store).note(m('a', 'gpt-5.6'), 258_400)
+    new ModelWindows(store).shareWindow(m('gpt-5.6'), full(258_400))
     const again = new ModelWindows(store)
-    expect(again.of(m('b', 'gpt-5.6'))).toBe(258_400)
-    expect(again.of(m('b', 'gpt-5.5'))).toBeNull()
-    expect(again.of(m('b', 'gpt-5.6', 'claude'))).toBeNull()
+    expect(again.of(m('gpt-5.6'))).toBe(258_400)
+    expect(again.of(m('gpt-5.5'))).toBeNull()
+    expect(again.of(m('gpt-5.6', 'claude'))).toBeNull()
   })
 
   it("keeps a default model's window per project: the default differs between them", () => {
     const w = new ModelWindows(settings())
-    w.note(m('a', null, 'codex', 'p1'), 400_000)
-    expect(w.of(m('b', null, 'codex', 'p1'))).toBe(400_000)
-    expect(w.of(m('c', null, 'codex', 'p2'))).toBeNull()
+    w.shareWindow(m(null, 'codex', 'p1'), full(400_000))
+    expect(w.of(m(null, 'codex', 'p1'))).toBe(400_000)
+    expect(w.of(m(null, 'codex', 'p2'))).toBeNull()
   })
 
   it("follows a model switch: the new model has its own window, not the old one's", () => {
     const w = new ModelWindows(settings())
-    w.note(m('a', 'sonnet', 'claude'), 200_000)
-    expect(w.of(m('a', 'sonnet[1m]', 'claude'))).toBeNull()
+    w.shareWindow(m('sonnet', 'claude'), full(200_000, 'claude-sonnet-5-6'))
+    expect(w.of(m('sonnet[1m]', 'claude'))).toBeNull()
   })
 
-  it("a reading from a process started with the setting that is below its ceiling is the model's real window, even when a larger one was known", () => {
+  it("takes the model's own window as it is told, larger or smaller than the one known", () => {
     const w = new ModelWindows(settings())
-    w.note(m('a', 'haiku', 'claude'), 1_000_000, 'claude-haiku-5-5')
-    w.started('a', 633_000)
-    w.note(m('a', 'haiku', 'claude'), 200_000, 'claude-haiku-4-5')
-    expect(w.of(m('a', 'haiku', 'claude'))).toBe(200_000)
+    for (const window of [1_000_000, 272_000, 400_000]) {
+      expect(w.shareWindow(m('gpt-5.6'), full(window))).toBe(window)
+      expect(w.of(m('gpt-5.6'))).toBe(window)
+    }
   })
 
-  it('a reading at the ceiling is only "at least": the record stands for the same model, and is dropped for another so it can rise', () => {
-    const w = new ModelWindows(settings())
-    w.note(m('a', 'haiku', 'claude'), 200_000, 'claude-haiku-4-5')
-    w.started('a', 153_000)
-    w.note(m('a', 'haiku', 'claude'), 153_000, 'claude-haiku-4-5')
-    expect(w.of(m('a', 'haiku', 'claude'))).toBe(200_000)
-    w.note(m('a', 'haiku', 'claude'), 153_000, 'claude-haiku-5-5')
-    expect(w.of(m('a', 'haiku', 'claude'))).toBeNull()
-    w.started('a', null)
-    w.note(m('a', 'haiku', 'claude'), 1_000_000, 'claude-haiku-5-5')
-    expect(w.of(m('a', 'haiku', 'claude'))).toBe(1_000_000)
-  })
+  describe('a reading that may be only the limit the tool works with (#1553, #3194)', () => {
+    const claude = m('opus', 'claude')
 
-  it("a tool that reports the model's own window (no ceiling) always records what it reads", () => {
-    const w = new ModelWindows(settings())
-    w.note(m('a', 'gpt-5.6'), 1_000_000)
-    w.note(m('a', 'gpt-5.6'), 272_000)
-    expect(w.of(m('a', 'gpt-5.6'))).toBe(272_000)
-  })
-
-  it('forgets the ceiling of a session with no process any more: its next reading is the real window', () => {
-    const w = new ModelWindows(settings())
-    w.started('a', 153_000)
-    expect(w.shareWindow(m('a', 'haiku', 'claude'), 153_000)).toEqual({ window: 153_000, capped: true })
-    w.forget('a')
-    expect(w.shareWindow(m('a', 'haiku', 'claude'), 153_000)).toEqual({ window: 153_000, capped: false })
-  })
-
-  describe('the window a share is read against (#1553)', () => {
-    const claude = (id: string) => m(id, 'opus[1m]', 'claude')
-
-    it("is the model's full window when the reading was taken under the compaction setting: 633k reported, 1M known", () => {
+    it("teaches no window: a made-up 400k of the CLI's `auto` setting is shown and not kept", () => {
       const w = new ModelWindows(settings())
-      w.note(claude('a'), 1_000_000, 'claude-opus-5')
-      w.started('a', 633_000)
-      w.note(claude('a'), 633_000, 'claude-opus-5')
-      expect(w.shareWindow(claude('a'), 633_000)).toEqual({ window: 1_000_000, capped: false })
-      expect(w.of(claude('a'))).toBe(1_000_000)
+      expect(w.shareWindow(claude, limited(400_000, 'claude-opus-5-6'))).toBe(400_000)
+      expect(w.of(claude)).toBeNull()
+      expect(w.shareWindow(claude, full(1_000_000, 'claude-opus-5-6'))).toBe(1_000_000)
+      expect(w.shareWindow(claude, limited(400_000, 'claude-opus-5-6'))).toBe(1_000_000)
+      expect(w.of(claude)).toBe(1_000_000)
     })
 
-    it("is the reading itself with the control off, and for a tool that reports the model's own window", () => {
-      const w = new ModelWindows(settings())
-      w.started('a', null)
-      w.note(claude('a'), 1_000_000, 'claude-opus-5')
-      expect(w.shareWindow(claude('a'), 1_000_000)).toEqual({ window: 1_000_000, capped: false })
-      const codex = m('c', 'gpt-5.6')
-      w.started('c', null)
-      w.note(codex, 258_400)
-      expect(w.shareWindow(codex, 258_400)).toEqual({ window: 258_400, capped: false })
-    })
-
-    it('a reading under the ceiling is the real window of a smaller model, whatever was known', () => {
-      const w = new ModelWindows(settings())
-      w.note(claude('a'), 1_000_000, 'claude-haiku-5-5')
-      w.started('a', 633_000)
-      w.note(claude('a'), 200_000, 'claude-haiku-4-5')
-      expect(w.shareWindow(claude('a'), 200_000)).toEqual({ window: 200_000, capped: false })
-    })
-
-    it("is only the tool's reading, said to be capped, when the reading is at the ceiling and the model's window is not known", () => {
-      const w = new ModelWindows(settings())
-      w.started('a', 153_000)
-      w.note(claude('a'), 153_000, 'claude-haiku-5-5')
-      expect(w.shareWindow(claude('a'), 153_000)).toEqual({ window: 153_000, capped: true })
-      const b = new ModelWindows(settings())
-      b.note(claude('b'), 200_000, 'claude-haiku-4-5')
-      b.started('b', 153_000)
-      b.note(claude('b'), 153_000, 'claude-haiku-5-5')
-      expect(b.shareWindow(claude('b'), 153_000)).toEqual({ window: 153_000, capped: true })
-    })
-
-    it("the window to divide by is the model's own record: a capped reading leaves none, and another model has none until it is read", () => {
+    it('drops what was known of the name when it now stands for another model, across a restart of the host too', () => {
       const store = settings()
+      new ModelWindows(store).shareWindow(claude, full(1_000_000, 'claude-opus-5-6'))
       const w = new ModelWindows(store)
-      w.note(claude('a'), 200_000, 'claude-haiku-4-5')
-      w.started('a', 153_000)
-      w.note(claude('a'), 153_000, 'claude-haiku-4-5')
-      expect(w.shareWindow(claude('a'), 153_000)).toEqual({ window: 200_000, capped: false })
-      expect(w.of(claude('a'))).toBe(200_000)
-      w.note(claude('a'), 153_000, 'claude-haiku-5-5')
-      expect(w.shareWindow(claude('a'), 153_000)).toEqual({ window: 153_000, capped: true })
-      expect(w.of(claude('a'))).toBeNull()
-      const after = new ModelWindows(store)
-      after.started('a', 153_000)
-      expect(after.of(claude('a'))).toBeNull()
-      after.started('a', null)
-      after.note(claude('a'), 1_000_000, 'claude-haiku-5-5')
-      expect(after.shareWindow(claude('a'), 1_000_000)).toEqual({ window: 1_000_000, capped: false })
-      expect(after.of(claude('a'))).toBe(1_000_000)
-      after.forget('a')
+      expect(w.shareWindow(claude, limited(200_000, 'claude-opus-6'))).toBe(200_000)
+      expect(w.of(claude)).toBeNull()
+      expect(new ModelWindows(store).of(claude)).toBeNull()
     })
-  })
 
-  it('keeps the model beside the window across a restart of the host', () => {
-    const store = settings()
-    new ModelWindows(store).note(m('a', 'haiku', 'claude'), 200_000, 'claude-haiku-4-5')
-    const again = new ModelWindows(store)
-    again.started('b', 153_000)
-    again.note(m('b', 'haiku', 'claude'), 153_000, 'claude-haiku-5-5')
-    expect(again.of(m('b', 'haiku', 'claude'))).toBeNull()
+    it("a window an earlier build kept with a model's name may be such a limit and is not used; one kept without a name is", () => {
+      const store = settings()
+      store.setAppSetting('model_window:claude:opus', JSON.stringify({ window: 400_000, model: 'claude-opus-5-6' }))
+      store.setAppSetting('model_window:codex:gpt-5.6', JSON.stringify({ window: 258_400, model: null }))
+      const w = new ModelWindows(store)
+      expect(w.of(claude)).toBeNull()
+      expect(w.of(m('gpt-5.6'))).toBe(258_400)
+    })
   })
 })
 
@@ -219,17 +151,20 @@ describe('what a session is launched with', () => {
     expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(163_200)
   })
 
-  it("a tool whose window follows the compaction point (Claude's): a real smaller window is learnt, and the share applies to it", async () => {
-    Object.assign(world.codexAdapter, { windowCeilingFor: (tokens: number) => tokens + 33_000 })
+  it("a tool that takes a largest point (Claude's) is started with it while the model's window is not known, and with the share once it is (#3194)", async () => {
+    Object.assign(world.codexAdapter, { largestCompactTokens: 1_000_000 })
     const s = await create()
-    handle(s.id).emitContext(10_000, 1_000_000, 'big')
-    expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
-    await world.mgr.processes.resumeSession(s.id)
+    expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(1_000_000)
+    handle(s.id).emitContext(10_000, 400_000, 'opus', undefined, true)
+    await create()
+    expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(1_000_000)
+    handle(s.id).emitContext(10_000, 1_000_000, 'opus')
+    await create()
     expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(600_000)
-    handle(s.id).emitContext(10_000, 200_000, 'small')
-    expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
-    await world.mgr.processes.resumeSession(s.id)
-    expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(120_000)
+
+    await world.rpc('prefs.set', { patch: { autoCompact: { controlled: false } } })
+    await create()
+    expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBeUndefined()
   })
 
   it('what the session menu is told is what the next start passes (agents.autoCompact)', async () => {
@@ -248,32 +183,6 @@ describe('what a session is launched with', () => {
     expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toMatchObject({ controlled: false, tokens: null })
   })
 
-  it('the ceiling goes with the process: slept, deleted, or never started', async () => {
-    Object.assign(world.codexAdapter, { windowCeilingFor: (tokens: number) => tokens + 33_000 })
-    const windows = world.mgr.context.modelWindows
-    const read = (id: string) => windows.shareWindow({ id, tool: 'codex', model: 'gpt-5.6', projectId: null }, 153_000).window
-    const s = await create()
-    handle(s.id).emitContext(10_000, 200_000)
-    expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
-    await world.mgr.processes.resumeSession(s.id)
-    expect(read(s.id)).toBe(200_000)
-
-    expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
-    expect(read(s.id)).toBe(153_000)
-
-    await world.mgr.processes.resumeSession(s.id)
-    expect(read(s.id)).toBe(200_000)
-    await world.rpc('agents.deleteSession', { sessionId: s.id })
-    expect(read(s.id)).toBe(153_000)
-
-    const started = vi.spyOn(windows, 'started')
-    world.codexAdapter.failCreate = 'no tool'
-    const p = (await trustedProject(world.rpc, tmpdir())) as { id: string }
-    await expect(world.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'codex', model: 'gpt-5.6' })).rejects.toThrow('no tool')
-    expect(started).toHaveBeenCalledExactlyOnceWith(expect.any(String), 153_000)
-    expect(read(started.mock.calls[0]![0])).toBe(153_000)
-  })
-
   describe('the context a session shows is against the full window of its model (#1553)', () => {
     const shown = (id: string) => world.mgr.table.listSessions().find((x) => x.id === id)!.context
     const restarted = async (id: string, used: number, window: number, model?: string) => {
@@ -284,11 +193,10 @@ describe('what a session is launched with', () => {
     const lastUpdate = () => world.events.filter((e) => e.type === 'context_update').at(-1)
 
     it("Claude with the control on: the CLI's 633k is told as the 1M model's window, with the point the CLI says it compacts at", async () => {
-      Object.assign(world.codexAdapter, { windowCeilingFor: (tokens: number) => tokens + 33_000 })
       const s = await create()
       await restarted(s.id, 10_000, 1_000_000, 'opus-1m')
       expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(600_000)
-      handle(s.id).emitContext(304_000, 633_000, 'opus-1m', 600_000)
+      handle(s.id).emitContext(304_000, 633_000, 'opus-1m', 600_000, true)
       expect(shown(s.id)).toEqual({ used: 304_000, window: 1_000_000, exactness: 'exact', compactAt: 600_000 })
       expect(lastUpdate()).toMatchObject({ used: 304_000, window: 1_000_000, compactAt: 600_000 })
       expect(lastUpdate()).not.toHaveProperty('capped')
@@ -304,10 +212,9 @@ describe('what a session is launched with', () => {
     })
 
     it("Claude with the control turned off after it was on: the reported 1M is the window, and the point goes with the process", async () => {
-      Object.assign(world.codexAdapter, { windowCeilingFor: (tokens: number) => tokens + 33_000 })
       const s = await create()
       await restarted(s.id, 10_000, 1_000_000, 'opus-1m')
-      handle(s.id).emitContext(304_000, 633_000, 'opus-1m', 600_000)
+      handle(s.id).emitContext(304_000, 633_000, 'opus-1m', 600_000, true)
       expect(shown(s.id)).toEqual({ used: 304_000, window: 1_000_000, exactness: 'exact', compactAt: 600_000 })
       await world.rpc('prefs.set', { patch: { autoCompact: { controlled: false } } })
       expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
@@ -325,16 +232,13 @@ describe('what a session is launched with', () => {
       expect(shown(s.id)).toEqual({ used: 100_000, window: 258_400, exactness: 'exact', compactAt: 155_040 })
     })
 
-    it('a window that is only a floor is told as such: the reading stands in for it, marked capped, until the real one is learnt', async () => {
-      Object.assign(world.codexAdapter, { windowCeilingFor: (tokens: number) => tokens + 33_000 })
+    it("shows the limit the tool works with while the model's window is not known, and the share of the model's own from then on, whatever the limit (#3194)", async () => {
       const s = await create()
-      await restarted(s.id, 10_000, 200_000, 'haiku-4')
-      handle(s.id).emitContext(100_000, 153_000, 'haiku-5', 120_000)
-      expect(shown(s.id)).toEqual({ used: 100_000, window: 153_000, exactness: 'exact', capped: true, compactAt: 120_000 })
-      expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
-      await world.mgr.processes.resumeSession(s.id)
-      handle(s.id).emitContext(100_000, 1_000_000, 'haiku-5')
-      expect(shown(s.id)).toEqual({ used: 100_000, window: 1_000_000, exactness: 'exact' })
+      handle(s.id).emitContext(100_000, 400_000, 'opus', undefined, true)
+      expect(shown(s.id)).toEqual({ used: 100_000, window: 400_000, exactness: 'exact' })
+      handle(s.id).emitContext(100_000, 1_000_000, 'opus')
+      handle(s.id).emitContext(120_000, 400_000, 'opus', undefined, true)
+      expect(shown(s.id)).toEqual({ used: 120_000, window: 1_000_000, exactness: 'exact' })
     })
   })
 

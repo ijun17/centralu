@@ -1,4 +1,4 @@
-import type { SessionCards, SessionChildren, SessionContext, SessionHandoff, SessionWorktree } from '../sub-modules.js'
+import type { SessionCards, SessionChildren, SessionHandoff, SessionWorktree } from '../sub-modules.js'
 import type { SessionRecord } from '../session-record.js'
 import type { RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses, TurnContinue, TurnInputs } from '../port.js'
 import type { InterruptionWatch } from '../interruption-watch.js'
@@ -29,7 +29,6 @@ export type SessionTrashOwn = SessionPurgeOwn & {
   readonly apps: Pick<SessionAppWiring, 'appsHub'>
   readonly cards: Pick<SessionCards, 'cardRests' | 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
-  readonly context: Pick<SessionContext, 'modelWindows'>
   readonly events: Pick<SessionEvents, 'forgetCommits' | 'turnHooks'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'noteBytes'>
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
@@ -177,7 +176,6 @@ export class SessionTrash {
     let project: { name: string; path: string } | undefined
     if (m.projectId) project = this.host.store.projects.listProjects().find((p) => p.id === m.projectId)
     this.own().processes.running.delete(sessionId)
-    this.own().context.modelWindows.forget(sessionId)
     this.own().restartPolicy.restartAfterTurn.delete(sessionId)
     this.own().restartPolicy.trustRestartNotice.delete(sessionId)
     this.own().merges.prCheckedAt.delete(sessionId)

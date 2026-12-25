@@ -70,7 +70,6 @@ export function wire(deps: ContextDeps): SessionContext {
   const plan: SessionContext['autoCompactPlan'] = (m) => autoCompactPlan(setting(), modelWindows, m)
   return {
     compact: (sessionId, focus, then) => selfCompaction.request(sessionId, focus, then),
-    ceilingOf: (m) => plan(m).tokens,
     autoCompactPlan: plan,
     start: () => {
       selfCompaction.start()
