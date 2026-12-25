@@ -25,10 +25,23 @@ export class MergeChecks {
   readonly mergeChecks = new Set<Promise<void>>()
   readonly mergeChecksStop = new AbortController()
 
+  private readonly checking = new Map<string, { again: boolean }>()
+
   checkMergedInBackground(projectId: string): void {
+    const running = this.checking.get(projectId)
+    if (running) {
+      running.again = true
+      return
+    }
+    const mine = { again: false }
+    this.checking.set(projectId, mine)
     const check: Promise<void> = this.refreshMergedWorktrees(projectId)
       .catch(() => {})
-      .finally(() => this.mergeChecks.delete(check))
+      .finally(() => {
+        this.mergeChecks.delete(check)
+        this.checking.delete(projectId)
+        if (mine.again && !this.own().tenure.disposing) this.checkMergedInBackground(projectId)
+      })
     this.mergeChecks.add(check)
   }
   readonly prCheckedAt = new Map<string, number>()

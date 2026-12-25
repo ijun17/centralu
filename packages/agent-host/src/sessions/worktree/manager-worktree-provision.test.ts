@@ -182,6 +182,19 @@ describe('worktree sessions: provisioning and merges', () => {
     expect(events.some((e) => e.type === 'worktree_merged' && e.sessionId === worked.id)).toBe(true)
   })
 
+  it('two questions about the same project at once find a merged branch once, and one asked meanwhile is asked again', async () => {
+    const s = await create(true)
+    const g = (dir: string, args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: dir })
+    g(s.worktree!.path, ['commit', '-q', '--allow-empty', '-m', 'work'])
+    g(repo, ['merge', '-q', '--no-ff', s.worktree!.branch])
+    const looks = vi.spyOn(wtMgr.merges, 'refreshMergedWorktrees')
+    for (let i = 0; i < 3; i++) wtMgr.merges.checkMergedInBackground(project.id)
+    expect(looks).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(looks).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(wtMgr.merges.mergeChecks.size).toBe(0))
+    expect(events.filter((e) => e.type === 'worktree_merged' && e.sessionId === s.id)).toHaveLength(1)
+  })
+
   it('PR merge detection (#76): the PR state catches a squash merge local git cannot see', async () => {
     const s = (await wtRpc('agents.createSession', {
       projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat/squashed',
