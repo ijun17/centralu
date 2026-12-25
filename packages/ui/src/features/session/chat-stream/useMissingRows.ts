@@ -5,8 +5,11 @@ import { useStore, type ChatItem } from '../../../store/store.js'
 
 const MEASURING_FRAMES = 10
 
-type HeldRow = { seq: number | undefined; start: number; end: number }
-type RowInView = { sessionId: string; seq: number | undefined; top: number }
+type HeldRow = { seq: number | undefined; start: number; end: number; topChanged?: boolean | undefined }
+type RowInView = { sessionId: string; seq: number | undefined; above: number | undefined; top: number; topChanged: boolean }
+
+const indexOf = (chat: ChatItem[], seq: number | undefined) => chat.findIndex((it) => it.seq === seq)
+const rowAbove = (chat: ChatItem[], seq: number | undefined) => chat[indexOf(chat, seq) - 1]?.seq
 
 export function useMissingRows({
   sessionId,
@@ -40,6 +43,7 @@ export function useMissingRows({
 
   const viewHeight = () => scrollRef.current?.clientHeight ?? 0
   const listTop = () => (listRef.current?.getBoundingClientRect().top ?? 0) - (scrollRef.current?.getBoundingClientRect().top ?? 0)
+  const heightDrawn = (index: number) => listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.offsetHeight
   const readsBelowLine = () => !line || listTop() + line.end < viewHeight() / 2
 
   const rowBefore = (): RowInView | null => {
@@ -48,20 +52,28 @@ export function useMissingRows({
     const top = listTop()
     const beginsInView = ({ start }: { start: number }) => top + start >= 0 && top + start < viewHeight()
     const isInView = ({ start, end }: HeldRow) => top + end > 0 && top + start < viewHeight()
-    const rows = drawn.map(({ index, start, end }) => ({ seq: chat[index]?.seq, start, end }))
+    const rows: HeldRow[] = drawn.map(({ index, start, end }) => ({ seq: chat[index]?.seq, start, end }))
     const side = readsBelowLine() ? rows.slice(lineAt + 1) : rows.slice(0, lineAt)
     const known = kept && !loading ? [kept, ...side] : side
     const row = known.find(beginsInView) ?? known.find(isInView) ?? side.findLast(({ start }) => top + start < 0) ?? side[0]
-    return row ? { sessionId, seq: row.seq, top: top + row.start } : null
+    return row ? { sessionId, seq: row.seq, above: rowAbove(chat, row.seq), top: top + row.start, topChanged: row.topChanged ?? false } : null
   }
 
   const keepRow = (before: RowInView | null) => {
     const el = scrollRef.current
     if (!el || !held.current || before?.sessionId !== sessionId) return
-    const row = virtualizer.measurementsCache[chat.findIndex((it) => it.seq === before.seq)]
-    held.current.row = row && { seq: before.seq, start: row.start, end: row.end }
-    const moved = row ? listTop() + row.start - before.top : 0
+    const row = virtualizer.measurementsCache[indexOf(chat, before.seq)]
+    const topChanged = before.topChanged || rowAbove(chat, before.seq) !== before.above
+    const height = row && heightDrawn(row.index)
+    held.current.row = row && { seq: before.seq, start: row.start, end: row.end, topChanged: topChanged && height === undefined }
+    const textMoved = row && topChanged ? (height ?? row.size) - row.size : 0
+    const moved = row ? listTop() + row.start + textMoved - before.top : 0
     if (moved !== 0 && !stickToBottom.current) el.scrollTop += moved
+    if (!row) return
+    for (const index of [row.index - 1, row.index]) {
+      const drawnHigh = heightDrawn(index)
+      if (drawnHigh !== undefined) virtualizer.resizeItem(index, drawnHigh)
+    }
   }
 
   const load = async (inGap: boolean) => {

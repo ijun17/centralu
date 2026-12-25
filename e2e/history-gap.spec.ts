@@ -87,9 +87,9 @@ const watchRow = (page: Page, side: 'above' | 'below', lineId = 'load-between') 
     const w = window as any
     const el = document.querySelector('[data-testid="chat-stream"]')!
     const lineAt = el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
-    const rows = [...el.querySelectorAll('[data-index]')].filter((r) => /row \d+\./.test(r.textContent ?? ''))
+    const rows = [...el.querySelectorAll('[data-index]')].filter((r) => /(row|question) \d+\./.test(r.textContent ?? ''))
     const row = which === 'above' ? rows.findLast((r) => r.getBoundingClientRect().bottom <= lineAt.top) : rows.find((r) => r.getBoundingClientRect().top >= lineAt.bottom)
-    const name = /row \d+\./.exec(row!.textContent)![0]
+    const name = /(row|question) \d+\./.exec(row!.textContent)![0]
     const bottomNow = () => {
       const now = [...el.querySelectorAll('[data-index]')].find((r) => r.textContent?.includes(name))
       return now ? now.getBoundingClientRect().bottom : null
@@ -139,29 +139,34 @@ for (const { from, share, edge } of [
   })
 }
 
-test('earlier messages coming in at the top do not move what is read either, and a failed load waits for the person (#3125)', async ({ page }) => {
-  const id = await jumpFarBack(page)
-  const oldest = () => page.evaluate((sid) => (window as any).__store.getState().history[sid].oldestSeq, id)
-  const stream = page.getByTestId('chat-stream')
-  await stream.hover()
-  await expect
-    .poll(async () => {
-      await page.mouse.wheel(0, -500)
-      await nextFrames(page, 4)
-      return stream.evaluate((el) => el.scrollTop)
-    }, { intervals: [0], timeout: 20_000 })
-    .toBe(0)
-  await answerHeld(page, 'fail')
-  await expect(page.getByText('Could not load past conversation: link down')).toBeVisible()
-  await nextFrames(page, 10)
-  expect(await heldLoads(page)).toBe(0)
-  await page.getByTestId('load-older').getByRole('button').click()
-  await expect.poll(() => heldLoads(page)).toBe(1)
-  await watchRow(page, 'below', 'load-older')
-  await answerHeld(page, 'go')
-  await expect.poll(oldest).toBe(301)
-  await expectRowStayed(page)
-})
+for (const { takes, target, first, oldestAfter } of [
+  { takes: 'take the day line from the first message', target: 500, first: 'question 401.', oldestAfter: 301 },
+  { takes: 'go on in its bubble', target: 505, first: 'row 406.', oldestAfter: 306 },
+]) {
+  test(`earlier messages coming in at the top do not move what is read either, also when they ${takes}, and a failed load waits for the person (#3125)`, async ({ page }) => {
+    const id = await jumpTo(page, target)
+    const oldest = () => page.evaluate((sid) => (window as any).__store.getState().history[sid].oldestSeq, id)
+    const stream = page.getByTestId('chat-stream')
+    await stream.hover()
+    await expect
+      .poll(async () => {
+        await page.mouse.wheel(0, -500)
+        await nextFrames(page, 4)
+        return stream.evaluate((el) => el.scrollTop)
+      }, { intervals: [0], timeout: 20_000 })
+      .toBe(0)
+    await answerHeld(page, 'fail')
+    await expect(page.getByText('Could not load past conversation: link down')).toBeVisible()
+    await nextFrames(page, 10)
+    expect(await heldLoads(page)).toBe(0)
+    await page.getByTestId('load-older').getByRole('button').click()
+    await expect.poll(() => heldLoads(page)).toBe(1)
+    expect(await watchRow(page, 'below', 'load-older')).toBe(first)
+    await answerHeld(page, 'go')
+    await expect.poll(oldest).toBe(oldestAfter)
+    await expectRowStayed(page)
+  })
+}
 
 test('the line stands between the two sides: copied with them, and no question from above it is pinned below it (#3125)', async ({ page }) => {
   await jumpFarBack(page)

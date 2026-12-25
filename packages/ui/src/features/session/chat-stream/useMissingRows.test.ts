@@ -1,4 +1,4 @@
-import { act, createElement, Fragment, useLayoutEffect, useRef } from 'react'
+import { act, createElement, Fragment, useLayoutEffect, useReducer, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
@@ -34,9 +34,13 @@ const list = {
     page.reads++
     return { top: page.line - page.top }
   },
+  querySelector: (row: string) => {
+    const drawn = virtualizer.getVirtualItems().find(({ index }) => row === `[data-index="${index}"]`)
+    return drawn ? { offsetHeight: ROW + (scene.redrawn[Number(drawn.key)] ?? drawn.size - ROW) } : null
+  },
 }
 
-type Scene = { session: string; taller: Record<number, number>; line: number; seenTop: number; follows: boolean; browserMoves: number }
+type Scene = { session: string; taller: Record<number, number>; redrawn: Record<number, number>; line: number; seenTop: number; follows: boolean; browserMoves: number }
 let scene: Scene
 let virtualizer: Virtualizer<HTMLDivElement, Element>
 let view: ReturnType<typeof useMissingRows>
@@ -70,6 +74,12 @@ function Chat() {
   virtualizer.measurementsCache = measured
   const drawn = measured.filter((r) => r.end > seen - DRAWN_BEYOND && r.start < seen + VIEW + DRAWN_BEYOND)
   virtualizer.getVirtualItems = Object.assign(() => drawn, { updateDeps() {} })
+  const [, drawAgain] = useReducer((times: number) => times + 1, 0)
+  virtualizer.resizeItem = (index, size) => {
+    if (size === measured[index]!.size) return
+    scene.taller = { ...scene.taller, [chat[index]!.seq]: size - ROW }
+    drawAgain()
+  }
   view = useMissingRows({
     sessionId: scene.session,
     scrollRef: useRef(scroller as unknown as HTMLDivElement),
@@ -114,7 +124,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f))
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
   Object.assign(page, { top: 0, list: 0, line: 0, writes: 0, reads: 0 })
-  scene = { session: 's1', taller: {}, line: 0, seenTop: 0, follows: false, browserMoves: 0 }
+  scene = { session: 's1', taller: {}, redrawn: {}, line: 0, seenTop: 0, follows: false, browserMoves: 0 }
   virtualizer = {} as typeof virtualizer
   useStore.setState({ chat: {}, history: {}, loadOlder: vi.fn(() => new Promise<void>(() => {})) })
   const doc = { addEventListener() {}, removeEventListener() {}, defaultView: { document: { activeElement: null }, HTMLIFrameElement: class {} } }
@@ -151,6 +161,32 @@ describe('what is read stays in place as earlier messages come in', () => {
     loadsWhileReading(0, { line: 40 })
     pageComesIn(whole)
     expect([page.top, onScreen(35)]).toEqual([3400, 40])
+  })
+
+  it('also when the first message is drawn without its day line once others stand above it: its text stays', () => {
+    loadsWhileReading(0, { line: 40 })
+    const textAt = onScreen(35) + 40
+    pageComesIn(whole, { redrawn: { 35: -40 } })
+    expect(onScreen(36)).toBe(140)
+    itsEventComes()
+    expect([onScreen(35), onScreen(36)]).toEqual([textAt, 140])
+    shows({ taller: { 33: 200, 35: -40 } })
+    expect([onScreen(35), onScreen(36)]).toEqual([textAt, 140])
+    shows({ redrawn: { 35: 10 } })
+    expect([onScreen(35), onScreen(36)]).toEqual([textAt, 190])
+  })
+
+  it('also when that first message is partly above the view: it is measured before it is shown', () => {
+    loadsWhileReading(50)
+    pageComesIn(whole, { redrawn: { 35: -40 } })
+    itsEventComes()
+    expect([onScreen(35), onScreen(36)]).toEqual([-10, 50])
+  })
+
+  it('a first message that fills the view and grows at its end while the page is on its way is not moved', () => {
+    loadsWhileReading(0, { taller: { 35: 900 } })
+    shows({ taller: { 35: 950 } })
+    expect(page.top).toBe(0)
   })
 
   it('also a message that fills the view and grows at its end', () => {
