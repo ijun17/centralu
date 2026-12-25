@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
+import { git } from '../../dev-services/git.js'
 import { recordReads } from '../../dev-services/stored-rows.test-helpers.js'
 import { realOs } from '../../os/real.js'
-import { create, project, store, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRoot } from './manager-worktree.test-helpers.js'
+import { adapter, create, project, repo, store, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRoot } from './manager-worktree.test-helpers.js'
 
-const { existsSync, mkdirSync, symlinkSync } = realOs().files
-const { join } = realOs().paths.path
+const { existsSync, mkdirSync, rmSync, symlinkSync } = realOs().files
+const { basename, join } = realOs().paths.path
 
 useWorktreeWorld()
 
@@ -35,10 +36,25 @@ describe('the sweep of leftover worktrees at a start (#3188)', () => {
 
   it('keeps a folder that a session begins to use before the sweep has read who uses what', async () => {
     const path = leftover()
+    adapter.hangCreate = true
     const swept = wtMgr.worktree.sweepLeftovers()
     const started = startIn(path)
-    await Promise.all([swept, started])
+    await swept
     expect(existsSync(path)).toBe(true)
+    await vi.waitFor(() => expect(adapter.resolveLate).not.toBeNull())
+    adapter.resolveLate?.()
+    await started
+  })
+
+  it('goes on past a folder git refuses to give up, and claims no folder that is still a checkout', async () => {
+    const [listed, checkout] = ['00000000-0000-4000-8000-000000000000', '00000000-0000-4000-8000-000000000001'].map((id) => join(wtRoot, project.id, id))
+    for (const path of [listed!, checkout!]) await git(repo, ['worktree', 'add', '-q', '--detach', path])
+    rmSync(join(listed!, '.git'))
+    const last = leftover()
+    const claimed = vi.spyOn(wtMgr.worktree.worktrees.worktreeCleanup, 'set')
+    await wtMgr.worktree.sweepLeftovers()
+    expect([listed!, checkout!, last].map((f) => existsSync(f))).toEqual([true, true, false])
+    expect(claimed.mock.calls.map(([id]) => id)).not.toContain(basename(checkout!))
   })
 
   it('refuses a session in a folder it is about to remove, and lets it go once it is done', async () => {
