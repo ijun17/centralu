@@ -173,6 +173,18 @@ describe('the host process, started for real', () => {
     }
   }, 60_000 * SLOW)
 
+  it('the PATH its launcher hands over is the one it uses, and no login shell runs for it (#3188)', () => {
+    const s = setup()
+    const owner = acquireInstanceLock(s.db)
+    try {
+      refusedHost(s, ['--db', s.db, '--port', '0'], { CC_SHELL_PATH: s.appData })
+      expect(s.log()).toContain('PATH augmented (login shell)')
+      expect(existsSync(join(s.dir, 'probe-env'))).toBe(false)
+    } finally {
+      if (owner.ok) owner.release()
+    }
+  }, 60_000 * SLOW)
+
   it('a store a newer Centralu wrote is refused like a lock conflict: exit 1 with the reason on stdout and in the log, no stack, the store untouched (#292)', () => {
     const s = setup()
     const db = new Database(s.db)

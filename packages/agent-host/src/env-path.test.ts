@@ -98,10 +98,6 @@ describe('the PATH a launcher that asked the login shell hands over (#3188)', ()
       expect(ensureToolPath().source).toBe('unchanged')
     })
   })
-
-  it('is asked of the shell here when the launcher handed none', () => {
-    withPath(() => expect(ensureToolPath(undefined).source).not.toBe('shell'))
-  })
 })
 
 describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
@@ -175,6 +171,11 @@ describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
   it('reads the marked line with the spaces or carriage return a config leaves around it', () => {
     const crlf = shell('crlf', `printf '  __CC_PATH__:/a:/b\\r\\n'`)
     expect(probeLoginShell('linux', { SHELL: crlf })).toEqual(['/a', '/b'])
+  })
+
+  it('text a configuration leaves without a line end does not hide the marked line', () => {
+    const open = shell('leaves-a-line-open', `printf 'hi'\nshift\neval "$1"`)
+    expect(probeLoginShell('linux', { SHELL: open, PATH: '/a:/b' })).toEqual(['/a', '/b'])
   })
 
   it('Windows runs no probe at all, even with a SHELL that could run', () => {

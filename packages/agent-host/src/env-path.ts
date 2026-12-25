@@ -45,7 +45,7 @@ export function probeLoginShell(
   const shell = env.SHELL
   if (!shell || !existsSync(shell)) return []
   const detached: Pick<SpawnOptions, 'detached'> = { detached: true }
-  const r = spawnSync(shell, ['-ilc', 'command -p echo "__CC_PATH__:$PATH"'], {
+  const r = spawnSync(shell, ['-ilc', 'command -p echo; command -p echo "__CC_PATH__:$PATH"'], {
     encoding: 'utf8',
     windowsHide: true,
     timeout: timeoutMs,

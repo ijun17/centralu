@@ -402,10 +402,16 @@ fn the_path_goes_only_to_the_start_that_asked_the_shell_so_a_later_host_asks_it_
     let cache = std::sync::OnceLock::new();
     let first = resolve_with(&cache, || ShellAnswer { node: Some(node.clone()), path: Some("/shell/bin".into()) }).unwrap();
     assert_eq!(first, FoundNode { program: node.clone(), path_of_the_shell_asked_just_now: Some("/shell/bin".into()) });
-    assert_eq!(handed_path(&first), vec![("CC_SHELL_PATH".to_string(), "/shell/bin".to_string())]);
+    assert_eq!(path_the_host_gets(first), Some("/shell/bin".into()));
     let later = resolve_with(&cache, || panic!("a Node that was found is not looked for again")).unwrap();
     assert_eq!(later, FoundNode { program: node, path_of_the_shell_asked_just_now: None });
-    assert!(handed_path(&later).is_empty());
+    assert_eq!(path_the_host_gets(later), None, "nor one this process inherited");
+}
+
+fn path_the_host_gets(node: FoundNode) -> Option<std::ffi::OsString> {
+    let cmd = host_command(&bundled_launch_on(node, std::path::Path::new("main.mjs"), &[]), &[]);
+    let set = cmd.get_envs().find(|(name, _)| *name == "CC_SHELL_PATH");
+    set.expect("the variable is set or removed, never inherited").1.map(Into::into)
 }
 
 #[test]

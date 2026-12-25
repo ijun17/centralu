@@ -202,7 +202,7 @@ pub const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5)
 const SHELL_CONFIGURATION_PROMPTS_FOR_NOTHING: [(&str, &str); 2] = [("TERM", "dumb"), ("CI", "1")];
 
 const NODE_THEN_PATH_SO_A_PATH_THAT_IS_NOT_TEXT_COSTS_NO_NODE: &str =
-    "command -p echo \"__CC_NODE__:$(command -v node)\"; command -p echo \"__CC_PATH__:$PATH\"";
+    "command -p echo; command -p echo \"__CC_NODE__:$(command -v node)\"; command -p echo \"__CC_PATH__:$PATH\"";
 
 pub fn probe_shell(shell: &str, timeout: std::time::Duration) -> ShellAnswer {
     let mut answer = ShellAnswer::default();
@@ -341,6 +341,15 @@ mod tests {
         let got = probe_shell(&shell, PROBE_TIMEOUT);
         assert!(got.node.is_some(), "{got:?}");
         assert_eq!(got.path, Some(format!("{}:{bin}", std::env::var("PATH").unwrap())));
+    }
+
+    #[test]
+    fn text_a_configuration_leaves_without_a_line_end_hides_no_answer() {
+        let node = fake_shell("bin-after-text/node", "exit 0");
+        let bin = std::path::Path::new(&node).parent().unwrap().display().to_string();
+        let shell = fake_shell("leaves-a-line-open", &format!("printf 'hi'\nPATH=\"{bin}:$PATH\"\nshift\neval \"$1\""));
+        let path = format!("{bin}:{}", std::env::var("PATH").unwrap());
+        assert_eq!(probe_shell(&shell, PROBE_TIMEOUT), answer(Some(node), Some(&path)));
     }
 
     #[test]

@@ -400,6 +400,7 @@ fn host_command(launch: &HostLaunch, inherited: &[(String, String)]) -> Command 
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
     appimage::without_appimage_env(&mut cmd, inherited);
+    cmd.env_remove(SHELL_PATH_VARIABLE);
     for (k, v) in &launch.env {
         cmd.env(k, v);
     }
@@ -513,12 +514,17 @@ pub fn host_cmd_override() -> Option<(String, Vec<String>)> {
 }
 
 pub fn bundled_launch(main_mjs: &Path, extra: &[String]) -> Result<HostLaunch, LaunchError> {
-    let node = resolve_node().map_err(LaunchError::Fatal)?;
-    Ok(HostLaunch { env: handed_path(&node), program: node.program, args: bundled_args(main_mjs, extra), token: None })
+    resolve_node().map(|node| bundled_launch_on(node, main_mjs, extra)).map_err(LaunchError::Fatal)
 }
 
+fn bundled_launch_on(node: FoundNode, main_mjs: &Path, extra: &[String]) -> HostLaunch {
+    HostLaunch { env: handed_path(&node), program: node.program, args: bundled_args(main_mjs, extra), token: None }
+}
+
+const SHELL_PATH_VARIABLE: &str = "CC_SHELL_PATH";
+
 fn handed_path(node: &FoundNode) -> Vec<(String, String)> {
-    node.path_of_the_shell_asked_just_now.iter().map(|path| ("CC_SHELL_PATH".into(), path.clone())).collect()
+    node.path_of_the_shell_asked_just_now.iter().map(|path| (SHELL_PATH_VARIABLE.into(), path.clone())).collect()
 }
 
 pub fn bundled_args(main_mjs: &Path, extra: &[String]) -> Vec<String> {
