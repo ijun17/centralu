@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import type { Virtualizer } from '@tanstack/react-virtual'
+import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import { GAP_ROW } from '../../../store/historyGap.js'
 import { useStore, type ChatItem } from '../../../store/store.js'
-import { anchorAt, isAtEnd } from '../scroll.js'
 
 const MEASURING_FRAMES = 10
+
+type RowInView = { sessionId: string; seq: number; top: number }
 
 export function useMissingRows({
   sessionId,
@@ -12,79 +13,67 @@ export function useMissingRows({
   chat,
   virtualizer,
   stickToBottom,
-  stillLanding,
-  knownTop,
 }: {
   sessionId: string
   scrollRef: RefObject<HTMLDivElement | null>
   chat: ChatItem[]
   virtualizer: Virtualizer<HTMLDivElement, Element>
   stickToBottom: RefObject<boolean>
-  stillLanding: RefObject<boolean>
-  knownTop: RefObject<number>
 }) {
   const listRef = useRef<HTMLDivElement>(null)
-  const reading = useRef<{ seq: number; bottom: number; inGap: boolean } | null>(null)
+  const held = useRef<{ seq: number | null } | null>(null)
   const loads = useRef(0)
+  const loading = useStore((s) => s.history[sessionId]?.loading ?? false)
+  const drawn = virtualizer.getVirtualItems()
+  const lineAt = drawn.findIndex((row) => chat[row.index] === GAP_ROW)
+  const line = drawn[lineAt]
 
+  const hold = useCallback(
+    (row: { seq: null } | null) => {
+      held.current = row
+      virtualizer.shouldAdjustScrollPositionOnItemSizeChange = row ? () => false : undefined
+    },
+    [virtualizer],
+  )
+  useEffect(() => hold(null), [sessionId, hold])
+
+  const viewHeight = () => scrollRef.current?.clientHeight ?? 0
   const listTop = () => (listRef.current?.getBoundingClientRect().top ?? 0) - (scrollRef.current?.getBoundingClientRect().top ?? 0)
-  const bottomOf = (seq: number): number | null => {
-    const row = virtualizer.measurementsCache[chat.findIndex((it) => it.seq === seq)]
-    return row ? listTop() + row.end : null
-  }
-  const readsBelowLine = (inGap: boolean) => ((inGap ? bottomOf(GAP_ROW.seq) : listTop()) ?? 0) < (scrollRef.current?.clientHeight ?? 0) / 2
+  const readsBelowLine = () => !line || listTop() + line.end < viewHeight() / 2
 
-  const noteTop = () => {
-    knownTop.current = scrollRef.current?.scrollTop ?? 0
-  }
-
-  const noteReading = (inGap: boolean) => {
-    noteTop()
+  const rowBefore = (): RowInView | null => {
+    if (!held.current || stickToBottom.current) return null
+    const { seq: heldSeq } = held.current
     const top = listTop()
-    const line = readsBelowLine(inGap) ? (inGap ? bottomOf(GAP_ROW.seq) : top) : null
-    const row = anchorAt(Math.max(0, line ?? 0) - top, virtualizer.measurementsCache, chat)
-    const bottom = row && bottomOf(row.seq)
-    reading.current = row && bottom !== null ? { seq: row.seq, bottom, inGap } : null
+    const beginsInView = (row: VirtualItem) => top + row.start >= 0 && top + row.start < viewHeight()
+    const side = readsBelowLine() ? drawn.slice(lineAt + 1) : drawn.slice(0, lineAt)
+    const row =
+      (loading ? undefined : drawn.find((r) => chat[r.index]?.seq === heldSeq && beginsInView(r))) ??
+      side.find(beginsInView) ??
+      side.findLast((r) => top + r.start < 0) ??
+      side[0]
+    const seq = row && chat[row.index]?.seq
+    if (seq === undefined) return null
+    held.current = { seq }
+    return { sessionId, seq, top: top + row.start }
   }
 
-  useEffect(() => {
-    reading.current = null
-  }, [sessionId])
-
-  useLayoutEffect(() => {
+  const keepRow = (before: RowInView | null) => {
     const el = scrollRef.current
-    const held = reading.current
-    if (!el || !held || stickToBottom.current || stillLanding.current) return
-    const bottom = bottomOf(held.seq)
-    if (bottom === null) return
-    const lowered = knownTop.current - el.scrollTop
-    const cutByEnd = lowered > 0 && isAtEnd(el)
-    const unseenUp = cutByEnd ? 0 : lowered
-    noteTop()
-    if (Math.abs(bottom - held.bottom) < 1) return
-    if (unseenUp > el.clientHeight) return onScroll()
-    held.bottom += unseenUp
-    el.scrollTop += bottom - held.bottom
-    noteTop()
-  })
-
-  const onScroll = () => {
-    const held = reading.current
-    if (!held) return
-    if (useStore.getState().history[sessionId]?.loading) return noteReading(held.inGap)
-    noteTop()
-    const bottom = bottomOf(held.seq)
-    reading.current = bottom === null || bottom > (scrollRef.current?.clientHeight ?? 0) ? null : { ...held, bottom }
+    if (!el || before?.sessionId !== sessionId) return
+    const row = virtualizer.measurementsCache[chat.findIndex((it) => it.seq === before.seq)]
+    const moved = row ? listTop() + row.start - before.top : 0
+    if (moved !== 0) el.scrollTop += moved
   }
 
   const load = async (inGap: boolean) => {
     if (useStore.getState().history[sessionId]?.loading) return
     const mine = ++loads.current
-    noteReading(inGap)
-    await useStore.getState().loadOlder(sessionId, inGap ? (readsBelowLine(true) ? 'before' : 'after') : undefined)
+    hold({ seq: null })
+    await useStore.getState().loadOlder(sessionId, inGap ? (readsBelowLine() ? 'before' : 'after') : undefined)
     for (let i = 0; i < MEASURING_FRAMES; i++) await new Promise(requestAnimationFrame)
-    if (loads.current === mine) reading.current = null
+    if (loads.current === mine) hold(null)
   }
 
-  return { listRef, onScroll, load }
+  return { listRef, load, rowBefore, keepRow }
 }

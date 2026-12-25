@@ -1,115 +1,279 @@
-import { act, createElement, useRef } from 'react'
+import { act, createElement, Fragment, useLayoutEffect, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Virtualizer } from '@tanstack/react-virtual'
+import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
+import { GAP_ROW } from '../../../store/historyGap.js'
 import { useStore, type ChatItem } from '../../../store/store.js'
+import { AroundCommit } from './AroundCommit.jsx'
 import { useMissingRows } from './useMissingRows.js'
 
 const ROW = 100
 const VIEW = 500
-const LOADED = 50
-const OLDER = 34
+const DRAWN_BEYOND = 500
 const { loadOlder } = useStore.getState()
 
-const loaded: ChatItem[] = Array.from({ length: LOADED }, (_, i) => ({ kind: 'assistant', seq: OLDER + i + 1, text: '' }))
-const withOlder: ChatItem[] = [...Array.from({ length: OLDER }, (_, i): ChatItem => ({ kind: 'assistant', seq: i + 1, text: '' })), ...loaded]
+const rows = (from: number, to: number): ChatItem[] => Array.from({ length: to - from + 1 }, (_, i) => ({ kind: 'assistant', seq: from + i, text: '' }))
+const newest = rows(35, 84)
+const whole = rows(1, 84)
 
-const scroller = { scrollTop: 0, scrollHeight: 0, clientHeight: VIEW, getBoundingClientRect: () => ({ top: 0 }) }
-let root: Root
+const page = { top: 0, list: 0, line: 0, writes: 0 }
+const keepInside = (top: number) => Math.max(0, Math.min(top, page.line + page.list - VIEW))
+const scroller = {
+  clientHeight: VIEW,
+  getBoundingClientRect: () => ({ top: 0 }),
+  get scrollTop() {
+    return page.top
+  },
+  set scrollTop(top: number) {
+    page.writes++
+    page.top = keepInside(top)
+  },
+}
+const list = { getBoundingClientRect: () => ({ top: page.line - page.top }) }
+
+type Scene = { session: string; taller: Record<number, number>; line: number; seenTop: number; follows: boolean; browserMoves: number }
+let scene: Scene
+let virtualizer: Virtualizer<HTMLDivElement, Element>
 let view: ReturnType<typeof useMissingRows>
+let frames: FrameRequestCallback[]
+let root: Root
 
-function Probe({ chat, grown }: { chat: ChatItem[]; grown: number }) {
-  const measurementsCache = chat.map((_, i) => ({ index: i, start: i * ROW + (i > 0 ? grown : 0), end: (i + 1) * ROW + grown }))
-  view = useMissingRows({
-    sessionId: 's1',
-    scrollRef: useRef(scroller as unknown as HTMLDivElement),
-    chat,
-    virtualizer: { measurementsCache } as unknown as Virtualizer<HTMLDivElement, Element>,
-    stickToBottom: useRef(false),
-    stillLanding: useRef(false),
-    knownTop: useRef(0),
+function laidOut(chat: ChatItem[]): VirtualItem[] {
+  let end = 0
+  return chat.map((it, index) => {
+    const start = end
+    const size = ROW + (scene.taller[it.seq] ?? 0)
+    end += size
+    return { index, key: it.seq, start, size, end, lane: 0 }
   })
-  view.listRef.current = { getBoundingClientRect: () => ({ top: -scroller.scrollTop }) } as unknown as HTMLDivElement
+}
+
+function Painted({ height }: { height: number }) {
+  useLayoutEffect(() => {
+    page.list = height
+    page.line = scene.line
+    page.top = keepInside(page.top + scene.browserMoves)
+    scene.browserMoves = 0
+  })
   return null
 }
 
-function show(chat: ChatItem[], grown = 0) {
-  scroller.scrollHeight = chat.length * ROW + grown
-  scroller.scrollTop = Math.min(scroller.scrollTop, scroller.scrollHeight - VIEW)
-  act(() => root.render(createElement(Probe, { chat, grown })))
+function Chat() {
+  const chat = useStore((s) => s.chat[scene.session]) ?? []
+  const measured = laidOut(chat)
+  const seen = scene.seenTop - scene.line
+  virtualizer.measurementsCache = measured
+  virtualizer.getVirtualItems = () => measured.filter((r) => r.end > seen - DRAWN_BEYOND && r.start < seen + VIEW + DRAWN_BEYOND)
+  view = useMissingRows({
+    sessionId: scene.session,
+    scrollRef: useRef(scroller as unknown as HTMLDivElement),
+    chat,
+    virtualizer,
+    stickToBottom: { current: scene.follows },
+  })
+  view.listRef.current = list as unknown as HTMLDivElement
+  return createElement(
+    Fragment,
+    null,
+    createElement(Painted, { height: measured.at(-1)?.end ?? 0 }),
+    createElement(AroundCommit<ReturnType<typeof view.rowBefore>>, { before: view.rowBefore, after: view.keepRow }),
+  )
 }
 
-function loadFrom(top: number) {
-  scroller.scrollTop = top
-  show(loaded)
-  void view.load(false)
+function shows(change: Partial<Scene> & { chat?: ChatItem[]; loading?: boolean } = {}) {
+  const { chat, loading, ...rest } = change
+  act(() => {
+    Object.assign(scene, rest)
+    useStore.setState((s) => ({
+      chat: { ...s.chat, [scene.session]: [...(chat ?? s.chat[scene.session] ?? [])] },
+      history: { ...s.history, [scene.session]: { oldestSeq: 35, more: true, loading: loading ?? s.history[scene.session]?.loading ?? false } },
+    }))
+  })
 }
+
+function loadsWhileReading(top: number, first: Parameters<typeof shows>[0] = {}, inGap = false) {
+  shows({ chat: newest, ...first, seenTop: top })
+  page.top = top
+  void view.load(inGap)
+  shows({ loading: true })
+}
+const personScrollsTo = (top: number) => void (page.top = top)
+const itsEventComes = () => shows({ seenTop: page.top })
+const pageComesIn = (chat: ChatItem[], rest: Partial<Scene> = {}) => shows({ chat, loading: false, ...rest })
+const onScreen = (seq: number) => page.line + virtualizer.measurementsCache.find((r) => r.key === seq)!.start - page.top
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  vi.stubGlobal('requestAnimationFrame', () => 0)
+  frames = []
+  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f))
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
+  Object.assign(page, { top: 0, list: 0, line: 0, writes: 0 })
+  scene = { session: 's1', taller: {}, line: 0, seenTop: 0, follows: false, browserMoves: 0 }
+  virtualizer = {} as typeof virtualizer
+  useStore.setState({ chat: {}, history: {}, loadOlder: vi.fn(() => new Promise<void>(() => {})) })
   const doc = { addEventListener() {}, removeEventListener() {}, defaultView: { document: { activeElement: null }, HTMLIFrameElement: class {} } }
   root = createRoot({
     nodeType: 1, tagName: 'DIV', nodeName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc,
     addEventListener() {}, removeEventListener() {}, textContent: '',
   } as unknown as Element)
-  useStore.setState({ history: {}, loadOlder: () => new Promise<void>(() => {}) })
+  act(() => root.render(createElement(Chat)))
 })
 
 afterEach(() => {
   act(() => root.unmount())
-  useStore.setState({ loadOlder })
+  useStore.setState({ chat: {}, history: {}, loadOlder })
   vi.unstubAllGlobals()
 })
 
-describe('keeping what is read in place as older rows come in', () => {
-  it('a view moved far up stays there as rows measure taller, its scroll event coming after them', () => {
-    loadFrom(0)
-    show(withOlder)
-    expect(scroller.scrollTop).toBe(OLDER * ROW)
-    scroller.scrollTop = 0
-    show(withOlder, 74)
-    expect(scroller.scrollTop).toBe(0)
+describe('what is read stays in place as earlier messages come in', () => {
+  it('and as they turn out taller than expected', () => {
+    loadsWhileReading(100)
+    pageComesIn(whole)
+    expect([page.top, onScreen(36)]).toEqual([3500, 0])
+    itsEventComes()
+    shows({ taller: { 33: 200 } })
+    expect([page.top, onScreen(36)]).toEqual([3700, 0])
   })
 
-  it('a short scroll up, its event still to come, is kept as the page comes in', () => {
-    loadFrom(100)
-    scroller.scrollTop = 70
-    show(withOlder)
-    expect(scroller.scrollTop).toBe(OLDER * ROW + 70)
+  it('also when the line above them goes with the last page', () => {
+    loadsWhileReading(0, { line: 40 })
+    pageComesIn(whole, { line: 0 })
+    expect([page.top, onScreen(35)]).toEqual([3360, 40])
   })
 
-  it('a view the browser itself kept in place is not moved again', () => {
-    loadFrom(100)
-    scroller.scrollTop = OLDER * ROW + 100
-    show(withOlder)
-    expect(scroller.scrollTop).toBe(OLDER * ROW + 100)
-    show(withOlder, 74)
-    expect(scroller.scrollTop).toBe(OLDER * ROW + 174)
+  it('also a message that fills the view and grows at its end', () => {
+    loadsWhileReading(300, { taller: { 36: 900 } })
+    shows({ taller: { 36: 950 } })
+    expect(page.top).toBe(300)
   })
 
-  it('a scroll whose event came is not counted a second time', () => {
-    loadFrom(100)
-    show(withOlder)
-    scroller.scrollTop -= 50
-    view.onScroll()
-    show(withOlder, 74)
-    expect(scroller.scrollTop).toBe(OLDER * ROW + 124)
+  it('a conversation that follows its end is left to that', () => {
+    loadsWhileReading(100, { follows: true })
+    pageComesIn(whole)
+    expect(page.top).toBe(100)
   })
 
-  it('a view the browser lowered because the list got shorter is not taken for a scroll up', () => {
-    loadFrom(4480)
-    show(loaded, -60)
-    expect(scroller.scrollTop).toBe(4420)
+  it('a row that leaves the conversation takes nothing with it: the view stays where it is', () => {
+    loadsWhileReading(100)
+    shows({ chat: newest.filter((it) => it.seq !== 36) })
+    expect(page.top).toBe(100)
   })
 
-  it('a view moved far up while the page still loads keeps its new place as the page comes in', () => {
-    loadFrom(3000)
-    useStore.setState({ history: { s1: { oldestSeq: OLDER + 1, more: true, loading: true } } })
-    scroller.scrollTop = 100
-    show(loaded)
-    show(withOlder)
-    expect(scroller.scrollTop).toBe(OLDER * ROW + 100)
+  it('another conversation opened meanwhile is not moved', () => {
+    loadsWhileReading(100)
+    shows({ session: 's2', chat: whole, loading: false })
+    expect(page.top).toBe(100)
+  })
+
+  it('nothing is written while nothing moves, so a scroll under way goes on', () => {
+    loadsWhileReading(100)
+    page.writes = 0
+    shows()
+    expect(page.writes).toBe(0)
+  })
+})
+
+describe('a scroll the app has not heard of yet is kept', () => {
+  it('to the very top after the page came in, then rows turn out taller: still the very top', () => {
+    loadsWhileReading(0)
+    pageComesIn(whole)
+    itsEventComes()
+    personScrollsTo(0)
+    shows({ taller: { 33: 74 } })
+    expect(page.top).toBe(0)
+  })
+
+  it('far up, then a message is written, then the page comes in: the rows scrolled to stay', () => {
+    loadsWhileReading(3000)
+    personScrollsTo(100)
+    shows({ chat: [...newest, ...rows(85, 85)] })
+    expect([page.top, onScreen(36)]).toEqual([100, 0])
+    pageComesIn(rows(1, 85))
+    expect([page.top, onScreen(36)]).toEqual([3500, 0])
+  })
+
+  it('to the very end, then rows above get shorter: still the very end', () => {
+    loadsWhileReading(4000)
+    personScrollsTo(4500)
+    shows({ taller: { 71: -60 } })
+    expect([page.top, page.list - VIEW]).toEqual([4440, 4440])
+  })
+
+  it('a little up while the browser itself makes room for the page: moved once, by the page', () => {
+    loadsWhileReading(100)
+    personScrollsTo(70)
+    pageComesIn(whole, { browserMoves: 3400 })
+    expect([page.top, onScreen(36)]).toEqual([3470, 30])
+  })
+})
+
+it('near the end, the browser cuts the view as rows above get shorter: what is read stays in place', () => {
+  loadsWhileReading(4480)
+  expect(onScreen(80)).toBe(20)
+  shows({ taller: { 76: -60 } })
+  expect([page.top, onScreen(80)]).toEqual([4420, 20])
+})
+
+describe('at a line for messages not loaded', () => {
+  const upper = rows(1, 10)
+  const lower = rows(21, 60)
+  const around = [...upper, GAP_ROW, ...lower]
+
+  it('read below it, the rows below stay, also as the few new rows in view turn out taller', () => {
+    loadsWhileReading(900, { chat: around }, true)
+    expect(useStore.getState().loadOlder).toHaveBeenCalledWith('s1', 'before')
+    pageComesIn([...upper, ...rows(19, 20), ...lower])
+    expect([page.top, onScreen(21)]).toEqual([1000, 200])
+    itsEventComes()
+    shows({ taller: { 19: 74 } })
+    expect([page.top, onScreen(21)]).toEqual([1074, 200])
+  })
+
+  it('read above it, the rows above stay', () => {
+    loadsWhileReading(600, { chat: around }, true)
+    expect(useStore.getState().loadOlder).toHaveBeenCalledWith('s1', 'after')
+    pageComesIn([...upper, ...rows(11, 12), GAP_ROW, ...lower])
+    expect(page.top).toBe(600)
+  })
+
+  it('read above it, a message that begins above the view stays, not the line', () => {
+    loadsWhileReading(1150, { chat: around, taller: { 10: 400 } }, true)
+    pageComesIn([...upper, ...rows(11, 12), GAP_ROW, ...lower])
+    expect(page.top).toBe(1150)
+  })
+
+  it('scrolled past it while the page loads, the rows read now stay, not those read before', () => {
+    loadsWhileReading(900, { chat: around }, true)
+    personScrollsTo(620)
+    itsEventComes()
+    expect(onScreen(21)).toBe(480)
+    pageComesIn([...upper, GAP_ROW, ...rows(19, 20), ...lower])
+    expect(page.top).toBe(620)
+  })
+})
+
+describe("the list's own corrections", () => {
+  const off = () => virtualizer.shouldAdjustScrollPositionOnItemSizeChange?.({} as VirtualItem, 1, virtualizer) === false
+
+  it('are off from the start of a load until the new rows are measured', async () => {
+    let answer = () => {}
+    useStore.setState({ loadOlder: () => new Promise<void>((done) => (answer = () => done())) })
+    expect(off()).toBe(false)
+    loadsWhileReading(100)
+    expect(off()).toBe(true)
+    pageComesIn(whole)
+    answer()
+    for (let frame = 0; frame < 10; frame++) {
+      await vi.waitFor(() => expect(frames).toHaveLength(1))
+      expect(off()).toBe(true)
+      frames.pop()!(0)
+    }
+    await vi.waitFor(() => expect(off()).toBe(false))
+  })
+
+  it('are back on in another conversation opened meanwhile', () => {
+    loadsWhileReading(100)
+    shows({ session: 's2', chat: whole, loading: false })
+    expect(off()).toBe(false)
   })
 })

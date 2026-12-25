@@ -16,6 +16,7 @@ import { ChatRow, SaidAt } from '../chat-rows/ChatRow.jsx'
 import { FoldLine } from './FoldLine.jsx'
 import { TurnLine, type Turn } from './TurnState.jsx'
 import { dayBreaksOnPage, foldIsOpen, foldRuns, liveRun, rowsBeyond, runningCall, type Fold } from './foldRuns.js'
+import { AroundCommit } from './AroundCommit.jsx'
 import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
@@ -66,7 +67,6 @@ export function ChatStream({
   const peekMail = useStore((s) => s.peekMail)
   useEffect(() => void peekMail(mailIdsIn(whole)), [whole, peekMail])
   const stickToBottom = useRef(true)
-  const knownTop = useRef(0)
   const searchTarget = useStore((s) => s.searchTargets[sessionId] ?? null)
 
   const inlineFramesVersion = useStore((s) => s.inlineFramesVersion)
@@ -145,18 +145,14 @@ export function ChatStream({
     useAnimationFrameWithResizeObserver: true,
     getItemKey: (i) => keys[i] ?? `row@${i}`,
     scrollToFn: (offset, options, instance) => {
-      const el = instance.scrollElement
-      if (!el) return
-      const from = el.scrollTop
-      writeScroll(el, offset, options, stickToBottom.current)
-      knownTop.current += el.scrollTop - from
+      if (instance.scrollElement) writeScroll(instance.scrollElement, offset, options, stickToBottom.current)
     },
   })
   forgetUnlistedSizes(virtualizer.itemSizeCache, keys)
 
   const sticky = useStickyUser({ sessionId, scrollRef, chat, virtualizer, folded })
   const { stickyIndex } = sticky
-  const { onScroll, stillLanding, endLanding, noteInput, held, settling, letGo, followOnceFolded } = useChatScroll({
+  const { onScroll, endLanding, noteInput, held, settling, letGo, followOnceFolded } = useChatScroll({
     sessionId,
     scrollRef,
     chat,
@@ -169,7 +165,7 @@ export function ChatStream({
     working,
   })
 
-  const missing = useMissingRows({ sessionId, scrollRef, chat, virtualizer, stickToBottom, stillLanding, knownTop })
+  const missing = useMissingRows({ sessionId, scrollRef, chat, virtualizer, stickToBottom })
 
   const waits = useAnswerGuard(sessionId, pending && inFlightKey(sessionId, pending.requestId))
   const wasSettling = useRef(false)
@@ -211,10 +207,7 @@ export function ChatStream({
     >
       <div
         ref={scrollRef}
-        onScroll={() => {
-          onScroll()
-          missing.onScroll()
-        }}
+        onScroll={onScroll}
         onWheel={(e) => {
           endLanding()
           if (e.deltaY !== 0) noteInput()
@@ -304,6 +297,7 @@ export function ChatStream({
             )
           })}
         </div>
+        <AroundCommit before={missing.rowBefore} after={missing.keepRow} />
 
         {pending && (
           <ApprovalCard sessionId={sessionId} requestId={pending.requestId} detail={pending.detail} waits={waits} />
