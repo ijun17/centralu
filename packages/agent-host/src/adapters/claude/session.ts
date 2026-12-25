@@ -12,7 +12,7 @@ import { startToolProcess, toolNotInstalled } from '../core/tool-process.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { ClaudeStreamNormalizer } from './normalize.js'
 import { noCodeIntelligenceSettings } from './lsp-plugins.js'
-import { adapterNotice, couldNotStop, stopUndelivered, undeliveredError, undeliveredNotice } from '../session-kit.js'
+import { adapterNotice, couldNotStop, personsWords, stopUndelivered, undeliveredError, undeliveredNotice } from '../session-kit.js'
 import { MidTurnLedger } from '../core/mid-turn-ledger.js'
 import { ClaudeCards } from './session-cards.js'
 import { ClaudeServers } from './session-servers.js'
@@ -35,7 +35,6 @@ function isGoalCommand(text: string): boolean {
 const CLAUDE_TURN = 'claude'
 
 const ofPerson = (input: ClaudeInput): boolean => !input.quiet && !input.parentNote
-const mineOf = (input: ClaudeInput): string | null => (input.origin?.kind === 'human' ? input.text : null)
 
 const PROCESS_LOST = 'The session process ended before this agent reported back'
 
@@ -363,7 +362,7 @@ export class ClaudeSession implements SessionHandle {
     }
   }
 
-  send(text: string, opts?: { origin?: InputOrigin; id?: string; quiet?: boolean; ahead?: string; attachments?: readonly Attachment[] }): void {
+  send(text: string, opts?: { origin?: InputOrigin; words?: string; id?: string; quiet?: boolean; ahead?: string; attachments?: readonly Attachment[] }): void {
     this.sendInput({
       text: withAttachmentPaths(text, opts?.attachments),
       uuid: opts?.id !== undefined && isUuid(opts.id) ? opts.id : centraluInputId(),
@@ -371,6 +370,7 @@ export class ClaudeSession implements SessionHandle {
       ...(opts?.origin ? { origin: opts.origin } : {}),
       ...(opts?.quiet ? { quiet: true } : {}),
       ...(opts?.ahead ? { ahead: opts.ahead } : {}),
+      ...personsWords(text, opts),
     })
   }
 
@@ -525,7 +525,7 @@ export class ClaudeSession implements SessionHandle {
       for (const input of this.queue) this.withdrawn(input.uuid)
       this.queue = this.queue.filter((input) => input.quiet)
     }
-    this.reportUndelivered(held.length, held.flatMap((input) => mineOf(input) ?? []))
+    this.reportUndelivered(held.length, held.flatMap((input) => input.words ?? []))
     this.opts.apps?.cancelAll()
     this.raceRetry.cancel()
     this.cards.releaseApprovals('Stopped by user')
@@ -546,8 +546,7 @@ export class ClaudeSession implements SessionHandle {
         if (!input) continue
         this.personInputs.delete(id)
         count++
-        const text = mineOf(input)
-        if (text !== null) mine.push(text)
+        if (input.words !== undefined) mine.push(input.words)
       }
       this.reportUndelivered(count, mine)
       for (const again of this.quiet.cancelled(ids)) this.deliver(again)
@@ -611,7 +610,7 @@ export class ClaudeSession implements SessionHandle {
     this.raceRetry.cancel()
     this.cards.releaseApprovals('Session closed')
     this.cards.releaseQuestions('Session closed')
-    const said = undeliveredNotice(this.sessionId, held.length, 'were still queued when the session closed', held.flatMap((input) => mineOf(input) ?? []), true)
+    const said = undeliveredNotice(this.sessionId, held.length, 'were still queued when the session closed', held.flatMap((input) => input.words ?? []), true)
     if (said) this.emit(said)
     this.releaseAgents('The session closed before this agent reported back')
     if (this.query) {

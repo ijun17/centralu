@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import type { SessionHandle } from '../contract.js'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
 type Input = { uuid: string; shouldQuery?: boolean; message: { content: { text: string }[] } }
@@ -196,6 +197,20 @@ describe('a message with a text ahead of it', () => {
     expect(texts().slice(written)).toEqual(['next'])
     expect(events.flatMap((e) => (e.type === 'notice' && e.undelivered ? [e.undelivered] : []))).toEqual([['hello']])
     expect(events.filter((e) => e.type === 'turn_complete')).toHaveLength(2)
+    await handle.dispose()
+  })
+
+  it.each([
+    ['a Stop', (handle: SessionHandle) => handle.interrupt()],
+    ['a close', (handle: SessionHandle) => handle.dispose()],
+  ])('joined to a notice gives back only the person’s words on %s (#3141)', async (_how, end) => {
+    const { handle, events } = await ran('joined')
+    cli.answer = (input) => void cli.cancelled.push(input.uuid)
+    handle.send('first')
+    handle.send('a notice\n\nhello', { words: 'hello' })
+    await vi.waitFor(() => expect(cli.cancelled).toHaveLength(2))
+    void end(handle)
+    await vi.waitFor(() => expect(events.flatMap((e) => (e.type === 'notice' && e.undelivered ? [e.undelivered] : []))).toEqual([['hello']]))
     await handle.dispose()
   })
 

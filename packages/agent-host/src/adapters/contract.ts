@@ -122,7 +122,7 @@ export type InputOrigin = { kind: 'human' } | { kind: 'channel'; server: 'centra
 export interface SessionHandle {
   readonly sessionId: string
   readonly externalId: string | null
-  send(text: string, opts?: { origin?: InputOrigin; id?: string; quiet?: boolean; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }): void
+  send(text: string, opts?: { origin?: InputOrigin; words?: string; id?: string; quiet?: boolean; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }): void
   nudge?(text: string): boolean | Promise<boolean>
   queuedInputs?(): number
   tellsReads?(): boolean

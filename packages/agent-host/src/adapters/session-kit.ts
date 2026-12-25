@@ -1,10 +1,18 @@
 import { randomUUID } from 'node:crypto'
-import { STOP_NOT_CONFIRMED_LABEL, type NormalizedEvent } from '@cc/protocol'
+import { STOP_NOT_CONFIRMED_LABEL, type Attachment, type NormalizedEvent } from '@cc/protocol'
+import { withAttachmentPaths, type InputOrigin } from './contract.js'
 
 let notices = 0
 
 export function adapterNotice(sessionId: string, text: string): NormalizedEvent {
   return { type: 'message_delta', sessionId, role: 'assistant', messageId: `centralu-notice-${++notices}`, text }
+}
+
+export type PersonsWords = { readonly words?: string }
+
+export function personsWords(text: string, opts: { origin?: InputOrigin; words?: string; attachments?: readonly Attachment[] } = {}): PersonsWords {
+  const words = opts.words ?? (opts.origin?.kind === 'human' ? text : undefined)
+  return words === undefined ? {} : { words: withAttachmentPaths(words, opts.attachments) }
 }
 
 export function undeliveredText(count: number, when: string): string {

@@ -368,7 +368,7 @@ export class SessionEvents {
       const apart = added !== '' && this.host.adapters.get(m.tool)?.quietInput === true
       this.own().cards.cardRests.turnAsked(sessionId)
       if (fromPerson && !told && (apart || !added)) h.send(input, { origin: { kind: 'human' }, id: inputId, ...(apart ? { ahead: added } : {}), ...toAgent })
-      else h.send(joined, { id: inputId, ...toAgent })
+      else h.send(joined, { ...(fromPerson ? { words: text } : {}), id: inputId, ...toAgent })
       this.own().apps.lateTexts.hadInput(sessionId)
     })
   }

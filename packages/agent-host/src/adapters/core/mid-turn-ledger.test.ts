@@ -188,7 +188,7 @@ describe('a tool that takes input mid-turn: the queue', () => {
     ledger.send('/compact')
     await tick()
     ledger.turnStarted('compact-1')
-    ledger.send('a', undefined, { kind: 'human' })
+    ledger.send('a notice\n\na', undefined, { words: 'a' })
     ledger.send('from another session')
     await tick()
     ledger.stopByPerson()

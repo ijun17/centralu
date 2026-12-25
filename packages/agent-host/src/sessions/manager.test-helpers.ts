@@ -10,6 +10,7 @@ export class FakeHandle implements SessionHandle {
   externalId: string | null = 'ext-1'
   sent: string[] = []
   origins: (InputOrigin | undefined)[] = []
+  words: (string | undefined)[] = []
   aheads: (string | undefined)[] = []
   compacts: boolean[] = []
   approvals: { requestId: string; decision: ApprovalDecision }[] = []
@@ -18,9 +19,10 @@ export class FakeHandle implements SessionHandle {
   disposed = false
   queuedInputs?: () => number
   constructor(readonly sessionId: string, private emit: EventSink) {}
-  send(text: string, opts?: { origin?: InputOrigin; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }) {
+  send(text: string, opts?: { origin?: InputOrigin; words?: string; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }) {
     this.sent.push(withAttachmentPaths(text, opts?.attachments))
     this.origins.push(opts?.origin)
+    this.words.push(opts?.words)
     this.aheads.push(opts?.ahead)
     this.compacts.push(!!opts?.compact)
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })

@@ -15,7 +15,7 @@ import { reconcileOpenedThread, threadSettingsChanged, threadSettingsOf, type Co
 import { CodexRequestInputs } from './token-readings.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { RetryActivity } from '../retry-activity.js'
-import { undeliveredText } from '../session-kit.js'
+import { personsWords, undeliveredText } from '../session-kit.js'
 import { sandboxConfig, type SandboxGit } from './sandbox.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { CodexRequests } from './server-requests.js'
@@ -293,8 +293,8 @@ export class CodexSession implements SessionHandle {
     return this.startInputs
   }
 
-  send(text: string, opts?: { origin?: InputOrigin; id?: string; attachments?: readonly Attachment[] }): void {
-    this.ledger.send(withAttachmentPaths(text, opts?.attachments), opts?.id, opts?.origin)
+  send(text: string, opts?: { origin?: InputOrigin; words?: string; id?: string; attachments?: readonly Attachment[] }): void {
+    this.ledger.send(withAttachmentPaths(text, opts?.attachments), opts?.id, personsWords(text, opts))
   }
 
   queuedInputs(): number {

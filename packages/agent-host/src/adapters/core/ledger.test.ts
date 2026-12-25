@@ -450,6 +450,15 @@ describe('the ledger, case by case', () => {
     await w.session.dispose()
   })
 
+  it('gives back the person’s own words of a message that went with a notice, its files with them (#3141)', async () => {
+    const w = world('acp')
+    await w.session.ready
+    w.session.send('one')
+    w.session.send('a notice\n\nsee this', { words: 'see this', attachments: [{ kind: 'file', path: 'src/a.ts', name: 'a.ts' }] })
+    await w.session.dispose()
+    expect(w.events.filter((e) => e.type === 'notice')).toEqual([expect.objectContaining({ undelivered: ['see this\n\n@src/a.ts'], closed: true })])
+  })
+
   it('gives back a dropped message as the tool was given it, its files as @path lines, an attachment-only one without a blank start (#2696)', async () => {
     const w = world('acp')
     await w.session.ready
@@ -597,6 +606,15 @@ describe('interruptForInput on human input', () => {
     w.wire.end({ how: 'complete' })
     await settle()
     expect(w.wire.writes).toEqual(['first@p1', 'auto@p1', 'second@p1'])
+    await w.session.dispose()
+  })
+
+  it('interrupts for a message of the person that went with a notice (#3141)', async () => {
+    const w = world('acp', { turns: { interruptForInput: true } })
+    await w.session.ready
+    w.session.send('first')
+    w.session.send('a notice\n\nsecond', { words: 'second' })
+    expect(w.wire.log).toEqual(['interrupt', 'releaseCards'])
     await w.session.dispose()
   })
 

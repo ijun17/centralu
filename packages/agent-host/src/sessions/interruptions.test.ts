@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { inInbox, type AdapterCapabilities, type Interruption, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionHandle } from '../adapters/contract.js'
 import { MidTurnLedger } from '../adapters/core/mid-turn-ledger.js'
-import { stopUndelivered, undeliveredNotice } from '../adapters/session-kit.js'
+import { personsWords, stopUndelivered, undeliveredNotice } from '../adapters/session-kit.js'
 import { Store } from '../dev-services/store.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import type { UpdateResumeFolder } from '../updates/updates.test-helpers.js'
@@ -91,8 +91,8 @@ class OpeningHandle extends Handle {
     releaseCards() {},
     connectionEnded() {},
   })
-  override send(text: string, opts?: { origin?: InputOrigin; id?: string }) {
-    this.ledger.send(text, opts?.id, opts?.origin)
+  override send(text: string, opts?: { origin?: InputOrigin; words?: string; id?: string }) {
+    this.ledger.send(text, opts?.id, personsWords(text, opts))
   }
   override interrupt() {
     this.ledger.stopByPerson()

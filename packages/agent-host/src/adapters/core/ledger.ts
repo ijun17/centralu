@@ -1,8 +1,8 @@
 import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import { withStderrTail } from '../../kernel/stream-text.js'
-import { INTERRUPTED_BY_TOOL, withAttachmentPaths, type AgentProcess, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
+import { INTERRUPTED_BY_TOOL, type AgentProcess, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
 import { InputReceipts } from '../input-receipts.js'
-import { stopNotEnded, undeliveredError, undeliveredNotice } from '../session-kit.js'
+import { personsWords, stopNotEnded, undeliveredError, undeliveredNotice, type PersonsWords } from '../session-kit.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
 import { isMissingProgram, SessionProcess, toolNotInstalled, type ToolStart } from './tool-process.js'
 
@@ -10,7 +10,7 @@ export const STOP_CONFIRM_MS = 10_000
 
 type Phase = 'opening' | 'ready' | 'closed'
 
-type Queued = { input: TurnInput; named: string | null; mine?: true }
+type Queued = PersonsWords & { input: TurnInput; named: string | null }
 
 type Turn = {
   input: Queued
@@ -92,22 +92,22 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     proc.on('error', (err: Error) => gone(null, err))
   }
 
-  send(text: string, opts?: { origin?: InputOrigin; id?: string; compact?: boolean; attachments?: readonly Attachment[] }): void {
-    void this.enqueue(text, opts?.id ?? null, opts?.compact === true, undefined, opts?.origin, opts?.attachments)
+  send(text: string, opts?: { origin?: InputOrigin; words?: string; id?: string; compact?: boolean; attachments?: readonly Attachment[] }): void {
+    void this.enqueue(text, opts?.id ?? null, opts?.compact === true, undefined, personsWords(text, opts), opts?.attachments)
   }
 
   sendTracked(text: string, observer?: InputObserver, opts?: { origin?: InputOrigin; id?: string }): Promise<void> {
-    return this.enqueue(text, opts?.id ?? null, false, observer, opts?.origin)
+    return this.enqueue(text, opts?.id ?? null, false, observer, personsWords(text, opts))
   }
 
-  private enqueue(text: string, named: string | null, compact: boolean, observer?: InputObserver, origin?: InputOrigin, attachments?: readonly Attachment[]): Promise<void> {
+  private enqueue(text: string, named: string | null, compact: boolean, observer?: InputObserver, own: PersonsWords = {}, attachments?: readonly Attachment[]): Promise<void> {
     const receipt = this.receipts.create(observer)
     if (this.phase === 'closed') {
       this.receipts.fail([receipt.id], new Error(`${this.wire.label} session is closed`))
       return receipt.done
     }
-    this.queue.push({ input: { id: receipt.id, text, compact, ...(attachments?.length ? { attachments } : {}) }, named, ...(origin?.kind === 'human' ? { mine: true as const } : {}) })
-    if (this.turn && this.wire.turns.interruptForInput && origin?.kind === 'human') {
+    this.queue.push({ input: { id: receipt.id, text, compact, ...(attachments?.length ? { attachments } : {}) }, named, ...own })
+    if (this.turn && this.wire.turns.interruptForInput && own.words !== undefined) {
       this.interruptForInput()
     } else {
       this.drain()
@@ -308,7 +308,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
 
   private handBackQueue(when: string): void {
     const dropped = this.takeQueue(when)
-    const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => (q.mine ? [withAttachmentPaths(q.input.text, q.input.attachments)] : [])), this.phase === 'closed')
+    const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => q.words ?? []), this.phase === 'closed')
     if (said) this.emit(said)
   }
 

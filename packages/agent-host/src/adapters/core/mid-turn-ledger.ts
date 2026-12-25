@@ -1,8 +1,8 @@
 import type { NormalizedEvent } from '@cc/protocol'
-import { INTERRUPTED_BY_TOOL, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
+import { INTERRUPTED_BY_TOOL, type EventSink, type InputObserver } from '../contract.js'
 import { InputReceipts, type InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
-import { stopNotConfirmed, stopNotEnded, undeliveredNotice } from '../session-kit.js'
+import { stopNotConfirmed, stopNotEnded, undeliveredNotice, type PersonsWords } from '../session-kit.js'
 import { STOP_CONFIRM_MS } from './ledger.js'
 import type { MidTurnInput, MidTurnWire, ToolTurnEnding } from './seam.js'
 
@@ -56,8 +56,8 @@ export class MidTurnLedger {
     return this.phase === 'ready' && !this.blocking ? this.running : null
   }
 
-  send(text: string, id?: string, origin?: InputOrigin): void {
-    this.enqueue({ text, receipt: null, ...(id !== undefined && isUuid(id) ? { name: id } : {}), ...(origin?.kind === 'human' ? { mine: true as const } : {}) })
+  send(text: string, id?: string, own: PersonsWords = {}): void {
+    this.enqueue({ text, receipt: null, ...(id !== undefined && isUuid(id) ? { name: id } : {}), ...own })
   }
 
   sendTracked(text: string, observer?: InputObserver, id?: string): Promise<void> {
@@ -302,7 +302,7 @@ export class MidTurnLedger {
 
   private handBackQueue(when: string): void {
     const dropped = this.queue.splice(0)
-    const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => (q.mine ? [q.text] : [])), this.closed)
+    const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => q.words ?? []), this.closed)
     if (said) this.emit(said)
   }
 
