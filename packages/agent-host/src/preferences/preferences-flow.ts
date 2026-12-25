@@ -1,5 +1,5 @@
 import { UPDATE_AGENT_CLIS, HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, type LineHeight, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
-import { layoutNamed, readSidebarLayout, layoutWithoutComments, type LayoutFault } from '@cc/protocol/sidebar-layout'
+import { LAYOUTS, layoutNamed, readSidebarLayout, layoutWithoutComments, type LayoutFault } from '@cc/protocol/sidebar-layout'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 import type { FlowAnswer } from '../kernel/tool-answers.js'
@@ -201,8 +201,9 @@ export class PreferencesFlow {
       }
       if (changes.sidebarLayout !== undefined) {
         const wanted = changes.sidebarLayout.trim()
-        const text = layoutNamed(wanted) ?? changes.sidebarLayout
-        const reading = wanted ? readSidebarLayout(text) : null
+        const text = layoutNamed(wanted) ?? wanted
+        const isOwn = text === '' || text === LAYOUTS.centralu.text
+        const reading = isOwn ? null : readSidebarLayout(text)
         if (reading?.ok === false) return { ok: false, error: this.texts.layoutFaults(reading.faults) }
         if (reading?.layout.warnings.length) notes.push(this.texts.layoutWarnings(reading.layout.warnings))
         const now = reading && layoutWithoutComments(text)

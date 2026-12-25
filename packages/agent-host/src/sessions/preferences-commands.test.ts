@@ -211,6 +211,14 @@ describe('a sidebar layout (#3197)', () => {
     expect((await run(orc.id, 'get_preferences')).text).toContain('drawn by the layout ground')
   })
 
+  it.each([['name', 'centralu'], ['unchanged file', LAYOUTS.centralu.text]])('the %s of the own look stores no copy, so a later look of Centralu is not held back', async (_, sidebarLayout) => {
+    const orc = await mgr.assistantSlot.assistant()
+    await run(orc.id, 'set_preferences', { sidebarLayout: 'ground' })
+    const set = await run(orc.id, 'set_preferences', { sidebarLayout })
+    expect(set.text).toContain("drawn by Centralu's own")
+    expect(await prefs()).toMatchObject({ sidebarLayout: { now: null, before: LAYOUTS.ground.text } })
+  })
+
   it('answers with the file alone or the rules alone, each only when asked for', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const all = (await run(orc.id, 'get_preferences')).text
