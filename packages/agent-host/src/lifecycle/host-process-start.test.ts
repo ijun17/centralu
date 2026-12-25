@@ -210,27 +210,27 @@ describe('the host process, started for real', () => {
 
   async function hostWhoseShellWaits() {
     const s = setup()
-    const partWay = join(s.dir, 'worktrees', 'places', `.gone-${randomUUID()}`)
-    mkdirSync(partWay, { recursive: true })
+    mkdirSync(join(s.dir, 'worktrees', 'p-gone', randomUUID()), { recursive: true })
+    const cleaning = () => s.log().includes('[worktree] kept 1 folder(s)')
     const pidFile = join(s.dir, 'shell-pid')
     const go = join(s.dir, 'shell-may-answer')
     writeFileSync(s.shell, `#!/bin/sh\necho $$ > "${pidFile}"\ni=0\nwhile [ $i -lt 1200 ] && [ ! -e "${go}" ]; do sleep 0.1; i=$((i+1)); done\necho "__CC_PATH__:${s.appData}"\n`)
     const letItAnswer = () => writeFileSync(go, '')
     waitingShells.push(letItAnswer)
     const host = startHost(s, [], { CC_HOST_TOKEN: token }, ['--import', `data:text/javascript,${encodeURIComponent(WITHOUT_THE_SHELL_LIMIT)}`])
-    return { s, host, partWay, port: await host.ready, shell: await pidIn(pidFile, 30_000), letItAnswer }
+    return { s, host, cleaning, port: await host.ready, shell: await pidIn(pidFile, 30_000), letItAnswer }
   }
 
   it.skipIf(!posix)('is ready while its login shell has not answered: the lists come at once, what runs git and the clean-up wait for the PATH (#3188)', async () => {
-    const { host, partWay, port, shell, letItAnswer } = await hostWhoseShellWaits()
+    const { host, cleaning, port, shell, letItAnswer } = await hostWhoseShellWaits()
     let withGit = false
     const waiting = rpc(port, token, 'projects.list', {}).then(() => (withGit = true))
     expect(await rpc(port, token, 'projects.list', { withoutGit: true })).toEqual([])
-    expect(await rpc(port, token, 'sessions.list', undefined)).toEqual([])
-    expect({ asked: alive(shell), withGit, leftOver: existsSync(partWay) }).toEqual({ asked: true, withGit: false, leftOver: true })
+    expect(await rpc(port, token, 'sessions.list', {})).toEqual([])
+    expect({ asked: alive(shell), withGit, cleaning: cleaning() }).toEqual({ asked: true, withGit: false, cleaning: false })
     letItAnswer()
     await waiting
-    await eventually(() => !existsSync(partWay), 30_000)
+    await eventually(cleaning, 30_000)
     host.p.kill('SIGTERM')
     expect(await host.exited).toBe(0)
   }, 60_000 * SLOW)
