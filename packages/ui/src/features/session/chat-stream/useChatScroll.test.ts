@@ -168,6 +168,15 @@ describe('landing when a conversation opens', () => {
     runFrames()
     expect(scroller.scrollTop).toBe(0)
   })
+
+  it('a landing ended by a view moved up tells the store that the end is no longer followed (#3151)', () => {
+    show('s1', rows(1, 20))
+    runFrames(2)
+    scroller.scrollTop = 0
+    act(() => view.onScroll())
+    runFrames()
+    expect(useStore.getState().stickToBottom['s1']).toBe(false)
+  })
 })
 
 describe('landing on a search hit', () => {
