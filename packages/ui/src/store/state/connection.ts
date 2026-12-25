@@ -7,6 +7,7 @@ export type ConnectionSlice = {
   hostResyncs: number
   machineResyncs: Record<string, number>
   workspaceReady: boolean
+  firstReadFailed: string | null
   attach(platform: Platform): Promise<void>
   dispatchEvent(e: NormalizedEvent, id?: string): void
   recoverAfterReconnect(resync?: boolean): Promise<void>
