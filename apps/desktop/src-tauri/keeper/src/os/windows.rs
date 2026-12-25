@@ -91,8 +91,8 @@ pub fn own_group(_cmd: &mut Command) {}
 
 pub const RUNS_SH_SCRIPTS: bool = false;
 
-pub fn probe_login_shell() -> Option<String> {
-    None
+pub fn probe_login_shell() -> super::ShellAnswer {
+    super::ShellAnswer::default()
 }
 
 pub fn kill_pid(_pid: u32) {}

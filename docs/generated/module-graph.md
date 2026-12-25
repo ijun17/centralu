@@ -144,7 +144,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/link | 4 |
 | reports | base/os | 8 |
 | reports | base/store | 1 |
-| reports | base/transport | 2 |
+| reports | base/transport | 3 |
 | sessions | base/agents | 27 |
 | sessions | base/kernel | 42 |
 | sessions | base/lifecycle | 19 |
@@ -351,7 +351,7 @@ other's port is no cycle.
 | miniapps/main | projects/workspace port | 2 |
 | miniapps/main | sessions port | 2 |
 | miniapps/main | window | 1 |
-| miniapps/main port | miniapps/main | 25 |
+| miniapps/main port | miniapps/main | 26 |
 | miniapps/resources | miniapps/resources port | 3 |
 | miniapps/resources port | miniapps/resources | 5 |
 | miniapps/used-in | miniapps/used-in port | 2 |

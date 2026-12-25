@@ -311,19 +311,19 @@ pub fn load_settings(data: &Path) -> Settings {
         Ok(text) => text,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Settings::default(),
         Err(e) => {
-            eprintln!("[keeper] cannot read {} ({e}); background mode reads as off", path.display());
+            super::server::log(&format!("cannot read {} ({e}); background mode reads as off", path.display()));
             return Settings::default();
         }
     };
     match Settings::from_json(&text) {
         Ok((settings, problems)) => {
             for p in problems {
-                eprintln!("[keeper] {}: {p}; it reads as off", path.display());
+                super::server::log(&format!("{}: {p}; it reads as off", path.display()));
             }
             settings
         }
         Err(why) => {
-            eprintln!("[keeper] {} is {why}; background mode reads as off until it is set again", path.display());
+            super::server::log(&format!("{} is {why}; background mode reads as off until it is set again", path.display()));
             Settings::default()
         }
     }
