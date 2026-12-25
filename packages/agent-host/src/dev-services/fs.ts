@@ -259,7 +259,7 @@ export async function copyTree(
   if (await clone(src, dst)) return
   if (!existed) await realOs().files.promises.rm(dst, { recursive: true, force: true })
   if (!traitsFor().cpKeepsLinks) return copyTreeWindows(src, dst, links)
-  realOs().files.cpSync(src, dst, { recursive: true, verbatimSymlinks: true, links })
+  await realOs().files.promises.cp(src, dst, { recursive: true, verbatimSymlinks: true, links })
 }
 
 export type CopyTreeOptions = {
