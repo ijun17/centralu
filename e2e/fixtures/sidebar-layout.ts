@@ -251,11 +251,13 @@ export function sidebarLayoutTests(): void {
       await expect(row(page, 'two').locator('sl-name')).toHaveText(name)
     })
 
-    test('a file with a fault leaves the present sidebar', async ({ page }) => {
+    test('a file with a fault leaves the present sidebar, and Settings says so', async ({ page }) => {
       await scene(page, LAYOUTS['by-state'].text)
       await show(page, '<img src="x"/>')
       await expect(page.getByTestId('drawn-sidebar')).toHaveCount(0)
       await expect(page.getByTestId('sidebar-projects')).toBeVisible()
+      await page.evaluate(() => (window as unknown as AppWindow).__store.getState().openSettingsAt('appearance'))
+      await expect(page.getByTestId('settings-sidebar-layout')).toContainText('cannot read your layout')
     })
   })
 

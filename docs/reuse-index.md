@@ -84,9 +84,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `keepsSubagentStep` | `(step: SubagentStep): boolean` | transcript-rows.ts |
 | `launchesSubagent` | `(tool: string): boolean` | events.ts |
 | `launchRefusal` | `(caps: AdapterCapabilities, label: string, demands: LaunchDemands): string \| null` | entities/tools.ts |
-| `layoutClass` | `(name: string): string` | sidebar-layout/names.ts |
-| `layoutFact` | `(fact: string): string` | sidebar-layout/names.ts |
-| `layoutTag` | `(name: LayoutElementName): string` | sidebar-layout/names.ts |
 | `linkedReportName` | `(path: string): string \| null` | entities/reports.ts |
 | `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
@@ -133,7 +130,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `readNotifyPolicy` | `(raw: unknown): NotifyPolicy` | entities/preferences.ts |
 | `readNumberOf` | `(s: ReadNumbered): number` | turn-stop.ts |
 | `readPreset` | `(value: unknown): PermissionPreset` | entities/presets.ts |
-| `readSidebarLayout` | `(text: string): LayoutReading` | sidebar-layout/parse.ts |
 | `recordedRowKind` | `(e: NormalizedEvent): RecordedRowKind \| null` | transcript-rows.ts |
 | `releaseOf` | `(v: string): string` | semver.ts |
 | `repoNameOf` | `(url: string): string` | paths.ts |
