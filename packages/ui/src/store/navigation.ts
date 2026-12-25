@@ -86,8 +86,9 @@ export const navigationActions = (set: StoreSet, get: StoreGet): NavigationActio
   },
 })
 
-export const reportState = (): Pick<AppState, 'reports' | 'reportsTrouble' | 'openReportId'> => ({
+export const reportState = (): Pick<AppState, 'reports' | 'reportsAsked' | 'reportsTrouble' | 'openReportId'> => ({
   reports: null,
+  reportsAsked: false,
   reportsTrouble: null,
   openReportId: null,
 })
@@ -111,7 +112,7 @@ export const reportActions = (set: StoreSet, get: StoreGet): ReportActions => ({
   },
 
   openReport(id) {
-    set({ view: 'report', openReportId: id, introSeen: true, overlay: null })
+    set({ view: 'report', openReportId: id, reportsAsked: true, introSeen: true, overlay: null })
     get().saveWorkspace()
     void get().refreshReports()
   },
