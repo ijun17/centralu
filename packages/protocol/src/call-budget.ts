@@ -8,6 +8,8 @@ export const APP_CARD_ANSWER_MS = 5 * 60_000
 
 export const APP_CALL_TIMEOUT_MS = 10 * 60_000
 
+const MAIL_ANSWERS = ['mail.answer', 'mail.done']
+
 const LONG_CALL_BUDGET_MS = 180_000
 const LONG_CALLS: ReadonlySet<string> = new Set([
   'agents.resumeSession',
@@ -19,8 +21,7 @@ const LONG_CALLS: ReadonlySet<string> = new Set([
   'assistant.reset',
   'agents.updateSettings',
   'machines.update',
-  'mail.answer',
-  'mail.done',
+  ...MAIL_ANSWERS,
   'agents.resolveMcpProposal',
   'agents.resolveSkillProposal',
   'agents.deleteAssistantSkill',
@@ -36,4 +37,8 @@ export function callBudgetMs(method: string): number {
   if (method === 'apps.invoke') return APP_CALL_BUDGET_MS
   if (GIT_WRITE_CALLS.has(method)) return GIT_WRITE_BUDGET_MS
   return LONG_CALLS.has(method) ? LONG_CALL_BUDGET_MS : DEFAULT_CALL_BUDGET_MS
+}
+
+export function unsentBudgetMs(method: string): number {
+  return MAIL_ANSWERS.includes(method) ? DEFAULT_CALL_BUDGET_MS : callBudgetMs(method)
 }

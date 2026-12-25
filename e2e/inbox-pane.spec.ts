@@ -355,18 +355,21 @@ test('a closed Inbox opens no mail: what waits, and what arrives, is still unrea
   await expect.poll(async () => (await held()).unread).toBe(false)
 })
 
-test('an approval that waited before the Inbox opened can be answered on its row at once (#3164)', async ({ page }) => {
+for (const { waited, locked } of [{ waited: 60_000, locked: false }, { waited: 0, locked: true }]) test(`an approval that came ${waited} ms before the Inbox opened ${locked ? 'is locked on its row, then can be answered' : 'can be answered on its row at once'} (#3164)`, async ({ page }) => {
   await wide(page)
   const sid = await newSession(page, 'alpha', 'Cleaner')
   await newSession(page, 'alpha', 'In front')
   await page.evaluate((s) => (window as any).__mock.requestApproval(s, { kind: 'command', command: 'ls', cwd: '/tmp/alpha' }, 'r1'), sid)
   await expect(page.getByTestId('count-waiting')).toContainText('1')
-  const disabledWhenPainted = await page.evaluate(async (id) => {
-    ;(window as any).__store.getState().toggleInbox(true)
+  const disabledWhenPainted = await page.evaluate(async ([id, ago]) => {
+    const store = (window as any).__store
+    store.setState((s: any) => ({ sessions: { ...s.sessions, [id]: { ...s.sessions[id], waitingSince: Date.now() - ago } } }))
+    store.getState().toggleInbox(true)
     await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
     return document.querySelector<HTMLButtonElement>(`[data-testid="inbox-approve-allow-${id}"]`)?.disabled
-  }, sid)
-  expect(disabledWhenPainted).toBe(false)
+  }, [sid, waited] as const)
+  expect(disabledWhenPainted).toBe(locked)
+  await expect(page.getByTestId(`inbox-approve-allow-${sid}`)).toBeEnabled()
 })
 
 test('a read that failed with the cursor on its mail is tried again when the list is read again', async ({ page }) => {

@@ -61,6 +61,14 @@ describe('what the answer keys act on, changing by itself (#3094)', () => {
     expect(guard.waits()).toBe(true)
   })
 
+  it('an answer given before the guard began is not taken for one that leaves now', () => {
+    const before = { id: 'a' }
+    const guard = answerGuard(before)
+    guard.shows('s1', 'a', before)
+    guard.shows('s1', 'b', before)
+    expect(guard.waits()).toBe(true)
+  })
+
   it('a move of the person’s ends the wait', () => {
     const guard = answerGuard()
     guard.shows('s1', 'a')
