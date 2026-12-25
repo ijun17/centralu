@@ -93,7 +93,7 @@ describe('when a changed folder is loaded', () => {
     expect(reloads).toBe(1)
   })
 
-  it('not while its code keeps changing, and then after 2 s of quiet', async () => {
+  it('not while its code keeps changing, but once it stops', async () => {
     const miniapp = runningMiniapp()
     for (let second = 0; second < 60; second++) {
       miniapp.write(`line ${second}`)

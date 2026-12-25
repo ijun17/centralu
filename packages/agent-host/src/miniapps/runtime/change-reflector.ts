@@ -16,7 +16,7 @@ export type ReflectHost = {
   emitChanged(ref: MiniappRef): void
 }
 
-const LONGEST_WAIT_IN_QUIETS = 5
+const QUIETS_BETWEEN_LOOKS = 5
 
 export class ChangeReflector {
   private quietTimers = new Map<string, { timer: NodeJS.Timeout; since: number; unsettled: string | undefined }>()
@@ -38,7 +38,7 @@ export class ChangeReflector {
   private waitForQuiet(ref: MiniappRef, since: number, unsettled?: string): void {
     const key = appKeyOf(ref)
     const quietMs = this.host.timing.reloadQuietMs
-    const leftMs = since + LONGEST_WAIT_IN_QUIETS * quietMs - performance.now()
+    const leftMs = since + QUIETS_BETWEEN_LOOKS * quietMs - performance.now()
     const timer = setTimeout(() => {
       this.quietTimers.delete(key)
       const e = this.host.find(ref)
