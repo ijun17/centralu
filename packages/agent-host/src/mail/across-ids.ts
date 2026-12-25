@@ -30,3 +30,6 @@ export function onSameComputer(a: string, b: string): boolean {
 }
 
 export const mayStandFor = (named: string, answered: string): boolean => completes(named, answered) || onSameComputer(named, answered)
+
+export const sameRecipient = (before: string, now: string, reply: boolean): boolean =>
+  completes(now, before) || completes(before, now) || (reply && onSameComputer(before, now))

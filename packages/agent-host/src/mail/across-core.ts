@@ -8,8 +8,8 @@ import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
 import type { ListSettings } from './onward-rows.js'
-import { completes, type RefComputers } from './shown-ids.js'
-import { mayStandFor, onSameComputer } from './across-ids.js'
+import type { RefComputers } from './shown-ids.js'
+import { mayStandFor, sameRecipient } from './across-ids.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 
@@ -66,9 +66,6 @@ const sameMessage = (a: Unsure['fields'], b: Unsure['fields']): boolean =>
   (a.urgent ?? false) === (b.urgent ?? false) &&
   JSON.stringify(a.choices ?? null) === JSON.stringify(b.choices ?? null) &&
   a.choice === b.choice
-
-const sameRecipient = (before: string, now: string, fields: Kept): boolean =>
-  completes(now, before) || completes(before, now) || (fields.replyTo !== undefined && onSameComputer(before, now))
 
 const UNSURE_MS = DAY_MS
 const UNSURE_MAX = 500
@@ -166,7 +163,7 @@ export class AcrossCore {
     const now = this.now()
     for (const [id, u] of this.unsure) {
       if (now - u.at > UNSURE_MS) this.unsure.delete(id)
-      else if (u.sender === sender && sameRecipient(u.to, to, fields) && sameMessage(u.fields, fields)) return id
+      else if (u.sender === sender && sameRecipient(u.to, to, fields.replyTo !== undefined) && sameMessage(u.fields, fields)) return id
     }
     const id = this.d.mailbox.mintId()
     this.unsure.set(id, { sender, to, fields, computer, at: now })
