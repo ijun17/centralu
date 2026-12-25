@@ -101,6 +101,12 @@ export function arrivalOf(c: Partial<Pick<InboxCandidate, 'pendingApproval' | 'p
   return lossAlone ? null : { what: `stop:${stop.reason}`, sharedCause: stop.reason !== 'interrupted' && !stop.undelivered }
 }
 
+export function listedAlready(before: SessionSummary, now: SessionSummary): boolean {
+  const arrival = arrivalOf(now)?.what
+  const sameError = arrival === 'error' && before.state === 'error'
+  return waitsFor(before) !== null && (sameError || arrivalOf(before)?.what === arrival)
+}
+
 export function nextWaitingSession(inbox: readonly InboxItem[], currentId: string | null): string | null {
   const first = inbox[0]
   if (!first) return null

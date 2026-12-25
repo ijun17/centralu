@@ -166,6 +166,18 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     expect([mock.notifications, claimed.keys]).toEqual([[], saysStop ? [`stop:limit:${sessionId}:at 17`] : []])
   })
 
+  it('a crash at rest over a lost message the person has seen notifies once (#3193)', async () => {
+    const mock = new MockPlatform()
+    const interruption = { reason: 'interrupted' as const, at: 5, undelivered: true, seen: true }
+    mock.heldSessions.set('seen', sessionInfo('seen', { state: 'error', name: 'Session seen', interruption }))
+    await useStore.getState().attach(mock)
+    useStore.setState({ appFocused: false })
+    mock.emit({ type: 'interruption', sessionId: 'seen', interruption: null })
+    fails('seen', 4)
+    await settled()
+    expect(mock.notifications).toHaveLength(1)
+  })
+
   it('a limit over a lost message notifies once with both, for each session, and not again after the next turn (#3166)', async () => {
     const mock = await working('l1', 'l2')
     const interruption = { reason: 'limit' as const, at: 11, undelivered: true }

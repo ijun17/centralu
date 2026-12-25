@@ -1,5 +1,5 @@
 import { errorMessage, isInTurn, isLossAlone, notifyPolicyOf, unseenStop, type NormalizedEvent } from '@cc/protocol/client'
-import { arrivalOf, lossCame, mailNotification, needsAnswer, waitsFor, type Arrival, type InboxItem, type NotifyRequest, type SessionSummary } from '@cc/core'
+import { arrivalOf, listedAlready, lossCame, mailNotification, needsAnswer, type Arrival, type InboxItem, type NotifyRequest, type SessionSummary } from '@cc/core'
 import type { AlertKind } from '@cc/platform/ports'
 import { firstToRaise } from '../../app/notice-claim.js'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
@@ -47,9 +47,7 @@ const arrivalKey = (arrival: Arrival | null, s: SessionSummary, id: string | und
 export function raiseSession(before: SessionSummary, now: SessionSummary, event: string | undefined, set: StoreSet, get: StoreGet): void {
   const arrival = arrivalOf(now)
   const loss = !isInTurn(now.state) && lossCame(before, now.interruption)
-  const sameError = arrival?.what === 'error' && before.state === 'error'
-  const listed = waitsFor(before) !== null && (sameError || arrivalOf(before)?.what === arrival?.what)
-  if (!loss && (!arrival || listed)) return
+  if (!loss && (!arrival || listedAlready(before, now))) return
   if (unseenStop(now) && get().appFocused && sessionOnScreen(get(), now.id)) return
   raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => loss || arrivalOf(it)?.what === arrival?.what)
 }
