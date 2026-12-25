@@ -111,8 +111,12 @@ export class SessionProcesses {
     this.own().access.notBeingRemoved(sessionId)
     this.own().tenure.refuseWhileLettingGo()
     const m = this.host.sessionOf(sessionId)
-    if (m.tool === tool) return { ...m, live: this.host.handles.has(sessionId) }
     const pick = ++this.picks
+    if (m.tool === tool) {
+      this.lastPick.set(m, pick)
+      await this.processesClosing.get(sessionId)
+      return { ...m, live: this.host.handles.has(sessionId) }
+    }
 
     const adapter = this.host.adapters.get(tool)
     if (!adapter) throw rpcError(`Unknown tool: ${tool}`, 'tool_not_installed')
@@ -129,7 +133,7 @@ export class SessionProcesses {
       this.lastPick.set(m, pick)
     }
     stillPicked()
-    while (this.processesClosing.has(sessionId)) await this.processesClosing.get(sessionId)
+    await this.processesClosing.get(sessionId)
 
     const change = () => {
       stillPicked()

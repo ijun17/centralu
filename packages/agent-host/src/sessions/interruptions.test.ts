@@ -625,6 +625,28 @@ describe('a message the process closed on (#3111)', () => {
     expect(info(a, id).tool).toBe('grok')
   })
 
+  it('the tool a session has, picked again while a switch closes it, stays with its conversation (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    const { externalId } = info(a, id)
+    const { exit } = stoppable(h)
+    const { switching } = await pick(a, id, 'codex')
+    const back = a.mgr.processes.switchTool(id, 'claude')
+    exit()
+    await expect(switching).rejects.toThrow('Another tool was picked')
+    expect(await back).toMatchObject({ tool: 'claude', externalId, live: false })
+    expect(info(a, id)).toMatchObject({ tool: 'claude', externalId })
+  })
+
+  it('a session deleted while a tool switch closes it does not come back (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    const { exit } = stoppable(h)
+    const { switching } = await pick(a, id, 'codex')
+    await a.mgr.archive.trash.trashSession(id)
+    exit()
+    await expect(switching).rejects.toThrow()
+    expect(store.sessions.listSessions().map((s) => s.id)).not.toContain(id)
+  })
+
   it('a tool picked earlier whose check ends later does not replace the one picked after it (#3192)', async () => {
     const { a, id } = await lost()
     let found = () => {}
