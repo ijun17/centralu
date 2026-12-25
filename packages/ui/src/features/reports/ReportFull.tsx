@@ -27,7 +27,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
     let live = true
     setFrame(null)
     setFailed(null)
-    platform.reports.frame({ id: report.id, hostOrigin: window.location.origin, machine: report.machine }).then(
+    platform.reports.frame({ id: report.id, hostOrigin: window.location.origin, machine: report.machine, modifiedAt: report.modifiedAt }).then(
       (f) => {
         if (!live) return
         setFrame(f)

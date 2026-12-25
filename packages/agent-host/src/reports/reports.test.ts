@@ -69,7 +69,7 @@ function rig(as: OsFamily): Rig {
     allowedOrigins: [ORIGIN],
     hostPort: () => 4100,
     changed: () => changes.push(os.clock.now()),
-    linked: new LinkedReportPages(call, () => os.clock.now()),
+    linked: new LinkedReportPages(call),
   })
   return { os, store, reports, root, changes, named, mailed, live, linkedDocs, linkedAsked }
 }
@@ -449,11 +449,56 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     const { url } = await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN)
     expect((await served(r, url))?.body).toBe(withLinkRelay('<p>from m1</p>'))
     expect(r.linkedAsked).toHaveLength(1)
-    await r.os.clock.advance(16_000)
     r.linkedDocs.delete('m1/2026-12-15-plan')
-    expect(await served(r, url)).toBeNull()
     expect(await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN)).toEqual({ url: null, refused: 'gone' })
+    expect(await served(r, url)).toBeNull()
     expect(r.linkedAsked).toHaveLength(3)
+  })
+
+  it("asks a linked machine for a report again only once it changed, or when nothing says whether it did (#3200)", async () => {
+    const r = rig(as)
+    const open = async (modifiedAt?: number) => (await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, modifiedAt)).url
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>\uD55C\uAE00</p>')
+    await open(1)
+    expect((await served(r, await open(1)))?.body).toBe(withLinkRelay('<p>\uD55C\uAE00</p>'))
+    expect(r.linkedAsked).toHaveLength(1)
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>second</p>')
+    expect((await served(r, await open(2)))?.body).toBe(withLinkRelay('<p>second</p>'))
+    expect(r.linkedAsked).toHaveLength(2)
+    await open()
+    await open()
+    expect(r.linkedAsked).toHaveLength(4)
+  })
+
+  it('shows a linked report as it is now though an answer from before its last change came in later (#3200)', async () => {
+    const r = rig(as)
+    const open = async (html: string, modifiedAt: number) => {
+      r.linkedDocs.set('m1/2026-12-15-plan', html)
+      return (await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN, false, modifiedAt)).url
+    }
+    const url = await open('<p>second</p>', 2)
+    await open('<p>first</p>', 1)
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>second</p>')
+    expect((await served(r, url))?.body).toBe(withLinkRelay('<p>second</p>'))
+  })
+
+  it('lets go of the oldest linked reports once those kept pass twice the size cap (#3200)', async () => {
+    const r = rig(as)
+    const open = (id: string) => r.reports.linkedFrame('m1', id, ORIGIN, false, 1)
+    r.linkedDocs.set('m1/2026-12-15-small', '<p>small</p>')
+    for (const id of ['2026-12-15-a', '2026-12-15-b']) r.linkedDocs.set(`m1/${id}`, '\uD55C'.repeat(Math.floor(REPORT_MAX_BYTES / 3)))
+    await open('2026-12-15-small')
+    await open('2026-12-15-a')
+    await open('2026-12-15-b')
+    await open('2026-12-15-a')
+    await open('2026-12-15-b')
+    expect(r.linkedAsked).toHaveLength(3)
+    await open('2026-12-15-small')
+    expect(r.linkedAsked).toHaveLength(4)
+    await open('2026-12-15-b')
+    expect(r.linkedAsked).toHaveLength(4)
+    await open('2026-12-15-a')
+    expect(r.linkedAsked).toHaveLength(5)
   })
 
   it('answers reports.frame with a machine from that machine, and without one from this computer (#2919)', async () => {

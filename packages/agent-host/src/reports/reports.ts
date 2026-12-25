@@ -15,7 +15,7 @@ const PAGES_MAX = 100
 
 const DOCUMENT = 'document'
 
-type ShownPage = { id: string; hostOrigin: string; capture: boolean; machine: string | null }
+type ShownPage = { id: string; hostOrigin: string; capture: boolean; machine: string | null; modifiedAt?: number }
 
 export type ReportFrame = RpcResult<'reports.frame'>
 
@@ -96,14 +96,14 @@ export class Reports {
     return refused ? { url: null, refused } : { url: this.pageUrl(port, { id, hostOrigin, capture, machine: null }), refused: null }
   }
 
-  frameOn(machine: string | undefined, id: string, hostOrigin: string, capture = false): ReportFrame | Promise<ReportFrame> {
-    return machine === undefined ? this.frame(id, hostOrigin, capture) : this.linkedFrame(machine, id, hostOrigin, capture)
+  frameOn(machine: string | undefined, id: string, hostOrigin: string, capture = false, modifiedAt?: number): ReportFrame | Promise<ReportFrame> {
+    return machine === undefined ? this.frame(id, hostOrigin, capture) : this.linkedFrame(machine, id, hostOrigin, capture, modifiedAt)
   }
 
-  async linkedFrame(machine: string, id: string, hostOrigin: string, capture = false): Promise<ReportFrame> {
+  async linkedFrame(machine: string, id: string, hostOrigin: string, capture = false, modifiedAt?: number): Promise<ReportFrame> {
     const port = this.portFor(hostOrigin)
-    const refused = await this.deps.linked.load(machine, id)
-    return refused ? { url: null, refused } : { url: this.pageUrl(port, { id, hostOrigin, capture, machine }), refused: null }
+    const refused = await this.deps.linked.load(machine, id, modifiedAt)
+    return refused ? { url: null, refused } : { url: this.pageUrl(port, { id, hostOrigin, capture, machine, modifiedAt }), refused: null }
   }
 
   async documentHtml(id: string): Promise<ReportDocument> {
@@ -121,11 +121,11 @@ export class Reports {
   async page(key: string, path: string): Promise<HttpResponse | null> {
     const shown = this.pages.get(key)
     if (!shown) return null
-    const { id, hostOrigin, capture, machine, url } = shown
+    const { id, hostOrigin, capture, machine, modifiedAt, url } = shown
     const page = this.deps.page(`${url}${DOCUMENT}`, hostOrigin)
     if (path === '/') return htmlAnswer(page.body, page.csp)
     if (path !== `/${DOCUMENT}`) return null
-    const html = machine === null ? (await this.documentHtml(id)).html : await this.deps.linked.html(machine, id).catch(() => null)
+    const html = machine === null ? (await this.documentHtml(id)).html : await this.deps.linked.html(machine, id, modifiedAt).catch(() => null)
     return html ? htmlAnswer(capture ? captureOnly(html, randomBytes(16).toString('hex')) : withLinkRelay(html), page.documentCsp) : null
   }
 

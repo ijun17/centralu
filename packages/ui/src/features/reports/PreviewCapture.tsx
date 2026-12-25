@@ -30,7 +30,7 @@ export function PreviewCapture() {
       reportPreviews.put(shot, post.png)
     }
     window.addEventListener('message', heard)
-    platform.reports.frame({ id: shot.id, hostOrigin: window.location.origin, capture: true, machine: shot.machine }).then(
+    platform.reports.frame({ id: shot.id, hostOrigin: window.location.origin, capture: true, machine: shot.machine, modifiedAt: shot.modifiedAt }).then(
       (f) => (live && f.url ? setUrl(f.url) : finish()),
       finish,
     )
