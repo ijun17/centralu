@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { centraluCallOf, centraluCallTitle } from '@cc/protocol/client'
 import { useStore, type ChatItem } from '../../../store/store.js'
 import { ChevronIcon } from '../../../components/icons.jsx'
@@ -8,11 +8,13 @@ import { titlePieces } from '../filePath.js'
 import { CentraluCallHeader } from './CentraluCall.jsx'
 import { CentraluCallBody, answerRepeats } from './CentraluCallBody.jsx'
 import { shownCall } from './callName.js'
+import { useKeptOpen } from './keptOpen.js'
 import { Badge } from '../../../components/Badge.jsx'
 
 export function ToolCard({
   item,
   sessionId,
+  insideCall,
   projectRoot,
   projectId,
   hit,
@@ -20,17 +22,17 @@ export function ToolCard({
 }: {
   item: Extract<ChatItem, { kind: 'tool' }>
   sessionId: string
+  insideCall: string | undefined
   projectRoot: string | null
   projectId: string | null
   hit: boolean
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(hit)
-  const [wasHit, setWasHit] = useState(hit)
-  if (hit !== wasHit) {
-    setWasHit(hit)
-    if (hit) setOpen(true)
-  }
+  const [kept, keep] = useKeptOpen({ sessionId, item, insideCall }, 'card')
+  const open = kept || hit
+  useEffect(() => {
+    if (hit) keep(true)
+  }, [hit, keep])
   const read = useMemo(() => centraluCallOf(item), [item])
   const known = useStore((s) => shownCall(item, s.externalApps) !== null)
   const call = known ? read : null
@@ -45,7 +47,11 @@ export function ToolCard({
   const showInput =
     open && (title.includes('\n') || title.length > 60) && !(call && answerRepeats(output, title))
   const running = item.result === undefined && item.ok === undefined
-  const toggle = () => setOpen((o) => !o)
+  const toggle = () => {
+    const target = useStore.getState().searchTargets[sessionId]
+    if (hit && target) useStore.getState().clearSearchTarget(sessionId, target.at)
+    keep(!open)
+  }
   const name = (
     <span className="readout max-w-48 min-w-0 truncate rounded-md bg-surface-hover/50 px-1.5 py-0.5 text-2xs text-ink-muted" title={item.tool}>
       {item.tool}
@@ -139,7 +145,7 @@ export function ToolCard({
 
       {call && open && item.result && item.result.trim() && (
         <div className="border-t border-line px-3 py-2" data-testid="tool-card-output">
-          <CentraluCallBody result={item.result} open={open} onOpen={() => setOpen(true)} />
+          <CentraluCallBody result={item.result} open={open} onOpen={() => keep(true)} />
         </div>
       )}
 

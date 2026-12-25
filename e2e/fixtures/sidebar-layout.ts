@@ -81,6 +81,17 @@ export function sidebarLayoutTests(): void {
         await expect(page.getByRole('dialog')).toContainText('Fog signal')
       })
 
+      test('Control and Return opens the menu, and Escape gives the row the keyboard back (#3236)', async ({ page }) => {
+        await scene(page, layout)
+        const presser = row(page, 'two').getByRole('button', { name: /^Fog signal, / }).first()
+        await presser.focus()
+        await page.keyboard.press('Control+Enter')
+        await expect(page.getByTestId('session-menu-open-two').getByRole('menuitem').first()).toBeFocused()
+        await page.keyboard.press('Escape')
+        await expect(page.getByTestId('session-menu-open-two')).toHaveCount(0)
+        await expect(presser).toBeFocused()
+      })
+
       test('renaming from the row', async ({ page }) => {
         await scene(page, layout)
         await row(page, 'two').dblclick()

@@ -6,7 +6,7 @@ const TARGET = 500
 const LANDING_FRAMES = 40
 const KINDS = ['question', 'answer', 'tool'] as const
 
-type Kind = (typeof KINDS)[number]
+type Kind = (typeof KINDS)[number] | 'result' | 'notice'
 type Mix = { kinds: Record<number, Kind>; newDays: number[] }
 
 async function jumpTo(page: Page, target: number, stored = ROWS, mix: Mix = { kinds: {}, newDays: [] }) {
@@ -26,6 +26,8 @@ async function jumpTo(page: Page, target: number, stored = ROWS, mix: Mix = { ki
           const row = { sessionId: sid, seq, ts: Date.UTC(2026, 0, 1 + day) + seq * 1000 }
           const kind = mixed.kinds[seq] ?? (seq % 10 === 1 ? 'question' : 'answer')
           if (kind === 'tool') return { ...row, role: 'system', kind: 'tool_call', payload: { type: 'tool_call', callId: `c${seq}`, summary: { tool: 'Bash', title: `step ${seq}`, paths: [] } } }
+          if (kind === 'result') return { ...row, role: 'system', kind: 'tool_result', payload: { type: 'tool_result', callId: `c${seq - 1}`, ok: true, summary: 'the output' } }
+          if (kind === 'notice') return { ...row, role: 'system', kind: 'marker', payload: { type: 'notice', level: 'info', from: 'Claude Code', label: 'Notification', text: 'The whole words.', summary: 'The build finished' } }
           if (kind === 'question') return { ...row, role: 'user', kind: 'text', payload: { text: `question ${seq}.` } }
           return { ...row, role: 'assistant', kind: 'text', payload: { text: `row ${seq}. ${'More words of this answer. '.repeat((seq * 7) % 40)}` } }
         }),
@@ -370,3 +372,82 @@ for (const touched of [false, true]) {
     await expect(page.getByText('The last words.')).toBeInViewport()
   })
 }
+
+const CARD_THEN_NOTICE: Mix = { kinds: { 608: 'tool', 609: 'result', 610: 'notice' }, newDays: [] }
+const openedParts = (page: Page) =>
+  page.getByTestId('chat-stream').evaluate((el) => ['tool-card-output', 'notice-summary', 'notice-original'].filter((part) => el.querySelector(`[data-testid="${part}"]`)))
+const EVERY_PART = ['tool-card-output', 'notice-summary', 'notice-original']
+
+async function openCardAndNotice(page: Page) {
+  const id = await jumpTo(page, 705, ROWS, CARD_THEN_NOTICE)
+  await page.evaluate((sid) => (window as any).__store.getState().setFoldOpen(sid, ['s608'], true), id)
+  await toTheTop(page, 20_000)
+  await expect.poll(() => heldLoads(page)).toBe(1)
+  await page.getByTestId('tool-card-toggle').click()
+  await page.getByTestId('mark-toggle').click()
+  await page.getByTestId('notice-original-toggle').click()
+  await expect.poll(() => openedParts(page)).toEqual(EVERY_PART)
+  return id
+}
+
+test('an opened card and notice stay open when earlier messages come in, and what is read does not move (#3186)', async ({ page }) => {
+  const id = await openCardAndNotice(page)
+  const from = await oldest(page, id)
+  await watch(page, 'row 612.')
+  await answerHeld(page, 'go')
+  await expect.poll(() => oldest(page, id)).toBe(from - 100)
+  await expectRowStayed(page)
+  expect(await openedParts(page)).toEqual(EVERY_PART)
+})
+
+test('an opened card and notice are open again after a scroll far away, and drawing them moves nothing that is read (#3186)', async ({ page }) => {
+  await openCardAndNotice(page)
+  const stream = page.getByTestId('chat-stream')
+  const card = page.getByTestId('tool-card')
+  const placeOf = (name: string) =>
+    stream.evaluate((el, n) => [...el.querySelectorAll('[data-index]')].find((r) => r.textContent?.includes(n))!.getBoundingClientRect().bottom, name)
+  const scroll = async (by: number) => {
+    const reading = await firstRowInView(page)
+    const before = await placeOf(reading)
+    await page.mouse.wheel(0, by)
+    await nextFrames(page, 10)
+    return Math.abs((await placeOf(reading)) - before + by)
+  }
+  await stream.hover()
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, 400)
+      await nextFrames(page, 4)
+      return card.count()
+    }, { intervals: [0] })
+    .toBe(0)
+  const slips: number[] = []
+  await expect
+    .poll(async () => {
+      slips.push(await scroll(-100))
+      return card.count()
+    }, { intervals: [0] })
+    .toBe(1)
+  slips.push(await scroll(-100))
+  expect(slips.filter((by) => by > 2)).toEqual([])
+  expect(await openedParts(page)).toEqual(EVERY_PART)
+})
+
+test('a card a search opened stays open once the person scrolls on, and one press closes it (#3186)', async ({ page }) => {
+  await jumpTo(page, 608, ROWS, CARD_THEN_NOTICE)
+  const output = page.getByTestId('tool-card-output')
+  await expect(output).toBeVisible()
+  await page.getByTestId('chat-stream').hover()
+  await page.mouse.wheel(0, 40)
+  await expect(page.locator('[data-search-hit]')).toHaveCount(0)
+  await expect(output).toBeVisible()
+  await page.getByTestId('tool-card-toggle').click()
+  await expect(output).toHaveCount(0)
+})
+
+test('a press closes a card while the search still points at it (#3186)', async ({ page }) => {
+  await jumpTo(page, 608, ROWS, CARD_THEN_NOTICE)
+  await expect(page.locator('[data-search-hit]')).toHaveCount(1)
+  await page.getByTestId('tool-card-toggle').click()
+  await expect(page.getByTestId('tool-card-output')).toHaveCount(0)
+})

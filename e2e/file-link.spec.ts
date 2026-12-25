@@ -236,6 +236,24 @@ test('right-clicking a file link reveals it in Finder', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as any).__mock.revealed)).toEqual(['src/a.ts'])
 })
 
+test('the menu key on a file link reveals it once and does not open it (#3236)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await seedFiles(page, { 'src/a.ts': 'first line' })
+  await newSession(page, 'alpha', 'work')
+  await agentSays(page, 'See `src/a.ts`.')
+
+  await page.getByTestId('file-link').focus()
+  const revealed = () => page.evaluate(() => (window as any).__mock.revealed)
+  await page.keyboard.down('Control')
+  await page.keyboard.down('Enter')
+  await expect.poll(revealed).toEqual(['src/a.ts'])
+  await page.evaluate(() => document.activeElement!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })))
+  await page.keyboard.up('Enter')
+  await page.keyboard.up('Control')
+  expect(await revealed()).toEqual(['src/a.ts'])
+  await expect(page.getByTestId('overlay')).toHaveCount(0)
+})
+
 test('a link that is neither a file nor a web URL renders as plain text', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')

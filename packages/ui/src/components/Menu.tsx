@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import type { Anchor } from './anchored.js'
+import { isMenuKey } from './contextMenu.js'
 import { Popover, type PopoverSide } from './Popover.js'
 
 const ITEMS = '[role^="menuitem"]:not(:disabled)'
@@ -43,6 +44,7 @@ export function Menu({
   }, [open, trigger])
 
   const keys = (e: ReactKeyboardEvent) => {
+    if (isMenuKey(e) || (e.repeat && e.key === 'Enter')) return e.preventDefault()
     const list = items()
     const at = list.findIndex((el) => el === document.activeElement)
     if (e.key === 'Tab' && e.shiftKey && at === 0 && trigger) {
@@ -56,7 +58,7 @@ export function Menu({
   }
 
   return (
-    <Popover open={open} onClose={onClose} anchor={anchor} trigger={trigger} side={side} align={align} className={className} style={style} role="menu" testId={testId} onKeyDown={keys} surfaceRef={ref}>
+    <Popover open={open} onClose={onClose} anchor={anchor} trigger={trigger} side={side} align={align} className={className} style={style} role="menu" testId={testId} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()} surfaceRef={ref} focusOn={anchor && 'byKey' in anchor ? ITEMS : undefined}>
       {children}
     </Popover>
   )
