@@ -45,6 +45,10 @@ export class ClaudeRaceRetry {
     return this.retry?.texts ?? []
   }
 
+  get sentAgain(): boolean {
+    return this.raceRetried
+  }
+
   afterResult(result: RaceMsg): boolean {
     const sent = this.inTurn.splice(0)
     const seen = this.raceSeen

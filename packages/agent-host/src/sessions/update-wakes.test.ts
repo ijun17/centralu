@@ -172,6 +172,7 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
   it.each<[string, (h: Handle) => void]>([
     ['', () => {}],
     [', its tool having ended a turn of its own', (h) => h.finish()],
+    [', its tool saying a newer message never began (#3155)', (h) => Object.assign(h, { dispose: async () => 'turn_unbegun' })],
   ])('a turn an update cut goes on after a second update that came while its session still read its history%s', async (_, before) => {
     const { store, folder, ids } = await updated(1, 0)
     const id = ids.cut[0]!

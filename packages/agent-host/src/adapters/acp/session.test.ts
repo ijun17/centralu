@@ -1069,10 +1069,21 @@ describe('model and effort selection in ACP session', () => {
       peer.release('session/set_config_option', { result: {} })
       await new Promise((r) => setImmediate(r))
       peer.release('session/close', { result: null })
-      await closed
+      expect(await closed).toBe('turn_unbegun')
       await s.dispose()
       expect(handedBack(w)).toEqual(both)
       expect(peer.methods()).not.toContain('session/prompt')
+    })
+
+    it('leaves the turn to the host when it is not the person’s own: only what the person queued behind it goes back (#3155)', async () => {
+      const w = world((method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer)), {}, modelProfile)
+      const s = await w.start()
+      s.updateSettings!({ model: 'claude-opus-5-5' })
+      s.send('a mail')
+      s.send('then this', { origin: { kind: 'human' } })
+      await w.peers[0]!.next((m) => m.method === 'session/set_config_option')
+      expect(await s.dispose()).toBeUndefined()
+      expect(handedBack(w)).toEqual([expect.objectContaining({ undelivered: ['then this'] })])
     })
 
     it('goes back when the agent asks for a sign-in, which ends its process', async () => {
@@ -1373,7 +1384,7 @@ describe('attachments in the ACP prompt', () => {
       s.send('go', { origin: { kind: 'human' } })
       await w.peers[0]!.next(isPrompt)
       if (crashed) w.peers[0]!.emit('exit', 1, null)
-      await s.dispose()
+      expect(await s.dispose()).toBeUndefined()
       expect(w.events.filter((e) => e.type === 'notice'), `crashed: ${crashed}`).toEqual([])
     }
   })
