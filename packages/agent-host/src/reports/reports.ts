@@ -1,15 +1,19 @@
 import { randomBytes } from 'node:crypto'
-import { isReportName, linkedReportName, REPORT_FILE, writtenReports, type ReportEntry, type RpcResult } from '@cc/protocol'
+import { linkedReportName, REPORT_FILE, writtenReports, type ReportEntry, type RpcResult } from '@cc/protocol'
 import type { ReportLinkRecords } from '../dev-services/store/messages.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { Os, OsWatcher } from '../os/port.js'
-import type { HttpRoute } from '../transport/http.js'
-import { listReportFiles, readReport, readTitleOf, reportFileOf, reportPageUrl, servableReport, type ReportFile } from './report-files.js'
+import type { HttpResponse } from '../transport/http.js'
+import { listReportFiles, readReport, readTitleOf, reportFileOf, servableReport, type ReportFile } from './report-files.js'
 import type { LinkedReportPages, ReportDocument } from './linked-reports.js'
 import type { ReportPreviews } from './report-previews.js'
 import { captureOnly, LINK_RELAY_SCRIPT } from './report-scripts.js'
 
 const SETTLE_MS = 300
+
+const PAGES_MAX = 100
+
+type ShownPage = { id: string; hostOrigin: string; capture: boolean; machine: string | null }
 
 export type ReportFrame = RpcResult<'reports.frame'>
 
@@ -26,7 +30,6 @@ export type ReportsDeps = {
   page: (html: string, hostOrigin: string, scripts: readonly string[]) => { csp: string; body: string }
   allowedOrigins: readonly string[]
   hostPort: () => number | null
-  secret: string
   changed: () => void
   linked: LinkedReportPages
 }
@@ -35,6 +38,7 @@ export class Reports {
   private readonly titles = new Map<string, { modifiedAt: number; size: number; title: string }>()
   private readonly allowed: ReadonlySet<string>
   private readonly watchers = new Map<string, { watcher: OsWatcher; ino: bigint | null }>()
+  private readonly pages = new Map<string, ShownPage>()
   private timer: { cancel(): void } | null = null
   private closed = false
 
@@ -83,7 +87,7 @@ export class Reports {
   frame(id: string, hostOrigin: string, capture = false): ReportFrame {
     const port = this.portFor(hostOrigin)
     const refused = servableReport(this.deps.os, this.deps.root, id).refused
-    return refused ? { url: null, refused } : { url: reportPageUrl(port, this.deps.secret, id, hostOrigin, capture, null), refused: null }
+    return refused ? { url: null, refused } : { url: this.pageUrl(port, { id, hostOrigin, capture, machine: null }), refused: null }
   }
 
   frameOn(machine: string | undefined, id: string, hostOrigin: string, capture = false): ReportFrame | Promise<ReportFrame> {
@@ -93,7 +97,7 @@ export class Reports {
   async linkedFrame(machine: string, id: string, hostOrigin: string, capture = false): Promise<ReportFrame> {
     const port = this.portFor(hostOrigin)
     const refused = await this.deps.linked.load(machine, id)
-    return refused ? { url: null, refused } : { url: reportPageUrl(port, this.deps.secret, id, hostOrigin, capture, machine), refused: null }
+    return refused ? { url: null, refused } : { url: this.pageUrl(port, { id, hostOrigin, capture, machine }), refused: null }
   }
 
   async documentHtml(id: string): Promise<ReportDocument> {
@@ -108,14 +112,16 @@ export class Reports {
     return { path: this.deps.os.paths.path.dirname(report.file) }
   }
 
-  get routes(): HttpRoute[] {
-    return [
-      {
-        method: 'GET',
-        path: /\/reports\/([^/]+)\//,
-        handle: (req) => this.proxyPage(req.params[0] ?? '', req.query.get('host'), req.query.get('capture') === '1', req.query.get('machine')),
-      },
-    ]
+  async page(key: string, path: string): Promise<HttpResponse | null> {
+    const shown = path === '/' ? this.pages.get(key) : undefined
+    if (!shown) return null
+    const { id, hostOrigin, capture, machine } = shown
+    const html = machine === null ? (await this.documentHtml(id)).html : await this.deps.linked.html(machine, id).catch(() => null)
+    if (!html) return null
+    const page = capture
+      ? this.deps.page(captureOnly(html, randomBytes(16).toString('hex')), hostOrigin, [])
+      : this.deps.page(html, hostOrigin, [LINK_RELAY_SCRIPT])
+    return { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': page.csp, 'Cache-Control': 'no-store' }, body: page.body }
   }
 
   close(): void {
@@ -125,21 +131,14 @@ export class Reports {
     this.timer = null
   }
 
-  private async proxyPage(encoded: string, hostOrigin: string | null, capture: boolean, machine: string | null) {
-    if (hostOrigin === null || !this.allowed.has(hostOrigin)) return null
-    let id: string
-    try {
-      id = decodeURIComponent(encoded)
-    } catch {
-      return null
+  private pageUrl(port: number, page: ShownPage): string {
+    const key = randomBytes(32).toString('base64url')
+    this.pages.set(key, page)
+    for (const oldest of this.pages.keys()) {
+      if (this.pages.size <= PAGES_MAX) break
+      this.pages.delete(oldest)
     }
-    if (!isReportName(id)) return null
-    const html = machine === null ? (await this.documentHtml(id)).html : await this.deps.linked.html(machine, id).catch(() => null)
-    if (!html) return null
-    const page = capture
-      ? this.deps.page(captureOnly(html, randomBytes(16).toString('hex')), hostOrigin, [])
-      : this.deps.page(html, hostOrigin, [LINK_RELAY_SCRIPT])
-    return { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': page.csp, 'Cache-Control': 'no-store' }, body: page.body }
+    return `http://127.0.0.1:${port}/${key}/`
   }
 
   private portFor(hostOrigin: string): number {
