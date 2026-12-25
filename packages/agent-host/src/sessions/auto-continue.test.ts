@@ -196,18 +196,43 @@ describe('a turn the network stopped (#2238)', () => {
     online = true
     await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS)
     expect(handle.sent).toEqual([NETWORK_NOTE])
+    expect(said(mark)).toEqual([])
     return { a, id, handle, mark, take }
   }
 
-  it.each(['before', 'after'])('a continue whose turn begins late is never said to be a stop left for the person; the tool took the note %s it began (#3211)', async (taken) => {
-    const { id, handle, mark, take } = await handedOver()
+  it.each(['before', 'after'])('a continue whose turn begins late is never said to be a stop left for the person; the tool took the note %s it began, and it counts as a try (#3211)', async (taken) => {
+    const { a, id, handle, mark, take } = await handedOver()
     if (taken === 'before') take()
+    handle.emit({ type: 'session_live', sessionId: id, live: true })
     await vi.advanceTimersByTimeAsync(60_000)
     expect(said(mark)).toEqual([])
     handle.emit(working(id))
     take()
     await vi.advanceTimersByTimeAsync(0)
     expect(said(mark)).toEqual([null])
+    handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: NO_DNS, retryable: true } })
+    expect(a.session(id).interruption?.autoContinue).toEqual({ tries: 1 })
+  })
+
+  it('a note counted as taken and refused once its turn runs says nothing of a continue that failed (#3211)', async () => {
+    const { id, handle, mark } = await handedOver()
+    await vi.advanceTimersByTimeAsync(MAIL_ACCEPT_MS)
+    handle.emit(working(id))
+    handle.refuseHeld(new Error('stopped'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(said(mark)).toEqual([null])
+    expect(lines(id, 'continue').filter((l) => l.level === 'warning')).toEqual([])
+  })
+
+  it('a turn the tool begins by itself ends the wait: nothing is sent after it', async () => {
+    const { id, handle } = await cutByNetwork()
+    const mark = events.length
+    handle.emit(working(id))
+    handle.emit({ type: 'turn_complete', sessionId: id })
+    online = true
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[4])
+    expect(said(mark)).toEqual([null])
+    expect(handle.sent).toEqual([])
   })
 
   it.each<[string, (w: Awaited<ReturnType<typeof handedOver>>) => unknown]>([

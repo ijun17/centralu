@@ -320,7 +320,7 @@ export class TurnContinue {
 
   private handOver(sessionId: string, w: StopWait): void {
     w.phase = 'handed'
-    this.withoutWait(sessionId, (stop) => unseenFrom(stop.seen ? Date.now() : stop.at, stop))
+    this.withoutWait(sessionId, (stop) => unseenFrom(stop.at, stop))
   }
 
   private withoutWait(sessionId: string, as: (stop: Interruption) => Interruption): SessionInfo | null {
@@ -426,7 +426,7 @@ export class TurnContinue {
       if (standing() || (handed && !this.stops.has(id))) this.giveUp(id, failed(err))
       return
     }
-    if (standing()) this.stopContinue(id)
+    if (!handed && standing()) this.stopContinue(id)
   }
 
   wakeAfterUpdate(cuts: readonly UpdateCut[]): void {
