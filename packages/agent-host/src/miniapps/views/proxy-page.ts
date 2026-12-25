@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 
 export type ProxyPageConfig =
   | { mode: 'opaque'; hostOrigin: string; sandbox: string; allow: string; html: string }
+  | { mode: 'opaque'; hostOrigin: string; sandbox: string; allow: string; src: string }
   | { mode: 'app'; hostOrigin: string; sandbox: string; allow: string; src: string; appOrigin: string }
 
 export const PROXY_SCRIPT = `(function () {
@@ -38,7 +39,7 @@ export const PROXY_SCRIPT = `(function () {
       window.parent.postMessage(e.data, HOST)
     }
   })
-  if (cfg.mode === 'app') inner.src = cfg.src
+  if (cfg.src) inner.src = cfg.src
   else inner.srcdoc = cfg.html
 })()`
 

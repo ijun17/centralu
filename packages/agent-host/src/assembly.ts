@@ -78,7 +78,6 @@ export function assemble(deps: AssembleDeps) {
     writtenPath: (id, written) => mgr.record.writtenPath(id, written),
     allowedOrigins,
     hostPort: () => deps.listening() ?? null,
-    secret: deps.httpSecret,
     changed: () => deps.events({ type: 'reports_changed' }),
     call: (method, params) => door.get().router.handle(method, params),
   })
@@ -193,7 +192,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
       port: deps.port,
       token: deps.token,
       allowedOrigins: host.allowedOrigins,
-      http: { secret: deps.httpSecret, routes: [...apps.views.routes, ...host.reports.routes] },
+      http: { secret: deps.httpSecret, routes: apps.views.routes, page: (key, path) => host.reports.page(key, path) },
       build: hostUpdates.build,
       updateContinued: () => mgr.tenure.updateContinued(),
     },

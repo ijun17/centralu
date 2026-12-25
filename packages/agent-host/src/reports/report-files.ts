@@ -18,11 +18,6 @@ export function servableReport(os: Os, root: string, id: string): { refused: 'go
   return report.stats.size > REPORT_MAX_BYTES ? { refused: 'too_large', report: null } : { refused: null, report }
 }
 
-export function reportPageUrl(port: number, secret: string, id: string, hostOrigin: string, capture: boolean, machine: string | null): string {
-  const query = new URLSearchParams({ host: hostOrigin, ...(capture ? { capture: '1' } : {}), ...(machine === null ? {} : { machine }) })
-  return `http://127.0.0.1:${port}/${secret}/reports/${encodeURIComponent(id)}/?${query}`
-}
-
 export function reportFileOf(os: Os, root: string, id: string): ReportFile | null {
   if (!isReportName(id)) return null
   const folder = os.paths.path.join(root, id)

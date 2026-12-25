@@ -15,7 +15,7 @@ import { QuestionCard } from '../../approval/QuestionCard.jsx'
 import { ChatRow, SaidAt } from '../chat-rows/ChatRow.jsx'
 import { FoldLine } from './FoldLine.jsx'
 import { TurnLine, type Turn } from './TurnState.jsx'
-import { dayBreaksOnPage, foldIsOpen, foldRuns, liveRun, rowsBeyond, runningCall, type Fold } from './foldRuns.js'
+import { dayBreaksOnPage, drawnRows, foldIsOpen, foldRuns, liveRun, rowsBeyond, runningCall, type Fold } from './foldRuns.js'
 import { AroundCommit } from './AroundCommit.jsx'
 import { LoadLine } from './LoadLine.jsx'
 import { OlderSentinel } from './OlderSentinel.jsx'
@@ -71,26 +71,6 @@ export function ChatStream({
   const searchTarget = useStore((s) => s.searchTargets[sessionId] ?? null)
 
   const inlineFramesVersion = useStore((s) => s.inlineFramesVersion)
-  const rangeExtractor = useCallback(
-    (range: Range) => {
-      const base = defaultRangeExtractor(range)
-      if (inlineFramesVersion === 0) return base
-      const first = base[0] ?? 0
-      const last = base[base.length - 1] ?? -1
-      const held: number[] = []
-      chat.forEach((item, i) => {
-        if (
-          (i < first || i > last) &&
-          item.kind === 'tool' &&
-          item.callId &&
-          inlineFrameShown(sessionId, item.callId)
-        )
-          held.push(i)
-      })
-      return held.length ? [...base, ...held].sort((a, b) => a - b) : base
-    },
-    [chat, sessionId, inlineFramesVersion],
-  )
   const views = useStore((s) => s.inlineViews[sessionId])
   const opened = useStore((s) => s.foldOpen[sessionId])
   const hit = useMemo(() => (searchTarget ? chat.findIndex((c) => c.storedSeq === searchTarget.seq) : -1), [chat, searchTarget])
@@ -137,6 +117,26 @@ export function ChatStream({
     settle()
   }
   const keys = useMemo(() => rowKeys(chat).map((k, i) => (folds.hidden[i] ? `${k}~fold` : k)), [chat, folds])
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const base = defaultRangeExtractor(range)
+      if (inlineFramesVersion === 0) return drawnRows(base, folds.hidden)
+      const first = base[0] ?? 0
+      const last = base[base.length - 1] ?? -1
+      const held: number[] = []
+      chat.forEach((item, i) => {
+        if (
+          (i < first || i > last) &&
+          item.kind === 'tool' &&
+          item.callId &&
+          inlineFrameShown(sessionId, item.callId)
+        )
+          held.push(i)
+      })
+      return drawnRows(held.length ? [...base, ...held].sort((a, b) => a - b) : base, folds.hidden)
+    },
+    [chat, folds, sessionId, inlineFramesVersion],
+  )
   const virtualizer = useVirtualizer({
     count: chat.length,
     getScrollElement: () => scrollRef.current,
@@ -241,7 +241,7 @@ export function ChatStream({
         >
           {virtualizer.getVirtualItems().map((v) => {
             const item = chat[v.index]
-            if (!item || folds.hidden[v.index]) return null
+            if (!item) return null
             const head = folds.heads.get(v.index)
             const inMotion = mine !== null && v.index > mine.first && v.index <= (folds.heads.get(mine.first)?.fold.last ?? -1)
             const hit = searchTarget !== null && item.storedSeq === searchTarget.seq
