@@ -7,7 +7,7 @@ import { __setSessionApiForTest, deleteClaudeSession } from './history.js'
 
 const { files, paths } = realOs()
 const { join } = paths.path
-const { existsSync, mkdirSync, writeFileSync } = files
+const { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } = files
 
 const refusal = (code: string) => Object.assign(new Error(`${code}: refused`), { code })
 
@@ -66,6 +66,35 @@ describe("Claude Code's conversation delete, by the installed SDK", () => {
     const left = conversation(folder, id, { transcript: false })
     await deleteClaudeSession(id, folder)
     expect(left()).toEqual([])
+  })
+
+  it('removes a link by its name and leaves what is behind it', async () => {
+    const behind = join(config, 'behind')
+    mkdirSync(behind)
+    writeFileSync(join(behind, 'kept.txt'), 'kept')
+    const at = join(config, 'projects', claudeKey(folder))
+    mkdirSync(at, { recursive: true })
+    symlinkSync(behind, join(at, id), 'junction')
+    await deleteClaudeSession(id, folder)
+    expect([existsSync(join(at, id)), readFileSync(join(behind, 'kept.txt'), 'utf8')]).toEqual([false, 'kept'])
+  })
+
+  it('looks where the SDK looks when the config folder is written in another Unicode form', async () => {
+    const written = join(config, 'cafe\u0301')
+    vi.stubEnv('CLAUDE_CONFIG_DIR', written)
+    const at = join(written.normalize('NFC'), 'projects', 'elsewhere')
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, `${id}.jsonl`), '{}\n')
+    await deleteClaudeSession(id, folder)
+    expect(existsSync(join(at, `${id}.jsonl`))).toBe(false)
+  })
+
+  it('takes only an id for a name', async () => {
+    mkdirSync(join(config, 'projects', 'any'), { recursive: true })
+    writeFileSync(join(config, 'other'), 'kept')
+    __setSessionApiForTest({ deleteSession: () => Promise.reject(new Error('Session ../../other not found in project directory')) })
+    await expect(deleteClaudeSession('../../other', folder)).rejects.toThrow('not found')
+    expect(existsSync(join(config, 'other'))).toBe(true)
   })
 
   it('fails when it cannot look, so nothing says the conversation went', async () => {

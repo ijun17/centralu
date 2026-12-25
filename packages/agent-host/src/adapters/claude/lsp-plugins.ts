@@ -7,7 +7,7 @@ import { isObj } from '../../kernel/json-value.js'
 export const KNOWN_LSP_PLUGINS: readonly string[] = ['typescript-lsp@claude-plugins-official']
 
 export function claudeConfigDir(env: Record<string, string | undefined> = process.env, home: string = homedir()): string {
-  return env.CLAUDE_CONFIG_DIR || join(home, '.claude')
+  return (env.CLAUDE_CONFIG_DIR ?? join(home, '.claude')).normalize('NFC')
 }
 
 async function readJson(path: string): Promise<unknown> {

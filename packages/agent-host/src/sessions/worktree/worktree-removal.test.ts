@@ -195,8 +195,8 @@ describe('a removal of a worktree folder (#3206)', () => {
     const s = await withConversation(forgotten)
     await archive(s, { deleteWorktree: true, deleteExternal: true })
 
-    await expect(purge(s)).rejects.toThrow('the tool does not answer')
-    expect([existsSync(s.worktree!.path), store.trash.isTrashed(s.id)]).toEqual([false, true])
+    await expect(purge(s)).rejects.toThrow(`The worktree at ${s.worktree!.path} is deleted, but the conversation is not: the tool does not answer. This entry stays in the session archive; delete it again to finish.`)
+    expect([existsSync(s.worktree!.path), await wtRpc('trash.list', {})]).toMatchObject([false, { sessions: [{ id: s.id, worktree: null, conversationFile: 'remove' }] }])
 
     await purge(s)
     expect(store.trash.isTrashed(s.id)).toBe(false)

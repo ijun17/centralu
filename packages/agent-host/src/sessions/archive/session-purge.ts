@@ -36,8 +36,14 @@ export class SessionPurge {
       if (!t) throw rpcError(`Not in the session archive: ${sessionId}`, 'session_not_found')
       const { session: s, record } = t
       const cwd = this.host.store.sessions.sessionCwd(sessionId) ?? s.worktree?.path ?? record.projectPath
-      if (record.removeWorktree && s.worktree && record.projectPath) await this.removeWorktree(sessionId, record.projectPath, s.worktree.path)
-      if (record.removeExternal) await this.removeConversation(s, cwd)
+      const worktree = record.removeWorktree && record.projectPath ? s.worktree : null
+      if (worktree && record.projectPath) await this.removeWorktree(sessionId, record.projectPath, worktree.path)
+      if (record.removeExternal) {
+        await this.removeConversation(s, cwd).catch((e: unknown) => {
+          if (!worktree) throw e
+          throw rpcError(`The worktree at ${worktree.path} is deleted, but the conversation is not: ${errorMessage(e).trim()}. This entry stays in the session archive; delete it again to finish.`)
+        })
+      }
       const recoveryRemoval = await this.own().worktree.stageWorktreeRecoveryRemoval(sessionId)
       try {
         await this.host.store.trash.purgeSession(sessionId)
