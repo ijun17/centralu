@@ -92,9 +92,8 @@ const OPTION_TAIL = {
   notRecursive: err('ERR_FS_EISDIR'),
   readOnlyFolder: 'k',
   throughFile: err('EEXIST'),
-  throughFilePromised: err('EEXIST'),
 }
-const OPTION_TAIL_POSIX = { ...OPTION_TAIL, throughFile: err('ENOTDIR'), throughFilePromised: err('ENOTDIR') }
+const OPTION_TAIL_POSIX = { ...OPTION_TAIL, throughFile: err('ENOTDIR') }
 
 export const CONTRACT: Contract[] = [
   {
@@ -448,14 +447,14 @@ export const CONTRACT: Contract[] = [
       windows: { file: 'k', link: 't\\in', whole: true },
       posix: { file: 'k', link: 't/in', whole: true },
     },
-    run(os, root) {
+    async run(os, root) {
       const { join } = os.paths.path
       const f = os.files
       f.mkdirSync(join(root, 'src', 't'), { recursive: true })
       f.writeFileSync(join(root, 'src', 't', 'in'), 'k')
       f.symlinkSync(join('t', 'in'), join(root, 'src', 's'), 'file')
-      f.cpSync(join(root, 'src'), join(root, 'dst'), { recursive: true, verbatimSymlinks: true })
-      f.cpSync(join(root, 'src'), join(root, 'whole'), { recursive: true })
+      await f.promises.cp(join(root, 'src'), join(root, 'dst'), { recursive: true, verbatimSymlinks: true })
+      await f.promises.cp(join(root, 'src'), join(root, 'whole'), { recursive: true })
       return {
         file: f.readFileSync(join(root, 'dst', 't', 'in'), 'utf8'),
         link: f.readlinkSync(join(root, 'dst', 's')),
@@ -539,7 +538,6 @@ export const CONTRACT: Contract[] = [
       copy: err('ERR_FS_CP_EINVAL'),
       viaLink: err('ERR_FS_CP_EINVAL'),
       deeper: err('ERR_FS_CP_EINVAL'),
-      promised: err('ERR_FS_CP_EINVAL'),
     }),
     async run(os, root) {
       const { join } = os.paths.path
@@ -548,15 +546,12 @@ export const CONTRACT: Contract[] = [
       os.files.symlinkSync(join(root, 's'), join(root, 'l'), 'junction')
       return {
         copy: await outcome(() =>
-          os.files.cpSync(join(root, 's'), join(root, 's', 'in'), { recursive: true }),
+          os.files.promises.cp(join(root, 's'), join(root, 's', 'in'), { recursive: true }),
         ),
         viaLink: await outcome(() =>
-          os.files.cpSync(join(root, 's'), join(root, 'l', 'in'), { recursive: true }),
+          os.files.promises.cp(join(root, 's'), join(root, 'l', 'in'), { recursive: true }),
         ),
         deeper: await outcome(() =>
-          os.files.cpSync(join(root, 's'), join(root, 'l', 'a', 'b', 'c'), { recursive: true }),
-        ),
-        promised: await outcome(() =>
           os.files.promises.cp(join(root, 's'), join(root, 'l', 'a', 'b', 'c'), { recursive: true }),
         ),
       }
@@ -675,8 +670,8 @@ export const CONTRACT: Contract[] = [
         renameOnto: await ok(() => f.renameSync(join(root, 'src'), readOnly('b'))),
         copyOnto: await ok(() => f.copyFileSync(join(root, 'a'), readOnly('c'))),
         cpOnto: await outcome(
-          () => (
-            f.cpSync(join(root, f.existsSync(join(root, 'src')) ? 'src' : 'b'), readOnly('d')),
+          async () => (
+            await f.promises.cp(join(root, f.existsSync(join(root, 'src')) ? 'src' : 'b'), readOnly('d')),
             f.readFileSync(join(root, 'd'), 'utf8')
           ),
         ),
@@ -741,9 +736,9 @@ export const CONTRACT: Contract[] = [
         mkdirThrough: await outcome(() => f.mkdirSync(join(root, 'f', 'x', 'y'), { recursive: true })),
         mkdirOnto: await outcome(() => f.mkdirSync(join(root, 'f'), { recursive: true })),
         renameInto: await outcome(() => f.renameSync(join(root, 'd'), join(root, 'd', 'sub', 'in'))),
-        dirOntoFile: await outcome(() => f.cpSync(join(root, 's'), join(root, 'f'), { recursive: true })),
-        fileOntoDir: await outcome(() => f.cpSync(join(root, 'f'), join(root, 'd'), { recursive: true })),
-        fileOntoItself: await outcome(() => f.cpSync(join(root, 'f'), join(root, 'f'))),
+        dirOntoFile: await outcome(() => f.promises.cp(join(root, 's'), join(root, 'f'), { recursive: true })),
+        fileOntoDir: await outcome(() => f.promises.cp(join(root, 'f'), join(root, 'd'), { recursive: true })),
+        fileOntoItself: await outcome(() => f.promises.cp(join(root, 'f'), join(root, 'f'))),
       }
     },
   },
@@ -885,8 +880,8 @@ export const CONTRACT: Contract[] = [
     },
   },
   {
-    name: 'a tree with a junction back to its own folder is copied with the junction as a link, by both copies',
-    want: both({ copy: 'ok', kept: true, same: true, promised: 'ok', promisedKept: true }),
+    name: 'a tree with a junction back to its own folder is copied with the junction as a link',
+    want: both({ copy: 'ok', kept: true, same: true }),
     async run(os, root) {
       const { join } = os.paths.path
       const f = os.files
@@ -894,15 +889,10 @@ export const CONTRACT: Contract[] = [
       f.mkdirSync(join(t, 'd'), { recursive: true })
       f.writeFileSync(join(t, 'd', 'f'), '')
       f.symlinkSync(t, join(t, 'd', 'up'), 'junction')
-      const up = (out: string) => f.lstatSync(join(root, out, 'd', 'up')).isSymbolicLink()
       return {
-        copy: await outcome(() => (f.cpSync(t, join(root, 'copy'), { recursive: true }), 'ok')),
-        kept: up('copy'),
+        copy: await outcome(async () => (await f.promises.cp(t, join(root, 'copy'), { recursive: true }), 'ok')),
+        kept: f.lstatSync(join(root, 'copy', 'd', 'up')).isSymbolicLink(),
         same: os.paths.same(f.readlinkSync(join(root, 'copy', 'd', 'up')), t),
-        promised: await outcome(
-          async () => (await f.promises.cp(t, join(root, 'copy2'), { recursive: true }), 'ok'),
-        ),
-        promisedKept: up('copy2'),
       }
     },
   },
@@ -915,7 +905,7 @@ export const CONTRACT: Contract[] = [
       outside: true,
       aliased: true,
       plain: true,
-      promised: true,
+      resolved: true,
     }),
     async run(os, root) {
       const { join } = os.paths.path
@@ -928,14 +918,14 @@ export const CONTRACT: Contract[] = [
       f.symlinkSync(t, join(root, 'alias'), 'junction')
       f.symlinkSync(join(root, 'alias', 'sub'), join(t, 'via'), 'junction')
       const final = join(root, 'final')
-      f.cpSync(t, join(root, 'tmp'), {
+      await f.promises.cp(t, join(root, 'tmp'), {
         recursive: true,
         verbatimSymlinks: true,
         links: { from: t, to: final },
       })
       f.renameSync(join(root, 'tmp'), final)
       f.writeFileSync(join(final, 'subj', 'new'), 'n')
-      f.cpSync(t, join(root, 'plain'), { recursive: true, verbatimSymlinks: true })
+      await f.promises.cp(t, join(root, 'plain'), { recursive: true, verbatimSymlinks: true })
       const p = join(root, 'p')
       await f.promises.cp(t, p, { recursive: true, links: { from: t, to: p } })
       return {
@@ -945,36 +935,33 @@ export const CONTRACT: Contract[] = [
         outside: os.paths.same(f.readlinkSync(join(final, 'out')), join(root, 'outside')),
         aliased: os.paths.same(f.readlinkSync(join(final, 'via')), join(final, 'sub')),
         plain: os.paths.same(f.readlinkSync(join(root, 'plain', 'subj')), join(t, 'sub')),
-        promised: os.paths.same(f.readlinkSync(join(p, 'subj')), join(p, 'sub')),
+        resolved: os.paths.same(f.readlinkSync(join(p, 'subj')), join(p, 'sub')),
       }
     },
   },
   {
-    name: 'with `links`, a whole link to nothing outside the tree keeps its target, by both copies',
+    name: 'with `links`, a whole link to nothing outside the tree keeps its target',
     symlinks: true,
-    want: both({ copy: true, promised: true }),
+    want: both({ kept: true }),
     async run(os, root) {
       const { join } = os.paths.path
       const f = os.files
       const t = join(root, 't')
       f.mkdirSync(t)
       f.symlinkSync(join(root, 'nothing'), join(t, 'gone'), 'junction')
-      const kept = (out: string) => os.paths.same(f.readlinkSync(join(out, 'gone')), join(root, 'nothing'))
       const a = join(root, 'a')
-      f.cpSync(t, a, { recursive: true, links: { from: t, to: a } })
-      const b = join(root, 'b')
-      await f.promises.cp(t, b, { recursive: true, links: { from: t, to: b } })
-      return { copy: kept(a), promised: kept(b) }
+      await f.promises.cp(t, a, { recursive: true, links: { from: t, to: a } })
+      return { kept: os.paths.same(f.readlinkSync(join(a, 'gone')), join(root, 'nothing')) }
     },
   },
   {
     name: 'a tree with a link in a circle (a -> b -> a, x -> x) is copied with each link as a link, a file link as much as a folder link, the root too',
     symlinks: true,
     want: both({
-      mutual: { copy: 'ok', links: ['loopB', 'loopA'], promised: 'ok' },
-      self: { copy: 'ok', links: ['x'], promised: 'ok' },
-      folders: { copy: 'ok', links: [true, true], promised: 'ok' },
-      root: { copy: 'ok', links: ['r'], promised: 'ok' },
+      mutual: { copy: 'ok', links: ['loopB', 'loopA'] },
+      self: { copy: 'ok', links: ['x'] },
+      folders: { copy: 'ok', links: [true, true] },
+      root: { copy: 'ok', links: ['r'] },
       rootNotRecursive: { copy: 'ok', links: ['r'] },
     }),
     async run(os, root) {
@@ -995,16 +982,10 @@ export const CONTRACT: Contract[] = [
         recursive = true,
       ) => {
         const out = join(root, `out${n++}`)
-        const copy = await outcome(() => (f.cpSync(t, out, { recursive }), 'ok'))
-        const result: Record<string, unknown> = {
-          copy,
+        return {
+          copy: await outcome(async () => (await f.promises.cp(t, out, { recursive }), 'ok')),
           links: names.map((name) => read(name === '' ? out : join(out, name))),
         }
-        if (recursive)
-          result['promised'] = await outcome(
-            async () => (await f.promises.cp(t, join(root, `out${n++}`), { recursive }), 'ok'),
-          )
-        return result
       }
       const text = (link: string) => os.paths.path.basename(f.readlinkSync(link))
       return {
@@ -1054,7 +1035,7 @@ export const CONTRACT: Contract[] = [
       f.symlinkSync(join(t, 'd'), join(t, 'junction'), 'junction')
       f.symlinkSync(join(t, 'g'), join(t, 'd', 'file'), 'file')
       f.symlinkSync(join(t, 'gone'), join(t, 'd', 'dangling'), 'file')
-      const copy = await outcome(() => (f.cpSync(t, join(root, 'out'), { recursive: true }), 'ok'))
+      const copy = await outcome(async () => (await f.promises.cp(t, join(root, 'out'), { recursive: true }), 'ok'))
       const kept = (...name: string[]) => f.lstatSync(join(root, 'out', ...name)).isSymbolicLink()
       return {
         copy,
@@ -1106,16 +1087,16 @@ export const CONTRACT: Contract[] = [
       const s = tree('s', 'new')
       const read = (d: string) => f.readFileSync(join(d, 'a'), 'utf8')
       const replace = tree('d1', 'old')
-      f.cpSync(s, replace, { recursive: true })
+      await f.promises.cp(s, replace, { recursive: true })
       const keep = tree('d2', 'old')
-      f.cpSync(s, keep, { recursive: true, force: false })
+      await f.promises.cp(s, keep, { recursive: true, force: false })
       const refuse = tree('d3', 'old')
       f.utimesSync(join(s, 'a'), 1_600_000_000, 1_600_000_000)
       f.writeFileSync(join(s, 'ro'), 'r')
       f.utimesSync(join(s, 'ro'), 1_600_000_000, 1_600_000_000)
       f.chmodSync(join(s, 'ro'), 0o444)
-      f.cpSync(s, join(root, 't1'), { recursive: true, preserveTimestamps: true })
-      f.cpSync(s, join(root, 't2'), { recursive: true })
+      await f.promises.cp(s, join(root, 't1'), { recursive: true, preserveTimestamps: true })
+      await f.promises.cp(s, join(root, 't2'), { recursive: true })
       const mtime = (...p: string[]) => f.statSync(join(root, ...p)).mtimeMs
       const ro = join(root, 'ro')
       f.mkdirSync(ro)
@@ -1131,24 +1112,21 @@ export const CONTRACT: Contract[] = [
         replaced: read(replace),
         kept: read(keep),
         refused: await outcome(() =>
-          f.cpSync(s, refuse, { recursive: true, force: false, errorOnExist: true }),
+          f.promises.cp(s, refuse, { recursive: true, force: false, errorOnExist: true }),
         ),
         times: mtime('t1', 'a') === 1_600_000_000_000,
         timesKept: mtime('t2', 'a') === 1_600_000_000_000,
         readOnlyTimes: mtime('t1', 'ro') === 1_600_000_000_000,
-        linkOntoFile: await outcome(() => f.cpSync(l, join(root, 'lf'), { recursive: true })),
+        linkOntoFile: await outcome(() => f.promises.cp(l, join(root, 'lf'), { recursive: true })),
         linkOntoLink:
-          (f.cpSync(l, join(root, 'll'), { recursive: true }),
+          (await f.promises.cp(l, join(root, 'll'), { recursive: true }),
           os.paths.same(f.readlinkSync(join(root, 'll', 'j')), s)),
-        notRecursive: await outcome(() => f.cpSync(s, join(root, 'nr'))),
+        notRecursive: await outcome(() => f.promises.cp(s, join(root, 'nr'))),
         readOnlyFolder:
           (f.chmodSync(ro, 0o555),
-          f.cpSync(ro, join(root, 'rocopy'), { recursive: true }),
+          await f.promises.cp(ro, join(root, 'rocopy'), { recursive: true }),
           f.readFileSync(join(root, 'rocopy', 'in'), 'utf8')),
-        throughFile: await outcome(() => f.cpSync(s, join(root, 'd1', 'a', 'x'), { recursive: true })),
-        throughFilePromised: await outcome(() =>
-          f.promises.cp(s, join(root, 'd1', 'a', 'x'), { recursive: true }),
-        ),
+        throughFile: await outcome(() => f.promises.cp(s, join(root, 'd1', 'a', 'x'), { recursive: true })),
       }
       for (const p of [ro, join(root, 'rocopy')]) f.chmodSync(p, 0o755)
       for (const p of [join(s, 'ro'), join(root, 't1', 'ro'), join(root, 't2', 'ro')]) f.chmodSync(p, 0o644)

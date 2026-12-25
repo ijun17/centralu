@@ -13,7 +13,7 @@ import {
 import { execFileSync, spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   baseName,
   copyTree,
@@ -32,6 +32,8 @@ import {
 import { runGit } from './git-exec.js'
 import { assertCreatePath, assertExistingPathSync } from './path-guard.js'
 import { itSymlink, linkDir } from '../link.test-helpers.js'
+import { traitsFor } from '../os.js'
+import { realOs } from '../os/real.js'
 
 let root = ''
 const extraDirs: string[] = []
@@ -205,6 +207,36 @@ describe('copyTree — the ordinary copy after a clone stops partway (#167)', ()
     expect(readFileSync(join(outside, 'app.conf'), 'utf8')).toBe('theirs')
     expect(lstatSync(join(root, 'dst', 'app.conf')).isFile()).toBe(true)
     expect(readFileSync(join(root, 'dst', 'alias.conf'), 'utf8')).toBe('mine')
+  })
+})
+
+describe.runIf(traitsFor().cpKeepsLinks)('copyTree where links are kept and no clone could be made', () => {
+  it('leaves the host free while a file is being copied, and the whole tree is there once it says so (#3164)', async () => {
+    const src = join(root, 'src')
+    for (const name of ['a', 'b']) {
+      mkdirSync(join(src, name), { recursive: true })
+      writeFileSync(join(src, name, 'in'), name)
+    }
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    let reach = () => {}
+    const reached = new Promise<'held'>((resolve) => (reach = () => resolve('held')))
+    const files = realOs().files.promises
+    const copyFile = files.copyFile
+    const spy = vi.spyOn(files, 'copyFile').mockImplementation(async (from, to, mode) => {
+      reach()
+      await released
+      return copyFile(from, to, mode)
+    })
+    try {
+      const copied = copyTree(src, join(root, 'dst'), { clone: async () => false }).then(() => 'copied' as const)
+      expect(await Promise.race([reached, copied])).toBe('held')
+      release()
+      expect(await copied).toBe('copied')
+      expect(['a', 'b'].map((name) => readFileSync(join(root, 'dst', name, 'in'), 'utf8'))).toEqual(['a', 'b'])
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
 
