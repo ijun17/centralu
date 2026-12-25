@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { runCleanups } from './links-world.test-helpers.js'
 import { C1, H1, W1, W2, W3, hubHost, machineHost, remoteChild, sid } from './reverse-link.test-helpers.js'
@@ -636,6 +636,16 @@ describe('what became of mail between two linked computers, told while one of th
     }
     await told(hub, 250)
     await eventually(() => waiting(hub).filter((w) => w.row.messageId.startsWith('m2.m_')).length === 50)
+  })
+
+  it('keeps the receipts of a computer that takes no mail, and does not call it', async () => {
+    const machine = await machineHost({ sessions: ['w1'] })
+    const hub = await hubHost(machine.port, { mail: true })
+    await eventually(() => hub.links.get('m1')?.takesMail === false)
+    const call = vi.spyOn(hub.links.get('m1')!, 'call')
+    await told(hub, 1)
+    expect(waiting(hub).map((w) => w.row.messageId)).toEqual(['m2.m_0'])
+    expect(call.mock.calls.map(([method]) => method)).not.toContain('host.mailRows')
   })
 
   it('answers the computer that tells before the other one has taken the receipts', async () => {
