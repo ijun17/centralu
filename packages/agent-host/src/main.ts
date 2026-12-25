@@ -1,4 +1,5 @@
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
+import { detectToken } from './elevation.js'
 import { readHandedToken } from './lifecycle/handed-token.js'
 import { StartSequence, hostStdout, refuse } from './lifecycle/start.js'
 import { parseArgs } from 'node:util'
@@ -14,7 +15,6 @@ import { PERSON } from './kernel/address.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
 import { wire as wireTerminal } from './terminal/index.js'
-import { ensureToolPath } from './env-path.js'
 import { copySwapMayPrompt } from './os.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { hostLogPath, startupBanner, teeStderrToFile } from './log-file.js'
@@ -25,12 +25,12 @@ import { runGit, stopGitChildren } from './dev-services/git-exec.js'
 import { stopsSettled, warmProcessTable } from './os/kill-tree.js'
 import { Gate } from './lifecycle/gate.js'
 import { Shutdown, stopPlan } from './lifecycle/shutdown.js'
+import { askForThePath } from './lifecycle/login-shell.js'
 import { crashRecorder, holdSignals, wireEndings } from './lifecycle/endings.js'
 import { SystemEndNotice, askSystemStopping } from './lifecycle/system-end.js'
 import { clearStoppedMark, markQuit, takeSystemEnd, updateResumeFolder, writeSystemEnd } from './lifecycle/stopped-mark.js'
 import { ControlChannel } from './transport/keeper-control.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
-import { raceTimeout } from './timing.js'
 
 const start = new StartSequence()
 
@@ -109,10 +109,8 @@ if (movedNote) console.error(movedNote)
 if (madePrivate.length > 0) console.error(`[agent-host] data folder made private: ${madePrivate.join(', ')}`)
 
 start.at('path')
-const pathResult = ensureToolPath(launch.shellPath)
-if (pathResult.source !== 'unchanged') {
-  console.error(`[agent-host] PATH augmented (${pathResult.source === 'shell' ? 'login shell' : 'default candidates'})`)
-}
+let leaving = () => false
+const shellPath = askForThePath(launch.shellPath, () => leaving())
 
 start.at('lock')
 let lock: ReturnType<typeof acquireInstanceLock>
@@ -184,6 +182,7 @@ if (folderMove.kind === 'planned') {
 start.at('work job')
 const workJobSaid = workJobLine(await workJob)
 if (workJobSaid) console.error(workJobSaid)
+const hostToken = detectToken()
 
 start.at('services')
 const screens = new Gate<Parameters<HostServer['pushTerminal']>[0]>()
@@ -213,12 +212,6 @@ const host = assemble(assembleDeps)
 const { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, themes, reports, activity } = host
 const { updates, agentVersions } = hostUpdates
 const { sleeper } = mgr
-hostUpdates.restartEnded(mgr.tenure.takeUpdateEnded(), {
-  projectFolders: new Set(store.projects.listProjects().map((p) => mgr.projects.registry.cwdOf(p.id))),
-  terminals,
-  runs: commandRuns,
-  log: (line) => console.error(line),
-}, realOs())
 await themes.start().catch((e: Error) => console.error(`[themes] the themes folder is unavailable: ${e.message}`))
 if (process.env.CC_SLEEP_AFTER_MS) console.error(`[agent-host] idle sessions sleep after ${sleeper.afterMs() ?? 'never'} ms (CC_SLEEP_AFTER_MS)`)
 let stopNow: (() => void) | null = null
@@ -257,6 +250,8 @@ const { links, server, elevation } = link(host, assembleDeps, {
   selfName: () => hostname().replace(/\.local$/i, '') || 'a linked computer',
   stopHost: launch.startedByServe && !launch.underKeeper ? (o) => stopFromRequest(o) : undefined,
   systemEnding: systemEndingTold,
+  pathKnown: shellPath.known,
+  hostToken,
 })
 screens.open((f) => server.pushTerminal(f))
 events.open((e) => {
@@ -307,9 +302,10 @@ const shutdown = new Shutdown({
   pid: process.pid,
   beforeLeave: () => askSystem(),
 })
+leaving = () => shutdown.leaving
 
 start.at('listen')
-await raceTimeout(elevation, 3_000, undefined)
+await elevation
 try {
   port = await server.listen()
 } catch (err) {
@@ -321,27 +317,51 @@ start.at('ready')
 hostStdout.line(JSON.stringify({ ready: true, port, token, db: dbPath }))
 warmProcessTable()
 if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { stopsForUpdate: true } }))
-setTimeout(() => {
-  apps.adoption.run().catch((e: Error) => console.error(`[mini apps] moving user-folder mini apps into projects failed: ${e.message}`))
-}, 0)
-setTimeout(() => {
-  hostMailbox.afterReady()
-  if (folderMove.kind === 'moved') withdrawFolderMoveNotices(store.mailbox, () => hostMailbox.mailbox.announce())
-  if (folderMove.kind === 'moved' || folderMove.kind === 'blocked') {
-    for (const n of folderMove.notices) hostMailbox.mailbox.notice(PERSON, { body: n.body, facts: n.untilMoved ? { folderMove: true } : {}, dedupeKey: n.key })
-  }
-}, 0)
-updates.start()
-if (hostUpdates.copyFollowsHost({ entry: process.argv[1], hubInstall: join(dataRoot(), 'remote'), swapMayPrompt: copySwapMayPrompt() })) {
-  void updates.followHost()
+void shellPath.known
+  .then(() => {
+    if (!shutdown.leaving) startPrograms()
+  })
+  .catch((e: unknown) => {
+    console.error(e)
+    refuse(`[agent-host] failed to start: ${errorMessage(e)}`)
+  })
+if (launch.startedBy === 'keeper' || launch.startedBy === 'app') {
+  void shellPath.node(realOs())
+    .then((node) => node !== undefined && hostStdout.line(JSON.stringify({ node })))
+    .catch((e: unknown) => console.error(`[agent-host] the login shell's Node could not be looked at: ${errorMessage(e)}`))
 }
-links.start()
-void mgr.worktree.removeUnstarted()
-void mgr.worktree.sweepLeftovers()
-mgr.apps.lateTexts.goOnAfterRestart()
-agentVersions.start()
-sleeper.start()
-mgr.context.start()
+
+function startPrograms(): void {
+  hostUpdates.restartEnded(mgr.tenure.takeUpdateEnded(), {
+    projectFolders: new Set(store.projects.listProjects().map((p) => mgr.projects.registry.cwdOf(p.id))),
+    terminals,
+    runs: commandRuns,
+    log: (line) => console.error(line),
+  }, realOs())
+  mgr.tenure.startPrograms()
+  setTimeout(() => {
+    apps.adoption.run().catch((e: Error) => console.error(`[mini apps] moving user-folder mini apps into projects failed: ${e.message}`))
+  }, 0)
+  setTimeout(() => {
+    hostMailbox.afterReady()
+    if (folderMove.kind === 'moved') withdrawFolderMoveNotices(store.mailbox, () => hostMailbox.mailbox.announce())
+    if (folderMove.kind === 'moved' || folderMove.kind === 'blocked') {
+      for (const n of folderMove.notices) hostMailbox.mailbox.notice(PERSON, { body: n.body, facts: n.untilMoved ? { folderMove: true } : {}, dedupeKey: n.key })
+    }
+  }, 0)
+  updates.start()
+  if (hostUpdates.copyFollowsHost({ entry: process.argv[1], hubInstall: join(dataRoot(), 'remote'), swapMayPrompt: copySwapMayPrompt() })) {
+    void updates.followHost()
+  }
+  links.start()
+  void mgr.worktree.removeUnstarted()
+  void mgr.worktree.sweepLeftovers()
+  void mgr.tenure.tidy()
+  mgr.apps.lateTexts.goOnAfterRestart()
+  agentVersions.start()
+  sleeper.start()
+  mgr.context.start()
+}
 
 if (launch.underKeeper) {
   stopActivity = hostUpdates.activityReport(activity, hostStdout.line)

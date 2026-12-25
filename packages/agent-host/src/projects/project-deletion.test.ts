@@ -65,7 +65,7 @@ describe('deleting a project', () => {
       meta: { values: () => (++reads === 1 ? [] : arrived).values() },
       store: {
         projects: { listProjects: () => [{ id, path: clone }], placeOf: () => ({ hubId: 'hub', projectId: 'p' }) },
-        sessions: { sessionCwd: () => null },
+        sessions: { folders: () => [] },
       },
       worktreeRoot: path.join(root, 'worktrees'),
       starting: new Map(),
@@ -92,19 +92,22 @@ describe('deleting a project', () => {
     for (const name of [unfinished, `.gone-${id}`]) fs.mkdirSync(path.join(places, name, 'shop'), { recursive: true })
     const listProjects = vi.fn(() => [{ id, path: clone }])
     const forgetPlace = vi.fn()
+    const folders = vi.fn(() => [{ id: 's1', cwd: clone }])
+    const meta = new Map<string, { id: string; projectId: string }>()
     const host = {
       emit: vi.fn(),
       forgetProjectApps: vi.fn(),
-      meta: new Map(),
+      meta,
       store: {
         projects: { listProjects, placeOf: () => ({ hubId: 'hub', projectId: 'p' }), unfinishedPlaces: () => [unfinished], forgetPlace },
-        sessions: { sessionCwd: () => null },
+        sessions: { folders },
         trash: { deleteProject: vi.fn() },
       },
       worktreeRoot: path.join(root, 'worktrees'),
       starting: new Map(),
     } as unknown as ProjectDeletionHost
-    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn(), releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
+    const watchersLetGo = vi.fn()
+    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn(), releaseWatchers: <T,>(of: string, during: () => Promise<T>) => (watchersLetGo(of), during()) } })
     let release = () => {}
     const released = new Promise<void>((resolve) => (release = resolve))
     const rm = fs.promises.rm
@@ -117,7 +120,7 @@ describe('deleting a project', () => {
       await Promise.allSettled(spy.mock.results.map((r) => r.value))
       spy.mockRestore()
     }
-    return { deletion, id, release, listProjects, forgetPlace, left: () => fs.readdirSync(places).sort(), unfinished }
+    return { deletion, id, clone, meta, release, watchersLetGo, listProjects, folders, forgetPlace, left: () => fs.readdirSync(places).sort(), unfinished }
   }
 
   it('what a stopped host left is removed while the host goes on, and no place is settled before it is gone (#3164)', async () => {
@@ -133,14 +136,55 @@ describe('deleting a project', () => {
     expect([forgetPlace.mock.calls, left()]).toEqual([[[unfinished]], []])
   })
 
+  it('a session that ends while what a stopped host left is removed does not keep its place', async () => {
+    const { deletion, id, meta, release, left } = await removalHeld()
+    meta.set('s1', { id: 's1', projectId: 'other' })
+
+    deletion.sweepUnfinishedPlaces()
+    const settled = deletion.settlePlaces([id])
+    await new Promise((resolve) => setImmediate(resolve))
+    meta.clear()
+
+    release()
+    await settled
+    expect(left()).toEqual([])
+  })
+
+  it('a session that ends while an earlier place is settled does not keep its place', async () => {
+    const { deletion, id, meta, release, listProjects, left } = await removalHeld()
+    release()
+    meta.set('s1', { id: 's1', projectId: 'other' })
+    listProjects.mockImplementationOnce(() => (meta.clear(), []))
+
+    deletion.sweepUnfinishedPlaces()
+    await deletion.settlePlaces(['earlier', id])
+    expect(left()).toEqual([])
+  })
+
+  it('a place with unsaved work that a session of another project still uses is left, not kept as unused', async () => {
+    const { deletion, id, clone, meta } = await removalHeld()
+    realOs().files.writeFileSync(realOs().paths.path.join(clone, 'draft.txt'), 'unsaved')
+    meta.set('s1', { id: 's1', projectId: 'other' })
+
+    expect(await deletion.settlePlace(id, [clone])).toBe('left')
+  })
+
+  it('a place that a session came into after the folders in use were read is left without letting go of its watchers', async () => {
+    const { deletion, id, meta, watchersLetGo } = await removalHeld()
+    meta.set('s1', { id: 's1', projectId: 'other' })
+
+    expect([await deletion.settlePlace(id, []), watchersLetGo.mock.calls.length]).toEqual(['left', 0])
+  })
+
   it('a quit does not wait for a folder that takes long to remove, and leaves its record for the next start (#3164)', async () => {
-    const { deletion, forgetPlace, listProjects, left, id, unfinished } = await removalHeld()
+    const { deletion, folders, forgetPlace, listProjects, left, id, unfinished } = await removalHeld()
 
     deletion.sweepUnfinishedPlaces()
     const settled = deletion.settlePlace(id)
+    void deletion.settlePlaces([id])
     await deletion.stop()
 
-    expect([await settled, listProjects.mock.calls.length, forgetPlace.mock.calls.length, left()]).toEqual(['left', 0, 0, [`.gone-${id}`, id, unfinished].sort()])
+    expect([await settled, folders.mock.calls.length, listProjects.mock.calls.length, forgetPlace.mock.calls.length, left()]).toEqual(['left', 0, 0, 0, [`.gone-${id}`, id, unfinished].sort()])
   })
 
   it('a place is not moved once the host is stopping, and stays where it is (#2932)', async () => {
@@ -157,7 +201,7 @@ describe('deleting a project', () => {
       meta: { values: () => (++reads === 2 && void deletion.stop(), [].values()) },
       store: {
         projects: { listProjects: () => [{ id, path: clone }], placeOf: () => ({ hubId: 'hub', projectId: 'p' }) },
-        sessions: { sessionCwd: () => null },
+        sessions: { folders: () => [] },
       },
       worktreeRoot: path.join(root, 'worktrees'),
       starting: new Map(),
@@ -183,7 +227,7 @@ describe('deleting a project', () => {
       meta: { values: () => (++reads < 4 ? [] : [{ id: 's1', projectId: id }]).values() },
       store: {
         projects: { listProjects: () => [{ id, path: clone }], placeOf: () => ({ hubId: 'hub', projectId: 'p' }) },
-        sessions: { sessionCwd: () => null },
+        sessions: { folders: () => [] },
       },
       worktreeRoot: path.join(root, 'worktrees'),
       starting: new Map(),

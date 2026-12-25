@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { errorMessage, type ToolName, type ToolStatus } from '@cc/protocol/client'
+import { errorMessage, type ToolName, type KnownTool } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useTools } from '../../store/selectors.js'
@@ -60,7 +60,7 @@ export function AssistantPage() {
   const chosen = useStore((s) => s.assistantTool)
   const chooseTool = useStore((s) => s.chooseAssistantTool)
   const peek = useLoad(() => platform.assistant.peek(), [platform], [assistantId])
-  const [asking, setAsking] = useState<ToolStatus | null>(null)
+  const [asking, setAsking] = useState<KnownTool | null>(null)
   const tools = useTools()
 
   const current = live ?? peek.data?.tool ?? chosen ?? (tools[0]?.name ?? null)

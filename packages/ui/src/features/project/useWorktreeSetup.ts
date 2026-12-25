@@ -17,6 +17,7 @@ export function useWorktreeSetup(projectId: string) {
   const saveWorktreeSetup = useStore((s) => s.saveWorktreeSetup)
   const isRepo = !!project?.git
   const [worktree, setWorktree] = useState(useStore.getState().newSessionWorktree)
+  const gitLoading = worktree && !!project?.gitUnread
   const [branch, setBranch] = useState(useStore.getState().newSessionBranch)
   const savedSetup = project?.worktreeSetup ?? null
   const [setupOpen, setSetupOpen] = useState(!savedSetup)
@@ -60,7 +61,7 @@ export function useWorktreeSetup(projectId: string) {
   }
 
   return {
-    isRepo, worktree, setWorktree, branch, setBranch, trunk, baseValue, setBase, branches, ignored, installCommand, envFiles,
+    isRepo, gitLoading, worktree, setWorktree, branch, setBranch, trunk, baseValue, setBase, branches, ignored, installCommand, envFiles,
     savedSetup, setupOpen, setSetupOpen, setupCommand, setSetupCommand, copyFiles, setCopyFiles, picks, pickedBytes, saveSetup,
   }
 }

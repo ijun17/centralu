@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_CALL_BUDGET_MS } from '@cc/protocol'
 import { encodeNumber } from './machine-ids.js'
 import { Qualifier } from './qualifier.js'
 import { ROUTES } from '../rpc.js'
@@ -290,6 +291,7 @@ describe('the hub router', () => {
           return { instanceId: 'own-instance-0000', tool: 'show', resourceUri: 'ui://x/main', toolInput: {}, toolResult: { content: [] }, runId: 'r' }
         },
         machines: () => [m1],
+        reportsChanged: () => {},
       })
       const ctx = { client: 7 }
       await router.handle('apps.openView', { appId: 'board', projectId: 'p1', lease: true }, ctx)
@@ -682,6 +684,100 @@ describe('the hub router', () => {
       ])
     })
 
+    describe('reports of a machine that answers late (#3220)', () => {
+      const window = { client: 1, rights: 'full', window: true } as const
+      const report = (id: string, modifiedAt: number) => ({ id, modifiedAt, sessionId: null, projectId: null })
+      const lateRig = () => {
+        const { router, localAnswers, m1, m2, reportsChanged } = rig()
+        const asked: { resolve(reports: unknown): void; reject(why: Error): void }[] = []
+        localAnswers['reports.list'] = [report('own', 1)]
+        m2.answers['reports.list'] = [report('quick', 2)]
+        m1.answers['reports.list'] = () => new Promise((resolve, reject) => asked.push({ resolve, reject }))
+        const read = async () => {
+          let listed: string[] | null = null
+          void (router.handle('reports.list', {}, window) as Promise<{ id: string }[]>).then((rows) => (listed = rows.map((r) => r.id)))
+          await vi.advanceTimersByTimeAsync(1000)
+          return listed
+        }
+        const answer = async (n: number, reports: unknown[]) => {
+          asked[n]!.resolve(reports)
+          await vi.advanceTimersByTimeAsync(0)
+        }
+        return { router, m1, asked, read, answer, reportsChanged }
+      }
+
+      beforeEach(() => void vi.useFakeTimers())
+      afterEach(() => void vi.useRealTimers())
+
+      it('lists the others at once, says once that the list changed, and then lists all', async () => {
+        const { read, answer, reportsChanged } = lateRig()
+        expect(await read()).toEqual(['quick', 'own'])
+        expect(reportsChanged).toHaveLength(0)
+        await answer(0, [report('late', 3)])
+        expect(reportsChanged).toHaveLength(1)
+        expect(await read()).toEqual(['late', 'quick', 'own'])
+        await answer(1, [report('late', 3)])
+        expect(reportsChanged).toHaveLength(1)
+        expect(await read()).toEqual(['late', 'quick', 'own'])
+        await answer(2, [report('late', 3), report('later', 4)])
+        expect(reportsChanged).toHaveLength(2)
+      })
+
+      it('says nothing when the late machine has no reports or its link is lost, and lists its last known ones until it is away', async () => {
+        const { m1, asked, read, answer, reportsChanged } = lateRig()
+        await read()
+        await answer(0, [])
+        await read()
+        asked[1]!.reject(new Error('dropped'))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(reportsChanged).toHaveLength(0)
+        await read()
+        await answer(2, [report('late', 3)])
+        expect(reportsChanged).toHaveLength(1)
+        expect(await read()).toEqual(['late', 'quick', 'own'])
+        asked[3]!.reject(new Error('dropped'))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(reportsChanged).toHaveLength(1)
+        m1.reachable = false
+        expect(await read()).toEqual(['quick', 'own'])
+      })
+
+      it('says a new list once when several windows wait for it, and again when it changes back', async () => {
+        const { read, answer, reportsChanged } = lateRig()
+        for (let window = 0; window < 3; window++) await read()
+        for (let window = 0; window < 3; window++) await answer(window, [report('late', 3)])
+        expect(reportsChanged).toHaveLength(1)
+        for (let window = 0; window < 2; window++) await read()
+        await answer(3, [])
+        expect(reportsChanged).toHaveLength(2)
+        await answer(4, [report('late', 3)])
+        expect(await read()).toEqual(['late', 'quick', 'own'])
+        await read()
+        await answer(5, [])
+        await answer(6, [report('late', 3)])
+        expect(reportsChanged).toHaveLength(3)
+      })
+
+      it('keeps the newest list when an older read is answered last', async () => {
+        const { read, answer, reportsChanged } = lateRig()
+        await read()
+        await read()
+        await answer(1, [report('new', 4)])
+        await answer(0, [report('old', 3)])
+        expect(reportsChanged).toHaveLength(1)
+        expect(await read()).toEqual(['new', 'quick', 'own'])
+      })
+
+      it.each([undefined, { client: 2, rights: 'limited' }, { client: 3, rights: 'full' }] as const)('waits for every machine when no window asks: %o', async (caller) => {
+        const { router, answer, reportsChanged } = lateRig()
+        const list = router.handle('reports.list', {}, caller) as Promise<{ id: string }[]>
+        await vi.advanceTimersByTimeAsync(5000)
+        await answer(0, [report('late', 3)])
+        expect((await list).map((r) => r.id)).toEqual(['late', 'quick', 'own'])
+        expect(reportsChanged).toHaveLength(0)
+      })
+    })
+
     it("asks a linked machine's session for its report link, and a linked machine for its report's page and preview (#2919)", async () => {
       const { router, local, m1 } = rig()
       m1.answers['reports.resolve'] = { id: '2026-12-15-one', modifiedAt: 3, sessionId: 's1', projectId: 'p1' }
@@ -736,6 +832,52 @@ describe('the hub router', () => {
       m1.answers['projects.list'] = new Error('dropped')
       m1.mirror.projects = [{ id: 'p1', path: '/srv/p1', name: 'p1' }]
       expect(await router.handle('projects.list', {})).toEqual([expect.objectContaining({ id: 'm1.p1', unreachable: true })])
+    })
+
+    describe('a machine that is connected and does not answer (#3223)', () => {
+      const window = { client: 1, rights: 'full', window: true } as const
+      const silentRig = () => {
+        const { router, localAnswers, m1, m2 } = rig()
+        m2.reachable = false
+        m1.call = (method, _params, timeoutMs) => new Promise((_, reject) => setTimeout(() => reject(new Error(`RPC timed out: ${method}`)), timeoutMs))
+        return { router, localAnswers, m1 }
+      }
+
+      afterEach(() => void vi.useRealTimers())
+
+      it('gives a window its own rows and the last known ones long before the window gives up', async () => {
+        vi.useFakeTimers()
+        const { router, localAnswers, m1 } = silentRig()
+        localAnswers['sessions.list'] = [session('h1')]
+        localAnswers['projects.list'] = [{ id: 'p-hub' }]
+        localAnswers['apps.list'] = [{ appId: 'own' }]
+        m1.mirror = { sessions: [session('a')], projects: [{ id: 'p1' }] }
+        const lists: Record<string, unknown> = {}
+        for (const method of ['sessions.list', 'projects.list', 'apps.list']) void router.handle(method, {}, window).then((list) => (lists[method] = list))
+        await vi.advanceTimersByTimeAsync(DEFAULT_CALL_BUDGET_MS / 2)
+        expect(lists).toEqual({
+          'sessions.list': [expect.objectContaining({ id: 'h1' }), expect.objectContaining({ id: 'm1.a', unreachable: true })],
+          'projects.list': [{ id: 'p-hub' }, expect.objectContaining({ id: 'm1.p1', unreachable: true })],
+          'apps.list': [{ appId: 'own' }],
+        })
+      })
+
+      it('ends every other merged read of a window before the window’s own limit, and leaves an agent’s reads and a write their time', async () => {
+        const reads = ['messages.search', 'approvals.rules', 'trash.list', 'subagents.usage', 'reports.list']
+        const { router, m1 } = rig()
+        for (const method of [...reads, 'trash.empty']) await router.handle(method, {}, window)
+        for (const method of reads) expect(m1.timeouts[method], method).toBeLessThan(DEFAULT_CALL_BUDGET_MS)
+        expect(m1.timeouts['trash.empty']).toBe(DEFAULT_CALL_BUDGET_MS)
+        const agent = rig()
+        const lists = ['sessions.list', 'projects.list', 'apps.list']
+        for (const method of lists) agent.localAnswers[method] = []
+        for (const method of [...reads, ...lists]) {
+          await agent.router.handle(method, {})
+          expect(agent.m1.timeouts, method).toHaveProperty([method], undefined)
+          await agent.router.handle(method, {}, { client: 2, rights: 'limited' })
+          expect(agent.m1.timeouts[method], method).toBe(DEFAULT_CALL_BUDGET_MS)
+        }
+      })
     })
 
     it('names each machine whose trash it could not read, and only when one was missed', async () => {
@@ -808,7 +950,7 @@ describe('the hub router', () => {
       m1.answers['projects.list'] = [{ id: 'b' }, { id: 'a' }]
       const m2 = new FakeMachine('m2', 2)
       m2.answers['projects.list'] = [{ id: 'c' }]
-      const router = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2], order })
+      const router = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2], reportsChanged: () => {}, order })
 
       const r = (await router.handle('projects.reorder', { orderedIds: ['m1.b', 'h2', 'm1.a', 'h1'] })) as { id: string }[]
       expect(saved).toEqual([['m1.b', 'h2', 'm1.a', 'h1']])
@@ -843,6 +985,7 @@ describe('the hub router', () => {
           return typeof a === 'function' ? (a as (p: unknown) => unknown)(params) : a
         },
         machines: () => [m1, m2],
+        reportsChanged: () => {},
         order,
       })
       const ids = async (method: string, params: unknown) => ((await router.handle(method, params)) as { id: string }[]).map((p) => p.id)
@@ -891,13 +1034,13 @@ describe('the hub router', () => {
       const linked = ordered(['m1.a', 'h1', 'm2.c', 'h2', 'm1.b'])
       linked.hubIds.push('h3')
       expect((await linked.ids('projects.list', {})).at(-1)).toBe('h3')
-      const alone = new Router({ routes: ROUTES, local: async () => [{ id: 'h1' }, { id: 'h2' }, { id: 'h3' }], machines: () => [], order: { read: () => ['h2', 'h1'], write: () => {} } })
+      const alone = new Router({ routes: ROUTES, local: async () => [{ id: 'h1' }, { id: 'h2' }, { id: 'h3' }], machines: () => [], reportsChanged: () => {}, order: { read: () => ['h2', 'h1'], write: () => {} } })
       expect(((await alone.handle('projects.list', {})) as { id: string }[]).at(-1)!.id).toBe('h3')
     })
 
     it('with no machine linked, lists the hub’s projects in its own order whatever was kept (#734)', async () => {
       const order = { read: () => ['m1.b', 'h2', 'h1'], write: () => {} }
-      const router = new Router({ routes: ROUTES, local: async () => [{ id: 'h1' }, { id: 'h2' }], machines: () => [], order })
+      const router = new Router({ routes: ROUTES, local: async () => [{ id: 'h1' }, { id: 'h2' }], machines: () => [], reportsChanged: () => {}, order })
       expect(((await router.handle('projects.list', {})) as { id: string }[]).map((p) => p.id)).toEqual(['h1', 'h2'])
     })
 
@@ -910,7 +1053,7 @@ describe('the hub router', () => {
       const m3 = new FakeMachine('m3', 3)
       m3.answers['projects.reorder'] = new Error('dropped')
       m3.mirror.projects = [{ id: 'e', path: '/srv/e', name: 'e' }]
-      const routed = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2, m3] })
+      const routed = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2, m3], reportsChanged: () => {} })
       const r = (await routed.handle('projects.reorder', { orderedIds: ['m1.b', 'm2.d', 'h1', 'm1.a', 'm2.c', 'm3.e'] })) as { id: string; unreachable?: boolean }[]
       expect(local.at(-1)!.params).toEqual({ orderedIds: ['h1'] })
       expect(m2.calls).toEqual([{ method: 'projects.reorder', params: { orderedIds: ['d', 'c'] } }])

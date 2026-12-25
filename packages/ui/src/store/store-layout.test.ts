@@ -3,6 +3,7 @@ import { notifyPolicyOf, type MiniappInfo } from '@cc/protocol'
 import { DEFAULT_NOTIFY_POLICY, arrangePanels, withOrder, withPanel, type NotifyPolicy } from '@cc/core'
 import { MockPlatform } from '@cc/platform/mock'
 import { projectScreenSessions, projectScreenAppKeys, useStore } from './store.js'
+import { sessionFromInfo } from './sessionList.js'
 import { appInfo, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
@@ -912,6 +913,20 @@ describe('a workspace snapshot that could not be read', () => {
       useStore.getState().toggleProjectFold('after-retry')
       await vi.advanceTimersByTimeAsync(0)
       expect(folds(mock)).toEqual(['kept-fold', 'after-retry'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('brings back no screen over the one opened meanwhile', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { mock } = await failedFirstRead(1)
+      await mock.workspace.save({ layout: { ...stored, view: 'grid', focusedSessionId: 'left' } })
+      useStore.setState({ sessions: Object.fromEntries(['left', 'opened'].map((id) => [id, sessionFromInfo(sessionInfo(id))])) })
+      useStore.getState().focusSession('opened')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(useStore.getState()).toMatchObject({ foldedProjects: ['kept-fold'], view: 'focus', focusedSessionId: 'opened' })
     } finally {
       vi.useRealTimers()
     }

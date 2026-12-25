@@ -1,11 +1,13 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
+
+pub use crate::data_folder::write_private;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -340,37 +342,12 @@ pub fn save_background(data: &Path, on: bool) -> io::Result<Settings> {
     Ok(settings)
 }
 
-static NEXT_TMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let n = NEXT_TMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = path.with_extension(format!("tmp-{}-{n}", std::process::id()));
-    let written = (|| {
-        use std::io::Write;
-        let open = || fs::OpenOptions::new().create_new(true).write(true).mode(0o600).open(&tmp);
-        let mut f = match open() {
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-                fs::remove_file(&tmp)?;
-                open()?
-            }
-            opened => opened?,
-        };
-        f.write_all(bytes)?;
-        f.write_all(b"\n")?;
-        f.sync_all()?;
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
-        fs::rename(&tmp, path)
-    })();
-    if written.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    written
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data_folder::NEXT_TMP;
     use crate::keeper::test_support::temp_path as temp;
+    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn a_stale_temporary_file_of_a_dead_process_with_this_pid_does_not_stop_the_write() {

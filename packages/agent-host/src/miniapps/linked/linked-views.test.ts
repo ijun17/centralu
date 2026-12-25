@@ -75,6 +75,7 @@ async function hub(m: RoutedMachine, own: { docs?: Record<string, Doc>; modes?: 
       views.close((params as { instanceId: string }).instanceId)
     },
     machines: () => [m],
+    reportsChanged: () => {},
   })
   const book = memoryBook()
   let port: number | null = null

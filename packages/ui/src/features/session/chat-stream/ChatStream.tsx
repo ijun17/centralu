@@ -153,7 +153,7 @@ export function ChatStream({
 
   const sticky = useStickyUser({ sessionId, scrollRef, chat, virtualizer, folded })
   const { stickyIndex } = sticky
-  const { onScroll, endLanding, noteInput, held, settling, letGo, followOnceFolded } = useChatScroll({
+  const { onScroll, endLanding, noteInput, press, held, settling, letGo, followOnceFolded } = useChatScroll({
     sessionId,
     scrollRef,
     chat,
@@ -213,11 +213,7 @@ export function ChatStream({
           endLanding()
           if (e.deltaY !== 0) noteInput()
         }}
-        onPointerDown={() => {
-          endLanding()
-          held.current = true
-          noteInput()
-        }}
+        onPointerDown={(e) => press(e.target instanceof Element ? e.target : e.currentTarget)}
         onTouchStart={() => {
           held.current = true
         }}

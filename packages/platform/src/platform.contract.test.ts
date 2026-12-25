@@ -248,6 +248,14 @@ describe.each([
     expect(list.some((x) => x.id === p.id)).toBe(true)
   })
 
+  it('lists the projects at once without their git state, says so, and answers that state on its own (#3188)', async () => {
+    const p = await aProject()
+    const named = (await h.platform.projects.list({ withoutGit: true })).find((x) => x.id === p.id)!
+    expect(named).toMatchObject({ name: p.name, path: p.path, git: null, gitUnread: true })
+    expect(await h.platform.projects.gitStatus({ projectId: p.id })).not.toHaveProperty('gitUnread')
+    expect((await h.platform.projects.list()).find((x) => x.id === p.id)).not.toHaveProperty('gitUnread')
+  })
+
   it('re-registering the same path does not create a duplicate', async () => {
     await aProject()
     const before = (await h.platform.projects.list()).length
@@ -740,7 +748,9 @@ describe.each([
 
   it('exposes capabilities and detect', async () => {
     expect((await h.platform.agents.capabilities({ tool: 'claude' })).approvals).toBe(true)
-    expect((await h.platform.agents.detect()).length).toBeGreaterThan(0)
+    const detected = await h.platform.agents.detect()
+    expect(detected.length).toBeGreaterThan(0)
+    expect((await h.platform.agents.known()).map((t) => [t.name, t.label])).toEqual(detected.map((t) => [t.name, t.label]))
   })
 
   it('an operation on a nonexistent session errors', async () => {

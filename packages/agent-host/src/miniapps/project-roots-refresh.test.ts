@@ -129,7 +129,7 @@ describe("a place's apps never run on the machine that holds it (#2932)", () => 
     store.projects.addProject({ id, path: clone, name: 'board', trusted: true })
     miniapps.externalApps.refresh()
     expect(miniapps.externalApps.list()).toEqual([])
-    await mgr.projects.deletion.settlePlaces()
+    await mgr.projects.deletion.settlePlaces([id])
     expect([files.existsSync(clone), store.projects.listProjects()]).toEqual([false, []])
   }, 30_000 * SLOW)
 })

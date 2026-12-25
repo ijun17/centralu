@@ -5,10 +5,31 @@ import { assemble, link } from './assembly.js'
 import { Store } from './dev-services/store.js'
 import { Drain } from './drain.js'
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
+import { withMachine } from './links/linked-pair.test-helpers.js'
+import { seedSession } from './links/links-world.test-helpers.js'
+import { storeMirror } from './links/stored.js'
+import { realOs } from './os/real.js'
 import { FakeAdapter } from './sessions/manager.test-helpers.js'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
 import { wire as wireTerminal } from './terminal/index.js'
 import { TEST_HOST_ENV } from './updates/updates.test-helpers.js'
+import { quietFor, SLOW } from '../../../tooling/test-timing.js'
+
+const started = vi.hoisted(() => [] as string[])
+vi.mock('node:child_process', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:child_process')>()
+  const { promisify } = await import('node:util')
+  const noted = (run: object): object => {
+    const call = (...args: unknown[]): unknown => {
+      started.push(String(args[0]))
+      return Reflect.apply(run as () => unknown, undefined, args)
+    }
+    const promised: unknown = Reflect.get(run, promisify.custom)
+    return typeof promised === 'function' ? Object.assign(call, { [promisify.custom]: noted(promised) }) : call
+  }
+  const starters = ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'] as const
+  return { ...real, ...Object.fromEntries(starters.map((name) => [name, noted(real[name])])) }
+})
 
 let dir = ''
 let store: Store
@@ -18,9 +39,28 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   store.close()
   await removeTree(dir)
+})
+
+const hostOn = (adapter: FakeAdapter): Parameters<typeof assemble>[0] => ({
+  store,
+  adapters: new Map([[adapter.tool, adapter]]),
+  launch: takeLaunchEnv({}),
+  build: 'test',
+  token: 'token',
+  port: 0,
+  listening: () => undefined,
+  events: () => {},
+  screens: () => {},
+  terminal: wireTerminal(),
+  keeperOpts: {},
+  env: TEST_HOST_ENV,
+  dataRoot: dir,
+  themesFolder: `${dir}/themes`,
+  drain: new Drain(),
 })
 
 class SignsIn extends FakeAdapter {
@@ -37,30 +77,10 @@ class SignsIn extends FakeAdapter {
   }
 }
 
-const assembled = (adapter: FakeAdapter = new FakeAdapter()) => {
-  const deps = {
-    store,
-    adapters: new Map([[adapter.tool, adapter]]),
-    launch: takeLaunchEnv({}),
-    build: 'test',
-    token: 'token',
-    port: 0,
-    listening: () => undefined,
-    events: () => {},
-    screens: () => {},
-    terminal: wireTerminal(),
-    keeperOpts: {},
-    env: TEST_HOST_ENV,
-    dataRoot: dir,
-    themesFolder: `${dir}/themes`,
-    drain: new Drain(),
-  }
-  return { host: assemble(deps), deps }
-}
-
 it('one door serves the pages of mini app views and of reports', async () => {
-  const { host, deps } = assembled()
-  const { server } = link(host, deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {} })
+  const deps = hostOn(new FakeAdapter())
+  const host = assemble(deps)
+  const { server } = link(host, deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown: Promise.resolve(), hostToken: Promise.resolve({ elevated: null, logon: null }) })
   const only = (wanted: string) => async (key: string) => (key === wanted ? { status: 200, headers: {}, body: `the ${wanted}` } : null)
   vi.spyOn(host.apps.views, 'page').mockImplementation(only('view'))
   vi.spyOn(host.reports, 'page').mockImplementation(only('report'))
@@ -78,7 +98,7 @@ it('one door serves the pages of mini app views and of reports', async () => {
 
 it('the host holds back an update while a sign-in runs, and its stop ends the sign-in without starting the tool again (#3104)', async () => {
   const adapter = new SignsIn()
-  const { host } = assembled(adapter)
+  const host = assemble(hostOn(adapter))
   host.hostUpdates.updates.setAutoApply(true)
   expect(host.hostUpdates.updateAtRest()).toBe(true)
   adapter.setup.signIn('web')
@@ -89,4 +109,74 @@ it('the host holds back an update while a sign-in runs, and its stop ends the si
   await new Promise((r) => setImmediate(r))
   expect(adapter.detects).toBe(detects)
   expect(host.hostUpdates.updateAtRest()).toBe(true)
+})
+
+it('notes a program the host starts', async () => {
+  const os = realOs()
+  started.length = 0
+  await os.processes.run(os.env.execPath, ['--version'], { cwd: dir, timeoutMs: 30_000 * SLOW })
+  expect(started).toContain(os.env.execPath)
+})
+
+async function hostWhosePathIsUnknown() {
+  store.projects.addProject({ id: 'p1', path: dir, name: 'p1' })
+  seedSession(store, 'p1', 's1')
+  storeMirror(withMachine(store)).replace('m1', 'projects', [{ id: 'far', path: '/far', name: 'far' }])
+  const adapter = new FakeAdapter()
+  const detect = vi.spyOn(adapter, 'detect')
+  const deps = hostOn(adapter)
+  let known = () => {}
+  const pathKnown = new Promise<void>((r) => (known = r))
+  const { router } = link(assemble(deps), deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown, hostToken: Promise.resolve({ elevated: null, logon: null }) })
+  started.length = 0
+  return { call: (method: string, params: unknown = {}) => router.handle(method, params), known: () => known(), detect }
+}
+
+it('answers what the first screen asks while the login shell has not answered, and starts no program for it (#3188)', async () => {
+  const host = await hostWhosePathIsUnknown()
+  const asked: [string, unknown?][] = [
+    ['projects.list', { withoutGit: true }],
+    ['sessions.list'],
+    ['grid.get', { tagged: true }],
+    ['agents.known'],
+    ['prefs.get'],
+    ['apps.list'],
+    ['themes.list'],
+    ['machines.list'],
+    ['workspace.load'],
+  ]
+  const answers = Object.fromEntries(await Promise.all(asked.map(async ([method, params]) => [method, await host.call(method, params)])))
+  expect(answers).toMatchObject({ 'projects.list': [{ id: 'p1' }, { id: 'm1.far', unreachable: true }], 'sessions.list': [{ id: 's1' }], 'agents.known': [{ name: 'claude' }], 'machines.list': [{ id: 'm1', status: 'connecting' }] })
+  expect(started).toEqual([])
+  expect(host.detect).not.toHaveBeenCalled()
+})
+
+it('listens after 3 seconds without the rights it runs with, when Windows never says them (#3188)', async () => {
+  const deps = hostOn(new FakeAdapter())
+  const host = assemble(deps)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { elevation } = link(host, deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown: Promise.resolve(), hostToken: new Promise(() => {}) })
+  let listens = false
+  void elevation.then(() => (listens = true))
+  await vi.advanceTimersByTimeAsync(2_999)
+  expect(listens).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(listens).toBe(true)
+})
+
+it.each([
+  ['projects.list', {}],
+  ['projects.list', undefined],
+  ['agents.detect', {}],
+])('holds %s %j, which starts programs, until the PATH is known (#3188)', async (method, params) => {
+  const host = await hostWhosePathIsUnknown()
+  let answered = false
+  const answer = host.call(method, params).then(() => (answered = true))
+  await quietFor(100)
+  expect(answered).toBe(false)
+  expect(started).toEqual([])
+  expect(host.detect).not.toHaveBeenCalled()
+  host.known()
+  await answer
+  expect(answered).toBe(true)
 })
