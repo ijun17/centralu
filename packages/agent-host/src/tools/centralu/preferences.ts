@@ -45,7 +45,7 @@ const CHANGES = z
         .strict()
         .optional()
         .describe('Writes a theme file as Settings does; pick it afterwards with theme (its id or name).'),
-      sidebarLayout: z.string().optional().describe('A layout file that draws the sidebar, as text; empty for Centralu\'s own. Read get_preferences sidebarLayout first: it has the rules and the layout shown now.'),
+      sidebarLayout: z.string().optional().describe('Draws the sidebar: the name of a layout get_preferences lists, or a layout file as text (get_preferences sidebarLayout shows the one in use); empty for Centralu\'s own.'),
       deleteThemeFile: z.string().optional().describe('The id of a theme file to remove (kept in the themes folder under .removed); a side that showed it goes back to its preset.'),
       notifications: z
         .object({
@@ -75,7 +75,7 @@ export const PREFERENCES = [
     name: 'get_preferences',
     about:
       "Reads the person's settings: theme and the themes to choose from (theme files with their problems), text size, fonts, line height, the notification switches, idle sleep, automatic updates, the models for started agents.",
-    args: z.object({ themeFile: z.string().optional().describe('A theme file id: shows that file in full (its tokens and problems), to edit it with set_preferences themeFile.'), sidebarLayout: z.boolean().optional().describe('Shows how to write a sidebar layout, and the one shown now.') }),
+    args: z.object({ themeFile: z.string().optional().describe('A theme file id: shows that file in full (its tokens and problems), to edit it with set_preferences themeFile.'), sidebarLayout: z.enum(['now', 'rules']).optional().describe('Only the sidebar\'s layout: "now" is the file that draws it, to change it; "rules" is how to write one.') }),
     run: (args, ctx) => flowAnswer(ctx.preferences.get(trimmed(args.themeFile), args.sidebarLayout)),
   }),
   command('preferences', {

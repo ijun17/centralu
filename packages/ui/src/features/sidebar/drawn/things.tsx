@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo } from 'react'
 import { appKeyOf, isAway, sessionLook, type SessionSummary } from '@cc/core'
-import type { LayoutFlag, LayoutThing, ProjectInfo } from '@cc/protocol/client'
+import type { ProjectInfo } from '@cc/protocol/client'
+import type { LayoutFlag, LayoutThing } from '@cc/protocol/sidebar-layout'
 import { appGroupKey, childrenGroupKey } from '../../../store/foldGroups.js'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { blockProjectOf, projectLabelOf } from '../../../store/names.js'
@@ -178,14 +179,15 @@ export function useFlag(flag: LayoutFlag, of: LayoutThing): boolean {
   const own = thing?.kind === of ? thing : null
   return useStore((s) => {
     if (flag === 'away') return !!projectId && isAway(blockProjectOf(s.projects, projectId), s.machines)
-    if (own) return own.selected
+    if (own) return own[flag]
+    if (flag === 'folded') return of === 'miniapp' ? !!appKey && s.prefs.foldedGroups.includes(appGroupKey(appKey)) : !!projectId && s.foldedProjects.includes(projectId)
     return of === 'miniapp' ? focusedApp(s) === appKey : !!projectId && projectSelected(s, projectId)
   })
 }
 
-export function factsOf(thing: DrawnThing): Record<string, string | undefined> {
-  const selected = thing.selected ? '' : undefined
-  if (thing.kind === 'project') return { selected, away: thing.away ? '' : undefined }
-  if (thing.kind === 'session') return { selected, look: sessionLook(thing.session), level: String(thing.level) }
-  return { selected }
+export function layoutFactsOf(thing: DrawnThing): Record<string, string | undefined> {
+  const flags = { selected: thing.selected ? '' : undefined, folded: thing.folded ? '' : undefined }
+  if (thing.kind === 'project') return { ...flags, away: thing.away ? '' : undefined }
+  if (thing.kind === 'session') return { ...flags, look: sessionLook(thing.session), level: String(thing.level) }
+  return flags
 }

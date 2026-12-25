@@ -1,4 +1,4 @@
-import { quoted, type Faults } from './faults.js'
+import { shortQuote, type Faults } from './faults.js'
 
 export type StyleToken = {
   kind: 'word' | 'number' | 'hash' | 'string' | 'sign'
@@ -20,7 +20,7 @@ export function styleTokens(css: string, lineOf: (index: number) => number, faul
     const found = PIECE.exec(css)?.groups
     if (!found) {
       const comment = css.startsWith('/*', at)
-      faults.overLimit(lineOf(at), comment ? 'A comment in the style is not closed with */.' : `The style has ${quoted(css.charAt(at))}, which is not part of this format.`)
+      faults.overLimit(lineOf(at), comment ? 'A comment in the style is not closed with */.' : `The style has ${shortQuote(css.charAt(at))}, which is not part of this format.`)
     }
     if (found.space !== undefined) {
       spaced = true

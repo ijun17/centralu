@@ -4,13 +4,10 @@ export const LAYOUT_LIMITS = {
   chars: 64 * 1024,
   elements: 200,
   deep: 12,
-  inSessions: 60,
+  inSessions: 40,
   textPiece: 200,
-  attributes: 8,
-  classes: 8,
   selectors: 200,
   selectorTokens: 24,
-  keyframes: 8,
   faults: 20,
 } as const
 
@@ -82,11 +79,15 @@ export const LAYOUT_ELEMENTS: ReadonlyMap<string, LayoutElementDef> = new Map(
   ).map((def) => [def.name, def]),
 )
 
-export type LayoutFlag = 'selected' | 'away'
+export type LayoutFlag = 'selected' | 'folded' | 'away'
 export type LayoutFactDef = { of: readonly LayoutThing[]; values: readonly string[] | null }
+
+const FLAGS: ReadonlySet<string> = new Set<LayoutFlag>(['selected', 'folded', 'away'])
+export const isLayoutFlag = (name: string | undefined): name is LayoutFlag => name !== undefined && FLAGS.has(name)
 
 export const LAYOUT_FACTS: ReadonlyMap<string, LayoutFactDef> = new Map([
   ['selected', { of: ANY_THING, values: null }],
+  ['folded', { of: ANY_THING, values: null }],
   ['away', { of: ['project'], values: null }],
   ['look', { of: ['session'], values: LOOKS }],
   ['level', { of: ['session'], values: ['1', '2', '3', '4', '5'] }],
@@ -104,6 +105,7 @@ export const LAYOUT_COLORS: ReadonlySet<string> = new Set([
 ])
 
 export const LAYOUT_ROOT = 'sidebar-layout'
+export const STANDS_STILL = '--sl-still'
 export const layoutTag = (name: LayoutElementName): string => `sl-${name}`
 export const layoutClass = (name: string): string => `sl-${name}`
 export const layoutFact = (fact: string): string => `data-sl-${fact}`

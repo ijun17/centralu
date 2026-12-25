@@ -1,5 +1,6 @@
-export { readSidebarLayout, type LayoutReading } from './parse.js'
+export { readSidebarLayout, layoutWithoutComments, type LayoutReading } from './parse.js'
 export type { LayoutFault } from './faults.js'
-export { LAYOUT_GUIDE, PRESENT_LAYOUT } from './guide.js'
+export { LAYOUT_GUIDE } from './guide.js'
+export { LAYOUTS, layoutNamed, layoutsToChoose, nameOfLayout } from './layouts.js'
 export * from './layout.js'
 export { LAYOUT_LIMITS, LAYOUT_ROOT, layoutClass, layoutFact, layoutTag, type LayoutElementName, type LayoutFlag, type LayoutList, type LayoutThing } from './names.js'

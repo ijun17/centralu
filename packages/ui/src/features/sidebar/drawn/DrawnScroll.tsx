@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import type { LayoutElement } from '@cc/protocol/client'
+import type { LayoutElement } from '@cc/protocol/sidebar-layout'
 import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
 import { DrawnNodes, drawTag } from './DrawnNodes.jsx'
 

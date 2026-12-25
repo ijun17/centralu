@@ -1,4 +1,4 @@
-import { Fragment, memo, type Dispatch, type SetStateAction } from 'react'
+import { Fragment, memo } from 'react'
 import type { SessionSummary } from '@cc/core'
 import { childrenGroupKey } from '../../../store/foldGroups.js'
 import { useStore } from '../../../store/store.js'
@@ -13,6 +13,7 @@ import { SessionBadges } from '../marks/SessionBadges.jsx'
 import { foldKeys } from './groupFold.js'
 import { SessionRow } from './SessionRow.jsx'
 import { SessionNameInput } from './SessionNameInput.jsx'
+import type { RowsUi } from './rowsUi.js'
 import { SessionMenu } from '../menus/SessionMenu.jsx'
 import { SessionMark, SessionMarkName } from './SessionChildRow.jsx'
 import { holdsSession, treeRows, type TreeRow } from '../tree.js'
@@ -77,13 +78,7 @@ function SessionListRowView({
   inApp?: boolean
   onReorder: (rowId: string, draggedId: string, before: boolean) => void
   focusedSessionId: string | null
-  renaming: string | null
-  setRenaming: (id: string | null) => void
-  sessionMenu: { id: string; el: HTMLElement } | null
-  setSessionMenu: Dispatch<SetStateAction<{ id: string; el: HTMLElement } | null>>
-  setHandingOff: (id: string | null) => void
-  setConfirming: (id: string | null) => void
-}) {
+} & RowsUi) {
   const focusSession = useStore((s) => s.focusSession)
   const renameSession = useStore((s) => s.rename)
   const setGroupsFolded = useStore((s) => s.setGroupsFolded)
@@ -103,6 +98,7 @@ function SessionListRowView({
       onScreen={focused || hidesScreen || renaming === s.id}
       draggable={renaming !== s.id}
       onPress={() => focusSession(s.id)}
+      onMenu={(el) => setSessionMenu({ id: s.id, el })}
       onReorder={(draggedId, before) => onReorder(s.id, draggedId, before)}
     >
       {renaming === s.id ? (

@@ -12,6 +12,11 @@ export class Faults {
     if (this.list.length >= LAYOUT_LIMITS.faults) throw new TooManyFaults()
   }
 
+  refuse(line: number, reason: string): null {
+    this.add(line, reason)
+    return null
+  }
+
   overLimit(line: number, reason: string): never {
     this.list.push({ line, reason })
     throw new TooManyFaults()
@@ -33,5 +38,5 @@ export function lineFinder(text: string): (index: number) => number {
   }
 }
 
-export const quoted = (text: string): string => `"${text.length > 40 ? `${text.slice(0, 40)}…` : text}"`
+export const shortQuote = (text: string): string => `"${text.length > 40 ? `${text.slice(0, 40)}…` : text}"`
 export const oneOf = (names: Iterable<string>): string => [...names].join(', ')

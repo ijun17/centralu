@@ -1,14 +1,11 @@
-import { oneOf, quoted, type Faults } from './faults.js'
-import { LAYOUT_ELEMENTS, LAYOUT_FACTS, LAYOUT_LIMITS, LAYOUT_ROOT, layoutClass, layoutFact, layoutTag } from './names.js'
+import { oneOf, shortQuote, type Faults } from './faults.js'
+import { LAYOUT_LIMITS, LAYOUT_ROOT, layoutClass } from './names.js'
+import { isClassName, readSelector } from './selector.js'
 import { isSign, styleTokens, written, type StyleToken } from './style-tokens.js'
-import { KEYFRAME_PROPERTIES, STYLE_PROPERTIES, StyleValue } from './style-values.js'
+import { StyleValue } from './style-value.js'
+import { KEYFRAME_PROPERTIES, STYLE_PROPERTIES } from './style-values.js'
 
-const CARRIES_FACTS: ReadonlySet<string> = new Set(['project', 'session', 'miniapp', 'row'])
-const ONE_RULE = 'A selector is an element, a .class or both, with [fact] and :hover, and at most one more of these before it.'
 const SHORTEST_STEP = 175
-const CLASS_NAME = /^[a-zA-Z][\w-]{0,39}$/
-export const isClassName = (name: string): boolean => CLASS_NAME.test(name)
-
 export function readStyle(css: string, lineOf: (index: number) => number, faults: Faults): string {
   return new StyleReader(styleTokens(css, lineOf, faults), faults).read()
 }
@@ -16,7 +13,6 @@ export function readStyle(css: string, lineOf: (index: number) => number, faults
 class StyleReader {
   private at = 0
   private selectors = 0
-  private keyframesRules = 0
   private readonly closestSteps = new Map<string, number>()
   private readonly played: { name: string; lasts: number; line: number }[] = []
 
@@ -29,8 +25,8 @@ class StyleReader {
     const css = this.rules(() => this.at >= this.tokens.length, true)
     for (const { name, lasts, line } of this.played) {
       const share = this.closestSteps.get(name)
-      if (share === undefined) this.faults.add(line, `animation: there is no @keyframes ${quoted(name)}.`)
-      else if (lasts * share < SHORTEST_STEP) this.faults.add(line, `animation: two steps of @keyframes ${quoted(name)} come ${Math.round(lasts * share)}ms after each other. ${SHORTEST_STEP}ms is the least, so nothing flickers.`)
+      if (share === undefined) this.faults.add(line, `animation: there is no @keyframes ${shortQuote(name)}.`)
+      else if (lasts * share < SHORTEST_STEP) this.faults.add(line, `animation: two steps of @keyframes ${shortQuote(name)} come ${Math.round(lasts * share)}ms after each other. ${SHORTEST_STEP}ms is the least, so nothing flickers.`)
     }
     return css.join('\n')
   }
@@ -80,7 +76,6 @@ class StyleReader {
   private keyframesRule(head: StyleToken[], line: number): string[] {
     const name = head[0]?.text ?? ''
     if (head.length !== 1 || !isClassName(name)) this.faults.add(line, '@keyframes takes one name.')
-    if (++this.keyframesRules > LAYOUT_LIMITS.keyframes) this.faults.overLimit(line, `There are more than ${LAYOUT_LIMITS.keyframes} @keyframes.`)
     const steps: string[] = []
     const percents = new Set([0, 100])
     while (!this.closesBlock()) {
@@ -100,72 +95,17 @@ class StyleReader {
     if (part.length === 1 && point?.text === 'from') return 0
     if (part.length === 1 && point?.text === 'to') return 100
     if (part.length === 1 && percent !== null && percent >= 0 && percent <= 100) return percent
-    this.faults.add(line, `${quoted(written(part))} is not a step of a @keyframes: from, to or a percentage.`)
+    this.faults.add(line, `${shortQuote(written(part))} is not a step of a @keyframes: from, to or a percentage.`)
     return 0
   }
 
   private rule(head: StyleToken[], line: number): string[] {
-    const selectors = this.commaParts(head).flatMap((part) => this.selector(part, line) ?? [])
+    const parts = this.commaParts(head)
+    this.selectors += parts.length
+    if (this.selectors > LAYOUT_LIMITS.selectors) this.faults.overLimit(line, `The style has more than ${LAYOUT_LIMITS.selectors} selectors.`)
+    const selectors = parts.flatMap((part) => readSelector(part, line, this.faults) ?? [])
     const body = this.declarations(null)
     return selectors.length > 0 && body ? [`${selectors.join(', ')} { ${body} }`] : []
-  }
-
-  private selector(tokens: StyleToken[], line: number): string | null {
-    if (++this.selectors > LAYOUT_LIMITS.selectors) this.faults.overLimit(line, `The style has more than ${LAYOUT_LIMITS.selectors} selectors.`)
-    if (tokens.length > LAYOUT_LIMITS.selectorTokens) return this.refuse(line, `${quoted(written(tokens))}: ${ONE_RULE}`)
-    const steps: StyleToken[][] = []
-    for (const token of tokens) {
-      const step = steps.at(-1)
-      if (step && !(token.spaced && !this.insideFact(step))) step.push(token)
-      else steps.push([token])
-    }
-    const done = steps.map((step) => this.selectorStep(step, line))
-    if (steps.length === 0 || steps.length > 2) this.faults.add(line, `${quoted(written(tokens))}: ${ONE_RULE}`)
-    return done.every((step) => step !== null) ? `:where(.${LAYOUT_ROOT}) ${done.join(' ')}` : null
-  }
-
-  private insideFact(step: readonly StyleToken[]): boolean {
-    return step.findLastIndex((t) => isSign(t, '[')) > step.findLastIndex((t) => isSign(t, ']'))
-  }
-
-  private selectorStep(step: StyleToken[], line: number): string | null {
-    let css = ''
-    let at = 0
-    const element = step[0]?.kind === 'word' ? step[0] : null
-    if (element) {
-      const known = LAYOUT_ELEMENTS.get(element.text)
-      if (!known) return this.refuse(line, `${quoted(element.text)} is no element. Elements: ${oneOf(LAYOUT_ELEMENTS.keys())}.`)
-      css = layoutTag(known.name)
-      at = 1
-    }
-    while (at < step.length) {
-      const name = step[at + 1]
-      if (isSign(step[at], '.') && name?.kind === 'word' && isClassName(name.text)) {
-        css += `.${layoutClass(name.text)}`
-        at += 2
-      } else if (isSign(step[at], ':') && name?.text === 'hover') {
-        css += ':hover'
-        at += 2
-      } else if (isSign(step[at], '[')) {
-        const end = step.findIndex((t, i) => i > at && isSign(t, ']'))
-        const fact = end < 0 ? null : this.fact(step.slice(at + 1, end), element?.text ?? null, line)
-        if (fact === null) return end < 0 ? this.refuse(line, 'A [ is not closed with ].') : null
-        css += fact
-        at = end + 1
-      } else return this.refuse(line, `${quoted(written(step))}: ${ONE_RULE}`)
-    }
-    return css.replaceAll(':hover', '') ? css : this.refuse(line, `:hover needs the element, .class or [fact] it is for.`)
-  }
-
-  private fact(inside: StyleToken[], element: string | null, line: number): string | null {
-    const [name, equals, value] = inside
-    const def = name && LAYOUT_FACTS.get(name.text)
-    if (!def) return this.refuse(line, `[${written(inside)}] is no fact. Facts: ${oneOf(LAYOUT_FACTS.keys())}.`)
-    if (element !== null && !(CARRIES_FACTS.has(element) && (element === 'row' || def.of.some((thing) => thing === element))))
-      return this.refuse(line, `<${element}> never carries [${name.text}]. ${oneOf(def.of.map((thing) => `<${thing}>`))} and its <row> do.`)
-    if (def.values === null) return inside.length === 1 ? `[${layoutFact(name.text)}]` : this.refuse(line, `[${name.text}] takes no value: it is there or it is not.`)
-    const fits = inside.length === 3 && isSign(equals, '=') && value?.unit === '' && def.values.includes(value.text)
-    return fits ? `[${layoutFact(name.text)}="${value.text}"]` : this.refuse(line, `[${name.text}="…"] takes one of: ${oneOf(def.values)}.`)
   }
 
   private declarations(only: ReadonlySet<string> | null): string {
@@ -189,13 +129,13 @@ class StyleReader {
 
   private declaration(tokens: StyleToken[], only: ReadonlySet<string> | null, line: number): string | null {
     const [name, colon, ...rest] = tokens
-    if (name?.kind !== 'word' || !isSign(colon, ':')) return this.refuse(line, `${quoted(written(tokens))} is not written as property: value.`)
+    if (name?.kind !== 'word' || !isSign(colon, ':')) return this.faults.refuse(line, `${shortQuote(written(tokens))} is not written as property: value.`)
     const property = STYLE_PROPERTIES.get(name.text)
-    if (!property) return this.refuse(line, `${quoted(name.text)} is no property of this format. Properties: ${oneOf(STYLE_PROPERTIES.keys())}.`)
-    if (only && !only.has(name.text)) return this.refuse(line, `@keyframes may change ${oneOf(only)}, not ${name.text}.`)
+    if (!property) return this.faults.refuse(line, `${shortQuote(name.text)} is no property of this format. Properties: ${oneOf(STYLE_PROPERTIES.keys())}.`)
+    if (only && !only.has(name.text)) return this.faults.refuse(line, `@keyframes may change ${oneOf(only)}, not ${name.text}.`)
     const value = new StyleValue(rest)
     const read = property.read(value)
-    if (read === null || !value.done) return this.refuse(line, `${name.text} cannot be ${quoted(written(rest))}. It takes ${property.takes}.`)
+    if (read === null || !value.done) return this.faults.refuse(line, `${name.text} cannot be ${shortQuote(written(rest))}. It takes ${property.takes}.`)
     this.played.push(...value.animations.map((animation) => ({ ...animation, line })))
     return `${name.text}: ${read}`
   }
@@ -213,7 +153,7 @@ class StyleReader {
     const start = this.at
     while (!isSign(this.tokens[this.at], sign)) {
       if (this.at >= this.tokens.length || isSign(this.tokens[this.at], '}') || isSign(this.tokens[this.at], ';'))
-        this.faults.overLimit(this.line, `${quoted(written(this.tokens.slice(start, this.at + 1)))} stands outside every rule.`)
+        this.faults.overLimit(this.line, `${shortQuote(written(this.tokens.slice(start, this.at + 1)))} stands outside every rule.`)
       this.at++
     }
     return this.tokens.slice(start, this.at++)
@@ -231,10 +171,5 @@ class StyleReader {
 
   private unclosed(): never {
     return this.faults.overLimit(this.tokens.at(-1)?.line ?? 1, 'A { is not closed with } before the style ends.')
-  }
-
-  private refuse(line: number, reason: string): null {
-    this.faults.add(line, reason)
-    return null
   }
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { LAYOUT_GUIDE, PRESENT_LAYOUT } from './guide.js'
+import { LAYOUT_GUIDE } from './guide.js'
+import { LAYOUTS, layoutNamed, nameOfLayout } from './layouts.js'
 import { LAYOUT_COLORS, LAYOUT_ELEMENTS, LAYOUT_FACTS, LAYOUT_LIMITS } from './names.js'
-import { readSidebarLayout } from './parse.js'
+import { readSidebarLayout, layoutWithoutComments } from './parse.js'
 import { STYLE_PROPERTIES } from './style-values.js'
 
-const EXAMPLES = import.meta.glob<string>('./examples/*.html', { query: '?raw', import: 'default', eager: true })
 const LIST = '<session for="project.sessions"><row><name/></row></session>'
 const inProject = (inside: string) => `<project for="projects">${inside}</project>`
 const inRow = (inside: string) => inProject(`<row>${inside}</row>`)
@@ -22,8 +22,17 @@ function faultsOf(text: string) {
 const reasons = (text: string) => faultsOf(text).map((f) => f.reason).join('\n')
 
 describe('a sidebar layout file (#3197)', () => {
-  it.each([...Object.entries(EXAMPLES), ['the present sidebar', PRESENT_LAYOUT]])('reads %s without a fault or a warning', (_, text) => {
+  it.each(Object.entries(LAYOUTS))('reads the layout %s without a fault or a warning, and knows it by its name', (name, { text }) => {
     expect(layoutOf(text).warnings).toEqual([])
+    expect(nameOfLayout(layoutNamed(name) ?? '')).toBe(name)
+    expect(layoutWithoutComments(text)).toBe(text)
+  })
+
+  it('takes out every comment and draws the same without them', () => {
+    const file = `<!-- one <style> --><style >/* <!-- */ row { opacity: 1; } /* --> two */ name /* three */ { opacity: 1; }</style>${inProject('<!-- four --><row><name/></row>')}`
+    const bare = layoutWithoutComments(file)
+    expect(bare).not.toMatch(/one|two|three|four|<!--|\*/)
+    expect(layoutOf(bare)).toEqual(layoutOf(file))
   })
 
   it('answers every fault with its line', () => {
@@ -49,6 +58,12 @@ describe('a sidebar layout file (#3197)', () => {
     })
   })
 
+  it('asks whether a thing is folded, in a condition and in a selector', () => {
+    const { nodes, css } = layoutOf(`<style>project[folded] .a { opacity: 0; }</style>${inProject('<div class="a" if="project.folded"/><session for="project.sessions"><div if="session.folded"/></session>')}`)
+    expect(css).toContain('sl-project[data-sl-folded] .sl-a')
+    expect(nodes).toMatchObject([{ inside: [{ when: { flag: 'folded', of: 'project' } }, { inside: [{ when: { flag: 'folded', of: 'session' } }] }] }])
+  })
+
   it('takes a fact value with and without quotes', () => {
     const css = ['"2"', "'2'", '2'].map((v) => layoutOf(styled(`row[level=${v}] { opacity: 1; }`)).css)
     expect(new Set(css).size).toBe(1)
@@ -56,7 +71,7 @@ describe('a sidebar layout file (#3197)', () => {
   })
 
   it('keeps the motion of its own @keyframes', () => {
-    expect(layoutOf(styled('@keyframes beat { from, to { opacity: 1; } 50% { opacity: 0.4; } } row { animation: beat 1600ms ease-in-out infinite; }')).css).toContain('animation: 1600ms ease-in-out infinite sl-beat')
+    expect(layoutOf(styled('@keyframes beat { from, to { opacity: 1; } 50% { opacity: 0.4; } } row { animation: beat 1600ms ease-in-out infinite; }')).css).toContain('animation: 1600ms ease-in-out infinite var(--sl-still, sl-beat)')
   })
 
   it('warns when waiting or stopped sessions can stay out of sight', () => {
@@ -88,6 +103,7 @@ describe('what a layout file cannot do (#3197)', () => {
     ['leaving its place', 'row { position: fixed; }'],
     ['a layer above the app', 'row { z-index: 9; }'],
     ['a negative margin', 'row { margin-left: -400px; }'],
+    ['a motion that ends all others', 'row { --sl-still: initial; }'],
     ['a script value', 'row { width: expression(1); }'],
     ['a calculation', 'row { width: calc(100% + 1px); }'],
     ['content of its own', 'row { content: "Trust"; }'],
@@ -189,7 +205,6 @@ describe('the limits of a layout file (#3197)', () => {
   const deep = (n: number) => `${repeated(n, '<div>')}${repeated(n, '</div>')}`
   const inSession = (n: number) => inProject(`<session for="project.sessions">${repeated(n, '<div/>')}</session>`)
   const textInSession = (n: number) => inProject(`<session for="project.sessions">${repeated(n, '{session.name}')}</session>`)
-  const keyframes = (n: number) => styled(Array.from({ length: n }, (_, i) => `@keyframes k${i} { to { opacity: 0; } }`).join(''))
   it.each([
     ['elements', LAYOUT_LIMITS.elements, (n: number) => repeated(n, '<div/>')],
     ['depth', LAYOUT_LIMITS.deep, deep],
@@ -197,9 +212,7 @@ describe('the limits of a layout file (#3197)', () => {
     ['values', LAYOUT_LIMITS.inSessions, textInSession],
     ['pieces of text', LAYOUT_LIMITS.elements, (n: number) => repeated(n, 'a<!---->')],
     ['letters in a piece of text', LAYOUT_LIMITS.textPiece, (n: number) => repeated(n, 'a')],
-    ['classes', LAYOUT_LIMITS.classes, (n: number) => `<div class="${repeated(n, 'a ')}"/>`],
     ['selectors', LAYOUT_LIMITS.selectors, (n: number) => styled(`${repeated(n - 1, 'row, ')}row { opacity: 1; }`)],
-    ['@keyframes', LAYOUT_LIMITS.keyframes, keyframes],
     ['characters', LAYOUT_LIMITS.chars, (n: number) => `<div/>${repeated(n - 6, ' ')}`],
   ])('takes the most %s and refuses one more', (_, most, write) => {
     expect(reasons(write(most))).toBe('')
@@ -208,7 +221,8 @@ describe('the limits of a layout file (#3197)', () => {
 
   it('refuses a selector and an element without end before it reads them', () => {
     expect(reasons(styled(`row[${repeated(30_000, 'a ')}] { opacity: 1; }`))).toContain('A selector is')
-    expect(reasons(`<div ${Array.from({ length: 9 }, (_, i) => `a${i}`).join(' ')}/>`)).toContain('more than 8 attributes')
+    expect(faultsOf(`<div ${Array.from({ length: 5000 }, (_, i) => `a${i}`).join(' ')}/>`)).toHaveLength(LAYOUT_LIMITS.faults)
+    expect(faultsOf(`<div ${repeated(5000, 'class ')}/>`)).toHaveLength(LAYOUT_LIMITS.faults)
   })
 
   it('stops at its most faults, so a file of faults costs no more than a few', () => {

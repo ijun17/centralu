@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import type { LayoutElement, LayoutNode } from '@cc/protocol/client'
+import type { LayoutElement, LayoutNode } from '@cc/protocol/sidebar-layout'
 import { Popover } from '../../../components/Popover.jsx'
 import { Tooltip } from '../../../components/primitives.jsx'
 import { useDropLine, dropLine } from '../dragDrop.js'
 import { ProjectDetail } from '../project/ProjectDetail.jsx'
+import { menuAtPointer } from '../menus/RowMenu.jsx'
 import { foldKeys } from '../rows/groupFold.js'
 import { DrawnNodes, drawTag, factAttributes } from './DrawnNodes.jsx'
 import { endRenaming, hold, RowContext, startRenaming, useHeldUi, useRenamingHere } from './held.js'
@@ -48,11 +49,7 @@ function RowOf({ node, thing }: { node: LayoutElement; thing: DrawnThing }) {
       onDoubleClick: (e) => {
         if (sessionId && !nested(e)) startRenaming(sessionId, row)
       },
-      onContextMenu: (e) => {
-        if (thing.kind === 'miniapp' || !e.currentTarget.contains(e.target instanceof Node ? e.target : null)) return
-        e.preventDefault()
-        hold({ menu: { of: thing.kind, id: thing.kind === 'session' ? thing.session.id : thing.key.slice('project:'.length), row, anchor: { x: e.clientX, y: e.clientY } } })
-      },
+      onContextMenu: thing.kind === 'miniapp' ? undefined : menuAtPointer((anchor) => hold({ menu: { of: thing.kind === 'session' ? 'session' : 'project', id: sessionId ?? thing.key.slice('project:'.length), row, anchor } })),
       onDragStart: (e) => {
         thing.drag(e.dataTransfer)
         e.dataTransfer.effectAllowed = 'move'

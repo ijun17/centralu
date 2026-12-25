@@ -2,7 +2,8 @@ import { useStore, type AppState } from '../../../store/store.js'
 import { buildCatalog, type AppCatalog, type ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { blockProjectIds, sidebarProjectIdOf } from '../../../store/names.js'
 import { sessionLook, type SessionSummary } from '@cc/core'
-import { isAssistantKind, type AgentLook, type LayoutList } from '@cc/protocol/client'
+import { isAssistantKind, type AgentLook } from '@cc/protocol/client'
+import type { LayoutList } from '@cc/protocol/sidebar-layout'
 import { groupProjectAppSessions, treeRows, type TreeRow } from '../tree.js'
 
 type Source = Pick<AppState, 'sessions' | 'projects' | 'externalApps' | 'machines'>
@@ -109,7 +110,7 @@ export function sidebarLists(s: Source): SidebarLists {
 
 export type Around = { projectId: string | null; appKey: string | null }
 
-export function listed(lists: SidebarLists, list: LayoutList, around: Around): Ids {
+export function idsOf(lists: SidebarLists, list: LayoutList, around: Around): Ids {
   switch (list) {
     case 'projects':
       return lists.projects
@@ -132,5 +133,5 @@ export function listed(lists: SidebarLists, list: LayoutList, around: Around): I
   }
 }
 
-export const useListed = (list: LayoutList, around: Around): Ids => useStore((s) => listed(sidebarLists(s), list, around))
+export const useListed = (list: LayoutList, around: Around): Ids => useStore((s) => idsOf(sidebarLists(s), list, around))
 export const useLists = <T,>(read: (lists: SidebarLists) => T): T => useStore((s) => read(sidebarLists(s)))

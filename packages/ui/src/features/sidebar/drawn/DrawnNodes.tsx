@@ -1,5 +1,5 @@
 import { createElement, memo, useMemo, type HTMLAttributes, type ReactNode, type Ref } from 'react'
-import { layoutClass, layoutFact, layoutTag, type LayoutCondition, type LayoutElement, type LayoutNode, type LayoutTextPart } from '@cc/protocol/client'
+import { layoutClass, layoutFact, layoutTag, type LayoutCondition, type LayoutElement, type LayoutNode, type LayoutTextPart } from '@cc/protocol/sidebar-layout'
 import { useStore } from '../../../store/store.js'
 import { Fold } from '../../../components/Fold.jsx'
 import { AssistantButton } from '../AssistantButton.jsx'
@@ -13,7 +13,7 @@ import { DrawnRow } from './DrawnRow.jsx'
 import { DrawnScroll } from './DrawnScroll.jsx'
 import { NoProjects } from '../NoProjects.jsx'
 import { NONE, useListed, useLists } from './lists.js'
-import { factsOf, PlaceContext, useFlag, useMiniapp, useNameOf, usePlace, useProject, useSession, type DrawnThing, type Place } from './things.jsx'
+import { layoutFactsOf, PlaceContext, useFlag, useMiniapp, useNameOf, usePlace, useProject, useSession, type DrawnThing, type Place } from './things.jsx'
 import { Actions, Arrow, Badges, Counts, Mark, Name } from './RowParts.jsx'
 
 type Props = HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> } & { [data: `data-${string}`]: string | undefined }
@@ -25,7 +25,7 @@ export function drawTag(node: Pick<LayoutElement, 'name' | 'classes'>, props: Pr
 
 export function factAttributes(thing: DrawnThing | null): Props {
   if (!thing) return {}
-  return Object.fromEntries(Object.entries(factsOf(thing)).map(([fact, value]) => [layoutFact(fact), value]))
+  return Object.fromEntries(Object.entries(layoutFactsOf(thing)).map(([fact, value]) => [layoutFact(fact), value]))
 }
 
 export const DrawnNodes = memo(function DrawnNodes({ nodes }: { nodes: readonly LayoutNode[] }) {
@@ -115,7 +115,8 @@ function ThingList({ node }: { node: LayoutElement }) {
   const movesIn = node.list === 'project.sessions' ? place.projectId : null
   return (
     <>
-      {ids.map((id) =>
+      <ListOf>
+        {ids.map((id) =>
         node.name === 'project' ? (
           <ProjectHere key={id} id={id} node={node} />
         ) : node.name === 'miniapp' ? (
@@ -123,44 +124,38 @@ function ThingList({ node }: { node: LayoutElement }) {
         ) : (
           <SessionHere key={id} id={id} node={node} level={node.list === 'miniapp.sessions' ? 2 : 1} movesIn={movesIn} projectId={place.projectId} appKey={place.appKey} />
         ),
-      )}
+        )}
+      </ListOf>
       {node.list === 'projects' && ids.length === 0 && <NoProjects />}
-      {movesIn && <Starting projectId={movesIn} />}
+      {movesIn && <StartingHere projectId={movesIn} />}
     </>
   )
 }
 
-function Starting({ projectId }: { projectId: string }) {
+const ListOf = ({ children }: { children: ReactNode[] }) => children.length > 0 && <div role="list" className="contents">{children}</div>
+
+export function StartingHere({ projectId }: { projectId: string }) {
   const sessions = useLists((l) => l.ofProject.get(projectId))
   return <PendingSessionRow projectId={projectId} sessions={sessions ?? []} />
 }
 
-function Around({ place, node, children }: { place: Place; node: LayoutElement; children: ReactNode }) {
-  return <PlaceContext value={place}>{node.when ? <When condition={node.when}>{children}</When> : children}</PlaceContext>
+function Here({ place, node, props }: { place: Place & { thing: DrawnThing }; node: LayoutElement; props?: Props }) {
+  const drawn = drawTag(node, { ...factAttributes(place.thing), ...props, role: 'listitem' }, <DrawnNodes nodes={node.inside} />)
+  return <PlaceContext value={place}>{node.when ? <When condition={node.when}>{drawn}</When> : drawn}</PlaceContext>
 }
 
 const ProjectHere = memo(function ProjectHere({ id, node }: { id: string; node: LayoutElement }) {
   const thing = useProject(id)
-  const place = useMemo(() => ({ projectId: id, appKey: null, thing, children: null }), [id, thing])
+  const place = useMemo(() => thing && { projectId: id, appKey: null, thing, children: null }, [id, thing])
   const drop = useDropLine(thing?.drop?.mime ?? null, (dragged, before) => thing?.drop?.take(dragged, before))
-  if (!thing) return null
-  return (
-    <Around place={place} node={node}>
-      {drawTag(node, { ...factAttributes(thing), ...drop.handlers, className: dropLine(drop.edge) }, <DrawnNodes nodes={node.inside} />)}
-    </Around>
-  )
+  return place && <Here place={place} node={node} props={{ ...drop.handlers, className: dropLine(drop.edge) }} />
 })
 
 const MiniappHere = memo(function MiniappHere({ id, node }: { id: string; node: LayoutElement }) {
   const thing = useMiniapp(id)
   const projectId = thing?.app.projectId ?? null
-  const place = useMemo(() => ({ projectId, appKey: id, thing, children: null }), [projectId, id, thing])
-  if (!thing) return null
-  return (
-    <Around place={place} node={node}>
-      {drawTag(node, factAttributes(thing), <DrawnNodes nodes={node.inside} />)}
-    </Around>
-  )
+  const place = useMemo(() => thing && { projectId, appKey: id, thing, children: null }, [projectId, id, thing])
+  return place && <Here place={place} node={node} />
 })
 
 type Branch = { node: LayoutElement; level: number; movesIn: string | null; projectId: string | null; appKey: string | null }
@@ -169,15 +164,11 @@ const SessionHere = memo(function SessionHere({ id, node, level, movesIn, projec
   const thing = useSession(id, level, movesIn)
   const block = useLists((l) => projectId ?? l.projectOf.get(id) ?? null)
   const started = useMemo(() => <Started id={id} node={node} level={level + 1} movesIn={movesIn} projectId={block} appKey={appKey} />, [id, node, level, movesIn, block, appKey])
-  const place = useMemo(() => ({ projectId: block, appKey, thing, children: started }), [block, appKey, thing, started])
-  if (!thing) return null
-  return (
-    <Around place={place} node={node}>
-      {drawTag(node, factAttributes(thing), <DrawnNodes nodes={node.inside} />)}
-    </Around>
-  )
+  const place = useMemo(() => thing && { projectId: block, appKey, thing, children: started }, [block, appKey, thing, started])
+  return place && <Here place={place} node={node} />
 })
 
 function Started({ id, ...rest }: { id: string } & Branch) {
-  return useLists((l) => l.children.get(id) ?? NONE).map((child) => <SessionHere key={child} id={child} {...rest} />)
+  const started = useLists((l) => l.children.get(id) ?? NONE)
+  return <ListOf>{started.map((child) => <SessionHere key={child} id={child} {...rest} />)}</ListOf>
 }

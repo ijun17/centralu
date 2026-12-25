@@ -1,11 +1,10 @@
 import { appKeyOf, type SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
-import { StopIcon } from '../../../components/icons.jsx'
-import { IconButton } from '../../../components/IconButton.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { APP_MIME, projectItemMime } from '../reorder.js'
 import { groupRow, pressBeside, rowButton, ROW_END } from '../layout.js'
 import { AppHint } from './AppHint.jsx'
+import { StopApp } from './StopApp.jsx'
 import { MiniappMark } from '../marks/MiniappMark.jsx'
 import { GroupToggle } from '../rows/GroupToggle.jsx'
 import { foldKeys } from '../rows/groupFold.js'
@@ -22,12 +21,10 @@ export function AppRow({
   onFold: (folded: boolean) => void
 }) {
   const openApp = useStore((s) => s.openApp)
-  const stopApp = useStore((s) => s.stopApp)
   const active = useStore(
     (s) => s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === app.key,
   )
   const hidesScreen = useStore((s) => folded && s.view === 'focus' && sessions.some((x) => x.id === s.focusedSessionId))
-  const busy = app.info.status === 'running' && app.info.busy ? `Running: ${app.info.busy}` : null
   const open = () => openApp(app.projectId, app.appId)
   return (
     <li
@@ -67,16 +64,7 @@ export function AppRow({
         />
       )}
       <span className={ROW_END}>
-        {busy && (
-          <IconButton
-            label={`Stop ${app.title}: running ${app.info.busy}. It starts again the next time something needs it`}
-            onClick={() => void stopApp({ key: app.key, appId: app.appId, projectId: app.projectId })}
-            testId={`app-stop-${app.key}`}
-            align="right"
-          >
-            <StopIcon />
-          </IconButton>
-        )}
+        <StopApp app={app} />
       </span>
     </li>
   )

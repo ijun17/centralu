@@ -1,18 +1,19 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
-import type { LayoutElement } from '@cc/protocol/client'
+import type { LayoutElement } from '@cc/protocol/sidebar-layout'
 import type { SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { useProjectMachine } from '../../../store/selectors.js'
-import { DotsIcon, ChevronIcon, StopIcon } from '../../../components/icons.jsx'
+import { DotsIcon, ChevronIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import { MachineBadge } from '../../machines/MachineTag.jsx'
-import { DISCLOSURE_BUTTON, DISCLOSURE_ICON, GUTTER_WIDTH } from '../layout.js'
+import { DISCLOSURE_BUTTON, DISCLOSURE_ICON } from '../layout.js'
 import { foldSummary } from '../fold.js'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
 import { MiniappMark } from '../marks/MiniappMark.jsx'
 import { ProjectMarks } from '../marks/ProjectMarks.jsx'
 import { SessionBadges } from '../marks/SessionBadges.jsx'
 import { AppHint } from '../apps/AppHint.jsx'
+import { holdsBusy, StopApp } from '../apps/StopApp.jsx'
 import { SessionMark } from '../rows/SessionChildRow.jsx'
 import { SessionNameInput } from '../rows/SessionNameInput.jsx'
 import { drawTag } from './DrawnNodes.jsx'
@@ -69,8 +70,8 @@ export function Arrow({ node }: Part) {
   return drawTag(
     node,
     {},
-    <span className={`flex ${GUTTER_WIDTH} justify-center`}>
-      <IconButton label={label} onClick={() => thing.setFolded(!thing.folded)} testId={`drawn-fold-${thing.key}`} className={DISCLOSURE_BUTTON}>
+    <span className="flex w-5.5 justify-center">
+      <IconButton label={label} onClick={() => thing.setFolded(!thing.folded)} testId={`drawn-fold-${thing.key}`} className={`-mx-px shrink-0 ${DISCLOSURE_BUTTON}`}>
         <ChevronIcon open={!thing.folded} size={DISCLOSURE_ICON} />
       </IconButton>
     </span>,
@@ -118,7 +119,7 @@ export function Counts({ node }: Part) {
 
 export function Actions({ node }: Part) {
   const { thing } = usePlace()
-  if (thing?.kind === 'miniapp') return <StopApp node={node} app={thing.app} />
+  if (thing?.kind === 'miniapp') return drawTag(node, { 'data-sl-open': holdsBusy(thing.app) ? '' : undefined }, <StopApp app={thing.app} />)
   if (thing?.kind === 'project') return <MenuButton node={node} of="project" id={thing.key.slice('project:'.length)} name={thing.name} />
   return thing && <MenuButton node={node} of="session" id={thing.session.id} name={thing.name} />
 }
@@ -140,21 +141,5 @@ function MenuButton({ node, of, id, name }: Part & { of: HeldMenu['of']; id: str
         <DotsIcon size={14} />
       </IconButton>
     </span>,
-  )
-}
-
-function StopApp({ node, app }: Part & { app: DrawnMiniapp['app'] }) {
-  if (app.info.status !== 'running' || !app.info.busy) return drawTag(node, {})
-  return drawTag(
-    node,
-    { 'data-sl-open': '' },
-    <IconButton
-      label={`Stop ${app.title}: running ${app.info.busy}. It starts again the next time something needs it`}
-      onClick={() => void useStore.getState().stopApp({ key: app.key, appId: app.appId, projectId: app.projectId })}
-      testId={`app-stop-${app.key}`}
-      align="right"
-    >
-      <StopIcon />
-    </IconButton>,
   )
 }

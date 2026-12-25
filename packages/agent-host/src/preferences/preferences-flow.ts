@@ -1,4 +1,5 @@
-import { readSidebarLayout, type LayoutFault, UPDATE_AGENT_CLIS, HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, type LineHeight, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { UPDATE_AGENT_CLIS, HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, type LineHeight, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { layoutNamed, readSidebarLayout, layoutWithoutComments, type LayoutFault } from '@cc/protocol/sidebar-layout'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 import type { FlowAnswer } from '../kernel/tool-answers.js'
@@ -26,13 +27,14 @@ export type PreferenceChanges = {
 
 export type ThemeChoice = { id: string; name: string; base: 'dark' | 'light'; file: boolean }
 
+export type LayoutPart = 'now' | 'rules'
+
 export type PreferenceFacts = {
   prefs: UiPreferences
   levels: number
   choices: ThemeChoice[]
   files: readonly ThemeFileEntry[] | null
   themeFile?: string
-  sidebarLayout?: boolean
   sleep: { afterMinutes: number | null } | null
   updates: UpdateStatus | null
   versions: { autoApply: boolean } | null
@@ -78,6 +80,7 @@ export type PreferencesTexts = {
   noThemeFile(id: string): string
   themeFileRemoved(id: string, keptAt: string, back: boolean): string
   themeNotPicked(why: string): string
+  layout(now: string | null, part: LayoutPart): string
   layoutFaults(faults: readonly LayoutFault[]): string
   layoutWarnings(warnings: readonly string[]): string
   failed(part: PreferencePart, why: string): string
@@ -131,7 +134,7 @@ export class PreferencesFlow {
     return withWindow(this.host.window(), this.texts.noWindow, run)
   }
 
-  get(themeFile?: string, sidebarLayout?: boolean): Promise<FlowAnswer> {
+  get(themeFile?: string, sidebarLayout?: LayoutPart): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const [prefs, themes, sleep, updates, versions] = await Promise.allSettled([
         call('prefs.get', {}),
@@ -141,10 +144,11 @@ export class PreferencesFlow {
         call('agents.versions', { force: false }),
       ])
       if (prefs.status === 'rejected') return { ok: false, error: this.texts.unread(prefs.reason instanceof Error ? prefs.reason.message : String(prefs.reason)) }
+      if (sidebarLayout) return { ok: true, text: this.texts.layout(prefs.value.sidebarLayout?.now ?? null, sidebarLayout) }
       const value = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === 'fulfilled' ? r.value : null)
       const files = value(themes)
       const text = this.texts.settings({
-        prefs: prefs.value, levels: this.host.levelsAllowed(prefs.value), choices: pickableThemes(files ?? []), files, ...(themeFile ? { themeFile } : {}), ...(sidebarLayout ? { sidebarLayout } : {}), sleep: value(sleep), updates: value(updates), versions: value(versions),
+        prefs: prefs.value, levels: this.host.levelsAllowed(prefs.value), choices: pickableThemes(files ?? []), files, ...(themeFile ? { themeFile } : {}), sleep: value(sleep), updates: value(updates), versions: value(versions),
       })
       return { ok: true, text }
     })
@@ -196,10 +200,12 @@ export class PreferencesFlow {
         patch.foldedGroups = keys
       }
       if (changes.sidebarLayout !== undefined) {
-        const now = changes.sidebarLayout.trim() ? changes.sidebarLayout : null
-        const reading = now === null ? null : readSidebarLayout(now)
+        const wanted = changes.sidebarLayout.trim()
+        const text = layoutNamed(wanted) ?? changes.sidebarLayout
+        const reading = wanted ? readSidebarLayout(text) : null
         if (reading?.ok === false) return { ok: false, error: this.texts.layoutFaults(reading.faults) }
         if (reading?.layout.warnings.length) notes.push(this.texts.layoutWarnings(reading.layout.warnings))
+        const now = reading && layoutWithoutComments(text)
         const held = (await call('prefs.get', {})).sidebarLayout ?? { now: null, before: null }
         patch.sidebarLayout = now === held.now ? held : { now, before: held.now }
       }

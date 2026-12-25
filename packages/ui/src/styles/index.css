@@ -1311,6 +1311,15 @@ sl-row {
   position: relative;
   cursor: pointer;
 }
+sl-project,
+sl-session,
+sl-miniapp {
+  --sl-still: none;
+}
+:is(sl-project, sl-session, sl-miniapp)[data-sl-selected],
+sl-session[data-sl-look='waiting'] {
+  --sl-still: initial;
+}
 sl-project {
   position: relative;
 }

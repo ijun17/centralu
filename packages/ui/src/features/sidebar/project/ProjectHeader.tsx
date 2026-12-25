@@ -16,6 +16,7 @@ import { PROJECT_NAME, projectRow } from '../layout.js'
 import { ProjectDetail } from './ProjectDetail.jsx'
 import { ProjectFold } from './ProjectFold.jsx'
 import { ProjectMenu } from '../menus/ProjectMenu.jsx'
+import { menuAtPointer, type RowMenuAnchor } from '../menus/RowMenu.jsx'
 import { MiniappMark } from '../marks/MiniappMark.jsx'
 import { ProjectMarks } from '../marks/ProjectMarks.jsx'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
@@ -44,7 +45,7 @@ export function ProjectHeader({
   const focusProject = useStore((s) => s.focusProject)
   const projectShown = useIsProjectSelected(projectId)
   const proposalHere = useStore((s) => s.worktreeProposals.some((p) => p.projectId === projectId))
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuAt, setMenuAt] = useState<RowMenuAnchor>(null)
   const menuAnchor = useRef<HTMLSpanElement>(null)
   const openApp = useStore((s) => s.openApp)
   const appShown = useStore(
@@ -60,6 +61,7 @@ export function ProjectHeader({
     <>
       <header
         className={projectRow(onScreen)}
+        onContextMenu={menuAtPointer(setMenuAt)}
         draggable
         onClick={(e) => {
           if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return
@@ -110,14 +112,14 @@ export function ProjectHeader({
           className={`flex shrink-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
             foldShown ? '' : 'ml-auto'
           } ${
-            menuOpen || proposalHere ? 'opacity-100' : 'opacity-0'
+            menuAt || proposalHere ? 'opacity-100' : 'opacity-0'
           } ${proposalHere ? 'breathe rounded-md text-ink' : ''}`}
           data-testid={`project-actions-${project.name}`}
           data-worktree-proposal={proposalHere || undefined}
         >
           <IconButton
             label={`Actions for ${project.name}`}
-            onClick={() => setMenuOpen((v) => !v)}
+            onClick={() => setMenuAt((at) => (at ? null : menuAnchor.current))}
             testId={`project-menu-${project.name}`}
           >
             <DotsIcon size={14} />
@@ -125,10 +127,10 @@ export function ProjectHeader({
         </span>
       </header>
       <ProjectMenu
-        open={menuOpen}
+        open={!!menuAt}
         project={project}
-        anchorEl={menuAnchor.current}
-        onClose={() => setMenuOpen(false)}
+        anchorEl={menuAt}
+        onClose={() => setMenuAt(null)}
         appCount={appCount}
         onDelete={() => setDeleting(true)}
       />

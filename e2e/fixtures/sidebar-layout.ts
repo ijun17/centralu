@@ -1,18 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { PRESENT_LAYOUT } from '@cc/protocol'
+import { LAYOUTS } from '@cc/protocol/sidebar-layout'
 import { newSession, projectIdOf, setup } from './control.js'
 
-const textOf = (file: URL) => readFileSync(file, 'utf8')
-
-const LAYOUTS = {
-  'the present sidebar': PRESENT_LAYOUT,
-  'by state': textOf(new URL('../../packages/protocol/src/sidebar-layout/examples/2-by-state.html', import.meta.url)),
-  'very dense': textOf(new URL('../../packages/protocol/src/sidebar-layout/examples/3-dense.html', import.meta.url)),
-  'one set': textOf(new URL('../../packages/protocol/src/sidebar-layout/examples/4-one-set.html', import.meta.url)),
-}
 const FINISHED = '<session for="sessions.finished"><row><name/></row></session>'
-const KEEPS_OWN_ORDER = ['the present sidebar', 'very dense', 'one set']
+const KEEPS_OWN_ORDER = ['centralu', 'ground', 'dense']
 const SESSION_TYPE = 'application/x-cc-session'
 
 type AppWindow = { __mock: any; __store: any; __held: DataTransfer }
@@ -75,7 +67,7 @@ async function drag(page: Page, from: string, to: string, at: { x: number; y: nu
 const rowSelector = (id: string) => `[data-testid="drawn-session:${id}"]`
 
 export function sidebarLayoutTests(): void {
-  for (const [name, layout] of Object.entries(LAYOUTS)) {
+  for (const [name, { text: layout }] of Object.entries(LAYOUTS)) {
     test.describe(`a layout file draws ${name} (#3197)`, () => {
       test('a press opens, the right button has the menu, and the menu acts', async ({ page }) => {
         await scene(page, layout)
@@ -135,7 +127,7 @@ export function sidebarLayoutTests(): void {
 
   test.describe('a session that changes its list (#3197)', () => {
     test('keeps its open menu, its half typed name and its focus', async ({ page }) => {
-      await scene(page, LAYOUTS['by state'])
+      await scene(page, LAYOUTS['by-state'].text)
       await row(page, 'two').click({ button: 'right' })
       await nowIn(page, 'two', 'working')
       await expect(row(page, 'two')).toHaveAttribute('data-sl-look', 'working')
@@ -161,7 +153,7 @@ export function sidebarLayoutTests(): void {
 
   test('a session listed twice is renamed in the row that was pressed (#3197)', async ({ page }) => {
     const twice = '<session for="sessions.finished"><row><name/></row></session><project for="projects"><session for="project.sessions"><row><name/></row></session></project>'
-    await scene(page, LAYOUTS['by state'])
+    await scene(page, LAYOUTS['by-state'].text)
     await show(page, twice)
     await expect(row(page, 'two')).toHaveCount(2)
     await row(page, 'two').first().dblclick()
@@ -175,7 +167,7 @@ export function sidebarLayoutTests(): void {
 
   test.describe('a layout file stays inside the sidebar (#3197)', () => {
     test('its style is taken under the content policy of the packaged window', async ({ page }) => {
-      const policy = /style-src [^;]+/.exec(textOf(new URL('../../apps/desktop/src-tauri/tauri.conf.json', import.meta.url)))![0]
+      const policy = /style-src [^;]+/.exec(readFileSync(new URL('../../apps/desktop/src-tauri/tauri.conf.json', import.meta.url), 'utf8'))![0]
       await page.route('**/?mock=1', async (route) => {
         const answer = await route.fetch()
         await route.fulfill({ response: answer, headers: { ...answer.headers(), 'content-security-policy': policy } })
@@ -193,7 +185,7 @@ export function sidebarLayoutTests(): void {
           div { width: 1000em; height: 1000em; min-width: 1000em; background-color: #ff0000; transform: translate(1000px, 0) scale(10); }
           row { width: 1000px; height: 1000px; background-color: #ff0000; transform: scale(10); }
         </style><session for="sessions.finished"><row><name/></row></session><div/>`
-        await scene(page, LAYOUTS['by state'])
+        await scene(page, LAYOUTS['by-state'].text)
         await page.setViewportSize({ width: across, height: 860 })
         const sidebar = page.getByTestId('sidebar')
         if (across === 480) {
@@ -220,6 +212,21 @@ export function sidebarLayoutTests(): void {
         expect(onTop).toBe('sidebar-resize')
       })
 
+    test('an animation plays on what is drawn once, on the row on screen and on a session that waits, and nowhere else', async ({ page }) => {
+      const beat = '<style>@keyframes beat { to { opacity: 0.5; } } span { animation: beat 1s infinite; }</style>'
+      const lists = ['waiting', 'finished', 'working'].map((look) => `<session for="sessions.${look}"><row><name/><span>a</span></row></session>`).join('')
+      await scene(page, `${beat}<span>a</span>${lists}<project for="projects"><span>a</span></project>`)
+      await row(page, 'two').click()
+      const plays = (where: string) => page.locator(`${where} sl-span`).first().evaluate((el) => getComputedStyle(el).animationName)
+      expect(await page.locator('.sidebar-layout > sl-span').evaluate((el) => getComputedStyle(el).animationName)).toBe('sl-beat')
+      await expect.poll(() => plays(rowSelector('two'))).toBe('sl-beat')
+      expect(await plays(rowSelector('asks'))).toBe('sl-beat')
+      expect(await plays(rowSelector('one'))).toBe('none')
+      expect(await plays('sl-project')).toBe('none')
+      await nowIn(page, 'asks', 'working')
+      await expect.poll(() => plays(rowSelector('asks'))).toBe('none')
+    })
+
     test('a person who wants less motion sees none, also on an element without a class', async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await scene(page, `<style>@keyframes beat { to { opacity: 0; } } div, add-project, row { animation: beat 1s infinite; transition: opacity 1s; }</style><div>a</div><add-project/>${FINISHED}`)
@@ -238,33 +245,53 @@ export function sidebarLayoutTests(): void {
     })
 
     test('names a session gives itself are text', async ({ page }) => {
-      await scene(page, LAYOUTS['by state'])
+      await scene(page, LAYOUTS['by-state'].text)
       const name = '</style><b>{project.name}</b>'
       await page.evaluate((next) => (window as unknown as AppWindow).__store.getState().rename('two', next), name)
       await expect(row(page, 'two').locator('sl-name')).toHaveText(name)
     })
 
     test('a file with a fault leaves the present sidebar', async ({ page }) => {
-      await scene(page, LAYOUTS['by state'])
+      await scene(page, LAYOUTS['by-state'].text)
       await show(page, '<img src="x"/>')
       await expect(page.getByTestId('drawn-sidebar')).toHaveCount(0)
       await expect(page.getByTestId('sidebar-projects')).toBeVisible()
     })
   })
 
+  test('a layout without projects still says that there are none, and shows a session that starts (#3197)', async ({ page }) => {
+    await scene(page, FINISHED)
+    const projectId = await projectIdOf(page, 'alpha')
+    await page.evaluate((id) => (window as unknown as AppWindow).__store.setState((s: any) => ({ startingSessions: { [id]: { tool: 'claude', had: Object.keys(s.sessions) } } })), projectId)
+    await expect(page.getByTestId(`pending-session-${projectId}`)).toBeVisible()
+    await page.evaluate(() => (window as unknown as AppWindow).__store.setState({ projects: {}, startingSessions: {} }))
+    await expect(page.getByTestId('sidebar')).toContainText('No projects yet.')
+    await show(page, LAYOUTS.dense.text)
+    await expect(page.getByText('No projects yet.')).toHaveCount(1)
+  })
+
+  test('the layout “ground” draws its ground behind an open project only, and says how many rows a list has (#3197)', async ({ page }) => {
+    await scene(page, LAYOUTS.ground.text)
+    const ground = page.locator('sl-project').first().locator('.sl-ground')
+    await expect(ground).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(page.locator('sl-project').first().getByRole('list').first().getByRole('listitem').filter({ has: row(page, 'two') })).toHaveCount(1)
+    await page.getByTestId(/^drawn-fold-project:/).first().click()
+    await expect(ground).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  })
+
   test('Settings goes one layout back, and to Centralu’s own (#3197)', async ({ page }) => {
-    await scene(page, LAYOUTS['by state'])
+    await scene(page, LAYOUTS['by-state'].text)
     const shown = () => page.evaluate(() => (window as unknown as AppWindow).__store.getState().prefs.sidebarLayout.now as string | null)
     await page.evaluate((text) => {
       const { getState } = (window as unknown as AppWindow).__store
       return getState().setPrefs({ sidebarLayout: { now: text, before: getState().prefs.sidebarLayout.now } })
-    }, LAYOUTS['very dense'])
+    }, LAYOUTS.dense.text)
     await page.evaluate(() => (window as unknown as AppWindow).__store.getState().openSettingsAt('appearance'))
     await page.getByTestId('settings-sidebar-layout-back').click()
-    await expect.poll(shown).toBe(LAYOUTS['by state'])
+    await expect.poll(shown).toBe(LAYOUTS['by-state'].text)
     await page.getByTestId('settings-sidebar-layout-own').click()
     await expect.poll(shown).toBeNull()
     await page.getByTestId('settings-sidebar-layout-back').click()
-    await expect.poll(shown).toBe(LAYOUTS['by state'])
+    await expect.poll(shown).toBe(LAYOUTS['by-state'].text)
   })
 }

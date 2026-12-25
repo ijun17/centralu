@@ -1,4 +1,5 @@
-import { LAYOUT_GUIDE, PRESENT_LAYOUT, UPDATE_AGENT_CLIS, autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRefusal, TEXT_SIZES, THEME_TOKENS, type AutoCompact, type ThemeFileEntry, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { UPDATE_AGENT_CLIS, autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRefusal, TEXT_SIZES, THEME_TOKENS, type AutoCompact, type ThemeFileEntry, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { LAYOUT_GUIDE, LAYOUTS, layoutsToChoose, nameOfLayout } from '@cc/protocol/sidebar-layout'
 import type { PreferencesTexts, PreferenceStays, PreferencePart } from '../../preferences/port.js'
 import { cardWithdrawn, plainQuoted, cardDenied } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
@@ -45,6 +46,12 @@ function agentModelsText(models: UiPreferences['agentModels']): string {
   return parts.length ? parts.join('; ') : 'none chosen (each project keeps its last choice)'
 }
 
+const layoutShown = (now: string | null): string => {
+  if (now === null) return "Centralu's own"
+  const name = nameOfLayout(now)
+  return name ? `the layout ${name}` : 'a layout file of the person'
+}
+
 const PARTS: Record<PreferencePart, string> = {
   appearance: 'Appearance', notifications: 'Notifications', autoCompact: 'Auto compact', idleSleep: 'Idle sleep', autoUpdates: 'Automatic updates', agentVersions: UPDATE_AGENT_CLIS, themeFile: 'Theme file',
 }
@@ -55,7 +62,7 @@ const STAYS: Record<PreferenceStays, string> = {
 
 export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   unread: (reason) => `Could not read the preferences: ${reason}`,
-  settings: ({ prefs: p, levels, choices, files, themeFile, sidebarLayout, sleep, updates, versions }) => {
+  settings: ({ prefs: p, levels, choices, files, themeFile, sleep, updates, versions }) => {
     const named = (id: string) => {
       const c = choices.find((x) => x.id === id)
       return c ? `${plainQuoted(c.name)} [${c.id}]` : `[${plainQuoted(id)}] (no such theme; the stylesheet's own is shown)`
@@ -85,10 +92,9 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
       'Interface',
       `- Send with Ctrl+Enter instead of Enter: ${onOff(p.sendWithModifierEnter)} (set_preferences sendWithModifierEnter)`,
       `- Sidebar groups folded: ${p.foldedGroups.length} (set_preferences foldedGroups folds or unfolds a session's children)`,
-      `- Sidebar drawn by: ${p.sidebarLayout?.now ? 'a layout file' : "Centralu's own"} (get_preferences sidebarLayout shows how to write one)`,
+      `- Sidebar drawn by ${layoutShown(p.sidebarLayout?.now ?? null)} (set_preferences sidebarLayout takes one of these names, or a file: ${layoutsToChoose()})`,
       "Limits on agents (set_agent_limits changes them, behind the person's card)",
       `- Levels of sessions in a project: ${levels}`,
-      ...(sidebarLayout ? ['', LAYOUT_GUIDE, '', p.sidebarLayout?.now ? 'THE LAYOUT SHOWN NOW' : "CENTRALU'S OWN SIDEBAR, WRITTEN AS A LAYOUT", p.sidebarLayout?.now ?? PRESENT_LAYOUT] : []),
     ].join('\n')
   },
   themeFileId: (id) => `themeFile.id ${plainQuoted(id)} is not a theme id: lowercase letters, digits and dashes, up to 60. Leave it out for a new file.`,
@@ -125,7 +131,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
     if (set.includes('sendWithModifierEnter')) parts.push(`send with ${now.sendWithModifierEnter ? 'Ctrl+Enter (Enter breaks the line)' : 'Enter'}`)
     if (set.includes('agentModels')) parts.push(`models for started agents: ${agentModelsText(now.agentModels)}`)
     if (set.includes('foldedGroups')) parts.push(`${now.foldedGroups.length} sidebar ${now.foldedGroups.length === 1 ? 'group' : 'groups'} folded`)
-    if (set.includes('sidebarLayout')) parts.push(`the sidebar is drawn by ${now.sidebarLayout?.now ? 'your layout' : "Centralu's own"}; Settings, Appearance takes the person back to the one before`)
+    if (set.includes('sidebarLayout')) parts.push(`the sidebar is drawn by ${layoutShown(now.sidebarLayout?.now ?? null)}; Settings, Appearance takes the person back to the one before`)
     return `Now: ${parts.join('; ')}.`
   },
   modelNotListed: (tool, model) => `Note: ${plainQuoted(model, 200)} is not in ${tool}'s current list (agent_models); saved as typed.`,
@@ -140,6 +146,14 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   notThemeFileId: (id) => `${plainQuoted(id)} is not a theme file id; get_preferences lists them.`,
   noThemeFile: (id) => `No theme file [${id}]; get_preferences lists them.`,
   themeFileRemoved: (id, keptAt, back) => `Removed the theme file [${id}]; it is kept at ${plainQuoted(keptAt, 300)} (move it back to restore it).${back ? ' A side that showed it is back on its preset.' : ''}`,
+  layout: (now, part) =>
+    part === 'rules'
+      ? LAYOUT_GUIDE
+      : [
+          `The sidebar is drawn by ${layoutShown(now)}${now ? '' : ', here written as a layout file'}. To change it, give set_preferences sidebarLayout the whole file again. The rules, for more than a size, a color or an order: get_preferences sidebarLayout "rules".`,
+          '',
+          now ?? LAYOUTS.centralu.text,
+        ].join('\n'),
   layoutFaults: (faults) => `The sidebar stays as it is. ${faults.map((f) => `Line ${f.line}: ${f.reason}`).join('\n')}`,
   layoutWarnings: (warnings) => `Warning: ${warnings.join(' ')}`,
   themeNotPicked: (why) => `Theme: not picked. ${why}`,

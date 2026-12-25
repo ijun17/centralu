@@ -22,6 +22,9 @@ export function readSidebarLayout(text: string): LayoutReading {
   return { ok: false, faults: faults.list.sort((a, b) => a.line - b.line) }
 }
 
+export const layoutWithoutComments = (text: string): string =>
+  text.replace(/<!--[\s\S]*?-->|<style\s*>[\s\S]*?<\/style>/g, (part) => (part.startsWith('<!--') ? '' : part.replace(/\/\*[\s\S]*?\*\//g, ' ')))
+
 function warnings({ lists, startedOnes }: Markup): string[] {
   const missing = [
     ...(lists.has('project.sessions') ? [] : ['sessions of a project']),
