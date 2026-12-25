@@ -159,8 +159,8 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
       aria-label={app?.title ?? pv.appId}
     >
       {visible && (
-        <header className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3">
-          <span className="text-ink-muted">
+        <header className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 *:data-name-and-note:shrink-[9999]">
+          <span className="shrink-0 text-ink-muted">
             <MiniappIcon miniapp={app?.info} />
           </span>
           <NameAndNote>
@@ -176,7 +176,7 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
           )}
           {busy && (
             <>
-              <span className="min-w-0 truncate text-2xs text-ink-faint" data-testid="pinned-busy" title={`Running: ${busy}`}>
+              <span className="min-w-0 shrink-[9999] truncate text-2xs text-ink-faint" data-testid="pinned-busy" title={`Running: ${busy}`}>
                 Running: {busy}
               </span>
               <Button variant="ghost" size="sm" className="shrink-0"
@@ -198,7 +198,7 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
               Changed · Reload
             </Button>
           )}
-          <Button variant="ghost" size="sm" className="ml-auto"
+          <Button variant="ghost" size="sm" className="ml-auto shrink-0"
             aria-pressed={runsOpen}
             onClick={() => setRunsOpen((v) => !v)}
             data-testid="pinned-runs-toggle"
@@ -207,17 +207,17 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
             Runs
           </Button>
           {!!app?.info.secrets?.length && (
-            <Button variant="ghost" size="sm"
+            <Button variant="ghost" size="sm" className="min-w-0"
               aria-pressed={secretsOpen}
               onClick={() => setSecretsOpen((v) => !v)}
               data-testid="pinned-secrets-toggle"
               title="The secrets this mini app declares — which are set, and a place to set them"
             >
-              {missing ? <span className="text-ink">Secrets · {missing} missing</span> : 'Secrets'}
+              <span className={`block truncate ${missing ? 'text-ink' : ''}`}>{missing ? `Secrets · ${missing} missing` : 'Secrets'}</span>
             </Button>
           )}
           {app && (
-            <Button variant="ghost" size="sm"
+            <Button variant="ghost" size="sm" className="shrink-0"
               aria-pressed={versionsOpen}
               onClick={() => setVersionsOpen((v) => !v)}
               data-testid="pinned-versions-toggle"
