@@ -73,11 +73,17 @@ async function waitForHost(timeoutMs = 30_000, onStoreWork: (work: StoreWork | n
         .then((err) => fail(err ?? 'agent-host did not become ready in time'))
     }
     let timer = setTimeout(expire, timeoutMs)
+    const waitAnew = () => {
+      clearTimeout(timer)
+      timer = setTimeout(expire, timeoutMs)
+    }
+    let starts = 0
     let saidWork: string | undefined
 
     const unlisten = listenHostStatus((p) => {
       if (p.state === 'ready') finish({ port: p.port, token: p.token })
       else if (p.state === 'failed') fail(p.message)
+      else if (p.state === 'starting' && !done && ++starts === 1) waitAnew()
     })
 
     const check = () => {
@@ -94,9 +100,7 @@ async function waitForHost(timeoutMs = 30_000, onStoreWork: (work: StoreWork | n
           const key = JSON.stringify(work)
           if (key !== saidWork) onStoreWork(work)
           saidWork = key
-          if (!work) return
-          clearTimeout(timer)
-          timer = setTimeout(expire, timeoutMs)
+          if (work) waitAnew()
         })
         .catch(() => {})
     }

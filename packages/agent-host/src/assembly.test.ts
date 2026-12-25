@@ -39,6 +39,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   store.close()
   await removeTree(dir)
@@ -108,8 +109,7 @@ async function hostWhosePathIsUnknown() {
   const deps = hostOn(adapter)
   let known = () => {}
   const pathKnown = new Promise<void>((r) => (known = r))
-  const { router, elevation } = link(assemble(deps), deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown })
-  await elevation
+  const { router } = link(assemble(deps), deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown, hostToken: Promise.resolve({ elevated: null, logon: null }) })
   started.length = 0
   return { call: (method: string, params: unknown = {}) => router.handle(method, params), known: () => known(), detect }
 }
@@ -131,6 +131,19 @@ it('answers what the first screen asks while the login shell has not answered, a
   expect(answers).toMatchObject({ 'projects.list': [{ id: 'p1' }, { id: 'm1.far', unreachable: true }], 'sessions.list': [{ id: 's1' }], 'agents.known': [{ name: 'claude' }], 'machines.list': [{ id: 'm1', status: 'connecting' }] })
   expect(started).toEqual([])
   expect(host.detect).not.toHaveBeenCalled()
+})
+
+it('listens after 3 seconds without the rights it runs with, when Windows never says them (#3188)', async () => {
+  const deps = hostOn(new FakeAdapter())
+  const host = assemble(deps)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { elevation } = link(host, deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown: Promise.resolve(), hostToken: new Promise(() => {}) })
+  let listens = false
+  void elevation.then(() => (listens = true))
+  await vi.advanceTimersByTimeAsync(2_999)
+  expect(listens).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(listens).toBe(true)
 })
 
 it.each([
