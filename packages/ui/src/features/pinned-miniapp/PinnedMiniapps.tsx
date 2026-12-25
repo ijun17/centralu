@@ -159,73 +159,83 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
       aria-label={app?.title ?? pv.appId}
     >
       {visible && (
-        <header className="flex h-header shrink-0 items-center gap-2 border-b border-line px-3">
-          <span className="text-ink-muted">
-            <MiniappIcon miniapp={app?.info} />
-          </span>
-          <NameAndNote>
-            <span className="text-md font-medium tracking-tight text-ink" data-testid="pinned-title">
-              {app?.title ?? pv.appId}
-            </span>
-            <span className="text-xs text-ink-faint">{scope}</span>
-          </NameAndNote>
-          {app && (
-            <span className="readout shrink-0 text-2xs text-ink-faint" data-testid="pinned-status">
-              {app.status.label}
-            </span>
-          )}
-          {busy && (
-            <>
-              <span className="min-w-0 truncate text-2xs text-ink-faint" data-testid="pinned-busy" title={`Running: ${busy}`}>
-                Running: {busy}
+        <header className="flex h-header shrink-0 items-center border-b border-line px-3">
+          <span className="flex min-w-0 flex-1 items-center">
+            <span className="flex min-w-0 items-center gap-2 overflow-hidden">
+              <span className="shrink-0 text-ink-muted">
+                <MiniappIcon miniapp={app?.info} />
               </span>
-              <Button variant="ghost" size="sm" className="shrink-0"
-                onClick={() => void onStop()}
-                title="The mini app keeps itself running for this work while nothing is open. Stop it and close this view; it starts again the next time something needs it"
-                data-testid="pinned-stop"
+              <NameAndNote>
+                <span className="text-md font-medium tracking-tight text-ink" data-testid="pinned-title">
+                  {app?.title ?? pv.appId}
+                </span>
+                <span className="text-xs text-ink-faint">{scope}</span>
+              </NameAndNote>
+              <span className="flex min-w-0 shrink-[9999] items-center gap-2">
+                <NameAndNote>
+                  {app && (
+                    <span className="readout text-2xs text-ink-faint" data-testid="pinned-status">
+                      {app.status.label}
+                    </span>
+                  )}
+                  {busy && (
+                    <span className="text-2xs text-ink-faint" data-testid="pinned-busy" title={`Running: ${busy}`}>
+                      Running: {busy}
+                    </span>
+                  )}
+                </NameAndNote>
+              </span>
+              {pv.phase === 'open' && pv.updatedAt && <UpdatedCue key={pv.updatedAt} at={pv.updatedAt} testId="pinned-updated" />}
+            </span>
+            <span className="flex min-w-0 max-w-full shrink-0 grow items-center gap-2 overflow-x-clip px-2">
+              {busy && (
+                <Button variant="ghost" size="sm" className="shrink-0"
+                  onClick={() => void onStop()}
+                  title="The mini app keeps itself running for this work while nothing is open. Stop it and close this view; it starts again the next time something needs it"
+                  data-testid="pinned-stop"
+                >
+                  Stop
+                </Button>
+              )}
+              {pv.phase === 'open' && pv.stale && (
+                <Button variant="ghost" size="sm" className="min-w-0"
+                  onClick={() => void reload(pv.key)}
+                  title="The mini app now runs new code. It changed several times in a row, so this view was not reopened on its own"
+                  data-testid="pinned-stale"
+                >
+                  <span className="block truncate">Changed · Reload</span>
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" className="ml-auto shrink-0"
+                aria-pressed={runsOpen}
+                onClick={() => setRunsOpen((v) => !v)}
+                data-testid="pinned-runs-toggle"
+                title="Recent runs of this mini app — who called which tool, and how it ended"
               >
-                Stop
+                Runs
               </Button>
-            </>
-          )}
-          {pv.phase === 'open' && pv.updatedAt && <UpdatedCue key={pv.updatedAt} at={pv.updatedAt} testId="pinned-updated" />}
-          {pv.phase === 'open' && pv.stale && (
-            <Button variant="ghost" size="sm" className="shrink-0"
-              onClick={() => void reload(pv.key)}
-              title="The mini app now runs new code. It changed several times in a row, so this view was not reopened on its own"
-              data-testid="pinned-stale"
-            >
-              Changed · Reload
-            </Button>
-          )}
-          <Button variant="ghost" size="sm" className="ml-auto"
-            aria-pressed={runsOpen}
-            onClick={() => setRunsOpen((v) => !v)}
-            data-testid="pinned-runs-toggle"
-            title="Recent runs of this mini app — who called which tool, and how it ended"
-          >
-            Runs
-          </Button>
-          {!!app?.info.secrets?.length && (
-            <Button variant="ghost" size="sm"
-              aria-pressed={secretsOpen}
-              onClick={() => setSecretsOpen((v) => !v)}
-              data-testid="pinned-secrets-toggle"
-              title="The secrets this mini app declares — which are set, and a place to set them"
-            >
-              {missing ? <span className="text-ink">Secrets · {missing} missing</span> : 'Secrets'}
-            </Button>
-          )}
-          {app && (
-            <Button variant="ghost" size="sm"
-              aria-pressed={versionsOpen}
-              onClick={() => setVersionsOpen((v) => !v)}
-              data-testid="pinned-versions-toggle"
-              title={app.projectId ? 'Commits that touched this mini app (git keeps its versions)' : 'Earlier versions of this mini app, and a way back to them'}
-            >
-              Versions
-            </Button>
-          )}
+              {!!app?.info.secrets?.length && (
+                <Button variant="ghost" size="sm" className="min-w-0"
+                  aria-pressed={secretsOpen}
+                  onClick={() => setSecretsOpen((v) => !v)}
+                  data-testid="pinned-secrets-toggle"
+                  title="The secrets this mini app declares — which are set, and a place to set them"
+                >
+                  <span className={`block truncate ${missing ? 'text-ink' : ''}`}>{missing ? `Secrets · ${missing} missing` : 'Secrets'}</span>
+                </Button>
+              )}
+              {app && (
+                <Button variant="ghost" size="sm" className="shrink-0"
+                  aria-pressed={versionsOpen}
+                  onClick={() => setVersionsOpen((v) => !v)}
+                  data-testid="pinned-versions-toggle"
+                  title={app.projectId ? 'Commits that touched this mini app (git keeps its versions)' : 'Earlier versions of this mini app, and a way back to them'}
+                >
+                  Versions
+                </Button>
+              )}
+            </span>
+          </span>
           <IconButton label={toPanel ? `Back to ${scope}, where ${app?.title ?? pv.appId} stays in its panel` : `Close ${app?.title ?? pv.appId}`} onClick={() => void onClose()} testId="pinned-close" align="right">
             <CloseIcon />
           </IconButton>
