@@ -55,6 +55,6 @@ test('a sidebar drawn by a layout, and a narrow window, say it too (#3266)', asy
   await expect(inSidebar(page)).toContainText(SHOWN)
   await expect(inSidebar(page)).toBeInViewport()
 
-  await page.setViewportSize({ width: 600, height: 700 })
+  await page.setViewportSize({ width: 560, height: 700 })
   await expect(inTheMiddle(page)).toBeInViewport()
 })
