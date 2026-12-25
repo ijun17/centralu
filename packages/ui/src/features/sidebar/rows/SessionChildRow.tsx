@@ -3,7 +3,7 @@ import { isMirrored, sessionLook, type SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { useSelectedSessionId } from '../../../store/selectors.js'
 import { SESSION_MIME } from '../reorder.js'
-import { INDENT, ROW_MENU_PAD, rowButton } from '../layout.js'
+import { groupRow, pressBeside, rowButton } from '../layout.js'
 import { ToolMark } from '../marks/ToolMark.jsx'
 
 export function SessionChildRow({
@@ -13,15 +13,17 @@ export function SessionChildRow({
 }: {
   s: SessionSummary
   testId: string
-  actions?: ReactNode
+  actions: ReactNode
 }) {
   const selected = useSelectedSessionId()
   const focused = selected === s.id
+  const open = () => useStore.getState().focusSession(s.id)
   return (
     <li
       data-level={1}
-      className={`group/row relative ${INDENT[1]}`}
+      className={`group/row ${groupRow(1, focused)}`}
       draggable
+      onClick={pressBeside(open)}
       onDragStart={(e) => {
         e.dataTransfer.setData(SESSION_MIME, s.id)
         e.dataTransfer.effectAllowed = 'move'
@@ -29,10 +31,10 @@ export function SessionChildRow({
     >
       <button
         type="button"
-        onClick={() => useStore.getState().focusSession(s.id)}
+        onClick={open}
         data-testid={testId}
         aria-current={focused ? 'page' : undefined}
-        className={rowButton(focused, actions ? ROW_MENU_PAD : 'pr-3')}
+        className={rowButton}
       >
         <SessionMarkName s={s} />
       </button>
@@ -57,11 +59,11 @@ export function SessionMark({ s, background }: Marked) {
   )
 }
 
-export function SessionMarkName({ s, background }: Marked) {
+export function SessionMarkName(marked: Marked) {
   return (
     <>
-      <SessionMark s={s} background={background} />
-      <span className="truncate">{s.name}</span>
+      <SessionMark {...marked} />
+      <span className="truncate">{marked.s.name}</span>
     </>
   )
 }

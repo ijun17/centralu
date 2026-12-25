@@ -6,7 +6,7 @@ import type { Platform } from '@cc/platform/ports'
 import type { AppState } from '../../../store/store.js'
 import { PlatformProvider } from '../../../app/PlatformProvider.jsx'
 import { childrenGroupKey } from '../../../store/foldGroups.js'
-import { ROW_MENU_PAD, rowButton } from '../layout.js'
+import { groupRow, type RowLevel } from '../layout.js'
 
 let state: Partial<AppState> = {}
 vi.mock('../../../store/store.js', async (importOriginal) => {
@@ -125,7 +125,9 @@ describe('SessionListRow', () => {
       const { prefs } = useStore.getState()
       state = { prefs: { ...prefs, foldedGroups } }
       const html = markup(<SessionListRows sessions={family} {...rowProps} focusedSessionId="grandchild" />)
-      return [...html.matchAll(/data-testid="session-row-([^"]+)"[^>]*class="([^"]*)"/g)].filter((m) => m[2] === rowButton(true, ROW_MENU_PAD)).map((m) => m[1])
+      return [...html.matchAll(/data-level="(\d)" class="([^"]*)".*?data-testid="session-row-([^"]+)"/g)]
+        .filter(([, level, look]) => look!.includes(groupRow(Number(level) as RowLevel, true)))
+        .map((m) => m[3])
     }
     expect(marked([childrenGroupKey('s1')])).toEqual(['s1'])
     expect(marked([childrenGroupKey('child')])).toEqual(['child'])

@@ -5,11 +5,11 @@ import { useStore } from '../../../store/store.js'
 import { useProjectMachine } from '../../../store/selectors.js'
 import { DotsIcon, ChevronIcon, StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
-import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
 import { MachineBadge } from '../../machines/MachineTag.jsx'
 import { DISCLOSURE_BUTTON, DISCLOSURE_ICON, GUTTER_WIDTH } from '../layout.js'
 import { foldSummary } from '../fold.js'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
+import { MiniappMark } from '../marks/MiniappMark.jsx'
 import { ProjectMarks } from '../marks/ProjectMarks.jsx'
 import { SessionBadges } from '../marks/SessionBadges.jsx'
 import { AppHint } from '../apps/AppHint.jsx'
@@ -28,7 +28,6 @@ export function HeldNameInput({ id, name }: { id: string; name: string }) {
     <SessionNameInput
       id={id}
       initial={name}
-      className="w-full min-w-0 bg-transparent text-ink outline-none"
       draft={useHeldUi.getState().draft}
       onDraft={(draft) => hold({ draft })}
       onDone={(next) => {
@@ -56,8 +55,8 @@ export function Mark({ node }: Part) {
     return drawTag(
       node,
       {},
-      <span className={`flex size-[17px] items-center justify-center ${thing.app.status.runnable ? '' : 'opacity-50'}`} title={thing.name}>
-        <MiniappIcon miniapp={thing.app.info} />
+      <span className={thing.app.status.runnable ? '' : 'opacity-50'} title={thing.name}>
+        <MiniappMark miniapp={thing.app.info} size={17} />
       </span>,
     )
   return null
@@ -87,7 +86,7 @@ export function Badges({ node }: Part) {
 function ProjectBadges({ thing }: { thing: DrawnProject }) {
   return (
     <>
-      {thing.rootApp && <MiniappIcon miniapp={thing.rootApp} />}
+      {thing.rootApp && <MiniappMark miniapp={thing.rootApp} size={16} />}
       {thing.project.machine && <MachineBadge machine={thing.project.machine} testId={`project-machine-${thing.name}`} />}
       <ProjectMarks project={thing.project} />
     </>

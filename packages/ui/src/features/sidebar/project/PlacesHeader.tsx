@@ -4,7 +4,7 @@ import { MachineBadge, NameBadge } from '../../machines/MachineTag.jsx'
 import { usePresence } from '../../../components/presence.js'
 import { foldSummary } from '../fold.js'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
-import { projectRow } from '../layout.js'
+import { PROJECT_NAME, projectRow } from '../layout.js'
 import { ProjectFold } from './ProjectFold.jsx'
 
 export function PlacesHeader({
@@ -32,7 +32,7 @@ export function PlacesHeader({
       }}
     >
       <ProjectFold name={project.name} folded={folded} onToggle={onToggleFold} />
-      <span className="flex min-w-0 items-baseline gap-1">
+      <span className={PROJECT_NAME}>
         <span className="truncate font-medium tracking-tight text-ink" data-testid={`project-header-${project.name}`}>
           {project.name}
         </span>

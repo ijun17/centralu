@@ -45,12 +45,13 @@ export function useDropLine(mime: string | null, onDrop: (draggedId: string, bef
 
 const DROP_LINE = 'after:pointer-events-none after:absolute after:z-10 after:bg-ink-muted after:content-[""]'
 const DROP_EDGES: Record<Edge, string> = {
-  top: 'after:-top-px after:left-(--row-indent,0px) after:right-0 after:h-0.5',
-  bottom: 'after:-bottom-px after:left-(--row-indent,0px) after:right-0 after:h-0.5',
+  top: 'after:-top-px after:right-0 after:h-0.5',
+  bottom: 'after:-bottom-px after:right-0 after:h-0.5',
   left: 'after:-left-px after:inset-y-0 after:w-0.5',
   right: 'after:-right-px after:inset-y-0 after:w-0.5',
 }
 
-export function dropLine(edge: Edge | null): string {
-  return edge ? `${DROP_LINE} ${DROP_EDGES[edge]}` : ''
+export function dropLine(edge: Edge | null, from = 'after:left-0'): string {
+  if (!edge) return ''
+  return `${DROP_LINE} ${DROP_EDGES[edge]} ${edge === 'top' || edge === 'bottom' ? from : ''}`
 }

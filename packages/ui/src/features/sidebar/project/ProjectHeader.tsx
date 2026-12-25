@@ -6,17 +6,17 @@ import { useStore } from '../../../store/store.js'
 import { useIsProjectSelected } from '../../../store/selectors.js'
 import { Tooltip } from '../../../components/primitives.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
-import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
 import { DotsIcon } from '../../../components/icons.jsx'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { MachineBadge } from '../../machines/MachineTag.jsx'
 import { APP_MIME, PROJECT_MIME, projectItemMime } from '../reorder.js'
 import { usePresence } from '../../../components/presence.js'
 import { foldSummary } from '../fold.js'
-import { projectRow } from '../layout.js'
+import { PROJECT_NAME, projectRow } from '../layout.js'
 import { ProjectDetail } from './ProjectDetail.jsx'
 import { ProjectFold } from './ProjectFold.jsx'
 import { ProjectMenu } from '../menus/ProjectMenu.jsx'
+import { MiniappMark } from '../marks/MiniappMark.jsx'
 import { ProjectMarks } from '../marks/ProjectMarks.jsx'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
 
@@ -76,11 +76,11 @@ export function ProjectHeader({
         }}
       >
         <ProjectFold name={project.name} folded={folded} onToggle={onToggleFold} />
-        <span className="flex min-w-0 items-baseline gap-1">
+        <span className={PROJECT_NAME}>
           <Tooltip content={<ProjectDetail project={project} appBlocked={appBlocked} />} testId={`project-tip-${project.name}`}>
             <button
               type="button"
-              className={`cursor-pointer text-left font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline ${rootApp ? 'group/name flex min-w-0 items-center gap-1' : 'truncate'}`}
+              className={`cursor-pointer text-left font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline ${rootApp ? 'group/name flex min-w-0 items-center gap-1.5' : 'truncate'}`}
               onClick={() => (rootApp ? openApp(projectId, rootApp.appId) : focusProject(projectId))}
               aria-current={selected ? 'page' : undefined}
               aria-label={rootApp ? `${project.name} — open the mini app${appBlocked ? ` — ${appBlocked.charAt(0).toLowerCase()}${appBlocked.slice(1)}` : ''}` : undefined}
@@ -93,7 +93,7 @@ export function ProjectHeader({
                   data-testid={`project-app-mark-${project.name}`}
                   data-status={rootApp.info.status}
                 >
-                  <MiniappIcon miniapp={rootApp.info} />
+                  <MiniappMark miniapp={rootApp.info} size={16} />
                 </span>
               )}
             </button>

@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { isPlainEnter, isPlainEscape } from '../../../app/keys.js'
-import { rowButton } from '../layout.js'
 
 export type SessionDraft = { text: string; from: number; to: number }
 
@@ -8,14 +7,12 @@ export function SessionNameInput({
   id,
   initial,
   onDone,
-  className = `${rowButton(true, 'pr-3')} outline-none`,
   draft = null,
   onDraft,
 }: {
   id: string
   initial: string
   onDone: (name: string) => void
-  className?: string
   draft?: SessionDraft | null
   onDraft?: (draft: SessionDraft) => void
 }) {
@@ -33,7 +30,7 @@ export function SessionNameInput({
   return (
     <input
       autoFocus
-      className={className}
+      className="h-full w-full min-w-0 flex-1 bg-transparent pr-3 outline-none"
       value={text}
       onChange={(e) => {
         setText(e.target.value)
