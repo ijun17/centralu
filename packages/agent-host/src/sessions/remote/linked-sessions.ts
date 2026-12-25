@@ -312,7 +312,7 @@ export function linkedSessions(
       const { error, insideUntrusted } = preview.data
       if (error || !preview.data.path) return { ok: false, error: oneLineText(error ?? 'Give a name for the folder') }
       const path = onePath(preview.data.path)
-      return { ok: true, name: spec.name.trim() || (path.split(/[\\/]/).pop() ?? path), path, ...(insideUntrusted === undefined ? {} : { insideUntrusted }) }
+      return { ok: true, name: spec.name.trim() || (path.split(/[\\/]/).pop() ?? path), path, insideUntrusted }
     },
 
     async createProject(machineId, spec) {

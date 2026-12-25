@@ -168,6 +168,25 @@ describe('create_project (the Assistant)', () => {
     }
   })
 
+  itSymlink('a parent that is a link or a share to an untrusted project asks first too, auto included (#3163)', async () => {
+    const outer = join(root, 'cloned')
+    mkdirSync(outer)
+    await rpc('projects.add', { path: outer })
+    const link = join(root, 'cloned-link')
+    symlinkSync(outer, link, 'junction')
+    const share = `\\\\localhost\\${outer[0]}$${outer.slice(2)}`
+    const shared = process.platform === 'win32' && existsSync(share)
+    const orc = await askAssistant()
+    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
+    for (const parent of shared ? [link, share] : [link]) {
+      const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'inner', parent } })
+      await eventually(() => !!card(orc.id))
+      mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
+      expect((await call).text, parent).toMatch(/did not approve/)
+      expect(existsSync(join(outer, 'inner')), parent).toBe(false)
+    }
+  })
+
   it('an empty folder in any other parent is made and trusted with no card under auto, and asks first under ask (#3163)', async () => {
     const parent = join(root, 'work')
     mkdirSync(parent)

@@ -22,10 +22,10 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    program the repository chose. Guard: `sessions/manager-projects.test.ts`, `dev-services/git-untrusted.test.ts`,
    `guard/git-start`, `guard/repo-programs`, `miniapps/reach/miniapp-access.test.ts`.
 4. **A new project's trust follows where its files came from.** An existing folder and a clone start untrusted; only an
-   empty folder Centralu made starts trusted. Under `ask` one in a parent the model names asks first; one inside an
-   untrusted project does under every preset, and so does one in a named parent on a linked machine that does not say
-   whether it is inside one. Guard: `sessions/create-project.test.ts`, `sessions/clone-project.test.ts`,
-   `links/links-assistant.test.ts`.
+   empty folder Centralu made starts trusted. Under `ask` one in a parent the model names asks first. One known to
+   be inside an untrusted project asks under every preset, and so does one in a named parent where that is not known: on
+   a network share while any project is untrusted, or on a linked machine that does not say.
+   Guard: `sessions/create-project.test.ts`, `sessions/clone-project.test.ts`, `links/links-assistant.test.ts`.
 5. **`auto` waives cards, never trust.** No preset opens a trust gate, the agent depth or the role table.
    Guard: `sessions/auto-boundaries.test.ts`.
 6. **A linked machine is the person's own device, and the less trusted side.** Starting work there needs no card, but a

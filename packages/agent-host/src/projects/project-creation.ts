@@ -140,9 +140,12 @@ export class ProjectCreation {
     })
   }
 
-  private insideUntrusted(path: string): boolean {
+  private insideUntrusted(path: string): boolean | undefined {
     const at = canonicalPath(path)
-    return this.host.store.projects.projectRoots().some((p) => !p.trusted && realOs().paths.inside(canonicalPath(p.path), at))
+    const untrusted = this.host.store.projects.projectRoots().filter((p) => !p.trusted)
+    if (untrusted.some((p) => realOs().paths.inside(canonicalPath(p.path), at))) return true
+    const shareMayNameOne = untrusted.length > 0 && at.startsWith('\\\\')
+    return shareMayNameOne ? undefined : false
   }
 
   readonly home = later<() => string>("a new project's default folder")

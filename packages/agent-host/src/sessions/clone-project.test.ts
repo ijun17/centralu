@@ -166,6 +166,7 @@ describe('projects.create with a git source', () => {
       parent: centralu,
       path: join(centralu, 'game'),
       error: null,
+      insideUntrusted: false,
     })
     expect(await rpc('projects.createPreview', { name: '', source: { git: 'ext::sh' } })).toMatchObject({ error: expect.stringMatching(/ext::/) })
   })
