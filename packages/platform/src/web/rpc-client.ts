@@ -48,7 +48,7 @@ type Pending = {
 const DEFAULT_MAX_PENDING_CALLS = 512
 const DEFAULT_MAX_QUEUED_BYTES = 64 * 1024 * 1024
 
-const rpcError = (message: string, code: string, retryable: boolean) => Object.assign(new Error(message), { code, retryable })
+const rpcError = (message: string, code: string, retryable: boolean, data?: unknown) => Object.assign(new Error(message), { code, retryable, ...(data !== undefined ? { data } : {}) })
 
 const endpointUrl = (url: string): string => new URL(url).toString()
 
@@ -226,7 +226,7 @@ export class RpcClient {
     if (frame.kind === 'res') {
       const p = this.take(frame.id)
       if (!p) return
-      if (!frame.ok) return p.reject(rpcError(frame.error.message, frame.error.code, frame.error.retryable))
+      if (!frame.ok) return p.reject(rpcError(frame.error.message, frame.error.code, frame.error.retryable, frame.error.data))
       let result: unknown
       try {
         result = parseRpcResult(p.method, frame.result)
