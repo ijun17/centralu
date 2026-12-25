@@ -159,6 +159,65 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
   })
 })
 
+describe('a session that closes on a message the CLI holds (#3141)', () => {
+  const back = (events: NormalizedEvent[]) => events.flatMap((e) => (e.type === 'notice' && e.undelivered ? [e.undelivered] : []))
+  const receipt = (input: Input, state: string) => ({ type: 'command_lifecycle', command_uuid: input.uuid, state })
+
+  it.each([
+    ['before its first word', '2.1.296', [], [['hello']]],
+    ['once it queued it', '2.1.296', ['queued'], [['hello']]],
+    ['once it queued it, its version not known yet', undefined, ['queued'], [['hello']]],
+    ['once it started it', '2.1.296', ['queued', 'started'], []],
+  ])('gives it back once or not at all, by what the CLI said: %s', async (_when, version, states, words) => {
+    const { handle, events } = await session('close', version)
+    cli.answer = (input, say) => {
+      for (const state of states) say(receipt(input, state))
+    }
+    handle.send('hello', { origin: { kind: 'human' } })
+    await vi.waitFor(() => expect(cli.read).toHaveLength(1))
+    await new Promise((r) => setImmediate(r))
+    await handle.dispose()
+    await handle.dispose()
+    expect(back(events)).toEqual(words)
+  })
+
+  it('keeps a message that joined the running turn, and gives back the one behind it', async () => {
+    const { handle, events } = await ran('close-joined')
+    cli.answer = (input, say) => {
+      say(receipt(input, 'queued'))
+      if (input.message.content[0]!.text !== 'third') say(receipt(input, 'started'))
+    }
+    for (const text of ['first', 'second', 'third']) handle.send(text, { origin: { kind: 'human' } })
+    await vi.waitFor(() => expect(cli.read).toHaveLength(4))
+    await new Promise((r) => setImmediate(r))
+    await handle.dispose()
+    expect(back(events)).toEqual([['third']])
+  })
+
+  it('gives back a message it had started and lost to the refresh race, once it is written again', async () => {
+    const { handle, events } = await ran('close-race')
+    cli.answer = (input, say) => {
+      cli.answer = () => {}
+      say(receipt(input, 'started'))
+      say({ type: 'result', subtype: 'success', is_error: true, result: RACE, user_message_uuids: [input.uuid], modelUsage: {} })
+    }
+    handle.send('hello again', { origin: { kind: 'human' } })
+    await vi.waitFor(() => expect(cli.read).toHaveLength(3))
+    await handle.dispose()
+    expect(back(events)).toEqual([['hello again']])
+  })
+
+  it('keeps the message of the turn when the CLI sends no receipts', async () => {
+    cli.version = '2.1.280'
+    const { handle, events } = await ran('close-older')
+    cli.answer = () => {}
+    for (const text of ['first', 'second']) handle.send(text, { origin: { kind: 'human' } })
+    await vi.waitFor(() => expect(cli.read).toHaveLength(3))
+    await handle.dispose()
+    expect(back(events)).toEqual([['second']])
+  })
+})
+
 describe('a message with a text ahead of it', () => {
   const told = (input: Input) => ({ type: 'result', subtype: 'success', is_error: false, num_turns: 0, result: '', user_message_uuid: input.uuid, user_message_uuids: [input.uuid], modelUsage: {} })
   const texts = () => cli.read.map((r) => r.message.content[0]!.text)

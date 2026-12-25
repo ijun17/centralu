@@ -58,7 +58,7 @@ export class ClaudeSession implements SessionHandle {
   externalId: string | null = null
   private queue: ClaudeInput[] = []
   private readonly ledger: MidTurnLedger
-  private personInputs = new Map<string, ClaudeInput>()
+  private personInputs = new Map<string, ClaudeInput & { begun?: true }>()
   private turnInput: string | null = null
   private readonly readInputs: string[] = []
   private toldReads = false
@@ -265,11 +265,14 @@ export class ClaudeSession implements SessionHandle {
     }
     if (m.type === 'command_lifecycle' && m.state === 'started' && typeof m.command_uuid === 'string') {
       this.toldReads = true
-      this.readInputs.push(this.raceRetry.ownId(m.command_uuid))
+      const id = this.raceRetry.ownId(m.command_uuid)
+      this.readInputs.push(id)
+      this.begun(id)
     }
     if (this.ledger.turnRunning) this.ledger.read(this.readInputs.splice(0))
     if (m.user_message_uuid) {
       this.ledger.accept(m.user_message_uuid)
+      this.begun(m.user_message_uuid)
       if (!this.quiet.has(m.user_message_uuid)) this.turnInput = m.user_message_uuid
     }
     if (m.type === 'system' && m.subtype === 'init') this.onInit(m)
@@ -389,6 +392,16 @@ export class ClaudeSession implements SessionHandle {
   private answered(id: string): void {
     this.personInputs.delete(id)
     this.quiet.answeredWith(id)
+  }
+
+  private begun(id: string): void {
+    const input = this.personInputs.get(id)
+    if (input) this.personInputs.set(id, { ...input, begun: true })
+  }
+
+  private takenInputs(): string[] {
+    if (!this.turnStart.receipts) return this.answeredInputs()
+    return [...this.personInputs].flatMap(([id, input]) => (input.begun ? [id] : []))
   }
 
   private answeredInputs(): string[] {
@@ -605,9 +618,10 @@ export class ClaudeSession implements SessionHandle {
     this.notify?.()
     this.settleGoalKnown()
     this.opts.apps?.close()
-    for (const id of this.answeredInputs()) this.personInputs.delete(id)
+    for (const id of this.takenInputs()) this.personInputs.delete(id)
     const inputs = [...this.personInputs.values(), ...this.queue.splice(0), ...this.raceRetry.held, ...this.gated.splice(0)]
     const held = [...new Map(inputs.map((input) => [input.uuid, input])).values()]
+    this.personInputs.clear()
     this.raceRetry.cancel()
     this.cards.releaseApprovals('Session closed')
     this.cards.releaseQuestions('Session closed')
