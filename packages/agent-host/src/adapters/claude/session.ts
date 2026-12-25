@@ -7,7 +7,7 @@ import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 import { ClaudeLinks } from './exe-link.js'
 import { StartGate } from './start-gate.js'
 import type { UsageQuery } from './usage.js'
-import type { AgentProcess, CreateSessionOpts, EventSink, InputOrigin, SessionHandle } from '../contract.js'
+import type { AgentProcess, CreateSessionOpts, Disposed, EventSink, InputOrigin, SessionHandle } from '../contract.js'
 import { startToolProcess, toolNotInstalled } from '../core/tool-process.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { ClaudeStreamNormalizer } from './normalize.js'
@@ -615,7 +615,7 @@ export class ClaudeSession implements SessionHandle {
     await this.query.stopTask(taskId)
   }
 
-  async dispose(): Promise<void> {
+  async dispose(): Promise<Disposed> {
     this.turnStart.stop()
     this.ledger.close(new Error('The session closed before the parent note finished'))
     this.stopMidTurnRead()
@@ -625,6 +625,7 @@ export class ClaudeSession implements SessionHandle {
     for (const id of this.takenInputs()) this.personInputs.delete(id)
     const inputs = [...this.personInputs.values(), ...this.queue.splice(0), ...this.raceRetry.held, ...this.gated.splice(0)]
     const held = [...new Map(inputs.map((input) => [input.uuid, input])).values()]
+    const unbegun = !this.turnNamed && !this.raceRetry.sentAgain && held.some((input) => input.uuid === this.turnInput && input.words !== undefined)
     this.personInputs.clear()
     this.raceRetry.cancel()
     this.cards.releaseApprovals('Session closed')
@@ -641,6 +642,7 @@ export class ClaudeSession implements SessionHandle {
         void ended.then(() => this.launch.closing.delete(ended))
       }
     }
+    if (unbegun) return 'turn_unbegun'
   }
 
   private releaseAgents(why: string): void {

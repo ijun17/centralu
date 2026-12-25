@@ -215,6 +215,27 @@ describe('RpcClient rejects in-flight calls on disconnect (U1)', () => {
     rpc.close()
   })
 
+  it('an answer to a mail that cannot be sent is given up after 30 s and never sent; one that is sent has 180 s from then (#3164)', async () => {
+    const rpc = makeClient()
+    rpc.connect()
+    const early = rpc.call('mail.answer', { id: 'm1', text: 'Use 8080.' })
+    const givenUp = expect(early).rejects.toMatchObject({ code: 'timeout', sent: false })
+    await vi.advanceTimersByTimeAsync(20_000)
+    const late = rpc.call('mail.answer', { id: 'm2', text: 'Use 9090.' })
+    let ended = false
+    const unanswered = expect(late.finally(() => (ended = true))).rejects.toMatchObject({ code: 'timeout', sent: true })
+    await vi.advanceTimersByTimeAsync(10_000)
+    await givenUp
+    const ws = FakeWebSocket.last
+    ws.ready()
+    expect(ws.sent.filter((s) => s.includes('mail.answer')).map((s) => (JSON.parse(s) as { params: { id: string } }).params.id)).toEqual(['m2'])
+    await vi.advanceTimersByTimeAsync(179_999)
+    expect(ended).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await unanswered
+    rpc.close()
+  })
+
   it('the timeout also cleans up a call stuck in the queue — pending and queue do not grow without bound', async () => {
     const rpc = makeClient({ callTimeoutMs: 5000 })
     rpc.connect()

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import type { Platform } from '@cc/platform/ports'
 import { PlatformProvider, useCapability, usePlatform } from './PlatformProvider.jsx'
 import { useNavShortcut, useShortcut } from './shortcut.js'
@@ -87,7 +87,7 @@ export function App({
   const codeFont = useStore((s) => s.prefs.codeFont)
   const lineHeight = useStore((s) => s.prefs.lineHeight)
   const textSize = useStore((s) => s.prefs.textSize)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!prefsArrived) return
     const typography = typographyOf({ bodyFont, codeFont, lineHeight, textSize })
     applyTypography(typography)

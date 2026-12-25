@@ -2,6 +2,7 @@ import { act, createElement, Fragment, useMemo } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol/client'
+import { standInPage } from '../../../app/stand-in-page.test-helpers.js'
 import { sessionFromInfo } from '../../../store/sessionList.js'
 import { useCounts, useSidebarSessionsOf } from '../../../store/selectors.js'
 import { useStore } from '../../../store/store.js'
@@ -37,26 +38,13 @@ function Block({ projectId }: { projectId: string }) {
   })
 }
 
-function standIn(tag: string, ownerDocument: object): Element {
-  const name = tag.toUpperCase()
-  return {
-    nodeType: 1, tagName: name, nodeName: name, namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument, style: {},
-    textContent: '', appendChild() {}, insertBefore() {}, removeChild() {}, setAttribute() {}, removeAttribute() {},
-    addEventListener() {}, removeEventListener() {},
-  } as unknown as Element
-}
-
 let root: Root
 const initial = useStore.getState()
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
-  const doc = {
-    addEventListener() {}, removeEventListener() {}, defaultView: { document: { activeElement: null }, HTMLIFrameElement: class {} },
-    createElement: (tag: string) => standIn(tag, doc),
-  }
-  root = createRoot(standIn('div', doc))
+  root = createRoot(standInPage().createElement('div'))
   resetStore()
   const info = [sessionInfo('a1'), sessionInfo('a2'), sessionInfo('a3', { parentSessionId: 'a1' }), sessionInfo('b1', { projectId: 'p2' })]
   useStore.setState({ sessions: Object.fromEntries(info.map((i) => [i.id, sessionFromInfo(i)])) })
