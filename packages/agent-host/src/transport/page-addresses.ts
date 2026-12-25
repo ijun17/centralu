@@ -5,16 +5,17 @@ type Address<T> = { page: T; url: string }
 export class PageAddresses<T> {
   private readonly given = new Map<string, Address<T>>()
 
-  constructor(private readonly max: number) {}
+  constructor(
+    private readonly max: number,
+    private readonly open: (page: T) => boolean = () => false,
+  ) {}
 
   give(port: number, page: T): string {
     const key = randomBytes(32).toString('base64url')
     const url = `http://127.0.0.1:${port}/${key}/`
     this.given.set(key, { page, url })
-    for (const oldest of this.given.keys()) {
-      if (this.given.size <= this.max) break
-      this.given.delete(oldest)
-    }
+    const others = [...this.given].filter(([, address]) => !this.open(address.page))
+    for (const [oldest] of others.slice(0, -this.max)) this.given.delete(oldest)
     return url
   }
 

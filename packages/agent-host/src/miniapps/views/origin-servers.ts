@@ -2,7 +2,7 @@ import type { Server } from 'node:http'
 import { appKeyOf } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { createHttpHandler, type HttpResponse } from '../../transport/http.js'
-import { PageAddresses } from '../../transport/page-addresses.js'
+import type { PageAddresses } from '../../transport/page-addresses.js'
 import type { MiniappRef } from '../rules/ref.js'
 import { buildViewCsp } from './csp.js'
 import { withDragRelay } from './drag-relay.js'
@@ -16,7 +16,7 @@ export type ShownView = { app: MiniappRef; uri: string; doc: ViewDocument; mode:
 type Origin = { app: MiniappRef | null; pending: Promise<{ port: number; server: Server }> }
 
 export type OriginServersDeps = {
-  readonly maxPages: number
+  readonly pages: PageAddresses<string>
   readonly ports: OriginPorts
   shown(instanceId: string, key: string): Promise<ShownView | null>
   exists(app: MiniappRef): boolean
@@ -29,24 +29,14 @@ const originPath = (instanceId: string): string => `views/${instanceId}/view`
 export class OriginServers {
   private readonly origins = new Map<string, Origin>()
   private readonly closing = new Map<string, Promise<void>>()
-  private readonly pages: PageAddresses<string>
   private disposed = false
 
-  constructor(private readonly deps: OriginServersDeps) {
-    this.pages = new PageAddresses(deps.maxPages)
-  }
+  constructor(private readonly deps: OriginServersDeps) {}
 
-  async open(shown: ShownView): Promise<number> {
-    return (await this.serverOf(shown)).port
-  }
-
-  pageUrl(port: number, instanceId: string): string {
-    const address = this.pages.giveOnce(port, instanceId, (page) => page === instanceId)
+  async pageUrl(shown: ShownView, instanceId: string): Promise<string> {
+    const { port } = await this.serverOf(shown)
+    const address = this.deps.pages.giveOnce(port, instanceId, (page) => page === instanceId)
     return `${address}${originPath(instanceId)}`
-  }
-
-  forget(instanceId: string): void {
-    this.pages.forget((page) => page === instanceId)
   }
 
   closeGone(open: ReadonlySet<string>): void {
@@ -96,7 +86,7 @@ export class OriginServers {
   }
 
   private async page(key: string, address: string, path: string): Promise<HttpResponse | null> {
-    const instanceId = this.pages.at(address)?.page
+    const instanceId = this.deps.pages.at(address)?.page
     if (instanceId === undefined || path !== `/${originPath(instanceId)}`) return null
     const shown = await this.deps.shown(instanceId, key)
     if (!shown || shown.key !== key) return null

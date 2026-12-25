@@ -25,4 +25,15 @@ describe('page addresses', () => {
     }
     expect(pages.at(keyOf(a))).toEqual({ page: 'a', url: a })
   })
+
+  it('a page that is open keeps its address and takes no place from the others', () => {
+    const open = new Set(['a', 'c'])
+    const pages = new PageAddresses<string>(1, (page) => open.has(page))
+    const urls = ['a', 'b', 'c', 'd'].map((page) => pages.give(4100, page))
+    const kept = () => urls.map((url) => pages.at(keyOf(url))?.page).filter(Boolean)
+    expect(kept()).toEqual(['a', 'c', 'd'])
+    open.delete('a')
+    pages.give(4100, 'e')
+    expect(kept()).toEqual(['c'])
+  })
 })

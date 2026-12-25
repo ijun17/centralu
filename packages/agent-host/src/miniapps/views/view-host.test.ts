@@ -125,18 +125,6 @@ describe('ViewHost — opaque origin (default)', () => {
     expect((await get(first)).status).toBe(200)
   })
 
-  it('an open view keeps its address however many others were opened and closed since', async () => {
-    const { source } = fakeSource({ 'notes ui://notes/board': { html: 'x' } })
-    const { views: v } = await start(source)
-    const shown = async () => {
-      const { instanceId } = v.open(NOTES, 'ui://notes/board')
-      return { instanceId, ...(await v.frame({ app: NOTES, instanceId, hostOrigin: HOST_ORIGIN })) }
-    }
-    const kept = await shown()
-    for (let i = 0; i < 1001; i++) v.close((await shown()).instanceId)
-    expect((await v.frame({ app: NOTES, instanceId: kept.instanceId, hostOrigin: HOST_ORIGIN })).url).toBe(kept.url)
-  })
-
   it('views of one page keep one copy of its text, each view the version it was opened on', async () => {
     const docs = { 'notes ui://notes/board': { html: 'a'.repeat(MB) } }
     const { source } = fakeSource(docs)

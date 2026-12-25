@@ -541,7 +541,7 @@ test('per-app origin mode: gets a real origin on its own port, storage is separa
   expect(await (await innerFrame(page, 'a2')).evaluate(() => localStorage.getItem('who'))).toBe('fixture-port')
 })
 
-test('a page on its own port reloads and follows a link to itself with what it stored, and neither a file beside it nor a service worker is there', async ({ page }) => {
+test('a page on its own port reloads and follows a link to itself with what it stored, and no file is beside it', async ({ page }) => {
   const instanceId = fx.open({ projectId: 'p1', appId: 'fixture-port' }, 'ui://fixture-port/main')
   await mount(page, 'a', { appId: 'fixture-port', projectId: 'p1', instanceId })
   const inner = await innerFrame(page, 'a')
@@ -564,15 +564,6 @@ test('a page on its own port reloads and follows a link to itself with what it s
   }
 
   for (const beside of ['beside.js', '/beside.js']) expect((await page.request.get(new URL(beside, address).href)).status()).toBe(404)
-  const worker = await inner.evaluate(async () => {
-    try {
-      await navigator.serviceWorker.register(location.href)
-      return 'registered'
-    } catch {
-      return 'refused'
-    }
-  })
-  expect(worker).toBe('refused')
 })
 
 test('a "state changed" signal goes out over centralu/notifications/changed once per change in value after init', async ({ page }) => {

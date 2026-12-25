@@ -233,6 +233,32 @@ describe('the hub serves a linked machine’s app views (security.md §6.10)', (
     expect(pageConfig(page.body).html).toContain('still')
   })
 
+  it.each(['the hub', 'a machine'])('an open view of %s keeps its addresses however many views of the other were opened and closed since', async (whose) => {
+    const docs = { 'p1/board ui://board/main': { html: '<p>b</p>' } }
+    const remote = machine({})
+    remote.m.answer = () => ({
+      appId: 'board',
+      projectId: 'p1',
+      uri: 'ui://board/main',
+      origin: 'app',
+      resource: { contents: [{ uri: 'ui://board/main', mimeType: VIEW_MIME_TYPE, text: '<p>b</p>' }] },
+    })
+    const h = await hub(remote.m, { docs, modes: { 'p1/board': 'app' } })
+    const shownBy = async (app: MiniappRef, instanceId: string) => (await h.views.frame({ app, instanceId, hostOrigin: HOST_ORIGIN })).url
+    const onHub = async () => {
+      const { instanceId } = h.views.open(BOARD, 'ui://board/main')
+      return { url: await shownBy(BOARD, instanceId), close: () => h.views.close(instanceId) }
+    }
+    let opened = 0
+    const onMachine = async () => ({ url: await shownBy(HUB_BOARD, `m1.${String(opened++).padStart(22, '0')}`), close: () => {} })
+    const [kept, others] = whose === 'the hub' ? [onHub, onMachine] : [onMachine, onHub]
+
+    const { url } = await kept()
+    const { src } = pageConfig((await get(url)).body)
+    for (let i = 0; i < 1001; i++) (await others()).close()
+    expect([(await get(src!)).status, (await get(url)).status]).toEqual([200, 200])
+  })
+
   it('a machine that is away: the address fails, saying to retry, and the page is a 404', async () => {
     const remote = machine({ 'p1/board ui://board/main': { html: '<p>b</p>' } })
     const id = `m1.${remote.views.open(BOARD, 'ui://board/main').instanceId}`

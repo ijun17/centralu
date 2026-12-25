@@ -71,7 +71,8 @@ function fail(message: string): never {
 
 export class ViewHost {
   private readonly instances = new Map<string, Instance>()
-  private readonly pages = new PageAddresses<ViewPage>(MAX_INSTANCES)
+  private readonly pages = new PageAddresses<ViewPage>(MAX_INSTANCES, (page) => this.instances.has(page.instanceId))
+  private readonly originPages = new PageAddresses<string>(MAX_INSTANCES, (instanceId) => this.instances.has(instanceId))
   private readonly openingHomes = new Map<string, Promise<HomeView>>()
   private readonly origins: OriginServers
   private readonly remotes: RemoteDocuments
@@ -86,7 +87,7 @@ export class ViewHost {
     this.allowed = new Set(opts.allowedOrigins.filter((o) => o !== '' && o !== 'null'))
     this.log = opts.log ?? ((line) => console.error(line))
     this.leaseGraceMs = opts.leaseGraceMs ?? LEASE_GRACE_MS
-    this.origins = new OriginServers({ maxPages: MAX_INSTANCES, ports: opts.ports, shown: (id, key) => this.servedAt(id, key), exists: (app) => opts.source?.exists?.(app) ?? true })
+    this.origins = new OriginServers({ pages: this.originPages, ports: opts.ports, shown: (id, key) => this.servedAt(id, key), exists: (app) => opts.source?.exists?.(app) ?? true })
     this.remotes = new RemoteDocuments(opts.remote ?? null)
     this.unsubscribeApps = opts.source?.onAppsChanged?.(() => this.closeGoneOrigins()) ?? null
   }
@@ -243,7 +244,7 @@ export class ViewHost {
     if (csp.dropped.length) {
       this.log(`[agent-host] view ${shown.uri} (${shown.key}): CSP entries not allowed: ${csp.dropped.join(', ')}`)
     }
-    if (shown.mode === 'app') await this.origins.open(shown)
+    if (shown.mode === 'app') await this.origins.pageUrl(shown, p.instanceId)
     const { instanceId, hostOrigin } = p
     const address = this.pages.giveOnce(port, { instanceId, hostOrigin }, (page) => page.instanceId === instanceId && page.hostOrigin === hostOrigin)
     return {
@@ -288,7 +289,7 @@ export class ViewHost {
     if (!inst) return
     this.instances.delete(instanceId)
     this.pages.forget((page) => page.instanceId === instanceId)
-    this.origins.forget(instanceId)
+    this.originPages.forget((page) => page === instanceId)
     inst.release?.()
     if (!this.disposed) this.closeGoneOrigins()
   }
@@ -335,8 +336,8 @@ export class ViewHost {
     const { doc } = shown
     const allow = allowAttribute(doc.permissions)
     if (shown.mode === 'app') {
-      const port = await this.origins.open(shown)
-      const appOrigin = `http://127.0.0.1:${port}`
+      const src = await this.origins.pageUrl(shown, instanceId)
+      const appOrigin = new URL(src).origin
       return {
         status: 200,
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': buildProxyCsp(PROXY_SCRIPT_HASH, appOrigin) },
@@ -346,7 +347,7 @@ export class ViewHost {
           sandbox: SANDBOX_MINIAPP,
           allow,
           appOrigin,
-          src: this.origins.pageUrl(port, instanceId),
+          src,
         }),
       }
     }
