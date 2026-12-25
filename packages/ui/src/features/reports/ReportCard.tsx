@@ -41,7 +41,7 @@ function Origin({ report }: { report: ReportEntry }) {
 function RowParts({ preview, title, origin }: { preview: string | null; title: string; origin: ReactNode }) {
   return (
     <>
-      <span className="relative block aspect-[16/10] w-2/5 shrink-0 overflow-hidden border-r border-line bg-surface-deck">
+      <span className="relative block aspect-[16/10] w-2/5 max-w-60 shrink-0 overflow-hidden border-r border-line bg-surface-deck">
         {preview ? (
           <Preview src={preview} />
         ) : (
