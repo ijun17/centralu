@@ -46,8 +46,8 @@ function supervise(args: string[], env: NodeJS.ProcessEnv = {}): { child: ChildP
   running.push(child)
   let out = ''
   let err = ''
-  child.stdout!.on('data', (b: Buffer) => (out += stripVTControlCharacters(b.toString())))
-  child.stderr!.on('data', (b: Buffer) => (err += b.toString()))
+  child.stdout.on('data', (b: Buffer) => (out += stripVTControlCharacters(b.toString())))
+  child.stderr.on('data', (b: Buffer) => (err += b.toString()))
   const exited = new Promise<number | null>((r) => child.on('exit', (code) => r(code)))
   return { child, stdout: () => out, stderr: () => err, exited }
 }
