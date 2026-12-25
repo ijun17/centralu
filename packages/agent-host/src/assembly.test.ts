@@ -44,7 +44,6 @@ const assembled = (adapter: FakeAdapter = new FakeAdapter()) => {
     launch: takeLaunchEnv({}),
     build: 'test',
     token: 'token',
-    httpSecret: 'secret',
     port: 0,
     listening: () => undefined,
     events: () => {},

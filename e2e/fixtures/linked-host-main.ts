@@ -21,7 +21,6 @@ import { runtimeViewSource } from '../../packages/agent-host/src/miniapps/views/
 import { onMiniappListChanged } from '../../packages/agent-host/src/miniapps/rpc/miniapp-list-events.js'
 import { ViewHost } from '../../packages/agent-host/src/miniapps/views/view-host.js'
 import { OriginPorts, type PortBook } from '../../packages/agent-host/src/miniapps/views/origin-ports.js'
-import { randomBytes } from 'node:crypto'
 import { MAIL_TEXTS } from '../../packages/agent-host/src/tools/mail-texts.js'
 import { hubSelfId } from '../../packages/agent-host/src/links/self-id.js'
 
@@ -108,10 +107,8 @@ onMiniappListChanged(externalApps, () => {
   if (up) server.broadcast({ type: 'external_apps_changed' })
 })
 mgr.apps.attachRuntime(externalApps)
-const httpSecret = randomBytes(32).toString('base64url')
 let port = 0
 const views: ViewHost = new ViewHost({
-  secret: httpSecret,
   allowedOrigins,
   source: runtimeViewSource(externalApps),
   ports: new OriginPorts({

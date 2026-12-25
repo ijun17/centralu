@@ -12,7 +12,6 @@ import { VIEW_MIME_TYPE } from '../rules/view-html.js'
 import { createHash } from 'node:crypto'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
-const SECRET = 'view-host-test-secret-0123456789abcdef'
 const HOST_ORIGIN = 'http://127.0.0.1:5174'
 const NOTES: MiniappRef = { projectId: 'p1', appId: 'notes' }
 const OTHER: MiniappRef = { projectId: 'p1', appId: 'other' }
@@ -46,7 +45,6 @@ async function start(source: ViewSource | null) {
   let port: number | null = null
   const book: { raw: string | null } = { raw: null }
   views = new ViewHost({
-    secret: SECRET,
     allowedOrigins: [HOST_ORIGIN, 'tauri://localhost'],
     source,
     ports: new OriginPorts(
@@ -91,7 +89,7 @@ function pageConfig(body: string): Record<string, string> {
 }
 
 describe('ViewHost — opaque origin (default)', () => {
-  it("a view has an address of its own that tells nothing of the host's secret, and the proxy page carries the view's CSP and document together", async () => {
+  it("a view has an address of its own, and the proxy page carries the view's CSP and document together", async () => {
     const { source, reads } = fakeSource({
       'notes ui://notes/board': { html: '<p>board</p></script><script>alert(1)</script>', csp: { connectDomains: ['https://api.example.com'] } },
     })
@@ -112,7 +110,6 @@ describe('ViewHost — opaque origin (default)', () => {
     expect(cfg.html).toBe(withDragRelay('<p>board</p></script><script>alert(1)</script>'))
     expect(cfg.html).toContain(DRAG_RELAY_SCRIPT)
     expect(page.body.match(/<\/script>/g)).toHaveLength(2)
-    expect(`${frame.url}${page.body}`).not.toContain(SECRET)
     expect(reads).toEqual(['p1/notes ui://notes/board'])
   })
 
@@ -191,7 +188,6 @@ describe('ViewHost — opaque origin (default)', () => {
     for (const url of [
       good.url.replace(instanceId, other),
       good.url.replace(key, 'A'.repeat(43)),
-      good.url.replace(key, SECRET),
       good.url.replace(`/${key}`, ''),
       `${base}/${key}/`,
       `${good.url}more`,
@@ -228,7 +224,7 @@ describe('ViewHost — opaque origin (default)', () => {
 })
 
 describe('ViewHost — per-app origin', () => {
-  it("the proxy points to the app's fixed port, and that port serves only that app's view, behind a derived secret", async () => {
+  it("the proxy points to the app's fixed port, and that port serves only that app's view", async () => {
     const { source } = fakeSource(
       {
         'notes ui://notes/board': { html: '<p>notes</p>', csp: { resourceDomains: ['https://cdn.example.com'] } },
@@ -255,7 +251,6 @@ describe('ViewHost — per-app origin', () => {
 
     const src = new URL(cfg.src!)
     expect(src.origin).toBe(appOrigin)
-    expect(src.pathname).not.toContain(SECRET)
     const doc = await get(cfg.src!)
     expect(doc.status).toBe(200)
     expect(doc.body).toBe(withDragRelay('<p>notes</p>'))
@@ -264,13 +259,47 @@ describe('ViewHost — per-app origin', () => {
     expect(doc.csp).toContain("connect-src 'none'")
 
     expect((await get(cfg.src!.replace(notes.instanceId, other.instanceId))).status).toBe(404)
-    expect((await get(`${appOrigin}/${SECRET}/views/${notes.instanceId}/view`)).status).toBe(404)
-    const derived = src.pathname.split('/')[1]!
-    expect((await get(`http://127.0.0.1:${port}/${derived}/views/${notes.instanceId}/`)).status).toBe(404)
+    const key = src.pathname.split('/')[1]!
+    for (const path of ['/', '/view']) expect((await get(`http://127.0.0.1:${port}/${key}/views/${notes.instanceId}${path}`)).status).toBe(404)
+    const outer = new URL(frame.url).pathname.split('/')[1]!
+    expect(key).not.toBe(outer)
+    expect((await get(cfg.src!.replace(key, outer))).status).toBe(404)
 
     const otherCfg = pageConfig((await get((await v.frame({ app: OTHER, instanceId: other.instanceId, hostOrigin: HOST_ORIGIN })).url)).body)
     expect(otherCfg.appOrigin).not.toBe(appOrigin)
-    expect(new URL(otherCfg.src!).pathname.split('/')[1]).not.toBe(derived)
+    expect((await get(otherCfg.src!)).status).toBe(200)
+    expect((await get(otherCfg.src!.replace(otherCfg.appOrigin!, appOrigin))).status).toBe(404)
+  })
+
+  it("the page on an app's port opens at an address of its own, the same while its view is open, and nothing else opens there", async () => {
+    const { source } = fakeSource({ 'notes ui://notes/board': { html: '<p>notes</p>' } }, { notes: 'app' })
+    const { views: v } = await start(source)
+    const shown = async () => {
+      const { instanceId } = v.open(NOTES, 'ui://notes/board')
+      const { url } = await v.frame({ app: NOTES, instanceId, hostOrigin: HOST_ORIGIN })
+      const src = async () => pageConfig((await get(url)).body).src!
+      return { instanceId, src, first: await src() }
+    }
+    const [a, b] = [await shown(), await shown()]
+    expect(new URL(a.first).origin).toBe(new URL(b.first).origin)
+    expect(await a.src()).toBe(a.first)
+    const keys = [a, b].map(({ first }) => new URL(first).pathname.split('/')[1]!)
+    expect(keys[0]).toMatch(/^[\w-]{43}$/)
+    expect(keys[0]).not.toBe(keys[1])
+
+    for (const url of [a.first, `${a.first}?page=2`, b.first]) expect((await get(url)).status, url).toBe(200)
+    for (const url of [
+      a.first.replace(a.instanceId, b.instanceId),
+      a.first.replace(keys[0]!, 'A'.repeat(43)),
+      a.first.replace(`/${keys[0]}`, ''),
+      new URL('beside.js', a.first).href,
+      new URL('/beside.js', a.first).href,
+      `${a.first}/more`,
+    ])
+      expect((await get(url)).status, url).toBe(404)
+
+    v.close(a.instanceId)
+    expect([(await get(a.first)).status, (await get(b.first)).status]).toEqual([404, 200])
   })
 
   it('the same app gets the same port even after the host restarts', async () => {
@@ -416,8 +445,7 @@ describe('ViewHost — a view leased to a window (#392)', () => {
       },
     }
     const v = new ViewHost({
-      secret: SECRET,
-      allowedOrigins: [HOST_ORIGIN],
+        allowedOrigins: [HOST_ORIGIN],
       source,
       ports: new OriginPorts({ load: () => null, save: () => {} }, { log: () => {} }),
       hostPort: () => null,

@@ -940,11 +940,9 @@ describe('Platform contract: app screen (web + real host)', () => {
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
     const mgr = testHost(store, adapters, (e) => server.broadcast(e))
-    const secret = 'contract-view-secret-0123456789abcdefgh'
     let port: number | null = null
     const reads: string[] = []
     const views = new ViewHost({
-      secret,
       allowedOrigins: ['http://127.0.0.1:5174'],
       source: {
         async readResource(app, uri) {
@@ -1015,7 +1013,6 @@ describe('Platform contract: tool call from a screen (web + real host + real app
     rt.refresh()
     let port: number | null = null
     const views = new ViewHost({
-      secret: 'contract-app-secret-0123456789abcdefgh',
       allowedOrigins: ['http://127.0.0.1:5174'],
       source: runtimeViewSource(rt),
       ports: new OriginPorts({ load: () => null, save: () => {} }, { log: () => {} }),
@@ -1132,9 +1129,7 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
     })
     rt.refresh()
     let port: number | null = null
-    const secret = 'contract-home-secret-0123456789abcdefgh'
     const views = new ViewHost({
-      secret,
       allowedOrigins: ['http://127.0.0.1:5174'],
       source: runtimeViewSource(rt),
       ports: new OriginPorts({ load: () => null, save: () => {} }, { log: () => {} }),

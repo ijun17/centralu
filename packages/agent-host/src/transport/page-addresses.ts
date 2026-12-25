@@ -18,9 +18,9 @@ export class PageAddresses<T> {
     return url
   }
 
-  again(same: (page: T) => boolean): string | undefined {
+  giveOnce(port: number, page: T, same: (page: T) => boolean): string {
     const known = [...this.given].find(([, address]) => same(address.page))
-    if (!known) return undefined
+    if (!known) return this.give(port, page)
     const [key, address] = known
     this.given.delete(key)
     this.given.set(key, address)

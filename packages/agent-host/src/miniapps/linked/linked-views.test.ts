@@ -12,8 +12,6 @@ import { Qualifier } from '../../links/qualifier.js'
 import { Router, type RoutedMachine } from '../../links/router.js'
 import { METHOD_RIGHTS, ROUTES } from '../../rpc.js'
 
-const HUB_SECRET = 'linked-views-hub-secret-0123456789abcdef'
-const REMOTE_SECRET = 'linked-views-remote-secret-0123456789abc'
 const HOST_ORIGIN = 'http://127.0.0.1:5174'
 
 const closers: (() => Promise<void>)[] = []
@@ -45,7 +43,7 @@ function memoryBook() {
 
 function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = {}) {
   const book = memoryBook()
-  const views = new ViewHost({ secret: REMOTE_SECRET, allowedOrigins: [HOST_ORIGIN], source: source(docs, modes), ports: book.ports, hostPort: () => 17175, log: () => {} })
+  const views = new ViewHost({ allowedOrigins: [HOST_ORIGIN], source: source(docs, modes), ports: book.ports, hostPort: () => 17175, log: () => {} })
   closers.push(() => views.dispose())
   const m: RoutedMachine & { reachable: boolean; asked: unknown[]; answer?: (p: { instanceId: string }) => unknown } = {
     id: 'm1',
@@ -73,7 +71,6 @@ async function hub(m: RoutedMachine, own: { docs?: Record<string, Doc>; modes?: 
   const book = memoryBook()
   let port: number | null = null
   const views = new ViewHost({
-    secret: HUB_SECRET,
     allowedOrigins: [HOST_ORIGIN],
     source: source(own.docs ?? {}, own.modes ?? {}),
     ports: book.ports,
@@ -146,11 +143,7 @@ describe('the hub serves a linked machine’s app views (security.md §6.10)', (
     expect(cfg).toMatchObject({ mode: 'opaque', hostOrigin: HOST_ORIGIN, sandbox: 'allow-scripts allow-forms' })
     expect(cfg.html).toContain('from-the-machine')
     expect(cfg.html).toContain('<script')
-    for (const text of [frame.url, page.body]) {
-      expect(text).not.toContain(REMOTE_SECRET)
-      expect(text).not.toContain(HUB_SECRET)
-      expect(text).not.toContain('17175')
-    }
+    for (const text of [frame.url, page.body]) expect(text).not.toContain('17175')
     expect(remote.book.assigned()).toEqual({})
   })
 
@@ -194,6 +187,8 @@ describe('the hub serves a linked machine’s app views (security.md §6.10)', (
     expect((await get(swap(served.hubProject!.src, remoteProject))).status).toBe(404)
     expect((await get(swap(served.remoteProject!.src, hubProject))).status).toBe(404)
     expect((await get(swap(served.remoteProject!.src, remoteUser))).status).toBe(404)
+    const at = (to: string) => served.remoteProject!.src.replace(served.remoteProject!.appOrigin, served[to]!.appOrigin)
+    expect(await Promise.all(['remoteProject', 'remoteUser', 'hubProject'].map(async (to) => (await get(at(to))).status))).toEqual([200, 404, 404])
   })
 
   it('the instance decides the app, and a machine’s answer has to name its own machine', async () => {

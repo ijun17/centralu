@@ -525,8 +525,8 @@ test('per-app origin mode: gets a real origin on its own port, storage is separa
   expect(portA).toBeLessThanOrEqual(32767)
   expect(b.origin).not.toBe(a.origin)
   expect(a.referrer).toBe('')
-  const proxySecret = new URL(page.frames().find((f) => f.url().includes('/views/') && f.url().includes(`:${fx.port}/`))!.url()).pathname.split('/')[1]!
-  expect(a.href).not.toContain(proxySecret)
+  const outerKey = new URL(page.frames().find((f) => f.url().includes('/views/') && f.url().includes(`:${fx.port}/`))!.url()).pathname.split('/')[1]!
+  expect(a.href).not.toContain(outerKey)
 
   const innerA = await innerFrame(page, 'a')
   const innerB = await innerFrame(page, 'b')
@@ -539,6 +539,40 @@ test('per-app origin mode: gets a real origin on its own port, storage is separa
   await mount(page, 'a2', { appId: 'fixture-port', projectId: 'p1', instanceId: idA2 })
   expect(((await entry(view(page, 'a2'), 'connected')) as { origin: string }).origin).toBe(a.origin)
   expect(await (await innerFrame(page, 'a2')).evaluate(() => localStorage.getItem('who'))).toBe('fixture-port')
+})
+
+test('a page on its own port reloads and follows a link to itself with what it stored, and neither a file beside it nor a service worker is there', async ({ page }) => {
+  const instanceId = fx.open({ projectId: 'p1', appId: 'fixture-port' }, 'ui://fixture-port/main')
+  await mount(page, 'a', { appId: 'fixture-port', projectId: 'p1', instanceId })
+  const inner = await innerFrame(page, 'a')
+  const address = inner.url()
+  await inner.evaluate(() => localStorage.setItem('kept', 'yes'))
+
+  const leave = (how: 'reload' | 'link') =>
+    inner.evaluate((by) => {
+      const link = Object.assign(document.createElement('a'), { href: '?page=2' })
+      document.body.append(link)
+      setTimeout(() => (by === 'link' ? link.click() : location.reload()))
+    }, how)
+  for (const [how, url] of [['reload', address], ['link', `${address}?page=2`]] as const) {
+    const loaded = page.waitForEvent('framenavigated', (frame) => frame === inner)
+    await leave(how)
+    await loaded
+    expect(inner.url()).toBe(url)
+    await expect(inner.locator('#call')).toBeVisible()
+    expect(await inner.evaluate(() => localStorage.getItem('kept'))).toBe('yes')
+  }
+
+  for (const beside of ['beside.js', '/beside.js']) expect((await page.request.get(new URL(beside, address).href)).status()).toBe(404)
+  const worker = await inner.evaluate(async () => {
+    try {
+      await navigator.serviceWorker.register(location.href)
+      return 'registered'
+    } catch {
+      return 'refused'
+    }
+  })
+  expect(worker).toBe('refused')
 })
 
 test('a "state changed" signal goes out over centralu/notifications/changed once per change in value after init', async ({ page }) => {

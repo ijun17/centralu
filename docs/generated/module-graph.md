@@ -51,7 +51,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/os | base/lifecycle | 7 |
 | base/store | base/kernel | 34 |
 | base/store | base/os | 5 |
-| base/transport | base/kernel | 6 |
+| base/transport | base/kernel | 5 |
 | base/transport | base/lifecycle | 4 |
 | machines | base/kernel | 11 |
 | machines | base/lifecycle | 5 |
@@ -102,7 +102,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | miniapps/main | base/link | 17 |
 | miniapps/main | base/os | 22 |
 | miniapps/main | base/store | 6 |
-| miniapps/main | base/transport | 7 |
+| miniapps/main | base/transport | 8 |
 | miniapps/main | mail | 3 |
 | miniapps/main | miniapps/resources | 7 |
 | miniapps/main | miniapps/used-in | 4 |
@@ -316,7 +316,7 @@ other's port is no cycle.
 | base/os | base/lifecycle | 7 |
 | base/store | base/kernel | 34 |
 | base/store | base/os | 5 |
-| base/transport | base/kernel | 6 |
+| base/transport | base/kernel | 5 |
 | base/transport | base/lifecycle | 4 |
 | machines | machines port | 2 |
 | machines | mail port | 2 |

@@ -177,9 +177,9 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    record, list, event or answer, only its name. Guard: `miniapps/runtime/lifecycle.test.ts`, `app-secrets.test.ts`,
    `miniapps/process/redactor.test.ts`.
 6. **A view runs sandboxed, at an address that opens that view and nothing else, under a policy it can only tighten.**
-   A mini app with an origin of its own is loaded inside that page from its own port, where one address serves the open
-   views of that mini app only. Its instance fixes its mini app, and a declared host of this machine is dropped. Guard:
-   `e2e/app-frame.spec.ts`, `miniapps/views/view-host.test.ts`, `miniapps/views/csp.test.ts`, `transport/server.test.ts`.
+   A mini app with an origin of its own is loaded inside that page from its own port, where the same holds. Its instance
+   fixes its mini app, and a declared host of this machine is dropped. Guard: `e2e/app-frame.spec.ts`,
+   `miniapps/views/view-host.test.ts`, `miniapps/views/csp.test.ts`, `transport/server.test.ts`.
 7. **Our desktop commands answer only the main window on a local origin, and mini app content is never served from one.**
    No capability is `remote`. Guard: `tooling/desktop-permissions.test.ts`, `tooling/desktop-csp.test.ts`; serving
    from a local origin UNGUARDED.

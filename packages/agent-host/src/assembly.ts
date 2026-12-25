@@ -25,7 +25,6 @@ export type AssembleDeps = {
   launch: LaunchEnv
   build: string
   token: string
-  httpSecret: string
   port: number
   listening: () => number | undefined
   events: (e: NormalizedEvent) => void
@@ -63,7 +62,7 @@ export function assemble(deps: AssembleDeps) {
     sessions: mgr.apps,
     projects: mgr.projects.registry,
     data: mgr.appsModule.sessions,
-    views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => deps.listening() ?? null, call: (method, params) => door.get().router.handle(method, params) },
+    views: { allowedOrigins, hostPort: () => deps.listening() ?? null, call: (method, params) => door.get().router.handle(method, params) },
   })
   const hooks = wireMiniapps(mgr, apps, late)
   const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events, sweepSecrets })

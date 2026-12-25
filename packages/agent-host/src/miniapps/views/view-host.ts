@@ -45,7 +45,6 @@ type Instance = {
 }
 
 export type ViewHostOptions = {
-  secret: string
   allowedOrigins: readonly string[]
   source: ViewSource | null
   ports: OriginPorts
@@ -87,7 +86,7 @@ export class ViewHost {
     this.allowed = new Set(opts.allowedOrigins.filter((o) => o !== '' && o !== 'null'))
     this.log = opts.log ?? ((line) => console.error(line))
     this.leaseGraceMs = opts.leaseGraceMs ?? LEASE_GRACE_MS
-    this.origins = new OriginServers({ secret: opts.secret, ports: opts.ports, shown: (id, key) => this.servedAt(id, key), exists: (app) => opts.source?.exists?.(app) ?? true })
+    this.origins = new OriginServers({ maxPages: MAX_INSTANCES, ports: opts.ports, shown: (id, key) => this.servedAt(id, key), exists: (app) => opts.source?.exists?.(app) ?? true })
     this.remotes = new RemoteDocuments(opts.remote ?? null)
     this.unsubscribeApps = opts.source?.onAppsChanged?.(() => this.closeGoneOrigins()) ?? null
   }
@@ -246,7 +245,7 @@ export class ViewHost {
     }
     if (shown.mode === 'app') await this.origins.open(shown)
     const { instanceId, hostOrigin } = p
-    const address = this.pages.again((page) => page.instanceId === instanceId && page.hostOrigin === hostOrigin) ?? this.pages.give(port, { instanceId, hostOrigin })
+    const address = this.pages.giveOnce(port, { instanceId, hostOrigin }, (page) => page.instanceId === instanceId && page.hostOrigin === hostOrigin)
     return {
       url: `${address}${viewPath(instanceId)}`,
       allow: allowAttribute(shown.doc.permissions),
@@ -289,6 +288,7 @@ export class ViewHost {
     if (!inst) return
     this.instances.delete(instanceId)
     this.pages.forget((page) => page.instanceId === instanceId)
+    this.origins.forget(instanceId)
     inst.release?.()
     if (!this.disposed) this.closeGoneOrigins()
   }
@@ -335,7 +335,8 @@ export class ViewHost {
     const { doc } = shown
     const allow = allowAttribute(doc.permissions)
     if (shown.mode === 'app') {
-      const appOrigin = await this.origins.open(shown)
+      const port = await this.origins.open(shown)
+      const appOrigin = `http://127.0.0.1:${port}`
       return {
         status: 200,
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': buildProxyCsp(PROXY_SCRIPT_HASH, appOrigin) },
@@ -345,7 +346,7 @@ export class ViewHost {
           sandbox: SANDBOX_MINIAPP,
           allow,
           appOrigin,
-          src: this.origins.pageUrl(appOrigin, shown.key, instanceId),
+          src: this.origins.pageUrl(port, instanceId),
         }),
       }
     }

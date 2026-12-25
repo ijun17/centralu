@@ -4,7 +4,7 @@ import { request, type IncomingHttpHeaders } from 'node:http'
 import { connect as tcpConnect, type Socket } from 'node:net'
 import { ATTACHMENT_MAX_BASE64, PROTOCOL_VERSION, SHOWS_MINIAPP_NAMES, SHOWS_HOST_REQUESTS, parseServerFrame, type NormalizedEvent } from '@cc/protocol'
 import { HostServer, parseAllowedOrigins, versionMismatchMessage, type HostServerOptions, type RpcHandler } from './server.js'
-import { sameSecret, type HttpGate, type HttpRoute } from './http.js'
+import { sameSecret, type HttpGate } from './http.js'
 import { bridgeToken } from './bridge-token.js'
 import { limitedToken } from './limited-token.js'
 import { sessionToken } from './session-token.js'
@@ -957,16 +957,11 @@ describe('reconnect restoration', () => {
 })
 
 describe('HTTP door', () => {
-  const SECRET = 'S'.repeat(20) + 'ecret-for-the-http-gate-01'
+  const KEY = `K${'e'.repeat(41)}y`
 
-  type Seen = { method: string; path: string; query: Record<string, string>; probe?: string; params: readonly string[] }
-
-  async function startGate(http: HttpGate) {
-    server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: async () => ({ ok: true }), http })
-    return server.listen()
+  async function startGate(page: HttpGate['page'] = async (key, path) => (key === KEY && path === '/view' ? { status: 200, body: 'page' } : null)) {
+    return (await start(undefined, { http: { page } })).port
   }
-
-  const startHttp = (routes: HttpRoute[]) => startGate({ secret: SECRET, routes })
 
   function raw(port: number, method: string, path: string, headers: Record<string, string> = {}) {
     return new Promise<{ status: number; body: string; headers: IncomingHttpHeaders }>((resolve, reject) => {
@@ -980,69 +975,10 @@ describe('HTTP door', () => {
     })
   }
 
-  function echoRoutes(seen: Seen[]): HttpRoute[] {
-    return [
-      {
-        method: 'GET',
-        path: '/echo',
-        handle: (r) => {
-          seen.push({ method: r.method, path: r.path, query: Object.fromEntries(r.query), probe: r.headers['x-probe'] as string | undefined, params: r.params })
-          return { status: 200, headers: { 'Content-Type': 'text/plain' }, body: 'echo' }
-        },
-      },
-      {
-        method: 'POST',
-        path: '/echo',
-        handle: () => ({ status: 200, body: 'posted' }),
-      },
-      {
-        method: 'GET',
-        path: /\/items\/([a-z]+)\/(\d+)/,
-        handle: (r) => {
-          seen.push({ method: r.method, path: r.path, query: {}, params: r.params })
-          return { status: 200, body: `item ${r.params[0]} ${r.params[1]}` }
-        },
-      },
-      {
-        method: 'GET',
-        path: '/slow',
-        handle: async () => {
-          await quietFor(30)
-          return { status: 200, body: 'late' }
-        },
-      },
-      { method: 'GET', path: '/nothing-here', handle: () => null },
-      {
-        method: 'GET',
-        path: '/boom',
-        handle: () => {
-          throw new Error('ENOENT: /Users/someone/.centralu/secret-file')
-        },
-      },
-    ]
-  }
-
-  it('a route receives method, path, query, and headers, and can answer asynchronously', async () => {
-    const seen: Seen[] = []
-    const port = await startHttp(echoRoutes(seen))
-
-    const echo = await raw(port, 'GET', `/${SECRET}/echo?x=1&y=two`, { 'x-probe': 'hello' })
-    const posted = await raw(port, 'POST', `/${SECRET}/echo`)
-    const item = await raw(port, 'GET', `/${SECRET}/items/abc/42`)
-    const late = await raw(port, 'GET', `/${SECRET}/slow`)
-
-    expect(echo).toMatchObject({ status: 200, body: 'echo' })
-    expect(posted).toMatchObject({ status: 200, body: 'posted' })
-    expect(item).toMatchObject({ status: 200, body: 'item abc 42' })
-    expect(late).toMatchObject({ status: 200, body: 'late' })
-    expect(seen[0]).toEqual({ method: 'GET', path: '/echo', query: { x: '1', y: 'two' }, probe: 'hello', params: [] })
-    expect(seen[1]).toMatchObject({ path: '/items/abc/42', params: ['abc', '42'] })
-  })
-
   it('a page that cannot be made is not found, and the log says why without the address', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const port = await startGate({ page: async () => Promise.reject(new Error('the disk is away')) })
+      const port = await startGate(async () => Promise.reject(new Error('the disk is away')))
       expect(await raw(port, 'GET', `/${'k'.repeat(43)}/`)).toMatchObject({ status: 404 })
       expect(log.mock.calls).toEqual([['[agent-host] http page failed: the disk is away']])
     } finally {
@@ -1050,97 +986,48 @@ describe('HTTP door', () => {
     }
   })
 
-  it('a page with an address of its own opens by a GET of that address and by nothing else', async () => {
-    const KEY = 'K'.repeat(43)
-    const port = await startGate({ page: async (key, path) => (key === KEY && path === '/' ? { status: 200, body: 'page' } : null) })
-    expect(await raw(port, 'GET', `/${KEY}/`)).toMatchObject({ status: 200, body: 'page' })
-    for (const [method, path] of [['POST', `/${KEY}/`], ['GET', `/${KEY}/echo`], ['GET', `/${SECRET}/`], ['GET', `/${'L'.repeat(43)}/`]] as const)
-      expect({ method, path, status: (await raw(port, method, path)).status }).toEqual({ method, path, status: 404 })
+  it('a page with an address of its own opens by a GET of that address, whatever its query', async () => {
+    const port = await startGate()
+    for (const path of [`/${KEY}/view`, `/${KEY}/view?x=1`]) expect(await raw(port, 'GET', path)).toMatchObject({ status: 200, body: 'page' })
   })
 
-  it('a different method or a path that does not match in full is a 404', async () => {
-    const port = await startHttp(echoRoutes([]))
-
-    for (const [method, path] of [
-      ['DELETE', '/echo'],
-      ['HEAD', '/echo'],
-      ['GET', '/items/abc/42/more'],
-      ['GET', '/x/items/abc/42'],
-      ['GET', '/items/ABC/42'],
-      ['GET', '/nothing-here'],
-    ] as const) {
-      const r = await raw(port, method, `/${SECRET}${path}`)
-      expect({ method, path, status: r.status }).toEqual({ method, path, status: 404 })
-    }
-  })
-
-  it("refuses a route that only matches as a prefix: '/views/x/../../secret' is a 404 for '/views/x', and never a way past the route", async () => {
-    const seen: string[] = []
-    const port = await startHttp([{ method: 'GET', path: /\/views\/([a-z]+)/, handle: (r) => (seen.push(r.path), { status: 200, body: 'view' }) }])
-
-    const ok = await raw(port, 'GET', `/${SECRET}/views/x`)
-    const attacks = await Promise.all(['/views/x/../../secret', '/views/x/', '/views/x/y', '/api/views/x'].map((p) => raw(port, 'GET', `/${SECRET}${p}`)))
-
-    expect(ok).toMatchObject({ status: 200, body: 'view' })
-    expect(attacks.map((r) => r.status)).toEqual([404, 404, 404, 404])
-    expect(seen).toEqual(['/views/x'])
-  })
-
-  it('a handler that throws is a 500, and the reason is never carried in the response', async () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const port = await startHttp(echoRoutes([]))
-      const r = await raw(port, 'GET', `/${SECRET}/boom`)
-      expect(r.status).toBe(500)
-      expect(r.body).toBe('internal error')
-      expect(r.body).not.toContain('ENOENT')
-      const logged = spy.mock.calls.map((c) => c.join(' ')).join('\n')
-      expect(logged).toContain('ENOENT')
-      expect(logged).not.toContain(SECRET)
-    } finally {
-      spy.mockRestore()
-    }
-  })
-
-  it('reaching it without the secret is nothing but 404, indistinguishable between a wrong secret and a nonexistent route', async () => {
-    const seen: Seen[] = []
-    const port = await startHttp(echoRoutes(seen))
-    const wrong = SECRET.slice(0, -1) + (SECRET.endsWith('1') ? '2' : '1')
-    const paths = [
+  it('every other method, address and path is one and the same 404', async () => {
+    const port = await startGate()
+    const wrong = `${KEY.slice(0, -1)}z`
+    const others = [
       '/',
-      '/echo',
-      '/items/abc/42',
-      '/slow',
+      '/view',
       '/favicon.ico',
-      `/${wrong}/echo`,
-      `/${SECRET.slice(0, -1)}/echo`,
-      `/${SECRET}x/echo`,
-      `/${SECRET.toLowerCase()}/echo`,
-      `/x/${SECRET}/echo`,
-      `//${SECRET}/echo`,
-      `/%2F${SECRET}/echo`,
-      `/${encodeURIComponent(SECRET).replace('S', '%53')}/echo`,
-      `/x/../echo`,
-      `/${wrong}/../echo`,
-      `/echo?secret=${SECRET}`,
+      `/${KEY}`,
+      `/${KEY}/`,
+      `/${KEY}/view/`,
+      `/${KEY}/view/more`,
+      `/${KEY}/x/view`,
+      `/${KEY}/view/../../view`,
+      `/${wrong}/view`,
+      `/${KEY.slice(0, -1)}/view`,
+      `/${KEY}x/view`,
+      `/${KEY.toLowerCase()}/view`,
+      `/x/${KEY}/view`,
+      `//${KEY}/view`,
+      `/%2F${KEY}/view`,
+      `/${KEY.replace('K', '%4B')}/view`,
+      `/view?key=${KEY}`,
     ]
-    const answers = new Set<string>()
-    for (const method of ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']) {
-      for (const path of paths) {
-        const r = await raw(port, method, path, { 'x-secret': SECRET, authorization: `Bearer ${SECRET}` })
-        answers.add(JSON.stringify({ status: r.status, body: r.body, type: r.headers['content-type'] }))
-      }
+    const asked = [
+      ...others.map((path) => ['GET', path] as const),
+      ...['POST', 'PUT', 'DELETE', 'OPTIONS'].flatMap((method) => [...others, `/${KEY}/view`].map((path) => [method, path] as const)),
+    ]
+    for (const [method, path] of asked) {
+      const r = await raw(port, method, path, { 'x-key': KEY, authorization: `Bearer ${KEY}` })
+      expect({ method, path, status: r.status, body: r.body, type: r.headers['content-type'] }).toEqual({ method, path, status: 404, body: 'not found', type: 'text/plain; charset=utf-8' })
     }
-    const noRoute = await raw(port, 'GET', `/${SECRET}/no-such-route`)
-    answers.add(JSON.stringify({ status: noRoute.status, body: noRoute.body, type: noRoute.headers['content-type'] }))
-
-    expect([...answers]).toEqual([JSON.stringify({ status: 404, body: 'not found', type: 'text/plain; charset=utf-8' })])
-    expect(seen).toEqual([])
+    expect((await raw(port, 'HEAD', `/${KEY}/view`)).status).toBe(404)
   })
 
-  it('every response cuts off referrer — the secret is in the path, so a view must never inherit it', async () => {
-    const port = await startHttp(echoRoutes([]))
-    for (const path of [`/${SECRET}/echo`, '/echo', `/${SECRET}/nope`]) {
+  it('every response cuts off referrer — the address is in the path, so a view must never inherit it', async () => {
+    const port = await startGate()
+    for (const path of [`/${KEY}/view`, '/view', `/${KEY}/nope`]) {
       const r = await raw(port, 'GET', path)
       expect(r.headers['referrer-policy']).toBe('no-referrer')
       expect(r.headers['cache-control']).toBe('no-store')
@@ -1149,18 +1036,11 @@ describe('HTTP door', () => {
 
   it('every HTTP request is a 404 with no gate (the same as the old default)', async () => {
     const { port } = await start()
-    for (const path of ['/', '/echo', `/${SECRET}/echo`]) expect((await raw(port, 'GET', path)).status).toBe(404)
+    for (const path of ['/', '/view', `/${KEY}/view`]) expect((await raw(port, 'GET', path)).status).toBe(404)
   })
 
-  it.each(['', 'short-secret', 'x'.repeat(31), `${'y'.repeat(40)}/slash`, `${'z'.repeat(40)} space`])(
-    'rejects the secret value %j — too short, or cannot fit in one URL segment',
-    (secret) => {
-      expect(() => new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: async () => ({ ok: true }), http: { secret, routes: [] } })).toThrow(/secret/i)
-    },
-  )
-
   it("WebSocket's origin and token rules stay unchanged even with an HTTP door present", async () => {
-    const port = await startHttp(echoRoutes([]))
+    const port = await startGate()
 
     const good = connect(port, 'http://127.0.0.1:5174')
     await good.open()

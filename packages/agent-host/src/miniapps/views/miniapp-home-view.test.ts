@@ -20,7 +20,6 @@ import { ViewHost } from './view-host.js'
 import { alive } from '../../process.test-helpers.js'
 
 const FIXTURE = fileURLToPath(new URL('../runtime/test-fixtures/app.mjs', import.meta.url))
-const SECRET = 'app-home-view-test-secret-0123456789abcdef'
 const HOST_ORIGIN = 'http://127.0.0.1:5174'
 
 let fixture = ''
@@ -57,7 +56,6 @@ async function start(timing: Partial<RuntimeTiming> = {}, leaseGraceMs?: number)
   rt.refresh()
   let port: number | null = null
   views = new ViewHost({
-    secret: SECRET,
     allowedOrigins: [HOST_ORIGIN],
     source: runtimeViewSource(rt),
     ports: new OriginPorts({ load: () => null, save: () => {} }, { log: () => {} }),
