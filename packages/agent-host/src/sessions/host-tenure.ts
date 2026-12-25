@@ -47,7 +47,7 @@ export type HostTenureOwn = {
   readonly remote: Pick<SessionRemote, 'remoteAgents'>
   readonly restartPolicy: Pick<RestartPolicy, 'continuingTurns'>
   readonly toolQueries: Pick<ToolQueries, 'usageFor'>
-  readonly turnContinue: Pick<TurnContinue, 'cutTurnsStanding' | 'restore' | 'stopAll' | 'unanswered' | 'wakeAfterUpdate'>
+  readonly turnContinue: Pick<TurnContinue, 'cutTurnsStanding' | 'queueAfterUpdate' | 'restore' | 'stopAll' | 'unanswered' | 'wakeAfterUpdate'>
   readonly worktree: Pick<SessionWorktree, 'sweepAtStart'>
 }
 
@@ -177,10 +177,15 @@ export class HostTenure {
     )
     this.restoreAtStart()
     this.own().assistantSlot.renameFromOldName()
-    void this.own().handoffs.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
-    this.own().worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
     this.modules().projects.deletion.sweepUnfinishedPlaces()
     this.projectsAtStart = this.host.store.projects.listProjects().map((p) => p.id)
+  }
+
+  startPrograms(): void {
+    this.own().turnContinue.restore(this.host.meta.values())
+    this.own().turnContinue.wakeAfterUpdate()
+    void this.own().handoffs.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
+    this.own().worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
   }
 
   async tidy(): Promise<void> {
@@ -226,8 +231,7 @@ export class HostTenure {
     this.own().cards.cardRests.restore(() => false)
     this.own().remote.remoteAgents.restore()
     this.keptAtStart = goingOn
-    this.own().turnContinue.restore(this.host.meta.values())
-    this.own().turnContinue.wakeAfterUpdate(updateCuts)
+    this.own().turnContinue.queueAfterUpdate(updateCuts)
   }
 }
 

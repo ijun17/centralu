@@ -24,6 +24,7 @@ describe('the host process, started for real', () => {
       CLAUDE_CODE_MESSAGING_TOKEN: 'parent-inbox-secret',
     })
     await host.ready
+    await eventually(() => s.log().includes('PATH augmented (login shell)'), 30_000)
     const probe = s.probeEnv()
     const names = probe.split('\n').map((line) => line.split('=')[0])
     expect(names.filter((n) => (LAUNCH_VARIABLES as readonly string[]).includes(n!))).toEqual([])
@@ -158,7 +159,7 @@ describe('the host process, started for real', () => {
     expect(existsSync(home)).toBe(false)
   }, 60_000 * SLOW)
 
-  it('the log is on before PATH and the lock: a refused start says why in host.log, after the banner', () => {
+  it('the log is on before the lock: a refused start says why in host.log, after the banner', () => {
     const s = setup()
     const owner = acquireInstanceLock(s.db)
     expect(owner.ok).toBe(true)
@@ -168,24 +169,49 @@ describe('the host process, started for real', () => {
       const log = s.log()
       const banner = log.indexOf('[agent-host] started')
       expect(banner).toBeGreaterThanOrEqual(0)
-      expect(log.indexOf(`PATH augmented (${posix ? 'login shell' : 'default candidates'})`)).toBeGreaterThan(banner)
       expect(log.indexOf('Another Centralu is already using this data')).toBeGreaterThan(banner)
     } finally {
       if (owner.ok) owner.release()
     }
   }, 60_000 * SLOW)
 
-  it('the PATH its launcher hands over is the one it uses, and no login shell runs for it (#3188)', () => {
+  it('the PATH its launcher hands over is the one it uses, and no login shell runs for it (#3188)', async () => {
     const s = setup()
-    const owner = acquireInstanceLock(s.db)
-    expect(owner.ok).toBe(true)
-    try {
-      refusedHost(s, ['--db', s.db, '--port', '0'], { CC_SHELL_PATH: s.appData })
-      expect(s.log()).toContain('PATH augmented (login shell)')
-      expect(existsSync(join(s.dir, 'probe-env'))).toBe(false)
-    } finally {
-      if (owner.ok) owner.release()
-    }
+    const host = startHost(s, ['--watch-parent'], { CC_SHELL_PATH: s.appData })
+    await host.ready
+    await eventually(() => s.log().includes('PATH augmented (login shell)'), 30_000)
+    host.p.stdin.end()
+    expect(await host.exited).toBe(0)
+    expect(existsSync(join(s.dir, 'probe-env'))).toBe(false)
+  }, 60_000 * SLOW)
+
+  async function hostWhoseShellHangs() {
+    const s = setup()
+    const pidFile = join(s.dir, 'shell-pid')
+    writeFileSync(s.shell, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 30\n`)
+    const host = startHost(s, [], { CC_HOST_TOKEN: token })
+    return { host, port: await host.ready, shell: await pidIn(pidFile, 30_000) }
+  }
+
+  it.skipIf(!posix)('is ready while its login shell has not answered: the lists come at once, what runs git waits for the PATH (#3188)', async () => {
+    const { host, port, shell } = await hostWhoseShellHangs()
+    let withGit = false
+    const waiting = rpc(port, token, 'projects.list', {}).then(() => (withGit = true))
+    expect(await rpc(port, token, 'projects.list', { withoutGit: true })).toEqual([])
+    expect(await rpc(port, token, 'sessions.list', undefined)).toEqual([])
+    expect({ asked: alive(shell), withGit }).toEqual({ asked: true, withGit: false })
+    await waiting
+    await eventually(() => !alive(shell))
+    host.p.kill('SIGTERM')
+    expect(await host.exited).toBe(0)
+  }, 60_000 * SLOW)
+
+  it.skipIf(!posix)('takes the login shell it is still asking with it when it is stopped (#3188)', async () => {
+    const { host, shell } = await hostWhoseShellHangs()
+    expect(alive(shell)).toBe(true)
+    host.p.kill('SIGTERM')
+    expect(await host.exited).toBe(0)
+    await eventually(() => !alive(shell))
   }, 60_000 * SLOW)
 
   it('a store a newer Centralu wrote is refused like a lock conflict: exit 1 with the reason on stdout and in the log, no stack, the store untouched (#292)', () => {

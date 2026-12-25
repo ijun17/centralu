@@ -6,7 +6,7 @@ import { ClaudeAdapter } from '../src/adapters/claude/index.js'
 import { ensureToolPath } from '../src/env-path.js'
 import type { NormalizedEvent } from '@cc/protocol'
 
-ensureToolPath()
+await ensureToolPath()
 const require = createRequire(import.meta.url)
 const sdk = require('@anthropic-ai/claude-agent-sdk')
 const adapter = new ClaudeAdapter({ userSettings: false })

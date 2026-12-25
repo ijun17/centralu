@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isAway } from '@cc/core'
-import { pausedOnBackground, SessionState, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
+import { pausedOnBackground, RpcMethods, SessionState, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
 import { answerGuard } from '../features/approval/answerGuard.js'
 import { PENDING_EVENTS_MAX, PENDING_EVENTS_MAX_AGE_MS, useStore } from './store.js'
@@ -93,6 +93,21 @@ describe('the first screen (#3188)', () => {
     }
     expect(await shownAfter(git, { ...git, branch: 'older' })).toEqual(git)
     expect(await shownAfter({ ...git, branch: '', unknown: true }, { ...git, branch: 'slow' })).toMatchObject({ branch: 'slow' })
+  })
+
+  it('is ready on a host that answers only what starts no program, its login shell not having answered yet', async () => {
+    const { mock } = await withProject()
+    const answered = ['projects.list', 'sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'apps.list', 'themes.list', 'machines.list', 'workspace.load']
+    const calls = mock as unknown as Record<string, Record<string, () => Promise<unknown>> | undefined>
+    for (const method of Object.keys(RpcMethods).filter((m) => !answered.includes(m))) {
+      const [area, name] = method.split('.') as [string, string]
+      const api = calls[area]
+      if (typeof api?.[name] === 'function') vi.spyOn(api, name).mockReturnValue(new Promise(() => {}))
+    }
+    const listed = vi.spyOn(mock.projects, 'list')
+    await useStore.getState().attach(mock)
+    expect(useStore.getState()).toMatchObject({ workspaceReady: true, connection: 'connected', toast: null })
+    expect(listed.mock.calls).toEqual([[{ withoutGit: true }]])
   })
 
   it('asks the tools themselves on a host that does not know the shorter question', async () => {

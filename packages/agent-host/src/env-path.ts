@@ -1,4 +1,4 @@
-import { spawnSync, type SpawnOptions } from 'node:child_process'
+import { spawn, type SpawnOptions } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join, win32 } from 'node:path'
@@ -34,61 +34,79 @@ export function fallbackDirs(
   ]
 }
 
-const PROBE_TIMEOUT_MS = 3000
+const PROBE_TIMEOUT_MS = 5000
+const MARK = '__CC_PATH__:'
 
-export function probeLoginShell(
+export async function probeLoginShell(
   platform: NodeJS.Platform = process.platform,
   env: Env = process.env,
   timeoutMs: number = PROBE_TIMEOUT_MS,
-): string[] {
-  if (platform === 'win32') return []
-  const shell = env.SHELL
+): Promise<string[]> {
+  const shell = platform === 'win32' ? undefined : env.SHELL
   if (!shell || !existsSync(shell)) return []
   const detached: Pick<SpawnOptions, 'detached'> = { detached: true }
-  const r = spawnSync(shell, ['-ilc', 'command -p echo; command -p echo "__CC_PATH__:$PATH"'], {
-    encoding: 'utf8',
+  const child = spawn(shell, ['-ilc', `command -p echo; command -p echo "${MARK}$PATH"`], {
     windowsHide: true,
-    timeout: timeoutMs,
-    killSignal: 'SIGKILL',
     stdio: ['ignore', 'pipe', 'ignore'],
     env: { ...env, TERM: 'dumb', CI: '1' },
     ...detached,
   })
-  if (r.error && r.pid > 1) {
-    try {
-      process.kill(-r.pid, 'SIGKILL')
-    } catch {}
-  }
-  const line = (r.stdout ?? '')
-    .split('\n')
-    .map((l) => l.trim())
-    .find((l) => l.startsWith('__CC_PATH__:'))
-  return line ? foldersOf(line.slice('__CC_PATH__:'.length)) : []
+  return new Promise((resolve) => {
+    let said = ''
+    let answered = false
+    const answer = (lines: string[]) => {
+      const line = lines.map((l) => l.trim()).find((l) => l.startsWith(MARK))
+      answered ||= line !== undefined
+      if (line) resolve(foldersOf(line.slice(MARK.length)))
+    }
+    const giveUp = () => {
+      answer(said.split('\n'))
+      child.stdout.destroy()
+      resolve([])
+    }
+    const endGroup = () => {
+      if (!child.pid || child.pid <= 1) return
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {}
+    }
+    const limit = setTimeout(() => {
+      endGroup()
+      setImmediate(giveUp)
+    }, timeoutMs)
+    const over = () => {
+      clearTimeout(limit)
+      process.off('exit', endGroup)
+      giveUp()
+    }
+    const overOnceAnsweredAndGone = () => {
+      if (answered && (child.exitCode !== null || child.signalCode !== null)) over()
+    }
+    process.on('exit', endGroup)
+    child.stdout.setEncoding('utf8').on('data', (text: string) => {
+      said += text
+      if (!answered) answer(said.split('\n').slice(0, -1))
+      overOnceAnsweredAndGone()
+    })
+    child.once('error', over)
+    child.once('close', over)
+    child.once('exit', overOnceAnsweredAndGone)
+  })
 }
 
 const foldersOf = (path: string): string[] => path.split(delimiter).filter(Boolean)
 
-let cachedShellPath: string[] | null = null
+export type ToolPath = { path: string; source: 'shell' | 'fallback' | 'unchanged'; shell: string[] }
 
-export function __resetToolPathCache(): void {
-  cachedShellPath = null
-}
-
-export function ensureToolPath(askedByTheLauncher = ''): { path: string; source: 'shell' | 'fallback' | 'unchanged' } {
+export async function ensureToolPath(askedByTheLauncher = ''): Promise<ToolPath> {
+  const shell = askedByTheLauncher || process.platform === 'win32' ? foldersOf(askedByTheLauncher) : await probeLoginShell().catch(() => [])
   const current = foldersOf(process.env.PATH ?? '')
-
-  cachedShellPath ??= askedByTheLauncher ? foldersOf(askedByTheLauncher) : probeLoginShell()
-  const fromShell = cachedShellPath
-  const source = fromShell.length > 0 ? 'shell' : 'fallback'
-  const candidates = fromShell.length > 0 ? fromShell : fallbackDirs().filter((p) => existsSync(p))
-
-  const merged = [...new Set([...current, ...candidates])]
+  const merged = [...new Set([...current, ...(shell.length > 0 ? shell : fallbackDirs().filter((p) => existsSync(p)))])]
   if (merged.length === current.length && merged.every((p, i) => p === current[i])) {
-    return { path: process.env.PATH ?? '', source: 'unchanged' }
+    return { path: process.env.PATH ?? '', source: 'unchanged', shell }
   }
-
   process.env.PATH = merged.join(delimiter)
-  return { path: process.env.PATH, source }
+  return { path: process.env.PATH, source: shell.length > 0 ? 'shell' : 'fallback', shell }
 }
 
 export function whichTool(
