@@ -96,7 +96,7 @@ export function arrivalOf(c: Partial<Pick<InboxCandidate, 'pendingApproval' | 'p
   if (card !== undefined) return { what: `card:${card}`, sharedCause: false }
   const stop = turnStop(c)
   if (stop?.kind === 'error') return { what: 'error', sharedCause: false }
-  return stop?.kind === 'stopped' ? { what: `stop:${stop.reason}`, sharedCause: stop.reason !== 'interrupted' } : null
+  return stop?.kind === 'stopped' ? { what: `stop:${stop.reason}`, sharedCause: stop.reason !== 'interrupted' && !stop.undelivered } : null
 }
 
 export function nextWaitingSession(inbox: readonly InboxItem[], currentId: string | null): string | null {

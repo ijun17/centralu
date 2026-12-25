@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { inInbox, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { LIMIT_NOTE, NETWORK_NOTE } from '../adapters/input-receipts.js'
+import { undeliveredNotice } from '../adapters/session-kit.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { tempRoot } from '../temp-dir.test-helpers.js'
@@ -79,6 +80,19 @@ describe('a turn the network stopped (#2238)', () => {
     expect(lines(id, 'continue').at(-1)?.text).toBe('The network is back, so Centralu continued this turn.')
     expect(a.session(id).state).toBe('working')
     expect(a.session(id).interruption ?? null).toBeNull()
+  })
+
+  it('is continued all the same when it stands over a message its session never got, which stays (#3166)', async () => {
+    const { a, id, handle } = await cutByNetwork()
+    handle.emit(undeliveredNotice(id, 1, 'were still queued when the session closed', ['and the docs'], true)!)
+    const { interruption } = a.session(id)
+    expect(interruption).toMatchObject({ reason: 'network', autoContinue: { tries: 0 }, undelivered: true })
+    online = true
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS)
+    expect(handle.sent).toEqual([NETWORK_NOTE])
+    handle.emit({ type: 'turn_complete', sessionId: id })
+    expect(a.session(id).interruption).toEqual({ reason: 'interrupted', at: interruption!.at, undelivered: true })
+    expect(inInbox(a.session(id))).toBe(true)
   })
 
   it('goes on at once after the computer slept: a tick that came late probes now', async () => {

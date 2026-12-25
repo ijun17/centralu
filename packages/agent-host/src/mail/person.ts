@@ -162,7 +162,13 @@ export class MailPerson {
   changeEvent(c: MailChange): Extract<NormalizedEvent, { type: 'mail_changed' }> {
     const toPerson = c.recipients.includes(PERSON)
     const arrived = c.arrived && toPerson ? this.arrival(c.messageId) : undefined
-    return { type: 'mail_changed', toPerson, ...(arrived ? { arrived } : {}) }
+    const chain = toPerson ? undefined : this.chainOfAgents(c.messageId)
+    return { type: 'mail_changed', toPerson, ...(arrived ? { arrived } : {}), ...(chain === undefined ? {} : { chain }) }
+  }
+
+  private chainOfAgents(messageId: string): string | undefined {
+    const m = this.records.messages.message(messageId)
+    return m && m.sender !== PERSON ? m.rootId : undefined
   }
 
   private arrival(messageId: string): { messageId: string; from: MailParty; needsReply: boolean; preview: string } | undefined {

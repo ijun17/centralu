@@ -24,6 +24,8 @@ import { QuietInputs } from './quiet-inputs.js'
 import { ClaudeRaceRetry, type RaceMsg } from './refresh-race.js'
 import { TURN_START_MS, TurnStartWait } from './turn-start.js'
 import { tracksInputs } from './tracked-input.js'
+import { modelWindow } from './turn-ending.js'
+import { filled, type Obj } from '../../kernel/json-value.js'
 import { initSurfaceLines } from './surface.js'
 import { ClaudeScheduleLook } from './schedule-look.js'
 import { keepAttachedAppMarks } from '../tool-titles.js'
@@ -38,7 +40,7 @@ const ofPerson = (input: ClaudeInput): boolean => !input.quiet && !input.parentN
 
 const PROCESS_LOST = 'The session process ended before this agent reported back'
 
-type StreamMsg = { type?: string; session_id?: string; subtype?: string; slash_commands?: unknown; claude_code_version?: unknown; capabilities?: unknown; user_message_uuid?: string; user_message_uuids?: unknown; num_turns?: unknown; parent_tool_use_id?: string | null; command_uuid?: unknown; state?: unknown }
+type StreamMsg = { type?: string; session_id?: string; subtype?: string; slash_commands?: unknown; claude_code_version?: unknown; capabilities?: unknown; user_message_uuid?: string; user_message_uuids?: unknown; num_turns?: unknown; parent_tool_use_id?: string | null; command_uuid?: unknown; state?: unknown; modelUsage?: unknown }
 
 export type ClaudeLaunch = {
   windows: boolean
@@ -280,6 +282,7 @@ export class ClaudeSession implements SessionHandle {
     if (m.type === 'assistant') this.raceRetry.seen(msg as RaceMsg)
     let events = this.stream.push(msg)
     if (m.type === 'result') {
+      Object.assign(this.modelUsage, m.modelUsage)
       const named = Array.isArray(m.user_message_uuids) ? m.user_message_uuids.filter((x): x is string => typeof x === 'string') : []
       const ids = named.length === 0 && m.user_message_uuid ? [m.user_message_uuid] : named
       if (this.quiet.tookResult(ids, m.num_turns === 0) && !this.cliTurnRan) {
@@ -498,22 +501,23 @@ export class ClaudeSession implements SessionHandle {
       if (asked < this.contextApplied) return
       this.contextApplied = asked
       const used = Number(usage?.totalTokens ?? 0)
-      const window = Number(usage?.maxTokens ?? 0)
-      this.contextWindow = window > 0 ? window : null
-      if (window > 0 && used >= 0 && used <= window) {
-        const model = typeof usage?.model === 'string' && usage.model ? usage.model : undefined
+      const limit = Number(usage?.maxTokens ?? 0)
+      const model = filled(usage?.model) ?? undefined
+      const own = model ? modelWindow(this.modelUsage, model) : null
+      const window = own ?? limit
+      if (limit > 0 && used >= 0 && used <= window) {
         const threshold = Number(usage?.autoCompactThreshold ?? 0)
         const compactAt = claudeCompactAt(this.opts, threshold)
-        this.emit({ type: 'context_update', sessionId: this.sessionId, used, window, exactness: 'exact', ...(model ? { model } : {}), ...(compactAt !== undefined ? { compactAt } : {}) })
-        this.checkCompactPoint(threshold)
+        this.emit({ type: 'context_update', sessionId: this.sessionId, used, window, exactness: 'exact', ...(own ? {} : { capped: true }), ...(model ? { model } : {}), ...(compactAt !== undefined ? { compactAt } : {}) })
+        this.checkCompactPoint(threshold, limit)
       }
     } catch {}
   }
 
-  private checkCompactPoint(reported: number): void {
+  private checkCompactPoint(reported: number, limit: number): void {
     if (this.compactPointSaid) return
     const passed = this.opts.autoCompactTokens ? claudeAutoCompactWindow(this.opts.autoCompactTokens) : undefined
-    const expected = compactPointOff(passed, reported, this.contextWindow)
+    const expected = compactPointOff(passed, reported, limit)
     if (expected === null) return
     this.compactPointSaid = true
     console.error(`[claude] ${this.sessionId.slice(0, 8)} compacts at ${reported} tokens, not the ${expected} Centralu asked for`)
@@ -521,7 +525,7 @@ export class ClaudeSession implements SessionHandle {
   private compactPointSaid = false
   private contextAsked = 0
   private contextApplied = 0
-  private contextWindow: number | null = null
+  private readonly modelUsage: Obj = {}
 
   interrupt(): void {
     this.ledger.stopByPerson()

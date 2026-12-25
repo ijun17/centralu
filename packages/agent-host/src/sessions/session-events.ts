@@ -30,7 +30,7 @@ import type { SessionsModules } from './other-modules.js'
 
 const QUIET = { origin: { kind: 'channel', server: 'centralu' }, quiet: true } as const
 
-export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts } & TurnHooksHost
+export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'saveIfChanged' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts } & TurnHooksHost
 
 export type SessionEventsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'notBeingRemoved' | 'openSession'>
@@ -170,7 +170,7 @@ export class SessionEvents {
     if (by !== undefined) this.host.writeSession(m, { turnBy: by })
     const seq = this.own().record.persistMessage(e, m)
     if (e.type === 'tool_call' || e.type === 'tool_result') this.observeCommit(e, m)
-    this.host.store.sessions.upsertSession(m)
+    this.host.saveIfChanged(m, () => this.host.store.sessions.upsertSession(m))
     return { seq, endedTurn, interruptionBefore, by }
   }
 
@@ -242,11 +242,11 @@ export class SessionEvents {
   private shareOf(e: Extract<NormalizedEvent, { type: 'context_update' }>): NormalizedEvent {
     const m = this.host.meta.get(e.sessionId)
     if (!m) return e
-    this.own().context.modelWindows.note(m, e.window, e.model)
-    const { window, capped } = this.own().context.modelWindows.shareWindow(m, e.window)
-    const { compactAt: said, ...rest } = e
+    const model = (this.own().processes.running.get(m.id) ?? m).model
+    const window = this.own().context.modelWindows.shareWindow({ ...m, model }, e)
+    const { compactAt: said, capped: _capped, ...rest } = e
     const compactAt = said !== undefined && said > 0 && said < window ? said : null
-    return { ...rest, window, ...(capped ? { capped: true } : {}), ...(compactAt !== null ? { compactAt } : {}) }
+    return { ...rest, window, ...(compactAt !== null ? { compactAt } : {}) }
   }
 
   applyStateHint(e: NormalizedEvent, m: Readonly<SessionInfo>): void {
