@@ -58,7 +58,7 @@ export function raiseSession(before: SessionSummary, now: SessionSummary, event:
   const lossToSay = lossSaid(now)
   const at = now.interruption?.at
   const told = toldLoss.get(now.id)
-  if (lossToSay && told?.at === at && lossToSay <= told.said) return
+  if (lossToSay && told && told.at === at && lossToSay <= told.said) return
   const nothingMore = lossToSay <= lossSaid(before)
   const sameLoss = lossToSay > 0 && before.interruption?.at === at
   if (nothingMore && sameLoss) return
