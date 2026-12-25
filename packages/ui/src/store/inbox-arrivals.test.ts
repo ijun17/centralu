@@ -139,8 +139,26 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     mock.emit({ type: 'interruption', sessionId, interruption })
     fails(sessionId, 3)
     await settled()
-    expect(mock.notifications).toHaveLength(1)
+    const said = state === 'working' ? 'stopped with an error: the API key is not valid. It did not get your message. Send it again' : 'stopped before it got your message. Send it again'
+    expect(mock.notifications.map((n) => n.body)).toEqual([`Session ${sessionId} ${said}`])
     expect(computeInbox(useStore.getState()).map((i) => i.id)).toEqual([sessionId])
+    expect(claimed.keys).toEqual([`stop:interrupted:${sessionId}:at 7`])
+  })
+
+  it.each<[string, Omit<Interruption, 'at'>]>([['a stop', { reason: 'limit' }], ['a wait', { reason: 'limit', autoContinue: { at: 90, tries: 0 } }]])('a loss that a window opened with, under %s, raises nothing as the next turn takes the stop away (#3166)', async (_, stop) => {
+    const mock = new MockPlatform()
+    const interruption = { ...stop, at: 17, undelivered: true }
+    const sessionId = `held-${stop.autoContinue ? 'wait' : 'stop'}`
+    mock.heldSessions.set(sessionId, sessionInfo(sessionId, { state: 'error', interruption }))
+    useStore.setState({ appFocused: false })
+    await useStore.getState().attach(mock)
+    const alone = { reason: 'interrupted' as const, at: 17, undelivered: true }
+    for (const next of [{ reason: stop.reason, at: 17, undelivered: true }, alone]) mock.emit({ type: 'interruption', sessionId, interruption: next })
+    mock.emit({ type: 'state_change', sessionId, state: 'working' })
+    mock.emit({ type: 'turn_complete', sessionId })
+    await settled()
+    expect(computeInbox(useStore.getState()).map((i) => i.id)).toEqual([sessionId])
+    expect([lines(), claimed.keys]).toEqual([[], []])
   })
 
   it('a limit over a lost message notifies once with both, for each session, and not again after the next turn (#3166)', async () => {

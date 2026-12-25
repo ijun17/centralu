@@ -372,6 +372,7 @@ test('a limit over a message its session never got says both, and offers Continu
   await newSession(page, 'alpha', 'In front')
   await page.evaluate((s) => {
     const m = (window as any).__mock
+    m.emit({ type: 'state_change', sessionId: s, state: 'working' })
     m.emit({ type: 'interruption', sessionId: s, interruption: { reason: 'limit', at: Date.now(), undelivered: true } })
     m.emit({ type: 'state_change', sessionId: s, state: 'waiting_input', reason: 'interrupted' })
   }, sid)

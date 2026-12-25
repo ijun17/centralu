@@ -28,7 +28,7 @@ export function interruptionAfter(
     }
     case 'notice':
       if (!e.closed) return undefined
-      return unseenFrom(now, { reason: 'interrupted', at: now, ...(session.interruption?.reason === 'reconnecting' ? null : session.interruption), undelivered: true })
+      return { ...unseenFrom(now, { reason: 'interrupted', at: now, ...(session.interruption?.reason === 'reconnecting' ? null : session.interruption) }), undelivered: true }
     case 'turn_complete':
       return null
     case 'state_change':
@@ -50,8 +50,8 @@ function raisedAgain(standing: Interruption | null | undefined, error: string, n
 export const overLoss = <T extends Interruption | null | undefined>(standing: Interruption | null | undefined, stop: T): T | Interruption | null =>
   stop === null ? lossWithoutStop(standing) : stop && unseenLoss(standing) ? { ...stop, undelivered: true } : stop
 
-export function unseenFrom(now: number, { seen: _, ...stop }: Interruption): Interruption {
-  return { ...stop, at: now }
+export function unseenFrom(now: number, { seen, undelivered, ...stop }: Interruption): Interruption {
+  return { ...stop, at: now, ...(undelivered && !seen ? { undelivered } : {}) }
 }
 
 function limitReset(e: NormalizedEvent, limit: SessionLimit | undefined, now: number): number | undefined {

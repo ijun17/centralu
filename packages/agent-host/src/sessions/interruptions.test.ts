@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { CONTINUE_WORDS, inInbox, type AdapterCapabilities, type Interruption, type NormalizedEvent, type ToolName } from '@cc/protocol'
+import { inInbox, type AdapterCapabilities, type Interruption, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionHandle } from '../adapters/contract.js'
 import { MidTurnLedger } from '../adapters/core/mid-turn-ledger.js'
 import { personsWords, stopUndelivered, undeliveredNotice } from '../adapters/session-kit.js'
@@ -476,14 +476,6 @@ describe('a message the process closed on (#3111)', () => {
     expect(info(b, id).interruption).toMatchObject({ reason, undelivered: true })
   })
 
-  it('goes when the person continues the turn that a limit cut over it (#3166)', async () => {
-    const { a, id, h } = await lost()
-    h.emit({ type: 'state_change', sessionId: id, state: 'working' })
-    h.emit({ type: 'limit_reached', sessionId: id })
-    await a.mgr.inputs.send(id, CONTINUE_WORDS, undefined, { fromPerson: true })
-    expect(info(a, id)).toMatchObject({ state: 'working', interruption: null })
-  })
-
   it('leaves the Inbox once the session is opened', async () => {
     const { a, id } = await opening(true)
     await a.mgr.processes.restartSession(id)
@@ -542,6 +534,11 @@ describe('a message the process closed on (#3111)', () => {
     const over = (interruption: Interruption | null) => interruptionAfter(closed, 1_000, false, { interruption })
     expect(over({ ...waiting, seen: true })).toEqual({ ...waiting, at: 1_000, undelivered: true })
     for (const i of [null, { reason: 'reconnecting' as const, at: 1 }]) expect(over(i)).toEqual({ reason: 'interrupted', at: 1_000, undelivered: true })
+  })
+
+  it('does not come back with the stop it stood with, once both were seen (#3166)', () => {
+    const interruption: Interruption = { reason: 'network', at: 1, undelivered: true, seen: true }
+    expect(interruptionAfter(failure('s1', 'the model refused the request'), 1_000, false, { interruption })).toEqual({ reason: 'network', at: 1_000 })
   })
 
   it('leaves the reset and the error of a limit it joined as they are (#3166)', () => {

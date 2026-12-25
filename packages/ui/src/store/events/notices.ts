@@ -39,15 +39,16 @@ export function raiseRow(id: string, event: string, set: StoreSet, get: StoreGet
 
 const arrivalKey = ({ what, sharedCause }: Arrival, s: SessionSummary, id: string | undefined): string => {
   if (sharedCause) return what
-  return `${what}:${s.id}:${what.startsWith('card:') ? '' : (id ?? s.lastSeq)}`
+  const loss = s.interruption?.undelivered ? `at ${s.interruption.at}` : undefined
+  return `${what}:${s.id}:${what.startsWith('card:') ? '' : (loss ?? id ?? s.lastSeq)}`
 }
 
 const toldLoss = new Map<string, number>()
 
 function lossSaid(s: SessionSummary): 0 | 1 | 2 {
   const stop = turnStop(s)
-  if (stop?.kind !== 'stopped' || !stop.undelivered) return 0
-  return stop.error ? 2 : 1
+  if (!stop || !s.interruption?.undelivered) return 0
+  return stop.kind === 'stopped' && !stop.error ? 1 : 2
 }
 
 export function raiseSession(before: SessionSummary, now: SessionSummary, event: string | undefined, set: StoreSet, get: StoreGet): void {
@@ -57,7 +58,9 @@ export function raiseSession(before: SessionSummary, now: SessionSummary, event:
   const lossToSay = lossSaid(now)
   const at = now.interruption?.at
   if (lossToSay && toldLoss.get(now.id) === at) return
-  if (lossToSay <= lossSaid(before) && waitsFor(before) !== null && arrivalOf(before)?.what === arrival.what) return
+  const sameLoss = lossToSay > 0 && before.interruption?.at === at
+  const sameArrival = waitsFor(before) !== null && arrivalOf(before)?.what === arrival.what
+  if (lossToSay <= lossSaid(before) && (sameLoss || sameArrival)) return
   if (lossToSay && at !== undefined) toldLoss.set(now.id, at)
   if (unseenStop(now) && get().appFocused && sessionOnScreen(get(), now.id)) return
   raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => arrivalOf(it)?.what === arrival.what)
