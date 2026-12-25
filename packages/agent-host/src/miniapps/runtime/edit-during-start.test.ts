@@ -25,7 +25,7 @@ let rt: Miniapps
 
 const inside = () => rt as unknown as Inside
 const ranFile = () => join(fixture, 'ran')
-const ran = () => (files.existsSync(ranFile()) ? files.readFileSync(ranFile(), 'utf8').trim().split('\n') : [])
+const ran = () => (files.existsSync(ranFile()) ? files.readFileSync(ranFile(), 'utf8').split('\n').filter(Boolean) : [])
 const starts = (count: number) => until(ran, (versions) => versions.length === count)
 const save = (version: string) => files.writeFileSync(join(notes, 'version.txt'), version)
 const letStart = (...numbers: number[]) => {

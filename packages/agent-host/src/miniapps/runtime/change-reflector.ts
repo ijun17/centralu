@@ -63,11 +63,11 @@ export class ChangeReflector {
       if (!e || this.host.blocker(e, { fresh: true }) || this.host.disposed()) return false
       const L = e.life
       if (L.stamp === null) return false
+      while (L.inflight > 0) await this.host.lifecycle.drain(e, 60_000)
+      if (this.host.find(ref) !== e || this.host.disposed()) return false
       const stamp = folderFingerprint(e.dir)
       if (stamp === L.stamp) return false
       if (L.gaveUp) L.revivedBySave = true
-      while (L.inflight > 0) await this.host.lifecycle.drain(e, 60_000)
-      if (this.host.find(ref) !== e || this.host.disposed()) return false
       const pid = L.proc?.child.pid
       L.proc?.log.note(`reloading: ${why}`)
       void this.host.lifecycle.halt(e, why)

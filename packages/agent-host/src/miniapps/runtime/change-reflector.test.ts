@@ -7,12 +7,13 @@ import { DEFAULT_TIMING } from './runtime-types.js'
 
 let onDisk = ''
 let reloads = 0
+let startedFrom: string | undefined
 
 vi.mock('../found/fingerprint.js', () => ({ folderFingerprint: vi.fn(() => onDisk) }))
 
 const reads = vi.mocked(folderFingerprint)
 
-function runningMiniapp(): { write(code?: string): void } {
+function runningMiniapp(): { write(code?: string): void; beginCall(): () => void } {
   const e = newEntry(
     { key: 'p1', projectId: 'p1', root: 'proj', trusted: true },
     { folder: 'notes', dir: 'notes', hash: null, manifest: null, error: null, warnings: [] },
@@ -20,13 +21,16 @@ function runningMiniapp(): { write(code?: string): void } {
   )
   e.life.proc = { alive: true, child: { pid: 1 }, log: { note: () => {} } } as unknown as MiniappProcess
   e.life.stamp = onDisk
+  let callEnded = Promise.resolve()
   const reflector = new ChangeReflector({
     timing: DEFAULT_TIMING,
     disposed: () => false,
     lifecycle: {
       halt: () => Promise.resolve(),
-      use: () => {
+      drain: () => callEnded,
+      use: (_e: unknown, _fn: unknown, stamp?: string) => {
         reloads++
+        startedFrom = stamp
         return Promise.resolve()
       },
     } as unknown as ReflectHost['lifecycle'],
@@ -40,6 +44,15 @@ function runningMiniapp(): { write(code?: string): void } {
     write: (code) => {
       onDisk = code ?? onDisk
       reflector.folderChanged(e)
+    },
+    beginCall: () => {
+      let end = () => {}
+      callEnded = new Promise((resolve) => (end = resolve))
+      e.life.inflight = 1
+      return () => {
+        e.life.inflight = 0
+        end()
+      }
     },
   }
 }
@@ -103,5 +116,18 @@ describe('when a changed folder is loaded', () => {
     expect(reloads).toBe(0)
     await pass(2_000)
     expect(reloads).toBe(1)
+  })
+
+  it('once calls have ended, as it is then', async () => {
+    const miniapp = runningMiniapp()
+    const endCall = miniapp.beginCall()
+    miniapp.write('one')
+    await pass(2_000)
+    onDisk = 'two'
+    expect(reloads).toBe(0)
+    endCall()
+    await pass(0)
+    expect(reloads).toBe(1)
+    expect(startedFrom).toBe('two')
   })
 })
