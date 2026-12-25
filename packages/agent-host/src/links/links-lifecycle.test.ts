@@ -175,6 +175,32 @@ describe('a hub linked to another host (#82)', () => {
     expect(back.unreachable).toBeUndefined()
   })
 
+  it('a message still on its way there when the link drops is in the read that waits for it once the link is back (#3225)', async () => {
+    const remote = await remoteHost()
+    const p = await trustedProject(remote.mgr, folder())
+    const hub = await hubHost(() => lineFor(remote.port))
+    await eventually(() => status(hub) === 'connected')
+    const u = await ui(hub.port)
+    const s = await u.call('agents.createSession', { projectId: `m1.${p.id}`, cwd: p.path, tool: 'claude' })
+    const deliver = remote.mgr.events.deliver.bind(remote.mgr.events)
+    let start: (() => void) | undefined
+    remote.mgr.events.deliver = async (...given) => {
+      await new Promise<void>((r) => (start = r))
+      return deliver(...given)
+    }
+    const sent = u.call('agents.send', { sessionId: s.id, text: 'far words' }).catch((e) => e)
+    await eventually(() => start !== undefined)
+    for (const ws of (remote.server as unknown as { clients: Set<{ terminate(): void }> }).clients) ws.terminate()
+    expect(await sent).toMatchObject({ data: { reason: 'dropped' } })
+    await eventually(() => status(hub) === 'connected')
+
+    const said = async (settled?: true) => (await u.call('messages.load', { sessionId: s.id, role: 'user', ...(settled ? { settled } : {}) })).map((m: any) => m.payload.text)
+    const read = said(true)
+    expect(await said()).toEqual([])
+    start!()
+    expect(await read).toEqual(['far words'])
+  })
+
   it("moves a handed-off session's grid panel to its successor in the stored grid, on a linked machine as here", async () => {
     const remote = await remoteHost(0, new Store(), { mail: true })
     const p = await trustedProject(remote.mgr, folder())

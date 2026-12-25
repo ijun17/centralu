@@ -30,7 +30,7 @@ import {
 import { holdPinnedViews } from './apps.js'
 import { noteMissed } from './missedRows.js'
 import { machinesHoldingMirror, reloadCommandRuns } from './machines.js'
-import { settleUnsureSends } from './sessions/send.js'
+import { settleUnsureSends } from './sessions/unsureSends.js'
 import { rereadAll } from './events/rereads.js'
 import { askAgain, RETRY_MS, retryLadder, type RetrySteps } from './retry.js'
 import { framedOutput } from './events/framedOutput.js'

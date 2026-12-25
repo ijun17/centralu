@@ -16,7 +16,7 @@ function rekeyAgainst(incoming: ChatItem[], taken: Set<number>): ChatItem[] {
   return incoming.map((it) => (taken.has(it.seq) ? { ...it, seq: nextChatKey() } : it))
 }
 
-function settle(live: ChatItem, row: ChatItem): ChatItem {
+export function settle(live: ChatItem, row: ChatItem): ChatItem {
   if ((live.kind === 'assistant' || live.kind === 'reasoning') && row.kind === live.kind && live.text.startsWith(row.text)) {
     return live
   }

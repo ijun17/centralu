@@ -564,6 +564,96 @@ describe('a message sent at the instant of disconnect (#173)', () => {
     await vi.waitFor(() => expect(draft('two')).toBe('FIRST\nSECOND'))
     expect(useStore.getState().chat.two).toEqual([])
   })
+
+  const row = (sessionId: string, seq: number, text: string, role: 'user' | 'assistant' = 'user') => ({ sessionId, seq, role, kind: 'text' as const, payload: { text }, ts: seq })
+  const replies = (sessionId: string, from: number, n: number) => Array.from({ length: n }, (_, i) => row(sessionId, from + i, `reply ${from + i}`, 'assistant'))
+  const pendingIn = (id: string) => useStore.getState().chat[id]?.filter((i) => i.kind === 'user' && i.pending) ?? []
+
+  it.each([
+    { sent: 1, arrived: 1, back: '' },
+    { sent: 2, arrived: 2, back: '' },
+    { sent: 2, arrived: 1, back: 'SAME' },
+    { sent: 2, arrived: 0, back: 'SAME\nSAME' },
+  ])('of $sent equal messages with more than a page of rows after them, $arrived arrived: each row stands for one, the rest come back (#3225)', async ({ sent, arrived, back }) => {
+    const { mock } = await unsureIn(...Array.from({ length: sent }, () => ['long', 'SAME'] as const))
+    mock.heldMessages.set('long', [...Array.from({ length: arrived }, (_, i) => row('long', i + 1, 'SAME')), ...replies('long', arrived + 1, 130)])
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(useStore.getState().chat.long!.length).toBeGreaterThan(50))
+    await vi.waitFor(() => expect(pendingIn('long')).toEqual([]))
+    expect(draft('long')).toBe(back)
+    expect(useStore.getState().chat.long!.filter((i) => i.kind === 'user')).toEqual([])
+  })
+
+  it('two equal messages, one inside the newest page and one above it, both count as sent (#3225)', async () => {
+    const { mock } = await unsureIn(['split', 'SAME'], ['split', 'SAME'])
+    mock.heldMessages.set('split', [row('split', 1, 'SAME'), ...replies('split', 2, 130), row('split', 132, 'SAME')])
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(useStore.getState().chat.split!.length).toBeGreaterThan(50))
+    await vi.waitFor(() => expect(pendingIn('split')).toEqual([]))
+    expect(draft('split')).toBe('')
+    expect(useStore.getState().chat.split!.filter((i) => i.kind === 'user').map((i) => i.storedSeq)).toEqual([132])
+  })
+
+  it('an equal message from before the send, above the newest page, is not taken for it (#3225)', async () => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('again', sessionInfo('again', { lastSeq: 131 }))
+    mock.heldMessages.set('again', [row('again', 1, 'continue'), ...replies('again', 2, 130)])
+    await useStore.getState().attach(mock)
+    await useStore.getState().loadHistory('again')
+    vi.spyOn(mock.agents, 'send').mockRejectedValue(Object.assign(new Error('Connection lost'), { code: 'connection_lost' }))
+    await useStore.getState().send('again', 'continue')
+    mock.setConnectionState('disconnected')
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(draft('again')).toBe('continue'))
+    expect(pendingIn('again')).toEqual([])
+  })
+
+  it('a host that answers every role whatever it is asked: an equal text of the agent is not taken for the message (#3225)', async () => {
+    const { mock } = await unsureIn(['old', 'yes'])
+    mock.heldMessages.set('old', replies('old', 1, 10).concat(row('old', 11, 'yes', 'assistant')))
+    const real = mock.messages.load.bind(mock.messages)
+    vi.spyOn(mock.messages, 'load').mockImplementation(({ role: _role, settled: _settled, ...p }) => real(p))
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(draft('old')).toBe('yes'))
+  })
+
+  it.each([
+    { what: 'arrive: they are settled, the older one with the older row', arrived: true },
+    { what: 'do not: they come back in order', arrived: false },
+  ])('messages the host is still delivering stay pending, also past a read that timed out, and $what (#3225)', async ({ arrived }) => {
+    const { mock } = await unsureIn(['starting', 'SAME'], ['starting', 'SAME'])
+    mock.heldMessages.set('starting', replies('starting', 1, 3))
+    const keys = pendingIn('starting').map((i) => i.seq)
+    const real = mock.messages.load.bind(mock.messages)
+    const waiting: { answer: () => void; timeOut: () => void }[] = []
+    vi.spyOn(mock.messages, 'load').mockImplementation((p) =>
+      p.settled
+        ? new Promise((yes, no) => waiting.push({ answer: () => yes(real(p)), timeOut: () => no(Object.assign(new Error('RPC timed out: messages.load'), { code: 'timeout' })) }))
+        : real(p),
+    )
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      mock.setConnectionState('connected')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(waiting).toHaveLength(1)
+      expect(useStore.getState().chat.starting!.filter((i) => i.kind === 'assistant')).toHaveLength(3)
+      waiting[0]!.timeOut()
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(waiting).toHaveLength(2)
+      expect(pendingIn('starting').map((i) => i.seq)).toEqual(keys)
+      expect(draft('starting')).toBe('')
+
+      if (arrived) mock.heldMessages.set('starting', [...replies('starting', 1, 3), row('starting', 4, 'SAME'), row('starting', 5, 'SAME')])
+      waiting[1]!.answer()
+      await vi.advanceTimersByTimeAsync(0)
+      const mine = useStore.getState().chat.starting!.filter((i) => i.kind === 'user')
+      expect(mine.map((i) => [i.seq, i.storedSeq])).toEqual(arrived ? [[keys[0], 4], [keys[1], 5]] : [])
+      expect(pendingIn('starting')).toEqual([])
+      expect(draft('starting')).toBe(arrived ? '' : 'SAME\nSAME')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('linked machines (#82)', () => {
