@@ -431,11 +431,70 @@ describe('a message the process closed on (#3111)', () => {
     expect(inInbox(info(a, id))).toBe(true)
   })
 
-  it('gives way to an error that comes after it', async () => {
-    const { a, id } = await opening(true)
-    await a.mgr.processes.restartSession(id)
-    a.claude.handles.get(id)!.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'the conversation did not open', retryable: true } })
-    expect(info(a, id)).toMatchObject({ state: 'error', interruption: null })
+  const failure = (sessionId: string, message: string): NormalizedEvent => ({ type: 'error', sessionId, error: { code: 'internal', message, retryable: true } })
+
+  it.each([['at rest', false], ['in a turn another started', true]])('stays through an error %s, as a new stop, and gives way to it once seen (#3166)', async (_, inTurn) => {
+    for (const seen of [false, true]) {
+      const { a, id, h } = await lost()
+      if (inTurn) h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+      const { at } = info(a, id).interruption!
+      if (seen) a.mgr.sessionSettings.markRead(id, { seq: 0, at })
+      vi.useFakeTimers({ toFake: ['Date'], now: at + 1_000 })
+      h.emit(failure(id, 'the model refused the request'))
+      vi.useRealTimers()
+      expect(info(a, id)).toMatchObject({ state: 'error' })
+      expect(info(a, id).interruption, `seen: ${seen}`).toEqual(seen ? null : { reason: 'interrupted', at: at + 1_000, undelivered: true })
+    }
+  })
+
+  it.each<[Interruption['reason'], (id: string) => NormalizedEvent]>([
+    ['limit', (sessionId) => ({ type: 'limit_reached', sessionId })],
+    ['limit', (sessionId) => failure(sessionId, "You've hit your usage limit")],
+    ['network', (sessionId) => failure(sessionId, ECONNREFUSED)],
+    ['interrupted', (sessionId) => ({ type: 'state_change', sessionId, state: 'waiting_input', reason: INTERRUPTED_BY_TOOL })],
+  ])('stays under a %s stop of a turn another started, and alone once the next turn begins (#3166)', async (reason, stops) => {
+    const { a, id, h } = await lost()
+    h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    h.emit(stops(id))
+    const { interruption } = info(a, id)
+    expect(interruption).toMatchObject({ reason, undelivered: true })
+    expect(inInbox(info(a, id))).toBe(true)
+    await a.mgr.inputs.send(id, 'nightly check')
+    const alone = { reason: 'interrupted', at: interruption!.at, undelivered: true }
+    expect(info(a, id)).toMatchObject({ state: 'working' })
+    expect(info(a, id).interruption).toEqual(alone)
+    h.answer('done')
+    expect(info(a, id).interruption).toEqual(alone)
+    expect(inInbox(info(a, id))).toBe(true)
+  })
+
+  it('is not sent to the windows again by turns that leave it as it is (#3166)', async () => {
+    const { a, id, h } = await lost()
+    const { interruption } = info(a, id)
+    events = []
+    for (let turn = 0; turn < 2; turn++) {
+      h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+      h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+      h.answer('done')
+    }
+    expect(info(a, id).interruption).toEqual(interruption)
+    expect(interruptions(id)).toEqual([])
+  })
+
+  it('does not come with the stop that ends a turn it was seen in (#3166)', async () => {
+    const { a, id, h } = await lost()
+    h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    a.mgr.sessionSettings.markRead(id, { seq: 0, at: info(a, id).interruption!.at })
+    h.emit({ type: 'limit_reached', sessionId: id })
+    expect(info(a, id).interruption).toEqual({ reason: 'limit', at: expect.any(Number) })
+  })
+
+  it.each<['quit' | 'shutdown']>([['quit'], ['shutdown']])('stays under a %s that cut a turn another started (#3166)', async (reason) => {
+    const { a, id, h } = await lost()
+    h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    if (reason === 'shutdown') a.mgr.interruptions.markTurnLost(a.mgr.table.meta.get(id)!, false, 'shutdown')
+    const b = reason === 'shutdown' ? a : host()
+    expect(info(b, id).interruption).toMatchObject({ reason, undelivered: true })
   })
 
   it('leaves the Inbox once the session is opened', async () => {
@@ -460,20 +519,55 @@ describe('a message the process closed on (#3111)', () => {
     expect(inInbox(info(a, id))).toBe(false)
   })
 
-  it('leaves a crash the error it is', async () => {
+  it.each([['at rest', false], ['in a turn', true]])('is listed when a crash %s lost it, as one stop that every window hears before the error (#3166)', async (_, inTurn) => {
     const { a, id, h } = await opening(true)
+    if (inTurn) h.emit({ type: 'state_change', sessionId: id, state: 'working' })
     h.ledger.exited(false, 'the tool crashed')
-    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', closed: true }))
-    expect(info(a, id)).toMatchObject({ state: 'error', interruption: null })
+    const { interruption } = info(a, id)
+    expect(info(a, id)).toMatchObject({ state: 'error', interruption: { reason: 'interrupted', undelivered: true } })
+    expect(inInbox(info(a, id))).toBe(true)
+    const said = events.flatMap((e, i) => (e.type === 'interruption' && e.sessionId === id ? [{ i, stop: e.interruption }] : []))
+    expect(said.map((s) => s.stop)).toEqual(said.map(() => interruption))
+    expect(said[0]!.i).toBeLessThan(events.findIndex((e) => e.type === 'error'))
   })
 
-  it('leaves a stop that Centralu waits to continue, and an error a card opened or closed over', () => {
+  it('is listed when the tool had taken it and crashed before it answered (#3166)', async () => {
+    const { a, id, h } = await opening(true)
+    const ledger = new MidTurnLedger(id, h.emit, {
+      label: 'Tool',
+      write: () => ({ answer: new Promise(() => {}) }),
+      interrupt: async () => {},
+      releaseCards() {},
+      connectionEnded() {},
+      close: async () => {},
+    })
+    h.dispose = () => ledger.dispose()
+    ledger.send('and the docs', undefined, { words: 'and the docs' })
+    await new Promise((r) => setImmediate(r))
+    expect(ledger.waiting).toBe(1)
+    ledger.exited(false, 'the tool crashed')
+    expect(info(a, id)).toMatchObject({ state: 'error', interruption: { undelivered: true } })
+  })
+
+  it('joins the stop that stands, unseen and at its own time, and a reconnecting mark gives way to it (#3166)', () => {
     const closed = undeliveredNotice('s1', 1, 'were still queued when the session closed', ['and the docs'], true)!
     const waiting: Interruption = { reason: 'limit', at: 1, resetAt: 5_000, autoContinue: { at: 5_000, tries: 0 } }
-    expect(interruptionAfter(closed, 1_000, false, { interruption: waiting })).toBeUndefined()
-    expect(interruptionAfter(closed, 1_000, false, { state: 'waiting_approval', lastError: 'the tool crashed' })).toBeUndefined()
-    expect(interruptionAfter(closed, 1_000, false, { state: 'error', lastError: null })).toBeUndefined()
-    expect(interruptionAfter(closed, 1_000, false, { interruption: { reason: 'limit', at: 1 } })).toMatchObject({ undelivered: true })
+    const over = (interruption: Interruption | null) => interruptionAfter(closed, 1_000, false, { interruption })
+    expect(over({ ...waiting, seen: true })).toEqual({ ...waiting, at: 1_000, undelivered: true })
+    for (const i of [null, { reason: 'reconnecting' as const, at: 1 }]) expect(over(i)).toEqual({ reason: 'interrupted', at: 1_000, undelivered: true })
+  })
+
+  it('does not come back with the stop it stood with, once both were seen (#3166)', () => {
+    const interruption: Interruption = { reason: 'network', at: 1, undelivered: true, seen: true }
+    expect(interruptionAfter(failure('s1', 'the model refused the request'), 1_000, false, { interruption })).toEqual({ reason: 'network', at: 1_000 })
+  })
+
+  it('leaves the reset and the error of a limit it joined as they are (#3166)', () => {
+    const stop: Interruption = { reason: 'limit', at: 1, resetAt: 5_000, undelivered: true }
+    const session = { interruption: stop }
+    expect(interruptionAfter(failure('s1', "You've hit your usage limit"), 1_000, false, session)).toBeUndefined()
+    expect(interruptionAfter({ type: 'limit_reached', sessionId: 's1', resumeAt: new Date(9_000).toISOString() }, 1_000, false, session)).toEqual({ ...stop, resetAt: 9_000 })
+    expect(interruptionAfter(failure('s1', 'the model refused the request'), 1_000, false, session)).toEqual({ ...stop, at: 1_000 })
   })
 })
 

@@ -1,5 +1,5 @@
 import type { InboxItem } from '@cc/core'
-import { SHUTDOWN_WORDS, turnStop, type TurnStop } from '@cc/protocol/client'
+import { SHUTDOWN_WORDS, isLossAlone, turnStop, type TurnStop } from '@cc/protocol/client'
 import { gaveUpWords, waitedFor } from '../components/primitives.js'
 import { appCanLines } from './uses-lines.js'
 
@@ -15,12 +15,19 @@ export function inboxLine(it: InboxItem, now: number, name = it.name): string {
 }
 
 function stopWords(stop: TurnStop, error: string | null | undefined, now: number): string {
+  const lossAlone = stop.kind === 'stopped' && isLossAlone(stop)
+  if (lossAlone && !stop.error) return 'stopped before it got your message. Send it again'
+  const why = reasonWords(lossAlone ? { kind: 'error' } : stop, error, now)
+  const lost = stop.kind === 'wait' ? stop.interruption.undelivered : stop.kind === 'stopped' && stop.undelivered
+  return lost ? `${why.replace(/\.$/, '')}. It did not get your message. Send it again` : why
+}
+
+function reasonWords(stop: TurnStop, error: string | null | undefined, now: number): string {
   if (stop.kind === 'error') return `stopped with an error${error ? `: ${error}` : ''}`
   if (stop.kind === 'wait') {
     const at = stop.interruption.autoContinue?.at
     return at === undefined ? 'lost the network. It continues when the network is back' : `reached its usage limit. It continues ${waitedFor(at, now)}`
   }
-  if (stop.undelivered) return 'stopped before it got your message. Send it again'
   const why = {
     network: 'stopped: the network was lost',
     limit: `stopped at its usage limit${stop.resetAt === undefined ? '' : `, which resets ${waitedFor(stop.resetAt, now)}`}`,
