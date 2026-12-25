@@ -192,6 +192,18 @@ describe('what a layout file cannot do (#3197)', () => {
     expect(faultsOf(markup)).not.toEqual([])
   })
 
+  it.each([
+    ['a rule in a rule', styled('row { name { opacity: 0; } }'), 'stands inside another rule'],
+    ['a fact its element never has', styled('mark[selected] { opacity: 0; }'), '<mark> never carries [selected]'],
+    ['a color mixed without end', styled(`row { color: ${'color-mix(in oklab, #fff 50%, '.repeat(9)}#fff${')'.repeat(9)}; }`), 'color'],
+    ['a condition on a list out of reach', '<div if="project.sessions"/>', 'cannot be read here'],
+    ['a count of a list out of reach', '<div>{project.sessions.count}</div>', 'cannot be read here'],
+    ['a condition out of reach', '<div if="session.selected"/>', 'cannot be read here'],
+    ['a press that folds a session', '<session for="sessions.finished"><row press="fold"><name/></row></session>', 'press takes "fold"'],
+  ])('refuses %s and says why', (_, file, why) => {
+    expect(reasons(file)).toContain(why)
+  })
+
   it('names of the file never reach a class, a tag or a motion of the app', () => {
     const { css, nodes } = layoutOf('<style>.fixed { opacity: 1; } @keyframes spin { to { opacity: 0; } } .fixed:hover { animation: spin 1s; }</style><div class="fixed"/>')
     expect(css).toContain('.sl-fixed')
