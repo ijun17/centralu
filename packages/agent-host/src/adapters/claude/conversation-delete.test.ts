@@ -1,0 +1,88 @@
+import { randomUUID } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { realOs } from '../../os/real.js'
+import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
+import { claudeKey } from './folder-records.js'
+import { __setSessionApiForTest, deleteClaudeSession } from './history.js'
+
+const { files, paths } = realOs()
+const { join } = paths.path
+const { existsSync, mkdirSync, writeFileSync } = files
+
+const refusal = (code: string) => Object.assign(new Error(`${code}: refused`), { code })
+
+describe("Claude Code's conversation delete, by the installed SDK", () => {
+  let config = ''
+  let folder = ''
+  let id = ''
+
+  beforeEach(() => {
+    config = tempRoot('cc-claude-delete-')
+    folder = join(config, 'work')
+    mkdirSync(folder)
+    id = randomUUID()
+    vi.stubEnv('CLAUDE_CONFIG_DIR', config)
+  })
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    __setSessionApiForTest(undefined)
+    await removeTree(config)
+  })
+
+  function conversation(ranIn = folder, whose = id, parts = { transcript: true }) {
+    const at = join(config, 'projects', claudeKey(ranIn))
+    const [transcript, subagents] = [join(at, `${whose}.jsonl`), join(at, whose)]
+    mkdirSync(join(subagents, 'subagents'), { recursive: true })
+    writeFileSync(join(subagents, 'subagents', 'agent-1.jsonl'), '{}\n')
+    if (parts.transcript) writeFileSync(transcript, `${JSON.stringify({ type: 'user', sessionId: whose, cwd: ranIn, uuid: randomUUID(), message: { role: 'user', content: 'hi' } })}\n`)
+    return () => [transcript, subagents].filter((p) => existsSync(p))
+  }
+
+  it('takes the conversation and its subagents, and no other one', async () => {
+    const left = conversation()
+    const other = conversation(folder, randomUUID())
+    await deleteClaudeSession(id, folder)
+    expect([left(), other().length]).toEqual([[], 2])
+  })
+
+  it('is done when the conversation is gone already', async () => {
+    const other = conversation(folder, randomUUID())
+    await expect(deleteClaudeSession(id, folder)).resolves.toBeUndefined()
+    expect(other()).toHaveLength(2)
+  })
+
+  it('is done when Claude Code keeps no conversations at all', async () => {
+    await expect(deleteClaudeSession(id, folder)).resolves.toBeUndefined()
+  })
+
+  it('takes a conversation kept under another folder than the one given, as when a link to it is gone', async () => {
+    const left = conversation()
+    await deleteClaudeSession(id, join(config, 'link-that-is-gone'))
+    expect(left()).toEqual([])
+  })
+
+  it('takes the subagents that a delete cut short left behind', async () => {
+    const left = conversation(folder, id, { transcript: false })
+    await deleteClaudeSession(id, folder)
+    expect(left()).toEqual([])
+  })
+
+  it('fails when it cannot look, so nothing says the conversation went', async () => {
+    vi.spyOn(files.promises, 'readdir').mockRejectedValue(refusal('EACCES'))
+    await expect(deleteClaudeSession(id, folder)).rejects.toThrow('EACCES: refused')
+  })
+
+  it('fails when what it finds cannot be removed', async () => {
+    conversation(folder, id, { transcript: false })
+    vi.spyOn(files.promises, 'rm').mockRejectedValue(refusal('EBUSY'))
+    await expect(deleteClaudeSession(id, folder)).rejects.toThrow('EBUSY: refused')
+  })
+
+  it.each(['EPERM: operation not permitted, unlink', 'Invalid sessionId: ../other', 'Session store not found'])('passes on any other failure and touches nothing: %s', async (message) => {
+    const left = conversation()
+    __setSessionApiForTest({ deleteSession: () => Promise.reject(new Error(message)) })
+    await expect(deleteClaudeSession(id, folder)).rejects.toThrow(message)
+    expect(left()).toHaveLength(2)
+  })
+})

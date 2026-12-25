@@ -1,9 +1,12 @@
 import { errorMessage, launchesSubagent, type NormalizedEvent } from '@cc/protocol'
 import type { ExternalSessionSummary, HistoryMessage } from '../contract.js'
 import { asObj, finite, isObj, trimmed } from '../../kernel/json-value.js'
+import { isMissing } from '../../os/errors.js'
+import { realOs } from '../../os/real.js'
 import { HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
 import { cleanTitle, stripInjectedBlocks } from '../history-text.js'
 import { blocksOf, type AssistantBody } from './json.js'
+import { claudeConfigDir } from './lsp-plugins.js'
 import { assistantEvents, userEvents } from './model-messages.js'
 import { ProgressNotes } from './progress-notes.js'
 import { toolResultEvent } from '../tool-result.js'
@@ -187,5 +190,21 @@ function userText(message: unknown): string {
 export async function deleteClaudeSession(externalId: string, cwd: string): Promise<void> {
   const sdk = await sessionApi()
   if (!sdk?.deleteSession) throw new Error(UNSUPPORTED)
-  await sdk.deleteSession(externalId, { dir: cwd })
+  await sdk.deleteSession(externalId, { dir: cwd }).catch((e: unknown) => {
+    if (!errorMessage(e).startsWith(`Session ${externalId} not found`)) throw e
+    return deleteWhereverItIs(externalId)
+  })
+}
+
+async function deleteWhereverItIs(externalId: string): Promise<void> {
+  const { files, paths } = realOs()
+  const unlessMissing = (e: unknown) => {
+    if (!isMissing(e)) throw e
+  }
+  const projects = paths.path.join(claudeConfigDir(), 'projects')
+  for (const folder of (await files.promises.readdir(projects).catch(unlessMissing)) ?? []) {
+    for (const name of [externalId, `${externalId}.jsonl`]) {
+      await files.promises.rm(paths.path.join(projects, folder, name), { recursive: true, force: true }).catch(unlessMissing)
+    }
+  }
 }

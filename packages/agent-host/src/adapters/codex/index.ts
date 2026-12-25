@@ -8,6 +8,7 @@ import { installedCliVersion, newerOnNpm } from '../../kernel/cli-version.js'
 import { stillOld, updateItself, type UpdateRun } from '../self-update.js'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
 import { openInBrowser } from '../../os/open-browser.js'
+import { realOs } from '../../os/real.js'
 import { ToolSignIn } from '../core/sign-in.js'
 import { withCodexClient } from './short-lived.js'
 import { CODEX_SIGN_IN_WAYS, codexSignIn } from './sign-in.js'
@@ -131,8 +132,8 @@ export class CodexAdapter implements AgentAdapter {
     return listCodexThreads(cwd, limit, toolCommand('codex'))
   }
 
-  async deleteExternalConversation(externalId: string, cwd: string): Promise<void> {
-    await withCodexClient({ cwd, command: toolCommand('codex') }, async (client) => {
+  async deleteExternalConversation(externalId: string): Promise<void> {
+    await withCodexClient({ cwd: realOs().env.home, command: toolCommand('codex') }, async (client) => {
       try {
         await client.request('thread/delete', { threadId: externalId })
       } catch (e) {
