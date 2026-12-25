@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { ownServer } from '../../tooling/dev-server-checkout.js'
 import { assertBrowserSandbox } from '../browser-sandbox.js'
 import { uxEngine } from './engine.js'
 
@@ -23,8 +24,6 @@ export default defineConfig({
   },
   webServer: {
     command: `pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${port} --strictPort`,
-    url: `http://127.0.0.1:${port}`,
-    reuseExistingServer: false,
-    timeout: 60_000,
+    ...ownServer(`http://127.0.0.1:${port}`),
   },
 })
