@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { expect, test, type CDPSession, type Page } from '@playwright/test'
-import { seedHeavyStore } from './fixtures/heavy-store.js'
+import { seedHeavyStore, type SeedSummary } from './fixtures/heavy-store.js'
 import { RECOVERY_RELAY_PORT, startHost, workspace, type RealHost } from './fixtures/real-host.js'
 
 test.beforeEach(({ browserName }) => {
@@ -16,6 +16,11 @@ const COUNTED_KEYS = 40
 const HELD_EVENTS = 2_000
 const AGENT_MAILS = 5
 const MAIL_PAGES = 4
+const TURN_CALLS = [200, 1_000, 5_000]
+const CALLS_AT_ONCE = 100
+const ROW_EVENT_EVERY_MS = 100
+const COUNTED_MS = 5_000
+const RESULT_TEXT = '   ✓ keeps the focused session whole and the rows in order\n'.repeat(15)
 
 type Key = { wait: number; handled: number; painted: number }
 type Measured = { keys: Key[]; gaps: number[]; longest: number }
@@ -143,19 +148,26 @@ async function type(page: Page, cdp: CDPSession, keys: number): Promise<void> {
 
 const delta = (sessionId: string, text: string) => ({ type: 'message_delta', sessionId, role: 'assistant', messageId: `m-${sessionId}`, text })
 
-async function whileStreaming(page: Page, sessionIds: string[], run: () => Promise<void>): Promise<void> {
-  let streaming = true
-  let last = ''
-  const stream = atSteadyRhythm(DELTA_EVERY_MS, () => streaming, (i) => {
-    last = `token${i} `
-    return inject(page, sessionIds.map((id) => delta(id, last)))
-  })
+const pairIsOpen = (i: number) => i % 2 === 1
+
+async function whileArriving(ms: number, send: (i: number) => Promise<unknown>, run: () => Promise<void>): Promise<void> {
+  let arriving = true
+  const arrivals = atSteadyRhythm(ms, (i) => arriving || pairIsOpen(i), send)
   try {
     await run()
   } finally {
-    streaming = false
-    await stream
+    arriving = false
+    await arrivals
   }
+}
+
+async function whileStreaming(page: Page, sessionIds: string[], run: () => Promise<void>): Promise<void> {
+  let last = ''
+  const send = (i: number) => {
+    last = `token${i} `
+    return inject(page, sessionIds.map((id) => delta(id, last)))
+  }
+  await whileArriving(DELTA_EVERY_MS, send, run)
   await expect(page.getByTestId('session-view')).toContainText(last.trim())
 }
 
@@ -190,7 +202,7 @@ const PARTS = new Map([
   ['(garbage collector)', 'garbage collector'],
 ])
 
-function showProfile({ nodes, samples = [], timeDeltas = [] }: Profile): void {
+function showProfile(during: string, { nodes, samples = [], timeDeltas = [] }: Profile): void {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const parentOf = new Map(nodes.flatMap((n) => (n.children ?? []).map((child) => [child, n.id] as const)))
   const stackOf = (id: number | undefined): string[] => {
@@ -210,7 +222,7 @@ function showProfile({ nodes, samples = [], timeDeltas = [] }: Profile): void {
     if (part) spent.set(part, (spent.get(part) ?? 0) + (timeDeltas[i] ?? 0) / 1000)
   })
   const total = [...spent.values()].reduce((a, b) => a + b, 0)
-  console.log(`main thread while ${KEYS} keys were typed and two sessions streamed: ${total.toFixed(0)} ms`)
+  console.log(`main thread while ${KEYS} keys were typed and ${during}: ${total.toFixed(0)} ms`)
   for (const [part, ms] of [...spent].sort((a, b) => b[1] - a[1])) console.log(`  ${part.padEnd(32)}${ms.toFixed(0).padStart(6)} ms ${((ms / total) * 100).toFixed(0).padStart(3)}%`)
 }
 
@@ -251,17 +263,79 @@ async function showMorePages(page: Page): Promise<void> {
   await expect(page.getByTestId('inbox')).toBeHidden()
 }
 
-test('a key typed while two sessions stream and 24 are listed: what it waits for, and where the time goes', async ({ page }) => {
-  test.setTimeout(600_000)
+async function runningTurn(page: Page, { id: sessionId, lastSeq }: { id: string; lastSeq: number }) {
+  let seq = lastSeq
+  let calls = 0
+  const nextCall = () => {
+    const callId = `call-${++calls}`
+    const summary = { tool: 'Bash', title: `pnpm exec vitest run --maxWorkers=4 packages/ui/src/store/part-${calls}.test.ts`, paths: [] }
+    return [
+      { type: 'tool_call', sessionId, seq: ++seq, callId, summary },
+      { type: 'tool_result', sessionId, seq: ++seq, callId, ok: true, summary: `${calls}\n${RESULT_TEXT}` },
+    ]
+  }
+  const allShown = () => expect(page.getByTestId('fold-summary').last()).toHaveText(`${calls} tools`, { timeout: 60_000 })
+  await inject(page, [
+    { type: 'state_change', sessionId, state: 'working' },
+    { type: 'user_message', sessionId, seq: ++seq, text: 'Run every test file on its own' },
+  ])
+  return {
+    async growTo(target: number) {
+      while (calls < target) {
+        await inject(page, Array.from({ length: Math.min(CALLS_AT_ONCE, target - calls) }, nextCall).flat())
+        await allShown()
+      }
+    },
+    async whileCallsArrive(run: () => Promise<void>): Promise<number> {
+      const before = calls
+      let call: object[] = []
+      const send = (i: number) => {
+        if (i % 2 === 0) call = nextCall()
+        return inject(page, [call[i % 2]!])
+      }
+      await whileArriving(ROW_EVENT_EVERY_MS, send, run)
+      await allShown()
+      return calls - before
+    },
+  }
+}
+
+async function metric(cdp: CDPSession, name: 'TaskDuration' | 'JSHeapUsedSize'): Promise<number> {
+  const { metrics } = await cdp.send('Performance.getMetrics')
+  const found = metrics.find((m) => m.name === name)
+  if (!found) throw new Error(`the browser no longer reports ${name}`)
+  return found.value
+}
+
+async function busyWhile(cdp: CDPSession, run: () => Promise<number>): Promise<{ calls: number; busy: number; wall: number }> {
+  const [from, start] = [await metric(cdp, 'TaskDuration'), performance.now()]
+  const calls = await run()
+  return { calls, busy: ((await metric(cdp, 'TaskDuration')) - from) * 1000, wall: performance.now() - start }
+}
+
+async function showCostPerCall(cdp: CDPSession, label: string, whileCallsArrive: (run: () => Promise<void>) => Promise<number>): Promise<void> {
+  const quiet = await busyWhile(cdp, () => pause(COUNTED_MS).then(() => 0))
+  const arriving = await busyWhile(cdp, () => whileCallsArrive(async () => void (await pause(COUNTED_MS))))
+  const share = quiet.busy / quiet.wall
+  await cdp.send('HeapProfiler.collectGarbage')
+  const heap = (await metric(cdp, 'JSHeapUsedSize')) / 1024 / 1024
+  console.log(
+    `${label.padEnd(26)} main thread per new call (its row, then its result) ${((arriving.busy - share * arriving.wall) / arriving.calls).toFixed(1)} ms over ${arriving.calls} calls  ` +
+      `busy without new rows ${(share * 100).toFixed(1)}%  JS heap ${heap.toFixed(1)} MB`,
+  )
+}
+
+type Opened = { cdp: CDPSession; seeded: SeedSummary; typed: (keys?: number) => Promise<Measured> }
+
+async function onHeavyStore(page: Page, focused: (seeded: SeedSummary) => string, run: (opened: Opened) => Promise<void>): Promise<void> {
   const ws = workspace()
   let host: RealHost | undefined
   try {
     const seeded = seedHeavyStore(join(ws.dir, 'data'), 'owner', 1, { mailAt: Date.now() })
-    const streaming = seeded.sessions.slice(0, 2).map((s) => s.id)
     host = await startHost(ws, RECOVERY_RELAY_PORT)
     await installProbe(page)
     await page.goto('/')
-    await page.getByTestId(`session-row-${seeded.longSessionId}`).dispatchEvent('click')
+    await page.getByTestId(`session-row-${focused(seeded)}`).dispatchEvent('click')
     await page.locator('[data-testid="chat-stream"] [data-index]').first().waitFor({ timeout: 30_000 })
     await expect(page.getByTestId('prompt-input')).toBeEditable()
     const cdp = await page.context().newCDPSession(page)
@@ -272,15 +346,25 @@ test('a key typed while two sessions stream and 24 are listed: what it waits for
       await type(page, cdp, keys)
       return measured(page)
     }
-
     await typed()
+    await run({ cdp, seeded, typed })
+  } finally {
+    if (host) await host.kill('SIGTERM')
+    await ws.cleanup()
+  }
+}
+
+test('a key typed while two sessions stream and 24 are listed: what it waits for, and where the time goes', async ({ page }) => {
+  test.setTimeout(600_000)
+  await onHeavyStore(page, (seeded) => seeded.longSessionId, async ({ cdp, seeded, typed }) => {
+    const streaming = seeded.sessions.slice(0, 2).map((s) => s.id)
     showKeys('nothing streams', await typed())
     await inject(page, streaming.map((sessionId) => ({ type: 'state_change', sessionId, state: 'working' })))
     await whileStreaming(page, streaming, async () => {
       for (let round = 1; round <= ROUNDS; round++) showKeys(`two stream, round ${round}`, await typed())
       await cdp.send('Profiler.start')
       await typed()
-      showProfile(await stopProfile(cdp))
+      showProfile('two sessions streamed', await stopProfile(cdp))
       await countCalls(cdp, () => typed(COUNTED_KEYS))
     })
 
@@ -293,8 +377,21 @@ test('a key typed while two sessions stream and 24 are listed: what it waits for
     await showMailReads(page, 1)
     await showMorePages(page)
     await showMailReads(page, MAIL_PAGES)
-  } finally {
-    if (host) await host.kill('SIGTERM')
-    await ws.cleanup()
-  }
+  })
+})
+
+test('one running turn of 200, 1,000 and 5,000 calls in a closed fold: what each new row costs, and what a key waits for', async ({ page }) => {
+  test.setTimeout(600_000)
+  await onHeavyStore(page, (seeded) => seeded.sessions.at(-1)!.id, async ({ cdp, seeded, typed }) => {
+    await cdp.send('Performance.enable')
+    const turn = await runningTurn(page, seeded.sessions.at(-1)!)
+    for (const size of TURN_CALLS) {
+      await turn.growTo(size)
+      await showCostPerCall(cdp, `${size} calls`, turn.whileCallsArrive)
+      await turn.whileCallsArrive(async () => showKeys(`${size} calls, new ones come`, await typed()))
+    }
+    await cdp.send('Profiler.start')
+    await turn.whileCallsArrive(async () => void (await typed()))
+    showProfile(`calls came into a turn of ${TURN_CALLS.at(-1)}`, await stopProfile(cdp))
+  })
 })
