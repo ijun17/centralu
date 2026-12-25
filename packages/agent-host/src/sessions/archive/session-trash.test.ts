@@ -127,7 +127,7 @@ describe('purging a session for good', () => {
     const record = { projectId: null, projectPath: o.worktree ? join(data, 'gone-repo') : null, removeExternal: o.removeExternal ?? false, removeWorktree: o.worktree ?? false }
     const host = {
       meta: new Map<string, SessionInfo>(o.held ? [['other', { tool: 'claude', externalId: 'ext-1' } as SessionInfo]] : []),
-      starting: new Map(o.starting ? [['new', { row: { tool: 'claude', importedFrom: 'ext-1' } }], ['newer', { row: null }]] : []),
+      starting: new Map(o.starting ? [['new', { row: null, resumes: 'ext-1' }]] : []),
       adapters: new Map<string, AgentAdapter>(o.adapter === 'gone' ? [] : [['claude', (o.adapter === false ? {} : { deleteExternalConversation }) as unknown as AgentAdapter]]),
       store: {
         trash: { trashedSession: () => ({ session, record }), purgeSession: async () => void calls.push('rows') },

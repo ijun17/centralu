@@ -89,12 +89,12 @@ describe("Claude Code's conversation delete, by the installed SDK", () => {
     expect(existsSync(join(at, `${id}.jsonl`))).toBe(false)
   })
 
-  it("also looks where the person's settings send Claude Code", async () => {
-    const other = join(config, 'other')
-    const at = join(other, 'projects', claudeKey(folder))
+  it.each(['', '\uFEFF'])("also looks where the person's settings send Claude Code, in either Unicode form (a file that begins with %j)", async (mark) => {
+    const other = join(config, 'cafe\u0301')
+    const at = join(other.normalize('NFC'), 'projects', claudeKey(folder))
     mkdirSync(at, { recursive: true })
     writeFileSync(join(at, `${id}.jsonl`), '{}\n')
-    writeFileSync(join(config, 'settings.json'), JSON.stringify({ env: { CLAUDE_CONFIG_DIR: other } }))
+    writeFileSync(join(config, 'settings.json'), mark + JSON.stringify({ env: { CLAUDE_CONFIG_DIR: other } }))
     await deleteClaudeSession(id, folder)
     expect(existsSync(join(at, `${id}.jsonl`))).toBe(false)
   })
@@ -106,6 +106,11 @@ describe("Claude Code's conversation delete, by the installed SDK", () => {
   ])('does not say the conversation went when the config folder is %s: Claude Code reads that from the folder of the session', async (_how, set) => {
     set()
     await expect(deleteClaudeSession(id, folder)).rejects.toThrow(`Session ${id} not found`)
+  })
+
+  it('fails when it cannot read where the settings send Claude Code', async () => {
+    writeFileSync(join(config, 'settings.json'), '{ not json')
+    await expect(deleteClaudeSession(id, folder)).rejects.toThrow(`Claude Code's settings in ${config} could not be read`)
   })
 
   it('takes only an id for a name', async () => {

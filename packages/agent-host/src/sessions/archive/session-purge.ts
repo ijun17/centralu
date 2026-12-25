@@ -66,13 +66,10 @@ export class SessionPurge {
     })
   }
 
-  private held(): Readonly<SessionInfo>[] {
-    return [...this.host.meta.values(), ...[...this.host.starting.values()].flatMap((start) => start.row ?? [])]
-  }
-
   private async removeConversation(s: Readonly<SessionInfo>, cwd: string | null): Promise<void> {
     const externalId = s.externalId ?? s.importedFrom
-    if (!externalId || this.held().some((x) => x.tool === s.tool && holdsConversation(x, externalId))) return
+    if (!externalId || [...this.host.meta.values()].some((x) => x.tool === s.tool && holdsConversation(x, externalId))) return
+    if ([...this.host.starting.values()].some((start) => start.resumes === externalId)) return
     const remove = conversationRemover(this.host.adapters, s.tool)
     if (!remove) return
     if (!cwd) throw rpcError('The folder this conversation ran in is unknown')

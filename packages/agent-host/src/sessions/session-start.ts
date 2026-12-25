@@ -144,7 +144,7 @@ export class SessionStarts {
     const permissionPreset = presetFromHub(params, this.modules().preferences.store.uiPreferences())
 
     this.own().access.folderNotBeingRemoved(params.cwd)
-    const start: StartInFlight = { projectId: params.projectId, cwd: params.cwd, row: null, early: [] }
+    const start: StartInFlight = { projectId: params.projectId, cwd: params.cwd, row: null, early: [], resumes: params.resumeExternalId }
     this.host.starting.set(id, start)
     let worktree: Worktree | null = null
     let setupProblems: string[] = []

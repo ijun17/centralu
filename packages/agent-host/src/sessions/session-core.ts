@@ -24,7 +24,7 @@ export type HostValues = {
   linkedReader: () => LinkedSessions | null
 }
 
-export type StartInFlight = { projectId: string | null; cwd: string; row: Readonly<SessionInfo> | null; early: NormalizedEvent[]; ended?: Promise<unknown> }
+export type StartInFlight = { projectId: string | null; cwd: string; row: Readonly<SessionInfo> | null; early: NormalizedEvent[]; resumes?: string; ended?: Promise<unknown> }
 
 export type SessionCore = {
   readonly meta: ReadonlyMap<string, Readonly<SessionInfo>>
