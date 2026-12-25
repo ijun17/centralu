@@ -161,7 +161,6 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     members: mgr,
     adapters: deps.adapters,
     services: {
-      pathKnown: o.pathKnown,
       signIns: mgr.signIns,
       themes: host.themes,
       reports: host.reports,
@@ -185,6 +184,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
       appsAcross: apps.machineCalls,
       mailPerson: hostMailbox.person,
     },
+    pathKnown: o.pathKnown,
     store,
     emit: deps.events,
     links,

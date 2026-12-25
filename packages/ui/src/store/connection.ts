@@ -225,6 +225,8 @@ async function readWorkspaceAgain(get: () => AppState, set: StoreSet, afterFailu
   get().saveWorkspace()
 }
 
+type Coded = Error & { code?: string }
+
 type ConnectionActions = Pick<AppState, 'attach' | 'saveWorkspace' | 'recoverAfterReconnect'>
 
 export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActions => ({
@@ -236,6 +238,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     workspaceReading = true
     workspaceUnread = true
     set({ platform })
+    let firstReading = !get().workspaceReady
     subscriptions.push(
       platform.events.subscribe(framedOutput((e, id) => get().dispatchEvent(e, id), (run) => requestAnimationFrame(run))),
       platform.events.onConnectionChange((connection) => {
@@ -246,7 +249,11 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           reloadCommandRuns(get)
         }
         else set(connection === 'connected' ? { connection } : { connection, toolSetups: {} })
-        if ((connection === 'connected' || resync) && was !== 'connected') {
+        if (connection === 'connected' && !firstReading && !get().workspaceReady) {
+          if (get().reportsAsked) void get().refreshReports()
+          return void get().attach(platform)
+        }
+        if ((connection === 'connected' || resync) && was !== 'connected' && !firstReading) {
           workspaceSave.steps.at = 0
           void flushWorkspace(get, set)
           void get().checkAgentVersions(false)
@@ -255,7 +262,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           askAgain()
           if (!resync) void get().recoverAfterReconnect()
         }
-        if (resync) void get().recoverAfterReconnect(true)
+        if (resync && !firstReading) void get().recoverAfterReconnect(true)
       }),
       platform.events.onTerminalExit((e) => {
         set((s) => {
@@ -277,12 +284,17 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
 
     const asked = get().sessions
     const askedMachines = get().machines
-    const screenAtStart = screenUnder(get()) ?? undefined
+    const screenAtStart = (get().workspaceReady && screenUnder(get())) || undefined
     const watch = watchLiveEvents()
     const unread: string[] = []
+    const unlessLost = (e: Coded) => {
+      if (e.code === 'connection_lost') throw e
+      return e
+    }
     const orEmpty =
       <T>(what: string, empty: T) =>
-      (): T => {
+      (e: Coded): T => {
+        unlessLost(e)
         unread.push(what)
         return empty
       }
@@ -296,8 +308,10 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           .catch(orEmpty('the grid layout', [] as GridPanel[])),
         platform.agents
           .known()
-          .catch(() => platform.agents.detect())
-          .catch(orEmpty('the agent CLIs', [] as KnownTool[])),
+          .catch((e: Coded) => {
+            unlessLost(e)
+            return platform.agents.detect().catch(orEmpty('the agent CLIs', [] as KnownTool[]))
+          }),
         platform.prefs
           .get()
           .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),
@@ -306,10 +320,13 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
         platform.machines.list().catch(orEmpty('the linked machines', [] as MachineInfo[])),
         platform.workspace.load().then(
           (snap) => ({ snap }),
-          (failure: unknown) => ({ failure }),
+          (failure: Coded) => ({ failure: unlessLost(failure) }),
         ),
       ])
-        .finally(watch.stop)
+        .finally(() => {
+          firstReading = false
+          watch.stop()
+        })
         .catch((e: unknown) => {
           workspaceReading = false
           throw e

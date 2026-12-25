@@ -148,8 +148,12 @@ export type ShellHostBuild = {
   shell?: ShellStart
 }
 
-export async function firstScreenShown(): Promise<void> {
-  await invoke('first_screen_shown').catch(() => {})
+export type FirstScreenSteps = { code: number; address: number; fonts: number; connected: number; lists: number }
+
+export async function firstScreenShown(at: FirstScreenSteps): Promise<void> {
+  const now = performance.now()
+  const ago = [0, at.code, at.address, at.fonts, at.connected, at.lists].map((ms) => Math.max(0, Math.round(now - ms)))
+  await invoke('first_screen_shown', { ago }).catch(() => {})
 }
 
 export async function hostBuild(): Promise<ShellHostBuild> {

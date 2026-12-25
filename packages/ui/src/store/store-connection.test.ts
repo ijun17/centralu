@@ -168,6 +168,79 @@ describe('the first screen (#3188)', () => {
     expect(listed.mock.calls).toEqual([[{ withoutGit: true }]])
   })
 
+  it('asks nothing twice when its first connection opens while it reads, and asks again after a later drop', async () => {
+    const { mock } = await withProject()
+    const listed = vi.spyOn(mock.projects, 'list')
+    const sessions = vi.spyOn(mock.sessions, 'list')
+    mock.workspace.load = async () => {
+      mock.setConnectionState('connected')
+      return {}
+    }
+    mock.setConnectionState('connecting')
+    useStore.setState({ connection: 'connecting', workspaceReady: false })
+    await useStore.getState().attach(mock)
+    expect(useStore.getState()).toMatchObject({ workspaceReady: true, connection: 'connected' })
+    expect([listed.mock.calls, sessions.mock.calls.length]).toEqual([[[{ withoutGit: true }]], 1])
+
+    mock.setConnectionState('disconnected')
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(sessions).toHaveBeenCalledTimes(2))
+    const withGit: Parameters<typeof mock.projects.list> = []
+    expect(listed.mock.calls).toEqual([[{ withoutGit: true }], withGit])
+  })
+
+  it('shows its first screen on the next connection when the first one broke off before the lists were read (#3260)', async () => {
+    const { mock } = await withProject()
+    useStore.setState({ connection: 'connecting', workspaceReady: false })
+    vi.spyOn(mock.sessions, 'list').mockRejectedValueOnce(new Error('Connection lost'))
+    await expect(useStore.getState().attach(mock)).rejects.toThrow('Connection lost')
+    mock.heldSessions.set('first-s2', sessionInfo('first-s2'))
+    mock.setConnectionState('disconnected')
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(useStore.getState().workspaceReady).toBe(true))
+    expect(useStore.getState().sessions['first-s2']).toBeDefined()
+  })
+
+  it('keeps the reports opened before the first reading broke off, once the lists are read again (#3260)', async () => {
+    const { mock } = await withProject()
+    mock.workspaceSnapshot = { view: 'grid' }
+    vi.spyOn(mock.sessions, 'list').mockRejectedValueOnce(new Error('Connection lost'))
+    vi.spyOn(mock.reports, 'list').mockRejectedValueOnce(new Error('Connection lost'))
+    useStore.setState({ connection: 'connecting', workspaceReady: false })
+    const attaching = useStore.getState().attach(mock)
+    useStore.getState().openReport(null)
+    await expect(attaching).rejects.toThrow('Connection lost')
+    mock.setConnectionState('disconnected')
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(useStore.getState().workspaceReady).toBe(true))
+    expect(useStore.getState().view).toBe('report')
+    await vi.waitFor(() => expect(useStore.getState()).toMatchObject({ reportsTrouble: null, reports: expect.any(Array) }))
+  })
+
+  it.each(['agents', 'sessions', 'prefs', 'workspace'] as const)('reads its first screen once more on a new host when the old one ended while it asked for the %s (#3260)', async (left) => {
+    const { mock } = await withProject()
+    const detect = vi.spyOn(mock.agents, 'detect')
+    const listed = vi.spyOn(mock.projects, 'list')
+    const breaksOff = async () => {
+      mock.setConnectionState('disconnected')
+      throw Object.assign(new Error('Connection lost'), { code: 'connection_lost' })
+    }
+    if (left === 'agents') vi.spyOn(mock.agents, 'known').mockImplementationOnce(breaksOff)
+    else if (left === 'sessions') vi.spyOn(mock.sessions, 'list').mockImplementationOnce(breaksOff)
+    else if (left === 'prefs') vi.spyOn(mock.prefs, 'get').mockImplementationOnce(breaksOff)
+    else {
+      vi.spyOn(mock.prefs, 'get').mockResolvedValue(useStore.getState().prefs)
+      vi.spyOn(mock.workspace, 'load').mockImplementationOnce(breaksOff)
+    }
+    useStore.setState({ connection: 'connected', workspaceReady: false })
+    await expect(useStore.getState().attach(mock)).rejects.toThrow('Connection lost')
+    expect(detect).not.toHaveBeenCalled()
+    mock.setConnectionState('connected')
+    mock.setConnectionState('resync_required')
+    await vi.waitFor(() => expect(useStore.getState().workspaceReady).toBe(true))
+    expect(listed.mock.calls).toEqual([[{ withoutGit: true }], [{ withoutGit: true }]])
+  })
+
   it('asks the tools themselves on a host that does not know the shorter question', async () => {
     const { mock } = await withProject()
     vi.spyOn(mock.agents, 'known').mockRejectedValue(new Error('Unknown method: agents.known'))

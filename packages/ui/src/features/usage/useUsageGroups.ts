@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorMessage, type CacheStats, type MachineInfo, type ToolName, type ToolStatus, type UsageSnapshot } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useWhileVisible } from '../../app/useWhileVisible.js'
-import { useStore } from '../../store/store.js'
+import { useStore, type AppState } from '../../store/store.js'
 import { changedSetupTools, setupStates, signedOutTools, withLiveSetups } from '../tools/setupLine.js'
 
 export type Snap = {
@@ -54,16 +54,18 @@ function connectedIds(machines: Record<string, MachineInfo>): string[] {
     .map((m) => m.id)
 }
 
+const listsRead = (s: Pick<AppState, 'connection' | 'workspaceReady'>) => s.connection === 'connected' && s.workspaceReady
+
 export function useUsageGroups() {
   const platform = usePlatform()
-  const connection = useStore((s) => s.connection)
+  const live = useStore(listsRead)
   const connectedKey = useStore((s) => connectedIds(s.machines).join(','))
   const [groups, setGroups] = useState<Record<string, Group>>({})
 
   const retries = useRef<ReturnType<typeof setTimeout>[]>([])
   const loadOne = useCallback(
     async (machine: string | null, how: { poll?: boolean; fresh?: readonly ToolName[] } = {}): Promise<void> => {
-      if (useStore.getState().connection !== 'connected') return
+      if (!listsRead(useStore.getState())) return
       const key = machine ?? HERE
       const on = machine ?? undefined
       const patch = (p: Partial<Group> | ((g: Group) => Partial<Group>)) =>
@@ -136,7 +138,7 @@ export function useUsageGroups() {
     asked.current = new Set(ids)
   }, [loadOne])
 
-  useWhileVisible(() => loadAll(), POLL_MS, { immediate: true }, [loadAll, connection])
+  useWhileVisible(() => loadAll(), POLL_MS, { immediate: true }, [loadAll, live])
 
   useEffect(() => {
     const now = new Set(connectedKey ? connectedKey.split(',') : [])
