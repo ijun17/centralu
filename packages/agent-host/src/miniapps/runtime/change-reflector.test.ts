@@ -40,32 +40,32 @@ afterEach(() => {
 })
 
 describe('when a changed folder is compared', () => {
-  it('waits until the folder was quiet for 2 s', () => {
+  it('waits until the folder was quiet for 2 s', async () => {
     const { reflector, e } = runningMiniapp()
     reflector.folderChanged(e)
-    vi.advanceTimersByTime(1_500)
+    await vi.advanceTimersByTimeAsync(1_500)
     reflector.folderChanged(e)
-    vi.advanceTimersByTime(1_999)
+    await vi.advanceTimersByTimeAsync(1_999)
     expect(reads).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(1)
+    await vi.advanceTimersByTimeAsync(1)
     expect(reads).toHaveBeenCalledTimes(1)
   })
 
-  it('waits no longer than 10 s from the first change while writes go on, and the next change waits anew', () => {
+  it('waits no longer than 10 s from the first change while writes go on, and the next change waits anew', async () => {
     const { reflector, e } = runningMiniapp()
     reflector.folderChanged(e)
     for (let second = 1; second < 10; second++) {
-      vi.advanceTimersByTime(1_000)
+      await vi.advanceTimersByTimeAsync(1_000)
       reflector.folderChanged(e)
     }
-    vi.advanceTimersByTime(999)
+    await vi.advanceTimersByTimeAsync(999)
     expect(reads).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(1)
+    await vi.advanceTimersByTimeAsync(1)
     expect(reads).toHaveBeenCalledTimes(1)
     reflector.folderChanged(e)
-    vi.advanceTimersByTime(1_999)
+    await vi.advanceTimersByTimeAsync(1_999)
     expect(reads).toHaveBeenCalledTimes(1)
-    vi.advanceTimersByTime(1)
+    await vi.advanceTimersByTimeAsync(1)
     expect(reads).toHaveBeenCalledTimes(2)
   })
 })

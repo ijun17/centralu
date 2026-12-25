@@ -30,7 +30,6 @@ export class ChangeReflector {
   }
 
   folderChanged(e: MiniappEntry): void {
-    if (!e.life.proc?.alive && !e.life.gaveUp) return
     const key = appKeyOf(e.ref)
     const ref = e.ref
     const quietMs = this.host.timing.reloadQuietMs
