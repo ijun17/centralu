@@ -142,9 +142,10 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
       vi.spyOn(claude.handles.get(child)!, 'dispose').mockImplementationOnce(() => new Promise<void>((resolve) => (ended = resolve)))
       const restarted = w.mgr.processes.restartSession(child)
       await vi.advanceTimersByTimeAsync(LONG_AFTER_THE_STEP_MS)
-      await w.mgr.processes.switchTool(child, 'codex')
+      const switched = w.mgr.processes.switchTool(child, 'codex')
+      await vi.advanceTimersByTimeAsync(0)
       ended()
-      await restarted
+      await Promise.all([restarted, switched])
       await neverReached(child)
     })
   })

@@ -1,6 +1,7 @@
 import { SessionInfo, gridWithSuccessor, parseTolerant, type NormalizedEvent } from '@cc/protocol/client'
 import { sessionPanelId, withPanel } from '@cc/core'
 import type { StoreGet, StoreSet } from '../state.js'
+import { noteMissed } from '../missedRows.js'
 import { forgetSessions, liveEventWatchers, replayPendingEvents, sessionFromInfo } from '../sessionList.js'
 import { withUndelivered } from '../sessions/send.js'
 
@@ -8,6 +9,7 @@ const handOf = (bySession: string | undefined, get: StoreGet): string => (bySess
 
 export function sessionEvent(e: NormalizedEvent, sessionId: string, set: StoreSet, get: StoreGet): boolean {
   if (e.type === 'history_synced') {
+    set((s) => noteMissed(s, [sessionId]))
     void get().loadHistory(sessionId, { rowsChanged: true })
     return true
   }

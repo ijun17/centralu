@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { wireJoin, wireSegments, type ApprovalDetail } from '@cc/protocol/client'
 import { answersInPlace, type SessionSummary } from '@cc/core'
 import { inFlightKey, useStore } from '../../store/store.js'
@@ -270,6 +270,8 @@ export function settleLeft(sessions: Record<string, Pick<SessionSummary, 'pendin
   const came = Object.values(sessions).flatMap(({ pendingApproval, waitingSince: at }) => (pendingApproval && at !== null && at <= now ? [at] : []))
   return Math.max(0, ...came.map((at) => at + SETTLE_MS - now))
 }
+
+export const RowsSettled = createContext(true)
 
 export function useRowsSettled(extra = '', firstByArrival = false): boolean {
   const key = useStore((s) => rowsKey(s.sessions)) + '#' + extra
