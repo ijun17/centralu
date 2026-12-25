@@ -84,7 +84,7 @@ export function sessionReads(host: SessionReadsHost, modules: () => Pick<Session
       if (own) mine.sort((x, y) => Number(host.meta.get(y.sessionId)?.projectId === own) - Number(host.meta.get(x.sessionId)?.projectId === own))
       const earlier = dedupeNearbyHits((await eachInItsTurn(searchedIn(lineage, query))).slice(0, cap * 4))
       const live = dedupeNearbyHits(mine)
-      const chosen = live.slice(0, cap - Math.min(earlier.length, cap >= 2 ? Math.max(1, Math.floor(cap / 4)) : 0))
+      const chosen: Pick<RecallMatch, 'sessionId' | 'seq'>[] = live.slice(0, cap - Math.min(earlier.length, cap >= 2 ? Math.max(1, Math.floor(cap / 4)) : 0))
       chosen.push(...earlier.slice(0, cap - chosen.length))
       return {
         hits: chosen.flatMap(({ sessionId, seq }): RecallMatch[] => {

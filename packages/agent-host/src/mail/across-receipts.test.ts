@@ -12,7 +12,7 @@ it('many mail writes at once compare the receipts once, and a write after that c
     soon: (fn) => void soon.push(fn),
   })
   const sync = vi.spyOn(across, 'sync').mockResolvedValue()
-  across.linkUp({})
+  across.linkUp({ selfName: () => 'Box' })
   for (let n = 1; n <= 2; n++) {
     for (let i = 0; i < 5; i++) across.changed()
     expect(soon).toHaveLength(1)
