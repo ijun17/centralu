@@ -468,6 +468,19 @@ describe('a message the process closed on (#3111)', () => {
     expect(inInbox(info(a, id))).toBe(true)
   })
 
+  it('is not sent to the windows again by turns that leave it as it is (#3166)', async () => {
+    const { a, id, h } = await lost()
+    const { interruption } = info(a, id)
+    events = []
+    for (let turn = 0; turn < 2; turn++) {
+      h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+      h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+      h.answer('done')
+    }
+    expect(info(a, id).interruption).toEqual(interruption)
+    expect(interruptions(id)).toEqual([])
+  })
+
   it('does not come with the stop that ends a turn it was seen in (#3166)', async () => {
     const { a, id, h } = await lost()
     h.emit({ type: 'state_change', sessionId: id, state: 'working' })

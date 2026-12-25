@@ -217,8 +217,8 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     expect(mock.notifications.map((n) => n.body)).toEqual(['Session c1 stopped before it got your message. Send it again', 'Session c1 asks for approval'])
   })
 
-  it('a stop the person has seen notifies when it is said again (#3166)', async () => {
-    const mock = await working('v1')
+  it('a stop the person has seen is said in the header when it comes again (#3166)', async () => {
+    await working('v1')
     stops('v1', 3, { reason: 'quit' })
     await settled()
     send({ type: 'interruption', sessionId: 'v1', interruption: { reason: 'quit', at: 5, seen: true } })
@@ -228,7 +228,6 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     send({ type: 'interruption', sessionId: 'v1', interruption: { reason: 'quit', at: 6 } })
     await settled()
     expect(lines()).toEqual(['Session v1 stopped because Centralu quit or restarted'])
-    expect(mock.notifications).not.toEqual([])
   })
 
   it.each([['in front', true, []], ['behind another app', false, ['Session o1 stopped because Centralu quit or restarted']]] as const)('a stop on screen is said only when the app is not in front, and a card always: %s', async (_, appFocused, stop) => {
