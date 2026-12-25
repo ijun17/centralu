@@ -92,7 +92,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
       'Interface',
       `- Send with Ctrl+Enter instead of Enter: ${onOff(p.sendWithModifierEnter)} (set_preferences sendWithModifierEnter)`,
       `- Sidebar groups folded: ${p.foldedGroups.length} (set_preferences foldedGroups folds or unfolds a session's children)`,
-      `- Sidebar drawn by ${layoutShown(p.sidebarLayout?.now ?? null)} (set_preferences sidebarLayout takes one of these names, or a file: ${layoutsToChoose()})`,
+      `- Sidebar drawn by ${layoutShown(p.sidebarLayout?.now ?? null)} (set_preferences sidebarLayout takes one of these names, or a file: ${layoutsToChoose()}; get_preferences sidebarLayout "now" shows the file in use, to change it)`,
       "Limits on agents (set_agent_limits changes them, behind the person's card)",
       `- Levels of sessions in a project: ${levels}`,
     ].join('\n')
