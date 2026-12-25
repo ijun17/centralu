@@ -333,6 +333,7 @@ describe('a session deleted while awaited is never revived (#163)', () => {
       sessions: { [id]: { ...sessionInfo(id) } as never },
       history: { [id]: { oldestSeq: 1, more: false, loading: false } },
       drafts: { [id]: { text: 'text being written' } as never },
+      heardAside: { [id]: { kind: 'assistant', seq: 1, storedSeq: 1, text: 'heard' } },
       stickToBottom: { [id]: true },
       wakeError: { [id]: { reason: 'x' } },
       wakeLocked: { [id]: true },
@@ -340,8 +341,8 @@ describe('a session deleted while awaited is never revived (#163)', () => {
     useStore.getState().dispatchEvent({ type: 'session_deleted', sessionId: id } as NormalizedEvent)
 
     const st = useStore.getState()
-    expect([st.history[id], st.drafts[id], st.stickToBottom[id], st.wakeError[id], st.wakeLocked[id]]).toEqual([
-      undefined, undefined, undefined, undefined, undefined,
+    expect([st.history[id], st.drafts[id], st.heardAside[id], st.stickToBottom[id], st.wakeError[id], st.wakeLocked[id]]).toEqual([
+      undefined, undefined, undefined, undefined, undefined, undefined,
     ])
   })
 

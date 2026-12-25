@@ -4,7 +4,8 @@ import type { HistoryGap } from './state/conversation.js'
 import { inlineViewsFromHistory, mergeInlineHistory } from './apps.js'
 import { gapIndex, newestStretch } from './historyGap.js'
 import { withAnswers, type Peeks } from './mailPeeks.js'
-import { foldable, isPendingSend, nextChatKey, type ChatItem, type FoldFacts } from './transcript.js'
+import { withHeardAside } from './heardAside.js'
+import { foldable, isPendingSend, nextChatKey, streamedAs, type ChatItem, type FoldFacts } from './transcript.js'
 
 export function mergeBySeq<T extends { seq: number }>(...lists: readonly (readonly T[])[]): T[] {
   return [...new Map(lists.flat().map((r) => [r.seq, r] as const)).values()].sort((a, b) => a.seq - b.seq)
@@ -17,12 +18,12 @@ function rekeyAgainst(incoming: ChatItem[], taken: Set<number>): ChatItem[] {
 }
 
 export function settle(live: ChatItem, row: ChatItem): ChatItem {
-  if ((live.kind === 'assistant' || live.kind === 'reasoning') && row.kind === live.kind && live.text.startsWith(row.text)) {
-    return live
-  }
+  const streamed = streamedAs(live, row)
+  if (streamed === live) return live
   return {
     ...live,
     ...row,
+    ...streamed,
     seq: live.seq,
     ...(live.kind === 'user' && live.pending ? { pending: false } : {}),
   } as ChatItem
@@ -192,7 +193,7 @@ export const pageCursor = (msgs: readonly StoredMessage[], oldestSeq = 0): Curso
 })
 
 export const withPage = (s: AppState, sessionId: string, chat: ChatItem[], page: { msgs: StoredMessage[]; mails: Peeks }, cursor: Cursor) => ({
-  chat: { ...s.chat, [sessionId]: chat },
+  ...withHeardAside(s, sessionId, chat),
   mailPeeks: withAnswers(s.mailPeeks, page.mails),
   inlineViews: mergeInlineHistory(s.inlineViews, sessionId, inlineViewsFromHistory(page.msgs)),
   history: { ...s.history, [sessionId]: cursor },

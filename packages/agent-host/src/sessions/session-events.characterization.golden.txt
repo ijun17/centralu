@@ -20,7 +20,7 @@ interruptions.trackInterruption({"role":"assistant","sessionId":"id1","text":"he
 turnContinue.armAfter({"role":"assistant","sessionId":"id1","text":"hello","type":"message_delta"}, "<session id1 working {\"context\":null,\"externalId\":\"ext-1\",\"interruption\":null}>", false)
 record.persistMessage({"role":"assistant","sessionId":"id1","text":"hello","type":"message_delta"}, "<session id1 working {\"context\":null,\"externalId\":\"ext-1\",\"interruption\":null}>")
 store.sessions.upsertSession("<session id1 working {\"context\":null,\"externalId\":\"ext-1\",\"interruption\":null}>")
-emit({"role":"assistant","seq":1,"sessionId":"id1","text":"hello","type":"message_delta"})
+emit({"role":"assistant","seq":1,"sessionId":"id1","storedTextLength":5,"text":"hello","type":"message_delta"})
 cardRests.restAfter({"role":"assistant","sessionId":"id1","text":"hello","type":"message_delta"}, "<session id1 working {\"context\":null,\"externalId\":\"ext-1\",\"interruption\":null}>")
 compactEvent({"role":"assistant","sessionId":"id1","text":"hello","type":"message_delta"}, false)
 context.contextMeter.observe({"role":"assistant","sessionId":"id1","text":"hello","type":"message_delta"}, "<session id1 working {\"context\":null,\"externalId\":\"ext-1\",\"interruption\":null}>", false)

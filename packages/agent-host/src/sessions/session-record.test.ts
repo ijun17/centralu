@@ -245,3 +245,34 @@ describe('a message that tools interrupt', () => {
     expect(store.messages.loadMessages('s', 50)[0]!.payload).toMatchObject({ grewAfter: seq! + 2 })
   })
 })
+
+describe('a read of the messages while a reply is open (#3265)', () => {
+  const read = async () => (await rec.loadMessages('s', 50)).map((r) => (r.payload as { text: string }).text)
+
+  it('holds all that was said, and writes only what was not stored yet', async () => {
+    const writes = vi.spyOn(store.messages, 'upsertMessageNoIndex')
+    rec.persistMessage(delta('a'), m)
+    expect(await read()).toEqual(['a'])
+    rec.persistMessage(delta('b'), m)
+    expect(writes).toHaveBeenCalledTimes(1)
+    expect(await Promise.all([read(), read(), read()])).toEqual([['ab'], ['ab'], ['ab']])
+    expect(writes).toHaveBeenCalledTimes(2)
+    for (const text of ['c', 'd', 'e']) rec.persistMessage(delta(text), m)
+    expect(writes).toHaveBeenCalledTimes(2)
+    writes.mockRestore()
+  })
+
+  it('still answers when the store refuses the write', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    rec.persistMessage(delta('a'), m)
+    rec.persistMessage(delta('b'), m)
+    const writes = vi.spyOn(store.messages, 'upsertMessageNoIndex').mockImplementation(() => {
+      throw new Error('database or disk is full')
+    })
+    expect(await read()).toEqual(['a'])
+    expect(said.mock.calls.flat().join()).toContain('database or disk is full')
+    writes.mockRestore()
+    expect(await read()).toEqual(['ab'])
+    said.mockRestore()
+  })
+})
