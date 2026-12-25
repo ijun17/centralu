@@ -72,7 +72,7 @@ describe('signing in to Grok Build with its own command', () => {
     expect(setup.current()).not.toHaveProperty('waiting')
     end(0)
     expect((await ended).failure).toBeUndefined()
-    expect((await adapter.detect()).setup?.state).toBe('ready')
+    expect(await adapter.detect()).toMatchObject({ setup: { state: 'ready' }, signInStamp: expect.any(String) })
     expect(JSON.stringify([told, logged])).not.toContain(MARKER)
   })
 
