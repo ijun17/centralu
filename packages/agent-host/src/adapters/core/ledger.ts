@@ -289,6 +289,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     if (turn?.stopTimer) clearTimeout(turn.stopTimer)
     const failure = new Error(`${this.wire.label} exited${code === null ? '' : ` (code ${code})`}`)
     if (turn) {
+      this.requeueUnsent(turn)
       this.wire.turnOver()
       this.receipts.fail([turn.input.input.id], failure)
     }
@@ -297,6 +298,10 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     } else {
       this.emit({ type: 'session_live', sessionId: this.sessionId, live: false, reason: 'asleep' })
     }
+  }
+
+  private requeueUnsent(turn: Turn): void {
+    if (this.wire.unsent?.()) this.queue.unshift(turn.input)
   }
 
   private handBackQueue(when: string): void {
@@ -309,10 +314,11 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   async dispose(): Promise<void> {
     const open = this.phase !== 'closed'
     this.phase = 'closed'
+    const turn = this.turn
     if (open) this.wire.releaseCards()
+    if (turn) this.requeueUnsent(turn)
     this.handBackQueue('were still queued when the session closed')
     if (!open) return
-    const turn = this.turn
     this.turn = null
     if (turn) {
       this.wire.turnOver('Centralu stopped this session while the call ran')

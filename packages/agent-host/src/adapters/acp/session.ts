@@ -476,7 +476,7 @@ class AcpWire implements ToolWire {
     while (this.settingsPending > 0) await this.settingsQueue
     const given: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
     const prompt: PromptBlock[] = this.lead ? [{ type: 'text', text: this.lead }, ...given] : given
-    if (turn.core.stopAsked) return
+    if (turn.core.stopAsked || this.turn !== turn || this.conn.isClosed) return
     turn.sent = true
     this.lead = null
     let result: PromptResult
@@ -587,6 +587,10 @@ class AcpWire implements ToolWire {
   private inferredCompaction(turn: Turn): boolean {
     if (!this.deps.infersCompaction || !turn.input.compact || turn.compacted) return false
     return turn.usedBefore !== null && turn.used !== null && turn.used < turn.usedBefore
+  }
+
+  unsent(): boolean {
+    return this.turn?.sent === false
   }
 
   interrupt(): void {
