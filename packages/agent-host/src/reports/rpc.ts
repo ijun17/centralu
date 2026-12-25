@@ -10,7 +10,7 @@ const reportsOf = ({ reports }: ReportsContext) => requireService(reports, 'Repo
 export const DECLARATIONS: readonly Declaration<ReportsContext>[] = [
   declare('reports.list', { rights: 'everyday', route: MERGE, handler: async (_p, c) => reportsOf(c).list() }),
   declare('reports.resolve', { rights: 'everyday', route: session((r, q) => q.report(r)), handler: async (p, c) => reportsOf(c).resolve(p.sessionId, p.path) }),
-  declare('reports.frame', { rights: 'everyday', route: HUB, handler: async (p, c) => reportsOf(c).frameOn(p.machine, p.id, p.hostOrigin, p.capture) }),
+  declare('reports.frame', { rights: 'everyday', route: HUB, handler: async (p, c) => reportsOf(c).frameOn(p.machine, p.id, p.hostOrigin, p.capture, p.modifiedAt) }),
   declare('reports.document', { rights: 'everyday', route: { kind: 'machine' }, handler: async (p, c) => reportsOf(c).documentHtml(p.id) }),
   declare('reports.preview', { rights: 'everyday', route: { kind: 'machine' }, handler: async (p, c) => reportsOf(c).preview(p.id) }),
   declare('reports.savePreview', { rights: 'everyday', route: { kind: 'machine' }, handler: async (p, c) => reportsOf(c).savePreview(p.id, p.modifiedAt, p.png) }),
