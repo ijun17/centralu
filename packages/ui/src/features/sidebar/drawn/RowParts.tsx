@@ -4,7 +4,7 @@ import type { SessionSummary } from '@cc/core'
 import { useProjectMachine } from '../../../store/selectors.js'
 import { DotsIcon, ChevronIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
-import { MachineBadge } from '../../machines/MachineTag.jsx'
+import { MachineBadge, NameBadge } from '../../machines/MachineTag.jsx'
 import { DISCLOSURE_BUTTON, DISCLOSURE_ICON } from '../layout.js'
 import { foldSummary } from '../fold.js'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
@@ -30,7 +30,7 @@ export function Name({ node }: Part) {
   if (!thing) return null
   if (thing.kind === 'project') return drawTag(node, {}, <ProjectName thing={thing} />)
   if (thing.kind === 'session' && renaming) return drawTag(node, {}, <HeldNameInput id={thing.session.id} name={thing.name} />)
-  return drawTag(node, { 'data-sl-text': '', 'aria-hidden': true }, thing.name)
+  return drawTag(node, { 'data-sl-text': '', 'aria-hidden': 'true' }, thing.name)
 }
 
 export function Mark({ node }: Part) {
@@ -40,7 +40,7 @@ export function Mark({ node }: Part) {
     return drawTag(
       node,
       {},
-      <span className={thing.app.status.runnable ? '' : 'opacity-50'} title={thing.name}>
+      <span className={thing.app.status.runnable ? '' : 'opacity-50'} title={thing.app.status.reason ?? thing.app.info.description ?? thing.name}>
         <MiniappMark miniapp={thing.app.info} size={17} />
       </span>,
     )
@@ -72,7 +72,11 @@ function ProjectBadges({ thing }: { thing: DrawnProject }) {
   return (
     <>
       {thing.rootApp && <MiniappMark miniapp={thing.rootApp} size={16} />}
-      {thing.project.machine && <MachineBadge machine={thing.project.machine} testId={`project-machine-${thing.name}`} />}
+      {thing.project.machine ? (
+        <MachineBadge machine={thing.project.machine} testId={`project-machine-${thing.name}`} />
+      ) : (
+        thing.isPlaces && thing.project.placeOf?.hubName && <NameBadge name={thing.project.placeOf.hubName} testId={`project-machine-${thing.name}`} />
+      )}
       <ProjectMarks project={thing.project} />
     </>
   )
@@ -104,6 +108,7 @@ export function Counts({ node }: Part) {
 export function Actions({ node }: Part) {
   const { thing } = usePlace()
   if (thing?.kind === 'miniapp') return drawTag(node, { 'data-sl-open': holdsBusy(thing.app) ? '' : undefined }, <StopApp app={thing.app} />)
+  if (thing?.kind === 'project' && thing.isPlaces) return drawTag(node, {})
   if (thing?.kind === 'project') return <MenuButton node={node} of="project" id={thing.key.slice('project:'.length)} name={thing.name} />
   return thing && <MenuButton node={node} of="session" id={thing.session.id} name={thing.name} />
 }

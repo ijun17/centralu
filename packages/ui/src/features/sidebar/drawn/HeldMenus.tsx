@@ -8,7 +8,7 @@ import { ProjectMenu } from '../menus/ProjectMenu.jsx'
 import { SessionMenu } from '../menus/SessionMenu.jsx'
 import { ProjectSessionDialogs } from '../project/ProjectSessionDialogs.jsx'
 import { TrustAsk } from '../project/TrustAsk.jsx'
-import { hold, startRenaming, useHeldUi, useLetGoAtTheEnd, type HeldMenu } from './held.js'
+import { hold, startRenaming, useHeldUi, useLetGoAtTheEnd, useLetGoWithoutARow, type HeldMenu } from './held.js'
 
 const closeMenu = () => hold({ menu: null })
 
@@ -19,6 +19,7 @@ export function AskedAboveTheLayout() {
 
 export function HeldMenus() {
   useLetGoAtTheEnd()
+  useLetGoWithoutARow()
   const menu = useHeldUi((h) => h.menu)
   const deleting = useHeldUi((h) => h.deleting)
   const asked = useHeldUi((h) => h.confirming ?? h.handingOff)

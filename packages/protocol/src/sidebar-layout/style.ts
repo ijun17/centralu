@@ -52,7 +52,7 @@ class StyleReader {
     const [start, ...rest] = head
     if (outermost && start?.text === '@keyframes') return this.keyframesRule(rest, line)
     if (outermost && start?.text === '@container') return this.containerRule(rest, line)
-    this.faults.add(line, `${start?.text} is not in this format here. @keyframes and @container (max-width: 210px) are, outside every other rule.`)
+    this.faults.add(line, `${shortQuote(start?.text ?? '')} is not in this format here. @keyframes and @container (max-width: 210px) are, outside every other rule.`)
     this.skipBlock()
     return []
   }

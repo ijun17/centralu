@@ -6,6 +6,7 @@ import { appGroupKey, childrenGroupKey } from '../../../store/foldGroups.js'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { blockProjectOf, projectLabelOf } from '../../../store/names.js'
 import { rootAppOf, useStore, type AppState } from '../../../store/store.js'
+import { stateLabel } from '../../../components/primitives.jsx'
 import { tintedProjectOf } from '../../../store/selectors.js'
 import { APP_MIME, PROJECT_MIME, SESSION_MIME, moveTo, ownOrder, projectItemMime, siblingsMime } from '../reorder.js'
 import { MAX_LEVEL } from '../layout.js'
@@ -14,7 +15,9 @@ import { sidebarLists, useLists, type Around, type SidebarLists } from './lists.
 type Common = {
   key: string
   name: string
+  spoken: string
   selected: boolean
+  onScreen: boolean
   folded: boolean
   holds: number
   setFolded: (folded: boolean) => void
@@ -22,7 +25,7 @@ type Common = {
   drag: (data: DataTransfer) => void
   drop: { mime: string; take: (draggedId: string, before: boolean) => void } | null
 }
-export type DrawnProject = Common & { kind: 'project'; project: ProjectInfo; rootApp: ReturnType<typeof rootAppOf>; away: boolean }
+export type DrawnProject = Common & { kind: 'project'; project: ProjectInfo; rootApp: ReturnType<typeof rootAppOf>; away: boolean; isPlaces: boolean }
 export type DrawnSession = Common & { kind: 'session'; session: SessionSummary; level: number }
 export type DrawnMiniapp = Common & { kind: 'miniapp'; app: ExternalCatalogApp }
 export type DrawnThing = DrawnProject | DrawnSession | DrawnMiniapp
@@ -40,6 +43,11 @@ function hides(lists: SidebarLists, id: string, onScreen: string | null): boolea
   return at === id
 }
 
+function projectOnScreen(s: AppState, projectId: string): boolean {
+  const rootApp = rootAppOf(s, projectId)
+  return rootApp ? focusedApp(s) === appKeyOf(projectId, rootApp.appId) : s.view === 'focus' && s.focusedProjectId === projectId && !s.focusedSessionId
+}
+
 function projectSelected(s: AppState, projectId: string): boolean {
   if (tintedProjectOf(s) !== projectId) return false
   if (s.foldedProjects.includes(projectId)) return true
@@ -52,6 +60,7 @@ export function useProject(projectId: string): DrawnProject | null {
   const isPlaces = useStore((s) => !s.projects[projectId])
   const folded = useStore((s) => s.foldedProjects.includes(projectId))
   const selected = useStore((s) => projectSelected(s, projectId))
+  const onScreen = useStore((s) => projectOnScreen(s, projectId))
   const rootApp = useStore((s) => rootAppOf(s, projectId))
   const away = useStore((s) => isAway(project, s.machines))
   const holds = useLists((l) => l.ofProject.get(projectId)?.length ?? 0)
@@ -62,10 +71,13 @@ export function useProject(projectId: string): DrawnProject | null {
       kind: 'project',
       key: `project:${projectId}`,
       name: project.name,
+      spoken: project.name,
       project,
       rootApp,
       away,
+      isPlaces,
       selected,
+      onScreen,
       folded,
       holds,
       setFolded: (next) => {
@@ -84,7 +96,7 @@ export function useProject(projectId: string): DrawnProject | null {
       },
       drop: isPlaces ? null : { mime: PROJECT_MIME, take: (dragged, before) => void act.reorderProjects(moveTo(Object.keys(useStore.getState().projects), dragged, projectId, before)) },
     }
-  }, [project, isPlaces, folded, selected, rootApp, away, holds, projectId])
+  }, [project, isPlaces, folded, selected, onScreen, rootApp, away, holds, projectId])
 }
 
 function takeSession(projectId: string, parentId: string | null, id: string, dragged: string, before: boolean): void {
@@ -102,10 +114,8 @@ export function useSession(id: string, level: number, ownOrderOf: string | null)
   const folded = useStore((s) => s.prefs.foldedGroups.includes(groupKey))
   const holds = useLists((l) => l.children.get(id)?.length ?? 0)
   const parentId = useLists((l) => l.parentOf.get(id) ?? null)
-  const selected = useStore((s) => {
-    const onScreen = onScreenSession(s)
-    return onScreen === id || (folded && hides(sidebarLists(s), id, onScreen))
-  })
+  const onScreen = useStore((s) => onScreenSession(s) === id)
+  const selected = useStore((s) => onScreen || (folded && hides(sidebarLists(s), id, onScreenSession(s))))
   return useMemo(() => {
     if (!session) return null
     const act = useStore.getState()
@@ -113,9 +123,11 @@ export function useSession(id: string, level: number, ownOrderOf: string | null)
       kind: 'session',
       key: `session:${id}`,
       name: session.name,
+      spoken: `${session.name}, ${stateLabel(session.state)}`,
       session,
       level: Math.min(level, MAX_LEVEL),
       selected,
+      onScreen,
       folded: folded && holds > 0,
       holds,
       setFolded: (next) => act.setGroupsFolded([groupKey], next),
@@ -127,7 +139,7 @@ export function useSession(id: string, level: number, ownOrderOf: string | null)
       },
       drop: ownOrderOf ? { mime: siblingsMime(parentId), take: (dragged, before) => takeSession(ownOrderOf, parentId, id, dragged, before) } : null,
     }
-  }, [session, id, level, selected, folded, holds, groupKey, parentId, ownOrderOf])
+  }, [session, id, level, selected, onScreen, folded, holds, groupKey, parentId, ownOrderOf])
 }
 
 export function useMiniapp(key: string): DrawnMiniapp | null {
@@ -135,11 +147,11 @@ export function useMiniapp(key: string): DrawnMiniapp | null {
   const groupKey = appGroupKey(key)
   const folded = useStore((s) => s.prefs.foldedGroups.includes(groupKey))
   const holds = useLists((l) => l.roots.get(key)?.length ?? 0)
+  const onScreen = useStore((s) => focusedApp(s) === key)
   const selected = useStore((s) => {
-    if (focusedApp(s) === key) return true
-    const onScreen = folded ? onScreenSession(s) : null
+    const session = folded ? onScreenSession(s) : null
     const lists = sidebarLists(s)
-    return onScreen !== null && (lists.roots.get(key) ?? []).some((root) => root === onScreen || hides(lists, root, onScreen))
+    return onScreen || (session !== null && (lists.roots.get(key) ?? []).some((root) => root === session || hides(lists, root, session)))
   })
   return useMemo(() => {
     if (!app) return null
@@ -148,8 +160,10 @@ export function useMiniapp(key: string): DrawnMiniapp | null {
       kind: 'miniapp',
       key: `miniapp:${key}`,
       name: app.title,
+      spoken: `${app.title}, ${app.status.label}`,
       app,
       selected,
+      onScreen,
       folded: folded && holds > 0,
       holds,
       setFolded: (next) => act.setGroupsFolded([groupKey], next),
@@ -160,7 +174,7 @@ export function useMiniapp(key: string): DrawnMiniapp | null {
       },
       drop: null,
     }
-  }, [app, key, groupKey, folded, holds, selected])
+  }, [app, key, groupKey, folded, holds, selected, onScreen])
 }
 
 export function useNameOf(of: LayoutThing): string {

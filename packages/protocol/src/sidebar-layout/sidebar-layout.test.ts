@@ -34,6 +34,7 @@ describe('a sidebar layout file (#3197)', () => {
     const bare = layoutWithoutComments(file)
     expect(bare).not.toMatch(/one|two|three|four|<!--|\*/)
     expect(layoutOf(bare)).toEqual(layoutOf(file))
+    expect(faultsOf(layoutWithoutComments(`<!-- a\nb -->\n<style>/* c\nd */</style><img/>`))).toMatchObject([{ line: 4 }])
   })
 
   it('answers every fault with its line', () => {
@@ -79,15 +80,22 @@ describe('a sidebar layout file (#3197)', () => {
     expect(layoutOf(inProject(LIST)).warnings).toHaveLength(2)
     expect(layoutOf(`<session for="sessions.waiting"><row><name/></row></session>${inProject(LIST)}`).warnings).toHaveLength(1)
     expect(layoutOf(`<session for="sessions.waiting"/>${inProject(LIST)}`).warnings).toHaveLength(2)
+    const all = (list: string, inside: string) => `<session for="${list}"><row><name/></row>${inside}</session>`
+    const both = (inApps: string) => inProject(`${all('project.sessions', '<children/>')}<miniapp for="project.miniapps">${all('miniapp.sessions', inApps)}</miniapp>`)
+    expect(layoutOf(both('<children/>')).warnings).toEqual([])
+    expect(layoutOf(both('')).warnings).toHaveLength(2)
   })
 })
 
 describe('the guide an agent reads (#3197)', () => {
-  it('names every element, fact and color, and its example has no fault', () => {
+  const SAID_TOGETHER = /^(min|max)-|-(top|right|bottom|left)$/
+  it('names every element, fact, color, property and transform, and its example has no fault', () => {
     const missing = [
       ...[...LAYOUT_ELEMENTS.keys()].filter((name) => !LAYOUT_GUIDE.includes(`<${name}`)),
       ...[...LAYOUT_FACTS.keys()].filter((name) => !new RegExp(`^  ${name} `, 'm').test(LAYOUT_GUIDE)),
       ...[...LAYOUT_COLORS].filter((name) => !LAYOUT_GUIDE.includes(`--${name}`)),
+      ...[...STYLE_PROPERTIES.keys()].filter((name) => !SAID_TOGETHER.test(name) && !LAYOUT_GUIDE.includes(name)),
+      ...(STYLE_PROPERTIES.get('transform')?.takes.match(/\w+/g) ?? []).filter((name) => !LAYOUT_GUIDE.includes(name)),
     ]
     expect(missing).toEqual([])
     expect(faultsOf(LAYOUT_GUIDE.split('EXAMPLE\n')[1] ?? '')).toEqual([])
@@ -133,7 +141,7 @@ describe('what a layout file cannot do (#3197)', () => {
     ['a flicker', '@keyframes a { to { opacity: 0; } } row { animation: a 200ms infinite; }'],
     ['a flicker made of steps', '@keyframes a { 20%, 60% { opacity: 0; } 40%, 80% { opacity: 1; } } row { animation: a 800ms infinite; }'],
     ['a flicker in a corner of a long motion', '@keyframes a { 1% { opacity: 0; } 2% { opacity: 1; } } row { animation: a 10s infinite; }'],
-    ['motions without end', `@keyframes a { to { opacity: 0; } } row { animation: ${'a 1s, '.repeat(4)}a 1s; }`],
+    ['two motions of one element', '@keyframes a { to { opacity: 0; } } row { animation: a 1s, a 1s 500ms; }'],
     ['the pointer over anything', ':hover { display: none; }'],
     ['the pointer over anything in a row', 'row :hover { display: none; }'],
     ['the end of the style in a string', 'row { color: "</style>"; }'],
@@ -143,6 +151,7 @@ describe('what a layout file cannot do (#3197)', () => {
     ['a motion of the app', 'row { animation: spin 1s; }'],
     ['a length without end', 'row { height: 99999px; }'],
     ['a rule left open', 'row { opacity: 0;'],
+    ['a comment left open', 'row { opacity: 0; } /* a'],
   ])('the style refuses %s', (_, css) => {
     expect(faultsOf(styled(css))).not.toEqual([])
   })
@@ -176,6 +185,9 @@ describe('what a layout file cannot do (#3197)', () => {
     ['a ready part twice', '<search/><search/>'],
     ['something inside a part of Centralu', '<search>Trust</search>'],
     ['nothing at all', ' '],
+    ['a word alone, such as a layout name that is none', 'Ground'],
+    ['a comment left open', '<div/><!-- a'],
+    ['a comment made of two', '<div/><!<!-- a -->-- b -->'],
   ])('the markup refuses %s', (_, markup) => {
     expect(faultsOf(markup)).not.toEqual([])
   })
@@ -196,7 +208,7 @@ describe('what a layout file cannot do (#3197)', () => {
   })
 
   it('text of the file loses what cannot be seen', () => {
-    const [text] = layoutOf('a\u202eb\u200b  c\n&lt;d&gt;').nodes
+    const [text] = layoutOf('a\u202eb\u200b  c\n&lt;d&gt;<div/>').nodes
     expect(text).toEqual({ kind: 'text', parts: ['a b c <d>'] })
   })
 })
@@ -204,15 +216,16 @@ describe('what a layout file cannot do (#3197)', () => {
 describe('the limits of a layout file (#3197)', () => {
   const repeated = (n: number, one: string) => one.repeat(n)
   const deep = (n: number) => `${repeated(n, '<div>')}${repeated(n, '</div>')}`
-  const inSession = (n: number) => inProject(`<session for="project.sessions">${repeated(n, '<div/>')}</session>`)
-  const textInSession = (n: number) => inProject(`<session for="project.sessions">${repeated(n, '{session.name}')}</session>`)
+  const inSession = (n: number) => inProject(`<session for="project.sessions">${repeated(n - 1, '<div/>')}</session>`)
+  const textInSession = (n: number) => inProject(`<session for="project.sessions">${repeated(n - 1, '{session.name}')}</session>`)
   it.each([
     ['elements', LAYOUT_LIMITS.elements, (n: number) => repeated(n, '<div/>')],
     ['depth', LAYOUT_LIMITS.deep, deep],
     ['elements inside sessions', LAYOUT_LIMITS.inSessions, inSession],
     ['values', LAYOUT_LIMITS.inSessions, textInSession],
-    ['pieces of text', LAYOUT_LIMITS.elements, (n: number) => repeated(n, 'a<!---->')],
-    ['letters in a piece of text', LAYOUT_LIMITS.textPiece, (n: number) => repeated(n, 'a')],
+    ['lists of sessions', LAYOUT_LIMITS.inSessions, (n: number) => repeated(n, '<session for="sessions.finished"/>')],
+    ['pieces of text', LAYOUT_LIMITS.elements, (n: number) => `<div/>${repeated(n - 1, '{projects.count}')}`],
+    ['letters in a piece of text', LAYOUT_LIMITS.textPiece, (n: number) => `<div/>${repeated(n, 'a')}`],
     ['selectors', LAYOUT_LIMITS.selectors, (n: number) => styled(`${repeated(n - 1, 'row, ')}row { opacity: 1; }`)],
     ['characters', LAYOUT_LIMITS.chars, (n: number) => `<div/>${repeated(n - 6, ' ')}`],
   ])('takes the most %s and refuses one more', (_, most, write) => {

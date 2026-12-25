@@ -154,6 +154,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
           '',
           now ?? LAYOUTS.centralu.text,
         ].join('\n'),
+  noSuchLayout: (name) => `The sidebar stays as it is. ${JSON.stringify(name.slice(0, 60))} is no layout. Layouts: ${Object.keys(LAYOUTS).join(', ')}, or a layout file as text.`,
   layoutFaults: (faults) => `The sidebar stays as it is. ${faults.map((f) => `Line ${f.line}: ${f.reason}`).join('\n')}`,
   layoutWarnings: (warnings) => `Warning: ${warnings.join(' ')}`,
   themeNotPicked: (why) => `Theme: not picked. ${why}`,

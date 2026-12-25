@@ -94,7 +94,7 @@ export function sidebarLayoutTests(): void {
 
       test('the keyboard reaches a row by its name and opens it', async ({ page }) => {
         await scene(page, layout)
-        const key = row(page, 'two').getByRole('button', { name: 'Fog signal', exact: true })
+        const key = row(page, 'two').getByRole('button', { name: /^Fog signal, / })
         await key.focus()
         await expect(key).toBeFocused()
         await page.keyboard.press('Enter')
@@ -119,7 +119,7 @@ export function sidebarLayoutTests(): void {
           await scene(page, layout)
           const order = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="drawn-session:one"], [data-testid="drawn-session:two"]')].map((el) => el.getAttribute('data-testid')))
           expect(await order()).toEqual(['drawn-session:one', 'drawn-session:two'])
-          await drag(page, rowSelector('two'), rowSelector('one'), { x: 0.1, y: 0.1 })
+          await drag(page, rowSelector('two'), rowSelector('one'), name === 'dense' ? { x: 0.1, y: 0.9 } : { x: 0.9, y: 0.1 })
           await expect.poll(order).toEqual(['drawn-session:two', 'drawn-session:one'])
         })
     })
@@ -143,7 +143,7 @@ export function sidebarLayoutTests(): void {
       await expect(field).toHaveValue('Fog horn')
       await field.press('Escape')
 
-      const key = row(page, 'two').getByRole('button', { name: 'Fog signal', exact: true })
+      const key = row(page, 'two').getByRole('button', { name: /^Fog signal, / })
       await key.focus()
       await nowIn(page, 'two', 'working')
       await expect(row(page, 'two')).toHaveAttribute('data-sl-look', 'working')
@@ -257,8 +257,64 @@ export function sidebarLayoutTests(): void {
       await expect(page.getByTestId('drawn-sidebar')).toHaveCount(0)
       await expect(page.getByTestId('sidebar-projects')).toBeVisible()
       await page.evaluate(() => (window as unknown as AppWindow).__store.getState().openSettingsAt('appearance'))
-      await expect(page.getByTestId('settings-sidebar-layout')).toContainText('cannot read your layout')
+      await expect(page.getByTestId('settings-sidebar-layout')).toContainText('cannot read the layout')
     })
+  })
+
+  test('a layout that hides an empty list still says that there are no projects, whole, and offers to add one (#3197)', async ({ page }) => {
+    await scene(page, '<div if="projects"><project for="projects"><row><name/></row><div if="project.sessions"><session for="project.sessions"><row><name/></row></session></div></project><add-project/></div>')
+    const beta = await projectIdOf(page, 'beta')
+    await page.evaluate((id) => (window as unknown as AppWindow).__store.setState({ startingSessions: { [id]: { tool: 'claude', had: [] } } }), beta)
+    await expect(page.getByTestId(`pending-session-${beta}`)).toHaveCount(1)
+    await page.evaluate(() => (window as unknown as AppWindow).__store.setState({ projects: {}, startingSessions: {} }))
+    await expect(page.getByTestId('add-project')).toHaveCount(1)
+    const says = page.getByText('No projects yet.')
+    await expect(says).toHaveCount(1)
+    expect(await says.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  })
+
+  test('only the row of what is on screen is the current one, its name is said once and with its state (#3197)', async ({ page }) => {
+    await scene(page, LAYOUTS['by-state'].text)
+    await page.evaluate(() => (window as unknown as AppWindow).__store.getState().focusSession('under'))
+    await show(page, LAYOUTS.centralu.text)
+    const current = page.getByTestId('drawn-sidebar').locator('[aria-current="page"]')
+    await expect(current).toHaveCount(1)
+    await expect(current).toHaveAccessibleName(/^Lens math, /)
+    await page.getByTestId('drawn-fold-session:one').click()
+    await expect(row(page, 'one')).toHaveAttribute('data-sl-selected', '')
+    await expect(current).toHaveCount(0)
+    await expect(row(page, 'one').getByText('Lamp timer')).toHaveAttribute('aria-hidden', 'true')
+    await show(page, LAYOUTS.dense.text)
+    await expect(page.getByTestId('drawn-sidebar').getByRole('button', { name: 'alpha', exact: true })).toHaveCount(1)
+  })
+
+  test('the places a hub keeps here have no menu and cannot be dragged (#3197)', async ({ page }) => {
+    await scene(page, LAYOUTS.centralu.text)
+    await page.evaluate(() => {
+      const { __store: store } = window as unknown as AppWindow
+      const [alpha] = Object.values<any>(store.getState().projects)
+      const place = { ...alpha, id: 'place-1', name: 'shop', path: '/places/1/shop', placeOf: { hubId: 'hub', projectId: 'p-shop', hubName: 'Mac' } }
+      store.setState((s: any) => ({ projects: { ...s.projects, 'place-1': place } }))
+    })
+    const block = page.locator('sl-project').filter({ hasText: 'shop' })
+    const head = block.locator('sl-row').first()
+    await expect(head).toContainText('Mac')
+    await expect(head.getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
+    expect(await head.evaluate((el) => (el as HTMLElement).draggable)).toBe(false)
+    await head.click({ button: 'right' })
+    await expect(page.getByRole('menu')).toHaveCount(0)
+  })
+
+  test('a name half typed is let go when its session leaves the sidebar (#3197)', async ({ page }) => {
+    const both = `<session for="sessions.waiting"><row><name/></row></session>${FINISHED}`
+    await scene(page, both)
+    await row(page, 'two').dblclick()
+    await expect(page.getByTestId('session-name-input-two')).toBeFocused()
+    await nowIn(page, 'two', 'working')
+    await expect(row(page, 'two')).toHaveCount(0)
+    await nowIn(page, 'two', 'idle')
+    await expect(row(page, 'two')).toBeVisible()
+    await expect(page.getByTestId('session-name-input-two')).toHaveCount(0)
   })
 
   test('a layout without projects still says that there are none, and shows a session that starts (#3197)', async ({ page }) => {

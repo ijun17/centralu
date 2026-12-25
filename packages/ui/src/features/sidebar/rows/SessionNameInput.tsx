@@ -49,7 +49,6 @@ export function SessionNameInput({
         else if (isPlainEscape(e.nativeEvent)) finish(initial)
       }}
       onBlur={(e) => {
-        if (!e.currentTarget.isConnected) return
         if (typeof document !== 'undefined' && !document.hasFocus()) {
           const field = e.currentTarget
           const latest = () => field.value

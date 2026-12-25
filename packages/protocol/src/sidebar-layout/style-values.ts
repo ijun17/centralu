@@ -4,7 +4,7 @@ import { anyOrder, first, LONGEST_LENGTH, measured, numberIn, separated, shift, 
 
 const LONGEST_TIME = 60_000
 const SHORTEST_ANIMATION = 350
-const MOST_MOTIONS = 4
+const MOST_TRANSITIONS = 4
 const LARGEST_FONT = 100
 const DEEPEST_COLOR = 4
 
@@ -142,7 +142,7 @@ export const STYLE_PROPERTIES: ReadonlyMap<string, StylePropertyDef> = new Map([
     {
       read: alone(
         none,
-        separated(MOST_MOTIONS, anyOrder({ property: words('transform', 'opacity', 'color', 'background-color'), duration: time(0, LONGEST_TIME), easing, delay: time(0, LONGEST_TIME) }, ['property', 'duration'])),
+        separated(MOST_TRANSITIONS, anyOrder({ property: words('transform', 'opacity', 'color', 'background-color'), duration: time(0, LONGEST_TIME), easing, delay: time(0, LONGEST_TIME) }, ['property', 'duration'])),
       ),
       takes: 'none, or for each of transform, opacity, color and background-color a time such as 150ms and an easing',
     },
@@ -150,8 +150,8 @@ export const STYLE_PROPERTIES: ReadonlyMap<string, StylePropertyDef> = new Map([
   [
     'animation',
     {
-      read: alone(none, separated(MOST_MOTIONS, timedAnimation)),
-      takes: `none, or up to ${MOST_MOTIONS} of: the name of a @keyframes with a time of at least ${SHORTEST_ANIMATION}ms, an easing and how often`,
+      read: alone(none, timedAnimation),
+      takes: `none, or the name of one @keyframes with a time of at least ${SHORTEST_ANIMATION}ms, an easing and how often`,
     },
   ],
 ])

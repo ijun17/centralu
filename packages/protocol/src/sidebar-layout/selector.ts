@@ -56,7 +56,7 @@ function selectorStep(step: StyleToken[], line: number, faults: Faults): string 
 function fact(inside: StyleToken[], element: string | null, line: number, faults: Faults): string | null {
   const [name, equals, value] = inside
   const def = name && LAYOUT_FACTS.get(name.text)
-  if (!def) return faults.refuse(line, `[${written(inside)}] is no fact. Facts: ${oneOf(LAYOUT_FACTS.keys())}.`)
+  if (!def) return faults.refuse(line, `${shortQuote(`[${written(inside)}]`)} is no fact. Facts: ${oneOf(LAYOUT_FACTS.keys())}.`)
   if (element !== null && !(CARRIES_FACTS.has(element) && (element === 'row' || def.of.some((thing) => thing === element))))
     return faults.refuse(line, `<${element}> never carries [${name.text}]. ${oneOf(def.of.map((thing) => `<${thing}>`))} and its <row> do.`)
   if (def.values === null) return inside.length === 1 ? `[${layoutFact(name.text)}]` : faults.refuse(line, `[${name.text}] takes no value: it is there or it is not.`)

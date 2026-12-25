@@ -57,7 +57,6 @@ class MarkupReader {
   }
 
   private tag(): void {
-    if (this.text.startsWith('<!--', this.at)) return this.skipTo('-->', 'A <!-- is not closed with -->.')
     TAG_START.lastIndex = this.at
     const start = TAG_START.exec(this.text)
     if (!start) this.faults.overLimit(this.line, `${shortQuote(this.text.slice(this.at, this.at + 12))} starts no element. Write &lt; for the character itself.`)
@@ -103,7 +102,7 @@ class MarkupReader {
   private element(name: string, attributes: Attribute[], closed: boolean, line: number): void {
     const def = LAYOUT_ELEMENTS.get(name)
     if (!def) return this.faults.overLimit(line, `<${name}> is no element of this format. Elements: ${oneOf(LAYOUT_ELEMENTS.keys())}.`)
-    this.count(line)
+    this.count(line, def.name)
     if (this.open.length >= LAYOUT_LIMITS.deep) this.faults.overLimit(line, `Elements stand more than ${LAYOUT_LIMITS.deep} deep.`)
     const problem = misplaced(def, this.open, this.holders)
     if (problem) this.faults.add(line, problem)
@@ -119,10 +118,10 @@ class MarkupReader {
     if (!closed) this.open.push({ node, line, thing, things, row: def.name === 'row' ? node : (around?.row ?? null), scrolls: def.name === 'scroll' || around?.scrolls === true })
   }
 
-  private count(line: number): void {
+  private count(line: number, name?: LayoutElement['name']): void {
     if (++this.drawn > LAYOUT_LIMITS.elements) this.faults.overLimit(line, `The file has more than ${LAYOUT_LIMITS.elements} elements and pieces of text.`)
-    if (this.place?.things.has('session') && ++this.inSessions > LAYOUT_LIMITS.inSessions)
-      this.faults.overLimit(line, `More than ${LAYOUT_LIMITS.inSessions} elements and pieces of text stand inside sessions. Each of them is drawn once for every session.`)
+    if ((name === 'session' || this.place?.things.has('session')) && ++this.inSessions > LAYOUT_LIMITS.inSessions)
+      this.faults.overLimit(line, `More than ${LAYOUT_LIMITS.inSessions} elements and pieces of text are in a <session>, itself included. Each of them is drawn once for every session.`)
   }
 
   private put(node: LayoutNode, line: number): void {
@@ -136,7 +135,7 @@ class MarkupReader {
     this.readList(node, def, valueOf('for'), line)
     const when = valueOf('if')
     if (when !== undefined) node.when = readCondition(when, things)
-    if (when !== undefined && !node.when) this.faults.add(line, `if="${when}" cannot be read here. It takes a list, or .selected, .folded or .away of what this element stands in.`)
+    if (when !== undefined && !node.when) this.faults.add(line, `if=${shortQuote(when)} cannot be read here. It takes a list, or .selected, .folded or .away of what this element stands in.`)
     const press = valueOf('press')
     node.pressFolds = press === 'fold' && node.name === 'row' && thing === 'project'
     if (press !== undefined && !node.pressFolds) this.faults.add(line, 'press takes "fold", on a project\'s <row>.')
@@ -181,7 +180,7 @@ class MarkupReader {
 
   private value(text: string, line: number): LayoutTextPart {
     const value = readValue(text, this.place?.things ?? new Set())
-    if (!value) this.faults.add(line, `{${text}} cannot be read here. Values are {project.name}, {session.name} and {miniapp.name} inside their element, and {….count} of a list.`)
+    if (!value) this.faults.add(line, `${shortQuote(`{${text}}`)} cannot be read here. Values are {project.name}, {session.name} and {miniapp.name} inside their element, and {….count} of a list.`)
     return value ?? ''
   }
 }

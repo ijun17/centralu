@@ -9,7 +9,7 @@ export type StyleToken = {
 }
 
 const PIECE =
-  /(?<space>\s+|\/\*[\s\S]*?\*\/)|(?<string>"[^"\n\\]*"|'[^'\n\\]*')|(?<hash>#[\w-]+)|(?<number>[+-]?(?:\d+\.?\d*|\.\d+))(?<unit>%|[a-zA-Z]+)?|(?<word>@?-{0,2}[a-zA-Z_][\w-]*)|(?<sign>[{}()[\]:;,.=*>+~!&|^$])/y
+  /(?<space>\s+)|(?<string>"[^"\n\\]*"|'[^'\n\\]*')|(?<hash>#[\w-]+)|(?<number>[+-]?(?:\d+\.?\d*|\.\d+))(?<unit>%|[a-zA-Z]+)?|(?<word>@?-{0,2}[a-zA-Z_][\w-]*)|(?<sign>[{}()[\]:;,.=*>+~!&|^$])/y
 
 export function styleTokens(css: string, lineOf: (index: number) => number, faults: Faults): StyleToken[] {
   const tokens: StyleToken[] = []
@@ -18,10 +18,7 @@ export function styleTokens(css: string, lineOf: (index: number) => number, faul
   while (PIECE.lastIndex < css.length) {
     const at = PIECE.lastIndex
     const found = PIECE.exec(css)?.groups
-    if (!found) {
-      const comment = css.startsWith('/*', at)
-      faults.overLimit(lineOf(at), comment ? 'A comment in the style is not closed with */.' : `The style has ${shortQuote(css.charAt(at))}, which is not part of this format.`)
-    }
+    if (!found) faults.overLimit(lineOf(at), `The style has ${shortQuote(css.charAt(at))}, which is not part of this format.`)
     if (found.space !== undefined) {
       spaced = true
       continue

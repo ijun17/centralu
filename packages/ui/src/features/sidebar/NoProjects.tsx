@@ -6,7 +6,7 @@ export function NoProjects() {
   const listed = useStore((s) => s.workspaceReady)
   if (!listed) return <SidebarSkeleton />
   return (
-    <EmptyState size="sm" className="cc-fade px-4 py-6">
+    <EmptyState size="sm" className="cc-fade whitespace-normal px-4 py-6">
       No projects yet.
       <br />
       Add a folder, or ask the Assistant for a new mini app.

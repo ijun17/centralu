@@ -6,10 +6,9 @@ export type TagProps = HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> } 
 
 export function drawTag(node: Pick<LayoutElement, 'name' | 'classes'>, props: TagProps, ...inside: ReactNode[]): ReactNode {
   const className = [...node.classes.map(layoutClass), props.className].filter(Boolean).join(' ')
-  return createElement(layoutTag(node.name), { ...props, className: className || undefined }, ...inside)
+  return createElement(layoutTag(node.name), { ...props, className }, ...inside)
 }
 
-export function factAttributes(thing: DrawnThing | null): TagProps {
-  if (!thing) return {}
+export function factAttributes(thing: DrawnThing): TagProps {
   return Object.fromEntries(Object.entries(layoutFactsOf(thing)).map(([fact, value]) => [layoutFact(fact), value]))
 }

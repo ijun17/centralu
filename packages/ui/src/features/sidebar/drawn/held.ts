@@ -21,10 +21,19 @@ export const hold = useHeldUi.setState
 
 export const startRenaming = (id: string, row: string | null): void => hold({ renaming: { id, row }, draft: null })
 export const endRenaming = (): void => hold({ renaming: null, draft: null })
+export function useLetGoWithoutARow(): void {
+  const lost = useHeldUi((h) => h.renaming !== null && h.renaming.row === null)
+  useEffect(() => {
+    if (!lost) return
+    const frame = requestAnimationFrame(endRenaming)
+    return () => cancelAnimationFrame(frame)
+  }, [lost])
+}
 export const useLetGoAtTheEnd = (): void => useEffect(() => () => hold(NOTHING_HELD), [])
 
-export const RowContext = createContext<string | null>(null)
-export const useRow = (): string | null => useContext(RowContext)
+export const RowContext = createContext<{ id: string | null; nameOpens: boolean }>({ id: null, nameOpens: false })
+export const useRow = (): string | null => useContext(RowContext).id
+export const useNameOpens = (): boolean => useContext(RowContext).nameOpens
 
 export function useRenamingHere(sessionId: string | null): { row: string; renaming: boolean } {
   const row = useId()
@@ -33,11 +42,11 @@ export function useRenamingHere(sessionId: string | null): { row: string; renami
     if (sessionId && at === 'free') hold({ renaming: { id: sessionId, row } })
   }, [sessionId, at, row])
   useLayoutEffect(
-    () => () =>
-      hold(({ menu, renaming }) => ({
-        menu: menu?.row === row ? { ...menu, row: null } : menu,
-        renaming: renaming?.row === row ? { ...renaming, row: null } : renaming,
-      })),
+    () => () => {
+      const { menu, renaming } = useHeldUi.getState()
+      if (menu?.row === row) hold({ menu: { ...menu, row: null } })
+      if (renaming?.row === row) hold({ renaming: { ...renaming, row: null } })
+    },
     [row],
   )
   return { row, renaming: at === row }

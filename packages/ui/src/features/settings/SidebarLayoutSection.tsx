@@ -14,7 +14,7 @@ export function SidebarLayoutSection() {
     <SettingsGroup testId="settings-sidebar-layout" title="Sidebar" hint="Ask the Assistant for a sidebar of your own. It writes a layout, and the sidebar changes at once.">
       <SettingsRow
         label="Layout"
-        hint={now === null ? "Centralu's own" : readable ? 'Your own' : "This version of Centralu cannot read your layout, so its own is shown."}
+        hint={now === null ? "Centralu's own" : readable ? 'A layout the Assistant set' : "This version of Centralu cannot read the layout, so its own is shown."}
         control={
           <>
             {before !== null && (
