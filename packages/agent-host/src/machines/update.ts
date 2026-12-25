@@ -239,7 +239,7 @@ export async function handOver(c: HostControl, runners: InstalledVersion[], p: O
   const stoppedTurns = (await c.beforeStop?.()) ?? null
   const there = await lastEnded()
   if (there && planned !== undefined && there.id !== planned?.id) {
-    throw new Error(`Another update of ${machine}, from ${there.by} at ${timeOfDay(there.startedAt)}, ended while this one waited; nothing was switched. Update it again if it is still needed`)
+    throw new Error(`Another update of ${machine}, from ${there.by} at ${timeOfDay(there.startedAt)}, ended while this one waited; this one switched nothing. Update it again if it is still needed`)
   }
   await c.hold()
   c.step('stop')

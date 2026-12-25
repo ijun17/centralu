@@ -152,7 +152,7 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
       return null
     }
     const ours = update('9.9.2', {}, { beforeStop: updatedFromElsewhere })
-    await expect(ours.done).rejects.toThrow(/^Another update of box, from \S+ at \d\d:\d\d, ended while this one waited; nothing was switched\. Update it again if it is still needed$/)
+    await expect(ours.done).rejects.toThrow(/^Another update of box, from \S+ at \d\d:\d\d, ended while this one waited; this one switched nothing\. Update it again if it is still needed$/)
     expect(ours.seen).not.toContain('hold')
     expect(events()).toEqual([])
     expect(running()).toBe('9.9.3')
