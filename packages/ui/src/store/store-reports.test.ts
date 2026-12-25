@@ -43,7 +43,10 @@ describe('the Report view', () => {
     expect(useStore.getState().openReportId).toBeNull()
   })
 
-  it('lists a report written while the first list is on its way (#3164)', async () => {
+  it.each([
+    ['reports change', () => rereadFor({ type: 'reports_changed' }, useStore.setState, useStore.getState)],
+    ['a machine comes', () => machineEvent({ type: 'machine_status', machine: { id: 'box', name: 'Box', status: 'unreachable' } as unknown as MachineInfo }, useStore.setState, useStore.getState)],
+  ])('lists again when %s while the first list is on its way (#3164)', async (_what, happens) => {
     const platform = withReports()
     const { reports } = platform.mockReports
     const list = reports.list
@@ -54,7 +57,7 @@ describe('the Report view', () => {
     reports.list = list
     platform.mockReports.write(report('2026-12-16-late', 3))
     answer(before)
-    rereadFor({ type: 'reports_changed' }, useStore.setState, useStore.getState)
+    happens()
     await expect.poll(() => useStore.getState().reports?.length).toBe(3)
   })
 
