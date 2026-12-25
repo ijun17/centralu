@@ -247,6 +247,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           reloadCommandRuns(get)
         }
         else set(connection === 'connected' ? { connection } : { connection, toolSetups: {} })
+        if (connection === 'connected' && !firstReading && !get().workspaceReady) return void get().attach(platform)
         if ((connection === 'connected' || resync) && was !== 'connected' && !firstReading) {
           workspaceSave.steps.at = 0
           void flushWorkspace(get, set)

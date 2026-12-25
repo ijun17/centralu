@@ -153,7 +153,7 @@ describe('the first screen (#3188)', () => {
     await vi.waitFor(() => expect([listed.mock.calls.length, sessions.mock.calls.length]).toEqual([2, 2]))
   })
 
-  it('reads everything again on the next connection when the first one broke off before the lists were read', async () => {
+  it('shows its first screen on the next connection when the first one broke off before the lists were read (#3260)', async () => {
     const { mock } = await withProject()
     useStore.setState({ connection: 'connecting', workspaceReady: false })
     vi.spyOn(mock.sessions, 'list').mockRejectedValueOnce(new Error('Connection lost'))
@@ -161,7 +161,8 @@ describe('the first screen (#3188)', () => {
     mock.heldSessions.set('first-s2', sessionInfo('first-s2'))
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
-    await vi.waitFor(() => expect(useStore.getState().sessions['first-s2']).toBeDefined())
+    await vi.waitFor(() => expect(useStore.getState().workspaceReady).toBe(true))
+    expect(useStore.getState().sessions['first-s2']).toBeDefined()
   })
 
   it('asks the tools themselves on a host that does not know the shorter question', async () => {
