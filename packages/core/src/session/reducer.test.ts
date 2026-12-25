@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NormalizedEvent } from '@cc/protocol'
+import { NormalizedEvent, type Interruption } from '@cc/protocol'
 import { applyEvent, initialSession, rename } from './reducer.js'
 
 const NOW = 1_000_000
@@ -398,6 +398,14 @@ describe('why a turn stopped (#698)', () => {
     expect(stopped).toMatchObject({ state: 'error', interruption: { reason: 'network', at: 5 } })
     expect(applyEvent(stopped, ev({ type: 'state_change', state: 'working' }), NOW).interruption).toBeNull()
     expect(applyEvent(stopped, ev({ type: 'interruption', interruption: null }), NOW).interruption).toBeNull()
+  })
+
+  it('a message its session never got stands through a turn until it was seen (#3142)', () => {
+    const after = (interruption: Interruption) =>
+      replay([ev({ type: 'turn_complete' }), ev({ type: 'interruption', interruption }), WORKING, ev({ type: 'turn_complete' })]).interruption
+    const lost: Interruption = { reason: 'interrupted', at: 5, undelivered: true }
+    expect(after(lost)).toEqual(lost)
+    expect(after({ ...lost, seen: true })).toBeNull()
   })
 
   it('a reconnecting flag stands while the session works', () => {

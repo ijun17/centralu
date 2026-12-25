@@ -352,6 +352,10 @@ export class SessionEvents {
         this.host.writeSession(m, { name: truncate(text) })
         this.host.emit({ type: 'session_title', sessionId, title: m.name, auto: true })
       }
+      if (fromPerson && m.interruption?.undelivered) {
+        this.host.writeSession(m, { interruption: null })
+        this.host.emit({ type: 'interruption', sessionId, interruption: null })
+      }
       const said = { text, ...(fromApp ? { fromApp } : {}), ...(fromScript ? { fromScript } : {}), ...(attachments?.length ? { attachments } : {}) }
       const seq = this.host.store.messages.nextSeq(sessionId)
       this.host.store.messages.appendMessages([{ sessionId, seq, role: 'user', kind: 'text', payload: { ...said, ...(fromPerson ? { byPerson: true } : {}), inputId }, ts: Date.now() }])

@@ -113,6 +113,12 @@ describe('SessionListRow', () => {
     expect(quiet).not.toContain('background task')
   })
 
+  it('names on the mark of a working session a tool that keeps retrying, and no stop from before the turn (#3142)', () => {
+    const working = (interruption: SessionSummary['interruption']) => render(session({ state: 'working', interruption }), false)
+    expect(working({ reason: 'interrupted', at: 1, undelivered: true })).not.toContain('not delivered')
+    expect(working({ reason: 'reconnecting', at: 1 })).toContain('Retrying for 5+ min')
+  })
+
   it('keeps each list its own test id and indentation', () => {
     expect(render(session(), false)).toContain('data-testid="session-row-s1"')
     expect(render(session(), true)).toContain('data-testid="app-session-row-s1"')

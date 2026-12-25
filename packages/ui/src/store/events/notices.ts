@@ -42,8 +42,12 @@ const arrivalKey = ({ what, sharedCause }: Arrival, s: SessionSummary, id: strin
   return `${what}:${s.id}:${what.startsWith('card:') ? '' : (id ?? s.lastSeq)}`
 }
 
+const listedLoss = new Map<string, number>()
+
 export function raiseSession(before: SessionSummary, now: SessionSummary, event: string | undefined, set: StoreSet, get: StoreGet): void {
+  if (before.interruption?.undelivered && unseenStop(before)) listedLoss.set(before.id, before.interruption.at)
   const arrival = arrivalOf(now)
+  if (arrival?.what.startsWith('stop:') && listedLoss.get(now.id) === now.interruption?.at) return
   if (!arrival || (waitsFor(before) !== null && arrivalOf(before)?.what === arrival.what)) return
   if (unseenStop(now) && get().appFocused && sessionOnScreen(get(), now.id)) return
   raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => arrivalOf(it)?.what === arrival.what)
