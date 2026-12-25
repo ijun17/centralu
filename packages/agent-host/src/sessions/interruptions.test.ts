@@ -680,6 +680,24 @@ describe('a message the process closed on (#3111)', () => {
     expect(store.sessions.listSessions().map((s) => s.id)).not.toContain(id)
   })
 
+  it('a session deleted while the tool picked for it is checked stays gone, and nothing more is said of it (#3198)', async () => {
+    const { a, id } = await opening(true)
+    let found = () => {}
+    const checked = new Promise<void>((r) => (found = r))
+    const detect = a.codex.detect.bind(a.codex)
+    a.codex.detect = async () => {
+      await checked
+      return detect()
+    }
+    const switching = expect(a.mgr.processes.switchTool(id, 'codex')).rejects.toMatchObject({ code: 'session_not_found' })
+    await a.mgr.archive.trash.trashSession(id)
+    events = []
+    found()
+    await switching
+    expect(events).toEqual([])
+    expect(store.sessions.listSessions().map((s) => s.id)).not.toContain(id)
+  })
+
   const archive = (a: ReturnType<typeof host>, id: string) => a.mgr.archive.trash.trashSession(id)
   it.each([
     ['alone', [archive]],
@@ -702,6 +720,7 @@ describe('a message the process closed on (#3111)', () => {
     await Promise.allSettled(done)
 
     expect(store.trash.isTrashed(id)).toBe(true)
+    expect(a.mgr.processes.running.has(id)).toBe(false)
     const kept = await a.mgr.archive.trash.readTrashed(id, 50)
     expect(kept.map((m) => m.payload).filter((p) => JSON.stringify(p).includes('undelivered'))).toEqual([expect.objectContaining({ type: 'notice', undelivered: ['and the docs'] })])
   })
