@@ -92,6 +92,7 @@ export function windowHost(deps: WindowHostDeps) {
     }),
     machines: () => deps.links.all(),
     order: storeProjectOrder(deps.store),
+    linkedViews: deps.services.views,
     reportsChanged: () => deps.emit({ type: 'reports_changed' }),
   })
   function onFullHello(c: FullCredential | KeyCredential): void {

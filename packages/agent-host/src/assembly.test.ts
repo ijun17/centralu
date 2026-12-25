@@ -2,18 +2,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setupOfDetection } from '@cc/protocol'
 import { ToolSignIn } from './adapters/core/sign-in.js'
 import { assemble, link } from './assembly.js'
-import { Store } from './dev-services/store.js'
-import { Drain } from './drain.js'
-import type { HostToken } from './elevation.js'
+import { hostDeps, linkedAs } from './assembly.test-helpers.js'
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
+import { Store } from './dev-services/store.js'
+import type { HostToken } from './elevation.js'
 import { withMachine } from './links/linked-pair.test-helpers.js'
 import { seedSession } from './links/links-world.test-helpers.js'
 import { storeMirror } from './links/stored.js'
 import { realOs } from './os/real.js'
 import { FakeAdapter } from './sessions/manager.test-helpers.js'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
-import { wire as wireTerminal } from './terminal/index.js'
-import { TEST_HOST_ENV } from './updates/updates.test-helpers.js'
 import { quietFor, SLOW } from '../../../tooling/test-timing.js'
 
 const started = vi.hoisted(() => [] as string[])
@@ -46,23 +44,7 @@ afterEach(async () => {
   await removeTree(dir)
 })
 
-const hostOn = (adapter: FakeAdapter): Parameters<typeof assemble>[0] => ({
-  store,
-  adapters: new Map([[adapter.tool, adapter]]),
-  launch: takeLaunchEnv({}),
-  build: 'test',
-  token: 'token',
-  port: 0,
-  listening: () => undefined,
-  events: () => {},
-  screens: () => {},
-  terminal: wireTerminal(),
-  keeperOpts: {},
-  env: TEST_HOST_ENV,
-  dataRoot: dir,
-  themesFolder: `${dir}/themes`,
-  drain: new Drain(),
-})
+const hostOn = (adapter: FakeAdapter) => hostDeps(store, dir, adapter)
 
 class SignsIn extends FakeAdapter {
   detects = 0
@@ -81,7 +63,7 @@ class SignsIn extends FakeAdapter {
 it('one door serves the pages of mini app views and of reports', async () => {
   const deps = hostOn(new FakeAdapter())
   const host = assemble(deps)
-  const { server } = link(host, deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown: Promise.resolve(), hostToken: Promise.resolve({ elevated: null, logon: null }) })
+  const { server } = link(host, deps, linkedAs())
   const only = (wanted: string) => async (key: string) => (key === wanted ? { status: 200, headers: {}, body: `the ${wanted}` } : null)
   vi.spyOn(host.apps.views, 'page').mockImplementation(only('view'))
   vi.spyOn(host.reports, 'page').mockImplementation(only('report'))
@@ -128,7 +110,7 @@ async function hostWhosePathIsUnknown() {
   const deps = hostOn(adapter)
   let known = () => {}
   const pathKnown = new Promise<void>((r) => (known = r))
-  const { router } = link(assemble(deps), deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown, hostToken: Promise.resolve({ elevated: null, logon: null }) })
+  const { router } = link(assemble(deps), deps, linkedAs({ pathKnown }))
   started.length = 0
   return { call: (method: string, params: unknown = {}) => router.handle(method, params), known: () => known(), detect }
 }

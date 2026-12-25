@@ -65,6 +65,7 @@ export type RouterOptions = {
   routes: ReadonlyMap<string, Route>
   machines: () => Iterable<RoutedMachine>
   order?: ProjectOrder
+  linkedViews?: { openLinked(id: string, holder: number | null): void; oweLinkedClose(id: string): void }
   reportsChanged: () => void
 }
 
@@ -170,7 +171,7 @@ export class Router {
     method: string,
     params: unknown,
     key: string,
-    route: { params?: (p: Obj, q: Qualifier) => Obj; result?: (r: unknown, q: Qualifier) => unknown; orMachine?: boolean; accepts?: (id: string) => boolean },
+    route: { params?: (p: Obj, q: Qualifier) => Obj; result?: (r: unknown, q: Qualifier) => unknown; orMachine?: boolean; leasedHere?: boolean; accepts?: (id: string) => boolean },
     ctx?: CallContext,
   ): Promise<unknown> {
     if (!isObj(params)) return this.opts.local(method, params, ctx)
@@ -179,7 +180,7 @@ export class Router {
       if (!m) throw rpcError(`No linked machine ${String(params.machine)}`)
       const { machine: _machine, ...rest } = params
       const r = await this.forward(m, method, route.params ? route.params(rest, m.q) : rest, ctx)
-      return route.result ? route.result(r, m.q) : r
+      return this.leased(route.leasedHere === true && params.lease === true, route.result ? route.result(r, m.q) : r, ctx)
     }
     const m = this.owner(params[key], route.accepts)
     if (!m) return this.opts.local(method, params, ctx)
@@ -187,7 +188,12 @@ export class Router {
     let p: Obj = { ...(route.orMachine ? own : params), [key]: m.q.strip(params[key], 'The id') }
     if (route.params) p = route.params(p, m.q)
     const r = await this.forward(m, method, p, ctx)
-    return route.result ? route.result(r, m.q) : r
+    return this.leased(route.leasedHere === true && params.lease === true, route.result ? route.result(r, m.q) : r, ctx)
+  }
+
+  private leased(wanted: boolean, view: unknown, ctx?: CallContext): unknown {
+    if (wanted && ctx && isObj(view) && typeof view.instanceId === 'string') this.opts.linkedViews?.openLinked(view.instanceId, ctx.signal?.aborted ? null : ctx.client)
+    return view
   }
 
   private async byView(
@@ -215,7 +221,10 @@ export class Router {
     const { machine: _machine, ...own } = params
     const p: Obj = route.orMachine ? own : { ...params }
     for (const key of route.keys) if (typeof p[key] === 'string') p[key] = target.q.strip(p[key], 'The id')
-    const r = await this.forward(target, method, p, ctx)
+    const r = await this.forward(target, method, p, ctx).catch((e: unknown) => {
+      if (route.thenHere && typeof params.instanceId === 'string') this.opts.linkedViews?.oweLinkedClose(params.instanceId)
+      throw e
+    })
     if (route.thenHere) await this.opts.local(method, params, ctx)
     return route.result ? route.result(r, target.q) : r
   }
