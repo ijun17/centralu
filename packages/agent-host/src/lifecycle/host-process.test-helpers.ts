@@ -73,12 +73,12 @@ export function fakeCliOnPath(dir: string, name: string): string {
   )
 }
 
-export async function rpc(port: number, token: string, method: string, params: unknown, streamEpoch?: string): Promise<unknown> {
+export async function rpc(port: number, token: string, method: string, params: unknown): Promise<unknown> {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`)
   try {
     return await new Promise((resolve, reject) => {
       ws.on('error', reject)
-      ws.on('open', () => ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: PROTOCOL_VERSION, ...(streamEpoch ? { afterSeq: 1, streamEpoch } : {}) })))
+      ws.on('open', () => ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: PROTOCOL_VERSION })))
       ws.on('message', (raw: Buffer) => {
         const msg = JSON.parse(String(raw)) as { kind: string; id?: string; ok?: boolean; result?: unknown; error?: unknown }
         if (msg.kind === 'hello_ok') ws.send(JSON.stringify({ kind: 'rpc', id: '1', method, params }))

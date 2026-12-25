@@ -47,15 +47,13 @@ export class FirstScreen {
     })
   }
 
-  asked(method: string): void {
+  asked(method: string, params: unknown): void {
     if (this.left.has(method)) this.askedAt ??= performance.now()
+    const windowReturned = method === PROJECTS && !answeredBeforeProgramsStart(method, params)
+    if (windowReturned) this.end('returned')
   }
 
   answered(method: string): void {
     if (this.left.delete(method) && this.left.size === 0) setImmediate(() => this.end('shown'))
-  }
-
-  windowReturned(): void {
-    this.end('returned')
   }
 }

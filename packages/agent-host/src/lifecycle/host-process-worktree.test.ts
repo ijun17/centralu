@@ -38,12 +38,12 @@ it('a real host of the app looks for leftover worktrees once the first screen ha
   expect(await exitsSoon(alone)).toBe(0)
 }, 60_000 * SLOW)
 
-it('a window that comes back to a new host is answered without waiting for a first screen it does not ask for (#3188)', async () => {
+it('a window that comes back to a new host, and so asks for the projects with git, is answered without waiting for a first screen (#3188)', async () => {
   const s = setup()
   const token = randomUUID()
   const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN: token, CC_STARTED_BY: 'app' })
   const port = await host.ready
-  await rpc(port, token, 'projects.list', {}, 'the host before')
+  await rpc(port, token, 'projects.list', {})
   expect(s.log()).not.toContain("the first screen's lists")
   host.p.stdin.end()
   expect(await exitsSoon(host)).toBe(0)

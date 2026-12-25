@@ -117,7 +117,6 @@ export function windowHost(deps: WindowHostDeps) {
     onShowing: (count) => requests.showingChanged(count),
     knowsSession: (sessionId) => members.table.sessionInfo(sessionId) !== undefined,
     onClientGone: deps.clientGone,
-    onWindowReturned: () => firstScreen.windowReturned(),
     elevated: () => elevated,
     logon: () => logon,
     handover: () => handover,

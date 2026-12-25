@@ -34,6 +34,7 @@ import { settleUnsureSends } from './sessions/unsureSends.js'
 import { readProjectGit } from './projects.js'
 import { rereadAll } from './events/rereads.js'
 import { askAgain, RETRY_MS, retryLadder, type RetrySteps } from './retry.js'
+import { unknownMethod } from './unknownMethod.js'
 import { framedOutput } from './events/framedOutput.js'
 
 export let restoringWorkspace = false
@@ -257,7 +258,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           askAgain()
           if (!resync) void get().recoverAfterReconnect()
         }
-        if (resync) void get().recoverAfterReconnect(true)
+        if (resync && !firstReading) void get().recoverAfterReconnect(true)
       }),
       platform.events.onTerminalExit((e) => {
         set((s) => {
@@ -297,8 +298,10 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           .catch(orEmpty('the grid layout', [] as GridPanel[])),
         platform.agents
           .known()
-          .catch(() => platform.agents.detect())
-          .catch(orEmpty('the agent CLIs', [] as KnownTool[])),
+          .catch((e: unknown) => {
+            if (!unknownMethod(e) && get().connection !== 'connected') throw e
+            return platform.agents.detect().catch(orEmpty('the agent CLIs', [] as KnownTool[]))
+          }),
         platform.prefs
           .get()
           .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),

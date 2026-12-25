@@ -52,7 +52,7 @@ export function createRpcHandler(mgr: HostMembers, adapters: Map<ToolName, Agent
   void programsMayStart?.then(() => (programsMayStart = undefined))
 
   return async (method: string, params: unknown, ctx?: CallContext): Promise<unknown> => {
-    services.firstScreen?.asked(method)
+    services.firstScreen?.asked(method, params)
     if (programsMayStart && !answeredBeforeProgramsStart(method, params)) await programsMayStart
     const started = Date.now()
     try {

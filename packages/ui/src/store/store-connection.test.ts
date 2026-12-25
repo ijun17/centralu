@@ -150,7 +150,9 @@ describe('the first screen (#3188)', () => {
 
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
-    await vi.waitFor(() => expect([listed.mock.calls.length, sessions.mock.calls.length]).toEqual([2, 2]))
+    await vi.waitFor(() => expect(sessions).toHaveBeenCalledTimes(2))
+    const withGit: Parameters<typeof mock.projects.list> = []
+    expect(listed.mock.calls).toEqual([[{ withoutGit: true }], withGit])
   })
 
   it('shows its first screen on the next connection when the first one broke off before the lists were read (#3260)', async () => {
@@ -163,6 +165,25 @@ describe('the first screen (#3188)', () => {
     mock.setConnectionState('connected')
     await vi.waitFor(() => expect(useStore.getState().workspaceReady).toBe(true))
     expect(useStore.getState().sessions['first-s2']).toBeDefined()
+  })
+
+  it.each(['agents', 'sessions'] as const)('reads its first screen once more on a new host when the old one ended while it asked for the %s (#3260)', async (left) => {
+    const { mock } = await withProject()
+    const detect = vi.spyOn(mock.agents, 'detect')
+    const listed = vi.spyOn(mock.projects, 'list')
+    const breaksOff = async () => {
+      mock.setConnectionState('disconnected')
+      throw new Error('Connection lost')
+    }
+    if (left === 'agents') vi.spyOn(mock.agents, 'known').mockImplementationOnce(breaksOff)
+    else vi.spyOn(mock.sessions, 'list').mockImplementationOnce(breaksOff)
+    useStore.setState({ connection: 'connected', workspaceReady: false })
+    await expect(useStore.getState().attach(mock)).rejects.toThrow('Connection lost')
+    expect(detect).not.toHaveBeenCalled()
+    mock.setConnectionState('connected')
+    mock.setConnectionState('resync_required')
+    await vi.waitFor(() => expect(useStore.getState().workspaceReady).toBe(true))
+    expect(listed.mock.calls).toEqual([[{ withoutGit: true }], [{ withoutGit: true }]])
   })
 
   it('asks the tools themselves on a host that does not know the shorter question', async () => {

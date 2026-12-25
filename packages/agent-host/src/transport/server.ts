@@ -87,7 +87,6 @@ export type HostServerOptions = {
   handover?: () => HostHandover | null
   updateContinued?: () => { sessionId: string; at: number }[]
   onClientGone?: (client: number) => void
-  onWindowReturned?: () => void
   onAsk?: (
     method: string,
     params: unknown,
@@ -506,7 +505,6 @@ export class HostServer {
         }
         if (limited) this.limitedOnes.add(ws)
         if (frame.data.shows?.includes(SHOWS_MINIAPP_NAMES)) this.miniappNamed.add(ws)
-        if (!limited && !this.hubLinks.has(ws) && frame.data.streamEpoch !== undefined) this.opts.onWindowReturned?.()
         this.greet(ws, frame.data.afterSeq ?? 0, frame.data.streamEpoch, limited)
         return
       }
