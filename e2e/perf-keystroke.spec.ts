@@ -20,6 +20,7 @@ const TURN_CALLS = [200, 1_000, 5_000]
 const CALLS_AT_ONCE = 100
 const ROW_EVENT_EVERY_MS = 100
 const COUNTED_MS = 5_000
+const SLOWER = 4
 const RESULT_TEXT = '   ✓ keeps the focused session whole and the rows in order\n'.repeat(15)
 
 type Key = { wait: number; handled: number; painted: number }
@@ -325,7 +326,7 @@ async function showCostPerCall(cdp: CDPSession, label: string, whileCallsArrive:
   )
 }
 
-type Opened = { cdp: CDPSession; seeded: SeedSummary; typed: (keys?: number) => Promise<Measured> }
+type Opened = { cdp: CDPSession; seeded: SeedSummary; typed: (keys?: number) => Promise<Measured>; typedSlowed: () => Promise<Measured> }
 
 async function onHeavyStore(page: Page, focused: (seeded: SeedSummary) => string, run: (opened: Opened) => Promise<void>): Promise<void> {
   const ws = workspace()
@@ -346,8 +347,16 @@ async function onHeavyStore(page: Page, focused: (seeded: SeedSummary) => string
       await type(page, cdp, keys)
       return measured(page)
     }
+    const typedSlowed = async () => {
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWER })
+      try {
+        return await typed()
+      } finally {
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+      }
+    }
     await typed()
-    await run({ cdp, seeded, typed })
+    await run({ cdp, seeded, typed, typedSlowed })
   } finally {
     if (host) await host.kill('SIGTERM')
     await ws.cleanup()
@@ -356,12 +365,14 @@ async function onHeavyStore(page: Page, focused: (seeded: SeedSummary) => string
 
 test('a key typed while two sessions stream and 24 are listed: what it waits for, and where the time goes', async ({ page }) => {
   test.setTimeout(600_000)
-  await onHeavyStore(page, (seeded) => seeded.longSessionId, async ({ cdp, seeded, typed }) => {
+  await onHeavyStore(page, (seeded) => seeded.longSessionId, async ({ cdp, seeded, typed, typedSlowed }) => {
     const streaming = seeded.sessions.slice(0, 2).map((s) => s.id)
     showKeys('nothing streams', await typed())
+    showKeys(`nothing streams, ${SLOWER}x slower`, await typedSlowed())
     await inject(page, streaming.map((sessionId) => ({ type: 'state_change', sessionId, state: 'working' })))
     await whileStreaming(page, streaming, async () => {
       for (let round = 1; round <= ROUNDS; round++) showKeys(`two stream, round ${round}`, await typed())
+      showKeys(`two stream, ${SLOWER}x slower`, await typedSlowed())
       await cdp.send('Profiler.start')
       await typed()
       showProfile('two sessions streamed', await stopProfile(cdp))
@@ -382,13 +393,14 @@ test('a key typed while two sessions stream and 24 are listed: what it waits for
 
 test('one running turn of 200, 1,000 and 5,000 calls in a closed fold: what each new row costs, and what a key waits for', async ({ page }) => {
   test.setTimeout(600_000)
-  await onHeavyStore(page, (seeded) => seeded.sessions.at(-1)!.id, async ({ cdp, seeded, typed }) => {
+  await onHeavyStore(page, (seeded) => seeded.sessions.at(-1)!.id, async ({ cdp, seeded, typed, typedSlowed }) => {
     await cdp.send('Performance.enable')
     const turn = await runningTurn(page, seeded.sessions.at(-1)!)
     for (const size of TURN_CALLS) {
       await turn.growTo(size)
       await showCostPerCall(cdp, `${size} calls`, turn.whileCallsArrive)
       await turn.whileCallsArrive(async () => showKeys(`${size} calls, new ones come`, await typed()))
+      await turn.whileCallsArrive(async () => showKeys(`${size} calls, ${SLOWER}x slower`, await typedSlowed()))
     }
     await cdp.send('Profiler.start')
     await turn.whileCallsArrive(async () => void (await typed()))
