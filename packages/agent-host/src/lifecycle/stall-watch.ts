@@ -36,14 +36,14 @@ const iso = (at: number): string => new Date(at).toISOString()
 function stallCause(wall: number, mono: number, cpu: number): string {
   if (wall - mono >= STALL_MS) return 'the machine slept (the wall clock moved further than the monotonic one)'
   if (cpu >= mono / 2) return 'blocked: the host ran code'
-  if (cpu >= mono * SOME_CPU) return 'some CPU: the host ran code and waited in between, for the disk or for a CPU'
+  if (cpu >= mono * SOME_CPU) return 'some CPU: the host ran code and waited in between, for example for the disk or for a CPU'
   return 'no CPU (suspended, throttled, or waiting in a sync call)'
 }
 
 const onWindows = familyOf() === 'windows'
 const COUNTED = [
   ['pageFaults', onWindows ? 'page faults (memory only ones too)' : 'major page faults'],
-  ['fsReads', onWindows ? 'read operations' : 'disk blocks read'],
+  ['fsReads', onWindows ? 'read operations' : 'block reads'],
   ['switches', 'voluntary switches'],
 ] as const
 

@@ -63,8 +63,8 @@ describe('stall watch (#2944)', () => {
     const { lines, fireAfter } = rig(undefined, { pageFaults: 1_000, fsReads: 50 })
     fireAfter({ wall: 5_000, mono: 5_000, cpu: 1_500, pageFaults: 320, fsReads: 0 })
     fireAfter({ wall: 5_000, mono: 5_000, cpu: 1_500, switches: 7 })
-    expect(lines[0]).toMatch(/for a CPU; 320 (major )?page faults[^,]*, 0 (read operations|disk blocks read); running: none/)
-    expect(lines[1]).toMatch(/for a CPU; 0 (major )?page faults[^,]*, 0 (read operations|disk blocks read), 7 voluntary switches; running: none/)
+    expect(lines[0]).toMatch(/for a CPU; 320 (major )?page faults[^,]*, 0 (read operations|block reads); running: none/)
+    expect(lines[1]).toMatch(/for a CPU; 0 (major )?page faults[^,]*, 0 (read operations|block reads), 7 voluntary switches; running: none/)
   })
 
   it("reads the process's own use", () => {
@@ -75,7 +75,7 @@ describe('stall watch (#2944)', () => {
     startStallWatch({ clock: { setTimeout: (fn) => ((due = fn), { cancel: () => {} }) }, write: (l) => lines.push(l) })
     wall += 60_000
     due()
-    expect(lines[0]).toMatch(/the machine slept .*; \d+ (page faults|major page faults|read operations|disk blocks read|voluntary switches)/)
+    expect(lines[0]).toMatch(/the machine slept .*; \d+ (page faults|major page faults|read operations|block reads|voluntary switches)/)
   })
 
   it('names a machine that slept when the wall clock outran the monotonic one', () => {
