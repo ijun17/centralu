@@ -336,11 +336,11 @@ describe('a press in the conversation (#3203)', () => {
     expect(scroller.scrollTop).toBe(scroller.bottom)
   })
 
-  it('keeps its place while rows above it grow, and grow again', () => {
+  it('keeps its place while rows above it grow, grow again and shrink, and is not taken for a person who scrolled up', () => {
     const place = pressedAtTheEnd()
-    for (const grown of [70, 200]) {
+    for (const [n, grown] of [[25, 70], [30, 200], [35, -40], [40, -40]] as const) {
       above = 1900 + grown
-      show('s1', rows(1, 20), grown)
+      show('s1', rows(1, n), grown)
       runFrames()
       expect(onScreen()).toBe(place)
     }
