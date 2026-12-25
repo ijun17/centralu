@@ -1,6 +1,7 @@
 import type { SessionApps, SessionAppTools, SessionToolCalls } from '../contract.js'
 import { runTool, servedTools } from '../../tools/runner.js'
 import type { SessionDirectory } from '../../kernel/session-ref.js'
+import { matchOf } from '../../kernel/recall-match.test-helpers.js'
 import type { MailPort } from '../../mail/port.js'
 import { bodyRefusal } from '../../mail/mail.test-helpers.js'
 import { TOOL_MINIAPPS } from '../../miniapps/miniapps.test-helpers.js'
@@ -22,7 +23,7 @@ const fakeMailbox: MailPort = {
   handled: async () => ({ how: 'done', mail: ITEM.message }),
   read: async () => ({ mail: ITEM, answers: null, replies: [] }),
   unread: async () => ({ items: [ITEM], more: 0 }),
-  find: async () => [ITEM],
+  find: async () => [() => ITEM],
 }
 
 function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
@@ -30,7 +31,7 @@ function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
     mail: fakeMailbox,
     sessions: {
       recall: async (_c, query) => ({
-        hits: [{ sessionId: SESSION.sessionId, session: SESSION.sessionName, project: 'demo', snippet: `...we settled the ${query} question by keeping the old name...`, seq: 12, at: '2026-01-02' }],
+        hits: [matchOf({ sessionId: SESSION.sessionId, session: SESSION.sessionName, project: 'demo', snippet: `...we settled the ${query} question by keeping the old name...`, seq: 12, at: '2026-01-02' })],
       }),
       read: async () => ({
         ok: true,

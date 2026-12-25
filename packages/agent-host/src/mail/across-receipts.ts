@@ -9,6 +9,7 @@ const MOVE_IDS_PER_CALL = 500
 
 export class AcrossReceipts extends AcrossCore {
   private readonly told = new Map<string, string>()
+  private scheduled = false
   private syncing = false
   private again = false
   private readonly passing = new Set<string>()
@@ -67,7 +68,12 @@ export class AcrossReceipts extends AcrossCore {
       this.again = true
       return
     }
-    ;(this.d.soon ?? ((fn) => setImmediate(fn)))(() => void this.sync().catch((e: unknown) => this.d.log?.(`[mail] receipts across could not be compared: ${errorMessage(e)}`)))
+    if (this.scheduled) return
+    this.scheduled = true
+    ;(this.d.soon ?? ((fn) => setImmediate(fn)))(() => {
+      this.scheduled = false
+      void this.sync().catch((e: unknown) => this.d.log?.(`[mail] receipts across could not be compared: ${errorMessage(e)}`))
+    })
   }
 
   async sync(): Promise<void> {

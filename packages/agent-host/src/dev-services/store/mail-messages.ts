@@ -112,7 +112,7 @@ export class MailMessages {
     const where = ['1 = 1']
     const args: Record<string, unknown> = { limit: q.limit ?? -1 }
     if (q.party !== undefined) {
-      where.push(`(m.sender = @party OR EXISTS (SELECT 1 FROM mail_recipients p WHERE p.message_id = m.id AND p.recipient = @party))`)
+      where.push(`m.id IN (SELECT id FROM mail WHERE sender = @party UNION SELECT message_id FROM mail_recipients WHERE recipient = @party)`)
       args.party = q.party
     }
     if (q.hidden !== undefined) {
@@ -123,13 +123,12 @@ export class MailMessages {
       where.push('m.created_at >= @since')
       args.since = q.since
     }
-    const open = `${WATCHED} AND ${owedRow('u')}`
     if (q.unansweredBy !== undefined) {
-      where.push(`EXISTS (SELECT 1 FROM mail_recipients u WHERE u.message_id = m.id AND u.recipient = @by AND ${open})`)
+      where.push(`${WATCHED} AND m.id IN (SELECT u.message_id FROM mail_recipients u WHERE u.recipient = @by AND ${owedRow('u')})`)
       args.by = q.unansweredBy
     }
     if (q.unansweredFrom !== undefined) {
-      where.push(`m.sender = @from AND EXISTS (SELECT 1 FROM mail_recipients u WHERE u.message_id = m.id AND ${open})`)
+      where.push(`m.sender = @from AND ${WATCHED} AND EXISTS (SELECT 1 FROM mail_recipients u WHERE u.message_id = m.id AND ${owedRow('u')})`)
       args.from = q.unansweredFrom
     }
     return this.t.messages(`${where.join(' AND ')} ORDER BY m.created_at DESC, m.id DESC LIMIT @limit`, args)

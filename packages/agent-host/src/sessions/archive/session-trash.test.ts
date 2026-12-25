@@ -57,7 +57,7 @@ describe('one trash operation at a time', () => {
 
 describe('the session archive itself', () => {
   it('emptying goes on past a failure and says which', async () => {
-    const store = { trash: { listTrash: () => [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }] }, subagentSteps: { listTrashed: () => [] } } as unknown as Store
+    const store = { trash: { trashedNames: () => [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }] }, subagentSteps: { listTrashed: () => [] } } as unknown as Store
     const trash = trashWith({ store })
     trash.purge.purgeSession = async (id: string) => {
       if (id === 'b') throw new Error('the folder is in use')

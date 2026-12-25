@@ -26,6 +26,13 @@ describe('the watched mail store', () => {
     expect(w.messages).toBe(w.messages)
   })
 
+  it('tells nothing when a mutator changed no row', () => {
+    const { store: raw } = store()
+    let told = 0
+    expect(watched(raw, () => told++).messages.insert(-1)).toBe(0)
+    expect(told).toBe(0)
+  })
+
   it('passes the transaction through', () => {
     const { store: raw } = store()
     expect(watched(raw, () => {}).transaction(() => 7)).toBe(7)

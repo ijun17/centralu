@@ -1,5 +1,5 @@
 import { isInTurn } from '@cc/protocol'
-import type { RecallHit } from '../kernel/linked-sessions.js'
+import type { RecallMatch } from '../kernel/linked-sessions.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { quote, toolRefusal, wordsRefused } from './answer.js'
 import { givenWords, wordsTooLong } from '../kernel/find.js'
@@ -38,8 +38,9 @@ async function pastMatches(words: readonly string[], ctx: ToolContext, room: num
     return !s || reads(ctx)(s)
   }
   const found = await Promise.all(words.map((w) => ctx.sessions.recall(ctx.sessionId, w)))
-  const byPlace = new Map<string, { hit: RecallHit; words: number }>()
-  for (const r of found) for (const h of r.hits.filter((x) => readable(x.sessionId))) {
+  const hidden = new Set([...new Set(found.flatMap((r) => r.hits.map((h) => h.sessionId)))].filter((id) => !readable(id)))
+  const byPlace = new Map<string, { hit: RecallMatch; words: number }>()
+  for (const r of found) for (const h of r.hits.filter((x) => !hidden.has(x.sessionId))) {
     const key = `${h.sessionId}:${h.seq}`
     byPlace.set(key, { hit: h, words: (byPlace.get(key)?.words ?? 0) + 1 })
   }
@@ -51,7 +52,8 @@ async function pastMatches(words: readonly string[], ctx: ToolContext, room: num
     out.push(`In past conversations, ${hits.length} matches in ${new Set(hits.map((h) => h.sessionId)).size}:`)
     const free = room - out.length - 2 - (unsearched.length ? 1 : 0)
     let shown = 0
-    for (const h of hits) {
+    for (const match of hits) {
+      const h = match.read()
       const block = [`- ${sessionLabel({ id: h.sessionId, name: h.session })}, ${h.at ? `${h.at} ` : ''}turn ${h.seq}:`, ...quote(h.snippet).split('\n')]
       if (out.length - 1 + block.length > free) break
       out.push(...block)

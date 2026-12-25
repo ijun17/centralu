@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PERSON } from '../kernel/address.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
 import { MailPerson } from './person.js'
@@ -126,6 +126,18 @@ describe('a mail opened', () => {
     for (const id of chain) expect(w.person.read(id).chain.map((m) => m.id)).toEqual(chain)
     expect(w.person.read(chain[2]!).mail).toMatchObject({ rootId: asked, chainSize: 4 })
     expect(w.person.read(other).chain.map((m) => m.id)).toEqual([other])
+  })
+
+  it('reads a thread once for all its mails, in the Inbox and opened', () => {
+    const w = ready()
+    const asked = w.send(PERSON, A, 'Port the lexer.')
+    const chain = [asked, ...Array.from({ length: 12 }, (_, n) => w.mail.reply(n % 2 ? PERSON : A, { mailId: asked, kind: 'note', text: `note ${n}` }).message.id)]
+    const threads = vi.spyOn(w.store.mailbox.messages, 'chainOf')
+    expect(w.person.inbox().feed.map((m) => m.chainSize)).toEqual(chain.map(() => 13))
+    expect(threads).toHaveBeenCalledTimes(1)
+    threads.mockClear()
+    expect(w.person.read(asked).chain).toHaveLength(13)
+    expect(threads).toHaveBeenCalledTimes(1)
   })
 
   it('that is not there is refused in the sentence the agent reads for it', () => {

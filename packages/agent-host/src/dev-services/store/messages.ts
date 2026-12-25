@@ -9,6 +9,10 @@ const OUT_OF_TRASH = `session_id NOT IN (SELECT id FROM sessions WHERE deleted_a
 
 const CARD_PAYLOAD = `CASE WHEN kind IN ('tool_call', 'tool_result') AND json_valid(payload) THEN json_remove(payload, '$.input', '$.output') ELSE payload END as payload`
 
+export type MatchedPlace = { sessionId: string; seq: number; rank: number }
+
+const SEARCH_SLICE_ROWS = 20_000
+
 export function readRows(raw: (StoredMessage & { payload: string })[]): StoredMessage[] {
   return raw.map((r) => {
     const payload = parseJson(r.payload)
@@ -72,27 +76,42 @@ export class MessageRecords {
     }
   }
 
-  searchSessions(sessionIds: readonly string[], query: string, limit = 50): { sessionId: string; seq: number; body: string }[] {
+  *matchedPlaces(query: string, sliceRows = SEARCH_SLICE_ROWS): Generator<MatchedPlace[]> {
     const q = query.trim()
-    if (!q || sessionIds.length === 0) return []
+    if (!q) return
+    const [matches, rank, wanted] = q.length < 3 ? ['body LIKE ?', '-seq', `%${q}%`] : ['messages_fts MATCH ?', 'rank', `"${q.replace(/"/g, '""')}"`]
+    const slice = this.db.prepare<unknown[], MatchedPlace>(
+      `SELECT session_id as sessionId, seq, ${rank} as rank FROM messages_fts WHERE ${matches} AND rowid > ? AND rowid <= ? AND ${OUT_OF_TRASH}`,
+    )
+    const last = oneRow(this.db.prepare<unknown[], { n: number | null }>(`SELECT MAX(rowid) as n FROM messages`).get()).n ?? 0
+    try {
+      for (let from = 0; from < last; from += sliceRows) yield slice.all(wanted, from, from + sliceRows)
+    } catch {
+      return
+    }
+  }
+
+  searchSession(sessionId: string, query: string): { sessionId: string; seq: number }[] {
+    const q = query.trim()
+    if (!q) return []
     const kinds = [...INDEXED_KINDS]
     return this.db
-      .prepare<unknown[], { sessionId: string; seq: number; body: string }>(
-        `SELECT session_id as sessionId, seq, json_extract(payload, '$.text') as body FROM messages
-          WHERE session_id IN (${sessionIds.map(() => '?').join(',')}) AND kind IN (${kinds.map(() => '?').join(',')})
+      .prepare<unknown[], { sessionId: string; seq: number }>(
+        `SELECT session_id as sessionId, seq FROM messages
+          WHERE session_id = ? AND kind IN (${kinds.map(() => '?').join(',')})
             AND json_valid(payload) AND json_extract(payload, '$.text') LIKE ? ESCAPE '\\'
-          ORDER BY CASE session_id ${sessionIds.map((_, i) => `WHEN ? THEN ${i}`).join(' ')} END, seq DESC LIMIT ?`,
+          ORDER BY seq DESC`,
       )
-      .all(...sessionIds, ...kinds, `%${q.replace(/[\\%_]/g, '\\$&')}%`, ...sessionIds, limit)
+      .all(sessionId, ...kinds, `%${q.replace(/[\\%_]/g, '\\$&')}%`)
   }
 
   loadMessages(sessionId: string, limit = 200, beforeSeq?: number, role?: StoredMessage['role']): StoredMessage[] {
     const raw = this.db
       .prepare<unknown[], (StoredMessage & { payload: string })>(
         `SELECT session_id as sessionId, seq, role, kind, ${CARD_PAYLOAD}, ts FROM messages
-         WHERE session_id = ? AND (? IS NULL OR seq < ?) AND (? IS NULL OR role = ?) ORDER BY seq DESC LIMIT ?`,
+         WHERE session_id = ? AND seq < ? AND (? IS NULL OR role = ?) ORDER BY seq DESC LIMIT ?`,
       )
-      .all(sessionId, beforeSeq ?? null, beforeSeq ?? null, role ?? null, role ?? null, limit)
+      .all(sessionId, beforeSeq ?? Number.MAX_SAFE_INTEGER, role ?? null, role ?? null, limit)
     return readRows(raw.reverse())
   }
 

@@ -35,7 +35,7 @@ function indentedLines(text: string): string {
   return text.replace(LINE_BREAKS, '\n  ')
 }
 
-function payloadText(payload: unknown): string {
+export function payloadText(payload: unknown): string {
   if (payload === null || typeof payload !== 'object' || !('text' in payload)) return ''
   const text = payload.text
   return typeof text === 'string' ? text : String(text ?? '')

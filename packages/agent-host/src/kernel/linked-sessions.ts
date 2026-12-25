@@ -27,6 +27,8 @@ export type RecallHit = {
   predecessor?: true
 }
 
+export type RecallMatch = Pick<RecallHit, 'sessionId' | 'seq'> & { read(): RecallHit }
+
 export type ProjectNeed = {
   ref?: string
   machineId?: string

@@ -6,6 +6,8 @@ import { quote } from './answer.js'
 import { sessionLabel } from '../kernel/session-ref.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 
+export const READ_CHARS = 20_000
+
 const FIRST_LINE_CHARS = 100
 
 export function partyText(address: string, ops: MailView): string {
@@ -44,6 +46,17 @@ export function listLine(i: ReaderMail, ops: MailView): string {
   const who = m.sender === ops.me ? `to ${to ? partyText(to, ops) : 'nobody'}` : i.row ? `from ${partyText(m.sender, ops)}` : `from ${partyText(m.sender, ops)} to ${to ? partyText(to, ops) : 'nobody'}`
   const unread = i.row && i.row.readAt === null ? ', unread' : ''
   return `${m.id} ${who}, ${age(m.createdAt)} ago${unread}${stateWords(i, ops)}: ${quotedFirstLine(m)}`
+}
+
+export function withinRead(all: readonly (() => ReaderMail)[], ops: MailView): { lines: string[]; more: number } {
+  const lines: string[] = []
+  let chars = 0
+  for (const read of all) {
+    const line = `- ${listLine(read(), ops)}`
+    if ((chars += line.length + 1) > READ_CHARS) break
+    lines.push(line)
+  }
+  return { lines, more: all.length - lines.length }
 }
 
 export function mailText(i: ReaderMail, ops: MailView): string {
