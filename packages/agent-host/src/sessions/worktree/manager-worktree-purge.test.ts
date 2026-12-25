@@ -249,7 +249,7 @@ describe('worktree sessions: deletion and recovery', () => {
     expect(existsSync(home)).toBe(false)
   })
 
-  it('a start removes the session folders a worktree removal left part way, and keeps every other (#2344)', async () => {
+  it('the sweep removes the session folders a worktree removal left part way, and keeps every other (#2344)', async () => {
     const live = await create(true)
     const archived = await create(true)
     await wtRpc('agents.deleteSession', { sessionId: archived.id })
@@ -284,7 +284,7 @@ describe('worktree sessions: deletion and recovery', () => {
 
     const restarted = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {}, undefined, { worktreeRoot: wtRoot })
     restarted.merges.prLookup = async () => null
-    await restarted.worktree.swept
+    await restarted.worktree.sweepLeftovers()
 
     expect(existsSync(partWay)).toBe(false)
     const kept = [live.worktree!.path, archived.worktree!.path, listed, listedNoGit, other, workedIn, movedInto, ownGit, unknownProject]

@@ -13,6 +13,8 @@ beforeEach(resetStore)
 
 const report = (id: string, modifiedAt: number) => ({ id, title: id, modifiedAt, path: `/home/you/Centralu/reports/${id}`, sessionId: null, projectId: null, machine: null, html: '<p>hi</p>' })
 
+const box = (status: string) => ({ id: 'box', name: 'Box', status }) as unknown as MachineInfo
+
 function withReports(): MockPlatform {
   const platform = new MockPlatform()
   platform.mockReports.write(report('2026-12-14-old', 1))
@@ -185,9 +187,28 @@ describe('the Report view', () => {
     await useStore.getState().refreshReports()
     expect(useStore.getState().openReportId).toBe('box/2026-12-15-new')
     platform.mockReports.reportFiles.delete('box/2026-12-15-new')
-    const box = { id: 'box', name: 'Box', status: 'unreachable' } as unknown as MachineInfo
-    machineEvent({ type: 'machine_status', machine: box }, useStore.setState, useStore.getState)
+    machineEvent({ type: 'machine_status', machine: box('unreachable') }, useStore.setState, useStore.getState)
     await expect.poll(() => useStore.getState().reports?.map(reportKey)).toEqual(['2026-12-15-new', '2026-12-14-old'])
+    expect(useStore.getState().openReportId).toBe('box/2026-12-15-new')
+  })
+
+  it("keeps a linked machine's report open while a list comes without it, and leaves it once the machine is no longer linked (#3220)", async () => {
+    const platform = withReports()
+    useStore.setState({ machines: { box: box('connected') } })
+    const theirs = { ...report('2026-12-15-new', 3), machine: 'box' }
+    useStore.getState().openReport(reportKey(theirs), theirs)
+    const shown = () => reportOpen(useStore.getState())?.modifiedAt
+    for (let read = 0; read < 2; read++) {
+      await useStore.getState().refreshReports()
+      expect(useStore.getState().reports?.map(reportKey)).toEqual(['2026-12-15-new', '2026-12-14-old'])
+      expect(shown()).toBe(3)
+    }
+    platform.mockReports.write({ ...theirs, modifiedAt: 5 })
+    await useStore.getState().refreshReports()
+    expect(shown()).toBe(5)
+    platform.mockReports.reportFiles.delete(reportKey(theirs))
+    useStore.setState({ machines: {} })
+    await useStore.getState().refreshReports()
     expect(useStore.getState().openReportId).toBeNull()
   })
 

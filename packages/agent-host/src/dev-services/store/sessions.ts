@@ -182,6 +182,10 @@ export class SessionRecords {
     return this.db.prepare<[], { cwd: string }>(`SELECT DISTINCT cwd FROM sessions /* includes the archive: an archived session's folder is read there */ WHERE cwd IS NOT NULL`).all().map((r) => r.cwd)
   }
 
+  folders(): { id: string; cwd: string | null; worktree: string | null }[] {
+    return this.db.prepare<[], { id: string; cwd: string | null; worktree: string | null }>(`SELECT id, cwd, worktree_path AS worktree FROM sessions /* includes the archive: an archived session keeps its worktree */`).all()
+  }
+
   moveFolders(moved: (path: string) => string | null): void {
     this.db.transaction(() => {
       const rows = this.db.prepare<[], { id: string; cwd: string | null; p: string }>(`SELECT id, cwd, touched_paths AS p FROM sessions /* includes the archive: an archived session's folder is read there */`).all()

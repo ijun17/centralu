@@ -7,6 +7,7 @@ import { PERSON, PERSON_ID, inHubTerms, isSessionId, parseAddress, sessionAddres
 import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
+import type { ListSettings } from './onward-rows.js'
 import { completes, type RefComputers } from './shown-ids.js'
 import { mayStandFor, onSameComputer } from './across-ids.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
@@ -48,6 +49,7 @@ export type MailAcrossDeps = {
   sharedId?(word: string): string | null
   now?: () => number
   toldAt?: { get(): number | null; set(at: number): void }
+  settings?: ListSettings
   soon?: (fn: () => void) => void
   log?: (line: string) => void
 }

@@ -598,10 +598,11 @@ describe('how the host is started', () => {
     expect(serveFrom(carried)).toEqual({ hub: 'Mac-mini', ssh: '192.168.0.5' })
     const spec = decodeChildSpec(encodeChildSpec({ env: { ...carried, SSH_CLIENT: 'x' }, log: '/d/serve.log' }))
     expect(spec.env).toEqual(carried)
-    const e = hostEnv({ ...carried, CC_STARTED_BY: 'app' }, { dataDir: '/d', version: '1.0.0', hostDir: '/h', from: serveFrom(carried) })
+    const e = hostEnv({ ...carried, CC_STARTED_BY: 'app', CC_SHELL_PATH: '/stale' }, { dataDir: '/d', version: '1.0.0', hostDir: '/h', from: serveFrom(carried) })
     expect(JSON.parse(e.CC_SERVE_FROM)).toEqual({ hub: 'Mac-mini', ssh: '192.168.0.5' })
     expect(e.CENTRALU_STARTED_FROM).toBeUndefined()
     expect(e.CC_STARTED_BY).toBeUndefined()
+    expect(e.CC_SHELL_PATH).toBeUndefined()
     expect(hostEnv({ CC_SERVE_FROM: 'stale' }, { dataDir: '/d', version: '1.0.0', hostDir: '/h' }).CC_SERVE_FROM).toBeUndefined()
   })
 
