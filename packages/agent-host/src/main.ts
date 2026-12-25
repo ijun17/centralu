@@ -340,6 +340,7 @@ if (hostUpdates.copyFollowsHost({ entry: process.argv[1], hubInstall: join(dataR
 links.start()
 void mgr.worktree.removeUnstarted()
 void mgr.worktree.sweepLeftovers()
+void mgr.tenure.tidy()
 mgr.apps.lateTexts.goOnAfterRestart()
 agentVersions.start()
 sleeper.start()

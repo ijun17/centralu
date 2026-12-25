@@ -104,7 +104,7 @@ export class ProjectsMock {
       }
       this.emit({ type: 'external_apps_changed' })
     },
-    list: async () => this.projectStore.list.map((p) => this.projectStore.withGit(p)),
+    list: async (p) => this.projectStore.list.map((x) => (p?.withoutGit ? { ...x, git: null, gitUnread: true } : this.projectStore.withGit(x))),
     gitStatus: async ({ projectId }) => {
       this.gitStatusCalls++
       const p = this.projectStore.list.find((x) => x.id === projectId)

@@ -40,13 +40,11 @@ export class HandoffNotes {
   }
 
   async sweepOrphanHandoffNotes(seat?: string): Promise<void> {
-    await sweepHandoffNotes(
-      (owner) =>
-        this.host.meta.has(owner) ||
-        this.host.store.trash.trashedIds().has(owner) ||
-        this.host.store.handoffs.handoffPredecessors().has(owner),
-      seat,
-    )
+    await sweepHandoffNotes(() => {
+      const trashed = this.host.store.trash.trashedIds()
+      const predecessors = this.host.store.handoffs.handoffPredecessors()
+      return (owner) => this.host.meta.has(owner) || trashed.has(owner) || predecessors.has(owner)
+    }, seat)
   }
 
   private lineageOf(sessionId: string): string[] {

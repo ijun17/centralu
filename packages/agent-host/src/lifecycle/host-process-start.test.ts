@@ -88,12 +88,14 @@ describe('the host process, started for real', () => {
   async function sweptLog(s: ReturnType<typeof setup>, db: string, worktrees: string, extra: Record<string, string> = {}) {
     const project = randomUUID()
     mkdirSync(join(worktrees, project, randomUUID()), { recursive: true })
+    const partWay = join(worktrees, 'places', `.gone-${randomUUID()}`)
+    mkdirSync(partWay, { recursive: true })
     const host = startHost({ ...s, db }, ['--watch-parent'], extra)
     await host.ready
     const file = join(dirname(db), 'host.log')
     const log = () => (existsSync(file) ? readFileSync(file, 'utf8') : '')
     const said = `kept 1 folder(s) in ${join(worktrees, project)} that no session owns`
-    await eventually(() => log().includes(said), 30_000)
+    await eventually(() => log().includes(said) && !existsSync(partWay), 30_000)
     host.p.stdin?.end()
     expect(await host.exited).toBe(0)
     expect(log()).toContain(said)

@@ -1,6 +1,8 @@
 pub mod install;
 pub mod start;
 
+pub use centralu_keeper_core::os::log_window as log;
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -137,11 +139,6 @@ pub fn start_keeper(
             Some(Report::fallback(f, p.notify, Some(p.shell_version)))
         }
     }
-}
-
-pub fn log(data: &Path, msg: &str) {
-    eprintln!("[window] {msg}");
-    crate::keeper::log_line(data, "window", msg);
 }
 
 pub struct Real {
