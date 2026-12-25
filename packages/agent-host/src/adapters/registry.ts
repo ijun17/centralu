@@ -10,7 +10,7 @@ import type { SandboxGit } from './codex/sandbox.js'
 export function createAdapters(opts: { openUrl?: (url: string) => void; claudeUserSettings?: boolean; git: SandboxGit }): Map<ToolName, ShippedAdapter> {
   const all: ShippedAdapter[] = [
     new ClaudeAdapter({ userSettings: opts.claudeUserSettings ?? true }),
-    new CodexAdapter({ git: opts.git }),
+    new CodexAdapter({ git: opts.git, ...(opts.openUrl ? { openUrl: opts.openUrl } : {}) }),
     new OpenCodeAdapter(),
     new AntigravityAdapter(antigravityProfile(opts.openUrl ? { signIn: { openUrl: opts.openUrl } } : {})),
     new GrokAdapter(),

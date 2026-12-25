@@ -1,5 +1,6 @@
 import { APP_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
+import type { ToolSignIns } from '../tool-sign-ins.js'
 import type { Store } from '../dev-services/store.js'
 import type { RunPastHost } from '../os/port.js'
 import { realOs } from '../os/real.js'
@@ -31,6 +32,7 @@ export type UpdatesHostDeps = {
   family: InstallFacts['family']
   windows: () => number
   sessions: {
+    signIns: Pick<ToolSignIns, 'changed'>
     table: AgentVersionDeps['sessions']
     processes: AgentVersionDeps['processes']
     sessionSettings: AgentVersionDeps['notes']
@@ -92,7 +94,7 @@ export function updatesHost(deps: UpdatesHostDeps) {
   })
   deps.sessions.hear((e) => agentVersions.observe(e))
   for (const a of deps.adapters.values()) {
-    a.setup?.onChange((setup) => push({ type: 'tool_setup', tool: a.tool, setup }))
+    a.setup?.onChange((setup) => deps.sessions.signIns.changed(a.tool, setup))
   }
   return {
     updates,

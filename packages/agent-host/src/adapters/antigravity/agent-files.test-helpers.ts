@@ -25,6 +25,8 @@ export function fakeInstall(home: AgyHome, archive: AgyArchive = TEST_ARCHIVE, v
   )
 }
 
+export const uninstall = (home: AgyHome) => rmSync(home.versionDir, { recursive: true })
+
 export function fakeInstallVersion(home: AgyHome, version: string, archive: AgyArchive, legacyMarker = false): AgyHome {
   const versionHome = { root: home.root, versionDir: join(home.root, version), geminiHome: home.geminiHome }
   mkdirSync(versionHome.versionDir, { recursive: true })

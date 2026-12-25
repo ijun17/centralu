@@ -26,6 +26,13 @@ export const ToolSetupFailureReason = z.enum([
 ])
 export type ToolSetupFailureReason = z.infer<typeof ToolSetupFailureReason>
 
+export const ToolSignInWay = z.object({
+  id: z.string(),
+  label: z.string(),
+  needs: z.enum(['browser', 'code', 'key']).catch('browser'),
+})
+export type ToolSignInWay = z.infer<typeof ToolSignInWay>
+
 export const ToolSetup = z.object({
   state: ToolSetupState,
   install: z.enum(['centralu', 'terminal']),
@@ -34,12 +41,18 @@ export const ToolSetup = z.object({
   failure: z.object({ reason: ToolSetupFailureReason, message: z.string(), verifyUri: z.string().optional() }).optional(),
   plan: z.object({ name: z.string(), upgradeUri: z.string().optional() }).optional(),
   appFound: z.literal(true).optional(),
+  ways: z.array(ToolSignInWay).optional(),
+  waiting: z.object({ url: z.string(), code: z.string() }).optional(),
 })
 export type ToolSetup = z.infer<typeof ToolSetup>
 
 export function setupOfDetection(installed: boolean, loggedIn: boolean | null): ToolSetup {
   const state: ToolSetupState = !installed ? 'not_installed' : loggedIn === null ? 'unknown' : loggedIn ? 'ready' : 'signed_out'
   return { state, install: 'terminal', signIn: 'terminal' }
+}
+
+export function toolUsable({ state, signIn }: Pick<ToolSetup, 'state' | 'signIn'>): boolean {
+  return state === 'ready' || state === 'unknown' || (state === 'signing_in' && signIn === 'none')
 }
 
 export function signInStep(d: Pick<ToolDescriptor, 'login'>, from: 'terminal' | 'centralu' = 'terminal'): string {

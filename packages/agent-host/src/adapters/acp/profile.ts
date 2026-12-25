@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { AdapterCapabilities, ModelOption, ToolDescriptor } from '@cc/protocol'
-import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage, NpmCli } from '../contract.js'
+import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage, NpmCli, ToolSetupControl } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
 import type { UpdateRun } from '../self-update.js'
 import type { RpcError } from './connection.js'
@@ -30,6 +30,7 @@ export type AcpProfile = {
   readonly surface: AdapterSurface
   launch(opts: CreateSessionOpts): Promise<(Pick<AgentSpawnSpec, 'command' | 'args'> & { env?: Record<string, string>; signInWanted?: SignInWanted }) | null>
   detect(): Promise<DetectResult>
+  readonly setup?: ToolSetupControl
   installedVersion(): Promise<string | null>
   update?(run: UpdateRun): Promise<string | null>
   readonly npm?: NpmCli

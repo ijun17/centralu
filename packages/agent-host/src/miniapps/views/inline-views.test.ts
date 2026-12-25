@@ -542,7 +542,7 @@ describe('a planned hand-over to the next host', () => {
       contents: [{ uri: 'ui://viewer/main', text: expect.stringContaining('viewer view') }],
     })
     await expect(rpc('apps.invoke', { ...app, name: 'show', args: { q: 'again' }, instanceId: inlineId })).resolves.toMatchObject({
-      text: 'shown again',
+      result: { content: [{ type: 'text', text: 'shown again' }] },
       isError: false,
     })
 

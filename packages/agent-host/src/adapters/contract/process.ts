@@ -19,4 +19,4 @@ export interface AgentProcess {
   noteTree?(): Promise<void>
 }
 
-export type AgentSpawnSpec = { command: string; args: string[]; cwd?: string; env: Record<string, string | undefined>; endsWithHost?: boolean }
+export type AgentSpawnSpec = { command: string; args: string[]; cwd?: string; env: Record<string, string | undefined>; endsWithHost?: boolean; opensBrowser?: boolean }

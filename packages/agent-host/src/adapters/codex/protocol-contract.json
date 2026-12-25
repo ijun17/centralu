@@ -21,7 +21,8 @@
     "thread/goal/get",
     "thread/goal/clear",
     "thread/read",
-    "thread/turns/list"
+    "thread/turns/list",
+    "account/login/start"
   ],
   "_requestParamsComment": [
     "우리가 각 요청에 **실제로 싣는 인자**. 이름만 대조하면 인자가 늘어난 것을 못 잡는다",
@@ -107,6 +108,10 @@
     "`userAgent` carries the app-server's version (#297); without it no Codex session is ever moved to a newer CLI."
   ],
   "responseFields": {
+    "AccountLoginCompletedNotification": [
+      "success",
+      "error"
+    ],
     "ItemStartedNotification": [
       "turnId"
     ],
@@ -148,6 +153,20 @@
     "followup_task, list_agents, wait_agent) are in no protocol type: they show only as these items, and `list_agents` as none."
   ],
   "variantFields": {
+    "LoginAccountParams": {
+      "apiKey": [
+        "apiKey"
+      ]
+    },
+    "LoginAccountResponse": {
+      "chatgpt": [
+        "authUrl"
+      ],
+      "chatgptDeviceCode": [
+        "verificationUrl",
+        "userCode"
+      ]
+    },
     "ThreadItem": {
       "userMessage": [
         "clientId"
@@ -214,7 +233,8 @@
     "guardianWarning",
     "model/rerouted",
     "thread/settings/updated",
-    "mcpServer/startupStatus/updated"
+    "mcpServer/startupStatus/updated",
+    "account/login/completed"
   ],
   "_threadItemTypesComment": [
     "ThreadItem `type` values the adapter branches on by name (normalize.ts, history.ts, index.ts).",
