@@ -18,10 +18,11 @@ export class Handle implements SessionHandle {
     this.sent.push(text)
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
-  slowTake(): () => void {
+  slowTake(begins = true): () => void {
     let take = () => {}
     this.sendTracked = (text) => {
-      this.send(text)
+      if (begins) this.send(text)
+      else this.sent.push(text)
       return new Promise<void>((resolve, reject) => {
         take = resolve
         this.pending = { fail: reject }
