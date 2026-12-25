@@ -84,7 +84,7 @@ export function ProjectHeader({
           <Tooltip content={<ProjectDetail project={project} appBlocked={appBlocked} />} testId={`project-tip-${project.name}`}>
             <button
               type="button"
-              className={`cursor-pointer text-left font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline ${rootApp ? 'group/name flex min-w-0 items-center gap-1' : 'truncate'}`}
+              className={`cursor-pointer text-left font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline ${rootApp ? 'group/name flex min-w-0 items-center gap-1.5' : 'truncate'}`}
               onClick={() => (rootApp ? openApp(projectId, rootApp.appId) : focusProject(projectId))}
               aria-current={selected ? 'page' : undefined}
               aria-label={rootApp ? `${project.name} — open the mini app${appBlocked ? ` — ${appBlocked.charAt(0).toLowerCase()}${appBlocked.slice(1)}` : ''}` : undefined}

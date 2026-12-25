@@ -239,7 +239,7 @@ Drawn by: design-system.md §11, design-system.md §9. A copy of its look fails 
 
 `packages/ui/src/components/MiniappIcon.tsx`
 
-The icon that stands for one mini app: `MiniappIcon` (the image its manifest names, or the generic icon)
+The icon that stands for one mini app: `MiniappIcon` (the image its manifest names, or the generic icon); in the sidebar `MiniappMark`, as large as a session's tool mark, whichever of the two it shows
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
