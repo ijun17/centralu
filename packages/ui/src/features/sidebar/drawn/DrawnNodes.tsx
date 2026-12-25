@@ -1,4 +1,4 @@
-import { createElement, memo, useMemo, type HTMLAttributes, type ReactNode } from 'react'
+import { createElement, memo, useMemo, type HTMLAttributes, type ReactNode, type Ref } from 'react'
 import { layoutClass, layoutFact, layoutTag, type LayoutCondition, type LayoutElement, type LayoutNode, type LayoutTextPart } from '@cc/protocol/client'
 import { useStore } from '../../../store/store.js'
 import { Fold } from '../../../components/Fold.jsx'
@@ -16,7 +16,7 @@ import { NONE, useListed, useLists } from './lists.js'
 import { factsOf, PlaceContext, useFlag, useMiniapp, useNameOf, usePlace, useProject, useSession, type DrawnThing, type Place } from './things.jsx'
 import { Actions, Arrow, Badges, Counts, Mark, Name } from './RowParts.jsx'
 
-type Props = HTMLAttributes<HTMLElement> & { [data: `data-${string}`]: string | undefined }
+type Props = HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> } & { [data: `data-${string}`]: string | undefined }
 
 export function drawTag(node: Pick<LayoutElement, 'name' | 'classes'>, props: Props, ...inside: ReactNode[]): ReactNode {
   const className = [...node.classes.map(layoutClass), props.className].filter(Boolean).join(' ')

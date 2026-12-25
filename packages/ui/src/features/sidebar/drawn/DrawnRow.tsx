@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, type MouseEvent } from 'react'
 import type { LayoutElement, LayoutNode } from '@cc/protocol/client'
 import { Popover } from '../../../components/Popover.jsx'
 import { Tooltip } from '../../../components/primitives.jsx'
@@ -39,6 +39,7 @@ function RowOf({ node, thing }: { node: LayoutElement; thing: DrawnThing }) {
     {
       ...factAttributes(thing),
       ...drop.handlers,
+      ref: box,
       className: dropLine(drop.edge),
       draggable: !renaming,
       onClick: (e) => {
@@ -77,12 +78,20 @@ function RowOf({ node, thing }: { node: LayoutElement; thing: DrawnThing }) {
       <DrawnNodes nodes={node.inside} />
     </RowContext>,
     renaming && sessionId && !holdsPart(node.inside, 'name') && (
-      <span ref={(el) => void (box.current = el?.parentElement ?? null)}>
-        <Popover open anchor={box} onClose={endRenaming} testId="rename-popover">
-          <HeldNameInput id={sessionId} name={thing.name} />
-        </Popover>
-      </span>
+      <Popover open anchor={box} onClose={endRenaming} testId="rename-popover">
+        <NameOnItsOwn id={sessionId} name={thing.name} />
+      </Popover>
     ),
+  )
+}
+
+function NameOnItsOwn(named: { id: string; name: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => box.current?.querySelector('input')?.focus(), [])
+  return (
+    <div ref={box}>
+      <HeldNameInput {...named} />
+    </div>
   )
 }
 

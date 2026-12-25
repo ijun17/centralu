@@ -30,8 +30,11 @@ async function scene(page: Page, layout: string): Promise<string> {
   await page.evaluate((project) => {
     const { __mock: mock } = window as unknown as AppWindow
     const [base] = mock.heldSessions.values()
-    const add = (id: string, name: string, extra: object = {}) =>
-      mock.emit({ type: 'session_created', sessionId: id, session: { ...base, id, name, projectId: project, state: 'idle', worktree: null, parentSessionId: null, askedBy: null, appId: null, starred: false, ...extra } })
+    const add = (id: string, name: string, extra: object = {}) => {
+      const session = { ...base, id, name, projectId: project, state: 'idle', worktree: null, parentSessionId: null, askedBy: null, appId: null, starred: false, ...extra }
+      mock.heldSessions.set(id, session)
+      mock.emit({ type: 'session_created', sessionId: id, session })
+    }
     add('one', 'Lamp timer')
     add('two', 'Fog signal')
     add('asks', 'Stair repair', { state: 'waiting_approval' })
@@ -186,8 +189,8 @@ export function sidebarLayoutTests(): void {
 
     test('the largest things it can ask for cover nothing outside', async ({ page }) => {
       const huge = `<style>
-        div { width: 4000px; height: 4000px; min-width: 4000px; background-color: #ff0000; transform: translate(2000px, 0) scale(4); }
-        row { width: 4000px; height: 400px; background-color: #ff0000; transform: scale(4); }
+        div { width: 1000em; height: 1000em; min-width: 1000em; background-color: #ff0000; transform: translate(1000px, 0) scale(10); }
+        row { width: 1000px; height: 1000px; background-color: #ff0000; transform: scale(10); }
       </style><session for="sessions.finished"><row><name/></row></session><div/>`
       await scene(page, LAYOUTS['by state'])
       const width = (await page.getByTestId('sidebar').boundingBox())!.width

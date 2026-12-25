@@ -28,19 +28,24 @@ export function SessionNameInput({
     onDone(name.trim())
   }
 
+  const keep = ({ value, selectionStart, selectionEnd }: HTMLInputElement) => onDraft?.({ text: value, from: selectionStart ?? value.length, to: selectionEnd ?? value.length })
+
   return (
     <input
       autoFocus
       className={className}
       value={text}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        setText(e.target.value)
+        keep(e.target)
+      }}
       onFocus={(e) => {
         if (selected.current) return
         selected.current = true
         if (draft) e.currentTarget.setSelectionRange(draft.from, draft.to)
         else e.currentTarget.select()
       }}
-      onSelect={({ currentTarget: field }) => onDraft?.({ text: field.value, from: field.selectionStart ?? 0, to: field.selectionEnd ?? 0 })}
+      onSelect={(e) => keep(e.currentTarget)}
       onKeyDown={(e) => {
         e.stopPropagation()
         if (isPlainEnter(e.nativeEvent)) finish(text)
