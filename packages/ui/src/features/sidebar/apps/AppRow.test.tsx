@@ -4,6 +4,7 @@ import type { SessionSummary } from '@cc/core'
 import type { ProjectMiniapp } from '../../../store/appKeys.js'
 import type { AppState } from '../../../store/store.js'
 import { buildCatalog } from '../../../store/app-catalog.js'
+import { rowButton } from '../layout.js'
 
 let state: Partial<AppState> = {}
 vi.mock('../../../store/store.js', async (importOriginal) => {
@@ -26,8 +27,20 @@ function app(over: Partial<ProjectMiniapp> = {}) {
 const waiting = (over: Partial<SessionSummary> = {}) =>
   ({ id: 's1', name: 'builder', tool: 'claude', state: 'waiting_approval', live: true, pendingQuestions: [], appId: 'x', projectId: 'p1', ...over }) as unknown as SessionSummary
 
-const render = (a: ReturnType<typeof app>, sessions: SessionSummary[]) =>
-  renderToStaticMarkup(<AppRow app={a} sessions={sessions} folded={false} onFold={() => {}} />)
+const render = (a: ReturnType<typeof app>, sessions: SessionSummary[], folded = false) =>
+  renderToStaticMarkup(<AppRow app={a} sessions={sessions} folded={folded} onFold={() => {}} />)
+
+describe('an app row whose folded sessions hold the one on screen (#3189)', () => {
+  it('is marked in its place, and not once they are unfolded or another session is on screen', () => {
+    const marked = (folded: boolean, focusedSessionId: string) => {
+      state = { view: 'focus', focusedSessionId }
+      return render(app(), [waiting()], folded).includes(rowButton(true, 'pr-3'))
+    }
+    expect(marked(true, 's1')).toBe(true)
+    expect(marked(false, 's1')).toBe(false)
+    expect(marked(true, 'elsewhere')).toBe(false)
+  })
+})
 
 describe('an app row says "asks you" for its own sessions only (#1143 U6)', () => {
   it('lights for its waiting session, and not for a finished one', () => {

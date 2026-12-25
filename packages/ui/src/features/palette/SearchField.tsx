@@ -10,8 +10,8 @@ export function SearchField() {
   const open = useStore((s) => s.paletteOpen)
   return (
     <button
-      className={`flex h-7 w-full min-w-0 items-center gap-2 rounded-field border pl-3 pr-1 text-left text-sm transition-colors hover:border-line-strong hover:text-ink ${
-        open ? 'border-line-strong text-ink' : 'border-line text-ink-faint'
+      className={`flex h-7.5 w-full min-w-0 items-center gap-2.25 rounded-field bg-surface-selected pl-2.25 pr-1.25 text-left text-md transition-colors hover:text-ink ${
+        open ? 'text-ink' : 'text-ink-faint'
       }`}
       onClick={() => useStore.getState().togglePalette(true)}
       aria-haspopup="dialog"

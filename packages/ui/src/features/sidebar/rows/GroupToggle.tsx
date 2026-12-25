@@ -4,7 +4,7 @@ import { GUTTER_WIDTH, DISCLOSURE_BUTTON, DISCLOSURE_ICON } from '../layout.js'
 
 export function GroupToggle({ folded, label, testId, onToggle }: { folded: boolean; label: string; testId: string; onToggle: () => void }) {
   return (
-    <span className={`absolute inset-y-0 left-0.5 flex ${GUTTER_WIDTH} items-center justify-center`}>
+    <span className={`absolute inset-y-0 left-[calc(var(--row-indent)-28px)] flex ${GUTTER_WIDTH} items-center justify-center`}>
       <Tooltip content={label} testId={`${testId}-tip`}>
         <button
           type="button"

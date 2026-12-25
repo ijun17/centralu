@@ -291,6 +291,8 @@ export function sidebarSelectionTests(): void {
       await expect(page.getByTestId(`session-row-${a}`)).toHaveCount(0)
       await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
       await expect(page.getByTestId('project-header-alpha')).not.toHaveAttribute('aria-current', 'page')
+      await expect(page.getByTestId('project-alpha').locator('> header')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(page.getByTestId('project-beta').locator('> header')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     })
 
     test('marking the open project moves no row and spills nothing sideways, at the narrowest sidebar', async ({

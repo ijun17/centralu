@@ -18,7 +18,7 @@ async function expectFillsSidebar(page: Page): Promise<void> {
   const right = side.x + side.width - (f.x + f.width)
   expect(right).toBeGreaterThanOrEqual(8)
   expect(right).toBeLessThanOrEqual(10)
-  expect(f.y - (bar.y + bar.height)).toBeCloseTo(8, 0)
+  expect(f.y - (bar.y + bar.height)).toBeCloseTo(10, 0)
   expect(await field(page).evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false)
   await expect(field(page)).toContainText('⌘K')
 }
@@ -66,7 +66,7 @@ test('the bar carries no title and no search, and the sidebar starts with the fi
   const side = await box(page.getByTestId('sidebar'))
   const f = await box(field(page))
   const orch = await box(page.getByTestId('assistant-button'))
-  expect(f.y - side.y).toBeLessThan(10)
+  expect(f.y - side.y).toBeLessThanOrEqual(10)
   expect(orch.y).toBeGreaterThanOrEqual(f.y + f.height)
 })
 

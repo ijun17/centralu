@@ -3,7 +3,7 @@ import { isMirrored, sessionLook, type SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { useSelectedSessionId } from '../../../store/selectors.js'
 import { SESSION_MIME } from '../reorder.js'
-import { INDENT, GUIDE, ROW_MENU_PAD, rowButton } from '../layout.js'
+import { INDENT, ROW_MENU_PAD, rowButton } from '../layout.js'
 import { ToolMark } from '../marks/ToolMark.jsx'
 
 export function SessionChildRow({
@@ -19,8 +19,8 @@ export function SessionChildRow({
   const focused = selected === s.id
   return (
     <li
-      data-level={2}
-      className={`group/row relative ${INDENT[2]} pr-1.5 ${GUIDE}`}
+      data-level={1}
+      className={`group/row relative ${INDENT[1]}`}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData(SESSION_MIME, s.id)

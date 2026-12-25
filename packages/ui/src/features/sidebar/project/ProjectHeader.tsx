@@ -13,6 +13,7 @@ import { MachineBadge } from '../../machines/MachineTag.jsx'
 import { APP_MIME, PROJECT_MIME, projectItemMime } from '../reorder.js'
 import { usePresence } from '../../../components/presence.js'
 import { foldSummary } from '../fold.js'
+import { projectRow } from '../layout.js'
 import { ProjectDetail } from './ProjectDetail.jsx'
 import { ProjectFold } from './ProjectFold.jsx'
 import { ProjectMenu } from '../menus/ProjectMenu.jsx'
@@ -23,6 +24,7 @@ export function ProjectHeader({
   project,
   projectId,
   folded,
+  hidesScreen,
   onToggleFold,
   sessions,
   rootApp,
@@ -32,6 +34,7 @@ export function ProjectHeader({
   project: ProjectInfo
   projectId: string
   folded: boolean
+  hidesScreen: boolean
   onToggleFold: () => void
   sessions: SessionSummary[]
   rootApp?: ExternalCatalogApp
@@ -60,11 +63,7 @@ export function ProjectHeader({
   return (
     <>
       <header
-        className={`group -my-1.5 flex cursor-pointer items-center gap-2 py-1.5 pl-1 pr-3 transition-colors ${
-          selected
-            ? 'bg-surface-hover/40 [&:hover:not(:has(button:hover:not([data-fold-trigger]_button)))]:bg-surface-hover/50'
-            : '[&:hover:not(:has(button:hover:not([data-fold-trigger]_button)))]:bg-surface-hover/25'
-        } [&:hover:not(:has(button:hover:not([data-fold-trigger]_button)))_[data-fold-trigger]_button]:text-ink`}
+        className={projectRow(selected || hidesScreen)}
         draggable
         onClick={(e) => {
           if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return
@@ -85,7 +84,7 @@ export function ProjectHeader({
           <Tooltip content={<ProjectDetail project={project} appBlocked={appBlocked} />} testId={`project-tip-${project.name}`}>
             <button
               type="button"
-              className={`cursor-pointer text-left text-md font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline ${rootApp ? 'group/name flex min-w-0 items-center gap-1' : 'truncate'}`}
+              className={`cursor-pointer text-left font-medium tracking-tight text-ink decoration-ink-muted underline-offset-2 transition-colors hover:underline ${rootApp ? 'group/name flex min-w-0 items-center gap-1' : 'truncate'}`}
               onClick={() => (rootApp ? openApp(projectId, rootApp.appId) : focusProject(projectId))}
               aria-current={selected ? 'page' : undefined}
               aria-label={rootApp ? `${project.name} — open the mini app${appBlocked ? ` — ${appBlocked.charAt(0).toLowerCase()}${appBlocked.slice(1)}` : ''}` : undefined}
@@ -112,7 +111,7 @@ export function ProjectHeader({
         {foldShown && <FoldSummary name={project.name} counts={summary} />}
         <span
           ref={menuAnchor}
-          className={`-my-1 flex shrink-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
+          className={`flex shrink-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
             foldShown ? '' : 'ml-auto'
           } ${
             menuOpen || proposalHere ? 'opacity-100' : 'opacity-0'

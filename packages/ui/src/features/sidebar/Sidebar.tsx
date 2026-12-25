@@ -7,7 +7,7 @@ import { ResizeHandle } from '../../components/ResizeHandle.jsx'
 import { FolderPlusIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { AddRemoteProjectDialog } from '../machines/AddRemoteProjectDialog.jsx'
-import { SIDEBAR_VARS } from './layout.js'
+import { GROUP_END, SIDEBAR_VARS } from './layout.js'
 import { AssistantButton } from './AssistantButton.jsx'
 import { GridButton } from './GridButton.jsx'
 import { ReportButton } from './ReportButton.jsx'
@@ -85,17 +85,15 @@ export function Sidebar() {
         onReset={() => setSidebarWidth(SIDEBAR_DEFAULT)}
         testId="sidebar-resize"
       />
-      <div className="shrink-0">
-        <div className="px-2 pt-2">
-          <SearchField />
-        </div>
-        <div className="flex flex-col gap-1.5 px-2 pb-1 pt-1.5">
+      <div className="flex shrink-0 flex-col gap-2 px-2 pt-2.5">
+        <SearchField />
+        <div>
           <AssistantButton />
           <GridButton />
           <ReportButton />
         </div>
       </div>
-      <div className="mt-4 flex shrink-0 items-center gap-0.5 pb-1 pl-4 pr-2" data-testid="sidebar-projects-head">
+      <div className="mt-5 flex shrink-0 items-center gap-0.5 pb-1 pl-4.25 pr-2" data-testid="sidebar-projects-head">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-faint">Projects</span>
         <span ref={addAnchor} className="-my-0.5 flex">
           <IconButton
@@ -125,7 +123,7 @@ export function Sidebar() {
               new mini app.
             </EmptyState>
           ) : (
-            <div className="cc-fade flex flex-col gap-1.5 px-2 py-1.5">
+            <div className="cc-fade px-2 pb-2.5 pt-px">
               {ids.map((id) => (
                 <ProjectBlock key={id} projectId={id} />
               ))}
@@ -155,16 +153,18 @@ export function Sidebar() {
 function SidebarSkeleton() {
   return (
     <div
-      className="cc-skeleton flex flex-col gap-1.5 px-2 py-1.5"
+      className="cc-skeleton px-2 pt-px"
       role="status"
       aria-label="Loading projects"
       data-testid="sidebar-skeleton"
     >
       {[0, 1].map((i) => (
-        <div key={i} className="flex flex-col gap-2.5 rounded-lg bg-surface-raised px-2 py-2.5 ring-1 ring-inset ring-surface-selected">
-          <div className="h-3 w-1/3 animate-pulse rounded-md bg-surface-hover/50" />
+        <div key={i} className={`pl-7.5 ${GROUP_END}`}>
+          <div className="flex h-7.25 items-center">
+            <div className="h-3 w-1/3 animate-pulse rounded-md bg-surface-hover/50" />
+          </div>
           {[0, 1].map((r) => (
-            <div key={r} className="flex items-center gap-2 pl-6">
+            <div key={r} className="flex h-6.75 items-center gap-2">
               <div className="size-[17px] shrink-0 animate-pulse rounded-md bg-surface-hover/50" />
               <div
                 className="h-2.5 animate-pulse rounded-md bg-surface-hover/50"

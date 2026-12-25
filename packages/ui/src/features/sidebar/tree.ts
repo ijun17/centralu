@@ -56,6 +56,8 @@ export type TreeRow = {
   folded: boolean
 }
 
+export const holdsSession = (rows: readonly TreeRow[], id: string): boolean => rows.some((row) => row.s.id === id || holdsSession(row.below, id))
+
 export function treeRows(sessions: SessionSummary[], isFolded: (parentId: string) => boolean): TreeRow[] {
   const roots: TreeRow[] = []
   const open: TreeRow[] = []

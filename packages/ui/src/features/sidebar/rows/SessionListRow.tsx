@@ -16,7 +16,7 @@ import { SessionRow } from './SessionRow.jsx'
 import { SessionNameInput } from './SessionNameInput.jsx'
 import { SessionMenu } from '../menus/SessionMenu.jsx'
 import { SessionMarkName } from './SessionChildRow.jsx'
-import { treeRows, type TreeRow } from '../tree.js'
+import { holdsSession, treeRows, type TreeRow } from '../tree.js'
 
 export const SessionListRow = memo(SessionListRowView, sameRow)
 
@@ -87,6 +87,7 @@ function SessionListRowView({
   const renameSession = useStore((s) => s.rename)
   const setGroupsFolded = useStore((s) => s.setGroupsFolded)
   const focused = focusedSessionId === s.id
+  const hidesScreen = childrenFolded && focusedSessionId !== null && holdsSession(below, focusedSessionId)
   const groupKey = childrenGroupKey(s.id)
   const blockMachine = useProjectMachine(projectId)
   const elsewhere = s.machine && s.machine !== blockMachine ? s.machine : null
@@ -126,7 +127,7 @@ function SessionListRowView({
             onDoubleClick={() => setRenaming(s.id)}
             data-testid={`${inApp ? 'app-session-row' : 'session-row'}-${s.id}`}
             aria-current={focused ? 'page' : undefined}
-            className={rowButton(focused, ROW_MENU_PAD)}
+            className={rowButton(focused || hidesScreen, ROW_MENU_PAD)}
           >
             <SessionMarkName s={s} background={{ tasks: s.backgroundTasks, testId: `background-mark-${s.id}` }} />
             {elsewhere && <MachineBadgePlaceholder ref={badge.ref} machine={elsewhere} />}

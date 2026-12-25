@@ -8,6 +8,7 @@ import { useIsProjectOpen, useSidebarSessionsOf } from '../../../store/selectors
 import { useProjectApps } from '../../../store/app-catalog.js'
 import { PROJECT_MIME, moveTo } from '../reorder.js'
 import { useDropLine, dropLine } from '../dragDrop.js'
+import { GROUP_END } from '../layout.js'
 import { Fold } from '../../../components/Fold.jsx'
 import { TrustAsk } from './TrustAsk.jsx'
 import { AppRows } from '../apps/AppRows.jsx'
@@ -52,9 +53,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
 
   return (
     <section
-      className={`relative rounded-lg py-2 ring-1 ring-inset transition-colors ${
-        open ? 'bg-surface-hover/30 ring-line' : 'bg-surface-raised ring-surface-selected'
-      } ${away ? 'opacity-60' : ''} ${dropLine(drop.edge)}`}
+      className={`relative ${away ? 'opacity-60' : ''} ${dropLine(drop.edge)}`}
       data-testid={`project-${project.name}`}
       data-machine={project.machine ?? undefined}
       data-away={away || undefined}
@@ -63,12 +62,13 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
       {...(places ? {} : drop.handlers)}
     >
       {places ? (
-        <PlacesHeader project={project} folded={folded} onToggleFold={toggleFold} sessions={sessions} />
+        <PlacesHeader project={project} folded={folded} hidesScreen={folded && open} onToggleFold={toggleFold} sessions={sessions} />
       ) : (
         <ProjectHeader
           project={project}
           projectId={projectId}
           folded={folded}
+          hidesScreen={folded && open}
           onToggleFold={toggleFold}
           sessions={sessions}
           rootApp={rootApp}
@@ -79,7 +79,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
 
       {askingTrust && <TrustAsk project={project} />}
 
-      <Fold open={!folded} quick instant={!workspaceReady} className={sessions.length > 0 || !!starting?.tool || projectApps.length > 0 ? 'pt-1.5' : undefined} testId={`project-rows-${project.name}`}>
+      <Fold open={!folded} quick instant={!workspaceReady} className={sessions.length > 0 || !!starting?.tool || projectApps.length > 0 ? GROUP_END : undefined} testId={`project-rows-${project.name}`}>
         <ProjectSessionList
           projectId={projectId}
           sessions={sessions}

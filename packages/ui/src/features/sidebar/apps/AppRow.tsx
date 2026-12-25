@@ -2,6 +2,7 @@ import { appKeyOf, type SessionSummary } from '@cc/core'
 import type { MiniappStatus } from '@cc/protocol/client'
 import { appSessionsNeedAttention } from '../tree.js'
 import { useStore } from '../../../store/store.js'
+import { useSelectedSessionId } from '../../../store/selectors.js'
 import { miniappStateClass } from '../../../components/miniapp-state.js'
 import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
 import { StopIcon } from '../../../components/icons.jsx'
@@ -37,12 +38,14 @@ export function AppRow({
   const active = useStore(
     (s) => s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) === app.key,
   )
+  const selected = useSelectedSessionId()
+  const hidesScreen = folded && sessions.some((s) => s.id === selected)
   const waitsForYou = appSessionsNeedAttention(sessions)
   const busy = app.info.status === 'running' && app.info.busy ? `Running: ${app.info.busy}` : null
   const hint = waitsForYou ? 'asks you' : APP_HINT[app.info.status]
   return (
     <li
-      className={`relative ${INDENT[1]} pr-1.5`}
+      className={`relative ${INDENT[1]}`}
       data-level={1}
       data-folded={folded || undefined}
       draggable
@@ -68,7 +71,7 @@ export function AppRow({
         data-status={app.info.status}
         aria-current={active ? 'page' : undefined}
         title={app.status.reason ?? app.info.description ?? undefined}
-        className={rowButton(active, busy ? 'pr-9' : 'pr-3')}
+        className={rowButton(active || hidesScreen, busy ? 'pr-9' : 'pr-3')}
       >
         <span className={`flex size-[17px] shrink-0 items-center justify-center ${app.status.runnable ? '' : 'opacity-50'}`}>
           <MiniappIcon miniapp={app.info} />
@@ -85,7 +88,7 @@ export function AppRow({
         )}
       </button>
       {busy && (
-        <span className="absolute right-2 top-1/2 flex -translate-y-1/2">
+        <span className="absolute right-1.5 top-1/2 flex -translate-y-1/2">
           <IconButton
             label={`Stop ${app.title}: running ${app.info.busy}. It starts again the next time something needs it`}
             onClick={() => void stopApp({ key: app.key, appId: app.appId, projectId: app.projectId })}
