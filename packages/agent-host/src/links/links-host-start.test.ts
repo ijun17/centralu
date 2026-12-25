@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { Store } from '../dev-services/store.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
@@ -120,11 +120,13 @@ describe('a hub linked to another host (#82)', () => {
     })
 
     it('stays stopped past the ten minutes: the limit holds until the person’s Start, not until the starts age out', async () => {
-      const l = await restartable({ dieAfterHello: true, extra: { restarts: { max: 3, windowMs: 1_500 } } })
+      const l = await restartable({ dieAfterHello: true })
       await eventually(() => l.row().status === 'stopped')
-      const at = performance.now()
+      const now = Date.now
+      const later = vi.spyOn(Date, 'now').mockImplementation(() => now() + 11 * 60_000)
+      cleanups.push(() => later.mockRestore())
       const asked = l.asks()
-      await eventually(() => l.asks() >= asked + 2 && performance.now() - at > 1_700)
+      await eventually(() => l.asks() >= asked + 2)
       expect(l.starts).toHaveLength(3)
       expect(l.row().status).toBe('stopped')
     })
