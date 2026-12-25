@@ -45,7 +45,7 @@ export type SessionEventsOwn = {
   readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'continuingTurns' | 'deferredRestarts' | 'endingSaid' | 'trustRestartNotice'>
   readonly tenure: Pick<HostTenure, 'refuseWhileLettingGo'>
   readonly toolQueries: Pick<ToolQueries, 'usageFor'>
-  readonly turnContinue: Pick<TurnContinue, 'armAfter' | 'hold' | 'lost' | 'observe' | 'personContinues' | 'supersede'>
+  readonly turnContinue: Pick<TurnContinue, 'armAfter' | 'cutTurnWaits' | 'hold' | 'lost' | 'observe' | 'personContinues' | 'supersede'>
 }
 
 export type InputGiven = {
@@ -191,7 +191,8 @@ export class SessionEvents {
   private readTurnEnd(e: NormalizedEvent, endedTurn: boolean): TurnEnd {
     const processWent = processGone(e)
     const taken = endedTurn && e.sessionId ? this.host.handles.get(e.sessionId)?.turnInputs?.() : undefined
-    const ownTurn = e.type === 'turn_complete' && Array.isArray(taken) && taken.length === 0 && (this.host.handles.get(e.sessionId)?.queuedInputs?.() ?? 0) > 0
+    const inputWaits = (id: string) => this.own().turnContinue.cutTurnWaits(id) || (Array.isArray(taken) && (this.host.handles.get(id)?.queuedInputs?.() ?? 0) > 0)
+    const ownTurn = e.type === 'turn_complete' && !taken?.length && inputWaits(e.sessionId)
     return { processWent, taken, ownTurn }
   }
 
