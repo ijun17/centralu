@@ -1,6 +1,6 @@
 import { SUMMARY_FIRST } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
-import { cutBeforePair, num } from '../kernel/cut-text.js'
+import { cutBeforePair, num } from '../kernel/quoting.js'
 import type { HandoffRecordFacts, RecordBackground, RecordChild } from '../sessions/port.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { RESULT_HEAD, collapsedLine, endingReplies, escapedLine, indent, isTool, resultHead, toEntries, toolLine, touchedPaths } from './handoff-entries.js'
