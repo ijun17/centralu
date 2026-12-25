@@ -131,6 +131,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       get: () => Number(store.settings.appSetting(ACROSS_TOLD_KEY)) || null,
       set: (at) => store.settings.setAppSetting(ACROSS_TOLD_KEY, String(at)),
     },
+    settings: store.settings,
     ...(opts.now ? { now: opts.now } : {}),
     log: (line) => console.error(line),
     sharedId: (word) => (sessions.sharedId ? sessions.sharedId(word) : word),
