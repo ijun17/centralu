@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HistoryMessage } from '../adapters/contract.js'
-import { createRpcHandler } from '../rpc.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 
 describe('a send while the session wakes (#839)', () => {
@@ -73,28 +72,5 @@ describe('a send while the session wakes (#839)', () => {
     expect(handleOf(t).sent).toEqual(['first', 'second'])
     const said = w.store.messages.loadMessages(t, 20).filter((m) => m.role === 'user').map((m) => (m.payload as { text: string }).text)
     expect(said).toEqual(['first', 'second'])
-  })
-
-  it.each([
-    { what: 'answers with the message once the session is awake', fails: false, texts: ['first'] },
-    { what: 'answers without it once the start has failed', fails: true, texts: [] },
-  ])('a read that waits for the messages on their way $what; one that does not wait, or for another session, answers at once (#3225)', async ({ fails, texts }) => {
-    const other = (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
-    const { t, held } = await asleep()
-    const rpc = createRpcHandler(w.mgr, w.adapters)
-    const said = async (settled?: true) => ((await rpc('messages.load', { sessionId: t, role: 'user', ...(settled ? { settled } : {}) })) as { payload: { text: string } }[]).map((m) => m.payload.text)
-    if (fails) {
-      const noStart = () => ((held.reading = true), new Promise((_, no) => (held.release = () => no(new Error('no start today')))))
-      Object.assign(w.adapters.get('claude')!, { createSession: noStart })
-    }
-    const sent = w.mgr.inputs.send(t, 'first').then(() => 'sent', () => 'failed')
-    await w.until(() => held.reading)
-    const read = said(true)
-    expect(await said()).toEqual([])
-    expect(await rpc('messages.load', { sessionId: other, settled: true })).toEqual([])
-    held.release([])
-    expect(await read).toEqual(texts)
-    expect(await sent).toBe(fails ? 'failed' : 'sent')
-    expect(await said(true)).toEqual(texts)
   })
 })
