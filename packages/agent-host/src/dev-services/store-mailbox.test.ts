@@ -339,12 +339,15 @@ describe('retention', () => {
     const { box, send } = world()
     const ids = oldOnes(send)
     const left = () => ids.filter((id) => box.messages.message(id) !== undefined)
+    const leftAtTurns: number[] = []
+    setImmediate(() => leftAtTurns.push(left().length))
     const first = box.messages.sweep(NOW, { batch: 2 })
     expect(left()).toHaveLength(4)
     const waits = must(left()[0])
     box.delivery.undeliver(B, [waits], NOW - 40 * DAY_MS)
     expect(await box.messages.sweep(NOW, { batch: 2 })).toEqual({ messages: 0 })
     expect(await first).toEqual({ messages: 5 })
+    expect(leftAtTurns).toEqual([4])
     expect(left()).toEqual([waits])
   })
 
