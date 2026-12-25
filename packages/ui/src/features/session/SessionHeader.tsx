@@ -41,6 +41,8 @@ export function SessionHeader({
   const noteSaysLimit = (stop?.kind === 'wait' ? stop.interruption.reason : stop?.kind === 'stopped' && stop.reason) === 'limit'
   const limit = session.limit?.usedPercent != null || limitResets || !noteSaysLimit ? session.limit : null
 
+  const limitText = limit && `Limit ${limit.usedPercent != null ? `${limit.usedPercent}%` : 'reached'}${limitResets ? ` · resets ${formatWhen(new Date(limitResets))}` : ''}`
+
   const HEADER = 'flex h-header items-center gap-2.5 border-b border-line-chrome px-4'
   const header = (
     <>
@@ -57,10 +59,9 @@ export function SessionHeader({
       <SessionMachineTag sessionId={session.id} testId="session-machine" />
       <PresetTag preset={session.permissionPreset} startedFromHub={session.startedFromHub} testId="session-preset" />
 
-      {limit && (
-        <span className="readout text-xs leading-tight text-ink-muted" data-testid="limit-badge">
-          Limit {limit.usedPercent != null ? `${limit.usedPercent}%` : 'reached'}
-          {limitResets ? ` · resets ${formatWhen(new Date(limitResets))}` : ''}
+      {limitText && (
+        <span className="readout line-clamp-2 text-xs leading-tight text-ink-muted" title={limitText} data-testid="limit-badge">
+          {limitText}
         </span>
       )}
 
