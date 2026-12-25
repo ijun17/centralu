@@ -14,11 +14,10 @@ import {
   parseClientFrame,
   SHOWS_MINIAPP_NAMES,
   SHOWS_HOST_REQUESTS,
-  miniappEventName,
   handledMethodName,
   errorMessage,
 } from '@cc/protocol'
-import { EventLog } from './event-log.js'
+import { EventLog, type LoggedEvent } from './event-log.js'
 import { createHttpHandler, sameSecret, type HttpGate } from './http.js'
 import { bridgeRefusal, bridgeSessionOf } from './bridge-token.js'
 import { isLimitedToken } from './limited-token.js'
@@ -278,26 +277,21 @@ export class HostServer {
   }
 
   broadcast(event: NormalizedEvent): void {
-    const frameFor = this.logged(event)
-    for (const ws of this.clients) if (this.sees(ws, event)) this.sendTo(ws, frameFor(ws))
+    const entry = this.log.append(event)
+    for (const ws of this.clients) if (this.sees(ws, entry)) this.sendTo(ws, this.frameFor(ws, entry))
   }
 
-  private sees(ws: WebSocket, event: NormalizedEvent): boolean {
+  private sees(ws: WebSocket, event: LoggedEvent): boolean {
     return !(this.limitedOnes.has(ws) && (event.type === 'host_request' || event.type === 'host_request_resolved'))
   }
 
   tellHubs(event: NormalizedEvent): void {
-    const frameFor = this.logged(event)
-    for (const ws of this.hubLinks) this.sendTo(ws, frameFor(ws))
+    const entry = this.log.append(event)
+    for (const ws of this.hubLinks) this.sendTo(ws, this.frameFor(ws, entry))
   }
 
-  private logged(event: NormalizedEvent): (ws: WebSocket) => string {
-    const body = eventBody(event, false)
-    const { seq } = this.log.append(event, body.length)
-    const frame = eventFrame(seq, body)
-    if (miniappEventName(event.type) === event.type) return () => frame
-    const renamed = eventFrame(seq, eventBody(event, true))
-    return (ws) => (this.miniappNamed.has(ws) ? renamed : frame)
+  private frameFor(ws: WebSocket, entry: LoggedEvent): string {
+    return this.miniappNamed.has(ws) ? entry.miniappNamed : entry.frame
   }
 
   get clientCount(): number {
@@ -697,7 +691,7 @@ export class HostServer {
   private greet(ws: WebSocket, afterSeq: number, streamEpoch: string | undefined, limited: boolean): void {
     const window = this.log.since(afterSeq, streamEpoch)
     const hub = this.hubLinks.has(ws)
-    const frames = window.events.filter((e) => (hub || e.event.type !== 'host_credential_used') && this.sees(ws, e.event)).map((e) => eventFrame(e.seq, eventBody(e.event, this.miniappNamed.has(ws))))
+    const frames = window.events.filter((e) => (hub || e.type !== 'host_credential_used') && this.sees(ws, e)).map((e) => this.frameFor(ws, e))
     let bytes = ws.bufferedAmount + wireBytes(this.helloOk(window.resyncRequired, limited))
     for (const f of frames) bytes += wireBytes(f)
     if (bytes > this.limits.replayBudgetBytes) {
@@ -717,9 +711,6 @@ function credentialStands(read: CredentialsRead, held: HeldCredential): boolean 
   if (held.publicKey === undefined) return read.open.some((c) => c.id === held.id)
   return (read.openKeys ?? []).some((k) => k.id === held.id && k.publicKey === held.publicKey)
 }
-
-const eventBody = (event: NormalizedEvent, miniappNames: boolean): string => JSON.stringify(miniappNames ? { ...event, type: miniappEventName(event.type) } : event)
-const eventFrame = (seq: number, body: string): string => `{"kind":"event","seq":${seq},"event":${body}}`
 
 export function versionMismatchMessage(server: number, client: number, hostVersion?: string): string {
   const host = hostVersion ? `Centralu ${hostVersion}` : 'This host'
