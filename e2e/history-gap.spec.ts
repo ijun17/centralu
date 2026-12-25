@@ -286,7 +286,10 @@ test('a person reading the rows between two holes sees later messages under the 
   const seen = await firstRowInView(page)
   expect(Number(/\d+/.exec(seen)![0])).toBeGreaterThan(1050)
 
+  await page.evaluate(() => ((window as any).__holding = true))
   await bringLineTo(page, 0.35, 'below')
+  await expect.poll(() => heldLoads(page)).toBe(1)
+  await answerHeld(page, 'go')
   await expect.poll(() => page.evaluate(({ sid, name }) => (window as any).__store.getState().chat[sid].some((it: { text?: string }) => it.text?.startsWith(name)), { sid: id, name: read })).toBe(true)
 })
 
