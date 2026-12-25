@@ -1,6 +1,6 @@
 export const MUTATORS = new Set([
   'insert', 'repoint', 'markAttempt', 'markDelivered', 'markRead', 'failedTry', 'takeBack', 'undeliver', 'deleteRows', 'settle', 'answer', 'handledWhy',
-  'answerHeld', 'answerDropped', 'markReleased', 'moveRows', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
+  'answerHeld', 'answerDropped', 'markReleased', 'moveRows', 'renameRow', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
 ])
 
 function watch(repository: object, changed: () => void): object {
