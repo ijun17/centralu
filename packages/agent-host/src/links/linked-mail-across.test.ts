@@ -570,7 +570,7 @@ describe("a machine's handoff of a session that has mail from elsewhere (#3182)"
 
 describe('what became of mail between two linked computers, told while one of them is away (#3229)', () => {
   const WAITING = 'mail.onwardRows'
-  const waiting = (hub: Hub) => z.array(z.object({ computer: z.string(), row: z.object({ messageId: z.string(), settled: z.string().nullable() }) })).parse(JSON.parse(hub.store.settings.appSetting(WAITING) ?? '[]'))
+  const waiting = (hub: Hub) => z.array(z.object({ computer: z.string(), row: z.object({ messageId: z.string(), recipient: z.string(), settled: z.string().nullable() }) })).parse(JSON.parse(hub.store.settings.appSetting(WAITING) ?? '[]'))
   const settledFor = (host: Machine, id: string, recipient: string) => host.store.mailbox.messages.recipient(id, recipient)?.settled
   const linked = async (hub: Hub, id: string, on: boolean) => {
     await hub.router.handle(on ? 'machines.reconnect' : 'machines.disconnect', { machineId: id })
@@ -627,7 +627,6 @@ describe('what became of mail between two linked computers, told while one of th
 
   it('sends only the rest again when a later part of many failed', async () => {
     const { hub } = await asked()
-    await eventually(() => hub.store.settings.appSetting(WAITING) === null)
     const link = hub.links.get('m1')!
     const call = link.call.bind(link)
     let calls = 0
@@ -636,16 +635,30 @@ describe('what became of mail between two linked computers, told while one of th
       return call(method, ...rest)
     }
     await told(hub, 250)
-    await eventually(() => waiting(hub).length === 50)
+    await eventually(() => waiting(hub).filter((w) => w.row.messageId.startsWith('m2.m_')).length === 50)
   })
 
   it('waits for no computer that does not answer: neither the one that tells nor the receipts to others', async () => {
-    const { sender, hub } = await asked()
+    const { sender, recipient, hub } = await asked()
+    const question = idOf(await tool(recipient, W2, 'send', { to: `${recipient.hubs.mailHubs()[0]!.label}.${H1}`, text: 'which tag?', kind: 'ask' }))
     let answer = () => {}
     sender.holdMethod('host.mailRows', new Promise<void>((r) => (answer = r)))
+    const link = hub.links.get('m1')!
+    const call = link.call.bind(link)
+    let hangs = false
+    link.call = (method, ...rest) => {
+      hangs ||= method === 'host.mailRows'
+      return call(method, ...rest)
+    }
+    await linked(hub, 'm1', false)
     await told(hub, 1)
-    await hub.mail!.across.sync()
-    expect(waiting(hub).map((w) => w.row.messageId)).toContain('m2.m_0')
+    hangs = false
+    await linked(hub, 'm1', true)
+    await eventually(() => hangs)
+    await told(hub, 2)
+    await tool(hub, H1, 'handled', { mailId: question })
+    await eventually(() => settledFor(recipient, question, at(hub, H1)) === 'done')
+    expect(waiting(hub).map((w) => w.row.messageId)).toEqual(expect.arrayContaining(['m2.m_0', 'm2.m_1']))
     answer()
     await eventually(() => hub.store.settings.appSetting(WAITING) === null)
   })
@@ -654,7 +667,7 @@ describe('what became of mail between two linked computers, told while one of th
     const { sender, recipient, hub, id } = await asked()
     await linked(hub, 'm1', false)
     recipient.mail!.hooks.handOver?.(W2, W3, 'all', [])
-    await eventually(() => waiting(hub).length > 0)
+    await eventually(() => waiting(hub).some((w) => w.row.recipient === at(hub, `m2.${W3}`)))
     await linked(hub, 'm1', true)
     await eventually(() => sender.store.mailbox.messages.recipient(id, at(hub, `m2.${W3}`)) !== undefined)
     expect(sender.store.mailbox.messages.recipients(id)).toHaveLength(1)
