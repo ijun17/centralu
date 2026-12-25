@@ -50,7 +50,7 @@ export function AppRow({
         className={rowButton}
       >
         <span className={`shrink-0 ${app.status.runnable ? '' : 'opacity-50'}`}>
-          <MiniappMark miniapp={app.info} size={17} />
+          <MiniappMark miniapp={app.info} />
         </span>
         <span className="truncate">{app.title}</span>
         <AppHint app={app} sessions={sessions} />
