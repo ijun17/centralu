@@ -2,6 +2,7 @@ import { act, createElement, Fragment, useMemo } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol/client'
+import { childrenGroupKey } from '../../../store/foldGroups.js'
 import { sessionFromInfo } from '../../../store/sessionList.js'
 import { useCounts, useSidebarSessionsOf } from '../../../store/selectors.js'
 import { useStore } from '../../../store/store.js'
@@ -92,6 +93,16 @@ describe('an event of one session (perf:memory background)', () => {
     expect(blocks).not.toContain('p2')
     dispatch({ type: 'state_change', sessionId: 'b1', state: 'working' })
     expect(blocks).toContain('p2')
+  })
+})
+
+describe('a folded row (#3189)', () => {
+  it('is drawn again when the session on screen moves in below the sessions it holds', () => {
+    const { prefs, sessions } = useStore.getState()
+    act(() => useStore.setState({ prefs: { ...prefs, foldedGroups: [childrenGroupKey('a1')] }, view: 'focus', focusedSessionId: 'a2' }))
+    drawn.length = 0
+    act(() => useStore.setState({ sessions: { ...sessions, a2: { ...sessions.a2!, parentSessionId: 'a3' } } }))
+    expect(drawn).toContain('a1')
   })
 })
 

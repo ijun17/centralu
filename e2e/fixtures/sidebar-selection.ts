@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
 
 const tinted = (page: Page) => page.getByTestId('sidebar').locator('section[data-selected]')
+const nameRow = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('> header')
 const marked = (page: Page) => page.getByTestId('sidebar').locator('[aria-current]')
 
 const layout = (page: Page) =>
@@ -29,6 +30,7 @@ export function sidebarSelectionTests(): void {
       await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
       await expect(tinted(page)).toHaveCount(1)
       await expect(page.getByTestId('project-header-alpha')).toHaveAttribute('aria-current', 'page')
+      await expect(nameRow(page, 'alpha')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await expect(page.getByTestId(`session-row-${a}`)).not.toHaveAttribute('aria-current', 'page')
       await expect(marked(page)).toHaveCount(1)
 
@@ -90,6 +92,7 @@ export function sidebarSelectionTests(): void {
       await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
       await expect(tinted(page)).toHaveCount(1)
       await expect(page.getByTestId(`session-row-${a}`)).toHaveAttribute('aria-current', 'page')
+      await expect(nameRow(page, 'alpha')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await expect(page.getByTestId('project-header-alpha')).not.toHaveAttribute('aria-current', 'page')
       await expect(marked(page)).toHaveCount(1)
 
@@ -291,8 +294,8 @@ export function sidebarSelectionTests(): void {
       await expect(page.getByTestId(`session-row-${a}`)).toHaveCount(0)
       await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-selected', 'true')
       await expect(page.getByTestId('project-header-alpha')).not.toHaveAttribute('aria-current', 'page')
-      await expect(page.getByTestId('project-alpha').locator('> header')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      await expect(page.getByTestId('project-beta').locator('> header')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(nameRow(page, 'alpha')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(nameRow(page, 'beta')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     })
 
     test('marking the open project moves no row and spills nothing sideways, at the narrowest sidebar', async ({
