@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type CDPSession, type Page } from '@playwright/test'
 import { seedHeavyStore, type SeedSummary } from './fixtures/heavy-store.js'
@@ -21,6 +22,10 @@ const CALLS_AT_ONCE = 100
 const ROW_EVENT_EVERY_MS = 100
 const COUNTED_MS = 5_000
 const SLOWER = 4
+const SLOWED_ROUNDS = 2
+const PARAGRAPH_WORDS = 60
+const LIST_ITEM_WORDS = 12
+const LIST_EVERY = 4
 const RESULT_TEXT = '   ✓ keeps the focused session whole and the rows in order\n'.repeat(15)
 
 type Key = { wait: number; handled: number; painted: number }
@@ -162,14 +167,21 @@ async function whileArriving(ms: number, send: (i: number) => Promise<unknown>, 
   }
 }
 
+const startOfWord = (i: number): string => {
+  const inList = Math.floor(i / PARAGRAPH_WORDS) % LIST_EVERY === LIST_EVERY - 1
+  const startsItem = inList && i % LIST_ITEM_WORDS === 0
+  const startsBlock = i > 0 && i % PARAGRAPH_WORDS === 0
+  return `${startsBlock ? '\n\n' : startsItem ? '\n' : ''}${startsItem ? '- ' : ''}`
+}
+
 async function whileStreaming(page: Page, sessionIds: string[], run: () => Promise<void>): Promise<void> {
   let last = ''
   const send = (i: number) => {
-    last = `token${i} `
-    return inject(page, sessionIds.map((id) => delta(id, last)))
+    last = `token${i}`
+    return inject(page, sessionIds.map((id) => delta(id, `${startOfWord(i)}${last} `)))
   }
   await whileArriving(DELTA_EVERY_MS, send, run)
-  await expect(page.getByTestId('session-view')).toContainText(last.trim())
+  await expect(page.getByTestId('session-view')).toContainText(last)
 }
 
 const quantile = (values: number[], q: number) => {
@@ -204,6 +216,7 @@ const PARTS = new Map([
 ])
 
 function showProfile(during: string, { nodes, samples = [], timeDeltas = [] }: Profile): void {
+  if (process.env.PROFILES) writeFileSync(join(process.env.PROFILES, `${during.replaceAll(' ', '-')}.cpuprofile`), JSON.stringify({ nodes, samples, timeDeltas }))
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const parentOf = new Map(nodes.flatMap((n) => (n.children ?? []).map((child) => [child, n.id] as const)))
   const stackOf = (id: number | undefined): string[] => {
@@ -372,7 +385,7 @@ test('a key typed while two sessions stream and 24 are listed: what it waits for
     await inject(page, streaming.map((sessionId) => ({ type: 'state_change', sessionId, state: 'working' })))
     await whileStreaming(page, streaming, async () => {
       for (let round = 1; round <= ROUNDS; round++) showKeys(`two stream, round ${round}`, await typed())
-      showKeys(`two stream, ${SLOWER}x slower`, await typedSlowed())
+      for (let round = 1; round <= SLOWED_ROUNDS; round++) showKeys(`two stream, ${SLOWER}x, ${round}`, await typedSlowed())
       await cdp.send('Profiler.start')
       await typed()
       showProfile('two sessions streamed', await stopProfile(cdp))
@@ -400,7 +413,7 @@ test('one running turn of 200, 1,000 and 5,000 calls in a closed fold: what each
       await turn.growTo(size)
       await showCostPerCall(cdp, `${size} calls`, turn.whileCallsArrive)
       await turn.whileCallsArrive(async () => showKeys(`${size} calls, new ones come`, await typed()))
-      await turn.whileCallsArrive(async () => showKeys(`${size} calls, ${SLOWER}x slower`, await typedSlowed()))
+      for (let round = 1; round <= SLOWED_ROUNDS; round++) await turn.whileCallsArrive(async () => showKeys(`${size} calls, ${SLOWER}x, ${round}`, await typedSlowed()))
     }
     await cdp.send('Profiler.start')
     await turn.whileCallsArrive(async () => void (await typed()))

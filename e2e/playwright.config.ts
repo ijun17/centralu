@@ -32,7 +32,7 @@ const BUILT = (project: string, url: string, env: Record<string, string> = {}) =
   const config = '--config vite.e2e.config.ts'
   return {
     command: `${SERVE(url)} "${vite} build ${config} --emptyOutDir --logLevel warn && ${vite} preview ${config} --host 127.0.0.1 --port ${new URL(url).port} --strictPort"`,
-    env: { NODE_ENV: 'development', E2E_WEB_OUT: join(process.env.E2E_WEB_BUILDS!, project), ...env },
+    env: { NODE_ENV: 'production', E2E_WEB_OUT: join(process.env.E2E_WEB_BUILDS!, project), ...env },
   }
 }
 
