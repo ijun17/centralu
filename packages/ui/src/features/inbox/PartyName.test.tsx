@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '@cc/core'
-import type { MailParty } from '@cc/protocol/client'
+import type { MailItem, MailParty } from '@cc/protocol/client'
+import type { Platform } from '@cc/platform/ports'
 import type { AppState } from '../../store/store.js'
 
 let sessions: Record<string, SessionSummary> = {}
@@ -18,6 +19,8 @@ vi.mock('../../store/store.js', async (importOriginal) => {
 })
 
 const { PartyName } = await import('./PartyName.jsx')
+const { MailView } = await import('./MailView.jsx')
+const { PlatformProvider } = await import('../../app/PlatformProvider.jsx')
 
 const party = (state: string | null): MailParty => ({ address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state })
 const mark = (state: string | null, held?: object) => {
@@ -32,6 +35,20 @@ describe('the name of a party', () => {
     expect(mark('idle', { state: 'idle', name: 'Lexer' })).toContain('>Lexer</span>')
     expect(mark('idle', { state: 'idle', name: 'Lexer', machine: 'm1' })).toContain('>Lexer on Studio</span>')
     expect(mark('idle')).toContain('>Parser</span>')
+  })
+
+  it('is the same one above a mail in the pane (#3164)', () => {
+    const centralu: MailParty = { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }
+    const person: MailParty = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
+    const notice: MailItem = { id: 'n', sender: centralu, to: person, body: 'Moved', replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: false, answered: false, chainSize: 2 }
+    const thread = [notice, { ...notice, id: 'm', sender: party('idle') }]
+    const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥', join: '' } } } as unknown as Platform
+    const head = () =>
+      /data-testid="mail-head-m">([^<]+?) →/.exec(renderToStaticMarkup(<PlatformProvider platform={platform}><MailView shows={{ mail: notice, thread }} onOpenSession={() => {}} /></PlatformProvider>))?.[1]
+    mark('idle', { state: 'idle', name: 'Lexer' })
+    expect(head()).toBe('Lexer')
+    mark('idle')
+    expect(head()).toBe('Parser')
   })
 })
 

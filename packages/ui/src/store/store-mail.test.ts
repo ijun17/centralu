@@ -177,6 +177,29 @@ describe('a mail between agents (#3164)', () => {
     }
   })
 
+  it('makes up for an opened mail that could not be read while the list was, whatever its chain', async () => {
+    const { platform, ids, between, settled } = await threePages()
+    const { inbox, read } = platform.mail
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    platform.mail.inbox = async (page) => {
+      await held
+      return inbox(page)
+    }
+    const list = useStore.getState().loadMail()
+    platform.mail.read = async () => {
+      throw Object.assign(new Error('database is locked'), { code: 'internal' })
+    }
+    await useStore.getState().openMail(item(ids[60]!))
+    platform.mail.read = read
+    release()
+    await list
+    await settled()
+    expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: ids[60] }, chain: [] })
+    between()
+    await vi.waitFor(() => expect(useStore.getState().mailOpen?.chain).toHaveLength(1))
+  })
+
   it('that comes while the first read is under way is not lost', async () => {
     const { platform, ids, between, sizeOf } = await threePages()
     useStore.setState({ mail: null })

@@ -31,7 +31,7 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   names only on a host whose `hello_ok` has `miniappNames`. Guard: `protocol.test.ts`, `transport/server.test.ts`,
   `rpc-client.test.ts`, `links/remote-client.test.ts`.
 - **`mail_changed` names a `chain` only when no side of the mail is the person of the host that sends it**: then only the mails of that chain
-  have changed, and a window that shows none of them reads nothing again. Without the name (an older host, the
+  have changed, and a window that shows none of them reads nothing again, unless a read failed or is under way. Without the name (an older host, the
   person's own mail, also when a handoff gives it to another session, or a clean-up that removed mail) it reads
   everything shown again. Guard:
   `mail/person.test.ts`, `store-mail.test.ts`.
