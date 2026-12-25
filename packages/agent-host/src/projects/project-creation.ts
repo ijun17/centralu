@@ -182,28 +182,35 @@ export class ProjectCreation {
   async createProject(name: string, parent?: string, source?: GitSource, fill?: (path: string) => void): Promise<ProjectInfo> {
     const target = await this.newProjectTarget(name, parent, source)
     makeProjectFolder(target)
-    if (source) {
-      console.error(`[projects] cloning ${shownRepository(source.git)}${source.branch ? ` (${source.branch})` : ''} into ${target.path}`)
-      try {
+    await this.filledOrRemoved(target.path, async () => {
+      if (source) {
+        console.error(`[projects] cloning ${shownRepository(source.git)}${source.branch ? ` (${source.branch})` : ''} into ${target.path}`)
         await cloneInto(source.git, target.path, target.parent, source.branch)
-      } catch (e) {
-        await removeData(target.path)
-        console.error(`[projects] clone into ${target.path} failed, folder removed: ${errorMessage(e)}`)
-        throw e
       }
-    }
-    if (fill) {
-      try {
-        fill(target.path)
-      } catch (e) {
-        await removeData(target.path)
-        throw e
-      }
-    }
+      fill?.(target.path)
+    })
     console.error(`[projects] made ${target.path}`)
     const info = await this.addProject(target.path, { trusted: !source })
     this.host.emit({ type: 'projects_changed' })
     return info
+  }
+
+  private readonly filling = new Set<Promise<void>>()
+
+  async filled(): Promise<void> {
+    await Promise.allSettled(this.filling)
+  }
+
+  private filledOrRemoved(path: string, fill: () => Promise<void>): Promise<void> {
+    const run = fill()
+      .catch(async (e: unknown) => {
+        await removeData(path)
+        console.error(`[projects] ${path} was not filled, folder removed: ${errorMessage(e)}`)
+        throw e
+      })
+      .finally(() => this.filling.delete(run))
+    this.filling.add(run)
+    return run
   }
 
   clonePlace: (git: string, into: string, cwd: string) => Promise<void> = cloneInto

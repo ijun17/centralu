@@ -9,6 +9,7 @@ import { canonicalPath } from '../dev-services/path-guard.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { isUuid } from '../kernel/uuid.js'
 import { realOs } from '../os/real.js'
+import { isMissing } from '../os/errors.js'
 import { isHeld } from '../os/held.js'
 import { sleep } from '../timing.js'
 import { shownRepository } from './project-clone.js'
@@ -65,7 +66,10 @@ export async function sweepUnfinishedPlaces(host: Pick<PlaceHost, 'store' | 'wor
   }
   for (const id of unfinished) await sweep(placeFolder(host, id), 'a place left part way', () => host.store.projects.forgetPlace(id))
   const places = realOs().paths.path.join(host.worktreeRoot, 'places')
-  const names = await realOs().files.promises.readdir(places).catch(() => [])
+  const names = await realOs().files.promises.readdir(places).catch((e: unknown) => {
+    if (isMissing(e)) return []
+    throw e
+  })
   for (const name of names) {
     if (name.startsWith('.gone-') && isUuid(name.slice('.gone-'.length))) await sweep(realOs().paths.path.join(places, name), 'a place left part way through its removal', () => {})
   }

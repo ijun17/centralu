@@ -52,14 +52,14 @@ export class ProjectDeletion {
   private swept: Promise<void> = Promise.resolve()
 
   sweepUnfinishedPlaces(): void {
-    this.swept = this.inRound(() => sweepUnfinishedPlaces(this.host, this.stopping.signal))
+    this.swept = this.inRound(() => sweepUnfinishedPlaces(this.host, this.stopping.signal)).catch((e: unknown) => console.error(`[projects] what an earlier host left of its places was not removed: ${errorMessage(e)}`))
   }
 
   settlePlace(projectId: string): Promise<Settled> {
     const under = this.settling.get(projectId)
     if (under) return under
     const run = this.swept
-      .then(() => settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.projects.files.releaseWatchers(id, during), stopping: this.stopping.signal }, projectId))
+      .then(() => this.stopping.signal.aborted ? 'left' : settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.projects.files.releaseWatchers(id, during), stopping: this.stopping.signal }, projectId))
       .then((settled) => {
         if (settled === 'kept') this.kept.add(projectId)
         else this.kept.delete(projectId)
