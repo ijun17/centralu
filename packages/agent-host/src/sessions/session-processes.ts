@@ -134,8 +134,9 @@ export class SessionProcesses {
       this.lastPick.set(m, pick)
       return false
     }
-    if (outdated()) return asItIs()
-    await this.processesClosing.get(sessionId)
+    const late = outdated()
+    while (this.processesClosing.has(sessionId)) await this.processesClosing.get(sessionId)
+    if (late) return asItIs()
 
     const change = () => {
       if (outdated()) return
@@ -153,8 +154,7 @@ export class SessionProcesses {
       await this.closing(sessionId, old.dispose().catch(() => {}).then(() => {
         this.host.dropHandle(sessionId)
         this.running.delete(sessionId)
-        this.own().record.closeStream(sessionId)
-        this.endTurnWithProcess(sessionId)
+        this.processEnded(sessionId)
         change()
       }))
     }

@@ -620,9 +620,9 @@ describe('a message the process closed on (#3111)', () => {
     const first = await pick(a, id, 'codex')
     const last = await pick(a, id, 'grok')
     exit()
-    expect(await first.switching).toMatchObject({ tool: 'claude' })
-    await last.switching
+    await Promise.all([first.switching, last.switching])
     expect(info(a, id).tool).toBe('grok')
+    expect(events.filter((e) => e.type === 'state_change' && e.reason === 'tool_changed')).toHaveLength(1)
   })
 
   it('the tool a session has, picked again while a switch closes it, stays with its conversation (#3192)', async () => {
@@ -643,12 +643,13 @@ describe('a message the process closed on (#3111)', () => {
     const { switching } = await pick(a, id, 'codex')
     await a.mgr.archive.trash.trashSession(id)
     exit()
-    await expect(switching).rejects.toThrow()
+    await expect(switching).rejects.toMatchObject({ code: 'session_not_found' })
     expect(store.sessions.listSessions().map((s) => s.id)).not.toContain(id)
   })
 
-  it('a tool picked earlier whose check ends later does not replace the one picked after it (#3192)', async () => {
-    const { a, id } = await lost()
+  it('a tool picked earlier whose check ends later does not replace the one picked after it, and answers with that one (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    const { exit } = stoppable(h)
     let found = () => {}
     const checked = new Promise<void>((r) => (found = r))
     const detect = a.codex.detect.bind(a.codex)
@@ -657,10 +658,25 @@ describe('a message the process closed on (#3111)', () => {
       return detect()
     }
     const first = a.mgr.processes.switchTool(id, 'codex')
-    await a.mgr.processes.switchTool(id, 'grok')
+    const last = await pick(a, id, 'grok')
     found()
+    await new Promise((r) => setImmediate(r))
+    exit()
     expect(await first).toMatchObject({ tool: 'grok' })
+    await last.switching
     expect(info(a, id).tool).toBe('grok')
+  })
+
+  it('comes back when two tools are picked at once (#3192)', async () => {
+    const { a, id, h } = await opening(true)
+    const { exit } = stoppable(h)
+    h.send('and the docs')
+    await new Promise((r) => setImmediate(r))
+    const first = a.mgr.processes.switchTool(id, 'codex')
+    const last = await pick(a, id, 'grok')
+    exit()
+    await Promise.all([first, last.switching])
+    expect(info(a, id)).toMatchObject({ tool: 'grok', interruption: { undelivered: true } })
   })
 
   const loss: Interruption = { reason: 'interrupted', at: 5, undelivered: true }
