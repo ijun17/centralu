@@ -130,6 +130,8 @@ describe('what follows install, uninstall and update (#3140)', () => {
 
   it.each(Object.keys(works))('%s works alone and with the comment of a line pasted from the docs, which zsh passes on, and not with a word before it', (command) => {
     for (const args of [[], ['#', command]]) works[command]!(run(command, ...args))
-    expect(run(command, 'now', '#', command)).toMatchObject({ status: 1, did: [] })
+    const refused = run(command, 'now', '#', command)
+    expect(refused).toMatchObject({ status: 1, did: [] })
+    expect(refused.stderr).toContain(`unknown option for ${command}: now\n`)
   })
 })
