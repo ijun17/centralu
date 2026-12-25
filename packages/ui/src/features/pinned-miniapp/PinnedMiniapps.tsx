@@ -172,12 +172,12 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
                 <span className="text-xs text-ink-faint">{scope}</span>
               </NameAndNote>
               {app && (
-                <span className="readout shrink-0 text-2xs text-ink-faint" data-testid="pinned-status">
+                <span className="readout min-w-0 shrink-[9999] truncate text-2xs text-ink-faint" data-testid="pinned-status">
                   {app.status.label}
                 </span>
               )}
               {busy && (
-                <span className="min-w-0 truncate text-2xs text-ink-faint" data-testid="pinned-busy" title={`Running: ${busy}`}>
+                <span className="min-w-0 shrink-[9999] truncate text-2xs text-ink-faint" data-testid="pinned-busy" title={`Running: ${busy}`}>
                   Running: {busy}
                 </span>
               )}
