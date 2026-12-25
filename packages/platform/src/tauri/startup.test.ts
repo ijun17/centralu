@@ -228,8 +228,10 @@ describe('a host restart during startup (#972 item 1)', () => {
     invoke.mockImplementation(async (cmd: string) => {
       if (cmd === 'host_info') return { port: 1, token: 't' }
       if (cmd === 'host_error') return null
-      if (cmd === 'host_build') return { mode: 'direct' }
-      if (cmd === 'window_controls_inset') fire('host-status', { state: 'ready', port: 2, token: 'u' })
+      if (cmd === 'host_build') {
+        fire('host-status', { state: 'ready', port: 2, token: 'u' })
+        return { mode: 'direct' }
+      }
       return null
     })
     try {

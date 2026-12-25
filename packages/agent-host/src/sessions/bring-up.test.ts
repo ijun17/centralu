@@ -42,7 +42,6 @@ async function world() {
       return []
     })
   }
-  const forgotten = vi.spyOn(w.mgr.context.modelWindows, 'forget')
   const nothingOf = (stored: string[] = []) => {
     expect(w.mgr.table.listSessions()).toEqual([])
     expect([...w.mgr.table.starting.keys(), ...w.mgr.table.handles.keys(), ...w.mgr.processes.running.keys()]).toEqual([])
@@ -57,7 +56,7 @@ async function world() {
       changes.forEach(trust)
       return {}
     })
-  return { ...w, start, asleep, nextHandle, appLink, discardOnceEnded, forgotten, nothingOf, wake, live, trust, trustAsItStarts }
+  return { ...w, start, asleep, nextHandle, appLink, discardOnceEnded, nothingOf, wake, live, trust, trustAsItStarts }
 }
 
 const refusesRules = () => ({
@@ -160,7 +159,6 @@ describe('a new session that does not come up leaves nothing', () => {
     await expect(w.start()).rejects.toThrow('Could not start claude session: the rules did not fit')
     expect(w.adapter.last!.disposed).toBe(true)
     expect(close).toHaveBeenCalled()
-    expect(w.forgotten).toHaveBeenCalledWith(w.adapter.last!.sessionId)
     w.nothingOf()
     expect(w.events).toEqual([])
     expect(w.store.settings.appSetting(`launch_settings:${w.adapter.last!.sessionId}`)).toBeNull()
@@ -241,7 +239,6 @@ describe('a session that does not wake is asleep as before', () => {
     const w = await world()
     const id = await w.asleep()
     const close = w.appLink()
-    w.forgotten.mockClear()
     w.nextHandle(() => {
       w.mgr.processes.leaving.set(id, { why: 'deleted' })
       return {}
@@ -249,7 +246,6 @@ describe('a session that does not wake is asleep as before', () => {
     expect(await w.wake(id)).toMatchObject({ resumed: false, reason: w.mgr.sessionTexts.wakeRefused({ why: 'deleted' }) })
     expect(w.adapter.last!.disposed).toBe(true)
     expect(w.live(id)).toEqual([false, false])
-    expect(w.forgotten).toHaveBeenCalledWith(id)
     expect(close).toHaveBeenCalled()
   })
 

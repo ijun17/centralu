@@ -1,5 +1,5 @@
 import { nudgeShares, type AutoCompact, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
-import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS, type CompactTexts } from './self-compaction.js'
+import { COMPACT_LABELS, type CompactTexts } from './self-compaction.js'
 
 
 export type ContextNudgesHost = {
@@ -8,7 +8,8 @@ export type ContextNudgesHost = {
   window(session: SessionInfo): number | null
   setting(): AutoCompact
   hasCompactTool(sessionId: string): boolean
-  nudge(sessionId: string, text: string, percent: number): boolean | Promise<boolean>
+  floor(sessionId: string): number
+  nudge(sessionId: string, text: string, percent: number, stands: () => boolean): boolean | Promise<boolean>
   notice(sessionId: string, text: string, label: string): void
 }
 
@@ -74,7 +75,7 @@ export class ContextNudges {
   }
 
   private requested(id: string, size: number): void {
-    if (size < COMPACT_FLOOR_TOKENS) return
+    if (size < this.host.floor(id)) return
     const setting = this.host.setting()
     const m = this.host.session(id)
     if (!m || !setting.controlled || !setting.nudge || !this.host.hasCompactTool(id)) return
@@ -106,9 +107,10 @@ export class ContextNudges {
       c.waiting = null
       this.host.notice(id, this.host.texts.toldLine(percent), COMPACT_LABELS.contextFilling)
     }
+    const stands = () => !this.stopped && this.cycles.get(id) === c
     let took: boolean | Promise<boolean>
     try {
-      took = this.host.nudge(id, text, percent)
+      took = this.host.nudge(id, text, percent, stands)
     } catch (err) {
       failed(err)
       return
@@ -121,11 +123,11 @@ export class ContextNudges {
     void took.then(
       (ok) => {
         c.sending = false
-        if (!this.stopped && this.cycles.get(id) === c) answered(ok)
+        if (stands()) answered(ok)
       },
       (err: unknown) => {
         c.sending = false
-        if (!this.stopped && this.cycles.get(id) === c) failed(err)
+        if (stands()) failed(err)
       },
     )
   }

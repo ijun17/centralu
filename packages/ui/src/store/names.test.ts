@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appTitleOf, blockProjectIds, blockProjectOf, machineNameOf, projectMachineOf, sidebarProjectIdOf } from './names.js'
+import { appTitleOf, blockProjectIds, blockProjectOf, machineNameOf, projectMachineOf, sessionNameOf, sidebarProjectIdOf } from './names.js'
 
 describe('the names the screen shows (#2174)', () => {
   it('an app without a name shows its id', () => {
@@ -11,6 +11,12 @@ describe('the names the screen shows (#2174)', () => {
   it('a machine the list does not hold yet shows its id', () => {
     expect(machineNameOf({ m1: { name: 'Studio' } }, 'm1')).toBe('Studio')
     expect(machineNameOf({}, 'm1')).toBe('m1')
+  })
+
+  it('a session on another computer says which one', () => {
+    const machines = { m1: { name: 'Studio' } }
+    expect(sessionNameOf(machines, { name: 'Parser' })).toBe('Parser')
+    expect(sessionNameOf(machines, { name: 'Parser', machine: 'm1' })).toBe('Parser on Studio')
   })
 
   it('a project lives on this computer unless it names a machine', () => {

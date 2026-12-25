@@ -185,6 +185,7 @@ describe('what raises a notification (owner, 2026-12-22)', () => {
     expect(arrivalOf({ state: 'error' })).toEqual({ what: 'error', sharedCause: false })
     for (const reason of ['network', 'limit', 'quit', 'shutdown'] as const) expect(arrivalOf({ state: 'idle', interruption: { reason, at } })).toEqual({ what: `stop:${reason}`, sharedCause: true })
     expect(arrivalOf({ state: 'waiting_input', interruption: { reason: 'interrupted', at } })).toEqual({ what: 'stop:interrupted', sharedCause: false })
+    expect(arrivalOf({ state: 'idle', interruption: { reason: 'limit', at, undelivered: true } })).toEqual({ what: 'stop:limit', sharedCause: false })
   })
 
   it('nothing while the session goes on by itself, works or has finished', () => {

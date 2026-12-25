@@ -1,5 +1,5 @@
 import { durationText } from '../../timing.js'
-import { CONTEXT_FILLING_LABEL, type AutoCompact, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { COMPACT_GROWTH_TOKENS, CONTEXT_FILLING_LABEL, type AutoCompact, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../../idle.js'
 import type { StoredThen, ThenKeep, ThenStage } from './then-keep.js'
 import { withHookText } from '../hooks.js'
@@ -97,6 +97,8 @@ type Compacting = {
 
 type Request = { focus: string | null; then: string | null; endedAt: number | null; held: boolean; size: number | null }
 
+type Base = { size: number | null; requested: boolean; unread: boolean }
+
 export class SelfCompaction {
   private readonly pending = new Map<string, Request>()
   private readonly compacting = new Map<string, Compacting>()
@@ -108,7 +110,7 @@ export class SelfCompaction {
   private readonly refusedUnread = new Set<string>()
   private readonly settling = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly lastRequest = new Map<string, number>()
-  private readonly unread = new Set<string>()
+  private readonly bases = new Map<string, Base>()
   private readonly owed = new Map<string, string[]>()
   private readonly stepping = new Map<string, { opened: boolean; forgotten: boolean }>()
   private readonly doneAsked = new Set<string>()
@@ -129,6 +131,11 @@ export class SelfCompaction {
     return this.host.texts
   }
 
+  floor(id: string): number {
+    const size = this.bases.get(id)?.size ?? null
+    return size === null ? COMPACT_FLOOR_TOKENS : size + COMPACT_GROWTH_TOKENS
+  }
+
   request(sessionId: string, focus?: string, then?: string): CompactOutcome {
     const m = this.host.session(sessionId)
     if (!m) return { state: 'not_known' }
@@ -147,8 +154,9 @@ export class SelfCompaction {
       return { state: 'joined', focus: line !== null, then: next ? (earlier ? 'replaces' : 'new') : earlier ? 'dropped' : 'none' }
     }
     const size = this.lastRequest.get(sessionId) ?? this.reading(sessionId, m)
-    if (size !== null && size < COMPACT_FLOOR_TOKENS) return { state: 'under_floor', used: size, floor: COMPACT_FLOOR_TOKENS }
-    if (next && size === null && this.refusedUnread.has(sessionId)) return { state: 'refused_again', used: null, floor: COMPACT_FLOOR_TOKENS }
+    const floor = this.floor(sessionId)
+    if (size !== null && size < floor) return { state: 'under_floor', used: size, floor }
+    if (next && size === null && this.refusedUnread.has(sessionId)) return { state: 'refused_again', used: null, floor }
     const heldThen = flight?.ended ? flight.then : null
     if (flight && heldThen) {
       flight.then = null
@@ -162,7 +170,7 @@ export class SelfCompaction {
     else if (earlierThen) this.erase(sessionId)
     const aside = line !== null && !this.takesFocus(sessionId, m.tool)
     const replaced = before || heldThen ? { focus: line !== null, then: Boolean(next || earlierThen) } : null
-    return { state: 'asked', then: next !== null, aside, replaced, floor: COMPACT_FLOOR_TOKENS }
+    return { state: 'asked', then: next !== null, aside, replaced, floor }
   }
 
   compactTurn(sessionId: string): boolean {
@@ -211,14 +219,21 @@ export class SelfCompaction {
     const m = this.host.session(id)
     if (!m) return
     if (e.type === 'context_update') {
-      this.unread.delete(id)
+      const base = this.bases.get(id)
+      if (base?.unread) this.bases.set(id, { ...base, size: base.size ?? e.used, unread: false })
       this.refusedUnread.delete(id)
     }
-    if (e.type === 'compaction' && !e.failed) {
-      this.unread.add(id)
+    const compacted = e.type === 'compaction' && !e.failed
+    if (compacted) {
+      this.bases.set(id, { size: null, requested: false, unread: true })
+      this.doneAsked.delete(id)
+    }
+    if (e.type === 'conversation_reset') this.bases.delete(id)
+    if (compacted || e.type === 'conversation_reset') {
+      const waiting = this.pending.get(id)
+      if (waiting) waiting.size = null
       this.read.delete(id)
       this.lastRequest.delete(id)
-      this.doneAsked.delete(id)
     }
     const busy = inTurn(m.state)
     const wasBusy = this.wasBusy.get(id) ?? false
@@ -233,7 +248,10 @@ export class SelfCompaction {
     const owed = e.type === 'context_update' && this.late.delete(id)
     if (e.type === 'context_update' && !owed) this.read.add(id)
     if (e.type === 'usage_update' && e.request && e.request.agent === undefined) {
-      this.lastRequest.set(id, e.request.inputTokens + e.request.cacheReadTokens + (e.request.cacheCreationTokens ?? 0))
+      const size = e.request.inputTokens + e.request.cacheReadTokens + (e.request.cacheCreationTokens ?? 0)
+      const base = this.bases.get(id)
+      if (size > 0) this.lastRequest.set(id, size)
+      if (size > 0 && base && !base.requested) this.bases.set(id, { ...base, size, requested: true })
     }
     const sent = this.compacting.get(id)
     if (turnStarted && sent) {
@@ -261,7 +279,7 @@ export class SelfCompaction {
       }
       this.stage(id, mine, mine.refused === null ? 'compacted' : 'refused')
     }
-    if (e.type === 'compaction' && !e.failed && !mine?.then) this.askAfter(id)
+    if (compacted && !mine?.then) this.askAfter(id)
     const live = this.pending.get(id)
     if (e.type === 'context_update' && live && live.endedAt !== null) return this.decide(id, e.used, m.tool)
     if (live?.held && this.releaseHeld(id, m)) return
@@ -318,7 +336,7 @@ export class SelfCompaction {
   }
 
   private reading(id: string, m: SessionInfo): number | null {
-    return this.unread.has(id) ? null : (m.context?.used ?? 0)
+    return this.bases.get(id)?.unread ? null : (m.context?.used ?? 0)
   }
 
   private awaitReading(id: string, req: Request): void {
@@ -384,14 +402,14 @@ export class SelfCompaction {
   private decide(id: string, used: number | null, tool: ToolName): void {
     const req = this.pending.get(id)
     if (!req) return
-    if (used === null || used < COMPACT_FLOOR_TOKENS) return this.refused(id, used)
+    if (used === null || used < this.floor(id)) return this.refused(id, used)
     this.settle(id)
     this.fire(id, req.focus, tool, req.then)
   }
 
   private refused(id: string, used: number | null): void {
     if (used === null) this.refusedUnread.add(id)
-    this.drop(id, this.texts.notCompacted({ used, floor: COMPACT_FLOOR_TOKENS }))
+    this.drop(id, this.texts.notCompacted({ used, floor: this.floor(id) }))
   }
 
   private lose(id: string, c: Compacting, why: string): void {
@@ -690,10 +708,10 @@ export class SelfCompaction {
     if (c && (c.ended || now - c.sentAt < COMPACT_STALE_MS)) return false
     if (now - since < IDLE_COMPACT_MINUTES * 60_000) return false
     const ctx = m.context
-    if (!ctx || ctx.window <= 0 || this.unread.has(m.id)) return false
+    if (!ctx || ctx.window <= 0 || this.bases.get(m.id)?.unread) return false
     const window = this.host.window(m)
     if (window === null || window <= 0) return false
-    return ctx.used >= COMPACT_FLOOR_TOKENS && ctx.used >= window * setting.idleShare
+    return ctx.used >= this.floor(m.id) && ctx.used >= window * setting.idleShare
   }
 
   start(): void {
@@ -730,7 +748,7 @@ export class SelfCompaction {
     this.wasBusy.delete(id)
     this.read.delete(id)
     this.lastRequest.delete(id)
-    this.unread.delete(id)
+    this.bases.delete(id)
     this.owed.delete(id)
     this.doneAsked.delete(id)
     const step = this.stepping.get(id)

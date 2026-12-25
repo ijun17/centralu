@@ -29,7 +29,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 66 |
+| base/agents | base/kernel | 68 |
 | base/agents | base/lifecycle | 25 |
 | base/agents | base/os | 59 |
 | base/agents | base/transport | 4 |
@@ -282,7 +282,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions/archive | window | 4 |
 | module-front-door | sessions/assistant | mcp | 3 |
 | module-front-door | sessions/assistant | window | 1 |
-| module-front-door | sessions/context | mcp | 2 |
+| module-front-door | sessions/context | mcp | 1 |
 | module-front-door | sessions/context | window | 1 |
 | module-front-door | sessions/handoff | mcp | 1 |
 | module-front-door | sessions/remote | mcp | 7 |
@@ -299,7 +299,7 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
-| base/agents | base/kernel | 66 |
+| base/agents | base/kernel | 68 |
 | base/agents | base/lifecycle | 25 |
 | base/agents | base/os | 59 |
 | base/agents | base/transport | 4 |

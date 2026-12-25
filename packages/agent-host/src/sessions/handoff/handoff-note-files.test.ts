@@ -44,7 +44,7 @@ describe('where a note lives (#142)', () => {
       reads += 1
       const now = new Set(owners)
       return (id) => now.has(id)
-    })
+    }, 'p1')
     owners.add('later')
     await sweep
     expect(readdirSync(handoffNoteDir('p1')).sort()).toEqual(['kept.md', 'later.md'])

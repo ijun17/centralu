@@ -48,6 +48,12 @@ describe('turnStop: why the last turn stopped, from what the host said (#698, #1
     expect(offered('idle')).toBe(false)
   })
 
+  it('offers to continue a turn that was cut over a message the agent never got, and not an error over one (#3166)', () => {
+    const offered = (state: SessionState, reason: Interruption['reason']) => continuable(stop(state, { reason, at: 1, undelivered: true }))
+    expect((['limit', 'network', 'quit', 'shutdown'] as const).map((reason) => offered('idle', reason))).toEqual([true, true, true, true])
+    expect([offered('error', 'network'), offered('error', 'interrupted')]).toEqual([true, false])
+  })
+
   it('is an error when the state is error and no interruption says the turn was cut short', () => {
     expect(stop('error')).toEqual({ kind: 'error' })
     expect(stop('error', { reason: 'reconnecting', at: 1 })).toEqual({ kind: 'error' })

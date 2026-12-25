@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { turnStop } from '@cc/protocol/client'
+import { turnStop, type Interruption } from '@cc/protocol/client'
 import { turnStopLabel } from './primitives.jsx'
 
 const NOW = new Date(2026, 10, 20, 12, 0).getTime()
@@ -29,6 +29,16 @@ describe('turnStopLabel: one wording for the note and the tooltip (#1415)', () =
 
   it('says the message was not delivered (#3111)', () => {
     expect(label({ state: 'idle', interruption: { reason: 'interrupted', at: 1, undelivered: true } })).toBe('Stopped: message not delivered')
+  })
+
+  it('says it after the stop, the error or the wait that came with it (#3166)', () => {
+    const today = new Date(2026, 10, 20, 17, 2).getTime()
+    const lost = (state: 'error' | 'idle', i: Omit<Interruption, 'at'>) => label({ state, interruption: { at: 1, undelivered: true, ...i } })
+    expect(lost('error', { reason: 'limit', resetAt: today, gaveUpAfter: 3 })).toBe('Stopped: usage limit · resets at 17:02 · Centralu gave up after 3 tries · message not delivered')
+    expect(lost('idle', { reason: 'quit' })).toBe('Stopped: Centralu quit or restarted · message not delivered')
+    expect(lost('error', { reason: 'interrupted' })).toBe('Stopped: error · message not delivered')
+    expect(lost('error', { reason: 'limit', autoContinue: { at: today, tries: 0 } })).toBe('Usage limit · continues at 17:02 · message not delivered')
+    expect(lost('error', { reason: 'network', autoContinue: { tries: 0 } })).toBe('Network lost · continues when the network is back · message not delivered')
   })
 
   it('says Centralu gave up continuing a stop, after its reset (#2360)', () => {
