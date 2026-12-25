@@ -1,12 +1,12 @@
 import { oneOf, shortQuote, type Faults } from './faults.js'
-import type { LayoutCondition, LayoutElement, LayoutNode, LayoutTextPart } from './layout.js'
+import type { LayoutElement, LayoutNode, LayoutTextPart } from './layout.js'
 import { LAYOUT_LIMITS } from './limits.js'
-import { isLayoutFlag, LAYOUT_ELEMENTS, LAYOUT_FACTS, LAYOUT_LISTS, type LayoutElementDef, type LayoutThing } from './names.js'
+import { LAYOUT_ELEMENTS, LAYOUT_LISTS, type LayoutElementDef, type LayoutThing } from './names.js'
 import { readWords } from './words.js'
 import { readAttributes, type Attribute } from './attributes.js'
 import { misplaced, nearest, takesInside, type Holders, type Open } from './placement.js'
 import { isClassName } from './selector.js'
-
+import { readCondition, readValue } from './references.js'
 
 const TAG_START = /<(\/?)([a-zA-Z][\w-]*)/y
 const TAG_END = /\s*(\/?)>/y
@@ -115,7 +115,7 @@ class MarkupReader {
     const thing = def.kind === 'thing' ? def.name : (around?.thing ?? null)
     const things = new Set(around?.things)
     if (def.kind === 'thing') things.add(def.name).add('project')
-    this.takeAttributes(node, def, attributes, line, thing)
+    this.takeAttributes(node, def, attributes, line, thing, things)
     if (!closed) this.open.push({ node, line, thing, things, row: def.name === 'row' ? node : (around?.row ?? null), scrolls: def.name === 'scroll' || around?.scrolls === true })
   }
 
@@ -131,11 +131,12 @@ class MarkupReader {
     ;(place?.node.inside ?? this.nodes).push(node)
   }
 
-  private takeAttributes(node: LayoutElement, def: LayoutElementDef, attributes: Attribute[], line: number, thing: LayoutThing | null): void {
+  private takeAttributes(node: LayoutElement, def: LayoutElementDef, attributes: Attribute[], line: number, thing: LayoutThing | null, things: ReadonlySet<LayoutThing>): void {
     const valueOf = (name: string): string | undefined => attributes.find((a) => a.name === name)?.value
     this.readList(node, def, valueOf('for'), line)
     const when = valueOf('if')
-    if (when !== undefined) node.when = this.condition(when, line, def)
+    if (when !== undefined) node.when = readCondition(when, things)
+    if (when !== undefined && !node.when) this.faults.add(line, `if="${when}" cannot be read here. It takes a list, or .selected, .folded or .away of what this element stands in.`)
     const press = valueOf('press')
     node.pressFolds = press === 'fold' && node.name === 'row' && thing === 'project'
     if (press !== undefined && !node.pressFolds) this.faults.add(line, 'press takes "fold", on a project\'s <row>.')
@@ -164,22 +165,6 @@ class MarkupReader {
     node.list = list.name
   }
 
-  private thingInReach(name: string | undefined, def: LayoutElementDef | null): LayoutThing | null {
-    const things = this.place?.things ?? new Set<LayoutThing>()
-    const reached = [...things, ...(def?.kind === 'thing' ? [def.name, 'project' as const] : [])]
-    return reached.find((t) => t === name) ?? null
-  }
-
-  private condition(text: string, line: number, def: LayoutElementDef): LayoutCondition | null {
-    const list = LAYOUT_LISTS.get(text)
-    if (list && (list.within === null || this.thingInReach(list.within, def))) return { list: list.name }
-    const [owner, fact, ...rest] = text.split('.')
-    const of = this.thingInReach(owner, def)
-    if (of && rest.length === 0 && isLayoutFlag(fact) && LAYOUT_FACTS.get(fact)?.of.includes(of)) return { flag: fact, of }
-    this.faults.add(line, `if="${text}" cannot be read here. It takes a list, or .selected, .folded or .away of what this element stands in.`)
-    return null
-  }
-
   private ownText(raw: string, at: number): void {
     if (/^\s*$/.test(raw)) return
     const line = this.lineOf(at + raw.search(/\S/))
@@ -195,12 +180,8 @@ class MarkupReader {
   }
 
   private value(text: string, line: number): LayoutTextPart {
-    const [owner, last] = [text.slice(0, text.lastIndexOf('.')), text.slice(text.lastIndexOf('.') + 1)]
-    const list = LAYOUT_LISTS.get(owner)
-    if (last === 'count' && list && (list.within === null || this.thingInReach(list.within, null))) return { count: list.name }
-    const of = this.thingInReach(owner, null)
-    if (last === 'name' && of) return { name: of }
-    this.faults.add(line, `{${text}} cannot be read here. Values are {project.name}, {session.name} and {miniapp.name} inside their element, and {….count} of a list.`)
-    return ''
+    const value = readValue(text, this.place?.things ?? new Set())
+    if (!value) this.faults.add(line, `{${text}} cannot be read here. Values are {project.name}, {session.name} and {miniapp.name} inside their element, and {….count} of a list.`)
+    return value ?? ''
   }
 }
