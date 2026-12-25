@@ -29,7 +29,7 @@ import type { SessionRemote } from './remote/port.js'
 type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly archive: Pick<SessionArchive, 'trash'>
   readonly externals: Pick<ExternalConversations, 'listExternalSessions'>
-  readonly inputs: Pick<TurnInputs, 'interrupt' | 'send'>
+  readonly inputs: Pick<TurnInputs, 'interrupt' | 'send' | 'sendsSettled'>
   readonly layout: Pick<SessionLayout, 'reorderSessions'>
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
   readonly mail: { readonly view: Pick<MailSessionsView, 'stoppedBy'> }
@@ -97,9 +97,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.deleteSession', {
     rights: 'asks',
     route: session(),
-    handler: async ({ sessionId, deleteWorktree, deleteExternal }, { archive }) => {
-      return ack(await archive.trash.trashSession(sessionId, deleteWorktree, deleteExternal))
-    },
+    handler: async ({ sessionId, deleteWorktree, deleteExternal }, { archive }) => ack(await archive.trash.trashSession(sessionId, deleteWorktree, deleteExternal)),
   }),
   declare('agents.restartSession', {
     rights: 'everyday',
@@ -114,9 +112,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.switchTool', {
     rights: SWITCH_TOOL_RIGHTS,
     route: session(sessionInfo),
-    handler: async ({ sessionId, tool }, { processes }) => {
-      return processes.switchTool(sessionId, tool)
-    },
+    handler: async ({ sessionId, tool }, { processes }) => processes.switchTool(sessionId, tool),
   }),
   declare('agents.updateSettings', {
     rights: {
@@ -180,7 +176,10 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('messages.load', {
     rights: 'everyday',
     route: session(messages),
-    handler: async (p, { record }) => record.loadMessages(p.sessionId, p.limit, p.beforeSeq, p.role),
+    handler: async (p, { inputs, record }) => {
+      if (p.settled) await inputs.sendsSettled(p.sessionId)
+      return record.loadMessages(p.sessionId, p.limit, p.beforeSeq, p.role)
+    },
   }),
   declare('messages.mailRow', {
     rights: 'everyday',
