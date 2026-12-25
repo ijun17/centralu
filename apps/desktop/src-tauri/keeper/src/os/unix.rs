@@ -90,6 +90,11 @@ pub fn stop_earlier_keeper(dev: bool) -> Option<String> {
     }
 }
 
+pub fn log_window(data: &std::path::Path, msg: &str) {
+    eprintln!("[window] {msg}");
+    crate::keeper::log_line(data, "window", msg);
+}
+
 pub fn serve_launcher() -> Option<std::path::PathBuf> {
     None
 }
