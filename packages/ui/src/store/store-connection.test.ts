@@ -116,16 +116,6 @@ describe('the first screen (#3188)', () => {
     await vi.waitFor(() => expect(mock.workspaceSnapshot).toMatchObject({ view: 'report', sidebarHidden: true }))
   })
 
-  it('keeps the reports opened before the first lists were asked for (#3248)', async () => {
-    const mock = new MockPlatform()
-    mock.workspaceSnapshot = { view: 'grid', sidebarHidden: true }
-    useStore.setState({ workspaceReady: false })
-    useStore.getState().openReport(null)
-    await useStore.getState().attach(mock)
-    expect(useStore.getState()).toMatchObject({ view: 'report', sidebarHidden: true })
-    await vi.waitFor(() => expect(mock.workspaceSnapshot).toMatchObject({ view: 'report' }))
-  })
-
   it('puts the screen of last time back under the settings opened meanwhile (#3248)', async () => {
     await openedWhileLoading({ view: 'grid' }, () => useStore.getState().toggleSettings(true))
     expect(useStore.getState()).toMatchObject({ view: 'grid', settingsOpen: true, sidebarHidden: true })

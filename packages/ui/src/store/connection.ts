@@ -277,7 +277,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
 
     const asked = get().sessions
     const askedMachines = get().machines
-    const screenAtStart = (get().workspaceReady && screenUnder(get())) || undefined
+    const screenAtStart = screenUnder(get()) ?? undefined
     const watch = watchLiveEvents()
     const unread: string[] = []
     const orEmpty =
