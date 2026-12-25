@@ -5,14 +5,14 @@ import type { LayoutFlag, LayoutThing } from '@cc/protocol/sidebar-layout'
 import { appGroupKey, childrenGroupKey } from '../../../store/foldGroups.js'
 import type { ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { blockProjectOf, projectLabelOf } from '../../../store/names.js'
-import { rootAppOf, useStore, type AppState } from '../../../store/store.js'
-import { tintedProjectOf } from '../../../store/selectors.js'
+import { rootAppOf, useStore } from '../../../store/store.js'
 import { APP_MIME, PROJECT_MIME, SESSION_MIME, moveTo, ownOrder, projectItemMime, siblingsMime } from '../reorder.js'
 import { MAX_LEVEL } from '../layout.js'
 import { lookLabel } from '../fold.js'
 import { inSentence, stateLabel, whyStopped } from '../../../components/primitives.jsx'
 import { opensRootApp } from '../apps/appBlocked.js'
-import { sidebarLists, useLists, type Around, type SidebarLists } from './lists.js'
+import { focusedApp, hides, onScreenSession, projectFlag, projectOnScreen, projectSelected } from './onScreen.js'
+import { sidebarLists, useLists, type Around } from './lists.js'
 
 type Common = {
   key: string
@@ -42,27 +42,6 @@ function standing(session: SessionSummary): string {
 export type Place = Around & { thing: DrawnThing | null; children: React.ReactNode }
 export const PlaceContext = createContext<Place>({ projectId: null, appKey: null, thing: null, children: null })
 export const usePlace = (): Place => useContext(PlaceContext)
-
-const focusedApp = (s: AppState): string | null => (s.view === 'app' && s.focusedApp ? appKeyOf(s.focusedApp.projectId, s.focusedApp.appId) : null)
-const onScreenSession = (s: AppState): string | null => (s.view === 'focus' ? s.focusedSessionId : null)
-
-function hides(lists: SidebarLists, id: string, onScreen: string | null): boolean {
-  let at = onScreen ? lists.parentOf.get(onScreen) : undefined
-  while (at && at !== id) at = lists.parentOf.get(at)
-  return at === id
-}
-
-function projectOnScreen(s: AppState, projectId: string): boolean {
-  const rootApp = rootAppOf(s, projectId)
-  return rootApp ? focusedApp(s) === appKeyOf(projectId, rootApp.appId) : s.view === 'focus' && s.focusedProjectId === projectId && !s.focusedSessionId
-}
-
-function projectSelected(s: AppState, projectId: string): boolean {
-  if (tintedProjectOf(s) !== projectId) return false
-  if (s.foldedProjects.includes(projectId)) return true
-  const app = focusedApp(s)
-  return app ? !sidebarLists(s).apps.get(projectId)?.includes(app) : onScreenSession(s) === null
-}
 
 export function useProject(projectId: string): DrawnProject | null {
   const project = useStore((s) => blockProjectOf(s.projects, projectId))
@@ -202,11 +181,15 @@ export function useFlag(flag: LayoutFlag, of: LayoutThing): boolean {
   const { thing, projectId, appKey } = usePlace()
   const own = thing?.kind === of ? thing : null
   return useStore((s) => {
-    if (flag === 'away') return !!projectId && isAway(blockProjectOf(s.projects, projectId), s.machines)
-    if (own) return own[flag]
-    if (flag === 'folded') return of === 'miniapp' ? !!appKey && s.prefs.foldedGroups.includes(appGroupKey(appKey)) : !!projectId && s.foldedProjects.includes(projectId)
-    return of === 'miniapp' ? focusedApp(s) === appKey : !!projectId && projectSelected(s, projectId)
+    if (own && flag !== 'away') return own[flag]
+    if (of !== 'miniapp' || flag === 'away') return !!projectId && projectFlag(s, projectId, flag)
+    return flag === 'folded' ? !!appKey && s.prefs.foldedGroups.includes(appGroupKey(appKey)) : focusedApp(s) === appKey
   })
+}
+
+export function useProposedHere(): boolean {
+  const { thing, projectId } = usePlace()
+  return useStore((s) => thing?.kind === 'project' && s.worktreeProposals.some((p) => p.projectId === projectId))
 }
 
 export function layoutFactsOf(thing: DrawnThing): Record<string, string | undefined> {

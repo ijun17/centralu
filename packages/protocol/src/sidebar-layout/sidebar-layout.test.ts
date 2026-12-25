@@ -236,10 +236,14 @@ describe('what a layout file cannot do (#3197)', () => {
     for (const line of lines) for (const selector of (line.split(' {')[0] ?? '').split(', ')) expect(selector).toMatch(/^:where\(\.sidebar-layout\) /)
   })
 
-  it.each(['0000', '200B', '200D', '202E', '2066', '2028', 'FEFF', 'E0041'])('refuses the invisible character U+%s wherever it stands, by its line', (code) => {
+  it.each(['0000', '200B', '200E', '202E', '2066', '2028', 'FEFF', 'E0041'])('refuses the invisible character U+%s wherever it stands, by its line', (code) => {
     const hidden = String.fromCodePoint(parseInt(code, 16))
     for (const file of [`<div/>\n<div>a${hidden}b</div>`, `<style>\n.a${hidden} { opacity: 1; }</style><div/>`, `<div/>\n<div class="a${hidden}"/>`]) expect(faultsOf(file)[0]).toMatchObject({ line: 2, reason: expect.stringContaining(`U+${code} `) })
     expect(faultsOf(`<!-- a${hidden} -->\n<div/>`)).toEqual([])
+  })
+
+  it.each(['\u{1f469}\u200d\u{1f4bb}', '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645', '\u0dc1\u0dca\u200d\u0dbb\u0dd3', 'Leucht\u00adturm'])('keeps %s, which a joiner or a soft hyphen spells', (words) => {
+    expect(layoutOf(`<div>${words}</div>`).nodes).toMatchObject([{ inside: [{ kind: 'text', parts: [words] }] }])
   })
 
   it('white space of the file is one space in its text', () => {

@@ -1,25 +1,29 @@
 import { useMemo } from 'react'
-import { LAYOUT_ROOT, readSidebarLayout, type LayoutList, type LayoutNode } from '@cc/protocol/sidebar-layout'
+import { LAYOUT_ROOT, readSidebarLayout, type LayoutCondition, type LayoutList, type LayoutNode } from '@cc/protocol/sidebar-layout'
 import { ErrorBoundary } from '../../../app/ErrorBoundary.jsx'
 import { usePlatform } from '../../../app/PlatformProvider.jsx'
+import { useStore } from '../../../store/store.js'
 import { AddProjectButton } from '../AddProjectButton.jsx'
 import { NoProjects } from '../NoProjects.jsx'
 import { DrawnNodes, StartingHere } from './DrawnNodes.jsx'
-import { idsOf, useLists } from './lists.js'
+import { idsOf, sidebarLists, useLists } from './lists.js'
+import { projectFlag } from './onScreen.js'
 import { AskedAboveTheLayout, HeldMenus } from './HeldMenus.jsx'
 
 type Wanted = LayoutList | 'add-project'
 
-const hasPlaceFor = (nodes: readonly LayoutNode[], wanted: Wanted, isEmpty: (list: LayoutList) => boolean): boolean =>
+const hasPlaceFor = (nodes: readonly LayoutNode[], wanted: Wanted, isTrue: (when: LayoutCondition) => boolean): boolean =>
   nodes.some((node) => {
     if (node.kind === 'text') return false
     if (node.list === wanted) return true
-    if (node.when && ('flag' in node.when || isEmpty(node.when.list))) return false
-    return node.name === wanted || hasPlaceFor(node.inside, wanted, isEmpty)
+    if (node.when && !isTrue(node.when)) return false
+    return node.name === wanted || hasPlaceFor(node.inside, wanted, isTrue)
   })
 
 const useHasPlaceFor = (nodes: readonly LayoutNode[], wanted: Wanted, projectId: string | null = null): boolean =>
-  useLists((lists) => hasPlaceFor(nodes, wanted, (list) => idsOf(lists, list, { projectId, appKey: null }).length === 0))
+  useStore((s) =>
+    hasPlaceFor(nodes, wanted, (when) => ('list' in when ? idsOf(sidebarLists(s), when.list, { projectId, appKey: null }).length > 0 : projectId !== null && projectFlag(s, projectId, when.flag))),
+  )
 
 function StartingAbove({ nodes, projectId }: { nodes: readonly LayoutNode[]; projectId: string }) {
   return !useHasPlaceFor(nodes, 'project.sessions', projectId) && <StartingHere projectId={projectId} />

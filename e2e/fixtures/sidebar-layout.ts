@@ -224,6 +224,31 @@ export function sidebarLayoutTests(): void {
     }
   })
 
+  test('a proposed worktree shows whatever the condition of the button says (#3197)', async ({ page }) => {
+    await scene(page, `<project for="projects"><row><name/><actions if="project.selected"/></row></project><project for="projects"><row><name/><actions if="sessions.stopped"/></row></project>${FINISHED}`)
+    const projectId = await projectIdOf(page, 'beta')
+    const dots = page.getByTestId(`drawn-project:${projectId}`).locator('sl-actions')
+    const propose = (ids: string[]) => page.evaluate((now) => (window as unknown as AppWindow).__store.setState({ worktreeProposals: now.map((id) => ({ projectId: id, branch: 'feat/lamp' })) }), ids)
+    await expect(dots).toHaveCount(0)
+    await propose([projectId])
+    await expect(dots).toHaveCount(2)
+    await expect(page.locator('sl-actions')).toHaveCount(2)
+    await propose([])
+    await expect(dots).toHaveCount(0)
+  })
+
+  test('a name half typed stays in sight when what is around it hides again (#3197)', async ({ page }) => {
+    await scene(page, '<style>.late { opacity: 0; } row:hover .late { opacity: 1; }</style><session for="sessions.finished"><row><mark/><span class="late"><name/></span></row></session>')
+    const late = row(page, 'two').locator('.sl-late')
+    await row(page, 'two').dblclick()
+    await expect(page.getByTestId('session-name-input-two')).toBeFocused()
+    await page.mouse.move(900, 500)
+    await expect(row(page, 'one').locator('.sl-late')).toHaveCSS('opacity', '0')
+    await expect(late).toHaveCSS('opacity', '1')
+    await page.keyboard.press('Escape')
+    await expect(late).toHaveCSS('opacity', '0')
+  })
+
   test('a root mini app that cannot run is dimmed and says why (#3197)', async ({ page }) => {
     await scene(page, LAYOUTS.centralu.text)
     const projectId = await projectIdOf(page, 'alpha')
@@ -426,6 +451,12 @@ export function sidebarLayoutTests(): void {
     await expect(page.getByTestId(`pending-session-${projectId}`)).toBeVisible()
     await show(page, '<project for="projects"><row><name/></row><div if="project.folded"><session for="project.sessions"><row><name/></row></session></div></project>')
     await expect(page.getByTestId(`pending-session-${projectId}`)).toHaveCount(1)
+    const above = page.locator(`[data-testid="pending-session-${projectId}"]:not([data-testid="drawn-sidebar"] *)`)
+    await expect(above).toHaveCount(1)
+    await show(page, '<project for="projects"><row><name/></row><div if="project.selected"><session for="project.sessions"><row><name/></row></session></div></project>')
+    await page.evaluate((id) => (window as unknown as AppWindow).__store.getState().focusProject(id), projectId)
+    await expect(page.getByTestId('drawn-sidebar').getByTestId(`pending-session-${projectId}`)).toHaveCount(1)
+    await expect(above).toHaveCount(0)
     await page.evaluate(() => (window as unknown as AppWindow).__store.setState({ projects: {}, startingSessions: {} }))
     await expect(page.getByTestId('sidebar')).toContainText('No projects yet.')
     await expect(page.getByTestId('add-project')).toHaveCount(1)

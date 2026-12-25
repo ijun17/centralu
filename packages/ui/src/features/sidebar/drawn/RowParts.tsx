@@ -1,7 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { LayoutElement } from '@cc/protocol/sidebar-layout'
 import type { SessionSummary } from '@cc/core'
-import { useStore } from '../../../store/store.js'
 import { useProjectMachine } from '../../../store/selectors.js'
 import { DotsIcon, ChevronIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
@@ -20,7 +19,7 @@ import { ProjectName } from './DrawnRow.jsx'
 import { HeldNameInput } from './HeldNameInput.jsx'
 import { hold, menuIsOf, toggleMenu, useHeldUi, useRow, type HeldMenu } from './held.js'
 import { useLists } from './lists.js'
-import { foldWords, usePlace, type DrawnMiniapp, type DrawnProject, type DrawnSession } from './things.jsx'
+import { foldWords, usePlace, useProposedHere, type DrawnMiniapp, type DrawnProject, type DrawnSession } from './things.jsx'
 
 type Part = { node: LayoutElement }
 
@@ -126,7 +125,7 @@ export function Actions({ node }: Part) {
 
 function MenuButton({ node, of, id, name }: Part & { of: HeldMenu['of']; id: string; name: string }) {
   const { id: row } = useRow()
-  const proposalHere = useStore((s) => of === 'project' && s.worktreeProposals.some((p) => p.projectId === id))
+  const proposalHere = useProposedHere()
   const open = useHeldUi((h) => menuIsOf(h.menu, of, id))
   const spot = useRef<HTMLButtonElement | null>(null)
   const place = useCallback((el: HTMLSpanElement | null) => void (spot.current = el?.querySelector('button') ?? null), [])

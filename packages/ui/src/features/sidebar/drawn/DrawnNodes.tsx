@@ -14,7 +14,7 @@ import { DrawnRow } from './DrawnRow.jsx'
 import { DrawnScroll } from './DrawnScroll.jsx'
 import { NoProjects } from '../NoProjects.jsx'
 import { NONE, useListed, useLists } from './lists.js'
-import { PlaceContext, useFlag, useMiniapp, useNameOf, usePlace, useProject, useSession, type DrawnThing, type Place } from './things.jsx'
+import { PlaceContext, useFlag, useMiniapp, useNameOf, usePlace, useProject, useProposedHere, useSession, type DrawnThing, type Place } from './things.jsx'
 import { Actions, Arrow, Badges, Counts, Mark, Name } from './RowParts.jsx'
 
 export const DrawnNodes = memo(function DrawnNodes({ nodes }: { nodes: readonly LayoutNode[] }) {
@@ -22,7 +22,7 @@ export const DrawnNodes = memo(function DrawnNodes({ nodes }: { nodes: readonly 
     if (node.kind === 'text') return <DrawnText key={i} parts={node.parts} />
     if (node.name === 'project' || node.name === 'session' || node.name === 'miniapp') return <ThingList key={i} node={node} />
     return node.when ? (
-      <When key={i} condition={node.when}>
+      <When key={i} condition={node.when} of={node.name}>
         <DrawnElement node={node} />
       </When>
     ) : (
@@ -37,11 +37,17 @@ function DrawnText({ parts }: { parts: readonly LayoutTextPart[] }) {
 const NameOf = ({ of }: { of: Parameters<typeof useNameOf>[0] }) => useNameOf(of)
 const CountOf = ({ list }: { list: Parameters<typeof useListed>[0] }) => useListed(list, usePlace()).length
 
-function When({ condition, children }: { condition: LayoutCondition; children: ReactNode }) {
-  return 'list' in condition ? <WhenListed list={condition.list}>{children}</WhenListed> : <WhenFlag {...condition}>{children}</WhenFlag>
+function When({ condition, of, children }: { condition: LayoutCondition; of: LayoutElement['name']; children: ReactNode }) {
+  const anyway = useProposedHere() && of === 'actions'
+  return 'list' in condition ? (
+    <WhenListed list={condition.list} anyway={anyway}>{children}</WhenListed>
+  ) : (
+    <WhenFlag {...condition} anyway={anyway}>{children}</WhenFlag>
+  )
 }
-const WhenListed = ({ list, children }: { list: Parameters<typeof useListed>[0]; children: ReactNode }) => (useListed(list, usePlace()).length > 0 ? children : null)
-const WhenFlag = ({ flag, of, children }: { flag: Parameters<typeof useFlag>[0]; of: Parameters<typeof useFlag>[1]; children: ReactNode }) => (useFlag(flag, of) ? children : null)
+type Shown = { anyway: boolean; children: ReactNode }
+const WhenListed = ({ list, anyway, children }: Shown & { list: Parameters<typeof useListed>[0] }) => (useListed(list, usePlace()).length > 0 || anyway ? children : null)
+const WhenFlag = ({ flag, of, anyway, children }: Shown & { flag: Parameters<typeof useFlag>[0]; of: Parameters<typeof useFlag>[1] }) => (useFlag(flag, of) || anyway ? children : null)
 
 const hasText = (node: LayoutElement): string | undefined => (node.inside.some((inside) => inside.kind === 'text') ? '' : undefined)
 
@@ -131,7 +137,7 @@ export function StartingHere({ projectId }: { projectId: string }) {
 
 function Here({ place, node, props }: { place: Place & { thing: DrawnThing }; node: LayoutElement; props?: TagProps }) {
   const drawn = drawTag(node, { ...factAttributes(place.thing), ...props, role: 'listitem' }, <DrawnNodes nodes={node.inside} />)
-  return <PlaceContext value={place}>{node.when ? <When condition={node.when}>{drawn}</When> : drawn}</PlaceContext>
+  return <PlaceContext value={place}>{node.when ? <When condition={node.when} of={node.name}>{drawn}</When> : drawn}</PlaceContext>
 }
 
 const ProjectHere = memo(function ProjectHere({ id, node }: { id: string; node: LayoutElement }) {

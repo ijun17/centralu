@@ -244,7 +244,7 @@ In a row, for the thing it stands for:
   <arrow/>        folds and unfolds; takes no room when there is nothing to fold, unless your style gives it a width
   <badges/>       machine, star, merged, pull request, a mini app's status
   <counts/>       a project's sessions that wait, stopped, work or are paused
-  <actions/>      the button with its menu, always shown unless your style hides it; a project's shows even then while a worktree is proposed for it
+  <actions/>      the button with its menu, always shown unless your style hides it; while a worktree is proposed for a project, its button shows whatever its own style and if say, as long as the elements around it show
 Ready parts, placed once each outside every list, or left out:
   <search/>, <assistant/>, <grid/> (sessions side by side), <report/> (the list of reports): one row each, 29 px
   <add-project/> a small button
