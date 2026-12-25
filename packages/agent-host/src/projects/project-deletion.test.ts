@@ -106,7 +106,8 @@ describe('deleting a project', () => {
       worktreeRoot: path.join(root, 'worktrees'),
       starting: new Map(),
     } as unknown as ProjectDeletionHost
-    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn(), releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
+    const watchersLetGo = vi.fn()
+    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn(), releaseWatchers: <T,>(of: string, during: () => Promise<T>) => (watchersLetGo(of), during()) } })
     let release = () => {}
     const released = new Promise<void>((resolve) => (release = resolve))
     const rm = fs.promises.rm
@@ -119,7 +120,7 @@ describe('deleting a project', () => {
       await Promise.allSettled(spy.mock.results.map((r) => r.value))
       spy.mockRestore()
     }
-    return { deletion, id, clone, meta, release, listProjects, folders, forgetPlace, left: () => fs.readdirSync(places).sort(), unfinished }
+    return { deletion, id, clone, meta, release, watchersLetGo, listProjects, folders, forgetPlace, left: () => fs.readdirSync(places).sort(), unfinished }
   }
 
   it('what a stopped host left is removed while the host goes on, and no place is settled before it is gone (#3164)', async () => {
@@ -166,6 +167,13 @@ describe('deleting a project', () => {
     meta.set('s1', { id: 's1', projectId: 'other' })
 
     expect(await deletion.settlePlace(id, [clone])).toBe('left')
+  })
+
+  it('a place that a session came into after the folders in use were read is left without letting go of its watchers', async () => {
+    const { deletion, id, meta, watchersLetGo } = await removalHeld()
+    meta.set('s1', { id: 's1', projectId: 'other' })
+
+    expect([await deletion.settlePlace(id, []), watchersLetGo.mock.calls.length]).toEqual(['left', 0])
   })
 
   it('a quit does not wait for a folder that takes long to remove, and leaves its record for the next start (#3164)', async () => {
