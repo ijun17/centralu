@@ -10,7 +10,7 @@ import {
   setsAsideStreamRow,
   streamRowKind,
   subagentStepRow,
-  unseenLoss,
+  lossWithoutStop,
   type NormalizedEvent,
   type SessionInfo,
   type StoredMessage,
@@ -67,7 +67,7 @@ export class SessionStore {
     if (event.type === 'agent_version') s.agentVersion = event.version
     if (event.type === 'session_live') s.live = event.live
     if (event.type === 'interruption') s.interruption = event.interruption
-    if (event.type === 'state_change' && event.state === 'working' && !unseenLoss(s.interruption)) s.interruption = null
+    if (event.type === 'state_change' && event.state === 'working') s.interruption = lossWithoutStop(s.interruption)
     if (event.type === 'settings_changed') {
       s.model = event.model
       s.effort = event.effort

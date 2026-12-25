@@ -19,7 +19,7 @@ export function wire(deps: ContextDeps): SessionContext {
   const notice = (id: string, text: string, label: string) =>
     own().events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
   const nudgeNow = (id: string, text: string) => host.handles.get(id)?.nudge?.(text) ?? false
-  const nudge = (id: string, text: string) => own().restartPolicy.deferredRestarts.get(id)?.then(() => nudgeNow(id, text)) ?? nudgeNow(id, text)
+  const nudge = (id: string, text: string, stands = () => true) => own().restartPolicy.deferredRestarts.get(id)?.then(() => stands() && nudgeNow(id, text)) ?? nudgeNow(id, text)
   const modelWindows = new ModelWindows(settings)
   const window = (m: Parameters<ModelWindows['of']>[0]) => modelWindows.of(m)
   const askCompact = (id: string, phase: 'filling' | 'done', percent: number | null) => {
@@ -31,7 +31,8 @@ export function wire(deps: ContextDeps): SessionContext {
     const size = m && window(m)
     return m?.context && size ? Math.round((m.context.used / size) * 100) : null
   }
-  const nudgeFilling = (id: string, text: string, percent: number) => askCompact(id, 'filling', percent)?.then((a) => nudge(id, withHookText(text, hookText(a.parts)))) ?? nudge(id, text)
+  const nudgeFilling = (id: string, text: string, percent: number, stands: () => boolean) =>
+    askCompact(id, 'filling', percent)?.then((a) => stands() && nudge(id, withHookText(text, hookText(a.parts)), stands)) ?? nudge(id, text, stands)
   const selfCompaction = new SelfCompaction({
     sessions: host.listSessions,
     session,
@@ -57,7 +58,7 @@ export function wire(deps: ContextDeps): SessionContext {
     },
     dropped: (id) => own().restartPolicy.applyDeferredRestart(id),
     warnCycles: (id, count) => mail().hooks.peek()?.compactCycles?.(id, count),
-    nudge,
+    nudge: (id, text) => nudge(id, text),
     addedAfter: (id) => askCompact(id, 'done', null)?.then((a) => hookText(a.parts)) ?? null,
     notice,
     texts,
@@ -65,11 +66,10 @@ export function wire(deps: ContextDeps): SessionContext {
     setting,
     keep: settingThenKeep(settings),
   })
-  const contextNudges = new ContextNudges({ session, hasCompactTool: (id) => mail().canReadMail(id), texts, window, setting, nudge: nudgeFilling, notice })
+  const contextNudges = new ContextNudges({ session, hasCompactTool: (id) => mail().canReadMail(id), texts, window, setting, floor: (id) => selfCompaction.floor(id), nudge: nudgeFilling, notice })
   const plan: SessionContext['autoCompactPlan'] = (m) => autoCompactPlan(setting(), modelWindows, m)
   return {
     compact: (sessionId, focus, then) => selfCompaction.request(sessionId, focus, then),
-    ceilingOf: (m) => plan(m).tokens,
     autoCompactPlan: plan,
     start: () => {
       selfCompaction.start()

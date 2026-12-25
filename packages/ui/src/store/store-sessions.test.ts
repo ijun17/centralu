@@ -166,6 +166,18 @@ describe('wake — silently waking along the focus path', () => {
   })
 })
 
+describe('picking a tool', () => {
+  it.each([true, false])('shows the session as running or asleep as the host answers: %s (#3192)', async (live) => {
+    const mock = new MockPlatform()
+    const s = sessionInfo('pick-3192', { tool: 'claude', live: !live })
+    mock.heldSessions.set(s.id, s)
+    await useStore.getState().attach(mock)
+    vi.spyOn(mock.agents, 'switchTool').mockResolvedValue({ ...s, tool: 'codex', live })
+    await useStore.getState().switchTool(s.id, 'codex')
+    expect(useStore.getState().sessions[s.id]).toMatchObject({ tool: 'codex', live })
+  })
+})
+
 describe('waking a sleeping session (#568)', () => {
   it('the grid\'s sleeping panels stay asleep when the app comes up', async () => {
     const mock = new MockPlatform()

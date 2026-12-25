@@ -47,6 +47,14 @@ describe('the line of each row of the Inbox (owner, 2026-12-22)', () => {
     expect(line({ interruption: { reason: 'interrupted', at: NOW, undelivered: true } })).toBe('Parser stopped before it got your message. Send it again')
   })
 
+  it('a message the agent never got, after the stop, the error or the wait that came with it (#3166)', () => {
+    const lost = { at: NOW, undelivered: true }
+    expect(line({ interruption: { ...lost, reason: 'limit', resetAt: RESET } })).toBe('Parser stopped at its usage limit, which resets at 20:23. It did not get your message. Send it again')
+    expect(line({ interruption: { ...lost, reason: 'network', autoContinue: { tries: 1 } } })).toBe('Parser lost the network. It continues when the network is back. It did not get your message. Send it again')
+    const failed = (lastError: string) => line({ state: 'error', lastError, interruption: { ...lost, reason: 'interrupted' } })
+    for (const said of ['the tool crashed', 'the tool crashed.']) expect(failed(said)).toBe('Parser stopped with an error: the tool crashed. It did not get your message. Send it again')
+  })
+
   it('a new app, and what it may do', () => {
     const arrival = { key: 'p/a', projectId: 'p', appId: 'a', title: 'Board', asks: ['Read this project'], at: NOW }
     expect(line({ name: 'Board', arrival })).toBe('Board is a new mini app. Can read this project')
