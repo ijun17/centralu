@@ -152,10 +152,12 @@ export function useChatScroll({
     setSettlingState(on)
   }, [])
   const endLanding = useCallback(() => {
+    const el = scrollRef.current
     cancelAnimationFrame(landing.current)
+    if (el && stillLanding.current) wasAtBottom.current = stickToBottom.current ||= isAtBottom(el)
     stillLanding.current = false
     setSettling(false)
-  }, [setSettling])
+  }, [scrollRef, stickToBottom, setSettling])
   const land = useCallback(
     (step: (el: HTMLElement) => boolean) => {
       let frames = 0
@@ -166,10 +168,7 @@ export function useChatScroll({
         const el = scrollRef.current
         if (!el) return
         if (step(el) && ++frames < LANDING_FRAMES) landing.current = requestAnimationFrame(frame)
-        else {
-          endLanding()
-          wasAtBottom.current = stickToBottom.current ||= isAtBottom(el)
-        }
+        else endLanding()
       }
       landing.current = requestAnimationFrame(frame)
     },

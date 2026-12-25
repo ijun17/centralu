@@ -187,11 +187,22 @@ test('the line stands between the two sides: copied with them, and no question f
   await expect(page.getByTestId('sticky-user')).toContainText('question 891.')
 })
 
-test('a jump in a conversation that fits the view goes on following what is written (#3125)', async ({ page }) => {
-  const id = await jumpTo(page, 2, 3)
-  await page.evaluate((sid) => {
-    const words = 'More words of this answer. '.repeat(200)
-    ;(window as any).__mock.emit({ sessionId: sid, type: 'message_delta', role: 'assistant', text: `${words}\n\nThe last words.`, messageId: 'live' })
-  }, id)
-  await expect(page.getByText('The last words.')).toBeInViewport()
-})
+for (const touched of [false, true]) {
+  test(`a jump in a conversation that fits the view goes on following what is written${touched ? ', also when a wheel cuts the landing short' : ''} (#3125)`, async ({ page }) => {
+    const id = await jumpTo(page, 2, 3)
+    await page.evaluate(
+      async ({ sid, cut }) => {
+        const w = window as any
+        if (cut) {
+          w.__store.getState().goToRow(sid, 2)
+          for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
+          document.querySelector('[data-testid="chat-stream"]')!.dispatchEvent(new WheelEvent('wheel', { deltaY: 10, bubbles: true }))
+        }
+        const words = 'More words of this answer. '.repeat(200)
+        w.__mock.emit({ sessionId: sid, type: 'message_delta', role: 'assistant', text: `${words}\n\nThe last words.`, messageId: 'live' })
+      },
+      { sid: id, cut: touched },
+    )
+    await expect(page.getByText('The last words.')).toBeInViewport()
+  })
+}
