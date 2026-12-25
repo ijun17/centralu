@@ -199,6 +199,15 @@ describe('what is read stays in place as earlier messages come in', () => {
     expect(onScreen(36)).toBe(140)
   })
 
+  it('also when the message below that line gets the day line then: its text stays', () => {
+    loadsWhileReading(0, { line: 40 })
+    pageComesIn(whole, { taller: { 35: -ROW }, redrawn: { 36: 40 } })
+    itsEventComes()
+    expect([onScreen(36), onScreen(37)]).toEqual([100, 240])
+    shows({ taller: { 33: 200, 35: -ROW, 36: 40 } })
+    expect([onScreen(36), onScreen(37)]).toEqual([100, 240])
+  })
+
   it('also a message that fills the view and grows at its end', () => {
     loadsWhileReading(300, { taller: { 36: 900 } })
     shows({ taller: { 36: 950 } })

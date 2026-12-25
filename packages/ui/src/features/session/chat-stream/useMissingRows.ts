@@ -66,12 +66,16 @@ export function useMissingRows({
   const keepRow = (before: RowInView | null) => {
     const el = scrollRef.current
     if (!el || !held.current || before?.sessionId !== sessionId) return
-    const row = virtualizer.measurementsCache[indexOf(chat, before.seq)]
-    const topChanged = before.topChanged || whatIsAbove(chat, before.seq) !== before.above
+    const rows = virtualizer.measurementsCache
+    const seen = indexOf(chat, before.seq)
+    const foldedAway = before.size > 0 && rows[seen]?.size === 0
+    const row = foldedAway ? rows.find(({ index, size }) => index > seen && size > 0) : rows[seen]
+    const top = foldedAway ? before.top + before.size : before.top
+    const topChanged = foldedAway || before.topChanged || whatIsAbove(chat, before.seq) !== before.above
     const height = row && heightDrawn(row.index)
-    held.current.row = row && { seq: before.seq, start: row.start, end: row.end, topChanged: topChanged && height === undefined }
-    const textMoved = row && topChanged ? (height ?? row.size) - before.size : 0
-    const moved = row ? listTop() + row.start + textMoved - before.top : 0
+    held.current.row = row && { seq: chat[row.index]?.seq, start: row.start, end: row.end, topChanged: topChanged && height === undefined }
+    const textMoved = row && topChanged ? (height ?? row.size) - row.size : 0
+    const moved = row ? listTop() + row.start + textMoved - top : 0
     if (moved !== 0 && !stickToBottom.current) el.scrollTop += moved
     if (!row) return
     for (const index of [row.index - 1, row.index]) {

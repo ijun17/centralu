@@ -4,13 +4,17 @@ import { newSession, nextFrames, setup } from './fixtures/control.js'
 const ROWS = 1000
 const TARGET = 500
 const LANDING_FRAMES = 40
+const KINDS = ['question', 'answer', 'tool'] as const
 
-async function jumpTo(page: Page, target: number, stored = ROWS, calls: { from: number; to: number } = { from: 0, to: 0 }) {
+type Kind = (typeof KINDS)[number]
+type Mix = { kinds: Record<number, Kind>; newDays: number[] }
+
+async function jumpTo(page: Page, target: number, stored = ROWS, mix: Mix = { kinds: {}, newDays: [] }) {
   await page.setViewportSize({ width: 1200, height: 700 })
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'long task')
   const id = await page.evaluate(
-    async ({ rows, tools }) => {
+    async ({ rows, mixed }) => {
       const m = (window as any).__mock
       const store = (window as any).__store
       const sid = store.getState().focusedSessionId as string
@@ -18,9 +22,11 @@ async function jumpTo(page: Page, target: number, stored = ROWS, calls: { from: 
         sid,
         Array.from({ length: rows }, (_, i) => {
           const seq = i + 1
-          const row = { sessionId: sid, seq, ts: Date.UTC(2026, 0, 1) + seq * 1000 }
-          if (seq >= tools.from && seq <= tools.to) return { ...row, role: 'system', kind: 'tool_call', payload: { type: 'tool_call', callId: `c${seq}`, summary: { tool: 'Bash', title: `step ${seq}`, paths: [] } } }
-          if (seq % 10 === 1) return { ...row, role: 'user', kind: 'text', payload: { text: `question ${seq}.` } }
+          const day = mixed.newDays.filter((from) => from <= seq).length
+          const row = { sessionId: sid, seq, ts: Date.UTC(2026, 0, 1 + day) + seq * 1000 }
+          const kind = mixed.kinds[seq] ?? (seq % 10 === 1 ? 'question' : 'answer')
+          if (kind === 'tool') return { ...row, role: 'system', kind: 'tool_call', payload: { type: 'tool_call', callId: `c${seq}`, summary: { tool: 'Bash', title: `step ${seq}`, paths: [] } } }
+          if (kind === 'question') return { ...row, role: 'user', kind: 'text', payload: { text: `question ${seq}.` } }
           return { ...row, role: 'assistant', kind: 'text', payload: { text: `row ${seq}. ${'More words of this answer. '.repeat((seq * 7) % 40)}` } }
         }),
       )
@@ -36,7 +42,7 @@ async function jumpTo(page: Page, target: number, stored = ROWS, calls: { from: 
       }
       return sid
     },
-    { rows: stored, tools: calls },
+    { rows: stored, mixed: mix },
   )
   await expect(page.getByTestId('chat-stream')).toContainText(`row ${stored}.`)
   await nextFrames(page, LANDING_FRAMES)
@@ -140,33 +146,58 @@ for (const { from, share, edge } of [
   })
 }
 
-for (const { takes, target, first, oldestAfter, calls } of [
-  { takes: 'take the day line from the first message', target: 500, first: 'question 401.', oldestAfter: 301 },
-  { takes: 'go on in its bubble', target: 505, first: 'row 406.', oldestAfter: 306 },
-  { takes: 'take its tool calls into their fold', target: 505, first: 'row 409.', oldestAfter: 306, calls: { from: 402, to: 408 } },
-]) {
-  test(`earlier messages coming in at the top do not move what is read either, also when they ${takes}, and a failed load waits for the person (#3125)`, async ({ page }) => {
-    const id = await jumpTo(page, target, ROWS, calls)
-    const oldest = () => page.evaluate((sid) => (window as any).__store.getState().history[sid].oldestSeq, id)
-    const stream = page.getByTestId('chat-stream')
-    await stream.hover()
-    await expect
-      .poll(async () => {
-        await page.mouse.wheel(0, -500)
-        await nextFrames(page, 4)
-        return stream.evaluate((el) => el.scrollTop)
-      }, { intervals: [0], timeout: 20_000 })
-      .toBe(0)
-    await answerHeld(page, 'fail')
-    await expect(page.getByText('Could not load past conversation: link down')).toBeVisible()
-    await nextFrames(page, 10)
-    expect(await heldLoads(page)).toBe(0)
-    await page.getByTestId('load-older').getByRole('button').click()
-    await expect.poll(() => heldLoads(page)).toBe(1)
-    expect(await watchRow(page, 'below', 'load-older')).toBe(first)
-    await answerHeld(page, 'go')
-    await expect.poll(oldest).toBe(oldestAfter)
-    await expectRowStayed(page)
+const oldest = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().history[sid].oldestSeq as number, id)
+
+async function toTheTop(page: Page, by = 500) {
+  const stream = page.getByTestId('chat-stream')
+  await stream.hover()
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, -by)
+      await nextFrames(page, 4)
+      return stream.evaluate((el) => el.scrollTop)
+    }, { intervals: [0], timeout: 20_000 })
+    .toBe(0)
+}
+
+test('earlier messages coming in at the top do not move what is read either, and a failed load waits for the person (#3125)', async ({ page }) => {
+  const id = await jumpFarBack(page)
+  await toTheTop(page)
+  await answerHeld(page, 'fail')
+  await expect(page.getByText('Could not load past conversation: link down')).toBeVisible()
+  await nextFrames(page, 10)
+  expect(await heldLoads(page)).toBe(0)
+  await page.getByTestId('load-older').getByRole('button').click()
+  await expect.poll(() => heldLoads(page)).toBe(1)
+  expect(await watchRow(page, 'below', 'load-older')).toBe('question 401.')
+  await answerHeld(page, 'go')
+  await expect.poll(() => oldest(page, id)).toBe(301)
+  await expectRowStayed(page)
+})
+
+for (const { first, opened } of [...KINDS.map((kind) => ({ first: kind, opened: false })), { first: 'tool' as const, opened: true }]) {
+  test(`what is read stays when messages of any kind and day come in above a first ${opened ? 'open fold' : first} (#3125)`, async ({ page }) => {
+    const edges = KINDS.flatMap((above) => [false, true].map((newDay) => ({ above, newDay }))).map((edge, i) => ({ ...edge, at: 606 - 100 * i }))
+    const mix: Mix = { kinds: {}, newDays: edges.filter((e) => e.newDay).map((e) => e.at) }
+    for (const { above, at } of edges) {
+      for (let n = 0; n < (first === 'tool' ? 3 : 1); n++) mix.kinds[at + n] = first
+      for (let n = 1; n <= (above === 'tool' ? 3 : 1); n++) mix.kinds[at - n] = above
+    }
+    const id = await jumpTo(page, 705, ROWS, mix)
+    if (opened) await page.evaluate(({ sid, keys }) => (window as any).__store.getState().setFoldOpen(sid, keys, true), { sid: id, keys: edges.map((e) => `s${e.at}`) })
+    for (const { above, newDay, at } of edges) {
+      await test.step(`${above} above, ${newDay ? 'of the day before' : 'of the same day'}`, async () => {
+        expect(await oldest(page, id)).toBe(at)
+        await toTheTop(page, 20_000)
+        await expect.poll(() => heldLoads(page)).toBe(1)
+        await nextFrames(page, 10)
+        expect(await watchRow(page, 'below', 'load-older')).toBe(first === 'tool' ? `row ${at + 3}.` : `${first === 'question' ? 'question' : 'row'} ${at}.`)
+        await answerHeld(page, 'go')
+        await expect.poll(() => oldest(page, id)).toBe(at - 100)
+        await expectRowStayed(page)
+        await page.evaluate(() => cancelAnimationFrame((window as any).__watch))
+      })
+    }
   })
 }
 
