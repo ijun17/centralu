@@ -339,6 +339,7 @@ if (hostUpdates.copyFollowsHost({ entry: process.argv[1], hubInstall: join(dataR
 }
 links.start()
 void mgr.worktree.removeUnstarted()
+void mgr.worktree.sweepLeftovers()
 mgr.apps.lateTexts.goOnAfterRestart()
 agentVersions.start()
 sleeper.start()
@@ -362,4 +363,4 @@ const endings = wireEndings({
 stopNow = endings.stopAsked
 if (stopAsked) stopNow()
 
-start.done()
+console.error(start.done())

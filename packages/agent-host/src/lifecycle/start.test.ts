@@ -48,6 +48,15 @@ describe('the start sequence', () => {
     expect(() => s.done()).not.toThrow()
   })
 
+  it('says how long each step took, and what ran before the first one', () => {
+    const clock = [180.4, 200, 1500.6, 1510]
+    const s = new StartSequence(['log', 'store', 'listen'], () => clock.shift()!)
+    s.at('log')
+    s.at('store')
+    s.at('listen')
+    expect(s.done()).toBe('[agent-host] start took 1510 ms: before the first step 180, log 20, store 1301, listen 9')
+  })
+
   it('throws at a step taken out of turn', () => {
     const s = new StartSequence()
     s.at('launch variables')

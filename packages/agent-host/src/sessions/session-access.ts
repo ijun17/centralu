@@ -12,6 +12,8 @@ export type SessionAccessOwn = {
   readonly worktree: Pick<SessionWorktree, 'worktrees'>
 }
 
+const worktreeGoing = () => rpcError('The session worktree is being removed')
+
 export class SessionAccess {
   constructor(
     private readonly host: SessionAccessHost,
@@ -46,7 +48,11 @@ export class SessionAccess {
   }
 
   notBeingRemoved(sessionId: string): void {
-    if (this.own().worktree.worktrees.worktreeCleanupBlocks(sessionId)) throw rpcError('The session worktree is being removed')
+    if (this.own().worktree.worktrees.worktreeCleanupBlocks(sessionId)) throw worktreeGoing()
+  }
+
+  folderNotBeingRemoved(cwd: string): void {
+    if (this.own().worktree.worktrees.beingRemoved(cwd)) throw worktreeGoing()
   }
 
   openSession(sessionId: string): SessionInfo {
