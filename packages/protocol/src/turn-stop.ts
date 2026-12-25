@@ -3,7 +3,7 @@ import { isInTurn, needsAnswer, type CardFacts } from './session-state.js'
 
 export type TurnStop =
   | { kind: 'wait'; interruption: Interruption }
-  | { kind: 'stopped'; reason: Exclude<InterruptionReason, 'reconnecting'>; resetAt?: number; gaveUpAfter?: number; error: boolean }
+  | { kind: 'stopped'; reason: Exclude<InterruptionReason, 'reconnecting'>; resetAt?: number; gaveUpAfter?: number; undelivered?: true; error: boolean }
   | { kind: 'error' }
 
 export const waitStands = (i: Interruption | null | undefined): boolean =>
@@ -20,6 +20,7 @@ export function turnStop(s: { state: SessionState; interruption?: Interruption |
       reason: i.reason,
       ...(i.reason === 'limit' && i.resetAt !== undefined ? { resetAt: i.resetAt } : {}),
       ...(i.gaveUpAfter !== undefined ? { gaveUpAfter: i.gaveUpAfter } : {}),
+      ...(i.undelivered ? { undelivered: true } : {}),
       error,
     }
   }

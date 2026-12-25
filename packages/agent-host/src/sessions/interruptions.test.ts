@@ -2,9 +2,10 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { AdapterCapabilities, Interruption, NormalizedEvent, ToolName } from '@cc/protocol'
-import { INTERRUPTED_BY_TOOL, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionHandle } from '../adapters/contract.js'
-import { stopUndelivered } from '../adapters/session-kit.js'
+import { inInbox, type AdapterCapabilities, type Interruption, type NormalizedEvent, type ToolName } from '@cc/protocol'
+import { INTERRUPTED_BY_TOOL, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionHandle } from '../adapters/contract.js'
+import { MidTurnLedger } from '../adapters/core/mid-turn-ledger.js'
+import { stopUndelivered, undeliveredNotice } from '../adapters/session-kit.js'
 import { Store } from '../dev-services/store.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import type { UpdateResumeFolder } from '../updates/updates.test-helpers.js'
@@ -82,7 +83,29 @@ class Handle implements SessionHandle {
   async dispose() {}
 }
 
+class OpeningHandle extends Handle {
+  readonly ledger = new MidTurnLedger(this.sessionId, this.emit, {
+    label: 'Tool',
+    open: () => new Promise<void>(() => {}),
+    interrupt: async () => {},
+    releaseCards() {},
+    connectionEnded() {},
+  })
+  override send(text: string, opts?: { origin?: InputOrigin; id?: string }) {
+    this.ledger.send(text, opts?.id, opts?.origin)
+  }
+  override interrupt() {
+    this.ledger.stopByPerson()
+  }
+  override dispose() {
+    return this.ledger.dispose()
+  }
+}
+
 class Adapter implements AgentAdapter {
+  opening = false
+  refuses = false
+
   descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
   readonly capabilities: AdapterCapabilities = {
     approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
@@ -93,7 +116,8 @@ class Adapter implements AgentAdapter {
     return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
   }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
-    const h = new Handle(opts.sessionId, opts, emit)
+    if (this.refuses) throw new Error('the tool did not start')
+    const h = new (this.opening ? OpeningHandle : Handle)(opts.sessionId, opts, emit)
     this.handles.set(opts.sessionId, h)
     return h
   }
@@ -285,6 +309,77 @@ describe('a turn its tool interrupted (#698)', () => {
     h.emit({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
     expect(info(a, s.id).state).toBe('waiting_input')
     expect(store.sessions.listSessions().find((x) => x.id === s.id)?.state).toBe('waiting_input')
+  })
+})
+
+describe('a message the process closed on (#3111)', () => {
+  const opening = async (fromPerson: boolean) => {
+    const a = host()
+    const project = await trustedProject(a.mgr, root)
+    const { id } = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    await a.mgr.inputs.send(id, 'go')
+    a.claude.handles.get(id)!.answer('done')
+    a.claude.opening = true
+    await a.mgr.processes.restartSession(id)
+    a.claude.opening = false
+    await a.mgr.inputs.send(id, 'and the docs', undefined, { fromPerson })
+    events = []
+    return { a, id, h: a.claude.handles.get(id) as OpeningHandle }
+  }
+
+  it('is in the Inbox when the conversation was still opening, and goes with the next turn', async () => {
+    const { a, id } = await opening(true)
+    await a.mgr.processes.restartSession(id)
+    expect(info(a, id)).toMatchObject({ interruption: { reason: 'interrupted', undelivered: true } })
+    expect(inInbox(info(a, id))).toBe(true)
+    expect(interruptions(id)).toEqual([expect.objectContaining({ interruption: expect.objectContaining({ undelivered: true }) })])
+
+    await a.mgr.inputs.send(id, 'and the docs')
+    expect(info(a, id).interruption).toBeNull()
+  })
+
+  it('tells a window that shows the session working that it rests, when no new process says so', async () => {
+    const { a, id } = await opening(true)
+    a.claude.refuses = true
+    await a.mgr.processes.restartSession(id).catch(() => {})
+    expect(events.flatMap((e) => (e.type === 'state_change' && e.sessionId === id ? [e.state] : []))).toEqual([info(a, id).state])
+    expect(inInbox(info(a, id))).toBe(true)
+  })
+
+  it('gives way to an error that comes after it', async () => {
+    const { a, id } = await opening(true)
+    await a.mgr.processes.restartSession(id)
+    a.claude.handles.get(id)!.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'the conversation did not open', retryable: true } })
+    expect(info(a, id)).toMatchObject({ state: 'error', interruption: null })
+  })
+
+  it('leaves the Inbox once the session is opened', async () => {
+    const { a, id } = await opening(true)
+    await a.mgr.processes.restartSession(id)
+    a.mgr.sessionSettings.markRead(id, { seq: info(a, id).lastSeq, at: info(a, id).interruption!.at })
+    expect(inInbox(info(a, id))).toBe(false)
+  })
+
+  it('makes no line when it came from another sender', async () => {
+    const { a, id } = await opening(false)
+    await a.mgr.processes.restartSession(id)
+    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', text: expect.stringContaining('not delivered') }))
+    expect(info(a, id).interruption ?? null).toBeNull()
+  })
+
+  it('makes no line when the person stopped it', async () => {
+    const { a, id } = await opening(true)
+    a.mgr.inputs.interrupt(id)
+    await a.mgr.processes.restartSession(id)
+    expect(info(a, id).interruption ?? null).toBeNull()
+    expect(inInbox(info(a, id))).toBe(false)
+  })
+
+  it('leaves a crash the error it is', async () => {
+    const { a, id, h } = await opening(true)
+    h.ledger.exited(false, 'the tool crashed')
+    expect(events).toContainEqual(expect.objectContaining({ type: 'notice', closed: true }))
+    expect(info(a, id)).toMatchObject({ state: 'error', interruption: null })
   })
 })
 
@@ -911,6 +1006,18 @@ describe('a tool reconnecting for too long (#698)', () => {
     h.emit({ type: 'activity', sessionId: id, activity: null })
     expect(info(a, id).interruption).toBeNull()
     expect(interruptions(id).map((e) => e.type === 'interruption' && e.interruption?.reason)).toEqual(['reconnecting', undefined])
+  })
+
+  it('gives way to a message the closing process never took (#3111)', async () => {
+    const a = host()
+    const { id, h } = await working(a)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    h.emit({ type: 'activity', sessionId: id, activity: 'retrying' })
+    vi.advanceTimersByTime(RECONNECTING_FLAG_MS + 1000)
+    h.emit(undeliveredNotice(id, 1, 'were still queued when the session closed', ['and the docs'], true)!)
+    h.emit({ type: 'state_change', sessionId: id, state: 'waiting_input', reason: 'interrupted' })
+    expect(info(a, id).interruption).toMatchObject({ undelivered: true })
   })
 
   it('a deleted session leaves no reconnect clock behind', async () => {

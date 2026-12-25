@@ -609,10 +609,10 @@ export class ClaudeSession implements SessionHandle {
     const inputs = [...this.personInputs.values(), ...this.queue.splice(0), ...this.raceRetry.held, ...this.gated.splice(0)]
     const held = [...new Map(inputs.map((input) => [input.uuid, input])).values()]
     this.raceRetry.cancel()
-    const said = undeliveredNotice(this.sessionId, held.length, 'were still queued when the session closed', held.flatMap((input) => mineOf(input) ?? []))
-    if (said) this.emit(said)
     this.cards.releaseApprovals('Session closed')
     this.cards.releaseQuestions('Session closed')
+    const said = undeliveredNotice(this.sessionId, held.length, 'were still queued when the session closed', held.flatMap((input) => mineOf(input) ?? []), true)
+    if (said) this.emit(said)
     this.releaseAgents('The session closed before this agent reported back')
     if (this.query) {
       liveQueries.delete(this.query)

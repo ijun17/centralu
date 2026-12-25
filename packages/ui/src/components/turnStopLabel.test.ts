@@ -27,6 +27,10 @@ describe('turnStopLabel: one wording for the note and the tooltip (#1415)', () =
     expect(label({ state: 'error' })).toBe('Stopped: error')
   })
 
+  it('says the message was not delivered (#3111)', () => {
+    expect(label({ state: 'idle', interruption: { reason: 'interrupted', at: 1, undelivered: true } })).toBe('Stopped: message not delivered')
+  })
+
   it('says Centralu gave up continuing a stop, after its reset (#2360)', () => {
     const today = new Date(2026, 10, 20, 17, 2).getTime()
     expect(label({ state: 'error', interruption: { reason: 'limit', at: 1, resetAt: today, gaveUpAfter: 3 } })).toBe('Stopped: usage limit · resets at 17:02 · Centralu gave up after 3 tries')

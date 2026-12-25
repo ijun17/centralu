@@ -419,6 +419,21 @@ describe('the ledger, case by case', () => {
     expect(w.events).toEqual([])
   })
 
+  it('closing says which words of the person went with the process, and names no other sender’s (#3111)', async () => {
+    const closing = async (origin?: { kind: 'human' }) => {
+      const w = world('acp')
+      await w.session.ready
+      w.session.send('one')
+      w.session.send('two', origin && { origin })
+      await w.session.dispose()
+      return w.events.filter((e) => e.type === 'notice')
+    }
+    expect(await closing({ kind: 'human' })).toEqual([expect.objectContaining({ undelivered: ['two'], closed: true })])
+    const [other] = await closing()
+    expect(other).toBeDefined()
+    expect(other).not.toHaveProperty('closed')
+  })
+
   it('a Stop says what it dropped as a warning, gives the person back their own words and not another sender’s, and rests in waiting_input (#2696)', async () => {
     const w = world('acp')
     await w.session.ready

@@ -35,6 +35,10 @@ describe('turnStop: why the last turn stopped, from what the host said (#698, #1
     expect(stop('error', { reason: 'network', at: 1, gaveUpAfter: 5 })).toEqual({ kind: 'stopped', reason: 'network', gaveUpAfter: 5, error: true })
   })
 
+  it('says when the stop left a message of the person undelivered (#3111)', () => {
+    expect(stop('waiting_input', { reason: 'interrupted', at: 1, undelivered: true })).toEqual({ kind: 'stopped', reason: 'interrupted', undelivered: true, error: false })
+  })
+
   it('is an error when the state is error and no interruption says the turn was cut short', () => {
     expect(stop('error')).toEqual({ kind: 'error' })
     expect(stop('error', { reason: 'reconnecting', at: 1 })).toEqual({ kind: 'error' })

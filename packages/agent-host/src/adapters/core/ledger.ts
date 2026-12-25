@@ -308,7 +308,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
 
   private handBackQueue(when: string): void {
     const dropped = this.takeQueue(when)
-    const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => (q.mine ? [withAttachmentPaths(q.input.text, q.input.attachments)] : [])))
+    const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => (q.mine ? [withAttachmentPaths(q.input.text, q.input.attachments)] : [])), this.phase === 'closed')
     if (said) this.emit(said)
   }
 

@@ -302,7 +302,7 @@ export class MidTurnLedger {
 
   private handBackQueue(when: string): void {
     const dropped = this.queue.splice(0)
-    const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => (q.mine ? [q.text] : [])))
+    const said = undeliveredNotice(this.sessionId, dropped.length, when, dropped.flatMap((q) => (q.mine ? [q.text] : [])), this.closed)
     if (said) this.emit(said)
   }
 
