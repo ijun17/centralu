@@ -47,10 +47,10 @@ function install(env: NodeJS.ProcessEnv, ...args: string[]) {
 describe.runIf(process.platform === 'darwin' || process.platform === 'win32')('centralu install over a newer local build (#645)', () => {
   const local = `${APP_VERSION}.local.1`
 
-  it('keeps it without --force, and touches nothing', () => {
+  it.each([[[]], [['#', '--force']]])('keeps it without --force (%j), and touches nothing', (args) => {
     const { env, versionFile } = copyAt(local)
     const before = readFileSync(versionFile, 'utf8')
-    const r = install(env)
+    const r = install(env, ...args)
     expect(r.status, r.stderr).toBe(0)
     expect(r.stdout).toContain(`holds the local build ${local}`)
     expect(r.stdout).toContain('centralu install --force')
@@ -80,7 +80,7 @@ import { syncBuiltinESMExports } from 'node:module'
 const { writeSync } = fs
 const notes = fs.openSync(process.env.TEST_NOTES, 'a')
 const note = (name) => (...args) => void writeSync(notes, JSON.stringify([name, ...args.flat().filter((a) => typeof a === 'string')]) + '\\n')
-for (const name of Object.keys(fs)) if (/^(rm|unlink|rename|cp|copyFile|mkdir|writeFile|append|chmod|symlink|truncate).*Sync$/.test(name)) fs[name] = note(name)
+for (const api of [fs, fs.promises]) for (const name of Object.keys(api)) if (/^(rm|unlink|rename|cp|copyFile|mkdir|writeFile|append|chmod|symlink|link|truncate|createWriteStream)/.test(name)) api[name] = note(name)
 for (const name of Object.keys(child)) if (name !== 'ChildProcess') child[name] = note(name)
 fs.existsSync = () => true
 globalThis.fetch = async (url) => {
