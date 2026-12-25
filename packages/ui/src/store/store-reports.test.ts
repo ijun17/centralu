@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { reportKey, type MachineInfo } from '@cc/protocol/client'
+import { reportKey, type MachineInfo, type ReportEntry } from '@cc/protocol/client'
 import { MockPlatform } from '@cc/platform/mock'
 import { useStore } from './store.js'
 import { reportOpen } from './navigation.js'
@@ -99,6 +99,51 @@ describe('the Report view', () => {
     platform.mockReports.write(report('2026-12-15-new', 9))
     rereadFor({ type: 'reports_changed' }, useStore.setState, useStore.getState)
     await expect.poll(() => reportOpen(useStore.getState())?.modifiedAt).toBe(9)
+  })
+
+  it('keeps a report opened from its card while an older list comes in without it or as it was before, and leaves it once a later list has it no more (#3200)', async () => {
+    const platform = withReports()
+    const { reports } = platform.mockReports
+    const answers: ((list: ReportEntry[]) => void)[] = []
+    const before = await reports.list()
+    platform.mockReports.write(report('2026-12-15-new', 9))
+    const [entry] = await reports.list()
+    reports.list = () => new Promise((resolve) => answers.push(resolve))
+    const open = () => reportOpen(useStore.getState())?.modifiedAt
+    const answer = async (n: number, list: ReportEntry[]) => {
+      answers[n]!(list)
+      await new Promise((done) => setImmediate(done))
+    }
+
+    useStore.getState().openReport(null)
+    useStore.getState().openReport('2026-12-15-new', entry)
+    await answer(0, before.slice(1))
+    expect(open()).toBe(9)
+
+    void useStore.getState().refreshReports()
+    useStore.getState().openReport(null)
+    useStore.getState().openReport('2026-12-15-new', { ...entry! })
+    await answer(1, before)
+    expect(open()).toBe(9)
+
+    void useStore.getState().refreshReports()
+    await answer(3, [entry!])
+    await answer(2, before.slice(1))
+    expect(open()).toBe(9)
+
+    void useStore.getState().refreshReports()
+    await answer(4, before.slice(1))
+    expect(useStore.getState().openReportId).toBeNull()
+  })
+
+  it('opens a report from its card at once when the last list does not have it yet (#3200)', async () => {
+    const platform = withReports()
+    await useStore.getState().refreshReports()
+    platform.mockReports.write(report('2026-12-16-late', 3))
+    const [entry] = await platform.reports.list()
+    platform.mockReports.reports.list = () => new Promise(() => {})
+    useStore.getState().openReport('2026-12-16-late', entry)
+    expect(reportOpen(useStore.getState())?.id).toBe('2026-12-16-late')
   })
 
   it('lists the reports left after one opened from its card is deleted before the first list (#3200)', async () => {
