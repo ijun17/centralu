@@ -1,7 +1,12 @@
 import type { AgentLook } from '@cc/protocol/client'
 import { sessionLook } from '@cc/core'
+import { stateLabel } from '../../components/primitives.jsx'
 
 export const FOLD_LOOKS = ['waiting', 'stopped', 'working', 'paused'] as const satisfies readonly AgentLook[]
+
+export const LOOK_STATE = { waiting: 'waiting_approval', stopped: 'error', working: 'working', paused: 'background', finished: 'idle' } as const satisfies Record<AgentLook, string>
+
+export const lookLabel = (look: AgentLook): string => (look === 'paused' ? 'waiting on background work' : stateLabel(LOOK_STATE[look]).toLowerCase())
 
 export type FoldCount = { look: (typeof FOLD_LOOKS)[number]; count: number }
 

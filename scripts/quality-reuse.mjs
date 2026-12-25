@@ -3,6 +3,7 @@ import { OS_LAYER } from '../tooling/os-layer.js'
 
 export const SHARED = [
   { name: '@cc/protocol', entry: 'packages/protocol/src/index.ts' },
+  { name: '@cc/protocol/sidebar-layout', entry: 'packages/protocol/src/sidebar-layout/index.ts' },
   { name: '@cc/common', entry: 'packages/common/src/index.ts' },
   { name: '@cc/core', entry: 'packages/core/src/index.ts' },
 ]

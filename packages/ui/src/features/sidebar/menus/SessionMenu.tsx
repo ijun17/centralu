@@ -1,6 +1,6 @@
 import type { SessionSummary } from '@cc/core'
 import { MenuDivider, MenuItem, thenClose } from '../../../components/Menu.jsx'
-import { RowMenu } from './RowMenu.jsx'
+import { RowMenu, type RowMenuAnchor } from './RowMenu.jsx'
 
 export function SessionMenu({
   open,
@@ -14,7 +14,7 @@ export function SessionMenu({
 }: {
   open: boolean
   session: SessionSummary
-  anchorEl: HTMLElement | null
+  anchorEl: RowMenuAnchor
   onClose: () => void
   onRename: () => void
   onStar: () => void

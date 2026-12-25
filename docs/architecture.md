@@ -41,7 +41,7 @@ What two builds owe each other is in [compatibility.md](compatibility.md).
 
 | Package | May depend on | Never |
 |---|---|---|
-| `ui` | core, common, platform/ports, protocol (through `@cc/protocol/client`), React | platform/web, platform/tauri, `@tauri-apps/*`, fetch or WebSocket directly |
+| `ui` | core, common, platform/ports, protocol (through `@cc/protocol/client`; the sidebar also `@cc/protocol/sidebar-layout`), React | platform/web, platform/tauri, `@tauri-apps/*`, fetch or WebSocket directly |
 | `core` | common, protocol | React, DOM, any IO |
 | `common` | nothing | every other package, React, DOM, any IO |
 | `platform/ports` | protocol | implementation code |

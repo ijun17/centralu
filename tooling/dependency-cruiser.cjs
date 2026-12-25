@@ -240,10 +240,10 @@ module.exports = {
     },
     {
       name: 'screen-takes-protocol-through-client',
-      comment: "ui, platform, core and the apps import the protocol only through '@cc/protocol/client' (packages/protocol/src/client.ts), which leaves out the host-only schemas (#1648).",
+      comment: "ui, platform, core and the apps import the protocol only through '@cc/protocol/client' (packages/protocol/src/client.ts), which leaves out the host-only schemas (#1648); the sidebar draws a layout file through '@cc/protocol/sidebar-layout'.",
       severity: 'error',
       from: { path: '^(packages/(ui|platform|core)|apps/[^/]+)/src/', pathNot: ['\.test-helpers\.tsx?$'] },
-      to: { path: '^packages/protocol/src/', pathNot: ['^packages/protocol/src/client\.ts$'] },
+      to: { path: '^packages/protocol/src/', pathNot: ['^packages/protocol/src/(client|sidebar-layout/index)\.ts$'] },
     },
     {
       name: 'no-test-helpers-in-shipped-code',

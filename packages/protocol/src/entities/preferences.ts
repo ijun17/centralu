@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { isRecord } from '../tolerant.js'
 import { AgentModels } from './tools.js'
+import { LAYOUT_LIMITS } from '../sidebar-layout/limits.js'
+
+const LayoutText = z.string().max(LAYOUT_LIMITS.chars).nullable()
 
 export const ThemeMode = z.enum(['dark', 'light', 'system'])
 export type ThemeMode = z.infer<typeof ThemeMode>
@@ -132,6 +135,7 @@ export const UiPreferences = z.object({
   continueAfterLimit: z.boolean().optional(),
   continueOnNetwork: z.boolean().optional(),
   foldedGroups: z.array(z.string().max(300)).max(500),
+  sidebarLayout: z.object({ now: LayoutText, before: LayoutText }).optional(),
   notifyPolicy: z
     .unknown()
     .transform((v) => readNotifyPolicy(v))

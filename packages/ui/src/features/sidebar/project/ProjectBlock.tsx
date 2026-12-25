@@ -12,6 +12,7 @@ import { GROUP_END } from '../layout.js'
 import { Fold } from '../../../components/Fold.jsx'
 import { TrustAsk } from './TrustAsk.jsx'
 import { AppRows } from '../apps/AppRows.jsx'
+import { useRowsUi } from '../rows/rowsUi.js'
 import { PendingSessionRow } from '../rows/PendingSessionRow.jsx'
 import { ProjectHeader } from './ProjectHeader.jsx'
 import { PlacesHeader } from './PlacesHeader.jsx'
@@ -26,10 +27,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
   const starting = useStore((s) => s.startingSessions[projectId])
   const newSessionOpen = useStore((s) => s.newSessionFor === projectId)
   const openNewSession = useStore((s) => s.openNewSession)
-  const [confirming, setConfirming] = useState<string | null>(null)
-  const [handingOff, setHandingOff] = useState<string | null>(null)
-  const [sessionMenu, setSessionMenu] = useState<{ id: string; el: HTMLElement } | null>(null)
-  const [renaming, setRenaming] = useState<string | null>(null)
+  const { rows, dialogs } = useRowsUi()
   const reorderProjects = useStore((s) => s.reorderProjects)
   const open = useIsProjectOpen(projectId)
   const askingTrust = useStore((s) => s.trustAsk === projectId)
@@ -88,12 +86,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
           projectId={projectId}
           sessions={sessions}
           groupedSessions={groupedSessions}
-          renaming={renaming}
-          setRenaming={setRenaming}
-          sessionMenu={sessionMenu}
-          setSessionMenu={setSessionMenu}
-          setHandingOff={setHandingOff}
-          setConfirming={setConfirming}
+          {...rows}
         />
         <PendingSessionRow projectId={projectId} sessions={sessions} />
         <AppRows apps={projectApps} sessionsByApp={groupedSessions.byApp} testId={`project-apps-${project.name}`} />
@@ -105,10 +98,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
       <ProjectSessionDialogs
         defaultTool={project.defaultTool ?? ''}
         sessions={sessions}
-        confirming={confirming}
-        setConfirming={setConfirming}
-        handingOff={handingOff}
-        setHandingOff={setHandingOff}
+        {...dialogs}
       />
     </section>
   )

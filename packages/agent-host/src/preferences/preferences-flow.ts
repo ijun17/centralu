@@ -1,4 +1,5 @@
 import { UPDATE_AGENT_CLIS, HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, type LineHeight, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { LAYOUTS, layoutNamed, readSidebarLayout, layoutWithoutComments, type LayoutFault } from '@cc/protocol/sidebar-layout'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 import type { FlowAnswer } from '../kernel/tool-answers.js'
@@ -21,9 +22,12 @@ export type PreferenceChanges = {
   agentModels?: Record<string, Partial<Record<'light' | 'standard' | 'heavy', { model: string; effort?: string } | null>>>
   themeFile?: { id?: string; name: string; base: 'dark' | 'light'; tokens: Record<string, string> }
   deleteThemeFile?: string
+  sidebarLayout?: string
 }
 
 export type ThemeChoice = { id: string; name: string; base: 'dark' | 'light'; file: boolean }
+
+export type LayoutPart = 'now' | 'rules'
 
 export type PreferenceFacts = {
   prefs: UiPreferences
@@ -76,6 +80,10 @@ export type PreferencesTexts = {
   noThemeFile(id: string): string
   themeFileRemoved(id: string, keptAt: string, back: boolean): string
   themeNotPicked(why: string): string
+  layout(now: string | null, part: LayoutPart): string
+  noSuchLayout(name: string): string
+  layoutFaults(faults: readonly LayoutFault[]): string
+  layoutWarnings(warnings: readonly string[]): string
   failed(part: PreferencePart, why: string): string
   answer(done: readonly string[], failed: readonly string[]): string
   denied(stays: PreferenceStays): string
@@ -127,7 +135,7 @@ export class PreferencesFlow {
     return withWindow(this.host.window(), this.texts.noWindow, run)
   }
 
-  get(themeFile?: string): Promise<FlowAnswer> {
+  get(themeFile?: string, sidebarLayout?: LayoutPart): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const [prefs, themes, sleep, updates, versions] = await Promise.allSettled([
         call('prefs.get', {}),
@@ -137,6 +145,7 @@ export class PreferencesFlow {
         call('agents.versions', { force: false }),
       ])
       if (prefs.status === 'rejected') return { ok: false, error: this.texts.unread(prefs.reason instanceof Error ? prefs.reason.message : String(prefs.reason)) }
+      if (sidebarLayout) return { ok: true, text: this.texts.layout(prefs.value.sidebarLayout?.now ?? null, sidebarLayout) }
       const value = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === 'fulfilled' ? r.value : null)
       const files = value(themes)
       const text = this.texts.settings({
@@ -152,7 +161,7 @@ export class PreferencesFlow {
       let theme: ThemeChoice | null = null
       const done: string[] = []
       const failed: string[] = []
-      const modelWarnings: string[] = []
+      const notes: string[] = []
       const file = changes.themeFile
       if (file !== undefined) {
         const bad = this.themeFileRefusal(file)
@@ -180,7 +189,7 @@ export class PreferencesFlow {
         const merged = await this.mergedAgentModels(call, changes.agentModels)
         if (typeof merged === 'string') return { ok: false, error: merged }
         patch.agentModels = merged.models
-        modelWarnings.push(...merged.warnings)
+        notes.push(...merged.warnings)
       }
       if (changes.lineHeight !== undefined) patch.lineHeight = changes.lineHeight
       if (changes.sendWithModifierEnter !== undefined) patch.sendWithModifierEnter = changes.sendWithModifierEnter
@@ -190,6 +199,19 @@ export class PreferencesFlow {
         const keys = await this.foldedKeys(call, changes.foldedGroups)
         if (typeof keys === 'string') return { ok: false, error: keys }
         patch.foldedGroups = keys
+      }
+      if (changes.sidebarLayout !== undefined) {
+        const given = changes.sidebarLayout.trim()
+        const file = layoutNamed(given) ?? changes.sidebarLayout
+        const text = layoutWithoutComments(file).trim()
+        const isOwn = given === '' || text === LAYOUTS.centralu.text
+        if (!isOwn && !file.includes('<')) return { ok: false, error: this.texts.noSuchLayout(given) }
+        const reading = isOwn ? null : readSidebarLayout(file)
+        if (reading?.ok === false) return { ok: false, error: this.texts.layoutFaults(reading.faults) }
+        if (reading?.layout.warnings.length) notes.push(this.texts.layoutWarnings(reading.layout.warnings))
+        const now = isOwn ? null : text
+        const held = (await call('prefs.get', {})).sidebarLayout ?? { now: null, before: null }
+        patch.sidebarLayout = now === held.now ? held : { now, before: held.now }
       }
       const parsed = UiPreferencesPatch.safeParse(patch)
       if (!parsed.success) return { ok: false, error: this.texts.issues(issuesOf(parsed.error)) }
@@ -231,7 +253,7 @@ export class PreferencesFlow {
       if (Object.keys(patch).length) {
         await attempt('appearance', async () => {
           const now = await call('prefs.set', { patch: toApply })
-          return [this.texts.appearance(now, Object.keys(patch), theme), ...modelWarnings].join(' ')
+          return [this.texts.appearance(now, Object.keys(patch), theme), ...notes].join(' ')
         })
       }
       const switches: Record<string, boolean> = Object.fromEntries(Object.entries(changes.notifications ?? {}).filter(([, v]) => v !== undefined))

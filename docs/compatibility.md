@@ -134,6 +134,10 @@ processes):
   `store-unreadable-rows.test.ts`.
 - **A new settings field goes at the top level of its record**, never inside a nested object: an older build writes a
   nested object back with only the fields it knows. Guard: `ui-preferences.test.ts`.
+- **A stored sidebar layout is read again by the window that draws it** (`readSidebarLayout`). One it cannot read gives the
+  built-in sidebar and a line in Settings, Appearance, and stays stored, so a file with a word of a newer build works
+  again there. A word of the format is never taken back or given another meaning: files hold it. Guard:
+  `sidebar-layout.test.ts` for the words; their meaning UNGUARDED.
 - A per-session `app_settings` key is `<name>:<sessionId>`, so the session's purge deletes it. Guard:
   `store-purge-settings.test.ts`.
 - **A linked machine's install lives in `<data>/remote/`**, one folder per version, beside the store it serves. The

@@ -3,7 +3,7 @@ import { machineProblem } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { giveFocusBack } from '../../../components/focusReturn.js'
 import { MenuDivider, MenuItem } from '../../../components/Menu.jsx'
-import { menuTrigger } from './RowMenu.jsx'
+import { menuTrigger, type RowMenuAnchor } from './RowMenu.jsx'
 import { connectAction, isTrying } from '../../settings/MachinesSection.jsx'
 
 export function ReconnectRow({
@@ -14,7 +14,7 @@ export function ReconnectRow({
 }: {
   machine: string
   projectName: string
-  anchorEl: HTMLElement | null
+  anchorEl: RowMenuAnchor
   onClose: () => void
 }) {
   const resultId = useId()

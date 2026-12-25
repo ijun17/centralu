@@ -2,6 +2,7 @@ import { useStore } from '../../store/store.js'
 import { useShortcut } from '../../app/shortcut.js'
 import { SettingsGroup, SettingsPage } from './SettingsLayout.jsx'
 import { SettingToggle } from './SettingToggle.jsx'
+import { SidebarLayoutSection } from './SidebarLayoutSection.jsx'
 import { ThemeSection } from './ThemeSection.jsx'
 import { TypographySection } from './TypographySection.jsx'
 
@@ -13,6 +14,7 @@ export function AppearancePage() {
     <SettingsPage title="Appearance" lead="The theme, the text, and how the message box behaves.">
       <ThemeSection />
       <TypographySection />
+      <SidebarLayoutSection />
 
       <SettingsGroup title="Message box">
         <SettingToggle
