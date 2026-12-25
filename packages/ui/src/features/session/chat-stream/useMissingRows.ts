@@ -6,10 +6,13 @@ import { useStore, type ChatItem } from '../../../store/store.js'
 const MEASURING_FRAMES = 10
 
 type HeldRow = { seq: number | undefined; start: number; end: number; topChanged?: boolean | undefined }
-type RowInView = { sessionId: string; seq: number | undefined; above: number | undefined; top: number; topChanged: boolean }
+type RowInView = { sessionId: string; seq: number | undefined; above: string; top: number; size: number; topChanged: boolean }
 
 const indexOf = (chat: ChatItem[], seq: number | undefined) => chat.findIndex((it) => it.seq === seq)
-const rowAbove = (chat: ChatItem[], seq: number | undefined) => chat[indexOf(chat, seq) - 1]?.seq
+const whatIsAbove = (chat: ChatItem[], seq: number | undefined) => {
+  const at = indexOf(chat, seq)
+  return chat[at - 1] === GAP_ROW ? `line, ${chat[at - 2]?.seq}` : `${chat[at - 1]?.seq}`
+}
 
 export function useMissingRows({
   sessionId,
@@ -56,17 +59,18 @@ export function useMissingRows({
     const side = readsBelowLine() ? rows.slice(lineAt + 1) : rows.slice(0, lineAt)
     const known = kept && !loading ? [kept, ...side] : side
     const row = known.find(beginsInView) ?? known.find(isInView) ?? side.findLast(({ start }) => top + start < 0) ?? side[0]
-    return row ? { sessionId, seq: row.seq, above: rowAbove(chat, row.seq), top: top + row.start, topChanged: row.topChanged ?? false } : null
+    if (!row) return null
+    return { sessionId, seq: row.seq, above: whatIsAbove(chat, row.seq), top: top + row.start, size: row.end - row.start, topChanged: row.topChanged ?? false }
   }
 
   const keepRow = (before: RowInView | null) => {
     const el = scrollRef.current
     if (!el || !held.current || before?.sessionId !== sessionId) return
     const row = virtualizer.measurementsCache[indexOf(chat, before.seq)]
-    const topChanged = before.topChanged || rowAbove(chat, before.seq) !== before.above
+    const topChanged = before.topChanged || whatIsAbove(chat, before.seq) !== before.above
     const height = row && heightDrawn(row.index)
     held.current.row = row && { seq: before.seq, start: row.start, end: row.end, topChanged: topChanged && height === undefined }
-    const textMoved = row && topChanged ? (height ?? row.size) - row.size : 0
+    const textMoved = row && topChanged ? (height ?? row.size) - before.size : 0
     const moved = row ? listTop() + row.start + textMoved - before.top : 0
     if (moved !== 0 && !stickToBottom.current) el.scrollTop += moved
     if (!row) return

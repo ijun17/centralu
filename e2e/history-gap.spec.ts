@@ -5,12 +5,12 @@ const ROWS = 1000
 const TARGET = 500
 const LANDING_FRAMES = 40
 
-async function jumpTo(page: Page, target: number, stored = ROWS) {
+async function jumpTo(page: Page, target: number, stored = ROWS, calls: { from: number; to: number } = { from: 0, to: 0 }) {
   await page.setViewportSize({ width: 1200, height: 700 })
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'long task')
   const id = await page.evaluate(
-    async (rows) => {
+    async ({ rows, tools }) => {
       const m = (window as any).__mock
       const store = (window as any).__store
       const sid = store.getState().focusedSessionId as string
@@ -19,6 +19,7 @@ async function jumpTo(page: Page, target: number, stored = ROWS) {
         Array.from({ length: rows }, (_, i) => {
           const seq = i + 1
           const row = { sessionId: sid, seq, ts: Date.UTC(2026, 0, 1) + seq * 1000 }
+          if (seq >= tools.from && seq <= tools.to) return { ...row, role: 'system', kind: 'tool_call', payload: { type: 'tool_call', callId: `c${seq}`, summary: { tool: 'Bash', title: `step ${seq}`, paths: [] } } }
           if (seq % 10 === 1) return { ...row, role: 'user', kind: 'text', payload: { text: `question ${seq}.` } }
           return { ...row, role: 'assistant', kind: 'text', payload: { text: `row ${seq}. ${'More words of this answer. '.repeat((seq * 7) % 40)}` } }
         }),
@@ -35,7 +36,7 @@ async function jumpTo(page: Page, target: number, stored = ROWS) {
       }
       return sid
     },
-    stored,
+    { rows: stored, tools: calls },
   )
   await expect(page.getByTestId('chat-stream')).toContainText(`row ${stored}.`)
   await nextFrames(page, LANDING_FRAMES)
@@ -139,12 +140,13 @@ for (const { from, share, edge } of [
   })
 }
 
-for (const { takes, target, first, oldestAfter } of [
+for (const { takes, target, first, oldestAfter, calls } of [
   { takes: 'take the day line from the first message', target: 500, first: 'question 401.', oldestAfter: 301 },
   { takes: 'go on in its bubble', target: 505, first: 'row 406.', oldestAfter: 306 },
+  { takes: 'take its tool calls into their fold', target: 505, first: 'row 409.', oldestAfter: 306, calls: { from: 402, to: 408 } },
 ]) {
   test(`earlier messages coming in at the top do not move what is read either, also when they ${takes}, and a failed load waits for the person (#3125)`, async ({ page }) => {
-    const id = await jumpTo(page, target)
+    const id = await jumpTo(page, target, ROWS, calls)
     const oldest = () => page.evaluate((sid) => (window as any).__store.getState().history[sid].oldestSeq, id)
     const stream = page.getByTestId('chat-stream')
     await stream.hover()

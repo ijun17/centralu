@@ -36,7 +36,7 @@ const list = {
   },
   querySelector: (row: string) => {
     const drawn = virtualizer.getVirtualItems().find(({ index }) => row === `[data-index="${index}"]`)
-    return drawn ? { offsetHeight: ROW + (scene.redrawn[Number(drawn.key)] ?? drawn.size - ROW) } : null
+    return drawn?.size ? { offsetHeight: ROW + (scene.redrawn[Number(drawn.key)] ?? drawn.size - ROW) } : null
   },
 }
 
@@ -185,8 +185,18 @@ describe('what is read stays in place as earlier messages come in', () => {
 
   it('a first message that fills the view and grows at its end while the page is on its way is not moved', () => {
     loadsWhileReading(0, { taller: { 35: 900 } })
-    shows({ taller: { 35: 950 } })
-    expect(page.top).toBe(0)
+    shows({ redrawn: { 35: 950 } })
+    expect([page.top, onScreen(36)]).toEqual([0, 1050])
+  })
+
+  it('also when the first message folds into the line of those that came in above it: the messages below stay', () => {
+    loadsWhileReading(0, { line: 40 })
+    pageComesIn(whole, { taller: { 35: -ROW } })
+    expect(onScreen(36)).toBe(140)
+    itsEventComes()
+    expect(onScreen(36)).toBe(140)
+    shows({ taller: { 33: 200, 35: -ROW } })
+    expect(onScreen(36)).toBe(140)
   })
 
   it('also a message that fills the view and grows at its end', () => {
@@ -389,6 +399,16 @@ describe('at a line for messages not loaded', () => {
     loadsWhileReading(1150, { chat: around, taller: { 10: 400 } }, true)
     pageComesIn([...upper, ...rows(11, 12), GAP_ROW, ...lower])
     expect(page.top).toBe(1150)
+  })
+
+  it('read above it, then scrolled below it, the first message there loses its day line to those that came in above the line: its text stays', () => {
+    loadsWhileReading(600, { chat: around }, true)
+    expect(useStore.getState().loadOlder).toHaveBeenCalledWith('s1', 'after')
+    personScrollsTo(1000)
+    itsEventComes()
+    expect(onScreen(21)).toBe(100)
+    pageComesIn([...upper, ...rows(11, 12), GAP_ROW, ...lower], { redrawn: { 21: -40 } })
+    expect([onScreen(21), onScreen(22)]).toEqual([140, 200])
   })
 
   it('scrolled past it while the page loads, the rows read now stay, not those read before', () => {
