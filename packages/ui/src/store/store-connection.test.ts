@@ -173,7 +173,7 @@ describe('the first screen (#3188)', () => {
     const listed = vi.spyOn(mock.projects, 'list')
     const breaksOff = async () => {
       mock.setConnectionState('disconnected')
-      throw new Error('Connection lost')
+      throw Object.assign(new Error('Connection lost'), { code: 'connection_lost' })
     }
     if (left === 'agents') vi.spyOn(mock.agents, 'known').mockImplementationOnce(breaksOff)
     else vi.spyOn(mock.sessions, 'list').mockImplementationOnce(breaksOff)
