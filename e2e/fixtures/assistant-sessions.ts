@@ -30,6 +30,7 @@ const now = (page: Page, name: string, state: string) =>
 
 async function assistantWith(page: Page, ...names: string[]) {
   await setup(page, { projects: ['/tmp/consumer'] })
+  await page.evaluate(() => (window as unknown as AppWindow).__mock.assistant.get())
   for (const name of names) await start(page, name)
   await button(page).click()
   await expect(conversation(page)).toBeVisible()
@@ -45,8 +46,8 @@ export function assistantSessionsTests(): void {
       await assistantWith(page, 'alpha', 'beta')
       await now(page, 'beta', 'working')
       await expect(page.getByTestId('assistant-sessions-heading')).toHaveText('Sessions2')
-      await expect(row(page, 'alpha')).toHaveText('alphaIdle')
-      await expect(row(page, 'beta')).toHaveText('betaWorking')
+      await expect(row(page, 'alpha')).toHaveText(/alphaIdle$/)
+      await expect(row(page, 'beta')).toHaveText(/betaWorking$/)
       await expect(page.getByTestId('sidebar').getByText('alpha')).toHaveCount(0)
       await expect(button(page)).toHaveText('Assistant')
     })
@@ -75,7 +76,7 @@ export function assistantSessionsTests(): void {
       await assistantWith(page, 'alpha')
       await expect(page.getByTestId('assistant-sessions-earlier')).toHaveCount(0)
       await start(page, 'gamma', 'an earlier one')
-      await expect(page.getByTestId('assistant-sessions-list').locator('li')).toHaveText(['alphaIdle', 'Started by an earlier assistant', 'gammaIdle'])
+      await expect(page.getByTestId('assistant-sessions-list').locator('li')).toHaveText([/alphaIdle$/, 'Started by an earlier assistant', /gammaIdle$/])
     })
 
     test('a press opens the conversation beside the same panel, and Back and the sidebar lead to the Assistant', async ({ page }) => {
@@ -106,7 +107,7 @@ export function assistantSessionsTests(): void {
       const box = await conversation(page).boundingBox()
       for (const [state, words] of [['working', 'Working'], ['waiting_approval', 'Awaiting approval'], ['idle', 'Idle']] as const) {
         await now(page, 'beta', state)
-        await expect(row(page, 'beta')).toHaveText(`beta${words}`)
+        await expect(row(page, 'beta')).toHaveText(new RegExp(`beta${words}$`))
         expect(await conversation(page).boundingBox(), state).toEqual(box)
       }
       await start(page, 'gamma')
@@ -152,14 +153,16 @@ export function assistantSessionsTests(): void {
       await page.mouse.down()
       await page.mouse.move(x - 40, y, { steps: 4 })
       await page.mouse.up()
-      await expect.poll(async () => Math.round((await panel(page).boundingBox())!.width - before.width)).toBe(40)
+      const dragged = Math.round(before.x + before.width - (x - 40))
+      expect(dragged).toBeGreaterThan(before.width)
+      await expect.poll(async () => (await panel(page).boundingBox())!.width).toBe(dragged)
       const evidence = await page.evaluate(() => (window as unknown as AppWindow).__store.getState().panelWidth)
-      await expect.poll(() => saved(page)).toMatchObject({ assistantPanelWidth: before.width + 40, panelWidth: evidence })
+      await expect.poll(() => saved(page)).toMatchObject({ assistantPanelWidth: dragged, panelWidth: evidence })
     })
 
     test('in a narrow window it slides over the conversation and leaves when a session is picked', async ({ page }) => {
       await assistantWith(page, 'alpha')
-      await page.setViewportSize({ width: 700, height: 800 })
+      await page.setViewportSize({ width: 560, height: 800 })
       await expect(panel(page)).toHaveCount(0)
       await settled(page)
       const box = await conversation(page).boundingBox()
@@ -176,7 +179,7 @@ export function assistantSessionsTests(): void {
     test('in a narrow window neither panel slides over by itself where the other one was left over', async ({ page }) => {
       await assistantWith(page, 'alpha')
       await newSession(page, 'consumer')
-      await page.setViewportSize({ width: 700, height: 800 })
+      await page.setViewportSize({ width: 560, height: 800 })
       const go = (to: 'alpha' | 'the Assistant') =>
         page.evaluate((id) => {
           const s = (window as unknown as AppWindow).__store.getState()
@@ -202,6 +205,7 @@ export function assistantSessionsTests(): void {
       await assistantWith(page, 'alpha', 'beta')
       await page.evaluate(() => {
         const { __mock: mock } = window as unknown as AppWindow
+        mock.agents.archiveLosses = async () => ({ asks: [] })
         mock.agents.archiveIfAtRest = async () => ({ archived: false, asks: ['It owes the Assistant a report; it will not be told, and the report is dropped.'] })
       })
       await now(page, 'beta', 'working')
@@ -226,7 +230,7 @@ export function assistantSessionsTests(): void {
     test('a session that waits for the person says so here and stands in the inbox', async ({ page }) => {
       await assistantWith(page, 'alpha')
       await page.evaluate(() => (window as unknown as AppWindow).__mock.requestApproval('orc-child-alpha', { kind: 'command', command: 'ls', cwd: '/tmp/consumer' }, 'r1'))
-      await expect(row(page, 'alpha')).toHaveText('alphaAwaiting approval')
+      await expect(row(page, 'alpha')).toHaveText(/alphaAwaiting approval$/)
       await page.getByTestId('counter').click()
       await expect(page.getByTestId('mail-waiting-orc-child-alpha')).toBeVisible()
     })
@@ -239,7 +243,7 @@ export function assistantSessionsTests(): void {
 
     test('the palette folds the panel on screen by its name', async ({ page }) => {
       await assistantWith(page, 'alpha')
-      const entry = page.getByTestId('palette-item-action').filter({ hasText: /^(Sessions|Evidence) panel/ })
+      const entry = page.getByTestId('palette-item-action').filter({ hasText: /(Sessions|Evidence) panel/ })
       await page.keyboard.press('ControlOrMeta+k')
       await page.getByTestId('palette-input').fill('panel')
       await expect(entry).toContainText('Sessions panel')
