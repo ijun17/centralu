@@ -476,12 +476,14 @@ class AcpWire implements ToolWire {
     while (this.settingsPending > 0) await this.settingsQueue
     const given: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
     const prompt: PromptBlock[] = this.lead ? [{ type: 'text', text: this.lead }, ...given] : given
-    if (turn.core.stopAsked || this.turn !== turn || this.conn.isClosed) return
+    if (this.turn !== turn || this.conn.isClosed) return
     turn.sent = true
     this.lead = null
     let result: PromptResult
     try {
-      result = PromptResult.parse(await this.conn.request('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS))
+      const answer = this.conn.request('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS)
+      if (turn.core.stopAsked) this.interrupt()
+      result = PromptResult.parse(await answer)
     } catch (err) {
       if (turn.refusal) {
         turn.core.end(this.refusedEnding(turn.refusal))
@@ -596,6 +598,7 @@ class AcpWire implements ToolWire {
   interrupt(): void {
     const turn = this.turn
     if (turn && !turn.sent) {
+      this.turn = null
       queueMicrotask(() => turn.core.end({ how: 'interrupted' }))
       return
     }
@@ -658,7 +661,7 @@ class AcpWire implements ToolWire {
 
   private resendLostCancel(): void {
     const turn = this.turn
-    if (!turn?.core.stopAsked || turn.cancelResent) return
+    if (!turn?.sent || !turn.core.stopAsked || turn.cancelResent) return
     turn.cancelResent = true
     this.conn.notify('session/cancel', { sessionId: this.conversation })
   }

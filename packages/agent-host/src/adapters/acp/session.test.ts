@@ -977,16 +977,18 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
-  it('a Stop while the pick is unanswered ends the turn at once, and its prompt is never sent', async () => {
+  it('a Stop while the pick is unanswered ends the turn at once, gives its message back before the queued one (#3154), and its prompt is never sent', async () => {
     const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
     const w = world(holdSet, {}, modelProfile)
     const s = await w.start()
     const peer = w.peers[0]!
     s.updateSettings!({ model: 'claude-opus-5-5' })
-    s.send('go')
+    s.send('go', { origin: { kind: 'human' } })
+    s.send('then this', { origin: { kind: 'human' } })
     await peer.next((m) => m.method === 'session/set_config_option')
     s.interrupt()
     expect(await w.event((e) => e.type === 'state_change' && e.state === 'waiting_input')).toMatchObject({ reason: 'interrupted' })
+    expect(w.events.flatMap((e) => (e.type === 'notice' ? [e.undelivered] : []))).toEqual([['go', 'then this']])
     peer.release('session/set_config_option', { result: {} })
     s.send('next')
     await peer.next(isPrompt)
@@ -995,8 +997,8 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
-  it('a new message ends a turn whose prompt waits on a pick at once, under interruptForInput', async () => {
-    const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
+  it('a new message leaves a prompt that waits on a pick its place, and interrupts it once it is sent, under interruptForInput (#3154)', async () => {
+    const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' || method === 'session/prompt' ? { hold: true } : scriptWithModels(method, params, peer))
     const w = world(holdSet, {}, { ...modelProfile, shape: { ...modelProfile.shape, interruptForInput: true } })
     const s = await w.start()
     const peer = w.peers[0]!
@@ -1004,11 +1006,34 @@ describe('model and effort selection in ACP session', () => {
     s.send('first')
     await peer.next((m) => m.method === 'session/set_config_option')
     s.send('second', { origin: { kind: 'human' } })
-    expect(await w.event((e) => e.type === 'state_change' && e.state === 'waiting_input')).toMatchObject({ reason: 'interrupted' })
+    peer.update(SID, { sessionUpdate: 'usage_update', used: 1_000, size: 200_000 })
+    await w.event((e) => e.type === 'context_update')
+    await new Promise((r) => setImmediate(r))
     peer.release('session/set_config_option', { result: {} })
-    await peer.next(isPrompt)
-    expect(peer.received.filter(isPrompt).map((m) => JSON.stringify(m.params))).toEqual([expect.stringContaining('second')])
+    await peer.next((m) => m.method === 'session/cancel')
+    await new Promise((r) => setImmediate(r))
+    peer.release('session/prompt', { result: { stopReason: 'cancelled' } })
+    expect(await w.event((e) => e.type === 'state_change' && e.state === 'waiting_input')).toMatchObject({ reason: 'interrupted' })
+    await peer.next((m) => isPrompt(m) && JSON.stringify(m).includes('second'))
+    expect(peer.received.flatMap((m) => (isPrompt(m) ? [(m.params as { prompt: { text: string }[] }).prompt.at(-1)?.text] : m.method === 'session/cancel' ? ['cancel'] : []))).toEqual(['first', 'cancel', 'second'])
+    expect(w.events.filter((e) => e.type === 'notice')).toEqual([])
     await s.dispose()
+  })
+
+  it('a Stop or a close after a new message came gives both back once, neither sent (#3154)', async () => {
+    for (const stopped of [true, false]) {
+      const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
+      const w = world(holdSet, {}, { ...modelProfile, shape: { ...modelProfile.shape, interruptForInput: true } })
+      const s = await w.start()
+      s.updateSettings!({ model: 'claude-opus-5-5' })
+      s.send('first', { origin: { kind: 'human' } })
+      s.send('second', { origin: { kind: 'human' } })
+      await w.peers[0]!.next((m) => m.method === 'session/set_config_option')
+      if (stopped) s.interrupt()
+      await s.dispose()
+      expect(w.events.flatMap((e) => (e.type === 'notice' ? [e.undelivered] : [])), `stopped: ${stopped}`).toEqual([['first', 'second']])
+      expect(w.peers[0]!.methods()).not.toContain('session/prompt')
+    }
   })
 
   describe('a message that waits for a pick when its process goes (#3152)', () => {
