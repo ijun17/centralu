@@ -144,6 +144,7 @@ class Handle implements SessionHandle {
   sent: string[] = []
   disposed = false
   private closing = false
+  queuedInputs?: () => number
   constructor(
     readonly sessionId: string,
     readonly opts: CreateSessionOpts,
@@ -262,6 +263,15 @@ describe('a session put to sleep, on the sessions module', () => {
     expect(await mgr.processes.sleepSession(id)).toBe(false)
     expect(h.disposed).toBe(false)
     h.emit({ type: 'background_tasks', sessionId: id, live: [], ended: [{ id: 't1', kind: 'shell', description: 'npm run dev', status: 'completed' }] })
+    expect(await mgr.processes.sleepSession(id)).toBe(true)
+  })
+
+  it('stays awake while a message waits in the tool, which would go with the process (#3141)', async () => {
+    const id = await idleSession()
+    adapter.last.queuedInputs = () => 1
+    expect(await mgr.processes.sleepSession(id)).toBe(false)
+    expect(adapter.last.disposed).toBe(false)
+    adapter.last.queuedInputs = () => 0
     expect(await mgr.processes.sleepSession(id)).toBe(true)
   })
 

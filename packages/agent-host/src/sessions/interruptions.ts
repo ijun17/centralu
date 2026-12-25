@@ -1,4 +1,4 @@
-import { failureExcerpt, type Interruption, type NormalizedEvent } from '@cc/protocol'
+import { failureExcerpt, waitStands, type Interruption, type NormalizedEvent, type SessionState } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
 import { isNetworkFailure, isPlanLimit, planLimitResetAt } from './error-kind.js'
 
@@ -6,7 +6,7 @@ export function interruptionAfter(
   e: NormalizedEvent,
   now: number,
   endedTurn: boolean,
-  session: { limit?: SessionLimit | null; interruption?: Interruption | null } = {},
+  session: { state?: SessionState; lastError?: string | null; limit?: SessionLimit | null; interruption?: Interruption | null } = {},
 ): Interruption | null | undefined {
   const limit = session.limit ?? undefined
   switch (e.type) {
@@ -27,19 +27,23 @@ export function interruptionAfter(
       const resetAt = limitReset(e, limit, now)
       return resetAt !== undefined && resetAt !== current.resetAt ? { ...current, resetAt } : undefined
     }
+    case 'notice':
+      if (!e.closed || session.state === 'error' || session.lastError != null || waitStands(session.interruption)) return undefined
+      return { reason: 'interrupted', at: now, undelivered: true }
     case 'turn_complete':
       return null
     case 'state_change':
       if (e.state === 'working') return null
       if (e.state === 'waiting_input' && e.reason === INTERRUPTED_BY_TOOL) return { reason: 'interrupted', at: now }
-      if (e.state === 'waiting_input' && e.reason === 'interrupted') return null
+      if (e.state === 'waiting_input' && e.reason === 'interrupted') return session.interruption?.undelivered ? undefined : null
       return undefined
     default:
       return undefined
   }
 }
 
-function raisedAgain(standing: Interruption | null | undefined, error: string, now: number): Interruption | undefined {
+function raisedAgain(standing: Interruption | null | undefined, error: string, now: number): Interruption | null | undefined {
+  if (standing?.undelivered) return null
   const itsOwnError = standing?.reason === 'limit' && isPlanLimit(error)
   if (!standing || itsOwnError) return undefined
   return unseenFrom(now, standing)

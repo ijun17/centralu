@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Interruption, SessionState } from './entities.js'
 import { failureExcerpt } from './session-state.js'
-import { inInbox, readNumberOf, stopOfReadNumbered, stopSeen, turnStop, type StopMark } from './turn-stop.js'
+import { continuable, inInbox, readNumberOf, stopOfReadNumbered, stopSeen, turnStop, type StopMark } from './turn-stop.js'
 
 const stop = (state: SessionState, interruption?: Interruption | null) => turnStop({ state, interruption })
 
@@ -33,6 +33,19 @@ describe('turnStop: why the last turn stopped, from what the host said (#698, #1
   it('says how often Centralu continued a stop it then left to the person (#2360)', () => {
     expect(stop('error', { reason: 'limit', at: 1, resetAt: 5, gaveUpAfter: 3 })).toEqual({ kind: 'stopped', reason: 'limit', resetAt: 5, gaveUpAfter: 3, error: true })
     expect(stop('error', { reason: 'network', at: 1, gaveUpAfter: 5 })).toEqual({ kind: 'stopped', reason: 'network', gaveUpAfter: 5, error: true })
+  })
+
+  it('says when the stop left a message of the person undelivered (#3111)', () => {
+    expect(stop('waiting_input', { reason: 'interrupted', at: 1, undelivered: true })).toEqual({ kind: 'stopped', reason: 'interrupted', undelivered: true, error: false })
+  })
+
+  it('offers to continue a wait and a turn cut short, and not an error or a message the agent never got (#3111)', () => {
+    const offered = (state: SessionState, i?: Interruption) => continuable(stop(state, i))
+    expect(offered('idle', { reason: 'network', at: 1, autoContinue: { tries: 1 } })).toBe(true)
+    expect(offered('waiting_input', { reason: 'interrupted', at: 1 })).toBe(true)
+    expect(offered('waiting_input', { reason: 'interrupted', at: 1, undelivered: true })).toBe(false)
+    expect(offered('error')).toBe(false)
+    expect(offered('idle')).toBe(false)
   })
 
   it('is an error when the state is error and no interruption says the turn was cut short', () => {

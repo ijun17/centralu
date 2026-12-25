@@ -141,7 +141,7 @@ describe('codex /compact — runs as a function', () => {
     const h = await session((e) => events.push(e))
     h.send('/compact')
     await tick()
-    h.send('mine', { origin: { kind: 'human' } })
+    h.send('a notice\n\nmine', { words: 'mine' })
     h.send('from another session')
     h.interrupt()
     expect(events.filter((e) => (e as { type: string }).type === 'notice' || (e as { type: string }).type === 'error')).toEqual([

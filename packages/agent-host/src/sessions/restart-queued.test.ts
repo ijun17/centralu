@@ -238,6 +238,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     await eventually(() => said().length === 1)
     expect(owes()).toEqual([asked])
     expect(session().state).not.toBe('error')
+    expect(session().interruption ?? null).toBeNull()
   })
 
   it('a change of permission hands back a message the CLI had taken and not answered, in the same notice, and not the one its turn answered', async () => {
@@ -251,6 +252,8 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     await eventually(() => cli.runs.length === before + 1)
     await eventually(() => said().length === 1)
     expect(events.flatMap((e) => (e.type === 'notice' && e.sessionId === id && e.undelivered ? [e.undelivered] : []))).toEqual([['and the docs']])
+    expect(session()).toMatchObject({ interruption: { reason: 'interrupted', undelivered: true } })
+    expect(store.sessions.listSessions().find((s) => s.id === id)?.interruption).toMatchObject({ undelivered: true })
   })
 
   it('a message the CLI took in the middle of a turn still holds a restart when the CLI names no input in its results', async () => {

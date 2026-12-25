@@ -1,5 +1,5 @@
 import { takesDone, type InboxItem } from '@cc/core'
-import { CONTINUE_WORDS, turnStop } from '@cc/protocol/client'
+import { CONTINUE_WORDS, continuable, turnStop } from '@cc/protocol/client'
 import { Button, type ButtonProps } from '../../components/Button.js'
 import { useStore } from '../../store/store.js'
 
@@ -7,7 +7,7 @@ export const opensAs = (it: InboxItem): string => (it.arrival ? 'Open mini app' 
 
 export function ContinueButton({ it, at, ...look }: { it: InboxItem; at: 'inbox' | 'pane' } & Pick<ButtonProps, 'shape' | 'size'>) {
   const stop = turnStop(it)
-  if (stop === null || stop.kind === 'error') return null
+  if (!continuable(stop)) return null
   return (
     <Button
       {...look}
@@ -16,7 +16,7 @@ export function ContinueButton({ it, at, ...look }: { it: InboxItem; at: 'inbox'
       title={`Sends "${CONTINUE_WORDS}"`}
       data-testid={`${at}-continue-${it.id}`}
     >
-      {stop.kind === 'wait' ? 'Continue now' : 'Continue'}
+      {stop?.kind === 'wait' ? 'Continue now' : 'Continue'}
     </Button>
   )
 }
