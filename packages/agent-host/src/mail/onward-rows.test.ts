@@ -22,10 +22,12 @@ it('keeps 500 receipts for each computer and says how many of the oldest were dr
   expect(waitingFor(store, 'm2')).toHaveLength(3)
 })
 
-it('drops the receipts of a computer that is no longer linked when others are kept', () => {
+it('drops the receipts of a computer that is no longer linked when others are kept, and keeps no new ones for it', () => {
   const store = memory()
   keepOnward(store, 'gone', rows(2), linked)
   keepOnward(store, 'm1', rows(1), (computer) => computer !== 'gone')
+  expect(store.read().map((w) => w.computer)).toEqual(['m1'])
+  keepOnward(store, 'gone', rows(1), (computer) => computer !== 'gone')
   expect(store.read().map((w) => w.computer)).toEqual(['m1'])
 })
 

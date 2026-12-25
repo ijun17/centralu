@@ -20,12 +20,13 @@ export function waitingFor(store: OnwardStore | undefined, computer: string): On
 export function keepOnward(store: OnwardStore | undefined, computer: string, rows: readonly MailRowState[], linked: (computer: string) => boolean): number {
   const before = store?.read() ?? []
   const newest = new Map<string, OnwardRow>()
-  for (const w of [...before.filter((b) => b.computer === computer), ...rows.map((row) => ({ computer, row }))]) {
+  const all = [...before, ...rows.map((row) => ({ computer, row }))].filter((w) => linked(w.computer))
+  for (const w of all.filter((a) => a.computer === computer)) {
     const key = `${w.row.messageId}|${w.row.recipient}`
     newest.delete(key)
     newest.set(key, w)
   }
-  const after = [...before.filter((b) => b.computer !== computer && linked(b.computer)), ...[...newest.values()].slice(-ONWARD_MAX)]
+  const after = [...all.filter((a) => a.computer !== computer), ...[...newest.values()].slice(-ONWARD_MAX)]
   if (JSON.stringify(after) !== JSON.stringify(before)) store?.write(after)
   return Math.max(0, newest.size - ONWARD_MAX)
 }
