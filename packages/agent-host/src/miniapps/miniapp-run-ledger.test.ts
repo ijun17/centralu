@@ -43,7 +43,7 @@ describe('what the store keeps of a failed call', () => {
   })
 
   it('holds no part of a secret that lies across the cut', () => {
-    const text = `${'y'.repeat(KEPT - 50)}${`${SECRET} `.repeat(20)}`
+    const text = `${'y'.repeat(KEPT - 58)}${`${SECRET} `.repeat(20)}`
     expect(JSON.stringify(failedRun({ body: text }, text))).not.toContain(SECRET.slice(0, 4))
   })
 })
