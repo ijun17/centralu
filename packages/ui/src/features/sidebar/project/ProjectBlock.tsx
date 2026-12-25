@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { appKeyOf, isAway } from '@cc/core'
+import { isAway } from '@cc/core'
 import { groupProjectAppSessions } from '../tree.js'
 import { rootAppOf, useStore } from '../../../store/store.js'
 import { NewSessionDialog } from '../../project/NewSessionDialog.jsx'
@@ -39,7 +39,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
   const projectApps = useMemo(() => apps.filter((a) => a.info !== root), [apps, root])
   const groupedSessions = useMemo(() => groupProjectAppSessions(sessions, projectApps.map((app) => app.appId), projectId), [sessions, projectApps, projectId])
   const rowOnScreen = useStore((s) =>
-    s.view === 'app' ? projectApps.some((a) => a.key === appKeyOf(s.focusedApp)) : sessions.some((x) => x.id === s.focusedSessionId),
+    s.view === 'app' ? projectApps.some((a) => a.projectId === s.focusedApp?.projectId && a.appId === s.focusedApp.appId) : sessions.some((x) => x.id === s.focusedSessionId),
   )
   const [deleting, setDeleting] = useState(false)
   const folded = useStore((s) => s.foldedProjects.includes(projectId))
