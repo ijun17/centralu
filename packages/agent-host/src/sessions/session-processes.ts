@@ -3,7 +3,7 @@ import type { SessionAccess } from './session-access.js'
 import type { ExternalConversations } from './external-conversations.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { RunningConfig, SessionCore, SessionTable } from './session-core.js'
-import type { RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
+import { lossWithoutStop, type RebuildCause, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { SessionRecord } from './session-record.js'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
@@ -46,6 +46,8 @@ export class SessionProcesses {
   >()
   readonly processesClosing = new Map<string, Promise<void>>()
   readonly leaving = new Map<string, WakeRefused>()
+  private picks = 0
+  private readonly lastPick = new WeakMap<Readonly<SessionInfo>, number>()
   async resumeSession(
     sessionId: string,
   ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }> {
@@ -109,7 +111,13 @@ export class SessionProcesses {
     this.own().access.notBeingRemoved(sessionId)
     this.own().tenure.refuseWhileLettingGo()
     const m = this.host.sessionOf(sessionId)
-    if (m.tool === tool) return { ...m, live: this.host.handles.has(sessionId) }
+    const asItIs = () => ({ ...m, live: this.host.handles.has(sessionId) })
+    const pick = ++this.picks
+    if (m.tool === tool) {
+      this.lastPick.set(m, pick)
+      await this.processesClosing.get(sessionId)
+      return asItIs()
+    }
 
     const adapter = this.host.adapters.get(tool)
     if (!adapter) throw rpcError(`Unknown tool: ${tool}`, 'tool_not_installed')
@@ -120,31 +128,38 @@ export class SessionProcesses {
     if (!d.installed || !d.loggedIn) {
       throw rpcError(`Cannot use ${tool}: ${d.detail}`, 'tool_not_installed')
     }
-    const from = m.tool
-    const stillHere = () => {
+    const outdated = () => {
       if (this.host.meta.get(sessionId) !== m) throw sessionNotFound(sessionId)
-      if (m.tool !== from) throw rpcError(`The session switched to ${m.tool} meanwhile`)
+      if ((this.lastPick.get(m) ?? 0) > pick) return true
+      this.lastPick.set(m, pick)
+      return false
     }
-    stillHere()
+    const late = outdated()
+    if (this.processesClosing.has(sessionId)) await this.processesClosing.get(sessionId)
+    if (late || m.tool === tool) return asItIs()
 
+    const change = () => {
+      if (outdated()) return
+      const before = m.interruption ?? null
+      const interruption = lossWithoutStop(before)
+      this.own().starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null, interruption })
+      this.own().turnContinue.forget(sessionId)
+      this.own().context.selfCompaction.forget(sessionId)
+      if (interruption !== before) this.host.emit({ type: 'interruption', sessionId, interruption })
+      this.own().events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
+    }
     const old = this.host.handles.get(sessionId)
-    if (old) {
-      await old.dispose().catch(() => {})
-      stillHere()
-      this.host.dropHandle(sessionId)
-      this.running.delete(sessionId)
-      this.own().record.closeStream(sessionId)
-      this.endTurnWithProcess(sessionId)
+    if (!old) change()
+    else {
+      await this.closing(sessionId, old.dispose().catch(() => {}).then(() => {
+        this.host.dropHandle(sessionId)
+        this.running.delete(sessionId)
+        this.processEnded(sessionId)
+        change()
+      }))
     }
 
-    const interrupted = !!m.interruption
-    this.own().starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null, interruption: null })
-    this.own().turnContinue.forget(sessionId)
-    this.own().context.selfCompaction.forget(sessionId)
-    if (interrupted) this.host.emit({ type: 'interruption', sessionId, interruption: null })
-    this.own().events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
-
-    return { ...m, live: false }
+    return asItIs()
   }
 
   sessionIdle(sessionId: string): SessionIdle {
