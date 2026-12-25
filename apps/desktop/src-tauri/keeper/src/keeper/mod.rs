@@ -69,8 +69,12 @@ pub fn log_line(data: &Path, tag: &str, msg: &str) {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(log_path(data)) {
-        let _ = writeln!(f, "[{tag}] {msg}");
+        let _ = writeln!(f, "{}", stamped(tag, msg));
     }
+}
+
+fn stamped(tag: &str, msg: &str) -> String {
+    format!("{} [{tag}] {msg}", crate::os::utc_now())
 }
 
 pub use content_verify::{hex, sha256_file};

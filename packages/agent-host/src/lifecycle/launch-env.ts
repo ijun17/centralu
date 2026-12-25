@@ -10,6 +10,7 @@ export type LaunchEnv = {
   token: string | undefined
   tokenOnStdin: boolean
   serveState: string | undefined
+  shellPath: string | undefined
 }
 
 type ServeFrom = { hub?: string; ssh?: string }
@@ -24,6 +25,7 @@ export const LAUNCH_VARIABLES = [
   'CC_HOST_TOKEN',
   'CC_HOST_TOKEN_ON_STDIN',
   'CC_SERVE_STATE',
+  'CC_SHELL_PATH',
   'CC_HOST_URL',
   'CC_HOST_CREDENTIAL',
   'CLAUDE_CODE_MESSAGING_SOCKET',
@@ -55,6 +57,7 @@ export function takeLaunchEnv(env: Record<string, string | undefined> = process.
     token: env.CC_HOST_TOKEN,
     tokenOnStdin: env.CC_HOST_TOKEN_ON_STDIN === '1',
     serveState: env.CC_SERVE === '1' ? env.CC_SERVE_STATE || undefined : undefined,
+    shellPath: env.CC_SHELL_PATH || undefined,
   }
   for (const name of LAUNCH_VARIABLES) delete env[name]
   return launch
