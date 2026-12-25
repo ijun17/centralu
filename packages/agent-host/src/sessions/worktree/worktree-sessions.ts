@@ -89,7 +89,7 @@ export class WorktreeSessions {
       projects: () => modules().projects,
       pathFor: (projectId, id) => this.worktreePathFor(projectId, id),
       owned: (path) => this.leftovers.owned(path),
-      whileHeld: (...asked) => this.whileHeld(...asked),
+      holdingFolder: (...asked) => this.holdingFolder(...asked),
       discard: (...asked) => this.discardHeld(...asked),
     })
   }
@@ -192,7 +192,7 @@ export class WorktreeSessions {
       throw kept(why)
     }
     if (this.own().archive.trash.archiveBusy(sid)) return refused(REMOVED_NOW)
-    await this.whileHeld(sid, holder.path, refused, async () => {
+    await this.holdingFolder(sid, holder.path, refused, async () => {
       const folder = worktreeFolderState(holder.path)
       if (typeof folder === 'object') throw kept(`cannot be read (${folder.unreachable})`)
       if (folder === 'present') {
@@ -209,7 +209,7 @@ export class WorktreeSessions {
     console.error(`[worktree] removed the archived session ${sid.slice(0, 8)}'s worktree at ${holder.path} to start a new one on ${branch}`)
   }
 
-  async whileHeld<T>(id: string, path: string, refused: (why: string, inside: readonly string[]) => T, remove: () => Promise<T>): Promise<T> {
+  async holdingFolder<T>(id: string, path: string, refused: (why: string, inside: readonly string[]) => T, remove: () => Promise<T>): Promise<T> {
     if (this.worktreeCleanup.has(id) || this.beingRemoved(path)) return refused(REMOVED_NOW, [])
     const inside = this.own().access.sessionsInside(path)
     if (inside.length) return refused(`has ${inside.map((name) => `"${name}"`).join(', ')} working in it`, inside)
@@ -224,7 +224,7 @@ export class WorktreeSessions {
   discardNewWorktree(cwd: string, worktree: Worktree, projectId: string, keepBranch = false): Promise<LeftBehind[]> {
     const { path } = worktree
     const refused = (why: string) => notRemoved([{ what: 'worktree', name: path, cause: `it ${why}` }])
-    return this.whileHeld(basename(path), path, refused, () => this.discardHeld(cwd, worktree, projectId, keepBranch))
+    return this.holdingFolder(basename(path), path, refused, () => this.discardHeld(cwd, worktree, projectId, keepBranch))
   }
 
   private async discardHeld(cwd: string, worktree: Worktree, projectId: string, keepBranch: boolean, recheck?: () => Promise<unknown>): Promise<LeftBehind[]> {

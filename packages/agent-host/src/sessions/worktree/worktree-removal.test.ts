@@ -5,11 +5,11 @@ import { realOs } from '../../os/real.js'
 import { fixtureGit } from '../../temp-dir.test-helpers.js'
 import { testHost, type TestHost } from '../../test-host.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
-import { adapter, create, project, repo, store, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
+import { adapter, create, project, repo, root, store, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
 
 useWorktreeWorld()
 
-const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } = realOs().files
+const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } = realOs().files
 const { join } = realOs().paths.path
 const git = (cwd: string, ...args: string[]) => fixtureGit(cwd, args).trim()
 
@@ -53,15 +53,21 @@ describe('a removal of a worktree folder (#3206)', () => {
   useWorktreeRepo()
   afterEach(() => vi.restoreAllMocks())
 
-  it.each([
-    ['in it', []],
-    ['in a folder below it', ['packages', 'one']],
-  ])('is refused for good and all while another session works %s: nothing is deleted, and it goes once that session is archived', async (_where, below) => {
+  const linked = (path: string) => {
+    const link = join(root, 'link')
+    symlinkSync(path, link, 'junction')
+    return link
+  }
+  it.each<[string, (path: string) => string]>([
+    ['in it', (path) => path],
+    ['in a folder below it', (path) => join(path, 'packages', 'one')],
+    ['in it through a link', linked],
+  ])('is refused for good and all while another session works %s: nothing is deleted, and it goes once that session is archived', async (_where, folderOf) => {
     const forgotten = vi.fn(async () => {})
     Object.assign(adapter, { deleteExternalConversation: forgotten })
     const s = await create(true)
     const path = s.worktree!.path
-    const at = join(path, ...below)
+    const at = folderOf(path)
     const helper = await helperIn(at)
     wtMgr.table.writeSession(wtMgr.table.sessionOf(s.id), { externalId: 'conversation' })
     store.sessions.upsertSession(wtMgr.table.sessionOf(s.id))

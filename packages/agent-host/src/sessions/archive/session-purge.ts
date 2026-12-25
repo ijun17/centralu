@@ -87,7 +87,7 @@ export class SessionPurge {
         refused(errorMessage(e).trim())
       })
     }
-    if (files.existsSync(path)) await worktrees.whileHeld(sessionId, path, (why, inside) => refused(`it ${why}`, inside), remove)
+    if (files.existsSync(path)) await worktrees.holdingFolder(sessionId, path, (why, inside) => refused(`it ${why}`, inside), remove)
     else await remove()
   }
 

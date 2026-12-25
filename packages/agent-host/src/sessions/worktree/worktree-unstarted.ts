@@ -29,7 +29,7 @@ type UnstartedDeps = {
   projects(): SessionsModules['projects']
   pathFor(projectId: string, id: string): string
   owned(path: string): boolean
-  whileHeld(id: string, path: string, refused: (why: string) => void, remove: () => Promise<void>): Promise<void>
+  holdingFolder(id: string, path: string, refused: (why: string) => void, remove: () => Promise<void>): Promise<void>
   discard(cwd: string, worktree: Worktree, projectId: string, keepBranch: boolean, recheck?: () => Promise<unknown>): Promise<LeftBehind[]>
 }
 
@@ -70,7 +70,7 @@ export class UnstartedWorktrees {
     const refused = (why: string) => {
       throw new Error(`${path} ${why}`)
     }
-    await this.d.whileHeld(id, path, refused, () => this.removeHeld(id, start, path))
+    await this.d.holdingFolder(id, path, refused, () => this.removeHeld(id, start, path))
   }
 
   private async removeHeld(id: string, start: StartingWorktree, path: string): Promise<void> {
