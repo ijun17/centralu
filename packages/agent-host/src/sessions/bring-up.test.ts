@@ -46,7 +46,7 @@ async function world() {
     expect(w.mgr.table.listSessions()).toEqual([])
     expect([...w.mgr.table.starting.keys(), ...w.mgr.table.handles.keys(), ...w.mgr.processes.running.keys()]).toEqual([])
     expect(w.store.sessions.listSessions().map((s) => s.id)).toEqual(stored)
-    expect(w.store.trash.listTrash()).toEqual([])
+    expect([...w.store.trash.trashedIds()]).toEqual([])
   }
   const wake = (id: string) => w.mgr.processes.resumeSession(id)
   const live = (id: string) => [w.mgr.table.isLive(id), w.mgr.processes.running.has(id)]

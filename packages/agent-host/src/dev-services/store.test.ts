@@ -327,7 +327,7 @@ describe('migrations', () => {
     for (const at of seen) expect(at.hits).toBe(at.messages)
     expect(seen.some((at) => at.messages > 0 && at.messages < n)).toBe(true)
     expect(s.sessions.listSessions().map((x) => x.id)).not.toContain('s1')
-    expect(s.trash.listTrash()).toEqual([])
+    expect(await s.trash.listTrash()).toEqual([])
     expect(s.messages.loadMessages('s1')).toEqual([])
     expect(fts()).toBe(0)
     s.close()
@@ -1528,7 +1528,7 @@ describe('the session archive (#204)', () => {
     expect(s.permissions.listApprovalRules()).toEqual([])
     expect(indexRowsOf(s, 's1')()).toBe(0)
     expect(s.messages.loadMessages('s1', 10)).toHaveLength(5)
-    expect(s.trash.listTrash().map((r) => [r.id, r.messages, r.record.projectId]).sort()).toEqual([
+    expect((await s.trash.listTrash()).map((r) => [r.id, r.messages, r.record.projectId]).sort()).toEqual([
       ['orch', 0, null],
       ['s1', 5, 'p1'],
     ])
@@ -1620,7 +1620,7 @@ describe('the session archive (#204)', () => {
       ['called-s1', null, null, true],
       ['ran-s1', null, null, false],
     ])
-    expect(s.trash.listTrash()).toEqual([])
+    expect(await s.trash.listTrash()).toEqual([])
     s.close()
   })
 
@@ -1643,7 +1643,7 @@ describe('the session archive (#204)', () => {
 
     expect(s.projects.listProjects()).toEqual([])
     expect(s.sessions.listSessions()).toEqual([])
-    const trash = s.trash.listTrash()
+    const trash = await s.trash.listTrash()
     expect(trash.map((r) => [r.id, r.messages])).toEqual(expect.arrayContaining([['s1', 3], ['s2', 2]]))
     expect(trash.find((r) => r.id === 's1')?.record).toEqual(KEEP_ALL)
     expect(s.messages.searchMessages('galaxy')).toEqual([])
@@ -1655,7 +1655,7 @@ describe('the session archive (#204)', () => {
     s.close()
   })
 
-  it('a store from before the session archive comes up with nothing in it, each step after v38 run once', () => {
+  it('a store from before the session archive comes up with nothing in it, each step after v38 run once', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-v39-'))
     const file = join(dir, 'store.db')
     try {
@@ -1674,7 +1674,7 @@ describe('the session archive (#204)', () => {
       expect(s.schemaVersion).toBe(LATEST_SCHEMA)
       expect(s.migrationsRun).toBe(LATEST_SCHEMA - 38)
       expect(s.sessions.listSessions().map((x) => x.id)).toEqual(['old'])
-      expect(s.trash.listTrash()).toEqual([])
+      expect(await s.trash.listTrash()).toEqual([])
       s.close()
     } finally {
       rmSync(dir, { recursive: true, force: true })
