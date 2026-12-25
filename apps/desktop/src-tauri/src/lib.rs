@@ -284,7 +284,7 @@ pub fn run() {
     let supervisor = Supervisor::new();
     let quit_approved = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -328,33 +328,31 @@ pub fn run() {
                 let _ = window.emit("quit-requested", ());
             }
         })
-        .setup({
-            let sup = supervisor.clone();
-            move |app| {
-                sup.start(app.handle().clone());
-                sidecar::ending::install(app.handle());
-                #[cfg(target_os = "macos")]
-                traffic_lights::install(app.handle());
-                own_title_bar(app);
-                #[cfg(target_os = "macos")]
-                if let Err(e) = replace_the_unvetoable_quit_item(app.handle()) {
-                    eprintln!("[menu] could not install the quit item: {e}");
-                }
-                Ok(())
+        .setup(|app| {
+            sidecar::window_is_set_up();
+            sidecar::ending::install(app.handle());
+            #[cfg(target_os = "macos")]
+            traffic_lights::install(app.handle());
+            own_title_bar(app);
+            #[cfg(target_os = "macos")]
+            if let Err(e) = replace_the_unvetoable_quit_item(app.handle()) {
+                eprintln!("[menu] could not install the quit item: {e}");
             }
+            Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("failed to build the Tauri app")
-        .run(move |app, event| {
-            if let RunEvent::ExitRequested { api, code, .. } = &event {
-                if exit_waits_for_the_persons_confirmation(*code, quit_approved.load(std::sync::atomic::Ordering::SeqCst)) {
-                    api.prevent_exit();
-                    let _ = app.emit("quit-requested", ());
-                    return;
-                }
+        .expect("failed to build the Tauri app");
+    supervisor.start(app.handle().clone());
+    app.run(move |app, event| {
+        if let RunEvent::ExitRequested { api, code, .. } = &event {
+            if exit_waits_for_the_persons_confirmation(*code, quit_approved.load(std::sync::atomic::Ordering::SeqCst)) {
+                api.prevent_exit();
+                let _ = app.emit("quit-requested", ());
+                return;
             }
-            if let RunEvent::ExitRequested { .. } | RunEvent::Exit = event {
-                supervisor.shutdown();
-            }
-        });
+        }
+        if let RunEvent::ExitRequested { .. } | RunEvent::Exit = event {
+            supervisor.shutdown();
+        }
+    });
 }
