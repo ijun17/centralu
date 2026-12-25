@@ -1,5 +1,4 @@
 import { closingFiles, osPathBaseName, type MailItem } from '@cc/protocol/client'
-import { READING_WIDTH } from '../../components/bubble.js'
 import { ChoiceList, type OwnRow } from '../../components/ChoiceList.js'
 import { choicesLabel } from './mailLabels.js'
 import { useMailPick } from './useMailPick.js'
@@ -12,12 +11,12 @@ function ownWordsIn(answer: MailItem): string {
   return text || [...secrets.map((s) => s.name), ...attachments.map((a) => osPathBaseName(a.path))].join(', ')
 }
 
-export function MailChoices({ mail: m, open, answer, ownRow, className = '' }: { mail: MailItem; open: boolean; answer: MailItem | null; ownRow?: OwnRow | undefined; className?: string }) {
+export function MailChoices({ mail: m, open, answer, ownRow, className }: { mail: MailItem; open: boolean; answer: MailItem | null; ownRow?: OwnRow | undefined; className: string }) {
   const { picked: sending, pick } = useMailPick(m)
   if (!m.choices) return null
   const picked = sending ?? (answer?.choice?.n || null)
   return (
-    <div className={`${READING_WIDTH} ${className}`}>
+    <div className={className}>
       <ChoiceList
         choices={m.choices}
         label={choicesLabel(m.answered, picked !== null, open)}

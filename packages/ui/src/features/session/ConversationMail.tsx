@@ -50,7 +50,7 @@ function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: st
   const replies = mailPane(m).reply && answerable
   const reply = () => useStore.getState().replyTo(sessionId, m)
   return (
-    <div className={`flex min-w-0 flex-col gap-2 ${byPerson ? 'items-end' : 'items-start'}`}>
+    <div className={`flex min-w-0 flex-col gap-2 ${sent ? 'items-start' : 'items-end'}`}>
       <div className={`transition-colors duration-150 ${mailBubble(byPerson ? 'mine' : 'theirs', waits)}`} data-mail-by={byPerson ? 'person' : 'other'}>
         {byPerson && m.replyTo && <AnsweredQuestion mailId={m.replyTo} sessionId={sessionId} />}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 pb-1 text-xs text-ink-muted" data-testid="mail-line-head">
@@ -101,5 +101,5 @@ function Party({ party, from }: { party: MailParty; from: string }) {
 
 function Choices({ mail: m, open, ...row }: { mail: MailItem; open: boolean; ownRow: OwnRow | undefined }) {
   const answer = useStore((s) => (open ? null : answerIn(Object.values(s.mailPeeks).flatMap((p) => (p.state === 'read' ? [p.mail] : [])), m.id)))
-  return <MailChoices mail={m} open={open} answer={answer} {...row} />
+  return <MailChoices mail={m} open={open} answer={answer} {...row} className="w-full" />
 }

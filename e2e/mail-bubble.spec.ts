@@ -13,7 +13,7 @@ const ranCall = (page: Page, sid: string, callId: string) =>
     [sid, callId] as const,
   )
 
-test("Mail in a conversation is a bubble: the person's own on the right, any other on the left, and its session is a press away (#2985)", async ({ page }) => {
+test('Mail in a conversation is a bubble: the side says the direction, it tells who wrote it, and its session is a press away (#2985)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
   const fromPerson = await seed(page, { from: PERSON, to: party(sid, 'this'), body: 'Keep the *old* name.', needsReply: false })
   const fromAgent = await seed(page, { from: party(other, 'A session with a name far longer than any bubble in this window can hold on one line of its head, however wide it is drawn'), to: party(sid, 'this'), body: 'The **draft** is ready.', needsReply: false })
@@ -46,8 +46,7 @@ test("Mail in a conversation is a bubble: the person's own on the right, any oth
   const [person, agent, sent] = [await look(fromPerson), await look(fromAgent), await look(out)]
   expect(person.right).toBeLessThan(1)
   expect(person.left).toBeGreaterThan(50)
-  for (const one of [agent, sent]) expect(one.left).toBeLessThan(1)
-  expect(agent.right).toBe(sent.right)
+  for (const one of [agent, sent]) expect(Math.max(one.left, one.right)).toBeLessThan(1)
   expect([person.by, agent.by, sent.by]).toEqual(['person', 'other', 'other'])
   for (const one of [person, agent, sent]) expect(one).toMatchObject({ headInside: true })
 

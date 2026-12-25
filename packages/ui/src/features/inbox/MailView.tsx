@@ -122,11 +122,11 @@ function Thread({ scroller, shows: { mail: m, about, thread }, session, ownRow }
           {thread.map((t) =>
             t.id === m.id ? (
               <MailBubble key={t.id} mail={m} plain={about !== undefined} opened={thread.length > 1}>
-                <MailChoices mail={m} open={mailPane(m).reply && m.needsReply} answer={answerIn(thread, m.id)} ownRow={ownRow} className="pt-2" />
+                <MailChoices mail={m} open={mailPane(m).reply && m.needsReply} answer={answerIn(thread, m.id)} ownRow={ownRow} className="w-full pt-2" />
               </MailBubble>
             ) : (
               <MailBubble key={t.id} mail={t}>
-                <MailChoices mail={t} open={false} answer={answerIn(thread, t.id)} className="pt-2" />
+                <MailChoices mail={t} open={false} answer={answerIn(thread, t.id)} className="w-full pt-2" />
               </MailBubble>
             ),
           )}
