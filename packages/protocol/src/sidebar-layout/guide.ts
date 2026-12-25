@@ -86,7 +86,7 @@ export const PRESENT_LAYOUT = `<style>
   mark { margin-right: 8px; }
   badges { margin-left: 6px; }
   counts { margin-left: auto; }
-  actions { margin-left: auto; opacity: 0; transition: opacity 150ms; }
+  actions { margin-left: auto; padding-left: 4px; opacity: 0; transition: opacity 150ms; }
   .project actions { margin-left: 4px; }
   row:hover actions { opacity: 1; }
 </style>

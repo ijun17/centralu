@@ -17,17 +17,14 @@
   row[selected] { background-color: var(--surface-selected); color: var(--ink); }
 
   mark { margin-right: 8px; }
-  badges { margin-left: 6px; }
-  arrow { width: 22px; margin-left: auto; }
+  badges { flex: 1 0 auto; margin-left: 6px; }
   actions { width: 22px; justify-content: center; opacity: 0; transition: opacity 120ms; }
   row:hover actions { opacity: 1; }
-  .app badges { margin-left: auto; }
-  .app arrow { margin-left: 0; }
+  .app badges { display: flex; justify-content: flex-end; }
 
   .project { height: 29px; margin-left: 0; padding: 0 4px 0 3px; color: var(--ink); font-weight: 500; letter-spacing: -0.02em; }
-  .project arrow { margin: 0 5px 0 0; }
-  .project counts { margin: 0 6px 0 auto; }
-  .project actions { margin-left: auto; }
+  .project arrow { width: 22px; margin-right: 5px; }
+  .project counts { margin: 0 6px; }
   .project counts, .project actions { letter-spacing: normal; }
 </style>
 
