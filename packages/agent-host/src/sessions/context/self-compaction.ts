@@ -390,6 +390,12 @@ export class SelfCompaction {
     } catch {}
   }
 
+  private eraseOwn(id: string, then: string): void {
+    try {
+      if (this.host.keep.read(id)?.then === then) this.host.keep.clear(id)
+    } catch {}
+  }
+
   private stage(id: string, c: Compacting, stage: ThenStage): void {
     if (c.then) this.save(id, { stage, then: c.then, focusAside: c.focusAside, ahead: c.ahead, why: c.refused, at: this.now() })
   }
@@ -501,7 +507,7 @@ export class SelfCompaction {
       const step = await this.goOn(id, this.texts.stepTurn(rec), rec.why === null ? 'Centralu sent the agent its next step after the compaction' : '', COMPACT_LABELS.stepAfter, rec.why === null && !this.doneAsked.has(id))
       if (step === 'dropped') return
       if (step === 'withdrawn') return this.tell(id, rec.then, 'the turn that ran first was interrupted', rec.why === null)
-      this.erase(id)
+      this.eraseOwn(id, rec.then)
       this.counted(id)
     } catch (err) {
       if (this.stopped) return
@@ -520,7 +526,7 @@ export class SelfCompaction {
   }
 
   private tell(id: string, then: string, why: string, done = false): void {
-    this.erase(id)
+    this.eraseOwn(id, then)
     if (done) {
       this.askAfter(id)
       this.host.notice(id, `The compaction is done, but the next step the agent set was not sent (${why})`, COMPACT_LABELS.stepNotSent)
@@ -532,13 +538,13 @@ export class SelfCompaction {
   }
 
   private notTaken(id: string, rec: StoredThen): void {
-    this.erase(id)
+    this.eraseOwn(id, rec.then)
     this.host.notice(id, `${rec.why === null ? 'The compaction is done' : 'The compaction did not happen'}, but the next step the agent set could not be sent`, rec.why === null ? COMPACT_LABELS.stepNotSent : COMPACT_LABELS.refusedStepLost)
     this.deliver(id, this.texts.stepNotTaken(rec.then, rec.why))
   }
 
   private async unknown(id: string, then: string, how: string): Promise<void> {
-    this.erase(id)
+    this.eraseOwn(id, then)
     const reached = await this.reach(id, this.texts.hostChanged(then, how))
     if (reached === 'dropped') return
     const outcome = { turn: 'the agent was woken with its next step', note: 'the agent was told its next step', held: 'the agent is told its next step at its next input' }[reached]

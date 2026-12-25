@@ -367,7 +367,7 @@ export class Conversation {
     if (o.state !== 'asked' && o.state !== 'joined') return
     if (o.state === 'asked') this.asked = true
     for (const step of this.openSteps()) this.steps.set(step, this.held.length > 0 ? 'either' : 'replaced')
-    if (then) this.steps.set(name, this.held.length > 0 ? 'either' : 'open')
+    if (then) this.steps.set(name, 'open')
   }
 
   private openSteps(): string[] {

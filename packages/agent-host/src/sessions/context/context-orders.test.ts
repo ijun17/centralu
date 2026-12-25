@@ -49,6 +49,22 @@ const STEPS: readonly (readonly [number, (r: Rng) => Step])[] = [
 const BAG = STEPS.flatMap(([weight, make]) => Array.from({ length: weight }, () => make))
 const anyStep = (r: Rng): Step => r.pick(BAG)(r)
 
+const NEXT_STEP_ASKED_WHILE_ANOTHER_IS_ON_ITS_WAY: Step[] = [
+  { do: 'begin' },
+  { do: 'message' },
+  { do: 'shrinks', to: 47_763, by: 'the tool' },
+  { do: 'ask', then: true },
+  { do: 'end', how: 'done', read: true },
+  { do: 'begin' },
+  { do: 'restart' },
+  { do: 'end', how: 'done', read: false },
+  { do: 'begin' },
+  { do: 'work', grow: 63_520, ms: 1_000 },
+  { do: 'work', grow: 61_082, ms: 1_000 },
+  { do: 'ask', then: true },
+  { do: 'swap', left: 'limit' },
+]
+
 const AT_LEAST = {
   message: 5_000, begin: 8_000, work: 9_000, ask: 2_000, shrinks: 900, compacts: 300, read: 3_000, end: 8_000, refuse: 30, card: 600, answer: 400, gone: 700, back: 700, swap: 800, reset: 300, blank: 600, time: 8_000, background: 200, takes: 1_000, hook: 1_000, restart: 600, letGo: 600, model: 800, renamed: 700, setting: 800,
   'sent after a compaction': 100, 'step arrived': 500, 'reminder told': 600, 'reminder waited': 100, refusal: 1_000, 'stopped with a request': 200, 'own compaction': 200, 'marked turn': 300, 'unmarked turn': 8_000, 'second reminder': 100, 'share told before a restart': 70, 'older reading left out': 200, 'estimate shown': 2_000, 'limit read': 1_000, 'window forgotten': 40,
@@ -67,24 +83,21 @@ describe('the context of a session, in any order of what can happen to it (#3196
   it('keeps its nine rules', async () => {
     const seen = new Map<Seen, number>()
     const saw = (what: Seen) => void seen.set(what, (seen.get(what) ?? 0) + 1)
-    await forAllRuns(
-      anyStep,
-      LENGTH,
-      async (steps) => {
-        vi.clearAllTimers()
-        const broken: string[] = []
-        let now = 'before the first step'
-        const c = new Conversation(saw, (rule, what) => void broken.push(`Rule ${rule} (${RULES[rule]}) broke ${now}: ${what}`))
-        for (const [i, s] of steps.entries()) {
-          now = `at step ${i + 1}, ${s.do}`
-          await c.take(s)
-        }
-        now = 'while the session came to rest after the last step'
-        await c.rest()
-        if (broken.length > 0) throw new Error(broken.join('\n'))
-      },
-      RUNS,
-    )
+    const play = async (steps: readonly Step[]) => {
+      vi.clearAllTimers()
+      const broken: string[] = []
+      let now = 'before the first step'
+      const c = new Conversation(saw, (rule, what) => void broken.push(`Rule ${rule} (${RULES[rule]}) broke ${now}: ${what}`))
+      for (const [i, s] of steps.entries()) {
+        now = `at step ${i + 1}, ${s.do}`
+        await c.take(s)
+      }
+      now = 'while the session came to rest after the last step'
+      await c.rest()
+      if (broken.length > 0) throw new Error(broken.join('\n'))
+    }
+    await play(NEXT_STEP_ASKED_WHILE_ANOTHER_IS_ON_ITS_WAY)
+    await forAllRuns(anyStep, LENGTH, play, RUNS)
     const rare = (Object.keys(AT_LEAST) as Seen[]).filter((what) => (seen.get(what) ?? 0) < AT_LEAST[what])
     expect(rare.map((what) => `${what}: ${seen.get(what) ?? 0} of ${AT_LEAST[what]}`)).toEqual([])
   })
