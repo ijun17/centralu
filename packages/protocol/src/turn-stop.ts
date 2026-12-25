@@ -27,6 +27,8 @@ export function turnStop(s: { state: SessionState; interruption?: Interruption |
   return error ? { kind: 'error' } : null
 }
 
+export const continuable = (stop: TurnStop | null): boolean => stop?.kind === 'wait' || (stop?.kind === 'stopped' && !stop.undelivered)
+
 type Stopped = { state: unknown; interruption?: Interruption | null }
 
 export const unseenStop = (s: Stopped): boolean => !!s.interruption && !s.interruption.seen && !isInTurn(s.state)

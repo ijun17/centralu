@@ -42,6 +42,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `changedFileCount` | `(files: readonly Pick<GitFileStatus, 'path'>[]): number` | git.ts |
 | `closingFiles` | `({ body, choice }: { body: string; choice?: MailItem['choice'] \| undefined }): MailFiles & { text: string }` | entities/mail.ts |
 | `contextShare` | `(context: ContextReading): ContextShare \| null` | session-state.ts |
+| `continuable` | `(stop: TurnStop \| null): boolean` | turn-stop.ts |
 | `continuesStreamRow` | `(open: OpenStreamRow \| undefined, e: NormalizedEvent): boolean` | transcript-rows.ts |
 | `displayName` | `(value: unknown, max = Infinity): string` | plain-line.ts |
 | `endsStreamRow` | `(e: NormalizedEvent): boolean` | transcript-rows.ts |
