@@ -1,5 +1,5 @@
-import { errorMessage } from '@cc/protocol/client'
 import { useRef, useState } from 'react'
+import { addPickedFolder } from '../../app/addPickedFolder.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
 import { FolderPlusIcon } from '../../components/icons.jsx'
@@ -17,14 +17,8 @@ export function AddProjectButton() {
   const [adding, setAdding] = useState(false)
   const pickHere = async () => {
     setAdding(true)
-    try {
-      const picked = await platform.system.pickDirectory()
-      if (picked) await useStore.getState().addProject(picked)
-    } catch (e) {
-      useStore.getState().setToast(errorMessage(e))
-    } finally {
-      setAdding(false)
-    }
+    await addPickedFolder(platform)
+    setAdding(false)
   }
 
   return (
