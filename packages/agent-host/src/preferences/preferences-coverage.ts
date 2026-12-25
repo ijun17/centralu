@@ -24,6 +24,7 @@ export const PREFERENCE_COVERAGE: Record<keyof UiPreferences, PreferenceReach> =
   continueAfterLimit: { tool: 'set_preferences', field: 'continueAfterLimit' },
   continueOnNetwork: { tool: 'set_preferences', field: 'continueOnNetwork' },
   foldedGroups: { tool: 'set_preferences', field: 'foldedGroups' },
+  sidebarLayout: { tool: 'set_preferences', field: 'sidebarLayout' },
   notifyPolicy: { tool: 'set_preferences', field: 'notifications' },
   autoCompact: { tool: 'set_preferences', field: 'autoCompact' },
 }
