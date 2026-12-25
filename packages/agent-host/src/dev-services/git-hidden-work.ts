@@ -12,11 +12,20 @@ async function firstUnknownFile(root: string, known: ReadonlySet<string>, folder
   return null
 }
 
+const isThere = (path: string): Promise<boolean> =>
+  realOs().files.promises.access(path).then(
+    () => true,
+    () => false,
+  )
+
 export async function gitWorkOutOfStatus(at: GitAt, base: string): Promise<string | null> {
   const { cwd } = gitIn(at)
   const tracked = (await git(at, ['ls-files', '-v', '-z'])).split('\0')
-  const unwatched = tracked.filter((line) => /^[a-zS] /.test(line) && realOs().files.existsSync(realOs().paths.path.join(cwd, line.slice(2))))
-  if (unwatched.length) return `holds files git was told not to compare (${unwatched.map((line) => line.slice(2)).join(', ')})`
+  const unwatched: string[] = []
+  for (const line of tracked) {
+    if (/^[a-zS] /.test(line) && (await isThere(realOs().paths.path.join(cwd, line.slice(2))))) unwatched.push(line.slice(2))
+  }
+  if (unwatched.length) return `holds files git was told not to compare (${unwatched.join(', ')})`
   const ignored = await gitIgnoredPaths(at)
   const unknown = await firstUnknownFile(cwd, new Set([...tracked.map((line) => line.slice(2)), ...ignored, ...ignored.map((p) => p.replace(/\/$/, ''))]))
   if (unknown) return `holds a file git says nothing about (${unknown})`

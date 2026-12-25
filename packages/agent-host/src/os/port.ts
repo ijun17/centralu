@@ -100,7 +100,6 @@ export interface OsFiles {
   mkdtempSync(prefix: HostPath): HostPath
   renameSync(from: HostPath, to: HostPath): void
   copyFileSync(from: HostPath, to: HostPath, mode?: number): void
-  cpSync(from: HostPath, to: HostPath, options?: CopyTreeOptions): void
   unlinkSync(path: HostPath): void
   rmdirSync(path: HostPath): void
   rmSync(path: HostPath, options?: RmOptions): void
