@@ -94,6 +94,7 @@ const watchRow = (page: Page, side: 'above' | 'below', lineId = 'load-between') 
       return now ? now.getBoundingClientRect().bottom : null
     }
     w.__bottoms = [bottomNow()]
+    cancelAnimationFrame(w.__watch)
     const frame = () => {
       w.__bottoms.push(bottomNow())
       w.__watch = requestAnimationFrame(frame)
@@ -117,17 +118,19 @@ for (const { from, share, edge } of [
     const id = await jumpFarBack(page)
     expect(await gap(page, id)).toEqual({ after: 600, before: 901 })
     await bringLineTo(page, share, from)
-    await expect(line(page).getByRole('button')).toBeDisabled()
+    await expect(line(page)).toHaveText('Loading messages…')
+    await expect(line(page).getByRole('button')).toHaveCount(0)
+    await watchRow(page, from)
     await answerHeld(page, 'fail')
     await expect(page.getByText('Could not load past conversation: link down')).toBeVisible()
-    await expect(line(page).getByRole('button')).toBeEnabled()
-    await nextFrames(page, 10)
+    await expect(line(page)).toHaveText('Some messages are not loadedLoad messages')
+    await expectRowStayed(page)
     expect(await heldLoads(page)).toBe(0)
     expect(await gap(page, id)).toEqual({ after: 600, before: 901 })
 
     await line(page).getByRole('button').click()
     await expect.poll(() => heldLoads(page)).toBe(1)
-    await watchRow(page, from)
+    await expectRowStayed(page)
     await answerHeld(page, 'go')
     await expect.poll(() => gap(page, id)).toEqual(edge)
     await expectRowStayed(page)
@@ -172,7 +175,7 @@ test('the line stands between the two sides: copied with them, and no question f
     selection.addRange(range)
     return selection.toString()
   })
-  expect(copied).toMatch(/row 600\.[\s\S]*Some messages are not loaded[\s\S]*question 901\./)
+  expect(copied).toMatch(/row 600\.[\s\S]*Loading messages…[\s\S]*question 901\./)
 
   const stream = page.getByTestId('chat-stream')
   await stream.evaluate((el) => {

@@ -1,5 +1,4 @@
-import { useEffect, useRef } from 'react'
-import type { RefObject } from 'react'
+import { useEffect, useRef, type Ref, type RefObject } from 'react'
 import { useStore } from '../../../store/store.js'
 import { Button } from '../../../components/Button.jsx'
 
@@ -42,12 +41,31 @@ export function OlderSentinel({
   }, [sessionId, more, loading, failed, inGap, scrollRef])
 
   if (!more) return null
+  if (inGap) return <GapLine ref={ref} loading={loading} failed={failed} onLoad={() => void load(true)} />
   return (
-    <div ref={ref} className="flex items-center justify-center gap-3 py-2 text-2xs text-ink-faint" data-testid={inGap ? 'load-between' : 'load-older'}>
-      {inGap && <span>Some messages are not loaded</span>}
-      <Button size="xs" className="readout" onClick={() => void load(inGap)} busy={loading} busyText={inGap ? 'Loading messages…' : 'Loading earlier messages…'}>
-        {inGap ? 'Load messages' : 'Load earlier messages'}
+    <div ref={ref} className="flex justify-center py-2" data-testid="load-older">
+      <Button size="xs" className="readout" onClick={() => void load(false)} busy={loading} busyText="Loading earlier messages…">
+        Load earlier messages
       </Button>
+    </div>
+  )
+}
+
+const ONE_BUTTON_HIGH = 'min-h-[calc(1lh+1rem+2px)]'
+
+export function GapLine({ ref, loading, failed, onLoad }: { ref?: Ref<HTMLDivElement>; loading: boolean; failed: boolean; onLoad: () => void }) {
+  return (
+    <div ref={ref} role="status" className={`flex items-center justify-center py-2 text-2xs text-ink-faint ${ONE_BUTTON_HIGH}`} data-testid="load-between">
+      {loading ? (
+        <span key="loading" className="cc-fade">Loading messages…</span>
+      ) : failed ? (
+        <span key="failed" className="cc-fade flex items-center gap-3">
+          Some messages are not loaded
+          <Button size="xs" className="readout" onClick={onLoad}>
+            Load messages
+          </Button>
+        </span>
+      ) : null}
     </div>
   )
 }
