@@ -206,7 +206,7 @@ export class SelfCompaction {
   }
 
   private loseOnItsWay(id: string, lost: 'dropped' | 'withdrawn'): void {
-    for (const step of this.stepping) if (step.session === id) step.lost = lost
+    for (const step of this.stepping) if (step.session === id && step.lost !== 'dropped') step.lost = lost
   }
 
   observe(e: NormalizedEvent, endedTurn: boolean): void {
@@ -291,6 +291,7 @@ export class SelfCompaction {
     const c = this.compacting.get(id)
     if (c?.ended && c.then) {
       c.ahead = true
+      this.stage(id, c, c.refused === null ? 'compacted' : 'refused')
       if (stopped) this.lose(id, c, 'the turn that ran first was interrupted')
       else this.settleThen(id, c)
     }

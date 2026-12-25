@@ -281,6 +281,20 @@ describe('compact_self then (#2024)', () => {
     expect(w.thens).toHaveLength(1)
   })
 
+  it('leaves a step alone that a change of the session’s tool dropped on its way, when a later turn is stopped', async () => {
+    const w = world()
+    let fails = () => {}
+    w.state.thenGate = new Promise((_, reject) => (fails = () => reject(new Error('not at rest'))))
+    asked(w, undefined, 'next')
+    await compactTurn(w)
+    w.c.forget('s1')
+    w.startTurn()
+    w.endTurn(interrupted)
+    fails()
+    await settled()
+    expect([w.thens, w.nudges, w.notices]).toEqual([[], [], []])
+  })
+
   describe('an error outside a turn, taken for the refusal of the compact (#3261)', () => {
     const error = { type: 'error', sessionId: 's1', error: { code: 'refused', message: 'no', retryable: false } } as const
     const refusedWithInputWaiting = () => {
@@ -305,7 +319,10 @@ describe('compact_self then (#2024)', () => {
     it('says that a message came first when the turn after it was not the compact’s', async () => {
       const w = refusedWithInputWaiting()
       w.startTurn()
+      w.endTurn()
+      expect(JSON.parse(w.settings.m.get('compact_then:s1')!)).toMatchObject({ stage: 'refused', ahead: true })
       w.state.queued = false
+      w.startTurn()
       w.endTurn()
       await settled()
       expect(w.thens).toEqual([['s1', expect.stringMatching(/the tool refused the compact[^]*came first/)]])

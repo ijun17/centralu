@@ -309,7 +309,10 @@ export class Conversation {
   }
 
   private shrink(to: number, trigger: 'auto' | 'manual'): void {
-    if (trigger === 'manual' && this.turn === 'message') this.takenForTheRefusedOne = /^the tool (refused|never)/.test(settingThenKeep(this.settings).read('s1')?.why ?? '')
+    if (trigger === 'manual' && this.turn === 'message') {
+      const kept = settingThenKeep(this.settings).read('s1')
+      this.takenForTheRefusedOne = kept?.stage === 'refused' && /^the tool (refused|never)/.test(kept.why ?? '')
+    }
     this.size = Math.min(this.size, to)
     this.least = this.size + COMPACT_GROWTH_TOKENS
     this.requested = false
