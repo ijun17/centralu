@@ -2,7 +2,8 @@ import { errorMessage } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { gapBetween, newestStretch } from './historyGap.js'
-import { HISTORY_PAGE, mergeBySeq, mergePage, pageCursor, prependPage, readBack, startsAfter, withPage } from './historyPages.js'
+import { HISTORY_PAGE, mergeBySeq, mergePage, pageCursor, prependPage, startsAfter, withPage } from './historyPages.js'
+import { keptAbove, noteLeftBy } from './missedRows.js'
 import { retryLadder } from './retry.js'
 import { joinedLoad, type Asking } from './single-flight.js'
 import { syncInlineViews } from './apps.js'
@@ -39,6 +40,7 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     const held = get().history[sessionId]
     const asked = { ...(held ?? { oldestSeq: seq, more: false, opening: true }), loading: true }
     set((s) => ({ history: { ...s.history, [sessionId]: asked } }))
+    const lossWhenAsked = get().missedAfter[sessionId]?.loss
     const giveUp = (s: AppState) => {
       if (s.history[sessionId] !== asked) return {}
       return { history: asked.opening ? omitKey(s.history, sessionId) : { ...s.history, [sessionId]: { ...asked, loading: false } } }
@@ -55,14 +57,20 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
       if (get().searchTargets[sessionId]?.seq !== seq) return set(giveUp)
       if (newest && get().history[sessionId]?.opening) {
         bumpChatKeysAbove(newest.items)
-        set((s) => withPage(s, sessionId, mergePage(s.chat[sessionId] ?? [], newest.items, newest.msgs), newest, pageCursor(newest.msgs)))
+        set((s) => ({
+          ...withPage(s, sessionId, mergePage(s.chat[sessionId] ?? [], newest.items, newest.msgs), newest, pageCursor(newest.msgs)),
+          ...noteLeftBy(s, sessionId, newest.msgs, lossWhenAsked),
+        }))
       }
       bumpChatKeysAbove(items)
       set((s) => {
         const cur = s.history[sessionId]
         const gap = gapBetween(seq + HISTORY_PAGE, cur?.gap?.before ?? cur?.oldestSeq ?? 0)
         const chat = mergePage(newestStretch(s.chat[sessionId] ?? [], cur?.gap), items, msgs)
-        return withPage(s, sessionId, chat, { msgs, mails }, { ...pageCursor(before, msgs[0]?.seq), gap })
+        return {
+          ...withPage(s, sessionId, chat, { msgs, mails }, { ...pageCursor(before, msgs[0]?.seq), gap }),
+          ...noteLeftBy(s, sessionId, msgs),
+        }
       })
       await syncInlineViews(get, set, sessionId)
     } catch (e) {
@@ -137,9 +145,11 @@ async function newestWithMail(sessionId: string, platform: Platform, get: StoreG
 
 async function loadNewest(sessionId: string, platform: Platform, asking: Asking, set: StoreSet, get: StoreGet): Promise<void> {
   let before: AppState['history'][string] | undefined
+  let lossWhenAsked: number | undefined
   const page = await retryLadder(
     () => {
       before = get().history[sessionId]
+      lossWhenAsked = get().missedAfter[sessionId]?.loss
       return asking(newestWithMail(sessionId, platform, get))
     },
     () => get().platform === platform && !!get().sessions[sessionId],
@@ -158,11 +168,10 @@ async function loadNewest(sessionId: string, platform: Platform, asking: Asking,
       const have = s.chat[sessionId] ?? []
       const held = s.history[sessionId]
       if (held !== before && startsAfter(held, msgs)) return {}
-      const read = readBack(have, held, msgs)
+      const { kept, gap } = keptAbove(have, held, msgs, s.missedAfter[sessionId]?.after)
       const merged = mergePage(have, items, msgs)
-      const gap = held?.gap && gapBetween(held.gap.after, Math.min(held.gap.before, msgs[0]?.seq ?? 0))
-      const cursor = read.length && held ? { ...held, loading: false, failed: false, gap } : pageCursor(msgs)
-      return withPage(s, sessionId, read.length ? prependPage(merged, read) : merged, { msgs, mails }, cursor)
+      const cursor = kept.length && held ? { ...held, loading: false, failed: false, gap } : pageCursor(msgs)
+      return { ...withPage(s, sessionId, kept.length ? prependPage(merged, kept) : merged, { msgs, mails }, cursor), ...noteLeftBy(s, sessionId, msgs, lossWhenAsked) }
     })
   } catch {
     return

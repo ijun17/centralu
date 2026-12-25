@@ -287,6 +287,134 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     expect(cursor().failed).toBe(false)
   })
 
+  async function missedWhileAway(mock: MockPlatform, last: number) {
+    s().focusSession(ID)
+    s().setStickToBottom(ID, false)
+    mock.heldMessages.set(ID, seqs(1, last).map(textRow))
+    mock.emit({ type: 'history_synced', sessionId: ID, added: 1 })
+    mock.heldMessages.set(ID, seqs(1, last + 1).map(textRow))
+    mock.emit({ type: 'user_message', sessionId: ID, seq: last + 1, text: `line ${last + 1}` })
+    await s().loadHistory(ID)
+    expect(s().missedAfter).toEqual({})
+  }
+
+  it('are marked where a reconnect missed more than a page and a row arrives before the newest ones (#3136)', async () => {
+    const mock = await far(seqs(1, 100))
+    await s().loadHistory(ID)
+    await missedWhileAway(mock, 350)
+    expect(held()).toEqual([...seqs(1, 100), ...seqs(251, 351)])
+    expect(cursor()).toMatchObject({ oldestSeq: 1, gap: { after: 100, before: 251 } })
+    for (let i = 0; i < 2; i++) await s().loadOlder(ID, 'before')
+    expect(held()).toEqual(seqs(1, 351))
+    expect(cursor().gap).toBeUndefined()
+  })
+
+  it('are none where the page that is read again meets the rows on hand', async () => {
+    const mock = await far(seqs(1, 200))
+    await s().loadHistory(ID)
+    await s().loadOlder(ID)
+    await missedWhileAway(mock, 250)
+    expect(held()).toEqual(seqs(1, 251))
+    expect(cursor().gap).toBeUndefined()
+  })
+
+  it('stay one stretch when a second one opens below them: the rows between the two go, those above keep their place (#3136)', async () => {
+    const mock = await far(seqs(1, 1000))
+    await jump(500)
+    const above = s().chat[ID]!.slice(0, 200)
+    await missedWhileAway(mock, 1300)
+    expect(held()).toEqual([...seqs(401, 600), ...seqs(1201, 1301)])
+    expect(s().chat[ID]!.slice(0, 200).map((row) => row.seq)).toEqual(above.map((row) => row.seq))
+    expect(cursor()).toMatchObject({ oldestSeq: 401, more: true, gap: { after: 600, before: 1201 } })
+  })
+
+  it('are marked from the first loss on when rows come in between and more are missed before the page is read (#3136)', async () => {
+    const mock = await far(seqs(1, 100))
+    await s().loadHistory(ID)
+    s().focusSession(ID)
+    s().setStickToBottom(ID, false)
+    const load = vi.spyOn(mock.messages, 'load').mockReturnValueOnce(new Promise(() => {}))
+    mock.emit({ type: 'history_synced', sessionId: ID, added: 200 })
+    for (const seq of seqs(301, 450)) mock.emit({ type: 'user_message', sessionId: ID, seq, text: `line ${seq}` })
+    expect(load).toHaveBeenCalledTimes(1)
+    await missedWhileAway(mock, 700)
+    expect(held()).toEqual([...seqs(1, 100), ...seqs(601, 701)])
+    expect(cursor().gap).toEqual({ after: 100, before: 601 })
+  })
+
+  async function onAComputer() {
+    const mock = await far(seqs(1, 100))
+    const machine = await mock.machines.add({ name: 'Box', sshTarget: 'me@box' })
+    useStore.setState((st) => ({ sessions: { ...st.sessions, [ID]: { ...st.sessions[ID]!, machine: machine.id } }, machines: { [machine.id]: machine } }))
+    return {
+      leaves: () => mock.emit({ type: 'machine_status', machine: { ...machine, status: 'unreachable' } }),
+      returnsWith(last: number) {
+        mock.heldMessages.set(ID, seqs(1, last).map(textRow))
+        mock.emit({ type: 'user_message', sessionId: ID, seq: last, text: `line ${last}` })
+        mock.emit({ type: 'machine_status', machine })
+        mock.emit({ type: 'machine_resync', machineId: machine.id })
+      },
+      holdNextPage() {
+        const real = mock.messages.load.bind(mock.messages)
+        let land!: () => void
+        vi.spyOn(mock.messages, 'load').mockImplementationOnce(async (p) => {
+          const page = await real(p)
+          await new Promise<void>((r) => (land = r))
+          return page
+        })
+        return async () => {
+          await vi.waitFor(() => land())
+          await s().loadHistory(ID)
+        }
+      },
+    }
+  }
+
+  it('are marked where a computer left, also when its rows come in before it says that some were missed (#3136)', async () => {
+    const computer = await onAComputer()
+    await s().loadHistory(ID)
+    s().focusSession(ID)
+    s().setStickToBottom(ID, false)
+    computer.leaves()
+    computer.returnsWith(351)
+    await s().loadHistory(ID)
+    expect(held()).toEqual([...seqs(1, 100), ...seqs(252, 351)])
+    expect(cursor().gap).toEqual({ after: 100, before: 252 })
+  })
+
+  it('are marked below a page that was read before the computer left and lands after it (#3136)', async () => {
+    const computer = await onAComputer()
+    const firstPageLands = computer.holdNextPage()
+    s().focusSession(ID)
+    s().setStickToBottom(ID, false)
+    void s().loadHistory(ID)
+    computer.leaves()
+    await firstPageLands()
+    expect(held()).toEqual(seqs(1, 100))
+
+    const secondPageLands = computer.holdNextPage()
+    computer.returnsWith(351)
+    await vi.waitFor(() => expect(s().platform!.messages.load).toHaveBeenCalled())
+    computer.leaves()
+    await secondPageLands()
+    expect(held()).toEqual([...seqs(1, 100), ...seqs(252, 351)])
+
+    computer.returnsWith(702)
+    await s().loadHistory(ID)
+    expect(held()).toEqual([...seqs(1, 100), ...seqs(603, 702)])
+    expect(cursor().gap).toEqual({ after: 100, before: 603 })
+    expect(s().missedAfter).toEqual({})
+  })
+
+  it('are marked from the last loss on once a jump has opened the conversation again (#3136)', async () => {
+    const mock = await far(seqs(1, 300))
+    await s().loadHistory(ID)
+    mock.emit({ type: 'history_synced', sessionId: ID, added: 1 })
+    useStore.setState((st) => ({ history: Object.fromEntries(Object.entries(st.history).filter(([id]) => id !== ID)) }))
+    await jump(250)
+    expect(s().missedAfter).toEqual({})
+  })
+
   it('leave with the rows above them when the person leaves, and no question from up there is pinned', async () => {
     const mock = await far(seqs(1, 1000))
     mock.heldMessages.set(ID, seqs(1, 1000).map((n) => ({ ...textRow(n), role: n > 900 ? ('assistant' as const) : ('user' as const) })))

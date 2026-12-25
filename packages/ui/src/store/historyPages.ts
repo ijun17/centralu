@@ -98,13 +98,6 @@ export function prependPage(have: ChatItem[], older: ChatItem[], gap?: HistoryGa
   return [...have.slice(0, at), ...rekeyAgainst(fresh, new Set(have.map((it) => it.seq))), ...have.slice(at)]
 }
 
-export function readBack(have: ChatItem[], held: AppState['history'][string] | undefined, rows: StoredMessage[]): ChatItem[] {
-  const first = rows[0]?.seq
-  if (!held || first === undefined || held.oldestSeq >= first) return []
-  if (!have.some((it) => it.storedSeq !== undefined && it.storedSeq >= first)) return []
-  return have.filter((it) => it.storedSeq !== undefined && it.storedSeq >= held.oldestSeq && it.storedSeq < first)
-}
-
 export function startsAfter(held: AppState['history'][string] | undefined, rows: StoredMessage[]): boolean {
   const last = rows.at(-1)
   return !!held && !!last && held.oldestSeq > last.seq + 1
