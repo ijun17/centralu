@@ -85,6 +85,7 @@ describe('projects.create', () => {
 
   it('a quit waits for the folder of a project that could not be filled to be gone (#3164)', async () => {
     const quitting = testHost(store, new Map(), () => {})
+    expect(await quitting.projects.deletion.settlePlace('none')).toBe('left')
     const folder = join(root, 'half')
     const files = realOs().files.promises
     const rm = files.rm

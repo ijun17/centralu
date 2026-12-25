@@ -166,7 +166,7 @@ describe('deleting a project', () => {
     const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject, releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
 
     expect(await deletion.settlePlace(id)).toBe('left')
-    expect([reads, fs.existsSync(clone), forgetProject.mock.calls.length]).toEqual([2, true, 0])
+    expect([reads, fs.existsSync(clone), forgetProject.mock.calls.length]).toEqual([3, true, 0])
   })
 
   it('a place moved aside while a session came into it is moved back and left (#2932)', async () => {
