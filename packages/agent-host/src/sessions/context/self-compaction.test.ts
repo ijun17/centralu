@@ -1,101 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
-import { DEFAULT_AUTO_COMPACT } from '@cc/protocol'
-import { inTurn, type SessionIdle } from '../../idle.js'
+import { COMPACT_GROWTH_TOKENS, DEFAULT_AUTO_COMPACT, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import type { SessionToolCalls } from '../../adapters/contract.js'
 import { managerWorld, projectDirs } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
-import { settingThenKeep } from './then-keep.js'
-import { COMPACT_TEXTS, compactAnswer } from '../../tools/compact-texts.js'
-import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS, IDLE_COMPACT_MINUTES, SelfCompaction, THEN_KEEP_MS, THEN_QUEUE_MAX_MS, THEN_SETTLE_MS, WARN_COMPACT_CYCLES_PER_HOUR, type SelfCompactionHost } from './self-compaction.js'
+import { compactAnswer } from '../../tools/compact-texts.js'
+import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS, IDLE_COMPACT_MINUTES, type SelfCompaction, THEN_KEEP_MS, THEN_QUEUE_MAX_MS, THEN_SETTLE_MS, WARN_COMPACT_CYCLES_PER_HOUR } from './self-compaction.js'
+import { world } from './self-compaction.test-helpers.js'
 import { MINUTE_MS } from '../../kernel/time-constants.js'
 
-function info(over: Partial<SessionInfo> = {}): SessionInfo {
-  return { id: 's1', tool: 'claude', state: 'waiting_input', live: true, context: { used: 150_000, window: 200_000, exactness: 'exact' }, ...over } as SessionInfo
-}
-
-function memorySettings() {
-  const m = new Map<string, string>()
-  return {
-    m,
-    appSetting: (k: string) => m.get(k) ?? null,
-    setAppSetting: (k: string, v: string) => void m.set(k, v),
-    deleteAppSetting: (k: string) => void m.delete(k),
-    updateAppSetting: (k: string, next: (c: string | null) => string) => void m.set(k, next(m.get(k) ?? null)),
-  }
-}
-
 const answered = (c: Pick<SelfCompaction, 'request'>, ...a: Parameters<SelfCompaction['request']>) => compactAnswer(c.request(...a))
-
-function world(initial: Partial<SessionInfo> = {}, settings = memorySettings()) {
-  const sessions = new Map<string, SessionInfo>([['s1', info(initial)]])
-  const sent: [string, string][] = []
-  const notices: [string, string][] = []
-  const noticeLabels: string[] = []
-  const lineLabels: string[] = []
-  const thens: [string, string][] = []
-  const lines: string[] = []
-  const nudges: string[] = []
-  const warned: [string, number][] = []
-  const asksAfter: string[] = []
-  const asksWithStep: boolean[] = []
-  const state = { now: 1_000_000, idle: { idle: true } as SessionIdle, running: true, ready: true, setting: { ...DEFAULT_AUTO_COMPACT, idleShare: 0.3 }, failSend: false, queued: false as boolean | null, failThen: false, thenGate: null as Promise<void> | null, nudgeTaken: true as boolean, modelWindow: undefined as number | null | undefined, noCompact: false, added: null as string | null }
-  const host: SelfCompactionHost = {
-    texts: COMPACT_TEXTS,
-    sessions: () => [...sessions.values()],
-    session: (id) => sessions.get(id),
-    idle: () => state.idle,
-    running: () => state.running,
-    ready: () => state.ready && !inTurn(sessions.get('s1')?.state ?? 'idle'),
-    window: (s) => (state.modelWindow === undefined ? (s.context?.window ?? null) : state.modelWindow),
-    setting: () => state.setting,
-    command: (_id, tool, focus) => (state.noCompact ? null : tool === 'claude' && focus ? `/compact ${focus}` : '/compact'),
-    send: (id, text) => {
-      if (state.failSend) throw new Error('no process')
-      sent.push([id, text])
-    },
-    queued: () => state.queued,
-    dropped: () => {},
-    sendThen: async (id, text, line, label, _stands, compacted) => {
-      asksWithStep.push(compacted)
-      if (state.thenGate) await state.thenGate
-      if (state.failThen) throw new Error('no process')
-      thens.push([id, text])
-      lines.push(line)
-      lineLabels.push(label)
-    },
-    keep: settingThenKeep(settings),
-    warnCycles: (id, count) => void warned.push([id, count]),
-    nudge: (_id, text) => {
-      if (state.nudgeTaken) nudges.push(text)
-      return state.nudgeTaken
-    },
-    addedAfter: (id) => (state.added === null ? null : (asksAfter.push(id), Promise.resolve(state.added))),
-    notice: (id, text, label) => (notices.push([id, text]), void noticeLabels.push(label)),
-    now: () => state.now,
-  }
-  const c = new SelfCompaction(host)
-  const m = () => sessions.get('s1')!
-  const emit = (e: NormalizedEvent, ended = false) => c.observe(e, ended)
-  const startTurn = () => {
-    m().state = 'working'
-    emit({ type: 'state_change', sessionId: 's1', state: 'working' })
-  }
-  const read = (used: number) => {
-    const window = m().context?.window ?? 200_000
-    m().context = { used, window, exactness: 'exact' }
-    emit({ type: 'context_update', sessionId: 's1', used, window, exactness: 'exact' })
-  }
-  const endTurn = (e: NormalizedEvent = { type: 'turn_complete', sessionId: 's1' }, reading: 'during' | 'after' | 'none' = 'during') => {
-    if (reading === 'during' && m().context) read(m().context!.used)
-    m().state = 'waiting_input'
-    emit(e, true)
-    if (reading === 'after' && m().context) read(m().context!.used)
-  }
-  const request = (used: number) => emit({ type: 'usage_update', sessionId: 's1', tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, request: { inputTokens: used, cacheReadTokens: 0 } })
-  const shrink = () => request(60_000)
-  return { c, state, asksAfter, asksWithStep, sent, thens, lines, lineLabels, nudges, notices, noticeLabels, warned, m, emit, startTurn, endTurn, read, request, shrink, settings }
-}
 
 describe('compact_self (#1451)', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -482,7 +395,7 @@ describe('compact_self then (#2024)', () => {
     expect(w.nudges).toEqual([])
   })
 
-  it('sends the step after a compaction the tool reported as failed, as a turn that says nothing was compacted and why: the context is as it was', async () => {
+  it('sends the step after a compaction the tool reported as failed, as a turn that says nothing was compacted and why', async () => {
     const w = world()
     asked(w, undefined, 'next')
     w.startTurn()
@@ -490,7 +403,7 @@ describe('compact_self then (#2024)', () => {
     w.endTurn()
     await settled()
     expect(w.thens).toHaveLength(1)
-    expect(w.thens[0]![1]).toMatch(/did not compact the conversation \(the tool reported the compaction failed: Not enough messages to compact\.\), so it is as it was/)
+    expect(w.thens[0]![1]).toMatch(/did not compact the conversation \(the tool reported the compaction failed: Not enough messages to compact\.\)\. This is the step/)
     expect(w.thens[0]![1]).not.toMatch(/The compaction you asked for with compact_self is done/)
     expect(w.notices.map((n) => n[1])).toEqual([expect.stringMatching(/^The compaction did not happen \(the tool reported the compaction failed: Not enough messages to compact\.\)/)])
     expect(w.noticeLabels).toEqual([COMPACT_LABELS.refused])
@@ -511,7 +424,7 @@ describe('compact_self then (#2024)', () => {
     expect(w.sent).toEqual([])
     await settled()
     expect(w.thens).toHaveLength(1)
-    expect(w.thens[0]![1]).toMatch(/did not compact the conversation \(the context was 60k tokens, under the 100k floor\), so it is as it was/)
+    expect(w.thens[0]![1]).toMatch(/did not compact the conversation \(the context was 60k tokens, under the 100k floor\)\. This is the step/)
     expect(w.thens[0]![1]).toContain('Continue with step 3')
     expect(w.nudges).toEqual([])
     expect(w.notices.map((n) => n[1])).toEqual([expect.stringMatching(/^The compaction did not happen \(the context was 60k/)])
@@ -919,6 +832,8 @@ describe('compact_self then (#2024)', () => {
       w.state.queued = true
       w.endTurn()
       w.startTurn()
+      w.request(9_000)
+      w.request(150_000)
       expect(answered(w.c, 's1', undefined, 'second').text).toMatch(/^Already asked \(`then` is replaced\)/)
       w.endTurn()
       await settled()
@@ -1324,6 +1239,7 @@ describe('compact_self then (#2024)', () => {
       asked(w, undefined, 'next')
       await compactTurn(w)
       w.startTurn()
+      w.request(9_000)
       w.endTurn()
     }
 
@@ -1424,6 +1340,7 @@ describe('compact_self then (#2024)', () => {
       w.endTurn(undefined, 'none')
       w.read(9_000)
       w.startTurn()
+      w.request(12_000)
       w.request(140_000)
       answered(w.c, 's1', undefined, 'next')
       w.endTurn(undefined, 'none')
@@ -1450,6 +1367,8 @@ describe('compact_self then (#2024)', () => {
       w.endTurn(undefined, 'none')
       w.state.now += 30 * MINUTE_MS
       expect(w.c.sweep()).toEqual([])
+      w.read(9_000)
+      expect(w.c.sweep()).toEqual([])
       w.read(150_000)
       expect(w.c.sweep()).toEqual(['s1'])
     })
@@ -1467,6 +1386,110 @@ describe('compact_self then (#2024)', () => {
       await compactTurn(w)
       expect(w.thens).toHaveLength(1)
     })
+  })
+})
+
+describe('the growth since the last compaction (#3190)', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  const compacted = { type: 'compaction', sessionId: 's1', failed: false, trigger: 'auto' } as const
+  const FIRST = 120_000
+  const grownFrom = (first: number) => first + COMPACT_GROWTH_TOKENS
+
+  it('counts from the first request after a compaction the tool did, and answers one that has not grown enough as one under the floor', () => {
+    const w = world()
+    w.startTurn()
+    w.request(150_000)
+    w.emit(compacted)
+    w.request(FIRST)
+    w.request(grownFrom(FIRST) - 1_000)
+    expect(answered(w.c, 's1').text).toMatch(/^Not compacted: the context is 169k tokens, under the 170k floor/)
+    w.request(grownFrom(FIRST))
+    expect(answered(w.c, 's1').text).toMatch(/if the context is then over 170k tokens/)
+    w.endTurn(undefined, 'none')
+    expect(w.sent).toEqual([['s1', '/compact']])
+  })
+
+  it('is under 100k where the conversation started small', () => {
+    const w = world()
+    w.startTurn()
+    w.emit(compacted)
+    w.request(9_000)
+    w.request(grownFrom(9_000))
+    answered(w.c, 's1')
+    w.endTurn(undefined, 'none')
+    expect(w.sent).toEqual([['s1', '/compact']])
+  })
+
+  it('starts again when the tool compacts after the request was asked: no compaction, and the step comes as the next turn', async () => {
+    const w = world()
+    w.startTurn()
+    w.request(150_000)
+    answered(w.c, 's1', undefined, 'next')
+    w.emit(compacted)
+    w.request(FIRST)
+    w.endTurn(undefined, 'none')
+    await vi.advanceTimersByTimeAsync(THEN_SETTLE_MS + 1)
+    expect(w.sent).toEqual([])
+    expect(w.thens).toEqual([['s1', expect.stringMatching(/the context was 120k tokens, under the 170k floor/)]])
+  })
+
+  it.each([compacted, { type: 'conversation_reset', sessionId: 's1' } as const])('does not judge a request held behind a card by a size from before a $type', (e) => {
+    const w = world({ context: { used: 20_000, window: 200_000, exactness: 'exact' } })
+    w.startTurn()
+    w.request(150_000)
+    answered(w.c, 's1')
+    w.state.idle = { idle: false, reason: 'question' }
+    w.endTurn(undefined, 'none')
+    w.emit(e)
+    w.state.idle = { idle: true }
+    w.c.sweep()
+    expect(w.sent).toEqual([])
+  })
+
+  it('goes by the first reading for a tool that says no request sizes, until a request says one', () => {
+    const w = world()
+    w.emit(compacted)
+    w.read(30_000)
+    w.read(60_000)
+    expect(w.c.floor('s1')).toBe(grownFrom(30_000))
+    w.request(FIRST)
+    w.request(FIRST + 1_000)
+    expect(w.c.floor('s1')).toBe(grownFrom(FIRST))
+  })
+
+  it('passes over a request the tool reports with no size, as Claude Code does for an error it wrote itself', () => {
+    const w = world()
+    w.startTurn()
+    w.emit(compacted)
+    w.request(0)
+    w.request(FIRST)
+    w.request(0)
+    expect(w.c.floor('s1')).toBe(grownFrom(FIRST))
+    expect(answered(w.c, 's1').text).toMatch(/^Not compacted: the context is 120k tokens, under the 170k floor/)
+  })
+
+  it('is 100k again for a conversation that was reset, and is not touched by a compaction that failed', () => {
+    const w = world()
+    w.emit(compacted)
+    w.request(FIRST)
+    w.emit({ ...compacted, failed: true })
+    expect(w.c.floor('s1')).toBe(grownFrom(FIRST))
+    w.emit({ type: 'conversation_reset', sessionId: 's1' })
+    expect(w.c.floor('s1')).toBe(COMPACT_FLOOR_TOKENS)
+  })
+
+  it('leaves a resting session alone until it has grown by it', () => {
+    const w = world()
+    w.emit(compacted)
+    w.request(FIRST)
+    w.read(grownFrom(FIRST) - 1)
+    w.c.sweep()
+    w.state.now += IDLE_COMPACT_MINUTES * MINUTE_MS
+    expect(w.c.sweep()).toEqual([])
+    w.read(grownFrom(FIRST))
+    expect(w.c.sweep()).toEqual(['s1'])
   })
 })
 
@@ -1569,6 +1592,7 @@ describe('a session at rest over the lower share (#1451)', () => {
     later(w, 120)
     expect(w.c.sweep()).toEqual([])
     w.startTurn()
+    w.request(9_000)
     w.endTurn()
     later(w, 10)
     expect(w.c.sweep()).toEqual(['s1'])
@@ -1651,6 +1675,7 @@ describe('a session at rest over the lower share (#1451)', () => {
     w.emit({ type: 'compaction', sessionId: 's1', failed: false })
     w.startTurn()
     expect(w.c.compactTurn('s1')).toBe(false)
+    w.request(9_000)
     w.endTurn()
     later(w, 10)
     expect(w.c.sweep()).toEqual(['s1'])

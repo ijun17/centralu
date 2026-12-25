@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { testHost } from '../../test-host.js'
-import { DEFAULT_AUTO_COMPACT, nudgeShares, readAutoCompact } from '@cc/protocol'
+import { COMPACT_GROWTH_TOKENS, DEFAULT_AUTO_COMPACT, nudgeShares, readAutoCompact } from '@cc/protocol'
 import { managerWorld, projectDirs } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
 import { ContextNudges, type ContextNudgesHost } from './context-nudges.js'
 import { COMPACT_TEXTS } from '../../tools/compact-texts.js'
+import { COMPACT_FLOOR_TOKENS } from './self-compaction.js'
 
 const WINDOW = 1_000_000
 
@@ -26,6 +27,7 @@ function world(over: { window?: number | null; setting?: Partial<typeof DEFAULT_
     takes: true,
     throws: false,
     answers: null as null | ((ok: boolean) => void)[],
+    floor: COMPACT_FLOOR_TOKENS,
   }
   const host: ContextNudgesHost = {
     texts: COMPACT_TEXTS,
@@ -33,6 +35,7 @@ function world(over: { window?: number | null; setting?: Partial<typeof DEFAULT_
     window: () => state.modelWindow,
     setting: () => state.setting,
     hasCompactTool: () => state.tool,
+    floor: () => state.floor,
     nudge: (_id, text) => {
       if (state.throws) throw new Error('closed')
       if (!state.takes) return false
@@ -377,8 +380,45 @@ describe('on the sessions module (#1492)', () => {
     expect(h.nudges).toHaveLength(2)
     expect(h.nudges[1]).toMatch(/at 60%/)
     h.emitEvent({ type: 'compaction', sessionId: id, failed: false })
+    request(h, id, 310_000)
     request(h, id, 330_000)
+    expect(h.nudges).toHaveLength(2)
+    request(h, id, 310_000 + COMPACT_GROWTH_TOKENS)
     expect(h.nudges).toHaveLength(3)
+  })
+
+  it('drops a note a mini app is still asked about when the conversation is compacted meanwhile (#3190)', async () => {
+    const { id, h } = await session()
+    const answers: (() => void)[] = []
+    world.mgr.late.hooks.set({
+      fire: (_point, _session, given) => ('phase' in given && given.phase === 'filling' ? new Promise((resolve) => answers.push(() => resolve({ parts: [], refused: null, missed: [], late: [] }))) : null),
+      askAgain: async () => null,
+      isOn: () => true,
+    })
+    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    request(h, id, 330_000)
+    h.emitEvent({ type: 'compaction', sessionId: id, failed: false })
+    request(h, id, 20_000)
+    request(h, id, 340_000)
+    expect(answers).toHaveLength(2)
+    for (const go of answers) go()
+    await vi.waitFor(() => expect(h.nudges).not.toEqual([]))
+    expect(h.nudges).toEqual([expect.stringMatching(/about 34% full/)])
+  })
+
+  it('drops a note that waits for a restart of the session when the conversation is compacted meanwhile (#3190)', async () => {
+    const { id, h } = await session()
+    const { deferredRestarts } = world.mgr.restartPolicy
+    let release!: () => void
+    deferredRestarts.set(id, new Promise<void>((r) => (release = r)).finally(() => deferredRestarts.delete(id)))
+    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    request(h, id, 330_000)
+    h.emitEvent({ type: 'compaction', sessionId: id, failed: false })
+    request(h, id, 20_000)
+    request(h, id, 340_000)
+    release()
+    await vi.waitFor(() => expect(h.nudges).not.toEqual([]))
+    expect(h.nudges).toEqual([expect.stringMatching(/about 34% full/)])
   })
 
   it('says nothing after a model switch until the new model’s window is read: the old one’s is not its window (#1553)', async () => {
