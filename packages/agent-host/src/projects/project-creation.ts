@@ -8,6 +8,7 @@ import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions } from '../kernel/linked-sessions.js'
+import { removeData } from '../dev-services/data-folder.js'
 import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
@@ -18,7 +19,7 @@ import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { realOs } from '../os/real.js'
-import { makePlace, sweepUnfinishedPlaces, type PlaceSpec } from './places.js'
+import { makePlace, type PlaceSpec } from './places.js'
 
 export type FolderRefused = { where: string; why: 'missing' | 'file' } | { where: string; why: 'project'; project: { name: string; id: string } }
 
@@ -186,7 +187,7 @@ export class ProjectCreation {
       try {
         await cloneInto(source.git, target.path, target.parent, source.branch)
       } catch (e) {
-        realOs().files.rmSync(target.path, { recursive: true, force: true })
+        await removeData(target.path)
         console.error(`[projects] clone into ${target.path} failed, folder removed: ${errorMessage(e)}`)
         throw e
       }
@@ -195,7 +196,7 @@ export class ProjectCreation {
       try {
         fill(target.path)
       } catch (e) {
-        realOs().files.rmSync(target.path, { recursive: true, force: true })
+        await removeData(target.path)
         throw e
       }
     }
@@ -209,10 +210,6 @@ export class ProjectCreation {
 
   makePlace(hub: { id: string; name: string }, spec: PlaceSpec): Promise<ProjectInfo & { base: string }> {
     return makePlace(this.host, this.registry, this.clonePlace, hub, spec)
-  }
-
-  sweepUnfinishedPlaces(): void {
-    sweepUnfinishedPlaces(this.host)
   }
 
   private placed<T>(

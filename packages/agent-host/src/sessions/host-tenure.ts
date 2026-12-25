@@ -170,7 +170,7 @@ export class HostTenure {
     void this.own().handoffs.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
     void this.own().archive.trash.sweepSessionFiles()
     this.own().worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
-    this.modules().projects.creation.sweepUnfinishedPlaces()
+    this.modules().projects.deletion.sweepUnfinishedPlaces()
     void this.modules().projects.deletion.settlePlaces()
     for (const pid of new Set([...this.host.meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
       this.own().merges.checkMergedInBackground(pid)
