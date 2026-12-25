@@ -16,6 +16,7 @@ export function testHost(
   const late = hostLater()
   const host = wireHost({ store, adapters, emit, ...(endpoint ? { endpoint } : {}), keeperOpts, late })
   host.tenure.restore()
+  host.tenure.startPrograms()
   void host.tenure.tidy()
   return { ...host, late }
 }

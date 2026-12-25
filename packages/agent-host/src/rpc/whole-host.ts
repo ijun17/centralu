@@ -32,6 +32,7 @@ import type {
 } from '@cc/protocol'
 
 export type RpcServices = {
+  pathKnown?: Promise<unknown>
   terminals?: TerminalService
   updates?: UpdateService
   commands?: CommandRunner

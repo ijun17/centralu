@@ -23,8 +23,13 @@ export class Links {
 
   constructor(private readonly deps: MachineDeps) {}
 
+  load(): void {
+    for (const record of this.deps.registry.list()) if (!this.machines.has(record.id)) this.make(record)
+  }
+
   start(): void {
-    for (const record of this.deps.registry.list()) this.startOne(record)
+    this.load()
+    for (const m of this.all()) m.start()
   }
 
   all(): LinkedMachine[] {
@@ -224,9 +229,14 @@ export class Links {
     await Promise.all(this.all().map((m) => m.stop()))
   }
 
-  private startOne(record: MachineRecord): LinkedMachine {
+  private make(record: MachineRecord): LinkedMachine {
     const m = new LinkedMachine(record, this.deps.tunnelFor(record), this.deps)
     this.machines.set(record.id, m)
+    return m
+  }
+
+  private startOne(record: MachineRecord): LinkedMachine {
+    const m = this.make(record)
     m.start()
     return m
   }

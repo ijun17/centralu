@@ -408,8 +408,11 @@ export class TurnContinue {
     if (standing()) this.stopContinue(id)
   }
 
-  wakeAfterUpdate(cuts: readonly UpdateCut[]): void {
+  queueAfterUpdate(cuts: readonly UpdateCut[]): void {
     for (const c of [...cuts.filter((c) => c.turn), ...cuts.filter((c) => !c.turn)]) if (!this.updates.has(c.sessionId)) this.updates.set(c.sessionId, { ...c, phase: 'queued' })
+  }
+
+  wakeAfterUpdate(): void {
     if (this.updates.size) setTimeout(() => this.pump(), 0)
   }
 
