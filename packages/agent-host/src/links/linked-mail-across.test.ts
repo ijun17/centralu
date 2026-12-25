@@ -921,6 +921,9 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
     expect(machine.mail!.across.fromHub({ id: hub.id, name: hub.name }, down)).toMatchObject({ ok: true })
     expect(machine.mail!.across.fromHub(other, down)).toMatchObject({ ok: false, why: 'not_allowed' })
     expect(machine.mail!.across.fromHub(other, { ...down, from: sessionAddress(other.id, H1) })).toMatchObject(refused)
+    const [notice, there] = [`${machine.id}.m_01JRETRYTEST00000000000004`, machine.store.mailbox.messages]
+    there.insert({ ...there.message(down.id)!, id: notice, rootId: notice, sender: 'centralu' }, [there.recipient(down.id, at(machine, W1))!])
+    expect(machine.mail!.across.fromHub({ id: hub.id, name: hub.name }, { ...down, from: 'centralu', notice: true, id: notice })).toMatchObject(refused)
   })
 
   it('keeps no second message when sent again, and the copy is kept here', async () => {
