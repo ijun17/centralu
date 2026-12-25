@@ -5,7 +5,7 @@ const body = <p className="px-2 py-1.5 text-sm text-ink-muted">What the button o
 
 export default entry({
   name: 'Popover',
-  also: ['PopoverSurface'],
+  also: ['PopoverSurface', 'OuterLayer'],
   file: 'packages/ui/src/components/Popover.tsx',
   rows: { prop: 'side', values: POPOVER_SIDES, default: 'below' },
   render: ({ row }) => (
@@ -22,6 +22,7 @@ export default entry({
     { name: 'align', values: ['left', 'right'], meaning: 'The anchor edge it lines up with; `right` for a button at the right end of a row' },
     { name: 'role, label', meaning: '`dialog` with its name for a popover of controls or figures; a `Menu` sets its own role. A `dialog` takes the keyboard when it opens and gives it back when it closes' },
     { name: 'className', meaning: 'Its width only' },
+    { name: 'OuterLayer', meaning: 'What a popover and a `Modal` give their content, so a layer opened inside stands above and closes first; nothing else sets it' },
   ],
   rules: ['design-system.md §11', 'design-system.md §9'],
   do: [

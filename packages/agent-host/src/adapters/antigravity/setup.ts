@@ -2,11 +2,10 @@ import { createListeners } from '@cc/common'
 import { errorMessage, isNewerVersion, type ToolSetup } from '@cc/protocol'
 import type { ToolSetupControl } from '../contract.js'
 import { agyHomeWithVersion, hasSignIn, installAgy, isInstalled, removeLeftovers, type AgyHome, type InstallIo } from './agent-files.js'
-import { InstallFailure } from './failure.js'
+import { SetupFailure } from '../core/setup-failure.js'
+import { SETUP_STOP_MS, SetupRun } from '../core/setup-run.js'
 import { AGY_RELEASE, fetchLatestAgyRelease, type AgyArchive, type AgyPlatformKey, type AgyRegistryRelease } from './release.js'
 import { runSignIn, type SignInDeps, type SignInResult } from './sign-in.js'
-
-type Running<T> = { abort: AbortController; done: Promise<T> }
 
 export type AgySetupDeps = {
   home: AgyHome
@@ -27,11 +26,20 @@ export class AgySetup implements ToolSetupControl {
   private currentHome: AgyHome
   private currentArchive: AgyArchive | null
   private currentVersion: string
-  private installing: Running<void> | null = null
-  private signingIn: Running<void> | null = null
+  private readonly installing = new SetupRun('install', {
+    changed: () => {
+      if (!this.installing.on) this.progress = null
+      this.changed()
+    },
+    ended: (why) => console.error(`[Antigravity] install ended: ${why.reason}: ${why.message}`),
+  })
+  private readonly signingIn = new SetupRun('sign-in', {
+    changed: () => this.changed(),
+    ended: (why) => console.error(`[Antigravity] sign-in ended: ${why.reason}`),
+    stopMs: SETUP_STOP_MS,
+  })
   private checking: Promise<boolean> | null = null
   private progress: { received: number; total: number | null } | null = null
-  private failure: ToolSetup['failure'] = undefined
   private plan: ToolSetup['plan'] = undefined
   private signedOutSeen = false
   private readonly listeners = createListeners<ToolSetup>((e) => console.error(`[Antigravity] a setup listener failed: ${errorMessage(e)}`))
@@ -57,9 +65,13 @@ export class AgySetup implements ToolSetupControl {
     return this.currentHome
   }
 
+  signInRuns(): boolean {
+    return this.signingIn.on
+  }
+
   checkUpdate(): Promise<boolean> {
     if (this.deps.autoUpdate === false || !this.deps.platformKey) return Promise.resolve(false)
-    if (!this.installed() || this.installing || this.signingIn) return Promise.resolve(false)
+    if (!this.installed() || this.installing.on || this.signingIn.on) return Promise.resolve(false)
     if (this.checking) return this.checking
     const run = this.runCheckUpdate().finally(() => {
       if (this.checking === run) this.checking = null
@@ -72,7 +84,7 @@ export class AgySetup implements ToolSetupControl {
     const platformKey = this.deps.platformKey
     if (!platformKey) return false
     await this.tidied
-    if (!this.installed() || this.installing || this.signingIn) return false
+    if (!this.installed() || this.installing.on || this.signingIn.on) return false
     const fetchRelease = this.deps.fetchRelease ?? fetchLatestAgyRelease
     const release = (await fetchRelease()) ?? AGY_RELEASE
     const newArchive = release?.archives[platformKey]
@@ -81,7 +93,7 @@ export class AgySetup implements ToolSetupControl {
     if (!isNewerVersion(newVersion, this.currentVersion)) return false
     const newHome = agyHomeWithVersion(this.currentHome, newVersion)
     if (!isInstalled(newHome, newArchive)) {
-      if (this.installing || this.signingIn) return false
+      if (this.installing.on || this.signingIn.on) return false
       const run =
         this.deps.runInstall ??
         ((signal, onProgress) =>
@@ -94,7 +106,7 @@ export class AgySetup implements ToolSetupControl {
       const abort = new AbortController()
       await run(abort.signal, () => {})
     }
-    if (!this.installing && !this.signingIn && isInstalled(newHome, newArchive)) {
+    if (!this.installing.on && !this.signingIn.on && isInstalled(newHome, newArchive)) {
       this.currentVersion = newVersion
       this.currentArchive = newArchive
       this.currentHome = newHome
@@ -123,14 +135,14 @@ export class AgySetup implements ToolSetupControl {
 
   current(): ToolSetup {
     const base = { install: 'centralu', signIn: 'centralu' } as const
-    const failure = this.failure ? { failure: this.failure } : {}
+    const failed = ({ failure }: SetupRun) => (failure ? { failure } : {})
     if (this.currentArchive === null) {
       return { ...base, state: 'not_installed', failure: { reason: 'unsupported_platform', message: 'Google ships no Antigravity agent for this system' } }
     }
-    if (this.installing) return { ...base, state: 'installing', ...(this.progress ? { progress: this.progress } : {}) }
-    if (!this.installed()) return { ...base, state: 'not_installed', ...failure, ...(this.appFound() ? { appFound: true } : {}) }
-    if (this.signingIn) return { ...base, state: 'signing_in' }
-    if (!this.signedIn()) return { ...base, state: 'signed_out', ...failure }
+    if (this.installing.on) return { ...base, state: 'installing', ...(this.progress ? { progress: this.progress } : {}) }
+    if (!this.installed()) return { ...base, state: 'not_installed', ...failed(this.installing), ...(this.appFound() ? { appFound: true } : {}) }
+    if (this.signingIn.on) return { ...base, state: 'signing_in' }
+    if (!this.signedIn()) return { ...base, state: 'signed_out', ...failed(this.signingIn) }
     return { ...base, state: 'ready', ...(this.plan ? { plan: this.plan } : {}) }
   }
 
@@ -146,80 +158,45 @@ export class AgySetup implements ToolSetupControl {
     const home = this.currentHome
     const archive = this.currentArchive
     const version = this.currentVersion
-    if (this.installing || !archive || this.installed()) return this.current()
-    const abort = new AbortController()
-    this.failure = undefined
+    if (this.installing.on || !archive || this.installed()) return this.current()
+    this.signingIn.failure = undefined
     this.progress = { received: 0, total: null }
     const run =
       this.deps.runInstall ??
       ((signal, onProgress) =>
         installAgy(home, archive, version, { signal, onProgress, ...(this.deps.installIo ? { io: this.deps.installIo } : {}) }))
-    const done = this.tidied
-      .then(() =>
-        run(abort.signal, (p) => {
-          this.progress = p
-          this.changed()
-        }),
-      )
-      .then(
-      () => {},
-      (err: unknown) => {
-        this.failure = failureOf(err, 'install')
-        console.error(`[Antigravity] install ended: ${this.failure.reason}: ${this.failure.message}`)
-      },
-    )
-    this.installing = { abort, done }
-    void done.finally(() => {
-      if (this.installing?.done === done) this.installing = null
-      this.progress = null
-      this.changed()
+    void this.installing.start(async (signal) => {
+      await this.tidied
+      await run(signal, (p) => {
+        this.progress = p
+        this.changed()
+      })
     })
-    this.changed()
     return this.current()
   }
 
   async cancelInstall(): Promise<ToolSetup> {
-    const running = this.installing
-    if (running) {
-      running.abort.abort()
-      await running.done
-    }
+    await this.installing.stop()
     return this.current()
   }
 
   signIn(): ToolSetup {
     const home = this.currentHome
     const archive = this.currentArchive
-    if (this.signingIn || !archive || !this.installed()) return this.current()
-    const abort = new AbortController()
-    this.failure = undefined
+    if (this.signingIn.on || !archive || !this.installed()) return this.current()
     const run = this.deps.runSignIn ?? ((signal) => runSignIn(home, archive, signal, this.deps.signIn ?? {}))
-    const done = this.tidied.then(() => run(abort.signal)).then(
-      (result) => {
-        this.signedOutSeen = false
-        this.plan = result.plan ?? undefined
-        if (!hasSignIn(home)) this.failure = { reason: 'failed', message: 'Antigravity answered the sign-in but kept no account' }
-      },
-      (err: unknown) => {
-        this.failure = failureOf(err, 'sign-in')
-        console.error(`[Antigravity] sign-in ended: ${this.failure.reason}`)
-      },
-    )
-    this.signingIn = { abort, done }
-    void done.finally(() => {
-      if (this.signingIn?.done === done) this.signingIn = null
-      this.changed()
+    void this.signingIn.start(async (signal) => {
+      await this.tidied
+      const result = await run(signal)
+      this.signedOutSeen = false
+      this.plan = result.plan ?? undefined
+      if (!hasSignIn(home)) throw new SetupFailure('failed', 'Antigravity answered the sign-in but kept no account')
     })
-    this.changed()
     return this.current()
   }
 
   async cancelSignIn(): Promise<ToolSetup> {
-    const running = this.signingIn
-    if (running) {
-      running.abort.abort()
-      await running.done
-    }
+    await this.signingIn.stop()
     return this.current()
   }
 
@@ -229,9 +206,4 @@ export class AgySetup implements ToolSetupControl {
     this.plan = undefined
     this.changed()
   }
-}
-
-function failureOf(err: unknown, what: 'install' | 'sign-in'): NonNullable<ToolSetup['failure']> {
-  if (err instanceof InstallFailure) return { reason: err.reason, message: err.message, ...(err.verifyUri ? { verifyUri: err.verifyUri } : {}) }
-  return { reason: 'failed', message: `The ${what} failed: ${err instanceof Error ? err.message : String(err)}` }
 }

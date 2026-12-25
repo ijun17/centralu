@@ -33,6 +33,7 @@ export const HelloServer = z.object({
   trustedDev: z.literal(true).optional().catch(undefined),
   miniappNames: z.literal(true).optional().catch(undefined),
   takesSecrets: z.literal(true).optional().catch(undefined),
+  takesSignInKey: z.literal(true).optional().catch(undefined),
 })
 export type HelloServer = z.infer<typeof HelloServer>
 

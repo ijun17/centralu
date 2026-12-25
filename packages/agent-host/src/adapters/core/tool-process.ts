@@ -48,7 +48,7 @@ export type ToolStart = {
 }
 
 export function startToolProcess(spec: LocalSpawnSpec, how: ToolStart = {}): AgentProcess {
-  const plain: AgentSpawnSpec = { command: spec.command, args: spec.args, env: spec.env, ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }) }
+  const plain: AgentSpawnSpec = { command: spec.command, args: spec.args, env: spec.env, ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }), ...(spec.opensBrowser ? { opensBrowser: true } : {}) }
   const proc = (how.spawn ?? spawnLocalAgent)({ ...plain, ...(spec.signal ? { signal: spec.signal } : {}), endsWithHost: true })
   if (how.stderrLine) redactStderrTail(proc, how.stderrLine)
   return how.sessionId ? tapSessionProcess(proc, how.sessionId) : proc

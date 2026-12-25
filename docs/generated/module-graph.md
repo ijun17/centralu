@@ -9,7 +9,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | From | To | Imports |
 |---|---|---|
-| assembly | base/agents | 3 |
+| assembly | base/agents | 4 |
 | assembly | base/kernel | 4 |
 | assembly | base/lifecycle | 20 |
 | assembly | base/link | 1 |
@@ -29,9 +29,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 59 |
-| base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 49 |
+| base/agents | base/kernel | 66 |
+| base/agents | base/lifecycle | 25 |
+| base/agents | base/os | 59 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
@@ -97,7 +97,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | miniapps/hooks | miniapps/used-in | 1 |
 | miniapps/hooks | sessions | 3 |
 | miniapps/main | base/agents | 9 |
-| miniapps/main | base/kernel | 35 |
+| miniapps/main | base/kernel | 37 |
 | miniapps/main | base/lifecycle | 10 |
 | miniapps/main | base/link | 17 |
 | miniapps/main | base/os | 21 |
@@ -219,7 +219,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | terminal | base/os | 14 |
 | terminal | projects | 1 |
 | terminal | updates | 2 |
-| updates | base/agents | 6 |
+| updates | base/agents | 7 |
 | updates | base/kernel | 11 |
 | updates | base/lifecycle | 8 |
 | updates | base/link | 2 |
@@ -234,8 +234,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | usage | base/link | 2 |
 | usage | base/store | 4 |
 | usage | sessions | 1 |
-| window | base/agents | 6 |
-| window | base/kernel | 8 |
+| window | base/agents | 7 |
+| window | base/kernel | 9 |
 | window | base/lifecycle | 9 |
 | window | base/link | 10 |
 | window | base/os | 1 |
@@ -299,9 +299,9 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
-| base/agents | base/kernel | 59 |
-| base/agents | base/lifecycle | 22 |
-| base/agents | base/os | 49 |
+| base/agents | base/kernel | 66 |
+| base/agents | base/lifecycle | 25 |
+| base/agents | base/os | 59 |
 | base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |

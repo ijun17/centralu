@@ -1502,7 +1502,7 @@ describe('the mini app names beside the app names (#2868)', () => {
     const { server, port } = await start()
     const newer = await greeted(port, { shows: [SHOWS_MINIAPP_NAMES] })
     const older = await greeted(port, {})
-    expect(newer.frames[0]).toMatchObject({ kind: 'hello_ok', miniappNames: true, takesSecrets: true })
+    expect(newer.frames[0]).toMatchObject({ kind: 'hello_ok', miniappNames: true, takesSecrets: true, takesSignInKey: true })
 
     server.broadcast(changed)
     server.broadcast(ev('after'))

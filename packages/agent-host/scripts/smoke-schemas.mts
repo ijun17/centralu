@@ -140,7 +140,7 @@ const SKIP: Record<string, string> = {
     'host.hubOffer',
   ]),
   ...skipped('installs, signs in, updates, or ends the host, an agent tool or a process for real', [
-    'agents.installTool', 'agents.cancelInstallTool', 'agents.signIn', 'agents.cancelSignIn', 'agents.applyVersions', 'updates.apply', 'updates.answerApply', 'updates.reportApply', 'host.stop', 'host.handover', 'processes.stop', 'commands.stop',
+    'agents.installTool', 'agents.cancelInstallTool', 'agents.signIn', 'agents.signInWithKey', 'agents.cancelSignIn', 'agents.applyVersions', 'updates.apply', 'updates.answerApply', 'updates.reportApply', 'host.stop', 'host.handover', 'processes.stop', 'commands.stop',
   ]),
   ...skipped('destructive, or writes outside the temporary store', [
     'agents.archiveIfAtRest', 'agents.deleteAssistantSkill', 'trash.purgeRuns', 'trash.purgeSubagentSteps', 'trash.restoreSubagentSteps', 'fs.move', 'fs.importFile', 'projects.delete', 'projects.create', 'worktrees.createManager', 'worktrees.setTrunk', 'themes.save', 'themes.import',

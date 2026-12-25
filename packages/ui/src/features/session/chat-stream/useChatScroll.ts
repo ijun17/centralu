@@ -154,8 +154,9 @@ export function useChatScroll({
   const endLanding = useCallback(() => {
     cancelAnimationFrame(landing.current)
     stillLanding.current = false
+    setStickToBottom(sessionId, stickToBottom.current)
     setSettling(false)
-  }, [setSettling])
+  }, [sessionId, stickToBottom, setStickToBottom, setSettling])
   const land = useCallback(
     (step: (el: HTMLElement) => boolean) => {
       let frames = 0
@@ -299,7 +300,7 @@ export function useChatScroll({
     if (!el) return
 
     if (stillLanding.current) {
-      lastTop.current = el.scrollTop
+      if (isAtEnd(el)) lastTop.current = el.scrollTop
       lastHeight.current = el.scrollHeight
       return
     }

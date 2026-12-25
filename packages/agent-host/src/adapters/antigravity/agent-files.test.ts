@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { makeZip, type ZipSpec } from '../../miniapps/runtime/zip.test-helpers.js'
 import { agyAppFinder, agyAppPaths, agyPlatformKey, decodedLength, installAgy, isInstalled, ownerGone, realInstallIo, type InstallIo } from './agent-files.js'
-import { InstallFailure } from './failure.js'
+import { SetupFailure } from '../core/setup-failure.js'
 import { AGY_INSTALL_SPACE_BYTES, AGY_RELEASE, type AgyArchive } from './release.js'
 import { tempData } from './agent-files.test-helpers.js'
 import { withZombie } from '../../process.test-helpers.js'
@@ -78,7 +78,7 @@ async function install(zip: Buffer, archive: AgyArchive, served: Served, opts: {
   return { home: t.home, failure, progress, leftovers: readdirSync(t.home.root).filter((n) => n.startsWith('.install-')) }
 }
 
-const reasonOf = (e: unknown) => (e instanceof InstallFailure ? e.reason : e)
+const reasonOf = (e: unknown) => (e instanceof SetupFailure ? e.reason : e)
 
 describe('a folder an earlier host left', () => {
   it.skipIf(process.platform !== 'linux')('counts as left behind once its owner ended, though not yet reaped (#2971)', () =>
