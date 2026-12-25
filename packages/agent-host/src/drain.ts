@@ -19,13 +19,15 @@ function cutMessage(boundMs: number): string {
   )
 }
 
-type Entry = { label: string; started: number; cut: (e: DrainCut) => void }
+type Entry = { label: string; started: number; heldMs: number; cut: (e: DrainCut) => void }
 
 export const SLOW_CALL_MS = 1_000
 const SLOW_KEPT = 5
 
-export type RunningCall = { label: string; ms: number }
-export type SlowCall = { label: string; ms: number; endedAt: number }
+export type RunningCall = { label: string; ms: number; heldMs?: number }
+export type SlowCall = RunningCall & { endedAt: number }
+
+const heldLong = ({ heldMs }: Entry): { heldMs?: number } => (heldMs >= SLOW_CALL_MS ? { heldMs } : {})
 
 export type DrainReport = {
   waitedFor: number
@@ -51,7 +53,7 @@ export class Drain {
 
   calls(): RunningCall[] {
     const at = this.now()
-    return [...this.inflight].map((e) => ({ label: e.label, ms: at - e.started }))
+    return [...this.inflight].map((e) => ({ label: e.label, ms: at - e.started, ...heldLong(e) }))
   }
 
   recentSlow(): SlowCall[] {
@@ -70,10 +72,17 @@ export class Drain {
         if (this.inflight.size === 0) for (const r of this.idle.splice(0)) r()
         return true
       }
-      const entry: Entry = { label, started: this.now(), cut: (e) => settle() && reject(e) }
+      const entry: Entry = { label, started: this.now(), heldMs: 0, cut: (e) => settle() && reject(e) }
       this.inflight.add(entry)
       Promise.resolve()
-        .then(run)
+        .then(() => {
+          const from = this.now()
+          try {
+            return run()
+          } finally {
+            entry.heldMs = this.now() - from
+          }
+        })
         .then(
           (v) => settle() && resolve(v),
           (e: unknown) => settle() && reject(e),
@@ -85,7 +94,7 @@ export class Drain {
     const endedAt = this.now()
     const ms = endedAt - entry.started
     if (ms < SLOW_CALL_MS) return
-    this.slow = [...this.slow, { label: entry.label, ms, endedAt }].slice(-SLOW_KEPT)
+    this.slow = [...this.slow, { label: entry.label, ms, endedAt, ...heldLong(entry) }].slice(-SLOW_KEPT)
   }
 
   async drain(boundMs: number): Promise<DrainReport> {

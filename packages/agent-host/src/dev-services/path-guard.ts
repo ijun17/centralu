@@ -187,6 +187,28 @@ function sameFolder(a: string, b: string): boolean {
   return one !== undefined && other !== undefined && one.dev === other.dev && one.ino === other.ino
 }
 
+export function insideOneOf(roots: readonly string[], path: string): boolean {
+  const real = canonicalPath(path)
+  const above = new Set<string>()
+  for (let folder = real, last = ''; folder !== last; last = folder, folder = dirname(folder)) {
+    const id = folderId(folder)
+    if (id !== null) above.add(id)
+  }
+  return roots.some((root) => {
+    const rootReal = canonicalPath(root)
+    return isInside(rootReal, real, family) || above.has(folderId(rootReal) ?? '')
+  })
+}
+
+function folderId(path: string): string | null {
+  try {
+    const { dev, ino } = statSync(path, { bigint: true })
+    return ino === 0n ? null : `${dev}:${ino}`
+  } catch {
+    return null
+  }
+}
+
 function realInside(rootReal: string, real: string): string {
   assertInside(rootReal, real)
   return real

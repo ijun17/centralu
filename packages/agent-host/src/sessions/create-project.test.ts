@@ -142,7 +142,7 @@ describe('projects.create', () => {
 
   it('previews where the folder would go, and why it would be refused, without making anything', async () => {
     expect(await rpc('projects.createPreview', { name: '' })).toEqual({ parent: centralu, path: null, error: null })
-    expect(await rpc('projects.createPreview', { name: 'game' })).toEqual({ parent: centralu, path: join(centralu, 'game'), error: null })
+    expect(await rpc('projects.createPreview', { name: 'game' })).toEqual({ parent: centralu, path: join(centralu, 'game'), error: null, insideUntrusted: false })
     expect(((await rpc('projects.createPreview', { name: 'a/b' })) as { error: string }).error).toMatch(/one folder/)
     expect(existsSync(centralu)).toBe(false)
   })
@@ -151,7 +151,7 @@ describe('projects.create', () => {
 describe('create_project (the Assistant)', () => {
   const away = 'https://127.0.0.1:1/shop.git'
 
-  it('an empty folder in a parent given asks first, under every preset: one inside an untrusted project is not trusted unasked (#2643)', async () => {
+  it('an empty folder in a parent inside an untrusted project asks first, under every preset (#2643)', async () => {
     const outer = join(root, 'cloned')
     mkdirSync(outer)
     const kept = (await rpc('projects.add', { path: outer })) as { id: string; trusted: boolean }
@@ -166,6 +166,44 @@ describe('create_project (the Assistant)', () => {
       expect((await call).text).toMatch(/did not approve/)
       expect(existsSync(join(outer, preset))).toBe(false)
     }
+  })
+
+  itSymlink('a parent that names an untrusted project another way, or a share, asks first too, auto included (#3163)', async () => {
+    const outer = join(root, 'cloned')
+    mkdirSync(join(outer, 'deep'), { recursive: true })
+    await rpc('projects.add', { path: outer })
+    const link = join(root, 'cloned-link')
+    symlinkSync(join(outer, 'deep'), link, 'junction')
+    const macLongSpelling = `/System/Volumes/Data${outer}`
+    const shareOfAnotherFolder = `\\\\localhost\\${home[0]}$${home.slice(2)}`
+    const orc = await askAssistant()
+    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
+    for (const parent of [link, macLongSpelling, shareOfAnotherFolder].filter((p) => existsSync(p))) {
+      const call = mgr.projects.creation.createProjectWhere(orc.id, { name: 'inner', parent })
+      await eventually(() => !!card(orc.id))
+      mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
+      expect((await call).ok, parent).toBe(false)
+      expect(existsSync(join(parent, 'inner')), parent).toBe(false)
+    }
+  })
+
+  it('an empty folder in any other parent is made and trusted with no card under auto, and asks first under ask (#3163)', async () => {
+    const parent = join(root, 'work')
+    mkdirSync(parent)
+    const orc = await askAssistant()
+    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
+    const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'auto', parent } })
+    expect(card(orc.id)).toBeUndefined()
+    expect(r.isError, r.text).toBeFalsy()
+    const listed = (await rpc('projects.list', {})) as { path: string; trusted: boolean }[]
+    expect(listed.find((p) => p.path === join(parent, 'auto'))?.trusted).toBe(true)
+    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'ask' })
+    const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'ask', parent } })
+    await eventually(() => !!card(orc.id))
+    expect(card(orc.id)!.detail).toEqual({ kind: 'project_create', name: 'ask', path: join(parent, 'ask') })
+    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
+    expect((await call).text).toMatch(/did not approve/)
+    expect(existsSync(join(parent, 'ask'))).toBe(false)
   })
 
   it('the default location inside an untrusted project asks first, auto included; trusted, it does not (#2643)', async () => {

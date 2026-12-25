@@ -32,7 +32,7 @@ export class LinkedHost {
   }
 
   private shared(word: string, reads = (s: SessionRow) => !s.isAssistant): SessionRow | null {
-    const named = resolve({ ...localDirectory(this.host), remote: () => [] }, word, reads)
+    const named = resolve({ ...localDirectory(this.host), remote: () => [], heir: () => null }, word, reads)
     return named.ok ? named.session : null
   }
 
@@ -66,7 +66,7 @@ export class LinkedHost {
         if (!r.ok) throw rpcError(r.error ?? 'Could not read it', 'session_not_found')
         return { state: r.state ?? 'idle', lines: r.lines ?? [], maxChars: budgetOf(opts?.maxChars), ...(row ? { name: row.name } : {}), trusted: !r.untrusted }
       },
-      recall: async (query, limit) => (await view.recall(query, Math.min(limit ?? HOST_RECALL_MAX_HITS, HOST_RECALL_MAX_HITS))).hits,
+      recall: async (query, limit) => (await view.recall(query, Math.min(limit ?? HOST_RECALL_MAX_HITS, HOST_RECALL_MAX_HITS))).hits.map((h) => h.read()),
     }
   }
 }

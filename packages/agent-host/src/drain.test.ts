@@ -77,4 +77,18 @@ describe('drain records slow calls for the stall line (#2944)', () => {
     expect(d.calls()).toEqual([])
     expect(d.recentSlow().map((c) => [c.label, c.ms])).toEqual([['rpc b', 2_000], ['rpc c', 1_000], ['rpc d', 1_000], ['rpc e', 1_000], ['rpc f', 3_000]])
   })
+
+  it('says how long a call held the thread before its first wait, running or ended, and nothing under a second (#3164)', async () => {
+    let now = 0
+    const d = new Drain(() => now)
+    let release = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    const holding = (label: string, ms: number) => d.track(label, () => ((now += ms), held))
+    const calls = [holding('rpc holds', 4_800), holding('rpc brief', 999)]
+    await Promise.resolve()
+    expect(d.calls()).toEqual([{ label: 'rpc holds', ms: 5_799, heldMs: 4_800 }, { label: 'rpc brief', ms: 5_799 }])
+    release()
+    await Promise.all(calls)
+    expect(d.recentSlow()).toEqual([{ label: 'rpc holds', ms: 5_799, endedAt: 5_799, heldMs: 4_800 }, { label: 'rpc brief', ms: 5_799, endedAt: 5_799 }])
+  })
 })

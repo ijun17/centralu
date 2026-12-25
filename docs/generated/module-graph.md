@@ -38,7 +38,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/kernel | base/os | 2 |
 | base/lifecycle | base/agents | 2 |
 | base/lifecycle | base/kernel | 5 |
-| base/lifecycle | base/os | 34 |
+| base/lifecycle | base/os | 35 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/link | base/kernel | 25 |
@@ -277,7 +277,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | preferences | window | 2 |
 | module-front-door | projects | mcp | 1 |
 | module-front-door | projects | window | 2 |
-| module-front-door | sessions | mcp | 24 |
+| module-front-door | sessions | mcp | 20 |
 | module-front-door | sessions | window | 52 |
 | module-front-door | sessions/archive | window | 4 |
 | module-front-door | sessions/assistant | mcp | 3 |
@@ -308,7 +308,7 @@ other's port is no cycle.
 | base/kernel | base/os | 2 |
 | base/lifecycle | base/agents | 2 |
 | base/lifecycle | base/kernel | 5 |
-| base/lifecycle | base/os | 34 |
+| base/lifecycle | base/os | 35 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/os | base/agents | 2 |

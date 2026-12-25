@@ -16,11 +16,20 @@
 
 ## projects.create > previews where the folder would go, and why it would be refused, without making anything
 
-## create_project (the Assistant) > an empty folder in a parent given asks first, under every preset: one inside an untrusted project is not trusted unasked (#2643)
+## create_project (the Assistant) > an empty folder in a parent inside an untrusted project asks first, under every preset (#2643)
 > centralu {"action":"create_project","args":{"name":"auto","parent":"<tmp>/cc-newproj-XXXXXX/cloned"}}
 < Asked the person to create the project "auto" (a card in their window). You are told when they answer; end your turn.
 ! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
 > centralu {"action":"create_project","args":{"name":"ask","parent":"<tmp>/cc-newproj-XXXXXX/cloned"}}
+< Asked the person to create the project "ask" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+
+## create_project (the Assistant) > a parent that names an untrusted project another way, or a share, asks first too, auto included (#3163)
+
+## create_project (the Assistant) > an empty folder in any other parent is made and trusted with no card under auto, and asks first under ask (#3163)
+> centralu {"action":"create_project","args":{"name":"auto","parent":"<tmp>/cc-newproj-XXXXXX/work"}}
+< Made the project auto (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/work/auto". Start work in it with sessions(action="create", args={project: "id1", task: "…"}).
+> centralu {"action":"create_project","args":{"name":"ask","parent":"<tmp>/cc-newproj-XXXXXX/work"}}
 < Asked the person to create the project "ask" (a card in their window). You are told when they answer; end your turn.
 ! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
 

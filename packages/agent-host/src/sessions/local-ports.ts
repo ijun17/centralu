@@ -85,12 +85,11 @@ export function localDirectory(host: Pick<LocalPortsHost, 'meta' | 'store'>): Lo
     here: () => [...host.meta.values()].map(liveRow),
     archived: (prefix) =>
       host.store.trash
-        .listTrash()
-        .filter((t) => t.id.toLowerCase().startsWith(prefix))
-        .flatMap((t) => {
-          const live = host.meta.get(t.id)
+        .trashedNames(prefix)
+        .flatMap(({ id }) => {
+          const live = host.meta.get(id)
           if (live) return [liveRow(live)]
-          const archived = host.store.trash.trashedSession(t.id)
+          const archived = host.store.trash.trashedSession(id)
           return archived ? [{ ...liveRow(archived.session), project: archived.record.projectId, archived: true }] : []
         }),
     heir: (id) => {
