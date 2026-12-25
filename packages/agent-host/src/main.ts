@@ -14,7 +14,6 @@ import { PERSON } from './kernel/address.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
 import { wire as wireTerminal } from './terminal/index.js'
-import { ensureToolPath } from './env-path.js'
 import { copySwapMayPrompt } from './os.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { hostLogPath, startupBanner, teeStderrToFile } from './log-file.js'
@@ -25,7 +24,7 @@ import { runGit, stopGitChildren } from './dev-services/git-exec.js'
 import { stopsSettled, warmProcessTable } from './os/kill-tree.js'
 import { Gate } from './lifecycle/gate.js'
 import { Shutdown, stopPlan } from './lifecycle/shutdown.js'
-import { nodeOfTheShell } from './lifecycle/shell-node.js'
+import { askForThePath } from './lifecycle/login-shell.js'
 import { crashRecorder, holdSignals, wireEndings } from './lifecycle/endings.js'
 import { SystemEndNotice, askSystemStopping } from './lifecycle/system-end.js'
 import { clearStoppedMark, markQuit, takeSystemEnd, updateResumeFolder, writeSystemEnd } from './lifecycle/stopped-mark.js'
@@ -112,13 +111,7 @@ if (madePrivate.length > 0) console.error(`[agent-host] data folder made private
 
 start.at('path')
 let leaving = () => false
-const toolPath = ensureToolPath(launch.shellPath)
-const pathKnown = toolPath.then((found) => {
-  if (found.source !== 'unchanged') {
-    console.error(`[agent-host] PATH augmented (${found.source === 'shell' ? 'login shell' : 'default candidates'}) ${Math.round(performance.now())} ms after the start`)
-  }
-  return leaving() ? new Promise<never>(() => {}) : undefined
-})
+const shellPath = askForThePath(launch.shellPath, () => leaving())
 
 start.at('lock')
 let lock: ReturnType<typeof acquireInstanceLock>
@@ -258,7 +251,7 @@ const { links, server, elevation } = link(host, assembleDeps, {
   selfName: () => hostname().replace(/\.local$/i, '') || 'a linked computer',
   stopHost: launch.startedByServe && !launch.underKeeper ? (o) => stopFromRequest(o) : undefined,
   systemEnding: systemEndingTold,
-  pathKnown,
+  pathKnown: shellPath.known,
 })
 screens.open((f) => server.pushTerminal(f))
 events.open((e) => {
@@ -324,13 +317,11 @@ start.at('ready')
 hostStdout.line(JSON.stringify({ ready: true, port, token, db: dbPath }))
 warmProcessTable()
 if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { stopsForUpdate: true } }))
-void pathKnown.then(() => {
+void shellPath.known.then(() => {
   if (!shutdown.leaving) startPrograms()
 })
 if (launch.startedBy === 'keeper' || launch.startedBy === 'app') {
-  void pathKnown
-    .then(() => toolPath)
-    .then(({ shell }) => nodeOfTheShell(shell, realOs()))
+  void shellPath.node(realOs())
     .then((node) => node !== undefined && hostStdout.line(JSON.stringify({ node })))
     .catch((e: unknown) => console.error(`[agent-host] the login shell's Node could not be looked at: ${errorMessage(e)}`))
 }

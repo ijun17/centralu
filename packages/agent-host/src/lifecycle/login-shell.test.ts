@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { memoryOs, type MemoryOs } from '../os/memory.js'
-import { nodeOfTheShell } from './shell-node.js'
+import { nodeOfTheShell } from './login-shell.js'
 
 const NVM = '/home/person/.nvm/v24/bin'
 const SHIMS = '/home/person/.shims'

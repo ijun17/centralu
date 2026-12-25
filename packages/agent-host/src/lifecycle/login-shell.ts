@@ -1,7 +1,18 @@
 import { isObj, tryParseJson } from '../kernel/json-value.js'
-import { whichTool, type ToolPath } from '../env-path.js'
+import { ensureToolPath, whichTool, type ToolPath } from '../env-path.js'
 import { familyOf } from '../os.js'
 import type { Os } from '../os/port.js'
+
+export function askForThePath(handed: string | undefined, leaving: () => boolean) {
+  const answer = ensureToolPath(handed)
+  const known = answer.then((found) => {
+    if (found.source !== 'unchanged') {
+      console.error(`[agent-host] PATH augmented (${found.source === 'shell' ? 'login shell' : 'default candidates'}) ${Math.round(performance.now())} ms after the start`)
+    }
+    return leaving() ? new Promise<never>(() => {}) : undefined
+  })
+  return { known, node: (os: Os) => known.then(async () => nodeOfTheShell((await answer).shell, os)) }
+}
 
 export type NodeOfTheShell = { path: string; version: string }
 
