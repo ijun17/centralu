@@ -34,7 +34,6 @@ export class MidTurnLedger {
   private readonly unanswered = new Set<readonly MidTurnInput[]>()
   private blocking = false
   private gone = false
-  private disposal: Promise<void> | null = null
   private stopWait: StopWait | null = null
 
   constructor(
@@ -325,11 +324,7 @@ export class MidTurnLedger {
     if (why) this.receipts.failAll(why, true)
   }
 
-  dispose(): Promise<void> {
-    return (this.disposal ??= this.closeDown())
-  }
-
-  private async closeDown(): Promise<void> {
+  async dispose(): Promise<void> {
     const opening = this.phase === 'opening'
     this.close(new Error(PROCESS_ENDED))
     this.wire.connectionEnded()

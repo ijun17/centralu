@@ -46,6 +46,8 @@ export class SessionProcesses {
   >()
   readonly processesClosing = new Map<string, Promise<void>>()
   readonly leaving = new Map<string, WakeRefused>()
+  private picks = 0
+  private readonly lastPick = new WeakMap<Readonly<SessionInfo>, number>()
   async resumeSession(
     sessionId: string,
   ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }> {
@@ -110,6 +112,7 @@ export class SessionProcesses {
     this.own().tenure.refuseWhileLettingGo()
     const m = this.host.sessionOf(sessionId)
     if (m.tool === tool) return { ...m, live: this.host.handles.has(sessionId) }
+    const pick = ++this.picks
 
     const adapter = this.host.adapters.get(tool)
     if (!adapter) throw rpcError(`Unknown tool: ${tool}`, 'tool_not_installed')
@@ -120,30 +123,35 @@ export class SessionProcesses {
     if (!d.installed || !d.loggedIn) {
       throw rpcError(`Cannot use ${tool}: ${d.detail}`, 'tool_not_installed')
     }
-    const from = m.tool
-    const stillHere = () => {
+    const stillPicked = () => {
       if (this.host.meta.get(sessionId) !== m) throw sessionNotFound(sessionId)
-      if (m.tool !== from) throw rpcError(`The session switched to ${m.tool} meanwhile`)
+      if ((this.lastPick.get(m) ?? 0) > pick) throw rpcError('Another tool was picked for this session meanwhile')
+      this.lastPick.set(m, pick)
     }
-    stillHere()
+    stillPicked()
+    while (this.processesClosing.has(sessionId)) await this.processesClosing.get(sessionId)
 
+    const change = () => {
+      stillPicked()
+      const before = m.interruption ?? null
+      const interruption = lossWithoutStop(before)
+      this.own().starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null, interruption })
+      this.own().turnContinue.forget(sessionId)
+      this.own().context.selfCompaction.forget(sessionId)
+      if (interruption !== before) this.host.emit({ type: 'interruption', sessionId, interruption })
+      this.own().events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
+    }
     const old = this.host.handles.get(sessionId)
-    if (old) {
-      await old.dispose().catch(() => {})
-      stillHere()
-      this.host.dropHandle(sessionId)
-      this.running.delete(sessionId)
-      this.own().record.closeStream(sessionId)
-      this.endTurnWithProcess(sessionId)
+    if (!old) change()
+    else {
+      await this.closing(sessionId, old.dispose().catch(() => {}).then(() => {
+        this.host.dropHandle(sessionId)
+        this.running.delete(sessionId)
+        this.own().record.closeStream(sessionId)
+        this.endTurnWithProcess(sessionId)
+        change()
+      }))
     }
-
-    const before = m.interruption ?? null
-    const interruption = lossWithoutStop(before)
-    this.own().starts.forgetConversation(m, { tool, model: null, effort: null, verbosity: null, serviceTier: null, interruption })
-    this.own().turnContinue.forget(sessionId)
-    this.own().context.selfCompaction.forget(sessionId)
-    if (interruption !== before) this.host.emit({ type: 'interruption', sessionId, interruption })
-    this.own().events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
 
     return { ...m, live: false }
   }
@@ -184,7 +192,7 @@ export class SessionProcesses {
   }
 
   private async closing(sessionId: string, going: Promise<void>): Promise<void> {
-    this.processesClosing.set(sessionId, going)
+    this.processesClosing.set(sessionId, going.catch(() => {}))
     try {
       await going
     } finally {

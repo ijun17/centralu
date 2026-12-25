@@ -627,19 +627,6 @@ describe('interruptForInput on human input', () => {
     await w.session.dispose()
   })
 
-  it('a second close waits for the process the first one is ending (#3192)', async () => {
-    const w = world('acp')
-    await w.session.ready
-    w.spawned[0]!.stdin.removeAllListeners('finish')
-    const first = w.session.dispose()
-    let ended = false
-    const second = w.session.dispose().then(() => (ended = true))
-    await settle()
-    expect(ended).toBe(false)
-    w.spawned[0]!.exit(0)
-    await Promise.all([first, second])
-  })
-
   it('interrupts for a message of the person that went with a notice (#3141)', async () => {
     const w = world('acp', { turns: { interruptForInput: true } })
     await w.session.ready
