@@ -1,22 +1,29 @@
-import { act, createElement, Fragment, useLayoutEffect, useReducer, useRef } from 'react'
+import { act, createElement, Fragment, useLayoutEffect, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
+import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import { GAP_ROW } from '../../../store/historyGap.js'
 import { useStore, type ChatItem } from '../../../store/store.js'
+import { writeScroll } from '../scroll.js'
 import { AroundCommit } from './AroundCommit.jsx'
 import { useMissingRows } from './useMissingRows.js'
 
 const ROW = 100
+const EXPECTED = 60
+const DAY = 40
 const VIEW = 500
-const DRAWN_BEYOND = 500
 const { loadOlder } = useStore.getState()
 
 const rows = (from: number, to: number): ChatItem[] => Array.from({ length: to - from + 1 }, (_, i) => ({ kind: 'assistant', seq: from + i, text: '' }))
 const newest = rows(35, 84)
 const whole = rows(1, 84)
 
-const page = { top: 0, list: 0, line: 0, writes: 0, reads: 0 }
+type Look = { day: number[]; folded: number[]; taller: Record<number, number> }
+type Scene = Look & { session: string; line: number; follows: boolean; browserMoves: number }
+let scene: Scene
+const page = { top: 0, list: 0, line: 0, writes: 0, drawn: [] as { index: number; seq: number }[], starts: new Map<number, number>() }
+
+const heightOf = (seq: number) => ROW + (scene.day.includes(seq) ? DAY : 0) + (scene.taller[seq] ?? 0)
 const keepInside = (top: number) => Math.max(0, Math.min(top, page.line + page.list - VIEW))
 const scroller = {
   clientHeight: VIEW,
@@ -25,42 +32,37 @@ const scroller = {
     return page.top
   },
   set scrollTop(top: number) {
-    page.writes++
+    if (top !== page.top) page.writes++
     page.top = keepInside(top)
   },
+  scrollTo({ top }: { top: number }) {
+    scroller.scrollTop = top
+  },
+}
+const heightDrawn = (index: number) => {
+  const row = page.drawn.find((r) => r.index === index)
+  return row && !scene.folded.includes(row.seq) ? heightOf(row.seq) : undefined
 }
 const list = {
-  getBoundingClientRect: () => {
-    page.reads++
-    return { top: page.line - page.top }
-  },
-  querySelector: (row: string) => {
-    const drawn = virtualizer.getVirtualItems().find(({ index }) => row === `[data-index="${index}"]`)
-    return drawn?.size ? { offsetHeight: ROW + (scene.redrawn[Number(drawn.key)] ?? drawn.size - ROW) } : null
+  getBoundingClientRect: () => ({ top: page.line - page.top, bottom: page.line - page.top + page.list }),
+  querySelector(selector: string) {
+    const height = heightDrawn(Number(/\d+/.exec(selector)![0]))
+    return height === undefined ? null : { offsetHeight: height }
   },
 }
 
-type Scene = { session: string; taller: Record<number, number>; redrawn: Record<number, number>; line: number; seenTop: number; follows: boolean; browserMoves: number }
-let scene: Scene
 let virtualizer: Virtualizer<HTMLDivElement, Element>
 let view: ReturnType<typeof useMissingRows>
+let hears: (top: number, scrolling: boolean) => void
 let frames: FrameRequestCallback[]
 let root: Root
 
-function laidOut(chat: ChatItem[]): VirtualItem[] {
-  let end = 0
-  return chat.map((it, index) => {
-    const start = end
-    const size = ROW + (scene.taller[it.seq] ?? 0)
-    end += size
-    return { index, key: it.seq, start, size, end, lane: 0 }
-  })
-}
-
-function Painted({ height }: { height: number }) {
+function Painted({ chat }: { chat: ChatItem[] }) {
+  const height = virtualizer.getTotalSize()
+  const drawn = virtualizer.getVirtualItems().map(({ index }) => ({ index, seq: chat[index]!.seq }))
+  const starts = new Map(chat.map(({ seq }, i) => [seq, virtualizer.measurementsCache[i]!.start]))
   useLayoutEffect(() => {
-    page.list = height
-    page.line = scene.line
+    Object.assign(page, { list: height, line: scene.line, drawn, starts })
     page.top = keepInside(page.top + scene.browserMoves)
     scene.browserMoves = 0
   })
@@ -69,17 +71,19 @@ function Painted({ height }: { height: number }) {
 
 function Chat() {
   const chat = useStore((s) => s.chat[scene.session]) ?? []
-  const measured = laidOut(chat)
-  const seen = scene.seenTop - scene.line
-  virtualizer.measurementsCache = measured
-  const drawn = measured.filter((r) => r.end > seen - DRAWN_BEYOND && r.start < seen + VIEW + DRAWN_BEYOND)
-  virtualizer.getVirtualItems = Object.assign(() => drawn, { updateDeps() {} })
-  const [, drawAgain] = useReducer((times: number) => times + 1, 0)
-  virtualizer.resizeItem = (index, size) => {
-    if (size === measured[index]!.size) return
-    scene.taller = { ...scene.taller, [chat[index]!.seq]: size - ROW }
-    drawAgain()
-  }
+  const isFolded = (i: number) => scene.folded.includes(chat[i]!.seq)
+  virtualizer = useVirtualizer<HTMLDivElement, Element>({
+    count: chat.length,
+    getScrollElement: () => scroller as unknown as HTMLDivElement,
+    estimateSize: (i) => (isFolded(i) ? 0 : EXPECTED),
+    getItemKey: (i) => (isFolded(i) ? `${chat[i]!.seq}~fold` : chat[i]!.seq),
+    overscan: 12,
+    observeElementRect: (_, tell) => tell({ width: 300, height: VIEW }),
+    observeElementOffset: (_, tell) => {
+      hears = tell
+    },
+    scrollToFn: (offset, options) => writeScroll(scroller, offset, options, scene.follows),
+  })
   view = useMissingRows({
     sessionId: scene.session,
     scrollRef: useRef(scroller as unknown as HTMLDivElement),
@@ -88,44 +92,83 @@ function Chat() {
     stickToBottom: { current: scene.follows },
   })
   view.listRef.current = list as unknown as HTMLDivElement
-  return createElement(
-    Fragment,
-    null,
-    createElement(Painted, { height: measured.at(-1)?.end ?? 0 }),
-    createElement(AroundCommit<ReturnType<typeof view.rowBefore>>, { before: view.rowBefore, after: view.keepRow }),
-  )
+  return createElement(Fragment, null, createElement(Painted, { chat }), createElement(AroundCommit, { before: view.beforeCommit, after: view.afterCommit }))
 }
 
-function shows(change: Partial<Scene> & { chat?: ChatItem[]; loading?: boolean } = {}) {
-  const { chat, loading, ...rest } = change
+const rangeOf = (chat: ChatItem[]) => {
+  const oldestSeq = chat[0]?.seq ?? 0
+  const at = chat.indexOf(GAP_ROW)
+  return { oldestSeq, more: oldestSeq > 1, gap: at < 0 ? undefined : { after: chat[at - 1]!.seq, before: chat[at + 1]!.seq } }
+}
+
+function shows({ chat, loading, ...change }: Partial<Scene> & { chat?: ChatItem[]; loading?: boolean } = {}) {
   act(() => {
-    Object.assign(scene, rest)
-    useStore.setState((s) => ({
-      chat: { ...s.chat, [scene.session]: [...(chat ?? s.chat[scene.session] ?? [])] },
-      history: { ...s.history, [scene.session]: { oldestSeq: 35, more: true, loading: loading ?? s.history[scene.session]?.loading ?? false } },
-    }))
+    Object.assign(scene, change)
+    useStore.setState((s) => {
+      const shown = [...(chat ?? s.chat[scene.session] ?? [])]
+      return {
+        chat: { ...s.chat, [scene.session]: shown },
+        history: { ...s.history, [scene.session]: { ...rangeOf(shown), loading: loading ?? s.history[scene.session]?.loading ?? false } },
+      }
+    })
   })
 }
 
+function rowsAreMeasured() {
+  for (let times = 0; times < 20; times++) {
+    const wrong = page.drawn.filter(({ index }) => (heightDrawn(index) ?? 0) !== virtualizer.measurementsCache[index]!.size)
+    if (wrong.length === 0) return
+    act(() => {
+      for (const { index } of wrong) virtualizer.resizeItem(index, heightDrawn(index) ?? 0)
+    })
+  }
+  throw new Error('the rows never settle')
+}
+const personScrollsTo = (top: number) => void (page.top = keepInside(top))
+const itsEventComes = () => act(() => hears(page.top, true))
+const listSettles = () => {
+  itsEventComes()
+  rowsAreMeasured()
+}
+
+function reads(top: number, first: Parameters<typeof shows>[0] = {}) {
+  shows({ chat: newest, ...first })
+  rowsAreMeasured()
+  for (let at = 0; at < page.list; at += VIEW) {
+    personScrollsTo(at)
+    listSettles()
+  }
+  personScrollsTo(top)
+  listSettles()
+}
 function loadsWhileReading(top: number, first: Parameters<typeof shows>[0] = {}, inGap = false) {
-  shows({ chat: newest, ...first, seenTop: top })
-  page.top = top
+  reads(top, first)
   void view.load(inGap)
   shows({ loading: true })
+  page.writes = 0
 }
-const personScrollsTo = (top: number) => void (page.top = top)
-const itsEventComes = () => shows({ seenTop: page.top })
-const pageComesIn = (chat: ChatItem[], rest: Partial<Scene> = {}) => shows({ chat, loading: false, ...rest })
-const onScreen = (seq: number) => page.line + virtualizer.measurementsCache.find((r) => r.key === seq)!.start - page.top
+const pageComesIn = (chat: ChatItem[], change: Partial<Scene> = {}) => shows({ chat, loading: false, ...change })
+
+const wordsAt = (seq: number) => page.line + page.starts.get(seq)! + (scene.day.includes(seq) ? DAY : 0) - page.top
+const wordsInView = () =>
+  Object.fromEntries([...page.starts.keys()].filter((seq) => !scene.folded.includes(seq) && wordsAt(seq) >= 0 && wordsAt(seq) < VIEW).map((seq) => [seq, wordsAt(seq)]))
+
+function expectWordsStay(before: Record<string, number>, happens: () => void) {
+  const now = () => Object.fromEntries(Object.keys(before).filter((seq) => !scene.folded.includes(Number(seq))).map((seq) => [seq, wordsAt(Number(seq))]))
+  const kept = () => Object.fromEntries(Object.entries(before).filter(([seq]) => !scene.folded.includes(Number(seq))))
+  happens()
+  expect(now()).toEqual(kept())
+  listSettles()
+  expect(now()).toEqual(kept())
+}
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   frames = []
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f))
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
-  Object.assign(page, { top: 0, list: 0, line: 0, writes: 0, reads: 0 })
-  scene = { session: 's1', taller: {}, redrawn: {}, line: 0, seenTop: 0, follows: false, browserMoves: 0 }
-  virtualizer = {} as typeof virtualizer
+  Object.assign(page, { top: 0, list: 0, line: 0, writes: 0, drawn: [], starts: new Map() })
+  scene = { session: 's1', day: [], folded: [], taller: {}, line: 0, follows: false, browserMoves: 0 }
   useStore.setState({ chat: {}, history: {}, loadOlder: vi.fn(() => new Promise<void>(() => {})) })
   const doc = { addEventListener() {}, removeEventListener() {}, defaultView: { document: { activeElement: null }, HTMLIFrameElement: class {} } }
   root = createRoot({
@@ -141,341 +184,173 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('what is read stays in place as earlier messages come in', () => {
-  it('and as they turn out taller than expected', () => {
-    loadsWhileReading(100)
-    pageComesIn(whole)
-    expect([page.top, onScreen(36)]).toEqual([3500, 0])
-    itsEventComes()
-    shows({ taller: { 33: 200 } })
-    expect([page.top, onScreen(36)]).toEqual([3700, 0])
+describe('the words read stay in place as earlier messages come in', () => {
+  const edges: { what: string; first?: Partial<Look>; then?: Partial<Look> }[] = [
+    { what: 'nothing changes in the first loaded message' },
+    { what: 'the first loaded message loses its day line', first: { day: [35] }, then: { day: [] } },
+    { what: 'the first loaded message is a fold and joins the one above it', first: { folded: [36, 37] }, then: { folded: [35, 36, 37] } },
+    { what: 'that fold began its day, and the message below it takes the day line', first: { folded: [36, 37], day: [35] }, then: { folded: [35, 36, 37], day: [38] } },
+    { what: 'a fold of one row began its day', first: { day: [35] }, then: { folded: [35], day: [36] } },
+  ]
+  const places = [0, 40, 99, 100, 101, 139, 140, 141, 250, 3000]
+  const heights = { taller: 200, 'as expected': EXPECTED - ROW, shorter: 20 - ROW }
+
+  it.each(edges)('$what', ({ first = {}, then = {} }) => {
+    for (const top of places)
+      for (const by of Object.values(heights))
+        for (const line of [0, 40]) {
+          shows({ chat: [], loading: false, day: [], folded: [], taller: {}, line: 0 })
+          act(() => virtualizer.measure())
+          loadsWhileReading(top, { ...first, line })
+          expectWordsStay(wordsInView(), () => pageComesIn(whole, { ...then, line: 0, taller: Object.fromEntries(rows(1, 34).map(({ seq }) => [seq, by])) }))
+        }
   })
 
-  it('also when the line above them goes with the last page', () => {
-    loadsWhileReading(0, { line: 40 })
-    pageComesIn(whole, { line: 0 })
-    expect([page.top, onScreen(35)]).toEqual([3360, 40])
+  it('all that is loaded goes into the fold above: the view ends where the list ends', () => {
+    loadsWhileReading(0, { folded: rows(36, 84).map(({ seq }) => seq) })
+    pageComesIn(whole, { folded: newest.map(({ seq }) => seq) })
+    expect(page.top).toBe(page.list - VIEW)
   })
 
-  it('also when the line above them stays for the next page', () => {
-    loadsWhileReading(0, { line: 40 })
-    pageComesIn(whole)
-    expect([page.top, onScreen(35)]).toEqual([3400, 40])
-  })
-
-  it('also when the first message is drawn without its day line once others stand above it: its text stays', () => {
-    loadsWhileReading(0, { line: 40 })
-    const textAt = onScreen(35) + 40
-    pageComesIn(whole, { redrawn: { 35: -40 } })
-    expect(onScreen(36)).toBe(140)
-    itsEventComes()
-    expect([onScreen(35), onScreen(36)]).toEqual([textAt, 140])
-    shows({ taller: { 33: 200, 35: -40 } })
-    expect([onScreen(35), onScreen(36)]).toEqual([textAt, 140])
-    shows({ redrawn: { 35: 10 } })
-    expect([onScreen(35), onScreen(36)]).toEqual([textAt, 190])
-  })
-
-  it('also when that first message is partly above the view: it is measured before it is shown', () => {
-    loadsWhileReading(50)
-    pageComesIn(whole, { redrawn: { 35: -40 } })
-    itsEventComes()
-    expect([onScreen(35), onScreen(36)]).toEqual([-10, 50])
-  })
-
-  it('a first message that fills the view and grows at its end while the page is on its way is not moved', () => {
-    loadsWhileReading(0, { taller: { 35: 900 } })
-    shows({ redrawn: { 35: 950 } })
-    expect([page.top, onScreen(36)]).toEqual([0, 1050])
-  })
-
-  it('also when the first message folds into the line of those that came in above it: the messages below stay', () => {
-    loadsWhileReading(0, { line: 40 })
-    pageComesIn(whole, { taller: { 35: -ROW } })
-    expect(onScreen(36)).toBe(140)
-    itsEventComes()
-    expect(onScreen(36)).toBe(140)
-    shows({ taller: { 33: 200, 35: -ROW } })
-    expect(onScreen(36)).toBe(140)
-  })
-
-  it('also when the message below that line gets the day line then: its text stays', () => {
-    loadsWhileReading(0, { line: 40 })
-    pageComesIn(whole, { taller: { 35: -ROW }, redrawn: { 36: 40 } })
-    itsEventComes()
-    expect([onScreen(36), onScreen(37)]).toEqual([100, 240])
-    shows({ taller: { 33: 200, 35: -ROW, 36: 40 } })
-    expect([onScreen(36), onScreen(37)]).toEqual([100, 240])
-  })
-
-  it('also a message that fills the view and grows at its end', () => {
-    loadsWhileReading(300, { taller: { 36: 900 } })
-    shows({ taller: { 36: 950 } })
-    expect(page.top).toBe(300)
-  })
-
-  it('also the middle of a message that fills the view, as the one above it grows', () => {
-    loadsWhileReading(300, { taller: { 36: 900 } })
-    shows({ taller: { 35: 60, 36: 900 } })
-    expect([page.top, onScreen(36)]).toEqual([360, -200])
-  })
-
-  it('a conversation that follows its end is left to that', () => {
-    loadsWhileReading(100, { follows: true })
-    pageComesIn(whole)
-    expect(page.top).toBe(100)
-  })
-
-  it('a row that leaves the conversation takes nothing with it: the view stays where it is', () => {
-    loadsWhileReading(100)
-    shows({ chat: newest.filter((it) => it.seq !== 36) })
-    expect(page.top).toBe(100)
-  })
-
-  it('a row that leaves after the page came in: the next one is held in its place', () => {
-    loadsWhileReading(100)
-    pageComesIn(whole)
-    itsEventComes()
-    shows({ chat: whole.filter((it) => it.seq !== 36) })
-    expect([page.top, onScreen(37)]).toEqual([3500, 0])
-    shows({ taller: { 33: 200 } })
-    expect([page.top, onScreen(37)]).toEqual([3700, 0])
-  })
-
-  it('scrolled on down after the page came in, a row passed on the way grows: the rows read now stay', () => {
-    loadsWhileReading(100)
-    pageComesIn(whole)
-    personScrollsTo(4200)
-    itsEventComes()
-    shows({ taller: { 40: 200 } })
-    expect([page.top, onScreen(43)]).toEqual([4400, 0])
-  })
-
-  it('scrolled on until a last sliver of the held message shows, then it grows: the messages below stay', () => {
-    loadsWhileReading(100)
-    pageComesIn(whole)
-    personScrollsTo(3599)
-    itsEventComes()
-    shows({ taller: { 36: 200 } })
-    expect([page.top, onScreen(37)]).toEqual([3799, 1])
-  })
-
-  it('another conversation opened meanwhile is not moved', () => {
-    loadsWhileReading(100)
-    shows({ session: 's2', chat: whole, loading: false })
-    expect(page.top).toBe(100)
-  })
-
-  it('with no page on its way, nothing on the page is measured', () => {
-    shows({ chat: newest })
-    page.reads = 0
-    shows({ taller: { 40: 50 } })
-    expect(page.reads).toBe(0)
-  })
-
-  it('a page on its way is not asked for again', () => {
-    loadsWhileReading(100)
-    void view.load(false)
-    expect(useStore.getState().loadOlder).toHaveBeenCalledTimes(1)
-  })
-
-  it('nothing is written while nothing moves, so a scroll under way goes on', () => {
-    loadsWhileReading(100)
-    page.writes = 0
-    shows()
-    expect(page.writes).toBe(0)
-  })
-})
-
-describe('the page is in, and the list still draws the rows of the old place until the scroll event comes', () => {
-  const drawnNow = () => virtualizer.getVirtualItems().map((r) => Number(r.key))
-
-  it('the last of them turns out taller: what is read stays in place', () => {
-    loadsWhileReading(100)
-    pageComesIn(whole)
-    expect(drawnNow().at(-1)).toBe(11)
-    shows({ taller: { 11: 400 } })
-    expect([page.top, onScreen(36)]).toEqual([3900, 0])
-  })
-
-  it('all of them turn out taller: what is read stays in place', () => {
-    loadsWhileReading(100)
-    pageComesIn(whole)
-    expect(drawnNow()).toHaveLength(11)
-    shows({ taller: Object.fromEntries(drawnNow().map((seq) => [seq, 50])) })
-    expect([page.top, onScreen(36)]).toEqual([4050, 0])
-  })
-
-  it('also in the middle of a message that fills the view', () => {
-    loadsWhileReading(300, { taller: { 36: 900 } })
-    pageComesIn(whole)
-    expect(drawnNow().at(-1)).toBe(13)
-    shows({ taller: { 36: 900, 13: 400 } })
-    expect([page.top, onScreen(36)]).toEqual([4100, -200])
-  })
-
-  it('also after a small scroll the app has not heard of yet', () => {
-    loadsWhileReading(100)
-    pageComesIn(whole)
-    personScrollsTo(3560)
-    shows({ taller: { 11: 400 } })
-    expect([page.top, onScreen(37)]).toEqual([3960, 40])
-  })
-
-  it('also after the conversation followed its end for a moment', () => {
-    loadsWhileReading(100)
-    pageComesIn(whole)
-    shows({ follows: true, taller: { 11: 400 } })
-    expect(page.top).toBe(3500)
-    personScrollsTo(3900)
-    shows({ follows: false })
-    shows({ taller: { 11: 500 } })
-    expect([page.top, onScreen(36)]).toEqual([4000, 0])
-  })
-})
-
-describe('a scroll the app has not heard of yet is kept', () => {
-  it('to the very top after the page came in, then rows turn out taller: still the very top', () => {
-    loadsWhileReading(0)
-    pageComesIn(whole)
-    itsEventComes()
-    personScrollsTo(0)
-    shows({ taller: { 33: 74 } })
-    expect(page.top).toBe(0)
-  })
-
-  it('far up, then a message is written, then the page comes in: the rows scrolled to stay', () => {
-    loadsWhileReading(3000)
-    personScrollsTo(100)
-    shows({ chat: [...newest, ...rows(85, 85)] })
-    expect([page.top, onScreen(36)]).toEqual([100, 0])
-    pageComesIn(rows(1, 85))
-    expect([page.top, onScreen(36)]).toEqual([3500, 0])
-  })
-
-  it('far down, then a row passed on the way turns out taller: the rows scrolled to stay', () => {
-    loadsWhileReading(100)
-    personScrollsTo(3000)
-    shows({ taller: { 40: 200 } })
-    expect([page.top, onScreen(65)]).toEqual([3200, 0])
-  })
-
-  it('to the very end, then rows above get shorter: still the very end', () => {
-    loadsWhileReading(4000)
-    personScrollsTo(4500)
-    shows({ taller: { 71: -60 } })
-    expect([page.top, page.list - VIEW]).toEqual([4440, 4440])
-  })
-
-  it('a little up while the browser itself makes room for the page: moved once, by the page', () => {
+  it('after a scroll the app has not heard of yet, also when the browser itself makes room for the page', () => {
     loadsWhileReading(100)
     personScrollsTo(70)
-    pageComesIn(whole, { browserMoves: 3400 })
-    expect([page.top, onScreen(36)]).toEqual([3470, 30])
+    expectWordsStay(wordsInView(), () => pageComesIn(whole, { browserMoves: 34 * EXPECTED }))
+  })
+
+  it('after a scroll far away the app has not heard of yet', () => {
+    loadsWhileReading(100)
+    personScrollsTo(3000)
+    expectWordsStay(wordsInView(), () => pageComesIn(whole))
+  })
+
+  it('a reply is written at the end while the page is on its way: neither moves them', () => {
+    loadsWhileReading(100)
+    const before = wordsInView()
+    expectWordsStay(before, () => shows({ chat: [...newest, ...rows(85, 85)] }))
+    expectWordsStay(before, () => shows({ taller: { 85: 300 } }))
+    expectWordsStay(before, () => pageComesIn(rows(1, 85)))
+  })
+
+  it.each([
+    { what: 'and drops the page', comesIn: rows(35, 104) },
+    { what: 'and brings the earlier ones as well', comesIn: rows(1, 104) },
+  ])('the newest messages are read again while the page is on its way, $what', ({ comesIn }) => {
+    loadsWhileReading(100)
+    expectWordsStay(wordsInView(), () => pageComesIn(comesIn))
+  })
+
+  it('the load fails as the last message grows in view', () => {
+    loadsWhileReading(4450)
+    expectWordsStay(wordsInView(), () => shows({ loading: false, taller: { 84: 300 } }))
+  })
+
+  it('a message above the view grows before the app hears of the new place', () => {
+    loadsWhileReading(100)
+    pageComesIn(whole)
+    const before = wordsInView()
+    const above = page.drawn.findLast(({ seq }) => wordsAt(seq) + heightOf(seq) <= 0)!
+    scene.taller = { [above.seq]: 200 }
+    rowsAreMeasured()
+    expect(wordsInView()).toEqual(before)
   })
 })
 
-it('near the end, the browser cuts the view as rows above get shorter: what is read stays in place', () => {
-  loadsWhileReading(4480)
-  expect(onScreen(80)).toBe(20)
-  shows({ taller: { 76: -60 } })
-  expect([page.top, onScreen(80)]).toEqual([4420, 20])
+describe('nothing is moved', () => {
+  it('in a conversation that follows its end', () => {
+    loadsWhileReading(100, { follows: true })
+    pageComesIn(whole)
+    expect(page.writes).toBe(0)
+  })
+
+  it('in another conversation opened meanwhile', () => {
+    loadsWhileReading(100)
+    shows({ session: 's2', chat: newest, loading: false })
+    shows({ chat: whole })
+    expect(page.writes).toBe(0)
+  })
+
+  it.each(['failed', 'found nothing to ask for'])('by a load that %s, nor by what comes in later without one', async (how) => {
+    let ends = () => {}
+    useStore.setState({ loadOlder: () => new Promise<void>((done) => (ends = done)) })
+    reads(100)
+    void view.load(false)
+    if (how === 'failed') {
+      shows({ loading: true })
+      shows({ chat: [...newest, ...rows(85, 85)], loading: false })
+    }
+    page.writes = 0
+    ends()
+    await vi.waitFor(() => expect(frames).toHaveLength(1))
+    frames.pop()!(0)
+    await new Promise(setImmediate)
+    shows({ chat: whole })
+    expect(page.writes).toBe(0)
+  })
+
+  it('by a message that turns out taller at its end while it fills the view', () => {
+    loadsWhileReading(300, { taller: { 36: 900 } })
+    pageComesIn(whole)
+    const before = wordsAt(36)
+    scene.taller = { 36: 950 }
+    listSettles()
+    expect(wordsAt(36)).toBe(before)
+  })
+})
+
+it('a page on its way is not asked for again', () => {
+  loadsWhileReading(100)
+  void view.load(false)
+  expect(useStore.getState().loadOlder).toHaveBeenCalledTimes(1)
 })
 
 describe('at a line for messages not loaded', () => {
   const upper = rows(1, 10)
   const lower = rows(21, 60)
   const around = [...upper, GAP_ROW, ...lower]
+  const below = 900
+  const above = 600
+  const sideOf = (words: Record<string, number>, isBelow: boolean) => Object.fromEntries(Object.entries(words).filter(([seq]) => Number(seq) > 0 && Number(seq) > 20 === isBelow))
+  const taller = Object.fromEntries(rows(11, 20).map(({ seq }) => [seq, 74]))
 
-  it('read below it, the rows below stay, also as the few new rows in view turn out taller', () => {
-    loadsWhileReading(900, { chat: around }, true)
+  it.each([
+    { what: 'some are still missing', comesIn: [...upper, GAP_ROW, ...rows(15, 20), ...lower] },
+    { what: 'the line goes', comesIn: [...upper, ...rows(11, 20), ...lower] },
+    { what: 'they came in at its upper edge, asked for from above', comesIn: [...upper, ...rows(11, 14), GAP_ROW, ...lower] },
+  ])('read below it, the words below stay: $what', ({ comesIn }) => {
+    loadsWhileReading(below, { chat: around, day: [21] }, true)
     expect(useStore.getState().loadOlder).toHaveBeenCalledWith('s1', 'before')
-    pageComesIn([...upper, ...rows(19, 20), ...lower])
-    expect([page.top, onScreen(21)]).toEqual([1000, 200])
-    itsEventComes()
-    shows({ taller: { 19: 74 } })
-    expect([page.top, onScreen(21)]).toEqual([1074, 200])
+    expectWordsStay(sideOf(wordsInView(), true), () => pageComesIn(comesIn, { day: [], taller }))
   })
 
-  it('read above it, the rows above stay', () => {
-    loadsWhileReading(600, { chat: around }, true)
+  it.each([
+    { what: 'some are still missing', comesIn: [...upper, ...rows(11, 14), GAP_ROW, ...lower] },
+    { what: 'the line goes', comesIn: [...upper, ...rows(11, 20), ...lower] },
+  ])('read above it, the words above stay: $what', ({ comesIn }) => {
+    loadsWhileReading(above, { chat: around }, true)
     expect(useStore.getState().loadOlder).toHaveBeenCalledWith('s1', 'after')
-    pageComesIn([...upper, ...rows(11, 12), GAP_ROW, ...lower])
-    expect(page.top).toBe(600)
+    expectWordsStay(sideOf(wordsInView(), false), () => pageComesIn(comesIn, { taller }))
   })
 
-  it('read above it, a message that begins above the view stays, not the line', () => {
-    loadsWhileReading(1150, { chat: around, taller: { 10: 400 } }, true)
-    pageComesIn([...upper, ...rows(11, 12), GAP_ROW, ...lower])
-    expect(page.top).toBe(1150)
+  it.each([
+    { from: below, to: above, comesIn: [...upper, GAP_ROW, ...rows(15, 20), ...lower] },
+    { from: above, to: below + 100, comesIn: [...upper, ...rows(11, 14), GAP_ROW, ...lower] },
+  ])('scrolled past it while the page loads, from $from to $to: the words read now stay', ({ from, to, comesIn }) => {
+    loadsWhileReading(from, { chat: around }, true)
+    personScrollsTo(to)
+    expectWordsStay(sideOf(wordsInView(), to > from), () => pageComesIn(comesIn, { taller }))
   })
 
-  it('read above it, then scrolled below it, the first message there loses its day line to those that came in above the line: its text stays', () => {
-    loadsWhileReading(600, { chat: around }, true)
-    expect(useStore.getState().loadOlder).toHaveBeenCalledWith('s1', 'after')
-    personScrollsTo(1000)
-    itsEventComes()
-    expect(onScreen(21)).toBe(100)
-    pageComesIn([...upper, ...rows(11, 12), GAP_ROW, ...lower], { redrawn: { 21: -40 } })
-    expect([onScreen(21), onScreen(22)]).toEqual([140, 200])
+  it('read above it while a page for the top is on its way: the newest messages read again below it move nothing', () => {
+    loadsWhileReading(above, { chat: around })
+    expectWordsStay(sideOf(wordsInView(), false), () => pageComesIn([...upper, GAP_ROW, ...rows(15, 20), ...lower]))
   })
 
-  it('scrolled past it while the page loads, the rows read now stay, not those read before', () => {
-    loadsWhileReading(900, { chat: around }, true)
-    personScrollsTo(620)
-    itsEventComes()
-    expect(onScreen(21)).toBe(480)
-    pageComesIn([...upper, GAP_ROW, ...rows(19, 20), ...lower])
-    expect(page.top).toBe(620)
-  })
-})
-
-describe("the list's own corrections", () => {
-  const off = () => virtualizer.shouldAdjustScrollPositionOnItemSizeChange?.({} as VirtualItem, 1, virtualizer) === false
-
-  it('are off from the start of a load until the new rows are measured', async () => {
-    let answer = () => {}
-    useStore.setState({ loadOlder: () => new Promise<void>((done) => (answer = () => done())) })
-    expect(off()).toBe(false)
-    loadsWhileReading(100)
-    expect(off()).toBe(true)
-    pageComesIn(whole)
-    answer()
-    for (let frame = 0; frame < 10; frame++) {
-      await vi.waitFor(() => expect(frames).toHaveLength(1))
-      expect(off()).toBe(true)
-      frames.pop()!(0)
-    }
-    await vi.waitFor(() => expect(off()).toBe(false))
-  })
-
-  it('stay off when a second load starts before the first has let go', async () => {
-    const answers: (() => void)[] = []
-    useStore.setState({ loadOlder: () => new Promise<void>((done) => answers.push(done)) })
-    const framesPass = async (count: number) => {
-      for (let frame = 0; frame < count; frame++) {
-        await vi.waitFor(() => expect(frames).toHaveLength(1))
-        frames.pop()!(0)
-      }
-    }
-    loadsWhileReading(100)
-    pageComesIn(rows(20, 84))
-    answers[0]!()
-    await framesPass(9)
-    void view.load(false)
-    shows({ loading: true })
-    await framesPass(1)
-    await new Promise(setImmediate)
-    expect(off()).toBe(true)
-    pageComesIn(whole)
-    answers[1]!()
-    await framesPass(10)
-    await vi.waitFor(() => expect(off()).toBe(false))
-  })
-
-  it('are back on in another conversation opened meanwhile', () => {
-    loadsWhileReading(100)
-    shows({ session: 's2', chat: whole, loading: false })
-    expect(off()).toBe(false)
+  it('scrolled far from it while the page loads, where it is not drawn: the words read now stay', () => {
+    loadsWhileReading(below, { chat: around }, true)
+    personScrollsTo(3500)
+    listSettles()
+    expect(page.drawn.some(({ seq }) => seq === GAP_ROW.seq)).toBe(false)
+    expectWordsStay(wordsInView(), () => pageComesIn([...upper, ...rows(11, 20), ...lower], { taller }))
   })
 })

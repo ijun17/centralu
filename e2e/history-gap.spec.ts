@@ -175,8 +175,17 @@ test('earlier messages coming in at the top do not move what is read either, and
   await expectRowStayed(page)
 })
 
-for (const { first, opened } of [...KINDS.map((kind) => ({ first: kind, opened: false })), { first: 'tool' as const, opened: true }]) {
-  test(`what is read stays when messages of any kind and day come in above a first ${opened ? 'open fold' : first} (#3125)`, async ({ page }) => {
+async function scrollPastFirstRow(page: Page) {
+  await page.getByTestId('chat-stream').evaluate((el) => {
+    el.scrollTop += el.querySelector('[data-index]')!.getBoundingClientRect().bottom - el.getBoundingClientRect().top - 2
+  })
+  await nextFrames(page, 10)
+}
+
+const FIRST_ROWS = [...KINDS.map((kind) => ({ first: kind, opened: false })), { first: 'tool' as const, opened: true }]
+
+for (const { first, opened, past } of FIRST_ROWS.flatMap((row) => [false, true].map((past) => ({ ...row, past })))) {
+  test(`what is read stays when messages of any kind and day come in above a first ${opened ? 'open fold' : first}${past ? ' that is just above the view' : ''} (#3125)`, async ({ page }) => {
     const edges = KINDS.flatMap((above) => [false, true].map((newDay) => ({ above, newDay }))).map((edge, i) => ({ ...edge, at: 606 - 100 * i }))
     const mix: Mix = { kinds: {}, newDays: edges.filter((e) => e.newDay).map((e) => e.at) }
     for (const { above, at } of edges) {
@@ -191,6 +200,7 @@ for (const { first, opened } of [...KINDS.map((kind) => ({ first: kind, opened: 
         await toTheTop(page, 20_000)
         await expect.poll(() => heldLoads(page)).toBe(1)
         await nextFrames(page, 10)
+        if (past) await scrollPastFirstRow(page)
         expect(await watchRow(page, 'below', 'load-older')).toBe(first === 'tool' ? `row ${at + 3}.` : `${first === 'question' ? 'question' : 'row'} ${at}.`)
         await answerHeld(page, 'go')
         await expect.poll(() => oldest(page, id)).toBe(at - 100)

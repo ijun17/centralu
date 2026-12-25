@@ -1,14 +1,15 @@
 import { Component } from 'react'
 
-type Props<Seen> = { before: () => Seen; after: (seen: Seen) => void }
+type Props = { before: () => void; after: () => void }
 
-export class AroundCommit<Seen> extends Component<Props<Seen>> {
-  override getSnapshotBeforeUpdate(committed: Props<Seen>): Seen {
-    return committed.before()
+export class AroundCommit extends Component<Props> {
+  override getSnapshotBeforeUpdate(committed: Props): null {
+    committed.before()
+    return null
   }
 
-  override componentDidUpdate(_props: Props<Seen>, _state: unknown, seen: Seen): void {
-    this.props.after(seen)
+  override componentDidUpdate(): void {
+    this.props.after()
   }
 
   override render(): null {

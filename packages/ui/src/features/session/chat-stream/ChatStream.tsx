@@ -297,7 +297,7 @@ export function ChatStream({
             )
           })}
         </div>
-        <AroundCommit before={missing.rowBefore} after={missing.keepRow} />
+        <AroundCommit before={missing.beforeCommit} after={missing.afterCommit} />
 
         {pending && (
           <ApprovalCard sessionId={sessionId} requestId={pending.requestId} detail={pending.detail} waits={waits} />
