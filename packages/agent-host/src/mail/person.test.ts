@@ -133,8 +133,10 @@ describe('a mail opened', () => {
     const asked = w.send(PERSON, A, 'Port the lexer.')
     const chain = [asked, ...Array.from({ length: 12 }, (_, n) => w.mail.reply(n % 2 ? PERSON : A, { mailId: asked, kind: 'note', text: `note ${n}` }).message.id)]
     const threads = vi.spyOn(w.store.mailbox.messages, 'chainOf')
+    const single = vi.spyOn(w.store.mailbox.messages, 'recipient')
     expect(w.person.inbox().feed.map((m) => m.chainSize)).toEqual(chain.map(() => 13))
     expect(threads).toHaveBeenCalledTimes(1)
+    expect(single.mock.calls.length).toBeLessThanOrEqual(chain.length + 1)
     threads.mockClear()
     expect(w.person.read(asked).chain).toHaveLength(13)
     expect(threads).toHaveBeenCalledTimes(1)

@@ -104,6 +104,10 @@ export class MailMessages {
     return this.t.messages(`m.root_id = @rootId ORDER BY m.created_at, m.id`, { rootId })
   }
 
+  chainRowsOf(rootId: string, address: string): RecipientRow[] {
+    return this.t.rows(`m.root_id = ? AND r.recipient = ?`, rootId, address)
+  }
+
   repliesTo(id: string): MailRow[] {
     return this.t.messages(`m.reply_to = @id ORDER BY m.created_at, m.id`, { id })
   }

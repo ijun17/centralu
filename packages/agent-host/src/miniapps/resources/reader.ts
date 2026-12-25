@@ -24,8 +24,12 @@ export class ResourceReader {
     return this.source.projectOf(sessionId)
   }
 
-  sharedFacts(on: OnFor): string {
-    const asking = [...this.source.asksPerson()].filter((id) => on(this.source.projectOf(id))).sort()
+  asksPerson(): ReadonlySet<string> {
+    return this.source.asksPerson()
+  }
+
+  sharedFacts(on: OnFor, asksPerson = this.asksPerson()): string {
+    const asking = [...asksPerson].filter((id) => on(this.source.projectOf(id))).sort()
     return JSON.stringify([this.projects(on), asking])
   }
 

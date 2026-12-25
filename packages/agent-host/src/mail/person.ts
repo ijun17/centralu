@@ -129,11 +129,12 @@ export class MailPerson {
   }
 
   private chains(): (m: MailRow) => MailRow[] {
-    const threads = new Map<string, { mail: MailRow; shown: boolean }[]>()
+    const { messages } = this.records
+    const threads = new Map<string, { mails: MailRow[]; hidden: Set<string> }>()
     return (m) => {
-      const thread = threads.get(m.rootId) ?? this.records.messages.chainOf(m.rootId).map((mail) => ({ mail, shown: this.shown(mail) }))
+      const thread = threads.get(m.rootId) ?? { mails: messages.chainOf(m.rootId), hidden: new Set(messages.chainRowsOf(m.rootId, PERSON).filter(hiddenFromPerson).map((r) => r.messageId)) }
       threads.set(m.rootId, thread)
-      return thread.filter((c) => c.shown || c.mail.id === m.id).map((c) => c.mail)
+      return thread.mails.filter((c) => !thread.hidden.has(c.id) || c.id === m.id)
     }
   }
 
