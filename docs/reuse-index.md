@@ -164,6 +164,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `turnsRunning` | `(a: HostActivity \| null \| undefined): number` | machines.ts |
 | `turnStop` | `(s: { state: SessionState; interruption?: Interruption \| null }): TurnStop \| null` | turn-stop.ts |
 | `unheard` | `<T extends { state?: unknown; backgroundTasks?: unknown }>(row: T): T` | session-state.ts |
+| `unseenLoss` | `(i: Interruption \| null \| undefined): boolean` | turn-stop.ts |
 | `unseenStop` | `(s: Stopped): boolean` | turn-stop.ts |
 | `unsentBudgetMs` | `(method: string): number` | call-budget.ts |
 | `usableDefaults` | `(saved: ToolDefaults \| undefined, models: () => Promise<{ supported: boolean; models: readonly ModelOption[] }>): Promise<ToolDefaults>` | commands/projects.ts |

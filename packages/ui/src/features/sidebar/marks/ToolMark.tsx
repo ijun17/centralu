@@ -23,7 +23,7 @@ export function ToolMark({
   const note = background ? backgroundNote(background.tasks) : null
   const dot = usePresence(note !== null)
   const stop = turnStop({ state, interruption })
-  const why = stop && stop.kind !== 'error' ? turnStopLabel(stop, Date.now()) : interruption ? interruptionLabel(interruption) : null
+  const why = stop && stop.kind !== 'error' ? turnStopLabel(stop, Date.now()) : interruption?.reason === 'reconnecting' ? interruptionLabel(interruption) : null
   const base = `${meta.label} · ${stateLabel(state)}${why ? ` · ${why}` : ''}`
   const lines = note ? [`${base} · ${note.summary}`, ...note.running] : [base]
   const label = lines.join('\n')

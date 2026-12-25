@@ -1277,6 +1277,20 @@ describe('host lifetime and replay (#82)', () => {
     c.ws.close()
   })
 
+  it('sends a replay as the text it already sent, without writing the events out again (#3164)', async () => {
+    const { server: srv, port } = await start()
+    for (const t of ['1', '2', '3']) srv.broadcast(ev(t))
+    const write = vi.spyOn(JSON, 'stringify')
+    try {
+      const c = await greet(port, { afterSeq: 1, streamEpoch: srv.streamEpoch })
+      expect(events(c)).toEqual([{ kind: 'event', seq: 2, event: ev('2') }, { kind: 'event', seq: 3, event: ev('3') }])
+      expect(write.mock.calls.filter(([o]) => (o as { type?: unknown } | null)?.type === ev('').type)).toEqual([])
+      c.ws.close()
+    } finally {
+      write.mockRestore()
+    }
+  })
+
   it('holds no more than one replay budget of events, and a cursor pushed out gets a resync', async () => {
     const { server: srv, port } = await start(undefined, { replayBudgetBytes: 4_096 })
     for (let i = 0; i < 20; i++) srv.broadcast(ev('z'.repeat(1_000)))

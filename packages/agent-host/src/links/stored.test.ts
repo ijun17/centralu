@@ -65,6 +65,18 @@ describe('linked machines in the store (#82)', () => {
     expect(mirror.read('ghost', 'projects')).toBeNull()
   })
 
+  it('writes several session patches as one: all of them, or none when one fails (#3164)', () => {
+    const store = new Store()
+    storeRegistry(store).add(machine('a'))
+    const mirror = storeMirror(store)
+    mirror.replace('a', 'sessions', [{ id: 's1' }, { id: 's2' }])
+    const unwritable = { toJSON: () => { throw new Error('unwritable') } }
+    expect(() => mirror.patchSessions('a', [['s1', { n: 1 }], ['s2', { n: unwritable }]])).toThrow('unwritable')
+    expect(mirror.read('a', 'sessions')).toEqual([{ id: 's1' }, { id: 's2' }])
+    mirror.patchSessions('a', [['s1', { n: 1 }], ['s2', { n: 2 }]])
+    expect(mirror.read('a', 'sessions')).toEqual([{ id: 's1', n: 1 }, { id: 's2', n: 2 }])
+  })
+
   it('keeps a grid panel of a remote session while the mirror knows it, and drops it with the machine', () => {
     const store = new Store()
     storeRegistry(store).add(machine('a'))

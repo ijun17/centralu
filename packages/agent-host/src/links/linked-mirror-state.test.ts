@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, W2, W3 } from './reverse-link.test-helpers.js'
@@ -131,5 +132,33 @@ describe("what the hub hears while a linked machine's list is on its way (#3096)
       return [W1, W3].map((id) => ({ id, name: 'as listed', projectId: 'p1' }))
     })
     expect(rows()).toEqual([[W1, 'as listed', 'p2'], [W2, 'as made', 'p2']])
+  })
+})
+
+describe("what one linked session costs the hub's copy (#3164)", () => {
+  async function counted(list: object[]) {
+    const kept = storeMirror(withMachine(new Store()))
+    const mirror = new SessionMirror('m1', kept)
+    await mirror.askList('sessions', async () => list)
+    return { mirror, read: vi.spyOn(kept, 'read'), one: vi.spyOn(kept, 'patchSession'), many: vi.spyOn(kept, 'patchSessions') }
+  }
+
+  it('follows a state change without reading every session of the machine', async () => {
+    const { mirror, read } = await counted([W1, W2].map((id) => ({ id, state: 'idle', waitingSince: null, lastSeq: 1, ...sessionLiveDefaults() })))
+    mirror.follow(W1, { type: 'state_change', sessionId: W1, state: 'working' })
+    expect(read).not.toHaveBeenCalled()
+    expect(mirror.lastKnown('sessions')).toMatchObject([{ id: W1, state: 'working' }, { id: W2, state: 'idle' }])
+  })
+
+  it('writes the last-active times of a connect in one go, only those that are newer, and nothing when none is', async () => {
+    const at = Date.parse('2026-12-01T10:00:00Z')
+    const { mirror, one, many } = await counted([{ id: W1 }, { id: W2, lastActive: 1 }, { id: W3, lastActive: at + 1 }])
+    const rows = [W1, W2, W3].map((sessionId) => ({ sessionId, name: 'n', project: 'p', state: 'idle', tool: 'claude', lastActive: '2026-12-01 10:00' }))
+    await mirror.stampFromList(async () => rows)
+    expect(many).toHaveBeenCalledTimes(1)
+    expect(one).not.toHaveBeenCalled()
+    expect(mirror.lastKnown('sessions')).toEqual([{ id: W1, lastActive: at }, { id: W2, lastActive: at }, { id: W3, lastActive: at + 1 }])
+    await mirror.stampFromList(async () => rows)
+    expect(many).toHaveBeenCalledTimes(1)
   })
 })

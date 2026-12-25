@@ -1,12 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Drain } from '../drain.js'
 import { startStallWatch, STALL_TICK_MS, type StallReading } from './stall-watch.js'
 
 const T0 = Date.UTC(2026, 11, 15, 10, 7, 36)
 
-function rig(calls?: Drain) {
+afterEach(() => vi.restoreAllMocks())
+
+const COUNTS = { pageFaults: 0, fsReads: 0, switches: 0 }
+
+function rig(calls?: Drain, start: Partial<typeof COUNTS> = {}) {
   let due: (() => void) | null = null
-  let reading: StallReading = { wallMs: T0, monoMs: 0, cpuMs: 0 }
+  let reading: StallReading = { wallMs: T0, monoMs: 0, cpuMs: 0, ...COUNTS, ...start }
   const lines: string[] = []
   startStallWatch({
     clock: { setTimeout: (fn) => ((due = fn), { cancel: () => (due = null) }) },
@@ -14,8 +18,9 @@ function rig(calls?: Drain) {
     write: (l) => lines.push(l),
     ...(calls ? { calls } : {}),
   })
-  const fireAfter = (r: { wall: number; mono: number; cpu: number }) => {
-    reading = { wallMs: reading.wallMs + r.wall, monoMs: reading.monoMs + r.mono, cpuMs: reading.cpuMs + r.cpu }
+  const fireAfter = (r: { wall: number; mono: number; cpu: number } & Partial<typeof COUNTS>) => {
+    const add = { ...COUNTS, ...r }
+    reading = { wallMs: reading.wallMs + r.wall, monoMs: reading.monoMs + r.mono, cpuMs: reading.cpuMs + r.cpu, pageFaults: reading.pageFaults + add.pageFaults, fsReads: reading.fsReads + add.fsReads, switches: reading.switches + add.switches }
     const fn = due
     due = null
     fn?.()
@@ -46,6 +51,37 @@ describe('stall watch (#2944)', () => {
     expect(lines[0]).toContain('no CPU (suspended, throttled, or waiting in a sync call)')
   })
 
+  it('says some CPU from a twentieth of the gap up to half of it, where the host both ran code and waited (#3164)', () => {
+    for (const [share, words] of [[0.5, 'blocked: the host ran code'], [0.49, 'some CPU: the host ran code and waited in between'], [0.05, 'some CPU'], [0.04, 'no CPU (']] as const) {
+      const { lines, fireAfter } = rig()
+      fireAfter({ wall: 10_000, mono: 10_000, cpu: 10_000 * share })
+      expect(lines[0], String(share)).toContain(`the wall clock 10.0 s: ${words}`)
+    }
+  })
+
+  it('counts what the process read and waited for across the gap, not before it, and leaves out what this OS never counts (#3164)', () => {
+    const { lines, fireAfter } = rig(undefined, { pageFaults: 1_000, fsReads: 50 })
+    fireAfter({ wall: 5_000, mono: 5_000, cpu: 1_500, pageFaults: 320, fsReads: 0 })
+    fireAfter({ wall: 5_000, mono: 5_000, cpu: 1_500, switches: 7 })
+    expect(lines[0]).toMatch(/for a CPU; 320 (major )?page faults[^,]*, 0 (read operations|block reads); running: none/)
+    expect(lines[1]).toMatch(/for a CPU; 0 (major )?page faults[^,]*, 0 (read operations|block reads), 7 voluntary switches; running: none/)
+  })
+
+  it("reads the process's own use", () => {
+    const lines: string[] = []
+    let due = () => {}
+    let wall = T0
+    vi.spyOn(Date, 'now').mockImplementation(() => wall)
+    const used = process.resourceUsage()
+    vi.spyOn(process, 'resourceUsage')
+      .mockReturnValueOnce({ ...used, majorPageFault: 1, fsRead: 2, voluntaryContextSwitches: 3 })
+      .mockReturnValueOnce({ ...used, majorPageFault: 5, fsRead: 8, voluntaryContextSwitches: 12 })
+    startStallWatch({ clock: { setTimeout: (fn) => ((due = fn), { cancel: () => {} }) }, write: (l) => lines.push(l) })
+    wall += 60_000
+    due()
+    expect(lines[0]).toMatch(/the machine slept .*; 4 (major )?page faults[^,]*, 6 (read operations|block reads), 9 voluntary switches;/)
+  })
+
   it('names a machine that slept when the wall clock outran the monotonic one', () => {
     const { lines, fireAfter } = rig()
     fireAfter({ wall: 60_000, mono: STALL_TICK_MS, cpu: 0 })
@@ -68,6 +104,19 @@ describe('stall watch (#2944)', () => {
     fireAfter({ wall: 3_000, mono: 3_000, cpu: 3_000 })
     expect(lines[0]).toContain('running: rpc agents.answerQuestion (4.0 s)')
     expect(lines[0]).toContain(`last slow: rpc git.status 1.5 s ending ${new Date(1_500).toISOString()}`)
+  })
+
+  it('names the call that held the thread, still running or just ended (#3164)', async () => {
+    let now = 0
+    const drain = new Drain(() => now)
+    const ended = drain.track('rpc git.status', async () => void (now += 1_500))
+    await ended
+    void drain.track('rpc files.tree', () => ((now += 4_800), new Promise<void>(() => {})))
+    await Promise.resolve()
+    const { lines, fireAfter } = rig(drain)
+    fireAfter({ wall: 7_000, mono: 7_000, cpu: 3_000 })
+    expect(lines[0]).toContain('running: rpc files.tree (4.8 s, its first 4.8 s held the thread)')
+    expect(lines[0]).toContain(`last slow: rpc git.status 1.5 s ending ${new Date(1_500).toISOString()}, its first 1.5 s held the thread`)
   })
 
   it('writes one line per stall and keeps watching after it', () => {

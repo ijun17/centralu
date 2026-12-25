@@ -27,11 +27,15 @@ export interface MachineRegistry {
 
 export type ReverseCalls = (machine: { id: string; name: string }, method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 
+export type SessionPatch = readonly [sessionId: string, patch: Record<string, unknown>]
+
 export interface HeadersMirror {
   read(machine: string, kind: 'sessions' | 'projects'): unknown[] | null
+  session(machine: string, sessionId: string): unknown
   replace(machine: string, kind: 'sessions' | 'projects', list: unknown[]): void
   upsertSession(machine: string, session: Record<string, unknown>): void
   patchSession(machine: string, sessionId: string, patch: Record<string, unknown>): void
+  patchSessions(machine: string, patches: readonly SessionPatch[]): void
   removeSession(machine: string, sessionId: string): void
   forget(machine: string): void
 }

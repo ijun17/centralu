@@ -1,4 +1,4 @@
-import { errorMessage, notifyPolicyOf, unseenStop, type NormalizedEvent } from '@cc/protocol/client'
+import { errorMessage, notifyPolicyOf, turnStop, unseenStop, type NormalizedEvent } from '@cc/protocol/client'
 import { arrivalOf, mailNotification, needsAnswer, waitsFor, type Arrival, type InboxItem, type NotifyRequest, type SessionSummary } from '@cc/core'
 import type { AlertKind } from '@cc/platform/ports'
 import { firstToRaise } from '../../app/notice-claim.js'
@@ -41,9 +41,20 @@ const arrivalKey = ({ what, sharedCause }: Arrival, s: SessionSummary, id: strin
   return `${what}:${s.id}:${what.startsWith('card:') ? '' : (id ?? s.lastSeq)}`
 }
 
+const listedLoss = new Map<string, number>()
+
+function errorOverLoss(s: SessionSummary): boolean {
+  const stop = turnStop(s)
+  return stop?.kind === 'stopped' && !!stop.undelivered && stop.error
+}
+
 export function raiseSession(before: SessionSummary, now: SessionSummary, event: string | undefined, set: StoreSet, get: StoreGet): void {
+  if (before.interruption?.undelivered && unseenStop(before)) listedLoss.set(before.id, before.interruption.at)
   const arrival = arrivalOf(now)
-  if (!arrival || (waitsFor(before) !== null && arrivalOf(before)?.what === arrival.what)) return
+  if (!arrival) return
+  const crashedOnLoss = errorOverLoss(now) && !errorOverLoss(before)
+  const lossListed = arrival.what.startsWith('stop:') && listedLoss.get(now.id) === now.interruption?.at
+  if (!crashedOnLoss && (lossListed || (waitsFor(before) !== null && arrivalOf(before)?.what === arrival.what))) return
   if (unseenStop(now) && get().appFocused && sessionOnScreen(get(), now.id)) return
   raiseRow(now.id, arrivalKey(arrival, now, event), set, get, (it) => arrivalOf(it)?.what === arrival.what)
 }
