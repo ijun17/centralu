@@ -68,22 +68,6 @@ describe('CLI search path augmentation', () => {
     }
   })
 
-  it('a PATH with as many duplicates as new folders still gets the new folders, once each', async () => {
-    const original = process.env.PATH
-    try {
-      process.env.PATH = ''
-      const added = (await ensureToolPath()).path.split(delimiter).filter(Boolean)
-      if (added.length < 2) return
-      const inherited = [added[0]!, ...added.slice(0, -1)]
-      process.env.PATH = inherited.join(delimiter)
-      const dirs = (await ensureToolPath()).path.split(delimiter)
-      expect(dirs).toContain(added.at(-1))
-      expect(new Set(dirs).size).toBe(dirs.length)
-    } finally {
-      process.env.PATH = original
-    }
-  })
-
   it('whichTool returns the actual executable path (the same job as `which`)', async () => {
     await ensureToolPath()
     const found = whichTool('node')
@@ -118,6 +102,13 @@ describe('the PATH a launcher that asked the login shell hands over (#3188)', ()
       expect(process.env.PATH).toBe(all)
       expect(await asked).toEqual({ path: all, source: 'shell', shell: handed })
       expect((await ensureToolPath(handed.join(delimiter))).source).toBe('unchanged')
+    }))
+
+  it('brings its new folders, once each, to a PATH with as many duplicates as new folders', () =>
+    withPath(async () => {
+      const handed = ['mine', 'other', 'new'].map(folder)
+      process.env.PATH = ['mine', 'mine', 'other'].map(folder).join(delimiter)
+      expect((await ensureToolPath(handed.join(delimiter))).path).toBe(handed.join(delimiter))
     }))
 })
 
