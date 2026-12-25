@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { closingFiles, type MailItem } from '@cc/protocol/client'
 import { needsAnswer, partyName, takesDone, type SessionSummary } from '@cc/core'
 import { mailBubble } from '../../components/bubble.js'
@@ -20,8 +20,10 @@ import { Markdown } from '../session/Markdown.js'
 import { MailChoices, answerIn } from './MailChoices.js'
 import { ApprovalCard } from '../approval/ApprovalCard.js'
 import { QuestionCard } from '../approval/QuestionCard.js'
+import { RowsSettled } from '../approval/RowApproval.js'
 import { LastAnswer } from '../session/LastAnswer.js'
 import { MailReports } from '../reports/ReplyReports.js'
+import { usePartyName } from './PartyName.js'
 import { mailPane, type PaneShows } from './inboxList.js'
 import { ContinueButton, opensAs } from './RowActions.js'
 
@@ -142,9 +144,10 @@ function Thread({ scroller, shows: { mail: m, about, thread }, session, ownRow }
 const needsCard = (session: SessionSummary | undefined): boolean => session !== undefined && needsAnswer(session)
 
 function SessionAsk({ session: { id, pendingApproval: approval, pendingQuestions: questions } }: { session: SessionSummary }) {
+  const settled = useContext(RowsSettled)
   return (
     <>
-      {approval && <ApprovalCard sessionId={id} requestId={approval.requestId} detail={approval.detail} />}
+      {approval && <ApprovalCard sessionId={id} requestId={approval.requestId} detail={approval.detail} settled={settled} />}
       {questions.map((q) => (
         <QuestionCard key={q.requestId} sessionId={id} requestId={q.requestId} questions={q.questions} />
       ))}
@@ -156,6 +159,7 @@ function SessionAsk({ session: { id, pendingApproval: approval, pendingQuestions
 function MailBubble({ mail: m, plain = false, opened = false, children }: { mail: MailItem; plain?: boolean; opened?: boolean; children?: ReactNode }) {
   const mine = m.sender.kind === 'person'
   const own = mine ? closingFiles(m) : null
+  const [from, to] = [usePartyName(m.sender), usePartyName(m.to)]
   return (
     <div
       className={`flex flex-col gap-0.5 ${mine ? 'items-end' : 'items-start'}`}
@@ -163,7 +167,7 @@ function MailBubble({ mail: m, plain = false, opened = false, children }: { mail
       data-opened={opened || undefined}
     >
       <span className={`text-2xs ${opened ? 'text-ink' : 'text-ink-faint'}`} data-testid={`mail-head-${m.id}`}>
-        {partyName(m.sender)} → {partyName(m.to)} · <RelativeAge when={m.createdAt} />
+        {from} → {to} · <RelativeAge when={m.createdAt} />
       </span>
       <div className={`break-words ${own || plain ? 'whitespace-pre-wrap' : ''} ${mailBubble(mine ? 'mine' : 'theirs')}`}>
         {own || plain ? (own?.text ?? m.body) : <Markdown text={m.body} projectRoot={null} />}

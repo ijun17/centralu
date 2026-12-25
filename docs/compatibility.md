@@ -30,6 +30,11 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   mini app one when its hello `shows` says it knows it. A window, and a hub on its link to a machine, use the mini app
   names only on a host whose `hello_ok` has `miniappNames`. Guard: `protocol.test.ts`, `transport/server.test.ts`,
   `rpc-client.test.ts`, `links/remote-client.test.ts`.
+- **`mail_changed` names a `chain` only when no side of the mail is the person of the host that sends it**: then only the mails of that chain
+  have changed, and a window that shows none of them reads nothing again, unless a read failed or is under way. Without the name (an older host, the
+  person's own mail, also when a handoff gives it to another session, or a clean-up that removed mail) it reads
+  everything shown again. Guard:
+  `mail/person.test.ts`, `store-mail.test.ts`.
 - **A secret is sent only to a host whose `hello_ok` has `takesSecrets`, an API key for a tool only to one that has
   `takesSignInKey`**, from the window and from a hub on its link to
   a machine: the value never reaches a host that would refuse the call. Guard: `rpc-client.test.ts`,
