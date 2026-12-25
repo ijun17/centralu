@@ -416,6 +416,11 @@ Requires: Node ${NODE_FLOOR}+, and the claude or codex CLI (the app's first scre
 
 const OPTIONS = { install: ['--force'], uninstall: [], update: [] }
 
+const beforePastedComment = (args) => {
+  const at = args.findIndex((a) => a.startsWith('#'))
+  return at === -1 ? args : args.slice(0, at)
+}
+
 function answeredWithHelp(command, args) {
   if (args.includes('--help') || args.includes('-h')) {
     console.log(HELP)
@@ -429,15 +434,16 @@ function answeredWithHelp(command, args) {
 }
 
 const [cmd, ...rest] = process.argv.slice(2)
+const options = beforePastedComment(rest)
 switch (cmd) {
   case 'install':
-    if (!answeredWithHelp(cmd, rest)) install(rest.includes('--force'))
+    if (!answeredWithHelp(cmd, options)) install(options.includes('--force'))
     break
   case 'uninstall':
-    if (!answeredWithHelp(cmd, rest)) uninstall()
+    if (!answeredWithHelp(cmd, options)) uninstall()
     break
   case 'update':
-    if (!answeredWithHelp(cmd, rest)) await update()
+    if (!answeredWithHelp(cmd, options)) await update()
     break
   case 'serve': {
     const args = parseServeArgs(rest)

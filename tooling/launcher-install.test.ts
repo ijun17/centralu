@@ -80,8 +80,8 @@ import { syncBuiltinESMExports } from 'node:module'
 const { writeSync } = fs
 const notes = fs.openSync(process.env.TEST_NOTES, 'a')
 const note = (name) => (...args) => void writeSync(notes, JSON.stringify([name, ...args.flat().filter((a) => typeof a === 'string')]) + '\\n')
-for (const name of ['rmSync', 'renameSync', 'cpSync', 'mkdirSync', 'writeFileSync', 'chmodSync']) fs[name] = note(name)
-for (const name of ['execFileSync', 'spawn']) child[name] = note(name)
+for (const name of Object.keys(fs)) if (/^(rm|unlink|rename|cp|copyFile|mkdir|writeFile|append|chmod|symlink|truncate).*Sync$/.test(name)) fs[name] = note(name)
+for (const name of Object.keys(child)) if (name !== 'ChildProcess') child[name] = note(name)
 fs.existsSync = () => true
 globalThis.fetch = async (url) => {
   note('fetch')(url)
@@ -119,11 +119,17 @@ describe('what follows install, uninstall and update (#3140)', () => {
     expect(r.stderr).toBe(`unknown option for ${command}: ${args.at(-1)}\n\n${run('--help').stdout}`)
   })
 
-  it('without them the three commands do their work, and the update calls install with nothing after it', () => {
-    for (const args of [[], ['--force']]) expect(run('install', ...args).stderr).toContain('Could not find the app package')
-    expect(run('uninstall').did.map(([call]) => call)).toContain('rmSync')
-    const { did } = run('update')
-    expect(did).toContainEqual(['execFileSync', 'npm', 'i', '-g', 'centralu@9999.0.0'])
-    expect(did).toContainEqual(['execFileSync', process.execPath, CLI, 'install'])
+  const works: Record<string, (r: ReturnType<typeof run>) => void> = {
+    install: (r) => expect(r.stderr).toContain('Could not find the app package'),
+    uninstall: (r) => expect(r.did.map(([call]) => call)).toContain('rmSync'),
+    update: (r) => {
+      expect(r.did).toContainEqual(['execFileSync', 'npm', 'i', '-g', 'centralu@9999.0.0'])
+      expect(r.did).toContainEqual(['execFileSync', process.execPath, CLI, 'install'])
+    },
+  }
+
+  it.each(Object.keys(works))('%s works alone and with the comment of a line pasted from the docs, which zsh passes on, and not with a word before it', (command) => {
+    for (const args of [[], ['#', command]]) works[command]!(run(command, ...args))
+    expect(run(command, 'now', '#', command)).toMatchObject({ status: 1, did: [] })
   })
 })
