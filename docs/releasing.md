@@ -181,7 +181,9 @@ The steps by hand:
    shim, every other job of the run succeeded and every platform and host-only package is on the registry at this
    version, published from the tagged commit). With `wait: true` it waits for that gate and approves the moment it
    passes; what cannot pass by itself refuses at once. Call it once after the tag and once more after the platform
-   approval.
+   approval. The wait before the shim is npm's malware scan of the new versions, usually 5 to 12 minutes and sometimes
+   25; a shim approved by hand on GitHub during a scan that outlasts the job's own wait of about 10 minutes fails, and
+   can be run again.
 
 4. Verify from a machine that has never had it: `npm i -g centralu@beta && centralu`.
 
