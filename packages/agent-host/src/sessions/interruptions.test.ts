@@ -468,6 +468,14 @@ describe('a message the process closed on (#3111)', () => {
     expect(inInbox(info(a, id))).toBe(true)
   })
 
+  it('does not come with the stop that ends a turn it was seen in (#3166)', async () => {
+    const { a, id, h } = await lost()
+    h.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    a.mgr.sessionSettings.markRead(id, { seq: 0, at: info(a, id).interruption!.at })
+    h.emit({ type: 'limit_reached', sessionId: id })
+    expect(info(a, id).interruption).toEqual({ reason: 'limit', at: expect.any(Number) })
+  })
+
   it.each<['quit' | 'shutdown']>([['quit'], ['shutdown']])('stays under a %s that cut a turn another started (#3166)', async (reason) => {
     const { a, id, h } = await lost()
     h.emit({ type: 'state_change', sessionId: id, state: 'working' })

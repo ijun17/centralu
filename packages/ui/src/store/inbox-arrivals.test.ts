@@ -204,6 +204,43 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     expect(mock.notifications.map((n) => n.body)).toEqual(['Session w2 stopped: the network was lost. It did not get your message. Send it again'])
   })
 
+  it('a card over a lost message notifies, and one replaced at once only as the card that stands (#3166)', async () => {
+    const mock = await working('c1')
+    const listed = { reason: 'interrupted' as const, at: 21, undelivered: true }
+    mock.emit({ type: 'interruption', sessionId: 'c1', interruption: listed })
+    mock.emit({ type: 'turn_complete', sessionId: 'c1' })
+    await settled()
+    mock.emit({ type: 'state_change', sessionId: 'c1', state: 'working' })
+    ask('c1', 'r1')
+    ask('c1', 'r2')
+    await settled()
+    expect(mock.notifications.map((n) => n.body)).toEqual(['Session c1 stopped before it got your message. Send it again', 'Session c1 asks for approval'])
+  })
+
+  it('a stop the person has seen notifies when it is said again (#3166)', async () => {
+    const mock = await working('v1')
+    stops('v1', 3, { reason: 'quit' })
+    await settled()
+    send({ type: 'interruption', sessionId: 'v1', interruption: { reason: 'quit', at: 5, seen: true } })
+    await settled()
+    expect(lines()).toHaveLength(1)
+    useStore.setState({ raised: [] })
+    send({ type: 'interruption', sessionId: 'v1', interruption: { reason: 'quit', at: 6 } })
+    await settled()
+    expect(lines()).toEqual(['Session v1 stopped because Centralu quit or restarted'])
+    expect(mock.notifications).not.toEqual([])
+  })
+
+  it.each([['in front', true, []], ['behind another app', false, ['Session o1 stopped because Centralu quit or restarted']]] as const)('a stop on screen is said only when the app is not in front, and a card always: %s', async (_, appFocused, stop) => {
+    const mock = await working('o1')
+    useStore.setState({ appFocused, view: 'focus', focusedSessionId: 'o1' })
+    stops('o1', 3, { reason: 'quit' })
+    expect(lines()).toEqual(stop)
+    mock.emit({ type: 'state_change', sessionId: 'o1', state: 'working' })
+    ask('o1', 'r1')
+    expect(lines()).toEqual(['Session o1 asks for approval'])
+  })
+
   it('several sessions stopped by one cause are each listed and in the header, with one desktop notification; errors notify one by one', async () => {
     const mock = await working('a', 'b', 'c', 'x', 'y')
     for (const [i, id] of ['a', 'b', 'c'].entries()) stops(id, 10 + i, { reason: 'limit' })

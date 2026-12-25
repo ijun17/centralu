@@ -38,8 +38,7 @@ export const unseenStop = (s: Stopped): boolean => !!s.interruption && !s.interr
 export const unseenLoss = (i: Interruption | null | undefined): boolean => !!i?.undelivered && !i.seen
 
 export function lossWithoutStop(i: Interruption | null | undefined, at = i?.at): Interruption | null {
-  if (!i || at === undefined || !unseenLoss(i)) return null
-  return isLossAlone(i) && at === i.at ? i : { reason: 'interrupted', at, undelivered: true }
+  return at !== undefined && unseenLoss(i) ? { reason: 'interrupted', at, undelivered: true } : null
 }
 
 export type StopMark = { seq: number; at?: number }
