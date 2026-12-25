@@ -72,10 +72,14 @@ describe('stall watch (#2944)', () => {
     let due = () => {}
     let wall = T0
     vi.spyOn(Date, 'now').mockImplementation(() => wall)
+    const used = process.resourceUsage()
+    vi.spyOn(process, 'resourceUsage')
+      .mockReturnValueOnce({ ...used, majorPageFault: 1, fsRead: 2, voluntaryContextSwitches: 3 })
+      .mockReturnValueOnce({ ...used, majorPageFault: 5, fsRead: 8, voluntaryContextSwitches: 12 })
     startStallWatch({ clock: { setTimeout: (fn) => ((due = fn), { cancel: () => {} }) }, write: (l) => lines.push(l) })
     wall += 60_000
     due()
-    expect(lines[0]).toMatch(/the machine slept .*; \d+ (page faults|major page faults|read operations|block reads|voluntary switches)/)
+    expect(lines[0]).toMatch(/the machine slept .*; 4 (major )?page faults[^,]*, 6 (read operations|block reads), 9 voluntary switches;/)
   })
 
   it('names a machine that slept when the wall clock outran the monotonic one', () => {
