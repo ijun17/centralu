@@ -725,6 +725,7 @@ describe('a message the process closed on (#3111)', () => {
     ['it goes to sleep', (a: ReturnType<typeof host>, id: string) => a.mgr.processes.sleepSession(id)],
   ])('a session deleted while %s starts no tool again, not for a message that waits for the close either (#3198)', async (_, close) => {
     const { a, id, h } = await opening(true)
+    a.claude.capabilities.backgroundTasks = true
     h.answer('done')
     const { exit } = stoppable(h)
     const started = vi.spyOn(a.claude, 'createSession')
