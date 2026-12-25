@@ -298,6 +298,13 @@ describe('a scroll the app has not heard of yet is kept', () => {
     expect([page.top, onScreen(36)]).toEqual([3500, 0])
   })
 
+  it('far down, then a row passed on the way turns out taller: the rows scrolled to stay', () => {
+    loadsWhileReading(100)
+    personScrollsTo(3000)
+    shows({ taller: { 40: 200 } })
+    expect([page.top, onScreen(65)]).toEqual([3200, 0])
+  })
+
   it('to the very end, then rows above get shorter: still the very end', () => {
     loadsWhileReading(4000)
     personScrollsTo(4500)
