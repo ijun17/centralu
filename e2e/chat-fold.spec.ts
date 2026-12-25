@@ -124,6 +124,47 @@ test('a question waiting on the person is on the page, not in the run before it'
   await expect(page.getByTestId('question-card').getByText('What should we have for lunch?')).toBeVisible()
 })
 
+test("a live run's line stays one line and keeps the time whole, whatever it says, at every width and text size (#3256)", async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'run it')
+  await emitEvent(page, 0, { type: 'state_change', state: 'working' })
+  await emitEvent(page, 0, { type: 'reasoning_delta', text: 'Thinking it through' })
+  await page.evaluate((sessionId) => {
+    for (let i = 0; i < 12; i++) {
+      ;(window as any).__mock.emit({ type: 'tool_call', sessionId, callId: `a${i}`, summary: { tool: 'Read', title: `step ${i}`, paths: [] } })
+      ;(window as any).__mock.emit({ type: 'tool_result', sessionId, callId: `a${i}`, ok: i > 0, summary: '' })
+    }
+  }, sid)
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 thought · 12 tools')
+  await expect(page.getByTestId('fold-failed')).toHaveText('1 failed')
+  const wrong: string[] = []
+  for (const [width, textSize] of [[290, 1], [338, 1], [480, 1], [626, 1], [365, 1.25], [270, 1.25]] as const) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.evaluate((size) => (window as any).__store.getState().setPrefs({ textSize: size }), textSize)
+    const seen = await page.evaluate(async (id) => {
+      const { __store: store, __mock: mock } = window as any
+      const part = (name: string) => document.querySelector<HTMLElement>(`[data-testid="${name}"]`)!
+      const row = part('turn-state').closest<HTMLElement>('[data-index]')!
+      const heights = new Set<number>()
+      let outside = 0
+      for (const activity of ['reviewing', 'compacting', null])
+        for (const seconds of [1, 59, 121]) {
+          mock.emit({ type: 'activity', sessionId: id, activity })
+          store.setState((s: any) => ({ workingSince: { ...s.workingSince, [id]: Date.now() - seconds * 1000 } }))
+          for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r))
+          heights.add(row.offsetHeight)
+          const right = (document.querySelector('[data-testid="turn-elapsed"]') ?? part('turn-label')).getBoundingClientRect().right
+          outside = Math.max(outside, right - row.getBoundingClientRect().right, part('fold-failed').getBoundingClientRect().right - part('turn-state').getBoundingClientRect().left)
+        }
+      return { heights: [...heights], outside, summary: part('fold-summary').offsetWidth }
+    }, sid)
+    if (seen.heights.length > 1 || seen.outside > 0 || (textSize === 1 && seen.summary < 20)) wrong.push(`${width} px at ${textSize}: ${JSON.stringify(seen)}`)
+  }
+  expect(wrong).toEqual([])
+  await page.getByTestId('fold-line').click()
+  await expect(page.getByTestId('fold-line')).toHaveAttribute('data-fold-open', 'true')
+})
+
 test("a live run's line names the tool it is on, never its command or path, and marks a failed call", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'run it')

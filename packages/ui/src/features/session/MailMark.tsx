@@ -5,8 +5,11 @@ import { MailIcon } from '../../components/icons.jsx'
 import { MarkLine } from '../../components/MarkLine.jsx'
 import { useStore } from '../../store/store.js'
 import { ConversationMail } from './ConversationMail.jsx'
+import { useKeptOpen, type RowPlace } from './chat-rows/keptOpen.js'
 
-export function MailMark({ text, delivered = [], sent = false, sessionId, arriving }: { text: string; delivered?: MailDelivered[]; sent?: boolean; sessionId: string; arriving: boolean }) {
+export function MailMark({ text, delivered = [], sent = false, place, arriving }: { text: string; delivered?: MailDelivered[]; sent?: boolean; place: RowPlace; arriving: boolean }) {
+  const { sessionId } = place
+  const [open, keep] = useKeptOpen(place, 'mark')
   const peekMail = useStore((s) => s.peekMail)
   const peeks = useStore(useShallow((s) => delivered.map((d) => s.mailPeeks[d.messageId])))
   const mails = peeks.flatMap((p) => (p?.state === 'read' ? [p.mail] : []))
@@ -23,7 +26,12 @@ export function MailMark({ text, delivered = [], sent = false, sessionId, arrivi
         <MarkLine
           icon={<MailIcon />}
           data-mark="mail"
-          {...(failed ? { folded: <Failed reason={failed.reason} />, onOpen: () => void peekMail(delivered.map((d) => d.messageId), true) } : {})}
+          folded={failed && <Failed reason={failed.reason} />}
+          open={open}
+          onToggle={() => {
+            if (!open) void peekMail(delivered.map((d) => d.messageId), true)
+            keep(!open)
+          }}
         >
           <Words text={text} />
         </MarkLine>

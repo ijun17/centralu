@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { ChevronIcon } from './icons.jsx'
 import { Fold } from './Fold.jsx'
 import { Pill } from './Pill.jsx'
@@ -11,16 +11,17 @@ export function MarkLine({
   failed,
   children,
   folded,
-  onOpen,
+  open = false,
+  onToggle,
   ...data
 }: {
   icon: ReactNode
   failed?: boolean
   children: ReactNode
   folded?: ReactNode
-  onOpen?: () => void
+  open?: boolean
+  onToggle?: () => void
 } & Record<`data-${string}`, string>) {
-  const [open, setOpen] = useState(false)
   const id = useId()
   const words = (
     <>
@@ -42,10 +43,7 @@ export function MarkLine({
             size="line"
             tone="faint"
             className={PROSE}
-            {...(folded ? { onClick: () => {
-                  if (!open) onOpen?.()
-                  setOpen(!open)
-                }, 'aria-expanded': open, 'aria-controls': id, 'data-testid': 'mark-toggle' } : {})}
+            {...(folded ? { onClick: onToggle, 'aria-expanded': open, 'aria-controls': id, 'data-testid': 'mark-toggle' } : {})}
           >
             {words}
           </Pill>

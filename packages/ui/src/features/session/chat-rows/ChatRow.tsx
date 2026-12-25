@@ -28,7 +28,7 @@ export const ChatRow = memo(function ChatRow({
   projectId = null,
   sessionId,
   leaving = false,
-  nested = false,
+  insideCall,
   hit = false,
   arriving = false,
 }: {
@@ -37,7 +37,7 @@ export const ChatRow = memo(function ChatRow({
   projectId?: string | null
   sessionId: string
   leaving?: boolean
-  nested?: boolean
+  insideCall?: string
   hit?: boolean
   arriving?: boolean
 }) {
@@ -102,7 +102,7 @@ export const ChatRow = memo(function ChatRow({
     )
   }
   if (item.kind === 'mark') {
-    if (item.notice) return <NoticeMark notice={item.notice} sessionId={sessionId} arriving={arriving} />
+    if (item.notice) return <NoticeMark notice={item.notice} place={{ sessionId, item, insideCall }} arriving={arriving} />
     return (
       <MarkLine
         icon={<MarkIcon kind={item.mark} />}
@@ -138,7 +138,7 @@ export const ChatRow = memo(function ChatRow({
   if (/propose_worktree_session$/.test(item.tool)) return <WorktreeProposalRow item={item} />
   return (
     <>
-      <ToolCard item={item} sessionId={sessionId} projectRoot={projectRoot} projectId={projectId} hit={hit}>
+      <ToolCard item={item} sessionId={sessionId} insideCall={insideCall} projectRoot={projectRoot} projectId={projectId} hit={hit}>
         {launchesSubagent(item.tool) && item.callId && (
           <SubagentSteps
             sessionId={sessionId}
@@ -148,7 +148,7 @@ export const ChatRow = memo(function ChatRow({
           />
         )}
       </ToolCard>
-      {item.callId && !nested && (
+      {item.callId && insideCall === undefined && (
         <InlineViewSlot sessionId={sessionId} callId={item.callId} leaving={leaving} />
       )}
     </>
@@ -200,7 +200,7 @@ export function SubagentSteps({
               projectRoot={projectRoot}
               projectId={projectId}
               sessionId={sessionId}
-              nested
+              insideCall={callId}
             />
           ))}
           {steps?.loading && <SkeletonLines label="Loading the steps" />}
