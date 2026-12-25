@@ -353,12 +353,16 @@
   {
    "to": 87,
    "breaksOlderReaders": false
+  },
+  {
+   "to": 88,
+   "breaksOlderReaders": false
   }
  ],
- "version": 87,
- "ran": 86,
+ "version": 88,
+ "ran": 87,
  "store": {
-  "userVersion": 87,
+  "userVersion": 88,
   "master": [
    {
     "type": "index",
@@ -485,6 +489,12 @@
     "name": "mail_watches_owner",
     "tbl_name": "mail_watches",
     "sql": "CREATE INDEX mail_watches_owner ON mail_watches(owner, state)"
+   },
+   {
+    "type": "index",
+    "name": "messages_markers",
+    "tbl_name": "messages",
+    "sql": "CREATE INDEX messages_markers ON messages(session_id, seq) WHERE kind = 'marker'"
    },
    {
     "type": "index",
@@ -1485,6 +1495,21 @@
       "seqno": 1,
       "cid": 6,
       "name": "state"
+     }
+    ]
+   },
+   {
+    "name": "messages_markers",
+    "list": [
+     {
+      "seqno": 0,
+      "cid": 0,
+      "name": "session_id"
+     },
+     {
+      "seqno": 1,
+      "cid": 1,
+      "name": "seq"
      }
     ]
    },
