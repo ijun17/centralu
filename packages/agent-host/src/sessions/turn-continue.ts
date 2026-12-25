@@ -207,6 +207,10 @@ export class TurnContinue {
     return this.waitingCut(sessionId) !== null
   }
 
+  cutTurnsStanding(): Set<string> {
+    return new Set([...this.updates.values()].flatMap((u) => (u.turn ? [u.sessionId] : [])))
+  }
+
   private waitingCut(sessionId: string): UpdateWait | null {
     const u = this.updates.get(sessionId)
     return u?.turn && u.phase !== 'waking' ? u : null
