@@ -11,7 +11,7 @@ export function interruptionAfter(
   const limit = session.limit ?? undefined
   switch (e.type) {
     case 'error':
-      if (e.error.code === 'adapter_crashed' && session.interruption?.undelivered) return unseenLoss(session.interruption) ? undefined : null
+      if (e.error.code === 'adapter_crashed' && session.interruption?.undelivered) return unseenLoss(session.interruption) ? unseenFrom(now, session.interruption) : null
       if (e.sessionId && !endedTurn) return raisedAgain(session.interruption, e.error.message, now)
       if (!e.sessionId || e.error.code === 'adapter_crashed') return undefined
       if (isNetworkFailure(e.error.message)) return { reason: 'network', at: now, detail: failureExcerpt(e.error.message) }

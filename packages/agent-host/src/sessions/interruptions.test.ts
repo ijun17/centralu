@@ -392,8 +392,13 @@ describe('a message the process closed on (#3111)', () => {
     const { interruption } = info(a, id)
     if (inTurn) h.emit({ type: 'state_change', sessionId: id, state: 'working' })
     h.emit(crash(id))
-    expect(info(a, id)).toMatchObject({ state: 'error', lastError: 'the tool crashed', interruption })
+    expect(info(a, id)).toMatchObject({ state: 'error', lastError: 'the tool crashed', interruption: { ...interruption, at: expect.any(Number) } })
     expect(inInbox(info(a, id))).toBe(true)
+  })
+
+  it.each([['at rest', false], ['that ended a turn', true]])('is a new stop after a crash %s, so a Done given before the crash does not hide it (#3142)', (_, endedTurn) => {
+    const interruption: Interruption = { reason: 'interrupted', at: 1, undelivered: true }
+    expect(interruptionAfter(crash('s1'), 1_000, endedTurn, { interruption })).toEqual({ ...interruption, at: 1_000 })
   })
 
   it('gives way to a crash once it was seen, so the crash is listed (#3142)', async () => {

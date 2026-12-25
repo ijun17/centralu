@@ -122,6 +122,7 @@ describe('what notifies as a row arrives (owner, 2026-12-22)', () => {
     mock.emit({ type: 'state_change', sessionId: id, state: 'waiting_input', reason: 'interrupted' })
     await vi.waitFor(() => expect(mock.notifications).toHaveLength(1))
     if (id === 'turn') mock.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    mock.emit({ type: 'interruption', sessionId: id, interruption: { reason: 'interrupted', at: 9, undelivered: true } })
     fails(id, 3)
     await vi.waitFor(() => expect(mock.notifications).toHaveLength(2))
     fails(id, 4)
