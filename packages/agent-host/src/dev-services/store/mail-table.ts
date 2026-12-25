@@ -60,7 +60,7 @@ export const owedRow = (alias?: string) => {
 }
 export const WAITING = `r.read_at IS NULL AND (r.held IS NULL OR r.held = 'released') AND r.released_at IS NULL`
 export const HELD = `r.held IS NOT NULL AND r.held NOT IN ('released', 'dismissed')`
-export const AWAITING = `m.kind = 'message' AND m.needs_reply = 1 AND r.delivered_at IS NOT NULL AND r.settled IS NULL AND r.released_at IS NULL
+export const AWAITING = `m.kind = 'message' AND m.needs_reply = 1 AND r.delivered_at IS NOT NULL AND r.settled IS NULL AND r.note IS NOT 1 AND r.released_at IS NULL
   AND r.answer_id IS NULL AND (r.held IS NULL OR r.held = 'released')`
 export const isReminder = (n: string) => `(${n}.sender = 'centralu' AND ${n}.kind = 'notice' AND json_valid(${n}.facts) AND json_type(${n}.facts, '$.reminder') IS NOT NULL)`
 export const ROLE_VIA = 'assistant'

@@ -161,7 +161,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     {
       onChange: (listener) => mailbox.onChange((c) => listener(c.recipients)),
       address: addressOf,
-      sweepStore: () => mailbox.sweep(),
+      sweepStore: () => void mailbox.sweep().catch((e: unknown) => console.error(`[mail] old mail is still kept, as removing it failed: ${errorMessage(e)}`)),
       warn: (body, dedupeKey) => void mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
     },
     { ...(opts.now ? { now: opts.now } : {}), across: (address) => across.foreign(address), reminders: { sweep: () => reminders.sweep() }, ...opts.delivery },

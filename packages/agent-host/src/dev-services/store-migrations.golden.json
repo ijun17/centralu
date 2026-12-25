@@ -358,12 +358,16 @@
    "to": 88,
    "breaksOlderReaders": false,
    "heavy": true
+  },
+  {
+   "to": 89,
+   "breaksOlderReaders": false
   }
  ],
- "version": 88,
- "ran": 87,
+ "version": 89,
+ "ran": 88,
  "store": {
-  "userVersion": 88,
+  "userVersion": 89,
   "master": [
    {
     "type": "index",
@@ -427,9 +431,21 @@
    },
    {
     "type": "index",
+    "name": "mail_created",
+    "tbl_name": "mail",
+    "sql": "CREATE INDEX mail_created ON mail(created_at)"
+   },
+   {
+    "type": "index",
     "name": "mail_legacy",
     "tbl_name": "mail",
     "sql": "CREATE INDEX mail_legacy ON mail(legacy_thread) WHERE legacy_thread IS NOT NULL"
+   },
+   {
+    "type": "index",
+    "name": "mail_notices",
+    "tbl_name": "mail",
+    "sql": "CREATE INDEX mail_notices ON mail(created_at) WHERE kind = 'notice'"
    },
    {
     "type": "index",
@@ -448,6 +464,12 @@
     "name": "mail_recipients_open",
     "tbl_name": "mail_recipients",
     "sql": "CREATE INDEX mail_recipients_open    ON mail_recipients(recipient) WHERE settled IS NULL"
+   },
+   {
+    "type": "index",
+    "name": "mail_recipients_owing",
+    "tbl_name": "mail_recipients",
+    "sql": "CREATE INDEX mail_recipients_owing ON mail_recipients(recipient) WHERE settled IS NULL AND note IS NOT 1"
    },
    {
     "type": "index",
@@ -825,7 +847,7 @@
     "type": "table",
     "name": "mail_recipients",
     "tbl_name": "mail_recipients",
-    "sql": "CREATE TABLE mail_recipients (\n              message_id        TEXT NOT NULL,\n              recipient         TEXT NOT NULL,\n              recipient_project TEXT,\n              via               TEXT,\n              due_at            INTEGER NOT NULL,\n              attempt_at        INTEGER,\n              delivered_at      INTEGER,\n              read_at           INTEGER,\n              held              TEXT,\n              attempts          INTEGER NOT NULL DEFAULT 0,\n              last_error        TEXT,\n              turn_seq          INTEGER,\n              settled           TEXT,\n              settled_at        INTEGER,\n              answer_id         TEXT,\n              reminded          INTEGER NOT NULL DEFAULT 0,\n              reminded_at       INTEGER,\n              released_at       INTEGER,\n              released_why      TEXT,\n              told_at           INTEGER, given_again_at INTEGER,\n              PRIMARY KEY (message_id, recipient)\n            )"
+    "sql": "CREATE TABLE mail_recipients (\n              message_id        TEXT NOT NULL,\n              recipient         TEXT NOT NULL,\n              recipient_project TEXT,\n              via               TEXT,\n              due_at            INTEGER NOT NULL,\n              attempt_at        INTEGER,\n              delivered_at      INTEGER,\n              read_at           INTEGER,\n              held              TEXT,\n              attempts          INTEGER NOT NULL DEFAULT 0,\n              last_error        TEXT,\n              turn_seq          INTEGER,\n              settled           TEXT,\n              settled_at        INTEGER,\n              answer_id         TEXT,\n              reminded          INTEGER NOT NULL DEFAULT 0,\n              reminded_at       INTEGER,\n              released_at       INTEGER,\n              released_why      TEXT,\n              told_at           INTEGER, given_again_at INTEGER, note INTEGER,\n              PRIMARY KEY (message_id, recipient)\n            )"
    },
    {
     "type": "table",
@@ -1360,12 +1382,32 @@
     ]
    },
    {
+    "name": "mail_created",
+    "list": [
+     {
+      "seqno": 0,
+      "cid": 15,
+      "name": "created_at"
+     }
+    ]
+   },
+   {
     "name": "mail_legacy",
     "list": [
      {
       "seqno": 0,
       "cid": 14,
       "name": "legacy_thread"
+     }
+    ]
+   },
+   {
+    "name": "mail_notices",
+    "list": [
+     {
+      "seqno": 0,
+      "cid": 15,
+      "name": "created_at"
      }
     ]
    },
@@ -1396,6 +1438,16 @@
    },
    {
     "name": "mail_recipients_open",
+    "list": [
+     {
+      "seqno": 0,
+      "cid": 1,
+      "name": "recipient"
+     }
+    ]
+   },
+   {
+    "name": "mail_recipients_owing",
     "list": [
      {
       "seqno": 0,
@@ -1946,7 +1998,8 @@
      "released_at INTEGER notnull=0 default=null pk=0",
      "released_why TEXT notnull=0 default=null pk=0",
      "told_at INTEGER notnull=0 default=null pk=0",
-     "given_again_at INTEGER notnull=0 default=null pk=0"
+     "given_again_at INTEGER notnull=0 default=null pk=0",
+     "note INTEGER notnull=0 default=null pk=0"
     ],
     "rows": []
    },

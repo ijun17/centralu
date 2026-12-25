@@ -403,7 +403,7 @@ describe('the sweep', () => {
     const rows = () => store.raw.prepare<[string], { n: number }>(`SELECT COUNT(*) AS n FROM mail_recipients WHERE message_id = ?`).get(id)?.n
     expect(rows()).toBe(1)
     w.clock.t += 181 * DAY_MS
-    expect(w.mail.sweep()).toEqual({ messages: 1 })
+    expect(await w.mail.sweep()).toEqual({ messages: 1 })
     expect(rows()).toBe(0)
   })
 })

@@ -4,6 +4,8 @@ import type { HandledWhy, MailFacts } from './mail-facts.js'
 import { oneRow } from './rows.js'
 
 export class MailMessages {
+  private removing = false
+
   constructor(private readonly t: MailTable, private readonly removed: () => void) {}
 
   readonly roleVia = ROLE_VIA
@@ -54,11 +56,11 @@ export class MailMessages {
           createdAt: mail.createdAt,
         })
       const row = this.t.db.prepare(
-        `INSERT INTO mail_recipients (message_id, recipient, recipient_project, via, due_at, delivered_at, read_at, held)
-         VALUES (@messageId, @recipient, @recipientProject, @via, @dueAt, @deliveredAt, @readAt, @held)`,
+        `INSERT INTO mail_recipients (message_id, recipient, recipient_project, via, due_at, delivered_at, read_at, held, note)
+         VALUES (@messageId, @recipient, @recipientProject, @via, @dueAt, @deliveredAt, @readAt, @held, @note)`,
       )
       for (const r of recipients) {
-        row.run({ messageId: mail.id, recipient: r.recipient, dueAt: r.dueAt, recipientProject: r.recipientProject ?? null, via: r.via ?? null, deliveredAt: r.deliveredAt ?? null, readAt: r.readAt ?? null, held: r.held ?? null })
+        row.run({ messageId: mail.id, recipient: r.recipient, dueAt: r.dueAt, recipientProject: r.recipientProject ?? null, via: r.via ?? null, deliveredAt: r.deliveredAt ?? null, readAt: r.readAt ?? null, held: r.held ?? null, note: mail.needsReply ? null : 1 })
       }
       const stored = oneRow(this.t.db.prepare<[string], MailSql>(`SELECT * FROM mail WHERE id = ?`).get(mail.id))
       return { ...this.t.toMail(stored), duplicate: false }
@@ -170,33 +172,42 @@ export class MailMessages {
     return rows
   }
 
-  sweep(now: number, limits: Partial<MailboxSweepLimits> = {}): { messages: number } {
-    const l = { ...MAILBOX_RETENTION, ...limits }
+  async sweep(now: number, limits: Partial<MailboxSweepLimits> = {}): Promise<{ messages: number }> {
+    if (this.removing) return { messages: 0 }
+    this.removing = true
+    let messages = 0
+    try {
+      while (this.t.db.open) {
+        const n = this.dropOld(now, { ...MAILBOX_RETENTION, ...limits })
+        if (n === 0) break
+        messages += n
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+      return { messages }
+    } finally {
+      this.removing = false
+      if (messages > 0 && this.t.db.open) this.removed()
+    }
+  }
+
+  private dropOld(now: number, l: MailboxSweepLimits): number {
     const waits = `EXISTS (SELECT 1 FROM mail_recipients r WHERE r.message_id = m.id AND (
         (r.settled IS NULL AND r.released_at IS NULL AND ${WATCHED})
         OR (r.delivered_at IS NULL AND ${WAITING})
         OR (${HELD})))`
     const unread = `EXISTS (SELECT 1 FROM mail_recipients r WHERE r.message_id = m.id AND r.read_at IS NULL)`
-    const pick = this.t.db.prepare<{ waiting: number; settled: number; notice: number; batch: number }, { id: string }>(
-      `SELECT m.id FROM mail m
-        WHERE m.created_at <= @waiting
-           OR (m.created_at <= @settled AND NOT ${waits})
-           OR (m.kind = 'notice' AND m.created_at <= @notice AND NOT ${waits} AND NOT ${unread})
-        ORDER BY m.created_at LIMIT @batch`,
-    )
-    let messages = 0
-    try {
-      for (;;) {
-        const n = this.t.transaction(() => {
-          const ids = pick.all({ waiting: now - l.waitingMs, settled: now - l.settledMs, notice: now - l.readNoticeMs, batch: l.batch }).map((r) => r.id)
-          this.t.dropRecipients(ids, null)
-          return this.t.db.prepare(`DELETE FROM mail WHERE id IN (SELECT value FROM json_each(?))`).run(idList(ids)).changes
-        })
-        messages += n
-        if (n === 0) return { messages }
-      }
-    } finally {
-      if (messages > 0) this.removed()
-    }
+    const pick = (until: number, done: string, only = '') =>
+      this.t.db
+        .prepare<[number, number, number], { id: string }>(
+          `SELECT m.id FROM mail m WHERE m.created_at <= ? ${only} AND (m.created_at <= ? OR (${done})) LIMIT ?`,
+        )
+        .all(until, now - l.waitingMs, l.batch)
+        .map((r) => r.id)
+    return this.t.transaction(() => {
+      const settled = pick(now - l.settledMs, `NOT ${waits}`)
+      const ids = settled.length > 0 ? settled : pick(now - l.readNoticeMs, `NOT ${waits} AND NOT ${unread}`, `AND m.kind = 'notice'`)
+      this.t.dropRecipients(ids, null)
+      return this.t.db.prepare(`DELETE FROM mail WHERE id IN (SELECT value FROM json_each(?))`).run(idList(ids)).changes
+    })
   }
 }
