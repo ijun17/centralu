@@ -356,7 +356,8 @@
   },
   {
    "to": 88,
-   "breaksOlderReaders": false
+   "breaksOlderReaders": false,
+   "heavy": true
   }
  ],
  "version": 88,
