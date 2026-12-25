@@ -167,7 +167,7 @@ export class SessionProcesses {
   async sleepSession(sessionId: string): Promise<boolean> {
     const h = this.host.handles.get(sessionId)
     if (!h || this.resuming.has(sessionId) || this.own().restartPolicy.deferredRestarts.has(sessionId) || this.processesClosing.has(sessionId) || this.leaving.has(sessionId)) return false
-    if (!this.sessionIdle(sessionId).idle || this.waitsOn(sessionId).length > 0) return false
+    if (!this.sessionIdle(sessionId).idle || this.inputQueued(sessionId) || this.waitsOn(sessionId).length > 0) return false
     this.host.dropHandle(sessionId)
     this.running.delete(sessionId)
     this.own().context.modelWindows.forget(sessionId)
