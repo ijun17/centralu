@@ -92,7 +92,7 @@ export class SessionPurge {
   async emptyTrash(): Promise<{ purged: number; failed: { sessionId: string; name: string; error: string }[] }> {
     let purged = 0
     const failed: { sessionId: string; name: string; error: string }[] = []
-    for (const r of this.host.store.trash.listTrash()) {
+    for (const r of this.host.store.trash.trashedNames()) {
       try {
         await this.purgeSession(r.id)
         purged++

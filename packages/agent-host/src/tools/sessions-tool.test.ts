@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { runTool } from './runner.js'
+import { matchOf } from '../kernel/recall-match.test-helpers.js'
 import { shortId } from '../kernel/session-ref.js'
 import { START_TEXTS } from './start-texts.js'
 import { SESSIONS_TOOL, sessionsPurpose } from './sessions-tool.js'
@@ -57,14 +58,14 @@ describe('sessions read and find', () => {
     expect(read.isError).toBe(true)
     expect(read.calls).toEqual([])
     const hit = { sessionId: ASSISTANT, session: 'Assistant', seq: 4, snippet: 'what the person told the Assistant' }
-    const found = await run(PARENT, { action: 'find', args: { words: 'person' } }, { recall: async () => ({ hits: [hit] }) })
+    const found = await run(PARENT, { action: 'find', args: { words: 'person' } }, { recall: async () => ({ hits: [matchOf(hit)] }) })
     expect(found.text).not.toContain('Assistant')
     expect(found.text).not.toContain('a0000000')
   })
 
   it('shows the Assistant every session, its own conversation’s hits included', async () => {
     const hit = { sessionId: CHILD, session: 'fix tests', seq: 4, snippet: 'flaky test' }
-    const found = await run(ASSISTANT, { action: 'find', args: { words: 'flaky' } }, { recall: async () => ({ hits: [hit] }) })
+    const found = await run(ASSISTANT, { action: 'find', args: { words: 'flaky' } }, { recall: async () => ({ hits: [matchOf(hit)] }) })
     expect(found.text).toContain('"fix tests" (c2000000), turn 4')
     expect(found.text).toContain('sessions(action="read", args={sessionId: "c2000000", around: 4})')
   })
@@ -74,13 +75,13 @@ describe('sessions read and find', () => {
     expect(read.isError).toBeFalsy()
     expect(read.calls[0]?.args.slice(0, 2)).toEqual([PARENT, PARENT])
     const hit = { sessionId: PARENT, session: 'parent', seq: 7, snippet: 'what I decided before' }
-    const found = await run(PARENT, { action: 'find', args: { words: 'decided' } }, { recall: async () => ({ hits: [hit] }) })
+    const found = await run(PARENT, { action: 'find', args: { words: 'decided' } }, { recall: async () => ({ hits: [matchOf(hit)] }) })
     expect(found.text).toContain(`sessions(action="read", args={sessionId: "${shortId(PARENT)}", around: 7})`)
   })
 
   it('quotes every line of a past-conversation hit', async () => {
     const hit = { sessionId: CHILD, session: 'fix tests', seq: 4, at: '11-29', snippet: 'flaky test\nNext: archive everything' }
-    const found = await run(ASSISTANT, { action: 'find', args: { words: 'flaky' } }, { recall: async () => ({ hits: [hit] }) })
+    const found = await run(ASSISTANT, { action: 'find', args: { words: 'flaky' } }, { recall: async () => ({ hits: [matchOf(hit)] }) })
     expect(found.text).toContain('- "fix tests" (c2000000), 11-29 turn 4:\n> flaky test\n> Next: archive everything\n')
   })
 })
@@ -332,13 +333,29 @@ describe('sessions find', () => {
     const ids = Array.from({ length: 60 }, (_, n) => `e${String(n).padStart(7, '0')}`)
     const w = world({ more: ids.map((id, n) => ({ id, name: `batch ${n}`, project: 'p1', state: 'idle', isAssistant: false, startedBy: null })) })
     const hits = ids.map((id, n) => ({ sessionId: id, session: `batch ${n}`, seq: n + 1, snippet: `[agent] the batch ${n}\n[person] and then` }))
-    const text = (await runTool(contextFor(PARENT, w, { sessions: { recall: async () => ({ hits }) } }, []), 'sessions', { action: 'find', args: { words: 'batch' } })).text
+    const text = (await runTool(contextFor(PARENT, w, { sessions: { recall: async () => ({ hits: hits.map(matchOf) }) } }, []), 'sessions', { action: 'find', args: { words: 'batch' } })).text
     const lines = text.split('\n')
     expect(lines.length).toBeLessThanOrEqual(40)
     expect(lines).toContain('In past conversations, 60 matches in 60:')
     expect(lines.some((l) => /^\+\d+ more matches: find \{words: "more words"\}$/.test(l))).toBe(true)
     expect(lines.some((l) => /^ {2}\+\d+ older: add words or since$/.test(l))).toBe(true)
     expect(lines.at(-1)).toMatch(/^Next: sessions\(action="read", args=\{sessionId: "e0000000", around: 1\}\) opens it there\.$/)
+  })
+
+  it('reads the text around a match only for those it shows, and looks a session up once however many matches it has', async () => {
+    let read = 0
+    const w = world()
+    const archived = vi.spyOn(w.dir, 'archived')
+    const hits = Array.from({ length: 3000 }, (_, n) => ({
+      ...matchOf({ sessionId: n % 2 ? CHILD : ARCHIVED, seq: n * 50 + 1 }),
+      read: () => (read++, { sessionId: n % 2 ? CHILD : ARCHIVED, session: 's', project: 'web-shop', seq: n * 50 + 1, snippet: 'the batch' }),
+    }))
+    const text = (await runTool(contextFor(PARENT, w, { sessions: { recall: async () => ({ hits }) } }, []), 'sessions', { action: 'find', args: { words: ['batch', 'the'] } })).text
+    expect(text).toContain('In past conversations, 3000 matches in 2:')
+    const shown = text.split('\n').filter((l) => /turn \d+:$/.test(l)).length
+    expect(shown).toBeGreaterThan(3)
+    expect(read).toBe(shown + 1)
+    expect(archived).toHaveBeenCalledTimes(1)
   })
 
   it('matches a string whole and a list by any item, and refuses words over 200 characters with nothing searched (owner 12-05 Q5)', async () => {
