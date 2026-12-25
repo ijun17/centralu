@@ -379,7 +379,7 @@ export class Conversation {
       this.card = false
       if (this.asked) this.saw('stopped with a request')
       this.asked = false
-      if (this.held.length === 0) for (const step of this.openSteps()) this.stopped.add(step)
+      for (const step of this.openSteps()) this.stopped.add(step)
     }
     if (read) this.read(false)
     this.owed = this.readThisTurn || !this.sighted ? null : this.size

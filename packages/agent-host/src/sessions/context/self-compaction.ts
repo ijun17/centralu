@@ -112,7 +112,7 @@ export class SelfCompaction {
   private readonly lastRequest = new Map<string, number>()
   private readonly bases = new Map<string, Base>()
   private readonly owed = new Map<string, string[]>()
-  private readonly stepping = new Map<string, { opened: boolean; forgotten: boolean }>()
+  private readonly stepping = new Map<string, { opened: boolean; forgotten: boolean; withdrawn: boolean }>()
   private readonly doneAsked = new Set<string>()
   private timer: ReturnType<typeof setInterval> | null = null
   private stopped = false
@@ -198,15 +198,16 @@ export class SelfCompaction {
     return true
   }
 
-  private async goOn(id: string, text: string, line: string, label: string, compacted = false): Promise<'sent' | 'dropped'> {
-    const step = { opened: false, forgotten: false }
+  private async goOn(id: string, text: string, line: string, label: string, compacted = false): Promise<'sent' | 'dropped' | 'withdrawn'> {
+    const step = { opened: false, forgotten: false, withdrawn: false }
     this.stepping.set(id, step)
     try {
-      await this.host.sendThen(id, text, line, label, () => !step.forgotten, compacted)
+      await this.host.sendThen(id, text, line, label, () => !step.forgotten && !step.withdrawn, compacted)
       return 'sent'
     } catch (err) {
       if (step.forgotten) return 'dropped'
       this.stepping.delete(id)
+      if (step.withdrawn) return 'withdrawn'
       throw err
     }
   }
@@ -288,6 +289,8 @@ export class SelfCompaction {
     if (this.read.has(id)) this.late.delete(id)
     else this.late.add(id)
     const stopped = m.state === 'error' || e.type === 'limit_reached' || (e.type === 'state_change' && e.reason === 'interrupted')
+    const onItsWay = this.stepping.get(id)
+    if (stopped && onItsWay) onItsWay.withdrawn = true
     const c = this.compacting.get(id)
     if (c?.ended && c.then) {
       if (stopped) this.lose(id, c, 'the turn that ran first was interrupted')
@@ -497,6 +500,7 @@ export class SelfCompaction {
     try {
       const step = await this.goOn(id, this.texts.stepTurn(rec), rec.why === null ? 'Centralu sent the agent its next step after the compaction' : '', COMPACT_LABELS.stepAfter, rec.why === null && !this.doneAsked.has(id))
       if (step === 'dropped') return
+      if (step === 'withdrawn') return this.tell(id, rec.then, 'the turn that ran first was interrupted', rec.why === null)
       this.erase(id)
       this.counted(id)
     } catch (err) {
@@ -545,7 +549,7 @@ export class SelfCompaction {
     if (!this.stopped && this.host.ready(id)) {
       try {
         const step = await this.goOn(id, text, 'Centralu told the agent to go on: it restarted while a compaction was asked for', COMPACT_LABELS.wentOnAfterRestart)
-        return step === 'sent' ? 'turn' : step
+        if (step !== 'withdrawn') return step === 'sent' ? 'turn' : step
       } catch {}
     }
     if (!this.stopped) {
