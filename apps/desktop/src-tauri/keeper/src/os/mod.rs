@@ -25,6 +25,11 @@ mod windows;
 #[cfg(windows)]
 pub use windows::*;
 
+#[cfg(not(target_os = "macos"))]
+pub fn running_for() -> std::io::Result<std::time::Duration> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "how long this process has run is not read here"))
+}
+
 pub fn is_system_stop(sender: i32) -> bool {
     sender == 1
 }
