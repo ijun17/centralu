@@ -115,9 +115,11 @@ export class MailDelivery {
 
   async sweep(): Promise<void> {
     if (!this.running) return
+    const due = this.records.delivery.dueRecipients()
     for (const [what, fn] of [
       ['retention', () => this.hooks.sweepStore()],
       ["the reminders' sweep", () => this.opts.reminders?.sweep()],
+      ['settling the mail of sessions that are gone', () => this.releaseGone(due)],
     ] as const) {
       try {
         fn()
@@ -126,7 +128,15 @@ export class MailDelivery {
       }
     }
     void this.opts.secrets?.sweep().catch((e: unknown) => console.error(`[mail] ${errorMessage(e)}; tried again at the next sweep`))
-    await Promise.all(this.records.delivery.dueRecipients().map((r) => this.process(r)))
+    await Promise.all(due.map((r) => this.process(r)))
+  }
+
+  private releaseGone(due: readonly string[]): void {
+    const gone = due.flatMap((recipient) => {
+      const sessionId = this.sessionHere(recipient)
+      return sessionId !== null && !this.inFlight.has(recipient) && this.sessions.receiver(sessionId).kind === 'gone' ? [{ recipient, sessionId }] : []
+    })
+    this.records.delivery.releaseGone(gone, this.now())
   }
 
   async remind(sessionId: string, text: string): Promise<boolean> {

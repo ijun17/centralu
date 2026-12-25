@@ -1,4 +1,4 @@
-import { HIDDEN_SQL, LINK_HOLD, WAITING, idList, isReminder, type MailTable } from './mail-table.js'
+import { HIDDEN_SQL, LINK_HOLD, ROLE_VIA, WAITING, idList, isReminder, type MailTable } from './mail-table.js'
 import { type PendingRow, type RecipientRow } from './mail-shapes.js'
 
 export class MailDeliveryRows {
@@ -76,6 +76,15 @@ export class MailDeliveryRows {
       this.t.db.prepare(`UPDATE mail_recipients SET delivered_at = NULL, read_at = NULL, turn_seq = NULL${set} WHERE ${where}`).run(...(again ? [again.at, again.at, ...args] : args))
       return put
     })
+  }
+
+  releaseGone(gone: readonly { recipient: string; sessionId: string }[], at: number): number {
+    const release = this.t.db.prepare(
+      `UPDATE mail_recipients AS r SET released_at = ?, released_why = 'gone'
+        WHERE r.recipient = ? AND r.delivered_at IS NULL AND r.via IS NOT '${ROLE_VIA}' AND ${WAITING}
+          AND NOT EXISTS (SELECT 1 FROM sessions WHERE id = ? AND deleted_at IS NULL)`,
+    )
+    return this.t.transaction(() => gone.reduce((n, g) => n + release.run(at, g.recipient, g.sessionId).changes, 0))
   }
 
   interrupted(): RecipientRow[] {
