@@ -647,6 +647,15 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
     expect(recipients(hub, idOf(await tool(hub, H1, 'reply', { mailId: T, kind: 'answer', text: 'main' })))).toEqual([at(hub, `m1.${C1}`)])
   })
 
+  it.each([[8, 36], [36, 8]])('a send that names its recipient by %i characters of the id is written once when sent again by %i (#3224)', async (first, then) => {
+    const { machine, hub } = await rig()
+    losesNextHubAnswer(machine)
+    const send = (length: number) => tool(machine, W1, 'send', { to: `${labelOf(machine)}.${H1.slice(0, length)}`, text: 'which port?', kind: 'ask' })
+    expect((await send(first)).isError).toBe(true)
+    expect((await send(then)).text).toMatch(/^Sent /)
+    expect(bodies(hub, H1)).toEqual(['which port?'])
+  })
+
   it.each([['lives', false], ['is archived', true]])('a send whose recipient handed over and %s before it is sent again ends at the successor, whom the sender reads (#3224)', async (_case, archived) => {
     const { machine, hub } = await rig()
     tellsNothing(machine)
@@ -720,6 +729,7 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
   it('a note in reply is written once though the hub session it answers handed over before it was sent again (#3224)', async () => {
     const { machine, hub } = await rig()
     const T = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'Fix the login bug', kind: 'ask' }))
+    hub.mail!.delivery.stop()
     losesNextHubAnswer(machine)
     const note = () => tool(machine, W1, 'reply', { mailId: T, kind: 'note', text: 'on it' })
     expect((await note()).isError).toBe(true)

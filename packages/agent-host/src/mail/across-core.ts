@@ -66,7 +66,7 @@ const sameMessage = (a: Unsure['fields'], b: Unsure['fields']): boolean =>
   a.choice === b.choice
 
 const sameRecipient = (before: string, now: string, fields: Kept): boolean =>
-  before === now || completes(now, before) || (fields.replyTo !== undefined && onSameComputer(before, now))
+  completes(now, before) || completes(before, now) || (fields.replyTo !== undefined && onSameComputer(before, now))
 
 const UNSURE_MS = DAY_MS
 const UNSURE_MAX = 500
