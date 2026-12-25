@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { runCleanups } from './links-world.test-helpers.js'
 import { C1, H1, W1, W2, W3, hubHost, machineHost, remoteChild, sid } from './reverse-link.test-helpers.js'
 import { startedByHubKey } from './starting-hub.js'
@@ -564,6 +565,78 @@ describe("a machine's handoff of a session that has mail from elsewhere (#3182)"
     expect(recipients(hub, persons)).toEqual([PERSON])
     expect(recipients(hub, thirds)).toEqual([at(hub, `m2.${W2}`)])
     expect(recipients(hub, several).sort()).toEqual([...both].sort())
+  })
+})
+
+describe('what became of mail between two linked computers, told while one of them is away (#3229)', () => {
+  const WAITING = 'mail.onwardRows'
+  const waiting = (hub: Hub) => z.array(z.object({ computer: z.string(), row: z.object({ messageId: z.string(), settled: z.string().nullable() }) })).parse(JSON.parse(hub.store.settings.appSetting(WAITING) ?? '[]'))
+  const settledFor = (host: Machine, id: string, recipient: string) => host.store.mailbox.messages.recipient(id, recipient)?.settled
+  const linked = async (hub: Hub, id: string, on: boolean) => {
+    await hub.router.handle(on ? 'machines.reconnect' : 'machines.disconnect', { machineId: id })
+    await eventually(() => hub.links.get(id)!.reachable === on)
+  }
+  const bothTakeMail = (hub: Hub) => eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
+  const asked = async () => {
+    const sender = await machineHost({ sessions: ['w1'], mail: true })
+    const recipient = await machineHost({ sessions: ['w2'], mail: true })
+    const hub = await hubHost(sender.port, { mail: true, second: recipient.port })
+    await bothTakeMail(hub)
+    await eventually(() => sender.hubs.mailHubs().length === 1 && recipient.hubs.mailHubs().length === 1)
+    await eventually(() => (hub.links.get('m2')?.lastKnown('sessions') ?? []).length >= 1)
+    const id = idOf(await tool(sender, W1, 'send', { to: `${sender.hubs.mailHubs()[0]!.label}.m2.${W2}`, text: 'which branch?', kind: 'ask' }))
+    await eventually(() => recipient.store.mailbox.messages.message(id) !== undefined)
+    return { sender, recipient, hub, id, there: at(hub, `m2.${W2}`) }
+  }
+
+  it("keeps only the newest state for the sender's computer, tells it once that is back, and then keeps nothing", async () => {
+    const { sender, recipient, hub, id, there } = await asked()
+    await linked(hub, 'm1', false)
+    await tool(recipient, W2, 'read', { mailId: id })
+    await eventually(() => waiting(hub).some((w) => w.row.messageId === id))
+    await tool(recipient, W2, 'handled', { mailId: id })
+    await eventually(() => waiting(hub).some((w) => w.row.settled === 'done'))
+    expect(waiting(hub).filter((w) => w.row.messageId === id)).toHaveLength(1)
+    expect(settledFor(sender, id, there)).toBeNull()
+    await linked(hub, 'm1', true)
+    await eventually(() => settledFor(sender, id, there) === 'done')
+    await eventually(() => hub.store.settings.appSetting(WAITING) === null)
+  })
+
+  it('tells it again after a call that failed', async () => {
+    const { sender, recipient, hub, id, there } = await asked()
+    const link = hub.links.get('m1')!
+    const call = link.call.bind(link)
+    let broken = true
+    link.call = async (method, ...rest) => {
+      if (method === 'host.mailRows' && broken) throw new Error('The link is closed before the machine answered')
+      return call(method, ...rest)
+    }
+    await tool(recipient, W2, 'handled', { mailId: id })
+    await eventually(() => waiting(hub).some((w) => w.row.settled === 'done'))
+    broken = false
+    hub.mail!.across.changed()
+    await eventually(() => settledFor(sender, id, there) === 'done')
+  })
+
+  it("tells the recipient's computer of an ask withdrawn while it was away", async () => {
+    const { sender, recipient, hub, id } = await asked()
+    await linked(hub, 'm2', false)
+    await tool(sender, W1, 'handled', { mailId: id })
+    await eventually(() => waiting(hub).some((w) => w.computer === 'm2' && w.row.settled === 'withdrawn'))
+    await linked(hub, 'm2', true)
+    await eventually(() => settledFor(recipient, id, at(recipient, W2)) === 'withdrawn')
+  })
+
+  it("tells it also when the hub's host started again in between", async () => {
+    const { sender, recipient, hub, id, there } = await asked()
+    await linked(hub, 'm1', false)
+    await tool(recipient, W2, 'handled', { mailId: id })
+    await eventually(() => waiting(hub).some((w) => w.row.settled === 'done'))
+    await hub.stop()
+    const again = await hubHost(sender.port, { mail: true, second: recipient.port, store: hub.store })
+    if (!again.links.get('m1')!.reachable) await linked(again, 'm1', true)
+    await eventually(() => settledFor(sender, id, there) === 'done')
   })
 })
 
