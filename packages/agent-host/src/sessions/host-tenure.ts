@@ -47,7 +47,7 @@ export type HostTenureOwn = {
   readonly remote: Pick<SessionRemote, 'remoteAgents'>
   readonly restartPolicy: Pick<RestartPolicy, 'continuingTurns'>
   readonly toolQueries: Pick<ToolQueries, 'usageFor'>
-  readonly turnContinue: Pick<TurnContinue, 'cutTurnsStanding' | 'restore' | 'stopAll' | 'unanswered' | 'wakeAfterUpdate'>
+  readonly turnContinue: Pick<TurnContinue, 'cutTurnsStanding' | 'queueAfterUpdate' | 'restore' | 'stopAll' | 'unanswered' | 'wakeAfterUpdate'>
   readonly worktree: Pick<SessionWorktree, 'sweepAtStart'>
 }
 
@@ -63,6 +63,7 @@ export class HostTenure {
   private stoppingForUpdate = false
   disposing = false
   private keptAtStart: ReadonlySet<string> = new Set()
+  private projectsAtStart: readonly string[] = []
 
   keptInTurn(sessionId: string): boolean {
     const m = this.host.meta.get(sessionId)
@@ -176,15 +177,24 @@ export class HostTenure {
     )
     this.restoreAtStart()
     this.own().assistantSlot.renameFromOldName()
-    void this.own().handoffs.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
-    void this.own().handoffs.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
-    void this.own().archive.trash.sweepSessionFiles()
-    this.own().worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
     this.modules().projects.deletion.sweepUnfinishedPlaces()
-    void this.modules().projects.deletion.settlePlaces()
+    this.projectsAtStart = this.host.store.projects.listProjects().map((p) => p.id)
+  }
+
+  startPrograms(): void {
+    this.own().turnContinue.restore(this.host.meta.values())
+    this.own().turnContinue.wakeAfterUpdate()
+    void this.own().handoffs.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
+    this.own().worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
+  }
+
+  async tidy(): Promise<void> {
+    void this.own().handoffs.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
+    void this.own().archive.trash.sweepSessionFiles()
     for (const pid of new Set([...this.host.meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
       this.own().merges.checkMergedInBackground(pid)
     }
+    await this.modules().projects.deletion.settlePlaces(this.projectsAtStart).catch((e: unknown) => console.error(`[projects] places were not settled: ${errorMessage(e)}`))
   }
 
   private restoreAtStart(): void {
@@ -221,8 +231,7 @@ export class HostTenure {
     this.own().cards.cardRests.restore(() => false)
     this.own().remote.remoteAgents.restore()
     this.keptAtStart = goingOn
-    this.own().turnContinue.restore(this.host.meta.values())
-    this.own().turnContinue.wakeAfterUpdate(updateCuts)
+    this.own().turnContinue.queueAfterUpdate(updateCuts)
   }
 }
 

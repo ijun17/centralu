@@ -96,7 +96,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
         if (dragVerdict(e.dataTransfer.types, projectId) === 'refuse') e.dataTransfer.dropEffect = 'none'
       }}
     >
-      <DragRegion className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-line px-4 py-2">
+      <DragRegion className="flex min-h-header shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-line px-4 py-1">
         <h1 className="truncate text-md font-medium text-ink" data-testid="project-view-name">
           {project.name}
         </h1>

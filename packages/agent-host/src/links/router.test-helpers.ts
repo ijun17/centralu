@@ -43,12 +43,14 @@ export function rig() {
   const localAnswers: Record<string, unknown> = {}
   const m1 = new FakeMachine('m1', 1)
   const m2 = new FakeMachine('m2', 2)
+  const reportsChanged: number[] = []
   const router = new Router({ routes: ROUTES,
     local: async (method, params) => {
       local.push({ method, params })
       return localAnswers[method] ?? { ok: true, from: 'hub' }
     },
     machines: () => [m1, m2],
+    reportsChanged: () => reportsChanged.push(reportsChanged.length + 1),
   })
-  return { router, local, localAnswers, m1, m2 }
+  return { router, local, localAnswers, m1, m2, reportsChanged }
 }

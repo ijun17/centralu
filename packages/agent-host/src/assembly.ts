@@ -3,6 +3,7 @@ import type { AgentAdapter } from './adapters/contract.js'
 import { sweepSecrets } from './dev-services/secret-files.js'
 import type { Store } from './dev-services/store.js'
 import type { Drain } from './drain.js'
+import type { HostToken } from './elevation.js'
 import { activityCounts, activityOf } from './idle.js'
 import { PERSON } from './kernel/address.js'
 import { later } from './kernel/later.js'
@@ -121,6 +122,8 @@ export type LinkDeps = {
   selfName: () => string
   stopHost: ((o: { forUpdate: boolean }) => void) | undefined
   systemEnding: (cancelled: boolean) => void
+  pathKnown: Promise<unknown>
+  hostToken: Promise<HostToken>
 }
 
 export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
@@ -143,6 +146,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     autoUpdate: () => hostUpdates.machinesFollow(),
   })
   const { hubs, reverseCalls, links } = linked
+  links.load()
   hostMailbox.linked({ reverse: reverseCalls, selfName: o.selfName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings })
   apps.across({
     machines: links,
@@ -158,6 +162,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     members: mgr,
     adapters: deps.adapters,
     services: {
+      pathKnown: o.pathKnown,
       signIns: mgr.signIns,
       themes: host.themes,
       reports: host.reports,
@@ -186,6 +191,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     links,
     drain: deps.drain,
     launch,
+    hostToken: o.hostToken,
     server: {
       port: deps.port,
       token: deps.token,

@@ -232,6 +232,7 @@ describe('new projects', () => {
     const mock = new MockPlatform()
     await mock.projects.add({ path: '/tmp/old' })
     await useStore.getState().attach(mock)
+    await vi.waitFor(() => expect(Object.values(useStore.getState().projects).map((p) => p.gitUnread)).toEqual([undefined]))
     const before = useStore.getState().projects
     const made = await mock.projects.create({ name: 'shop' })
     expect(Object.keys(useStore.getState().projects)).not.toContain(made.id)
