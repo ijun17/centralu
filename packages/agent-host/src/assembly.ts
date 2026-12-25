@@ -70,6 +70,7 @@ export function assemble(deps: AssembleDeps) {
   const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events, sweepSecrets })
   const reports = wireReports({
     page: mgr.appsModule.opaquePage,
+    printPage: mgr.appsModule.printPage,
     dataRoot: deps.dataRoot,
     links: store.reportLinks,
     liveSession: (id) => mgr.record.projectOf(id) !== null,
