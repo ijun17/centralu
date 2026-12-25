@@ -1,10 +1,13 @@
 import { spawn } from 'node:child_process'
+import { realpathSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { SLOW } from './test-timing.js'
-import { freePort, hostCall, startHost, workspace } from '../e2e/fixtures/real-host.js'
+import { freePort, homeEnv, hostCall, startHost, workspace } from '../e2e/fixtures/real-host.js'
 import { endAll, startHostProcess } from './host-process.test-helpers.js'
 import { alive } from '../packages/agent-host/src/process.test-helpers.js'
+import { powershell } from '../packages/agent-host/src/os.js'
 
 describe('a real host the e2e starts', () => {
   it('checks for updates without the registry or npm, whatever its stored settings', async () => {
@@ -40,6 +43,21 @@ describe('ending every host a test started', () => {
 const root = fileURLToPath(new URL('..', import.meta.url))
 const win = process.platform === 'win32'
 const STAND_IN = { node: ['-e', `console.log(JSON.stringify({ ready: true })); setInterval(() => {}, 1000)`], args: [], env: { ...process.env, CC_DATA_DIR: '' } }
+
+describe.runIf(win)('the home folder of a host a test starts (#3138)', () => {
+  it('has the folder Windows PowerShell keeps its cache in, which goes to the working folder without it', async () => {
+    const ws = workspace()
+    const ask = `require('node:child_process').execFileSync(${JSON.stringify(powershell())}, ['-NoProfile', '-NonInteractive', '-Command', "[Environment]::GetFolderPath('LocalApplicationData')"], { encoding: 'utf8' })`
+    const host = startHostProcess({ node: ['-e', `console.error(${ask}); console.log(JSON.stringify({ ready: true }))`], args: [], env: { ...process.env, ...homeEnv(ws.home), CC_DATA_DIR: '' } })
+    try {
+      await host.exited
+      await expect.poll(() => host.stderr().trim() && realpathSync.native(host.stderr().trim())).toBe(realpathSync.native(join(ws.home, 'AppData', 'Local')))
+    } finally {
+      await host.kill()
+      await ws.cleanup()
+    }
+  }, 60_000 * SLOW)
+})
 
 describe.skipIf(win)('a host an e2e started and stopped with SIGSTOP', () => {
   it('is ended by kill, which asks for SIGTERM: the stop does not hold it back', async () => {

@@ -12,7 +12,8 @@ costs the most when missed, and says which document holds the rules for what you
 - Trigger an OS permission prompt (screen capture, camera, protected folders) without asking.
   A tool started under Centralu asks in Centralu's name.
 - Run two `pnpm e2e` (or `ux`, `perf`, `perf:memory`) at once on one machine, or start `playwright`
-  yourself: the runners take the machine's lock. WSL and native Windows are two machines to it, so use one of them.
+  yourself: the runners take the machine's lock. WSL and native Windows on one computer do not share that lock
+  but can share the ports, so run in one of them at a time.
 - Run `tauri build` / `pnpm app` unless asked: it rewrites the bundle a running app may be using.
 
 ## Commands
