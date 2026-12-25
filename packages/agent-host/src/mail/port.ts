@@ -81,7 +81,7 @@ export type MailPort = {
   handled(caller: string, mailId: string): Promise<Handled>
   read(caller: string, mailId: string): Promise<MailRead>
   unread(caller: string, fits: (items: readonly ReaderMail[]) => boolean): Promise<{ items: ReaderMail[]; more: number }>
-  find(caller: string, q: MailFindQuery): Promise<ReaderMail[]>
+  find(caller: string, q: MailFindQuery): Promise<(() => ReaderMail)[]>
 }
 
 export type MailImpl = {

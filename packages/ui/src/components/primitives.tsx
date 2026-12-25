@@ -17,7 +17,8 @@ const SIGNAL: Record<SessionState, { glyph: string; tone: string; label: string 
 
 export const stateLabel = (state: SessionState): string => SIGNAL[state].label
 
-export function interruptionLabel(i: Pick<Interruption, 'reason'>): string {
+export function interruptionLabel(i: Pick<Interruption, 'reason' | 'undelivered'>): string {
+  if (i.undelivered) return 'Stopped: message not delivered'
   switch (i.reason) {
     case 'network':
       return 'Stopped: network'

@@ -3,7 +3,7 @@ import { isInTurn, needsAnswer, type CardFacts } from './session-state.js'
 
 export type TurnStop =
   | { kind: 'wait'; interruption: Interruption }
-  | { kind: 'stopped'; reason: Exclude<InterruptionReason, 'reconnecting'>; resetAt?: number; gaveUpAfter?: number; error: boolean }
+  | { kind: 'stopped'; reason: Exclude<InterruptionReason, 'reconnecting'>; resetAt?: number; gaveUpAfter?: number; undelivered?: true; error: boolean }
   | { kind: 'error' }
 
 export const waitStands = (i: Interruption | null | undefined): boolean =>
@@ -20,21 +20,26 @@ export function turnStop(s: { state: SessionState; interruption?: Interruption |
       reason: i.reason,
       ...(i.reason === 'limit' && i.resetAt !== undefined ? { resetAt: i.resetAt } : {}),
       ...(i.gaveUpAfter !== undefined ? { gaveUpAfter: i.gaveUpAfter } : {}),
+      ...(i.undelivered ? { undelivered: true } : {}),
       error,
     }
   }
   return error ? { kind: 'error' } : null
 }
 
+export const continuable = (stop: TurnStop | null): boolean => stop?.kind === 'wait' || (stop?.kind === 'stopped' && !stop.undelivered)
+
 type Stopped = { state: unknown; interruption?: Interruption | null }
 
 export const unseenStop = (s: Stopped): boolean => !!s.interruption && !s.interruption.seen && !isInTurn(s.state)
+
+export const unseenLoss = (i: Interruption | null | undefined): boolean => !!i?.undelivered && !i.seen
 
 export type StopMark = { seq: number; at?: number }
 
 export function stopSeen(s: Stopped & { lastSeq: number }, { seq, at }: StopMark): Interruption | null {
   const i = s.interruption
-  return i && unseenStop(s) && (at === undefined ? seq >= s.lastSeq : at === i.at) ? { ...i, seen: true } : null
+  return i && (at === undefined ? unseenStop(s) && seq >= s.lastSeq : at === i.at && (unseenStop(s) || unseenLoss(i))) ? { ...i, seen: true } : null
 }
 
 export const inInbox = (s: CardFacts & Stopped): boolean =>
@@ -42,7 +47,7 @@ export const inInbox = (s: CardFacts & Stopped): boolean =>
 
 type ReadNumbered = Stopped & { lastSeq: number; lastReadSeq?: number }
 
-export const readNumberOf = (s: ReadNumbered): number => (unseenStop(s) ? s.lastSeq - 1 : s.lastSeq)
+export const readNumberOf = (s: ReadNumbered): number => (unseenStop(s) || unseenLoss(s.interruption) ? s.lastSeq - 1 : s.lastSeq)
 
 export function stopOfReadNumbered(s: ReadNumbered): Interruption | null {
   const i = s.interruption ?? null

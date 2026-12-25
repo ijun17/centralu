@@ -12,6 +12,8 @@ async function wide(page: Page, projects: string[] = ['/tmp/alpha']): Promise<vo
   await setup(page, { projects })
 }
 
+const painted = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+
 async function noConversation(page: Page): Promise<void> {
   for (const id of ['chat-stream', 'msg-user', 'prompt-input']) await expect(right(page).getByTestId(id)).toHaveCount(0)
 }
@@ -331,6 +333,45 @@ test('↑ on the first row, the cursor on a mail, keeps the mail shown and reads
   expect(await page.evaluate(() => (window as any).__reads as number)).toBe(before)
 })
 
+test('a closed Inbox opens no mail: what waits, and what arrives, is still unread when it is opened again (#3164)', async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Lexer')
+  const first = await seed(page, { from: party(sid, 'Lexer'), body: 'Merge now?' })
+  await page.getByTestId('counter').click()
+  await expect(right(page).getByTestId(`mail-bubble-${first}`)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('inbox')).toBeHidden()
+  const later = await seed(page, { from: party(sid, 'Lexer'), body: 'Which port?' })
+  const held = () =>
+    page.evaluate((id) => {
+      const { mail, mailOpen } = (window as any).__store.getState()
+      return { open: mailOpen?.mail.id ?? null, unread: mail.waiting.find((m: { id: string }) => m.id === id)?.unread }
+    }, later)
+  await expect.poll(async () => (await held()).unread).toBe(true)
+  await painted(page)
+  expect(await held()).toEqual({ open: null, unread: true })
+  await page.getByTestId('counter').click()
+  await expect(right(page).getByTestId(`mail-bubble-${later}`)).toBeVisible()
+  await expect.poll(async () => (await held()).unread).toBe(false)
+})
+
+for (const { waited, locked } of [{ waited: 60_000, locked: false }, { waited: 0, locked: true }]) test(`an approval that came ${waited} ms before the Inbox opened ${locked ? 'is locked on its row, then can be answered' : 'can be answered on its row at once'} (#3164)`, async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Cleaner')
+  await newSession(page, 'alpha', 'In front')
+  await page.evaluate((s) => (window as any).__mock.requestApproval(s, { kind: 'command', command: 'ls', cwd: '/tmp/alpha' }, 'r1'), sid)
+  await expect(page.getByTestId('count-waiting')).toContainText('1')
+  const disabledWhenPainted = await page.evaluate(async ([id, ago]) => {
+    const store = (window as any).__store
+    store.setState((s: any) => ({ sessions: { ...s.sessions, [id]: { ...s.sessions[id], waitingSince: Date.now() - ago } } }))
+    store.getState().toggleInbox(true)
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+    return document.querySelector<HTMLButtonElement>(`[data-testid="inbox-approve-allow-${id}"]`)?.disabled
+  }, [sid, waited] as const)
+  expect(disabledWhenPainted).toBe(locked)
+  await expect(page.getByTestId(`inbox-approve-allow-${sid}`)).toBeEnabled()
+})
+
 test('a read that failed with the cursor on its mail is tried again when the list is read again', async ({ page }) => {
   await wide(page)
   const sid = await newSession(page, 'alpha', 'Lexer')
@@ -346,6 +387,24 @@ test('a read that failed with the cursor on its mail is tried again when the lis
   await expect(right(page).getByTestId(`mail-bubble-${id}`)).toBeVisible()
   const reply = await seed(page, { from: YOU, to: party(sid, 'Lexer'), body: 'Did WebKit pass?', needsReply: false, replyTo: id })
   await expect(right(page).getByTestId(`mail-bubble-${reply}`)).toContainText('Did WebKit pass?')
+})
+
+test('a message its session never got is a row with no Continue, and opening the session takes the row away (#3111)', async ({ page }) => {
+  await wide(page)
+  const sid = await newSession(page, 'alpha', 'Deploy')
+  await newSession(page, 'alpha', 'In front')
+  await page.evaluate((s) => {
+    const m = (window as any).__mock
+    m.emit({ type: 'interruption', sessionId: s, interruption: { reason: 'interrupted', at: Date.now(), undelivered: true } })
+    m.emit({ type: 'state_change', sessionId: s, state: 'waiting_input', reason: 'interrupted' })
+  }, sid)
+  await page.getByTestId('counter').click()
+  await expect(page.getByTestId(`mail-waiting-${sid}`)).toContainText('stopped before it got your message. Send it again')
+  await expect(page.locator(`[data-testid="inbox-continue-${sid}"], [data-testid="pane-continue-${sid}"]`)).toHaveCount(0)
+  await page.getByTestId(`inbox-open-${sid}`).click()
+  await expect(page.getByTestId('stop-note-words')).toHaveText('Stopped: message not delivered')
+  await expect(page.getByTestId('stop-note-continue')).toHaveCount(0)
+  await expect(page.getByTestId('count-waiting')).toHaveText('0')
 })
 
 test('the rows read as mail: a long name cut in the line, and every stop leads to its session (#2985)', async ({ page }) => {

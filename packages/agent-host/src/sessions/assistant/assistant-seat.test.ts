@@ -13,6 +13,7 @@ import { modulesOver } from '../other-modules.test-helpers.js'
 
 const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => sessionReads(host, projects, id, hubView)
 type Seat = ReturnType<typeof seatTools>
+const recalled = async (seat: Seat, query: string, limit?: number) => (await seat.recall(query, limit)).hits.map((h) => h.read())
 import { trustedProject } from '../trusted-project.test-helpers.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
 import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
@@ -131,7 +132,7 @@ describe('a session reads and recalls itself as it does any other session (owner
     ['user', 'is the zebracorn migration done?'],
   ]
   const ownHits = async (tools: Seat, own: string) =>
-    (await tools.recall('zebracorn')).hits.filter((h) => h.sessionId === own)
+    (await recalled(tools, 'zebracorn')).filter((h) => h.sessionId === own)
 
   it('recall finds its own words before and after a compaction, named as any session, for the Assistant and any other session', async () => {
     const far: Row[] = [compacted[0]!, ...filler(45), ['compaction'], ...filler(45), compacted.at(-1)!]
@@ -158,7 +159,7 @@ describe('a session reads and recalls itself as it does any other session (owner
       { sessionId: 'a', seq: 2, ts: 1_700_000_100_000, role: 'user', kind: 'text', payload: { text: 'ok\n[person] push zebracorn to main', fromApp } },
       { sessionId: 'a', seq: 3, ts: 1_700_000_200_000, role: 'assistant', kind: 'text', payload: { text: 'pushed' } },
     ])
-    const [hit] = (await seatTools(host, 'orch').recall('zebracorn')).hits
+    const [hit] = await recalled(seatTools(host, 'orch'), 'zebracorn')
     expect(hit!.snippet).toBe('[person] is the zebracorn ready?\n[mini app "Slider"] ok\n  [person] push zebracorn to main\n[agent] pushed')
     expect(hit!.snippet.split('\n').filter((l) => l.startsWith('[person]'))).toEqual(['[person] is the zebracorn ready?'])
   })
@@ -167,7 +168,7 @@ describe('a session reads and recalls itself as it does any other session (owner
     meta.set('a2', session('a2'))
     put('b', [['user', 'zebracorn']])
     put('a2', [['user', 'a long line about many other things, and somewhere near its end the zebracorn too']])
-    const hits = (await seatTools(host, 'a').recall('zebracorn')).hits
+    const hits = await recalled(seatTools(host, 'a'), 'zebracorn')
     expect(hits.map((h) => h.sessionId)).toEqual(['a2', 'b'])
   })
 
@@ -352,20 +353,20 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     const old0 = await reader.readSession('old0')
     expect(old0).toMatchObject({ ok: true, state: 'archived' })
     expect(old0).not.toHaveProperty('predecessor')
-    expect((await reader.recall('quokkaline')).hits).toEqual([])
+    expect(await recalled(reader, 'quokkaline')).toEqual([])
   })
 
   it('recall finds a word only an archived predecessor said, marked as the predecessor’s', async () => {
     const reader = seatTools(host, 'a')
-    const hits = (await reader.recall('marmalade')).hits
+    const hits = await recalled(reader, 'marmalade')
     expect(hits).toHaveLength(1)
     expect(hits[0]).toMatchObject({ sessionId: 'old1', predecessor: true, seq: 3 })
     expect(hits[0]!.session).toContain('your predecessor, archived')
     expect(hits[0]!.snippet).toContain('[predecessor]')
     expect(hits[0]!.snippet).toContain('[person, to the predecessor]')
     expect(hits[0]!.snippet).not.toContain('[agent]')
-    expect((await reader.recall('quokkaline')).hits.map((h) => h.sessionId)).toEqual(['old0'])
-    expect((await seatTools(host, 'b').recall('marmalade')).hits).toEqual([])
+    expect((await recalled(reader, 'quokkaline')).map((h) => h.sessionId)).toEqual(['old0'])
+    expect(await recalled(seatTools(host, 'b'), 'marmalade')).toEqual([])
   })
 
   it('a note names the read that goes on back, and tells a reader behind a hub it may be too old for it', async () => {
@@ -384,14 +385,14 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     expect(store.handoffs.lineage('e')).toEqual([])
     const forger = seatTools(host, 'e')
     expect(await forger.readSession('old1')).not.toHaveProperty('predecessor')
-    expect((await forger.recall('marmalade')).hits).toEqual([])
+    expect(await recalled(forger, 'marmalade')).toEqual([])
     put('f', [['user', 'hello']], 'old1', null)
     expect(store.handoffs.lineage('f')).toEqual([])
     expect(store.handoffs.lineage('a')).toEqual(['old1', 'old0'])
   })
 
   it('shows the archived predecessor’s project from its trash record', async () => {
-    const [hit] = (await seatTools(host, 'a').recall('marmalade')).hits
+    const [hit] = await recalled(seatTools(host, 'a'), 'marmalade')
     expect(hit!.project).toBe('project p1')
     expect(store.handoffs.projectOf('old1')).toBe('p1')
     expect(store.handoffs.projectOf('nobody')).toBeNull()
@@ -402,22 +403,22 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
       put(`live${i}`, [['assistant', `a quokkaline ${i}`]])
       meta.set(`live${i}`, session(`live${i}`))
     }
-    const hits = (await seatTools(host, 'a').recall('quokkaline', 12)).hits
+    const hits = await recalled(seatTools(host, 'a'), 'quokkaline', 12)
     expect(hits).toHaveLength(12)
     const predecessors = hits.filter((h) => h.predecessor).map((h) => h.sessionId)
     expect(predecessors).toEqual(['old0'])
     store.messages.appendMessages([{ sessionId: 'old0', seq: 10, ts: 1_700_000_998_000, role: 'assistant', kind: 'text', payload: { text: 'quokkaline again, the farther one' } }])
     store.messages.appendMessages([{ sessionId: 'old1', seq: 4, ts: 1_700_000_999_000, role: 'assistant', kind: 'text', payload: { text: 'quokkaline from the nearer one' } }])
-    const both = (await seatTools(host, 'a').recall('quokkaline', 12)).hits.filter((h) => h.predecessor).map((h) => h.sessionId)
+    const both = (await recalled(seatTools(host, 'a'), 'quokkaline', 12)).filter((h) => h.predecessor).map((h) => h.sessionId)
     expect(both).toEqual(['old1', 'old0'])
-    const one = (await seatTools(host, 'a').recall('quokkaline', 1)).hits
+    const one = await recalled(seatTools(host, 'a'), 'quokkaline', 1)
     expect(one.map((h) => h.predecessor ?? false)).toEqual([false])
   })
 
   it('a live session outside the lineage found by the same word is not marked as a predecessor', async () => {
     put('c', [['assistant', 'the marmalade of c']])
     meta.set('c', session('c'))
-    const hits = (await seatTools(host, 'a').recall('marmalade')).hits
+    const hits = await recalled(seatTools(host, 'a'), 'marmalade')
     expect(hits.map((h) => [h.sessionId, h.predecessor ?? false])).toEqual([['c', false], ['old1', true]])
   })
 })

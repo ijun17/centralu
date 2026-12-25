@@ -51,6 +51,7 @@ export const projectsResults = {
     parent: z.string(),
     path: z.string().nullable(),
     error: z.string().nullable(),
+    insideUntrusted: z.boolean().optional().catch(undefined),
   }),
   'projects.delete': z.object({ ok: z.literal(true), folder: z.enum(['trashed', 'stayed']).optional().catch(undefined), reason: z.string().max(1000).optional().catch(undefined) }),
   'projects.deleteOutlook': z.object({ folder: z.enum(['stays', 'may_move', 'around_may_move', 'unsure']) }),

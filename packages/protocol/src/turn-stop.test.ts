@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Interruption, SessionState } from './entities.js'
-import { failureExcerpt } from './session-state.js'
-import { inInbox, readNumberOf, stopOfReadNumbered, stopSeen, turnStop, type StopMark } from './turn-stop.js'
+import { failureExcerpt, unheard } from './session-state.js'
+import { continuable, inInbox, readNumberOf, stopOfReadNumbered, stopSeen, turnStop, type StopMark } from './turn-stop.js'
 
 const stop = (state: SessionState, interruption?: Interruption | null) => turnStop({ state, interruption })
 
@@ -33,6 +33,19 @@ describe('turnStop: why the last turn stopped, from what the host said (#698, #1
   it('says how often Centralu continued a stop it then left to the person (#2360)', () => {
     expect(stop('error', { reason: 'limit', at: 1, resetAt: 5, gaveUpAfter: 3 })).toEqual({ kind: 'stopped', reason: 'limit', resetAt: 5, gaveUpAfter: 3, error: true })
     expect(stop('error', { reason: 'network', at: 1, gaveUpAfter: 5 })).toEqual({ kind: 'stopped', reason: 'network', gaveUpAfter: 5, error: true })
+  })
+
+  it('says when the stop left a message of the person undelivered (#3111)', () => {
+    expect(stop('waiting_input', { reason: 'interrupted', at: 1, undelivered: true })).toEqual({ kind: 'stopped', reason: 'interrupted', undelivered: true, error: false })
+  })
+
+  it('offers to continue a wait and a turn cut short, and not an error or a message the agent never got (#3111)', () => {
+    const offered = (state: SessionState, i?: Interruption) => continuable(stop(state, i))
+    expect(offered('idle', { reason: 'network', at: 1, autoContinue: { tries: 1 } })).toBe(true)
+    expect(offered('waiting_input', { reason: 'interrupted', at: 1 })).toBe(true)
+    expect(offered('waiting_input', { reason: 'interrupted', at: 1, undelivered: true })).toBe(false)
+    expect(offered('error')).toBe(false)
+    expect(offered('idle')).toBe(false)
   })
 
   it('is an error when the state is error and no interruption says the turn was cut short', () => {
@@ -89,6 +102,24 @@ describe('a stop the person has seen (#3098)', () => {
     const seen = (lastReadSeq: number | undefined) => stopOfReadNumbered({ state: 'idle', lastSeq: 5, lastReadSeq, interruption: quit })?.seen ?? false
     expect([undefined, 0, 4, 5, 6].map(seen)).toEqual([false, false, false, true, true])
     expect(stopOfReadNumbered({ state: 'idle', lastSeq: 5, lastReadSeq: 5 })).toBeNull()
+  })
+
+  it('is seen in a turn too when it is a lost message and the mark names it (#3142)', () => {
+    const lost: Interruption = { reason: 'interrupted', at: 3, undelivered: true }
+    const inTurn = (interruption: Interruption, mark: StopMark) => stopSeen({ state: 'working', lastSeq: 5, interruption }, mark)
+    expect(inTurn(lost, { seq: 0, at: 3 })).toEqual({ ...lost, seen: true })
+    expect(inTurn(lost, { seq: 9 })).toBeNull()
+    expect(inTurn({ reason: 'reconnecting', at: 3 }, { seq: 0, at: 3 })).toBeNull()
+  })
+
+  it('stays unseen when its machine goes away in a turn that began after a lost message (#3142)', () => {
+    const interruption: Interruption = { reason: 'interrupted', at: 3, undelivered: true }
+    const listed = (i: Interruption) => {
+      const row = { state: 'working' as const, lastSeq: 5, interruption: i }
+      return stopOfReadNumbered(unheard({ ...row, lastReadSeq: readNumberOf(row) }))
+    }
+    expect(listed(interruption)).toEqual(interruption)
+    expect(readNumberOf({ state: 'working', lastSeq: 5, interruption: { reason: 'reconnecting', at: 3 } })).toBe(5)
   })
 
   it('is told to an older window as the one unread session', () => {

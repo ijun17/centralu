@@ -1,6 +1,6 @@
 import { applySessionState, HostSessionRow, isAssistantOrCoordinator, LiveStateFields, nextStateFor, NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
-import type { HeadersMirror } from './link-deps.js'
+import type { HeadersMirror, SessionPatch } from './link-deps.js'
 
 export function hiddenKind(s: unknown): boolean {
   return isObj(s) && isAssistantOrCoordinator(s.kind)
@@ -92,8 +92,7 @@ export class SessionMirror {
   private followState(sid: string, raw: Record<string, unknown>): void {
     const e = NormalizedEvent.safeParse(raw)
     if (!e.success || (nextStateFor(e.data) === null && e.data.type !== 'activity')) return
-    const row = (this.mirror.read(this.id, 'sessions') ?? []).find((s) => isObj(s) && s.id === sid)
-    const live = FollowedFields.safeParse(row)
+    const live = FollowedFields.safeParse(this.mirror.session(this.id, sid))
     if (!live.success) return
     const now = Date.now()
     applySessionState(live.data, e.data, now)
@@ -104,15 +103,17 @@ export class SessionMirror {
   async stampFromList(call: (method: string, params: unknown) => Promise<unknown>): Promise<void> {
     const answer = await call('host.sessions', {}).catch(() => null)
     if (!Array.isArray(answer)) return
-    const rows = this.lastKnown('sessions') ?? []
+    const rows = new Map((this.lastKnown('sessions') ?? []).flatMap((s) => (isObj(s) ? [[s.id, s] as const] : [])))
+    const patches: SessionPatch[] = []
     for (const raw of answer) {
       const r = HostSessionRow.safeParse(raw)
       const at = r.success && r.data.lastActive ? Date.parse(`${r.data.lastActive.replace(' ', 'T')}:00Z`) : NaN
       if (!r.success || Number.isNaN(at)) continue
-      const row = rows.find((s) => isObj(s) && s.id === r.data.sessionId)
-      if (!isObj(row)) continue
-      if (typeof row.lastActive !== 'number' || row.lastActive < at) this.mirror.patchSession(this.id, r.data.sessionId, { lastActive: at })
+      const row = rows.get(r.data.sessionId)
+      if (!row) continue
+      if (typeof row.lastActive !== 'number' || row.lastActive < at) patches.push([r.data.sessionId, { lastActive: at }])
     }
+    if (patches.length > 0) this.mirror.patchSessions(this.id, patches)
   }
 
   private classify(s: unknown): void {

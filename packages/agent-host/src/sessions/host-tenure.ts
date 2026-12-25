@@ -93,6 +93,7 @@ export class HostTenure {
       const m = this.host.meta.get(sessionId)
       if (m) this.turnLostInSwap(m)
     }
+    if (step === 'dropped' && turn) console.error(`[agent-host] ${sessionId.slice(0, 8)}: the turn an update ended is not continued (the session was ${this.host.meta.get(sessionId)?.state ?? 'gone'})`)
     if (step === 'dropped' || (step === 'failed' && turn)) this.notContinued(sessionId)
     this.updateLists?.done(sessionId, step === 'dropped')
   }

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, resolve } from 'node:path'
-import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
+import type { GitSource, PresetAction, ProjectInfo, RpcResult } from '@cc/protocol'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions } from '../kernel/linked-sessions.js'
@@ -13,12 +13,11 @@ import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto, shownRepository } from './project-clone.js'
-import { canonicalPath } from '../dev-services/path-guard.js'
+import { canonicalPath, insideOneOf } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from './project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { realOs } from '../os/real.js'
 import { makePlace, type PlaceSpec } from './places.js'
 
 export type FolderRefused = { where: string; why: 'missing' | 'file' } | { where: string; why: 'project'; project: { name: string; id: string } }
@@ -141,9 +140,11 @@ export class ProjectCreation {
     })
   }
 
-  private insideUntrusted(path: string): boolean {
-    const at = canonicalPath(path)
-    return this.host.store.projects.projectRoots().some((p) => !p.trusted && realOs().paths.inside(canonicalPath(p.path), at))
+  private insideUntrusted(path: string): boolean | undefined {
+    const untrusted = this.host.store.projects.projectRoots().filter((p) => !p.trusted)
+    if (insideOneOf(untrusted.map((p) => p.path), path)) return true
+    const shareMayNameOne = untrusted.length > 0 && canonicalPath(path).startsWith('\\\\')
+    return shareMayNameOne ? undefined : false
   }
 
   readonly home = later<() => string>("a new project's default folder")
@@ -167,13 +168,13 @@ export class ProjectCreation {
     return projectFolderTarget({ name: folder, parent }, parent?.trim() ? null : this.projectsHome())
   }
 
-  async projectCreatePreview(name: string, parent?: string, source?: GitSource): Promise<{ parent: string; path: string | null; error: string | null }> {
+  async projectCreatePreview(name: string, parent?: string, source?: GitSource): Promise<RpcResult<'projects.createPreview'>> {
     const given = parent?.trim()
     const location = given || this.projectsHome()
     if (!name.trim() && !source?.git.trim()) return { parent: location, path: null, error: null }
     try {
       const t = await this.newProjectTarget(name, given, source)
-      return { parent: t.parent, path: t.path, error: null }
+      return { parent: t.parent, path: t.path, error: null, insideUntrusted: this.insideUntrusted(t.path) }
     } catch (e) {
       return { parent: location, path: null, error: errorMessage(e) }
     }
@@ -262,7 +263,7 @@ export class ProjectCreation {
     } catch (e) {
       return { ok: false, error: this.host.creationTexts.notDone('made', errorMessage(e)) }
     }
-    const refused = await this.askToMake(sessionId, { name: target.name, path: target.path }, spec, target.path, signal)
+    const refused = await this.askToMake(sessionId, { name: target.name, path: target.path, insideUntrusted: this.insideUntrusted(target.path) }, spec, target.path, signal)
     if (refused) return { ok: false, error: refused }
     try {
       const info = await this.createProject(target.name, spec.parent, spec.source)
@@ -281,7 +282,7 @@ export class ProjectCreation {
   ): Promise<{ ok: true; projectId: string; name: string; path: string; machine: string } | { ok: false; error: string } | AcrossRefusal> {
     const preview = await reader.previewProject(machine.id, spec)
     if (!preview.ok) return 'error' in preview ? { ok: false, error: this.host.creationTexts.notDone('made', preview.error) } : preview
-    const refused = await this.askToMake(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec, `${preview.path} on ${machine.name}`, signal)
+    const refused = await this.askToMake(sessionId, { ...preview, machine: machine.name }, spec, `${preview.path} on ${machine.name}`, signal)
     if (refused) return { ok: false, error: refused }
     const made = await reader.createProject(machine.id, spec)
     return made.ok ? { ...made, machine: machine.name } : made
@@ -289,12 +290,12 @@ export class ProjectCreation {
 
   private async askToMake(
     sessionId: string,
-    card: { name: string; path: string; machine?: string },
+    card: { name: string; path: string; machine?: string; insideUntrusted?: boolean },
     spec: { parent?: string; source?: GitSource },
     where: string,
     signal?: AbortSignal,
   ): Promise<string | null> {
-    const ask = cardFor(spec, !card.machine && this.insideUntrusted(card.path))
+    const ask = cardFor(spec, card.insideUntrusted)
     if (!ask) return null
     const { source } = spec
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_create', name: card.name, path: card.path, ...(source ? { source } : {}), ...(card.machine ? { machine: card.machine } : {}) }, signal, ask)
@@ -304,9 +305,11 @@ export class ProjectCreation {
   }
 }
 
-function cardFor(spec: { parent?: string; source?: GitSource }, insideUntrusted: boolean): { action?: 'cloneProject' } | null {
+function cardFor(spec: { parent?: string; source?: GitSource }, insideUntrusted: boolean | undefined): { action?: PresetAction } | null {
   if (spec.source) return { action: 'cloneProject' }
-  return spec.parent?.trim() || insideUntrusted ? {} : null
+  if (insideUntrusted) return {}
+  if (!spec.parent?.trim()) return null
+  return insideUntrusted === undefined ? {} : { action: 'projectInFolder' }
 }
 
 function folderName(path: string): string {

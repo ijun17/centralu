@@ -20,6 +20,7 @@ function stopWords(stop: TurnStop, error: string | null | undefined, now: number
     const at = stop.interruption.autoContinue?.at
     return at === undefined ? 'lost the network. It continues when the network is back' : `reached its usage limit. It continues ${waitedFor(at, now)}`
   }
+  if (stop.undelivered) return 'stopped before it got your message. Send it again'
   const why = {
     network: 'stopped: the network was lost',
     limit: `stopped at its usage limit${stop.resetAt === undefined ? '' : `, which resets ${waitedFor(stop.resetAt, now)}`}`,

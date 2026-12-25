@@ -1,4 +1,4 @@
-import { failureExcerpt, type Interruption, type NormalizedEvent } from '@cc/protocol'
+import { failureExcerpt, unseenLoss, waitStands, type Interruption, type NormalizedEvent, type SessionState } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
 import { isNetworkFailure, isPlanLimit, planLimitResetAt } from './error-kind.js'
 
@@ -6,11 +6,12 @@ export function interruptionAfter(
   e: NormalizedEvent,
   now: number,
   endedTurn: boolean,
-  session: { limit?: SessionLimit | null; interruption?: Interruption | null } = {},
+  session: { state?: SessionState; lastError?: string | null; limit?: SessionLimit | null; interruption?: Interruption | null } = {},
 ): Interruption | null | undefined {
   const limit = session.limit ?? undefined
   switch (e.type) {
     case 'error':
+      if (e.error.code === 'adapter_crashed' && session.interruption?.undelivered) return unseenLoss(session.interruption) ? unseenFrom(now, session.interruption) : null
       if (e.sessionId && !endedTurn) return raisedAgain(session.interruption, e.error.message, now)
       if (!e.sessionId || e.error.code === 'adapter_crashed') return undefined
       if (isNetworkFailure(e.error.message)) return { reason: 'network', at: now, detail: failureExcerpt(e.error.message) }
@@ -27,19 +28,23 @@ export function interruptionAfter(
       const resetAt = limitReset(e, limit, now)
       return resetAt !== undefined && resetAt !== current.resetAt ? { ...current, resetAt } : undefined
     }
+    case 'notice':
+      if (!e.closed || session.state === 'error' || session.lastError != null || waitStands(session.interruption)) return undefined
+      return { reason: 'interrupted', at: now, undelivered: true }
     case 'turn_complete':
-      return null
+      return unseenLoss(session.interruption) ? undefined : null
     case 'state_change':
-      if (e.state === 'working') return null
+      if (e.state === 'working') return unseenLoss(session.interruption) ? undefined : null
       if (e.state === 'waiting_input' && e.reason === INTERRUPTED_BY_TOOL) return { reason: 'interrupted', at: now }
-      if (e.state === 'waiting_input' && e.reason === 'interrupted') return null
+      if (e.state === 'waiting_input' && e.reason === 'interrupted') return session.interruption?.undelivered ? undefined : null
       return undefined
     default:
       return undefined
   }
 }
 
-function raisedAgain(standing: Interruption | null | undefined, error: string, now: number): Interruption | undefined {
+function raisedAgain(standing: Interruption | null | undefined, error: string, now: number): Interruption | null | undefined {
+  if (standing?.undelivered) return null
   const itsOwnError = standing?.reason === 'limit' && isPlanLimit(error)
   if (!standing || itsOwnError) return undefined
   return unseenFrom(now, standing)

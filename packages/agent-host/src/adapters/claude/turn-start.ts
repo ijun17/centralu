@@ -7,7 +7,7 @@ type CliMessage = { type?: string; subtype?: string; command_uuid?: unknown; cla
 export class TurnStartWait {
   private timer: ReturnType<typeof setTimeout> | null = null
   private readonly written = new Set<string>()
-  private receipts: boolean
+  receipts: boolean
 
   constructor(private readonly lapsed: () => void, version: string | undefined) {
     this.receipts = receiptsInputs({ claude_code_version: version })
@@ -31,7 +31,9 @@ export class TurnStartWait {
       this.receipts = receiptsInputs(m)
       if (!this.receipts) this.stop()
     }
-    if (m.type === 'command_lifecycle' && typeof m.command_uuid === 'string' && this.written.has(m.command_uuid)) this.stop()
+    if (m.type !== 'command_lifecycle' || typeof m.command_uuid !== 'string') return
+    this.receipts = true
+    if (this.written.has(m.command_uuid)) this.stop()
   }
 
   stop(): void {

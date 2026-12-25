@@ -30,6 +30,7 @@ export const Interruption = z.object({
   gaveUpAfter: z.number().int().min(1).optional(),
   resetAt: z.number().optional(),
   seen: z.boolean().optional(),
+  undelivered: z.boolean().optional(),
 })
 export type Interruption = z.infer<typeof Interruption>
 

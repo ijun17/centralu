@@ -42,6 +42,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `changedFileCount` | `(files: readonly Pick<GitFileStatus, 'path'>[]): number` | git.ts |
 | `closingFiles` | `({ body, choice }: { body: string; choice?: MailItem['choice'] \| undefined }): MailFiles & { text: string }` | entities/mail.ts |
 | `contextShare` | `(context: ContextReading): ContextShare \| null` | session-state.ts |
+| `continuable` | `(stop: TurnStop \| null): boolean` | turn-stop.ts |
 | `continuesStreamRow` | `(open: OpenStreamRow \| undefined, e: NormalizedEvent): boolean` | transcript-rows.ts |
 | `displayName` | `(value: unknown, max = Infinity): string` | plain-line.ts |
 | `endsStreamRow` | `(e: NormalizedEvent): boolean` | transcript-rows.ts |
@@ -163,7 +164,9 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `turnsRunning` | `(a: HostActivity \| null \| undefined): number` | machines.ts |
 | `turnStop` | `(s: { state: SessionState; interruption?: Interruption \| null }): TurnStop \| null` | turn-stop.ts |
 | `unheard` | `<T extends { state?: unknown; backgroundTasks?: unknown }>(row: T): T` | session-state.ts |
+| `unseenLoss` | `(i: Interruption \| null \| undefined): boolean` | turn-stop.ts |
 | `unseenStop` | `(s: Stopped): boolean` | turn-stop.ts |
+| `unsentBudgetMs` | `(method: string): number` | call-budget.ts |
 | `usableDefaults` | `(saved: ToolDefaults \| undefined, models: () => Promise<{ supported: boolean; models: readonly ModelOption[] }>): Promise<ToolDefaults>` | commands/projects.ts |
 | `usesLines` | `(uses: AppUses): string[]` | entities/apps.ts |
 | `waitStands` | `(i: Interruption \| null \| undefined): boolean` | turn-stop.ts |

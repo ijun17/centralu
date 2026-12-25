@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SESSION_TEXTS } from '../tools/session-texts.js'
+import { SESSION_TEXTS } from './session-texts.test-helpers.js'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary, HistoryMessage, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
@@ -81,6 +81,7 @@ const dir = (prefix: string) => {
 }
 const hosts: TestHost[] = []
 afterEach(async () => {
+  vi.restoreAllMocks()
   for (const m of hosts.splice(0)) await m.tenure.disposeAll()
   for (const d of dirs.splice(0)) await removeTree(d)
 })
@@ -119,6 +120,29 @@ async function updated(cut: number, idle: number) {
   return { store, folder, ids, all: [...ids.cut, ...ids.idle] }
 }
 
+function heldHistory(b: ReturnType<typeof host>) {
+  let read = () => {}
+  const reading = new Promise<void>((begun) => {
+    b.adapter.history = () => (begun(), new Promise((r) => (read = () => r([{ role: 'user', text: 'hello' }, { role: 'assistant', text: 'half an answer' }]))))
+  })
+  return { reading, read: () => read() }
+}
+
+async function wakingOne(cut: 0 | 1) {
+  const { store, folder, all } = await updated(cut, 1 - cut)
+  const b = host(store, folder)
+  const history = heldHistory(b)
+  await history.reading
+  const id = all[0]!
+  const wokenUp = async () => {
+    const up = b.mgr.processes.resumeSession(id)
+    history.read()
+    await up
+    await new Promise(setImmediate)
+  }
+  return { b, id, folder, handle: b.adapter.handles.get(id)!, wokenUp }
+}
+
 const waking = (b: ReturnType<typeof host>, answered: Set<string>) => [...b.adapter.handles.values()].filter((h) => h.sent.length > 0 && !answered.has(h.sessionId))
 
 function engine(n: number) {
@@ -145,19 +169,20 @@ function engine(n: number) {
 }
 
 describe('the sessions an update stopped wake a few at a time (#1913)', { timeout: 30_000 * SLOW }, () => {
-  it('a turn an update cut goes on after a second update that came while its session still read its history', async () => {
+  it.each<[string, (h: Handle) => void]>([
+    ['', () => {}],
+    [', its tool having ended a turn of its own', (h) => h.finish()],
+  ])('a turn an update cut goes on after a second update that came while its session still read its history%s', async (_, before) => {
     const { store, folder, ids } = await updated(1, 0)
     const id = ids.cut[0]!
     const second = host(store, folder)
-    let read = () => {}
-    const reading = new Promise<void>((begun) => {
-      second.adapter.history = () => (begun(), new Promise((r) => (read = () => r([{ role: 'user', text: 'hello' }, { role: 'assistant', text: 'half an answer' }]))))
-    })
-    await reading
+    const history = heldHistory(second)
+    await history.reading
+    before(second.adapter.handles.get(id)!)
     second.mgr.tenure.stopForUpdate()
     const leaving = second.mgr.tenure.disposeAll()
     await new Promise(setImmediate)
-    read()
+    history.read()
     await leaving
     hosts.splice(hosts.indexOf(second.mgr), 1)
     const third = host(store, folder)
@@ -372,5 +397,86 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
     const rest = ids.idle.filter((id) => !woken.has(id))
     await eventually(() => rest.every((id) => c.adapter.handles.get(id)?.sent.length === 1))
     for (const id of rest) expect(c.adapter.handles.get(id)!.sent[0]).toContain('the update stopped the background work')
+  })
+})
+
+describe('a cut turn whose tool ends a turn of its own while its session wakes (#3149)', { timeout: 30_000 * SLOW }, () => {
+  it.each<[string, (h: Handle) => void]>([
+    ['with no request', (h) => h.finish()],
+    [
+      'that answered a notification of its own',
+      (h) => {
+        h.emit({ type: 'state_change', sessionId: h.sessionId, state: 'working' })
+        h.answer()
+        h.finish()
+      },
+    ],
+  ])('goes on once, and its real end is the one an update cut: a turn %s', async (_, ownTurn) => {
+    const { b, id, folder, handle, wokenUp } = await wakingOne(1)
+    ownTurn(handle)
+    await wokenUp()
+    expect(handle.sent).toEqual([expect.stringContaining('was updated while your turn was running')])
+    expect(b.session(id).state).toBe('working')
+    expect(b.events.filter((e) => e.type === 'notice' && e.text.includes('Centralu continued it'))).toHaveLength(1)
+    handle.answer()
+    handle.finish()
+    expect(b.events.filter((e) => e.type === 'turn_complete').at(-1)).toMatchObject({ turn: { cut: true } })
+    await eventually(() => folder.files.size === 0)
+    expect(handle.sent).toHaveLength(1)
+  })
+
+  it.each<[string, number, (h: Handle) => void]>([
+    ['goes on when it was still queued for its slot', 1, (h) => h.finish()],
+    [
+      'is not continued from its queue once it failed, though it works again before its slot comes',
+      0,
+      (h) => {
+        h.emit({ type: 'error', sessionId: h.sessionId, error: { code: 'internal', message: 'signed out', retryable: false } })
+        h.emit({ type: 'state_change', sessionId: h.sessionId, state: 'working' })
+      },
+    ],
+  ])('%s', async (_, notes, meanwhile) => {
+    const { store, folder, ids } = await updated(UPDATE_WAKES_AT_ONCE + 1, 0)
+    const b = host(store, folder)
+    await eventually(() => waking(b, new Set()).length === UPDATE_WAKES_AT_ONCE)
+    const queued = ids.cut.find((id) => !b.adapter.handles.get(id))!
+    await b.mgr.processes.resumeSession(queued)
+    const handle = b.adapter.handles.get(queued)!
+    meanwhile(handle)
+    for (const h of waking(b, new Set())) h.answer()
+    await eventually(() => folder.files.size === 0)
+    expect(handle.sent).toHaveLength(notes)
+  })
+
+  it.each<[string, SessionInfo['state'], (b: ReturnType<typeof host>, h: Handle) => unknown]>([
+    ['the person stops it', 'waiting_input', (b, h) => (h.finish(), b.rpc('agents.interrupt', { sessionId: h.sessionId }))],
+    ['it fails', 'error', (_, h) => h.emit({ type: 'error', sessionId: h.sessionId, error: { code: 'internal', message: 'signed out', retryable: false } })],
+    ['it meets a usage limit', 'limited', (_, h) => h.emit({ type: 'limit_reached', sessionId: h.sessionId })],
+  ])('is not continued when %s, and the log says so', async (_, state, stop) => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { b, id, folder, handle, wokenUp } = await wakingOne(1)
+    await stop(b, handle)
+    await wokenUp()
+    expect(handle.sent).toEqual([])
+    expect(b.session(id).state).toBe(state)
+    expect(said.mock.calls.filter(([line]) => String(line).includes('the turn an update ended is not continued'))).toHaveLength(1)
+    expect(folder.files.size).toBe(0)
+  })
+
+  it.each<[string, 0 | 1, string[] | undefined]>([
+    ['only lost background work waits to be told', 0, undefined],
+    ['the turn that ended had taken an input', 1, ['an input']],
+  ])('hides no real turn end: %s', async (_, cut, taken) => {
+    const { b, id, handle, wokenUp } = await wakingOne(cut)
+    Object.assign(handle, { turnInputs: () => taken })
+    const seen: string[] = []
+    b.mgr.inputs.turnObservers.set(id, new Set([{ onEvent: (e: NormalizedEvent) => seen.push(e.type), fail: () => {} } as never]))
+    handle.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    handle.answer()
+    handle.finish()
+    expect(seen).toContain('turn_complete')
+    b.mgr.inputs.turnObservers.delete(id)
+    await wokenUp()
+    expect(handle.sent).toHaveLength(1)
   })
 })

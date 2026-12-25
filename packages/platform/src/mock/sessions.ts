@@ -151,6 +151,7 @@ export class SessionsMock {
         s.name = autoName(text)
         this.emit({ type: 'session_title', sessionId, title: s.name, auto: true })
       }
+      if (s.interruption?.undelivered) this.emit({ type: 'interruption', sessionId, interruption: null })
       this.emit({ type: 'user_message', sessionId, seq, text, ...(attachments?.length ? { attachments } : {}) })
       const row = this.store.messages.get(sessionId)?.at(-1)
       if (row && attachments?.length) {

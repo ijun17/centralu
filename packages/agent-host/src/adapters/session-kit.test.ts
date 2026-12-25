@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PendingCards, adapterNotice, couldNotStop, stopUndelivered, undeliveredError } from './session-kit.js'
+import { PendingCards, adapterNotice, couldNotStop, stopUndelivered } from './session-kit.js'
 
 describe('PendingCards', () => {
   it('hands a card over once', () => {
@@ -40,12 +40,7 @@ describe('what an adapter says itself', () => {
     expect(a.type === 'message_delta' && b.type === 'message_delta' && a.messageId !== b.messageId).toBe(true)
   })
 
-  it('undelivered messages and a Stop that did not land are errors with a way forward', () => {
-    expect(undeliveredError('s', 2, 'were still queued when the session closed')).toEqual({
-      type: 'error',
-      sessionId: 's',
-      error: { code: 'internal', message: '2 message(s) were still queued when the session closed and were not delivered — please resend', retryable: false },
-    })
+  it('undelivered messages are a warning with the person’s words, and a Stop that did not land an error, each with a way forward', () => {
     expect(stopUndelivered('s', 2, ['mine'])).toEqual({ type: 'notice', sessionId: 's', level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['mine'] })
     expect(stopUndelivered('s', 1, [])).toEqual({ type: 'notice', sessionId: 's', level: 'warning', text: '1 message(s) were still queued when the turn stopped and were not delivered — please resend' })
     expect(stopUndelivered('s', 0, [])).toBeNull()
