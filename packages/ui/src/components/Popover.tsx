@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { elementOf, useAnchoredPlacement, type Anchor } from './anchored.js'
 import { useFocusReturn } from './focusReturn.js'
 import { usePresence } from './presence.js'
+import { OuterLayer, useLayer } from './outerLayer.js'
 import { useDismiss } from './useDismiss.js'
 
 export const POPOVER_SIDES = ['below', 'above'] as const
@@ -65,7 +66,8 @@ function Placed({ open, onClose, anchor, trigger, side = 'below', align = 'left'
   const place = useAnchoredPlacement(anchor, ref, true, { align, side })
   const anchored = elementOf(anchor)
   const opener = trigger ?? anchored
-  useDismiss({ open, onClose, refs: [ref, { current: anchored }, { current: opener }], returnFocusTo: opener, closeOnBlur })
+  const { layer, inside } = useLayer(ref, open)
+  useDismiss({ layer, open, onClose, refs: [ref, { current: anchored }, { current: opener }], returnFocusTo: opener, closeOnBlur })
   const takesFocus = open && surface.role === 'dialog'
   const placed = place !== null
   useFocusReturn(takesFocus, ref, opener)
@@ -73,14 +75,16 @@ function Placed({ open, onClose, anchor, trigger, side = 'below', align = 'left'
     if (takesFocus && placed) ref.current?.focus({ preventScroll: true })
   }, [takesFocus, placed, ref, trigger])
   return createPortal(
+    <OuterLayer.Provider value={layer}>
     <PopoverSurface
       {...surface}
       surfaceRef={ref}
       side={place?.above ? 'above' : place ? 'below' : side}
       leaving={leaving}
-      className={`fixed z-40 ${className}`}
+      className={`fixed ${inside ? 'z-60' : 'z-40'} ${className}`}
       style={{ ...style, top: place?.top ?? 0, left: place?.left ?? 0, maxHeight: place?.maxHeight, visibility: place ? 'visible' : 'hidden' }}
-    />,
+    />
+    </OuterLayer.Provider>,
     document.body,
   )
 }

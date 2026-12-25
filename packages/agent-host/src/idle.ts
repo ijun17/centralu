@@ -9,14 +9,15 @@ export type ActivitySnapshot = {
   sessions: IdleActivity[]
   terminals: number
   commandRuns: number
+  signIns?: number
 }
 
-export function activityOf(parts: { sessions: { listSessions(): IdleActivity[] }; terminals: { liveCount(): number }; commandRuns: { liveCount(): number } }): () => ActivitySnapshot {
-  return () => ({ sessions: parts.sessions.listSessions(), terminals: parts.terminals.liveCount(), commandRuns: parts.commandRuns.liveCount() })
+export function activityOf(parts: { sessions: { listSessions(): IdleActivity[] }; terminals: { liveCount(): number }; commandRuns: { liveCount(): number }; signIns: { liveCount(): number } }): () => ActivitySnapshot {
+  return () => ({ sessions: parts.sessions.listSessions(), terminals: parts.terminals.liveCount(), commandRuns: parts.commandRuns.liveCount(), signIns: parts.signIns.liveCount() })
 }
 
 export function hostBusy(s: ActivitySnapshot): boolean {
-  return s.terminals > 0 || s.commandRuns > 0 || s.sessions.some(busyNow)
+  return s.terminals > 0 || s.commandRuns > 0 || (s.signIns ?? 0) > 0 || s.sessions.some(busyNow)
 }
 
 export function hostBusyBesides(s: ActivitySnapshot, sessionId: string): boolean {

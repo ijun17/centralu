@@ -62,7 +62,7 @@ export function useUsageGroups() {
 
   const retries = useRef<ReturnType<typeof setTimeout>[]>([])
   const loadOne = useCallback(
-    (machine: string | null, how: { poll?: boolean; fresh?: readonly ToolName[] } = {}) => {
+    async (machine: string | null, how: { poll?: boolean; fresh?: readonly ToolName[] } = {}): Promise<void> => {
       if (useStore.getState().connection !== 'connected') return
       const key = machine ?? HERE
       const on = machine ?? undefined
@@ -71,7 +71,7 @@ export function useUsageGroups() {
           const g = all[key] ?? EMPTY
           return { ...all, [key]: { ...g, ...(typeof p === 'function' ? p(g) : p) } }
         })
-      void platform.agents
+      await platform.agents
         .detect({ machine: on })
         .then((read) => {
           const found = machine ? read : withLiveSetups(read, useStore.getState().toolSetups)
@@ -109,7 +109,7 @@ export function useUsageGroups() {
           }
         })
         .catch(() => {
-          const t = setTimeout(() => loadOneRef.current?.(machine, how), RETRY_MS)
+          const t = setTimeout(() => void loadOneRef.current?.(machine, how), RETRY_MS)
           retries.current.push(t)
         })
     },
@@ -125,14 +125,14 @@ export function useUsageGroups() {
     if (setupStateSeen.current === setupState) return
     const fresh = changedSetupTools(setupStateSeen.current, setupState)
     setupStateSeen.current = setupState
-    loadOneRef.current?.(null, { poll: true, fresh })
+    void loadOneRef.current?.(null, { poll: true, fresh })
   }, [setupState])
 
   const asked = useRef<Set<string>>(new Set())
   const loadAll = useCallback(() => {
-    loadOne(null, { poll: true })
+    void loadOne(null, { poll: true })
     const ids = connectedIds(useStore.getState().machines)
-    for (const id of ids) loadOne(id, { poll: true })
+    for (const id of ids) void loadOne(id, { poll: true })
     asked.current = new Set(ids)
   }, [loadOne])
 
@@ -140,7 +140,7 @@ export function useUsageGroups() {
 
   useEffect(() => {
     const now = new Set(connectedKey ? connectedKey.split(',') : [])
-    for (const id of now) if (!asked.current.has(id)) loadOne(id, { poll: true })
+    for (const id of now) if (!asked.current.has(id)) void loadOne(id, { poll: true })
     asked.current = now
   }, [connectedKey, loadOne])
 

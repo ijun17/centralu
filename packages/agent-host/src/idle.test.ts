@@ -23,6 +23,12 @@ describe('activityCounts (host.activity, for the "Update <machine>" prompt)', ()
     expect(Object.values(activityCounts(idle)).every((n) => n === 0)).toBe(true)
   })
 
+  it('a sign-in to a tool that runs keeps the host busy, so an update by itself waits for it (#3104)', () => {
+    const activity: ActivitySnapshot = { sessions: [], terminals: 0, commandRuns: 0, signIns: 1 }
+    expect(updateAtRest({ automatic: true, draining: false, activity })).toBe(false)
+    expect(updateAtRest({ automatic: true, draining: false, activity: { ...activity, signIns: 0 } })).toBe(true)
+  })
+
   it('names the sessions in a turn: working or waiting on a card, the ones the next start finds cut', () => {
     const s: ActivitySnapshot = {
       sessions: [

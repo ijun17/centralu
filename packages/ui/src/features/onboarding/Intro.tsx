@@ -1,10 +1,12 @@
+import { useEffect, useRef } from 'react'
 import type { ToolStatus } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
-import { Surface } from '../../components/Surface.jsx'
+import { Surface, SurfaceButton } from '../../components/Surface.jsx'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
+import { offersMore, setsUpHere, setupStates } from '../tools/setupLine.js'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 import { Button } from '../../components/Button.jsx'
 
@@ -15,6 +17,13 @@ export function Intro() {
   const tools = useLiveTools(detected.data ?? null)
   useReloadOnReconnect(detected.reload)
   const detect = detected.reload
+  const states = useStore((s) => setupStates(s.toolSetups))
+  const read = useRef(states)
+  useEffect(() => {
+    if (read.current === states) return
+    read.current = states
+    void detect()
+  }, [states, detect])
 
   const ready = (t: ToolStatus) => t.installed && t.loggedIn
   const anyReady = (tools ?? []).some(ready)
@@ -34,8 +43,32 @@ export function Intro() {
         <div className="mt-2 grid grid-cols-2 gap-3">
           {cards.map((t) => {
             const ok = ready(t)
-            const managed = t.setup?.install === 'centralu' || t.setup?.signIn === 'centralu'
+            const managed = setsUpHere(t.setup, false)
             const pick = () => void completeIntro(t.name)
+            const setupLine = (shown: boolean, className: string, more = false) => (
+              <ToolSetupLine
+                status={t}
+                label={t.label}
+                login={t.login}
+                shown={shown}
+                more={more}
+                terminal={{ login: (label, command) => `${label}: run ${command} in a terminal`, missing: (label) => `${label} is not installed` }}
+                redetect={detect}
+                testId={`intro-card-${t.name}-setup`}
+                className={`${className} text-xs leading-body text-ink-muted`}
+              />
+            )
+            if (ok && offersMore(t.setup, false)) {
+              return (
+                <Surface key={t.name} data-testid={`intro-card-${t.name}`} className="transition-colors hover:border-line-strong">
+                  <SurfaceButton className="px-4 pt-4" onClick={pick} data-testid={`intro-card-${t.name}-run`}>
+                    <span className="block text-md font-medium text-ink">{t.label}</span>
+                    <span className="readout mt-1 block text-xs text-ink-faint">{t.detail}</span>
+                  </SurfaceButton>
+                  {setupLine(true, 'px-4 pt-1.5 pb-4', true)}
+                </Surface>
+              )
+            }
             return (
               <Surface
                 as={managed ? 'div' : 'button'}
@@ -60,16 +93,7 @@ export function Intro() {
                 {managed ? (
                   <>
                     {ok && <span className="readout cc-setup-swap mt-1 block text-xs text-ink-faint">{t.detail}</span>}
-                    <ToolSetupLine
-                      status={t}
-                      label={t.label}
-                      login={t.login}
-                      shown={!ok}
-                      terminal={{ login: (label, command) => `${label}: run ${command} in a terminal`, missing: (label) => `${label} is not installed` }}
-                      redetect={() => void detect()}
-                      testId={`intro-card-${t.name}-setup`}
-                      className="mt-1.5 text-xs leading-body text-ink-muted"
-                    />
+                    {setupLine(!ok, 'mt-1.5')}
                   </>
                 ) : ok ? (
                   <span className="readout mt-1 block text-xs text-ink-faint">{t.detail}</span>

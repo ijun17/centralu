@@ -177,6 +177,29 @@ describe('the hub router', () => {
     })
   })
 
+  it("shows a linked machine's sign-in page only when it is on the tool's own host (#3104)", async () => {
+    const { router, m2 } = rig()
+    const waitsOn = (name: string, url: string) => ({ name, setup: { state: 'signing_in', install: 'terminal', signIn: 'terminal', waiting: { url, code: 'ABCD-EFGH' } } })
+    const own = [waitsOn('codex', 'https://auth.openai.com/codex/device'), waitsOn('grok', 'https://accounts.x.ai/oauth2/device'), waitsOn('opencode', 'https://github.com/login/device')]
+    const others = [
+      waitsOn('codex', 'https://auth.openai.com.example.com/codex/device'),
+      waitsOn('grok', 'https://auth.openai.com/codex/device'),
+      waitsOn('codex', 'http://auth.openai.com/codex/device'),
+      waitsOn('opencode', 'https://github.com.example.com/login/device'),
+      waitsOn('claude', 'https://claude.ai/oauth/authorize'),
+    ]
+    m2.answers['agents.detect'] = [...own, ...others]
+    expect(await router.handle('agents.detect', { machine: 'm2' })).toEqual([
+      ...own,
+      ...others.map(({ name }) => ({ name, setup: { state: 'signing_in', install: 'terminal', signIn: 'terminal' } })),
+    ])
+    const { waiting: _waiting, ...started } = own[0]!.setup
+    for (const m of ['agents.signIn', 'agents.cancelSignIn', 'agents.signInWithKey'] as const) {
+      m2.answers[m] = own[0]!.setup
+      expect(await router.handle(m, { tool: 'codex', machine: 'm2', way: 'code', key: 'k' })).toEqual(started)
+    }
+  })
+
   it("makes a new project on the machine it is for, which names its own ~/Centralu (#515)", async () => {
     const { router, local, m2 } = rig()
     m2.answers['projects.createPreview'] = { parent: 'C:\\Users\\me\\Centralu', path: 'C:\\Users\\me\\Centralu\\game', error: null }

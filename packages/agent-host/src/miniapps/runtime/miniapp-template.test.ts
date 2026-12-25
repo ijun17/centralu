@@ -11,6 +11,7 @@ import { serveBroker, type BrokerHandler } from '../broker/broker.js'
 import { Miniapps, resultText, type AgentRunRequest, type MiniappRef } from './runtime.js'
 import { miniappTemplateDir } from '../found/discovery.js'
 import { scaffoldMiniapp } from './miniapp-template.test-helpers.js'
+import { ANSWER_LIMIT } from '../process/large-answer.js'
 import { StreamTransport } from '../process/stream-transport.js'
 import { fakeBrokerHost, fakeResources, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
@@ -136,6 +137,10 @@ describe('the expanded template starts with node alone', () => {
     }
     const leftovers = ['server.mjs', 'AGENTS.md', 'ui/index.html', 'centralu.miniapp.json'].filter((f) => readFileSync(join(dir, f), 'utf8').includes('{{'))
     expect(leftovers).toEqual([])
+  })
+
+  it('names in its guide the limit the reader keeps for one answer', () => {
+    expect(readFileSync(join(miniappTemplateDir(), 'AGENTS.md'), 'utf8')).toContain(`**One answer holds at most ${ANSWER_LIMIT}**`)
   })
 })
 

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolSetup, ToolSetupState } from '@cc/protocol'
-import { InstallFailure } from './failure.js'
+import { SetupFailure } from '../core/setup-failure.js'
 import { AGY_RELEASE } from './release.js'
 import { agyAppFinder, ownerGone, ownerTag, browserFolder } from './agent-files.js'
 import { AgySetup } from './setup.js'
-import { endHosts, exists, fakeInstall, fakeKeychainSignIn, fakeSignIn, folder, inRoot, leftovers, otherHost, TEST_ARCHIVE, tempData, tokenPath, write } from './agent-files.test-helpers.js'
+import { endHosts, exists, fakeInstall, fakeKeychainSignIn, fakeSignIn, folder, inRoot, leftovers, otherHost, TEST_ARCHIVE, tempData, tokenPath, uninstall, write } from './agent-files.test-helpers.js'
 import type { SignInResult } from './sign-in.js'
 import { antigravityProfile } from './index.js'
 
@@ -44,13 +44,13 @@ async function world() {
     version: AGY_RELEASE.version,
     runInstall: async (signal) => {
       install = deferred()
-      signal.addEventListener('abort', () => install?.reject(new InstallFailure('cancelled', 'cancelled')))
+      signal.addEventListener('abort', () => install?.reject(new SetupFailure('cancelled', 'cancelled')))
       await install.promise
       fakeInstall(t.home)
     },
     runSignIn: async (signal): Promise<SignInResult> => {
       signIn = deferred()
-      signal.addEventListener('abort', () => signIn?.reject(new InstallFailure('cancelled', 'cancelled')))
+      signal.addEventListener('abort', () => signIn?.reject(new SetupFailure('cancelled', 'cancelled')))
       await signIn.promise
       fakeSignIn(t.home)
       return { plan: { name: 'Starter' } }
@@ -61,8 +61,8 @@ async function world() {
   return {
     setup,
     seen,
-    finishInstall: (ok: boolean) => (ok ? install?.resolve() : install?.reject(new InstallFailure('network', 'down'))),
-    finishSignIn: (how: 'ok' | 'timed_out' | 'ineligible') => (how === 'ok' ? signIn?.resolve() : signIn?.reject(new InstallFailure(how, how))),
+    finishInstall: (ok: boolean) => (ok ? install?.resolve() : install?.reject(new SetupFailure('network', 'down'))),
+    finishSignIn: (how: 'ok' | 'timed_out' | 'ineligible') => (how === 'ok' ? signIn?.resolve() : signIn?.reject(new SetupFailure(how, how))),
   }
 }
 
@@ -159,6 +159,25 @@ describe('the setup line against its model', () => {
       }
     })
   }
+
+  it('a new install does not bring back why an earlier sign-in ended', async () => {
+    const w = await world()
+    w.setup.install()
+    await settle()
+    w.finishInstall(true)
+    await settle()
+    w.setup.signIn()
+    await settle()
+    w.finishSignIn('timed_out')
+    await settle()
+    expect(w.setup.current().failure?.reason).toBe('timed_out')
+    uninstall(w.setup.home)
+    w.setup.install()
+    await settle()
+    w.finishInstall(true)
+    await settle()
+    expect(w.setup.current()).toEqual({ install: 'centralu', signIn: 'centralu', state: 'signed_out' })
+  })
 
   it('a sign-in that succeeds says the plan the agent gave', async () => {
     const w = await world()

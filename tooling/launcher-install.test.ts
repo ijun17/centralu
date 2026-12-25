@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { APP_VERSION } from '@cc/protocol'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -47,10 +47,10 @@ function install(env: NodeJS.ProcessEnv, ...args: string[]) {
 describe.runIf(process.platform === 'darwin' || process.platform === 'win32')('centralu install over a newer local build (#645)', () => {
   const local = `${APP_VERSION}.local.1`
 
-  it('keeps it without --force, and touches nothing', () => {
+  it.each([[[]], [['#', '--force']]])('keeps it without --force (%j), and touches nothing', (args) => {
     const { env, versionFile } = copyAt(local)
     const before = readFileSync(versionFile, 'utf8')
-    const r = install(env)
+    const r = install(env, ...args)
     expect(r.status, r.stderr).toBe(0)
     expect(r.stdout).toContain(`holds the local build ${local}`)
     expect(r.stdout).toContain('centralu install --force')
@@ -70,5 +70,68 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'win32')('c
     const r = install(env)
     expect(r.stdout).not.toContain('left as it is')
     expect(r.stderr).toContain('Could not find the app package')
+  })
+})
+
+const NOTES_WHAT_IT_WOULD_CHANGE = `
+import child from 'node:child_process'
+import fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+const { writeSync } = fs
+const notes = fs.openSync(process.env.TEST_NOTES, 'a')
+const note = (name) => (...args) => void writeSync(notes, JSON.stringify([name, ...args.flat().filter((a) => typeof a === 'string')]) + '\\n')
+for (const api of [fs, fs.promises]) for (const name of Object.keys(api)) if (/^(rm|unlink|rename|cp|copyFile|mkdir|writeFile|append|chmod|symlink|link|truncate|createWriteStream)/.test(name)) api[name] = note(name)
+for (const name of Object.keys(child)) if (name !== 'ChildProcess') child[name] = note(name)
+fs.existsSync = () => true
+globalThis.fetch = async (url) => {
+  note('fetch')(url)
+  return Response.json({ version: '9999.0.0' })
+}
+syncBuiltinESMExports()
+`
+
+describe('what follows install, uninstall and update (#3140)', () => {
+  function run(...args: string[]) {
+    const { env } = copyAt('0.0.1')
+    const preload = join(env.HOME!, 'preload.mjs')
+    const notes = join(env.HOME!, 'notes')
+    writeFileSync(preload, NOTES_WHAT_IT_WOULD_CHANGE)
+    const r = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, CLI, ...args], { encoding: 'utf8', env: { ...env, TEST_NOTES: notes }, timeout: 30_000 })
+    const did = readFileSync(notes, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as string[])
+    return { status: r.status, stdout: r.stdout, stderr: r.stderr, did }
+  }
+
+  it.each(['install', 'uninstall', 'update'])('%s --help and -h show the help and change nothing', (command) => {
+    const help = run('--help').stdout
+    expect(help).toContain('centralu uninstall')
+    for (const flag of ['--help', '-h']) expect(run(command, flag)).toEqual({ status: 0, stdout: help, stderr: '', did: [] })
+  })
+
+  it.each([
+    ['install', ['--forced']],
+    ['install', ['--force', 'now']],
+    ['uninstall', ['--force']],
+    ['update', ['--force']],
+    ['update', ['0.1.0']],
+  ])('%s %j is refused with the help and changes nothing', (command, args) => {
+    const r = run(command, ...args)
+    expect(r).toMatchObject({ status: 1, stdout: '', did: [] })
+    expect(r.stderr).toBe(`unknown option for ${command}: ${args.at(-1)}\n\n${run('--help').stdout}`)
+  })
+
+  const works: Record<string, (r: ReturnType<typeof run>) => void> = {
+    install: (r) => expect(r.stderr).toContain('Could not find the app package'),
+    uninstall: (r) => expect(r.did.map(([call]) => call)).toContain('rmSync'),
+    update: (r) => {
+      expect(r.did).toContainEqual(['execFileSync', 'npm', 'i', '-g', 'centralu@9999.0.0'])
+      expect(r.did).toContainEqual(['execFileSync', process.execPath, CLI, 'install'])
+    },
+  }
+
+  it.each(Object.keys(works))('%s works alone and with the comment of a line pasted from the docs, which zsh passes on, and not with a word before it', (command) => {
+    for (const args of [[], ['#', command]]) works[command]!(run(command, ...args))
+    const refused = run(command, 'now', '#', command)
+    expect(refused).toMatchObject({ status: 1, did: [] })
+    expect(refused.stderr).toContain(`unknown option for ${command}: now\n`)
   })
 })

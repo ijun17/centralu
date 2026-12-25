@@ -690,6 +690,7 @@ export class HostServer {
       ...(limited ? { rights: 'limited' as const } : {}),
       miniappNames: true as const,
       takesSecrets: true as const,
+      takesSignInKey: true as const,
     })
   }
 

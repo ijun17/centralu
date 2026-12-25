@@ -154,6 +154,9 @@ the session then gets it as mail, or is told that your mini app could not be rea
   declaration Centralu ignores.
 - **Results**: keep `content` and `structuredContent` saying the same thing, and put any sentence the
   model must read inside `structuredContent`: Claude Code shows the model only that part.
+- **One answer holds at most 32 MB**, a tool's result or a resource alike, counted as the JSON that is
+  sent, base64 included. For more, return it in parts (a page or range argument), or save it under
+  `centralu.dataDir` and return the path to an agent.
 - **Secrets**: list their names in the manifest's `secrets`; the person enters the values, and the mini app
   gets them as environment variables. `CENTRALU_*` and `CC_*` are reserved.
 - **A screen's network**: none, unless the resource's contents entry carries `_meta.ui.csp`

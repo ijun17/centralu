@@ -1,3 +1,4 @@
-import { toolSetupTests } from './fixtures/tool-setup.js'
+import { signInWaysTests, toolSetupTests } from './fixtures/tool-setup.js'
 
 toolSetupTests()
+signInWaysTests()

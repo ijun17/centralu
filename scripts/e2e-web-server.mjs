@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
+import { stripVTControlCharacters } from 'node:util'
 
 const USAGE = 'usage: node scripts/e2e-web-server.mjs --url <url> [--restarts <n>] -- <command...>'
 
@@ -32,15 +33,6 @@ function record(url, how, restarted) {
   }
 }
 
-async function answers(url) {
-  try {
-    await fetch(url, { signal: AbortSignal.timeout(2_000) })
-    return true
-  } catch {
-    return false
-  }
-}
-
 function main() {
   let opts
   try {
@@ -56,20 +48,19 @@ function main() {
 
   const start = () => {
     let ready = false
-    child = spawn(command, { shell: true, stdio: 'inherit' })
-    const poll = setInterval(async () => {
+    let said = ''
+    child = spawn(command, { shell: true, stdio: ['inherit', 'pipe', 'inherit'] })
+    child.stdout.on('data', (chunk) => {
+      process.stdout.write(chunk)
       if (ready) return
-      if (await answers(url)) {
-        ready = true
-        clearInterval(poll)
-      }
-    }, 250)
+      said += chunk
+      ready = stripVTControlCharacters(said).includes(`${url}/`)
+    })
     child.on('exit', (code, signal) => {
-      clearInterval(poll)
       if (stopping) return process.exit(code ?? 1)
       const how = signal ? `signal ${signal}` : `exit code ${code}`
       if (!ready) {
-        say(`${command} ended (${how}) before it answered ${url}; not starting it again`)
+        say(`${command} ended (${how}) before it said it serves ${url}; not starting it again`)
         return process.exit(code || 1)
       }
       deaths += 1

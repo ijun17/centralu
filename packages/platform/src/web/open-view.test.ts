@@ -30,3 +30,23 @@ describe('the result of opening a view', () => {
     }
   })
 })
+
+describe('the result of a tool a view calls', () => {
+  it('is read from the result alone; one that cannot be read says so, and a call without one gives its reason', async () => {
+    const good = { content: [{ type: 'text', text: 'hi' }] }
+    const failed = (text: string) => ({ content: [{ type: 'text', text }], isError: true })
+    const call = vi.spyOn(RpcClient.prototype, 'call')
+    const platform = createWebPlatform({ token: 'test', WebSocketImpl: UnconnectedSocket as unknown as typeof WebSocket })
+    try {
+      call.mockResolvedValueOnce({ text: '', result: good })
+      expect(await platform.appViews.callTool('notes', 'read', {})).toBe(good)
+      call.mockResolvedValueOnce({ text: '', result: { content: [null] } })
+      expect(await platform.appViews.callTool('notes', 'read', {})).toEqual(failed('The mini app answered with a result this window cannot read'))
+      call.mockResolvedValueOnce({ text: 'read is not open to views', isError: true })
+      expect(await platform.appViews.callTool('notes', 'read', {})).toEqual(failed('read is not open to views'))
+    } finally {
+      await platform.dispose()
+      call.mockRestore()
+    }
+  })
+})

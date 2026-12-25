@@ -38,7 +38,7 @@ export const GROK_SURFACE: AdapterSurface = {
       treatment: 'blocked',
       measured: 'grok 1.0.106, signed out: offered by initialize; session/new answered -32000 "Authentication required"',
       offeredWhenMeasured: true,
-      note: 'Never called: a background session must not open a browser. Signing in stays `grok login` in a terminal.',
+      note: "Never called: a background session must not open a browser. The person signs in from the tool's line, which runs `grok login`.",
     },
   ],
   baseline: SURFACE_BASELINE,

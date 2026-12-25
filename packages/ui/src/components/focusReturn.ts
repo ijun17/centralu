@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { isTextEntry } from '../app/keys.js'
 
 export function useFocusReturn(open: boolean, layer?: RefObject<HTMLElement | null>, opener: Element | null = null): void {
   const lastOpener = useRef(opener)
@@ -32,9 +33,9 @@ let recent: Element[] = []
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener(
     'focusin',
-    () => {
+    (e) => {
       const now = document.activeElement
-      recent = recent.filter((el) => el.isConnected && el !== now)
+      recent = (e.relatedTarget ? recent : withoutLeftButtons()).filter((el) => el.isConnected && el !== now)
       if (now) recent.push(now)
       if (recent.length > RECENT) recent.shift()
     },
@@ -45,7 +46,15 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 function focusedSoFar(): Element[] {
   if (typeof document === 'undefined') return []
   const now = document.activeElement
-  return now && now !== recent.at(-1) ? [...recent, now] : [...recent]
+  if (!now || now === document.body) return withoutLeftButtons()
+  return now !== recent.at(-1) ? [...recent, now] : [...recent]
+}
+
+function withoutLeftButtons(): Element[] {
+  const lastWentWithItsLayer = recent.at(-1)?.isConnected === false
+  const kept = lastWentWithItsLayer ? [...recent] : recent.filter(isTextEntry)
+  const focusOpensKeyboard = matchMedia('(pointer: coarse)').matches
+  return focusOpensKeyboard ? kept.filter((el) => !isTextEntry(el)) : kept
 }
 
 function returnFocus(before: readonly Element[], layer: Element | null = null): boolean {
@@ -57,6 +66,7 @@ function returnFocus(before: readonly Element[], layer: Element | null = null): 
     const el = before[i]
     if (!(el instanceof HTMLElement) || el === document.body || !el.isConnected || el.closest('[inert]')) continue
     if (layer?.contains(el)) continue
+    if (el.closest('[data-covered]')) return false
     giveFocusBack(el, { preventScroll: true })
     if (document.activeElement === el) return true
   }
