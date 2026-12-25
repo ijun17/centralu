@@ -1299,9 +1299,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  sl-arrow {
+    justify-content: center;
+  }
   sl-arrow > span {
-    width: 100%;
-    min-width: 28px;
+    min-width: 0;
   }
 }
 

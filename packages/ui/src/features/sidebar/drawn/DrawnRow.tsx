@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react'
 import type { LayoutElement, LayoutNode } from '@cc/protocol/client'
 import { Popover } from '../../../components/Popover.jsx'
+import { Tooltip } from '../../../components/primitives.jsx'
 import { useDropLine, dropLine } from '../dragDrop.js'
+import { ProjectDetail } from '../project/ProjectDetail.jsx'
 import { foldKeys } from '../rows/groupFold.js'
 import { DrawnNodes, drawTag, factAttributes } from './DrawnNodes.jsx'
 import { endRenaming, hold, RowContext, startRenaming, useHeldUi, useRenamingHere } from './held.js'
-import { usePlace, type DrawnThing } from './things.jsx'
+import { usePlace, type DrawnProject, type DrawnThing } from './things.jsx'
 import { HeldNameInput } from './RowParts.jsx'
 
 const holdsPart = (nodes: readonly LayoutNode[], name: LayoutElement['name']): boolean =>
@@ -81,5 +83,15 @@ function RowOf({ node, thing }: { node: LayoutElement; thing: DrawnThing }) {
         </Popover>
       </span>
     ),
+  )
+}
+
+export function ProjectName({ thing }: { thing: DrawnProject }) {
+  return (
+    <Tooltip content={<ProjectDetail project={thing.project} />} testId={`project-tip-${thing.name}`} className="block min-w-0">
+      <button type="button" className="block max-w-full cursor-pointer truncate text-left decoration-ink-muted underline-offset-2 hover:underline" onClick={thing.open} aria-current={thing.selected ? 'page' : undefined}>
+        {thing.name}
+      </button>
+    </Tooltip>
   )
 }

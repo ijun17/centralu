@@ -139,6 +139,7 @@ describe('what a layout file cannot do (#3197)', () => {
     ['a handler', '<div onclick="x"/>'],
     ['a style of one element', '<div style="position:fixed"/>'],
     ['an id', '<div id="root"/>'],
+    ['a class name that is none', '<div class="a:hover"/>'],
     ['an inherited name of an object', '<constructor/>'],
     ['an inherited list', '<project for="constructor"/>'],
     ['raw text of the app', '<div dangerouslySetInnerHTML="x"/>'],

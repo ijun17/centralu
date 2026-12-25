@@ -6,18 +6,17 @@ import { useProjectMachine } from '../../../store/selectors.js'
 import { DotsIcon, ChevronIcon, StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
-import { Tooltip } from '../../../components/primitives.jsx'
 import { MachineBadge } from '../../machines/MachineTag.jsx'
 import { DISCLOSURE_BUTTON, DISCLOSURE_ICON, GUTTER_WIDTH } from '../layout.js'
 import { foldSummary } from '../fold.js'
 import { FoldSummary } from '../marks/FoldSummary.jsx'
 import { ProjectMarks } from '../marks/ProjectMarks.jsx'
 import { SessionBadges } from '../marks/SessionBadges.jsx'
-import { ProjectDetail } from '../project/ProjectDetail.jsx'
 import { AppHint } from '../apps/AppHint.jsx'
 import { SessionMark } from '../rows/SessionChildRow.jsx'
 import { SessionNameInput } from '../rows/SessionNameInput.jsx'
 import { drawTag } from './DrawnNodes.jsx'
+import { ProjectName } from './DrawnRow.jsx'
 import { endRenaming, hold, menuIsOf, toggleMenu, useHeldUi, useRow, type HeldMenu } from './held.js'
 import { useLists } from './lists.js'
 import { usePlace, type DrawnMiniapp, type DrawnProject, type DrawnSession } from './things.jsx'
@@ -48,16 +47,6 @@ export function Name({ node }: Part) {
   if (thing.kind === 'project') return drawTag(node, {}, <ProjectName thing={thing} />)
   if (thing.kind === 'session' && renaming) return drawTag(node, {}, <HeldNameInput id={thing.session.id} name={thing.name} />)
   return drawTag(node, { 'data-sl-text': '', 'aria-hidden': true }, thing.name)
-}
-
-function ProjectName({ thing }: { thing: DrawnProject }) {
-  return (
-    <Tooltip content={<ProjectDetail project={thing.project} />} testId={`project-tip-${thing.name}`} className="block min-w-0">
-      <button type="button" className="block max-w-full cursor-pointer truncate text-left decoration-ink-muted underline-offset-2 hover:underline" onClick={thing.open} aria-current={thing.selected ? 'page' : undefined}>
-        {thing.name}
-      </button>
-    </Tooltip>
-  )
 }
 
 export function Mark({ node }: Part) {

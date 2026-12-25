@@ -3,12 +3,16 @@ import { expect, test, type Page } from '@playwright/test'
 import { PRESENT_LAYOUT } from '@cc/protocol'
 import { newSession, projectIdOf, setup } from './control.js'
 
-const fromRepo = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
-const example = (name: string) => fromRepo(`packages/protocol/src/sidebar-layout/examples/${name}.html`)
+const textOf = (file: URL) => readFileSync(file, 'utf8')
 
-const LAYOUTS = { 'the present sidebar': PRESENT_LAYOUT, 'by state': example('2-by-state'), 'very dense': example('3-dense') }
+const LAYOUTS = {
+  'the present sidebar': PRESENT_LAYOUT,
+  'by state': textOf(new URL('../../packages/protocol/src/sidebar-layout/examples/2-by-state.html', import.meta.url)),
+  'very dense': textOf(new URL('../../packages/protocol/src/sidebar-layout/examples/3-dense.html', import.meta.url)),
+  'one set': textOf(new URL('../../packages/protocol/src/sidebar-layout/examples/4-one-set.html', import.meta.url)),
+}
 const FINISHED = '<session for="sessions.finished"><row><name/></row></session>'
-const KEEPS_OWN_ORDER = ['the present sidebar', 'very dense']
+const KEEPS_OWN_ORDER = ['the present sidebar', 'very dense', 'one set']
 const SESSION_TYPE = 'application/x-cc-session'
 
 type AppWindow = { __mock: any; __store: any; __held: DataTransfer }
@@ -168,7 +172,7 @@ export function sidebarLayoutTests(): void {
 
   test.describe('a layout file stays inside the sidebar (#3197)', () => {
     test('its style is taken under the content policy of the packaged window', async ({ page }) => {
-      const policy = /style-src [^;]+/.exec(fromRepo('apps/desktop/src-tauri/tauri.conf.json'))![0]
+      const policy = /style-src [^;]+/.exec(textOf(new URL('../../apps/desktop/src-tauri/tauri.conf.json', import.meta.url)))![0]
       await page.route('**/?mock=1', async (route) => {
         const answer = await route.fetch()
         await route.fulfill({ response: answer, headers: { ...answer.headers(), 'content-security-policy': policy } })

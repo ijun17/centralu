@@ -366,12 +366,8 @@ export const EXCEPTIONS = {
       reason: "a color swatch, the system's color picker",
     },
     'packages/ui/src/features/sidebar/drawn/DrawnRow.tsx': {
-      counts: { button: 1 },
-      reason: "the keyboard's and the screen reader's way to press a row a layout file draws",
-    },
-    'packages/ui/src/features/sidebar/drawn/RowParts.tsx': {
-      counts: { button: 1 },
-      reason: "a project's name inside a row a layout file draws",
+      counts: { button: 2 },
+      reason: "the presses of a row a layout file draws: the row for the keyboard and the screen reader, and a project's name",
     },
     'packages/ui/src/features/sidebar/AssistantButton.tsx': {
       counts: { button: 1 },
