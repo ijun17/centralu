@@ -223,9 +223,11 @@ export function sidebarGroupTests(): void {
 
     test('a row opens at every point its box covers, beside the dots and in the empty place of an app’s Stop too', async ({ page }) => {
       const { plain, appKey } = await seed(page)
-      for (const [id, fromRight] of [[`session-row-${plain}`, 3], [`app-row-${appKey}`, 3], [`session-row-${KIDS[0]}`, 3], [`app-row-${appKey}`, 17]] as const) {
-        const box = (await page.getByTestId(id).locator('xpath=ancestor::li[1]').boundingBox())!
-        await page.mouse.click(box.x + box.width - fromRight, box.y + box.height / 2)
+      await page.setViewportSize({ width: 1280, height: 1200 })
+      for (const [id, fromRight] of [[`session-row-${KIDS[0]}`, 3], [`app-row-${appKey}`, 3], [`session-row-${plain}`, 3], [`app-row-${appKey}`, 17]] as const) {
+        const li = page.getByTestId(id).locator('xpath=ancestor::li[1]')
+        const { width, height } = (await li.boundingBox())!
+        await li.click({ position: { x: width - fromRight, y: height / 2 } })
         await expect(page.getByTestId(id), `${id}, ${fromRight} px from its end`).toHaveAttribute('aria-current', 'page')
       }
     })

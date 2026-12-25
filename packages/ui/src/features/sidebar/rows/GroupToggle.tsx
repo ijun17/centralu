@@ -12,7 +12,7 @@ export function GroupToggle({ folded, label, testId, onToggle }: { folded: boole
           aria-expanded={!folded}
           onClick={onToggle}
           data-testid={testId}
-          className={`flex ${DISCLOSURE_BUTTON} shrink-0 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink`}
+          className={`-mx-px flex ${DISCLOSURE_BUTTON} shrink-0 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink`}
         >
           <ChevronIcon open={!folded} size={DISCLOSURE_ICON} />
         </button>
