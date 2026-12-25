@@ -19,7 +19,7 @@ export async function startViewServer(source: ViewSource): Promise<ViewServer> {
     hostPort: () => port,
     log: () => {},
   })
-  const server = new HostServer({ rights: new Map(), port: 0, token: 'e2e-token', onRpc: async () => ({}), http: { secret, routes: views.routes } })
+  const server = new HostServer({ rights: new Map(), port: 0, token: 'e2e-token', onRpc: async () => ({}), http: views })
   port = await server.listen()
   return {
     views,

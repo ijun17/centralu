@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { RpcMethods, sameApp } from '@cc/protocol'
 import type { HomeView } from './home-view.js'
-import type { HttpRoute } from '../../transport/http.js'
+import type { HttpResponse } from '../../transport/http.js'
+import { PageAddresses } from '../../transport/page-addresses.js'
 import { withDragRelay } from './drag-relay.js'
 import { allowAttribute, approvedPermissions, buildProxyCsp, buildViewCsp, type ViewCspDomains, type ViewPermissions } from './csp.js'
 import type { OriginPorts } from './origin-ports.js'
@@ -28,6 +29,8 @@ export type ViewFrame = {
 
 type HomeOpen = { key: string; outcome?: HomeView; error?: string }
 export type OpenView = { id: string; app: MiniappRef; uri: string; leased?: boolean; home?: HomeOpen }
+
+type ViewPage = { instanceId: string; hostOrigin: string }
 
 type Lease = { holder: number | null; orphanSince: number | null }
 
@@ -61,12 +64,15 @@ const INSTANCE_ID = /^[A-Za-z0-9_-]{16,64}$/
 const SANDBOX_OPAQUE = 'allow-scripts allow-forms'
 const SANDBOX_MINIAPP = 'allow-scripts allow-same-origin allow-forms'
 
+const viewPath = (instanceId: string): string => `views/${instanceId}/`
+
 function fail(message: string): never {
   throw rpcError(message)
 }
 
 export class ViewHost {
   private readonly instances = new Map<string, Instance>()
+  private readonly pages = new PageAddresses<ViewPage>(MAX_INSTANCES)
   private readonly openingHomes = new Map<string, Promise<HomeView>>()
   private readonly origins: OriginServers
   private readonly remotes: RemoteDocuments
@@ -239,8 +245,10 @@ export class ViewHost {
       this.log(`[agent-host] view ${shown.uri} (${shown.key}): CSP entries not allowed: ${csp.dropped.join(', ')}`)
     }
     if (shown.mode === 'app') await this.origins.open(shown)
+    const { instanceId, hostOrigin } = p
+    const address = this.pages.again((page) => page.instanceId === instanceId && page.hostOrigin === hostOrigin) ?? this.pages.give(port, { instanceId, hostOrigin })
     return {
-      url: `http://127.0.0.1:${port}/${this.opts.secret}/views/${p.instanceId}/?${new URLSearchParams({ host: p.hostOrigin })}`,
+      url: `${address}${viewPath(instanceId)}`,
       allow: allowAttribute(shown.doc.permissions),
       sandbox: { csp: csp.approved, permissions: approvedPermissions(shown.doc.permissions) },
     }
@@ -261,14 +269,9 @@ export class ViewHost {
     return this.source().readResource(app, uri)
   }
 
-  get routes(): HttpRoute[] {
-    return [
-      {
-        method: 'GET',
-        path: /\/views\/([A-Za-z0-9_.-]+)\//,
-        handle: (req) => this.proxyPage(req.params[0] ?? '', req.query.get('host')),
-      },
-    ]
+  async page(key: string, path: string): Promise<HttpResponse | null> {
+    const page = this.pages.at(key)?.page
+    return page && path === `/${viewPath(page.instanceId)}` ? this.proxyPage(page) : null
   }
 
   async dispose(): Promise<void> {
@@ -325,8 +328,7 @@ export class ViewHost {
     return inst && originKey(inst.app) !== key ? null : this.servedView(instanceId)
   }
 
-  private async proxyPage(instanceId: string, hostOrigin: string | null) {
-    if (hostOrigin === null || !this.allowed.has(hostOrigin)) return null
+  private async proxyPage({ instanceId, hostOrigin }: ViewPage): Promise<HttpResponse | null> {
     const shown = await this.servedView(instanceId)
     if (!shown) return null
     const { doc } = shown

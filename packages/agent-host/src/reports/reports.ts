@@ -4,6 +4,7 @@ import type { ReportLinkRecords } from '../dev-services/store/messages.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { Os, OsWatcher } from '../os/port.js'
 import type { HttpResponse } from '../transport/http.js'
+import { PageAddresses } from '../transport/page-addresses.js'
 import { nextRun } from './next-run.js'
 import { readReport, reportFileOf, reportNames, servableReport, type ReportFile } from './report-files.js'
 import type { LinkedReportPages, ReportDocument } from './linked-reports.js'
@@ -46,7 +47,7 @@ export class Reports {
   private readonly looks: ReportLooks
   private readonly allowed: ReadonlySet<string>
   private readonly watchers = new Map<string, { watcher: OsWatcher; ino: bigint | null }>()
-  private readonly pages = new Map<string, ShownPage & { url: string }>()
+  private readonly pages = new PageAddresses<ShownPage>(PAGES_MAX)
   private timer: { cancel(): void } | null = null
   private closed = false
 
@@ -103,7 +104,7 @@ export class Reports {
   frame(id: string, hostOrigin: string, capture = false): ReportFrame {
     const port = this.portFor(hostOrigin)
     const refused = servableReport(this.deps.os, this.deps.root, id).refused
-    return refused ? { url: null, refused } : { url: this.pageUrl(port, { id, hostOrigin, capture, machine: null }), refused: null }
+    return refused ? { url: null, refused } : { url: this.pages.give(port, { id, hostOrigin, capture, machine: null }), refused: null }
   }
 
   frameOn(machine: string | undefined, id: string, hostOrigin: string, capture = false, modifiedAt?: number): ReportFrame | Promise<ReportFrame> {
@@ -113,7 +114,7 @@ export class Reports {
   async linkedFrame(machine: string, id: string, hostOrigin: string, capture = false, modifiedAt?: number): Promise<ReportFrame> {
     const port = this.portFor(hostOrigin)
     const refused = await this.deps.linked.load(machine, id, modifiedAt)
-    return refused ? { url: null, refused } : { url: this.pageUrl(port, { id, hostOrigin, capture, machine, modifiedAt }), refused: null }
+    return refused ? { url: null, refused } : { url: this.pages.give(port, { id, hostOrigin, capture, machine, modifiedAt }), refused: null }
   }
 
   async documentHtml(id: string): Promise<ReportDocument> {
@@ -129,10 +130,10 @@ export class Reports {
   }
 
   async page(key: string, path: string): Promise<HttpResponse | null> {
-    const shown = this.pages.get(key)
+    const shown = this.pages.at(key)
     if (!shown) return null
-    const { id, hostOrigin, capture, machine, modifiedAt, url } = shown
-    const page = this.deps.page(`${url}${DOCUMENT}`, hostOrigin)
+    const { id, hostOrigin, capture, machine, modifiedAt } = shown.page
+    const page = this.deps.page(`${shown.url}${DOCUMENT}`, hostOrigin)
     if (path === '/') return htmlAnswer(page.body, page.csp)
     if (path !== `/${DOCUMENT}`) return null
     const html = machine === null ? (await this.documentHtml(id)).html : await this.deps.linked.html(machine, id, modifiedAt).catch(() => null)
@@ -144,17 +145,6 @@ export class Reports {
     for (const path of [...this.watchers.keys()]) this.drop(path)
     this.timer?.cancel()
     this.timer = null
-  }
-
-  private pageUrl(port: number, page: ShownPage): string {
-    const key = randomBytes(32).toString('base64url')
-    const url = `http://127.0.0.1:${port}/${key}/`
-    this.pages.set(key, { ...page, url })
-    for (const oldest of this.pages.keys()) {
-      if (this.pages.size <= PAGES_MAX) break
-      this.pages.delete(oldest)
-    }
-    return url
   }
 
   private portFor(hostOrigin: string): number {

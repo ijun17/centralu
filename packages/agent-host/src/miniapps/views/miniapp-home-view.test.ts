@@ -73,7 +73,7 @@ async function start(timing: Partial<RuntimeTiming> = {}, leaseGraceMs?: number)
     token: 'tok',
     onRpc: rpc,
     onClientGone: (client) => views.holderGone(client),
-    http: { secret: SECRET, routes: views.routes },
+    http: views,
   })
   port = await server.listen()
   return port

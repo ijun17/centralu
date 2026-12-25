@@ -109,7 +109,7 @@ test('the view initializes, receives input and a result, and a button reaches th
   await expect.poll(async () => (await page.getByTestId('frame-a').getByTestId('app-frame-iframe').boundingBox())!.height).toBeGreaterThan(before + 500)
 })
 
-test('opaque mode: the inner frame\'s origin is "null", and it cannot read the proxy\'s secret address', async ({ page }) => {
+test('opaque mode: the inner frame\'s origin is "null", and the address its base names opens that page only', async ({ page }) => {
   const id = fx.open({ projectId: null, appId: 'fixture' }, 'ui://fixture/main')
   await mount(page, 'a', { appId: 'fixture', projectId: null, instanceId: id })
   const connected = (await entry(view(page, 'a'), 'connected')) as Record<string, unknown>
@@ -118,6 +118,13 @@ test('opaque mode: the inner frame\'s origin is "null", and it cannot read the p
   const proxy = page.frames().find((f) => f.url().includes('/views/'))!
   expect(new URL(proxy.url()).origin).toBe(`http://127.0.0.1:${fx.port}`)
   expect(new URL(proxy.url()).origin).not.toBe(new URL(page.url()).origin)
+
+  const base = await proxy.childFrames()[0]!.evaluate(() => document.baseURI.split('#')[0]!)
+  const other = fx.open({ projectId: null, appId: 'other' }, 'ui://other/main')
+  await mount(page, 'b', { appId: 'other', projectId: null, instanceId: other })
+  await entry(view(page, 'b'), 'connected')
+  expect((await fetch(base)).status).toBe(200)
+  expect((await fetch(base.replace(id, other))).status).toBe(404)
 })
 
 test('a message that claims a different app cannot change which app the call is attributed to', async ({ page }) => {

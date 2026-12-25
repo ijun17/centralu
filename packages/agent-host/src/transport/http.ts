@@ -25,11 +25,9 @@ export type HttpRoute = {
   handle(req: HttpRequest): HttpResponse | null | Promise<HttpResponse | null>
 }
 
-export type HttpGate = {
-  secret: string
-  routes: readonly HttpRoute[]
-  page?: (key: string, path: string) => Promise<HttpResponse | null>
-}
+export type HttpGate =
+  | { secret: string; routes: readonly HttpRoute[] }
+  | { page(key: string, path: string): Promise<HttpResponse | null> }
 
 const SECRET_MIN_LENGTH = 32
 const SECRET_CHARS = /^[A-Za-z0-9_-]+$/
@@ -70,11 +68,11 @@ function routeLabel(route: HttpRoute): string {
 }
 
 export function createHttpHandler(gate: HttpGate | undefined): RequestListener {
-  if (gate) {
+  if (gate && 'secret' in gate) {
     const err = secretError(gate.secret)
     if (err) throw rpcError(err)
   }
-  const routes = (gate?.routes ?? []).map(compile)
+  const routes = gate && 'routes' in gate ? gate.routes.map(compile) : []
 
   return (req, res) => {
     const send = (r: HttpResponse) => {
@@ -94,7 +92,8 @@ export function createHttpHandler(gate: HttpGate | undefined): RequestListener {
       const slash = url.pathname.indexOf('/', 1)
       const first = slash < 0 ? url.pathname.slice(1) : url.pathname.slice(1, slash)
       const path = slash < 0 ? '/' : url.pathname.slice(slash)
-      if (!sameSecret(first, gate.secret)) return (req.method === 'GET' && (await gate.page?.(first, path))) || NOT_FOUND
+      if ('page' in gate) return (req.method === 'GET' && (await gate.page(first, path))) || NOT_FOUND
+      if (!sameSecret(first, gate.secret)) return NOT_FOUND
       for (const { route, match } of routes) {
         if (route.method !== req.method) continue
         const params = match(path)

@@ -57,7 +57,7 @@ async function start(timing: Partial<RuntimeTiming> = {}) {
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
   rpc = createRpcHandler(testHost(store, adapters, () => {}), adapters, { externalApps: rt, views })
-  server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'tok', onRpc: rpc, http: { secret: SECRET, routes: views.routes } })
+  server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'tok', onRpc: rpc, http: views })
   port = await server.listen()
 }
 

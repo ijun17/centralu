@@ -102,7 +102,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | miniapps/main | base/link | 17 |
 | miniapps/main | base/os | 22 |
 | miniapps/main | base/store | 6 |
-| miniapps/main | base/transport | 6 |
+| miniapps/main | base/transport | 7 |
 | miniapps/main | mail | 3 |
 | miniapps/main | miniapps/resources | 7 |
 | miniapps/main | miniapps/used-in | 4 |
@@ -144,7 +144,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/link | 4 |
 | reports | base/os | 8 |
 | reports | base/store | 1 |
-| reports | base/transport | 2 |
+| reports | base/transport | 3 |
 | sessions | base/agents | 27 |
 | sessions | base/kernel | 42 |
 | sessions | base/lifecycle | 19 |

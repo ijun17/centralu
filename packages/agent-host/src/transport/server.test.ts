@@ -961,10 +961,12 @@ describe('HTTP door', () => {
 
   type Seen = { method: string; path: string; query: Record<string, string>; probe?: string; params: readonly string[] }
 
-  async function startHttp(routes: HttpRoute[], page?: HttpGate['page']) {
-    server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: async () => ({ ok: true }), http: { secret: SECRET, routes, page } })
+  async function startGate(http: HttpGate) {
+    server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: async () => ({ ok: true }), http })
     return server.listen()
   }
+
+  const startHttp = (routes: HttpRoute[]) => startGate({ secret: SECRET, routes })
 
   function raw(port: number, method: string, path: string, headers: Record<string, string> = {}) {
     return new Promise<{ status: number; body: string; headers: IncomingHttpHeaders }>((resolve, reject) => {
@@ -1040,7 +1042,7 @@ describe('HTTP door', () => {
   it('a page that cannot be made is not found, and the log says why without the address', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const port = await startHttp([], async () => Promise.reject(new Error('the disk is away')))
+      const port = await startGate({ page: async () => Promise.reject(new Error('the disk is away')) })
       expect(await raw(port, 'GET', `/${'k'.repeat(43)}/`)).toMatchObject({ status: 404 })
       expect(log.mock.calls).toEqual([['[agent-host] http page failed: the disk is away']])
     } finally {
@@ -1048,9 +1050,9 @@ describe('HTTP door', () => {
     }
   })
 
-  it('a page with an address of its own opens by a GET of that address, and the address opens no route', async () => {
+  it('a page with an address of its own opens by a GET of that address and by nothing else', async () => {
     const KEY = 'K'.repeat(43)
-    const port = await startHttp(echoRoutes([]), async (key, path) => (key === KEY && path === '/' ? { status: 200, body: 'page' } : null))
+    const port = await startGate({ page: async (key, path) => (key === KEY && path === '/' ? { status: 200, body: 'page' } : null) })
     expect(await raw(port, 'GET', `/${KEY}/`)).toMatchObject({ status: 200, body: 'page' })
     for (const [method, path] of [['POST', `/${KEY}/`], ['GET', `/${KEY}/echo`], ['GET', `/${SECRET}/`], ['GET', `/${'L'.repeat(43)}/`]] as const)
       expect({ method, path, status: (await raw(port, method, path)).status }).toEqual({ method, path, status: 404 })

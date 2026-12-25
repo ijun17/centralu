@@ -176,9 +176,9 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 5. **A mini app gets its declared secrets and nothing of the host's environment.** A secret's value appears in no log,
    record, list, event or answer, only its name. Guard: `miniapps/runtime/lifecycle.test.ts`, `app-secrets.test.ts`,
    `miniapps/process/redactor.test.ts`.
-6. **A view runs sandboxed, behind a per-launch secret, under a policy it can only tighten.** Its instance fixes its
-   mini app, and a declared host of this machine is dropped. Guard: `e2e/app-frame.spec.ts`, `miniapps/views/view-host.test.ts`,
-   `miniapps/views/csp.test.ts`, `transport/server.test.ts`.
+6. **A view runs sandboxed, at an address that opens that view and nothing else, under a policy it can only tighten.**
+   Its instance fixes its mini app, and a declared host of this machine is dropped. Guard: `e2e/app-frame.spec.ts`,
+   `miniapps/views/view-host.test.ts`, `miniapps/views/csp.test.ts`, `transport/server.test.ts`.
 7. **Our desktop commands answer only the main window on a local origin, and mini app content is never served from one.**
    No capability is `remote`. Guard: `tooling/desktop-permissions.test.ts`, `tooling/desktop-csp.test.ts`; serving
    from a local origin UNGUARDED.
@@ -190,7 +190,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    `e2e/reports.spec.ts`.
 9. **Nothing sends a mini app's error bundles to an agent by itself**: an agent could break and fix a mini app in a loop
    behind the person's back. Guard: UNGUARDED.
-10. **A linked machine's view is served on the hub's own door, under the hub's own secret, and one call reaches one
+10. **A linked machine's view is served on the hub's own door, at an address the hub gives, and one call reaches one
     machine.** The hub builds the view's policy itself from the machine's raw resource; a call naming two machines, or
     a machine and the hub, is refused. Guard: `miniapps/linked/linked-views.test.ts`, `links/router.test.ts`.
 11. **A session a mini app starts reaches that mini app's tools and no other's**, and so does every session it asks for on

@@ -189,7 +189,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
       port: deps.port,
       token: deps.token,
       allowedOrigins: host.allowedOrigins,
-      http: { secret: deps.httpSecret, routes: apps.views.routes, page: (key, path) => host.reports.page(key, path) },
+      http: { page: async (key, path) => (await apps.views.page(key, path)) ?? host.reports.page(key, path) },
       build: hostUpdates.build,
       updateContinued: () => mgr.tenure.updateContinued(),
     },

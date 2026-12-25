@@ -59,7 +59,7 @@ async function start(source: ViewSource | null) {
     hostPort: () => port,
     log: () => {},
   })
-  server = new HostServer({ rights: new Map(), port: 0, token: 'tok', onRpc: async () => ({}), http: { secret: SECRET, routes: views.routes } })
+  server = new HostServer({ rights: new Map(), port: 0, token: 'tok', onRpc: async () => ({}), http: views })
   port = await server.listen()
   return { views, port, book }
 }
@@ -91,7 +91,7 @@ function pageConfig(body: string): Record<string, string> {
 }
 
 describe('ViewHost — opaque origin (default)', () => {
-  it("the view's address sits behind the secret path, and the proxy page carries the view's CSP and document together", async () => {
+  it("a view has an address of its own that tells nothing of the host's secret, and the proxy page carries the view's CSP and document together", async () => {
     const { source, reads } = fakeSource({
       'notes ui://notes/board': { html: '<p>board</p></script><script>alert(1)</script>', csp: { connectDomains: ['https://api.example.com'] } },
     })
@@ -99,7 +99,7 @@ describe('ViewHost — opaque origin (default)', () => {
     const { instanceId } = v.open(NOTES, 'ui://notes/board')
 
     const frame = await v.frame({ app: NOTES, instanceId, hostOrigin: HOST_ORIGIN })
-    expect(frame.url.startsWith(`http://127.0.0.1:${port}/${SECRET}/views/${instanceId}/?`)).toBe(true)
+    expect(frame.url).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${port}/[\\w-]{43}/views/${instanceId}/$`))
     expect(frame.sandbox.csp.connectDomains).toEqual(['https://api.example.com'])
 
     const page = await get(frame.url)
@@ -112,7 +112,20 @@ describe('ViewHost — opaque origin (default)', () => {
     expect(cfg.html).toBe(withDragRelay('<p>board</p></script><script>alert(1)</script>'))
     expect(cfg.html).toContain(DRAG_RELAY_SCRIPT)
     expect(page.body.match(/<\/script>/g)).toHaveLength(2)
+    expect(`${frame.url}${page.body}`).not.toContain(SECRET)
     expect(reads).toEqual(['p1/notes ui://notes/board'])
+  })
+
+  it('an open view keeps its address, for every window of one origin, and another view or origin has another', async () => {
+    const { source } = fakeSource({ 'notes ui://notes/board': { html: 'x' } })
+    const { views: v } = await start(source)
+    const [a, b] = [v.open(NOTES, 'ui://notes/board').instanceId, v.open(NOTES, 'ui://notes/board').instanceId]
+    const url = async (instanceId: string, hostOrigin = HOST_ORIGIN) => (await v.frame({ app: NOTES, instanceId, hostOrigin })).url
+    const first = await url(a)
+    const others = [await url(b), await url(a, 'tauri://localhost')]
+    expect(new Set([first, ...others].map((u) => new URL(u).pathname.split('/')[1])).size).toBe(3)
+    expect(await url(a)).toBe(first)
+    expect((await get(first)).status).toBe(200)
   })
 
   it('views of one page keep one copy of its text, each view the version it was opened on', async () => {
@@ -160,15 +173,19 @@ describe('ViewHost — opaque origin (default)', () => {
     }
     const good = await v.frame({ app: NOTES, instanceId, hostOrigin: HOST_ORIGIN })
     const base = `http://127.0.0.1:${port}`
+    const key = new URL(good.url).pathname.split('/')[1]!
+    const other = v.open(NOTES, 'ui://notes/board').instanceId
+    await v.frame({ app: NOTES, instanceId: other, hostOrigin: HOST_ORIGIN })
     for (const url of [
-      good.url.replace(encodeURIComponent(HOST_ORIGIN), encodeURIComponent('http://evil.example')),
-      good.url.replace(/\?.*$/, ''),
-      good.url.replace(SECRET, SECRET.slice(0, -1) + 'x'),
-      good.url.replace(`/${SECRET}`, ''),
-      `${base}/${SECRET}/views/${'A'.repeat(22)}/?host=${encodeURIComponent(HOST_ORIGIN)}`,
-      `${base}/${SECRET}/views/..%2f..%2f/?host=${encodeURIComponent(HOST_ORIGIN)}`,
+      good.url.replace(instanceId, other),
+      good.url.replace(key, 'A'.repeat(43)),
+      good.url.replace(key, SECRET),
+      good.url.replace(`/${key}`, ''),
+      `${base}/${key}/`,
+      `${good.url}more`,
+      `${base}/${key}/views/..%2f..%2f/`,
     ]) {
-      expect((await get(url)).status, url.replace(SECRET, '<secret>')).toBe(404)
+      expect((await get(url)).status, url).toBe(404)
     }
     expect((await get(good.url)).status).toBe(200)
   })
@@ -237,7 +254,7 @@ describe('ViewHost — per-app origin', () => {
     expect((await get(cfg.src!.replace(notes.instanceId, other.instanceId))).status).toBe(404)
     expect((await get(`${appOrigin}/${SECRET}/views/${notes.instanceId}/view`)).status).toBe(404)
     const derived = src.pathname.split('/')[1]!
-    expect((await get(`http://127.0.0.1:${port}/${derived}/views/${notes.instanceId}/?host=${encodeURIComponent(HOST_ORIGIN)}`)).status).toBe(404)
+    expect((await get(`http://127.0.0.1:${port}/${derived}/views/${notes.instanceId}/`)).status).toBe(404)
 
     const otherCfg = pageConfig((await get((await v.frame({ app: OTHER, instanceId: other.instanceId, hostOrigin: HOST_ORIGIN })).url)).body)
     expect(otherCfg.appOrigin).not.toBe(appOrigin)

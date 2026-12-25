@@ -135,7 +135,7 @@ const server: HostServer = new HostServer({
   token,
   allowedOrigins,
   onRpc: router.handle,
-  http: { secret: httpSecret, routes: views.routes },
+  http: views,
 })
 up = true
 port = await server.listen()
