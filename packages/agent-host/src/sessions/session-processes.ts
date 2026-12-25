@@ -7,7 +7,7 @@ import { lossWithoutStop, type RebuildCause, type SessionInfo, type ToolName } f
 import type { SessionRecord } from './session-record.js'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
-import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import type { ToolRegistry } from './tool-registry.js'
 import type { SessionWorktree } from './worktree/port.js'
 import type { SessionContext } from './context/port.js'
@@ -111,7 +111,7 @@ export class SessionProcesses {
     this.own().access.notBeingRemoved(sessionId)
     this.own().tenure.refuseWhileLettingGo()
     const m = this.host.sessionOf(sessionId)
-    const asItIs = () => ({ ...m, live: this.host.handles.has(sessionId) })
+    const asItIs = () => ({ ...this.host.sessionOf(sessionId), live: this.host.handles.has(sessionId) })
     const pick = ++this.picks
     if (m.tool === tool) {
       this.lastPick.set(m, pick)
@@ -129,15 +129,12 @@ export class SessionProcesses {
       throw rpcError(`Cannot use ${tool}: ${d.detail}`, 'tool_not_installed')
     }
     const outdated = () => {
-      if (this.host.meta.get(sessionId) !== m) throw sessionNotFound(sessionId)
+      this.host.sessionOf(sessionId)
       if ((this.lastPick.get(m) ?? 0) > pick) return true
       this.lastPick.set(m, pick)
       return false
     }
     const late = outdated()
-    if (this.processesClosing.has(sessionId)) await this.processesClosing.get(sessionId)
-    if (late || m.tool === tool) return asItIs()
-
     const change = () => {
       if (outdated()) return
       const before = m.interruption ?? null
@@ -148,17 +145,10 @@ export class SessionProcesses {
       if (interruption !== before) this.host.emit({ type: 'interruption', sessionId, interruption })
       this.own().events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
     }
-    const old = this.host.handles.get(sessionId)
-    if (!old) change()
-    else {
-      await this.closing(sessionId, old.dispose().catch(() => {}).then(() => {
-        this.host.dropHandle(sessionId)
-        this.running.delete(sessionId)
-        this.processEnded(sessionId)
-        change()
-      }))
-    }
-
+    await this.closeProcess(sessionId, (hadProcess) => {
+      if (hadProcess) this.processEnded(sessionId)
+      change()
+    }, () => late || m.tool === tool)
     return asItIs()
   }
 
@@ -194,6 +184,20 @@ export class SessionProcesses {
     this.own().externals.stampExternalSynced(sessionId)
     this.own().record.closeStream(sessionId)
     this.endTurnWithProcess(sessionId)
+  }
+
+  async closeProcess(sessionId: string, closed: (hadProcess: boolean) => void, unless = () => false): Promise<void> {
+    try {
+      if (this.processesClosing.has(sessionId)) await this.processesClosing.get(sessionId)
+    } catch {}
+    if (unless()) return
+    const handle = this.host.handles.get(sessionId)
+    if (!handle) return closed(false)
+    await this.closing(sessionId, handle.dispose().catch(() => {}).then(() => {
+      this.host.dropHandle(sessionId)
+      this.running.delete(sessionId)
+      closed(true)
+    }))
   }
 
   private async closing(sessionId: string, going: Promise<void>): Promise<void> {

@@ -45,6 +45,7 @@ const CHANGES = z
         .strict()
         .optional()
         .describe('Writes a theme file as Settings does; pick it afterwards with theme (its id or name).'),
+      sidebarLayout: z.string().optional().describe('Draws the sidebar: the name of a layout get_preferences lists, or a layout file as text (get_preferences sidebarLayout shows the one in use); empty for Centralu\'s own.'),
       deleteThemeFile: z.string().optional().describe('The id of a theme file to remove (kept in the themes folder under .removed); a side that showed it goes back to its preset.'),
       notifications: z
         .object({
@@ -69,19 +70,23 @@ const CHANGES = z
         .describe('When agents compact by themselves.'),
     })
 
+const FOUND_BY = ['sidebar', 'layout', 'appearance', 'look']
+
 export const PREFERENCES = [
   command('preferences', {
     name: 'get_preferences',
     about:
       "Reads the person's settings: theme and the themes to choose from (theme files with their problems), text size, fonts, line height, the notification switches, idle sleep, automatic updates, the models for started agents.",
-    args: z.object({ themeFile: z.string().optional().describe('A theme file id: shows that file in full (its tokens and problems), to edit it with set_preferences themeFile.') }),
-    run: (args, ctx) => flowAnswer(ctx.preferences.get(trimmed(args.themeFile))),
+    args: z.object({ themeFile: z.string().optional().describe('A theme file id: shows that file in full (its tokens and problems), to edit it with set_preferences themeFile.'), sidebarLayout: z.enum(['now', 'rules']).optional().describe('Only the sidebar\'s layout: "now" is the file that draws it, to change it; "rules" is how to write one.') }),
+    tags: FOUND_BY,
+    run: (args, ctx) => flowAnswer(ctx.preferences.get(trimmed(args.themeFile), args.sidebarLayout)),
   }),
   command('preferences', {
     name: 'set_preferences',
     about:
       'Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices). ' +
       'Turning on autoUpdate or updateAgentClis, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.',
+    tags: FOUND_BY,
     asks: () => 'to change their settings',
     args: CHANGES,
     run: (changes, ctx) =>

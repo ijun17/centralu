@@ -7,7 +7,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./client": "./src/client.ts"
+    "./client": "./src/client.ts",
+    "./sidebar-layout": "./src/sidebar-layout/index.ts"
   },
   "dependencies": {
     "zod": "^4.4.3"

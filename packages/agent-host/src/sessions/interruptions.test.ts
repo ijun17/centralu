@@ -673,10 +673,92 @@ describe('a message the process closed on (#3111)', () => {
     const { a, id, h } = await opening(true)
     const { exit } = stoppable(h)
     const { switching } = await pick(a, id, 'codex')
-    await a.mgr.archive.trash.trashSession(id)
+    const deleting = a.mgr.archive.trash.trashSession(id)
     exit()
     await expect(switching).rejects.toMatchObject({ code: 'session_not_found' })
+    await deleting
     expect(store.sessions.listSessions().map((s) => s.id)).not.toContain(id)
+  })
+
+  it('a session deleted while the tool picked for it is checked stays gone, and nothing more is said of it (#3198)', async () => {
+    const { a, id } = await opening(true)
+    let found = () => {}
+    const checked = new Promise<void>((r) => (found = r))
+    const detect = a.codex.detect.bind(a.codex)
+    a.codex.detect = async () => {
+      await checked
+      return detect()
+    }
+    const switching = expect(a.mgr.processes.switchTool(id, 'codex')).rejects.toMatchObject({ code: 'session_not_found' })
+    await a.mgr.archive.trash.trashSession(id)
+    events = []
+    found()
+    await switching
+    expect(events).toEqual([])
+    expect(store.sessions.listSessions().map((s) => s.id)).not.toContain(id)
+  })
+
+  const archive = (a: ReturnType<typeof host>, id: string) => a.mgr.archive.trash.trashSession(id)
+  it.each([
+    ['alone', [archive]],
+    ['while a restart closes its tool', [restart, archive]],
+    ['while a tool switch closes it', [toCodex, archive]],
+    ['and a restart comes within the close', [archive, restart]],
+  ])('is in the session archive as not delivered when the session is archived %s (#3198)', async (_, steps) => {
+    const { a, id, h } = await opening(true)
+    const { exit, ledger } = stoppable(h)
+    h.send('and the docs')
+    await new Promise((r) => setImmediate(r))
+    expect(ledger.waiting).toBe(1)
+
+    const done: Promise<unknown>[] = []
+    for (const step of steps) {
+      done.push(step(a, id))
+      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r))
+    }
+    exit()
+    await Promise.allSettled(done)
+
+    expect(store.trash.isTrashed(id)).toBe(true)
+    expect(a.mgr.processes.running.has(id)).toBe(false)
+    const kept = await a.mgr.archive.trash.readTrashed(id, 50)
+    expect(kept.map((m) => m.payload).filter((p) => JSON.stringify(p).includes('undelivered'))).toEqual([expect.objectContaining({ type: 'notice', undelivered: ['and the docs'] })])
+  })
+
+  it('a session is archived although the close it waited for failed (#3198)', async () => {
+    const { a, id, h } = await opening(true)
+    const { exit } = stoppable(h)
+    const failing = vi.spyOn(a.mgr.record, 'closeStream').mockImplementationOnce(() => {
+      throw new Error('the store is busy')
+    })
+    const restarting = expect(restart(a, id)).rejects.toThrow('the store is busy')
+    const archiving = archive(a, id)
+    exit()
+    await Promise.all([restarting, archiving])
+    expect(failing).toHaveBeenCalled()
+    expect(store.trash.isTrashed(id)).toBe(true)
+  })
+
+  it.each([
+    ['a restart closes its tool', restart],
+    ['it goes to sleep', (a: ReturnType<typeof host>, id: string) => a.mgr.processes.sleepSession(id)],
+  ])('a session deleted while %s starts no tool again, not for a message that waits for the close either (#3198)', async (_, close) => {
+    const { a, id, h } = await opening(true)
+    a.claude.capabilities.backgroundTasks = true
+    h.answer('done')
+    const { exit } = stoppable(h)
+    const started = vi.spyOn(a.claude, 'createSession')
+    const closing = close(a, id)
+    expect(a.mgr.processes.processesClosing.has(id)).toBe(true)
+    const sent = a.mgr.inputs.send(id, 'and the tests', undefined, { fromPerson: true })
+    await new Promise((r) => setImmediate(r))
+    const deleting = archive(a, id)
+    await new Promise((r) => setImmediate(r))
+    exit()
+    await Promise.allSettled([closing, sent, deleting])
+    expect(store.trash.isTrashed(id)).toBe(true)
+    expect(started).not.toHaveBeenCalled()
+    expect(a.mgr.processes.resuming.size).toBe(0)
   })
 
   it('a tool picked earlier whose check ends later does not replace the one picked after it, and answers with that one (#3192)', async () => {

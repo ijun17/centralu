@@ -1,4 +1,4 @@
-import { Fragment, memo, type Dispatch, type SetStateAction } from 'react'
+import { Fragment, memo } from 'react'
 import type { SessionSummary } from '@cc/core'
 import { childrenGroupKey } from '../../../store/foldGroups.js'
 import { useStore } from '../../../store/store.js'
@@ -9,11 +9,11 @@ import { IconButton } from '../../../components/IconButton.jsx'
 import { Fold } from '../../../components/Fold.jsx'
 import { MAX_LEVEL, ROW_CONTENT, rowButton, rowMenuSpot, type RowLevel } from '../layout.js'
 import { GroupToggle } from './GroupToggle.jsx'
-import { StarMark } from '../marks/StarMark.jsx'
-import { ReplacingMark } from '../marks/ReplacingMark.jsx'
+import { SessionBadges } from '../marks/SessionBadges.jsx'
 import { foldKeys } from './groupFold.js'
 import { SessionRow } from './SessionRow.jsx'
 import { SessionNameInput } from './SessionNameInput.jsx'
+import type { RowsUi } from './rowsUi.js'
 import { SessionMenu } from '../menus/SessionMenu.jsx'
 import { SessionMark, SessionMarkName } from './SessionChildRow.jsx'
 import { holdsSession, treeRows, type TreeRow } from '../tree.js'
@@ -78,13 +78,7 @@ function SessionListRowView({
   inApp?: boolean
   onReorder: (rowId: string, draggedId: string, before: boolean) => void
   focusedSessionId: string | null
-  renaming: string | null
-  setRenaming: (id: string | null) => void
-  sessionMenu: { id: string; el: HTMLElement } | null
-  setSessionMenu: Dispatch<SetStateAction<{ id: string; el: HTMLElement } | null>>
-  setHandingOff: (id: string | null) => void
-  setConfirming: (id: string | null) => void
-}) {
+} & RowsUi) {
   const focusSession = useStore((s) => s.focusSession)
   const renameSession = useStore((s) => s.rename)
   const setGroupsFolded = useStore((s) => s.setGroupsFolded)
@@ -104,6 +98,7 @@ function SessionListRowView({
       onScreen={focused || hidesScreen || renaming === s.id}
       draggable={renaming !== s.id}
       onPress={() => focusSession(s.id)}
+      onMenu={(el) => setSessionMenu({ id: s.id, el })}
       onReorder={(draggedId, before) => onReorder(s.id, draggedId, before)}
     >
       {renaming === s.id ? (
@@ -131,27 +126,7 @@ function SessionListRowView({
             >
               <SessionMarkName {...marked} />
               {elsewhere && <MachineBadgePlaceholder ref={badge.ref} machine={elsewhere} />}
-              {s.starred && <StarMark testId={`star-mark-${s.id}`} />}
-              <ReplacingMark sessionId={s.id} />
-              {s.merged && (
-                <span
-                  className="shrink-0 rounded-md border border-line px-1 text-2xs leading-body text-ink-faint"
-                  data-testid={`merged-badge-${s.id}`}
-                  title="Branch merged into the trunk — safe to clean up from the delete dialog"
-                >
-                  merged
-                </span>
-              )}
-              {s.pr && !s.merged && (
-                <span
-                  className="shrink-0 rounded-md border border-line px-1 text-2xs leading-body text-ink-faint"
-                  data-testid={`pr-badge-${s.id}`}
-                  title={`Pull request #${s.pr.number} — ${s.pr.state}\n${s.pr.url}`}
-                >
-                  #{s.pr.number}
-                  {s.pr.state === 'closed' ? ' ✕' : ''}
-                </span>
-              )}
+              <SessionBadges s={s} />
             </button>
             {elsewhere && (
               <MachineBadge

@@ -48,6 +48,12 @@ describe('find and help', () => {
     expect((await run({}, 'find', { words: [word] })).text).toMatch(/^\d+ commands? match(es)?:\n- list_reports: Lists the HTML reports here and on linked machines: title, file and date\./)
   })
 
+  it.each(['sidebar', 'layout', 'appearance', 'look'])('finds both preferences commands by %j, a word only their arguments have (#3197)', async (word) => {
+    const { text } = await run({}, 'find', { words: [word] })
+    expect(text).toContain('\n- get_preferences')
+    expect(text).toContain('\n- set_preferences')
+  })
+
   it.each([
     [['create_sub', 'session', 'subagent'], 'Another tool does this: sessions(action="create_sub", args={task: "…"}): a new session that works for you, in your project and under you in the sidebar; this is the subagent to start when asked for one.'],
     [['create', 'session'], 'Another tool does this: sessions(action="create", args={project: "…", task: "…"}): a new session in any project.'],
