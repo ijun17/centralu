@@ -9,7 +9,7 @@ import { adapter, create, project, repo, root, store, useWorktreeRepo, useWorktr
 
 useWorktreeWorld()
 
-const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } = realOs().files
+const { existsSync, mkdirSync, readFileSync, readdirSync, realpathNativeSync, rmSync, symlinkSync, writeFileSync } = realOs().files
 const { join } = realOs().paths.path
 const git = (cwd: string, ...args: string[]) => fixtureGit(cwd, args).trim()
 
@@ -40,7 +40,7 @@ function atFirstDeletion(folder: () => string, run: (folder: string) => Promise<
   const rm = realOs().files.promises.rm
   let ran = 0
   vi.spyOn(realOs().files.promises, 'rm').mockImplementation(async (target, o) => {
-    if (ran === 0 && realOs().paths.inside(folder(), String(target))) {
+    if (ran === 0 && [folder(), realpathNativeSync(folder())].some((at) => realOs().paths.inside(at, String(target)))) {
       ran++
       await run(folder())
     }
@@ -176,7 +176,7 @@ describe('a removal of a worktree folder (#3206)', () => {
     const s = await create(true)
     await archive(s, { deleteWorktree: true })
     const held = wtMgr.worktree.worktrees.worktreeCleanup
-    held.set('another', realOs().files.realpathSync(s.worktree!.path))
+    held.set('another', realpathNativeSync(s.worktree!.path))
 
     await expect(purge(s)).rejects.toThrow(`Could not remove the worktree at ${s.worktree!.path}: it is being removed right now. It stays in the session archive; remove the folder or fix the cause, then delete it again.`)
 
