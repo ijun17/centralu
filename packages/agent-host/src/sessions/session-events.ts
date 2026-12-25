@@ -242,11 +242,11 @@ export class SessionEvents {
   private shareOf(e: Extract<NormalizedEvent, { type: 'context_update' }>): NormalizedEvent {
     const m = this.host.meta.get(e.sessionId)
     if (!m) return e
-    this.own().context.modelWindows.note(m, e.window, e.model)
-    const { window, capped } = this.own().context.modelWindows.shareWindow(m, e.window)
-    const { compactAt: said, ...rest } = e
+    const model = (this.own().processes.running.get(m.id) ?? m).model
+    const window = this.own().context.modelWindows.shareWindow({ ...m, model }, e)
+    const { compactAt: said, capped: _capped, ...rest } = e
     const compactAt = said !== undefined && said > 0 && said < window ? said : null
-    return { ...rest, window, ...(capped ? { capped: true } : {}), ...(compactAt !== null ? { compactAt } : {}) }
+    return { ...rest, window, ...(compactAt !== null ? { compactAt } : {}) }
   }
 
   applyStateHint(e: NormalizedEvent, m: Readonly<SessionInfo>): void {

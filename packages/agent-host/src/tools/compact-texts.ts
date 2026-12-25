@@ -7,7 +7,7 @@ const COMPACT_CALL = call('sessions', 'compact', { then: FILL })
 const notCompacted: CompactTexts['notCompacted'] = ({ used, floor }) =>
   used === null
     ? 'no size of the context was read since the last compaction, so it could not be told to be over the floor'
-    : `the context was ${Math.round(used / 1000)}k tokens, under the ${floor / 1000}k floor`
+    : `the context was ${Math.round(used / 1000)}k tokens, under the ${Math.round(floor / 1000)}k floor`
 
 export const COMPACT_TEXTS: CompactTexts = {
   contextFilling: ({ second, percent, used, point }) =>
@@ -21,7 +21,7 @@ export const COMPACT_TEXTS: CompactTexts = {
     [
       why === null
         ? notice('The compaction you asked for is done. This is the step you set with `then`.')
-        : notice(`Your request to compact did not compact the conversation (${why}), so it is as it was. This is the step you set with \`then\`. Asking again before anything changed gets the same answer.`),
+        : notice(`Your request to compact did not compact the conversation (${why}). This is the step you set with \`then\`. Asking again before anything changed gets the same answer.`),
       ...(ahead ? ['A message from the person ran before the compaction and came first: what they asked weighs more than this step.'] : []),
       ...(focusAside ? [`This tool's compact takes no focus. What you asked the summary to keep: ${focusAside}`] : []),
       '',
@@ -46,7 +46,7 @@ export function compactAnswer(o: CompactOutcome): { text: string; isError?: true
     case 'then_too_long':
       return { text: `\`then\` is ${o.length} characters, over the ${o.max} a request takes. Nothing was asked: put the plan in a file and name it in a shorter \`then\`.`, isError: true }
     case 'under_floor':
-      return { text: `Not compacted: the context is ${Math.round(o.used / 1000)}k tokens, under the ${o.floor / 1000}k floor. Continue in this turn; ask again when it is over.` }
+      return { text: `Not compacted: the context is ${Math.round(o.used / 1000)}k tokens, under the ${Math.round(o.floor / 1000)}k floor. Continue in this turn; ask again when it is over.` }
     case 'refused_again':
       return { text: `Not compacted (${notCompacted(o)}); nothing has changed since your last request, so no new turn is made for it. Continue in this turn.` }
     case 'joined': {
@@ -58,7 +58,7 @@ export function compactAnswer(o: CompactOutcome): { text: string; isError?: true
       const after = o.then
         ? `The next turn starts from the summary with your \`then\`${o.aside ? " (the focus line at its head: this tool's compact takes none)" : ''}. If nothing is compacted, \`then\` still comes as your next turn, with a line saying why. End your turn now.`
         : `The next turn starts from the summary.${o.aside ? " This tool's compact takes no focus, so the focus line is not applied." : ''} Finish and answer as usual.`
-      const text = `Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over ${o.floor / 1000}k tokens. ${after}`
+      const text = `Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over ${Math.round(o.floor / 1000)}k tokens. ${after}`
       if (!o.replaced) return { text }
       const parts = [o.replaced.focus ? 'the focus line' : null, o.replaced.then ? '`then`' : null].filter(Boolean)
       return { text: `Already asked${parts.length ? ` (${parts.join(' and ')} ${parts.length > 1 ? 'are' : 'is'} replaced)` : ''}. ${text}` }

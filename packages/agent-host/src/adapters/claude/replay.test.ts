@@ -94,6 +94,8 @@ describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`
     expect(of(events, 'tool_call').map((c) => c.summary.tool)).toEqual(['Write'])
     expect(of(events, 'files_touched')).toHaveLength(1)
     expect(of(events, 'error')).toEqual([])
+    expect(of(events, 'context_update').at(-1)).toMatchObject({ window: 1_000_000, model: 'claude-haiku-5-5' })
+    expect(of(events, 'context_update').at(-1)).not.toHaveProperty('capped')
   })
 
   it('tools: a read is not asked, the edit and the command are, once each; the edit marks its file', async () => {

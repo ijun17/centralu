@@ -19,7 +19,7 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' |
 
 export type SessionProcessesOwn = {
   readonly access: Pick<SessionAccess, 'notBeingRemoved'>
-  readonly context: Pick<SessionContext, 'modelWindows' | 'selfCompaction'>
+  readonly context: Pick<SessionContext, 'selfCompaction'>
   readonly events: Pick<SessionEvents, 'onEvent' | 'settleState'>
   readonly externals: Pick<ExternalConversations, 'stampExternalSynced'>
   readonly launchInputs: Pick<LaunchInputs, 'settingFilesFor'>
@@ -185,7 +185,6 @@ export class SessionProcesses {
     if (!this.sessionIdle(sessionId).idle || this.inputQueued(sessionId) || this.waitsOn(sessionId).length > 0) return false
     this.host.dropHandle(sessionId)
     this.running.delete(sessionId)
-    this.own().context.modelWindows.forget(sessionId)
     this.host.emit({ type: 'session_live', sessionId, live: false, reason: 'asleep' })
     await this.closing(sessionId, h.dispose().catch(() => {}).then(() => this.processEnded(sessionId)))
     return true
