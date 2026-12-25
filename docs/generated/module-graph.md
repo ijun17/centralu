@@ -123,9 +123,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | sessions | 1 |
 | preferences | window | 1 |
 | projects | base/kernel | 19 |
-| projects | base/lifecycle | 3 |
+| projects | base/lifecycle | 5 |
 | projects | base/link | 2 |
-| projects | base/os | 20 |
+| projects | base/os | 21 |
 | projects | base/store | 1 |
 | projects | miniapps/main | 1 |
 | projects | projects/workspace | 5 |
@@ -142,7 +142,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/agents | 1 |
 | reports | base/kernel | 3 |
 | reports | base/link | 4 |
-| reports | base/os | 7 |
+| reports | base/os | 8 |
 | reports | base/store | 1 |
 | reports | base/transport | 2 |
 | sessions | base/agents | 27 |
