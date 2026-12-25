@@ -48,18 +48,18 @@ async function heightsWhileMoving(list: Locator, final?: number): Promise<number
 
 const slowFolds = (page: Page) => page.addStyleTag({ content: '.cc-fold, .cc-fold[data-drawn] { transition-duration: 4s !important; }' })
 
-async function heightsAlongTransition(list: Locator): Promise<{ property: string; heights: number[] }> {
+async function heightsAlongTransition(list: Locator): Promise<{ property: string; heights: number[]; headers: number[][] }> {
   return list.evaluate((el) => {
     const t = el.getAnimations().filter((a) => a instanceof CSSTransition && a.transitionProperty === 'grid-template-rows')
     if (t.length !== 1) throw new Error(`expected one grid-template-rows transition, found ${t.length}`)
     const a = t[0] as CSSTransition
     a.pause()
     const total = Number(a.effect?.getComputedTiming().endTime)
-    const heights = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+    const seen = [0, 0.25, 0.5, 0.75, 1].map((f) => {
       a.currentTime = f * total
-      return el.getBoundingClientRect().height
+      return { height: el.getBoundingClientRect().height, headers: [...document.querySelectorAll('section > header')].map((h) => h.getBoundingClientRect().y) }
     })
-    return { property: a.transitionProperty, heights }
+    return { property: a.transitionProperty, heights: seen.map((s) => s.height), headers: seen.map((s) => s.headers) }
   })
 }
 
@@ -81,6 +81,27 @@ export function sidebarFoldTests() {
     await page.clock.runFor(SIDEBAR_FOLD_MS + 1)
     await expect(rows(page, 'alpha')).toHaveCount(0)
     await expect(page.getByTestId('project-fold-alpha')).toHaveAttribute('aria-label', 'Expand alpha')
+  })
+
+  test('Fold: a project that opens or closes keeps its own row and everything above it still, and its space comes with its rows', async ({ page }) => {
+    await page.clock.install()
+    await setup(page, { projects: ['/tmp/alpha', '/tmp/beta', '/tmp/gamma'] })
+    for (const project of ['alpha', 'beta', 'gamma']) await newSession(page, project)
+    await page.clock.pauseAt(new Date(Date.now() + 60_000))
+    await slowFolds(page)
+    const row = async (name: string) => (await header(page, name).boundingBox())!
+    const [alpha, beta] = [await row('alpha'), await row('beta')]
+    for (const [toggle, first] of [['closing', false], ['opening', true]] as const) {
+      await page.getByTestId('project-fold-beta').click()
+      await expect(region(page, 'beta')).toHaveAttribute('data-fold', toggle)
+      const { heights, headers } = await heightsAlongTransition(region(page, 'beta'))
+      for (const at of headers) expect(at.slice(0, 2), toggle).toEqual([alpha.y, beta.y])
+      const shut = first ? 0 : 4
+      expect(heights[shut], toggle).toBe(0)
+      expect(headers[shut]![2], toggle).toBeCloseTo(beta.y + beta.height, 0)
+      await region(page, 'beta').evaluate((el) => el.getAnimations().forEach((a) => a.finish()))
+      await page.clock.runFor(SIDEBAR_FOLD_MS + 1)
+    }
   })
 
   test('Fold: resting on a folded project row or its buttons does not expand it', async ({ page }) => {

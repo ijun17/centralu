@@ -210,9 +210,12 @@ describe('Tauri permissions', () => {
 
   it('the middle of the top bar agrees across the config, Rust and the screen', () => {
     const header = readFileSync(join(ROOT, 'packages/ui/src/app/App.tsx'), 'utf8')
-    const m = /className="box-content flex h-([\d.]+) shrink-0 items-center gap-\d+ border-b [^"]*\bpt-px\b/.exec(header)
-    expect(m, 'could not find the top bar\'s h-* class with the pixel under the window\'s edge line').toBeTruthy()
-    const middle = 1 + (Number(m![1]) * 4) / 2
+    expect(header, 'could not find the top bar\'s h-header with the pixel under the window\'s edge line').toMatch(
+      /className="box-content flex h-header shrink-0 items-center gap-\d+ border-b [^"]*\bpt-px\b/,
+    )
+    const height = /--spacing-header: (\d+)px;/.exec(readFileSync(join(ROOT, 'packages/ui/src/styles/index.css'), 'utf8'))
+    expect(height, 'could not find --spacing-header in index.css').toBeTruthy()
+    const middle = 1 + Number(height![1]) / 2
     const BUTTON = 12
 
     const conf = JSON.parse(

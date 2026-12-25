@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { isInTurn, type SessionSummary } from '@cc/core'
 import { useStore, type AppState } from '../../store/store.js'
 import { useSelectedSessionId } from '../../store/selectors.js'
-import { INDENT, rowMenuSpot } from './layout.js'
+import { GROUP_END, ROW_PAD, menuRow, rowMenuSpot, rowStart } from './layout.js'
 import { RowMenu } from './menus/RowMenu.jsx'
 import { MenuItem, thenClose } from '../../components/Menu.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
@@ -12,7 +12,6 @@ import { CrownIcon, DotsIcon } from '../../components/icons.jsx'
 import { SESSION_MIME } from './reorder.js'
 import { SessionChildRow } from './rows/SessionChildRow.jsx'
 import { Fold } from '../../components/Fold.jsx'
-import { sidebarTileClass } from './GridButton.jsx'
 
 export function AssistantButton() {
   const view = useStore((s) => s.view)
@@ -23,7 +22,7 @@ export function AssistantButton() {
   return (
     <div>
       <button
-        className={sidebarTileClass(active)}
+        className={menuRow(active)}
         onClick={() => void open()}
         draggable={!!id}
         onDragStart={(e) => {
@@ -40,7 +39,7 @@ export function AssistantButton() {
         }
       >
         <CrownIcon />
-        <span className="truncate font-medium tracking-tight">Assistant</span>
+        <span className="truncate">Assistant</span>
       </button>
       <AssistantChildren assistantId={id} view={view} />
     </div>
@@ -92,12 +91,12 @@ function AssistantChildren({ assistantId, view }: { assistantId: string | null; 
   const row = (s: SessionSummary) => <AssistantChildRow key={s.id} s={s} setConfirming={(on) => setConfirmingId(on ? s.id : null)} />
   return (
     <>
-      <Fold open={shown} quick className={current.length > 0 || earlier.length > 0 ? 'pt-0.5' : undefined} testId="assistant-fold">
+      <Fold open={shown} quick className={current.length > 0 || earlier.length > 0 ? GROUP_END : undefined} testId="assistant-fold">
         <ul data-testid="assistant-children">
           {current.map(row)}
           {earlier.length > 0 && (
             <>
-              <li className={`${INDENT[2]} pt-1 text-2xs text-ink-faint`} data-testid="assistant-children-earlier">
+              <li className={`${rowStart(1)} ${ROW_PAD} pt-1 text-2xs text-ink-faint`} data-testid="assistant-children-earlier">
                 Started by an earlier assistant
               </li>
               {earlier.map(row)}
@@ -120,9 +119,7 @@ function AssistantChildRow({ s, setConfirming }: { s: SessionSummary; setConfirm
       testId={`assistant-child-row-${s.id}`}
       actions={
         <>
-          <span
-            className={rowMenuSpot(!!menu)}
-          >
+          <span className={rowMenuSpot(!!menu)}>
             <IconButton
               label={`Actions for ${s.name}`}
               onClick={(e) => {

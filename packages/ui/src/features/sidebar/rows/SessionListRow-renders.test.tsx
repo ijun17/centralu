@@ -8,6 +8,7 @@ import { useCounts, useSidebarSessionsOf } from '../../../store/selectors.js'
 import { useStore } from '../../../store/store.js'
 import { resetStore, sessionInfo } from '../../../store/store.test-helpers.js'
 import { groupProjectAppSessions } from '../tree.js'
+import { childrenGroupKey } from '../../../store/foldGroups.js'
 
 const drawn: string[] = []
 vi.mock('./SessionRow.jsx', () => ({
@@ -80,6 +81,16 @@ describe('an event of one session (perf:memory background)', () => {
     expect(blocks).not.toContain('p2')
     dispatch({ type: 'state_change', sessionId: 'b1', state: 'working' })
     expect(blocks).toContain('p2')
+  })
+})
+
+describe('a folded row (#3189)', () => {
+  it('is drawn again when the session on screen moves in below the sessions it holds', () => {
+    const { prefs, sessions } = useStore.getState()
+    act(() => useStore.setState({ prefs: { ...prefs, foldedGroups: [childrenGroupKey('a1')] }, view: 'focus', focusedSessionId: 'a2' }))
+    drawn.length = 0
+    act(() => useStore.setState({ sessions: { ...sessions, a2: { ...sessions.a2!, parentSessionId: 'a3' } } }))
+    expect(drawn).toContain('a1')
   })
 })
 
