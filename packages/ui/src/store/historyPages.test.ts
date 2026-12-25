@@ -152,6 +152,35 @@ describe('prependPage: an older page above the screen', () => {
   })
 })
 
+describe('a message of the person whose fate is not known, with rows below it when the page lands', () => {
+  const sent = () => live({ kind: 'user', text: 'SENT', pending: true })
+  const states = (items: ChatItem[]) => items.map((it) => (it.kind === 'user' && it.pending ? `${it.text} pending` : text(it)))
+  const around = (...unsure: ChatItem[]) => [live({ kind: 'user', storedSeq: 100, text: 'L100' }), ...unsure, live({ kind: 'assistant', storedSeq: 102, text: 'L102' })]
+
+  it.each([
+    { what: 'arrived: is one with its row', unsure: 1, arrived: true, shown: ['L100', 'SENT', 'L102'] },
+    { what: 'did not arrive: stays, still pending', unsure: 1, arrived: false, shown: ['L100', 'L102', 'SENT pending'] },
+    { what: 'was sent twice and arrived once: one of each', unsure: 2, arrived: true, shown: ['L100', 'SENT', 'L102', 'SENT pending'] },
+  ])('$what', ({ unsure, arrived, shown }) => {
+    const stored = [said(100, 'L100'), ...(arrived ? [said(101, 'SENT')] : []), answered(102, 'L102')]
+    const have = around(...Array.from({ length: unsure }, sent))
+    expect(states(mergePage(have, messagesToChat(stored), stored))).toEqual(shown)
+  })
+
+  it('is not taken for an earlier message with the same words that is on hand', () => {
+    const stored = [said(100, 'SENT'), answered(102, 'L102')]
+    const have = [live({ kind: 'user', storedSeq: 100, text: 'SENT' }), sent(), live({ kind: 'assistant', storedSeq: 102, text: 'L102' })]
+    expect(states(mergePage(have, messagesToChat(stored), stored))).toEqual(['SENT', 'L102', 'SENT pending'])
+  })
+
+  it('is not cut off with the oldest rows, which go once it is settled', () => {
+    const rows = Array.from({ length: 200 }, (_, i) => live({ kind: 'assistant', storedSeq: i + 1, text: `L${i + 1}` }))
+    const withSent = (pending: boolean) => [...rows.slice(0, 20), { ...sent(), pending } as ChatItem, ...rows.slice(20)]
+    expect(trimWindow(withSent(true), LEFT_ROWS)).toBeNull()
+    expect(trimWindow(withSent(false), LEFT_ROWS)?.oldestSeq).toBe(151)
+  })
+})
+
 describe('keptAbove: the pages already read back above a re-read page', () => {
   const page = [said(101, 'L101'), answered(102, 'L102')]
   const from = (oldestSeq: number, gap?: { after: number; before: number }) => ({ oldestSeq, more: true, loading: false, gap })

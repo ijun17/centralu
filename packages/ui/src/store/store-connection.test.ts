@@ -502,6 +502,15 @@ describe('a message sent at the instant of disconnect (#173)', () => {
     }
   })
 
+  it('a message that never arrived comes back as a draft, also when rows of the session came in below it first', async () => {
+    const { mock } = await unsureIn(['busy', 'WORDS'])
+    mock.heldMessages.set('busy', [{ sessionId: 'busy', seq: 1, role: 'user', kind: 'text', payload: { text: 'from another window' }, ts: 1 }])
+    mock.emit({ type: 'user_message', sessionId: 'busy', seq: 1, text: 'from another window' })
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(draft('busy')).toBe('WORDS'))
+    expect(useStore.getState().chat.busy).toMatchObject([{ text: 'from another window' }])
+  })
+
   it('two messages of one session that never arrived come back in the order they were written', async () => {
     const { mock } = await unsureIn(['two', 'FIRST'], ['two', 'SECOND'])
     mock.setConnectionState('connected')
