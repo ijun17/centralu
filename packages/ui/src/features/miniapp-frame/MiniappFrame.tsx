@@ -7,7 +7,7 @@ import { usePlatform } from '../../app/PlatformProvider.js'
 import { useStore } from '../../store/store.js'
 import { viewReconnect } from '../../store/viewReconnect.js'
 import { DragRelay } from './dragRelay.js'
-import { framesFollowZoom } from './frameZoom.js'
+import { pageZoom } from './frameZoom.js'
 import { activeTheme, readHostStyles } from './hostStyles.js'
 import { settlingHeight } from './settlingHeight.js'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
@@ -64,14 +64,14 @@ function keepAlive(bridge: AppBridge, token: string | number | undefined, beats:
   }
 }
 
-function hostContext(scale: number, el: Element | null, fill = false): McpUiHostContext {
+function hostContext(scale: number, el: Element | null, filled: Element | null): McpUiHostContext {
   const { theme, variables, centralu } = readHostStyles(el)
   return {
     theme,
     platform: 'desktop',
     displayMode: 'inline',
     availableDisplayModes: ['inline'],
-    containerDimensions: fill ? fillDimensions(el) : { maxHeight: MAX_HEIGHT },
+    containerDimensions: filled ? pageSize(filled, scale) : { maxHeight: MAX_HEIGHT },
     locale: navigator.language,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     ...(Object.keys(variables).length ? { styles: { variables: variables as McpUiStyles } } : {}),
@@ -83,10 +83,10 @@ function withScheme(url: string, theme: McpUiTheme): string {
   return `${url.split('#')[0]}#color-scheme=${theme}`
 }
 
-function fillDimensions(el: Element | null): McpUiHostContext['containerDimensions'] {
-  const h = el?.clientHeight ?? 0
-  const w = el?.clientWidth ?? 0
-  return h > 0 && w > 0 ? { height: h, width: w } : { maxHeight: MAX_HEIGHT }
+function pageSize(frame: Element, scale: number): McpUiHostContext['containerDimensions'] {
+  const height = Math.floor(frame.clientHeight * pageZoom(scale))
+  const width = Math.floor(frame.clientWidth * pageZoom(scale))
+  return height > 0 && width > 0 ? { height, width } : { maxHeight: MAX_HEIGHT }
 }
 
 type Phase = 'loading' | 'reconnecting' | 'ready' | 'error' | 'closed'
@@ -108,7 +108,6 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
   const [phase, setPhase] = useState<Phase>('loading')
   const [error, setError] = useState<string | null>(null)
   const [height, setHeight] = useState(INITIAL_HEIGHT)
-  const [followsZoom] = useState(framesFollowZoom)
   const [linkAsk, setLinkAsk] = useState<LinkAsk | null>(null)
   const [theme, setTheme] = useState<McpUiTheme>(activeTheme)
   const [themeRevision, setThemeRevision] = useState(0)
@@ -185,7 +184,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
           sandbox: { csp: frame.sandbox.csp, permissions: frame.sandbox.permissions },
           experimental: { [CHANGED_NOTIFICATION]: {} },
         },
-        { hostContext: hostContext(scaleRef.current, boxRef.current, fillRef.current) },
+        { hostContext: hostContext(scaleRef.current, boxRef.current, fillRef.current ? iframe : null) },
       )
       const from = { projectId, instanceId }
       const live = bridge
@@ -226,7 +225,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
       }
       bridge.oninitialized = () => {
         if (cancelled || !bridge) return
-        bridge.setHostContext(hostContext(scaleRef.current, boxRef.current, fillRef.current))
+        bridge.setHostContext(hostContext(scaleRef.current, boxRef.current, fillRef.current ? iframe : null))
         sent.current.change = changeRef.current
         setPhase('ready')
       }
@@ -324,14 +323,14 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
   useEffect(() => {
     const b = bridgeRef.current
     if (phase !== 'ready' || !b) return
-    b.setHostContext(hostContext(scale, boxRef.current, fill))
+    b.setHostContext(hostContext(scale, boxRef.current, fill ? iframeRef.current : null))
   }, [phase, scale, fill, themeRevision])
 
   useEffect(() => {
-    const box = boxRef.current
-    if (!fill || phase !== 'ready' || !box || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => bridgeRef.current?.setHostContext(hostContext(scaleRef.current, box, true)))
-    ro.observe(box)
+    const iframe = iframeRef.current
+    if (!fill || phase !== 'ready' || !iframe || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => bridgeRef.current?.setHostContext(hostContext(scaleRef.current, boxRef.current, iframe)))
+    ro.observe(iframe)
     return () => ro.disconnect()
   }, [fill, phase])
 
@@ -399,7 +398,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
         data-testid="app-frame-iframe"
         className={`block rounded-md border border-line ${fill ? 'min-h-0 w-full flex-1' : 'box-content w-[calc(100%-2px)]'}`}
         style={{
-          ...(fill ? {} : { height: followsZoom ? height : `calc(${height}px / var(--text-zoom))` }),
+          ...(fill ? {} : { height: height / pageZoom(scale) }),
           display: phase === 'ready' || phase === 'loading' || phase === 'reconnecting' ? 'block' : 'none',
           colorScheme: theme,
         }}

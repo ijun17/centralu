@@ -37,11 +37,19 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => !!(window as any).__appFrame)
 })
 
-type Props = { appId: string; projectId?: string | null; instanceId: string; toolInput?: unknown; toolResult?: unknown; changeSignal?: number }
+type Props = { appId: string; projectId?: string | null; instanceId: string; toolInput?: unknown; toolResult?: unknown; changeSignal?: number; fill?: boolean; className?: string }
 
 async function mount(page: Page, key: string, props: Props) {
   await page.evaluate(({ k, p }) => (window as any).__appFrame.mount(k, p), { k: key, p: props })
   await expect(page.getByTestId(`frame-${key}`).getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
+}
+
+async function setTextSize(page: Page, textSize: number) {
+  await page.waitForFunction(() => (window as any).__store.getState().connection === 'connected')
+  await page.evaluate((size) => {
+    ;(window as any).__typography({ textSize: size })
+    ;(window as any).__store.setState((s: any) => ({ prefs: { ...s.prefs, textSize: size } }))
+  }, textSize)
 }
 
 function view(page: Page, key: string): FrameLocator {
@@ -193,14 +201,14 @@ test('theme and font size go out in the host context, and changing font size sen
 
 for (const textSize of [0.925, 1, 1.25]) {
   test(`at text size ${textSize} a view gets the height its content asked for, to the pixel, and a view as tall as its window keeps its first height`, async ({ page }) => {
-    await page.evaluate((size) => {
-      ;(window as any).__typography({ textSize: size })
+    await setTextSize(page, textSize)
+    await page.evaluate(() => {
       const heights: number[] = ((window as any).__fullHeights = [])
       window.addEventListener('message', (e) => {
         const view = document.querySelector<HTMLIFrameElement>('[data-testid="frame-full-height"] iframe')?.contentWindow
         if (view && e.source === view && e.data.method === 'ui/notifications/size-changed') heights.push(e.data.params.height)
       })
-    }, textSize)
+    })
     const fullHeights = () => page.evaluate(() => (window as any).__fullHeights as number[])
     for (const appId of ['full-height', 'fixture']) {
       await mount(page, appId, { appId, projectId: null, instanceId: fx.open({ projectId: null, appId }, `ui://${appId}/main`) })
@@ -210,6 +218,34 @@ for (const textSize of [0.925, 1, 1.25]) {
     await expect.poll(() => content.evaluate(() => Math.abs(window.innerHeight - Math.ceil(document.documentElement.getBoundingClientRect().height)))).toBeLessThanOrEqual(1)
     expect(await content.evaluate(() => window.innerWidth - document.documentElement.clientWidth)).toBe(0)
     expect(await fullHeights()).toEqual([160])
+  })
+}
+
+for (const textSize of [0.85, 1.25]) {
+  test(`a view that fills its place is told the size its page has, at text size 1 and once it is ${textSize}`, async ({ page }) => {
+    await page.addStyleTag({ content: '.pinned-size { width: 400px; height: 300px }' })
+    await mount(page, 'fixture', { appId: 'fixture', projectId: null, instanceId: fx.open({ projectId: null, appId: 'fixture' }, 'ui://fixture/main'), fill: true, className: 'pinned-size flex flex-col' })
+    const content = await innerFrame(page, 'fixture')
+    const offBy = (fontScale: number) =>
+      content.evaluate((scale) => {
+        const told = { fontScale: 0, width: 0, height: 0 }
+        for (const li of document.querySelectorAll<HTMLElement>('li[data-k="connected"], li[data-k="host-context-changed"]')) {
+          const said = JSON.parse(li.textContent!.slice(li.dataset.k!.length + 1))
+          const context = said.hostContext ?? said
+          Object.assign(told, context.containerDimensions, context.centralu && { fontScale: context.centralu.fontScale })
+        }
+        return told.fontScale === scale ? Math.max(Math.abs(told.width - window.innerWidth), Math.abs(told.height - window.innerHeight)) : null
+      }, fontScale)
+    const toldRight = (fontScale: number) =>
+      expect
+        .poll(async () => {
+          const off = await offBy(fontScale)
+          return off !== null && off <= 1
+        })
+        .toBe(true)
+    await toldRight(1)
+    await setTextSize(page, textSize)
+    await toldRight(textSize)
   })
 }
 
