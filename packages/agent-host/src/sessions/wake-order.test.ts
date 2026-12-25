@@ -78,7 +78,8 @@ describe('a send while the session wakes (#839)', () => {
   it.each([
     { what: 'answers with the message once the session is awake', fails: false, texts: ['first'] },
     { what: 'answers without it once the start has failed', fails: true, texts: [] },
-  ])('a read that waits for the messages on their way $what; one that does not wait answers at once (#3225)', async ({ fails, texts }) => {
+  ])('a read that waits for the messages on their way $what; one that does not wait, or for another session, answers at once (#3225)', async ({ fails, texts }) => {
+    const other = (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
     const { t, held } = await asleep()
     const rpc = createRpcHandler(w.mgr, w.adapters)
     const said = async (settled?: true) => ((await rpc('messages.load', { sessionId: t, role: 'user', ...(settled ? { settled } : {}) })) as { payload: { text: string } }[]).map((m) => m.payload.text)
@@ -90,6 +91,7 @@ describe('a send while the session wakes (#839)', () => {
     await w.until(() => held.reading)
     const read = said(true)
     expect(await said()).toEqual([])
+    expect(await rpc('messages.load', { sessionId: other, settled: true })).toEqual([])
     held.release([])
     expect(await read).toEqual(texts)
     expect(await sent).toBe(fails ? 'failed' : 'sent')

@@ -214,7 +214,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
         ...(e.fromApp ? { fromApp: e.fromApp } : {}),
         ...(e.fromScript ? { fromScript: e.fromScript } : {}),
       }
-      const idx = items.findIndex((i) => isPendingSend(i, e, e.seq))
+      const idx = items.findIndex((i) => isPendingSend(i, e))
       if (idx === -1)
         return [
           ...items,

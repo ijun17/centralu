@@ -778,6 +778,18 @@ describe('a message sent at the instant of disconnect (#173)', () => {
     expect(useStore.getState().chat.above!.filter((i) => i.kind === 'user').map((i) => i.storedSeq)).toEqual([1])
   })
 
+  it('of two equal messages, one whose row comes in while their fate is asked for leaves none for the other (#3225)', async () => {
+    const { mock } = await unsureIn(['late', 'SAME'], ['late', 'SAME'])
+    const waiting = holdSettledReads(mock)
+    mock.setConnectionState('connected')
+    await vi.waitFor(() => expect(waiting).toHaveLength(1))
+    mock.emit({ type: 'user_message', sessionId: 'late', seq: 1, text: 'SAME' })
+    waiting[0]!.answer()
+    await vi.waitFor(() => expect(pendingIn('late')).toEqual([]))
+    expect(draft('late')).toBe('SAME')
+    expect(useStore.getState().chat.late!.map((i) => i.storedSeq)).toEqual([1])
+  })
+
   it('of the reads that wait for one session, only the newest is asked again after a time-out (#3225)', async () => {
     const { mock } = await unsureIn(['flapping', 'WORDS'])
     const waiting = holdSettledReads(mock)
