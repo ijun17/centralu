@@ -184,8 +184,10 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    from a local origin UNGUARDED.
 8. **A report is shown as an opaque view with nothing declared.** It is named by its folder, reads no network, and only
    the person or the Assistant deletes it. The host reads its `index.html` and puts into the page the image files of
-   that folder its `<img src>` name: regular files only, never through a link, and nothing outside the folder. Guard:
-   `reports/reports.test.ts`.
+   that folder its `<img src>` name: regular files only, never through a link, and nothing outside the folder. Each
+   page has an address of its own, which opens that page and nothing else, and its frame
+   can show no other. Guard: `reports/reports.test.ts`, `miniapps/views/opaque-page.test.ts`, `transport/server.test.ts`,
+   `e2e/reports.spec.ts`.
 9. **Nothing sends a mini app's error bundles to an agent by itself**: an agent could break and fix a mini app in a loop
    behind the person's back. Guard: UNGUARDED.
 10. **A linked machine's view is served on the hub's own door, under the hub's own secret, and one call reaches one

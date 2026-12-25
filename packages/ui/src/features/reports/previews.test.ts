@@ -11,10 +11,11 @@ const shown = (r: ReportEntry) => images.shown(shotKey(r))
 const drawn = { ok: true, url: expect.stringMatching(/^blob:/) }
 
 describe('a post from a report frame', () => {
-  it('is a link or a preview with a string, and anything else is nothing', () => {
+  it('is a link, or a preview with a string or with none when it failed, and anything else is nothing', () => {
     expect(reportPostOf({ centraluReport: { kind: 'link', href: 'https://a.example' } })).toEqual({ kind: 'link', href: 'https://a.example' })
     expect(reportPostOf({ centraluReport: { kind: 'preview', png: 'AAAA' } })).toEqual({ kind: 'preview', png: 'AAAA' })
-    for (const bad of [null, 'x', {}, { centraluReport: null }, { centraluReport: { kind: 'link', href: 1 } }, { centraluReport: { kind: 'run', href: 'x' } }]) {
+    expect(reportPostOf({ centraluReport: { kind: 'preview', png: null } })).toEqual({ kind: 'preview', png: null })
+    for (const bad of [null, 'x', {}, { centraluReport: null }, { centraluReport: { kind: 'link', href: 1 } }, { centraluReport: { kind: 'preview' } }, { centraluReport: { kind: 'run', href: 'x' } }]) {
       expect(reportPostOf(bad)).toBeNull()
     }
   })
