@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { EventEmitter } from 'node:events'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
@@ -210,6 +211,25 @@ describe.skipIf(process.platform === 'win32')('the login-shell probe', () => {
   it('text a configuration leaves without a line end does not hide the marked line', async () => {
     const open = shell('leaves-a-line-open', `printf 'hi'\nshift\neval "$1"`)
     expect(await probeLoginShell('linux', { SHELL: open, PATH: '/a:/b' })).toEqual(['/a', '/b'])
+  })
+
+  it('gives no folders when the computer has no room for another process', async () => {
+    vi.resetModules()
+    vi.doMock('node:child_process', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('node:child_process')>()),
+      spawn: () => {
+        const neverStarted = new EventEmitter()
+        process.nextTick(() => neverStarted.emit('error', new Error('spawn EMFILE')))
+        return neverStarted
+      },
+    }))
+    try {
+      const { probeLoginShell: probe } = await import('./env-path.js')
+      expect(await probe('linux', { SHELL: process.execPath })).toEqual([])
+    } finally {
+      vi.doUnmock('node:child_process')
+      vi.resetModules()
+    }
   })
 
   it('Windows runs no probe at all, even with a SHELL that could run', async () => {

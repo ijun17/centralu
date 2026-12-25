@@ -1,16 +1,19 @@
+import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const started = vi.hoisted(() => [] as string[])
 vi.mock('node:child_process', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:child_process')>()
-  const noted = <F extends (...args: never[]) => unknown>(run: F): F =>
-    new Proxy(run, {
-      apply: (target, self, args: Parameters<F>) => {
-        started.push(String(args[0]))
-        return Reflect.apply(target, self, args)
-      },
-    })
-  return { ...real, spawn: noted(real.spawn), spawnSync: noted(real.spawnSync), execFile: noted(real.execFile), execFileSync: noted(real.execFileSync) }
+  const noted = (run: object): object => {
+    const call = (...args: unknown[]): unknown => {
+      started.push(String(args[0]))
+      return Reflect.apply(run as () => unknown, undefined, args)
+    }
+    const promised: unknown = Reflect.get(run, promisify.custom)
+    return typeof promised === 'function' ? Object.assign(call, { [promisify.custom]: noted(promised) }) : call
+  }
+  const starters = ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'] as const
+  return { ...real, ...Object.fromEntries(starters.map((name) => [name, noted(real[name])])) }
 })
 
 const { assemble, link } = await import('../assembly.js')

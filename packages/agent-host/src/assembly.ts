@@ -15,7 +15,6 @@ import type { HostTerminal } from './terminal/index.js'
 import { wire as wireReports } from './reports/index.js'
 import { MAIL_TEXTS } from './tools/mail-texts.js'
 import { bridgeAddress } from './transport/keeper-control.js'
-import type { HttpRoute } from './transport/http.js'
 import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins } from './transport/server.js'
 import { familyOf, installedCopyPath } from './os.js'
 import { hostLater, wireMiniapps, wireHost, type HostDeps } from './wire-host.js'
@@ -194,7 +193,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
       port: deps.port,
       token: deps.token,
       allowedOrigins: host.allowedOrigins,
-      http: { secret: deps.httpSecret, routes: [...apps.views.routes.map((r): HttpRoute => ({ ...r, handle: (req) => o.pathKnown.then(() => r.handle(req)) })), ...host.reports.routes] },
+      http: { secret: deps.httpSecret, routes: [...apps.views.routes, ...host.reports.routes] },
       build: hostUpdates.build,
       updateContinued: () => mgr.tenure.updateContinued(),
     },

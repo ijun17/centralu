@@ -6,7 +6,7 @@ import { WebSocket } from 'ws'
 import { PROTOCOL_VERSION } from '@cc/protocol'
 import { TEST_HOST_ENV } from '../updates/updates.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { endAll, startHostProcess, type HostProcess } from '../../../../tooling/host-process.test-helpers.js'
+import { endAll, fromSource, startHostProcess, type HostProcess } from '../../../../tooling/host-process.test-helpers.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { fakeTool } from '../fake-exe.test-helpers.js'
 
@@ -51,8 +51,8 @@ export function withoutPath(e: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(e).filter(([k]) => k.toUpperCase() !== 'PATH'))
 }
 
-export function startHost(s: ReturnType<typeof setup>, args: string[], extra: Record<string, string> = {}) {
-  const host = startHostProcess({ args: ['--db', s.db, '--port', '0', ...args], env: env(s, extra) })
+export function startHost(s: ReturnType<typeof setup>, args: string[], extra: Record<string, string> = {}, preload: string[] = []) {
+  const host = startHostProcess({ args: ['--db', s.db, '--port', '0', ...args], env: env(s, extra), node: [...preload, ...fromSource()] })
   started.push(host)
   return { p: host.child, ready: host.ready, exited: host.exited }
 }

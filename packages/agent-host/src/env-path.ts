@@ -1,4 +1,4 @@
-import { spawn, type SpawnOptions } from 'node:child_process'
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join, win32 } from 'node:path'
@@ -34,7 +34,7 @@ export function fallbackDirs(
   ]
 }
 
-const PROBE_TIMEOUT_MS = 5000
+export const PROBE_TIMEOUT_MS = 5000
 const MARK = '__CC_PATH__:'
 
 export async function probeLoginShell(
@@ -45,7 +45,7 @@ export async function probeLoginShell(
   const shell = platform === 'win32' ? undefined : env.SHELL
   if (!shell || !existsSync(shell)) return []
   const detached: Pick<SpawnOptions, 'detached'> = { detached: true }
-  const child = spawn(shell, ['-ilc', `command -p echo; command -p echo "${MARK}$PATH"`], {
+  const child: ChildProcess = spawn(shell, ['-ilc', `command -p echo; command -p echo "${MARK}$PATH"`], {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'ignore'],
     env: { ...env, TERM: 'dumb', CI: '1' },
@@ -61,7 +61,7 @@ export async function probeLoginShell(
     }
     const giveUp = () => {
       answer(said.split('\n'))
-      child.stdout.destroy()
+      child.stdout?.destroy()
       resolve([])
     }
     const endGroup = () => {
@@ -83,7 +83,7 @@ export async function probeLoginShell(
       if (answered && (child.exitCode !== null || child.signalCode !== null)) over()
     }
     process.on('exit', endGroup)
-    child.stdout.setEncoding('utf8').on('data', (text: string) => {
+    child.stdout?.setEncoding('utf8').on('data', (text: string) => {
       said += text
       if (!answered) answer(said.split('\n').slice(0, -1))
       overOnceAnsweredAndGone()

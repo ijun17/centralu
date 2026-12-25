@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
 import { acquireInstanceLock } from '../dev-services/instance-lock.js'
+import { PROBE_TIMEOUT_MS } from '../env-path.js'
 import { LAUNCH_VARIABLES } from './launch-env.js'
 import { OWNER_MARK, ownerMarkFor } from '../terminal/terminal.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
@@ -201,35 +202,49 @@ describe('the host process, started for real', () => {
     }
   }, 120_000 * SLOW)
 
-  async function hostWhoseShellHangs() {
+  const WITHOUT_THE_SHELL_LIMIT = `globalThis.setTimeout = new Proxy(setTimeout, { apply: (t, self, [f, ms, ...rest]) => Reflect.apply(t, self, [f, ms === ${PROBE_TIMEOUT_MS} ? 600_000 : ms, ...rest]) })`
+
+  async function hostWhoseShellWaits() {
     const s = setup()
     const partWay = join(s.dir, 'worktrees', 'places', `.gone-${randomUUID()}`)
     mkdirSync(partWay, { recursive: true })
     const pidFile = join(s.dir, 'shell-pid')
-    writeFileSync(s.shell, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 30\n`)
-    const host = startHost(s, [], { CC_HOST_TOKEN: token })
-    return { host, partWay, port: await host.ready, shell: await pidIn(pidFile, 30_000) }
+    const go = join(s.dir, 'shell-may-answer')
+    writeFileSync(s.shell, `#!/bin/sh\necho $$ > "${pidFile}"\nwhile [ -e "$0" ] && [ ! -e "${go}" ]; do sleep 0.1; done\necho "__CC_PATH__:${s.appData}"\n`)
+    const host = startHost(s, [], { CC_HOST_TOKEN: token }, ['--import', `data:text/javascript,${encodeURIComponent(WITHOUT_THE_SHELL_LIMIT)}`])
+    return { s, host, partWay, port: await host.ready, shell: await pidIn(pidFile, 30_000), letItAnswer: () => writeFileSync(go, '') }
   }
 
   it.skipIf(!posix)('is ready while its login shell has not answered: the lists come at once, what runs git and the clean-up wait for the PATH (#3188)', async () => {
-    const { host, partWay, port, shell } = await hostWhoseShellHangs()
+    const { host, partWay, port, shell, letItAnswer } = await hostWhoseShellWaits()
     let withGit = false
     const waiting = rpc(port, token, 'projects.list', {}).then(() => (withGit = true))
     expect(await rpc(port, token, 'projects.list', { withoutGit: true })).toEqual([])
     expect(await rpc(port, token, 'sessions.list', undefined)).toEqual([])
     expect({ asked: alive(shell), withGit, leftOver: existsSync(partWay) }).toEqual({ asked: true, withGit: false, leftOver: true })
+    letItAnswer()
     await waiting
-    await eventually(() => !alive(shell) && !existsSync(partWay), 30_000)
+    await eventually(() => !existsSync(partWay), 30_000)
     host.p.kill('SIGTERM')
     expect(await host.exited).toBe(0)
   }, 60_000 * SLOW)
 
   it.skipIf(!posix)('takes the login shell it is still asking with it when it is stopped (#3188)', async () => {
-    const { host, shell } = await hostWhoseShellHangs()
+    const { host, shell } = await hostWhoseShellWaits()
     expect(alive(shell)).toBe(true)
     host.p.kill('SIGTERM')
     expect(await host.exited).toBe(0)
     await eventually(() => !alive(shell))
+  }, 60_000 * SLOW)
+
+  it.skipIf(!posix)('ends, for its launcher to start it again, when what waited for the PATH cannot start (#3188)', async () => {
+    const { s, host, letItAnswer } = await hostWhoseShellWaits()
+    const db = new Database(s.db)
+    db.exec('ALTER TABLE projects RENAME TO projects_gone')
+    db.close()
+    letItAnswer()
+    expect(await exitsSoon(host)).toBe(0)
+    expect(readFileSync(join(s.dir, 'host-errors.log'), 'utf8')).toMatch(/Uncaught exception: .*no such table: projects/)
   }, 60_000 * SLOW)
 
   it('a store a newer Centralu wrote is refused like a lock conflict: exit 1 with the reason on stdout and in the log, no stack, the store untouched (#292)', () => {

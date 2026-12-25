@@ -317,9 +317,15 @@ start.at('ready')
 hostStdout.line(JSON.stringify({ ready: true, port, token, db: dbPath }))
 warmProcessTable()
 if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { stopsForUpdate: true } }))
-void shellPath.known.then(() => {
-  if (!shutdown.leaving) startPrograms()
-})
+void shellPath.known
+  .then(() => {
+    if (!shutdown.leaving) startPrograms()
+  })
+  .catch((e: unknown) =>
+    setImmediate(() => {
+      throw e
+    }),
+  )
 if (launch.startedBy === 'keeper' || launch.startedBy === 'app') {
   void shellPath.node(realOs())
     .then((node) => node !== undefined && hostStdout.line(JSON.stringify({ node })))
