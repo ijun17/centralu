@@ -366,8 +366,15 @@ describe('the hub router', () => {
         { method: 'apps.closeView', params: { instanceId: 'inst' } },
         { method: 'apps.viewMessage', params: { sessionId: 's1', instanceId: 'inst', text: 'hi' } },
       ])
-      expect(local).toEqual([])
+      expect(local).toEqual([{ method: 'apps.closeView', params: { instanceId: 'm1.inst' } }])
       expect(m2.calls).toEqual([])
+    })
+
+    it('a view that could not be closed on its machine stays open here too', async () => {
+      const { router, local, m1 } = rig()
+      m1.reachable = false
+      await expect(router.handle('apps.closeView', { instanceId: 'm1.inst' })).rejects.toThrow()
+      expect(local).toEqual([])
     })
 
     it('a remote user-folder app’s view is named by its instance alone, and still reaches its own machine', async () => {

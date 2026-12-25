@@ -177,7 +177,7 @@ export class Router {
   private async byView(
     method: string,
     params: unknown,
-    route: { keys: readonly string[]; result?: (r: unknown, q: Qualifier) => unknown; orMachine?: boolean },
+    route: { keys: readonly string[]; result?: (r: unknown, q: Qualifier) => unknown; orMachine?: boolean; thenHere?: boolean },
     ctx?: CallContext,
   ) {
     if (!isObj(params)) return this.opts.local(method, params, ctx)
@@ -200,6 +200,7 @@ export class Router {
     const p: Obj = route.orMachine ? own : { ...params }
     for (const key of route.keys) if (typeof p[key] === 'string') p[key] = target.q.strip(p[key], 'The id')
     const r = await this.forward(target, method, p, ctx)
+    if (route.thenHere) await this.opts.local(method, params, ctx)
     return route.result ? route.result(r, target.q) : r
   }
 

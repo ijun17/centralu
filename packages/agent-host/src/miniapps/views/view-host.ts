@@ -285,11 +285,11 @@ export class ViewHost {
   }
 
   private drop(instanceId: string): void {
+    this.pages.forget((page) => page.instanceId === instanceId)
+    this.originPages.forget((page) => page === instanceId)
     const inst = this.instances.get(instanceId)
     if (!inst) return
     this.instances.delete(instanceId)
-    this.pages.forget((page) => page.instanceId === instanceId)
-    this.originPages.forget((page) => page === instanceId)
     inst.release?.()
     if (!this.disposed) this.closeGoneOrigins()
   }
