@@ -118,16 +118,19 @@ describe('when a changed folder is loaded', () => {
     expect(reloads).toBe(1)
   })
 
-  it('once calls have ended, as it is then', async () => {
+  it('with the stamp of the comparison, unless calls ran on after it', async () => {
     const miniapp = runningMiniapp()
-    const endCall = miniapp.beginCall()
     miniapp.write('one')
     await pass(2_000)
-    onDisk = 'two'
-    expect(reloads).toBe(0)
+    expect(reloads).toBe(1)
+    expect(startedFrom).toBe('one')
+    const endCall = miniapp.beginCall()
+    miniapp.write('two')
+    await pass(2_000)
+    expect(reloads).toBe(1)
     endCall()
     await pass(0)
-    expect(reloads).toBe(1)
-    expect(startedFrom).toBe('two')
+    expect(reloads).toBe(2)
+    expect(startedFrom).toBeUndefined()
   })
 })

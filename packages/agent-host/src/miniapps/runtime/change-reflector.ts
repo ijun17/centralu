@@ -63,18 +63,19 @@ export class ChangeReflector {
       if (!e || this.host.blocker(e, { fresh: true }) || this.host.disposed()) return false
       const L = e.life
       if (L.stamp === null) return false
-      while (L.inflight > 0) await this.host.lifecycle.drain(e, 60_000)
-      if (this.host.find(ref) !== e || this.host.disposed()) return false
       const stamp = folderFingerprint(e.dir)
       if (stamp === L.stamp) return false
       if (L.gaveUp) L.revivedBySave = true
+      const callsRan = L.inflight > 0
+      while (L.inflight > 0) await this.host.lifecycle.drain(e, 60_000)
+      if (this.host.find(ref) !== e || this.host.disposed()) return false
       const pid = L.proc?.child.pid
       L.proc?.log.note(`reloading: ${why}`)
       void this.host.lifecycle.halt(e, why)
       resetLife(L)
       this.host.appsChanged()
       try {
-        await this.host.lifecycle.use(e, async () => {}, stamp)
+        await this.host.lifecycle.use(e, async () => {}, callsRan ? undefined : stamp)
         console.error(`[mini apps] ${this.host.label(ref)} reloaded (${why})${pid ? `, was pid ${pid}` : ''}`)
         this.host.emitChanged(ref)
       } catch (err) {
