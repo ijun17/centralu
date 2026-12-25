@@ -13,7 +13,7 @@ pub mod store_work;
 
 pub use crate::os::{hide_console, kill_group, kill_group_now, kill_pid};
 use crate::os;
-pub use node::{resolve_node, FoundNode};
+pub use node::{resolve_node, FoundNode, NodeSearch};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HostInfo {
@@ -517,7 +517,7 @@ pub fn bundled_launch(main_mjs: &Path, extra: &[String]) -> Result<HostLaunch, L
     resolve_node().map(|node| bundled_launch_on(node, main_mjs, extra)).map_err(LaunchError::Fatal)
 }
 
-fn bundled_launch_on(node: FoundNode, main_mjs: &Path, extra: &[String]) -> HostLaunch {
+pub fn bundled_launch_on(node: FoundNode, main_mjs: &Path, extra: &[String]) -> HostLaunch {
     HostLaunch { env: handed_path(&node), program: node.program, args: bundled_args(main_mjs, extra), token: None }
 }
 
@@ -564,7 +564,7 @@ pub fn source_launch(extra: &[String]) -> HostLaunch {
     } else {
         args.insert(0, format!("{root}/node_modules/tsx/dist/cli.mjs"));
     }
-    let node = resolve_node().unwrap_or_else(|_| FoundNode { program: "node".into(), path_of_the_shell_asked_just_now: None });
+    let node = resolve_node().unwrap_or_else(|_| FoundNode { program: "node".into(), path_of_the_shell_asked_just_now: None, search: None });
     let mut env = handed_path(&node);
     env.push(("CC_DEV".into(), "1".into()));
     HostLaunch { program: node.program, args, env, token: None }

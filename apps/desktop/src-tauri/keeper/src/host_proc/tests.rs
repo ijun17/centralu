@@ -401,10 +401,12 @@ fn the_path_goes_only_to_the_start_that_asked_the_shell_so_a_later_host_asks_it_
     let node = fake_node("v99.0.0", "cc-test-node-hands-path");
     let cache = std::sync::OnceLock::new();
     let first = resolve_with(&cache, || ShellAnswer { node: Some(node.clone()), path: Some("/shell/bin".into()) }).unwrap();
-    assert_eq!(first, FoundNode { program: node.clone(), path_of_the_shell_asked_just_now: Some("/shell/bin".into()) });
+    let search = first.search.clone();
+    assert!(search.is_some(), "the times of a search are said once it was made");
+    assert_eq!(first, FoundNode { program: node.clone(), path_of_the_shell_asked_just_now: Some("/shell/bin".into()), search });
     assert_eq!(path_the_host_gets(first), Some("/shell/bin".into()));
     let later = resolve_with(&cache, || panic!("a Node that was found is not looked for again")).unwrap();
-    assert_eq!(later, FoundNode { program: node, path_of_the_shell_asked_just_now: None });
+    assert_eq!(later, FoundNode { program: node, path_of_the_shell_asked_just_now: None, search: None });
     assert_eq!(path_the_host_gets(later), None, "nor one this process inherited");
 }
 

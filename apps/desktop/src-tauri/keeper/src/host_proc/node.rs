@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use super::hide_console;
 use crate::os::{self, ShellAnswer};
@@ -131,6 +132,13 @@ static NODE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 pub struct FoundNode {
     pub program: String,
     pub path_of_the_shell_asked_just_now: Option<String>,
+    pub search: Option<NodeSearch>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeSearch {
+    pub shell: Duration,
+    pub version: Duration,
 }
 
 pub fn resolve_node() -> Result<FoundNode, String> {
@@ -139,12 +147,17 @@ pub fn resolve_node() -> Result<FoundNode, String> {
 
 pub(super) fn resolve_with(cache: &std::sync::OnceLock<String>, ask: impl FnOnce() -> ShellAnswer) -> Result<FoundNode, String> {
     let mut asked = None;
+    let mut search = None;
     let program = remember_found(cache, || {
+        let began = Instant::now();
         let answer = ask();
+        let shell = began.elapsed();
         asked = answer.path;
-        pick_node(answer.node, fallback_node_paths())
+        let picked = pick_node(answer.node, fallback_node_paths());
+        search = Some(NodeSearch { shell, version: began.elapsed() - shell });
+        picked
     })?;
-    Ok(FoundNode { program, path_of_the_shell_asked_just_now: asked })
+    Ok(FoundNode { program, path_of_the_shell_asked_just_now: asked, search })
 }
 
 pub(super) fn first_on_path(
