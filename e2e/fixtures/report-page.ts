@@ -5,19 +5,21 @@ import { opaquePage } from '../../packages/agent-host/src/miniapps/views/opaque-
 
 const HTML = 'text/html; charset=utf-8'
 
-export async function serveReportPage(page: Page, documentOf: (capture: boolean) => string): Promise<void> {
-  await page.route(/\/served-(report|capture)\/(document)?$/, async (route) => {
+export type ShownMode = 'dark' | 'light'
+
+export async function serveReportPage(page: Page, documentOf: (capture: boolean, mode: ShownMode) => string): Promise<void> {
+  await page.route(/\/served-(report|capture)\/(dark|light)\/(document)?$/, async (route) => {
     const url = new URL(route.request().url())
     const isDocument = url.pathname.endsWith('/document')
     const served = opaquePage(isDocument ? url.href : `${url.href}document`, url.origin)
     await route.fulfill({
       contentType: HTML,
       headers: { 'Content-Security-Policy': isDocument ? served.documentCsp : served.csp },
-      body: isDocument ? documentOf(url.pathname.startsWith('/served-capture/')) : served.body,
+      body: isDocument ? documentOf(url.pathname.startsWith('/served-capture/'), url.pathname.includes('/dark/') ? 'dark' : 'light') : served.body,
     })
   })
   await page.evaluate(() => {
-    ;(window as any).__mock.reports.frame = async ({ capture }: { capture?: boolean }) => ({ url: `${location.origin}/served-${capture ? 'capture' : 'report'}/`, refused: null })
+    ;(window as any).__mock.reports.frame = async ({ capture, mode }: { capture?: boolean; mode?: string }) => ({ url: `${location.origin}/served-${capture ? 'capture' : 'report'}/${mode}/`, refused: null })
   })
 }
 

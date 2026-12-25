@@ -527,6 +527,23 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     expect(r.linkedAsked).toHaveLength(1)
   })
 
+  it('serves a report in the mode its window shows, as a preview and from a linked machine too, and as it is written when no mode is named (#3213)', async () => {
+    const r = rig(as)
+    const html = '<style>:root{color-scheme:light dark}</style><p>both</p>'
+    write(r, '2026-12-15-plan', html)
+    r.linkedDocs.set('m1/2026-12-15-plan', html)
+    const frame = DECLARATIONS.find((d) => d.method === 'reports.frame')!
+    const shownFor = async (params: object) => {
+      const { url } = (await frame.handler({ id: '2026-12-15-plan', hostOrigin: ORIGIN, ...params } as never, { reports: r.reports })) as { url: string }
+      return String((await served(r, url))?.body)
+    }
+    for (const from of [{}, { capture: true }, { machine: 'm1' }]) {
+      expect(await shownFor({ ...from, mode: 'light' })).toContain('<style>:root{color-scheme:light}</style><p>both</p>')
+      expect(await shownFor({ ...from, mode: 'dark' })).toContain('<style>:root{color-scheme:dark}</style><p>both</p>')
+      expect(await shownFor(from)).toContain(html)
+    }
+  })
+
   it('hands its own report to the hub that asks, or why not', async () => {
     const r = rig(as)
     write(r, '2026-12-15-plan', '<p>hi</p>')

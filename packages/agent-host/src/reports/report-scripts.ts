@@ -80,11 +80,6 @@ export const CAPTURE_SCRIPT = `(function () {
       } catch (e) {}
     }
     clone.querySelectorAll('script').forEach(function (s) { s.remove() })
-    clone.querySelectorAll('style').forEach(function (s) {
-      s.textContent = s.textContent.replace(/[(] *prefers-color-scheme *: *(dark|light) *[)]/gi, function (_, m) {
-        return m.toLowerCase() === mode ? '(min-width: 0px)' : '(max-width: 0px)'
-      })
-    })
     clone.style.minHeight = H + 'px'
     clone.style.background = bg
     clone.style.colorScheme = scheme
