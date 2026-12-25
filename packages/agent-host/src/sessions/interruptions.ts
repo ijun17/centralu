@@ -1,4 +1,4 @@
-import { failureExcerpt, waitStands, type Interruption, type NormalizedEvent } from '@cc/protocol'
+import { failureExcerpt, waitStands, type Interruption, type NormalizedEvent, type SessionState } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
 import { isNetworkFailure, isPlanLimit, planLimitResetAt } from './error-kind.js'
 
@@ -6,7 +6,7 @@ export function interruptionAfter(
   e: NormalizedEvent,
   now: number,
   endedTurn: boolean,
-  session: { lastError?: string | null; limit?: SessionLimit | null; interruption?: Interruption | null } = {},
+  session: { state?: SessionState; lastError?: string | null; limit?: SessionLimit | null; interruption?: Interruption | null } = {},
 ): Interruption | null | undefined {
   const limit = session.limit ?? undefined
   switch (e.type) {
@@ -28,7 +28,7 @@ export function interruptionAfter(
       return resetAt !== undefined && resetAt !== current.resetAt ? { ...current, resetAt } : undefined
     }
     case 'notice':
-      if (!e.closed || session.lastError != null || waitStands(session.interruption)) return undefined
+      if (!e.closed || session.state === 'error' || session.lastError != null || waitStands(session.interruption)) return undefined
       return { reason: 'interrupted', at: now, undelivered: true }
     case 'turn_complete':
       return null
