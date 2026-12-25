@@ -11,6 +11,7 @@ import { credentialsReport, readCredentialFile, UsedCredentials, usedEvent, type
 import { UsedCredentialsFile, usedCredentialsPath } from '../lifecycle/used-credentials-file.js'
 import { Router, type RoutedMachine } from '../links/router.js'
 import { storeProjectOrder } from '../links/stored.js'
+import { windowsAround } from '../os/ask-windows.js'
 import { realOs } from '../os/real.js'
 import { createRpcHandler, METHOD_RIGHTS, ROUTES } from '../rpc.js'
 import { raceTimeout } from '../timing.js'
@@ -27,7 +28,7 @@ export type WindowHostDeps = {
   emit: (e: NormalizedEvent) => void
   links: { all(): Iterable<RoutedMachine>; followsHub(machineId: string): boolean }
   drain: Drain
-  launch: Pick<LaunchEnv, 'startedBy' | 'startedByServe' | 'serveState'>
+  launch: Pick<LaunchEnv, 'startedBy' | 'startedByServe' | 'serveState' | 'mayTakeNextPort'>
   hostToken: Promise<HostToken>
   server: Pick<HostServerOptions, 'port' | 'token' | 'allowedOrigins' | 'http' | 'build' | 'updateContinued'>
   updateAtRest: () => boolean
@@ -103,6 +104,7 @@ export function windowHost(deps: WindowHostDeps) {
   const server = new HostServer({
     ...deps.server,
     ...(launch.startedByServe ? { servedBy: 'serve' as const } : {}),
+    ...(launch.mayTakeNextPort ? { nextPorts: { around: windowsAround(os) } } : {}),
     ...(serveState
       ? { fullCredentials: () => readCredentialFile(serveState, readText), onFullHello: (c: FullCredential | KeyCredential) => onFullHello(c) }
       : {}),
