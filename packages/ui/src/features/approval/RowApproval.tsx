@@ -266,9 +266,9 @@ export function rowsKey(sessions: Record<string, Pick<SessionSummary, 'id' | 'pe
     .join('|')
 }
 
-export function useRowsSettled(extra = ''): boolean {
+export function useRowsSettled(extra = '', firstCountsAsSettled = false): boolean {
   const key = useStore((s) => rowsKey(s.sessions)) + '#' + extra
-  const [settledFor, setSettledFor] = useState<string | null>(null)
+  const [settledFor, setSettledFor] = useState<string | null>(firstCountsAsSettled ? key : null)
   useEffect(() => {
     const t = setTimeout(() => setSettledFor(key), SETTLE_MS)
     return () => clearTimeout(t)
