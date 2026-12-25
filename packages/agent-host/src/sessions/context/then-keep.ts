@@ -3,7 +3,8 @@ import { readJson } from '../../kernel/json.js'
 import { HOUR_MS } from '../../kernel/time-constants.js'
 
 export type ThenStage = 'asked' | 'sent' | 'compacted' | 'refused' | 'sending'
-export type StoredThen = { stage: ThenStage; then: string; focusAside: string | null; ahead: boolean; why: string | null; at: number }
+export type NextStep = { id: string; then: string }
+export type StoredThen = NextStep & { stage: ThenStage; focusAside: string | null; ahead: boolean; why: string | null; at: number }
 
 export type ThenKeep = {
   read(sessionId: string): StoredThen | null
@@ -28,6 +29,7 @@ const cyclesKey = (id: string) => `compact_cycles:${id}`
 
 const Stored = z.object({
   stage: z.enum(['asked', 'sent', 'compacted', 'refused', 'sending']),
+  id: z.string().catch(''),
   then: z.string(),
   focusAside: z.string().nullable().catch(null),
   ahead: z.boolean().catch(false),

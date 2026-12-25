@@ -281,6 +281,52 @@ describe('compact_self then (#2024)', () => {
     expect(w.thens).toHaveLength(1)
   })
 
+  describe('an error outside a turn, taken for the refusal of the compact (#3261)', () => {
+    const error = { type: 'error', sessionId: 's1', error: { code: 'refused', message: 'no', retryable: false } } as const
+    const refusedWithInputWaiting = () => {
+      const w = world()
+      w.state.queued = true
+      asked(w, undefined, 'next')
+      w.emit(error)
+      return w
+    }
+
+    it('is told once, whatever else fails while the step waits', () => {
+      const w = refusedWithInputWaiting()
+      w.emit(error)
+      w.state.now += 31 * MINUTE_MS
+      w.c.sweep()
+      w.startTurn()
+      w.emit({ type: 'compaction', sessionId: 's1', failed: true, reason: 'too short' })
+      expect(w.noticeLabels).toEqual(['nothing compacted'])
+      expect(JSON.parse(w.settings.m.get('compact_then:s1')!)).toMatchObject({ stage: 'refused', why: 'the tool reported the compaction failed: too short' })
+    })
+
+    it('says that a message came first when the turn after it was not the compact’s', async () => {
+      const w = refusedWithInputWaiting()
+      w.startTurn()
+      w.state.queued = false
+      w.endTurn()
+      await settled()
+      expect(w.thens).toEqual([['s1', expect.stringMatching(/the tool refused the compact[^]*came first/)]])
+    })
+
+    it('is no refusal once the compaction was reported, nor when it ends the turn', () => {
+      const reported = world()
+      asked(reported, undefined, 'next')
+      reported.emit(compaction)
+      reported.emit(error)
+      expect(reported.notices).toEqual([])
+
+      const ends = world()
+      asked(ends, undefined, 'next')
+      ends.startTurn()
+      ends.m().state = 'error'
+      ends.emit(error, true)
+      expect(ends.noticeLabels).toEqual(['nothing compacted, next step not sent'])
+    })
+  })
+
   it('sends nothing when the person interrupts the turn that asked, or the compact turn before or after the compaction was reported, and tells the session quietly', async () => {
     const before = world()
     before.startTurn()
@@ -706,6 +752,30 @@ describe('compact_self then (#2024)', () => {
     const stored = (w: ReturnType<typeof world>) => (w.settings.m.get(key) ? JSON.parse(w.settings.m.get(key)!) : null)
     const nextHost = (old: ReturnType<typeof world>) => world({}, old.settings)
     const record = (over: Record<string, unknown>) => JSON.stringify({ stage: 'compacted', then: 'Continue with step 3', focusAside: null, ahead: false, why: null, at: 1_000_000, ...over })
+
+    it('sends and clears a record of the build before a next step had an id', async () => {
+      const old = world()
+      old.settings.m.set(key, record({}))
+      const next = nextHost(old)
+      next.c.recover()
+      await settled()
+      expect(next.thens).toHaveLength(1)
+      expect(stored(old)).toBeNull()
+    })
+
+    it('leaves the record to a build that took it over and wrote it back without the id', async () => {
+      const w = world()
+      let go = () => {}
+      w.state.thenGate = new Promise((resolve) => (go = resolve))
+      asked(w, undefined, 'Continue with step 3')
+      await compactTurn(w)
+      expect(stored(w)).toMatchObject({ stage: 'sending', id: expect.any(String) })
+      w.settings.m.set(key, record({ stage: 'sending' }))
+      go()
+      await settled()
+      expect(w.thens).toHaveLength(1)
+      expect(stored(w)).toMatchObject({ stage: 'sending' })
+    })
 
     it('keeps the step in the store from the request on, stage by stage, and clears it once it went', async () => {
       const w = world()
