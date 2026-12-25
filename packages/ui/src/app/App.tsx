@@ -14,7 +14,7 @@ import { dialogOpen } from '../store/layers.js'
 import { useCounts } from '../store/selectors.js'
 import { Sidebar } from '../features/sidebar/Sidebar.jsx'
 import { EvidencePanel } from '../features/evidence/EvidencePanel.jsx'
-import { Overlay } from '../features/evidence/Overlay.jsx'
+import { Overlay, overlayCovers } from '../features/evidence/Overlay.jsx'
 import { SessionView } from '../features/session/SessionView.jsx'
 import { KeptDraftCard } from '../features/session/KeptDraft.jsx'
 import { ReportView } from '../features/reports/ReportView.jsx'
@@ -152,6 +152,7 @@ function Body() {
   const view = useStore((s) => s.view)
   const zoom = useTextZoom()
   const projectScreen = useStore(projectScreenOf)
+  const covered = useStore(overlayCovers)
   const ready = useStore((s) => s.workspaceReady)
   const narrow = useNarrow()
   const closeOver = useStore((s) => s.closeOver)
@@ -184,18 +185,20 @@ function Body() {
     <div className="relative flex min-h-0 flex-1 overflow-clip">
       <Sidebar />
       <div className="cc-fade relative flex min-h-0 min-w-0 flex-1" style={{ minWidth: centerFloor(zoom) }}>
-        {view === 'assistant' ? (
-          <AssistantView />
-        ) : view === 'report' ? (
-          <ReportView />
-        ) : view === 'grid' ? (
-          <GridView />
-        ) : view === 'app' ? null : projectScreen ? (
-          <ProjectView projectId={projectScreen} />
-        ) : (
-          <SessionView />
-        )}
-        <PinnedMiniapps />
+        <div className="contents" data-covered={covered || undefined}>
+          {view === 'assistant' ? (
+            <AssistantView />
+          ) : view === 'report' ? (
+            <ReportView />
+          ) : view === 'grid' ? (
+            <GridView />
+          ) : view === 'app' ? null : projectScreen ? (
+            <ProjectView projectId={projectScreen} />
+          ) : (
+            <SessionView />
+          )}
+          <PinnedMiniapps />
+        </div>
         <Overlay />
       </div>
       {hasEvidenceLane && <EvidencePanel />}
