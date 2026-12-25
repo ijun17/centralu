@@ -13,15 +13,19 @@ const { join } = realOs().paths.path
 
 const WAIT = { timeout: 30_000 * SLOW, interval: 50 }
 
-it('a real host answers first, says where its start took the time, and only then looks for leftover worktrees', async () => {
+it('a real host looks for leftover worktrees once the first screen has its lists, and says when that was (#3188)', async () => {
   const s = setup()
   mkdirSync(join(s.dir, 'worktrees', 'p-gone', randomUUID()), { recursive: true })
-  const host = startHost(s, ['--watch-parent'])
-  await host.ready
+  const token = randomUUID()
+  const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN: token })
+  const port = await host.ready
+  for (const method of ['sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'apps.list', 'themes.list', 'machines.list', 'workspace.load']) await rpc(port, token, method, {})
+  expect(s.log()).not.toContain('[worktree] kept')
+  await rpc(port, token, 'projects.list', { withoutGit: true })
   await vi.waitFor(() => expect(s.log()).toContain('[worktree] kept 1 folder(s)'), WAIT)
-  const [took, swept] = ['[agent-host] start took ', '[worktree] kept 1 folder(s)'].map((line) => s.log().indexOf(line))
-  expect(took).toBeGreaterThan(-1)
-  expect(swept).toBeGreaterThan(took!)
+  const at = ['[agent-host] start took ', "[agent-host] the first screen's lists: asked ", '[worktree] kept 1 folder(s)'].map((line) => s.log().indexOf(line))
+  expect(at[0]).toBeGreaterThan(-1)
+  expect(at).toEqual([...at].sort((a, b) => a - b))
   host.p.stdin.end()
   expect(await exitsSoon(host)).toBe(0)
 }, 60_000 * SLOW)

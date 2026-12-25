@@ -14,12 +14,13 @@ import { realOs } from '../os/real.js'
 import { createRpcHandler, METHOD_RIGHTS, ROUTES } from '../rpc.js'
 import { raceTimeout } from '../timing.js'
 import { HostServer, type HostServerOptions } from '../transport/server.js'
+import { FirstScreen } from './at-once.js'
 import type { HostMembers, RpcServices } from './whole-host.js'
 
 export type WindowHostDeps = {
   members: HostMembers
   adapters: Map<ToolName, AgentAdapter>
-  services: Omit<RpcServices, 'requests' | 'handover' | 'serveCredentials' | 'devTab'>
+  services: Omit<RpcServices, 'firstScreen' | 'requests' | 'handover' | 'serveCredentials' | 'devTab'>
   store: Store
   emit: (e: NormalizedEvent) => void
   links: { all(): Iterable<RoutedMachine>; followsHub(machineId: string): boolean }
@@ -40,6 +41,7 @@ export function windowHost(deps: WindowHostDeps) {
   const memoryProbe = createMemoryProbe()
   memoryProbe.start()
   startStallWatch({ calls: deps.drain })
+  const firstScreen = new FirstScreen((line) => console.error(line))
   const requests: HostRequests = new HostRequests({
     emit: deps.emit,
     trashFlow: (askHost, rpc) => members.archive.asking(askHost, rpc),
@@ -55,6 +57,7 @@ export function windowHost(deps: WindowHostDeps) {
     routes: ROUTES,
     local: createRpcHandler(members, deps.adapters, {
       ...deps.services,
+      firstScreen,
       serveCredentials: (nonce) => {
         if (!launch.serveState) return null
         usedCredentialsFile?.refresh()
@@ -117,6 +120,7 @@ export function windowHost(deps: WindowHostDeps) {
   return {
     router,
     server,
+    firstScreenOver: firstScreen.over,
     elevation: raceTimeout(elevation, 3_000, undefined),
   }
 }

@@ -1,5 +1,7 @@
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
 import type { RpcMethodName } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
+import { raceTimeout } from '../timing.js'
 
 const STARTS_NO_PROGRAM: ReadonlySet<string> = new Set<RpcMethodName>([
   'sessions.list',
@@ -12,7 +14,39 @@ const STARTS_NO_PROGRAM: ReadonlySet<string> = new Set<RpcMethodName>([
   'workspace.load',
 ])
 
+const PROJECTS = 'projects.list' satisfies RpcMethodName
+
 export function answeredBeforeThePathIsKnown(method: string, params: unknown): boolean {
-  if (method === ('projects.list' satisfies RpcMethodName)) return isObj(params) && params.withoutGit === true
+  if (method === PROJECTS) return isObj(params) && params.withoutGit === true
   return STARTS_NO_PROGRAM.has(method)
+}
+
+const FIRST_SCREEN_WAIT_MS = 5_000
+const HELD_TICK_MS = 10
+
+export class FirstScreen {
+  private readonly left = new Set<string>([...STARTS_NO_PROGRAM, PROJECTS])
+  private readonly thread = monitorEventLoopDelay({ resolution: HELD_TICK_MS })
+  private askedAt: number | undefined
+  private lastAnswered = () => {}
+  readonly over: Promise<void>
+
+  constructor(say: (line: string) => void) {
+    this.thread.enable()
+    const answered = new Promise<true>((resolve) => (this.lastAnswered = () => resolve(true)))
+    this.over = raceTimeout(answered, FIRST_SCREEN_WAIT_MS, false).then((shown) => {
+      this.thread.disable()
+      if (!shown) return
+      const held = Math.max(0, Math.round(this.thread.max / 1e6) - HELD_TICK_MS)
+      say(`[agent-host] the first screen's lists: asked ${Math.round(this.askedAt ?? 0)} ms and answered ${Math.round(performance.now())} ms after the start; until then the thread was held for ${held} ms at most`)
+    })
+  }
+
+  asked(method: string): void {
+    if (this.left.has(method)) this.askedAt ??= performance.now()
+  }
+
+  answered(method: string): void {
+    if (this.left.delete(method) && this.left.size === 0) this.lastAnswered()
+  }
 }

@@ -20,6 +20,7 @@ import type { Reports } from '../reports/port.js'
 import type { UsedIn } from '../miniapps/used-in/port.js'
 import type { HostUsage } from '../usage/port.js'
 import type { SessionTools } from '../tools/session-tools.js'
+import type { FirstScreen } from './at-once.js'
 import type { ThemeFiles, UiPreferenceStore } from '../preferences/port.js'
 import type { MailPerson, MailAcross, SessionMail } from '../mail/port.js'
 import type { MachinesPort } from '../machines/port.js'
@@ -33,6 +34,7 @@ import type {
 
 export type RpcServices = {
   pathKnown?: Promise<unknown>
+  firstScreen?: Pick<FirstScreen, 'asked' | 'answered'>
   terminals?: TerminalService
   updates?: UpdateService
   commands?: CommandRunner

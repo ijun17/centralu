@@ -132,23 +132,49 @@ async function hostWhosePathIsUnknown() {
   return { call: (method: string, params: unknown = {}) => router.handle(method, params), known: () => known(), detect }
 }
 
+const FIRST_SCREEN: [string, unknown?][] = [
+  ['projects.list', { withoutGit: true }],
+  ['sessions.list'],
+  ['grid.get', { tagged: true }],
+  ['agents.known'],
+  ['prefs.get'],
+  ['apps.list'],
+  ['themes.list'],
+  ['machines.list'],
+  ['workspace.load'],
+]
+
 it('answers what the first screen asks while the login shell has not answered, and starts no program for it (#3188)', async () => {
   const host = await hostWhosePathIsUnknown()
-  const asked: [string, unknown?][] = [
-    ['projects.list', { withoutGit: true }],
-    ['sessions.list'],
-    ['grid.get', { tagged: true }],
-    ['agents.known'],
-    ['prefs.get'],
-    ['apps.list'],
-    ['themes.list'],
-    ['machines.list'],
-    ['workspace.load'],
-  ]
-  const answers = Object.fromEntries(await Promise.all(asked.map(async ([method, params]) => [method, await host.call(method, params)])))
+  const answers = Object.fromEntries(await Promise.all(FIRST_SCREEN.map(async ([method, params]) => [method, await host.call(method, params)])))
   expect(answers).toMatchObject({ 'projects.list': [{ id: 'p1' }, { id: 'm1.far', unreachable: true }], 'sessions.list': [{ id: 's1' }], 'agents.known': [{ name: 'claude' }], 'machines.list': [{ id: 'm1', status: 'connecting' }] })
   expect(started).toEqual([])
   expect(host.detect).not.toHaveBeenCalled()
+})
+
+it('says the first screen is over at the last of its answers, or after 5 seconds without a window (#3188)', async () => {
+  const deps = hostOn(new FakeAdapter())
+  const rig = () => {
+    const { router, firstScreenOver } = link(assemble(deps), deps, { selfName: () => 'here', stopHost: undefined, systemEnding: () => {}, pathKnown: Promise.resolve(), hostToken: Promise.resolve({ elevated: null, logon: null }) })
+    const seen = { over: false }
+    void firstScreenOver.then(() => (seen.over = true))
+    return { router, seen }
+  }
+  const said = () => vi.mocked(console.error).mock.calls.filter(([line]) => String(line).includes("the first screen's lists: asked "))
+  const { router, seen } = rig()
+  const [last, ...others] = FIRST_SCREEN
+  for (const [method, params] of others) await router.handle(method, params ?? {})
+  await new Promise((r) => setImmediate(r))
+  expect([seen.over, said().length]).toEqual([false, 0])
+  await router.handle(last![0], last![1])
+  await vi.waitFor(() => expect([seen.over, said().length]).toEqual([true, 1]))
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const alone = rig()
+  await vi.advanceTimersByTimeAsync(4_999)
+  expect(alone.seen.over).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect([alone.seen.over, said().length]).toEqual([true, 1])
 })
 
 it('listens after 3 seconds without the rights it runs with, when Windows never says them (#3188)', async () => {

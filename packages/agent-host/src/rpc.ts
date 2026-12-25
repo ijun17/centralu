@@ -52,11 +52,13 @@ export function createRpcHandler(mgr: HostMembers, adapters: Map<ToolName, Agent
   void pathKnown?.then(() => (pathKnown = undefined))
 
   return async (method: string, params: unknown, ctx?: CallContext): Promise<unknown> => {
+    services.firstScreen?.asked(method)
     if (pathKnown && !answeredBeforeThePathIsKnown(method, params)) await pathKnown
     const started = Date.now()
     try {
       return await handle(method, params, ctx)
     } finally {
+      services.firstScreen?.answered(method)
       const ms = Date.now() - started
       if (ms > SLOW_RPC_MS) console.error(`[rpc] slow: ${method} took ${ms} ms`)
     }
