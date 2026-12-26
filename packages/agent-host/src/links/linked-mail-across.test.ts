@@ -1122,12 +1122,14 @@ describe('a handoff on the hub while the computer that asked is away (#3306)', (
     expect(hub.store.mailbox.messages.recipients(id)).toHaveLength(1)
   })
 
-  it('only the computer that asked withdraws it, whether the row names the first holder or the successor', async () => {
-    const { hub, ask } = await away()
+  it('only a withdrawal finds the successor, and only from the computer that asked, whether it names the first holder or the successor', async () => {
+    const { machine, hub, ask } = await away()
     const id = await ask('which branch?')
     const withdrawn = (recipient: string) => ({ messageId: id, recipient: at(hub, recipient), sender: at(hub, `m1.${W1}`), deliveredAt: null, readAt: null, settled: 'withdrawn', settledAt: Date.now(), answerId: null, releasedAt: null, releasedWhy: null })
     const settled = () => hub.store.mailbox.messages.recipients(id).map((r) => [r.recipient, r.settled])
     await hub.mail!.across.rows([withdrawn(H1)], { machine: 'm2' })
+    await machine.mail!.across.rows([{ ...withdrawn(H2), settled: 'done' }], { hub: hub.id })
+    expect(machine.store.mailbox.messages.recipients(id).map((r) => [r.recipient, r.settled])).toEqual([[at(hub, H1), null]])
     expect(settled()).toEqual([[at(hub, H1), null]])
     hub.mail!.hooks.handOver?.(H1, H2, 'all', [])
     await hub.mail!.across.rows([withdrawn(H1), withdrawn(H2)], { machine: 'm2' })

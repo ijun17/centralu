@@ -5,7 +5,7 @@ import { parseAddress, sessionAddress } from '../kernel/address.js'
 import { settle } from './delivery.test-helpers.js'
 import { HOST, NOW, hostWorld } from './host-mail.test-helpers.js'
 
-const SEEDS = [3, 5, 20, 27, 45, 74, 171]
+const SEEDS = [3, 5, 14, 45, 130, 141, 171]
 const ROUNDS = 4
 const STEPS = 14
 const SESSIONS = ['s1', 's2', 's3', 's4', 's5', 's6']

@@ -188,8 +188,7 @@ it('what waits for a computer that is no longer linked is dropped, and never tol
   await t.w.advance(0)
   expect(t.waiting()).toHaveLength(2)
   t.linked.delete('m1')
-  t.askedFrom(M2)
-  await t.w.advance(0)
+  await t.w.advance(SWEEP_MS)
   expect(t.waiting()).toEqual([])
   t.away.delete('m1')
   t.linked.add('m1')
@@ -293,11 +292,11 @@ describe('handoffs reach a computer in the order they happened (#3295)', () => {
       await t.w.advance(0)
     }
     const told = (to = 'm1') => t.got(to, 'host.mailMove').map((c) => (c.params as MailMoveParams)).map((p) => [p.from, p.to])
-    const untoldLines = () => lines.mock.calls.map(String).filter((l) => l.includes('could not be told the next of'))
+    const untoldLines = () => lines.mock.calls.map(String).filter((l) => l.includes('could not be told of a handoff'))
     return { ...t, id, handOver, told, untoldLines, receipts: () => t.got('m1', 'host.mailRows').flatMap((c) => (c.params as { rows: MailRowState[] }).rows) }
   }
 
-  it('one that a computer refuses each minute drops none behind it, and each line in the log counts them', async () => {
+  it('one that a computer refuses each minute drops none behind it, and the log says so each time', async () => {
     const t = await handoffs()
     const mend = t.breaks('m1', 'host.mailMove')
     await t.handOver('b', 'a')
@@ -305,7 +304,7 @@ describe('handoffs reach a computer in the order they happened (#3295)', () => {
     await t.handOver('c', 'b')
     const before = t.untoldLines().length
     await t.w.advance(2 * SWEEP_MS)
-    expect(t.untoldLines().slice(before)).toEqual([expect.stringContaining('the next of 3 handoff(s)'), expect.stringContaining('the next of 3 handoff(s)')])
+    expect(t.untoldLines().slice(before)).toEqual([expect.stringContaining('told again later'), expect.stringContaining('told again later')])
     mend()
     t.calls.length = 0
     await t.w.advance(SWEEP_MS)
@@ -335,6 +334,36 @@ describe('handoffs reach a computer in the order they happened (#3295)', () => {
     expect(t.got('m2', 'host.mailRows').at(-1)).toMatchObject({ params: { rows: [{ messageId: other, recipient: at('c'), settled: 'done' }] } })
   })
 
+  it('a computer that does not answer a receipt holds back no handoff for another one (#3306)', async () => {
+    const t = await handoffs()
+    const other = t.askedFrom(M2, 'Which port?')
+    await t.w.advance(0)
+    t.holds('m2', 'host.mailRows')
+    t.handled(other)
+    await t.w.advance(0)
+    await t.handOver('b', 'a')
+    expect(t.told()).toEqual([FIRST])
+  })
+
+  it('a receipt for mail whose handoff waits goes out after it, however long that takes', async () => {
+    const t = await handoffs()
+    const mend = t.breaks('m1', 'host.mailMove')
+    await t.handOver('b', 'a')
+    t.w.mailbox.handled(at('a'), t.id)
+    const other = t.w.mailbox.send(M1, { to: at('a'), text: 'Which tag?', needsReply: true }).id
+    t.w.mailbox.handled(at('a'), other)
+    await t.w.advance(0)
+    expect(t.receipts().map((r) => r.messageId)).toEqual([other])
+    await t.w.advance(30 * SWEEP_MS)
+    t.w.mailbox.notice(at('b'), { body: 'The branch is gone.', facts: {} })
+    await t.w.advance(0)
+    mend()
+    t.calls.length = 0
+    await t.w.advance(SWEEP_MS)
+    expect(t.calls.map((c) => c.method)).toEqual(['host.mailMove', 'host.mailRows'])
+    expect(t.receipts()).toMatchObject([{ messageId: t.id, recipient: at('a'), settled: 'done' }])
+  })
+
   it('a computer that names no sender at all is told nothing, as it could only refuse that', async () => {
     const t = await handoffs()
     const sent = t.w.mailbox.sentAcross(at('b'), { id: `${HOST}.m_01JZZZZZZZZZZZZZZZZZZZZZZ2`, to: M1, text: 'Review this?', needsReply: true })
@@ -357,6 +386,7 @@ describe('handoffs reach a computer in the order they happened (#3295)', () => {
     t.w.across.movedAcross([{ from: at('a'), to: at('c'), ids: [sent.id] }])
     await t.w.advance(0)
     await names(at('b'))
+    await names(at('made-up'))
     mend()
     t.calls.length = 0
     await t.w.advance(SWEEP_MS)
