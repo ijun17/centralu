@@ -1,5 +1,6 @@
 import { gitIn } from './git-exec.js'
 import { git, gitIgnoredPaths, type GitAt } from './git.js'
+import { isThere } from './is-there.js'
 import { realOs } from '../os/real.js'
 
 async function firstUnknownFile(root: string, known: ReadonlySet<string>, folder = ''): Promise<string | null> {
@@ -11,12 +12,6 @@ async function firstUnknownFile(root: string, known: ReadonlySet<string>, folder
   }
   return null
 }
-
-const isThere = (path: string): Promise<boolean> =>
-  realOs().files.promises.access(path).then(
-    () => true,
-    () => false,
-  )
 
 export async function gitWorkOutOfStatus(at: GitAt, base: string): Promise<string | null> {
   const { cwd } = gitIn(at)

@@ -45,7 +45,7 @@ describe('the record of a deleted app-agent session (#378)', () => {
     await s.trash.purgeSession('s1')
     const steps = db(s).prepare(`SELECT payload FROM miniapp_run_subagent_messages WHERE run_id = 'run1'`).all() as { payload: string }[]
     expect(steps).toHaveLength(2)
-    const [listed] = s.keptRuns.listKeptRuns()
+    const [listed] = await s.keptRuns.listKeptRuns()
     expect(listed!.bytes).toBeGreaterThan(steps.reduce((n, r) => n + Buffer.byteLength(r.payload), 0))
 
     expect(s.keptRuns.purgeKeptRuns(['run1'])).toBe(1)
