@@ -131,6 +131,7 @@ describe("the launcher's variables", () => {
       token: 'secret',
       tokenOnStdin: true,
       serveState: undefined,
+      mayTakeNextPort: false,
     })
     for (const name of LAUNCH_VARIABLES) expect(env, name).not.toHaveProperty(name)
     expect(env).toEqual({ CC_DATA_DIR: '/d', PATH: '/bin' })

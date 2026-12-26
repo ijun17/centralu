@@ -38,7 +38,7 @@ Now:
 > centralu {"action":"add_machine","args":{"sshTarget":"me@laptop","name":"Other"}}
 < Asked the person to link "me@laptop" (a card in their window). You are told when they answer; end your turn.
 ? card: Link me@laptop as the machine Other? ssh resolves it to me@laptop, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
-! notice: centralu(action="add_machine") failed after the person's card: Nothing changed: me@laptop is already linked that way, as Laptop, so nothing more was linked.
+! notice: centralu(action="add_machine") failed after the person's card: Nothing changed: me@laptop is already linked, as Laptop, so nothing more was linked.
 > centralu {"action":"add_machine","args":{"sshTarget":"me@laptop","name":"Other","wslDistro":"Debian"}}
 < Asked the person to link "me@laptop" (a card in their window). You are told when they answer; end your turn.
 ? card: Link me@laptop as the machine Other (its WSL distro Debian)? ssh resolves it to me@laptop, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
@@ -52,7 +52,7 @@ Now:
 > centralu {"action":"add_machine","args":{"sshTarget":"me@box"}}
 < Asked the person to link "me@box" (a card in their window). You are told when they answer; end your turn.
 ? card: Link me@box as the machine box? ssh resolves it to me@box, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
-! notice: centralu(action="add_machine") failed after the person's card: Nothing changed: me@box is already linked that way, as Box, so nothing more was linked.
+! notice: centralu(action="add_machine") failed after the person's card: Nothing changed: me@box is already linked, as Box, so nothing more was linked.
 
 ## add_machine > refuses before any card and any ssh: no ssh target, control or bidi characters, a name taken, a target ssh -G cannot read
 > centralu {"action":"add_machine","args":{"sshTarget":"-oProxyCommand=x"}}

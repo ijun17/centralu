@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { isAlive, say } from './serve-util.mjs'
 import { SERVE_STATE_FILE, SERVE_PID_FILE, readStopped, markStarting, clearStarting, serveDataDir, ensureServeState, recordServePort, rotateServeToken, heldHere, isWriter, lockHolder, lockHolderPid, storeWork, holderWho, removeServePid, pairServe, pairKeyServe, dropVerifierUnder, revokeServe } from './serve-files.mjs'
-import { DEFAULT_SERVE_PORT, SERVE_PORT_TRIES, chooseServePort, listensHere, windowsListening } from './serve-port.mjs'
+import { DEFAULT_SERVE_PORT } from './serve-port.mjs'
 import { keepLauncher, installInfo } from './serve-install.mjs'
 import { protocolVersionOf, connectionLine, hostEnv, hostCommand, readyPort, probeHost, probeKeyProof, serveFrom, keyLine, takesKeyHellos } from './serve-host.mjs'
 import { hostLinkPublicKey } from './serve-keys.mjs'
@@ -101,18 +101,7 @@ export async function runServe({ env, home, entry, version, cliPath, port: asked
     return 1
   }
 
-  const onWindows = await windowsListening(env, platform)
-  const chosen = await chooseServePort({ asked: askedPort, recorded: state.port, taken: async (p) => onWindows.has(p) || (await listensHere(p)) })
-  if (chosen === null) {
-    say(`another program listens on 127.0.0.1:${recorded} and on the ${SERVE_PORT_TRIES - 1} ports above it. Give a free one with --port <n>.`)
-    return 1
-  }
-  const port = chosen.port
-  if (chosen.from !== null) {
-    const who = onWindows.has(chosen.from) ? 'Windows' : 'another program'
-    say(`127.0.0.1:${chosen.from} is in use by ${who}; starting on ${port} instead (kept for the next start)`)
-  }
-
+  const port = askedPort ?? recorded
   const plan = hostCommand(execPath, entry, { port, dataDir, platform })
   markStarting(dataDir)
   const child = spawn(plan.command, plan.args, {
@@ -123,6 +112,7 @@ export async function runServe({ env, home, entry, version, cliPath, port: asked
       hostDir: dirname(entry),
       from: serveFrom(env, from),
       serveState: join(dataDir, SERVE_STATE_FILE),
+      nextPort: askedPort == null,
     }),
     detached: plan.detached,
     windowsHide: true,
@@ -150,6 +140,7 @@ export async function runServe({ env, home, entry, version, cliPath, port: asked
     if (p === null || ready) return
     ready = true
     clearStarting(dataDir)
+    if (p !== port) say(`127.0.0.1:${port} is in use by another program; started on ${p} instead (kept for the next start)`)
     try {
       recordServePort(dataDir, p, platform)
     } catch (e) {

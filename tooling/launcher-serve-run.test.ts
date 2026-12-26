@@ -329,7 +329,7 @@ describe('centralu serve, end to end (a host from source, a temporary data folde
       try {
         const s = serve(d, [])
         await s.until(/listening on 127\.0\.0\.1:\d+/)
-        expect(s.out.stderr).toContain(`127.0.0.1:${held} is in use by another program; starting on ${held + 1} instead`)
+        expect(s.out.stderr).toContain(`127.0.0.1:${held} is in use by another program; started on ${held + 1} instead`)
         const info = await connection(d)
         expect(info).toMatchObject({ port: held + 1, hostRunning: true })
         expect(await hello(held + 1, String(info.limited))).toMatchObject({ kind: 'hello_ok' })

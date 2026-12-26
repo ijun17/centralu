@@ -411,7 +411,7 @@ describe('what a store must not trust', () => {
     expect(box.messages.feedOf(A, { before: 'h1.m_gone', limit: 10 })).toEqual([])
   })
 
-  it('the per-recipient reads use an index, not a scan of the tables', () => {
+  it('the reads by address use an index, not a scan of the tables', () => {
     const { store, box, send } = world()
     const id = send({ sender: A }, B)
     box.delivery.markDelivered(B, [id], NOW, 1)
@@ -420,6 +420,7 @@ describe('what a store must not trust', () => {
       ['feedOf', () => box.messages.feedOf(B, { limit: 10 })],
       ['search of a party', () => box.messages.search({ party: B, hidden: ORC })],
       ['search of what waits on a reader', () => box.messages.search({ unansweredBy: B })],
+      ['acrossRows', () => box.moves.acrossRows('h1', ['m1', 'm2'], NOW)],
     ]
     for (const [name, read] of reads) {
       const plan = plansOf(store, read)

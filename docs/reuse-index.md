@@ -323,6 +323,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 | env-path.ts | `ensureToolPath`, `fallbackDirs`, `probeLoginShell`, `whichTool` |
 | os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `npmMachine`, `openCodeMatchesAnyCase`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `startFolder`, `systemSettingsFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty`, `xdgDataFile` |
 | os/ask-http.ts | `askHttpUntilAnswered` |
+| os/ask-windows.ts | `windowsAround` |
 | os/copy.ts | `copiedLinkKind`, `copySteps`, `copyTreeAsync`, `folderOverOther` |
 | os/errors.ts | `abortReason`, `asError`, `asOsError`, `errnoCode`, `isMissing` |
 | os/exec.ts | `execText`, `execTextSync`, `isExecFailure` |

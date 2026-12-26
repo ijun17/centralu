@@ -2,6 +2,7 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawnGrouped, sweepLeftovers, tracked } from './grouped-child.js'
+import { useOwnPidNoInventedRowHas } from '../os/own-pid.test-helpers.js'
 
 const fakeChild = (pid: number | undefined) => Object.assign(new EventEmitter(), { pid }) as unknown as ChildProcess
 
@@ -38,6 +39,7 @@ describe('how a child is started', () => {
 })
 
 describe('the sweep after a child exits', () => {
+  useOwnPidNoInventedRowHas()
   afterEach(() => {
     vi.useRealTimers()
   })

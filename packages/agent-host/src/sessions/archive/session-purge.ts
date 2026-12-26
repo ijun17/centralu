@@ -1,5 +1,5 @@
 import type { SessionHandoff, SessionWorktree } from '../sub-modules.js'
-import { errorMessage, isAssistantKind } from '@cc/protocol'
+import { errorMessage, isAssistantKind, type SessionInfo } from '@cc/protocol'
 import { clearAttachments } from '../../dev-services/attachments.js'
 import { gitWorktreeRemove } from '../../dev-services/git-worktree.js'
 import { realOs } from '../../os/real.js'
@@ -18,7 +18,7 @@ export type SessionPurgeHost = Pick<SessionCore, 'adapters' | 'meta' | 'starting
 
 export type SessionPurgeOwn = {
   readonly handoffs: Pick<SessionHandoff, 'handoffNotes'>
-  readonly worktree: Pick<SessionWorktree, 'repaired' | 'root' | 'stageWorktreeRecoveryRemoval'>
+  readonly worktree: Pick<SessionWorktree, 'repaired' | 'root' | 'stageWorktreeRecoveryRemoval' | 'worktrees'>
 }
 
 export class SessionPurge {
@@ -36,31 +36,9 @@ export class SessionPurge {
       if (!t) throw rpcError(`Not in the session archive: ${sessionId}`, 'session_not_found')
       const { session: s, record } = t
       const cwd = this.host.store.sessions.sessionCwd(sessionId) ?? s.worktree?.path ?? record.projectPath
-      const externalId = s.externalId ?? s.importedFrom
-      if (record.removeExternal && externalId) {
-        const held = [...this.host.meta.values()].some(
-          (x) => x.tool === s.tool && holdsConversation(x, externalId),
-        )
-        if (!held) {
-          const remove = conversationRemover(this.host.adapters, s.tool)
-          if (remove) {
-            if (!cwd) throw rpcError('The folder this conversation ran in is unknown')
-            await remove(externalId, cwd)
-          }
-        }
-      }
-      if (record.removeWorktree && s.worktree && record.projectPath) {
-        const path = s.worktree.path
-        const repo = record.projectPath
-        await gitWorktreeRemove(repo, path, { worktreeRoot: this.own().worktree.root }).catch((e: unknown) => {
-          if (!realOs().files.existsSync(path)) return
-          if (!realOs().files.existsSync(repo)) {
-            throw rpcError(`The project folder ${repo} is not there any more (moved or deleted), so git cannot remove its worktree at ${path}. It stays in the session archive: delete that folder yourself, then delete this entry again.`)
-          }
-          const cause = errorMessage(e).trim()
-          throw rpcError(`Could not remove the worktree at ${path}: ${cause}. It stays in the session archive; remove the folder or fix the cause, then delete it again.`)
-        })
-      }
+      const removeConversation = () => (record.removeExternal ? this.removeConversation(s, cwd) : Promise.resolve())
+      if (record.removeWorktree && s.worktree && record.projectPath) await this.removeWithWorktree(sessionId, record.projectPath, s.worktree.path, removeConversation)
+      else await removeConversation()
       const recoveryRemoval = await this.own().worktree.stageWorktreeRecoveryRemoval(sessionId)
       try {
         await this.host.store.trash.purgeSession(sessionId)
@@ -81,6 +59,38 @@ export class SessionPurge {
       if (seat) await this.own().handoffs.handoffNotes.sweepOrphanHandoffNotes(seat).catch(() => {})
       await this.sweepSessionFiles()
     })
+  }
+
+  private async removeConversation(s: Readonly<SessionInfo>, cwd: string | null): Promise<void> {
+    const externalId = s.externalId ?? s.importedFrom
+    if (!externalId || [...this.host.meta.values()].some((x) => x.tool === s.tool && holdsConversation(x, externalId))) return
+    const remove = conversationRemover(this.host.adapters, s.tool)
+    if (!remove) return
+    if (!cwd) throw rpcError('The folder this conversation ran in is unknown')
+    await remove(externalId, cwd)
+  }
+
+  private async removeWithWorktree(sessionId: string, repo: string, path: string, removeConversation: () => Promise<void>): Promise<void> {
+    const { root, worktrees } = this.own().worktree
+    const { files } = realOs()
+    const refused = (cause: string, inside: readonly string[] = []) => {
+      const next = inside.length
+        ? `. Once ${inside.length === 1 ? 'that session is' : 'those sessions are'} archived too, you can delete this entry again; that also deletes any uncommitted files in the folder.`
+        : '; remove the folder or fix the cause, then delete it again.'
+      throw rpcError(`Could not remove the worktree at ${path}: ${cause}. It stays in the session archive${next}`)
+    }
+    const remove = async () => {
+      await removeConversation()
+      await gitWorktreeRemove(repo, path, { worktreeRoot: root }).catch((e: unknown) => {
+        if (!files.existsSync(path)) return
+        if (!files.existsSync(repo)) {
+          throw rpcError(`The project folder ${repo} is not there any more (moved or deleted), so git cannot remove its worktree at ${path}. It stays in the session archive: delete that folder yourself, then delete this entry again.`)
+        }
+        refused(errorMessage(e).trim())
+      })
+    }
+    if (files.existsSync(path)) await worktrees.holdingFolder(sessionId, path, (why, inside) => refused(`it ${why}`, inside), remove)
+    else await remove()
   }
 
   async sweepSessionFiles(): Promise<void> {

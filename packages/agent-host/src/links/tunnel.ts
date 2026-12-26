@@ -27,6 +27,7 @@ export type ConnectionLine = {
   install?: RemoteInstall
   autostart?: RemoteAutostart
   takes?: string[]
+  mark?: string
   stopped?: RemoteStop
   starting?: StoreWork
 }
@@ -56,8 +57,11 @@ export type Endpoint = {
   localPort: number
 }
 
+export type MarkCheck = { known: boolean; claim(mark: string): void }
+
 export interface Tunnel {
-  open(): Promise<Endpoint>
+  open(marks?: MarkCheck): Promise<Endpoint>
+  mark?(withinMs: number): Promise<string | null>
   startHost?(): Promise<HostStart>
   exec?(command: RemoteCommand): Promise<RemoteRun>
   onDown(listener: (reason: string) => void): void
@@ -94,6 +98,7 @@ export function parseConnectionLine(stdout: string, spec?: RemoteSpec): Connecti
         ...stoppedOf((o as { stopped?: unknown }).stopped),
         ...startingOf((o as { starting?: unknown }).starting),
         ...takesOf((o as { takes?: unknown }).takes),
+        ...computerMarkOf(asObj(raw).limited),
       }
     }
   }
@@ -125,6 +130,10 @@ function stoppedOf(raw: unknown): { stopped?: RemoteStop } {
 function startingOf(raw: unknown): { starting?: StoreWork } {
   const work = storeWorkOf(raw)
   return work ? { starting: work } : {}
+}
+
+function computerMarkOf(limited: unknown): { mark?: string } {
+  return typeof limited === 'string' && limited ? { mark: createHash('sha256').update(limited).digest('hex') } : {}
 }
 
 function takesOf(raw: unknown): { takes?: string[] } {
@@ -463,16 +472,17 @@ export class SshTunnel implements Tunnel {
   private closing = false
   private readonly ended = new WeakSet<OsChild>()
   private linkBound = false
+  private markless = false
 
   constructor(private readonly opts: SshTunnelOptions) {
     if (!opts.target.trim() || opts.target.startsWith('-')) throw new Error('Not an ssh target')
   }
 
-  async open(): Promise<Endpoint> {
+  async open(marks?: MarkCheck): Promise<Endpoint> {
     this.closing = false
     await this.stopChild()
     this.ifClosed()
-    const line = await this.connectionLine().catch((err: unknown) => {
+    const line = await this.markedLine(marks).catch((err: unknown) => {
       this.ifClosed()
       throw err
     })
@@ -620,14 +630,28 @@ export class SshTunnel implements Tunnel {
     return pairLabel(this.opts.hubName ?? hostname(), this.opts.hubKey)
   }
 
-  private async connectionLine(): Promise<ConnectionLine> {
+  async mark(withinMs: number): Promise<string | null> {
+    return (await this.connectionLine(null, withinMs)).mark ?? null
+  }
+
+  private async markedLine(marks: MarkCheck | undefined): Promise<ConnectionLine> {
+    if (marks && !marks.known && !this.markless) {
+      const { mark } = await this.connectionLine(null)
+      if (mark) marks.claim(mark)
+      else this.markless = true
+    }
+    const line = await this.connectionLine()
+    if (line.mark) marks?.claim(line.mark)
+    return line
+  }
+
+  private async connectionLine(pair = this.pairs ? this.pairsAs : null, timeoutMs = this.opts.commandTimeoutMs ?? SSH_COMMAND_TIMEOUT_MS): Promise<ConnectionLine> {
     const remote = this.opts.remote ?? { shell: 'posix' }
     const base = [...this.config(), '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '--', this.opts.target]
-    const pair = this.pairs ? this.pairsAs : null
-    let r = await this.run([...base, connectionCommand(remote, pair)], undefined, this.opts.commandTimeoutMs ?? SSH_COMMAND_TIMEOUT_MS)
+    let r = await this.run([...base, connectionCommand(remote, pair)], undefined, timeoutMs)
     if (pair && r.code !== 0 && r.code !== 255 && /unknown option for serve: --pair/.test(r.stderr + r.stdout)) {
       this.pairs = false
-      r = await this.run([...base, connectionCommand(remote)], undefined, this.opts.commandTimeoutMs ?? SSH_COMMAND_TIMEOUT_MS)
+      r = await this.run([...base, connectionCommand(remote)], undefined, timeoutMs)
     }
     if (!this.pairs && r.code === 0 && /"takes":\[[^\]]*"pair"/.test(r.stdout) && !/"token":/.test(r.stdout)) {
       this.pairs = true
