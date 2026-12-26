@@ -201,6 +201,14 @@ export class SessionTrash {
     return this.trashBusy.has(sessionId)
   }
 
+  deletingConversation(tool: ToolName, externalId: string): boolean {
+    return [...this.trashBusy].some((id) => {
+      const t = this.host.store.trash.trashedSession(id)
+      if (t?.session.tool !== tool || (t.session.externalId ?? t.session.importedFrom) !== externalId) return false
+      return this.purge.conversationFile(tool, externalId, t.record.removeExternal) === 'remove'
+    })
+  }
+
   private async trashOp<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
     const archiving = this.trashing.get(sessionId)
     if (archiving) await archiving.catch(() => undefined)

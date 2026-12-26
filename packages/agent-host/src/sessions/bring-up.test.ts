@@ -334,7 +334,7 @@ describe('a session comes up only while its project is trusted', () => {
   })
 
   it.each([
-    ['before', (w: World) => void vi.spyOn(w.mgr.toolRegistry, 'readyToStart').mockImplementationOnce(async () => w.trust(false)), 0],
+    ['before', (w: World) => void vi.spyOn(w.mgr.toolRegistry, 'readyToStart').mockImplementationOnce(() => Promise.resolve().then(() => w.trust(false))), 0],
     ['once', (w: World) => w.trustAsItStarts(false), 1],
   ])('one restarted has no process when trust is removed %s the new one is up, and the reason is said once', async (_, change, started) => {
     const w = await world()

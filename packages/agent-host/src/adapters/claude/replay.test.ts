@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyBackgroundTasks, nextContext, pausedOnBackground, PermissionPreset, type BackgroundTask, type NormalizedEvent } from '@cc/protocol'
+import { realOs } from '../../os/real.js'
 import type { AgentSpawnSpec } from '../contract.js'
 import { callOrder, loadRecording, of, recordedFolders, replaySpawner, temporaryFolder, type Recording } from '../frames/replay.test-helpers.js'
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
@@ -7,6 +8,11 @@ import { centraluAnswers, claudeCodec } from './own-answers.test-helpers.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 import { servedTools } from '../../tools/runner.js'
 import { CLAUDE_RECORDINGS, CLAUDE_REPLAY_SESSION, recordedMessages, recordedThinking, recordedVersion, replayedClaudeAdapter } from './recorded.test-helpers.js'
+
+afterEach(() => vi.unstubAllEnvs())
+
+const { files, paths } = realOs()
+const { join } = paths.path
 
 type Replayed = { events: NormalizedEvent[]; problems: string[]; left: number; spawned: number; started: AgentSpawnSpec[] }
 
@@ -18,6 +24,10 @@ async function replay(dir: string, name: string, edit?: (recording: Recording) =
   const scenario = preset.success ? { ...named, preset: preset.data } : named
   const folder = temporaryFolder('claude-replay-')
   const cwd = folder.path
+  const kept = join(cwd, 'config', 'projects', 'any')
+  files.mkdirSync(kept, { recursive: true })
+  for (const id of new Set(recording.frames.map((f) => f.msg?.session_id))) if (typeof id === 'string') files.writeFileSync(join(kept, `${id}.jsonl`), '')
+  vi.stubEnv('CLAUDE_CONFIG_DIR', join(cwd, 'config'))
   const { spawn: replayed, state, peers } = replaySpawner(recording, claudeCodec(cwd, recording, scenario.session?.() ?? {}))
   const started: AgentSpawnSpec[] = []
   const spawn = (spec: AgentSpawnSpec) => (started.push(spec), replayed(spec))

@@ -140,4 +140,100 @@ describe('archived sessions on one conversation (#3284)', () => {
     restarted()
     expect(await says(...ids)).toEqual(['keep', 'keep', 'keep', 'remove', 'remove', 'none', 'none'])
   })
+
+  describe('pulled back while the archive deletes one of them (#3315)', () => {
+    const REFUSED = 'This conversation is being deleted from the archive, so it cannot be opened'
+    const tools = () => [world.adapter, world.codexAdapter]
+    const open = () => world.mgr.table.listSessions().map((s) => s.externalId)
+    const held = () => {
+      let release = () => {}
+      let fail = (_: Error) => {}
+      const done = new Promise<void>((resolve, reject) => ([release, fail] = [resolve, reject]))
+      let begun = () => {}
+      const reached = new Promise<void>((resolve) => (begun = resolve))
+      return { release, fail, reached, wait: () => (begun(), done) }
+    }
+    const heldDeletion = () => {
+      const hold = held()
+      for (const adapter of tools()) Object.assign(adapter, { deleteExternalConversation: (id: string) => hold.wait().then(() => void deleted.push(id)) })
+      return hold
+    }
+
+    it.each<[string, () => ReturnType<typeof held>]>([
+      ['before the archive has read what to delete', () => {
+        const hold = held()
+        Object.defineProperty(world.mgr.worktree, 'repaired', { configurable: true, get: hold.wait })
+        return hold
+      }],
+      ['while the tool deletes it', heldDeletion],
+      ['when the tool has deleted it and the entry is not gone yet', () => {
+        const hold = held()
+        const purgeRow = world.store.trash.purgeSession.bind(world.store.trash)
+        vi.spyOn(world.store.trash, 'purgeSession').mockImplementation((id) => hold.wait().then(() => purgeRow(id)))
+        return hold
+      }],
+    ])('is refused with the reason, %s', async (_when, holding) => {
+      const id = await archived('delete')
+      const hold = holding()
+      const deleting = purge(id)
+      await hold.reached
+      await expect(pulledBack()).rejects.toThrow(REFUSED)
+      expect([open(), world.mgr.table.starting.size]).toEqual([[], 0])
+      hold.release()
+      await deleting
+      expect([deleted, await says(id)]).toEqual([['shared'], [undefined]])
+    })
+
+    it('is opened when the deletion failed, and stays when that is tried again', async () => {
+      const id = await archived('delete')
+      const hold = heldDeletion()
+      const deleting = purge(id)
+      await hold.reached
+      await expect(pulledBack()).rejects.toThrow(REFUSED)
+      hold.fail(new Error('EBUSY'))
+      await expect(deleting).rejects.toThrow('EBUSY')
+      await pulledBack()
+      await purge(id)
+      expect([deleted, open()]).toEqual([[], ['shared']])
+    })
+
+    it('is opened beside the deletion of another conversation, of the same one in another tool, and of an entry that keeps it', async () => {
+      const others = [await stored('other', 'delete', { externalId: 'other' }), await stored('codex', 'delete', { tool: 'codex' }), await stored('keeps', 'keep')]
+      const hold = heldDeletion()
+      const kept = held()
+      const purgeRow = world.store.trash.purgeSession.bind(world.store.trash)
+      vi.spyOn(world.store.trash, 'purgeSession').mockImplementation((id) => kept.wait().then(() => purgeRow(id)))
+      const deleting = others.map(purge)
+      await Promise.all([hold.reached, kept.reached])
+      await pulledBack()
+      hold.release()
+      kept.release()
+      await Promise.all(deleting)
+      expect([deleted.sort(), open()]).toEqual([['other', 'shared'], ['shared']])
+    })
+
+    it('never ends as a session without its conversation, whichever begins first and however far apart', async () => {
+      const seen = new Set<string>()
+      const steps = async (n: number) => { for (let i = 0; i < n; i++) await Promise.resolve() }
+      for (const adapter of tools()) {
+        const create = adapter.createSession.bind(adapter)
+        adapter.createSession = async (opts, emit) => {
+          if (opts.resumeExternalId && deleted.includes(opts.resumeExternalId)) throw new Error('the tool has no such conversation')
+          return create(opts, emit)
+        }
+      }
+      for (let apart = -60; apart <= 60; apart++) {
+        deleted.length = 0
+        const id = await archived('delete')
+        const deleting = steps(Math.max(0, -apart)).then(() => purge(id))
+        const pulling = steps(Math.max(0, apart)).then(() => pulledBack()).then((s) => s, (e: Error) => e.message)
+        const [back] = await Promise.all([pulling, deleting])
+        const outcome = typeof back === 'string' ? back : 'opened'
+        seen.add(outcome)
+        expect({ apart, outcome, deleted }).toEqual({ apart, outcome, deleted: outcome === 'opened' ? [] : ['shared'] })
+        if (typeof back !== 'string') await archive(back, 'keep').then(() => purge(back.id))
+      }
+      expect([...seen]).toEqual(expect.arrayContaining(['opened', REFUSED]))
+    })
+  })
 })

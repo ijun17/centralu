@@ -106,6 +106,14 @@ describe('codex lazy resume — like Claude', () => {
     ).rejects.toThrow(/already open elsewhere/)
   })
 
+  it('a conversation Codex has no rollout of is told as gone, and any other refusal in its own words (#3321)', async () => {
+    const resume = () => new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's3', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'gone' }, () => {})
+    state.fail.set('thread/resume', '{"code":-32600,"message":"no rollout found for thread id 01a2b286-e3ea-7fc3-bdf7-2ac3b218b0a4"}')
+    await expect(resume()).rejects.toMatchObject({ code: 'conversation_gone', message: 'Codex has no record of this conversation' })
+    state.fail.set('thread/resume', '{"code":-32600,"message":"invalid thread id"}')
+    await expect(resume()).rejects.toThrow(/^\{"code":-32600,"message":"invalid thread id"\}$/)
+  })
+
   it('a lock error after the window keeps conversation_locked, said once, and gives the message sent meanwhile back before it (#168, #3141)', { timeout: 10_000 * SLOW }, async () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
