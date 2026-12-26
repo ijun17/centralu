@@ -235,6 +235,7 @@ export function assistantSessionsTests(): void {
     test('in a narrow window the strip grows in with the first session and shrinks out with the last', async ({ page }) => {
       await assistantWith(page)
       await page.setViewportSize({ width: 560, height: 800 })
+      await expect(page.getByTestId('sidebar')).toHaveAttribute('data-shown', 'false')
       const strip = page.getByTestId('assistant-sessions-rail-shell')
       const moved = await widthRuns(page, 'max-width', 'assistant-sessions-rail-shell')
       await start(page, 'alpha')
