@@ -112,9 +112,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
 
     const seq = nextChatKey()
     const inputId = newInputId()
-    const prevState = get().sessions[sessionId]?.state
     const after = get().sessions[sessionId]?.lastSeq ?? 0
-    const prevInterruption = get().sessions[sessionId]?.interruption ?? null
     set((s) => {
       const sessions = s.sessions[sessionId]
         ? {
@@ -143,7 +141,6 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
         workingSince: trackWorkingSince(s.workingSince, sessions, Date.now()),
       }
     })
-    const whileStill = get().sessions[sessionId]
     const waking = get().sessions[sessionId]?.live === false && !get().resuming[sessionId]
     if (waking) set((st) => ({ resuming: { ...st.resuming, [sessionId]: true } }))
     try {
@@ -170,12 +167,12 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
       const slow = outlivedBudget(err)
       const silent = slow || linkSilent(err)
       if (silent || e.code === 'connection_lost') {
-        holdUnsure(seq, { sessionId, text, attachments, reason: slow ? e.message : 'Connection lost', ...(silent ? { prevState, prevInterruption, whileStill } : {}) })
+        holdUnsure(seq, { sessionId, text, attachments, reason: slow ? e.message : 'Connection lost' })
         set({ toast: slow ? stillSending('message') : 'Connection lost while sending — checking whether it arrived once reconnected' })
         if (silent) void settleUnsureSends(get, set)
         return
       }
-      unsend(set, { seq, sessionId, text, attachments, reason: e.message, prevState, prevInterruption })
+      unsend(get, set, sessionId, [{ seq, sessionId, text, attachments, reason: e.message }])
     } finally {
       if (waking) set((st) => ({ resuming: omitKey(st.resuming, sessionId) }))
     }

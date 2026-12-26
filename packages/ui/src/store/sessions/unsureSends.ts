@@ -1,4 +1,3 @@
-import type { SessionSummary } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, Draft, StoreGet, StoreSet } from '../state.js'
 import { EMPTY_DRAFT } from '../state.js'
@@ -6,19 +5,11 @@ import { HISTORY_PAGE, settle } from '../historyPages.js'
 import { rowsToChat } from '../images.js'
 import { withUnsent } from '../patch.js'
 import { retryUntilStopped } from '../retry.js'
-import { trackWorkingSince } from '../sessionList.js'
+import { forgetSessions, mergeListedSince, trackWorkingSince, watchLiveEvents } from '../sessionList.js'
 import { unknownMethod } from '../unknownMethod.js'
 import { isPendingSend, settledAt, type ChatAttachment, type ChatItem } from '../transcript.js'
 
-type Unsent = {
-  sessionId: string
-  text: string
-  attachments?: ChatAttachment[] | undefined
-  reason: string
-  prevState?: SessionSummary['state'] | undefined
-  prevInterruption?: SessionSummary['interruption']
-  whileStill?: SessionSummary | undefined
-}
+type Unsent = { sessionId: string; text: string; attachments?: ChatAttachment[] | undefined; reason: string }
 type Sent = ChatItem & { kind: 'user' }
 type SentRow = Sent & { storedSeq: number }
 type RowOf = (item: Sent) => SentRow | undefined
@@ -40,21 +31,29 @@ export function draftsWith(
   return { ...drafts, [sessionId]: withUnsent(drafts[sessionId] ?? EMPTY_DRAFT, text, attachments) }
 }
 
-export function unsend(
-  set: StoreSet,
-  u: Unsent & { seq: number },
-): void {
-  set((s) => {
-    const cur = s.sessions[u.sessionId]
-    const sessions = cur && u.prevState && (u.whileStill ?? cur) === cur ? { ...s.sessions, [u.sessionId]: { ...cur, state: u.prevState, interruption: u.prevInterruption ?? null } } : s.sessions
-    const drafts = draftsWith(s.drafts, u.sessionId, u.text, u.attachments)
-    return {
-      chat: { ...s.chat, [u.sessionId]: (s.chat[u.sessionId] ?? []).filter((i) => i.seq !== u.seq) },
-      drafts,
-      sessions,
-      workingSince: trackWorkingSince(s.workingSince, sessions, Date.now()),
+export function unsend(get: StoreGet, set: StoreSet, sessionId: string, lost: readonly (Unsent & { seq: number })[]): void {
+  for (const u of lost)
+    set((s) => ({
+      chat: { ...s.chat, [sessionId]: (s.chat[sessionId] ?? []).filter((i) => i.seq !== u.seq) },
+      drafts: draftsWith(s.drafts, sessionId, u.text, u.attachments),
       toast: `Could not send: ${u.reason}`,
-    }
+    }))
+  if (lost.length) void rereadSession(sessionId, get, set)
+}
+
+async function rereadSession(sessionId: string, get: StoreGet, set: StoreSet): Promise<void> {
+  const watch = watchLiveEvents()
+  let asked = get().sessions
+  const list = (platform: Platform) => {
+    asked = get().sessions
+    watch.touched.clear()
+    return platform.sessions.list()
+  }
+  const listed = await untilRead(sessionId, get, () => true, list).finally(watch.stop)
+  if (!listed) return
+  set((s) => {
+    const { sessions, gone } = mergeListedSince(asked, s.sessions, listed, watch.touched, ({ id }) => id === sessionId)
+    return { sessions, ...forgetSessions(s, gone), workingSince: trackWorkingSince(s.workingSince, sessions, Date.now()) }
   })
 }
 
@@ -83,7 +82,7 @@ async function settleIn(sessionId: string, sent: [number, Unsent][], get: StoreG
     if (row) take(set, sessionId, item, row)
     else lost.push({ ...u, seq })
   }
-  for (const u of lost.reverse()) unsend(set, u)
+  unsend(get, set, sessionId, lost.reverse())
 }
 
 const untilRead = <T,>(sessionId: string, get: StoreGet, wanted: () => boolean, read: (platform: Platform) => Promise<T>): Promise<T | null | undefined> =>

@@ -108,24 +108,51 @@ describe('a message whose fate is not known, on a host that knows its id (#3309)
     if (!arrives) expect(useStore.getState().toast).toBe('Could not send: RPC timed out: agents.send')
   })
 
+  const refused = () => Object.assign(new Error('Could not resume the conversation'), { code: 'session_not_found' })
+  const REST = { state: 'waiting_input', interruption: { reason: 'network' } }
+
   it.each([
-    { what: 'as it was before the send', since: false, shown: { state: 'waiting_input', interruption: { reason: 'network' } } },
-    { what: 'as the host has said since', since: true, shown: { state: 'working', interruption: null } },
-  ])('a slow send that was lost leaves its session $what', async ({ since, shown }) => {
-    const id = `rest-${since}`
+    { what: 'one that got no answer', error: outOfTime, sends: 1 },
+    { what: 'two that got no answer', error: outOfTime, sends: 2 },
+    { what: 'one the host refused', error: refused, sends: 1 },
+  ])('after a failed send ($what) the words are back at once, and the session is as the host lists it, also when the first list fails', async ({ what, error, sends }) => {
     const mock = new MockPlatform()
-    mock.heldSessions.set(id, sessionInfo(id, { state: 'waiting_input', interruption: { reason: 'network', at: 1 } }))
+    mock.heldSessions.set(what, sessionInfo(what, { state: 'waiting_input', interruption: { reason: 'network', at: 1 } }))
     await useStore.getState().attach(mock)
-    unheard(mock, outOfTime).arrive(false)
+    unheard(mock, error).arrive(false)
+    const list = vi.spyOn(mock.sessions, 'list').mockRejectedValueOnce(new Error('no answer'))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      for (let i = 0; i < sends; i++) await useStore.getState().send(what, 'WORDS')
+      mock.emit({ type: 'session_title', sessionId: what, title: 'renamed', auto: false })
+      mock.heldSessions.get(what)!.name = 'renamed'
+      await vi.advanceTimersByTimeAsync(0)
+      expect(draft(what)).toBe(Array(sends).fill('WORDS').join('\n'))
+      expect(useStore.getState().toast).toBe(`Could not send: ${error().message}`)
+      expect(useStore.getState().sessions[what]).toMatchObject({ state: 'working', interruption: null })
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(list).toHaveBeenCalledTimes(2)
+      expect(useStore.getState().sessions[what]).toMatchObject({ ...REST, name: 'renamed' })
+      expect(useStore.getState().workingSince[what]).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('what the host says while the list is on its way wins over the older row in it', async () => {
+    const mock = new MockPlatform()
+    mock.heldSessions.set('since', sessionInfo('since', { state: 'waiting_input' }))
+    await useStore.getState().attach(mock)
+    unheard(mock, refused).arrive(false)
+    const older = structuredClone(await mock.sessions.list())
     let answer!: () => void
-    vi.spyOn(mock.agents, 'sent').mockImplementation(() => new Promise((yes) => (answer = () => yes({ seq: null }))))
-    await useStore.getState().send(id, 'WORDS')
-    expect(useStore.getState().sessions[id]).toMatchObject({ state: 'working', interruption: null })
-    await vi.waitFor(() => expect(mock.agents.sent).toHaveBeenCalled())
-    if (since) mock.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    vi.spyOn(mock.sessions, 'list').mockImplementation(() => new Promise((yes) => (answer = () => yes(older))))
+    await useStore.getState().send('since', 'WORDS')
+    mock.emit({ type: 'state_change', sessionId: 'since', state: 'working' })
     answer()
-    await vi.waitFor(() => expect(draft(id)).toBe('WORDS'))
-    expect(useStore.getState().sessions[id]).toMatchObject(shown)
+    await vi.waitFor(() => expect(mock.sessions.list).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 0))
+    expect(useStore.getState().sessions.since).toMatchObject({ state: 'working' })
   })
 
   it('asks again when the question itself gets no answer in time, and the message stays pending until then', async () => {
