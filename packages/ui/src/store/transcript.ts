@@ -26,6 +26,7 @@ export type ChatItem =
         text: string
         attachments?: ChatAttachment[]
         pending?: boolean
+        inputId?: string
         after?: number
         from?: { sessionId: string; name: string }
         fromApp?: { appId: string; projectId: string | null; name: string }
@@ -222,7 +223,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
         ...(e.fromApp ? { fromApp: e.fromApp } : {}),
         ...(e.fromScript ? { fromScript: e.fromScript } : {}),
       }
-      const idx = items.findIndex((i) => isPendingSend(i, e))
+      const idx = items.findIndex((i) => (e.inputId === undefined ? isPendingSend(i, e) : i.kind === 'user' && i.inputId === e.inputId))
       if (idx === -1)
         return [
           ...items,
@@ -407,6 +408,7 @@ function pushStored(items: ChatItem[], m: StoredMessage): void {
         fromApp?: { appId: string; projectId: string | null; name: string }
         fromScript?: { credential: string }
         attachments?: ChatAttachment[]
+        inputId?: string
       }
       items.push({
         kind: 'user',
@@ -417,6 +419,7 @@ function pushStored(items: ChatItem[], m: StoredMessage): void {
         ...(p?.fromApp ? { fromApp: p.fromApp } : {}),
         ...(p?.fromScript ? { fromScript: p.fromScript } : {}),
         ...withAttachments(p?.attachments),
+        ...(p?.inputId ? { inputId: p.inputId } : {}),
       })
     } else if (m.kind === 'text' || m.kind === 'reasoning') {
       const e = m.payload as { text?: string; messageId?: string }

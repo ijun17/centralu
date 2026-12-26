@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { callOrder, codexCodec, loadRecording, of, recordedFolders, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
-import { centraluInputId } from '../input-receipts.js'
+import { newInputId } from '@cc/protocol'
 import { drive, type Driver, type Scenario } from '../frames/scenarios.test-helpers.js'
 import { CENTRALU_SCENARIOS, type CentraluScenario } from './centralu-scenarios.test-helpers.js'
 import { CodexAdapter } from './index.js'
@@ -10,7 +10,7 @@ import { servedTools } from '../../tools/runner.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
 const ended = (e: NormalizedEvent) => e.type === 'turn_complete' || e.type === 'error'
-const named = () => ({ id: centraluInputId() })
+const named = () => ({ id: newInputId() })
 
 async function host(d: Driver, spec: CentraluScenario, hostSent: (method: string) => string[]): Promise<void> {
   void d.session().listCommands?.()

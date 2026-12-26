@@ -8,7 +8,7 @@ const wire = vi.hoisted(() => ({ messages: [] as Record<string, unknown>[] }))
 vi.mock('@anthropic-ai/claude-agent-sdk', () => fakeClaudeSdkWire(wire.messages))
 
 const { ClaudeAdapter } = await import('./index.js')
-const { centraluInputId, isCentraluInputId } = await import('../input-receipts.js')
+const { newInputId, isInputId } = await import('@cc/protocol')
 const tick = () => new Promise((r) => setTimeout(r, 10))
 const textOf = (m: Record<string, unknown>) => (m.message as { content: { text: string }[] }).content[0]?.text
 
@@ -58,13 +58,13 @@ describe('mail written to the CLI', () => {
   it("writes every input under an id with Centralu's mark, so its transcript line reads back as Centralu's (#1618 review)", async () => {
     wire.messages.length = 0
     const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'm4', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
-    const named = centraluInputId()
+    const named = newInputId()
     handle.send('<centralu-mail/>', { origin: { kind: 'channel', server: 'centralu' } })
     handle.send('quiet', { origin: { kind: 'channel', server: 'centralu' }, quiet: true })
     await handle.nudge?.('a note')
     handle.send('hello', { origin: { kind: 'human' }, id: named })
     await tick()
-    expect(wire.messages.map((m) => isCentraluInputId(m.uuid))).toEqual([true, true, true, true])
+    expect(wire.messages.map((m) => isInputId(m.uuid))).toEqual([true, true, true, true])
     expect(wire.messages[3]!.uuid).toBe(named)
     await handle.dispose()
   })

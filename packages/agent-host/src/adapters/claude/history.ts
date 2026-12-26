@@ -1,4 +1,4 @@
-import { errorMessage, launchesSubagent, type NormalizedEvent } from '@cc/protocol'
+import { errorMessage, launchesSubagent, type NormalizedEvent, isInputId } from '@cc/protocol'
 import type { ExternalSessionSummary, HistoryMessage } from '../contract.js'
 import { asObj, finite, isObj, trimmed } from '../../kernel/json-value.js'
 import { HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
@@ -8,7 +8,7 @@ import { blocksOf, type AssistantBody } from './json.js'
 import { assistantEvents, userEvents } from './model-messages.js'
 import { ProgressNotes } from './progress-notes.js'
 import { toolResultEvent } from '../tool-result.js'
-import { isCentraluInputId, isCentraluNote } from '../input-receipts.js'
+import { isCentraluNote } from '../input-receipts.js'
 
 export const UNSUPPORTED =
   'The installed Claude Code SDK does not support listing past sessions (update the SDK)'
@@ -92,7 +92,7 @@ export async function readClaudeHistory(
       const message = readableMessage(r?.message)
       if (r?.type === 'assistant') out.push(...assistantLines(message, agents, notes))
       else if (r?.type === 'user') {
-        const sent = isCentraluInputId(r.uuid)
+        const sent = isInputId(r.uuid)
         out.push(...userLines(message, agents, sent, !sent && typeof r.uuid === 'string' && byTheCli.has(r.uuid)))
       }
     } catch (err) {

@@ -1,5 +1,6 @@
 import { query, type SettingSource } from '@anthropic-ai/claude-agent-sdk'
-import { centraluInputId, type InputReceipt } from '../input-receipts.js'
+import { newInputId } from '@cc/protocol'
+import type { InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
 import { withAttachmentPaths, type InputObserver } from '../contract.js'
 import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer } from '@cc/protocol'
@@ -386,7 +387,7 @@ export class ClaudeSession implements SessionHandle {
   send(text: string, opts?: { origin?: InputOrigin; id?: string; quiet?: boolean; ahead?: string; attachments?: readonly Attachment[] }): void {
     this.sendInput({
       text: withAttachmentPaths(text, opts?.attachments),
-      uuid: opts?.id !== undefined && isUuid(opts.id) ? opts.id : centraluInputId(),
+      uuid: opts?.id !== undefined && isUuid(opts.id) ? opts.id : newInputId(),
       parentNote: false,
       ...(opts?.origin ? { origin: opts.origin } : {}),
       ...(opts?.quiet ? { quiet: true } : {}),

@@ -51,7 +51,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
 }))
 
 const { ClaudeAdapter } = await import('./index.js')
-const { isCentraluInputId } = await import('../input-receipts.js')
+const { isInputId } = await import('@cc/protocol')
 const { TURN_START_MS } = await import('./turn-start.js')
 
 const RACE = 'Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh.'
@@ -91,7 +91,7 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
     expect(read).toHaveBeenCalledTimes(1)
     expect(cli.read).toHaveLength(2)
     expect(cli.read[1]!.uuid).not.toBe(cli.read[0]!.uuid)
-    expect(isCentraluInputId(cli.read[1]!.uuid)).toBe(true)
+    expect(isInputId(cli.read[1]!.uuid)).toBe(true)
     expect(events.at(-1)).toMatchObject({ type: 'turn_complete' })
     expect(handle.queuedInputs!()).toBe(0)
     await handle.dispose()

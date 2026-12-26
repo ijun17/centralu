@@ -25,8 +25,8 @@ describe('mergeBySeq', () => {
   })
 })
 
-const said = (seq: number, text: string): StoredMessage =>
-  ({ sessionId: 's', seq, role: 'user', kind: 'text', payload: { text }, ts: seq })
+const said = (seq: number, text: string, inputId = `id-${seq}`): StoredMessage =>
+  ({ sessionId: 's', seq, role: 'user', kind: 'text', payload: { text, inputId }, ts: seq })
 const answered = (seq: number, text: string): StoredMessage =>
   ({ sessionId: 's', seq, role: 'assistant', kind: 'text', payload: { text }, ts: seq })
 
@@ -93,12 +93,12 @@ describe('mergePage: the newest page against the rows already on screen', () => 
     expect(mergePage(after, read(rows), rows).map(text)).toEqual(['L1', 'L2', 'L3', 'streaming, not stored yet'])
   })
 
-  it('a message sent before the host confirmed it is the page row with the same words, not a second copy', () => {
-    const rows = [said(1, 'q'), answered(2, 'a'), said(3, 'and then?')]
-    const sent = live({ kind: 'user', text: 'and then?', pending: true })
+  it('a message sent before the host confirmed it is the page row with its id, not a second copy, also below one with the same words', () => {
+    const rows = [said(1, 'q'), answered(2, 'a'), said(3, 'and then?'), said(4, 'and then?')]
+    const sent = live({ kind: 'user', text: 'and then?', pending: true, inputId: 'id-4' })
     const merged = mergePage([live({ kind: 'assistant', storedSeq: 2, text: 'a' }), sent], read(rows), rows)
-    expect(merged.map(text)).toEqual(['q', 'a', 'and then?'])
-    expect(merged[2]).toMatchObject({ seq: sent.seq, storedSeq: 3, pending: false })
+    expect(merged.map(text)).toEqual(['q', 'a', 'and then?', 'and then?'])
+    expect(merged[3]).toMatchObject({ seq: sent.seq, storedSeq: 4, pending: false })
   })
 
   it('a message with the same words from another session is not taken for the person\'s unconfirmed one', () => {
@@ -110,8 +110,8 @@ describe('mergePage: the newest page against the rows already on screen', () => 
 
   it('the page row of a pending send keeps the label the host stored, as a script’s (#2469)', () => {
     const rows = [said(1, 'go')]
-    rows[0]!.payload = { text: 'go', fromScript: { credential: 'unnamed' } }
-    const sent = live({ kind: 'user', text: 'go', pending: true })
+    rows[0]!.payload = { text: 'go', fromScript: { credential: 'unnamed' }, inputId: 'mine' }
+    const sent = live({ kind: 'user', text: 'go', pending: true, inputId: 'mine' })
     const merged = mergePage([sent], read(rows), rows)
     expect(merged).toHaveLength(1)
     expect(merged[0]).toMatchObject({ seq: sent.seq, storedSeq: 1, pending: false, fromScript: { credential: 'unnamed' } })
@@ -153,16 +153,16 @@ describe('prependPage: an older page above the screen', () => {
 })
 
 describe('a message of the person whose fate is not known, with rows below it when the page lands', () => {
-  const sent = () => live({ kind: 'user', text: 'SENT', pending: true })
+  const sent = (_?: unknown, i = 0) => live({ kind: 'user', text: 'SENT', pending: true, inputId: `mine-${i}` })
   const states = (items: ChatItem[]) => items.map((it) => (it.kind === 'user' && it.pending ? `${it.text} pending` : text(it)))
   const around = (...unsure: ChatItem[]) => [live({ kind: 'user', storedSeq: 100, text: 'L100' }), ...unsure, live({ kind: 'assistant', storedSeq: 102, text: 'L102' })]
 
   it.each([
     { what: 'arrived: is one with its row', unsure: 1, arrived: true, shown: ['L100', 'SENT', 'L102'] },
     { what: 'did not arrive: stays, still pending', unsure: 1, arrived: false, shown: ['L100', 'L102', 'SENT pending'] },
-    { what: 'was sent twice and arrived once: one of each', unsure: 2, arrived: true, shown: ['L100', 'SENT', 'L102', 'SENT pending'] },
+    { what: 'was sent twice and the second arrived: that one is its row', unsure: 2, arrived: true, shown: ['L100', 'SENT', 'L102', 'SENT pending'] },
   ])('$what', ({ unsure, arrived, shown }) => {
-    const stored = [said(100, 'L100'), ...(arrived ? [said(101, 'SENT')] : []), answered(102, 'L102')]
+    const stored = [said(100, 'L100'), ...(arrived ? [said(101, 'SENT', `mine-${unsure - 1}`)] : []), answered(102, 'L102')]
     const have = around(...Array.from({ length: unsure }, sent))
     expect(states(mergePage(have, messagesToChat(stored), stored))).toEqual(shown)
   })

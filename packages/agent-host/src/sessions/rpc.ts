@@ -29,7 +29,7 @@ import type { SessionRemote } from './remote/port.js'
 type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly archive: Pick<SessionArchive, 'trash'>
   readonly externals: Pick<ExternalConversations, 'listExternalSessions'>
-  readonly inputs: Pick<TurnInputs, 'interrupt' | 'send' | 'sendsSettled'>
+  readonly inputs: Pick<TurnInputs, 'interrupt' | 'send' | 'sendsSettled' | 'sent'>
   readonly layout: Pick<SessionLayout, 'reorderSessions'>
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
   readonly mail: { readonly view: Pick<MailSessionsView, 'stoppedBy'> }
@@ -71,10 +71,15 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.send', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, text, attachments }, { inputs }, ctx) => {
-      await inputs.send(sessionId, text, attachments, { fromPerson: true, fromScript: scriptAuthor('agents.send', ctx) })
+    handler: async ({ sessionId, text, attachments, id, after }, { inputs }, ctx) => {
+      await inputs.send(sessionId, text, attachments, { id, after, fromPerson: true, fromScript: scriptAuthor('agents.send', ctx) })
       return { ok: true as const }
     },
+  }),
+  declare('agents.sent', {
+    rights: 'everyday',
+    route: session(),
+    handler: async ({ sessionId, id, after }, { inputs }) => ({ seq: await inputs.sent(sessionId, id, after) }),
   }),
   declare('agents.interrupt', {
     rights: 'everyday',

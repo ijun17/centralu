@@ -45,7 +45,7 @@ export class SessionsMock {
     s.live = true
     this.emit({ type: 'session_live', sessionId, live: true })
   }
-  readonly agents: Pick<HostCalls['agents'], 'createSession' | 'send' | 'switchTool' | 'autoCompact' | 'worktreeStatus' | 'deleteSession' | 'archiveIfAtRest' | 'archiveLosses' | 'updateSettings' | 'restartSession' | 'resumeSession'> = {
+  readonly agents: Pick<HostCalls['agents'], 'createSession' | 'send' | 'sent' | 'switchTool' | 'autoCompact' | 'worktreeStatus' | 'deleteSession' | 'archiveIfAtRest' | 'archiveLosses' | 'updateSettings' | 'restartSession' | 'resumeSession'> = {
     createSession: async (params) => {
       this.lastCreateParams = params
       this.createParamsLog.push(params)
@@ -136,7 +136,7 @@ export class SessionsMock {
       }
       return info
     },
-    send: async ({ sessionId, text, attachments }) => {
+    send: async ({ sessionId, text, attachments, id }) => {
       if (attachments?.length) this.sentAttachments.push(...attachments)
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError('Session not found', 'session_not_found')
@@ -152,13 +152,17 @@ export class SessionsMock {
         this.emit({ type: 'session_title', sessionId, title: s.name, auto: true })
       }
       if (s.interruption?.undelivered) this.emit({ type: 'interruption', sessionId, interruption: null })
-      this.emit({ type: 'user_message', sessionId, seq, text, ...(attachments?.length ? { attachments } : {}) })
+      this.emit({ type: 'user_message', sessionId, seq, text, ...(attachments?.length ? { attachments } : {}), ...(id ? { inputId: id } : {}) })
       const row = this.store.messages.get(sessionId)?.at(-1)
       if (row && attachments?.length) {
         const stored = attachments.map((a) => (a.kind === 'image' && this.attachmentData.has(a.path) ? { ...a, data: this.attachmentData.get(a.path) } : a))
         row.payload = { ...(isRecord(row.payload) ? row.payload : {}), attachments: stored }
       }
       this.emit({ type: 'state_change', sessionId, state: 'working' })
+    },
+    sent: async ({ sessionId, id, after }) => {
+      const row = this.store.messages.get(sessionId)?.find((m) => m.seq > after && isRecord(m.payload) && m.payload.inputId === id)
+      return { seq: row?.seq ?? null }
     },
     switchTool: async ({ sessionId, tool }) => {
       const s = this.store.sessions.get(sessionId)

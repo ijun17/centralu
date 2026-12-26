@@ -9,6 +9,7 @@ import {
   SessionId,
   ToolName,
 } from '../../entities.js'
+import { INPUT_ID } from '../../input-id.js'
 import { MAIL_SECRET_FILE, MAIL_SECRET_MAX_CHARS, SIGN_IN_KEY_MAX_CHARS } from '../files.js'
 import { machineParam } from '../machine-fields.js'
 import { CreateSessionParams, UpdateSettingsParams } from '../session-params.js'
@@ -20,7 +21,10 @@ export const sessionsParams = {
     sessionId: SessionId,
     text: z.string(),
     attachments: z.array(Attachment).optional(),
+    id: z.string().regex(INPUT_ID).optional(),
+    after: z.number().optional(),
   }),
+  'agents.sent': z.object({ sessionId: SessionId, id: z.string(), after: z.number() }),
   'agents.respondApproval': z.object({
     sessionId: SessionId,
     requestId: z.string(),

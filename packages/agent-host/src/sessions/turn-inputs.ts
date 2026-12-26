@@ -2,7 +2,8 @@ import type { SessionEvents, TurnContinue } from './port.js'
 import type { InputGiven } from './session-events.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, SessionInfo } from '@cc/protocol'
-import { alwaysAllowKey } from '@cc/protocol'
+import { alwaysAllowKey, newInputId } from '@cc/protocol'
+import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { inTurn } from '../idle.js'
 import type { TurnWait } from './turn-wait.js'
@@ -11,7 +12,7 @@ import type { SessionCards } from './cards/port.js'
 
 const SCRIPT_ATTACHMENTS = "A script's attachments do not reach the agent. Put the file's path in the text instead."
 
-export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta'> & Pick<SessionTable, 'requireHandle'>
+export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'store'> & Pick<SessionTable, 'requireHandle'>
 
 export type TurnInputsOwn = {
   readonly cards: Pick<SessionCards, 'approvalRules' | 'hostCards'>
@@ -26,17 +27,30 @@ export class TurnInputs {
   ) {}
 
   readonly turnObservers = new Map<string, Set<TurnWait>>()
-  private readonly sending = new Map<Promise<void>, string>()
+  private readonly sending = new Map<string, { sessionId: string; delivery: Promise<void> }>()
 
-  async send(sessionId: string, text: string, attachments?: Attachment[], from: Pick<InputGiven, 'fromPerson' | 'fromScript'> = {}): Promise<void> {
+  async send(sessionId: string, text: string, attachments?: Attachment[], { id: given, after = 0, ...from }: Pick<InputGiven, 'fromPerson' | 'fromScript'> & { id?: string | undefined; after?: number | undefined } = {}): Promise<void> {
     if (from.fromScript && attachments?.length) throw rpcError(SCRIPT_ATTACHMENTS, 'refused')
-    const delivery = this.own().events.deliver(sessionId, text, { ...(attachments ? { attachments } : {}), ...from, fromPerson: from.fromPerson === true && !from.fromScript })
-    this.sending.set(delivery, sessionId)
-    await delivery.finally(() => this.sending.delete(delivery))
+    const id = given ?? newInputId()
+    const under = this.sending.get(id)
+    if (under) return under.delivery
+    if (given && this.storedAs(sessionId, id, after) !== null) return
+    const delivery = this.own().events.deliver(sessionId, text, { ...(attachments ? { attachments } : {}), ...from, fromPerson: from.fromPerson === true && !from.fromScript, inputId: id })
+    this.sending.set(id, { sessionId, delivery })
+    await delivery.finally(() => this.sending.delete(id))
   }
 
   async sendsSettled(sessionId: string): Promise<void> {
-    await Promise.allSettled([...this.sending.keys()].filter((delivery) => this.sending.get(delivery) === sessionId))
+    await Promise.allSettled([...this.sending.values()].flatMap((s) => (s.sessionId === sessionId ? [s.delivery] : [])))
+  }
+
+  async sent(sessionId: string, id: string, after: number): Promise<number | null> {
+    await this.sending.get(id)?.delivery.catch(() => {})
+    return this.storedAs(sessionId, id, after)
+  }
+
+  private storedAs(sessionId: string, id: string, after: number): number | null {
+    return this.host.store.messages.loadUserRowsFrom(sessionId, after).find(({ payload }) => isObj(payload) && payload.inputId === id)?.seq ?? null
   }
 
   async sendFromApp(sessionId: string, text: string, app: AppMessageSource, place: AppViewPlace = 'inline'): Promise<void> {

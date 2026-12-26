@@ -28,6 +28,7 @@ import {
 export const sessionsResults = {
   'agents.createSession': SessionInfo.extend({ worktreeBase: z.string().optional() }),
   'agents.send': z.object({ ok: z.literal(true) }),
+  'agents.sent': z.object({ seq: z.number().nullable() }),
   'agents.respondApproval': z.object({ ok: z.literal(true) }),
   'agents.answerQuestion': z.object({ ok: z.literal(true) }),
   'agents.interrupt': z.object({ ok: z.literal(true) }),

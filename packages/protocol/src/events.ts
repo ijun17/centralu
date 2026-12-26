@@ -130,6 +130,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     fromApp: z.object({ appId: z.string(), projectId: z.string().nullable(), name: z.string() }).optional(),
     fromScript: z.object({ credential: z.string() }).optional(),
     attachments: z.array(Attachment).optional(),
+    inputId: z.string().optional(),
   }),
   ToolCall,
   ToolResult,

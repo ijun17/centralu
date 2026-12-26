@@ -2,9 +2,9 @@ import { errorMessage, alwaysAllowKey } from '@cc/protocol/client'
 import { unsettled } from '../settledHere.js'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 
-export const STILL_SENDING_ANSWER = 'Still sending your answer — Centralu is slow to respond'
+export const stillSending = (what: 'answer' | 'message'): string => `Still sending your ${what} — Centralu is slow to respond`
 
-const outlivedBudget = (e: unknown): boolean => e instanceof Error && 'code' in e && e.code === 'timeout' && 'sent' in e && e.sent === true
+export const outlivedBudget = (e: unknown): boolean => e instanceof Error && 'code' in e && e.code === 'timeout' && 'sent' in e && e.sent === true
 
 export function inFlightKey(sessionId: string, requestId: string): string {
   return `${sessionId}\u0000${requestId}`
