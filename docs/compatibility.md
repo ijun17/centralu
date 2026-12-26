@@ -40,6 +40,11 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   lacks. Without the number (an older host, or an older hub, which drops it) the page's text stands, unless the live text
   begins with it. Guard: `sessions/stored-text-length.test.ts`, `streamedText.test.ts`, `heardAside.test.ts`,
   `tooling/open-reply.test.ts`.
+- **A message of the person has one id, made by the window** (`newInputId`): the host stores it as `inputId`, hands it to
+  the tool, and takes one id once. `agents.sent` says whether the host has it, and the window asks that when a send got no
+  answer. An older host, hub or machine has no such method: the window then looks for the text among the stored messages.
+  That search goes once `MIN_SUPPORTED_VERSION` has the method. Guard: `tooling/message-ids.test.ts`,
+  `unsureSends.test.ts`, `e2e/older-host.spec.ts`.
 - **A secret is sent only to a host whose `hello_ok` has `takesSecrets`, an API key for a tool only to one that has
   `takesSignInKey`**, from the window and from a hub on its link to
   a machine: the value never reaches a host that would refuse the call. Guard: `rpc-client.test.ts`,

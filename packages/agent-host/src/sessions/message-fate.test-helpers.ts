@@ -7,7 +7,7 @@ import type { AcpProfile } from '../adapters/acp/profile.js'
 
 type Frame = Record<string, unknown>
 
-export type Truth = { took(text: string): void; lost(text: string): void; closing: Map<string, Promise<void>> }
+export type Truth = { took(text: string, id: string): void; lost(text: string): void; closing: Map<string, Promise<void>> }
 
 export abstract class StandInTool {
   readonly held: { id: string; text: string }[] = []
@@ -29,7 +29,7 @@ export abstract class StandInTool {
     const next = this.held.shift()
     if (next) {
       this.running.push(next.text)
-      this.truth.took(next.text)
+      this.truth.took(next.text, next.id)
     }
     return next
   }
@@ -48,6 +48,9 @@ class ClaudeCli extends StandInTool {
   private wake = () => {}
   private gone = false
   private said = 0
+  constructor(truth: Truth, private readonly older: boolean) {
+    super(truth)
+  }
 
   say(...frames: Frame[]): void {
     this.inbox.push(...frames)
@@ -63,17 +66,18 @@ class ClaudeCli extends StandInTool {
     }
   }
   private speaks(id: string): Frame {
-    return { type: 'assistant', parent_tool_use_id: null, user_message_uuid: id, message: { id: `m${++this.said}`, role: 'assistant', content: [{ type: 'text', text: 'on it' }] } }
+    return { type: 'assistant', parent_tool_use_id: null, ...(this.older ? {} : { user_message_uuid: id }), message: { id: `m${++this.said}`, role: 'assistant', content: [{ type: 'text', text: 'on it' }] } }
   }
   take(): void {
     const next = this.takes()
     if (!next) return
     this.ids.push(next.id)
-    this.say({ type: 'command_lifecycle', command_uuid: next.id, state: 'started' }, this.speaks(next.id))
+    this.say(...(this.older ? [] : [{ type: 'command_lifecycle', command_uuid: next.id, state: 'started' }]), this.speaks(next.id))
   }
   private result(how: Frame): void {
     this.running = []
-    this.say({ type: 'result', user_message_uuids: this.ids.splice(0), modelUsage: {}, total_cost_usd: 0, ...how })
+    const ids = this.ids.splice(0)
+    this.say({ type: 'result', ...(this.older ? {} : { user_message_uuids: ids }), modelUsage: {}, total_cost_usd: 0, ...how })
   }
   end(): void {
     if (this.ids.length > 0) this.result({ subtype: 'success', is_error: false, result: '' })
@@ -94,9 +98,9 @@ class ClaudeCli extends StandInTool {
     return {
       [Symbol.asyncIterator]: () => this.messages(),
       interrupt: async () => {
-        const cancelled = this.held.splice(0).map((h) => h.id)
+        const cancelled = this.older ? [] : this.held.splice(0).map((h) => h.id)
         if (this.ids.length > 0) this.result({ subtype: 'error_during_execution', is_error: true })
-        return { cancelled, still_queued: [] }
+        return this.older ? undefined : { cancelled, still_queued: [] }
       },
       close: () => this.crash(),
       supportedCommands: async () => [],
@@ -105,10 +109,14 @@ class ClaudeCli extends StandInTool {
   }
 }
 
+export const olderClaude = new Set<string>()
+
 export const claudeSdk = () => ({
   query: ({ prompt }: { prompt: Parameters<ClaudeCli['read']>[0] }) => {
-    const cli = opened(opening.getStore()!, new ClaudeCli(truth))
-    cli.say({ type: 'system', subtype: 'init', session_id: 'conversation', claude_code_version: '2.1.296', capabilities: ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1'], slash_commands: [] })
+    const id = opening.getStore()!
+    const older = olderClaude.has(id)
+    const cli = opened(id, new ClaudeCli(truth, older))
+    cli.say({ type: 'system', subtype: 'init', session_id: 'conversation', claude_code_version: older ? '2.1.200' : '2.1.296', capabilities: older ? [] : ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1'], slash_commands: [] })
     void cli.read(prompt)
     return cli.query()
   },

@@ -92,6 +92,14 @@ function continues<K extends 'assistant' | 'reasoning'>(
   return last?.kind === kind && (seq === undefined || last.storedSeq === undefined || last.storedSeq === seq)
 }
 
+export function settledAt(items: ChatItem[], index: number, item: ChatItem, storedSeq: number): ChatItem[] {
+  const rest = [...items.slice(0, index), ...items.slice(index + 1)]
+  const after = rest.findLastIndex((i) => i.storedSeq !== undefined && i.storedSeq < storedSeq) + 1
+  const before = rest.findIndex((i) => i.storedSeq !== undefined && i.storedSeq > storedSeq)
+  const at = before < 0 ? Math.max(index, after) : Math.min(Math.max(index, after), before)
+  return [...rest.slice(0, at), item, ...rest.slice(at)]
+}
+
 function replaceAt(items: ChatItem[], index: number, item: ChatItem): ChatItem[] {
   const next = items.slice()
   next[index] = item
@@ -224,7 +232,8 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
         ...(e.fromScript ? { fromScript: e.fromScript } : {}),
       }
       const idx = items.findIndex((i) => (e.inputId === undefined ? isPendingSend(i, e) : i.kind === 'user' && i.inputId === e.inputId))
-      if (idx === -1)
+      const sent = items[idx]
+      if (sent?.kind !== 'user')
         return [
           ...items,
           {
@@ -236,9 +245,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
             ...withAttachments(e.attachments),
           },
         ]
-      return items.map((it, i) =>
-        i === idx && it.kind === 'user' ? { ...it, ...withAttachments(it.attachments), ...origin, pending: false, storedSeq: e.seq } : it,
-      )
+      return settledAt(items, idx, { ...sent, ...withAttachments(sent.attachments), ...origin, pending: false, storedSeq: e.seq }, e.seq)
     }
     case 'history_synced':
       return items

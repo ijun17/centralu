@@ -233,3 +233,66 @@ test('a window on a host that ignores the role on messages.load pins no question
     await ws.cleanup()
   }
 })
+
+for (const older of [true, false]) {
+  test(`after a drop, a window finds out which of its messages ${older ? 'an older host' : 'the host'} has, and keeps the words of the other (#3309)`, async ({ page }) => {
+    test.setTimeout(60_000)
+    const ws = workspace()
+    withStore(ws.db, (store) => {
+      store.projects.addProject({ id: PROJECT, path: ws.project, name: 'older' })
+      seedSession(store, PROJECT, SESSION, 'alpha')
+    })
+    const port = await freePort()
+    const relay = new Relay(() => port)
+    const sent: { text: string; id: string }[] = []
+    const asked: string[] = []
+    const loads = new Set<string>()
+    const arrived = () => ({ sessionId: SESSION, seq: 1, role: 'user', kind: 'text', payload: { text: 'Got through', inputId: older ? 'made-by-the-host' : sent[0]?.id }, ts: Date.now() })
+
+    await page.routeWebSocket(new RegExp(`:${RECOVERY_RELAY_PORT}/?$`), (route) => {
+      const server = route.connectToServer()
+      route.onMessage((m) => {
+        const f = JSON.parse(String(m)) as { kind?: string; id?: string; method?: string; params?: { text: string; id: string } }
+        if (f.kind === 'rpc' && f.method === 'agents.send' && f.params) return void sent.push(f.params)
+        if (f.kind === 'rpc' && f.method === 'messages.load' && f.id) loads.add(f.id)
+        if (f.kind === 'rpc' && f.method === 'agents.sent') {
+          asked.push(f.method)
+          if (older) {
+            const message = 'Unknown method: agents.sent. This Centralu host does not have it; the window may be from another build.'
+            return route.send(JSON.stringify({ kind: 'res', id: f.id, ok: false, error: { code: 'internal', message, retryable: false } }))
+          }
+        }
+        server.send(m)
+      })
+      server.onMessage((m) => {
+        const f = JSON.parse(String(m)) as { kind?: string; id?: string; ok?: boolean; result?: unknown }
+        const page = f.kind === 'res' && f.ok && f.id && loads.has(f.id) && sent.length > 0
+        route.send(page ? JSON.stringify({ ...f, result: [arrived()] }) : m)
+      })
+    })
+
+    let host!: RealHost
+    try {
+      host = await startHost(ws, port)
+      await relay.listen(RECOVERY_RELAY_PORT)
+      await page.goto('/')
+      await page.getByTestId(`session-row-${SESSION}`).click()
+      const composer = page.getByTestId('prompt-input')
+      for (const text of ['Got through', 'Got lost']) {
+        await composer.fill(text)
+        await composer.press('Enter')
+      }
+      await expect.poll(() => sent.map((s) => s.text)).toEqual(['Got through', 'Got lost'])
+      relay.drop()
+
+      await expect(composer).toHaveValue('Got lost')
+      await expect(page.getByTestId('msg-user')).toHaveText(['Got through'])
+      await expect.poll(() => asked.length).toBeGreaterThan(0)
+      await expect(page.getByTestId('app-crashed')).toHaveCount(0)
+    } finally {
+      await relay.close()
+      if (host) await host.kill('SIGTERM')
+      await ws.cleanup()
+    }
+  })
+}

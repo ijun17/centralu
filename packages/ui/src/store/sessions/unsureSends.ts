@@ -8,7 +8,7 @@ import { withUnsent } from '../patch.js'
 import { retryUntilStopped } from '../retry.js'
 import { trackWorkingSince } from '../sessionList.js'
 import { unknownMethod } from '../unknownMethod.js'
-import { isPendingSend, type ChatAttachment, type ChatItem } from '../transcript.js'
+import { isPendingSend, settledAt, type ChatAttachment, type ChatItem } from '../transcript.js'
 
 type Unsent = { sessionId: string; text: string; attachments?: ChatAttachment[] | undefined; reason: string }
 type Sent = ChatItem & { kind: 'user' }
@@ -117,7 +117,8 @@ function take(set: StoreSet, sessionId: string, item: ChatItem, row: SentRow): v
     const held = s.history[sessionId]
     const have = s.chat[sessionId] ?? []
     const fits = !!held && row.storedSeq >= (held.gap?.before ?? held.oldestSeq) && !have.some((i) => i.storedSeq === row.storedSeq)
-    const chat = have.flatMap((i) => (i.seq !== item.seq ? [i] : fits ? [settle(i, row)] : []))
+    const at = have.findIndex((i) => i.seq === item.seq)
+    const chat = at < 0 ? have : fits ? settledAt(have, at, settle(have[at] ?? item, row), row.storedSeq) : have.filter((_, i) => i !== at)
     return { chat: { ...s.chat, [sessionId]: chat } }
   })
 }
