@@ -1,5 +1,6 @@
 import type { HostTenure, RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
+import type { SessionArchive } from './archive/port.js'
 import { hookSession, type HookAnswer, type MiniappHookPort, type HookPart, type HookPort } from './hooks.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { ToolRegistry } from './tool-registry.js'
@@ -41,6 +42,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'd
 
 export type SessionStartsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'folderNotBeingRemoved' | 'openSession'>
+  readonly archive: Pick<SessionArchive, 'trash'>
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'lateTexts' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'approvalRules'>
   readonly context: Pick<SessionContext, 'autoCompactPlan'>
@@ -137,6 +139,9 @@ export class SessionStarts {
       const holder = this.own().externals.holderOf(params.resumeExternalId)
       if (holder) {
         throw rpcError(`This conversation is already open in the "${holder.name}" session — continue there`)
+      }
+      if (this.own().archive.trash.deletingConversation(params.tool, params.resumeExternalId)) {
+        throw rpcError('This conversation is being deleted from the archive, so it cannot be opened')
       }
     }
 

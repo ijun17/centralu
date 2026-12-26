@@ -22,6 +22,7 @@ export type SessionArchive = {
     | 'archiveBusy'
     | 'archiveIfAtRest'
     | 'archiveLosses'
+    | 'deletingConversation'
     | 'emptyTrash'
     | 'keptByStar'
     | 'purgeSubagentSteps'
