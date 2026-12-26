@@ -71,10 +71,8 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.send', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, text, attachments, ...as }, { inputs }, ctx) => {
-      await inputs.send(sessionId, text, attachments, { ...as, fromPerson: true, fromScript: scriptAuthor('agents.send', ctx) })
-      return { ok: true as const }
-    },
+    handler: async ({ sessionId, text, attachments, ...as }, { inputs }, ctx) =>
+      ack(await inputs.send(sessionId, text, attachments, { ...as, fromPerson: true, fromScript: scriptAuthor('agents.send', ctx) })),
   }),
   declare('agents.sent', {
     rights: 'everyday',
