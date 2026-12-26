@@ -300,16 +300,37 @@ pub fn utc_now() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::io::IntoRawFd;
+
+    fn a_process_that_locks_the_file_itself_so_no_other_child_of_this_one_holds_a_copy(path: &Path) -> std::process::Child {
+        let path = path.to_path_buf();
+        let mut holder = Command::new("sleep");
+        holder.arg("60");
+        unsafe {
+            holder.pre_exec(move || {
+                let own = File::options().write(true).open(&path)?;
+                if !try_lock(&own)? {
+                    return Err(io::ErrorKind::WouldBlock.into());
+                }
+                if libc::fcntl(own.into_raw_fd(), libc::F_SETFD, 0) == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        holder.spawn().expect("the first taker gets it")
+    }
 
     #[test]
-    fn a_second_lock_on_the_same_file_is_refused_until_the_first_is_dropped() {
+    fn a_second_lock_on_the_same_file_is_refused_until_the_process_with_the_first_is_gone() {
         let path = std::env::temp_dir().join(format!("cc-keeper-lock-test-{}", std::process::id()));
-        let a = File::create(&path).unwrap();
-        let b = File::options().write(true).open(&path).unwrap();
-        assert!(try_lock(&a).unwrap(), "the first taker gets it");
-        assert!(!try_lock(&b).unwrap(), "a second open file description is refused");
-        drop(a);
-        assert!(try_lock(&b).unwrap(), "released when the holder goes away");
+        let second = File::create(&path).unwrap();
+        let mut holder = a_process_that_locks_the_file_itself_so_no_other_child_of_this_one_holds_a_copy(&path);
+        let while_held = try_lock(&second).unwrap();
+        holder.kill().unwrap();
+        holder.wait().unwrap();
+        assert!(!while_held, "a second open file description is refused");
+        assert!(try_lock(&second).unwrap(), "released when the holder goes away");
         let _ = std::fs::remove_file(&path);
     }
 
