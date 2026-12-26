@@ -13,6 +13,7 @@ import { StepsV80 } from './v80.js'
 import { StepsV86 } from './v86.js'
 import { StepsV87 } from './v87.js'
 import { StepsV88 } from './v88.js'
+import { StepsV89 } from './v89.js'
 
 export function migrationSteps(host: MigrationHost): MigrationStep[] {
   return [
@@ -30,5 +31,6 @@ export function migrationSteps(host: MigrationHost): MigrationStep[] {
     ...new StepsV86(host).steps(),
     ...new StepsV87(host).steps(),
     ...new StepsV88(host).steps(),
+    ...new StepsV89(host).steps(),
   ]
 }

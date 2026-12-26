@@ -109,7 +109,7 @@ export class Mailbox {
     this.changes.emit({ messageId: '', rootId, recipients: [PERSON] })
   }
 
-  sweep(): { messages: number } {
+  sweep(): Promise<{ messages: number }> {
     return this.records.messages.sweep(this.now())
   }
 

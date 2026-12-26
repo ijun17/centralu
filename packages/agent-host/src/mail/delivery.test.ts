@@ -8,6 +8,7 @@ import { realOs } from '../os/real.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
 import { REMINDER_MS } from './reminders.js'
+import { plansOf } from '../dev-services/stored-rows.test-helpers.js'
 
 const worlds: ReturnType<typeof hostWorld>[] = []
 afterEach(() => {
@@ -81,6 +82,16 @@ describe('delivery', () => {
 })
 
 describe('the sweep', () => {
+  it('reads neither all mail nor every unsettled note: each read goes by an index of what may be due', async () => {
+    const w = world()
+    send(w, 'Done.')
+    send(w, 'Which branch?', true)
+    await w.advance(0)
+    const plan = plansOf(w.store, () => void w.delivery.sweep())
+    expect(plan).toContainEqual(expect.stringContaining('INDEX mail_notices'))
+    expect(plan.filter((d) => /^SCAN (m|mail)\b|mail_recipients_open/.test(d) || /^SCAN r$/.test(d))).toEqual([])
+  })
+
   it('goes on for the other sessions while a tool has not yet read the mail a sweep gave it', async () => {
     const w = world()
     w.behaviour.fail = new Error('the tool did not start')
@@ -329,6 +340,16 @@ describe('the unanswered reminder', () => {
     expect(reminders(w)).toHaveLength(2)
     expect(w.row(m.id, B)).toMatchObject({ settled: 'done' })
     expect(notices(w, A).map((n) => n.body)).toEqual([`unanswered ${m.id} by b`])
+  })
+
+  it('reminds of an ask that a build from before the note mark wrote', async () => {
+    const w = world()
+    const db = dbOf(w)
+    db.prepare(`INSERT INTO mail (id, sender, kind, needs_reply, root_id, body, created_at) VALUES ('old', ?, 'message', 1, 'old', 'Which branch?', ?)`).run(A, w.clock.t)
+    db.prepare(`INSERT INTO mail_recipients (message_id, recipient, due_at, delivered_at, read_at) VALUES ('old', ?, ?, ?, ?)`).run(B, w.clock.t, w.clock.t, w.clock.t)
+    await rests(w)
+    await w.advance(REMINDER_MS.first + 60_000)
+    expect(reminders(w).map((d) => d.input.text)).toEqual(['reminder old'])
   })
 
   it('counts a reminder only once the reader was given it, and tries one that failed at the next sweep', async () => {

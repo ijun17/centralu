@@ -44,7 +44,7 @@ const TELLS_NOTHING = new Set([
   'nextFor', 'hasMessageAfter', 'dueRecipients', 'interrupted', 'linkHeldUntold', 'undeliveredNotices', 'watchedFrom', 'awaitingAnswer', 'owedBy', 'isAnswer', 'awaitingRecipients',
   'sentToward', 'acrossRows', 'movable',
   'countReminder', 'remindOnceMore', 'markLinkHeldTold', 'markStopTold',
-  'carryRelease',
+  'carryRelease', 'dropOld',
 ])
 
 describe("the mail repositories' methods", () => {
