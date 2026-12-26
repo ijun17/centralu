@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { durationText } from '../../timing.js'
 import { COMPACT_GROWTH_TOKENS, CONTEXT_FILLING_LABEL, type AutoCompact, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../../idle.js'
-import type { StoredThen, ThenKeep, ThenStage } from './then-keep.js'
+import type { NextStep, StoredThen, ThenKeep, ThenStage } from './then-keep.js'
 import { withHookText } from '../hooks.js'
 import { HOUR_MS } from '../../kernel/time-constants.js'
 
@@ -89,13 +90,15 @@ type Compacting = {
   started: boolean
   compacted: boolean
   ended: boolean
-  then: string | null
+  then: NextStep | null
   refused: string | null
   focusAside: string | null
   ahead: boolean
 }
 
-type Request = { focus: string | null; then: string | null; endedAt: number | null; held: boolean; size: number | null }
+type Request = { focus: string | null; then: NextStep | null; endedAt: number | null; held: boolean; size: number | null }
+
+type OnItsWay = { session: string; lost: 'dropped' | 'withdrawn' | null }
 
 type Base = { size: number | null; requested: boolean; unread: boolean }
 
@@ -112,7 +115,7 @@ export class SelfCompaction {
   private readonly lastRequest = new Map<string, number>()
   private readonly bases = new Map<string, Base>()
   private readonly owed = new Map<string, string[]>()
-  private readonly stepping = new Map<string, { forgotten: boolean; withdrawn: boolean }>()
+  private readonly stepping = new Set<OnItsWay>()
   private readonly doneAsked = new Set<string>()
   private timer: ReturnType<typeof setInterval> | null = null
   private stopped = false
@@ -140,10 +143,11 @@ export class SelfCompaction {
     const m = this.host.session(sessionId)
     if (!m) return { state: 'not_known' }
     if (this.host.command(sessionId, m.tool, null) === null) return { state: 'no_command' }
-    const next = then?.trim() || null
-    if (next && next.length > THEN_MAX_CHARS) {
-      return { state: 'then_too_long', length: next.length, max: THEN_MAX_CHARS }
+    const words = then?.trim() || null
+    if (words && words.length > THEN_MAX_CHARS) {
+      return { state: 'then_too_long', length: words.length, max: THEN_MAX_CHARS }
     }
+    const next = words === null ? null : { id: randomUUID(), then: words }
     const line = focus?.replace(/\s+/g, ' ').trim().slice(0, FOCUS_MAX_CHARS) || null
     const flight = this.compacting.get(sessionId)
     if (flight && !flight.ended) {
@@ -166,7 +170,7 @@ export class SelfCompaction {
     const before = this.pending.get(sessionId)
     const earlierThen = before?.then ?? heldThen
     this.pending.set(sessionId, { focus: line, then: next, endedAt: null, held: false, size: null })
-    if (next) this.save(sessionId, { stage: 'asked', then: next, focusAside: null, ahead: false, why: null, at: this.now() })
+    if (next) this.save(sessionId, { ...next, stage: 'asked', focusAside: null, ahead: false, why: null, at: this.now() })
     else if (earlierThen) this.erase(sessionId)
     const aside = line !== null && !this.takesFocus(sessionId, m.tool)
     const replaced = before || heldThen ? { focus: line !== null, then: Boolean(next || earlierThen) } : null
@@ -188,17 +192,21 @@ export class SelfCompaction {
   }
 
   private async goOn(id: string, text: string, line: string, label: string, compacted = false): Promise<'sent' | 'dropped' | 'withdrawn'> {
-    const step = { forgotten: false, withdrawn: false }
-    this.stepping.set(id, step)
+    const step: OnItsWay = { session: id, lost: null }
+    this.stepping.add(step)
     try {
-      await this.host.sendThen(id, text, line, label, () => !step.forgotten && !step.withdrawn, compacted)
+      await this.host.sendThen(id, text, line, label, () => !step.lost, compacted)
       return 'sent'
     } catch (err) {
-      if (step.forgotten) return 'dropped'
-      this.stepping.delete(id)
-      if (step.withdrawn) return 'withdrawn'
+      if (step.lost) return step.lost
       throw err
+    } finally {
+      this.stepping.delete(step)
     }
+  }
+
+  private loseOnItsWay(id: string, lost: 'dropped' | 'withdrawn'): void {
+    for (const step of this.stepping) if (step.session === id && step.lost !== 'dropped') step.lost = lost
   }
 
   observe(e: NormalizedEvent, endedTurn: boolean): void {
@@ -248,7 +256,7 @@ export class SelfCompaction {
       if (sent.ended || (sent.compacted && !sent.started)) {
         if (sent.then) {
           sent.ended = true
-          sent.ahead = true
+          sent.ahead ||= sent.compacted
           this.stopSettling(id)
           this.stage(id, sent, sent.refused === null ? 'compacted' : 'refused')
         } else this.compacting.delete(id)
@@ -259,14 +267,15 @@ export class SelfCompaction {
       if (req.held) this.drop(id, 'a card was open when the turn ended and the person’s answer started the next turn', true)
       else this.stopWaiting(id, req)
     }
-    if (e.type === 'error' && sent && !sent.started && !sent.ended) this.refuseFlight(id, sent, 'the tool refused the compact')
+    if (e.type === 'error' && !endedTurn && sent && !sent.compacted && !sent.ended) this.refuseFlight(id, sent, 'the tool refused the compact')
     const mine = this.compacting.get(id)
     if (e.type === 'compaction' && mine && !mine.compacted && e.trigger !== 'auto') {
       mine.compacted = true
       if (e.failed && mine.then) {
         mine.refused = `the tool reported the compaction failed${e.reason ? `: ${e.reason}` : ''}`
-        this.refusal(id, mine.refused)
-      }
+        if (!mine.ended) this.refusal(id, mine.refused)
+      } else mine.refused = null
+      mine.ended &&= !busy
       this.stage(id, mine, mine.refused === null ? 'compacted' : 'refused')
     }
     if (compacted && !mine?.then) this.askAfter(id)
@@ -278,10 +287,11 @@ export class SelfCompaction {
     if (this.read.has(id)) this.late.delete(id)
     else this.late.add(id)
     const stopped = m.state === 'error' || e.type === 'limit_reached' || (e.type === 'state_change' && e.reason === 'interrupted')
-    const onItsWay = this.stepping.get(id)
-    if (stopped && onItsWay) onItsWay.withdrawn = true
+    if (stopped) this.loseOnItsWay(id, 'withdrawn')
     const c = this.compacting.get(id)
     if (c?.ended && c.then) {
+      c.ahead = true
+      this.stage(id, c, c.refused === null ? 'compacted' : 'refused')
       if (stopped) this.lose(id, c, 'the turn that ran first was interrupted')
       else this.settleThen(id, c)
     }
@@ -377,14 +387,14 @@ export class SelfCompaction {
     } catch {}
   }
 
-  private eraseOwn(id: string, then: string): void {
+  private eraseOwn(id: string, step: NextStep): void {
     try {
-      if (this.host.keep.read(id)?.then === then) this.host.keep.clear(id)
+      if (this.host.keep.read(id)?.id === step.id) this.host.keep.clear(id)
     } catch {}
   }
 
   private stage(id: string, c: Compacting, stage: ThenStage): void {
-    if (c.then) this.save(id, { stage, then: c.then, focusAside: c.focusAside, ahead: c.ahead, why: c.refused, at: this.now() })
+    if (c.then) this.save(id, { ...c.then, stage, focusAside: c.focusAside, ahead: c.ahead, why: c.refused, at: this.now() })
   }
 
   private drop(id: string, why: string, quiet = false): void {
@@ -419,7 +429,7 @@ export class SelfCompaction {
     this.host.notice(id, `The compaction did not happen (${why}): the next step the agent set goes on without it`, COMPACT_LABELS.refused)
   }
 
-  private refuseRequest(id: string, then: string, why: string): void {
+  private refuseRequest(id: string, then: NextStep, why: string): void {
     this.refusal(id, why)
     const entry: Compacting = { sentAt: this.now(), started: true, compacted: true, ended: true, then, refused: why, focusAside: null, ahead: false }
     this.compacting.set(id, entry)
@@ -435,7 +445,6 @@ export class SelfCompaction {
     this.refusal(id, why)
     c.refused = why
     c.started = true
-    c.compacted = true
     c.ended = true
     this.stage(id, c, 'refused')
     this.settleThen(id, c)
@@ -479,7 +488,7 @@ export class SelfCompaction {
     const then = c.then
     if (!then || this.stopped || this.compacting.get(id) !== c || !this.host.ready(id)) return
     c.then = null
-    void this.sendThen(id, { stage: c.refused === null ? 'compacted' : 'refused', then, focusAside: c.focusAside, ahead: c.ahead, why: c.refused, at: this.now() })
+    void this.sendThen(id, { ...then, stage: c.refused === null ? 'compacted' : 'refused', focusAside: c.focusAside, ahead: c.ahead, why: c.refused, at: this.now() })
   }
 
   private async sendThen(id: string, rec: StoredThen): Promise<void> {
@@ -493,8 +502,8 @@ export class SelfCompaction {
     try {
       const step = await this.goOn(id, this.texts.stepTurn(rec), rec.why === null ? 'Centralu sent the agent its next step after the compaction' : '', COMPACT_LABELS.stepAfter, rec.why === null && !this.doneAsked.has(id))
       if (step === 'dropped') return
-      if (step === 'withdrawn') return this.tell(id, rec.then, 'the turn that ran first was interrupted', rec.why === null)
-      this.eraseOwn(id, rec.then)
+      if (step === 'withdrawn') return this.tell(id, rec, 'the turn that ran first was interrupted', rec.why === null)
+      this.eraseOwn(id, rec)
       this.counted(id)
     } catch (err) {
       if (this.stopped) return
@@ -512,27 +521,27 @@ export class SelfCompaction {
     }
   }
 
-  private tell(id: string, then: string, why: string, done = false): void {
-    this.eraseOwn(id, then)
+  private tell(id: string, step: NextStep, why: string, done = false): void {
+    this.eraseOwn(id, step)
     if (done) {
       this.askAfter(id)
       this.host.notice(id, `The compaction is done, but the next step the agent set was not sent (${why})`, COMPACT_LABELS.stepNotSent)
-      this.deliver(id, this.texts.stepNotSent(then, why, true))
+      this.deliver(id, this.texts.stepNotSent(step.then, why, true))
       return
     }
     this.host.notice(id, `The compaction did not happen (${why}): the next step the agent set was not sent`, COMPACT_LABELS.refusedStepLost)
-    this.deliver(id, this.texts.stepNotSent(then, why, false))
+    this.deliver(id, this.texts.stepNotSent(step.then, why, false))
   }
 
   private notTaken(id: string, rec: StoredThen): void {
-    this.eraseOwn(id, rec.then)
+    this.eraseOwn(id, rec)
     this.host.notice(id, `${rec.why === null ? 'The compaction is done' : 'The compaction did not happen'}, but the next step the agent set could not be sent`, rec.why === null ? COMPACT_LABELS.stepNotSent : COMPACT_LABELS.refusedStepLost)
     this.deliver(id, this.texts.stepNotTaken(rec.then, rec.why))
   }
 
-  private async unknown(id: string, then: string, how: string): Promise<void> {
-    this.eraseOwn(id, then)
-    const reached = await this.reach(id, this.texts.hostChanged(then, how))
+  private async unknown(id: string, step: NextStep, how: string): Promise<void> {
+    this.eraseOwn(id, step)
+    const reached = await this.reach(id, this.texts.hostChanged(step.then, how))
     if (reached === 'dropped') return
     const outcome = { turn: 'the agent was woken with its next step', note: 'the agent was told its next step', held: 'the agent is told its next step at its next input' }[reached]
     this.host.notice(id, `Centralu restarted while a compaction was asked for (${how}): ${outcome}`, COMPACT_LABELS.restarted)
@@ -611,15 +620,15 @@ export class SelfCompaction {
 
   private resume(m: SessionInfo, rec: StoredThen): void {
     const id = m.id
-    if (this.now() - rec.at > THEN_KEEP_MS) return this.tell(id, rec.then, `it was kept for more than ${durationText(THEN_KEEP_MS)} without going on, and what it followed is long past`, rec.stage === 'compacted' && rec.why === null)
+    if (this.now() - rec.at > THEN_KEEP_MS) return this.tell(id, rec, `it was kept for more than ${durationText(THEN_KEEP_MS)} without going on, and what it followed is long past`, rec.stage === 'compacted' && rec.why === null)
     if (rec.stage === 'compacted' || rec.stage === 'refused') {
       if (this.host.ready(id) && this.queuedNow(id) !== true) void this.sendThen(id, rec)
       else this.keepHeld(id, rec)
-    } else void this.unknown(id, rec.then, rec.stage === 'sending' ? 'it was being sent' : rec.stage === 'asked' ? 'the turn had not ended' : 'the compact was sent and not yet reported done')
+    } else void this.unknown(id, rec, rec.stage === 'sending' ? 'it was being sent' : rec.stage === 'asked' ? 'the turn had not ended' : 'the compact was sent and not yet reported done')
   }
 
   private keepHeld(id: string, rec: StoredThen): void {
-    this.compacting.set(id, { sentAt: this.now(), started: true, compacted: true, ended: true, then: rec.then, refused: rec.why, focusAside: rec.focusAside, ahead: rec.ahead })
+    this.compacting.set(id, { sentAt: this.now(), started: true, compacted: true, ended: true, then: rec, refused: rec.why, focusAside: rec.focusAside, ahead: rec.ahead })
   }
 
   private flushOwed(id: string): void {
@@ -654,7 +663,7 @@ export class SelfCompaction {
     }
   }
 
-  private fire(id: string, focus: string | null, tool: ToolName, then: string | null = null): void {
+  private fire(id: string, focus: string | null, tool: ToolName, then: NextStep | null = null): void {
     const text = this.host.command(id, tool, focus)
     if (text === null) {
       if (then) this.refuseRequest(id, then, 'this tool has no compact command')
@@ -678,7 +687,7 @@ export class SelfCompaction {
     const now = this.now()
     const setting = this.host.setting()
     const sent: string[] = []
-    for (const [id, c] of this.compacting) if (c.then && !c.compacted && now - c.sentAt >= COMPACT_STALE_MS) this.refuseFlight(id, c, 'the tool never reported the compaction')
+    for (const [id, c] of this.compacting) if (c.then && !c.compacted && !c.ended && now - c.sentAt >= COMPACT_STALE_MS) this.refuseFlight(id, c, 'the tool never reported the compaction')
     for (const [id, c] of this.compacting) if (c.ended && c.then && !this.settling.has(id)) this.settleThen(id, c)
     for (const m of this.host.sessions()) {
       if (this.pending.get(m.id)?.held) this.releaseHeld(m.id, m)
@@ -746,9 +755,7 @@ export class SelfCompaction {
     this.bases.delete(id)
     this.owed.delete(id)
     this.doneAsked.delete(id)
-    const step = this.stepping.get(id)
-    if (step) step.forgotten = true
-    this.stepping.delete(id)
+    this.loseOnItsWay(id, 'dropped')
     this.refusedUnread.delete(id)
     this.stopSettling(id)
     this.erase(id)

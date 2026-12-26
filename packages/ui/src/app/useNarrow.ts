@@ -16,6 +16,11 @@ export function useNarrow(): boolean {
   return narrow
 }
 
+export function useSidebarShown(): boolean {
+  const narrow = useNarrow()
+  return useStore((s) => (narrow ? s.over === 'sidebar' : !s.sidebarHidden))
+}
+
 export const OVER_SLIDE = 'transition-[translate,opacity] duration-200 ease-out motion-reduce:transition-none'
 
 export type Over = NonNullable<AppState['over']>

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { errorMessage } from '@cc/protocol'
 import { MINUTE_MS } from '../../kernel/time-constants.js'
 import { forAllRuns, type Rng } from '../../property.test-helpers.js'
 import { Conversation, type Rule, type Seen, type Step } from './context-conversation.test-helpers.js'
@@ -28,7 +29,7 @@ const STEPS: readonly (readonly [number, (r: Rng) => Step])[] = [
   [6, (r) => ({ do: 'compacts', to: r.bool(0.85) ? small(r) : null })],
   [5, (r) => ({ do: 'read', limit: r.bool(0.3) })],
   [8, (r) => ({ do: 'end', how: r.pick(['done', 'done', 'done', 'done', 'done', 'stopped', 'error', 'limit']), read: r.bool() })],
-  [5, () => ({ do: 'refuse' })],
+  [5, (r) => ({ do: 'refuse', what: r.pick(['compact', 'compact after a turn']) })],
   [2, (r) => ({ do: 'card', asks: r.pick(['approval', 'question']) })],
   [2, (r) => ({ do: 'answer', by: r.pick(['an event', 'a turn', 'nothing']) })],
   [1, () => ({ do: 'gone' })],
@@ -98,9 +99,70 @@ const HOST_LEAVES_AS_A_STOPPED_STEP_IS_HELD_AND_A_NOTE_WAITS: Step[] = [
   { do: 'swap', left: 'nothing' },
 ]
 
+const REFUSED_AFTER_ANOTHER_TURN: Step[] = [
+  { do: 'begin' },
+  { do: 'message' },
+  { do: 'work', grow: 90_000, ms: 1_000 },
+  { do: 'ask', then: true },
+  { do: 'end', how: 'done', read: true },
+  { do: 'begin' },
+  { do: 'end', how: 'done', read: true },
+  { do: 'refuse', what: 'compact' },
+]
+
+const COMPACTS_AFTER_A_REFUSED_MESSAGE: Step[] = [
+  { do: 'begin' },
+  { do: 'work', grow: 90_000, ms: 1_000 },
+  { do: 'ask', then: true },
+  { do: 'end', how: 'done', read: true },
+  { do: 'message' },
+  { do: 'refuse', what: 'message' },
+  { do: 'begin' },
+  { do: 'compacts', to: 5_000 },
+  { do: 'end', how: 'done', read: true },
+]
+
+const A_STEP_ON_ITS_WAY_AND_ANOTHER_ASKED: Step[] = [
+  { do: 'begin' },
+  { do: 'work', grow: 90_000, ms: 1_000 },
+  { do: 'ask', then: true },
+  { do: 'end', how: 'done', read: true },
+  { do: 'restart' },
+  { do: 'refuse', what: 'compact' },
+  { do: 'begin' },
+  { do: 'work', grow: 0, ms: 1_000 },
+]
+
+const HOST_LEAVES_WITH_A_STEP_IN_THE_WORDS_OF_ONE_ON_ITS_WAY: Step[] = [
+  ...A_STEP_ON_ITS_WAY_AND_ANOTHER_ASKED,
+  { do: 'ask', then: 'in the same words' },
+  { do: 'end', how: 'done', read: true },
+  { do: 'letGo' },
+  { do: 'swap', left: 'nothing' },
+]
+
+const STOPPED_WITH_TWO_STEPS_ON_THEIR_WAY: Step[] = [
+  ...A_STEP_ON_ITS_WAY_AND_ANOTHER_ASKED,
+  { do: 'ask', then: true },
+  { do: 'end', how: 'done', read: true },
+  { do: 'refuse', what: 'compact' },
+  { do: 'begin' },
+  { do: 'end', how: 'stopped', read: false },
+]
+
+const FIXED = {
+  NEXT_STEP_ASKED_WHILE_ANOTHER_IS_ON_ITS_WAY,
+  STOPPED_WHILE_THE_NEXT_STEP_IS_ON_ITS_WAY,
+  HOST_LEAVES_AS_A_STOPPED_STEP_IS_HELD_AND_A_NOTE_WAITS,
+  REFUSED_AFTER_ANOTHER_TURN,
+  COMPACTS_AFTER_A_REFUSED_MESSAGE,
+  HOST_LEAVES_WITH_A_STEP_IN_THE_WORDS_OF_ONE_ON_ITS_WAY,
+  STOPPED_WITH_TWO_STEPS_ON_THEIR_WAY,
+}
+
 const AT_LEAST = {
   message: 5_000, begin: 8_000, work: 9_000, ask: 2_000, shrinks: 900, compacts: 300, read: 3_000, end: 8_000, refuse: 30, card: 600, answer: 400, gone: 700, deleted: 650, woke: 270, back: 700, swap: 800, reset: 300, blank: 600, time: 8_000, background: 200, takes: 1_000, hook: 1_000, restart: 600, letGo: 600, model: 800, renamed: 700, setting: 800,
-  'sent after a compaction': 100, 'step arrived': 500, 'reminder told': 600, 'reminder waited': 100, refusal: 1_000, 'stopped with a request': 200, 'own compaction': 200, 'marked turn': 300, 'unmarked turn': 8_000, 'second reminder': 100, 'share told before a restart': 70, 'older reading left out': 200, 'estimate shown': 2_000, 'limit read': 1_000, 'window forgotten': 40,
+  'sent after a compaction': 100, 'step arrived': 500, 'reminder told': 600, 'reminder waited': 100, refusal: 1_000, 'refused after another turn': 15, 'stopped with a request': 200, 'own compaction': 200, 'marked turn': 300, 'unmarked turn': 8_000, 'second reminder': 100, 'share told before a restart': 70, 'older reading left out': 200, 'estimate shown': 2_000, 'limit read': 1_000, 'window forgotten': 40,
 } satisfies Record<Seen, number>
 
 describe('the context of a session, in any order of what can happen to it (#3196)', () => {
@@ -129,9 +191,9 @@ describe('the context of a session, in any order of what can happen to it (#3196
       await c.rest()
       if (broken.length > 0) throw new Error(broken.join('\n'))
     }
-    await play(NEXT_STEP_ASKED_WHILE_ANOTHER_IS_ON_ITS_WAY)
-    await play(STOPPED_WHILE_THE_NEXT_STEP_IS_ON_ITS_WAY)
-    await play(HOST_LEAVES_AS_A_STOPPED_STEP_IS_HELD_AND_A_NOTE_WAITS)
+    const red: string[] = []
+    for (const [name, steps] of Object.entries(FIXED)) await play(steps).catch((err: unknown) => red.push(`${name}: ${errorMessage(err)}`))
+    expect(red).toEqual([])
     await forAllRuns(anyStep, LENGTH, play, RUNS)
     expect(console.error).not.toHaveBeenCalledWith(expect.stringMatching(/sweep failed/))
     const rare = (Object.keys(AT_LEAST) as Seen[]).filter((what) => (seen.get(what) ?? 0) < AT_LEAST[what])

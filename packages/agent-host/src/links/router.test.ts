@@ -215,6 +215,21 @@ describe('the hub router', () => {
     expect(local).toEqual([{ method: 'projects.create', params: { name: 'here' } }])
   })
 
+  it("asks a linked computer for its projects without git when the window did, and keeps what the hub knew of their git (#3188)", async () => {
+    const { router, localAnswers, m1 } = rig()
+    localAnswers['projects.list'] = []
+    const git = { isRepo: true, branch: 'main', changedFiles: 2 }
+    m1.answers['projects.list'] = [{ id: 'p1', path: '/srv/p1', name: 'p1', git }]
+    await router.handle('projects.list', {})
+    m1.answers['projects.list'] = [{ id: 'p1', path: '/srv/p1', name: 'p1', git: null, gitUnread: true }]
+    expect(await router.handle('projects.list', { withoutGit: true })).toContainEqual(expect.objectContaining({ id: 'm1.p1', gitUnread: true }))
+    expect(m1.calls).toEqual([
+      { method: 'projects.list', params: {} },
+      { method: 'projects.list', params: { withoutGit: true } },
+    ])
+    expect(m1.lastKnown('projects')).toEqual([{ id: 'p1', path: '/srv/p1', name: 'p1', git }])
+  })
+
   it('keeps hub calls on the hub whatever their parameters name', async () => {
     const { router, local, m1 } = rig()
     await router.handle('grid.set', { panels: [{ kind: 'session', sessionId: 'm1.s1' }] })

@@ -304,7 +304,7 @@ describe('handoff and trash', () => {
 })
 
 describe('retention', () => {
-  it('sweep keeps what waits and drops the settled after 30 days', () => {
+  it('sweep keeps what waits and drops the settled after 30 days', async () => {
     const { box, send } = world()
     const at = NOW - 40 * DAY_MS
     const delivered = (id: string, who: string) => {
@@ -325,12 +325,38 @@ describe('retention', () => {
     const unreadNotice = send({ sender: 'centralu', kind: 'notice', createdAt: NOW - 20 * DAY_MS }, to(B, { deliveredAt: NOW - 20 * DAY_MS }))
     const ancient = send({ sender: A, needsReply: true, createdAt: NOW - 181 * DAY_MS }, B)
 
-    expect(box.messages.sweep(NOW, { batch: 2 })).toEqual({ messages: 5 })
+    expect(await box.messages.sweep(NOW, { batch: 2 })).toEqual({ messages: 5 })
     const kept = (id: string) => box.messages.message(id) !== undefined
     expect([plain, answered, released, readNotice, ancient].map(kept)).toEqual([false, false, false, false, false])
     expect([open, undelivered, held, recent, unreadNotice].map(kept)).toEqual([true, true, true, true, true])
     expect(box.messages.recipients(plain)).toEqual([])
-    expect(box.messages.sweep(NOW)).toEqual({ messages: 0 })
+    expect(await box.messages.sweep(NOW)).toEqual({ messages: 0 })
+  })
+
+  const oldOnes = (send: ReturnType<typeof world>['send']) => Array.from({ length: 6 }, () => send({ sender: A, createdAt: NOW - 40 * DAY_MS }, to(B, { deliveredAt: NOW - 40 * DAY_MS, readAt: NOW - 40 * DAY_MS })))
+
+  it('a backlog goes a batch at a time: other work runs in between, and what starts to wait meanwhile is kept', async () => {
+    const { box, send } = world()
+    const ids = oldOnes(send)
+    const left = () => ids.filter((id) => box.messages.message(id) !== undefined)
+    const leftAtTurns: number[] = []
+    setImmediate(() => leftAtTurns.push(left().length))
+    const first = box.messages.sweep(NOW, { batch: 2 })
+    expect(left()).toHaveLength(4)
+    const waits = must(left()[0])
+    box.delivery.undeliver(B, [waits], NOW - 40 * DAY_MS)
+    expect(await box.messages.sweep(NOW, { batch: 2 })).toEqual({ messages: 0 })
+    expect(await first).toEqual({ messages: 5 })
+    expect(leftAtTurns).toEqual([4])
+    expect(left()).toEqual([waits])
+  })
+
+  it('a clean-up ends without an error when the store closes between two batches', async () => {
+    const { store, box, send } = world()
+    oldOnes(send)
+    const cleaning = box.messages.sweep(NOW, { batch: 2 })
+    store.close()
+    expect(await cleaning).toEqual({ messages: 2 })
   })
 })
 

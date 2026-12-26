@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { MarkIcon } from '../../components/icons.jsx'
 import { MarkLine } from '../../components/MarkLine.jsx'
@@ -6,20 +5,24 @@ import { MailMark } from './MailMark.jsx'
 import { audienceShown, audienceText, type NoticeLine } from '../../store/store.js'
 import { Disclosure } from '../../components/Disclosure.jsx'
 import { Fold } from '../../components/Fold.jsx'
+import { useKeptOpen, type RowPlace } from './chat-rows/keptOpen.js'
 
 function quoted(text: string): ReactNode[] {
   return text.split('`').map((part, i) => (i % 2 === 1 ? <span key={i} className="text-ink-muted">{part}</span> : part))
 }
 
-export function NoticeMark({ notice, sessionId, arriving = false }: { notice: NoticeLine; sessionId: string; arriving?: boolean }) {
-  if (notice.mail) return <MailMark text={notice.body} delivered={notice.delivered} sent={notice.sent} sessionId={sessionId} arriving={arriving} />
+export function NoticeMark({ notice, place, arriving = false }: { notice: NoticeLine; place: RowPlace; arriving?: boolean }) {
+  const [open, keep] = useKeptOpen(place, 'mark')
+  if (notice.mail) return <MailMark text={notice.body} delivered={notice.delivered} sent={notice.sent} place={place} arriving={arriving} />
   const shown = audienceShown(notice)
   return (
     <MarkLine
       icon={<MarkIcon kind="notice" />}
       data-mark="notice"
       data-notice-audience={notice.audience ?? ''}
-      folded={<Explanation notice={notice} />}
+      folded={<Explanation notice={notice} place={place} />}
+      open={open}
+      onToggle={() => keep(!open)}
     >
       <span className="text-ink-muted" data-testid="notice-head">
         {notice.head}
@@ -36,8 +39,8 @@ export function NoticeMark({ notice, sessionId, arriving = false }: { notice: No
   )
 }
 
-function Explanation({ notice }: { notice: NoticeLine }) {
-  const [open, setOpen] = useState(false)
+function Explanation({ notice, place }: { notice: NoticeLine; place: RowPlace }) {
+  const [open, keep] = useKeptOpen(place, 'words')
   return (
     <div className="mx-auto flex max-w-[34rem] flex-col items-center pt-1 text-center text-2xs text-ink-faint">
       <p className="max-w-full break-words" data-testid="notice-summary">
@@ -60,7 +63,7 @@ function Explanation({ notice }: { notice: NoticeLine }) {
       {notice.original && (
         <>
           <div className="max-w-full">
-            <Disclosure open={open} onToggle={() => setOpen((o) => !o)} data-testid="notice-original-toggle">
+            <Disclosure open={open} onToggle={() => keep(!open)} data-testid="notice-original-toggle">
               {notice.from}'s words
             </Disclosure>
           </div>

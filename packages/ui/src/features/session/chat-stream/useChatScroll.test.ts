@@ -1,4 +1,4 @@
-import { act, createElement, useRef } from 'react'
+import { act, createElement, useLayoutEffect, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Virtualizer } from '@tanstack/react-virtual'
@@ -41,6 +41,7 @@ let nextFrame: number
 let root: Root
 let scroller: Scroller
 let view: ReturnType<typeof useChatScroll>
+let painted: { top: number; settling: boolean }[]
 
 function runFrames(n = 60) {
   for (let i = 0; i < n && frames.size; i++) {
@@ -71,6 +72,7 @@ function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number; hit:
     pending: null,
     working: false,
   })
+  useLayoutEffect(() => void painted.push({ top: scroller.scrollTop, settling: view.settling }))
   return null
 }
 
@@ -126,6 +128,7 @@ beforeEach(() => {
     addEventListener() {}, removeEventListener() {}, textContent: '',
   } as unknown as Element)
   scroller = new Scroller()
+  painted = []
   useStore.setState({ stickToBottom: {}, scrollAnchor: {} })
 })
 
@@ -197,6 +200,17 @@ describe('landing on a search hit', () => {
     runFrames(1)
     expect(scroller.scrollTop).toBe(200)
   })
+
+  it('a hit opened as new rows come is not painted at the end first (#3256)', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    const before = scroller.scrollTop
+    painted = []
+    show('s1', rows(1, 25), 0, { seq: 5, at: 1 })
+    expect(painted[0]!.top).toBe(before)
+    runFrames()
+    expect(scroller.scrollTop).toBe(200)
+  })
 })
 
 describe('following the bottom', () => {
@@ -206,6 +220,14 @@ describe('following the bottom', () => {
     show('s1', rows(1, 25))
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
+  })
+
+  it('is at the end already when new rows are painted, not one frame later (#3256)', () => {
+    show('s1', rows(1, 20))
+    runFrames()
+    painted = []
+    show('s1', rows(1, 25))
+    expect(painted[0]).toEqual({ top: scroller.bottom, settling: false })
   })
 
   it('follows a streaming answer that grows its last row without adding one', () => {

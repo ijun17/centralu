@@ -5,7 +5,7 @@ import type { Rights } from './transport/method-rights.js'
 import type { Route } from './links/routes.js'
 import { rpcError } from './kernel/rpc-error.js'
 import { createUiCrashLog } from './ui-crash-log.js'
-import { answeredBeforeThePathIsKnown } from './rpc/at-once.js'
+import { answeredBeforeProgramsStart } from './rpc/at-once.js'
 import type { Declaration } from './rpc/declare.js'
 import { rpcMembers, type HostMembers, type RpcServices, type WholeHostContext } from './rpc/whole-host.js'
 import { DECLARATIONS as sessions } from './sessions/index.js'
@@ -48,15 +48,17 @@ const SLOW_RPC_MS = 300
 
 export function createRpcHandler(mgr: HostMembers, adapters: Map<ToolName, AgentAdapter>, services: RpcServices = {}) {
   const host: WholeHostContext = { ...services, ...rpcMembers(mgr), adapters, reportUiCrash: createUiCrashLog((line) => console.error(line)) }
-  let pathKnown = services.pathKnown
-  void pathKnown?.then(() => (pathKnown = undefined))
+  let programsMayStart = services.programsMayStart
+  void programsMayStart?.then(() => (programsMayStart = undefined))
 
   return async (method: string, params: unknown, ctx?: CallContext): Promise<unknown> => {
-    if (pathKnown && !answeredBeforeThePathIsKnown(method, params)) await pathKnown
+    services.firstScreen?.asked(method, params)
+    if (programsMayStart && !answeredBeforeProgramsStart(method, params)) await programsMayStart
     const started = Date.now()
     try {
       return await handle(method, params, ctx)
     } finally {
+      services.firstScreen?.answered(method)
       const ms = Date.now() - started
       if (ms > SLOW_RPC_MS) console.error(`[rpc] slow: ${method} took ${ms} ms`)
     }

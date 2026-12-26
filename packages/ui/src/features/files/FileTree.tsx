@@ -14,6 +14,7 @@ import { iconForFile } from './fileIcon.js'
 import { hasDragFiles, hasDragPath, readDragPath, setDragPath } from './dragPath.js'
 import { TabActions } from '../evidence/tabActions.jsx'
 import { Menu, MenuDivider, MenuItem, thenClose } from '../../components/Menu.jsx'
+import { contextMenu, type MenuPoint } from '../../components/contextMenu.js'
 import { useHeld } from '../../components/presence.js'
 
 export function FileTree({ projectId }: { projectId: string }) {
@@ -62,8 +63,8 @@ export function FileTree({ projectId }: { projectId: string }) {
   const remote = useProjectMachine(projectId) !== null
   const remoteIde = useRemoteIde(projectId)
   const openMenu = useCallback(
-    (target: MenuTarget, x: number, y: number) => {
-      if (!remote || remoteIde) setMenu({ target, x, y })
+    (target: MenuTarget, at: MenuPoint) => {
+      if (!remote || remoteIde) setMenu({ target, at })
     },
     [remote, remoteIde],
   )
@@ -106,13 +107,13 @@ function TreeRoot({ projectId, showIgnored }: { projectId: string; showIgnored: 
 }
 
 type MenuTarget = { path: string; name: string; isDir: boolean }
-type MenuState = { target: MenuTarget; x: number; y: number }
+type MenuState = { target: MenuTarget; at: MenuPoint }
 
 type TreeContext = {
   projectId: string
   version: Record<string, number>
   ops: FileOps
-  openMenu: (target: MenuTarget, x: number, y: number) => void
+  openMenu: (target: MenuTarget, at: MenuPoint) => void
   hover: string | null
   setHover: (dir: string | null) => void
   remoteIde: RemoteIde | null
@@ -291,10 +292,7 @@ function DirRow({
         }`}
         style={{ paddingLeft: `${depth * 12 + 8}px` }}
         onClick={() => toggleDir(projectId, entry.path)}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          openMenu({ path: entry.path, name: entry.name, isDir: true }, e.clientX, e.clientY)
-        }}
+        {...contextMenu((at) => openMenu({ path: entry.path, name: entry.name, isDir: true }, at))}
         data-testid={`dir-${entry.path}`}
         draggable
         onDragStart={(e) => setDragPath(e.dataTransfer, entry.path)}
@@ -325,10 +323,7 @@ function FileRow({ entry, depth }: { entry: FsEntry; depth: number }) {
         }`}
         style={{ paddingLeft: `${depth * 12 + 8}px` }}
         onClick={() => openFile(entry.path)}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          openMenu({ path: entry.path, name: entry.name, isDir: false }, e.clientX, e.clientY)
-        }}
+        {...contextMenu((at) => openMenu({ path: entry.path, name: entry.name, isDir: false }, at))}
         data-testid={`file-${entry.path}`}
         draggable
         onDragStart={(e) => setDragPath(e.dataTransfer, entry.path)}
@@ -356,7 +351,7 @@ function FileMenu({ state, close }: { state: MenuState | null; close: () => void
   const { target } = shown
   const pick = thenClose(close)
   return (
-    <Menu open={!!state} anchor={{ x: shown.x, y: shown.y }} onClose={close} testId="file-menu" className="w-56">
+    <Menu open={!!state} anchor={shown.at} onClose={close} testId="file-menu" className="w-56">
       {remoteIde ? (
         <MenuItem
           label={remoteIde.label}

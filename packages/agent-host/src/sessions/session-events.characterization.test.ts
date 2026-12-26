@@ -208,7 +208,6 @@ describe('SessionEvents.onEvent as its host sees it', () => {
     w.mark('a turn a call waits on that is no delegation')
     w.mgr.inputs.turnObservers.delete(id)
 
-    Reflect.get(w.mgr.context.selfCompaction, 'stepping').set(id, { forgotten: false })
     w.onEvent(working(id), h)
     Reflect.get(w.mgr.context.selfCompaction, 'compacting').set(id, { started: true, compacted: true, ended: false })
     w.onEvent(ended(id), h)

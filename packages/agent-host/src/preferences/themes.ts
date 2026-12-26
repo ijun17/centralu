@@ -70,14 +70,12 @@ export class ThemeFiles {
 
   async list(): Promise<ThemeFileEntry[]> {
     const names = await readdir(this.dir).catch(() => [] as string[])
-    const entries: ThemeFileEntry[] = []
     const ids = names
       .filter((name) => name.endsWith('.json') && name !== THEME_SCHEMA_FILE)
       .map((name) => name.slice(0, -'.json'.length))
       .filter((id) => ID_PATTERN.test(id))
       .sort()
-    for (const id of ids) entries.push(await this.read(id))
-    return entries
+    return Promise.all(ids.map((id) => this.read(id)))
   }
 
   async read(id: string): Promise<ThemeFileEntry> {

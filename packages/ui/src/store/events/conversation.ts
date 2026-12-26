@@ -10,6 +10,7 @@ import { OFFSCREEN_ROWS, putSubagentSteps, shownRows, trimWindow, trimmedWindow 
 import { sessionOnScreen } from '../screens.js'
 import { liveEventWatchers, penEvent, trackWorkingSince } from '../sessionList.js'
 import { omitKey } from '../patch.js'
+import { notedAside } from '../heardAside.js'
 import { keepRowImages } from '../images.js'
 import { foldFacts } from '../mailPeeks.js'
 import { appendChat, stampSaid, subagentRow, type ChatItem } from '../transcript.js'
@@ -103,6 +104,7 @@ export function conversationEvent(
         : {}),
       ...(trimmed ? trimmedWindow(st, sessionId, trimmed) : {}),
       chat: chat === undefined ? st.chat : { ...st.chat, [sessionId]: trimmed ? trimmed.items : chat },
+      ...(appended === had ? notedAside(st, sessionId, e) : {}),
       workingSince,
       ...(stop !== st.stopping[sessionId]
         ? { stopping: stop ? { ...st.stopping, [sessionId]: stop } : omitKey(st.stopping, sessionId) }

@@ -14,6 +14,9 @@ const REASONS: Partial<Record<string, string>> = {
   connection_closed: 'the connection was lost',
 }
 
+export const codeOf = (e: unknown): string | null => (e instanceof Error && 'code' in e && typeof e.code === 'string' ? e.code : null)
+export const plainReason = (e: unknown): string | null => REASONS[codeOf(e) ?? ''] ?? null
+
 const nearViews = new Map<string, Near>()
 
 export const fillKey = (sessionId: string, place: MissingPlace | 'newest'): string => `${sessionId} ${place}`
@@ -24,8 +27,7 @@ export function loadLine(set: StoreSet, sessionId: string, place: MissingPlace |
   return {
     asks: () => say(null),
     failed(e: unknown, inARow: number) {
-      const code = e instanceof Error && 'code' in e ? e.code : null
-      say(inARow < SAID_FROM_FAILURE ? null : { reason: (typeof code === 'string' && REASONS[code]) || null, raw: errorMessage(e) })
+      say(inARow < SAID_FROM_FAILURE ? null : { reason: plainReason(e), raw: errorMessage(e) })
     },
     ends: () => set((s) => (key in s.filling ? { filling: omitKey(s.filling, key) } : {})),
   }

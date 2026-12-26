@@ -13,15 +13,38 @@ const { join } = realOs().paths.path
 
 const WAIT = { timeout: 30_000 * SLOW, interval: 50 }
 
-it('a real host answers first, says where its start took the time, and only then looks for leftover worktrees', async () => {
+it('a real host of the app looks for leftover worktrees once the first screen has its lists, and without a window all the same (#3188)', async () => {
   const s = setup()
   mkdirSync(join(s.dir, 'worktrees', 'p-gone', randomUUID()), { recursive: true })
-  const host = startHost(s, ['--watch-parent'])
-  await host.ready
+  const token = randomUUID()
+  const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN: token, CC_STARTED_BY: 'app' })
+  const port = await host.ready
+  await Promise.all(['sessions.list', 'grid.get', 'agents.known', 'prefs.get', 'apps.list', 'themes.list', 'machines.list', 'workspace.load'].map((method) => rpc(port, token, method, {})))
+  expect(s.log()).not.toContain('[worktree] kept')
+  await rpc(port, token, 'projects.list', { withoutGit: true })
   await vi.waitFor(() => expect(s.log()).toContain('[worktree] kept 1 folder(s)'), WAIT)
-  const [took, swept] = ['[agent-host] start took ', '[worktree] kept 1 folder(s)'].map((line) => s.log().indexOf(line))
-  expect(took).toBeGreaterThan(-1)
-  expect(swept).toBeGreaterThan(took!)
+  const at = ['[agent-host] start took ', "[agent-host] the first screen's lists: asked ", '[worktree] kept 1 folder(s)'].map((line) => s.log().indexOf(line))
+  expect(at[0]).toBeGreaterThan(-1)
+  expect(at).toEqual([...at].sort((a, b) => a - b))
+  host.p.stdin.end()
+  expect(await exitsSoon(host)).toBe(0)
+
+  const sweeps = () => s.log().split('[worktree] kept 1 folder(s)').length - 1
+  const alone = startHost(s, ['--watch-parent'], { CC_STARTED_BY: 'app' })
+  await alone.ready
+  await vi.waitFor(() => expect(sweeps()).toBe(2), WAIT)
+  expect(s.log()).toMatch(/the first screen's lists did not all come within 3000 ms; left: sessions\.list, .*, projects\.list/)
+  alone.p.stdin.end()
+  expect(await exitsSoon(alone)).toBe(0)
+}, 60_000 * SLOW)
+
+it('a window that comes back to a new host, and so asks for the projects with git, is answered without waiting for a first screen (#3188)', async () => {
+  const s = setup()
+  const token = randomUUID()
+  const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN: token, CC_STARTED_BY: 'app' })
+  const port = await host.ready
+  await rpc(port, token, 'projects.list', {})
+  expect(s.log()).not.toContain("the first screen's lists")
   host.p.stdin.end()
   expect(await exitsSoon(host)).toBe(0)
 }, 60_000 * SLOW)

@@ -23,10 +23,11 @@ export type End = 'done' | 'stopped' | 'error' | 'limit'
 type Reminder = 'first' | 'second'
 type Turn = 'message' | 'compact' | 'then'
 export type Step =
-  | { do: 'message' | 'begin' | 'refuse' | 'gone' | 'deleted' | 'woke' | 'reset' | 'blank' | 'letGo' | 'background' | 'restart' | 'renamed' }
+  | { do: 'message' | 'begin' | 'gone' | 'deleted' | 'woke' | 'reset' | 'blank' | 'letGo' | 'background' | 'restart' | 'renamed' }
   | { do: 'work'; grow: number | 'just enough'; ms: number }
   | { do: 'card'; asks: 'approval' | 'question' }
-  | { do: 'ask'; then: boolean }
+  | { do: 'ask'; then: boolean | 'in the same words' }
+  | { do: 'refuse'; what: 'compact' | 'compact after a turn' | 'message' }
   | { do: 'shrinks'; to: number; by: 'the tool' | 'the person' }
   | { do: 'compacts'; to: number | null }
   | { do: 'read'; limit: boolean }
@@ -47,6 +48,7 @@ export type Seen =
   | 'reminder told'
   | 'reminder waited'
   | 'refusal'
+  | 'refused after another turn'
   | 'stopped with a request'
   | 'own compaction'
   | 'marked turn'
@@ -74,7 +76,7 @@ export class Conversation {
   private readonly held: (() => void)[] = []
   private readonly queue: Turn[] = []
   private readonly told: string[] = []
-  private readonly steps = new Map<string, 'open' | 'replaced' | 'either'>()
+  private readonly steps = new Map<string, 'open' | 'replaced' | 'either' | 'asked twice'>()
   private readonly stopped = new Set<string>()
   private readonly meant: Record<Name, Resolved> = { opus: 'opus-5', sonnet: 'sonnet-5' }
   private readonly windows = new Map<Name, { resolved: string | null; window: number }>()
@@ -91,6 +93,8 @@ export class Conversation {
   private asked = false
   private askedInTurn = false
   private waitsForCard = false
+  private takenForTheRefusedOne = false
+  private wronglyRefused: 'and waits' | 'and compacted' | null = null
   private flight: { at: number; sure: boolean; ranAhead: boolean } | null = null
   private restSince = Date.now()
   private compactedThisRest = false
@@ -148,6 +152,7 @@ export class Conversation {
           await this.restarting.get('s1')
           if (gate?.leaving() || !gate?.atRest()) throw new Error('the session is not at rest')
           for (const step of this.stopped) if (input.text.includes(step)) this.broke(4, `${step} was sent after the person stopped the turn`)
+          if (this.wronglyRefused === 'and compacted' && /did not compact|ran before the compaction/.test(input.text)) this.broke(2, 'a step said nothing was compacted, or a message ran first, after a compaction with neither')
           this.hear(input.text)
           this.queue.push('then')
         },
@@ -241,6 +246,7 @@ export class Conversation {
     }
     this.asked = false
     this.flight = { at: Date.now(), sure: true, ranAhead: false }
+    this.wronglyRefused = null
     this.queue.push('compact')
   }
 
@@ -249,6 +255,7 @@ export class Conversation {
   }
 
   private markHolds(): void {
+    if (this.takenForTheRefusedOne) return
     if (this.flight && (!this.flight.sure || Date.now() - this.flight.at >= GIVES_UP_MS)) return
     const compacts = this.turn === 'compact' && this.compacted && this.flight !== null
     this.saw(compacts ? 'marked turn' : 'unmarked turn')
@@ -302,6 +309,10 @@ export class Conversation {
   }
 
   private shrink(to: number, trigger: 'auto' | 'manual'): void {
+    if (trigger === 'manual' && this.turn === 'message') {
+      const kept = settingThenKeep(this.settings).read('s1')
+      this.takenForTheRefusedOne = kept?.stage === 'refused' && /^the tool (refused|never)/.test(kept.why ?? '')
+    }
     this.size = Math.min(this.size, to)
     this.least = this.size + COMPACT_GROWTH_TOKENS
     this.requested = false
@@ -366,8 +377,9 @@ export class Conversation {
     this.emit({ type: 'conversation_reset', sessionId: 's1' })
   }
 
-  private ask(then: boolean): void {
-    const name = `step-${++this.named}.`
+  private ask(then: boolean | 'in the same words'): void {
+    const again = then === 'in the same words'
+    const name = `step-${again ? this.named : ++this.named}.`
     const size = this.lastRequest ?? (this.unread ? null : (this.m.context?.used ?? 0))
     const o = this.context.compact('s1', undefined, then ? name : undefined)
     if (o.state !== 'joined') {
@@ -379,7 +391,7 @@ export class Conversation {
     if (o.state !== 'asked' && o.state !== 'joined') return
     if (o.state === 'asked') this.asked = this.askedInTurn = true
     this.dropSteps()
-    if (then) this.steps.set(name, 'open')
+    if (then) this.steps.set(name, again ? 'asked twice' : 'open')
   }
 
   private dropSteps(): void {
@@ -395,7 +407,7 @@ export class Conversation {
       this.card = null
       if (this.asked) this.saw('stopped with a request')
       this.asked = false
-      for (const step of this.openSteps()) this.stopped.add(step)
+      for (const step of this.steps.keys()) if (this.said(step) === 0) this.stopped.add(step)
     }
     if (read) this.read(false)
     const goes = this.asked && this.askedInTurn && this.lastRequest !== null && this.lastRequest >= this.least
@@ -424,7 +436,7 @@ export class Conversation {
     this.turn = next
     if (this.flight) this.flight.ranAhead = true
     if (this.waitsForCard) this.asked = false
-    this.compacted = this.compactedThisRest = this.askedInTurn = this.waitsForCard = false
+    this.compacted = this.compactedThisRest = this.askedInTurn = this.waitsForCard = this.takenForTheRefusedOne = false
     this.lastRequest = null
     this.readThisTurn = false
     this.figureShown = false
@@ -523,15 +535,28 @@ export class Conversation {
     this.restSince = Date.now()
   }
 
-  private refuse(): void {
-    this.queue.shift()
-    if (this.flight?.ranAhead) this.flight.sure = false
-    else this.flight = null
+  private refuse(what: 'compact' | 'compact after a turn' | 'message'): void {
+    if (what === 'compact after a turn') {
+      this.queue.unshift('message')
+      this.begin()
+      this.end('done', false)
+      return this.refuse('compact')
+    }
+    this.queue.splice(this.queue.indexOf(what), 1)
+    if (what === 'message') this.wronglyRefused = 'and waits'
+    else {
+      if (this.flight?.ranAhead) this.saw('refused after another turn')
+      const oneMoreWaits = this.queue.includes('compact')
+      if (!oneMoreWaits) this.flight = null
+      else if (this.flight) this.flight.sure = false
+    }
     this.emit({ type: 'error', sessionId: 's1', error: { code: 'refused', message: 'x', retryable: false } })
+    if (settingThenKeep(this.settings).read('s1')?.stage === 'sent') this.broke(2, 'a next step still waits for a /compact the tool refused')
   }
 
   private compacts(to: number | null): void {
     this.compacted = true
+    if (this.wronglyRefused && to !== null) this.wronglyRefused = 'and compacted'
     if (to === null) this.emit({ type: 'compaction', sessionId: 's1', failed: true, trigger: 'manual' })
     else this.shrink(to, 'manual')
   }
@@ -554,7 +579,7 @@ export class Conversation {
       case 'background':
         return resting
       case 'refuse':
-        return resting && this.queue[0] === 'compact'
+        return resting && (s.what === 'message' ? this.queue.includes('compact') && this.queue.includes('message') : this.queue[0] === 'compact')
       case 'message':
       case 'read':
       case 'gone':
@@ -589,7 +614,7 @@ export class Conversation {
       case 'compacts': return this.compacts(s.to)
       case 'read': return this.read(s.limit)
       case 'end': return this.end(s.how, s.read)
-      case 'refuse': return this.refuse()
+      case 'refuse': return this.refuse(s.what)
       case 'card': return void (this.card = s.asks)
       case 'answer': return this.answer(s.by)
       case 'gone': return this.gone()
@@ -641,7 +666,7 @@ export class Conversation {
     for (const [step, is] of this.steps) {
       const said = this.said(step)
       if (said === 1) this.saw('step arrived')
-      if (is === 'open' ? said !== 1 : said > (is === 'either' ? 1 : 0)) this.broke(2, `${step} (${is}) came ${said} times`)
+      if (is === 'open' ? said !== 1 : is === 'asked twice' ? said !== 2 : said > (is === 'either' ? 1 : 0)) this.broke(2, `${step} (${is}) came ${said} times`)
     }
   }
 

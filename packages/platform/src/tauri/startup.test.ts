@@ -24,13 +24,23 @@ vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: vi.fn() }))
 vi.mock('@tauri-apps/plugin-notification', () => ({ isPermissionGranted: vi.fn(), requestPermission: vi.fn(), sendNotification: vi.fn() }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }))
 
-const { createTauriPlatform, listenForQuit, quitApp } = await import('./index.js')
+const { createTauriPlatform, firstScreenShown, listenForQuit, quitApp } = await import('./index.js')
 
 beforeEach(() => {
   invoke.mockReset()
   handlers.clear()
   unlistened.length = 0
   listeners.length = 0
+})
+
+describe('the first screen (#3188)', () => {
+  it('says how long ago each step before it was, in the order the window writes them', async () => {
+    vi.spyOn(performance, 'now').mockReturnValue(4000.4)
+    invoke.mockResolvedValue(undefined)
+    await firstScreenShown({ code: 300, address: 2200, fonts: 600, connected: 3220, lists: 3700 })
+    expect(invoke).toHaveBeenCalledWith('first_screen_shown', { ago: [4000, 3700, 1800, 3400, 780, 300] })
+    vi.mocked(performance.now).mockRestore()
+  })
 })
 
 describe('the receiver for a quit request', () => {

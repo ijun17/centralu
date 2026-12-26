@@ -85,6 +85,7 @@ export function resetStore() {
     focusedProjectId: null,
     view: 'focus',
     history: {},
+    heardAside: {},
     missedAfter: {},
     filling: {},
     askBefore: {},

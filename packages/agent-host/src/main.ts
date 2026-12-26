@@ -246,7 +246,7 @@ const systemEndingTold = (cancelled: boolean): void => {
 control?.on('system-ending', (m) => systemEndingTold(m.cancelled === true))
 
 start.at('links')
-const { links, server, elevation } = link(host, assembleDeps, {
+const { links, server, elevation, programsMayStart } = link(host, assembleDeps, {
   selfName: () => hostname().replace(/\.local$/i, '') || 'a linked computer',
   stopHost: launch.startedByServe && !launch.underKeeper ? (o) => stopFromRequest(o) : undefined,
   systemEnding: systemEndingTold,
@@ -317,7 +317,7 @@ start.at('ready')
 hostStdout.line(JSON.stringify({ ready: true, port, token, db: dbPath }))
 warmProcessTable()
 if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { stopsForUpdate: true } }))
-void shellPath.known
+void programsMayStart
   .then(() => {
     if (!shutdown.leaving) startPrograms()
   })

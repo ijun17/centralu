@@ -344,6 +344,7 @@ A layer hung off a button or a right-click: `Popover`: placed inside the window,
 | `closeOnBlur` | true, into-frame |  | `into-frame` for one whose work goes on in the browser: it stays when the window loses focus, and a press in a report or a mini app still closes it |
 | `align` | left, right |  | The anchor edge it lines up with; `right` for a button at the right end of a row |
 | `role, label` |  |  | `dialog` with its name for a popover of controls or figures; a `Menu` sets its own role. A `dialog` takes the keyboard when it opens and gives it back when it closes |
+| `focusOn` |  |  | What inside it takes the keyboard when it opens, for a layer that is not a `dialog`: a `Menu` opened by a key starts on its first item. It gives the keyboard back when it closes |
 | `className` |  |  | Its width only |
 | `OuterLayer` |  |  | What a popover and a `Modal` give their content, so a layer opened inside stands above and closes first; nothing else sets it |
 

@@ -14,7 +14,7 @@ import {
   sanitizeGridSpan,
   type SessionSummary,
 } from '@cc/core'
-import type { WorkspaceSnapshot } from '@cc/platform/ports'
+import type { Platform, WorkspaceSnapshot } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { sanitizeLayout } from './panelLayout.js'
 import { EMPTY_NAV, sameScreen } from './navHistory.js'
@@ -33,7 +33,8 @@ import { machinesHoldingMirror, reloadCommandRuns } from './machines.js'
 import { settleUnsureSends } from './sessions/unsureSends.js'
 import { readProjectGit } from './projects.js'
 import { rereadAll } from './events/rereads.js'
-import { askAgain, RETRY_MS, retryLadder, type RetrySteps } from './retry.js'
+import { askAgain, RETRY_MS, retryLadder, retryUntilStopped, type RetrySteps } from './retry.js'
+import { codeOf, plainReason } from './keepFilled.js'
 import { framedOutput } from './events/framedOutput.js'
 
 export let restoringWorkspace = false
@@ -227,153 +228,184 @@ async function readWorkspaceAgain(get: () => AppState, set: StoreSet, afterFailu
   get().saveWorkspace()
 }
 
+type Coded = Error & { code?: string }
+
+async function readFirstLists(platform: Platform, set: StoreSet, get: StoreGet): Promise<void> {
+  detachAll()
+  resetWorkspaceSave()
+  workspaceReadRun++
+  workspaceReadSteps.at = 0
+  workspaceReading = true
+  workspaceUnread = true
+  set({ platform })
+  let firstReading = !get().workspaceReady
+  subscriptions.push(
+    platform.events.subscribe(framedOutput((e, id) => get().dispatchEvent(e, id), (run) => requestAnimationFrame(run))),
+    platform.events.onConnectionChange((connection) => {
+      const was = get().connection
+      const resync = connection === 'resync_required'
+      if (resync) {
+        set((s) => ({ connection: 'connected', hostResyncs: s.hostResyncs + 1, ...noteMissed(s, Object.keys(s.sessions)) }))
+        reloadCommandRuns(get)
+      }
+      else set(connection === 'connected' ? { connection } : { connection, toolSetups: {} })
+      if (!firstReading && !get().workspaceReady) {
+        if (connection !== 'connected') return
+        if (get().reportsAsked) void get().refreshReports()
+        return askAgain()
+      }
+      if ((connection === 'connected' || resync) && was !== 'connected' && !firstReading) {
+        workspaceSave.steps.at = 0
+        void flushWorkspace(get, set)
+        void get().checkAgentVersions(false)
+        void get().loadMail()
+        get().peekFailedMail()
+        askAgain()
+        if (!resync) void get().recoverAfterReconnect()
+      }
+      if (resync && !firstReading) void get().recoverAfterReconnect(true)
+    }),
+    platform.events.onTerminalExit((e) => {
+      set((s) => {
+        for (const [pid, runs] of Object.entries(s.commandRuns)) {
+          for (const [cmd, r] of Object.entries(runs)) {
+            if (r.runId !== e.terminalId || !r.running) continue
+            return {
+              commandRuns: {
+                ...s.commandRuns,
+                [pid]: { ...runs, [cmd]: { ...r, running: false, exitCode: e.exitCode, endedAt: Date.now() } },
+              },
+            }
+          }
+        }
+        return {}
+      })
+    }),
+  )
+
+  const asked = get().sessions
+  const askedMachines = get().machines
+  const screenAtStart = (get().workspaceReady && screenUnder(get())) || undefined
+  const watch = watchLiveEvents()
+  const unread: string[] = []
+  const unlessLost = (e: Coded) => {
+    if (e.code === 'connection_lost') throw e
+    return e
+  }
+  const orEmpty =
+    <T>(what: string, empty: T) =>
+    (e: Coded): T => {
+      unlessLost(e)
+      unread.push(what)
+      return empty
+    }
+  const [projects, sessions, gridPanels, tools, prefs, miniapps, themeFiles, machines, layout] =
+    await Promise.all([
+      platform.projects.list({ withoutGit: true }),
+      platform.sessions.list(),
+      platform.grid
+        .get({ tagged: true })
+        .then(sanitizeGridPanels)
+        .catch(orEmpty('the grid layout', [] as GridPanel[])),
+      platform.agents
+        .known()
+        .catch((e: Coded) => {
+          unlessLost(e)
+          return platform.agents.detect().catch(orEmpty('the agent CLIs', [] as KnownTool[]))
+        }),
+      platform.prefs
+        .get()
+        .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),
+      platform.apps.list().then(splitListedMiniapps).catch(orEmpty('the mini app list', splitListedMiniapps([]))),
+      platform.themes.list().catch(orEmpty('the theme files', [] as ThemeFileEntry[])),
+      platform.machines.list().catch(orEmpty('the linked machines', [] as MachineInfo[])),
+      platform.workspace.load().then(
+        (snap) => ({ snap }),
+        (failure: Coded) => ({ failure: unlessLost(failure) }),
+      ),
+    ])
+      .finally(() => {
+        firstReading = false
+        watch.stop()
+      })
+      .catch((e: unknown) => {
+        workspaceReading = false
+        throw e
+      })
+  set((st) => {
+    const { sessions: known } = mergeListedSince(asked, st.sessions, sessions, watch.touched)
+    return {
+      projects: Object.fromEntries(projects.map((p) => [p.id, p])),
+      sessions: known,
+      workingSince: trackWorkingSince(st.workingSince, known, Date.now()),
+      gridPanels,
+      tools,
+      prefs,
+      ...miniapps,
+      themeFiles,
+      lastGoodThemes: goodThemes(st.lastGoodThemes, themeFiles),
+      machines: {
+        ...Object.fromEntries(machines.map((m) => [m.id, m])),
+        ...Object.fromEntries(Object.entries(st.machines).filter(([id, m]) => m !== askedMachines[id])),
+      },
+      connection: 'connected',
+    }
+  })
+
+  if (unread.length)
+    set({ toast: `Could not read ${unread.join(', ')}; shown empty or as defaults until read again` })
+
+  replayPendingEvents(get)
+  get().pruneFoldedGroups()
+  for (const id of machinesHoldingMirror(get())) void get().recoverMachine(id)
+
+  void get().refreshMcpProposals(true)
+  void get().refreshHostRequests()
+  void get().refreshSkillProposals(true)
+
+  void get().checkUpdate(false)
+  void get().checkAgentVersions(false)
+  void get().loadMail()
+
+  const screenNow = screenUnder(get())
+  const opened = screenNow !== null && !sameScreen(screenNow, screenAtStart)
+  restoringWorkspace = true
+  let screenLost = false
+  try {
+    if ('failure' in layout) throw layout.failure
+    workspaceUnread = false
+    if (layout.snap) screenLost = !applyWorkspaceSnapshot(layout.snap, get, set, !opened)
+  } catch (e) {
+    screenLost = screenOf(get()) === null && !showsIntro(get())
+    workspaceReading = false
+    workspaceUnread = true
+    set({ toast: `Could not read the window layout (${errorMessage(e)}); it is shown as the defaults, and not saved over until it is read again` })
+    void readWorkspaceAgain(get, set, true)
+  } finally {
+    restoringWorkspace = false
+    workspaceReading = false
+  }
+  if (screenLost) void get().openAssistant()
+  else if (opened) get().saveWorkspace()
+  const restored = screenOf(get())
+  set({ nav: restored ? { entries: [restored], index: 0 } : EMPTY_NAV, workspaceReady: true, firstReadFailed: null })
+  for (const p of projects) if (p.gitUnread) void readProjectGit(p.id, set, get)
+}
+
+let attachRun = 0
+
 type ConnectionActions = Pick<AppState, 'attach' | 'saveWorkspace' | 'recoverAfterReconnect'>
 
 export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActions => ({
   async attach(platform) {
-    detachAll()
-    resetWorkspaceSave()
-    workspaceReadRun++
-    workspaceReadSteps.at = 0
-    workspaceReading = true
-    workspaceUnread = true
-    set({ platform })
-    subscriptions.push(
-      platform.events.subscribe(framedOutput((e, id) => get().dispatchEvent(e, id), (run) => requestAnimationFrame(run))),
-      platform.events.onConnectionChange((connection) => {
-        const was = get().connection
-        const resync = connection === 'resync_required'
-        if (resync) {
-          set((s) => ({ connection: 'connected', hostResyncs: s.hostResyncs + 1, ...noteMissed(s, Object.keys(s.sessions)) }))
-          reloadCommandRuns(get)
-        }
-        else set(connection === 'connected' ? { connection } : { connection, toolSetups: {} })
-        if ((connection === 'connected' || resync) && was !== 'connected') {
-          workspaceSave.steps.at = 0
-          void flushWorkspace(get, set)
-          void get().checkAgentVersions(false)
-          void get().loadMail()
-          get().peekFailedMail()
-          askAgain()
-          if (!resync) void get().recoverAfterReconnect()
-        }
-        if (resync) void get().recoverAfterReconnect(true)
-      }),
-      platform.events.onTerminalExit((e) => {
-        set((s) => {
-          for (const [pid, runs] of Object.entries(s.commandRuns)) {
-            for (const [cmd, r] of Object.entries(runs)) {
-              if (r.runId !== e.terminalId || !r.running) continue
-              return {
-                commandRuns: {
-                  ...s.commandRuns,
-                  [pid]: { ...runs, [cmd]: { ...r, running: false, exitCode: e.exitCode, endedAt: Date.now() } },
-                },
-              }
-            }
-          }
-          return {}
-        })
-      }),
-    )
-
-    const asked = get().sessions
-    const askedMachines = get().machines
-    const screenAtStart = screenUnder(get()) ?? undefined
-    const watch = watchLiveEvents()
-    const unread: string[] = []
-    const orEmpty =
-      <T>(what: string, empty: T) =>
-      (): T => {
-        unread.push(what)
-        return empty
-      }
-    const [projects, sessions, gridPanels, tools, prefs, miniapps, themeFiles, machines, layout] =
-      await Promise.all([
-        platform.projects.list({ withoutGit: true }),
-        platform.sessions.list(),
-        platform.grid
-          .get({ tagged: true })
-          .then(sanitizeGridPanels)
-          .catch(orEmpty('the grid layout', [] as GridPanel[])),
-        platform.agents
-          .known()
-          .catch(() => platform.agents.detect())
-          .catch(orEmpty('the agent CLIs', [] as KnownTool[])),
-        platform.prefs
-          .get()
-          .then(parseUiPreferences, orEmpty('the screen settings', DEFAULT_UI_PREFERENCES)),
-        platform.apps.list().then(splitListedMiniapps).catch(orEmpty('the mini app list', splitListedMiniapps([]))),
-        platform.themes.list().catch(orEmpty('the theme files', [] as ThemeFileEntry[])),
-        platform.machines.list().catch(orEmpty('the linked machines', [] as MachineInfo[])),
-        platform.workspace.load().then(
-          (snap) => ({ snap }),
-          (failure: unknown) => ({ failure }),
-        ),
-      ])
-        .finally(watch.stop)
-        .catch((e: unknown) => {
-          workspaceReading = false
-          throw e
-        })
-    set((st) => {
-      const { sessions: known } = mergeListedSince(asked, st.sessions, sessions, watch.touched)
-      return {
-        projects: Object.fromEntries(projects.map((p) => [p.id, p])),
-        sessions: known,
-        workingSince: trackWorkingSince(st.workingSince, known, Date.now()),
-        gridPanels,
-        tools,
-        prefs,
-        ...miniapps,
-        themeFiles,
-        lastGoodThemes: goodThemes(st.lastGoodThemes, themeFiles),
-        machines: {
-          ...Object.fromEntries(machines.map((m) => [m.id, m])),
-          ...Object.fromEntries(Object.entries(st.machines).filter(([id, m]) => m !== askedMachines[id])),
-        },
-        connection: 'connected',
-      }
-    })
-
-    if (unread.length)
-      set({ toast: `Could not read ${unread.join(', ')}; shown empty or as defaults until read again` })
-
-    replayPendingEvents(get)
-    get().pruneFoldedGroups()
-    for (const id of machinesHoldingMirror(get())) void get().recoverMachine(id)
-
-    void get().refreshMcpProposals(true)
-    void get().refreshHostRequests()
-    void get().refreshSkillProposals(true)
-
-    void get().checkUpdate(false)
-    void get().checkAgentVersions(false)
-    void get().loadMail()
-
-    const screenNow = screenUnder(get())
-    const opened = screenNow !== null && !sameScreen(screenNow, screenAtStart)
-    restoringWorkspace = true
-    let screenLost = false
-    try {
-      if ('failure' in layout) throw layout.failure
-      workspaceUnread = false
-      if (layout.snap) screenLost = !applyWorkspaceSnapshot(layout.snap, get, set, !opened)
-    } catch (e) {
-      screenLost = screenOf(get()) === null && !showsIntro(get())
-      workspaceReading = false
-      workspaceUnread = true
-      set({ toast: `Could not read the window layout (${errorMessage(e)}); it is shown as the defaults, and not saved over until it is read again` })
-      void readWorkspaceAgain(get, set, true)
-    } finally {
-      restoringWorkspace = false
-      workspaceReading = false
-    }
-    if (screenLost) void get().openAssistant()
-    else if (opened) get().saveWorkspace()
-    const restored = screenOf(get())
-    set({ nav: restored ? { entries: [restored], index: 0 } : EMPTY_NAV, workspaceReady: true })
-    for (const p of projects) if (p.gitUnread) void readProjectGit(p.id, set, get)
+    const run = ++attachRun
+    const current = () => run === attachRun
+    await retryUntilStopped(() => readFirstLists(platform, set, get), current, {
+      asks: () => set({ firstReadFailed: null }),
+      failed: (e, inARow) => {
+        if (current() && (inARow > 1 || codeOf(e) === 'timeout')) set({ firstReadFailed: plainReason(e) ?? errorMessage(e) })
+      },
+    }).done
   },
 
   saveWorkspace() {

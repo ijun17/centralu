@@ -6,6 +6,7 @@ import {
   appViewRecord,
   continuesStreamRow,
   endsStreamRow,
+  errorMessage,
   keepsSubagentStep,
   recordedRowKind,
   setsAsideStreamRow,
@@ -278,7 +279,18 @@ export class SessionRecord {
     return this.host.store.messages.loadSubagentMessages(sessionId, parentCallId, { afterSeq, limit })
   }
 
+  private writeOpenReply(sessionId: string): void {
+    const run = this.streams.get(sessionId)
+    if (!run || run.written === run.text.length) return
+    try {
+      this.flushStream(sessionId, run)
+    } catch (e) {
+      console.error(`[agent-host] ${sessionId.slice(0, 8)}: the open reply could not be stored before a read: ${errorMessage(e)}`)
+    }
+  }
+
   async loadMessages(sessionId: string, limit: number, beforeSeq?: number, role?: StoredMessage['role']): Promise<StoredMessage[]> {
+    this.writeOpenReply(sessionId)
     const rows = this.host.store.messages.loadMessages(sessionId, limit, beforeSeq, role)
     const { readFile } = await import('node:fs/promises')
     return Promise.all(

@@ -5,6 +5,7 @@ import type { Drain } from '../drain.js'
 import type { HostToken } from '../elevation.js'
 import { HostRequests } from '../host-requests.js'
 import { createMemoryProbe } from '../memory-probe.js'
+import type { LaunchEnv } from '../lifecycle/launch-env.js'
 import { startStallWatch } from '../lifecycle/stall-watch.js'
 import { credentialsReport, readCredentialFile, UsedCredentials, usedEvent, type FullCredential, type KeyCredential } from '../lifecycle/serve-credentials.js'
 import { UsedCredentialsFile, usedCredentialsPath } from '../lifecycle/used-credentials-file.js'
@@ -14,17 +15,19 @@ import { realOs } from '../os/real.js'
 import { createRpcHandler, METHOD_RIGHTS, ROUTES } from '../rpc.js'
 import { raceTimeout } from '../timing.js'
 import { HostServer, type HostServerOptions } from '../transport/server.js'
+import { FirstScreen } from './at-once.js'
 import type { HostMembers, RpcServices } from './whole-host.js'
 
 export type WindowHostDeps = {
   members: HostMembers
   adapters: Map<ToolName, AgentAdapter>
-  services: Omit<RpcServices, 'requests' | 'handover' | 'serveCredentials' | 'devTab'>
+  services: Omit<RpcServices, 'firstScreen' | 'programsMayStart' | 'requests' | 'handover' | 'serveCredentials' | 'devTab'>
+  pathKnown: Promise<unknown>
   store: Store
   emit: (e: NormalizedEvent) => void
   links: { all(): Iterable<RoutedMachine>; followsHub(machineId: string): boolean }
   drain: Drain
-  launch: { startedByServe: boolean; serveState: string | undefined }
+  launch: Pick<LaunchEnv, 'startedBy' | 'startedByServe' | 'serveState'>
   hostToken: Promise<HostToken>
   server: Pick<HostServerOptions, 'port' | 'token' | 'allowedOrigins' | 'http' | 'build' | 'updateContinued'>
   updateAtRest: () => boolean
@@ -40,6 +43,7 @@ export function windowHost(deps: WindowHostDeps) {
   const memoryProbe = createMemoryProbe()
   memoryProbe.start()
   startStallWatch({ calls: deps.drain })
+  const windowComes = !launch.startedByServe && (launch.startedBy === 'app' || launch.startedBy === 'keeper')
   const requests: HostRequests = new HostRequests({
     emit: deps.emit,
     trashFlow: (askHost, rpc) => members.archive.asking(askHost, rpc),
@@ -50,11 +54,27 @@ export function windowHost(deps: WindowHostDeps) {
   const usedCredentials = new UsedCredentials()
   const usedCredentialsFile = launch.serveState ? new UsedCredentialsFile(usedCredentialsPath(launch.serveState, os), usedCredentials, os) : null
   usedCredentialsFile?.load()
+  let elevated: boolean | null = null
+  let logon: HostLogon | null = null
+  const elevation = raceTimeout(deps.hostToken.then((t) => {
+    elevated = t.elevated
+    logon = t.logon
+    if (t.elevated) console.error('[agent-host] this host runs with administrator rights (an elevated token, or root): so does every agent it starts')
+    if (t.logon === 'network') {
+      console.error(
+        '[agent-host] this host runs in a network logon (started over ssh), not in the Windows sign-in: Git here cannot use a sign-in saved in Windows Credential Manager',
+      )
+    }
+  }), 3_000, undefined)
+  const firstScreen = new FirstScreen(windowComes, elevation, (line) => console.error(line))
+  const programsMayStart = Promise.all([deps.pathKnown, firstScreen.over])
   let handover: HostHandover | null = null
   const router: Router = new Router({
     routes: ROUTES,
     local: createRpcHandler(members, deps.adapters, {
       ...deps.services,
+      firstScreen,
+      programsMayStart,
       serveCredentials: (nonce) => {
         if (!launch.serveState) return null
         usedCredentialsFile?.refresh()
@@ -72,18 +92,6 @@ export function windowHost(deps: WindowHostDeps) {
     machines: () => deps.links.all(),
     order: storeProjectOrder(deps.store),
     reportsChanged: () => deps.emit({ type: 'reports_changed' }),
-  })
-  let elevated: boolean | null = null
-  let logon: HostLogon | null = null
-  const elevation = deps.hostToken.then((t) => {
-    elevated = t.elevated
-    logon = t.logon
-    if (t.elevated) console.error('[agent-host] this host runs with administrator rights (an elevated token, or root): so does every agent it starts')
-    if (t.logon === 'network') {
-      console.error(
-        '[agent-host] this host runs in a network logon (started over ssh), not in the Windows sign-in: Git here cannot use a sign-in saved in Windows Credential Manager',
-      )
-    }
   })
   function onFullHello(c: FullCredential | KeyCredential): void {
     const first = usedCredentials.saw(c)
@@ -117,6 +125,7 @@ export function windowHost(deps: WindowHostDeps) {
   return {
     router,
     server,
-    elevation: raceTimeout(elevation, 3_000, undefined),
+    programsMayStart,
+    elevation,
   }
 }

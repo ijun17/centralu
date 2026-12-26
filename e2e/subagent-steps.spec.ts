@@ -64,6 +64,27 @@ test('a subagent\'s steps stay out of the conversation and open under its launch
   expect(await page.evaluate(() => (window as any).__mock.subagentReads)).toBe(1)
 })
 
+test("a step's card opens alone: a card of the conversation with the same number stays closed (#3186)", async ({ page }) => {
+  await setup(page)
+  await page.evaluate((agent) => {
+    const w = window as any
+    const sessionId = w.__store.getState().focusedSessionId
+    const call = (seq: number, callId: string, tool: string) => ({ sessionId, seq, ts: seq, role: 'system', kind: 'tool_call', payload: { type: 'tool_call', callId, summary: { tool, title: callId, paths: [] } } })
+    const answer = (seq: number, callId: string) => ({ sessionId, seq, ts: seq, role: 'system', kind: 'tool_result', payload: { type: 'tool_result', callId, ok: true, summary: `output of ${callId}` } })
+    w.__mock.heldMessages.set(sessionId, [call(1, 'plain', 'Bash'), answer(2, 'plain'), call(3, agent, 'Agent'), answer(4, agent)])
+    w.__store.setState((s: any) => ({ chat: { ...s.chat, [sessionId]: [] }, history: { ...s.history, [sessionId]: undefined } }))
+    return w.__store.getState().loadHistory(sessionId)
+  }, AGENT)
+  await emit(page, step({ type: 'tool_call', callId: 'inner', summary: { tool: 'Bash', title: 'inner', paths: [] } }))
+  await emit(page, step({ type: 'tool_result', callId: 'inner', ok: true, summary: 'output of inner' }))
+  await openFolds(page)
+  await page.getByTestId('subagent-steps-toggle').click()
+  const inner = page.getByTestId('subagent-steps-list').getByTestId('tool-card')
+  await inner.getByTestId('tool-card-toggle').click()
+  await expect(inner.getByTestId('tool-card-output')).toContainText('output of inner')
+  await expect(page.getByText('output of plain')).toHaveCount(0)
+})
+
 test('only a launch card offers steps, and one with none recorded says so', async ({ page }) => {
   await setup(page)
   await emit(page, { type: 'tool_call', callId: 'toolu_bash', summary: { tool: 'Bash', title: 'git status', paths: [] } })

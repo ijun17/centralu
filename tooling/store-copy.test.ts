@@ -128,7 +128,7 @@ function arm(db: string, sessionId: string): void {
     sql.prepare(`UPDATE sessions SET interruption = ?, worktree_base = 'main' WHERE id = ?`).run(JSON.stringify({ reason: 'network', autoContinue: { at: now, tries: 0 } }), sessionId)
     sql.prepare(`UPDATE mail_recipients SET delivered_at = NULL, read_at = NULL WHERE message_id = ? AND recipient = ?`).run(due.message_id, due.recipient)
     sql.prepare(`UPDATE mail SET needs_reply = 1 WHERE id = ?`).run(owed.message_id)
-    sql.prepare(`UPDATE mail_recipients SET delivered_at = ?, settled = NULL, answer_id = NULL WHERE message_id = ? AND recipient = ?`).run(now - 3_600_000, owed.message_id, owed.recipient)
+    sql.prepare(`UPDATE mail_recipients SET delivered_at = ?, settled = NULL, answer_id = NULL, note = NULL WHERE message_id = ? AND recipient = ?`).run(now - 3_600_000, owed.message_id, owed.recipient)
   })
 }
 

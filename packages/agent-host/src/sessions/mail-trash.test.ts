@@ -34,6 +34,35 @@ describe('deleting a session while it holds work in the mailbox', () => {
   })
 })
 
+describe('mail that waits for a session when it is archived (#3242)', () => {
+  const archived = async () => {
+    const [sender, worker] = [await create(), await create()]
+    m.delivery.stop()
+    const { id } = m.mailbox.send(addressOf(sender.id), { to: addressOf(worker.id), text: 'Merge it.', needsReply: false })
+    const row = () => world.store.mailbox.messages.recipient(id, addressOf(worker.id))
+    return { archive: () => world.rpc('agents.deleteSession', { sessionId: worker.id }), row, listed: () => world.mgr.table.sessionInfo(worker.id) }
+  }
+
+  it('is settled as soon as the host looks at it, also when that is only at its next start', async () => {
+    const { archive, row } = await archived()
+    await archive()
+    expect(row()).toMatchObject({ releasedAt: null })
+    m.delivery.start()
+    expect(row()).toMatchObject({ deliveredAt: null, releasedWhy: 'gone' })
+  })
+
+  it('waits on when the archive could not be stored: the session is back at the next start', async () => {
+    const { archive, row, listed } = await archived()
+    vi.spyOn(world.store.trash, 'moveToTrash').mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+    await expect(archive()).rejects.toThrow('disk full')
+    expect(listed()).toBeUndefined()
+    m.delivery.start()
+    expect(row()).toMatchObject({ deliveredAt: null, releasedAt: null })
+  })
+})
+
 describe('archiving a session that looks idle', () => {
   const archive = (sessionId: string) => world.rpc('agents.archiveIfAtRest', { sessionId }) as Promise<{ archived: boolean; asks?: string[] }>
   const listed = () => world.mgr.table.listSessions().map((s) => s.id)

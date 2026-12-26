@@ -6,6 +6,7 @@ import { IconButton } from '../../components/IconButton.jsx'
 import { MenuItem, thenClose } from '../../components/Menu.jsx'
 import { NameAndNote } from '../../components/NameAndNote.jsx'
 import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
+import { contextMenu } from '../../components/contextMenu.js'
 import { DotsIcon } from '../../components/icons.jsx'
 import { useHeld } from '../../components/presence.js'
 import { useSelectedSessionId } from '../../store/selectors.js'
@@ -15,7 +16,7 @@ import { ConfirmDelete } from '../sidebar/dialogs/ConfirmDelete.jsx'
 import { standing } from '../sidebar/fold.js'
 import { ROW_PAD, panelRow, pressBeside, rowButton, rowMenuSpot } from '../sidebar/layout.js'
 import { SessionMark } from '../sidebar/marks/SessionMark.jsx'
-import { RowMenu, menuAtPointer, type RowMenuAnchor } from '../sidebar/menus/RowMenu.jsx'
+import { RowMenu, type RowMenuAnchor } from '../sidebar/menus/RowMenu.jsx'
 import { SESSION_MIME } from '../sidebar/reorder.js'
 
 const pickedOrEmpty = (now: AppState, before: AppState) => screenChanged(now, before) || !assistantPanelShown(now)
@@ -100,7 +101,7 @@ function Row({ s, onArchive }: { s: SessionSummary; onArchive: () => void }) {
       className={`group/row ${panelRow(focused)}`}
       draggable
       onClick={pressBeside(open)}
-      onContextMenu={menuAtPointer(setMenu)}
+      {...contextMenu(setMenu)}
       onDragStart={(e) => {
         e.dataTransfer.setData(SESSION_MIME, s.id)
         e.dataTransfer.effectAllowed = 'move'

@@ -4,6 +4,7 @@ import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from 'rea
 import ReactMarkdown, { defaultUrlTransform, type Options, type UrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useCapability } from '../../app/PlatformProvider.jsx'
+import { contextMenu } from '../../components/contextMenu.js'
 import { Modal } from '../../components/Modal.jsx'
 import { useStore } from '../../store/store.js'
 import { requestViewerJump } from '../viewer/jump.js'
@@ -199,10 +200,7 @@ export function FileLink({
         if (refInfo.line !== null) requestViewerJump(refInfo.path, refInfo.line)
         openFile(refInfo.path, projectId, sessionId)
       }}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        void revealFile(refInfo.path, projectId, sessionId)
-      }}
+      {...contextMenu(() => void revealFile(refInfo.path, projectId, sessionId))}
     >
       {children}
     </button>
@@ -314,10 +312,7 @@ function ExternalFileLink({
         data-testid="external-file-link"
         data-path={written}
         onClick={isImage ? openImage : reveal}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          reveal()
-        }}
+        {...contextMenu(reveal)}
       >
         {children}
       </button>
