@@ -23,7 +23,7 @@ export function centraluMcp(tools: SessionToolCalls) {
     tools: tools.served().map((t) =>
       tool(t.name, t.description, t.shape, async (args: Record<string, unknown>, extra: unknown) =>
         hostDrain
-          .track(`tool ${CENTRALU_MCP_NAME}/${t.name}`, async () => {
+          .track(`tool ${CENTRALU_MCP_NAME}/${t.label(args.action)}`, async () => {
             const { signal, _meta } = (extra ?? {}) as { signal?: AbortSignal; _meta?: Record<string, unknown> }
             const toolUseId = _meta?.[CLAUDE_TOOL_USE_META]
             const r = await tools.run(t.name, args, { ...(signal ? { signal } : {}), ...(typeof toolUseId === 'string' && toolUseId ? { callId: toolUseId } : {}) })

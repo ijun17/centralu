@@ -29,6 +29,8 @@ export const OS_LAYER = [
   'packages/agent-host/src/os/kill-tree.ts',
   'packages/agent-host/src/os/process-table.ts',
   'packages/agent-host/src/os/process-env.ts',
+  'packages/agent-host/src/os/sqlite-worker.mjs',
+  'packages/agent-host/src/os/worker-reads.ts',
   'packages/agent-host/src/terminal/terminal.ts',
   'packages/agent-host/src/adapters/claude/exe-link.ts',
   'packages/agent-host/src/adapters/antigravity/agent-files.ts',

@@ -1,50 +1,108 @@
+import type Database from 'better-sqlite3'
 import { SessionInfo } from '@cc/protocol'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { MAY_STOP } from '../os/worker-reads.js'
+import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { Store } from './store.js'
-import { countedLike, plansOf } from './stored-rows.test-helpers.js'
+import { plansOf } from './stored-rows.test-helpers.js'
 
+const dbOf = (s: Store) => (s as unknown as { db: Database.Database }).db
+const KEPT = { projectId: null, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false }
+
+let dir: string
 let s: Store
-beforeEach(() => {
-  s = new Store()
+let filed: Store
+const fill = (store: Store) => {
   const bodies = ['Assistant', 'the Assistant and the Assistant', 'nothing here', 'a long line about many other things, and at its end one Assistant']
-  for (const id of ['s1', 's2', 's3']) {
-    s.sessions.upsertSession(SessionInfo.parse({ id, projectId: null, kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle', createdAt: 1 }))
-    s.messages.appendMessages(Array.from({ length: 40 }, (_, i) => ({ sessionId: id, seq: i + 1, ts: 0, role: 'assistant' as const, kind: 'text' as const, payload: { text: `${bodies[(i + id.length) % 4]} ${i % 7}` } })))
+  for (const id of ['s1', 's2', 's3', 'gone']) {
+    store.sessions.upsertSession(SessionInfo.parse({ id, projectId: null, kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle', createdAt: 1 }))
+    store.messages.appendMessages(Array.from({ length: 40 }, (_, i) => ({ sessionId: id, seq: i + 1, ts: 0, role: 'assistant' as const, kind: 'text' as const, payload: { text: `${bodies[(i + id.length) % 4]} ${i % 7}` } })))
   }
+  store.trash.moveToTrash('gone', KEPT)
+  return store
+}
+beforeEach(() => {
+  dir = tempRoot('cc-search-')
+  s = fill(new Store())
+  filed = fill(new Store(`${dir}/store.db`))
 })
-afterEach(() => s.close())
+afterEach(async () => {
+  s.close()
+  await filed.messages.stopSearches()
+  filed.close()
+  await removeTree(dir)
+})
 
-const place = (h: { sessionId: string; seq: number }) => `${h.sessionId}:${h.seq}`
+const OLD = {
+  ranked: `SELECT session_id as sessionId, seq, body FROM messages_fts WHERE messages_fts MATCH ? AND session_id NOT IN (SELECT id FROM sessions WHERE deleted_at IS NOT NULL) ORDER BY rank LIMIT ?`,
+  latest: `SELECT session_id as sessionId, seq, body FROM messages_fts WHERE body LIKE ? AND session_id NOT IN (SELECT id FROM sessions WHERE deleted_at IS NOT NULL) ORDER BY seq DESC LIMIT ?`,
+}
 
-describe('every place a word is in', () => {
-  it.each(['Assistant', 'As', 'Assistant 3'])('comes in slices of rows, and in rank order is the list one ranked search gives: %s', (word) => {
-    const slices = [...s.messages.matchedPlaces(word, 7)]
-    expect(slices).toHaveLength(Math.ceil(120 / 7))
-    expect(Math.max(...slices.map((x) => x.length))).toBeLessThanOrEqual(7)
-    const ranked = slices.flat().sort((a, b) => a.rank - b.rank).map(place)
-    expect(ranked.length).toBeGreaterThan(0)
-    expect(ranked).toEqual(s.messages.searchMessages(word, -1).map(place))
+describe('a search through every conversation', () => {
+  it.each(['Assistant', 'As', 'Assistant 3', 'about many'])('answers what the one query on the host answered, in its order, equal ranks and archived sessions included: %s', async (word) => {
+    const [sql, wanted] = word.length < 3 ? [OLD.latest, `%${word}%`] : [OLD.ranked, `"${word}"`]
+    for (const store of [s, filed])
+      for (const limit of [5, -1]) {
+        const before = dbOf(store).prepare<unknown[], { sessionId: string; seq: number; body: string }>(sql).all(wanted, limit)
+        expect(before.length).toBeGreaterThan(0)
+        expect(await store.messages.searchMessages(word, limit)).toEqual(before)
+        expect((await store.messages.placesOf(word, limit)).map(({ sessionId, seq }) => ({ sessionId, seq }))).toEqual(before.map(({ sessionId, seq }) => ({ sessionId, seq })))
+      }
   })
 
-  it('looks at the rows of each slice only, and at most one more', () => {
-    let looked = 0
-    countedLike(s, () => looked++)
-    expect([...s.messages.matchedPlaces('As', 7)].flat().length).toBeGreaterThan(0)
-    expect(looked).toBeLessThanOrEqual(120 + Math.ceil(120 / 7))
+  it('leaves out a session archived while the search ran', async () => {
+    const running = s.messages.searchMessages('Assistant', -1)
+    s.trash.moveToTrash('s2', KEPT)
+    expect(new Set((await running).map((h) => h.sessionId))).toEqual(new Set(['s1', 's3']))
   })
 
-  it('a slice that fails after the first is an error, not a shorter list', () => {
-    const slices = s.messages.matchedPlaces('Assistant', 7)
-    expect(slices.next().value?.length).toBeGreaterThan(0)
-    s.close()
-    expect(() => slices.next()).toThrow()
-    s = new Store()
+  it.each(['seq = 900', `session_id = 's2'`])('does not answer with another message that took the row of a deleted one: %s', async (other) => {
+    const before = await s.messages.searchMessages('Assistant', -1)
+    const running = s.messages.searchMessages('Assistant', -1)
+    dbOf(s).prepare(`UPDATE messages_fts SET ${other} WHERE session_id = 's1' AND seq = 2`).run()
+    const left = before.filter((h) => h.sessionId !== 's1' || h.seq !== 2)
+    expect(left).toHaveLength(before.length - 1)
+    expect(await running).toEqual(left)
   })
 
-  it('is empty for no word and for one the index cannot take', () => {
-    expect([...s.messages.matchedPlaces('  ')].flat()).toEqual([])
-    expect([...s.messages.matchedPlaces('Assi\0stant')].flat()).toEqual([])
+  it('is empty for no word and for one the index cannot take', async () => {
+    for (const store of [s, filed]) {
+      expect(await store.messages.searchMessages('  ')).toEqual([])
+      expect(await store.messages.searchMessages('Assi\0stant')).toEqual([])
+    }
   })
+})
+
+it('a search inside one session is the same on the thread of its own', async () => {
+  const here = await s.messages.searchSession('s1', 'assistant')
+  expect(here.length).toBeGreaterThan(0)
+  expect(here.map((h) => h.seq)).toEqual(here.map((h) => h.seq).sort((a, b) => b - a))
+  expect(await filed.messages.searchSession('s1', 'assistant')).toEqual(here)
+})
+
+it.each([
+  ['two letters, through every text', 160, (x: Store) => x.messages.placesOf('zz')],
+  ['one session', 40, (x: Store) => x.messages.searchSession('s1', 'zz')],
+])('a stop can end it at every row it looks at: %s', async (_name, rows, search) => {
+  let ends = 0
+  dbOf(s).function(MAY_STOP, { varargs: true }, () => (ends++, 1))
+  expect(await search(s)).toEqual([])
+  expect(ends).toBe(rows)
+})
+
+it('a search of the palette goes before those of a find that wait', async () => {
+  const answered: string[] = []
+  await Promise.all([
+    ...['nothing', 'Assistant', 'As'].map((word) => filed.messages.placesOf(word).then(() => answered.push(word))),
+    filed.messages.searchMessages('about many').then(() => answered.push('palette')),
+  ])
+  expect(answered).toEqual(['nothing', 'palette', 'Assistant', 'As'])
+})
+
+it('a closed store searches no more', async () => {
+  expect((await filed.messages.searchMessages('Assistant')).length).toBeGreaterThan(0)
+  filed.close()
+  await expect(filed.messages.searchMessages('Assistant')).rejects.toThrow('closed')
 })
 
 it('messages before a seq are found by that seq, not by a walk from the end of the session', () => {

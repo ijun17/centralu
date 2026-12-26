@@ -197,7 +197,7 @@ describe('a streaming message is stored as a single row (#66)', () => {
     h.finishTurn()
     await new Promise((r) => setTimeout(r, 0))
 
-    expect(store.messages.searchMessages('뽑게 하면').length).toBe(1)
+    expect((await store.messages.searchMessages('뽑게 하면')).length).toBe(1)
   })
 
   it('a tool call is a message boundary — before and after become separate rows', async () => {
@@ -210,7 +210,7 @@ describe('a streaming message is stored as a single row (#66)', () => {
 
     const rows = store.messages.loadMessages(s.id, 50)
     expect(rows.map((r) => r.kind)).toEqual(['text', 'tool_call', 'text'])
-    expect(store.messages.searchMessages('먼저 살펴보고').length).toBe(1)
+    expect((await store.messages.searchMessages('먼저 살펴보고')).length).toBe(1)
   })
 
   it("a person's message (send) is a boundary too — continuing after an interrupt does not attach to the open row", async () => {

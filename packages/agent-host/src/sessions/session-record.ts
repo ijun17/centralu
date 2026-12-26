@@ -259,10 +259,9 @@ export class SessionRecord {
     return fallbackAbs === null ? first : at(fallbackAbs)
   }
 
-  searchMessages(query: string, limit?: number) {
-    return this.host.store
-      .messages.searchMessages(query, limit)
-      .map((h) => ({ sessionId: h.sessionId, seq: h.seq, snippet: windowAround(h.body, query, 60) }))
+  async searchMessages(query: string, limit?: number) {
+    const hits = await this.host.store.messages.searchMessages(query, limit)
+    return hits.map((h) => ({ sessionId: h.sessionId, seq: h.seq, snippet: windowAround(h.body, query, 60) }))
   }
 
   repliesName(sessionId: string, written: string): boolean {

@@ -70,7 +70,7 @@ export class Store extends MigrationRunner {
     this.projects = new ProjectRecords(this.db, this.projectRoots)
     this.sessions = new SessionRecords(this.db)
     this.grid = new GridRecords(this.db)
-    this.messages = new MessageRecords(this.db)
+    this.messages = new MessageRecords(this.db, path, os)
     this.handoffs = new HandoffMarkers(this.db)
     this.settings = new SettingsRecords(this.db)
     this.subagentSteps = new SubagentStepRecords(this.db)
@@ -132,6 +132,7 @@ export class Store extends MigrationRunner {
   }
 
   close() {
+    void this.messages.stopSearches()
     this.checkpoint()
     this.db.close()
   }

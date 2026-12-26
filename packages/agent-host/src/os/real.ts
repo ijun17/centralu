@@ -17,6 +17,7 @@ import {
 import { whichTool } from '../env-path.js'
 import { HOST_PLATFORM, familyOf, losesWatchedChanges, pathsOf, startFolder, traitsFor } from '../os.js'
 import { programPath, resolveCommand } from '../tool-launch.js'
+import { WorkerReads } from './worker-reads.js'
 import type {
   CopyTreeOptions,
   Env,
@@ -547,6 +548,7 @@ const realOsValue: Os = {
         ...(fileMustExist !== undefined && { fileMustExist }),
         ...(timeout !== undefined && { timeout }),
       }),
+    onWorker: (path) => new WorkerReads(path),
   },
   traits,
 }

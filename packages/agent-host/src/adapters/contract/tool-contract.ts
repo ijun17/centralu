@@ -8,7 +8,7 @@ export type Standing = { level: number | null; levels: number; byApp: boolean }
 
 export type ToolOutput = { text: string; isError?: boolean; content?: unknown[]; structuredContent?: Record<string, unknown> }
 
-export type ServedTool = { name: string; description: string; shape: z.ZodRawShape; inputSchema: Record<string, unknown> }
+export type ServedTool = { name: string; label: (action: unknown) => string; description: string; shape: z.ZodRawShape; inputSchema: Record<string, unknown> }
 
 export const CENTRALU_MCP_NAME = RESERVED_NAME_PREFIX
 

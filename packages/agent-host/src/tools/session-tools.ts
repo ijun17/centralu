@@ -8,7 +8,7 @@ import type { GuideSeats } from './app-guide.js'
 import type { ToolContext } from './context.js'
 import { sessionRole } from '../adapters/contract/agent-text.js'
 import { changeRefusalIn, roleOf } from './roles.js'
-import { runTool, servedTools } from './runner.js'
+import { rpcLabel, runTool, servedTools } from './runner.js'
 
 type ToolsRow = Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>
 
@@ -33,6 +33,8 @@ export class SessionTools implements AgentTools {
   changeRefused(callerId: string, targetId: string): boolean {
     return changeRefusalIn(this.ports.sessions.directory, callerId, targetId) !== null
   }
+
+  readonly rpcLabel = rpcLabel
 
   roleOf(sessionId: string): RoleName | null {
     const m = this.host.rowOf(sessionId)

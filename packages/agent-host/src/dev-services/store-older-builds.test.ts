@@ -26,7 +26,7 @@ function olderStore(version: number): string {
 const LATEST = new Store().latestKnownVersion
 
 describe.each([20, 39, 47])('a store the v%i build wrote', (version) => {
-  it('migrates to the newest schema and keeps its projects, sessions, conversation and rules', () => {
+  it('migrates to the newest schema and keeps its projects, sessions, conversation and rules', async () => {
     const file = olderStore(version)
     const store = new Store(file)
     try {
@@ -55,11 +55,11 @@ describe.each([20, 39, 47])('a store the v%i build wrote', (version) => {
       ])
       expect(store.messages.loadMessages('s2').map((m) => m.payload)).toEqual([{ type: 'user_message', sessionId: 's2', text: 'hello second' }])
 
-      expect(store.messages.searchMessages('galaxy colour').map((h) => [h.sessionId, h.seq])).toEqual(
+      expect((await store.messages.searchMessages('galaxy colour')).map((h) => [h.sessionId, h.seq])).toEqual(
         expect.arrayContaining([['s1', 1], ['s1', 2]]),
       )
-      expect(store.messages.searchMessages('galaxy colour')).toHaveLength(2)
-      expect(store.messages.searchMessages('docs/colour.md')).toEqual([])
+      expect(await store.messages.searchMessages('galaxy colour')).toHaveLength(2)
+      expect(await store.messages.searchMessages('docs/colour.md')).toEqual([])
 
       expect(store.permissions.listApprovalRules()).toEqual([expect.objectContaining({ scope: 'project', projectId: 'p1', matcher: 'npm test', decision: 'allow' })])
     } finally {
