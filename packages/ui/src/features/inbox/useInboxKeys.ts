@@ -12,8 +12,7 @@ type InboxKeys = {
   list: readonly InboxRow[]
   cursor: number
   covered: boolean
-  waits: (pressedAt: number) => boolean
-  rowsWait: (pressedAt: number) => boolean
+  waits: () => boolean
   wide: boolean
   right: PaneShows | null
   keyMail: MailItem | null
@@ -25,7 +24,7 @@ type InboxKeys = {
 }
 
 export function useInboxKeys(k: InboxKeys): void {
-  const { open, panelRef, list, cursor, covered, waits, rowsWait, wide, right, keyMail, moveTo, back, show, openSession, openListed } = k
+  const { open, panelRef, list, cursor, covered, waits, wide, right, keyMail, moveTo, back, show, openSession, openListed } = k
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -45,7 +44,7 @@ export function useInboxKeys(k: InboxKeys): void {
         back()
         return e.preventDefault()
       }
-      if (waits(e.timeStamp) && ['choose', 'allow', 'deny', 'done', 'open'].includes(action)) return e.preventDefault()
+      if (waits() && ['choose', 'allow', 'deny', 'done', 'open'].includes(action)) return e.preventDefault()
       const row = list[cursor]
       const about = row?.about
       if (action === 'down') moveTo(Math.min(cursor + 1, list.length - 1))
@@ -63,11 +62,11 @@ export function useInboxKeys(k: InboxKeys): void {
         else if (!right && row?.mail.choices?.length) openListed(row.mail)
       } else if (action === 'allow' || action === 'deny') {
         const button = about && approvalButton(panel, about.id, action, right?.about?.id === about.id)
-        if (button && !button.disabled && !rowsWait(e.timeStamp)) button.click()
+        if (button && !button.disabled) button.click()
       } else useStore.getState().toggleInbox(false)
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, panelRef, list, cursor, covered, waits, rowsWait, wide, right, keyMail, moveTo, back, show, openSession, openListed])
+  }, [open, panelRef, list, cursor, covered, waits, wide, right, keyMail, moveTo, back, show, openSession, openListed])
 }

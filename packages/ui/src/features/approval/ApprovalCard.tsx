@@ -38,7 +38,7 @@ export function ApprovalCard({
   sessionId: string
   requestId: string
   detail: ApprovalDetail
-  waits?: (pressedAt: number) => boolean
+  waits?: () => boolean
   settled?: boolean
 }) {
   const respond = useStore((s) => s.respondApproval)
@@ -64,7 +64,7 @@ export function ApprovalCard({
         inComposer: composerOf(e.target) === sessionId,
       })
       if (!action) return
-      if (waits?.(e.timeStamp)) return e.preventDefault()
+      if (waits?.()) return e.preventDefault()
       if ((detail.kind === 'project_create' || detail.kind === 'project_add') && action.decision === 'always')
         return
       if (!canAlways && action.decision === 'always') return

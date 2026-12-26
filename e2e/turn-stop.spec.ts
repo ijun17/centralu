@@ -75,46 +75,6 @@ test('A press meant for Stop does not send words that just came into the box, an
   await expect.poll(() => sent(page, sid)).toEqual(['came back'])
 })
 
-for (const { from, to, frozen } of [
-  { from: 'go on', to: '', frozen: 'before it is drawn' },
-  { from: '', to: 'came back', frozen: 'before it is drawn' },
-  { from: 'go on', to: '', frozen: 'before the press is heard' },
-])
-  test(`A press just as ${to ? 'Send takes the place of Stop' : 'Stop takes the place of Send'} does nothing, though the window stands still ${frozen} (#3297)`, async ({ page }) => {
-    await setup(page, { projects: ['/tmp/alpha'] })
-    const sid = await newSession(page, 'alpha')
-    await working(page)
-    await draft(page, sid, from)
-    const button = to ? send(page) : stop(page)
-    await expect(to ? stop(page) : send(page)).toBeEnabled()
-    await page.evaluate(
-      async ([id, text, shown, freezes]) => {
-        const frame = () => new Promise((r) => requestAnimationFrame(r))
-        const freeze = (when: string) => {
-          const until = when === freezes ? performance.now() + 700 : 0
-          while (performance.now() < until);
-        }
-        ;(window as any).__store.getState().setDraft(id, { text, attachments: [] })
-        while (!document.querySelector(`[data-testid="${shown}"]`)) await frame()
-        const place = document.querySelector(`[data-testid="${shown}"]`)!
-        freeze('before it is drawn')
-        await frame()
-        await frame()
-        const down = new PointerEvent('pointerdown', { bubbles: true })
-        freeze('before the press is heard')
-        place.dispatchEvent(down)
-        place.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
-      },
-      [sid, to, to ? 'send' : 'turn-stop', frozen] as const,
-    )
-    const done = async () => (await sent(page, sid)).length + (await stops(page))
-    expect(await done()).toBe(0)
-    await expect(async () => {
-      await button.click({ timeout: 1000 })
-      expect(await done()).toBe(1)
-    }).toPass()
-  })
-
 test('A press that goes down on Send and up on Stop does neither (#3033)', async ({ page }) => {
   const sid = await idleSession(page)
   await working(page)

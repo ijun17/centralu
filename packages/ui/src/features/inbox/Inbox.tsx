@@ -55,7 +55,7 @@ function ShownInbox({ panelRef, leaving }: { panelRef: RefObject<HTMLDivElement 
   const keyMail = keyMailOf(right)
   const choices = keyMail?.choices?.length ?? 0
   useKeepInView(panelRef, cursor)
-  const { settled, waits: rowsWait } = useRowsSettled(list.map((r) => r.mail.id).join('|'))
+  const settled = useRowsSettled(list.map((r) => r.mail.id).join('|'), true)
 
   const openSession = useCallback(
     (id: string) => {
@@ -118,7 +118,7 @@ function ShownInbox({ panelRef, leaving }: { panelRef: RefObject<HTMLDivElement 
     panelRef.current?.focus()
   }, [open, panelRef])
 
-  useInboxKeys({ open, panelRef, list, cursor, covered, waits, rowsWait, wide, right, keyMail, moveTo, back, show, openSession, openListed })
+  useInboxKeys({ open, panelRef, list, cursor, covered, waits, wide, right, keyMail, moveTo, back, show, openSession, openListed })
 
   return (
     <>

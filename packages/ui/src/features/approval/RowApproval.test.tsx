@@ -13,7 +13,7 @@ vi.mock('../../store/store.js', async (importOriginal) => {
   return { ...real, useStore: Object.assign(useStore, real.useStore) }
 })
 
-const { justCame, RowApproval, pathParts, rowsKey, rowView, tooltipText } = await import('./RowApproval.jsx')
+const { RowApproval, pathParts, rowsKey, rowView, settleLeft, tooltipText } = await import('./RowApproval.jsx')
 
 const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥' } } } as unknown as Platform
 
@@ -39,7 +39,7 @@ function render(session: SessionSummary | null, props: { settled?: boolean; keys
   state = { sessions: session ? { [session.id]: session } : {}, approvalsInFlight: {} }
   const html = renderToStaticMarkup(
     <PlatformProvider platform={platform}>
-      <RowApproval sessionId="s1" settled onOpen={() => {}} {...props} />
+      <RowApproval sessionId="s1" onOpen={() => {}} {...props} />
     </PlatformProvider>,
   )
   return { html, text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() }
@@ -186,17 +186,17 @@ describe('the settle key', () => {
   })
 })
 
-describe('whether the rows an Inbox opens with wait at first (#3164)', () => {
+describe('how long the rows an Inbox opens with still wait (#3164)', () => {
   const came = (waitingSince: number | null, pendingApproval = waiting(command('ls')).pendingApproval) => ({ waitingSince, pendingApproval })
 
-  it('while the newest approval came less than 500 ms before', () => {
-    for (const [ago, waits] of [[0, true], [1, true], [499, true], [500, false], [501, false], [60_000, false]] as const) {
-      expect(justCame({ s1: came(100_000 - ago), s2: came(1) }, 100_000), `${ago} ms ago`).toBe(waits)
+  it('until 500 ms after the newest approval came, and not at all once it has waited that long', () => {
+    for (const [ago, left] of [[0, 500], [1, 499], [499, 1], [500, 0], [501, 0], [60_000, 0]] as const) {
+      expect(settleLeft({ s1: came(100_000 - ago), s2: came(1) }, 100_000), `${ago} ms ago`).toBe(left)
     }
   })
 
   it('not for a session that waits without an approval, one with no time, or a time from a clock that runs ahead', () => {
-    expect(justCame({}, 100_000)).toBe(false)
-    expect(justCame({ s1: came(100_000, null), s2: came(null), s3: came(100_001) }, 100_000)).toBe(false)
+    expect(settleLeft({}, 100_000)).toBe(0)
+    expect(settleLeft({ s1: came(100_000, null), s2: came(null), s3: came(100_001) }, 100_000)).toBe(0)
   })
 })
