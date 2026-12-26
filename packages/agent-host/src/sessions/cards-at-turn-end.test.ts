@@ -76,3 +76,17 @@ it.each([
   const found = await Promise.all(HOWS.map(async (how) => [how, await card(tool, how, whose !== 'its turn')]))
   expect(Object.fromEntries(found)).toEqual(expected)
 })
+
+it('a turn the tool starts by itself is said also while a card stands (#3328)', async () => {
+  const heard: NormalizedEvent[] = []
+  const session = await standing(ADAPTERS.claude()).createSession({ sessionId: 'starts', cwd: '/', permissionPreset: 'ask' }, (e) => void heard.push(e))
+  session.send('go')
+  for (const what of ['take', 'end', 'asks', 'starts'] as const) {
+    heard.length = 0
+    await settle()
+    tools.get('starts')![what](true)
+    await settle()
+  }
+  expect(heard).toContainEqual(expect.objectContaining({ type: 'state_change', state: 'working' }))
+  await session.dispose()
+})

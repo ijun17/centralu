@@ -72,6 +72,7 @@ it.each<[string, 'claude' | 'codex', Step[], string[], object]>([
   const stored = store.messages.loadMessages(id, 50).slice(-rows.length).map((r) => ({ seq: r.seq, type: (r.payload as NormalizedEvent).type }))
   expect(said.map((r) => r.type)).toEqual(rows)
   expect(stored).toEqual(said)
+  expect(sent.slice(mark).filter((e) => e.type === 'state_change' && e.state === 'error')).toEqual([])
   expect({ ...told, turnBy: host.table.meta.get(id)!.turnBy }).toEqual(ends)
   await host.tenure.disposeAll()
   store.close()

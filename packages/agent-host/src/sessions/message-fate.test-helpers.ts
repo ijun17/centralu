@@ -24,6 +24,7 @@ export abstract class StandInTool {
   asks(_agent = false): void {}
   fails(): void {}
   limits(): void {}
+  starts(): void {}
 
   protected dies(): void {
     this.held.length = 0
@@ -88,8 +89,11 @@ class ClaudeCli extends StandInTool {
       if (!this.gone) await new Promise<void>((r) => (this.wake = r))
     }
   }
-  private speaks(id: string): Frame {
-    return { type: 'assistant', parent_tool_use_id: null, ...(this.older ? {} : { user_message_uuid: id }), message: { id: `m${++this.said}`, role: 'assistant', content: [{ type: 'text', text: 'on it' }] } }
+  override starts(): void {
+    this.say(this.speaks())
+  }
+  private speaks(id?: string): Frame {
+    return { type: 'assistant', parent_tool_use_id: null, ...(this.older || !id ? {} : { user_message_uuid: id }), message: { id: `m${++this.said}`, role: 'assistant', content: [{ type: 'text', text: 'on it' }] } }
   }
   take(): void {
     const next = this.takes()

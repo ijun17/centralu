@@ -136,6 +136,17 @@ describe('a session at rest stays at rest (#428)', () => {
     expect(info().pendingApproval).toMatchObject({ requestId: 'own' })
   })
 
+  it('an answer to a card its tool no longer holds is refused and takes the card away, and the next one comes up (#3340)', async () => {
+    const { mgr, s, h, info } = await session()
+    h.turn()
+    h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })
+    for (const requestId of ['r1', 'r2']) h.ev({ type: 'approval_request', requestId, detail: { kind: 'command', command: 'ls', cwd: '/' } })
+    h.forgets = true
+    expect(() => mgr.inputs.answerQuestion(s.id, 'q1', [{ question: 'Which?', answers: ['A'] }])).toThrow(/already gone/)
+    expect(() => mgr.inputs.respondApproval(s.id, 'r1', 'allow')).toThrow(/already gone/)
+    expect(info()).toMatchObject({ pendingQuestions: [], pendingApproval: { requestId: 'r2' } })
+  })
+
   it('a card raised at rest holds back what would close its process, until it is answered', async () => {
     const { mgr, claude, s, h } = await session()
     h.turn()

@@ -339,7 +339,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
         await eventually(() => run().read.length === before + 1)
       },
     }
-    it.each(['first shown', 'shown again after a turn'])('hands the message back also when a card of Centralu stood at rest as it came: %s (#3305)', async (which) => {
+    it.each(['first shown', 'from before a turn ended'])('hands the message back also when a card of Centralu stood at rest as it came: %s (#3305)', async (which) => {
       const asks = () => void host.cards.hostCards.askHost(id, { kind: 'other', raw: 'One asks Two' }, undefined, { requestId: 'xp-1' })
       if (which !== 'first shown') asks()
       run().say({ type: 'system', subtype: 'init', claude_code_version: '2.1.296', capabilities: RECEIPTS, slash_commands: [] })

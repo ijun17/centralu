@@ -261,11 +261,9 @@ export class ClaudeSession implements SessionHandle {
         this.turnInput = this.tracks || this.namesInputs ? null : ([...this.personInputs.keys()].at(-1) ?? null)
       }
       this.turnNamed = true
-      if (!this.cards.pending.size && !this.cards.questions.size) {
-        this.startInputs = m.user_message_uuid ? [m.user_message_uuid] : this.tracks || this.namesInputs ? [] : null
-        if (opening || this.startInputs !== null) this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
-        this.startInputs = null
-      }
+      this.startInputs = m.user_message_uuid ? [m.user_message_uuid] : this.tracks || this.namesInputs ? [] : null
+      if (opening || this.startInputs !== null) this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
+      this.startInputs = null
     }
     if (m.type === 'command_lifecycle' && m.state === 'started' && typeof m.command_uuid === 'string') {
       this.toldReads = true

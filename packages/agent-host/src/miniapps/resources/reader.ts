@@ -1,4 +1,4 @@
-import { agentLook, needsAnswer, type SessionInfo, type StoredMessage } from '@cc/protocol'
+import { agentLook, needsAnswer, saidState, type SessionInfo, type StoredMessage } from '@cc/protocol'
 
 export type ResourceData = Record<string, unknown>
 
@@ -46,7 +46,7 @@ export class ResourceReader {
           project: s.projectId ? (names.get(s.projectId) ?? null) : null,
           kind: s.kind,
           tool: s.tool,
-          state: s.state,
+          state: saidState(s),
           live: s.live,
           createdAt: s.createdAt,
           waitingSince: s.waitingSince,

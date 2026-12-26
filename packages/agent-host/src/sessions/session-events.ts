@@ -179,7 +179,7 @@ export class SessionEvents {
     const storedTextLength = streamRowKind(e) ? record.streams.get(m.id)?.text.length : undefined
     if (e.type === 'tool_call' || e.type === 'tool_result') this.observeCommit(e, m)
     this.host.saveIfChanged(m, () => this.host.store.sessions.upsertSession(m))
-    return { seq, storedTextLength, endedTurn, rest: answered && cardOrTurn(m) === null ? m.state : undefined, interruptionBefore, by }
+    return { seq, storedTextLength, endedTurn, rest: answered && cardOrTurn(m) === null && m.state !== 'error' ? m.state : undefined, interruptionBefore, by }
   }
 
   private asleep(sessionId: string, from: SessionHandle): void {
@@ -243,7 +243,7 @@ export class SessionEvents {
   }
 
   private afterEvent(e: NormalizedEvent, id: string, endedTurn: boolean): void {
-    const cardClosed = e.type === 'question_resolved' || e.type === 'approval_resolved'
+    const cardClosed = closesCard(e)
     if (e.type === 'approval_resolved') this.own().cards.hostCards.raiseNext(id)
     if (endedTurn) this.turnEndSettles(id)
     if (endedTurn) this.modules().mail.view.mailTurnEnded(id)

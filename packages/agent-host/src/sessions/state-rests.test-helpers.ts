@@ -13,6 +13,7 @@ class Handle implements SessionHandle {
   externalId: string
   backgroundCall: string | null = null
   quiet = false
+  forgets = false
   disposed = false
   constructor(
     readonly sessionId: string,
@@ -38,10 +39,12 @@ class Handle implements SessionHandle {
     this.ev({ type: 'turn_complete' })
   }
   respondApproval(requestId: string) {
+    if (this.forgets) return false
     this.ev({ type: 'approval_resolved', requestId, decision: 'allow' })
     return true
   }
   answerQuestion(requestId: string) {
+    if (this.forgets) return false
     this.ev({ type: 'question_resolved', requestId })
     return true
   }

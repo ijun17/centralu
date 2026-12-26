@@ -93,6 +93,14 @@ describe('what a mini app reads', () => {
     expect(JSON.stringify(await rows(board))).not.toContain(other.id)
   })
 
+  it('says a session waits on a card it opened at rest (#3328)', { timeout: 30_000 * SLOW }, async () => {
+    const here = await project('here')
+    const board = miniapp(here, 'board')
+    const s = await session(here)
+    mgr.events.onEvent({ type: 'approval_request', sessionId: s.id, requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
+    expect((await rows(board))[0]).toMatchObject({ id: s.id, state: 'waiting_approval', needsAnswer: true })
+  })
+
   it('says a session asks the person while its ask waits, and not after the answer', { timeout: 30_000 * SLOW }, async () => {
     const here = await project('here')
     const board = miniapp(here, 'board')

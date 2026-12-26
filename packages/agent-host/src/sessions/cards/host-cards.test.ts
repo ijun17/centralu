@@ -86,10 +86,12 @@ describe('the approval slot', () => {
     meta.set('t', { id: 't', state: 'working', pendingApproval: null } as unknown as SessionInfo)
     const mine = cards.askHost('s', access, undefined, { requestId: 'xp-1' })
     const other = cards.askHost('t', access, undefined, { requestId: 'xp-2' })
+    const waits = cards.askHost('s', access, undefined, { requestId: 'xp-3' })
     const before = events.length
     cards.endHostAsks('s')
-    expect(await mine).toBeNull()
+    expect([await mine, await waits, cards.waiting]).toEqual([null, null, []])
     expect(cards.answerHostAsk('s', 'xp-1', 'allow')).toBe(false)
+    expect(await Promise.race([other, Promise.resolve('still open')])).toBe('still open')
     cards.endHostAsks()
     expect(await other).toBeNull()
     expect(cards.answerHostAsk('t', 'xp-2', 'allow')).toBe(false)

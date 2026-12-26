@@ -1,7 +1,7 @@
 import type { SessionEvents, TurnContinue } from './port.js'
 import type { InputGiven } from './session-events.js'
 import type { SessionCore, SessionTable } from './session-core.js'
-import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, RpcParams, RpcResult, SessionInfo } from '@cc/protocol'
+import type { ApprovalDecision, ApprovalScope, Attachment, NormalizedEvent, QuestionAnswer, RpcParams, RpcResult, SessionInfo } from '@cc/protocol'
 import { alwaysAllowKey, cardOrTurn, newInputId } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -79,7 +79,7 @@ export class TurnInputs {
     }
 
     if (!landed) {
-      this.host.emit({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' })
+      this.cardGone({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' }, pending?.requestId === requestId)
       throw rpcError('That approval request is already gone (the agent restarted). The command was not run.', 'approval_gone')
     }
 
@@ -90,9 +90,14 @@ export class TurnInputs {
     const handle = this.host.requireHandle(sessionId)
     const landed = handle.answerQuestion?.(requestId, answers) ?? false
     if (!landed) {
-      this.host.emit({ type: 'question_resolved', sessionId, requestId })
+      this.cardGone({ type: 'question_resolved', sessionId, requestId }, !!this.host.meta.get(sessionId)?.pendingQuestions.some((q) => q.requestId === requestId))
       throw rpcError('That question is already gone (the agent restarted). The answer was not delivered.', 'question_gone')
     }
+  }
+
+  private cardGone(e: NormalizedEvent, stands: boolean): void {
+    if (stands) this.own().events.onEvent(e)
+    else this.host.emit(e)
   }
 
   interrupt(sessionId: string): void {
