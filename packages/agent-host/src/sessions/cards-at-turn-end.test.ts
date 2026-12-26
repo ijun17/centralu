@@ -64,7 +64,7 @@ const HOWS = ['end', 'fail', 'limit', 'message', 'stop', 'dies', 'close'] as con
 const WITHDRAWN = { end: 'withdrawn', fail: 'withdrawn', limit: 'withdrawn', message: 'stays', stop: 'withdrawn', dies: 'withdrawn', close: 'withdrawn' }
 const LEFT_TO_THE_HOST = { dies: 'stays' }
 
-it.each([
+const TABLE = [
   ['claude', 'its turn', { ...WITHDRAWN, ...LEFT_TO_THE_HOST }],
   ['claude', 'a background agent', { ...WITHDRAWN, ...LEFT_TO_THE_HOST, end: 'stays', fail: 'stays', limit: 'stays' }],
   ['codex', 'its turn', { ...WITHDRAWN, ...LEFT_TO_THE_HOST }],
@@ -72,9 +72,11 @@ it.each([
   ['grok', 'its turn', WITHDRAWN],
   ['antigravity', 'its turn', { ...WITHDRAWN, message: 'withdrawn' }],
   ['opencode', 'its turn', WITHDRAWN],
-] as const)("%s: what ends the card of %s (#3340)", async (tool, whose, expected) => {
-  const found = await Promise.all(HOWS.map(async (how) => [how, await card(tool, how, whose !== 'its turn')]))
-  expect(Object.fromEntries(found)).toEqual(expected)
+] as const
+
+it('what ends a card of the turn and of a background agent, for every tool (#3340)', async () => {
+  const found = await Promise.all(TABLE.map(async ([tool, whose]) => [tool, whose, Object.fromEntries(await Promise.all(HOWS.map(async (how) => [how, await card(tool, how, whose !== 'its turn')])))]))
+  expect(found).toEqual(TABLE)
 })
 
 it('a turn the tool starts by itself is said also while a card stands (#3328)', async () => {
