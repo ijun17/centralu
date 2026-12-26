@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextStateFor, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { Store } from '../../dev-services/store.js'
 import { HostCards, type HostAsk, type HostCardsHost, type HostCardsOwn } from './host-cards.js'
+import { CardRests } from './card-rest.js'
 
 let store: Store
 let meta: Map<string, SessionInfo>
@@ -41,7 +42,7 @@ beforeEach(() => {
       }
     },
   }
-  cards = new HostCards(host, () => ({ access: { presetAsks: () => !open }, events: seat }))
+  cards = new HostCards(host, () => ({ access: { presetAsks: () => !open }, events: seat }), new CardRests())
 })
 afterEach(() => store.close())
 

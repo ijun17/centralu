@@ -30,6 +30,7 @@ export class CrossHandle implements SessionHandle {
     this.origins.push(opts?.origin)
     this.sent.push(withAttachmentPaths(text, opts?.attachments))
     this.ids.push(opts?.id)
+    if (opts?.id) this.opts.inputs?.took([opts.id])
     if (opts?.quiet) {
       this.quiet.push(text)
       return

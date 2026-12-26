@@ -8,11 +8,12 @@ export type { CardsDeps, HostAsk, HostAskAnswer, SessionCards } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
 export function wire(deps: CardsDeps): SessionCards {
-  const hostCards = new HostCards(deps.host, deps.own)
+  const cardRests = new CardRests(appSettingRests(deps.host.store.settings))
+  const hostCards = new HostCards(deps.host, deps.own, cardRests)
   return {
     askChange: (card) => askChange(hostCards, card),
     hostCards,
-    cardRests: new CardRests(appSettingRests(deps.host.store.settings)),
+    cardRests,
     approvalRules: new ApprovalRules(deps.host),
   }
 }

@@ -36,6 +36,10 @@ export class CardRests {
     if (e.type !== 'approval_resolved' && e.type !== 'question_resolved' && nextStateFor(e) !== null) this.forget(sessionId)
   }
 
+  resting(sessionId: string): boolean {
+    return this.rests.has(sessionId)
+  }
+
   restAfter(
     e: NormalizedEvent,
     s: { id: string; state: SessionState; pendingApproval: unknown; pendingQuestions: readonly unknown[] },

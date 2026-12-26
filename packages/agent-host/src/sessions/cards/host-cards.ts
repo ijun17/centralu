@@ -5,6 +5,7 @@ import type { ApprovalDecision, ApprovalDetail, PresetAction, SessionState } fro
 import { isCentraluApply, sessionOnlyAlways } from '@cc/protocol'
 import { inTurn } from '../../idle.js'
 import type { SessionCore } from '../session-core.js'
+import type { CardRests } from './card-rest.js'
 
 export type HostAsk = {
   requestId: string
@@ -28,6 +29,7 @@ export class HostCards {
   constructor(
     private readonly host: HostCardsHost,
     private readonly own: () => HostCardsOwn,
+    private readonly rests: Pick<CardRests, 'note'>,
   ) {}
 
   private readonly hostAsks = new Map<string, HostAsk>()
@@ -92,8 +94,9 @@ export class HostCards {
 
   private closeAsk(ask: HostAsk, emitted: ApprovalDecision, answer: HostAskAnswer): void {
     this.hostAsks.delete(ask.requestId)
-    const standing = this.host.meta.get(ask.sessionId)?.pendingApproval?.requestId === ask.requestId
-    if (standing) this.restAfterCard(ask)
+    const m = this.host.meta.get(ask.sessionId)
+    const standing = m?.pendingApproval?.requestId === ask.requestId
+    if (standing && ask.restState) this.own().events.settleState(m, { type: 'state_change', sessionId: ask.sessionId, state: ask.restState })
     if (standing || answer !== null) {
       this.own().events.onEvent({ type: 'approval_resolved', sessionId: ask.sessionId, requestId: ask.requestId, decision: emitted })
     }
@@ -116,15 +119,10 @@ export class HostCards {
       this.own().events.onEvent(e)
       return
     }
+    this.rests.note(e, sessionId, m.state)
     this.own().events.applyStateHint(e, m)
     this.host.store.sessions.upsertSession(m)
     this.host.emit(e)
-  }
-
-  restAfterCard(ask: HostAsk): void {
-    const m = this.host.meta.get(ask.sessionId)
-    if (!ask.restState || m?.pendingApproval?.requestId !== ask.requestId) return
-    this.own().events.settleState(m, { type: 'state_change', sessionId: ask.sessionId, state: ask.restState })
   }
 
 }

@@ -44,7 +44,7 @@ export type SessionStartsOwn = {
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'lateTexts' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'approvalRules'>
   readonly context: Pick<SessionContext, 'autoCompactPlan'>
-  readonly events: Pick<SessionEvents, 'onEvent' | 'settleState'>
+  readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent' | 'settleState' | 'turnStarts'>
   readonly externals: Pick<ExternalConversations, 'externalGone' | 'holderOf' | 'importHistory' | 'syncImportedHistory'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'writeNote'>
   readonly launchInputs: Pick<LaunchInputs, 'assistantMemory' | 'assistantSkills' | 'settingFilesFor'>
@@ -394,7 +394,7 @@ export class SessionStarts {
       this.host.dropHandle(id)
       this.own().processes.running.delete(id)
     }
-    await handle.dispose().catch(() => {})
+    await this.own().events.closeHandle(id, handle)
     if (announced) this.host.emit({ type: 'session_live', sessionId: id, live: false })
   }
 
@@ -422,6 +422,7 @@ export class SessionStarts {
     const past = isAssistantKind(m.kind) ? this.own().launchInputs.assistantMemory(m.id) : ''
     return {
       sessionId: m.id,
+      inputs: this.own().events.turnStarts.reports(m.id),
       cwd: how.cwd,
       model: launched.model ?? undefined,
       effort: launched.effort ?? undefined,

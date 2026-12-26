@@ -3,7 +3,6 @@ import { hostAccessEnv } from '../contract.js'
 import type { randomUUID } from 'node:crypto'
 import type { AgentProcess, CreateSessionOpts, InputOrigin } from '../contract.js'
 import type { LocalSpawnSpec } from '../local-process.js'
-import type { PersonsWords } from '../session-kit.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { withoutCrossSessionMessaging } from './cross-session.js'
 import { probeIds } from './live-queries.js'
@@ -13,7 +12,7 @@ import type { ClaudeMessage } from './json.js'
 import type { ClaudeCards } from './session-cards.js'
 import type { UsageQuery } from './usage.js'
 
-export type ClaudeInput = PersonsWords & { text: string; uuid: ReturnType<typeof randomUUID>; parentNote: boolean; origin?: InputOrigin; quiet?: boolean; ahead?: string; sentAs?: ReturnType<typeof randomUUID> }
+export type ClaudeInput = { text: string; uuid: ReturnType<typeof randomUUID>; parentNote: boolean; origin?: InputOrigin; quiet?: boolean; ahead?: string; sentAs?: ReturnType<typeof randomUUID> }
 
 export type QueryHandle = AsyncIterable<ClaudeMessage> &
   UsageQuery &

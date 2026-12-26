@@ -18,7 +18,7 @@ const BACKGROUND_HOLD_MAX_MS = HOUR_MS
 export type RestartHost = Pick<SessionCore, 'handles' | 'meta'>
 
 export type RestartOwn = {
-  readonly events: Pick<SessionEvents, 'onEvent'>
+  readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent'>
   readonly processes: Pick<SessionProcesses, 'inputQueued' | 'restartSession' | 'running'>
   readonly tenure: Pick<HostTenure, 'lettingGo'>
 }
@@ -58,11 +58,8 @@ export class RestartPolicy {
 
   async disposeForRestart(sessionId: string, h: SessionHandle, cause: RebuildCause | undefined): Promise<void> {
     this.noticeBackgroundStopped(sessionId, cause)
-    try {
-      await h.dispose()
-    } catch {} finally {
-      this.namedEndings.delete(sessionId)
-    }
+    await this.own().events.closeHandle(sessionId, h)
+    this.namedEndings.delete(sessionId)
   }
 
   private noticeBackgroundStopped(sessionId: string, cause: RebuildCause | undefined): void {

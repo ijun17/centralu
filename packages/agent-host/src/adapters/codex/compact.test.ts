@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { recordedNotifications } from './recorded.test-helpers.js'
 import { NO_GIT } from './no-git.test-helpers.js'
+import { hosted } from '../../sessions/input-host.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
@@ -57,7 +58,8 @@ beforeEach(() => {
 
 async function session(emit: (e: unknown) => void = () => {}) {
   const adapter = new CodexAdapter({ git: NO_GIT })
-  const handle = await adapter.createSession(
+  const handle = await hosted(
+    adapter.createSession.bind(adapter),
     { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' },
     emit as Parameters<typeof adapter.createSession>[1],
   )

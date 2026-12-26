@@ -380,8 +380,8 @@ describe('a session put to sleep, on the sessions module', () => {
 
     expect(woken.resumeExternalId).toBe(`ext-${s.id}`)
     expect(created.resumeExternalId).toBeUndefined()
-    const { resumeExternalId: _a, runningCost: _c, openedWith: _e, ...a } = plain(created)
-    const { resumeExternalId: _b, runningCost: _d, openedWith: _f, ...b } = plain(woken)
+    const { resumeExternalId: _a, runningCost: _c, openedWith: _e, inputs: _g, ...a } = plain(created)
+    const { resumeExternalId: _b, runningCost: _d, openedWith: _f, inputs: _h, ...b } = plain(woken)
     expect(b).toEqual(a)
     expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort())
     expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', permissionPreset: 'ask', centraluTools: ['role', 'run', 'served'] })

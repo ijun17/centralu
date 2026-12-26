@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { NormalizedEvent } from '@cc/protocol'
 import { eventually } from '../../../../../tooling/test-timing.js'
+import { hosted } from '../../sessions/input-host.test-helpers.js'
 
 type Started = {
   at: number
@@ -97,7 +98,7 @@ const adapter = (o: Options = {}) =>
 
 async function session(a: InstanceType<typeof ClaudeAdapter>, id = 's1') {
   const events: NormalizedEvent[] = []
-  const handle = await a.createSession({ sessionId: id, cwd: dir, permissionPreset: 'auto' }, (e) => events.push(e))
+  const handle = await hosted(a.createSession.bind(a), { sessionId: id, cwd: dir, permissionPreset: 'auto' }, (e) => events.push(e))
   return { handle, events, cli: sdk.started.at(-1)! }
 }
 

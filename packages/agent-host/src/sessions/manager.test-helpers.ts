@@ -1,6 +1,6 @@
 import { afterEach } from 'vitest'
 import { sessionLiveDefaults, type AdapterCapabilities, type ApprovalDecision, type Attachment, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
-import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
+import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type InputReports, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { testHost } from '../test-host.js'
@@ -10,7 +10,7 @@ export class FakeHandle implements SessionHandle {
   externalId: string | null = 'ext-1'
   sent: string[] = []
   origins: (InputOrigin | undefined)[] = []
-  words: (string | undefined)[] = []
+  byPerson: boolean[] = []
   aheads: (string | undefined)[] = []
   compacts: boolean[] = []
   approvals: { requestId: string; decision: ApprovalDecision }[] = []
@@ -18,11 +18,12 @@ export class FakeHandle implements SessionHandle {
   takesNudges = true
   disposed = false
   queuedInputs?: () => number
-  constructor(readonly sessionId: string, private emit: EventSink) {}
-  send(text: string, opts?: { origin?: InputOrigin; words?: string; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }) {
+  constructor(readonly sessionId: string, private emit: EventSink, private readonly inputs?: InputReports) {}
+  send(text: string, opts?: { origin?: InputOrigin; byPerson?: true; id?: string; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }) {
     this.sent.push(withAttachmentPaths(text, opts?.attachments))
     this.origins.push(opts?.origin)
-    this.words.push(opts?.words)
+    this.byPerson.push(opts?.byPerson === true)
+    if (opts?.id) this.inputs?.took([opts.id])
     this.aheads.push(opts?.ahead)
     this.compacts.push(!!opts?.compact)
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
@@ -107,14 +108,14 @@ export class FakeAdapter implements AgentAdapter {
     if (this.failCreate) throw typeof this.failCreate === 'string' ? new Error(this.failCreate) : this.failCreate
     if (this.hangCreate) {
       await new Promise<void>((r) => (this.resolveLate = r))
-      const h = new FakeHandle(opts.sessionId, emit)
+      const h = new FakeHandle(opts.sessionId, emit, opts.inputs)
       this.lateHandle = h
       return h
     }
     this.lastCwd = opts.cwd
     this.lastOpts = opts
     this.lastCentraluTools = opts.centraluTools
-    this.last = new FakeHandle(opts.sessionId, emit)
+    this.last = new FakeHandle(opts.sessionId, emit, opts.inputs)
     if (opts.resumeExternalId) this.last.externalId = opts.resumeExternalId
     this.handles.set(opts.sessionId, this.last)
     return this.last

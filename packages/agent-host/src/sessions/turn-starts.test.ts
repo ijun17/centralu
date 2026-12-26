@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { inTurn } from '../idle.js'
+import { TurnStarts } from './turn-starts.js'
 
 describe('what started a turn (#2816)', () => {
   let w: CrossWorld
@@ -117,4 +118,14 @@ describe('what started a turn (#2816)', () => {
     handleOf(id).answer('done')
     expect(endedBy(id)).toBe('person')
   })
+})
+
+it.each<[string, (starts: TurnStarts) => void]>([
+  ['its tool refused', (starts) => starts.reports('s').dropped(['back'], 'got no turn')],
+  ['a close gave back', (starts) => starts.closed('s')],
+])('a message %s opened no turn: a turn the tool starts by itself began (#3305)', (_, goesBack) => {
+  const starts = new TurnStarts(() => 'words', () => {})
+  starts.given('s', 'back', 'person', 1, true)
+  goesBack(starts)
+  expect(starts.neverBegan('s')()).toBe(false)
 })

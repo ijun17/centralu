@@ -14,6 +14,7 @@ import { servedTools } from '../../tools/runner.js'
 import { grokProfile } from '../grok/index.js'
 import { openCodeProfile } from '../opencode/index.js'
 import { antigravityProfile } from '../antigravity/index.js'
+import { hosted } from '../../sessions/input-host.test-helpers.js'
 
 class FakeAdapter extends AcpAdapter {
   readonly tool = 'fake'
@@ -58,7 +59,7 @@ function world(script: PeerScript = base, opts: Partial<CreateSessionOpts> = {},
     return seen ? Promise.resolve(seen) : new Promise<NormalizedEvent>((resolve) => waiting.push({ pick, resolve }))
   }
   const adapter = new FakeAdapter(withProfile, spawn, 60_000)
-  const start = () => adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true, ...opts }, emit)
+  const start = () => hosted(adapter.createSession.bind(adapter), { sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true, ...opts }, emit)
   return { peers, events, event, start, adapter }
 }
 
@@ -1020,84 +1021,24 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
-  it('a Stop or a close after a new message came gives both back once, neither sent (#3154)', async () => {
-    for (const stopped of [true, false]) {
-      const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
-      const w = world(holdSet, {}, { ...modelProfile, shape: { ...modelProfile.shape, interruptForInput: true } })
-      const s = await w.start()
-      s.updateSettings!({ model: 'claude-opus-5-5' })
-      s.send('first', { origin: { kind: 'human' } })
-      s.send('second', { origin: { kind: 'human' } })
-      await w.peers[0]!.next((m) => m.method === 'session/set_config_option')
-      if (stopped) s.interrupt()
-      await s.dispose()
-      expect(w.events.flatMap((e) => (e.type === 'notice' ? [e.undelivered] : [])), `stopped: ${stopped}`).toEqual([['first', 'second']])
-      expect(w.peers[0]!.methods()).not.toContain('session/prompt')
-    }
-  })
-
-  describe('a message that waits for a pick when its process goes (#3152)', () => {
-    const holdBoth: PeerScript = (method, params, peer) =>
-      method === 'initialize' ? { result: { ...INIT_RESULT, agentCapabilities: { ...INIT_RESULT.agentCapabilities, sessionCapabilities: { close: {} } } } }
-      : method === 'session/set_config_option' || method === 'session/close' ? { hold: true }
-      : scriptWithModels(method, params, peer)
-    const waiting = async (withProfile = modelProfile) => {
-      const w = world(holdBoth, {}, withProfile)
-      const s = await w.start()
-      const peer = w.peers[0]!
-      s.updateSettings!({ model: 'claude-opus-5-5' })
-      s.send('a notice\n\ngo', { words: 'go' })
-      s.send('then this', { origin: { kind: 'human' } })
-      await peer.next((m) => m.method === 'session/set_config_option')
-      return { w, s, peer }
-    }
-    const handedBack = (w: ReturnType<typeof world>) => w.events.filter((e) => e.type === 'notice')
-    const both = [expect.objectContaining({ undelivered: ['go', 'then this'], closed: true })]
-
-    it('goes back after a crash, before what was queued behind it', async () => {
-      const { w, s, peer } = await waiting()
-      peer.exit(1)
-      expect(await w.event((e) => e.type === 'error')).toMatchObject({ error: { code: 'adapter_crashed' } })
-      await s.dispose()
-      expect(handedBack(w)).toEqual(both)
+  it('a message that waits for a pick goes back when the agent asks for a sign-in, which ends its process (#3152)', async () => {
+    let signIn = () => {}
+    const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
+    const w = world(holdSet, {}, {
+      ...modelProfile,
+      launch: async () => ({ command: 'fake', args: ['acp'], signInWanted: { watch: (wanted) => void (signIn = wanted), remove: async () => {} } }),
     })
-
-    it('goes back at a close, once, and is not sent when the pick is answered during that close', async () => {
-      const { w, s, peer } = await waiting()
-      const closed = s.dispose()
-      await peer.next((m) => m.method === 'session/close')
-      peer.release('session/set_config_option', { result: {} })
-      await new Promise((r) => setImmediate(r))
-      peer.release('session/close', { result: null })
-      expect(await closed).toBe('turn_unbegun')
-      await s.dispose()
-      expect(handedBack(w)).toEqual(both)
-      expect(peer.methods()).not.toContain('session/prompt')
-    })
-
-    it('leaves the turn to the host when it is not the person’s own: only what the person queued behind it goes back (#3155)', async () => {
-      const w = world((method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer)), {}, modelProfile)
-      const s = await w.start()
-      s.updateSettings!({ model: 'claude-opus-5-5' })
-      s.send('a mail')
-      s.send('then this', { origin: { kind: 'human' } })
-      await w.peers[0]!.next((m) => m.method === 'session/set_config_option')
-      expect(await s.dispose()).toBeUndefined()
-      expect(handedBack(w)).toEqual([expect.objectContaining({ undelivered: ['then this'] })])
-    })
-
-    it('goes back when the agent asks for a sign-in, which ends its process', async () => {
-      let signIn = () => {}
-      const { w, s, peer } = await waiting({
-        ...modelProfile,
-        launch: async () => ({ command: 'fake', args: ['acp'], signInWanted: { watch: (wanted) => void (signIn = wanted), remove: async () => {} } }),
-      })
-      signIn()
-      await w.event((e) => e.type === 'error')
-      await s.dispose()
-      expect(handedBack(w)).toEqual(both)
-      expect(peer.methods()).not.toContain('session/prompt')
-    })
+    const s = await w.start()
+    const peer = w.peers[0]!
+    s.updateSettings!({ model: 'claude-opus-5-5' })
+    s.send('a notice\n\ngo', { words: 'go' })
+    s.send('then this', { origin: { kind: 'human' } })
+    await peer.next((m) => m.method === 'session/set_config_option')
+    signIn()
+    await w.event((e) => e.type === 'error')
+    await s.dispose()
+    expect(w.events.filter((e) => e.type === 'notice')).toEqual([expect.objectContaining({ undelivered: ['go', 'then this'], closed: true })])
+    expect(peer.methods()).not.toContain('session/prompt')
   })
 
   it('a pick made while the prompt waits on an earlier one is waited for too', async () => {

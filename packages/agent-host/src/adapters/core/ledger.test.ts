@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import { InputHost } from '../../sessions/input-host.test-helpers.js'
 import { CoreSession } from './ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
 
@@ -123,9 +124,11 @@ function world(kind: Kind, opts: { stopConfirmMs?: number; resume?: string | nul
   const spawned: FakeProc[] = []
   const wire = new ScriptedWire(kind, spawned, opts.turns)
   const events: NormalizedEvent[] = []
-  const session: CoreSession = new CoreSession(
+  const host = new InputHost('s1', (e) => events.push(e))
+  const session = host.handing(new CoreSession(
     {
       sessionId: 's1',
+      inputs: host.inputs,
       resumeExternalId: opts.resume ?? null,
       start: {
         spawn: () => {
@@ -138,11 +141,11 @@ function world(kind: Kind, opts: { stopConfirmMs?: number; resume?: string | nul
       stopConfirmMs: opts.stopConfirmMs ?? 60_000,
     },
     (e) => {
-      events.push(e)
+      host.emit(e)
       if (e.type === 'error' && e.error.code === 'adapter_crashed') void session.dispose()
     },
     wire,
-  )
+  ))
   return { wire, events, session, spawned }
 }
 
@@ -181,7 +184,6 @@ class Model {
       case 'stop':
         if (this.phase !== 'ready' || !this.running) break
         this.stopAsked = true
-        if (this.queue.length) this.said.push('handed back')
         for (const q of this.queue.splice(0)) this.outcome.set(q, 'fail')
         if (this.kind === 'agy') {
           this.procAlive = false
@@ -197,14 +199,12 @@ class Model {
         this.phase = 'closed'
         if (this.running) for (const r of this.running) this.outcome.set(r, 'fail')
         this.said.push(this.running ? 'crashed' : 'live:asleep')
-        if (this.queue.length) this.said.push('handed back')
         for (const q of this.queue.splice(0)) this.outcome.set(q, 'fail')
         this.running = null
         break
       case 'dispose':
         if (this.phase === 'closed') break
         this.phase = 'closed'
-        if (this.queue.length) this.said.push('handed back')
         for (const q of [...this.queue.splice(0), ...(this.running ?? [])]) this.outcome.set(q, 'fail')
         this.running = null
     }
@@ -378,7 +378,7 @@ describe('the ledger, case by case', () => {
     void w.session.sendTracked('b', undefined, { id: 'name-b' }).catch(() => {})
     w.wire.end({ how: 'complete' })
     w.session.send('c')
-    expect(starts).toEqual([['name-a'], ['name-b'], []])
+    expect(starts).toEqual([['name-a'], ['name-b'], [expect.any(String)]])
     expect(w.session.turnStartInputs()).toBeNull()
     await w.session.dispose()
   })
@@ -530,12 +530,12 @@ describe('a tool whose Stop ends its process (agy)', () => {
       const waiting = w.session.sendTracked('two')
       await expect(waiting).rejects.toThrow()
       await settle()
-      expect(said(w.events)).toEqual(['working', 'waiting:interrupted', 'crashed', 'handed back'])
+      expect(said(w.events)).toEqual(['working', 'waiting:interrupted', 'crashed'])
       expect(w.spawned[1]?.exitCode).not.toBeNull()
     }
   })
 
-  it.each(['crash', 'no restart', 'uninstalled'] as const)('gives the person back what waited, after the error that says why: %s (#3141)', async (how) => {
+  it.each(['crash', 'no restart', 'uninstalled'] as const)('gives the person back what waited, before the error that says why: %s (#3141)', async (how) => {
     const w = world('agy')
     await w.session.ready
     w.session.send('one')
@@ -546,8 +546,8 @@ describe('a tool whose Stop ends its process (agy)', () => {
     if (how === 'crash') w.spawned[0]?.exit(1)
     await settle()
     expect(w.events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
-      expect.objectContaining({ type: 'error', error: expect.objectContaining({ code: how === 'uninstalled' ? 'tool_not_installed' : 'adapter_crashed', message: expect.not.stringContaining('message(s)') }) }),
       expect.objectContaining({ type: 'notice', level: 'warning', undelivered: ['two'], closed: true }),
+      expect.objectContaining({ type: 'error', error: expect.objectContaining({ code: how === 'uninstalled' ? 'tool_not_installed' : 'adapter_crashed', message: expect.not.stringContaining('message(s)') }) }),
     ])
   })
 
