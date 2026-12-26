@@ -71,9 +71,9 @@ export async function actOnRed({ red, culprit, how, why }, { now = clock(), ref,
   const wanted = redIssue({ red, culprit, how, why, name })
   const filed = (await recentIssues(repo)).find((i) => i.title === wanted.title && i.body?.includes(red.red))
   const issue = filed ?? (await createIssue(repo, wanted))
-  const record = { outcome: 'reported', issue: issue.number }
   const at = new Date(now).toISOString()
   update((q) => {
+    if (!q.guard?.acting) return
     const item = (culprit && landedItem(q, culprit.sha, culprit.subject)) ?? landedItem(q, red.red)
     const failure = `${ref(repo, issue.number)} has the failure.`
     const text = culprit
@@ -84,9 +84,9 @@ export async function actOnRed({ red, culprit, how, why }, { now = clock(), ref,
     pushEvent(q, item ?? { repo, pr, owner: null }, { kind: 'main-red', text, notify: true, at, data: { issue: issue.number } })
     const { guard: g } = q
     delete g.acting
-    const hunt = { ...red, probe: null, ...(culprit ? { culprit: { sha: culprit.sha, subject: culprit.subject, how } } : {}), ...record, endedAt: at }
+    const hunt = { ...red, probe: null, ...(culprit ? { culprit: { sha: culprit.sha, subject: culprit.subject, how } } : {}), outcome: 'reported', issue: issue.number, endedAt: at }
     const known = [...(g.known ?? []), ...(culprit ? [{ sha: culprit.sha, subject: culprit.subject }] : [])].slice(-50)
     Object.assign(g, { hunt, hunted: [...(g.hunted ?? []), red.red].slice(-50), known })
   })
-  return record
+  return { outcome: 'reported', issue: issue.number }
 }

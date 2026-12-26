@@ -480,37 +480,65 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     expect(nobody).not.toHaveProperty('to')
   })
 
-  describe.each([
-    ['before the issue is filed', 'before'],
-    ['after the issue is filed and before the message', 'after'],
-    ['after the message', null],
-  ])('stopped %s', (_when, issuesDown) => {
-    it.each(['green', 'still red', 'red for another commit'])('ends in one issue, one message and no note, with main %s afterwards', async (then) => {
-      const repo = twoCommits()
-      const [a, b] = repo.shas as [string, string]
+  it.each(['green', 'still red', 'red for another commit'])('ends in one issue, one message and no note wherever a report stopped, with main %s afterwards', async (then) => {
+    const repo = twoCommits()
+    const [a, b] = repo.shas as [string, string]
+    const { branchRuns, jobs } = redOn(repo, a)
+    for (const { stop, issuesDown, made } of [
+      { stop: 'before the issue is filed', issuesDown: 'before', made: [0, 0] },
+      { stop: 'after the issue is filed, before the message', issuesDown: 'after', made: [1, 0] },
+      { stop: 'after the message', issuesDown: null, made: [1, 1] },
+    ]) {
       seedQueue([landedBy('first', 81, a), landedBy('newest', 82, b)])
-      const { branchRuns, jobs } = redOn(repo, a)
       guardRuntime(repo, { origin: repo.origin, branchRuns, jobs: { ...jobs, 991: [failedJob(32, 'verify')] }, probeAnswers: { [`queue/bisect-${b.slice(0, 12)}`]: 'failure' }, issuesDown })
-      await until(() => !!(issuesDown ? guardOnDisk().lastError : guardOnDisk().hunt?.endedAt), 'the stop')
+      await until(() => !!(issuesDown ? guardOnDisk().lastError : guardOnDisk().hunt?.endedAt), `the stop ${stop}`)
       await rt!.dispose({ awaitTree: true })
       forgetApp()
-      expect([issues().length, mainRedNotices().length]).toEqual({ before: [0, 0], after: [1, 0] }[issuesDown ?? ''] ?? [1, 1])
+      expect([issues().length, mainRedNotices().length], stop).toEqual(made)
       patchGh((s) => {
         s.issuesDown = null
         if (then !== 'still red') s.branchRuns.main.unshift(mainRun(991, b, then === 'green' ? 'success' : 'failure'))
       })
       guardRuntime(repo)
-      if (then === 'green') await until(() => guardOnDisk().green === b, 'main green')
-      if (then === 'red for another commit') await until(() => guardOnDisk().hunt?.red === b && guardOnDisk().hunt?.endedAt, 'the next red')
+      if (then === 'green') await until(() => guardOnDisk().green === b, `main green, stopped ${stop}`)
+      if (then === 'red for another commit') await until(() => guardOnDisk().hunt?.red === b && guardOnDisk().hunt?.endedAt, `the next red, stopped ${stop}`)
       await polls(6)
-      const reds = then === 'red for another commit' ? ['#81', '#82'] : ['#81']
-      expect(issues().map((i) => /since (#\d+)/.exec(i.title)?.[1])).toEqual(reds)
-      expect(mainRedNotices().map((n) => [n.owner, /went red after \S*(#\d+)/.exec(n.text)?.[1], /(#50\d) has the failure/.exec(n.text)?.[1]])).toEqual(
-        [['first', '#81', '#501'], ['newest', '#82', '#502']].slice(0, reds.length),
+      await rt!.dispose({ awaitTree: true })
+      forgetApp()
+      const reds = then === 'red for another commit' ? 2 : 1
+      expect(issues().map((i) => /since (#\d+)/.exec(i.title)?.[1]), stop).toEqual(['#81', '#82'].slice(0, reds))
+      expect(mainRedNotices().map((n) => [n.owner, /went red after \S*(#\d+)/.exec(n.text)?.[1], /(#50\d) has the failure/.exec(n.text)?.[1]]), stop).toEqual(
+        [['first', '#81', '#501'], ['newest', '#82', '#502']].slice(0, reds),
       )
-      expect(guardOnDisk().acting).toBeUndefined()
-      expect(guardOnDisk().hunted).toEqual([a, b].slice(0, reds.length))
-    })
+      expect(guardOnDisk().acting, stop).toBeUndefined()
+      expect(guardOnDisk().hunted, stop).toEqual([a, b].slice(0, reds))
+    }
+  })
+
+  it("counts main's unfinished runs while GitHub refuses the issue, so a report that waits holds no landing", async () => {
+    const repo = twoCommits()
+    const [a, b] = repo.shas as [string, string]
+    seedQueue([landedBy('first', 81, a), landedBy('newest', 82, b)])
+    const going = { ...mainRun(991, b, null), status: 'in_progress' }
+    const { branchRuns, jobs } = redOn(repo, a)
+    guardRuntime(repo, { branchRuns: { main: [going, ...branchRuns.main] }, jobs, issuesDown: 'before' })
+    await until(() => !!guardOnDisk().acting && guardOnDisk().unfinished === 1, 'the report that waits')
+    patchGh((s) => (s.branchRuns.main[0] = mainRun(991, b, 'success')))
+    await until(() => guardOnDisk().unfinished === 0, 'the count')
+    expect(guardOnDisk().acting).toMatchObject({ red: a })
+    expect(mainRedNotices()).toEqual([])
+  })
+
+  it('says nothing again when another driver finished the report while GitHub was filing the issue', async () => {
+    const repo = twoCommits()
+    const [a, b] = repo.shas as [string, string]
+    seedQueue([landedBy('first', 81, a), landedBy('newest', 82, b)])
+    guardRuntime(repo, { ...redOn(repo, a), finishedElsewhere: queueFile() })
+    await until(() => issues().length > 0, 'the issue')
+    await polls(6)
+    expect(mainRedNotices()).toEqual([])
+    expect(guardOnDisk().hunted).toEqual([a])
+    expect(issues()).toHaveLength(1)
   })
 
   it('names a chore(release) commit that changes brand.ts like any other', async () => {

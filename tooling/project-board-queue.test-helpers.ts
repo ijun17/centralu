@@ -258,6 +258,12 @@ if (args[0] === 'issue' && args[1] === 'view') {
   if (st.issuesDown === 'before') fail('Server Error (HTTP 502)')
   st.issues = [...(st.issues ?? []), body]
   if (st.issuesDown === 'after') { save(); fail('Server Error (HTTP 502)') }
+  if (st.finishedElsewhere) {
+    const fs = require('node:fs')
+    const q = JSON.parse(fs.readFileSync(st.finishedElsewhere, 'utf8'))
+    q.guard = { hunted: [q.guard.acting.red] }
+    fs.writeFileSync(st.finishedElsewhere, JSON.stringify(q))
+  }
   write(['issue', body.title])
   out({ number: 500 + st.issues.length, html_url: 'https://github.com/ijun17/centralu/issues/' + (500 + st.issues.length) })
 } else if (path && /\/issues\/\d+\/comments$/.test(path) && args.includes('POST')) {

@@ -214,7 +214,6 @@ export async function guardTick({ q, update, now = clock(), renew, act, dir = QU
   if (!QUEUE.guard) return { did: 'off' }
   const g = q.guard ?? {}
   if (g.nextAt && Date.parse(g.nextAt) > now) return { did: 'wait' }
-  if (g.acting?.found) return { did: (await act(g.acting.found)) ? 'finished' : 'yielded' }
   const repo = config.repository
   const { defaultBranch } = await readRepo(repo)
   const runs = await workflowRuns(repo, WORKFLOW, { event: 'push', branch: defaultBranch })
@@ -226,6 +225,8 @@ export async function guardTick({ q, update, now = clock(), renew, act, dir = QU
     update((fresh) => {
       fresh.guard = { ...(fresh.guard ?? {}), pending, pendingShas, unfinished, ...patch, nextAt: new Date(now + GUARD_MS).toISOString() }
     })
+  save({})
+  if (g.acting?.found) return { did: (await act(g.acting.found)) ? 'finished' : 'yielded' }
   const hunt = g.hunt ?? null
   const hunted = g.hunted ?? []
   const known = g.known ?? []
