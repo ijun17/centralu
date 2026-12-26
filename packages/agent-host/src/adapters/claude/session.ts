@@ -619,8 +619,6 @@ export class ClaudeSession implements SessionHandle {
     this.settleGoalKnown()
     this.opts.apps?.close()
     if (!this.turnStart.receipts) this.opts.inputs?.took(this.answeredInputs())
-    this.personInputs.clear()
-    this.queue = []
     this.gated.length = 0
     this.raceRetry.cancel()
     this.cards.releaseApprovals('Session closed')

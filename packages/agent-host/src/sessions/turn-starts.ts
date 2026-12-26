@@ -8,7 +8,7 @@ type Input = { sessionId: string; source: InputSource; row: number | null; taken
 
 export class TurnStarts {
   private readonly inputs = new Map<string, Input>()
-  private readonly running = new Map<string, { by: TurnBy | null; inputs: readonly Input[] }>()
+  private readonly running = new Map<string, { by: TurnBy | null; inputs: Input[] }>()
 
   constructor(
     private readonly wordsIn: (sessionId: string, row: number) => string | null,
@@ -44,10 +44,13 @@ export class TurnStarts {
   }
 
   private giveBack(sessionId: string, ids: readonly string[], when: string, closed?: boolean): void {
+    const undecided = closed ? this.known(this.of(sessionId).filter((id) => !ids.includes(id))).flatMap((i) => (i.taken ? [] : (i.row ?? []))) : []
+    const turn = this.running.get(sessionId)
     const back = ids.flatMap((id) => {
       const input = this.inputs.get(id)
-      if (!input || input.taken) return []
+      if (!input || input.taken || undecided.some((row) => row < (input.row ?? 0))) return []
       this.inputs.delete(id)
+      if (turn && !closed) turn.inputs = turn.inputs.filter((i) => i !== input)
       return input.row ?? []
     }).sort((a, b) => a - b)
     const said = undeliveredNotice(sessionId, back.length, when, back.flatMap((row) => this.wordsIn(sessionId, row) ?? []), closed)

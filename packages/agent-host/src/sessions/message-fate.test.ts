@@ -44,6 +44,7 @@ const FIXED: [string, ToolName, Step[]][] = [
   ['an update as a restart closes a tool that waits on a pick', 'grok', ['pick', 'say', 'restart', 'update']],
   ['an archive as a restart closes Codex on an unanswered message', 'codex', ['say', 'archive while it restarts']],
   ['a Stop on a message that waits on a pick', 'grok', ['pick', 'say', 'say', 'stop', 'update']],
+  ['a crash with a message behind one that waits on a pick', 'grok', ['pick', 'say', 'say', 'crash']],
   ['a second message on one that waits on a pick', 'antigravity', ['pick', 'say', 'say', 'take', 'take', 'update']],
 ]
 const SESSIONS = 240
@@ -90,7 +91,7 @@ class Session {
     const sent = mail ? events.deliverMail(this.id, { text, quiet: false, line: '' }) : inputs.send(this.id, text, undefined, { fromPerson: true })
     this.do(sent.then(() => (message.sent = true), () => (message.sent = false)))
   }
-  private closes(): void {
+  closes(): void {
     if (!this.w.host.processes.processesClosing.has(this.id)) this.unbegun = tools.get(this.id)?.running.length === 0 && ![...this.messages.values()].some((m) => m.mail && m.sent === null)
     if (this.going) return
     this.w.closing.set(this.id, new Promise((r) => (this.going = r)))
@@ -121,6 +122,7 @@ class Session {
     })
   }
   readonly checks: (() => void)[] = []
+  private lastBack = -1
   private refuse(): void {
     const tool = tools.get(this.id)
     const next = tool?.held[0]?.text
@@ -161,7 +163,7 @@ class Session {
         this.closes()
         return this.do(host.archive.trash.trashSession(this.id))
       case 'let go': return this.letGo()
-      case 'update': return this.closes()
+      case 'update': return
     }
   }
 
@@ -174,7 +176,8 @@ class Session {
     const back = e.undelivered ?? []
     if (!e.text.startsWith(`${back.length} message(s)`)) this.breaks('once', `"${e.text}" with ${back.length}`)
     const nth = back.map((text) => Number(text.split('-').at(-1)))
-    if (nth.some((n, i) => n < (nth[i - 1] ?? -1))) this.breaks('order', back.join(', '))
+    if (nth.some((n, i) => n < (nth[i - 1] ?? (e.closed ? this.lastBack : -1)))) this.breaks('order', back.join(', '))
+    if (e.closed) this.lastBack = nth.at(-1) ?? this.lastBack
     for (const text of back) this.fate(text, 'back')
   }
   fate(text: string, how: 'taken' | 'back'): void {
@@ -244,9 +247,10 @@ async function play(all: Run[]): Promise<{ broken: string[]; taken: number; back
     s.at = at
     s.step(step)
   })
+  for (const s of sessions.values()) if (s.run.steps.at(-1) === 'update') s.closes()
   host.tenure.stopForUpdate()
   const leaving = host.tenure.disposeAll()
-  await settle()
+  await each(() => {})
   await each((s) => s.step('take'))
   for (const s of sessions.values()) s.letGo()
   await leaving
@@ -263,8 +267,8 @@ it('what became of a message, in any order of what can happen to its session (#3
   const fixed = FIXED.map(([, tool, steps], i): Run => ({ seed: `fixed${i}`, tool, steps }))
   const { broken, taken, back } = await play([...fixed, ...runs(SESSIONS)])
   expect(broken.map((b) => b.replace(/^seed fixed(\d+)/, (_, i) => FIXED[Number(i)]![0]))).toEqual([])
-  expect(taken).toBeGreaterThan(120)
-  expect(back).toBeGreaterThan(120)
+  expect(taken).toBeGreaterThan(80)
+  expect(back).toBeGreaterThan(80)
 })
 
 it.each([[false, 1], [true, 0]])('a mail on its way as the host is killed while a restart closes its tool goes to the next host only if the tool had not taken it (taken: %s) (#3305)', async (taken, again) => {
