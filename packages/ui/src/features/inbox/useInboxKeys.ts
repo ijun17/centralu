@@ -12,7 +12,7 @@ type InboxKeys = {
   list: readonly InboxRow[]
   cursor: number
   covered: boolean
-  waits: () => boolean
+  waits: (pressedAt: number) => boolean
   wide: boolean
   right: PaneShows | null
   keyMail: MailItem | null
@@ -44,7 +44,7 @@ export function useInboxKeys(k: InboxKeys): void {
         back()
         return e.preventDefault()
       }
-      if (waits() && ['choose', 'allow', 'deny', 'done', 'open'].includes(action)) return e.preventDefault()
+      if (waits(e.timeStamp) && ['choose', 'allow', 'deny', 'done', 'open'].includes(action)) return e.preventDefault()
       const row = list[cursor]
       const about = row?.about
       if (action === 'down') moveTo(Math.min(cursor + 1, list.length - 1))
