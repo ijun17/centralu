@@ -757,6 +757,7 @@ jobs:
         with:
           pattern: e2e-blob-*
           path: blobs
+          merge-multiple: true
           skip-decompress: true
 
       - name: Merge the shard reports, per engine
@@ -764,7 +765,7 @@ jobs:
           set -euo pipefail
           for engine in webkit chromium; do
             mkdir -p "merge/$engine"
-            for archive in blobs/e2e-blob-"$engine"-*/*.zip; do
+            for archive in blobs/e2e-blob-"$engine"-*.zip; do
               if [ -f "$archive" ]; then unzip -qj "$archive" -d "merge/$engine"; fi
             done
             if ls "merge/$engine"/*.zip >/dev/null 2>&1; then
