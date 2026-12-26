@@ -140,6 +140,7 @@ describe('v40 — tool calls leave an existing index, and the file shrinks (#221
     expect(await s.messages.searchMessages('zebracorn')).toEqual([])
     expect((await s.messages.searchMessages('build the package')).map((h) => [h.sessionId, h.seq])).toEqual([['s1', 1]])
     expect(indexRows(s)).toBe(3)
+    await s.messages.stopSearches()
     s.close()
     const after = statSync(file).size
     expect(after).toBeLessThan(before - 16 * 1024 * 1024)
@@ -176,6 +177,7 @@ describe('v40 — tool calls leave an existing index, and the file shrinks (#221
     expect(indexRows(s)).toBe(3)
     expect(said.mock.calls.some(([line]) => String(line).includes('could not vacuum'))).toBe(true)
     expect(said.mock.calls.map(([line]) => String(line))).toEqual(expect.arrayContaining([expect.stringMatching(/could not vacuum; \d+(\.\d)? (B|KB|MB) stay free/)]))
+    await s.messages.stopSearches()
     s.close()
   })
 })
