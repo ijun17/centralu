@@ -14,6 +14,7 @@ const RAIL_W = 32
 
 const WIDTH_MS = 200
 const WIDTH_MOVES = 'transition-[width] duration-200 ease-out motion-reduce:transition-none'
+const RAIL_MOVES = 'transition-[max-width] duration-200 ease-out motion-reduce:transition-none'
 
 type PanelId = Exclude<Over, 'sidebar'>
 
@@ -67,8 +68,8 @@ export function SidePanel({
         <aside
           ref={shellRef}
           inert={!stands}
-          className={`relative flex h-full shrink-0 flex-col overflow-hidden border-line-chrome bg-surface-side ${WIDTH_MOVES} ${wide ? 'border-l' : ''}`}
-          style={{ width: wide ? RAIL_W : 0 }}
+          className={`relative flex h-full shrink-0 flex-col overflow-hidden border-line-chrome bg-surface-side ${RAIL_MOVES} ${wide ? 'border-l' : ''}`}
+          style={{ width: RAIL_W, maxWidth: wide ? RAIL_W : 0 }}
           data-testid={`${id}-rail-shell`}
         >
           <CollapsedRail id={id} />

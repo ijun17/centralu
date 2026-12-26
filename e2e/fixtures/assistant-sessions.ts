@@ -42,14 +42,14 @@ async function settled(page: Page) {
   await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition).length)).toBe(0)
 }
 
-async function widthRuns(page: Page) {
-  await page.evaluate(() => {
+async function widthRuns(page: Page, property = 'width', part = 'assistant-sessions-panel') {
+  await page.evaluate(({ property, part }) => {
     const seen = window as unknown as { __widthRuns: number }
     seen.__widthRuns = 0
     document.addEventListener('transitionrun', (e) => {
-      if (e.propertyName === 'width' && (e.target as HTMLElement).dataset.testid === 'assistant-sessions-panel') seen.__widthRuns++
+      if (e.propertyName === property && (e.target as HTMLElement).dataset.testid === part) seen.__widthRuns++
     })
-  })
+  }, { property, part })
   return () => page.evaluate(() => (window as unknown as { __widthRuns: number }).__widthRuns)
 }
 
@@ -230,6 +230,19 @@ export function assistantSessionsTests(): void {
       await expect.poll(() => focused(page)).toBe('orc-child-alpha')
       await expect(panel(page)).toHaveCount(0)
       await expect(page.getByTestId('assistant-sessions-open')).toBeVisible()
+    })
+
+    test('in a narrow window the strip grows in with the first session and shrinks out with the last', async ({ page }) => {
+      await assistantWith(page)
+      await page.setViewportSize({ width: 560, height: 800 })
+      const strip = page.getByTestId('assistant-sessions-rail-shell')
+      const moved = await widthRuns(page, 'max-width', 'assistant-sessions-rail-shell')
+      await start(page, 'alpha')
+      await expect.poll(moved).toBe(1)
+      await expect.poll(async () => (await strip.boundingBox())!.width).toBe(32)
+      await page.evaluate(() => (window as unknown as AppWindow).__mock.emit({ type: 'session_deleted', sessionId: 'orc-child-alpha' }))
+      await expect.poll(moved).toBe(2)
+      await expect(strip).toHaveCount(0)
     })
 
     test('in a narrow window neither panel slides over by itself where the other one was left over', async ({ page }) => {
