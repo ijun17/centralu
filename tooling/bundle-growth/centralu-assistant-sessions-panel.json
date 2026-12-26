@@ -1,0 +1,4 @@
+{
+  "bytes": 2500,
+  "reason": "The Assistant's sessions stand in a panel of their own at the right (#3257). Measured 2,016,798 B against main's 2,014,391 B (8667e9b84), +2,407 B: the list with its rows and menu, growing in and shrinking out in the shell both panels share, and the panel's own fold and width in the saved layout. No new dependency; the list that unfolded in the sidebar is gone."
+}

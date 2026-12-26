@@ -8,9 +8,11 @@ export type LayoutSlice = {
   panelLayout: PanelGroup[]
   panelSplit: number
   panelWidth: number
+  assistantPanelOpen: boolean
+  assistantPanelWidth: number
   sidebarWidth: number
   sidebarHidden: boolean
-  over: 'sidebar' | 'panel' | null
+  over: 'sidebar' | 'evidence' | 'assistant-sessions' | null
   foldedProjects: string[]
   toggleProjectFold(projectId: string): void
   setGroupsFolded(keys: string[], folded: boolean): void
@@ -24,6 +26,7 @@ export type LayoutSlice = {
   setPanelLayout(groups: PanelGroup[]): void
   setPanelSplit(share: number): void
   setPanelWidth(px: number): void
+  setAssistantPanelWidth(px: number): void
   setSidebarWidth(px: number): void
   toggleDir(projectId: string, path: string): void
   setShowIgnored(show: boolean): void

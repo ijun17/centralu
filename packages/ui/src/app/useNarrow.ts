@@ -1,5 +1,5 @@
 import { createRef, useEffect, useState, type RefObject } from 'react'
-import { NARROW_BELOW, projectScreenOf, useStore } from '../store/store.js'
+import { NARROW_BELOW, projectScreenOf, useStore, type AppState } from '../store/store.js'
 import { useDismiss } from '../components/useDismiss.js'
 
 const QUERY = `(max-width: ${NARROW_BELOW - 0.02}px)`
@@ -23,11 +23,16 @@ export function useSidebarShown(): boolean {
 
 export const OVER_SLIDE = 'transition-[translate,opacity] duration-200 ease-out motion-reduce:transition-none'
 
-export const overToggles = { sidebar: createRef<HTMLButtonElement>(), panel: createRef<HTMLButtonElement>() }
+export type Over = NonNullable<AppState['over']>
 
-type Over = keyof typeof overToggles
+export const overToggles: Record<Over, RefObject<HTMLButtonElement | null>> = { sidebar: createRef(), evidence: createRef(), 'assistant-sessions': createRef() }
 
-export function useOver(which: Over, layer: RefObject<HTMLElement | null>): { narrow: boolean; over: boolean } {
+type Leaves = (now: AppState, before: AppState) => boolean
+
+export const screenChanged: Leaves = (now, before) =>
+  now.focusedSessionId !== before.focusedSessionId || now.view !== before.view || projectScreenOf(now) !== projectScreenOf(before)
+
+export function useOver(which: Over, layer: RefObject<HTMLElement | null>, leaves: Leaves): { narrow: boolean; over: boolean } {
   const narrow = useNarrow()
   const over = useStore((s) => narrow && s.over === which)
   const closeOver = useStore((s) => s.closeOver)
@@ -35,12 +40,8 @@ export function useOver(which: Over, layer: RefObject<HTMLElement | null>): { na
   useEffect(() => {
     if (!over) return
     return useStore.subscribe((now, before) => {
-      const picked =
-        which === 'sidebar'
-          ? now.focusedSessionId !== before.focusedSessionId || now.view !== before.view || projectScreenOf(now) !== projectScreenOf(before)
-          : now.overlay !== before.overlay && now.overlay !== null
-      if (picked) now.closeOver()
+      if (leaves(now, before)) now.closeOver()
     })
-  }, [over, which])
+  }, [over, leaves])
   return { narrow, over }
 }

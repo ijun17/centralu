@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Store } from '../dev-services/store.js'
 import { memoryOs, type MemoryOs } from '../os/memory.js'
 import type { OsFamily } from '../os/rules.js'
@@ -616,6 +616,18 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
       await r.os.clock.advance(100)
     }
     expect(r.changes.length).toBe(1)
+  })
+
+  it('takes a report that names no file, from the folder above the reports, for a change (#3292)', async () => {
+    const r = rig(as)
+    const above = r.os.paths.path.join(r.os.env.home, 'Centralu')
+    r.os.files.mkdirSync(above, { recursive: true })
+    const watch = vi.spyOn(r.os.files, 'watch')
+    await r.reports.list()
+    expect(watch.mock.calls.map(([path]) => path)).toEqual([above])
+    watch.mock.calls[0]![2]('rename', null)
+    await r.os.clock.advance(1000)
+    expect(r.changes).toHaveLength(1)
   })
 
   it('takes no notice of other files written beside the folder it waits for', async () => {

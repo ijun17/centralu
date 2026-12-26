@@ -15,6 +15,7 @@ const pressable = (onScreen: boolean): string =>
   `${ROW} ${onScreen ? ON_SCREEN : 'text-ink-muted hover:bg-surface-selected/50 hover:text-ink'}`
 export const menuRow = (onScreen: boolean): string => `${pressable(onScreen)} ${FOCUS} h-7.25 w-full gap-2.25 px-2.25 font-medium tracking-tight`
 export const groupRow = (level: RowLevel, onScreen: boolean): string => `relative ${pressable(onScreen)} h-6.75 ${rowStart(level)}`
+export const panelRow = (onScreen: boolean): string => `relative ${pressable(onScreen)} h-7.25`
 const CLIPPED = 'min-w-0 flex-1 overflow-hidden supports-[overflow:clip]:overflow-clip'
 export const ROW_CONTENT = `relative flex h-full ${CLIPPED}`
 export const rowButton = `flex h-full ${CLIPPED} items-center gap-2 rounded-md text-left ${FOCUS} ${ROW_PAD}`

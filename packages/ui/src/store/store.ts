@@ -43,6 +43,7 @@ export { inlineFrameShown, inlineViewsFromHistory, registerPinnedFrame } from '.
 import { eventActions } from './events/index.js'
 import { layoutActions } from './layout.js'
 export {
+  ASSISTANT_PANEL_DEFAULT,
   centerFloor,
   PANEL_DEFAULT,
   PANEL_MAX,
@@ -52,7 +53,7 @@ export {
   SIDEBAR_MAX,
   SIDEBAR_MIN,
 } from './layout.js'
-import { PANEL_DEFAULT, SIDEBAR_DEFAULT } from './layout.js'
+import { ASSISTANT_PANEL_DEFAULT, PANEL_DEFAULT, SIDEBAR_DEFAULT } from './layout.js'
 import { navigationActions, navigating, reportActions, reportState } from './navigation.js'
 import { assistantActions } from './assistant.js'
 import { machineActions } from './machines.js'
@@ -184,6 +185,8 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     trustAsk: null as string | null,
     panelSplit: 0.5,
     panelWidth: PANEL_DEFAULT,
+    assistantPanelOpen: true,
+    assistantPanelWidth: ASSISTANT_PANEL_DEFAULT,
     sidebarWidth: SIDEBAR_DEFAULT,
     sidebarHidden: false,
     over: null,

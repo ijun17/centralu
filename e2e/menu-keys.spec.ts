@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { assistantSessionNow, assistantSessionRow, assistantWith } from './fixtures/assistant-sessions.js'
 import { newSession, setup } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
 
@@ -46,16 +47,43 @@ async function twoSessions(page: Page) {
   return first
 }
 
-for (const [name, press] of Object.entries(KEYS))
-  test(`the keyboard opens a session row's menu, goes into it and comes back: ${name} (#3236)`, async ({ page }) => {
-    const row = page.getByTestId(`session-row-${await twoSessions(page)}`)
-    await row.focus()
-    await press(page)
-    await expectKeyboardIsInside(page, row)
-    await press(page)
-    await expectKeyboardIsInside(page, row)
-    await expect(page.getByTestId('session-name')).toHaveText('In front')
-  })
+async function aWorkingSessionOfTheAssistant(page: Page) {
+  await assistantWith(page, 'alpha')
+  await assistantSessionNow(page, 'alpha', 'working')
+  await expect(assistantSessionRow(page, 'alpha')).toContainText('Working')
+  return assistantSessionRow(page, 'alpha')
+}
+
+const ROWS = {
+  "a session row's menu": async (page: Page) => page.getByTestId(`session-row-${await twoSessions(page)}`),
+  "the menu of a row in the Assistant's panel": aWorkingSessionOfTheAssistant,
+}
+
+for (const [menu, rowOf] of Object.entries(ROWS))
+  for (const [name, press] of Object.entries(KEYS))
+    test(`the keyboard opens ${menu}, goes into it and comes back: ${name} (#3236)`, async ({ page }) => {
+      const row = await rowOf(page)
+      await row.focus()
+      await press(page)
+      await expectKeyboardIsInside(page, row)
+      await press(page)
+      await expectKeyboardIsInside(page, row)
+      await expect(row).not.toHaveAttribute('aria-current')
+    })
+
+test("the archive question a key opened in the Assistant's panel gives its row the keyboard back (#3236)", async ({ page }) => {
+  const row = await aWorkingSessionOfTheAssistant(page)
+  await row.focus()
+  await page.keyboard.press('Control+Enter')
+  await expect(items(page).first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('confirm-delete')).toBeVisible()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('confirm-delete')).toHaveCount(0)
+  await expect(row).toBeFocused()
+})
 
 test('the key held down opens the menu and presses nothing in it (#3236)', async ({ page }) => {
   const id = await twoSessions(page)

@@ -153,38 +153,6 @@ export function reachCardsTests(): void {
       await expect(page.getByTestId('session-more')).toHaveCount(0)
     })
 
-    test("the Assistant's child hangs under its row", async ({ page }) => {
-      await setup(page, ['/tmp/consumer'])
-      const orc = await page.evaluate(async () => (await (window as any).__mock.assistant.get()) as Record<string, unknown>)
-      await page.getByTestId('assistant-button').click()
-      await expect.poll(() => page.evaluate(() => (window as any).__store.getState().assistantId)).toBe(orc.id)
-      await page.evaluate((o) => {
-        const child = { ...o, id: 'orc-child-1', kind: 'worker', name: 'Look up the release notes', askedBy: o.id }
-        ;(window as any).__mock.emit({ type: 'session_created', sessionId: child.id, session: child })
-      }, orc)
-      const row = page.getByTestId('assistant-children').getByTestId('assistant-child-row-orc-child-1')
-      await expect(row).toContainText('Look up the release notes')
-      await row.click()
-      await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe('orc-child-1')
-
-      await row.hover()
-      await page.getByTestId('session-menu-orc-child-1').click()
-      await page.getByTestId('delete-session-orc-child-1').click()
-      await expect(page.getByTestId('confirm-delete')).toBeVisible()
-    })
-
-    test('a child whose assistant is gone keeps a row, among the earlier ones', async ({ page }) => {
-      await setup(page, ['/tmp/consumer'])
-      const orc = await page.evaluate(async () => (await (window as any).__mock.assistant.get()) as Record<string, unknown>)
-      await page.evaluate((o) => {
-        const child = { ...o, id: 'orc-child-2', kind: 'worker', name: 'An older lookup', askedBy: 'orc-gone' }
-        ;(window as any).__mock.emit({ type: 'session_created', sessionId: child.id, session: child })
-      }, orc)
-      await page.getByTestId('assistant-button').click()
-      await expect(page.getByTestId('assistant-children-earlier')).toHaveText('Started by an earlier assistant')
-      await expect(page.getByTestId('assistant-child-row-orc-child-2')).toContainText('An older lookup')
-    })
-
     const nameOf = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().sessions[sid].name as string, id)
 
     test('a card raised in a session off screen is told in the inbox capsule, and the inbox opens it', async ({ page }) => {
