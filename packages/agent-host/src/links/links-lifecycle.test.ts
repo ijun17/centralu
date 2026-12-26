@@ -175,7 +175,7 @@ describe('a hub linked to another host (#82)', () => {
     expect(back.unreachable).toBeUndefined()
   })
 
-  it('whether a message still on its way there when the link dropped arrived is answered once it did, over the new link (#3225)', async () => {
+  it('a message still on its way there when the link drops is in the read that waits for it once the link is back (#3225)', async () => {
     const remote = await remoteHost()
     const p = await trustedProject(remote.mgr, folder())
     const hub = await hubHost(() => lineFor(remote.port))
