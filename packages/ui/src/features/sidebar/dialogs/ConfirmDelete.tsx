@@ -91,8 +91,8 @@ export function ConfirmDelete({
       {deletesFile &&
         (deleteExternal ? (
           <p className="rounded-md border border-danger bg-danger-bg px-2.5 py-2 text-ink" data-testid="delete-external-warning">
-            When it is deleted for good, <span className="text-danger">the conversation file in {toolLabel} is deleted too</span> —
-            there will be nothing left to pull back.
+            When it is deleted for good, <span className="text-danger">the conversation file in {toolLabel} is deleted too</span>{' '}
+            and cannot be pulled back, unless another session still needs it.
           </p>
         ) : (
           <p data-testid="delete-notice">
