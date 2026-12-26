@@ -170,11 +170,11 @@ bundles or the keeper on it before it is on main: run `pnpm verify` locally anyw
 you push, and `pnpm e2e` for anything the UI shows. Runs on main are never cancelled by a newer push, and the queue holds landing while
 too many of them are unfinished. When main's full run fails, the board's main guard finds the commit
 that broke it among those since main was last fully green (after rerunning once a job that failed in the runner's own setup, a browser install say, and
-only if it fails again inside the test steps; an infrastructure failure is reported and never reverted), leaving out what it already reverted and
-the reverts (the only one, or by running the full tier on candidates: a suspect by the failed job's
-paths is confirmed that way too), reverts it in a pull request queued at the front of the merge queue,
-files an issue with the failure and tells the session that queued it: fix it
-on a new branch and queue it again. A release still needs a fully green commit of main. To run the
+only if it fails again inside the test steps; an infrastructure failure is reported and blames no commit), leaving out what it already
+reported (the only one, or by running the full tier on candidates: a suspect by the failed job's
+paths is confirmed that way too), files an issue with the failure and tells the session that landed it, or the one that landed the
+newest commit when none is found. It changes nothing on main: whoever gets the message decides between a repair and a revert,
+and lands it through the queue. A release still needs a fully green commit of main. To run the
 full tier on your branch before queueing it (UI work, a change to the keeper or the bundles):
 
 ```bash

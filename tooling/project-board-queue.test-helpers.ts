@@ -87,7 +87,6 @@ if (args[0] === 'issue' && args[1] === 'view') {
   // The connection dropped after GitHub did it: gh fails, the merge happened
   if (st.mergeLost) fail(st.mergeLost)
 } else if (args[0] === 'pr' && args[1] === 'close') {
-  if (st.closeFails) fail('GraphQL: Pull request is already merged')
   write(['close', args[2], args[args.indexOf('--comment') + 1]])
   st.prs[args[2]].state = 'CLOSED'
   save()
@@ -241,7 +240,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   save()
   out({ number: Number(path.split('/')[4]) })
 } else if (path === R + '/pulls' && args.includes('POST')) {
-  // A pull request the queue opens itself (the main guard's revert, #1259): open, and readable as any other
+  // A pull request the queue opens itself (the integrator's record, #1259): open, and readable as any other
   const body = JSON.parse(stdin)
   const number = 600 + Object.keys(st.prs ?? {}).filter((n) => Number(n) >= 600).length
   st.prs = { ...st.prs, [number]: { number, title: body.title, body: body.body, state: 'OPEN', isDraft: body.draft === true, mergeable: 'MERGEABLE', mergeStateStatus: body.draft === true ? 'DRAFT' : 'CLEAN', labels: [], headRefOid: (st.prHeads ?? {})[body.head] ?? 'revert-' + number, headRefName: body.head, baseRefName: body.base, isCrossRepository: false, url: 'https://github.com/ijun17/centralu/pull/' + number, mergeCommit: null } }
@@ -257,13 +256,12 @@ if (args[0] === 'issue' && args[1] === 'view') {
   write(['issue', body.title])
   out({ number: 500 + st.issues.length, html_url: 'https://github.com/ijun17/centralu/issues/' + (500 + st.issues.length) })
 } else if (path && /\/issues\/\d+\/comments$/.test(path) && args.includes('POST')) {
-  if (st.commentFails > 0) { st.commentFails--; save(); fail('HTTP 502: Bad Gateway') }
   const body = JSON.parse(stdin)
   st.comments = [...(st.comments ?? []), { issue: Number(path.split('/')[4]), body: body.body }]
   write(['comment', path.split('/')[4]])
   out({ id: 700 + st.comments.length, html_url: 'https://github.com/ijun17/centralu/issues/' + path.split('/')[4] + '#issuecomment-1', user: { login: 'tester' }, created_at: '2026-10-23T00:00:00Z', body: body.body })
 } else if (path && /\/issues\/\d+$/.test(path) && args.includes('PATCH')) {
-  // An issue closed (or reopened) with its reason: the main guard takes back what it filed (#2082)
+  // An issue closed (or reopened) with its reason: close_issue (#2488)
   const body = JSON.parse(stdin)
   st.issueStates = { ...st.issueStates, [path.split('/')[4]]: body }
   write(['issue-state', path.split('/')[4], body.state])

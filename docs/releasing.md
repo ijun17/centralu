@@ -54,9 +54,10 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
   UI scenarios and ux tasks for every spec when the files reach the screen (`screenFiles`, held by
   `tooling/build-workflow.test.ts`), else the specs that import a changed file. Main's push run then runs the full tier.
   A batch whose exact tree a full run already passed runs no job ([below](#a-tree-a-full-run-already-passed)).
-- **The main guard** is the net for what a batch left out: when main's full run fails, the board finds the culprit among
-  the commits since the last fully green one, reverts it at the front of the queue and files an issue. A run that failed
-  only in a setup step is rerun once and never reverted.
+- **The main guard** is the net for what a batch left out: when main's full run fails, the board looks for the likely commit
+  among those since the last fully green one, files an issue and tells the session that landed it, which decides between a
+  repair and a revert. A run that failed only in a setup step is rerun once, and blames
+  a commit only when one changed what the setup installs.
 - **A release needs a fully green main commit**: the release's gate reads main's own push run on that commit, never a
   batch's run on it ([Release CI evidence](#release-ci-evidence)).
 - To run the full tier on a pull request yourself: `gh workflow run build.yml --ref <branch>`.

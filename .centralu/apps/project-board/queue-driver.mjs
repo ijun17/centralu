@@ -69,7 +69,7 @@ import { readBack } from './read-back.mjs'
 import { batchTick, batchWork, formDue } from './queue-batch.mjs'
 import { alive, listSome, plural, sameRepo, short, span, writeJsonAtomic } from './util.mjs'
 import { followed, GUARD_MS, guardTick, readFetchFailure } from './main-guard.mjs'
-import { actOnRed, retractRed } from './main-revert.mjs'
+import { actOnRed } from './main-report.mjs'
 import { ciSeen, watchStalls } from './stall.mjs'
 
 const QUEUE_FILE = 'merge-queue.json'
@@ -128,7 +128,7 @@ export function guardDrives(q, now, role = null) {
   const attentive = (i) => i.state === 'attention' && now - Date.parse(i.attentionAt ?? i.queuedAt ?? i.updatedAt) < GUARD_LANDED_MS
   if (q.items.some((i) => i.state === 'waiting' || i.state === 'ci' || attentive(i)) || activeBatch(q)) return { drives: true, why: 'it holds queued work' }
   const g = q.guard ?? {}
-  const following = followed(g, now)
+  const following = followed(g)
   if (following) return { drives: true, why: following }
   if (Object.values(g.reruns ?? {}).some((r) => now - Date.parse(r.at) < GUARD_LANDED_MS)) return { drives: true, why: 'it asked for a rerun lately' }
   const landed = q.items.filter((i) => i.state === 'merged' && Number.isFinite(Date.parse(i.updatedAt)))
@@ -160,7 +160,7 @@ export function queueBusy(q, now = clock()) {
   return q.guard?.pending ? "main guard, waiting for main's full run" : null
 }
 
-export async function runGuard(dir, { holder, now = clock(), ref = queueRef, act = actOnRed, retract = retractRed } = {}) {
+export async function runGuard(dir, { holder, now = clock(), ref = queueRef, act = actOnRed } = {}) {
   if (!QUEUE.guard) return { did: 'off' }
   const q = readQueue(dir)
   const role = driverRole(dir)
@@ -179,8 +179,7 @@ export async function runGuard(dir, { holder, now = clock(), ref = queueRef, act
       now,
       update: (fn) => updateQueue(dir, fn),
       renew: () => takeLease(dir, holder, systemNow()),
-      act: (found) => act(QUEUE.conflicts.checkout, found, { now, ref, update: (fn) => updateQueue(dir, fn), renew: () => takeLease(dir, holder, systemNow()) }),
-      retract: (hunt, run) => retract(hunt, run, { now, ref, update: (fn) => updateQueue(dir, fn), renew: () => takeLease(dir, holder, systemNow()) }),
+      act: (found) => act(found, { now, ref, update: (fn) => updateQueue(dir, fn), renew: () => takeLease(dir, holder, systemNow()) }),
       failingLine,
     })
   } finally {
@@ -718,8 +717,7 @@ export async function tick(dir, { holder, now = clock(), ref = queueRef }) {
     q = readQueue(dir)
   }
   const work = batchWork(q, now)
-  const urgent = q.items.some((i) => ACTIVE.has(i.state) && i.guardRevert)
-  const holding = work?.form && !urgent ? await holdBatches(dir, now) : false
+  const holding = work?.form ? await holdBatches(dir, now) : false
   if (work?.batch && q.runnerHold) updateQueue(dir, (fresh) => void delete fresh.runnerHold)
   if (work?.form && !holding) {
     updateQueue(dir, (fresh) => formDue(fresh, now, ref))
