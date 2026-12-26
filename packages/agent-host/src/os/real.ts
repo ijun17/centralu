@@ -15,7 +15,7 @@ import {
   type GroupedChild,
 } from '../dev-services/grouped-child.js'
 import { whichTool } from '../env-path.js'
-import { HOST_PLATFORM, familyOf, pathsOf, startFolder, traitsFor } from '../os.js'
+import { HOST_PLATFORM, familyOf, losesWatchedChanges, pathsOf, startFolder, traitsFor } from '../os.js'
 import { programPath, resolveCommand } from '../tool-launch.js'
 import type {
   CopyTreeOptions,
@@ -34,7 +34,6 @@ import type {
   RunSyncOptions,
   RunSyncResult,
   StartOptions,
-  WatchListener,
 } from './port.js'
 import {
   commandInterpreter,
@@ -55,6 +54,7 @@ import { abortReason, asOsError, errnoCode } from './errors.js'
 import { copyTreeAsync } from './copy.js'
 import { retryHeld, retryHeldSync, type CannotClear, type HeldRetry } from './held.js'
 import { runChild } from './run.js'
+import { watchAgain } from './watch-again.js'
 
 export const HOST_FAMILY: OsFamily = familyOf(HOST_PLATFORM)
 
@@ -200,6 +200,19 @@ function readFileSync(p: string, encoding?: 'utf8'): Buffer | string {
   return encoding ? fs.readFileSync(p, encoding) : fs.readFileSync(p)
 }
 
+const watchOnce: OsFiles['watch'] = (p, o, listener) =>
+  fs.watch(p, { recursive: o.recursive }, (event, name) =>
+    listener(event, name === null ? null : String(name)),
+  )
+
+const modifiedAt = (p: string): bigint | null => {
+  try {
+    return statSync(p).mtimeNs
+  } catch {
+    return null
+  }
+}
+
 const files: OsFiles = {
   constants,
   existsSync: (p) => fs.existsSync(p),
@@ -248,10 +261,7 @@ const files: OsFiles = {
     }
   },
   createReadStream: (p, o) => fs.createReadStream(p, o),
-  watch: (p, o, listener: WatchListener) =>
-    fs.watch(p, { recursive: o.recursive }, (event, name) =>
-      listener(event, name === null ? null : String(name)),
-    ),
+  watch: losesWatchedChanges() ? watchAgain(watchOnce, modifiedAt) : watchOnce,
   promises,
 }
 

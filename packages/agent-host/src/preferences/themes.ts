@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto'
-import { watch, type FSWatcher } from 'node:fs'
 import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
@@ -13,6 +12,7 @@ import {
   type ThemeFileContent,
   type ThemeFileEntry,
 } from '@cc/protocol'
+import type { OsWatcher } from '../os/port.js'
 import { realOs } from '../os/real.js'
 import { writeFileWhole } from '../os/write-file-whole.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -25,7 +25,7 @@ const REMOVED_DIR = '.removed'
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,59}$/
 
 export class ThemeFiles {
-  private watcher: FSWatcher | null = null
+  private watcher: OsWatcher | null = null
   private timer: NodeJS.Timeout | null = null
 
   constructor(
@@ -37,8 +37,8 @@ export class ThemeFiles {
     await mkdir(this.dir, { recursive: true })
     await this.writeSchema()
     try {
-      this.watcher = watch(this.dir, (_event, name) => {
-        if (name && !String(name).endsWith('.json')) return
+      this.watcher = realOs().files.watch(this.dir, {}, (_event, name) => {
+        if (name && !name.endsWith('.json')) return
         if (name === THEME_SCHEMA_FILE) return
         if (this.timer) clearTimeout(this.timer)
         this.timer = setTimeout(() => {
