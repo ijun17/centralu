@@ -45,10 +45,6 @@ export class ClaudeRaceRetry {
     return this.retry?.texts ?? []
   }
 
-  get sentAgain(): boolean {
-    return this.raceRetried
-  }
-
   afterResult(result: RaceMsg): boolean {
     const sent = this.inTurn.splice(0)
     const seen = this.raceSeen
@@ -105,12 +101,9 @@ export class ClaudeRaceRetry {
     return read
   }
 
-  cancel(): number {
-    if (!this.retry) return 0
-    clearTimeout(this.retry.timer)
-    const n = this.retry.texts.length
+  cancel(): void {
+    if (this.retry) clearTimeout(this.retry.timer)
     this.retry = null
-    return n
   }
 
   dropNotes(): void {

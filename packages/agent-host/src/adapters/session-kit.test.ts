@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PendingCards, adapterNotice, couldNotStop, stopUndelivered } from './session-kit.js'
+import { PendingCards, adapterNotice, couldNotStop, QUEUED_AT_STOP, undeliveredNotice } from './session-kit.js'
 
 describe('PendingCards', () => {
   it('hands a card over once', () => {
@@ -41,11 +41,11 @@ describe('what an adapter says itself', () => {
   })
 
   it('undelivered messages are a warning with the person’s words, and a Stop that did not land an error, each with a way forward', () => {
-    expect(stopUndelivered('s', 2, ['mine'])).toEqual({ type: 'notice', sessionId: 's', level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['mine'] })
-    expect(stopUndelivered('s', 1, [])).toEqual({ type: 'notice', sessionId: 's', level: 'warning', text: '1 message(s) were still queued when the turn stopped and were not delivered — please resend' })
-    expect(stopUndelivered('s', 0, [])).toBeNull()
-    expect(stopUndelivered('s', 2, ['\n\n@/tmp/shot.png', ''])).toMatchObject({ undelivered: ['@/tmp/shot.png'] })
-    expect(stopUndelivered('s', 1, [''])).not.toHaveProperty('undelivered')
+    expect(undeliveredNotice('s', 2, QUEUED_AT_STOP, ['mine'])).toEqual({ type: 'notice', sessionId: 's', level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['mine'] })
+    expect(undeliveredNotice('s', 1, QUEUED_AT_STOP, [])).toEqual({ type: 'notice', sessionId: 's', level: 'warning', text: '1 message(s) were still queued when the turn stopped and were not delivered — please resend' })
+    expect(undeliveredNotice('s', 0, QUEUED_AT_STOP, [])).toBeNull()
+    expect(undeliveredNotice('s', 2, QUEUED_AT_STOP, ['\n\n@/tmp/shot.png', ''])).toMatchObject({ undelivered: ['@/tmp/shot.png'] })
+    expect(undeliveredNotice('s', 1, QUEUED_AT_STOP, [''])).not.toHaveProperty('undelivered')
     expect(couldNotStop('s', new Error('gone'))).toEqual({
       type: 'error',
       sessionId: 's',

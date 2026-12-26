@@ -74,8 +74,9 @@ async function fakeShell(cmd: string, args?: Record<string, unknown>): Promise<u
 
 class EchoHandle implements SessionHandle {
   externalId = 'ext-1'
-  constructor(readonly sessionId: string, private emit: EventSink) {}
-  send(text: string) {
+  constructor(readonly sessionId: string, private emit: EventSink, private inputs: CreateSessionOpts['inputs']) {}
+  send(text: string, opts?: { id?: string }) {
+    if (opts?.id) this.inputs?.took([opts.id])
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text: `echo:${text}` })
     this.emit({ type: 'turn_complete', sessionId: this.sessionId })
   }
@@ -97,7 +98,7 @@ class EchoAdapter implements AgentAdapter {
   async detect() { return { tool: this.tool, installed: true, loggedIn: true, detail: 'echo' } }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
     this.sinks.set(opts.sessionId, emit)
-    return new EchoHandle(opts.sessionId, emit)
+    return new EchoHandle(opts.sessionId, emit, opts.inputs)
   }
 }
 

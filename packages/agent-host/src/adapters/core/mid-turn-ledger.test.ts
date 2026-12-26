@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../contract.js'
+import { InputHost } from '../../sessions/input-host.test-helpers.js'
 import { MidTurnLedger } from './mid-turn-ledger.js'
 import type { MidTurnInput, MidTurnWire } from './seam.js'
 
@@ -77,13 +78,17 @@ function setup() {
   const events: NormalizedEvent[] = []
   const said: string[] = []
   const wire = new Wire(said)
-  const ledger = new MidTurnLedger('s1', (e) => {
+  const host = new InputHost('s1', (e) => {
     events.push(e)
     said.push(e.type === 'state_change' ? `${e.state}:${e.reason ?? ''}` : e.type)
-  }, wire)
+  })
+  const ledger = new MidTurnLedger('s1', host.emit, wire, host.inputs)
+  const { send, dispose } = ledger
+  ledger.dispose = () => dispose.call(ledger).then(() => host.close())
+  const give = (text: string, words: string | null = null) => send.call(ledger, text, host.given(words))
   wire.ledger = ledger
   const observe = (name: string) => ({ accepted: () => said.push(`${name}:accepted`), complete: () => said.push(`${name}:complete`), fail: (e: Error) => said.push(`${name}:fail ${e.message}`) })
-  return { events, said, wire, ledger, observe }
+  return { events, said, wire, ledger, give, observe }
 }
 
 async function ready() {
@@ -95,9 +100,9 @@ async function ready() {
 
 describe('a tool that takes input mid-turn: the queue', () => {
   it('holds what is sent while the conversation opens and writes it one by one once open', async () => {
-    const { wire, ledger } = setup()
-    ledger.send('a')
-    ledger.send('b')
+    const { wire, ledger, give } = setup()
+    give('a')
+    give('b')
     await tick()
     expect(wire.writes).toEqual([])
     wire.opened.resolve()
@@ -106,22 +111,22 @@ describe('a tool that takes input mid-turn: the queue', () => {
   })
 
   it('a Stop while it opens gives back what was sent, fails the tracked, and says the stop itself, as no turn will (#168, #3141)', async () => {
-    const { wire, ledger, said, events, observe } = setup()
-    ledger.send('a', undefined, { words: 'a' })
+    const { wire, ledger, said, events, observe, give } = setup()
+    give('a', 'a')
     void ledger.sendTracked('b', observe('b')).catch(() => {})
     ledger.interrupt()
     expect(said).toEqual(['b:fail The parent note was stopped before it finished', 'notice', 'waiting_input:interrupted'])
     expect(events[0]).toMatchObject({ text: expect.stringMatching(/^1 message\(s\) were sent while it was opening/), undelivered: ['a'] })
-    ledger.send('c')
+    give('c')
     wire.opened.resolve()
     await ledger.ready
     expect(wire.writes.map((w) => w.texts)).toEqual([['c']])
   })
 
   it('a Stop once the tool named the conversation, still opening, keeps what was sent: a turn may run there (an adopted one)', async () => {
-    const { wire, ledger, said, observe } = setup()
+    const { wire, ledger, said, observe, give } = setup()
     wire.conversation = true
-    ledger.send('a')
+    give('a')
     void ledger.sendTracked('b', observe('b')).catch(() => {})
     ledger.interrupt()
     expect(said).toEqual(['b:fail The parent note was stopped before it finished'])
@@ -134,8 +139,8 @@ describe('a tool that takes input mid-turn: the queue', () => {
   })
 
   it('writes what is sent on a later tick, so a Stop in the same tick keeps a tracked input from going', async () => {
-    const { wire, ledger } = await ready()
-    ledger.send('a')
+    const { wire, ledger, give } = await ready()
+    give('a')
     const b = ledger.sendTracked('b')
     ledger.interrupt()
     await expect(b).rejects.toThrow('stopped')
@@ -144,12 +149,12 @@ describe('a tool that takes input mid-turn: the queue', () => {
   })
 
   it('holds what is sent behind a blocking turn and sends it as one message before that turn’s end is said', async () => {
-    const { wire, ledger, said } = await ready()
-    ledger.send('/compact')
+    const { wire, ledger, said, give } = await ready()
+    give('/compact')
     await tick()
     ledger.turnStarted('compact-1')
-    ledger.send('a')
-    ledger.send('/compact')
+    give('a')
+    give('/compact')
     await tick()
     expect(wire.writes).toHaveLength(1)
     expect(ledger.steerable()).toBeNull()
@@ -159,16 +164,16 @@ describe('a tool that takes input mid-turn: the queue', () => {
   })
 
   it('says how many inputs wait to start a turn: behind a blocking turn, and written and not yet answered (`waiting`, read when a turn ends)', async () => {
-    const { wire, ledger, events } = await ready()
+    const { wire, ledger, events, give } = await ready()
     expect(ledger.waiting).toBe(0)
-    ledger.send('/compact')
+    give('/compact')
     await tick()
     ledger.turnStarted('compact-1')
     expect(ledger.waiting).toBe(1)
     wire.writes[0]?.reply.resolve(null)
     await tick()
     expect(ledger.waiting).toBe(0)
-    ledger.send('a')
+    give('a')
     await tick()
     expect(ledger.waiting).toBe(1)
     let seen = -1
@@ -185,12 +190,12 @@ describe('a tool that takes input mid-turn: the queue', () => {
   })
 
   it('drops what waited behind a blocking turn on the person’s Stop: said not delivered, and never written after it (#1640)', async () => {
-    const { wire, ledger, events } = await ready()
-    ledger.send('/compact')
+    const { wire, ledger, events, give } = await ready()
+    give('/compact')
     await tick()
     ledger.turnStarted('compact-1')
-    ledger.send('a notice\n\na', undefined, { words: 'a' })
-    ledger.send('from another session')
+    give('a notice\n\na', 'a')
+    give('from another session')
     await tick()
     ledger.stopByPerson()
     expect(events.at(-1)).toEqual({ type: 'notice', sessionId: expect.any(String), level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['a'] })
@@ -200,13 +205,13 @@ describe('a tool that takes input mid-turn: the queue', () => {
   })
 
   it('a refused message that waited behind a blocking turn fails every tracked input still waiting, not only its own', async () => {
-    const { wire, ledger, said, observe } = await ready()
+    const { wire, ledger, said, observe, give } = await ready()
     void ledger.sendTracked('x', observe('x')).catch(() => {})
     await tick()
     wire.answer(0, 't1')
-    ledger.send('/compact')
+    give('/compact')
     await tick()
-    ledger.send('a')
+    give('a')
     ledger.turnEnded('compact-1', { how: 'complete' })
     expect(wire.writes[2]).toMatchObject({ texts: ['a'], queued: true })
     wire.writes[2]!.reply.reject(new Error('busy'))
@@ -215,14 +220,14 @@ describe('a tool that takes input mid-turn: the queue', () => {
   })
 
   it('a blocking turn that fails to start lets what waited go, then says the refusal', async () => {
-    const { wire, ledger, said } = await ready()
-    ledger.send('/compact')
+    const { wire, said, give } = await ready()
+    give('/compact')
     await tick()
-    ledger.send('a')
+    give('a')
     await tick()
     wire.writes[0]!.reply.reject(new Error('no compact'))
     await tick()
-    expect(said.slice(-2)).toEqual(['write:a', 'error'])
+    expect(said.slice(-3)).toEqual(['write:a', 'notice', 'error'])
   })
 })
 
@@ -272,11 +277,11 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
   })
 
   it('a Stop with no turn running and nothing in flight says the stop itself, as no turn will', async () => {
-    const { wire, ledger, said } = await ready()
+    const { wire, ledger, said, give } = await ready()
     ledger.stopByPerson()
     expect(wire.interrupts).toEqual([])
     expect(said).toEqual(['waiting_input:interrupted'])
-    ledger.send('a')
+    give('a')
     await tick()
     ledger.stopByPerson()
     expect(said).toEqual(['waiting_input:interrupted', 'write:a'])
@@ -360,8 +365,8 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
   })
 
   it('says a Stop the tool refused as a notice, with the turn still running', async () => {
-    const { wire, ledger, events } = await ready()
-    ledger.send('a')
+    const { wire, ledger, events, give } = await ready()
+    give('a')
     await tick()
     ledger.turnStarted('t1')
     wire.refuseStop = 'not now'
@@ -380,8 +385,8 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
   })
 
   it('a write the tool refused is said; it stops the session only when an input of that write was tracked', async () => {
-    const { wire, ledger, events, said, observe } = await ready()
-    ledger.send('a')
+    const { wire, ledger, events, said, observe, give } = await ready()
+    give('a')
     await tick()
     wire.writes[0]!.reply.reject(new Error('busy'))
     await tick()
@@ -396,8 +401,8 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
   })
 
   it('a write whose answer is lost after its turn began keeps the words: the tool runs them (#3141)', async () => {
-    const { wire, ledger, events } = await ready()
-    ledger.send('a', undefined, { words: 'a' })
+    const { wire, ledger, events, give } = await ready()
+    give('a', 'a')
     await tick()
     ledger.taken(wire.writes[0]!.inputs, 't1')
     wire.writes[0]!.reply.reject(new Error('no response'))
@@ -406,8 +411,8 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
   })
 
   it('a write the tool refused gives the person back their words, beside the error (#3141)', async () => {
-    const { wire, ledger, events } = await ready()
-    ledger.send('a notice\n\na', undefined, { words: 'a' })
+    const { wire, events, give } = await ready()
+    give('a notice\n\na', 'a')
     await tick()
     wire.writes[0]!.reply.reject(new Error('busy'))
     await tick()
@@ -458,78 +463,51 @@ describe('a tool that takes input mid-turn: the exit and the close', () => {
     expect(closed.events).toEqual([])
   })
 
-  it('the close says what never went, in the words of where it waited', async () => {
+  it('the close says what never went, wherever it waited', async () => {
     const opening = setup()
-    opening.ledger.send('a')
+    opening.give('a')
     await opening.ledger.dispose()
-    expect(opening.events).toEqual([expect.objectContaining({ type: 'notice', level: 'warning', text: expect.stringContaining('were sent while it was opening') })])
+    expect(opening.events).toEqual([expect.objectContaining({ type: 'notice', level: 'warning', text: expect.stringContaining('were still queued when the session closed') })])
     expect(opening.wire.log).toEqual(['connectionEnded', 'close'])
     const blocked = await ready()
-    blocked.ledger.send('/compact')
+    blocked.give('/compact')
     await tick()
-    blocked.ledger.send('b')
-    await blocked.ledger.dispose()
-    expect(blocked.events.at(-1)).toMatchObject({ type: 'notice', level: 'warning', text: expect.stringContaining('were sent during compaction') })
-  })
-
-  it.each(['written and unanswered', 'sent in the same tick'])('a crash gives the person back what the tool had not begun, once and after its error: %s (#3141)', async (how) => {
-    const { wire, ledger, events } = await ready()
-    ledger.send('begun', undefined, { words: 'begun' })
+    blocked.give('b')
     await tick()
-    ledger.taken(wire.writes[0]!.inputs, 't1')
-    ledger.send('a notice\n\na', undefined, { words: 'a' })
-    if (how === 'written and unanswered') await tick()
-    ledger.exited(false, 'Tool exited (code 1)')
-    const closing = ledger.dispose()
-    expect(events).toEqual([
-      expect.objectContaining({ type: 'error', error: expect.objectContaining({ code: 'adapter_crashed' }) }),
-      { type: 'notice', sessionId: 's1', level: 'warning', text: '1 message(s) were still queued when the session closed and were not delivered — please resend', undelivered: ['a'], closed: true },
-    ])
-    for (const w of wire.writes) w.reply.reject(new Error('Tool exited'))
+    blocked.wire.writes[0]!.reply.resolve(undefined)
+    await tick()
+    const gone = deferred()
+    blocked.wire.close = () => gone.promise
+    const closing = blocked.ledger.dispose()
+    expect(blocked.events.at(-1)).toMatchObject({ type: 'notice', level: 'warning', text: expect.stringContaining('were still queued when the session closed') })
+    gone.resolve()
     await closing
-    await tick()
-    expect(events.filter((e) => e.type === 'notice')).toHaveLength(1)
-  })
-
-  it.each(['refused', 'answered'] as const)('a close waits for the process before it gives back what was written, and says no error: %s meanwhile (#3141)', async (how) => {
-    const { wire, ledger, events } = await ready()
-    const closed = deferred()
-    wire.close = () => closed.promise
-    ledger.send('a', undefined, { words: 'a' })
-    await tick()
-    ledger.send('b', undefined, { words: 'b' })
-    const closing = ledger.dispose()
-    expect(events).toEqual([])
-    if (how === 'answered') wire.answer(0, 't1')
-    else wire.writes[0]!.reply.reject(new Error('request cancelled'))
-    await tick()
-    closed.resolve()
-    await closing
-    expect(events).toEqual([expect.objectContaining({ type: 'notice', undelivered: how === 'answered' ? ['b'] : ['a', 'b'], closed: true })])
+    expect(blocked.events.filter((e) => e.type === 'notice')).toHaveLength(1)
   })
 
   it('what is sent while the close waits for the process goes back, and a tracked input fails (#3141)', async () => {
-    const { wire, ledger, events, said, observe } = await ready()
+    const { wire, ledger, events, said, observe, give } = await ready()
     const closed = deferred()
     wire.close = () => closed.promise
     const closing = ledger.dispose()
-    ledger.send('a', undefined, { words: 'a' })
+    give('a', 'a')
     void ledger.sendTracked('note', observe('note')).catch(() => {})
     await tick()
     expect(wire.writes).toEqual([])
-    expect(events).toEqual([expect.objectContaining({ type: 'notice', undelivered: ['a'], closed: true })])
     expect(said[0]).toMatch(/^note:fail/)
     closed.resolve()
     await closing
+    expect(events).toEqual([expect.objectContaining({ type: 'notice', undelivered: ['a'], closed: true })])
   })
 
   it('a message whose turn began beside a cancelled note does not go back at the close (#3141)', async () => {
-    const { wire, ledger, events, observe } = await ready()
-    ledger.send('/compact')
+    const { wire, ledger, events, observe, give } = await ready()
+    give('/compact')
     await tick()
     ledger.turnStarted('compact-1')
+    wire.writes[0]!.reply.resolve(undefined)
     void ledger.sendTracked('note', observe('note')).catch(() => {})
-    ledger.send('a', undefined, { words: 'a' })
+    give('a', 'a')
     ledger.turnEnded('compact-1', { how: 'complete' })
     ledger.interrupt()
     ledger.taken(wire.writes[1]!.inputs, 't1')
@@ -538,12 +516,12 @@ describe('a tool that takes input mid-turn: the exit and the close', () => {
   })
 
   it('a write refused after a Stop cancelled the note beside it still gives the person their words (#3141)', async () => {
-    const { wire, ledger, events, observe } = await ready()
-    ledger.send('/compact')
+    const { wire, ledger, events, observe, give } = await ready()
+    give('/compact')
     await tick()
     ledger.turnStarted('compact-1')
     void ledger.sendTracked('note', observe('note')).catch(() => {})
-    ledger.send('a', undefined, { words: 'a' })
+    give('a', 'a')
     ledger.turnEnded('compact-1', { how: 'complete' })
     ledger.interrupt()
     expect(wire.writes[1]!.texts).toEqual(['note', 'a'])
@@ -553,8 +531,8 @@ describe('a tool that takes input mid-turn: the exit and the close', () => {
   })
 
   it('an opening that finishes after the close (an answer read before the process exits) leaves it closed', async () => {
-    const { wire, ledger } = setup()
-    ledger.send('a')
+    const { wire, ledger, give } = setup()
+    give('a')
     const closing = ledger.dispose()
     wire.opened.resolve()
     await closing
@@ -731,11 +709,13 @@ describe('a tool that writes its own inputs, on the ledger with its policies', (
     expect(idle.said).toEqual(['connectionEnded', 'live:asleep'])
   })
 
-  it('the close says nothing more and fails what waits in its words', () => {
+  it('the close says nothing more, and what waits fails only once the process is gone', () => {
     const { said, ledger, observe } = ownInputs()
     void ledger.track(observe('a')).done.catch(() => {})
-    ledger.close(new Error('closed'))
+    ledger.close()
     expect(ledger.closed).toBe(true)
-    expect(said).toEqual(['a:fail closed'])
+    expect(said).toEqual([])
+    ledger.lose()
+    expect(said).toEqual([expect.stringMatching(/^a:fail/)])
   })
 })

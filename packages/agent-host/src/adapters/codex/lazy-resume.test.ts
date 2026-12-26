@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { NO_GIT } from './no-git.test-helpers.js'
+import { hosted } from '../../sessions/input-host.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
@@ -77,7 +78,8 @@ describe('codex lazy resume — like Claude', () => {
   it('a Stop pressed before resume finishes reclaims the queued message, and a message sent after it still goes out (#168)', { timeout: 10_000 * SLOW }, async () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
-    const h = await new CodexAdapter({ git: NO_GIT }).createSession(
+    const h = await hosted(
+      (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
       { sessionId: 's4', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'big-thread' },
       (e) => events.push(e),
     )
@@ -104,10 +106,11 @@ describe('codex lazy resume — like Claude', () => {
     ).rejects.toThrow(/already open elsewhere/)
   })
 
-  it('a lock error after the window keeps conversation_locked, said once, and gives the message sent meanwhile back after it (#168, #3141)', { timeout: 10_000 * SLOW }, async () => {
+  it('a lock error after the window keeps conversation_locked, said once, and gives the message sent meanwhile back before it (#168, #3141)', { timeout: 10_000 * SLOW }, async () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
-    const h = await new CodexAdapter({ git: NO_GIT }).createSession(
+    const h = await hosted(
+      (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
       { sessionId: 's5', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'held' },
       (e) => events.push(e),
     )
@@ -117,8 +120,8 @@ describe('codex lazy resume — like Claude', () => {
     await tick()
     await tick()
     expect(events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
+      { type: 'notice', sessionId: 's5', level: 'warning', text: expect.stringMatching(/^1 message\(s\) were still queued when the session closed and were not delivered/), undelivered: ['message sent while it was opening'], closed: true },
       { type: 'error', sessionId: 's5', error: { code: 'conversation_locked', message: expect.stringMatching(/already open elsewhere(?!.*message\(s\))/), retryable: true } },
-      { type: 'notice', sessionId: 's5', level: 'warning', text: expect.stringMatching(/^1 message\(s\) were sent while it was opening and were not delivered/), undelivered: ['message sent while it was opening'], closed: true },
     ])
     expect(methods()).not.toContain('turn/start')
   })
@@ -126,7 +129,8 @@ describe('codex lazy resume — like Claude', () => {
   it('closing it while it wakes says the messages sent meanwhile were not delivered, once', { timeout: 10_000 * SLOW }, async () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
-    const h = await new CodexAdapter({ git: NO_GIT }).createSession(
+    const h = await hosted(
+      (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
       { sessionId: 's6', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'big-thread' },
       (e) => events.push(e),
     )
@@ -142,12 +146,13 @@ describe('codex lazy resume — like Claude', () => {
     expect(methods()).not.toContain('turn/start')
   })
 
-  it('a resume past its cap is said once, and gives the messages sent meanwhile back after it (#3141)', { timeout: 10_000 * SLOW }, async () => {
+  it('a resume past its cap is said once, and gives the messages sent meanwhile back before it (#3141)', { timeout: 10_000 * SLOW }, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       state.hang.add('thread/resume')
       const events: NormalizedEvent[] = []
-      const h = await new CodexAdapter({ git: NO_GIT }).createSession(
+      const h = await hosted(
+      (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
         { sessionId: 's7', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'slow-thread' },
         (e) => events.push(e),
       )
@@ -156,8 +161,8 @@ describe('codex lazy resume — like Claude', () => {
       state.rejecters.get('thread/resume')!(new Error('request cancelled while closing the codex connection'))
       await vi.advanceTimersByTimeAsync(0)
       expect(events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
+        { type: 'notice', sessionId: 's7', level: 'warning', text: expect.stringMatching(/^1 message\(s\) were still queued when the session closed and were not delivered/), undelivered: ['message while it wakes'], closed: true },
         { type: 'error', sessionId: 's7', error: { code: 'adapter_crashed', message: 'Resuming codex did not finish within 150 seconds', retryable: true } },
-        { type: 'notice', sessionId: 's7', level: 'warning', text: expect.stringMatching(/^1 message\(s\) were sent while it was opening and were not delivered/), undelivered: ['message while it wakes'], closed: true },
       ])
     } finally {
       vi.useRealTimers()

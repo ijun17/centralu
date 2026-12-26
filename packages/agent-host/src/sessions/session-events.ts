@@ -6,12 +6,13 @@ import type { ToolQueries } from './tool-queries.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionChildren } from './children/port.js'
 import { relative, resolve, sep } from 'node:path'
+import { z } from 'zod'
 import type { SessionRecord } from './session-record.js'
 import type { SessionCards } from './cards/port.js'
-import type { Attachment, Interruption, NormalizedEvent, SessionInfo, TurnBy, TurnWho } from '@cc/protocol'
+import type { Interruption, NormalizedEvent, SessionInfo, TurnBy, TurnWho } from '@cc/protocol'
 import { TurnStarts, type InputSource } from './turn-starts.js'
-import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, streamRowKind, type LiveStateFields } from '@cc/protocol'
-import type { SessionHandle } from '../adapters/contract.js'
+import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, streamRowKind, type LiveStateFields } from '@cc/protocol'
+import { withAttachmentPaths, type SessionHandle } from '../adapters/contract.js'
 import { centraluInputId } from '../adapters/input-receipts.js'
 import { gitHeadSha } from '../dev-services/git.js'
 import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.js'
@@ -28,6 +29,7 @@ import type { SessionContext } from './context/port.js'
 import { notice as noticeHead } from '../kernel/notice.js'
 import type { SessionsModules } from './other-modules.js'
 
+const PersonsRow = z.object({ text: z.string(), byPerson: z.literal(true), attachments: z.array(Attachment).optional() })
 const QUIET = { origin: { kind: 'channel', server: 'centralu' }, quiet: true } as const
 
 export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'saveIfChanged' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts } & TurnHooksHost
@@ -69,7 +71,7 @@ const CLOSES_ON_SCREEN: ReadonlySet<NormalizedEvent['type']> = new Set(['approva
 const processGone = (e: NormalizedEvent): boolean => e.type === 'error' && (e.error.code === 'adapter_crashed' || e.error.code === 'conversation_locked')
 
 export class SessionEvents {
-  readonly turnStarts = new TurnStarts()
+  readonly turnStarts = new TurnStarts((id, row) => this.wordsIn(id, row), (e) => this.onEvent(e))
 
   constructor(
     private readonly host: SessionEventsHost,
@@ -184,6 +186,7 @@ export class SessionEvents {
 
   private retire(sessionId: string, handle: SessionHandle): void {
     void handle.dispose().catch(() => {})
+    this.turnStarts.closed(sessionId)
     this.host.dropHandle(sessionId)
     this.own().processes.running.delete(sessionId)
     this.own().restartPolicy.trustRestartNotice.delete(sessionId)
@@ -197,10 +200,20 @@ export class SessionEvents {
     return { processWent, taken, ownTurn }
   }
 
-  private noteInput(sessionId: string, inputId: string, source: InputSource): void {
-    this.turnStarts.noted(inputId, source)
-    const merges = this.host.handles.get(sessionId)?.turnInputs === undefined
-    if (source === 'person' && merges && inTurn(this.host.meta.get(sessionId)?.state ?? 'idle')) this.turnStarts.joinedByPerson(sessionId)
+  private noteInput(sessionId: string, inputId: string, source: InputSource, row: number | null = null): void {
+    const busy = inTurn(this.host.meta.get(sessionId)?.state ?? 'idle') && !this.own().cards.cardRests.resting(sessionId)
+    this.turnStarts.given(sessionId, inputId, source, row, !busy)
+    if (source === 'person' && busy && this.host.handles.get(sessionId)?.turnInputs === undefined) this.turnStarts.joinedByPerson(sessionId)
+  }
+
+  async closeHandle(sessionId: string, handle: SessionHandle): Promise<void> {
+    await handle.dispose().catch(() => {})
+    this.turnStarts.closed(sessionId)
+  }
+
+  private wordsIn(sessionId: string, row: number): string | null {
+    const { data } = PersonsRow.safeParse(this.host.store.messages.loadMessagesFrom(sessionId, row - 1, 1)[0]?.payload)
+    return data ? withAttachmentPaths(data.text, data.attachments) : null
   }
 
   private ownTurnEnded(sessionId: string, owned: TurnStarter | undefined): void {
@@ -349,7 +362,6 @@ export class SessionEvents {
     const added = asked ? await asked : ''
     await this.awake(sessionId, () => {}, (m, h) => {
       const inputId = centraluInputId()
-      this.noteInput(sessionId, inputId, 'person')
       if (m.autoNamed && m.name === 'New session' && !fromApp && !fromScript) {
         this.host.writeSession(m, { name: truncate(text) })
         this.host.emit({ type: 'session_title', sessionId, title: m.name, auto: true })
@@ -361,6 +373,7 @@ export class SessionEvents {
       const said = { text, ...(fromApp ? { fromApp } : {}), ...(fromScript ? { fromScript } : {}), ...(attachments?.length ? { attachments } : {}) }
       const seq = this.host.store.messages.nextSeq(sessionId)
       this.host.store.messages.appendMessages([{ sessionId, seq, role: 'user', kind: 'text', payload: { ...said, ...(fromPerson ? { byPerson: true } : {}), inputId }, ts: Date.now() }])
+      this.noteInput(sessionId, inputId, 'person', seq)
       this.host.writeSession(m, { lastSeq: seq })
       this.host.store.sessions.upsertSession(m)
       this.host.emit({ type: 'user_message', sessionId, seq, ...said })
@@ -374,7 +387,7 @@ export class SessionEvents {
       const apart = added !== '' && this.host.adapters.get(m.tool)?.quietInput === true
       this.own().cards.cardRests.turnAsked(sessionId)
       if (fromPerson && !told && (apart || !added)) h.send(input, { origin: { kind: 'human' }, id: inputId, ...(apart ? { ahead: added } : {}), ...toAgent })
-      else h.send(joined, { ...(fromPerson ? { words: text } : {}), id: inputId, ...toAgent })
+      else h.send(joined, { ...(fromPerson ? { byPerson: true as const } : {}), id: inputId, ...toAgent })
       this.own().apps.lateTexts.hadInput(sessionId)
     })
   }

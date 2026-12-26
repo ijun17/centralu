@@ -6,7 +6,7 @@ import { asObj, str } from '../../kernel/json-value.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { alwaysAllowKey } from '../always-allow.js'
 import { bridgePath } from '../bridge-path.js'
-import type { AgentSpawnSpec, CreateSessionOpts, Disposed, EventSink, OpenedWith, SessionHandle } from '../contract.js'
+import type { AgentSpawnSpec, CreateSessionOpts, EventSink, OpenedWith, SessionHandle } from '../contract.js'
 import { Grants, type GrantQuery } from '../core/grants.js'
 import { CoreSession } from '../core/ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from '../core/seam.js'
@@ -128,7 +128,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     deps: AcpSessionDeps,
   ) {
     super(
-      { sessionId: opts.sessionId, resumeExternalId: opts.resumeExternalId ?? null, start: deps.start, stopConfirmMs: deps.stopConfirmMs },
+      { sessionId: opts.sessionId, resumeExternalId: opts.resumeExternalId ?? null, start: deps.start, inputs: opts.inputs, stopConfirmMs: deps.stopConfirmMs },
       emit,
       new AcpWire(opts, deps),
     )
@@ -171,9 +171,9 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     return this.wire.compacts() ? '/compact' : null
   }
 
-  override async dispose(): Promise<Disposed> {
+  override async dispose(): Promise<void> {
     try {
-      return await super.dispose()
+      await super.dispose()
     } finally {
       this.opts.apps?.close()
       this.wire.dropReplay()
@@ -455,7 +455,6 @@ class AcpWire implements ToolWire {
   startTurn(input: TurnInput, core: RunningTurn): void {
     const turn: Turn = { core, input, sent: false, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
     this.turn = turn
-    this.io.inputAccepted(input.id)
     void this.prompt(turn)
   }
 
@@ -478,6 +477,7 @@ class AcpWire implements ToolWire {
     const prompt: PromptBlock[] = this.lead ? [{ type: 'text', text: this.lead }, ...given] : given
     if (this.turn !== turn || this.conn.isClosed) return
     turn.sent = true
+    this.io.inputAccepted(turn.input.id)
     this.lead = null
     let result: PromptResult
     try {
@@ -589,10 +589,6 @@ class AcpWire implements ToolWire {
   private inferredCompaction(turn: Turn): boolean {
     if (!this.deps.infersCompaction || !turn.input.compact || turn.compacted) return false
     return turn.usedBefore !== null && turn.used !== null && turn.used < turn.usedBefore
-  }
-
-  unsent(): boolean {
-    return this.turn?.sent === false
   }
 
   interrupt(): void {

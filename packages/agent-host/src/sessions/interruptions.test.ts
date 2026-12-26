@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { inInbox, type AdapterCapabilities, type Interruption, type NormalizedEvent, type ToolName } from '@cc/protocol'
-import { INTERRUPTED_BY_TOOL, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionHandle } from '../adapters/contract.js'
+import { INTERRUPTED_BY_TOOL, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionHandle } from '../adapters/contract.js'
 import { MidTurnLedger } from '../adapters/core/mid-turn-ledger.js'
-import { personsWords, stopUndelivered, undeliveredNotice } from '../adapters/session-kit.js'
+import { QUEUED_AT_STOP, undeliveredNotice } from '../adapters/session-kit.js'
 import { Store } from '../dev-services/store.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import type { UpdateResumeFolder } from '../updates/updates.test-helpers.js'
@@ -63,8 +63,9 @@ class Handle implements SessionHandle {
   ) {
     this.externalId = opts.resumeExternalId ?? `ext-${sessionId}`
   }
-  send(text: string) {
+  send(text: string, opts?: { id?: string }) {
     this.sent.push(text)
+    if (opts?.id) this.opts.inputs?.took([opts.id])
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
   answer(text: string) {
@@ -90,9 +91,11 @@ class OpeningHandle extends Handle {
     interrupt: async () => {},
     releaseCards() {},
     connectionEnded() {},
-  })
-  override send(text: string, opts?: { origin?: InputOrigin; words?: string; id?: string }) {
-    this.ledger.send(text, opts?.id, personsWords(text, opts))
+  }, this.opts.inputs)
+  readonly given: string[] = []
+  override send(text: string, opts?: { id?: string }) {
+    this.given.push(opts?.id ?? '')
+    this.ledger.send(text, opts?.id)
   }
   override interrupt() {
     this.ledger.stopByPerson()
@@ -306,7 +309,7 @@ describe('a turn its tool interrupted (#698)', () => {
     const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
     await a.mgr.inputs.send(s.id, 'go')
     const h = a.claude.handles.get(s.id)!
-    h.emit(stopUndelivered(s.id, 1, ['then this'])!)
+    h.emit(undeliveredNotice(s.id, 1, QUEUED_AT_STOP, ['then this'])!)
     h.emit({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
     expect(info(a, s.id).state).toBe('waiting_input')
     expect(store.sessions.listSessions().find((x) => x.id === s.id)?.state).toBe('waiting_input')
@@ -541,16 +544,18 @@ describe('a message the process closed on (#3111)', () => {
       releaseCards() {},
       connectionEnded() {},
       close: async () => {},
-    })
+    }, h.opts.inputs)
     h.dispose = () => ledger.dispose()
-    ledger.send('and the docs', undefined, { words: 'and the docs' })
+    h.send = (text, opts) => ledger.send(text, opts?.id)
+    await a.mgr.inputs.send(id, 'and the docs', undefined, { fromPerson: true })
     await new Promise((r) => setImmediate(r))
     expect(ledger.waiting).toBe(1)
     ledger.exited(false, 'the tool crashed')
     expect(info(a, id)).toMatchObject({ state: 'error', interruption: { undelivered: true } })
   })
 
-  const stoppable = (h: Handle) => {
+  const stoppable = (h: OpeningHandle) => {
+    h.opts.inputs?.took(h.given)
     let exit = () => {}
     const exited = new Promise<void>((r) => (exit = r))
     let closes = 0
@@ -561,8 +566,8 @@ describe('a message the process closed on (#3111)', () => {
       releaseCards() {},
       connectionEnded() {},
       close: () => (closes++ === 0 ? exited : Promise.resolve()),
-    })
-    h.send = (text) => ledger.send(text, undefined, { words: text })
+    }, h.opts.inputs)
+    h.send = (text, opts) => ledger.send(text, opts?.id)
     h.dispose = () => ledger.dispose()
     return { exit, ledger }
   }
@@ -584,7 +589,7 @@ describe('a message the process closed on (#3111)', () => {
   ])('comes back and stays listed when its tool %s (#3192)', async (_, steps) => {
     const { a, id, h } = await opening(true)
     const { exit, ledger } = stoppable(h)
-    h.send('and the docs')
+    await a.mgr.inputs.send(id, 'and the docs', undefined, { fromPerson: true })
     await new Promise((r) => setImmediate(r))
     expect(ledger.waiting).toBe(1)
 
@@ -707,7 +712,7 @@ describe('a message the process closed on (#3111)', () => {
   ])('is in the session archive as not delivered when the session is archived %s (#3198)', async (_, steps) => {
     const { a, id, h } = await opening(true)
     const { exit, ledger } = stoppable(h)
-    h.send('and the docs')
+    await a.mgr.inputs.send(id, 'and the docs', undefined, { fromPerson: true })
     await new Promise((r) => setImmediate(r))
     expect(ledger.waiting).toBe(1)
 
@@ -785,7 +790,7 @@ describe('a message the process closed on (#3111)', () => {
     const { a, id, h } = await opening(true)
     const { exit } = stoppable(h)
     const dispose = vi.spyOn(h, 'dispose')
-    h.send('and the docs')
+    await a.mgr.inputs.send(id, 'and the docs', undefined, { fromPerson: true })
     await new Promise((r) => setImmediate(r))
     const first = a.mgr.processes.switchTool(id, 'codex')
     const last = await pick(a, id, 'grok')

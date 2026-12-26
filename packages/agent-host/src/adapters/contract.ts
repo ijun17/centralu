@@ -34,6 +34,7 @@ export type OpenedWith = { conversation: string; model: string; effort: string |
 
 export type CreateSessionOpts = {
   spawn?: (spec: AgentSpawnSpec) => AgentProcess
+  inputs?: InputReports
   sessionId: string
   cwd: string
   model?: string
@@ -119,12 +120,18 @@ export type InputObserver = {
   read?(): void
 }
 
+export type InputReports = {
+  took(ids: readonly string[]): void
+  lost(ids: readonly string[]): void
+  dropped(ids: readonly string[], when: string, closed?: boolean): void
+}
+
 export type InputOrigin = { kind: 'human' } | { kind: 'channel'; server: 'centralu' }
 
 export interface SessionHandle {
   readonly sessionId: string
   readonly externalId: string | null
-  send(text: string, opts?: { origin?: InputOrigin; words?: string; id?: string; quiet?: boolean; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }): void
+  send(text: string, opts?: { origin?: InputOrigin; byPerson?: true; id?: string; quiet?: boolean; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }): void
   nudge?(text: string): boolean | Promise<boolean>
   queuedInputs?(): number
   tellsReads?(): boolean
@@ -141,10 +148,8 @@ export interface SessionHandle {
   listCommands?(): Promise<{ name: string; description?: string; argumentHint?: string }[]>
   interrupt(): void
   stopBackgroundTask?(taskId: string): Promise<void>
-  dispose(): Promise<Disposed>
+  dispose(): Promise<void>
 }
-
-export type Disposed = void | 'turn_unbegun'
 
 export type CacheBilling = 'anthropic' | 'openai'
 

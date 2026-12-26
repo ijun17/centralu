@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { SessionHandle } from '../contract.js'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
+import { hosted } from '../../sessions/input-host.test-helpers.js'
 
 type Input = { uuid: string; shouldQuery?: boolean; message: { content: { text: string }[] } }
 const cli = vi.hoisted(() => ({
@@ -59,7 +60,7 @@ async function session(id: string, agentVersion?: string) {
   cli.read.length = 0
   const events: NormalizedEvent[] = []
   const opts = { sessionId: id, cwd: '/tmp', permissionPreset: 'auto' as const, ...(agentVersion ? { agentVersion } : {}) }
-  const handle = await new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 10 }).createSession(opts, (e) => events.push(e))
+  const handle = await hosted((o, emit) => new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 10 }).createSession(o, emit), opts, (e) => events.push(e))
   return { handle, events }
 }
 
@@ -161,50 +162,19 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
 
 describe('a session that closes on a message the CLI holds (#3141)', () => {
   const back = (events: NormalizedEvent[]) => events.flatMap((e) => (e.type === 'notice' && e.undelivered ? [e.undelivered] : []))
-  const receipt = (input: Input, state: string) => ({ type: 'command_lifecycle', command_uuid: input.uuid, state })
 
   it.each([
-    ['before its first word', '2.1.296', [], [['hello']]],
-    ['once it queued it', '2.1.296', ['queued'], [['hello']]],
-    ['once it queued it, its version not known yet', undefined, ['queued'], [['hello']]],
-    ['once it started it', '2.1.296', ['queued', 'started'], []],
-  ])('gives it back once or not at all, by what the CLI said: %s', async (_when, version, states, words) => {
+    ['2.1.296', '2.1.296'],
+    ['not known yet', undefined],
+  ])('gives it back once although the CLI said it queued it: version %s', async (_which, version) => {
     const { handle, events } = await session('close', version)
-    cli.answer = (input, say) => {
-      for (const state of states) say(receipt(input, state))
-    }
+    cli.answer = (input, say) => say({ type: 'command_lifecycle', command_uuid: input.uuid, state: 'queued' })
     handle.send('hello', { origin: { kind: 'human' } })
     await vi.waitFor(() => expect(cli.read).toHaveLength(1))
     await new Promise((r) => setImmediate(r))
     await handle.dispose()
     await handle.dispose()
-    expect(back(events)).toEqual(words)
-  })
-
-  it('keeps a message that joined the running turn, and gives back the one behind it', async () => {
-    const { handle, events } = await ran('close-joined')
-    cli.answer = (input, say) => {
-      say(receipt(input, 'queued'))
-      if (input.message.content[0]!.text !== 'third') say(receipt(input, 'started'))
-    }
-    for (const text of ['first', 'second', 'third']) handle.send(text, { origin: { kind: 'human' } })
-    await vi.waitFor(() => expect(cli.read).toHaveLength(4))
-    await new Promise((r) => setImmediate(r))
-    await handle.dispose()
-    expect(back(events)).toEqual([['third']])
-  })
-
-  it('gives back a message it had started and lost to the refresh race, once it is written again', async () => {
-    const { handle, events } = await ran('close-race')
-    cli.answer = (input, say) => {
-      cli.answer = () => {}
-      say(receipt(input, 'started'))
-      say({ type: 'result', subtype: 'success', is_error: true, result: RACE, user_message_uuids: [input.uuid], modelUsage: {} })
-    }
-    handle.send('hello again', { origin: { kind: 'human' } })
-    await vi.waitFor(() => expect(cli.read).toHaveLength(3))
-    await handle.dispose()
-    expect(back(events)).toEqual([['hello again']])
+    expect(back(events)).toEqual([['hello']])
   })
 
   it('keeps the message of the turn when the CLI sends no receipts', async () => {

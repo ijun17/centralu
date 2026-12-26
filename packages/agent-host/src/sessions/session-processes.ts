@@ -20,7 +20,7 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' |
 export type SessionProcessesOwn = {
   readonly access: Pick<SessionAccess, 'notBeingRemoved'>
   readonly context: Pick<SessionContext, 'selfCompaction'>
-  readonly events: Pick<SessionEvents, 'onEvent' | 'settleState'>
+  readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent' | 'settleState'>
   readonly externals: Pick<ExternalConversations, 'stampExternalSynced'>
   readonly launchInputs: Pick<LaunchInputs, 'settingFilesFor'>
   readonly record: Pick<SessionRecord, 'closeStream'>
@@ -176,7 +176,7 @@ export class SessionProcesses {
     this.host.dropHandle(sessionId)
     this.running.delete(sessionId)
     this.host.emit({ type: 'session_live', sessionId, live: false, reason: 'asleep' })
-    await this.closing(sessionId, h.dispose().catch(() => {}).then(() => this.processEnded(sessionId)))
+    await this.closing(sessionId, this.own().events.closeHandle(sessionId, h).then(() => this.processEnded(sessionId)))
     return true
   }
 
@@ -193,7 +193,7 @@ export class SessionProcesses {
     if (unless()) return
     const handle = this.host.handles.get(sessionId)
     if (!handle) return closed(false)
-    await this.closing(sessionId, handle.dispose().catch(() => {}).then(() => {
+    await this.closing(sessionId, this.own().events.closeHandle(sessionId, handle).then(() => {
       this.host.dropHandle(sessionId)
       this.running.delete(sessionId)
       closed(true)

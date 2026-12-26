@@ -1,0 +1,252 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import type { AdapterCapabilities } from '@cc/protocol'
+import type { AgentAdapter, CreateSessionOpts, EventSink } from '../adapters/contract.js'
+import { AcpAdapter } from '../adapters/acp/adapter.js'
+import { FakeAcpPeer, INIT_RESULT, type Answer } from '../adapters/acp/fake-peer.test-helpers.js'
+import type { AcpProfile } from '../adapters/acp/profile.js'
+
+type Frame = Record<string, unknown>
+
+export type Truth = { took(text: string): void; lost(text: string): void; closing: Map<string, Promise<void>> }
+
+export abstract class StandInTool {
+  readonly held: { id: string; text: string }[] = []
+  running: string[] = []
+  constructor(protected readonly truth: Truth) {}
+  abstract take(): void
+  abstract end(): void
+  abstract crash(): void
+  refuse(): void {}
+  race(): void {}
+  picks(): void {}
+
+  protected dies(): void {
+    this.held.length = 0
+    this.running = []
+  }
+
+  protected takes(): { id: string; text: string } | undefined {
+    const next = this.held.shift()
+    if (next) {
+      this.running.push(next.text)
+      this.truth.took(next.text)
+    }
+    return next
+  }
+}
+
+export const opening = new AsyncLocalStorage<string>()
+export const tools = new Map<string, StandInTool>()
+let truth: Truth
+export const tellsTo = (t: Truth) => void (truth = t)
+const opened = <T extends StandInTool>(sessionId: string, tool: T): T => (tools.set(sessionId, tool), tool)
+const RACE = 'another Claude Code process is refreshing the sign-in'
+
+class ClaudeCli extends StandInTool {
+  private readonly ids: string[] = []
+  private readonly inbox: Frame[] = []
+  private wake = () => {}
+  private gone = false
+  private said = 0
+
+  say(...frames: Frame[]): void {
+    this.inbox.push(...frames)
+    this.wake()
+  }
+  async read(prompt: AsyncIterable<{ uuid: string; message: { content: { text: string }[] } }>): Promise<void> {
+    for await (const u of prompt) this.held.push({ id: u.uuid, text: u.message.content.map((c) => c.text).join('') })
+  }
+  async *messages() {
+    while (!this.gone || this.inbox.length > 0) {
+      while (this.inbox.length > 0) yield this.inbox.shift()
+      if (!this.gone) await new Promise<void>((r) => (this.wake = r))
+    }
+  }
+  private speaks(id: string): Frame {
+    return { type: 'assistant', parent_tool_use_id: null, user_message_uuid: id, message: { id: `m${++this.said}`, role: 'assistant', content: [{ type: 'text', text: 'on it' }] } }
+  }
+  take(): void {
+    const next = this.takes()
+    if (!next) return
+    this.ids.push(next.id)
+    this.say({ type: 'command_lifecycle', command_uuid: next.id, state: 'started' }, this.speaks(next.id))
+  }
+  private result(how: Frame): void {
+    this.running = []
+    this.say({ type: 'result', user_message_uuids: this.ids.splice(0), modelUsage: {}, total_cost_usd: 0, ...how })
+  }
+  end(): void {
+    if (this.ids.length > 0) this.result({ subtype: 'success', is_error: false, result: '' })
+  }
+  private raced = false
+  override race(): void {
+    if (this.ids.length !== 1 || this.held.length > 0 || this.raced) return
+    this.raced = true
+    for (const text of this.running) this.truth.lost(text)
+    this.result({ subtype: 'success', is_error: true, result: RACE })
+  }
+  crash(): void {
+    this.gone = true
+    this.dies()
+    this.wake()
+  }
+  query() {
+    return {
+      [Symbol.asyncIterator]: () => this.messages(),
+      interrupt: async () => {
+        const cancelled = this.held.splice(0).map((h) => h.id)
+        if (this.ids.length > 0) this.result({ subtype: 'error_during_execution', is_error: true })
+        return { cancelled, still_queued: [] }
+      },
+      close: () => this.crash(),
+      supportedCommands: async () => [],
+      getContextUsage: async () => undefined,
+    }
+  }
+}
+
+export const claudeSdk = () => ({
+  query: ({ prompt }: { prompt: Parameters<ClaudeCli['read']>[0] }) => {
+    const cli = opened(opening.getStore()!, new ClaudeCli(truth))
+    cli.say({ type: 'system', subtype: 'init', session_id: 'conversation', claude_code_version: '2.1.296', capabilities: ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1'], slash_commands: [] })
+    void cli.read(prompt)
+    return cli.query()
+  },
+})
+
+type CodexHandlers = { onNotification(n: { method: string; params: unknown }): void; onExit(code: number | null, expected: boolean): void }
+type Asked = { id: string; resolve(v: unknown): void; reject(e: Error): void }
+
+export class CodexServer extends StandInTool {
+  private readonly asked = new Map<string, Asked>()
+  private turn: string | null = null
+  private turns = 0
+  private closed = false
+  private readonly sessionId: string
+
+  constructor(private readonly handlers: CodexHandlers, opts: { sessionId: string }) {
+    super(truth)
+    this.sessionId = opts.sessionId
+    opened(opts.sessionId, this)
+  }
+  private tell(method: string, params: Frame): void {
+    this.handlers.onNotification({ method, params: { threadId: 't1', ...params } })
+  }
+  request(method: string, params: { clientUserMessageId: string; input: { text: string }[]; threadId?: string }): Promise<unknown> {
+    if (method === 'thread/start' || method === 'thread/resume') return Promise.resolve({ thread: { id: 't1' } })
+    if (method === 'turn/interrupt') {
+      setImmediate(() => this.completes('interrupted'))
+      return Promise.resolve({})
+    }
+    if (method !== 'turn/start') return Promise.resolve({})
+    const id = params.clientUserMessageId
+    this.held.push({ id, text: params.input.map((i) => i.text).join('\n') })
+    return new Promise((resolve, reject) => this.asked.set(id, { id, resolve, reject }))
+  }
+  take(): void {
+    const next = this.takes()
+    if (!next) return
+    const turn = (this.turn ??= `turn-${++this.turns}`)
+    if (this.running.length === 1) this.tell('turn/started', { turn: { id: turn } })
+    this.tell('item/started', { turnId: turn, item: { type: 'userMessage', clientId: next.id } })
+    this.asked.get(next.id)?.resolve({ turn: { id: turn } })
+  }
+  override refuse(): void {
+    const next = this.held.shift()
+    if (next) this.asked.get(next.id)?.reject(new Error('busy'))
+  }
+  private completes(status: string): void {
+    const turn = this.turn
+    if (turn === null || this.closed) return
+    this.turn = null
+    this.running = []
+    this.tell('turn/completed', { turn: { id: turn, status } })
+  }
+  end(): void {
+    this.completes('completed')
+  }
+  crash(): void {
+    if (this.closed) return
+    this.closed = true
+    this.dies()
+    this.handlers.onExit(1, false)
+  }
+  notify(): void {}
+  respond(): void {}
+  stderrTail(): string {
+    return ''
+  }
+  async dispose(): Promise<void> {
+    if (this.closed) return
+    this.closed = true
+    await truth.closing.get(this.sessionId)
+    this.dies()
+  }
+}
+
+class AcpAgent extends StandInTool {
+  private picking = false
+  readonly peer = new FakeAcpPeer((method, params) => this.answer(method, params))
+
+  constructor(private readonly sessionId: string) {
+    super(truth)
+  }
+  private async answer(method: string, params: Frame): Promise<Answer> {
+    if (method === 'initialize') return { result: { ...INIT_RESULT, agentCapabilities: { ...INIT_RESULT.agentCapabilities, sessionCapabilities: { close: {} } } } }
+    if (method === 'session/new') return { result: { sessionId: 'ses', configOptions: [{ id: 'model', category: 'model', type: 'select', currentValue: 'one', options: [{ value: 'one' }, { value: 'two' }] }] } }
+    if (method === 'session/set_config_option') return this.picking ? { hold: true } : { result: {} }
+    if (method === 'session/close') await truth.closing.get(this.sessionId)
+    if (method === 'session/cancel') setImmediate(() => this.answers('cancelled'))
+    if (method !== 'session/prompt') return { result: {} }
+    this.held.push({ id: '', text: (params.prompt as { text: string }[]).at(-1)!.text })
+    this.takes()
+    return { hold: true }
+  }
+  take(): void {
+    this.picking = false
+    this.peer.release('session/set_config_option', { result: {} })
+  }
+  private answers(stopReason: string): void {
+    this.running = []
+    this.peer.release('session/prompt', { result: { stopReason } })
+  }
+  end(): void {
+    this.answers('end_turn')
+  }
+  crash(): void {
+    this.peer.exit(1)
+  }
+  override picks(): void {
+    this.picking = true
+  }
+}
+
+const profile = (name: string, interruptForInput: boolean): AcpProfile => ({
+  descriptor: { name, label: name, mark: 'F', install: 'install it', login: 'log in' },
+  capabilities: { approvals: true, contextUsage: 'exact', resume: false, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false } as unknown as AdapterCapabilities,
+  surface: undefined as never,
+  launch: async () => ({ command: name, args: ['acp'] }),
+  detect: async () => ({ tool: name, installed: true, loggedIn: true, detail: '' }),
+  installedVersion: async () => '0.0.1',
+  shape: { supportsModelOption: true, interruptForInput },
+})
+
+export function acpAdapter(name: string, interruptForInput: boolean): AgentAdapter {
+  class Acp extends AcpAdapter {
+    readonly tool = name
+  }
+  return new Acp(profile(name, interruptForInput), () => {
+    const id = opening.getStore()!
+    return opened(id, new AcpAgent(id)).peer
+  }, 60_000)
+}
+
+export function standing(adapter: AgentAdapter): AgentAdapter {
+  const create = adapter.createSession.bind(adapter)
+  return Object.assign(adapter, {
+    detect: async () => ({ tool: adapter.tool, installed: true, loggedIn: true, detail: '' }),
+    listExternalSessions: undefined,
+    readExternalHistory: undefined,
+    createSession: (opts: CreateSessionOpts, emit: EventSink) => opening.run(opts.sessionId, () => create(opts, emit)),
+  })
+}

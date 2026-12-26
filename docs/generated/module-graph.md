@@ -145,7 +145,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/os | 8 |
 | reports | base/store | 1 |
 | reports | base/transport | 4 |
-| sessions | base/agents | 27 |
+| sessions | base/agents | 29 |
 | sessions | base/kernel | 42 |
 | sessions | base/lifecycle | 19 |
 | sessions | base/link | 5 |
