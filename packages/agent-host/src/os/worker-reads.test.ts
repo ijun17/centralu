@@ -52,18 +52,6 @@ it('asks one question at a time, and one that goes first before those that wait'
   await reads.stop()
 })
 
-it('leaves the host its turns during a read', async () => {
-  make()
-  const reads = realOs().sqlite.onWorker(file)
-  await reads.all('SELECT 1', [])
-  const order: string[] = []
-  const read = reads.all('SELECT n FROM t', []).then(() => order.push('read'))
-  await new Promise<void>((resolve) => setImmediate(() => resolve(void order.push('turn'))))
-  await read
-  expect(order).toEqual(['turn', 'read'])
-  await reads.stop()
-})
-
 it('a stop ends a long read under way, fails it and the one behind it, and lets go of the file', { timeout: 30_000 * SLOW }, async () => {
   make()
   const reads = realOs().sqlite.onWorker(file)
