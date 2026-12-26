@@ -67,7 +67,7 @@ describe('the built CSS actually contains styles', () => {
 
   it('the palette is monochrome (R=G=B) outside the allowed exceptions, the bluish Dark greys among them', () => {
     const ALLOWED = new Set([
-      '28282a', '2c2c2e', '3a3a3c', '48484a', '4a4a4c', '646467', '232325', '545456', 'f5f5f7', 'b0b0b5', '8e8e93', 'a1a1a6', '636366', 'd1d1d6',
+      '28282a', '2c2c2e', '3a3a3c', '48484a', '3c3c3e', '646467', '232325', '545456', 'f5f5f7', 'b0b0b5', '8e8e93', 'a1a1a6', '636366', 'd1d1d6',
       '30d158', '163322', 'ff9f97', '3a1d1b',
       '409cff', '0a84ff',
       'ff453a', 'ffd60a', 'bf5af2', '64d2ff', 'ff6961', '4ae070', 'ffe36b', 'da8fff', '8de1ff',
