@@ -10,7 +10,7 @@ import type { AgentSpawnSpec, CreateSessionOpts, EventSink, OpenedWith, SessionH
 import { Grants, type GrantQuery } from '../core/grants.js'
 import { CoreSession } from '../core/ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from '../core/seam.js'
-import type { ToolStart } from '../core/tool-process.js'
+import { conversationGone, type ToolStart } from '../core/tool-process.js'
 import { fileEditDetail, lineDiff, type FileChange } from '../file-changes.js'
 import { CardIds, PendingCards } from '../session-kit.js'
 import { UnmappedTypes } from '../unmapped.js'
@@ -437,7 +437,7 @@ class AcpWire implements ToolWire {
     const page = async (cursor: string | undefined) => SessionList.parse(await this.conn.request('session/list', { cwd: this.opts.cwd, ...(cursor ? { cursor } : {}) }, 20_000))
     const listed = await listAllPages(page, shape?.listPartial).catch(() => null)
     if (!listed?.complete || listed.sessions.some((s) => s.sessionId === id)) return err
-    return rpcError(`${this.label} has no record of this conversation`, 'conversation_gone')
+    return conversationGone(this.label)
   }
 
   private signedOut(): Error {
