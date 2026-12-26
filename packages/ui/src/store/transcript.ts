@@ -1,4 +1,3 @@
-import { formatCount } from '../app/format.js'
 import {
   CONTEXT_FILLING_LABEL,
   subagentStepRow,
@@ -258,11 +257,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
 }
 
 function compactionText(e: Extract<NormalizedEvent, { type: 'compaction' }>): string {
-  if (e.failed) return `Compaction failed — ${e.reason ?? 'unknown reason'}`
-  if (e.before != null && e.after != null) {
-    return `Context compacted here · ${formatCount(e.before)} → ${formatCount(e.after)}`
-  }
-  return 'Earlier messages were compacted here'
+  return e.failed ? `Compaction failed — ${e.reason ?? 'unknown reason'}` : 'Earlier messages were compacted here'
 }
 
 function resetText(e: Extract<NormalizedEvent, { type: 'conversation_reset' }>): string {

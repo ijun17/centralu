@@ -28,10 +28,16 @@ async function mailOverApproval(page: Page) {
   return { a, id }
 }
 
-const pressOnceShown = (page: Page, changes: Record<string, unknown>[], shown: { where: string; says?: string }, key: string, opening?: { id: string; waited: number }) =>
+type Frozen = 'before it is drawn' | 'before the key is heard'
+
+const pressOnceShown = (page: Page, changes: Record<string, unknown>[], shown: { where: string; says?: string }, key: string, { opening, frozen }: { opening?: { id: string; waited: number }; frozen?: Frozen } = {}) =>
   page.evaluate(
-    async ([events, { where, says }, pressed, opens]) => {
+    async ([events, { where, says }, pressed, opens, freezes]) => {
       const frame = () => new Promise((r) => requestAnimationFrame(r))
+      const freeze = (when: typeof freezes) => {
+        const until = when === freezes ? performance.now() + 700 : 0
+        while (performance.now() < until);
+      }
       for (const event of events) (window as any).__mock.emit(event)
       if (opens) {
         const store = (window as any).__store
@@ -39,12 +45,17 @@ const pressOnceShown = (page: Page, changes: Record<string, unknown>[], shown: {
         store.getState().toggleInbox(true)
       }
       while (!document.querySelector(where)?.textContent?.includes(says ?? '')) await frame()
+      freeze('before it is drawn')
       await frame()
       await frame()
       const code = /^[a-z]$/.test(pressed) ? `Key${pressed.toUpperCase()}` : pressed
-      ;(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: pressed, code, bubbles: true, cancelable: true }))
+      const press = new KeyboardEvent('keydown', { key: pressed, code, bubbles: true, cancelable: true })
+      freeze('before the key is heard')
+      await frame()
+      await frame()
+      ;(document.activeElement ?? document.body).dispatchEvent(press)
     },
-    [changes, shown, key, opening] as const,
+    [changes, shown, key, opening, frozen] as const,
   )
 
 test('a mail answered elsewhere while a reply is typed stays with its words, and no key of them answers the request behind it (#3094)', async ({ page }) => {
@@ -110,13 +121,15 @@ test('Done and a pick made here take the mail away though its box holds words, w
   }
 })
 
-for (const { key, next } of [
+for (const { key, next, frozen } of [
   { key: 'y', next: 'a request' },
   { key: 'Enter', next: 'a request' },
   { key: 'd', next: 'a failed session' },
+  { key: 'd', next: 'a failed session', frozen: 'before it is drawn' },
+  { key: 'd', next: 'a failed session', frozen: 'before the key is heard' },
   { key: '2', next: 'a mail with choices' },
-])
-  test(`${key} pressed just as the Inbox’s current line is answered elsewhere does nothing to ${next} that takes its place (#3094)`, async ({ page }) => {
+] as { key: string; next: string; frozen?: Frozen }[])
+  test(`${key} pressed just as the Inbox’s current line is answered elsewhere does nothing to ${next} that takes its place${frozen ? `, though the window stands still ${frozen} (#3297)` : ' (#3094)'}`, async ({ page }) => {
     const { a, b, front } = await threeSessions(page)
     if (next === 'a request') await emit(page, requested(a, 'ra', LONG))
     if (next === 'a failed session') await failTurn(page, a)
@@ -130,7 +143,7 @@ for (const { key, next } of [
       await expect(row(page, line)).toBeVisible()
       expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(front)
     }
-    await pressOnceShown(page, [resolved(b, 'rb')], { where: `[data-cursor] [data-testid="mail-waiting-${line}"]` }, key)
+    await pressOnceShown(page, [resolved(b, 'rb')], { where: `[data-cursor] [data-testid="mail-waiting-${line}"]` }, key, { frozen })
     await untouched()
     await expect(async () => {
       await page.keyboard.press(key)
@@ -163,22 +176,31 @@ test('d pressed just as a failed session starts again does nothing to the next o
   }).toPass()
 })
 
-for (const { waited, locked } of [{ waited: 0, locked: true }, { waited: 60_000, locked: false }])
-  test(`y pressed as the Inbox opens with a long command that came ${waited} ms before ${locked ? 'does nothing on its card, and answers it once it could be read' : 'answers it at once'} (#3174)`, async ({ page }) => {
+for (const { waited, long = true, frozen } of [
+  { waited: 0 },
+  { waited: 60_000 },
+  { waited: 0, frozen: 'before it is drawn' },
+  { waited: 0, frozen: 'before the key is heard' },
+  { waited: 0, long: false, frozen: 'before it is drawn' },
+  { waited: 0, long: false, frozen: 'before the key is heard' },
+] as { waited: number; long?: boolean; frozen?: Frozen }[])
+  test(`y pressed as the Inbox opens with a ${long ? 'long' : 'short'} command that came ${waited} ms before ${waited === 0 ? `does nothing on its ${long ? 'card' : 'line'}, and answers it once it could be read` : 'answers it at once'}${frozen ? `, though the window stands still ${frozen} (#3297)` : ' (#3174)'}`, async ({ page }) => {
     const { a } = await threeSessions(page)
-    await emit(page, requested(a, 'ra', LONG))
+    const command = long ? LONG : 'rm -rf build'
+    await emit(page, requested(a, 'ra', command))
     await expect(page.getByTestId('count-waiting')).toContainText('1')
-    await pressOnceShown(page, [], { where: '[data-testid="inbox-right"] [data-testid="approval-detail"]', says: LONG.trim() }, 'y', { id: a, waited })
-    if (!locked) return expect.poll(() => answers(page)).toEqual(['ra:allow'])
+    const where = long ? '[data-testid="inbox-right"] [data-testid="approval-detail"]' : `[data-testid="inbox-approval-what-${a}"]`
+    await pressOnceShown(page, [], { where, says: command.trim() }, 'y', { opening: { id: a, waited }, frozen })
+    if (waited > 0) return expect.poll(() => answers(page)).toEqual(['ra:allow'])
     expect(await answers(page)).toEqual([])
-    await expect(page.getByTestId(`inbox-approve-open-${a}`)).toBeVisible()
-    await expect(page.getByTestId('inbox-right').getByTestId('approve-allow')).toBeEnabled()
+    await expect(long ? page.getByTestId('inbox-right').getByTestId('approve-allow') : page.getByTestId(`inbox-approve-allow-${a}`)).toBeEnabled()
+    await expect(page.getByTestId(`inbox-approve-open-${a}`)).toHaveCount(long ? 1 : 0)
     await page.keyboard.press('y')
     await expect.poll(() => answers(page)).toEqual(['ra:allow'])
   })
 
-for (const place of ['session', 'Inbox'] as const)
-  test(`y does nothing to a request that has just taken the place of one answered elsewhere, on its card in the ${place} (#3094)`, async ({ page }) => {
+for (const { place, frozen } of [{ place: 'session' }, { place: 'session', frozen: 'before the key is heard' }, { place: 'Inbox' }] as { place: 'session' | 'Inbox'; frozen?: Frozen }[])
+  test(`y does nothing to a request that has just taken the place of one answered elsewhere, on its card in the ${place}${frozen ? `, though the window stands still ${frozen} (#3297)` : ' (#3094)'}`, async ({ page }) => {
     const { b, front } = await threeSessions(page)
     const id = place === 'Inbox' ? b : front
     await emit(page, requested(id, 'r1', LONG))
@@ -186,7 +208,7 @@ for (const place of ['session', 'Inbox'] as const)
     else await page.getByTestId('chat-stream').click()
     await expect(page.getByTestId('approval-detail')).toContainText(LONG.trim())
     const card = place === 'Inbox' ? '[data-testid="inbox-right"] [data-testid="approval-detail"]' : '[data-testid="approval-detail"]'
-    await pressOnceShown(page, [resolved(id, 'r1'), requested(id, 'r2', `echo two && ${LONG}`)], { where: card, says: 'echo two' }, 'y')
+    await pressOnceShown(page, [resolved(id, 'r1'), requested(id, 'r2', `echo two && ${LONG}`)], { where: card, says: 'echo two' }, 'y', { frozen })
     expect(await answers(page)).toEqual([])
     await expect(async () => {
       await page.keyboard.press('y')
