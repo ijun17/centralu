@@ -133,9 +133,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.listExternalSessions', {
     rights: 'everyday',
     route: project((r, q) => q.externalSessions(r)),
-    handler: async ({ projectId, tool, limit }, { externals }) => {
-      return externals.listExternalSessions(projectId, tool, limit)
-    },
+    handler: async ({ projectId, tool, limit }, { externals }) => externals.listExternalSessions(projectId, tool, limit),
   }),
   declare('agents.sleepPolicy', {
     rights: 'everyday',
@@ -200,9 +198,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
       (r, q) => q.sessions(r),
       (p, q) => ({ ...p, orderedIds: Array.isArray(p.orderedIds) ? p.orderedIds.map((id) => q.strip(id, 'A session in the order')) : p.orderedIds }),
     ),
-    handler: async ({ projectId, orderedIds }, { layout }) => {
-      return layout.reorderSessions(projectId, orderedIds)
-    },
+    handler: async ({ projectId, orderedIds }, { layout }) => layout.reorderSessions(projectId, orderedIds),
   }),
   declare('sessions.list', {
     rights: 'everyday',
@@ -223,9 +219,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('sessions.clearError', {
     rights: 'window',
     route: session(),
-    handler: async ({ sessionId, ...mark }, { sessionSettings }) => {
-      return { ok: true as const, ...sessionSettings.clearError(sessionId, mark) }
-    },
+    handler: async ({ sessionId, ...mark }, { sessionSettings }) => ({ ok: true as const, ...sessionSettings.clearError(sessionId, mark) }),
   }),
   declare('sessions.stopContinue', {
     rights: 'window',
