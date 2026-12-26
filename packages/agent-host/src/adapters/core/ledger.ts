@@ -2,7 +2,7 @@ import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { INTERRUPTED_BY_TOOL, type AgentProcess, type EventSink, type InputObserver, type InputOrigin, type InputReports } from '../contract.js'
 import { InputReceipts } from '../input-receipts.js'
-import { QUEUED_AT_STOP, stopNotEnded } from '../session-kit.js'
+import { QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotEnded } from '../session-kit.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
 import { isMissingProgram, SessionProcess, toolNotInstalled, type ToolStart } from './tool-process.js'
 
@@ -321,7 +321,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     const open = this.phase !== 'closed'
     this.phase = 'closed'
     if (open) this.wire.releaseCards()
-    this.queue.length = 0
+    this.dropQueue(QUEUED_AT_CLOSE, true)
     const turn = this.turn
     this.turn = null
     if (turn) {

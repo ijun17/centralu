@@ -2,7 +2,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL, type EventSink, type InputObserver, type InputReports } from '../contract.js'
 import { InputReceipts, type InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
-import { QUEUED_AT_STOP, stopNotConfirmed, stopNotEnded } from '../session-kit.js'
+import { QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotConfirmed, stopNotEnded } from '../session-kit.js'
 import { STOP_CONFIRM_MS } from './ledger.js'
 import type { MidTurnInput, MidTurnWire, ToolTurnEnding } from './seam.js'
 
@@ -103,9 +103,7 @@ export class MidTurnLedger {
   }
 
   private drain(): void {
-    if (this.closed) {
-      return this.receipts.fail(idsOf(this.queue.splice(0)), new Error(PROCESS_ENDED))
-    }
+    if (this.closed) return this.receipts.fail(idsOf(this.queue.splice(0)), new Error(PROCESS_ENDED))
     while (this.phase !== 'opening' && !this.blocking) {
       const next = this.queue.shift()
       if (!next) return
@@ -317,7 +315,7 @@ export class MidTurnLedger {
   async dispose(): Promise<void> {
     this.close()
     this.wire.connectionEnded()
-    this.unanswered.clear()
+    this.inputs?.dropped(idsOf(this.queue), QUEUED_AT_CLOSE, true)
     this.queue = []
     await (this.wire.close?.() ?? Promise.resolve()).finally(() => this.lose())
   }

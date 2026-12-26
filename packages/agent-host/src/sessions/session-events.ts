@@ -185,8 +185,8 @@ export class SessionEvents {
   }
 
   private retire(sessionId: string, handle: SessionHandle): void {
-    this.turnStarts.closed(sessionId)
     void handle.dispose().catch(() => {})
+    this.turnStarts.closed(sessionId)
     this.host.dropHandle(sessionId)
     this.own().processes.running.delete(sessionId)
     this.own().restartPolicy.trustRestartNotice.delete(sessionId)
@@ -201,7 +201,7 @@ export class SessionEvents {
   }
 
   private noteInput(sessionId: string, inputId: string, source: InputSource, row: number | null = null): void {
-    const busy = inTurn(this.host.meta.get(sessionId)?.state ?? 'idle')
+    const busy = inTurn(this.host.meta.get(sessionId)?.state ?? 'idle') && !this.own().cards.cardRests.resting(sessionId)
     this.turnStarts.given(sessionId, inputId, source, row, !busy)
     const merges = this.host.handles.get(sessionId)?.turnInputs === undefined
     if (source === 'person' && merges && busy) this.turnStarts.joinedByPerson(sessionId)

@@ -473,8 +473,16 @@ describe('a tool that takes input mid-turn: the exit and the close', () => {
     blocked.give('/compact')
     await tick()
     blocked.give('b')
-    await blocked.ledger.dispose()
+    await tick()
+    blocked.wire.writes[0]!.reply.resolve(undefined)
+    await tick()
+    const gone = deferred()
+    blocked.wire.close = () => gone.promise
+    const closing = blocked.ledger.dispose()
     expect(blocked.events.at(-1)).toMatchObject({ type: 'notice', level: 'warning', text: expect.stringContaining('were still queued when the session closed') })
+    gone.resolve()
+    await closing
+    expect(blocked.events.filter((e) => e.type === 'notice')).toHaveLength(1)
   })
 
   it('what is sent while the close waits for the process goes back, and a tracked input fails (#3141)', async () => {

@@ -15,6 +15,7 @@ export function undeliveredNotice(sessionId: string, count: number, when: string
 }
 
 export const QUEUED_AT_STOP = 'were still queued when the turn stopped'
+export const QUEUED_AT_CLOSE = 'were still queued when the session closed'
 
 export class PendingCards<T> {
   private readonly cards = new Map<string, T>()

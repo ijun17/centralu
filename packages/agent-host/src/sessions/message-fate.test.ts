@@ -25,6 +25,7 @@ const RULES = {
   order: 'the words come back in the order written',
   stop: 'a Stop gives back what the tool does not hold',
   refused: 'a message the tool refuses is given back at once',
+  early: 'a close gives back at its start what the tool was never handed',
   before: 'the loss is said before the error that caused it',
   update: 'an update goes on with a turn only if the tool took its message',
   mail: 'a mail counts as delivered exactly when the tool took it',
@@ -93,6 +94,11 @@ class Session {
     if (!this.w.host.processes.processesClosing.has(this.id)) this.unbegun = tools.get(this.id)?.running.length === 0 && ![...this.messages.values()].some((m) => m.mail && m.sent === null)
     if (this.going) return
     this.w.closing.set(this.id, new Promise((r) => (this.going = r)))
+    const waiting = this.open()
+    if ((tools.get(this.id)?.held.length ?? 0) > 0) return
+    this.checks.push(() => {
+      for (const [text, m] of waiting) if (m.sent && m.taken + m.back === 0) this.breaks('early', text)
+    })
   }
   letGo(): void {
     this.going?.()

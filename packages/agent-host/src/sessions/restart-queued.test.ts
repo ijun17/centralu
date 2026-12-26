@@ -7,7 +7,7 @@ import type { TestHost } from '../test-host.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 type Frame = Record<string, unknown>
-type Run = { model: string | undefined; read: { uuid: string; text: string }[]; closed: boolean; say(...frames: Frame[]): void }
+type Run = { model: string | undefined; read: { uuid: string; text: string }[]; closed: boolean; say(...frames: Frame[]): void; ends(): void }
 const RECEIPTS = ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1']
 const cli = vi.hoisted((): { version: string; runs: Run[]; used: number | undefined; receipts: boolean } => ({ version: '2.1.282', runs: [], used: 150_000, receipts: true }))
 
@@ -24,6 +24,10 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
         inbox.push(...frames)
         wake()
       },
+      ends: () => {
+        run.closed = true
+        wake()
+      },
     }
     cli.runs.push(run)
     run.say({ type: 'system', subtype: 'init', session_id: options.resume ?? `conversation-${cli.runs.length}`, claude_code_version: cli.version, capabilities: cli.receipts ? RECEIPTS : [], slash_commands: [] })
@@ -38,10 +42,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
         }
       },
       interrupt: async () => ({ cancelled: [], still_queued: [] }),
-      close: () => {
-        run.closed = true
-        wake()
-      },
+      close: () => run.ends(),
       supportedCommands: async () => [],
       getContextUsage: async () => (cli.used === undefined ? undefined : { totalTokens: cli.used, maxTokens: 200_000 }),
     }
@@ -302,6 +303,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
       await host.tenure.disposeAll()
       startHost()
     }
+    const givenBack = () => events.flatMap((e) => (e.type === 'notice' && e.sessionId === id && e.undelivered ? [e.undelivered] : []))
     const LOST = { interruption: { reason: 'interrupted', undelivered: true } }
 
     it.each([['an update', true], ['a quit', false]])('%s hands the message back and leaves the session at rest, with no turn to continue', async (_how, update) => {
@@ -312,7 +314,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
       expect(folder.turns()).toBeNull()
       expect(host.tenure.updateContinued()).toEqual([])
       expect(session()).toMatchObject({ state: 'waiting_input', ...LOST })
-      expect(events.flatMap((e) => (e.type === 'notice' && e.sessionId === id && e.undelivered ? [e.undelivered] : []))).toEqual([['and the docs']])
+      expect(givenBack()).toEqual([['and the docs']])
     })
 
     const hears = async (heard: (e: NormalizedEvent) => boolean, say: () => void) => {
@@ -337,6 +339,51 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
         await eventually(() => run().read.length === before + 1)
       },
     }
+    it('hands the message back also when a card of Centralu stood at rest as it came (#3305)', async () => {
+      await restsOnCliWithReceipts()
+      void host.cards.hostCards.askHost(id, { kind: 'other', raw: 'One asks Two' }, undefined, { requestId: 'xp-1' })
+      expect(session().state).toBe('waiting_approval')
+      await person('and the docs')
+      await nextHost(true)
+      expect(folder.turns()).toBeNull()
+      expect(givenBack()).toEqual([['and the docs']])
+    })
+
+    it('hands the message back also when a /goal the CLI does not offer came before it (#3305)', async () => {
+      await restsOnCliWithReceipts()
+      await host.inputs.send(id, '/goal ship it', undefined, { fromPerson: true })
+      await person('and the docs')
+      await nextHost(true)
+      expect(folder.turns()).toBeNull()
+      expect(givenBack()).toEqual([['and the docs']])
+    })
+
+    describe('of a CLI that tells neither what it began nor what it answers', () => {
+      beforeEach(async () => {
+        ends()
+        await eventually(() => session().state === 'waiting_input')
+        cli.version = '2.1.263'
+        cli.receipts = false
+        await host.processes.restartSession(id)
+        await host.inputs.send(id, 'first', undefined, { fromPerson: true })
+        await eventually(() => run().read.some((x) => x.text.includes('first')))
+      })
+
+      it('a crash does not hand back the message it ran (#3305)', async () => {
+        await hears(spoken, () => run().say({ type: 'assistant', parent_tool_use_id: null, message: { id: 'a', role: 'assistant', content: [{ type: 'text', text: 'on it' }] } }))
+        await hears((e) => e.type === 'error' && e.error.code === 'adapter_crashed', () => run().ends())
+        expect(givenBack()).toEqual([])
+      })
+
+      it('a message a sign-in refresh failed goes back at a close (#3305)', async () => {
+        await hears((e) => e.type === 'notice' && e.label === 'sign-in refresh', () =>
+          run().say({ type: 'result', subtype: 'success', is_error: true, result: 'Another Claude Code process is refreshing the sign-in', modelUsage: {}, total_cost_usd: 0 }))
+        await nextHost(true)
+        expect(folder.turns()).toBeNull()
+        expect(givenBack()).toEqual([['first']])
+      })
+    })
+
     it.each(Object.keys(begins))('an update still continues the turn when %s, and a message queued behind it is handed back', async (how) => {
       await restsOnCliWithReceipts()
       await begins[how]!()

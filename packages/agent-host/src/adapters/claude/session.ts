@@ -282,11 +282,11 @@ export class ClaudeSession implements SessionHandle {
     this.servers.noteAppCalls(msg)
     if (m.type === 'assistant') this.raceRetry.seen(msg as RaceMsg)
     let events = this.stream.push(msg)
+    const listed = m.type === 'result' && Array.isArray(m.user_message_uuids) ? m.user_message_uuids.filter((x): x is string => typeof x === 'string') : []
+    const named = listed.length === 0 && m.user_message_uuid ? [m.user_message_uuid] : listed
     if (m.type === 'result') {
       Object.assign(this.modelUsage, m.modelUsage)
-      const named = Array.isArray(m.user_message_uuids) ? m.user_message_uuids.filter((x): x is string => typeof x === 'string') : []
-      const ids = named.length === 0 && m.user_message_uuid ? [m.user_message_uuid] : named
-      if (this.quiet.tookResult(ids, m.num_turns === 0) && !this.cliTurnRan) {
+      if (this.quiet.tookResult(named, m.num_turns === 0) && !this.cliTurnRan) {
         this.ledger.said(events.filter((e) => e.type !== 'turn_complete' && e.type !== 'usage_update'))
         this.schedules.arm()
         void this.reportContext(q)
@@ -296,11 +296,13 @@ export class ClaudeSession implements SessionHandle {
       this.turnNamed = false
     }
     const retrying = m.type === 'result' && this.raceRetry.afterResult(msg as RaceMsg)
-    if (retrying) this.opts.inputs?.lost(uuidsOf(this.raceRetry.held))
-    const took = !retrying && this.tracks ? (Array.isArray(m.user_message_uuids) ? m.user_message_uuids.filter((id): id is string => typeof id === 'string') : []) : null
+    if (retrying) {
+      const held = uuidsOf(this.raceRetry.held)
+      for (const id of held) this.personInputs.delete(id)
+      this.opts.inputs?.lost(held)
+    }
+    const took = !retrying && this.tracks ? listed : null
     if (m.type === 'result' && !retrying) {
-      const result = msg as { user_message_uuid?: string; user_message_uuids?: string[] }
-      const named = result.user_message_uuids ?? (result.user_message_uuid ? [result.user_message_uuid] : [])
       const first = [...this.personInputs.keys()].findIndex((id) => named.includes(id))
       if (first > 0) for (const id of [...this.personInputs.keys()].slice(0, first)) this.answered(id)
       for (const id of named) this.answered(id)
@@ -309,11 +311,9 @@ export class ClaudeSession implements SessionHandle {
     }
     let completedInputs: string[] | undefined
     if (m.type === 'result' && !retrying && this.ledger.tracking && events.some((e) => e.type === 'turn_complete' || e.type === 'error')) {
-      const result = msg as { user_message_uuid?: string; user_message_uuids?: string[] }
-      const ids = result.user_message_uuids ?? []
       const failure = events.find((e) => e.type === 'error')
-      if (ids.length && failure?.type === 'error') this.cancelParentNotes(new Error(failure.error.message))
-      else if (ids.length) completedInputs = ids
+      if (listed.length && failure?.type === 'error') this.cancelParentNotes(new Error(failure.error.message))
+      else if (listed.length) completedInputs = listed
     }
     if (retrying) events = events.filter((e) => e.type !== 'error')
     if (m.type === 'result') this.ledger.endSaid(events, completedInputs, took)
@@ -418,7 +418,7 @@ export class ClaudeSession implements SessionHandle {
   }
 
   private untrackedInputs(): number {
-    return this.queue.filter(ofPerson).length + this.personInputs.size
+    return [...this.queue, ...this.raceRetry.held].filter(ofPerson).length + this.personInputs.size
   }
 
   nudge(text: string): boolean {

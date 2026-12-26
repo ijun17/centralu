@@ -101,12 +101,9 @@ export class ClaudeRaceRetry {
     return read
   }
 
-  cancel(): number {
-    if (!this.retry) return 0
-    clearTimeout(this.retry.timer)
-    const n = this.retry.texts.length
+  cancel(): void {
+    if (this.retry) clearTimeout(this.retry.timer)
     this.retry = null
-    return n
   }
 
   dropNotes(): void {

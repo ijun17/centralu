@@ -1,6 +1,6 @@
 import type { NormalizedEvent, TurnBy } from '@cc/protocol'
 import type { InputReports } from '../adapters/contract.js'
-import { undeliveredNotice } from '../adapters/session-kit.js'
+import { QUEUED_AT_CLOSE, undeliveredNotice } from '../adapters/session-kit.js'
 
 export type InputSource = TurnBy | 'centralu'
 
@@ -8,7 +8,7 @@ type Input = { sessionId: string; source: InputSource; row: number | null; taken
 
 export class TurnStarts {
   private readonly inputs = new Map<string, Input>()
-  private readonly running = new Map<string, { by: TurnBy | null; inputs: readonly string[] }>()
+  private readonly running = new Map<string, { by: TurnBy | null; inputs: readonly Input[] }>()
 
   constructor(
     private readonly wordsIn: (sessionId: string, row: number) => string | null,
@@ -16,8 +16,9 @@ export class TurnStarts {
   ) {}
 
   given(sessionId: string, inputId: string, source: InputSource, row: number | null, atRest: boolean): void {
-    this.inputs.set(inputId, { sessionId, source, row, taken: false })
-    if (atRest) this.running.set(sessionId, { by: null, inputs: [...(this.running.get(sessionId)?.inputs ?? []), inputId] })
+    const input: Input = { sessionId, source, row, taken: false }
+    this.inputs.set(inputId, input)
+    if (atRest) this.running.set(sessionId, { by: null, inputs: [...(this.running.get(sessionId)?.inputs ?? []).filter((i) => !i.taken), input] })
   }
 
   reports(sessionId: string): InputReports {
@@ -32,13 +33,13 @@ export class TurnStarts {
   }
 
   neverBegan(sessionId: string): () => boolean {
-    const opening = this.known(this.running.get(sessionId)?.inputs ?? [])
+    const opening = this.running.get(sessionId)?.inputs ?? []
     return () => opening.some((i) => i.row !== null) && opening.every((i) => !i.taken)
   }
 
   closed(sessionId: string): void {
     const ids = this.of(sessionId)
-    this.giveBack(sessionId, ids, 'were still queued when the session closed', true)
+    this.giveBack(sessionId, ids, QUEUED_AT_CLOSE, true)
     for (const id of ids) this.inputs.delete(id)
   }
 
@@ -56,7 +57,7 @@ export class TurnStarts {
   opened(sessionId: string, started: readonly string[], previous: TurnBy | null): void {
     const own = started.filter((id) => this.inputs.get(id)?.source !== 'centralu')
     const by = own.length > 0 ? (own.every((id) => this.inputs.get(id)?.source === 'agentMail') ? 'agentMail' : 'person') : started.length > 0 ? previous : 'person'
-    this.running.set(sessionId, { by, inputs: started })
+    this.running.set(sessionId, { by, inputs: this.known(started) })
   }
 
   joinedByPerson(sessionId: string): void {
