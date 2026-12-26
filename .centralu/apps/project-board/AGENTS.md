@@ -1000,7 +1000,7 @@ looked into).
   one that landed the newest commit of the red run, for an infrastructure failure too; it is posted into that session as its notices
   are, and seen by its watch command. Both landed by hand: only the issue remains. The hunt then ends `reported`.
 - **A report begun is finished** (#3324): what it says is noted (`guard.acting`) before the issue is filed, and one write adds the
-  message, ends the hunt and clears the note (nothing when another driver cleared it meanwhile). The guard finishes a noted report before
+  message, ends the hunt and clears the note (nothing when the note is no longer this red's: another driver finished it). The guard finishes a noted report before
   it judges main again, whatever main's state is now; main's runs are counted at every step, so a report GitHub refuses holds no landing.
   Before an issue is filed it is looked for among the repository's newest 100 issues and pull requests (its title, and the red commit in
   its body), so a stop, or an answer of GitHub's that was lost, does not file it again.

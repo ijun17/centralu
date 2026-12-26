@@ -239,7 +239,6 @@ export async function guardTick({ q, update, now = clock(), renew, act, dir = QU
   }
   if (hunt && !hunt.endedAt) return await stepHunt({ hunt, ...ctx })
   if (hunted.includes(red.headSha)) {
-    save({})
     return { did: 'acted', outcome: hunt?.outcome ?? null }
   }
   const lastGreen = green ?? g.green ?? null
@@ -279,7 +278,6 @@ export async function guardTick({ q, update, now = clock(), renew, act, dir = QU
     }
     if ((red.attempt ?? 1) <= rerun.attempt) {
       if (now - Date.parse(rerun.at) <= RERUN_STUCK_MS) {
-        save({})
         return { did: 'waiting', run: red.id }
       }
       return stop(`it is ${failure} (${what}), and the rerun asked for at ${rerun.at.slice(11, 16)} UTC has not started.`)

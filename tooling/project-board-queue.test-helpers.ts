@@ -261,7 +261,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   if (st.finishedElsewhere) {
     const fs = require('node:fs')
     const q = JSON.parse(fs.readFileSync(st.finishedElsewhere, 'utf8'))
-    q.guard = { hunted: [q.guard.acting.red] }
+    q.guard = { hunted: [q.guard.acting.red], acting: { red: 'f'.repeat(40) } }
     fs.writeFileSync(st.finishedElsewhere, JSON.stringify(q))
   }
   write(['issue', body.title])

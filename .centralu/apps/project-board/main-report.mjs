@@ -73,7 +73,7 @@ export async function actOnRed({ red, culprit, how, why }, { now = clock(), ref,
   const issue = filed ?? (await createIssue(repo, wanted))
   const at = new Date(now).toISOString()
   update((q) => {
-    if (!q.guard?.acting) return
+    if (q.guard?.acting?.red !== red.red) return
     const item = (culprit && landedItem(q, culprit.sha, culprit.subject)) ?? landedItem(q, red.red)
     const failure = `${ref(repo, issue.number)} has the failure.`
     const text = culprit

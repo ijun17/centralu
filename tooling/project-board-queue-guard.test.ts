@@ -529,7 +529,7 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     expect(mainRedNotices()).toEqual([])
   })
 
-  it('says nothing again when another driver finished the report while GitHub was filing the issue', async () => {
+  it('says nothing again when another driver finished the report and began the next while GitHub was filing the issue', async () => {
     const repo = twoCommits()
     const [a, b] = repo.shas as [string, string]
     seedQueue([landedBy('first', 81, a), landedBy('newest', 82, b)])
@@ -537,7 +537,7 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     await until(() => issues().length > 0, 'the issue')
     await polls(6)
     expect(mainRedNotices()).toEqual([])
-    expect(guardOnDisk().hunted).toEqual([a])
+    expect(guardOnDisk()).toMatchObject({ hunted: [a], acting: { red: 'f'.repeat(40) } })
     expect(issues()).toHaveLength(1)
   })
 
