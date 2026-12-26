@@ -230,6 +230,14 @@ describe('messagesToChat — restoration', () => {
     expect(items.map((i) => (i as { text: string }).text)).toEqual(['Earlier messages were compacted here'])
   })
 
+  const sized = { type: 'compaction', failed: false, before: 230_000, after: 51_400 }
+  it.each([
+    ['live', () => feed([sized])],
+    ['read back', () => messagesToChat([row(1, 'marker', sized)])],
+  ])('a compaction that carries sizes says none, %s (#3183)', (_, items) => {
+    expect(items()).toMatchObject([{ kind: 'mark', mark: 'compaction', text: 'Earlier messages were compacted here' }])
+  })
+
   it('neighboring reasoning rows stay separate thoughts and keep their stored numbers as keys (#77)', () => {
     const items = messagesToChat([
       row(1, 'reasoning', { type: 'reasoning_delta', text: '**Path review**' }, 'assistant'),
