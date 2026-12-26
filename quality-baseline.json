@@ -87,27 +87,27 @@
       "packages/agent-host/src/adapters/claude/session.ts": 29,
       "packages/ui/src/store/store.ts": 29,
       "packages/agent-host/src/main.ts": 28,
-      "packages/agent-host/src/sessions/session-start.ts": 28,
       "packages/ui/src/features/session/chat-stream/ChatStream.tsx": 28,
       "packages/agent-host/src/adapters/claude/index.ts": 27,
       "packages/agent-host/src/adapters/codex/session.ts": 27,
-      "packages/agent-host/src/adapters/opencode/index.ts": 27
+      "packages/agent-host/src/adapters/opencode/index.ts": 27,
+      "packages/agent-host/src/dev-services/store.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 737,
+      "packages/protocol/src/index.ts": 738,
       "packages/protocol/src/client.ts": 275,
       "packages/agent-host/src/adapters/contract.ts": 262,
-      "packages/agent-host/src/dev-services/store.ts": 200,
+      "packages/agent-host/src/dev-services/store.ts": 201,
       "packages/ui/src/store/store.ts": 191,
       "packages/agent-host/src/kernel/json-value.ts": 155,
-      "packages/agent-host/src/os/real.ts": 143,
+      "packages/agent-host/src/os/real.ts": 144,
       "packages/agent-host/src/temp-dir.test-helpers.ts": 123,
-      "packages/agent-host/src/test-host.ts": 108,
+      "packages/agent-host/src/test-host.ts": 109,
       "packages/core/src/index.ts": 101,
       "packages/agent-host/src/kernel/rpc-error.ts": 90,
       "packages/platform/src/ports/index.ts": 84,
       "packages/agent-host/src/rpc.ts": 82,
-      "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 78,
+      "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 79,
       "packages/ui/src/components/Button.tsx": 78
     }
   }

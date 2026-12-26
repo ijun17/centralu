@@ -78,11 +78,10 @@ describe('the past conversations of a folder', () => {
       },
     }))
     const rows = await adapter.listExternalSessions('/work', 10)
-    expect([...rows]).toEqual([
+    expect(rows).toEqual([
       { externalId: 'new', title: 'Newer', updatedAt: at('2026-11-02T10:00:00.000Z') },
       { externalId: 'old', title: 'Older', updatedAt: at('2026-11-01T10:00:00.000Z') },
     ])
-    expect(rows.complete).toBe(true)
     expect(asked(peers[0]!, 'session/list')).toEqual({ cwd: '/work' })
     expect(ended(peers[0]!)).toBe(true)
   })
@@ -100,15 +99,6 @@ describe('the past conversations of a folder', () => {
       },
     }))
     expect((await adapter.listExternalSessions('/work', 10)).map((s) => s.externalId)).toEqual(['here', 'spelled'])
-  })
-
-  it('is complete only when every page was read, none was cut by the limit and no row of another folder was left out', async () => {
-    const row = (sessionId: string, cwd = '/work') => ({ sessionId, cwd, updatedAt: '2026-11-02T00:00:00.000Z' })
-    const complete = async (answer: (params: Record<string, unknown>) => unknown, limit = 10) => (await fake((_m, params) => ({ result: answer(params) })).adapter.listExternalSessions('/work', limit)).complete
-    expect(await complete(() => ({ sessions: [row('a')] }))).toBe(true)
-    expect(await complete(() => ({ sessions: [row('a'), row('b', '/other')] }))).toBe(false)
-    expect(await complete(() => ({ sessions: [row('a'), row('b')] }), 1)).toBe(false)
-    expect(await complete((params) => ({ sessions: [row(`p${Number(params.cursor ?? 0)}`)], nextCursor: `${Number(params.cursor ?? 0) + 1}` }), 100)).toBe(false)
   })
 
   it("finds the project's conversation under a link to its folder, by the folder's real path", async () => {

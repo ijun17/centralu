@@ -1,11 +1,12 @@
 import type { Os } from '../../os/port.js'
 import { filesUnder, moveFile, removeEmptyFolders, type FolderPair, type MoveNotice, type ToolRecords } from '../folder-records.js'
+import { claudeConfigDir } from './lsp-plugins.js'
 
 export const claudeKey = (cwd: string): string => cwd.replace(/[^a-zA-Z0-9]/g, '-')
 
 const CLAUDE_KEY_MAX = 200
 
-export function claudeRecords(os: Os, configDir: string): ToolRecords {
+export function claudeRecords(os: Os, configDir: string = claudeConfigDir()): ToolRecords {
   const join = (...parts: string[]) => os.paths.path.join(...parts)
   const keyDirs = (f: FolderPair) => ({ from: join(configDir, 'projects', claudeKey(f.from)), to: join(configDir, 'projects', claudeKey(f.to)) })
   return {

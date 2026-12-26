@@ -23,7 +23,7 @@ import { listCodexModels } from './models.js'
 import { raceTimeout } from '../../timing.js'
 import { CodexSession, LAZY_RESUME_WAIT_MS } from './session.js'
 import { CODEX_SURFACE } from './surface.js'
-import { CODEX_SUBAGENT_TOOL } from './thread-open.js'
+import { CODEX_SUBAGENT_TOOL, NO_ROLLOUT } from './thread-open.js'
 import { CODEX_TOOL_TIMEOUT_SEC, permissionOptionsFor, repoFilesConfig } from './launch-config.js'
 import type { SandboxGit } from './sandbox.js'
 
@@ -137,7 +137,7 @@ export class CodexAdapter implements AgentAdapter {
       try {
         await client.request('thread/delete', { threadId: externalId })
       } catch (e) {
-        if (!/no rollout found/i.test((e as Error).message)) throw e
+        if (!NO_ROLLOUT.test((e as Error).message)) throw e
       }
     })
   }

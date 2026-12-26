@@ -6,7 +6,7 @@ import type {
   AgentSpawnSpec,
   CreateSessionOpts,
   EventSink,
-  ExternalSessionList,
+  ExternalSessionSummary,
   HistoryMessage,
   LaunchSettings,
   LocalUsage,
@@ -52,8 +52,8 @@ export abstract class AcpAdapter implements AgentAdapter {
     return JSON.stringify({ v: 1, cwd: settings.cwd, permission: settings.permissionPreset, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles })
   }
 
-  listExternalSessions(cwd: string, limit: number): Promise<ExternalSessionList> {
-    return once(this.listing, `${cwd}:${limit}`, () => this.lookup(cwd, (l) => listConversations(l, this.profile.descriptor.label, this.profile.shape, cwd, limit)))
+  listExternalSessions(cwd: string, limit: number): Promise<ExternalSessionSummary[]> {
+    return once(this.listing, `${cwd}:${limit}`, () => this.lookup(cwd, (l) => listConversations(l, this.profile.descriptor.label, cwd, limit)))
   }
 
   readExternalHistory(externalId: string, cwd: string, limit: number): Promise<HistoryMessage[]> {
@@ -68,7 +68,7 @@ export abstract class AcpAdapter implements AgentAdapter {
   }
 
   private readonly replays = new Map<string, HistoryMessage[]>()
-  private readonly listing = new Map<string, Promise<ExternalSessionList>>()
+  private readonly listing = new Map<string, Promise<ExternalSessionSummary[]>>()
   private readonly reading = new Map<string, Promise<HistoryMessage[]>>()
   private readonly lookupsRunning = new Set<string>()
 

@@ -34,6 +34,10 @@ export function toolNotInstalled(label: string, install?: string): Error {
   return rpcError(install ? `${label} is not installed. ${install}` : `${label} is not installed.`, 'tool_not_installed')
 }
 
+export function conversationGone(label: string): Error {
+  return rpcError(`${label} has no record of this conversation`, 'conversation_gone')
+}
+
 export function isMissingProgram(err: unknown): boolean {
   const code: unknown = err instanceof Error ? Reflect.get(err, 'code') : undefined
   return code === 'ENOENT' || code === 'EACCES'

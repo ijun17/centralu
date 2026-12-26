@@ -549,7 +549,7 @@ describe('a setting changed mid-turn is applied once the turn ends (#164)', () =
   })
 })
 
-describe('when a tool\'s list is full, being absent from the list does not mean it is gone (#165)', () => {
+describe('being absent from a tool\'s list does not mean a conversation is gone (#165, #3321)', () => {
   class Listing extends Adapter {
     rows: { externalId: string; updatedAt: number }[] = []
     failWith: string | null = null
@@ -572,30 +572,20 @@ describe('when a tool\'s list is full, being absent from the list does not mean 
 
   const newer = (n: number) => Array.from({ length: n }, (_, i) => ({ externalId: `newer-${i}`, updatedAt: 1_000_000 - i }))
 
-  it('wakes a conversation even 250 newer conversations behind it', async () => {
+  it.each([['a full list', 250], ['a complete one, as when it began after the listing', 3]])('wakes a conversation that is not in %s', async (_list, rows) => {
     const id = await newSession()
     await mgr.processes.sleepSession(id)
-    listing.rows = newer(250)
+    listing.rows = newer(rows)
 
     const r = (await rpc('agents.resumeSession', { sessionId: id })) as { resumed: boolean; reason?: string }
     expect(r.reason).toBeUndefined()
     expect(r.resumed).toBe(true)
   })
 
-  it('when the list really is complete, still says "no record," as before', async () => {
+  it.each([['a full list', 250], ['a complete one', 3]])('when resuming fails for a different reason, returns the real error though it is not in %s', async (_list, rows) => {
     const id = await newSession()
     await mgr.processes.sleepSession(id)
-    listing.rows = newer(3)
-
-    const r = (await rpc('agents.resumeSession', { sessionId: id })) as { resumed: boolean; reason?: string }
-    expect(r.resumed).toBe(false)
-    expect(r.reason).toMatch(/has no record of this conversation/)
-  })
-
-  it('when resuming fails for a different reason, returns the real error even with a full list', async () => {
-    const id = await newSession()
-    await mgr.processes.sleepSession(id)
-    listing.rows = newer(250)
+    listing.rows = newer(rows)
     listing.failWith = 'API Error: 529 overloaded'
 
     const r = (await rpc('agents.resumeSession', { sessionId: id })) as { resumed: boolean; reason?: string }

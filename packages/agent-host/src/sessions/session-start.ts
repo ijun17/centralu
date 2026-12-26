@@ -1,5 +1,6 @@
 import type { HostTenure, RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
+import type { SessionArchive, SessionCards, SessionContext, SessionHandoff } from './sub-modules.js'
 import { hookSession, type HookAnswer, type MiniappHookPort, type HookPart, type HookPort } from './hooks.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { ToolRegistry } from './tool-registry.js'
@@ -7,7 +8,6 @@ import type { HostValues, RunningConfig, SessionCore, StartInFlight } from './se
 import { unfitError } from './tool-fit.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
-import type { SessionContext } from './context/port.js'
 import { launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
@@ -15,10 +15,8 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { leftText, startFailedOf, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
 import { recordStartingHub, startedFromHubKey } from '../links/starting-hub.js'
-import type { SessionCards } from './cards/port.js'
 import type { HandedOffBy, WakeRefused, SessionTexts } from './session-texts.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
-import type { SessionHandoff } from './handoff/port.js'
 import type { LaunchRecords } from './launch-records.js'
 import type { AgentTools } from './ports.js'
 import type { ToolQueries } from './tool-queries.js'
@@ -41,11 +39,12 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'd
 
 export type SessionStartsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'folderNotBeingRemoved' | 'openSession'>
+  readonly archive: Pick<SessionArchive, 'trash'>
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'lateTexts' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'approvalRules'>
   readonly context: Pick<SessionContext, 'autoCompactPlan'>
   readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent' | 'settleState' | 'turnStarts'>
-  readonly externals: Pick<ExternalConversations, 'externalGone' | 'holderOf' | 'importHistory' | 'syncImportedHistory'>
+  readonly externals: Pick<ExternalConversations, 'holderOf' | 'importHistory' | 'syncImportedHistory'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'writeNote'>
   readonly launchInputs: Pick<LaunchInputs, 'assistantMemory' | 'assistantSkills' | 'settingFilesFor'>
   readonly launches: Pick<LaunchRecords, 'codeIntelligenceOffFor' | 'openedWithFor' | 'rememberLaunchSettings' | 'runningCostFor'>
@@ -137,6 +136,9 @@ export class SessionStarts {
       const holder = this.own().externals.holderOf(params.resumeExternalId)
       if (holder) {
         throw rpcError(`This conversation is already open in the "${holder.name}" session — continue there`)
+      }
+      if (this.own().archive.trash.deletingConversation(params.tool, params.resumeExternalId)) {
+        throw rpcError('This conversation is being deleted from the archive, so it cannot be opened')
       }
     }
 
@@ -504,13 +506,6 @@ export class SessionStarts {
     }
 
     const t0 = Date.now()
-    const gone = await this.own().externals.externalGone(m, cwd)
-    const tCheck = Date.now() - t0
-    if (gone) {
-      return { session: m, resumed: false, reason: externalMissingReason(this.own().toolRegistry.toolLabel(m.tool), cwd) }
-    }
-
-    const tStartFrom = Date.now()
     try {
       await this.bringUp(m, {
         adapter,
@@ -545,19 +540,14 @@ export class SessionStarts {
     } catch (err) {
       const why = withdrawn()
       if (why) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused(why) }
-      const toldGone = err instanceof Error && Reflect.get(err, 'code') === 'conversation_gone'
-      if (toldGone && !startedOver) {
-        const again = await this.startOver(m)
-        if (again) return again
-      }
-      const gone = toldGone || (await withTimeout(this.own().externals.externalGone(m, cwd), GONE_CHECK_MS, 'Checking the tool').catch(() => false))
-      if (gone) {
-        return { session: m, resumed: false, reason: externalMissingReason(this.own().toolRegistry.toolLabel(m.tool), cwd) }
+      if (err instanceof Error && Reflect.get(err, 'code') === 'conversation_gone') {
+        const again = startedOver ? null : await this.startOver(m)
+        return again ?? { session: m, resumed: false, reason: externalMissingReason(this.own().toolRegistry.toolLabel(m.tool), cwd) }
       }
       const locked = (err as { code?: string }).code === 'conversation_locked'
       return { session: m, resumed: false, reason: errorMessage(err), lockedElsewhere: locked || undefined }
     }
-    const tStart = Date.now() - tStartFrom
+    const tStart = Date.now() - t0
     void this.own().toolQueries.listCommands(sessionId).catch(() => {})
 
     let tCatchup = 0
@@ -576,7 +566,7 @@ export class SessionStarts {
     }
     console.error(
       `[agent-host] resumed ${sessionId.slice(0, 8)} tool=${m.tool} ` +
-        `check=${tCheck}ms start=${tStart}ms catchup=${tCatchup}ms added=${added} total=${Date.now() - t0}ms`,
+        `start=${tStart}ms catchup=${tCatchup}ms added=${added} total=${Date.now() - t0}ms`,
     )
     return { session: m, resumed: true }
   }
@@ -597,8 +587,6 @@ function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSin
   const reason = launchRefusal(adapter.capabilities, adapter.descriptor.label, { projectTrusted: opts.projectTrusted, noSettingFiles: opts.noSettingFiles })
   return reason ? Promise.reject(unfitError(reason)) : adapter.createSession(opts, sink)
 }
-
-const GONE_CHECK_MS = 15_000
 
 const START_LIMIT_MS = 150_000
 

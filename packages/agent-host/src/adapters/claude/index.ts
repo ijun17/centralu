@@ -11,6 +11,7 @@ import { CLAUDE_AUTO_COMPACT_MAX } from './sdk-query.js'
 import { claudeApiUrl } from './api-url.js'
 import { ClaudeLinks, windowsStart, type ExeFs } from './exe-link.js'
 import { StartGate } from './start-gate.js'
+import { refuseIfGone } from './conversation-delete.js'
 import { deleteClaudeSession, listClaudeSessions, readClaudeHistory } from './history.js'
 import { readUsageFromAny, UNSUPPORTED, type UsageQuery } from './usage.js'
 import { readClaudeModels, type ModelQuery } from './models.js'
@@ -26,7 +27,6 @@ import { realOs } from '../../os/real.js'
 import type { ToolRecords } from '../folder-records.js'
 import { stillOld, updateItself, type UpdateRun } from '../self-update.js'
 import { claudeRecords } from './folder-records.js'
-import { claudeConfigDir } from './lsp-plugins.js'
 import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 import { ClaudeAccount } from './account.js'
 
@@ -170,7 +170,7 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   folderRecords(): ToolRecords {
-    return claudeRecords(realOs(), claudeConfigDir())
+    return claudeRecords(realOs())
   }
 
   listExternalSessions(cwd: string, limit: number) {
@@ -264,6 +264,7 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   async createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle> {
+    if (opts.resumeExternalId) await refuseIfGone(opts.resumeExternalId)
     const s = new ClaudeSession(opts.sessionId, opts, emit, this.launch)
     await s.start()
     return s
