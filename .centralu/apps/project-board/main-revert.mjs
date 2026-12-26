@@ -105,7 +105,7 @@ export async function actOnRed({ red, culprit, how, why }, { now = clock(), ref,
   update((q) => (q.guard = { ...(q.guard ?? {}), acting: { red: red.red, issue: issue.number } }))
   const at = new Date(now).toISOString()
   update((q) => {
-    const item = culprit ? landedItem(q, culprit.sha, culprit.subject) : null
+    const item = (culprit && landedItem(q, culprit.sha, culprit.subject)) ?? landedItem(q, red.red)
     const failure = `${ref(repo, issue.number)} has the failure.`
     const text = culprit
       ? `Merge queue: main went red after ${name} (${culprit.subject}) landed: ${failureLine(red)}. ${name} is the likely cause: ${how}. ${TIMING} ${CHOICE} ${failure}`

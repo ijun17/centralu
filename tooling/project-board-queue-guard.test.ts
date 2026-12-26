@@ -7,6 +7,7 @@ import { SLOW } from './test-timing.js'
 import { g, GIT_ENV, githubStandIn } from './git-fixture.test-helpers.js'
 import { guardDrives, queueBusy } from '../.centralu/apps/project-board/queue-driver.mjs'
 import { reachable, carried, cleanGreen, earlierFlakes, mainVerdict, nextStep, sortCommits } from '../.centralu/apps/project-board/main-guard.mjs'
+import { actOnRed } from '../.centralu/apps/project-board/main-revert.mjs'
 import { REPO_ROOT, R, SHA, ghCheck, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, IDLE_SERVER, NO_TIERS, FAST_LAND, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, stateOf, short2, watch, seedQueue, landed, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 
 describe('agents find the board tool for the gh command they would type', { timeout: 60_000 * SLOW }, () => {
@@ -134,7 +135,7 @@ function guardRuntime(repo: ReturnType<typeof mainRepo>, state: Gh, env: Record<
 }
 const guardOnDisk = () => (filesNamed(join(root, 'data'), 'merge-queue.json').length ? (queueOnDisk().guard ?? {}) : {})
 const issues = (): { title: string; body: string }[] => gh().issues ?? []
-const mainRedNotices = () => notices().filter((e) => e.kind === 'main-red') as unknown as { kind: string; text: string; owner: string | null }[]
+const mainRedNotices = () => notices().filter((e) => e.kind === 'main-red') as unknown as { kind: string; text: string; owner: string | null; to?: string }[]
 
 describe('the main guard finds what broke main after it landed (#1259)', { timeout: 120_000 * SLOW }, () => {
   it("reads every main run: the newest red over an older green, the newest green over an older red, and counts the unfinished", () => {
@@ -393,7 +394,7 @@ const redOn = (repo: ReturnType<typeof mainRepo>, sha: string) => ({
   branchRuns: { main: [mainRun(990, sha, 'failure'), mainRun(980, repo.green, 'success')] },
   jobs: { 990: [failedJob(31, 'verify')] },
 })
-const landedBy = (owner: string, pr: number, commit: string) => ({ repo: R, pr, lowers: [], owner, author: 'writer', state: 'merged', commit, title: `feat(ui): change ${pr}`, updatedAt: new Date().toISOString(), reruns: {} })
+const landedBy = (owner: string, pr: number, commit: string) => ({ repo: R, pr, lowers: [], owner, author: 'writer', notice: `address of ${owner}`, state: 'merged', commit, title: `feat(ui): change ${pr}`, updatedAt: new Date().toISOString(), reruns: {} })
 const branchesOf = (repo: ReturnType<typeof mainRepo>) => g(repo.origin, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n')
 
 describe('the main guard only reports what broke main (#3320)', { timeout: 120_000 * SLOW }, () => {
@@ -430,7 +431,7 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     expect(guardOnDisk().hunt).toMatchObject({ outcome: 'reported', issue: 501, culprit: { sha } })
   })
 
-  it('makes nothing when no commit is found', async () => {
+  it('makes nothing when no commit is found, and tells the session that landed the newest commit of the red run', async () => {
     const repo = twoCommits()
     seedQueue([landedBy('first', 81, repo.shas[0]!), landedBy('newest', 82, repo.shas[1]!)])
     guardRuntime(repo, { ...redOn(repo, repo.shas[1]!), branchRuns: { main: [mainRun(990, repo.shas[1]!, 'failure')] } })
@@ -439,10 +440,11 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     nothingMade(repo, 2)
     expect(issues().map((i) => i.title)).toEqual([`Main is red at ${repo.shas[1]!.slice(0, 7)}; the commit that caused it was not found`])
     expect(mainRedNotices()).toHaveLength(1)
+    expect(mainRedNotices()[0]).toMatchObject({ owner: 'newest', to: 'address of newest' })
     expect(mainRedNotices()[0]!.text).toContain('the commit that caused it was not found: no fully green commit of main is known')
   })
 
-  it("makes nothing for the runner's own failure", async () => {
+  it("makes nothing for the runner's own failure, and tells the session that landed the newest commit of the red run", async () => {
     const repo = twoCommits()
     seedQueue([landedBy('first', 81, repo.shas[0]!), landedBy('newest', 82, repo.shas[1]!)])
     const install = { id: 31, name: 'e2e (webkit 4/5)', status: 'completed', conclusion: 'failure', steps: [{ name: 'Install WebKit', conclusion: 'failure' }] }
@@ -452,7 +454,26 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     nothingMade(repo, 2)
     expect(issues()).toHaveLength(1)
     expect(mainRedNotices()).toHaveLength(1)
+    expect(mainRedNotices()[0]).toMatchObject({ owner: 'newest', to: 'address of newest' })
     expect(mainRedNotices()[0]!.text).toContain("an infrastructure failure, not a commit's")
+  })
+
+  it('tells the session of the newest commit when the likely one was landed by hand, and leaves only the issue when both were', async () => {
+    const told = async (items: Record<string, unknown>[], pr: number) => {
+      const events: { owner: string | null; pr: number; to?: string }[] = []
+      const q: Record<string, unknown> & { events: typeof events } = { seq: 0, items, events }
+      const red = { red: 'c'.repeat(40), jobs: ['verify'], kind: 'test' }
+      q.guard = { acting: { red: red.red, issue: 9 } }
+      await actOnRed({ red, culprit: { sha: 'a'.repeat(40), subject: `feat: a (#${pr})` }, how: 'x' }, { now: 0, ref: (_repo: string, n: number) => `#${n}`, update: (fn: (x: unknown) => unknown) => fn(q) })
+      expect(events).toHaveLength(1)
+      return events[0]
+    }
+    const newest = landedBy('newest', 82, 'c'.repeat(40))
+    expect(await told([newest], 81)).toMatchObject({ owner: 'newest', to: 'address of newest' })
+    expect(await told([landedBy('first', 81, 'a'.repeat(40)), newest], 81)).toMatchObject({ owner: 'first', to: 'address of first' })
+    const nobody = await told([landedBy('other', 80, 'b'.repeat(40))], 81)
+    expect(nobody).toMatchObject({ owner: null, pr: 81 })
+    expect(nobody).not.toHaveProperty('to')
   })
 
   it('names a chore(release) commit that changes brand.ts like any other', async () => {
