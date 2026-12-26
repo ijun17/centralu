@@ -4,7 +4,6 @@ import type { InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
 import { withAttachmentPaths, type InputObserver } from '../contract.js'
 import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer } from '@cc/protocol'
-import { refuseIfGone } from './conversation-delete.js'
 import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 import { ClaudeLinks } from './exe-link.js'
 import { StartGate } from './start-gate.js'
@@ -156,7 +155,6 @@ export class ClaudeSession implements SessionHandle {
 
     const exe = this.launch.executable()
     if (!exe) throw toolNotInstalled(CLAUDE_DESCRIPTOR.label, CLAUDE_DESCRIPTOR.install)
-    if (this.opts.resumeExternalId) await refuseIfGone(this.opts.resumeExternalId)
     const run = await this.launch.links.ensure(exe)
 
     this.servers.load()
