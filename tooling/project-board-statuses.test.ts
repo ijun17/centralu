@@ -117,10 +117,9 @@ describe('the board follows the work of its own tools (#2899)', { timeout: 60_00
 
   it('sweeps once a day by itself while the app runs, not at its first start', async () => {
     runtime(ghState({ ...pending(), openIssues: [{ number: 10 }], board: [] }), { ...STATUSES, PROJECT_BOARD_SWEEP_MS: '1000' })
-    for (let i = 0; i < 40 && !filesNamed(join(root, 'data'), 'board-sweep.json').length; i++) await polls(1)
+    await until(() => filesNamed(join(root, 'data'), 'board-sweep.json').length > 0, 'the first start on record')
     await polls(4)
     expect(statusOf(10)).toBeUndefined()
-    for (let i = 0; i < 40 && statusOf(10) !== 'Ready'; i++) await polls(1)
-    expect(statusOf(10)).toBe('Ready')
+    await until(() => statusOf(10) === 'Ready', 'the daily sweep')
   })
 })

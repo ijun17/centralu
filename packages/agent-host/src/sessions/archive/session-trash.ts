@@ -186,6 +186,7 @@ export class SessionTrash {
         removeExternal: external,
         removeWorktree: removeWorktree && !!m.worktree,
       })
+      this.host.store.trash.keepSharedConversations()
       this.own().apps.appsHub?.sessionGone(sessionId)
       this.modules().mail.view.mailGone(sessionId, { deleted, heir: this.own().handoffs.handoffNotes.handoffHeir(sessionId) !== null })
       this.host.emit({ type: 'session_deleted', sessionId })
@@ -219,6 +220,7 @@ export class SessionTrash {
     const sessions = await Promise.all(
       (await this.host.store.trash.listTrash()).map(async (r): Promise<TrashedSession> => {
         const { record } = r
+        const conversationFile = this.purge.conversationFile(r.tool, r.conversation, record.removeExternal)
         const live = record.projectId ? projects.get(record.projectId) : undefined
         const seat = noteSeat(record.projectId, r.isAssistant)
         const files =
@@ -240,7 +242,7 @@ export class SessionTrash {
           deletedAt: r.deletedAt,
           messages: r.messages,
           bytes: r.bytes + files,
-          conversationFile: !r.hasConversationFile ? 'none' : record.removeExternal && conversationRemover(this.host.adapters, r.tool) ? 'remove' : 'keep',
+          conversationFile,
           worktree: r.worktree && (await isThere(r.worktree.path)) ? { ...r.worktree, remove: record.removeWorktree } : null,
         }
       }),

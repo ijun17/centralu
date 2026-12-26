@@ -1620,13 +1620,13 @@ describe('a stop the person opened (#3098)', () => {
 
   it('was not settled by the person when it is seen: a key for its line does not act on the next one', () => {
     stopped()
-    const guard = answerGuard()
+    const guard = answerGuard(null, () => () => {})
     const shows = (lines: string[]) => guard.shows('open', lines[0]!, useStore.getState().settledHere, lines)
     shows(['m', 'next'])
     void useStore.getState().markSeen('m')
     expect(listed()).toEqual([])
     shows(['next'])
-    expect(guard.waits()).toBe(true)
+    expect(guard.waits(performance.now())).toBe(true)
   })
 
   it('that the host could not note says so, and does not ask again by itself', async () => {

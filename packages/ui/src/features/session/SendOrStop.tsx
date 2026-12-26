@@ -1,12 +1,11 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { interruptNotice } from '@cc/core'
+import { drawnWait } from '../../app/drawnWait.js'
 import { IconButton } from '../../components/IconButton.jsx'
 import { RingIcon, StopIcon } from '../../components/icons.jsx'
 import { currentStop } from '../../store/selectors.js'
 import { useStore } from '../../store/store.js'
 import { SendButton } from './ComposerCard.jsx'
-
-const SETTLE_MS = 500
 
 export function SendOrStop({
   sessionId,
@@ -22,28 +21,28 @@ export function SendOrStop({
   const stops = useStore((s) => s.sessions[sessionId]?.state === 'working') && empty
   const button = stops ? 'stop' : testId
   const place = useRef<HTMLSpanElement>(null)
-  const shown = useRef<{ button: string; since: number } | null>(null)
+  const [wait] = useState(() => drawnWait())
   const pressedAt = useRef(0)
   const enabled = stops || !blocked
   const drawn = useRef({ button, enabled })
   const leaves = drawn.current.button !== button || (drawn.current.enabled && !enabled)
   const hadFocus = leaves && !!place.current?.contains(document.activeElement)
   useLayoutEffect(() => {
+    if (drawn.current.button !== button) wait.begin()
     drawn.current = { button, enabled }
-    if (shown.current?.button !== button) shown.current = { button, since: shown.current ? performance.now() : -Infinity }
     if (hadFocus) place.current?.closest('form')?.querySelector('textarea')?.focus({ preventScroll: true })
-  }, [button, enabled, hadFocus])
+  }, [button, enabled, hadFocus, wait])
   return (
     <span
       ref={place}
       className="flex shrink-0"
-      onPointerDownCapture={() => {
-        pressedAt.current = performance.now()
+      onPointerDownCapture={(e) => {
+        pressedAt.current = e.timeStamp
       }}
       onMouseDownCapture={(e) => e.preventDefault()}
       onClickCapture={(e) => {
         const byHand = e.detail > 0
-        if (!byHand || pressedAt.current - (shown.current?.since ?? 0) >= SETTLE_MS) return
+        if (!byHand || !wait.waits(pressedAt.current)) return
         e.preventDefault()
         e.stopPropagation()
       }}

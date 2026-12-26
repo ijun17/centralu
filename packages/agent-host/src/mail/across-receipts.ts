@@ -3,7 +3,7 @@ import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON_ID, isPerson, parseAddress, sessionAddress } from '../kernel/address.js'
 import { AcrossCore, type AcrossPeers, type Route } from './across-core.js'
 import { onSameComputer, onlyOne, sideOf } from './across-ids.js'
-import { keepOnward, onwardStore, passedOnward, waitingFor } from './onward-rows.js'
+import { dropUntold, keepUntold, nextUntold, untoldList, type Untold } from './untold.js'
 
 const TOLD_SLACK_MS = 10 * 60_000
 
@@ -19,10 +19,8 @@ export class AcrossReceipts extends AcrossCore {
   private untold = false
   private readonly passing = new Set<string>()
   private readonly passAgain = new Set<string>()
-  private readonly untoldMoves = new Map<string, MailMoveParams[]>()
-  private readonly tellingMoves = new Set<string>()
-  private readonly passingRows = new Set<string>()
-  private readonly waiting = onwardStore(this.d.settings)
+  private readonly telling = new Set<string>()
+  private readonly waiting = untoldList(this.d.settings)
 
   linkUp(peers: AcrossPeers): void {
     this.peers = peers
@@ -41,35 +39,14 @@ export class AcrossReceipts extends AcrossCore {
         }
       }
       for (const [machineId, ids] of byMachine) {
-        for (let i = 0; i < ids.size; i += MOVE_IDS_PER_CALL) this.queueMove(machineId, { from: move.from, to: move.to, ids: [...ids].slice(i, i + MOVE_IDS_PER_CALL) })
-        void this.tellMoves(machineId)
+        for (let i = 0; i < ids.size; i += MOVE_IDS_PER_CALL) this.keepMove(machineId, { from: move.from, to: move.to, ids: [...ids].slice(i, i + MOVE_IDS_PER_CALL) })
       }
     }
+    this.soon(async () => void this.tellWaiting())
   }
 
-  private queueMove(machineId: string, move: MailMoveParams): void {
-    this.untoldMoves.set(machineId, [...(this.untoldMoves.get(machineId) ?? []), move])
-  }
-
-  private movesWaiting(machineId: string, messageId: string): MailMoveParams[] {
-    return (this.untoldMoves.get(machineId) ?? []).filter((move) => move.ids.includes(messageId))
-  }
-
-  private async tellMoves(machineId: string): Promise<void> {
-    if (this.tellingMoves.has(machineId)) return
-    this.tellingMoves.add(machineId)
-    try {
-      for (let move = this.untoldMoves.get(machineId)?.[0]; move; move = this.untoldMoves.get(machineId)?.[0]) {
-        const m = this.peers?.machine?.(machineId)
-        const why = m?.reachable ? await m.call('host.mailMove', move).then(() => null, (e: unknown) => errorMessage(e)) : 'not reachable'
-        const behind = this.untoldMoves.get(machineId)?.slice(1) ?? []
-        if (why !== null) return this.failed(`${m?.name ?? machineId} could not be told that ${move.ids.length} message(s) went from ${move.from} to ${move.to} in a handoff: ${why}; told again later${behind.length > 0 ? `, before the ${behind.length} that came after it` : ''}`)
-        this.untoldMoves.set(machineId, behind)
-        this.changed()
-      }
-    } finally {
-      this.tellingMoves.delete(machineId)
-    }
+  private keepMove(computer: string, move: MailMoveParams): void {
+    this.waiting.write([...this.waiting.read(), { computer, move }])
   }
 
   moveFromHub(hub: { id: string; name: string }, p: MailMoveParams): { ok: true; moved: number } | { ok: false; why: string; text: string } {
@@ -95,15 +72,20 @@ export class AcrossReceipts extends AcrossCore {
     }
     if (this.scheduled) return
     this.scheduled = true
-    ;(this.d.soon ?? ((fn) => setImmediate(fn)))(() => {
+    this.soon(() => {
       this.scheduled = false
-      void this.sync().catch((e: unknown) => this.failed(`receipts across could not be compared: ${errorMessage(e)}`))
+      return this.sync()
     })
   }
 
+  private soon(tell: () => Promise<void>): void {
+    ;(this.d.soon ?? ((fn) => setImmediate(fn)))(() => void tell().catch((e: unknown) => this.failed(`what other computers must be told could not be read: ${errorMessage(e)}`)))
+  }
+
   retryUntold(): void {
-    if (this.untold) this.changed()
-    else if (this.peers) this.retryOwed()
+    if (this.untold && !this.syncing) return this.changed()
+    if (this.peers) this.retryOwed()
+    this.tellWaiting()
   }
 
   private failed(what: string): void {
@@ -126,13 +108,11 @@ export class AcrossReceipts extends AcrossCore {
 
   protected async syncOnce(): Promise<void> {
     this.untold = false
-    for (const machineId of [...this.untoldMoves.keys()]) {
-      if (this.peers?.machine?.(machineId)?.reachable) void this.tellMoves(machineId)
-    }
     this.retryOwed()
     const out = new Map<string, { peer: { kind: 'hub'; id: string } | { kind: 'machine'; id: string }; rows: (MailRowState & { sender: string })[]; keys: [string, string][] }>()
     const at = this.now()
     let all = true
+    const moving = new Set(this.tellWaiting().flatMap((w) => ('move' in w ? w.move.ids.map((id) => `${w.computer}|${id}`) : [])))
     const mark = this.d.toldAt?.get() ?? null
     for (const row of this.d.records.moves.acrossRows(this.d.hostId, this.peers?.machineIds?.() ?? [], mark === null ? 0 : Math.max(0, mark - TOLD_SLACK_MS))) {
       const copy = this.foreign(row.recipient)
@@ -143,7 +123,7 @@ export class AcrossReceipts extends AcrossCore {
       const key = `${row.messageId}|${row.recipient}`
       const sig = JSON.stringify(state)
       if (this.told.get(key) === sig) continue
-      const moveWaits = toward.kind === 'machine' && this.movesWaiting(toward.machineId, row.messageId).length > 0
+      const moveWaits = toward.kind === 'machine' && moving.has(`${toward.machineId}|${row.messageId}`)
       all &&= !moveWaits
       if (moveWaits) continue
       const peer = toward.kind === 'hub' ? { kind: 'hub' as const, id: toward.hubId } : { kind: 'machine' as const, id: toward.machineId }
@@ -154,7 +134,6 @@ export class AcrossReceipts extends AcrossCore {
       batch.keys.push([key, sig])
       out.set(k, batch)
     }
-    for (const id of new Set(this.waiting?.read().map((w) => w.computer))) void this.passRows(id)
     await Promise.all(
       [...out.values()].map(async (b) => {
         const p = b.peer.kind === 'hub' ? this.peers?.hub?.(b.peer.id) : this.peers?.machine?.(b.peer.id)
@@ -179,7 +158,7 @@ export class AcrossReceipts extends AcrossCore {
       const sender = raw.sender === undefined ? undefined : 'hub' in from ? this.fromHubNames(from.hub, raw.sender) : raw.sender
       const row = { ...pickState(raw), recipient }
       if (this.tells(from, recipient)) this.adopt(row.messageId, recipient)
-      const here = this.d.records.messages.recipient(row.messageId, recipient) ?? this.rowMovedThere(row.messageId, recipient)
+      const here = this.d.records.messages.recipient(row.messageId, recipient) ?? this.rowMovedThere(row.messageId, recipient, row.settled === 'withdrawn')
       if (here) {
         const side = this.foreign(recipient) ? 'copy' : 'recipient'
         const message = this.d.records.messages.message(row.messageId)
@@ -187,12 +166,12 @@ export class AcrossReceipts extends AcrossCore {
         if (!this.tells(from, side === 'copy' ? recipient : stored)) continue
         if (sender !== undefined && sender !== stored) {
           if (!sender || !('machine' in from) || side !== 'copy' || message?.facts.handedOver !== true || stored === undefined) continue
-          if (!this.movesWaiting(from.machine, row.messageId).some((move) => move.from === sender)) this.queueMove(from.machine, { from: sender, to: stored, ids: [row.messageId] })
+          if (!this.waiting.read().some((w) => w.computer === from.machine && 'move' in w && w.move.to === stored && w.move.ids.includes(row.messageId))) this.keepMove(from.machine, { from: sender, to: stored, ids: [row.messageId] })
           this.changed()
         }
-        const renamed = here.recipient !== recipient
+        const renamed = side === 'copy' && here.recipient !== recipient
         if (renamed) this.rename(here, recipient)
-        if (this.d.records.moves.mergeAcross(row, side) || renamed) {
+        if (this.d.records.moves.mergeAcross(renamed ? row : { ...row, recipient: here.recipient }, side) || renamed) {
           if ([recipient, stored ?? ''].some(isPerson)) this.d.mailbox.announce(message?.rootId)
           const merged = this.d.records.messages.recipient(row.messageId, recipient)
           const sig = merged && JSON.stringify(stateOf(merged))
@@ -207,30 +186,42 @@ export class AcrossReceipts extends AcrossCore {
       onward.set(target.machineId, [...(onward.get(target.machineId) ?? []), { ...row, ...(sender ? { sender } : {}) }])
     }
     for (const [id, list] of onward) {
-      const dropped = keepOnward(this.waiting, id, list, (other) => this.peers?.machine?.(other) !== undefined)
+      const dropped = keepUntold(this.waiting, id, list)
       if (dropped > 0) this.d.log?.(`[mail] too many receipts wait for ${this.peers?.machine?.(id)?.name ?? id}: the oldest ${dropped} were dropped`)
-      void this.passRows(id)
+      void this.tell(id)
     }
   }
 
-  private async passRows(id: string): Promise<void> {
+  private tellWaiting(): Untold[] {
+    if (!this.peers) return []
+    const waiting = this.waiting.read()
+    const linked = waiting.filter((w) => this.peers?.machine?.(w.computer))
+    if (linked.length < waiting.length) this.waiting.write(linked)
+    for (const id of new Set(linked.map((w) => w.computer))) void this.tell(id)
+    return linked
+  }
+
+  private async tell(id: string): Promise<void> {
     const m = this.peers?.machine?.(id)
-    if (!m?.reachable || m.mail === false || this.passingRows.has(id)) return
-    this.passingRows.add(id)
+    if (!m?.reachable || m.mail === false || this.telling.has(id)) return
+    this.telling.add(id)
     try {
-      for (let next = waitingFor(this.waiting, id, ROWS_PER_CALL); next.length > 0; next = waitingFor(this.waiting, id, ROWS_PER_CALL)) {
-        await m.call('host.mailRows', { rows: next.map((w) => w.row) })
-        passedOnward(this.waiting, next)
+      for (let next = nextUntold(this.waiting, id, ROWS_PER_CALL); next.length > 0; next = nextUntold(this.waiting, id, ROWS_PER_CALL)) {
+        const move = next.find((w) => 'move' in w)?.move
+        if (move) await m.call('host.mailMove', move)
+        else await m.call('host.mailRows', { rows: next.flatMap((w) => ('row' in w ? [w.row] : [])) })
+        dropUntold(this.waiting, next)
+        if (move) this.changed()
       }
     } catch (e) {
-      this.failed(`${m.name} could not be told what became of mail on another computer, and is told again later: ${errorMessage(e)}`)
+      this.failed(`${m.name} could not be told of a handoff or of what became of mail on another computer, and is told again later: ${errorMessage(e)}`)
     } finally {
-      this.passingRows.delete(id)
+      this.telling.delete(id)
     }
   }
 
-  private rowMovedThere(messageId: string, recipient: string): RecipientRow | undefined {
-    if (!sideOf(recipient).endsWith('.')) return undefined
+  private rowMovedThere(messageId: string, recipient: string, withdrawn: boolean): RecipientRow | undefined {
+    if (!withdrawn && !sideOf(recipient).endsWith('.')) return undefined
     const only = onlyOne(this.d.records.messages.recipients(messageId))
     return only && onSameComputer(only.recipient, recipient) ? only : undefined
   }

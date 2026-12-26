@@ -143,9 +143,10 @@ describe('a message still streaming when the host dies', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(1_000_000)
   })
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers()
     disk.close()
+    await store.messages.stopSearches()
     store.close()
     rmSync(dir, { recursive: true, force: true })
   })

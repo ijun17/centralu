@@ -1,12 +1,12 @@
-import { createContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useLayoutEffect, useRef, useState } from 'react'
 import { wireJoin, wireSegments, type ApprovalDetail } from '@cc/protocol/client'
 import { answersInPlace, type SessionSummary } from '@cc/core'
+import { drawnWait, SETTLE_MS } from '../../app/drawnWait.js'
 import { inFlightKey, useStore } from '../../store/store.js'
 import { useSessionFolder } from '../../store/selectors.js'
 import { Button } from '../../components/Button.js'
 import { Kbd, Tooltip } from '../../components/primitives.jsx'
 import { detailText } from './ApprovalCard.jsx'
-import { SETTLE_MS } from './answerGuard.js'
 
 export function RowApproval({
   sessionId,
@@ -16,7 +16,7 @@ export function RowApproval({
 }: {
   sessionId: string
   keys?: boolean
-  settled?: boolean
+  settled: boolean
   onOpen: () => void
 }) {
   const pending = useStore((s) => s.sessions[sessionId]?.pendingApproval ?? null)
@@ -27,14 +27,13 @@ export function RowApproval({
     pending ? !!s.approvalsInFlight[inFlightKey(sessionId, pending.requestId)] : false,
   )
   const respond = useStore((s) => s.respondApproval)
-  const settledHere = useRowsSettled()
   const view = pending ? rowView(pending.detail, root, others) : null
   const [fitRef, fits] = useFitsWhole(
     view ? `${pending!.requestId}|${view.verb}|${view.line}|${view.dir ?? ''}` : '',
   )
   if (!pending || !view) return null
   const answerable = view.inPlace && fits !== false
-  const ready = (settled ?? settledHere) && !busy && fits === true
+  const ready = settled && !busy && fits === true
   const answer = (decision: 'allow' | 'deny') => void respond(sessionId, pending.requestId, decision)
   const id = (part: string) => `inbox-${part}-${sessionId}`
   const why = !view.inPlace
@@ -266,22 +265,24 @@ export function rowsKey(sessions: Record<string, Pick<SessionSummary, 'id' | 'pe
     .join('|')
 }
 
-export function settleLeft(sessions: Record<string, Pick<SessionSummary, 'pendingApproval' | 'waitingSince'>>, now: number): number {
-  const came = Object.values(sessions).flatMap(({ pendingApproval, waitingSince: at }) => (pendingApproval && at !== null && at <= now ? [at] : []))
-  return Math.max(0, ...came.map((at) => at + SETTLE_MS - now))
+export function justCame(sessions: Record<string, Pick<SessionSummary, 'pendingApproval' | 'waitingSince'>>, now: number): boolean {
+  return Object.values(sessions).some(({ pendingApproval, waitingSince: at }) => pendingApproval !== null && at !== null && at <= now && now - at < SETTLE_MS)
 }
 
 export const RowsSettled = createContext(true)
 
-export function useRowsSettled(extra = '', firstByArrival = false): boolean {
+export function useRowsSettled(extra: string): { settled: boolean; waits: (pressedAt: number) => boolean } {
   const key = useStore((s) => rowsKey(s.sessions)) + '#' + extra
-  const [firstWait] = useState(() => (firstByArrival ? settleLeft(useStore.getState().sessions, Date.now()) : SETTLE_MS))
-  const wait = useRef(firstWait)
-  const [settledFor, setSettledFor] = useState<string | null>(firstWait === 0 ? key : null)
-  useEffect(() => {
-    const t = setTimeout(() => setSettledFor(key), wait.current)
-    wait.current = SETTLE_MS
-    return () => clearTimeout(t)
-  }, [key])
-  return settledFor === key
+  const [rows, setRows] = useState(() => ({ key, settled: !justCame(useStore.getState().sessions, Date.now()) }))
+  if (rows.key !== key) setRows({ key, settled: false })
+  const [wait] = useState(() => drawnWait())
+  useLayoutEffect(() => {
+    if (rows.settled) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    wait.begin(() => {
+      timer = setTimeout(() => setRows({ key: rows.key, settled: true }), SETTLE_MS)
+    })
+    return () => clearTimeout(timer)
+  }, [rows, wait])
+  return { settled: rows.settled, waits: wait.waits }
 }
