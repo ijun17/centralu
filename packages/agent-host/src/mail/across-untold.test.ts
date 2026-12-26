@@ -334,15 +334,19 @@ describe('handoffs reach a computer in the order they happened (#3295)', () => {
     expect(t.got('m2', 'host.mailRows').at(-1)).toMatchObject({ params: { rows: [{ messageId: other, recipient: at('c'), settled: 'done' }] } })
   })
 
-  it('a computer that does not answer a receipt holds back no handoff for another one (#3306)', async () => {
+  it('a computer that does not answer a receipt holds back no handoff for another one, nor its retry (#3306)', async () => {
     const t = await handoffs()
     const other = t.askedFrom(M2, 'Which port?')
     await t.w.advance(0)
     t.holds('m2', 'host.mailRows')
     t.handled(other)
     await t.w.advance(0)
+    const mend = t.breaks('m1', 'host.mailMove')
     await t.handOver('b', 'a')
     expect(t.told()).toEqual([FIRST])
+    mend()
+    await t.w.advance(SWEEP_MS)
+    expect(t.told()).toEqual([FIRST, FIRST])
   })
 
   it('a receipt for mail whose handoff waits goes out after it, however long that takes', async () => {

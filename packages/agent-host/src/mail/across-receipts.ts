@@ -83,7 +83,7 @@ export class AcrossReceipts extends AcrossCore {
   }
 
   retryUntold(): void {
-    if (this.untold) return this.changed()
+    if (this.untold && !this.syncing) return this.changed()
     if (this.peers) this.retryOwed()
     this.tellWaiting()
   }
