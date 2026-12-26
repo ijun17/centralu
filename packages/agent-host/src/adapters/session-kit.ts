@@ -35,7 +35,7 @@ export class PendingCards<T> {
   }
 
   ids(match?: (card: T, requestId: string) => boolean): string[] {
-    return [...this.cards].filter(([id, card]) => !match || match(card, id)).map(([id]) => id)
+    return [...this.cards].filter(([id, card]) => !match || match(card, id)).map(([id]) => id).reverse()
   }
 
   release(close: (requestId: string, card: T) => void, match?: (card: T, requestId: string) => boolean): void {

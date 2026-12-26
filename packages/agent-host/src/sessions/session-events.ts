@@ -119,6 +119,7 @@ export class SessionEvents {
       start.early.push(e)
       return null
     }
+    if (this.own().cards.hostCards.queued(e)) return null
     if (e.type === 'subagent_event') {
       this.own().record.recordSubagentStep(e)
       return null
@@ -159,7 +160,7 @@ export class SessionEvents {
     const handle = this.host.handles.get(m.id)
     if (handle?.externalId && m.externalId !== handle.externalId) this.host.writeSession(m, { externalId: handle.externalId })
     const wasBusy = inTurn(m.state)
-    const answered = needsAnswer(m) && closesCard(e)
+    const answered = needsAnswer(m) && closesCard(e) && !this.own().cards.hostCards.waiting.some((w) => w.sessionId === m.id)
     const turnEnds = () => wasBusy && !inTurn(m.state)
     this.applyStateHint(e, m)
     const interruptionBefore = m.interruption ?? null
@@ -242,7 +243,7 @@ export class SessionEvents {
 
   private afterEvent(e: NormalizedEvent, id: string, endedTurn: boolean): void {
     const cardClosed = e.type === 'question_resolved' || e.type === 'approval_resolved'
-    if (e.type === 'approval_resolved') this.own().cards.hostCards.raiseHostAsks(id)
+    if (e.type === 'approval_resolved') this.own().cards.hostCards.raiseNext(id)
     if (endedTurn) this.turnEndSettles(id)
     if (endedTurn) this.modules().mail.view.mailTurnEnded(id)
     this.own().context.observe(e, endedTurn)

@@ -6,7 +6,7 @@ export type { HostAsk, HostAskAnswer } from './host-cards.js'
 
 export type SessionCards = {
   readonly askChange: AskChange
-  readonly hostCards: Pick<HostCards, 'askHost' | 'isHostAsk' | 'answerHostAsk' | 'endHostAsks' | 'answeredApprovals' | 'watchRaised' | 'raiseHostAsks'>
+  readonly hostCards: Pick<HostCards, 'askHost' | 'answerHostAsk' | 'endHostAsks' | 'answeredApprovals' | 'watchRaised' | 'queued' | 'raiseNext' | 'waiting'>
   readonly approvalRules: Pick<ApprovalRules, 'rulesFor' | 'rememberAlways' | 'listApprovalRules' | 'deleteApprovalRule'>
 }
 

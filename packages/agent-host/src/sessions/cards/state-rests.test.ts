@@ -103,6 +103,39 @@ describe('a session at rest stays at rest (#428)', () => {
     expect(info()).toMatchObject({ state: 'idle', pendingApproval: null, waitingSince: null })
   })
 
+  const command = (requestId: string) => ({ type: 'approval_request' as const, requestId, detail: { kind: 'command', command: 'ls', cwd: '/' } })
+  const own = (mgr: Awaited<ReturnType<typeof session>>['mgr'], id: string, requestId: string) => void mgr.cards.hostCards.askHost(id, { kind: 'other', raw: 'May I?' }, undefined, { requestId })
+  const shown = () => events.flatMap((e) => (e.type === 'approval_request' ? [e.requestId] : []))
+
+  it.each(['at rest', 'in a turn'])('requests that come while a card is open wait in one line, of the tool and of Centralu alike, and the session waits until the last is answered: %s (#3340)', async (when) => {
+    const { mgr, s, h, info, busy } = await session()
+    h.turn()
+    if (when === 'in a turn') h.send()
+    h.ev(command('r1'))
+    own(mgr, s.id, 'own')
+    h.ev(command('r2'))
+    expect([info().pendingApproval?.requestId, shown()]).toEqual(['r1', ['r1']])
+    const from = events.length
+    mgr.inputs.respondApproval(s.id, 'r1', 'allow')
+    mgr.inputs.respondApproval(s.id, 'own', 'allow')
+    expect([info().pendingApproval?.requestId, shown(), busy()]).toEqual(['r2', ['r1', 'own', 'r2'], true])
+    expect(events.slice(from).filter((e) => e.type === 'state_change')).toEqual([])
+    mgr.inputs.respondApproval(s.id, 'r2', 'allow')
+    expect(info()).toMatchObject({ state: when === 'at rest' ? 'waiting_input' : 'working', pendingApproval: null })
+  })
+
+  it('a request withdrawn while it waits is never shown, and a process that ends leaves none behind (#3340)', async () => {
+    const { mgr, s, h, info } = await session()
+    h.turn()
+    for (const id of ['r1', 'r2', 'r3']) h.ev(command(id))
+    h.ev({ type: 'approval_resolved', requestId: 'r2', decision: 'deny' })
+    await mgr.processes.closeProcess(s.id, () => mgr.processes.endTurnWithProcess(s.id))
+    expect([info().pendingApproval, shown()]).toEqual([null, ['r1']])
+    expect(events.filter((e) => e.type === 'approval_resolved').map((e) => e.requestId)).toEqual(['r1'])
+    own(mgr, s.id, 'own')
+    expect(info().pendingApproval).toMatchObject({ requestId: 'own' })
+  })
+
   it('a card raised at rest holds back what would close its process, until it is answered', async () => {
     const { mgr, claude, s, h } = await session()
     h.turn()

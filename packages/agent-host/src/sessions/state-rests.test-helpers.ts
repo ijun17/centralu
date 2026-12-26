@@ -48,7 +48,7 @@ class Handle implements SessionHandle {
   interrupt() {}
   async dispose() {
     this.disposed = true
-    for (const [requestId, type] of [...this.cards]) this.ev({ type, requestId, decision: 'deny' })
+    for (const [requestId, type] of [...this.cards].reverse()) this.ev({ type, requestId, decision: 'deny' })
     if (this.backgroundCall) this.ev({ type: 'tool_result', callId: this.backgroundCall, ok: false, summary: 'The session closed before this agent reported back' })
   }
 }

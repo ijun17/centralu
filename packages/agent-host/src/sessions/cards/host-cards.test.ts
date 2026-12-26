@@ -18,13 +18,14 @@ beforeEach(() => {
   }
   const seat: HostCardsOwn['events'] = {
     onEvent: (e) => {
+      if (cards.queued(e)) return
       events.push(e)
       const m = e.sessionId ? meta.get(e.sessionId) : undefined
       if (!m) return
       if (e.type === 'approval_request') Object.assign(m, { pendingApproval: { requestId: e.requestId, detail: e.detail } })
       if (e.type === 'approval_resolved') {
         m.pendingApproval = null
-        cards.raiseHostAsks(e.sessionId!)
+        cards.raiseNext(e.sessionId!)
       }
     },
   }
@@ -54,7 +55,7 @@ describe('the approval slot', () => {
     expect(raised()).toEqual(['xp-1', 'xp-2'])
     cards.withdrawHostAsk('xp-2')
     expect(await second).toBeNull()
-    expect(cards.isHostAsk('xp-1') || cards.isHostAsk('xp-2')).toBe(false)
+    expect(cards.answerHostAsk('s', 'xp-1', 'allow') || cards.answerHostAsk('s', 'xp-2', 'allow')).toBe(false)
   })
 
   it("an aborted call closes its standing card, and a card it never raised leaves no trace", async () => {
@@ -88,10 +89,10 @@ describe('the approval slot', () => {
     const before = events.length
     cards.endHostAsks('s')
     expect(await mine).toBeNull()
-    expect([cards.isHostAsk('xp-1'), cards.isHostAsk('xp-2')]).toEqual([false, true])
+    expect(cards.answerHostAsk('s', 'xp-1', 'allow')).toBe(false)
     cards.endHostAsks()
     expect(await other).toBeNull()
-    expect(cards.isHostAsk('xp-2')).toBe(false)
+    expect(cards.answerHostAsk('t', 'xp-2', 'allow')).toBe(false)
     expect(events.slice(before)).toEqual([])
   })
 
