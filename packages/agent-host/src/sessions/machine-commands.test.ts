@@ -8,6 +8,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
+import { nothingMoreLinked, sameAddress } from '../links/same-computer.js'
 import type { MachineOps } from '../machines/machines.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
@@ -81,7 +82,10 @@ function fakeOps() {
       calls.push(['probe', sshTarget])
       return probes.get(sshTarget) ?? { sshTarget, reachable: false, os: null, windowsShell: null, wslDistros: [], error: 'Connection refused' }
     },
-    add: (spec) => {
+    add: async (spec) => {
+      const address = { sshTarget: spec.sshTarget, remote: spec }
+      const first = machines.find((m) => sameAddress({ sshTarget: m.sshTarget, remote: m }, address))
+      if (first) throw new Error(nothingMoreLinked(spec.sshTarget, first.name))
       calls.push(['add', spec])
       const m = machine({ id: spec.name.toLowerCase().replace(/\s+/g, '-'), name: spec.name, sshTarget: spec.sshTarget, shell: spec.shell, wslDistro: spec.wslDistro ?? null, status: 'connecting' })
       machines.push(m)
@@ -250,7 +254,7 @@ describe('add_machine', () => {
     for (const [args, reason] of [
       [{ sshTarget: 'me@gone' }, /me@gone did not answer over ssh: Connection refused\. Nothing was linked/],
       [{ sshTarget: 'me@odd' }, /Could not tell what runs on me@odd, so nothing was linked/],
-      [{ sshTarget: 'me@laptop', name: 'Other' }, /already linked that way, as Laptop, so nothing more was linked/],
+      [{ sshTarget: 'me@laptop', name: 'Other' }, /already linked, as Laptop, so nothing more was linked/],
       [{ sshTarget: 'me@laptop', name: 'Other', wslDistro: 'Debian' }, /has no WSL distro Debian\. Nothing was linked/],
       [{ sshTarget: 'me@box', wslDistro: 'Ubuntu' }, /runs a Unix shell, not Windows, so it has no WSL distro; nothing was linked/],
     ] as const) {
@@ -266,10 +270,10 @@ describe('add_machine', () => {
     ops.probes.set('me@box', posix('me@box'))
     const orc = await mgr.assistantSlot.assistant()
     const { r } = await answered(orc.id, 'add_machine', { sshTarget: 'me@box' }, 'allow', async () => {
-      ops.ops.add({ name: 'Box', sshTarget: 'me@box', shell: 'posix' })
+      await ops.ops.add({ name: 'Box', sshTarget: 'me@box', shell: 'posix' })
     })
     expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/already linked that way, as Box/)
+    expect(r.text).toMatch(/already linked, as Box/)
     expect(ops.changes().filter((c) => c[0] === 'add').length).toBe(1)
   })
 
@@ -445,7 +449,7 @@ describe('remove_machine', () => {
   })
 
   it('"always" removes this one and remembers nothing', async () => {
-    ops.ops.add({ name: 'Box', sshTarget: 'me@box', shell: 'posix' })
+    await ops.ops.add({ name: 'Box', sshTarget: 'me@box', shell: 'posix' })
     ops.calls.length = 0
     const orc = await mgr.assistantSlot.assistant()
     await answered(orc.id, 'remove_machine', { machine: 'laptop' }, 'always')

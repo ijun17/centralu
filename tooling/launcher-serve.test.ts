@@ -45,10 +45,7 @@ import {
   limitedOf,
   SERVE_STATE_FILE,
   serveDataDir,
-  chooseServePort,
   listensHere,
-  parseNetstatListening,
-  SERVE_PORT_TRIES,
   probeHost,
   moveIntoSignIn,
   runServe,
@@ -603,6 +600,7 @@ describe('how the host is started', () => {
     expect(e.CENTRALU_STARTED_FROM).toBeUndefined()
     expect(e.CC_STARTED_BY).toBeUndefined()
     expect(e.CC_SHELL_PATH).toBeUndefined()
+    expect(hostEnv({ CC_SERVE_NEXT_PORT: '1' }, { dataDir: '/d', version: '1.0.0', hostDir: '/h' }).CC_SERVE_NEXT_PORT).toBeUndefined()
     expect(hostEnv({ CC_SERVE_FROM: 'stale' }, { dataDir: '/d', version: '1.0.0', hostDir: '/h' }).CC_SERVE_FROM).toBeUndefined()
   })
 
@@ -710,32 +708,7 @@ describe('the launcher for non-interactive SSH shells', () => {
 })
 
 
-describe('the port serve starts on (#482)', () => {
-  const takenOf = (...ports: number[]) => async (p: number) => ports.includes(p)
-
-  it('uses a port the person gave as given, even when it is taken', async () => {
-    expect(await chooseServePort({ asked: 17175, recorded: 18000, taken: takenOf(17175) })).toEqual({ port: 17175, from: null })
-  })
-
-  it('keeps the recorded port, else the default, while it is free', async () => {
-    expect(await chooseServePort({ asked: null, recorded: 18000, taken: takenOf() })).toEqual({ port: 18000, from: null })
-    expect(await chooseServePort({ asked: null, recorded: null, taken: takenOf() })).toEqual({ port: DEFAULT_SERVE_PORT, from: null })
-  })
-
-  it('moves to the next free port above a taken one, and says which it left', async () => {
-    const r = await chooseServePort({ asked: null, recorded: null, taken: takenOf(DEFAULT_SERVE_PORT, DEFAULT_SERVE_PORT + 1) })
-    expect(r).toEqual({ port: DEFAULT_SERVE_PORT + 2, from: DEFAULT_SERVE_PORT })
-  })
-
-  it('gives up after SERVE_PORT_TRIES ports, and never moves to 20000 or above', async () => {
-    const all = async () => true
-    expect(await chooseServePort({ asked: null, recorded: null, taken: all })).toBeNull()
-    expect(await chooseServePort({ asked: null, recorded: 19999, taken: takenOf(19999) })).toBeNull()
-    const tried: number[] = []
-    await chooseServePort({ asked: null, recorded: 17000, taken: async (p: number) => (tried.push(p), true) })
-    expect(tried).toHaveLength(SERVE_PORT_TRIES)
-  })
-
+describe('listensHere', () => {
   it('sees a port another program listens on here', async () => {
     const srv = createServer()
     await new Promise<void>((r) => srv.listen({ host: '127.0.0.1', port: 0 }, r))
@@ -746,22 +719,6 @@ describe('the port serve starts on (#482)', () => {
       await new Promise((r) => srv.close(r))
     }
     expect(await listensHere(port)).toBe(false)
-  })
-
-  it('reads the listening ports from Windows netstat, in any display language', () => {
-    const text = [
-      '',
-      '활성 연결',
-      '',
-      '  프로토콜  로컬 주소              외부 주소              상태',
-      '  TCP    0.0.0.0:135            0.0.0.0:0              수신 대기',
-      '  TCP    127.0.0.1:17175        0.0.0.0:0              LISTENING',
-      '  TCP    127.0.0.1:17175        127.0.0.1:50211        ESTABLISHED',
-      '  TCP    192.0.2.24:139       0.0.0.0:0              LISTENING',
-      '  TCP    [::1]:17176            [::]:0                 LISTENING',
-      '  TCP    127.0.0.1:50211        127.0.0.1:17175        ESTABLISHED',
-    ].join('\r\n')
-    expect([...parseNetstatListening(text)].sort()).toEqual([135, 17175, 17176])
   })
 })
 

@@ -244,7 +244,7 @@ export async function ui(port: number) {
       ws.send(JSON.stringify({ kind: 'rpc', id, method, params }))
     })
   const events = () => frames.filter((f) => f.kind === 'event').map((f) => f.event as NormalizedEvent & Record<string, any>)
-  return { call, frames, events }
+  return { call, frames, events, close: () => ws.close() }
 }
 
 export const lineFor = (port: number, over: Partial<ConnectionLine> = {}) => worldLine(port, { version: RELEASE, ...over })

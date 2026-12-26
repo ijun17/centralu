@@ -9,7 +9,7 @@ export type { MachineFlowHost, MachineSpec, MachineTexts } from './machine-flow.
 
 export type MachinesPort = {
   list(): MachineInfo[]
-  add(spec: { name: string; sshTarget: string; shell: RemoteShell; wslDistro?: string | null; command?: string | null; dataDir?: string | null }): MachineInfo
+  add(spec: { name: string; sshTarget: string; shell: RemoteShell; wslDistro?: string | null; command?: string | null; dataDir?: string | null }): Promise<MachineInfo>
   remove(id: string): Promise<void>
   reconnect(id: string, opts?: { start?: boolean }): MachineInfo
   disconnect(id: string): Promise<MachineInfo>

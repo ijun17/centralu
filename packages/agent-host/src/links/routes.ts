@@ -10,7 +10,7 @@ export type Route =
   | { kind: 'internal' }
   | { kind: 'merge' }
   | { kind: 'session'; params?: ParamsFix; result?: ResultFix }
-  | { kind: 'project'; key?: string; params?: ParamsFix; result?: ResultFix; orMachine?: boolean }
+  | { kind: 'project'; key?: string; params?: ParamsFix; result?: ResultFix; orMachine?: boolean; leasedHere?: boolean }
   | { kind: 'terminal'; result?: ResultFix }
   | { kind: 'machine'; result?: ResultFix; sharesAccount?: boolean }
   | { kind: 'view'; keys: readonly string[]; result?: ResultFix; orMachine?: boolean; thenHere?: boolean }

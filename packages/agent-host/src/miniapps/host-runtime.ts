@@ -1,5 +1,7 @@
 import { RESERVED_APP_IDS, type NormalizedEvent } from '@cc/protocol'
+import { z } from 'zod'
 import type { Store } from '../dev-services/store.js'
+import { readJsonList } from '../kernel/json.js'
 import type { Mailbox } from '../mail/port.js'
 import type { ProjectRegistry } from '../projects/port.js'
 import type { SessionAppWiring } from '../sessions/port.js'
@@ -79,6 +81,7 @@ export function miniappsRuntime(deps: MiniappsHostDeps) {
     changed: () => push({ type: 'projects_changed' }),
   })
   const VIEW_PORTS_KEY = 'miniapps.viewPorts'
+  const LINKED_VIEWS_KEY = 'views.linked'
   let portBookSaid: string | null = null
   const parseStoredPortBook = (raw: string | null): PortBook | null =>
     parsePortBook(raw, (line) => {
@@ -96,6 +99,11 @@ export function miniappsRuntime(deps: MiniappsHostDeps) {
     }),
     hostPort: deps.views.hostPort,
     remote: linkedViews(deps.views.call),
+    linked: {
+      read: () => readJsonList(store.settings.appSetting(LINKED_VIEWS_KEY), z.string()),
+      write: (ids) => store.settings.setAppSetting(LINKED_VIEWS_KEY, JSON.stringify(ids)),
+      close: (instanceId) => deps.views.call('apps.closeView', { instanceId }),
+    },
   })
   const inlineViews: InlineViews = attachInlineViews(deps.sessions, externalApps, views)
   try {
@@ -117,7 +125,14 @@ export function miniappsRuntime(deps: MiniappsHostDeps) {
       calls: machineMiniappCalls(externalApps, { projectName: projectNameHere }),
       notice: (hub: { id: string; name: string }, p: Parameters<SessionAppWiring['linkedNoticeIn']>[1]) => deps.sessions.linkedNoticeIn(hub.id, p),
     },
-    backOn: (o: { hubs: LinkedHubs; answered: (machineId: string) => void }) => miniappsBackOn(linkedApps, o),
+    backOn: ({ hubs, answered }: { hubs: LinkedHubs; answered: () => void }) =>
+      miniappsBackOn(linkedApps, {
+        hubs,
+        answered: (machineId) => {
+          answered()
+          views.linkBack(machineId)
+        },
+      }),
     across(o: MiniappsAcrossDeps): void {
       miniappsReverse(o.reverse, {
         calls: hubMiniappCalls(externalApps, { selfName: o.selfName, parentProject: o.parentProject, projectName: projectNameHere }),

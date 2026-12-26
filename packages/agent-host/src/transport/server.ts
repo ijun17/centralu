@@ -19,6 +19,7 @@ import {
 } from '@cc/protocol'
 import { EventLog, type LoggedEvent } from './event-log.js'
 import { createHttpHandler, sameSecret, type HttpGate } from './http.js'
+import { nextPort, OwnPort, type AskAround } from './own-port.js'
 import { bridgeRefusal, bridgeSessionOf } from './bridge-token.js'
 import { isLimitedToken } from './limited-token.js'
 import { conditionalRight, limitedRefusal, type MethodRights, type RightsHost } from './method-rights.js'
@@ -68,6 +69,7 @@ export function parseAllowedOrigins(raw: string | undefined): string[] | undefin
 export type HostServerOptions = {
   port: number
   servedBy?: 'serve'
+  nextPorts?: { around: AskAround | null }
   token: string
   fullCredentials?: () => readonly FullCredential[] | CredentialsRead
   credentialSweepMs?: number
@@ -151,6 +153,7 @@ export class HostServer {
   private tabOf = new Map<WebSocket, string>()
   private readonly tabs = new WindowTabs((code) => this.endTab(code))
   private port = 0
+  private readonly ownPort: OwnPort
   private hubLinks = new Set<WebSocket>()
   private readonly signing: HostSigningKey
   private sweepTimer: ReturnType<typeof setInterval> | undefined
@@ -193,11 +196,13 @@ export class HostServer {
       this.sweepTimer.unref?.()
     }
     this.log = new EventLog(2000, this.limits.replayBudgetBytes)
-    this.http = createServer(createHttpHandler(opts.http))
+    this.ownPort = new OwnPort(opts.http)
+    this.http = createServer(createHttpHandler(this.ownPort))
     this.wss = new WebSocketServer({
       server: this.http,
       maxPayload: this.limits.maxFrameBytes,
       verifyClient: (info, done) => {
+        if (this.port === 0) return done(false, 503, 'the host is not listening yet')
         if (this.handshakeTimers.size >= this.limits.maxPendingHandshakes) return done(false, 503, 'too many connections waiting for hello')
         const origin = info.req.headers.origin
         const ok = this.originAllowed(origin)
@@ -226,27 +231,42 @@ export class HostServer {
     return this.allowedOrigins.has(origin)
   }
 
-  listen(): Promise<number> {
+  async listen(): Promise<number> {
+    const { port: first, nextPorts, servedBy } = this.opts
+    for (let port: number | null = first, last = first; ; last = port, port = nextPorts ? nextPort(first, port) : null) {
+      if (port === null) throw new Error(portInUseMessage(first, servedBy, last - first))
+      const held = await this.hold(port)
+      if (held === null) continue
+      if (!nextPorts?.around || (await this.ownPort.isOwn(held, nextPorts.around))) return (this.port = held)
+      await this.letGo()
+    }
+  }
+
+  private letGo(): Promise<void> {
+    return new Promise((r) => {
+      this.http.close(() => r())
+      this.http.closeAllConnections()
+    })
+  }
+
+  private hold(port: number): Promise<number | null> {
     return new Promise((resolve, reject) => {
       const onError = (err: NodeJS.ErrnoException) => {
         this.listenError = null
-        if (err.code === 'EADDRINUSE') {
-          reject(
-            new Error(portInUseMessage(this.opts.port, this.opts.servedBy)),
-          )
-          return
-        }
+        this.http.removeListener('listening', onListening)
+        if (err.code === 'EADDRINUSE' || (this.opts.nextPorts && err.code === 'EACCES')) return resolve(null)
         reject(err)
       }
-      this.listenError = onError
-      this.http.once('error', onError)
-      this.http.listen(this.opts.port, '127.0.0.1', () => {
+      const onListening = () => {
         this.listenError = null
         this.http.removeListener('error', onError)
         const addr = this.http.address()
-        this.port = typeof addr === 'object' && addr ? addr.port : this.opts.port
-        resolve(this.port)
-      })
+        resolve(typeof addr === 'object' && addr ? addr.port : port)
+      }
+      this.listenError = onError
+      this.http.once('error', onError)
+      this.http.once('listening', onListening)
+      this.http.listen(port, '127.0.0.1')
     })
   }
 
@@ -726,10 +746,10 @@ function errorCode(raw: unknown): ProtocolError['code'] {
   return known.success ? known.data : 'internal'
 }
 
-export function portInUseMessage(port: number, servedBy?: 'serve'): string {
+export function portInUseMessage(port: number, servedBy?: 'serve', above = 0): string {
   if (servedBy === 'serve') {
     return (
-      `Port ${port} is already in use.\n` +
+      `Port ${port} is already in use${above > 0 ? `, and so are the ${above} above it` : ''}.\n` +
       `  · Another program listens on 127.0.0.1:${port}; on Windows this is often WSL (wslrelay.exe) relaying a Centralu inside a distro\n` +
       `  · To use another port: centralu serve --port <n> (it is kept for the next start)`
     )

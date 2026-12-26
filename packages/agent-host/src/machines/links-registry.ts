@@ -15,8 +15,11 @@ import { dataDirError, wslDistroError, type RemoteSpec } from '../links/tunnel.j
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { MachineRecord } from '../links/link-deps.js'
+import { nothingMoreLinked, sameAddress } from '../links/same-computer.js'
 import type { MachineDeps } from './linked-machine-life.js'
 import { LinkedMachine } from './linked-machine-ops.js'
+
+const LOOK_BEFORE_ADDING_MS = 20_000
 
 export class Links {
   private machines = new Map<string, LinkedMachine>()
@@ -66,7 +69,7 @@ export class Links {
     return !!at && (at.machine.lastKnown('sessions') ?? []).some((s) => isObj(s) && s.id === at.id)
   }
 
-  add(spec: { name: string; sshTarget: string; shell?: RemoteSpec['shell']; wslDistro?: string | null; command?: string | null; dataDir?: string | null }): MachineInfo {
+  async add(spec: { name: string; sshTarget: string; shell?: RemoteSpec['shell']; wslDistro?: string | null; command?: string | null; dataDir?: string | null }): Promise<MachineInfo> {
     const trimmed = { name: spec.name.trim(), sshTarget: spec.sshTarget.trim() }
     const remote: RemoteSpec = { shell: spec.shell ?? 'posix', wslDistro: spec.wslDistro?.trim() || null, command: spec.command?.trim() || null, dataDir: spec.dataDir?.trim() || null }
     if (remote.shell === 'wsl' && !remote.wslDistro) throw rpcError('A WSL machine needs the distro name (`wsl.exe -l -v` lists them)')
@@ -81,10 +84,15 @@ export class Links {
       throw rpcError('Not an ssh target: use a host alias from ~/.ssh/config, or user@host')
     }
     const own = this.label()
-    const taken = new Set(this.machines.keys())
-    if (own) taken.add(own)
-    const record = this.deps.registry.add({ id: newMachineId(trimmed.name, taken), ...trimmed, remote, addedAt: Date.now(), acceptedVersions: null })
-    return this.startOne(record).info()
+    const row = () => ({ id: newMachineId(trimmed.name, new Set([...this.machines.keys(), ...(own ? [own] : [])])), ...trimmed, remote, addedAt: Date.now(), acceptedVersions: null })
+    const refuseSecond = (mark: string | null) => {
+      const first = this.deps.registry.list().find((m) => sameAddress(m, { ...trimmed, remote }) || (mark !== null && m.mark === mark))
+      if (first) throw rpcError(nothingMoreLinked(trimmed.sshTarget, first.name))
+    }
+    refuseSecond(null)
+    const mark = (await this.deps.tunnelFor({ ...row(), slot: 0 }).mark?.(LOOK_BEFORE_ADDING_MS).catch(() => null)) ?? null
+    refuseSecond(mark)
+    return this.startOne(this.deps.registry.add({ ...row(), mark })).info()
   }
 
   async sshHosts(): Promise<SshHostList> {
@@ -223,6 +231,7 @@ export class Links {
     m.pendingDeletes.forget()
     m.sessionMarks.forget()
     this.deps.broadcast({ type: 'machine_resync', machineId: id })
+    for (const second of this.all()) if (second.link.secondTo === id) second.connect({ start: false })
   }
 
   async stop(): Promise<void> {
