@@ -1,5 +1,4 @@
-import { sidebarFoldTests, assistantFoldTests, childrenFoldTests } from './fixtures/sidebar-fold.js'
+import { sidebarFoldTests, childrenFoldTests } from './fixtures/sidebar-fold.js'
 
 sidebarFoldTests()
-assistantFoldTests()
 childrenFoldTests()

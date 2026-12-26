@@ -8,8 +8,8 @@ import { blockProjectOf, projectLabelOf } from '../../../store/names.js'
 import { rootAppOf, useStore } from '../../../store/store.js'
 import { APP_MIME, PROJECT_MIME, SESSION_MIME, moveTo, ownOrder, projectItemMime, siblingsMime } from '../reorder.js'
 import { MAX_LEVEL } from '../layout.js'
-import { lookLabel } from '../fold.js'
-import { inSentence, stateLabel, whyStopped } from '../../../components/primitives.jsx'
+import { standing } from '../fold.js'
+import { inSentence } from '../../../components/primitives.jsx'
 import { opensRootApp } from '../apps/appBlocked.js'
 import { focusedApp, hides, onScreenSession, projectFlag, projectOnScreen, projectSelected } from './onScreen.js'
 import { sidebarLists, useLists, type Around } from './lists.js'
@@ -33,11 +33,6 @@ export type DrawnMiniapp = Common & { kind: 'miniapp'; app: ExternalCatalogApp }
 export type DrawnThing = DrawnProject | DrawnSession | DrawnMiniapp
 
 export const foldWords = (thing: DrawnThing): string => `${thing.folded ? 'Expand' : 'Collapse'} ${thing.name}`
-
-function standing(session: SessionSummary): string {
-  const look = sessionLook(session)
-  return look === 'stopped' ? inSentence(whyStopped(session) ?? stateLabel(session.state)) : lookLabel(look)
-}
 
 export type Place = Around & { thing: DrawnThing | null; children: React.ReactNode }
 export const PlaceContext = createContext<Place>({ projectId: null, appKey: null, thing: null, children: null })
@@ -112,7 +107,7 @@ export function useSession(id: string, level: number, ownOrderOf: string | null)
       kind: 'session',
       key: `session:${id}`,
       name: session.name,
-      spoken: `${session.name}, ${standing(session)}`,
+      spoken: `${session.name}, ${inSentence(standing(session))}`,
       session,
       level: Math.min(level, MAX_LEVEL),
       selected,

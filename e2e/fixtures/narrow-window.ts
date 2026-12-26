@@ -85,6 +85,24 @@ export function narrowWindowTests() {
     expect(boxes.at(-1)!.x + boxes.at(-1)!.width).toBeLessThanOrEqual(380)
   })
 
+  test("a window made narrow has the panel's strip at its width at once, so the conversation is never squeezed (#3257)", async ({ page }) => {
+    await setup(page, ['/tmp/alpha'])
+    await newSession(page, 'alpha')
+    await expect(page.getByTestId('evidence-panel')).toBeVisible()
+    await page.evaluate(() => {
+      const widths: number[] = ((window as any).__stripWidths = [])
+      const look = () => {
+        const strip = document.querySelector('[data-testid="evidence-rail-shell"]')
+        if (strip) widths.push(strip.getBoundingClientRect().width)
+        if (widths.length < 10) requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+    await page.setViewportSize({ width: 420, height: 800 })
+    await expect.poll(() => page.evaluate(() => (window as any).__stripWidths.length)).toBe(10)
+    expect(await page.evaluate(() => [...new Set((window as any).__stripWidths)])).toEqual([32])
+  })
+
   for (const [system, capability] of [
     ['macOS', { windowControlsInset: 78 }],
     ['Windows', { windowControls: true }],

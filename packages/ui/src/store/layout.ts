@@ -8,12 +8,14 @@ import { omitKey } from './patch.js'
 import { coalescedRead } from './single-flight.js'
 import { computeInbox } from './inbox.js'
 import { blockProjectIds, machineNameOf } from './names.js'
+import { assistantPanelShown } from './assistant-sessions.js'
 
 const nextPick = (o: Overlay): number => (o?.kind === 'git' ? o.pick : 0) + 1
 
 export const PANEL_MIN = 260
 export const PANEL_MAX = 900
 export const PANEL_DEFAULT = 340
+export const ASSISTANT_PANEL_DEFAULT = 300
 
 export const SIDEBAR_MIN = 180
 export const SIDEBAR_MAX = 480
@@ -56,6 +58,7 @@ type LayoutActions = Pick<
   | 'setPanelTab'
   | 'setPanelLayout'
   | 'setPanelWidth'
+  | 'setAssistantPanelWidth'
   | 'setPanelSplit'
   | 'setSidebarWidth'
   | 'openFile'
@@ -105,8 +108,12 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
   },
 
   togglePanel(open) {
-    if (narrowWindow()) return set((s) => ({ over: (open ?? s.over !== 'panel') ? 'panel' : null }))
-    set((s) => ({ panelOpen: open ?? !s.panelOpen }))
+    if (narrowWindow())
+      return set((s) => {
+        const panel = assistantPanelShown(s) ? 'assistant-sessions' : 'evidence'
+        return { over: (open ?? s.over !== panel) ? panel : null }
+      })
+    set((s) => (assistantPanelShown(s) ? { assistantPanelOpen: open ?? !s.assistantPanelOpen } : { panelOpen: open ?? !s.panelOpen }))
     get().saveWorkspace()
   },
 
@@ -121,7 +128,7 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
   },
 
   setPanelTab(tab) {
-    set((s) => ({ panelLayout: activateTab(s.panelLayout, tab), panelOpen: true, ...(narrowWindow() ? { over: 'panel' as const } : {}) }))
+    set((s) => ({ panelLayout: activateTab(s.panelLayout, tab), panelOpen: true, ...(narrowWindow() ? { over: 'evidence' as const } : {}) }))
     get().saveWorkspace()
   },
 
@@ -136,6 +143,12 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
     get().saveWorkspace()
   },
 
+  setAssistantPanelWidth(px) {
+    const s = get()
+    set({ assistantPanelWidth: fitWidth(px, PANEL_MIN, PANEL_MAX, s.sidebarWidth, s.prefs.textSize) })
+    get().saveWorkspace()
+  },
+
   setPanelSplit(share) {
     const clamped = Math.min(0.85, Math.max(0.15, share))
     if (clamped === get().panelSplit) return
@@ -145,7 +158,8 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
 
   setSidebarWidth(px) {
     const s = get()
-    const panel = s.panelOpen ? s.panelWidth : 32
+    const [open, width] = assistantPanelShown(s) ? [s.assistantPanelOpen, s.assistantPanelWidth] : [s.panelOpen, s.panelWidth]
+    const panel = open ? width : 32
     set({ sidebarWidth: fitWidth(px, SIDEBAR_MIN, SIDEBAR_MAX, panel, s.prefs.textSize) })
     get().saveWorkspace()
   },

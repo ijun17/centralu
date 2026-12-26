@@ -15,7 +15,7 @@ import { SessionRow } from './SessionRow.jsx'
 import { SessionNameInput } from './SessionNameInput.jsx'
 import type { RowsUi } from './rowsUi.js'
 import { SessionMenu } from '../menus/SessionMenu.jsx'
-import { SessionMark, SessionMarkName } from './SessionChildRow.jsx'
+import { SessionMark, SessionMarkName } from '../marks/SessionMark.jsx'
 import { holdsSession, treeRows, type TreeRow } from '../tree.js'
 
 export const SessionListRow = memo(SessionListRowView, sameRow)
