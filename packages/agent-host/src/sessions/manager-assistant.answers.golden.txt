@@ -201,6 +201,8 @@ A desktop app that runs, watches, and steers several Claude Code, Codex and othe
   sessions side by side (dragging a session onto that button also puts it in the grid).
 - Right evidence panel: it stands only while viewing a single session. It has Git, History (commit
   graph), Files, and Terminal tabs; ⌘⇧1 through ⌘⇧4 pick a tab and ⌘⌥B collapses it.
+- With the Assistant open, the right panel lists the sessions it started outside any project instead.
+  Pressing one opens its conversation beside the list; ⌘⌥B collapses the panel.
 - Waiting (⌘I): gathers sessions waiting on the person — waiting for approval, an error, or waiting
   for a reply (the turn ended and it awaits the next message). ⌘⇧A goes to the next waiting session.
 - The command palette is ⌘K. Settings opens from the Settings button in the top bar or Open

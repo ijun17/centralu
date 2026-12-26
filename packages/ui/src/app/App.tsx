@@ -13,7 +13,7 @@ import { showsIntro } from '../store/screens.js'
 import { dialogOpen } from '../store/layers.js'
 import { useCounts } from '../store/selectors.js'
 import { Sidebar, SidebarFailureInTheMiddle } from '../features/sidebar/Sidebar.jsx'
-import { EvidencePanel } from '../features/evidence/EvidencePanel.jsx'
+import { RightPanel } from './RightPanel.jsx'
 import { Overlay, overlayCovers } from '../features/evidence/Overlay.jsx'
 import { SessionView } from '../features/session/SessionView.jsx'
 import { KeptDraftCard } from '../features/session/KeptDraft.jsx'
@@ -181,7 +181,6 @@ function Body() {
       </div>
     )
   }
-  const hasEvidenceLane = view !== 'assistant' && view !== 'grid' && view !== 'app' && view !== 'report'
 
   return (
     <div className="relative flex min-h-0 flex-1 overflow-clip">
@@ -203,7 +202,7 @@ function Body() {
         </div>
         <Overlay />
       </div>
-      {hasEvidenceLane && <EvidencePanel />}
+      <RightPanel />
     </div>
   )
 }
