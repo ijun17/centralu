@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
 import type { AdapterCapabilities } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink } from '../adapters/contract.js'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
@@ -19,6 +20,7 @@ export abstract class StandInTool {
   refuse(): void {}
   race(): void {}
   picks(): void {}
+  asks(): void {}
 
   protected dies(): void {
     this.held.length = 0
@@ -48,8 +50,13 @@ class ClaudeCli extends StandInTool {
   private wake = () => {}
   private gone = false
   private said = 0
-  constructor(truth: Truth, private readonly older: boolean) {
+  private cards = 0
+  constructor(truth: Truth, private readonly older: boolean, private readonly canUseTool: CanUseTool | undefined) {
     super(truth)
+  }
+  override asks(): void {
+    const card = `card-${++this.cards}`
+    void this.canUseTool?.('Bash', { command: 'touch x' }, { signal: new AbortController().signal, toolUseID: card, requestId: card })
   }
 
   say(...frames: Frame[]): void {
@@ -112,10 +119,10 @@ class ClaudeCli extends StandInTool {
 export const olderClaude = new Set<string>()
 
 export const claudeSdk = () => ({
-  query: ({ prompt }: { prompt: Parameters<ClaudeCli['read']>[0] }) => {
+  query: ({ prompt, options }: { prompt: Parameters<ClaudeCli['read']>[0]; options?: { canUseTool?: CanUseTool } }) => {
     const id = opening.getStore()!
     const older = olderClaude.has(id)
-    const cli = opened(id, new ClaudeCli(truth, older))
+    const cli = opened(id, new ClaudeCli(truth, older, options?.canUseTool))
     cli.say({ type: 'system', subtype: 'init', session_id: 'conversation', claude_code_version: older ? '2.1.200' : '2.1.296', capabilities: older ? [] : ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1'], slash_commands: [] })
     void cli.read(prompt)
     return cli.query()

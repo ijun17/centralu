@@ -64,7 +64,7 @@ type Applied = { seq: number | null; storedTextLength?: number | undefined; ende
 
 const NOT_APPLIED: Applied = { seq: null, endedTurn: false }
 
-type TurnEnd = { processWent: boolean; taken?: readonly string[] | null; ownTurn: boolean }
+type TurnEnd = { ownTurn: boolean }
 
 const CLOSES_ON_SCREEN: ReadonlySet<NormalizedEvent['type']> = new Set(['approval_resolved', 'question_resolved', 'tool_result'])
 
@@ -146,7 +146,7 @@ export class SessionEvents {
     if (e.type === 'session_live' && !e.live && e.reason === 'asleep' && from && this.host.handles.get(id) === from) this.asleep(id, from)
     const dead = processGone(e) ? this.host.handles.get(id) : undefined
     if (dead) {
-      this.retire(id, dead)
+      this.forgetProcess(id)
       this.host.emit({ type: 'session_live', sessionId: id, live: false, reason: 'crashed' })
     }
     return applied
@@ -169,6 +169,7 @@ export class SessionEvents {
     const endedTurn = turnEnds()
     const by = endedTurn ? this.turnStarts.ended(m.id, handle?.turnInputs?.()) : undefined
     if (by !== undefined) this.host.writeSession(m, { turnBy: by })
+    if (handle && processGone(e)) this.settleProcess(m.id, handle)
     const { record } = this.own()
     const seq = record.persistMessage(e, m)
     const storedTextLength = streamRowKind(e) ? record.streams.get(m.id)?.text.length : undefined
@@ -178,26 +179,29 @@ export class SessionEvents {
   }
 
   private asleep(sessionId: string, from: SessionHandle): void {
-    this.retire(sessionId, from)
+    this.settleProcess(sessionId, from)
+    this.forgetProcess(sessionId)
     const m = this.host.meta.get(sessionId)
     const hostCard = !!m?.pendingApproval && this.own().cards.hostCards.isHostAsk(m.pendingApproval.requestId)
     if (m && inTurn(m.state) && !hostCard) this.onEvent({ type: 'state_change', sessionId, state: 'waiting_input' })
   }
 
-  private retire(sessionId: string, handle: SessionHandle): void {
+  private settleProcess(sessionId: string, handle: SessionHandle): void {
     void handle.dispose().catch(() => {})
     this.turnStarts.closed(sessionId)
+  }
+
+  private forgetProcess(sessionId: string): void {
     this.host.dropHandle(sessionId)
     this.own().processes.running.delete(sessionId)
     this.own().restartPolicy.trustRestartNotice.delete(sessionId)
   }
 
   private readTurnEnd(e: NormalizedEvent, endedTurn: boolean): TurnEnd {
-    const processWent = processGone(e)
     const taken = endedTurn && e.sessionId ? this.host.handles.get(e.sessionId)?.turnInputs?.() : undefined
     const inputWaits = (id: string) => this.own().turnContinue.cutTurnWaits(id) || (Array.isArray(taken) && (this.host.handles.get(id)?.queuedInputs?.() ?? 0) > 0)
     const ownTurn = e.type === 'turn_complete' && !taken?.length && inputWaits(e.sessionId)
-    return { processWent, taken, ownTurn }
+    return { ownTurn }
   }
 
   private noteInput(sessionId: string, inputId: string, source: InputSource, row: number | null = null): void {
