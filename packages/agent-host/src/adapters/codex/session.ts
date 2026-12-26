@@ -25,7 +25,7 @@ import { threadIdOf, turnIdOf } from './turn-reads.js'
 import { initializeAppServer, resumeFailure, resumeThreadParams, startThreadParams } from './thread-open.js'
 import { watchBackgroundResume } from './background-resume.js'
 import { keepAttachedAppMarks } from '../tool-titles.js'
-import { idsOf, MidTurnLedger } from '../core/mid-turn-ledger.js'
+import { inputIdsOf, MidTurnLedger } from '../core/mid-turn-ledger.js'
 import type { MidTurnInput } from '../core/seam.js'
 
 export const LAZY_RESUME_WAIT_MS = 3_000
@@ -217,7 +217,7 @@ export class CodexSession implements SessionHandle {
         if (group) {
           this.inputGroups.delete(p.item.clientId)
           if (this.ledger.taken(group, p.turnId)) this.threadWritten()
-          if (opening) this.announceStart(idsOf(group))
+          if (opening) this.announceStart(inputIdsOf(group))
         }
       }
     }
@@ -322,7 +322,7 @@ export class CodexSession implements SessionHandle {
       return { answer, blocking: true }
     }
     if (command) return { answer: command.request }
-    const clientId = inputs.find((i) => i.receipt)?.receipt?.id ?? idsOf(inputs)[0]
+    const clientId = inputs.find((i) => i.receipt)?.receipt?.id ?? inputIdsOf(inputs)[0]
     if (clientId) this.inputGroups.set(clientId, [...inputs])
     const answer = this.client
       .request('turn/start', {

@@ -17,7 +17,7 @@ const trackedOf = (inputs: readonly MidTurnInput[]) => inputs.flatMap((i) => (i.
 
 type StopWait = { bound: ReturnType<typeof setTimeout> | undefined; late: boolean; asks: number }
 
-export const idsOf = (inputs: readonly MidTurnInput[]) => inputs.flatMap((i) => i.receipt?.id ?? i.name ?? [])
+export const inputIdsOf = (inputs: readonly MidTurnInput[]) => inputs.flatMap((i) => i.receipt?.id ?? i.name ?? [])
 
 const PROCESS_ENDED = 'The session process ended before the parent note finished'
 
@@ -103,7 +103,7 @@ export class MidTurnLedger {
   }
 
   private drain(): void {
-    if (this.closed) return this.receipts.fail(idsOf(this.queue.splice(0)), new Error(PROCESS_ENDED))
+    if (this.closed) return this.receipts.fail(inputIdsOf(this.queue.splice(0)), new Error(PROCESS_ENDED))
     while (this.phase !== 'opening' && !this.blocking) {
       const next = this.queue.shift()
       if (!next) return
@@ -128,7 +128,7 @@ export class MidTurnLedger {
     const { answer, blocking } = written
     if (blocking) this.blocking = true
     answer
-      .then(() => this.inputs?.took(idsOf(inputs)))
+      .then(() => this.inputs?.took(inputIdsOf(inputs)))
       .catch((err: Error) => {
         if (blocking) this.unblock()
         this.refused(inputs, err, queued)
@@ -140,7 +140,7 @@ export class MidTurnLedger {
 
   private refused(inputs: readonly MidTurnInput[], err: Error, queued: boolean): void {
     if (this.closed) return
-    this.inputs?.dropped(idsOf(inputs), `got no turn from ${this.wire.label}`)
+    this.inputs?.dropped(inputIdsOf(inputs), `got no turn from ${this.wire.label}`)
     const tracked = trackedOf(inputs)
     if (tracked.length > 0 && tracked.every((r) => r.cancelled || r.completed)) return
     if (queued ? this.receipts.size > 0 : tracked.length > 0) this.interrupt(err)
@@ -152,7 +152,7 @@ export class MidTurnLedger {
   }
 
   taken(inputs: readonly MidTurnInput[], id: string | null): boolean {
-    if (id) this.inputs?.took(idsOf(inputs))
+    if (id) this.inputs?.took(inputIdsOf(inputs))
     const tracked = trackedOf(inputs)
     if (tracked.length > 0) {
       if (tracked.every((r) => r.completed)) return false
@@ -272,7 +272,7 @@ export class MidTurnLedger {
     this.queue = this.queue.filter((q) => !q.receipt)
     this.wire.releaseCards(tracked)
     if (waking) {
-      this.inputs?.dropped(idsOf(this.queue.splice(0)), 'were sent while it was opening')
+      this.inputs?.dropped(inputIdsOf(this.queue.splice(0)), 'were sent while it was opening')
       this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })
       return
     }
@@ -282,7 +282,7 @@ export class MidTurnLedger {
   stopByPerson(): void {
     const tracked = this.receipts.size > 0
     this.interrupt(undefined, tracked)
-    if (this.phase !== 'opening') this.inputs?.dropped(idsOf(this.queue.splice(0)), QUEUED_AT_STOP)
+    if (this.phase !== 'opening') this.inputs?.dropped(inputIdsOf(this.queue.splice(0)), QUEUED_AT_STOP)
     if (this.phase === 'ready' && this.running === null && this.unanswered.size === 0 && this.queue.length === 0) {
       this.wire.idleStop?.(tracked)
       this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })
@@ -315,7 +315,7 @@ export class MidTurnLedger {
   async dispose(): Promise<void> {
     this.close()
     this.wire.connectionEnded()
-    this.inputs?.dropped(idsOf(this.queue), QUEUED_AT_CLOSE, true)
+    this.inputs?.dropped(inputIdsOf(this.queue), QUEUED_AT_CLOSE, true)
     this.queue = []
     await (this.wire.close?.() ?? Promise.resolve()).finally(() => this.lose())
   }
