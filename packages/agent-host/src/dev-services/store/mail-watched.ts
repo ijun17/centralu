@@ -1,7 +1,9 @@
 export const MUTATORS = new Set([
-  'insert', 'repoint', 'markAttempt', 'markDelivered', 'markRead', 'failedTry', 'takeBack', 'undeliver', 'releaseGone', 'deleteRows', 'settle', 'answer', 'handledWhy',
-  'answerHeld', 'answerDropped', 'markReleased', 'moveRows', 'renameRow', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
+  'insert', 'repoint', 'markDelivered', 'markRead', 'undeliver', 'releaseGone', 'settle', 'answer',
+  'answerHeld', 'answerDropped', 'markReleased', 'moveRows', 'renameRow', 'moveRole', 'mergeAcross',
 ])
+
+const changedNothing = (out: unknown): boolean => out === 0 || out === false || (Array.isArray(out) && out.length === 0)
 
 function watch(repository: object, changed: () => void): object {
   return new Proxy(repository, {
@@ -11,7 +13,7 @@ function watch(repository: object, changed: () => void): object {
       if (typeof key !== 'string' || !MUTATORS.has(key)) return (...args: unknown[]): unknown => Reflect.apply(value, target, args)
       return (...args: unknown[]): unknown => {
         const out: unknown = Reflect.apply(value, target, args)
-        if (out !== 0) changed()
+        if (!changedNothing(out)) changed()
         return out
       }
     },

@@ -41,7 +41,7 @@ export type MailDeliveryOptions = {
   schedule?: (ms: number, fn: () => void) => () => void
   sweepEveryMs?: number
   across?: (address: string) => boolean
-  reminders?: { sweep(): void }
+  sweeps?: readonly (readonly [what: string, sweep: () => void])[]
   secrets?: { sweep(): Promise<void> }
   warnPairTurns?: number
   warnHostTurns?: number
@@ -118,7 +118,7 @@ export class MailDelivery {
     const due = this.records.delivery.dueRecipients()
     for (const [what, fn] of [
       ['retention', () => this.hooks.sweepStore()],
-      ["the reminders' sweep", () => this.opts.reminders?.sweep()],
+      ...(this.opts.sweeps ?? []),
       ['settling the mail of sessions that are gone', () => this.releaseGone(due)],
     ] as const) {
       try {

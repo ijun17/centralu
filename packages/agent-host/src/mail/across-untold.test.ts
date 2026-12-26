@@ -1,0 +1,234 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { MailRowState } from '@cc/protocol'
+import { CENTRALU, sessionAddress } from '../kernel/address.js'
+import { DAY_MS } from '../kernel/time-constants.js'
+import { HOST, NOW, at, hostWorld } from './host-mail.test-helpers.js'
+
+const HUB = 'hub-bbbbbbbb'
+const SWEEP_MS = 60_000
+const M1 = at('m1.w1')
+const M2 = at('m2.w2')
+const ON_HUB = sessionAddress(HUB, 'h1')
+
+const worlds: ReturnType<typeof hostWorld>[] = []
+afterEach(() => {
+  for (const w of worlds.splice(0)) w.stop()
+})
+
+type Call = { to: string; method: string; params: unknown }
+
+async function world() {
+  const w = hostWorld()
+  worlds.push(w)
+  const calls: Call[] = []
+  const answers = new Map<string, () => Promise<unknown>>()
+  const away = new Set<string>()
+  const linked = new Set(['m1', 'm2'])
+  const call = (to: string) => (method: string, params: unknown) => {
+    calls.push({ to, method, params })
+    return answers.get(`${to} ${method}`)?.() ?? Promise.resolve({ ok: true, messageId: 'x', to: 'x', address: 'x' })
+  }
+  const peer = (id: string) => ({ id, name: id, reachable: !away.has(id), call: call(id) })
+  w.across.linkUp({
+    selfName: () => 'Box',
+    machine: (id) => (linked.has(id) ? { ...peer(id), mail: true } : undefined),
+    machineIds: () => [...linked],
+    hub: (id) => (id === HUB ? { ...peer(id), you: 'm7' } : undefined),
+  })
+  w.afterReady()
+  const reads = vi.spyOn(w.store.mailbox.moves, 'acrossRows')
+  const got = (to: string, method: string) => calls.filter((c) => c.to === to && c.method === method)
+  const breaks = (to: string, method: string) => {
+    answers.set(`${to} ${method}`, () => Promise.reject(new Error('the call timed out')))
+    return () => answers.delete(`${to} ${method}`)
+  }
+  const holds = (to: string, method: string) => {
+    let release = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    answers.set(`${to} ${method}`, () => held)
+    return () => {
+      answers.delete(`${to} ${method}`)
+      release()
+    }
+  }
+  const askedFrom = (sender: string, text = 'Which branch?') => w.mailbox.send(sender, { to: at('b'), text, needsReply: true }).id
+  const handled = (id: string) => w.mailbox.handled(at('b'), id)
+  await w.advance(0)
+  calls.length = 0
+  reads.mockClear()
+  return { w, calls, linked, away, reads, got, breaks, holds, askedFrom, handled }
+}
+
+type World = Awaited<ReturnType<typeof world>>
+
+const onward: MailRowState & { sender: string } = {
+  messageId: `${HOST}.m_01JZZZZZZZZZZZZZZZZZZZZZZ1`, recipient: M2, sender: M1, deliveredAt: 1, readAt: null, settled: 'done', settledAt: 2, answerId: null, releasedAt: null, releasedWhy: null,
+}
+
+const WAYS: [string, string, string, (t: World) => unknown][] = [
+  ['a receipt for a linked computer', 'm1', 'host.mailRows', (t) => t.handled(t.askedFrom(M1))],
+  ['a receipt for a hub', HUB, 'hub.mailRows', (t) => t.handled(t.askedFrom(ON_HUB))],
+  ['a handoff', 'm1', 'host.mailMove', (t) => t.w.across.movedAcross([{ from: at('b'), to: at('a'), ids: [t.askedFrom(M1)] }])],
+  ['a receipt passed on between two linked computers', 'm1', 'host.mailRows', (t) => t.w.across.rows([onward], { machine: 'm2' })],
+  ["Centralu's notice to a linked computer", 'm1', 'host.mail', (t) => t.w.mailbox.notice(M1, { body: 'The branch is gone.', facts: {} })],
+  ["Centralu's notice to a hub", HUB, 'hub.mail', (t) => t.w.mailbox.notice(ON_HUB, { body: 'The branch is gone.', facts: {} })],
+]
+
+async function goesOutAtTheNextSweep(t: World, to: string, method: string, mend: () => void) {
+  const [failed] = t.got(to, method)
+  expect(failed).toBeDefined()
+  mend()
+  t.calls.length = 0
+  await t.w.advance(SWEEP_MS - 1)
+  expect(t.got(to, method)).toEqual([])
+  await t.w.advance(1)
+  expect(t.got(to, method)).toEqual([failed])
+}
+
+describe('what a computer in reach could not be told goes out again at the next sweep, with no mail changing (#3275)', () => {
+  it.each(WAYS)('%s', async (_what, to, method, act) => {
+    const t = await world()
+    const mend = t.breaks(to, method)
+    await act(t)
+    await t.w.advance(0)
+    await goesOutAtTheNextSweep(t, to, method, mend)
+    t.reads.mockClear()
+    await t.w.advance(3 * SWEEP_MS)
+    expect(t.got(to, method)).toHaveLength(1)
+    expect(t.reads).not.toHaveBeenCalled()
+  })
+
+  it('also when the comparison itself failed', async () => {
+    const t = await world()
+    const id = t.askedFrom(M1)
+    await t.w.advance(0)
+    t.calls.length = 0
+    t.reads.mockImplementationOnce(() => {
+      throw new Error('the database is locked')
+    })
+    t.handled(id)
+    await t.w.advance(0)
+    expect(t.got('m1', 'host.mailRows')).toEqual([])
+    await t.w.advance(SWEEP_MS)
+    expect(t.got('m1', 'host.mailRows')).toMatchObject([{ params: { rows: [{ messageId: id, settled: 'done' }] } }])
+  })
+
+  it('a handoff that fails while an older one is told to another computer', async () => {
+    const t = await world()
+    const handoff = (sender: string) => t.w.across.movedAcross([{ from: at('b'), to: at('a'), ids: [t.askedFrom(sender, `Which one for ${sender}?`)] }])
+    const mends = [t.breaks('m1', 'host.mailMove'), t.breaks('m2', 'host.mailMove')]
+    await handoff(M1)
+    await handoff(M2)
+    await t.w.advance(0)
+    mends[0]!()
+    const release = t.holds('m1', 'host.mailMove')
+    await t.w.advance(SWEEP_MS)
+    await handoff(M2)
+    mends[1]!()
+    t.calls.length = 0
+    release()
+    await t.w.advance(SWEEP_MS)
+    expect(new Set(t.got('m2', 'host.mailMove').flatMap((c) => (c.params as { ids: string[] }).ids)).size).toBe(2)
+  })
+
+  it.each(WAYS.filter(([, to]) => to === 'm1'))('%s that fails while a comparison is under way, which does not take the failure away', async (_what, to, method, act) => {
+    const t = await world()
+    const release = t.holds(HUB, 'hub.mailRows')
+    t.handled(t.askedFrom(ON_HUB))
+    await t.w.advance(0)
+    expect(t.got(HUB, 'hub.mailRows')).toHaveLength(1)
+    const mend = t.breaks(to, method)
+    await act(t)
+    await t.w.advance(0)
+    release()
+    await t.w.advance(0)
+    await goesOutAtTheNextSweep(t, to, method, mend)
+  })
+})
+
+it("a notice that waits for a computer is dropped at the next sweep once that is no longer linked, and never sent to one linked later under its id (#3275)", async () => {
+  const t = await world()
+  t.away.add('m1')
+  t.w.mailbox.notice(M1, { body: 'The branch is gone.', facts: {} })
+  await t.w.advance(SWEEP_MS)
+  expect(t.w.store.mailbox.delivery.dueRecipients()).toEqual([M1])
+  t.linked.delete('m1')
+  await t.w.advance(SWEEP_MS)
+  expect(t.w.store.mailbox.delivery.dueRecipients()).toEqual([])
+  t.away.delete('m1')
+  t.linked.add('m1')
+  t.w.across.changed()
+  await t.w.advance(0)
+  expect(t.got('m1', 'host.mail')).toEqual([])
+})
+
+it('a sweep before this host knows its links leaves a waiting notice as it is', async () => {
+  const t = await world()
+  t.away.add('m1')
+  t.w.mailbox.notice(M1, { body: 'The branch is gone.', facts: {} })
+  await t.w.advance(0)
+  t.w.stop()
+  const again = hostWorld({ store: t.w.store })
+  worlds.push(again)
+  again.afterReady()
+  await again.advance(SWEEP_MS)
+  expect(again.store.mailbox.delivery.dueRecipients()).toEqual([M1])
+})
+
+describe('two comparisons never overlap (#3275)', () => {
+  it('a change in the middle of one is told by a second one after it, with no sweep between', async () => {
+    const t = await world()
+    const [first, second] = [t.askedFrom(ON_HUB), t.askedFrom(M1, 'Which port?')]
+    await t.w.advance(0)
+    t.calls.length = 0
+    const release = t.holds(HUB, 'hub.mailRows')
+    t.handled(first)
+    await t.w.advance(0)
+    t.reads.mockClear()
+    t.handled(second)
+    void t.w.across.sync()
+    await t.w.advance(0)
+    expect(t.reads).not.toHaveBeenCalled()
+    release()
+    await t.w.advance(0)
+    expect(t.reads).toHaveBeenCalledTimes(1)
+    expect(t.got('m1', 'host.mailRows')).toMatchObject([{ params: { rows: [{ messageId: second, settled: 'done' }] } }])
+  })
+})
+
+describe('a quiet minute reads no receipts (#3275)', () => {
+  it('when the sweep removes nothing, and when it removes old mail', async () => {
+    const t = await world()
+    t.w.mailbox.notice(at('a'), { body: 'Old news.', facts: {}, delivered: true })
+    const [old] = t.w.store.mailbox.messages.feedOf(CENTRALU, { limit: 1 })
+    t.w.store.mailbox.delivery.markRead(at('a'), [old!.id], NOW)
+    await t.w.advance(0)
+    t.reads.mockClear()
+    await t.w.advance(3 * SWEEP_MS)
+    expect(t.w.store.mailbox.messages.message(old!.id)).toBeDefined()
+    t.w.clock.t += 60 * DAY_MS
+    await t.w.advance(SWEEP_MS)
+    expect(t.w.store.mailbox.messages.message(old!.id)).toBeUndefined()
+    await t.w.advance(SWEEP_MS)
+    expect(t.reads).not.toHaveBeenCalled()
+  })
+
+  it('while a computer is away that has receipts waiting; it is told when it is back', async () => {
+    const t = await world()
+    t.away.add('m1')
+    const id = t.askedFrom(M1)
+    t.handled(id)
+    await t.w.across.rows([onward], { machine: 'm2' })
+    await t.w.across.movedAcross([{ from: at('b'), to: at('a'), ids: [id] }])
+    t.w.mailbox.notice(M1, { body: 'The branch is gone.', facts: {} })
+    await t.w.advance(0)
+    t.reads.mockClear()
+    await t.w.advance(5 * SWEEP_MS)
+    expect(t.reads).not.toHaveBeenCalled()
+    expect(t.calls.filter((c) => c.to === 'm1')).toEqual([])
+    t.away.delete('m1')
+    t.w.across.changed()
+    await t.w.advance(0)
+    expect(new Set(t.calls.filter((c) => c.to === 'm1').map((c) => c.method))).toEqual(new Set(['host.mailRows', 'host.mailMove', 'host.mail']))
+  })
+})
