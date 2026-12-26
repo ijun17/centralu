@@ -944,7 +944,6 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     expect(info(b, child).interruption ?? null).toBeNull()
     expect(sentTo(b, child)).toHaveLength(0)
     expect(b.mgr.tenure.updateContinued().map((c) => c.sessionId)).toEqual([child])
-    expect(b.mgr.tenure.keptInTurn(child)).toBe(true)
     await eventually(() => sentTo(b, child).length === 1)
     expect(sentTo(b, child)[0]).toContain('Centralu on this machine was updated while your turn was running')
     expect(sentTo(b, child)[0]).toContain('Continue where you stopped. Check what already happened before repeating a step.')
@@ -1200,6 +1199,31 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     expect(f.ids()).toBeNull()
     const c = host({ updateResume: f })
     expect(info(c, cut)).toMatchObject({ state: 'idle', interruption: { reason: 'quit' } })
+  })
+
+  it('goes on after an update only where a turn waited for the card, and a quit marks only that one (#3328)', async () => {
+    const f = folder()
+    const a = host({ updateResume: f })
+    const project = await trustedProject(a.mgr, root)
+    const open = async () => (await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+    const [rest, turn, theToolsOwn] = [await open(), await open(), await open()]
+    for (const id of [rest, turn, theToolsOwn]) await a.mgr.inputs.send(id, 'a job')
+    for (const id of [rest, theToolsOwn]) a.claude.handles.get(id)!.answer('done')
+    for (const id of [rest, turn]) void a.mgr.cards.hostCards.askHost(id, { kind: 'other', raw: 'May I?' })
+    a.claude.handles.get(theToolsOwn)!.emit({ type: 'approval_request', sessionId: theToolsOwn, requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: root } })
+    for (const id of [rest, turn, theToolsOwn]) expect(info(a, id).pendingApproval).not.toBeNull()
+
+    const killed = host()
+    for (const id of [rest, theToolsOwn]) expect(info(killed, id)).toMatchObject({ state: 'waiting_input', interruption: null })
+    expect(info(killed, turn)).toMatchObject({ state: 'idle', interruption: { reason: 'quit' } })
+    store.sessions.upsertSession(info(a, turn))
+
+    await stopForUpdate(a)
+    expect(f.turns()!.map((t) => t.id)).toEqual([turn])
+    const b = host({ updateResume: f })
+    await eventually(() => [rest, turn, theToolsOwn].every((id) => sentTo(b, id).length === 1))
+    expect(sentTo(b, turn)[0]).toContain('was updated while your turn was running')
+    for (const id of [rest, theToolsOwn]) expect(sentTo(b, id)[0]).toContain('was updated. Your turn had ended')
   })
 
   it('a continued turn that ends at once carries the cut line on that turn, not on a later one', async () => {

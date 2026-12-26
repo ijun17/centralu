@@ -506,7 +506,7 @@ describe('while-alive facts are carried in the list', () => {
 
     h.emitApproval('req-1')
     let m = await listed(s.id)
-    expect(m.state).toBe('waiting_approval')
+    expect(m.state).toBe('idle')
     expect(m.pendingApproval).toEqual({
       requestId: 'req-1',
       detail: { kind: 'command', command: 'rm -rf node_modules', cwd: '/tmp' },

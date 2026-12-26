@@ -1,18 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Question } from '@cc/protocol'
-import { ASK_WINDOW_MS, CARD_RESTS_KEY } from './card-rest.js'
-import { events, host, root, session, store, useRestHosts } from '../state-rests.test-helpers.js'
+import { ASK_WINDOW_MS } from '../session-events.js'
+import { events, root, session, store, useRestHosts } from '../state-rests.test-helpers.js'
 
 const QUESTION: Question[] = [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }]
 
 useRestHosts()
 
 describe('a session at rest stays at rest (#428)', () => {
-  it('a question answered while no turn ran goes back to the rest it was raised in, not to working', async () => {
+  it('a question raised while no turn runs opens none, and its answer says the rest to every window', async () => {
     const { mgr, s, h, info, busy } = await session()
     h.turn()
     h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })
-    expect(info()).toMatchObject({ state: 'waiting_approval', pendingQuestions: [{ requestId: 'q1' }] })
+    expect(info()).toMatchObject({ state: 'waiting_input', pendingQuestions: [{ requestId: 'q1' }] })
+    expect(busy()).toBe(true)
     mgr.inputs.answerQuestion(s.id, 'q1', [{ question: 'Which?', answers: ['A'] }])
     expect(info()).toMatchObject({ state: 'waiting_input', pendingQuestions: [] })
     expect(events.at(-1)).toMatchObject({ type: 'state_change', sessionId: s.id, state: 'waiting_input' })
@@ -78,20 +79,35 @@ describe('a session at rest stays at rest (#428)', () => {
     expect(info().state).toBe('idle')
   })
 
-  it('a rest left by the host before is dropped at the next start, and so is a deleted session\'s', async () => {
-    const a = await session()
-    a.h.turn()
-    a.h.ev({ type: 'approval_request', requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
-    expect(JSON.parse(store.settings.appSetting(CARD_RESTS_KEY)!)).toEqual({ [a.s.id]: 'waiting_input' })
-    await a.mgr.archive.trash.trashSession(a.s.id)
-    expect(store.settings.appSetting(CARD_RESTS_KEY)).toBeNull()
+  it('a card raised at rest is gone with the process that asked, and the session rests on', async () => {
+    const { mgr, s, h, info } = await session()
+    h.turn()
+    h.ev({ type: 'approval_request', requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
+    await mgr.processes.closeProcess(s.id, () => mgr.processes.endTurnWithProcess(s.id))
+    expect(info()).toMatchObject({ state: 'waiting_input', pendingApproval: null, interruption: null })
+  })
 
-    const c = await session()
-    c.h.turn()
-    c.h.ev({ type: 'approval_request', requestId: 'r2', detail: { kind: 'command', command: 'ls', cwd: '/' } })
-    await c.mgr.tenure.disposeAll()
-    host()
-    expect(store.settings.appSetting(CARD_RESTS_KEY)).toBeNull()
+  it('a card raised at rest holds back what would close its process, until it is answered', async () => {
+    const { mgr, claude, s, h } = await session()
+    h.turn()
+    h.ev({ type: 'approval_request', requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
+    mgr.table.writeSession(mgr.table.sessionOf(s.id), { askedBy: 'asker' })
+    expect(mgr.processes.waitsOn('asker')).toEqual([s.id])
+    expect((await mgr.sessionSettings.updateSettings(s.id, { model: 'new' })).applied).toBe('after_turn')
+    store.projects.setProjectTrusted(mgr.table.sessionOf(s.id).projectId!, false)
+    await mgr.launches.refreshLaunchSettings(mgr.table.sessionOf(s.id).projectId!)
+    await new Promise((r) => setImmediate(r))
+    expect([claude.handles.get(s.id), h.disposed]).toEqual([h, false])
+    mgr.inputs.respondApproval(s.id, 'r1', 'allow')
+    await vi.waitFor(() => expect(h.disposed).toBe(true))
+  })
+
+  it('a card raised at rest is still a wait for whoever asks what the session does', async () => {
+    const { mgr, s, h } = await session()
+    const orch = await mgr.starts.createSession({ projectId: null, cwd: root, tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
+    h.turn()
+    h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })
+    expect((await mgr.sessionReads(orch.id).listSessions()).find((r) => r.sessionId === s.id)).toMatchObject({ state: 'waiting_approval', waitingOn: 'question' })
   })
 
   it('a limit report does not take a session off the card it waits on', async () => {

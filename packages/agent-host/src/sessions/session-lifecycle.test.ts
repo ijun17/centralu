@@ -143,12 +143,12 @@ describe('a process that goes while its session is idle (#1397)', () => {
     const gone = claude.last
     gone.emit({ type: 'turn_complete', sessionId: id })
     const answer = mgr.cards.hostCards.askHost(id, { kind: 'other', raw: 'One asks Two' }, undefined, { requestId: 'xp-1' })
-    expect(mgr.table.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'waiting_approval', pendingApproval: { requestId: 'xp-1' } })
+    expect(mgr.table.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'idle', pendingApproval: { requestId: 'xp-1' } })
     const before = events.length
     gone.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
     expect(mgr.table.isLive(id)).toBe(false)
     expect(events.slice(before)).toEqual([{ type: 'session_live', sessionId: id, live: false, reason: 'asleep' }])
-    expect(mgr.table.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'waiting_approval', pendingApproval: { requestId: 'xp-1' } })
+    expect(mgr.table.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'idle', pendingApproval: { requestId: 'xp-1' } })
     await rpc('agents.respondApproval', { sessionId: id, requestId: 'xp-1', decision: 'allow' })
     expect(await answer).toBe('allow')
     expect(mgr.table.listSessions().find((x) => x.id === id)!.state).toBe('idle')
@@ -506,6 +506,7 @@ describe('a setting changed mid-turn is applied once the turn ends (#164)', () =
   it('does not cut off a turn waiting on approval either — applies the change once the turn ends, even if it ends with an error', async () => {
     const id = await newSession('ask')
     const running = claude.last
+    running.emit({ type: 'state_change', sessionId: id, state: 'working' })
     running.emit({ type: 'approval_request', sessionId: id, requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
 
     const r = (await rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'auto' })) as { applied?: string }

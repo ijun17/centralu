@@ -1,18 +1,15 @@
 import type { SessionEvents } from '../port.js'
 import type { SessionAccess } from '../session-access.js'
 import { randomUUID } from 'node:crypto'
-import type { ApprovalDecision, ApprovalDetail, PresetAction, SessionState } from '@cc/protocol'
+import type { ApprovalDecision, ApprovalDetail, PresetAction } from '@cc/protocol'
 import { isCentraluApply, sessionOnlyAlways } from '@cc/protocol'
-import { inTurn } from '../../idle.js'
 import type { SessionCore } from '../session-core.js'
-import type { CardRests } from './card-rest.js'
 
 export type HostAsk = {
   requestId: string
   sessionId: string
   detail: Extract<ApprovalDetail, { kind: 'project_create' | 'project_add' | 'centralu_update' | 'other' }>
   shown: boolean
-  restState?: SessionState
   resolve: (d: HostAskAnswer) => void
 }
 
@@ -22,14 +19,13 @@ export type HostCardsHost = Pick<SessionCore, 'emit' | 'meta' | 'store'>
 
 export type HostCardsOwn = {
   readonly access: Pick<SessionAccess, 'presetAsks'>
-  readonly events: Pick<SessionEvents, 'applyStateHint' | 'onEvent' | 'settleState'>
+  readonly events: Pick<SessionEvents, 'applyStateHint' | 'onEvent'>
 }
 
 export class HostCards {
   constructor(
     private readonly host: HostCardsHost,
     private readonly own: () => HostCardsOwn,
-    private readonly rests: Pick<CardRests, 'note'>,
   ) {}
 
   private readonly hostAsks = new Map<string, HostAsk>()
@@ -96,7 +92,6 @@ export class HostCards {
     this.hostAsks.delete(ask.requestId)
     const m = this.host.meta.get(ask.sessionId)
     const standing = m?.pendingApproval?.requestId === ask.requestId
-    if (standing && ask.restState) this.own().events.settleState(m, { type: 'state_change', sessionId: ask.sessionId, state: ask.restState })
     if (standing || answer !== null) {
       this.own().events.onEvent({ type: 'approval_resolved', sessionId: ask.sessionId, requestId: ask.requestId, decision: emitted })
     }
@@ -113,13 +108,11 @@ export class HostCards {
     const next = [...this.hostAsks.values()].find((a) => a.sessionId === sessionId)
     if (!next) return
     const e = { type: 'approval_request' as const, sessionId, requestId: next.requestId, detail: next.detail }
-    next.restState = next.shown && !inTurn(m.state) ? m.state : undefined
     if (!next.shown) {
       next.shown = true
       this.own().events.onEvent(e)
       return
     }
-    this.rests.note(e, sessionId, m.state)
     this.own().events.applyStateHint(e, m)
     this.host.store.sessions.upsertSession(m)
     this.host.emit(e)

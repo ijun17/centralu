@@ -94,7 +94,7 @@ describe('a session at rest is woken by mail', () => {
   it('mail for a session with a card standing waits: it is never taken as the answer, and goes once the card is answered', async () => {
     const worker = await create()
     handleOf(worker.id).emitApproval('req-1')
-    expect(w.mgr.table.sessionInfo(worker.id)?.state).toBe('waiting_approval')
+    expect(w.mgr.table.sessionInfo(worker.id)?.pendingApproval).toMatchObject({ requestId: 'req-1' })
     personTask(worker.id, 'after the card')
     await due(worker.id)
     expect(handleOf(worker.id).sent).toEqual([])

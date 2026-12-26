@@ -13,6 +13,9 @@ const { ClaudeAdapter } = await import('../adapters/claude/index.js')
 const { CLAUDE_CLI } = await import('../adapters/claude/recorded.test-helpers.js')
 const { CodexAdapter } = await import('../adapters/codex/index.js')
 const { NO_GIT } = await import('../adapters/codex/no-git.test-helpers.js')
+const { grokProfile } = await import('../adapters/grok/index.js')
+const { antigravityProfile } = await import('../adapters/antigravity/index.js')
+const { openCodeProfile } = await import('../adapters/opencode/index.js')
 const { Store } = await import('../dev-services/store.js')
 const { testHost } = await import('../test-host.js')
 const { trustedProject } = await import('./trusted-project.test-helpers.js')
@@ -32,8 +35,8 @@ const RULES = {
   mail: 'a mail counts as delivered exactly when the tool took it',
 } as const
 
-const TOOLS = ['claude', 'codex', 'grok', 'antigravity'] as const
-const STEPS = ['say', 'say', 'say', 'mail', 'take', 'take', 'take', 'end', 'end', 'pick', 'refuse', 'race', 'stop', 'crash', 'restart', 'switch', 'let go', 'let go'] as const
+const TOOLS = ['claude', 'codex', 'grok', 'antigravity', 'opencode'] as const
+const STEPS = ['say', 'say', 'say', 'mail', 'take', 'take', 'take', 'end', 'end', 'pick', 'refuse', 'race', 'stop', 'card', 'card', 'crash', 'restart', 'switch', 'let go', 'let go'] as const
 const LAST = ['archive', 'archive while it restarts', 'update', 'update', 'update'] as const
 type Step = (typeof STEPS)[number] | (typeof LAST)[number]
 type Run = { seed: number | string; tool: ToolName; steps: Step[] }
@@ -46,9 +49,10 @@ const FIXED: [string, ToolName, Step[]][] = [
   ['an archive as a restart closes Codex on an unanswered message', 'codex', ['say', 'archive while it restarts']],
   ['a Stop on a message that waits on a pick', 'grok', ['pick', 'say', 'say', 'stop', 'update']],
   ['a crash with a message behind one that waits on a pick', 'grok', ['pick', 'say', 'say', 'crash']],
+  ['an update as a card stands that no turn asked for', 'claude', ['card', 'update']],
   ['a second message on one that waits on a pick', 'antigravity', ['pick', 'say', 'say', 'take', 'take', 'update']],
 ]
-const SESSIONS = 240
+const SESSIONS = 300
 const PARTS = 4
 const LENGTH = 14
 const settle = async (ticks = 12) => {
@@ -147,6 +151,7 @@ class Session {
       case 'end': return tool?.end()
       case 'refuse': return this.refuse()
       case 'race': return tool?.race()
+      case 'card': return tool?.asks()
       case 'crash': return tool?.crash()
       case 'pick':
         tool?.picks()
@@ -225,7 +230,7 @@ async function play(all: Run[]): Promise<{ broken: string[]; taken: number; back
   const store = new Store()
   const folder = memoryUpdateFolder()
   const sessions = new Map<string, Session>()
-  const adapters: AgentAdapter[] = [new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 0 }), new CodexAdapter({ git: NO_GIT }), acpAdapter('grok', false), acpAdapter('antigravity', true)].map(standing)
+  const adapters: AgentAdapter[] = [new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 0 }), new CodexAdapter({ git: NO_GIT }), ...[grokProfile(), antigravityProfile(), openCodeProfile()].map(acpAdapter)].map(standing)
   const host = testHost(store, new Map(adapters.map((a) => [a.tool, a])), (e) => sessions.get(e.sessionId ?? '')?.hears(e), undefined, { updateResume: folder })
   const closing = new Map<string, Promise<void>>()
   const bySeed = new Map<string, Session>()

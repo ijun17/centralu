@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NormalizedEvent, type Interruption } from '@cc/protocol'
+import { waitsFor } from './attention.js'
 import { applyEvent, initialSession, rename } from './reducer.js'
 
 const NOW = 1_000_000
@@ -77,23 +78,26 @@ describe('when a wait started (what the inbox order is based on)', () => {
 })
 
 describe('approvals and questions arriving right after a resume (if the state table swallows them, the agent is blocked forever)', () => {
-  it('an approval_request arriving in idle still surfaces as a wait', () => {
+  it('an approval_request arriving in idle still waits on the person, and opens no turn', () => {
     const s = applyEvent(s0(), ev({ type: 'approval_request', requestId: 'r9', detail: { kind: 'command', command: 'npm i', cwd: '/p' } }), NOW)
-    expect(s.state).toBe('waiting_approval')
+    expect(s.state).toBe('idle')
+    expect(waitsFor(s)).toBe('answer')
     expect(s.pendingApproval?.requestId).toBe('r9')
     expect(s.waitingSince).toBe(NOW)
   })
 
   it('so does a question_request in idle', () => {
     const s = applyEvent(s0(), ev({ type: 'question_request', requestId: 'q9', questions: [{ question: '?', header: '', options: [], multiSelect: false }] }), NOW)
-    expect(s.state).toBe('waiting_approval')
+    expect(s.state).toBe('idle')
+    expect(waitsFor(s)).toBe('answer')
     expect(s.pendingQuestions).toHaveLength(1)
     expect(s.waitingSince).toBe(NOW)
   })
 
   it('an approval request arriving in waiting_input (after the turn ended) is not swallowed either', () => {
     const s = applyEvent(replay(TURN), ev({ type: 'approval_request', requestId: 'r10', detail: { kind: 'other', raw: '{}' } }), NOW + 1)
-    expect(s.state).toBe('waiting_approval')
+    expect(s.state).toBe('waiting_input')
+    expect(waitsFor(s)).toBe('answer')
     expect(s.pendingApproval?.requestId).toBe('r10')
   })
 })
@@ -136,15 +140,16 @@ describe('answering one card while another is still open (the agent is still blo
     expect(s.state).toBe('waiting_approval')
   })
 
-  it('answering one of two questions keeps the other', () => {
+  it('answering one of two questions asked at rest keeps the other, and the wait goes with the last', () => {
     const two = applyEvent(
       applyEvent(s0(), ev({ type: 'question_request', requestId: 'q1', questions: Q }), NOW),
       ev({ type: 'question_request', requestId: 'q2', questions: Q }),
       NOW,
     )
-    const s = applyEvent(two, ev({ type: 'question_resolved', requestId: 'q1' }), NOW + 1)
+    const s = applyEvent(applyEvent(two, ev({ type: 'question_resolved', requestId: 'q1' }), NOW + 1), ev({ type: 'message_delta', text: 'meanwhile' }), NOW + 2)
     expect(s.pendingQuestions.map((q) => q.requestId)).toEqual(['q2'])
-    expect(s.state).toBe('waiting_approval')
+    expect(s.waitingSince).toBe(NOW)
+    expect(applyEvent(s, ev({ type: 'question_resolved', requestId: 'q2' }), NOW + 3)).toMatchObject({ state: 'idle', pendingQuestions: [], waitingSince: null })
   })
 
   it('once the last card is answered, the session is working again', () => {
@@ -198,7 +203,7 @@ describe('cards are cleared on recovery (back to idle or working)', () => {
   it('a new approval request is set up again on top of the clearing', () => {
     const idle = applyEvent(replay(TURN.slice(0, 3)), ev({ type: 'state_change', state: 'idle', reason: 'resumed' }), NOW)
     const again = applyEvent(idle, ev({ type: 'approval_request', requestId: 'r2', detail: { kind: 'command', command: 'ls', cwd: '/' } }), NOW)
-    expect(again.state).toBe('waiting_approval')
+    expect(waitsFor(again)).toBe('answer')
     expect(again.pendingApproval?.requestId).toBe('r2')
   })
 })

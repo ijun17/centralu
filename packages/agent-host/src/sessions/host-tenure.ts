@@ -33,7 +33,7 @@ export type HostTenureOwn = {
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsHub'>
   readonly archive: Pick<SessionArchive, 'trash'>
   readonly assistantSlot: Pick<SessionAssistant, 'renameFromOldName'>
-  readonly cards: Pick<SessionCards, 'cardRests' | 'hostCards'>
+  readonly cards: Pick<SessionCards, 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
   readonly context: Pick<SessionContext, 'stop'>
   readonly events: Pick<SessionEvents, 'applyStateHint' | 'closeHandle' | 'settleState' | 'turnStarts'>
@@ -62,13 +62,7 @@ export class HostTenure {
   private updateLists: UpdateResumeLists | null = null
   private stoppingForUpdate = false
   disposing = false
-  private keptAtStart: ReadonlySet<string> = new Set()
   private projectsAtStart: readonly string[] = []
-
-  keptInTurn(sessionId: string): boolean {
-    const m = this.host.meta.get(sessionId)
-    return this.keptAtStart.has(sessionId) && !!m && inTurn(m.state)
-  }
 
   private turnLostInSwap(m: Readonly<SessionInfo>): void {
     const change = { type: 'state_change' as const, sessionId: m.id, state: 'idle' as const, reason: 'reattach_failed' }
@@ -226,15 +220,12 @@ export class HostTenure {
       }
     }
     for (const id of lists?.ids() ?? []) if (!cutByUpdate.some((s) => s.id === id) && !stoppedBy.has(id)) this.updateLists?.done(id)
-    const goingOn = new Set(cutByUpdate.map((s) => s.id))
     const cutIds = new Set(cutByUpdate.map((s) => s.id))
     const updateCuts: UpdateCut[] = [
       ...cutByUpdate.map((s) => ({ sessionId: s.id, turn: true, stopped: stoppedBy.get(s.id) ?? null })),
       ...[...stoppedBy].filter(([id]) => !cutIds.has(id)).map(([id, stopped]) => ({ sessionId: id, turn: false, stopped })),
     ]
-    this.own().cards.cardRests.restore(() => false)
     this.own().remote.remoteAgents.restore()
-    this.keptAtStart = goingOn
     this.own().turnContinue.queueAfterUpdate(updateCuts)
   }
 }

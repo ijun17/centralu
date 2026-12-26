@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { nextStateFor, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
+import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { Store } from '../../dev-services/store.js'
 import { HostCards, type HostAsk, type HostCardsHost, type HostCardsOwn } from './host-cards.js'
-import { CardRests } from './card-rest.js'
 
 let store: Store
 let meta: Map<string, SessionInfo>
@@ -24,25 +23,20 @@ beforeEach(() => {
   }
   const seat: HostCardsOwn['events'] = {
     applyStateHint: (e, m) => {
-      if (e.type === 'approval_request') Object.assign(m, { pendingApproval: { requestId: e.requestId, detail: e.detail }, state: 'waiting_approval' })
-      if (e.type === 'state_change') Object.assign(m, { state: nextStateFor(e) ?? m.state })
-    },
-    settleState: (m, e) => {
-      Object.assign(m, { state: nextStateFor(e) ?? m.state })
-      events.push(e)
+      if (e.type === 'approval_request') Object.assign(m, { pendingApproval: { requestId: e.requestId, detail: e.detail } })
     },
     onEvent: (e) => {
       events.push(e)
       const m = e.sessionId ? meta.get(e.sessionId) : undefined
       if (!m) return
-      if (e.type === 'approval_request') Object.assign(m, { pendingApproval: { requestId: e.requestId, detail: e.detail }, state: 'waiting_approval' })
+      if (e.type === 'approval_request') Object.assign(m, { pendingApproval: { requestId: e.requestId, detail: e.detail } })
       if (e.type === 'approval_resolved') {
         m.pendingApproval = null
         cards.raiseHostAsks(e.sessionId!)
       }
     },
   }
-  cards = new HostCards(host, () => ({ access: { presetAsks: () => !open }, events: seat }), new CardRests())
+  cards = new HostCards(host, () => ({ access: { presetAsks: () => !open }, events: seat }))
 })
 afterEach(() => store.close())
 
@@ -85,29 +79,20 @@ describe('the approval slot', () => {
     expect(raised()).toEqual(['xp-1'])
   })
 
-  it('a card raised again between turns returns the session to its rest when it closes (#673)', () => {
-    meta.get('s')!.state = 'idle'
-    void cards.askHost('s', access, undefined, { requestId: 'ag-1', shown: true })
-    expect(events.map((e) => e.type)).toEqual(['approval_request'])
-    cards.withdrawHostAsk('ag-1')
-    expect(events.map((e) => e.type)).toEqual(['approval_request', 'state_change', 'approval_resolved'])
-    expect(events[1]).toEqual({ type: 'state_change', sessionId: 's', state: 'idle' })
-  })
-
   const turnEnds = () => {
     Object.assign(meta.get('s')!, { state: 'idle', pendingApproval: null })
     cards.raiseHostAsks('s')
   }
 
-  it('a call stopped while its card stands again between turns returns the session to its rest (#428)', async () => {
+  it('a call stopped while its card stands again between turns takes the card away (#428)', async () => {
     const stop = new AbortController()
     const asked = cards.askHost('s', access, stop.signal, { requestId: 'xp-1' })
     turnEnds()
-    expect(meta.get('s')!.state).toBe('waiting_approval')
+    expect(meta.get('s')!.pendingApproval).toMatchObject({ requestId: 'xp-1' })
     stop.abort()
     expect(await asked).toBeNull()
     expect(meta.get('s')).toMatchObject({ state: 'idle', pendingApproval: null })
-    expect(events.at(-2)).toEqual({ type: 'state_change', sessionId: 's', state: 'idle' })
+    expect(events.at(-1)).toEqual({ type: 'approval_resolved', sessionId: 's', requestId: 'xp-1', decision: 'deny' })
   })
 
   it("an archived session's cards end with no answer and nothing emitted, and the host leaving ends every one", async () => {

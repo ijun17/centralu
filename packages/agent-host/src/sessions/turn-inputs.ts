@@ -2,7 +2,7 @@ import type { SessionEvents, TurnContinue } from './port.js'
 import type { InputGiven } from './session-events.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, RpcParams, RpcResult, SessionInfo } from '@cc/protocol'
-import { alwaysAllowKey, newInputId } from '@cc/protocol'
+import { alwaysAllowKey, cardOrTurn, newInputId } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { inTurn } from '../idle.js'
@@ -101,7 +101,7 @@ export class TurnInputs {
     const took = this.own().turnContinue.cancel(sessionId)
     const waiting = took === 'waiting' || took === 'sending'
     const m = this.host.meta.get(sessionId)
-    if (!waiting && !inTurn(m?.state ?? 'idle') && (unsent || hadWait || (m && !this.host.handles.has(sessionId)))) return
+    if (!waiting && cardOrTurn(m ?? { state: 'idle' }) === null && (unsent || hadWait || (m && !this.host.handles.has(sessionId)))) return
     const handle = waiting ? this.host.handles.get(sessionId) : this.host.requireHandle(sessionId)
     for (const observer of this.turnObservers.get(sessionId) ?? []) observer.stoppedByPerson = true
     if (waiting) this.own().events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })

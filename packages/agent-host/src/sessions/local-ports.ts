@@ -75,7 +75,7 @@ export function localSessions(host: LocalPortsHost, own: () => LocalPortsOwn, mo
 
 export function localDirectory(host: Pick<LocalPortsHost, 'meta' | 'store'>): LocalSessions['directory'] & { sidebar(): Promise<Sidebar> } {
   const liveRow = (s: SessionInfo): SessionRow => ({
-    id: s.id, name: labelOf(host.store.messages, s), project: s.projectId, state: s.state, isAssistant: isAssistantKind(s.kind), startedBy: s.askedBy ?? null, ...(s.starred ? { starred: true } : {}),
+    id: s.id, name: labelOf(host.store.messages, s), project: s.projectId, state: s.state, pendingApproval: s.pendingApproval, pendingQuestions: s.pendingQuestions, isAssistant: isAssistantKind(s.kind), startedBy: s.askedBy ?? null, ...(s.starred ? { starred: true } : {}),
   })
   const lastActive = (sessionId: string): number => {
     const ts = host.store.messages.loadMessages(sessionId, 1).at(-1)?.ts

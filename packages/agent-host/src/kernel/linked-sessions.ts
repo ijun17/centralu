@@ -1,4 +1,4 @@
-import type { GitSource, Interruption, PermissionPreset, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
+import type { CardFacts, GitSource, Interruption, PermissionPreset, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
 import type { AcrossFact } from './across-fact.js'
 
 export type OrchestratedSession = {
@@ -59,7 +59,7 @@ export type Outcome<T = object> = ({ ok: true } & T) | AcrossRefusal
 export type AcrossRefusal = { ok: false; said: AcrossFact }
 
 export type LinkedSessions = {
-  mirrored(): { id: string; name: string; project: string | null; state: string; machine: string; isAssistant: boolean; startedBy: string | null; parentSessionId: string | null; starred?: boolean; lastActive?: number }[]
+  mirrored(): (CardFacts & { id: string; name: string; project: string | null; state: string; machine: string; isAssistant: boolean; startedBy: string | null; parentSessionId: string | null; starred?: boolean; lastActive?: number })[]
   updateSettings(
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null },

@@ -29,16 +29,16 @@ afterEach(() => {
 })
 
 type Step = 'say' | 'mail' | 'take' | 'end' | 'card' | 'exit' | 'fail'
-const CARD_AT_REST = { stopped: 'error', turnEnded: 1, turnBy: null }
+const NO_TURN = { stopped: '', turnEnded: 0 }
 
 it.each<[string, 'claude' | 'codex', Step[], string[], object]>([
-  ['a card before any turn', 'claude', ['card', 'exit'], ['approval_resolved', 'error'], CARD_AT_REST],
-  ['a card after its turn', 'claude', ['say', 'take', 'end', 'card', 'exit'], ['approval_resolved', 'error'], CARD_AT_REST],
-  ['a card after its turn, and an error without an exit', 'claude', ['say', 'take', 'end', 'card', 'fail'], ['approval_resolved', 'error'], CARD_AT_REST],
+  ['a card before any turn', 'claude', ['card', 'exit'], ['approval_resolved', 'error'], { ...NO_TURN, turnBy: undefined }],
+  ['a card after its turn', 'claude', ['say', 'take', 'end', 'card', 'exit'], ['approval_resolved', 'error'], { ...NO_TURN, turnBy: 'person' }],
+  ['a card after its turn, and an error without an exit', 'claude', ['say', 'take', 'end', 'card', 'fail'], ['approval_resolved', 'error'], { ...NO_TURN, turnBy: 'person' }],
   ['a card in a turn', 'claude', ['say', 'take', 'card', 'exit'], ['approval_resolved', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'person' }],
   ["a person's message waits behind a turn of mail", 'claude', ['mail', 'take', 'say', 'exit'], ['notice', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'agentMail' }],
   ["a person's message joined a turn of mail", 'codex', ['mail', 'take', 'say', 'exit'], ['notice', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'person' }],
-])('a crash is stored after what its process leaves behind, and still ends the turn: %s (#3325)', async (_name, tool, steps, rows, ends) => {
+])('a crash is stored after what its process leaves behind, and ends the turn if one ran: %s (#3325, #3328)', async (_name, tool, steps, rows, ends) => {
   const store = new Store()
   const sent: NormalizedEvent[] = []
   const adapters = [new ClaudeAdapter(CLAUDE_CLI), new CodexAdapter({ git: NO_GIT })].map(standing)

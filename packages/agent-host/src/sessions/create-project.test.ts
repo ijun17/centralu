@@ -295,7 +295,7 @@ describe('create_project (the Assistant)', () => {
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'shop', git: away } })
     await eventually(() => !!card(orc.id))
     expect(card(orc.id)!.detail).toEqual({ kind: 'project_create', name: 'shop', path: join(centralu, 'shop'), source: { git: away } })
-    expect(mgr.table.listSessions().find((s) => s.id === orc.id)?.state).toBe('waiting_approval')
+    expect(mgr.table.listSessions().find((s) => s.id === orc.id)?.state).toBe('idle')
     expect(existsSync(join(centralu, 'shop'))).toBe(false)
     expect((await rpc('projects.list', {})) as unknown[]).toEqual([])
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')

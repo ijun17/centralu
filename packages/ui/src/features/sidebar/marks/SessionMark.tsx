@@ -1,4 +1,5 @@
 import { isMirrored, sessionLook, type SessionSummary } from '@cc/core'
+import { saidState } from '@cc/protocol/client'
 import { useStore } from '../../../store/store.js'
 import { ToolMark } from './ToolMark.jsx'
 
@@ -9,7 +10,7 @@ export function SessionMark({ s, background }: Marked) {
   return (
     <ToolMark
       tool={s.tool}
-      state={s.state}
+      state={saidState(s)}
       look={sessionLook(s)}
       asleep={!s.live && !isMirrored(s, machines)}
       interruption={s.interruption ?? null}

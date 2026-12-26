@@ -1,4 +1,4 @@
-import { HOST_DEFAULT_PRESET, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, ToolName, isAssistantKind, errorMessage, displayName } from '@cc/protocol'
+import { HOST_DEFAULT_PRESET, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, ToolName, isAssistantKind, errorMessage, displayName, saidState } from '@cc/protocol'
 import type { AcrossRefusal, LinkedProject, LinkedSessions, OrchestratedSession, ProjectNeed, RecallHit } from '../../kernel/linked-sessions.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
@@ -152,7 +152,7 @@ export function linkedSessions(
         sessionId: m.q.id(s.id),
         name: displayName(s.name),
         project: options.listedProject(projectIdOf(s), (id) => projects.get(id)),
-        state: oneLineText(s.state, 40),
+        state: oneLineText(saidState({ ...s, state: s.state }), 40),
         tool: oneLineText(s.tool, 40),
         preview: '',
         machine: m.name,
@@ -353,7 +353,7 @@ export function linkedSessions(
       return [...machines()].flatMap((m) =>
         [...(m.lastKnown('sessions') ?? []), ...(m.allUnshown())].flatMap((s) =>
           isObj(s) && typeof s.id === 'string'
-            ? [{ id: m.q.id(s.id), name: displayName(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLineText(s.state, 40), machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null, parentSessionId: typeof s.parentSessionId === 'string' ? m.q.id(s.parentSessionId) : null, ...(s.starred === true ? { starred: true } : {}), ...(typeof s.lastActive === 'number' ? { lastActive: s.lastActive } : {}) }]
+            ? [{ id: m.q.id(s.id), name: displayName(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLineText(s.state, 40), pendingApproval: s.pendingApproval, pendingQuestions: s.pendingQuestions, machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null, parentSessionId: typeof s.parentSessionId === 'string' ? m.q.id(s.parentSessionId) : null, ...(s.starred === true ? { starred: true } : {}), ...(typeof s.lastActive === 'number' ? { lastActive: s.lastActive } : {}) }]
             : [],
         ),
       )

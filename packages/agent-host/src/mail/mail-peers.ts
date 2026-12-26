@@ -1,4 +1,4 @@
-import { BackgroundTask, isAssistantKind } from '@cc/protocol'
+import { BackgroundTask, isAssistantKind, saidState } from '@cc/protocol'
 import { z } from 'zod'
 import { NOT_REACHABLE } from '../links/machine-reach.js'
 import { isObj } from '../kernel/json-value.js'
@@ -63,7 +63,8 @@ export function mailPeers(o: {
             return m && row && typeof row.name === 'string' ? onMachine(row.name, m.name) : undefined
           },
           machineState: (machineId: string, sessionId: string) => {
-            const state = mirrored(machineId, sessionId)?.state
+            const row = mirrored(machineId, sessionId)
+            const state = row && saidState({ ...row, state: row.state })
             return typeof state === 'string' ? state : undefined
           },
           machineSessionIds: () => machines.all().flatMap((m) => (m.lastKnown('sessions') ?? []).flatMap((s) => (isObj(s) && typeof s.id === 'string' && !(typeof s.kind === 'string' && isAssistantKind(s.kind)) ? [`${m.id}.${s.id}`] : []))),

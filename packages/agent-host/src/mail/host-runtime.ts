@@ -1,4 +1,4 @@
-import type { NormalizedEvent } from '@cc/protocol'
+import { saidState, type NormalizedEvent } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
 import type { ReverseCallTable } from '../links/reverse-calls.js'
 import { hostMail, mailReverse, mailSessionsOf, type MailSessionsSource } from './host-mail.js'
@@ -25,7 +25,7 @@ export function mailHost(deps: MailHostDeps) {
   const person = new MailPerson(mail.mailbox, store.mailbox, {
     session: personSessions((id) => {
       const s = sessions.table.sessionInfo(id)
-      return s ? { name: s.name, state: s.state } : undefined
+      return s ? { name: s.name, state: saidState(s) } : undefined
     }, mail),
     across: mail.across,
   })

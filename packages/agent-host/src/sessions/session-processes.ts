@@ -3,7 +3,7 @@ import type { SessionAccess } from './session-access.js'
 import type { ExternalConversations } from './external-conversations.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { RunningConfig, SessionCore, SessionTable } from './session-core.js'
-import { lossWithoutStop, type RebuildCause, type SessionInfo, type ToolName } from '@cc/protocol'
+import { cardOrTurn, lossWithoutStop, needsAnswer, type RebuildCause, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { SessionRecord } from './session-record.js'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
@@ -166,7 +166,7 @@ export class SessionProcesses {
   }
 
   waitsOn(sessionId: string): string[] {
-    return [...this.host.meta.values()].filter((s) => s.askedBy === sessionId && inTurn(s.state)).map((s) => s.id)
+    return [...this.host.meta.values()].filter((s) => s.askedBy === sessionId && cardOrTurn(s) !== null).map((s) => s.id)
   }
 
   async sleepSession(sessionId: string): Promise<boolean> {
@@ -253,6 +253,6 @@ export class SessionProcesses {
     const m = this.host.meta.get(sessionId)
     if (!m) return
     if (inTurn(m.state)) this.own().events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
-    else if (m.interruption?.undelivered) this.own().events.settleState(m, { type: 'state_change', sessionId, state: m.state })
+    else if (needsAnswer(m) || m.interruption?.undelivered) this.own().events.settleState(m, { type: 'state_change', sessionId, state: m.state })
   }
 }

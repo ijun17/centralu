@@ -1,5 +1,5 @@
 import type { Interruption, InterruptionReason, SessionState } from './entities.js'
-import { isInTurn, needsAnswer, type CardFacts } from './session-state.js'
+import { cardOrTurn, needsAnswer, type CardFacts } from './session-state.js'
 
 export type TurnStop =
   | { kind: 'wait'; interruption: Interruption }
@@ -9,8 +9,8 @@ export type TurnStop =
 export const waitStands = (i: Interruption | null | undefined): boolean =>
   !!i?.autoContinue && (i.reason === 'network' || (i.reason === 'limit' && i.autoContinue.at !== undefined))
 
-export function turnStop(s: { state: SessionState; interruption?: Interruption | null }): TurnStop | null {
-  if (isInTurn(s.state)) return null
+export function turnStop(s: CardFacts & { state: SessionState; interruption?: Interruption | null }): TurnStop | null {
+  if (cardOrTurn(s) !== null) return null
   const error = s.state === 'error'
   const i = s.interruption
   if (i && i.reason !== 'reconnecting') {
@@ -31,9 +31,9 @@ export const isLossAlone = (stop: Pick<Interruption, 'reason' | 'undelivered'>):
 
 export const continuable = (stop: TurnStop | null): boolean => stop?.kind === 'wait' || (stop?.kind === 'stopped' && !isLossAlone(stop))
 
-type Stopped = { state: unknown; interruption?: Interruption | null }
+type Stopped = CardFacts & { interruption?: Interruption | null }
 
-export const unseenStop = (s: Stopped): boolean => !!s.interruption && !s.interruption.seen && !isInTurn(s.state)
+export const unseenStop = (s: Stopped): boolean => !!s.interruption && !s.interruption.seen && cardOrTurn(s) === null
 
 export const unseenLoss = (i: Interruption | null | undefined): boolean => !!i?.undelivered && !i.seen
 
@@ -49,7 +49,7 @@ export function stopSeen(s: Stopped & { lastSeq: number }, { seq, at }: StopMark
   return i && (at === undefined ? unseenStop(s) && seq >= s.lastSeq : at === i.at && (unseenStop(s) || unseenLoss(i))) ? { ...i, seen: true } : null
 }
 
-export const inInbox = (s: CardFacts & Stopped): boolean =>
+export const inInbox = (s: Stopped): boolean =>
   needsAnswer(s) || s.interruption?.reason === 'reconnecting' || unseenStop(s) || (s.state === 'error' && !s.interruption)
 
 type ReadNumbered = Stopped & { lastSeq: number; lastReadSeq?: number }

@@ -4,7 +4,7 @@ import type { AdapterCapabilities } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink } from '../adapters/contract.js'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type Answer } from '../adapters/acp/fake-peer.test-helpers.js'
-import type { AcpProfile } from '../adapters/acp/profile.js'
+import type { AcpProfile, AcpToolShape } from '../adapters/acp/profile.js'
 
 type Frame = Record<string, unknown>
 
@@ -129,7 +129,7 @@ export const claudeSdk = () => ({
   },
 })
 
-type CodexHandlers = { onNotification(n: { method: string; params: unknown }): void; onExit(code: number | null, expected: boolean): void }
+type CodexHandlers = { onNotification(n: { method: string; params: unknown }): void; onServerRequest(r: { id: number; method: string; params: unknown }): void; onExit(code: number | null, expected: boolean): void }
 type Asked = { id: string; resolve(v: unknown): void; reject(e: Error): void }
 
 export class CodexServer extends StandInTool {
@@ -180,6 +180,11 @@ export class CodexServer extends StandInTool {
   end(): void {
     this.completes('completed')
   }
+  private cards = 0
+  override asks(): void {
+    const id = ++this.cards
+    this.handlers.onServerRequest({ id, method: 'item/commandExecution/requestApproval', params: { threadId: this.turn === null ? 'child' : 't1', turnId: this.turn ?? 'child-turn', itemId: `card-${id}`, command: 'touch x', cwd: '/' } })
+  }
   crash(): void {
     if (this.closed) return
     this.closed = true
@@ -228,6 +233,14 @@ class AcpAgent extends StandInTool {
   end(): void {
     this.answers('end_turn')
   }
+  private cards = 0
+  override asks(): void {
+    void this.peer.ask('session/request_permission', {
+      sessionId: 'ses',
+      toolCall: { toolCallId: `card-${++this.cards}`, title: 'touch x', kind: 'execute', rawInput: { command: 'touch x' } },
+      options: [{ optionId: 'once', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }],
+    })
+  }
   crash(): void {
     this.peer.exit(1)
   }
@@ -236,21 +249,21 @@ class AcpAgent extends StandInTool {
   }
 }
 
-const profile = (name: string, interruptForInput: boolean): AcpProfile => ({
+const profile = (name: string, shape: AcpToolShape | undefined): AcpProfile => ({
   descriptor: { name, label: name, mark: 'F', install: 'install it', login: 'log in' },
   capabilities: { approvals: true, contextUsage: 'exact', resume: false, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false } as unknown as AdapterCapabilities,
   surface: undefined as never,
   launch: async () => ({ command: name, args: ['acp'] }),
   detect: async () => ({ tool: name, installed: true, loggedIn: true, detail: '' }),
   installedVersion: async () => '0.0.1',
-  shape: { supportsModelOption: true, interruptForInput },
+  shape: { ...shape, onConfigOptions: () => {} },
 })
 
-export function acpAdapter(name: string, interruptForInput: boolean): AgentAdapter {
+export function acpAdapter({ descriptor: { name }, shape }: Pick<AcpProfile, 'descriptor' | 'shape'>): AgentAdapter {
   class Acp extends AcpAdapter {
     readonly tool = name
   }
-  return new Acp(profile(name, interruptForInput), () => {
+  return new Acp(profile(name, shape), () => {
     const id = opening.getStore()!
     return opened(id, new AcpAgent(id)).peer
   }, 60_000)

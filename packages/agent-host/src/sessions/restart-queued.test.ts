@@ -347,7 +347,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
       ends()
       await eventually(() => events.slice(turnEnd).some((e) => e.sessionId === id && e.type === 'turn_complete'))
       if (which === 'first shown') asks()
-      expect(session().state).toBe('waiting_approval')
+      expect(session()).toMatchObject({ state: 'waiting_input', pendingApproval: { requestId: 'xp-1' } })
       await person('and the docs')
       await nextHost(true)
       expect(folder.turns()).toBeNull()

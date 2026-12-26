@@ -13,6 +13,7 @@ class Handle implements SessionHandle {
   externalId: string
   backgroundCall: string | null = null
   quiet = false
+  disposed = false
   constructor(
     readonly sessionId: string,
     readonly emit: EventSink,
@@ -41,6 +42,7 @@ class Handle implements SessionHandle {
   }
   interrupt() {}
   async dispose() {
+    this.disposed = true
     if (this.backgroundCall) this.ev({ type: 'tool_result', callId: this.backgroundCall, ok: false, summary: 'The session closed before this agent reported back' })
   }
 }
