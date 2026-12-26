@@ -63,6 +63,31 @@ describe('what the window holds is counted from the numbers of the events (#3329
     expect(missingAt(s(), ID, 'gap')).toBeUndefined()
   })
 
+  it('every kind of event that has a row counts, also one that draws nothing', async () => {
+    await opened(lines(1))
+    const numbered = [
+      { type: 'user_message', text: 'x' },
+      { type: 'message_delta', role: 'assistant', text: 'x' },
+      { type: 'reasoning_delta', text: 'x' },
+      { type: 'tool_call', callId: 'c', summary: { tool: 'Read', title: 'c', paths: [] } },
+      { type: 'app_view', callId: 'c', appId: 'a', projectId: null, tool: 't', phase: 'open' },
+      { type: 'app_view', callId: 'c', appId: 'a', projectId: null, tool: 't', phase: 'rejected', reason: 'x' },
+      { type: 'tool_result', callId: 'c', ok: true, summary: 'x' },
+      { type: 'approval_request', requestId: 'r', detail: { kind: 'command', command: 'x' } },
+      { type: 'approval_resolved', requestId: 'r', decision: 'allow' },
+      { type: 'message_image', mime: 'image/png', data: '' },
+      { type: 'compaction' },
+      { type: 'conversation_reset' },
+      { type: 'notice', level: 'info', text: 'x' },
+      { type: 'error', error: { code: 'internal', message: 'x', retryable: false } },
+      { type: 'handoff', from: 'x' },
+    ]
+    for (const [i, e] of numbered.entries()) {
+      hears({ ...e, seq: i + 2 })
+      expect(held(), e.type).toEqual([{ from: 1, to: i + 2 }])
+    }
+  })
+
   it('a late piece of a reply that was missed claims no row and is not drawn: it completes the row once a page brings it', async () => {
     const { mock } = await opened(lines(10))
     const reply = { ...said(150), role: 'assistant' as const, payload: { text: 'one ' } }

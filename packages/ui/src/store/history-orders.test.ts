@@ -13,6 +13,7 @@ type Order = { stored: number; steps: Step[] }
 const SEED = Number(process.env.CC_PROPERTY_SEED ?? 1)
 const ORDERS = Number(process.env.CC_PROPERTY_RUNS ?? 300)
 const LENGTH = 16
+const UNDRAWN = new Set<string>(['tool_result', 'app_view'])
 
 const s = () => useStore.getState()
 const settle = async (turns = 3) => {
@@ -82,6 +83,10 @@ async function world(stored: number) {
     if (pick < 0.25 && openCalls.length) {
       const { callId } = openCalls.shift()!
       return emit({ type: 'tool_result', callId, ok: true, summary: 'done', seq: store('system', 'tool_result', { callId, ok: true, summary: 'done' }) }, heard)
+    }
+    if (pick < 0.3) {
+      const view = { callId: 'view', appId: 'a', projectId: null, tool: 't', phase: 'rejected' }
+      return emit({ type: 'app_view', ...view, seq: store('system', 'app_view', view) }, heard)
     }
     if (pick < 0.5) {
       const callId = `c${rows.length + 1}`
@@ -208,13 +213,13 @@ async function lacks({ stored, steps }: Order): Promise<string | null> {
     const seqs = drawn()
     if (seqs.some((seq, at) => at > 0 && seq <= seqs[at - 1]!)) return `step ${i} (${step}): rows out of order`
     const held = s().held[ID] ?? []
-    const wrong = s().history[ID] && w.rows.find(({ seq, kind }) => kind !== 'tool_result' && seqs.includes(seq) !== holdsRow(held, seq))
+    const wrong = s().history[ID] && w.rows.find(({ seq, kind }) => !UNDRAWN.has(kind) && seqs.includes(seq) !== holdsRow(held, seq))
     if (wrong) return `step ${i} (${step}): row ${wrong.seq} is ${seqs.includes(wrong.seq) ? 'drawn and not held' : 'held and not drawn'}`
   }
   await w.comesToRest()
   await w.scrollsThroughAll()
   const chat = s().chat[ID] ?? []
-  const own = w.rows.filter((r) => r.kind !== 'tool_result').map((r) => r.seq)
+  const own = w.rows.filter((r) => !UNDRAWN.has(r.kind)).map((r) => r.seq)
   const seqs = drawn()
   const missing = own.filter((seq) => !seqs.includes(seq))
   if (missing.length) return `${missing.length} of ${own.length} rows cannot be reached: ${missing[0]} to ${missing.at(-1)}`

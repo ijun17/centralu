@@ -22,19 +22,15 @@ export function appEvent(e: NormalizedEvent, set: StoreSet): boolean {
   return false
 }
 
-export function appViewEvent(e: NormalizedEvent, sessionId: string, set: StoreSet, get: StoreGet): boolean {
-  if (e.type === 'app_view') {
-    const was = get().inlineViews[sessionId]?.[e.callId]
-    set((s) => ({ inlineViews: { ...s.inlineViews, [sessionId]: applyAppView(s.inlineViews[sessionId], e) } }))
-    if ((e.phase === 'closed' || e.phase === 'rejected') && was?.state === 'live') {
-      void get().closeInlineView(sessionId, e.callId, e.reason ?? 'This view was closed')
-    }
-    if (e.phase === 'open') {
-      const codeStamp = codeStampOf(get().externalApps, e.projectId, e.appId)
-      patchInlineView(set, sessionId, e.callId, { codeStamp }, true)
-      capInlineViews(get, sessionId, e.callId)
-    }
-    return true
+export function appViewEvent(e: Extract<NormalizedEvent, { type: 'app_view' }>, sessionId: string, set: StoreSet, get: StoreGet): void {
+  const was = get().inlineViews[sessionId]?.[e.callId]
+  set((s) => ({ inlineViews: { ...s.inlineViews, [sessionId]: applyAppView(s.inlineViews[sessionId], e) } }))
+  if ((e.phase === 'closed' || e.phase === 'rejected') && was?.state === 'live') {
+    void get().closeInlineView(sessionId, e.callId, e.reason ?? 'This view was closed')
   }
-  return false
+  if (e.phase === 'open') {
+    const codeStamp = codeStampOf(get().externalApps, e.projectId, e.appId)
+    patchInlineView(set, sessionId, e.callId, { codeStamp }, true)
+    capInlineViews(get, sessionId, e.callId)
+  }
 }
