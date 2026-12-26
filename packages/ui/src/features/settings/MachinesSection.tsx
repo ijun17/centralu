@@ -263,7 +263,7 @@ function InstalledRow({ m }: { m: MachineInfo }) {
       <div className="flex items-center gap-3">
         <span className="min-w-0 flex-1 text-sm text-ink-muted">{note}</span>
         <span className="flex shrink-0 items-center gap-1">
-          {previous && (
+          {previous && !m.rollbackRefused && (
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAsking('rollback')} data-testid={`machine-rollback-${m.id}`}>
               Roll back to {previous.version}
             </Button>

@@ -123,7 +123,7 @@ describe('machines.update through the link (#82)', () => {
     const installer = { runtime: () => ({ node: { version: NODE, archives: { 'linux-x64': { file: `node-v${NODE}-linux-x64.tar.gz`, sha256: 'a'.repeat(64) } } } }), script: () => '// the installer', registry: { registry: reg.url } }
     hub = await hubHost(() => line, new Store(), true, { tunnelFor: () => tunnel, installer, switchPollMs: 20, activityPollMs: 50, ...(o.followMs ? { switchFollowMs: o.followMs } : {}) })
     const u = await ui(hub.port)
-    await eventually(() => status(hub) === 'connected')
+    await eventually(() => ['connected', 'versions_differ'].includes(status(hub)))
     return { hub, u, runs, activity, idle, setStarts: (v: string) => (starts = v) }
   }
 
@@ -167,6 +167,22 @@ describe('machines.update through the link (#82)', () => {
     )
     expect(runs.slice(ran).filter((k) => k !== 'open')).toEqual([])
     expect(hub.links.list()[0]!.versions?.remote.version).toBe(RELEASE)
+  })
+
+  it.each([
+    { previous: '0.1.0-beta.114', refused: true },
+    { previous: MIN_SUPPORTED_VERSION, refused: false },
+  ])('offers a rollback to $previous, or refuses it because this computer would no longer connect ($refused) (#3326)', async ({ previous, refused }) => {
+    const { hub, u, runs } = await setup({ startsVersion: RELEASE, busy: false, oldVersion: previous })
+    await u.call('machines.update', { machineId: 'm1' })
+    await eventually(() => status(hub) === 'connected')
+    expect(hub.links.list()[0]).toMatchObject({ install: { previous: { version: previous } }, rollbackRefused: refused })
+    if (!refused) return expect(hub.links.installRefusal('m1', 'rollback')).toBeNull()
+    const ran = runs.length
+    await expect(u.call('machines.rollback', { machineId: 'm1' })).rejects.toThrow(
+      `Remote box cannot go back to Centralu ${previous}: it is older than ${MIN_SUPPORTED_VERSION}, the oldest this computer works with, so the two could no longer connect.`,
+    )
+    expect(runs.slice(ran).filter((k) => k !== 'open')).toEqual([])
   })
 
   it('says what would stop, holds the link while the host is down, reports each step, and answers once the new version said hello', async () => {

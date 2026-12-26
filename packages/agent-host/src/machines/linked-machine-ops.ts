@@ -1,9 +1,10 @@
-import { errorMessage, HostActivity, isLocalBuildVersion, isNewerVersion, releaseOf, turnsRunning } from '@cc/protocol'
+import { errorMessage, HostActivity, isLocalBuildVersion, isNewerVersion, MIN_SUPPORTED_VERSION, releaseOf, turnsRunning } from '@cc/protocol'
 import type { InstalledVersion, MachineAutostartResult, MachineInfo, MachineInstallResult, MachineOperation, MachineUninstallResult } from '@cc/protocol'
 import { autostartRemote } from './autostart.js'
 import { askHubAuto, type HubAuto } from './hub-auto.js'
 import { installRemote, type InstallResult } from './install.js'
 import { LinkedMachineLife, type LinkInstaller } from './linked-machine-life.js'
+import { compareVersions, mayConnect } from '../links/versions.js'
 import { belowFloor, NodeTooOld, switchedSentence, updateNodeSentence } from '../links/node-floor.js'
 import { installVersion, type InstallVersion } from '../links/registry.js'
 import { RemoteClient, linkAuth } from '../links/remote-client.js'
@@ -245,7 +246,7 @@ export class LinkedMachine extends LinkedMachineLife {
 
   override info(): MachineInfo {
     const f = this.follow
-    return { ...super.info(), followHub: f?.failed && this.versions?.older === 'remote' ? { version: f.version, failed: f.failed, retryAt: f.retryAt } : null }
+    return { ...super.info(), rollbackRefused: typeof this.rollbackPair() === 'string', followHub: f?.failed && this.versions?.older === 'remote' ? { version: f.version, failed: f.failed, retryAt: f.retryAt } : null }
   }
 
   private async versionToInstall(): Promise<InstallVersion> {
@@ -402,6 +403,8 @@ export class LinkedMachine extends LinkedMachineLife {
     const { current, previous } = this.installed ?? {}
     if (!current || !previous) return `There is no earlier version installed on ${this.name} to go back to`
     if (this.deps.mailSwitch.rollbackCrossesMailSwitch(current.version, previous.version)) return this.deps.mailSwitch.mailSwitchRollbackText(this.name, previous.version, current.version)
+    if (!mayConnect(compareVersions(this.deps.hub, { ...this.deps.hub, version: previous.version }, false)))
+      return `${this.name} cannot go back to Centralu ${previous.version}: it is older than ${MIN_SUPPORTED_VERSION}, the oldest this computer works with, so the two could no longer connect.`
     return { current, previous }
   }
 
