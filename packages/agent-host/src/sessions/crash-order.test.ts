@@ -45,7 +45,7 @@ it.each<[string, 'claude' | 'codex', Step[], string[], object]>([
   const host = testHost(store, new Map(adapters.map((a) => [a.tool, a])), (e) => void sent.push(e))
   tellsTo({ took: () => {}, lost: () => {}, closing: new Map() })
   const told = { stopped: '', turnEnded: 0 }
-  host.mail.view.hooks.set({ sessionChanged: () => {}, stopped: (_id, why) => void (told.stopped = why), turnEnded: () => void told.turnEnded++ })
+  host.mail.view.hooks.set({ sessionChanged: () => {}, sessionGone: () => {}, stopped: (_id, why) => void (told.stopped = why), turnEnded: () => void told.turnEnded++ })
   const project = await trustedProject(host, place.path)
   const { id } = await host.starts.createSession({ projectId: project.id, cwd: place.path, tool, permissionPreset: 'ask' })
   await settle()
