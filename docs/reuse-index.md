@@ -248,7 +248,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `gridSpanRoom` | `(cols: number, height: number): GridSpan` | grid/span.ts |
 | `hostStartNote` | `(m: Pick<MachineInfo, 'hostStarted' \| 'status'>): string \| null` | machines/machines.ts |
 | `initialSession` | `(init: Pick<SessionSummary, 'id' \| 'projectId' \| 'name' \| 'tool'> & Partial<SessionSummary>): SessionSummary` | session/reducer.ts |
-| `installNote` | `(m: Pick<MachineInfo, 'install'>): string \| null` | machines/machines.ts |
+| `installNote` | `(m: Pick<MachineInfo, 'install' \| 'rollbackRefused'>): string \| null` | machines/machines.ts |
 | `interruptNotice` | `(all: readonly BackgroundTask[]): string \| null` | session/background.ts |
 | `isAppArrivalId` | `(id: string): boolean` | inbox/inbox.ts |
 | `isAway` | `(row: Placed \| undefined, machines: Readonly<Record<string, MachineInfo>>): boolean` | machines/machines.ts |

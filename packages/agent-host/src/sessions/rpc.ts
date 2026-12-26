@@ -29,7 +29,7 @@ import type { SessionRemote } from './remote/port.js'
 type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly archive: Pick<SessionArchive, 'trash'>
   readonly externals: Pick<ExternalConversations, 'listExternalSessions'>
-  readonly inputs: Pick<TurnInputs, 'interrupt' | 'send' | 'sendsSettled' | 'sent'>
+  readonly inputs: Pick<TurnInputs, 'interrupt' | 'send' | 'sent'>
   readonly layout: Pick<SessionLayout, 'reorderSessions'>
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
   readonly mail: { readonly view: Pick<MailSessionsView, 'stoppedBy'> }
@@ -177,10 +177,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('messages.load', {
     rights: 'everyday',
     route: session(messages),
-    handler: async (p, { inputs, record }) => {
-      if (p.settled) await inputs.sendsSettled(p.sessionId)
-      return record.loadMessages(p.sessionId, p.limit, p.beforeSeq, p.role)
-    },
+    handler: async (p, { record }) => record.loadMessages(p.sessionId, p.limit, p.beforeSeq, p.role),
   }),
   declare('messages.mailRow', {
     rights: 'everyday',

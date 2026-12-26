@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { PROTOCOL_VERSION, type HostActivity } from '@cc/protocol'
+import { MIN_SUPPORTED_VERSION, PROTOCOL_VERSION, type HostActivity } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
@@ -123,12 +123,12 @@ describe('machines.update through the link (#82)', () => {
     const installer = { runtime: () => ({ node: { version: NODE, archives: { 'linux-x64': { file: `node-v${NODE}-linux-x64.tar.gz`, sha256: 'a'.repeat(64) } } } }), script: () => '// the installer', registry: { registry: reg.url } }
     hub = await hubHost(() => line, new Store(), true, { tunnelFor: () => tunnel, installer, switchPollMs: 20, activityPollMs: 50, ...(o.followMs ? { switchFollowMs: o.followMs } : {}) })
     const u = await ui(hub.port)
-    await eventually(() => status(hub) === 'connected')
+    await eventually(() => ['connected', 'versions_differ'].includes(status(hub)))
     return { hub, u, runs, activity, idle, setStarts: (v: string) => (starts = v) }
   }
 
   it('rolls back to the version before, which is older than this hub, and checks it by its connection line (measured 2026-10-11)', async () => {
-    const before = '0.1.0-beta.88'
+    const before = MIN_SUPPORTED_VERSION
     const { hub, u, setStarts } = await setup({ startsVersion: RELEASE, busy: false, oldVersion: before })
     await u.call('machines.update', { machineId: 'm1' })
     await eventually(() => status(hub) === 'connected')
@@ -167,6 +167,22 @@ describe('machines.update through the link (#82)', () => {
     )
     expect(runs.slice(ran).filter((k) => k !== 'open')).toEqual([])
     expect(hub.links.list()[0]!.versions?.remote.version).toBe(RELEASE)
+  })
+
+  it.each([
+    { previous: '0.1.0-beta.114', refused: true },
+    { previous: MIN_SUPPORTED_VERSION, refused: false },
+  ])('offers a rollback to $previous, or refuses it because this computer would no longer connect ($refused) (#3326)', async ({ previous, refused }) => {
+    const { hub, u, runs } = await setup({ startsVersion: RELEASE, busy: false, oldVersion: previous })
+    await u.call('machines.update', { machineId: 'm1' })
+    await eventually(() => status(hub) === 'connected')
+    expect(hub.links.list()[0]).toMatchObject({ install: { previous: { version: previous } }, rollbackRefused: refused })
+    if (!refused) return expect(hub.links.installRefusal('m1', 'rollback')).toBeNull()
+    const ran = runs.length
+    await expect(u.call('machines.rollback', { machineId: 'm1' })).rejects.toThrow(
+      `Remote box cannot go back to Centralu ${previous}: it is older than ${MIN_SUPPORTED_VERSION}, the oldest this computer works with, so the two could no longer connect.`,
+    )
+    expect(runs.slice(ran).filter((k) => k !== 'open')).toEqual([])
   })
 
   it('says what would stop, holds the link while the host is down, reports each step, and answers once the new version said hello', async () => {
@@ -486,7 +502,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       const state = { on }
       return { state, deps: { autoUpdate: () => state.on, followRetryMs: 150 } satisfies Partial<MachineDeps>, old: OLDER }
     }
-    const OLDER = '0.1.0-beta.88'
+    const OLDER = MIN_SUPPORTED_VERSION
 
     it('starts an update by itself once it finds the machine older, stops the turns and terminals there at once, and has the next host continue the turns', async () => {
       const a = auto()
@@ -520,6 +536,17 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       const a = auto()
       const { hub, ran } = await waiting({ deps: a.deps, old: '0.1.0-beta.44' })
       await eventually(() => ran().includes('prune'))
+      expect(ran()).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'prune'])
+      await eventually(() => hub.links.list()[0]!.versions?.remote.version === RELEASE && status(hub) === 'connected')
+    })
+
+    it('holds a machine just below the minimum while automatic updates are off, and an update the person asks for connects it (#3326)', async () => {
+      const a = auto(false)
+      const { hub, u, ran } = await waiting({ deps: a.deps, old: '0.1.0-beta.114' })
+      await eventually(() => status(hub) === 'versions_differ')
+      expect(hub.links.list()[0]!.versions).toMatchObject({ older: 'remote', compatible: false })
+      expect(ran()).toEqual([])
+      await u.call('machines.update', { machineId: 'm1', when: 'now' })
       expect(ran()).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'prune'])
       await eventually(() => hub.links.list()[0]!.versions?.remote.version === RELEASE && status(hub) === 'connected')
     })

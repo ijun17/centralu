@@ -270,11 +270,11 @@ function shims(m: Partial<Pick<MachineInfo, 'shell'>>): { npm: string; centralu:
   return m.shell === 'powershell' ? { npm: 'npm.cmd', centralu: 'centralu.cmd' } : { npm: 'npm', centralu: 'centralu' }
 }
 
-export function installNote(m: Pick<MachineInfo, 'install'>): string | null {
+export function installNote(m: Pick<MachineInfo, 'install' | 'rollbackRefused'>): string | null {
   const i = m.install
   if (!i?.current) return null
   const dev = i.current.source?.kind === 'dev' ? `, a dev build of ${i.current.source.commit.slice(0, 10)}${i.current.source.dirty ? ' with uncommitted changes' : ''}` : ''
-  return `Installed from this computer: Centralu ${i.current.version}${dev}${i.previous ? ` (${i.previous.version} kept to roll back to)` : ''}`
+  return `Installed from this computer: Centralu ${i.current.version}${dev}${i.previous && !m.rollbackRefused ? ` (${i.previous.version} kept to roll back to)` : ''}`
 }
 
 export type AutostartRow = { label: string; on: boolean; note: string | null }

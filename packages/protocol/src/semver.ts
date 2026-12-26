@@ -44,7 +44,7 @@ function split(raw: string): [number[], string | null] {
 const LOCAL_BUILD =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*\.local\.[1-9]\d*$/
 
-export const MIN_SUPPORTED_VERSION = '0.1.0-beta.85'
+export const MIN_SUPPORTED_VERSION = '0.1.0-beta.115'
 
 export function isSupportedVersion(v: string): boolean {
   if (!/^\d+\.\d+\.\d+/.test(v) || v.startsWith('0.0.0')) return true

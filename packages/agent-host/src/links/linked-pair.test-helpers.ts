@@ -23,7 +23,7 @@ import { recordStartingHub } from './starting-hub.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
 
-export const RELEASE = '0.1.0-beta.90'
+export const RELEASE = '0.1.0-beta.200'
 
 type OnRpc = HostServerOptions['onRpc']
 
