@@ -192,7 +192,7 @@ export class Reports {
       const watcher = os.files.watch(path, { recursive: only === null }, (_event, name) => {
         if (this.watchers.get(path)?.watcher !== watcher) return
         if (!os.files.existsSync(path)) this.drop(path)
-        else if (only !== null && name !== only) return
+        else if (only !== null && name !== null && name !== only) return
         this.settle()
       })
       watcher.on('error', () => {

@@ -236,7 +236,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     handOver: (from, to, which, children) => {
       const moved = mailbox.handoffs.handOver(addressOf(from), addressOf(to), which === 'all' ? 'all' : { senders: which.senders.map(addressOf) }, children.map(addressOf))
-      void across.movedAcross(mailbox.handoffs.takeMoves())
+      across.movedAcross(mailbox.handoffs.takeMoves())
       return moved
     },
     handOverPreview: (from, to) => mailbox.handoffs.handOverPreview(addressOf(from), addressOf(to)),

@@ -20,6 +20,7 @@ export class AcrossReceipts extends AcrossCore {
   private readonly passing = new Set<string>()
   private readonly passAgain = new Set<string>()
   private readonly untoldMoves = new Map<string, MailMoveParams[]>()
+  private readonly tellingMoves = new Set<string>()
   private readonly passingRows = new Set<string>()
   private readonly waiting = onwardStore(this.d.settings)
 
@@ -29,7 +30,7 @@ export class AcrossReceipts extends AcrossCore {
     this.changed()
   }
 
-  async movedAcross(moves: readonly { from: string; to: string; ids: readonly string[] }[]): Promise<void> {
+  movedAcross(moves: readonly { from: string; to: string; ids: readonly string[] }[]): void {
     for (const move of moves) {
       const byMachine = new Map<string, Set<string>>()
       for (const id of move.ids) {
@@ -39,18 +40,35 @@ export class AcrossReceipts extends AcrossCore {
           if (r?.kind === 'machine') byMachine.set(r.machineId, (byMachine.get(r.machineId) ?? new Set()).add(id))
         }
       }
-      for (const [machineId, ids] of byMachine) await this.tellMove(machineId, { from: move.from, to: move.to, ids: [...ids] })
+      for (const [machineId, ids] of byMachine) {
+        for (let i = 0; i < ids.size; i += MOVE_IDS_PER_CALL) this.queueMove(machineId, { from: move.from, to: move.to, ids: [...ids].slice(i, i + MOVE_IDS_PER_CALL) })
+        void this.tellMoves(machineId)
+      }
     }
   }
 
-  protected async tellMove(machineId: string, params: MailMoveParams): Promise<void> {
-    const m = this.peers?.machine?.(machineId)
-    for (let i = 0; i < params.ids.length; i += MOVE_IDS_PER_CALL) {
-      const part = { ...params, ids: params.ids.slice(i, i + MOVE_IDS_PER_CALL) }
-      const r = m?.reachable ? await m.call('host.mailMove', part).then(() => null, (e: unknown) => errorMessage(e)) : 'not reachable'
-      if (!r) continue
-      this.failed(`${m?.name ?? machineId} could not be told that ${part.ids.length} message(s) went from ${params.from} to ${params.to} in a handoff: ${r}; told again later`)
-      this.untoldMoves.set(machineId, [...(this.untoldMoves.get(machineId) ?? []), part])
+  private queueMove(machineId: string, move: MailMoveParams): void {
+    this.untoldMoves.set(machineId, [...(this.untoldMoves.get(machineId) ?? []), move])
+  }
+
+  private movesWaiting(machineId: string, messageId: string): MailMoveParams[] {
+    return (this.untoldMoves.get(machineId) ?? []).filter((move) => move.ids.includes(messageId))
+  }
+
+  private async tellMoves(machineId: string): Promise<void> {
+    if (this.tellingMoves.has(machineId)) return
+    this.tellingMoves.add(machineId)
+    try {
+      for (let move = this.untoldMoves.get(machineId)?.[0]; move; move = this.untoldMoves.get(machineId)?.[0]) {
+        const m = this.peers?.machine?.(machineId)
+        const why = m?.reachable ? await m.call('host.mailMove', move).then(() => null, (e: unknown) => errorMessage(e)) : 'not reachable'
+        const behind = this.untoldMoves.get(machineId)?.slice(1) ?? []
+        if (why !== null) return this.failed(`${m?.name ?? machineId} could not be told that ${move.ids.length} message(s) went from ${move.from} to ${move.to} in a handoff: ${why}; told again later${behind.length > 0 ? `, before the ${behind.length} that came after it` : ''}`)
+        this.untoldMoves.set(machineId, behind)
+        this.changed()
+      }
+    } finally {
+      this.tellingMoves.delete(machineId)
     }
   }
 
@@ -109,10 +127,7 @@ export class AcrossReceipts extends AcrossCore {
   protected async syncOnce(): Promise<void> {
     this.untold = false
     for (const machineId of [...this.untoldMoves.keys()]) {
-      if (!this.peers?.machine?.(machineId)?.reachable) continue
-      const moves = this.untoldMoves.get(machineId) ?? []
-      this.untoldMoves.delete(machineId)
-      for (const move of moves) await this.tellMove(machineId, move)
+      if (this.peers?.machine?.(machineId)?.reachable) void this.tellMoves(machineId)
     }
     this.retryOwed()
     const out = new Map<string, { peer: { kind: 'hub'; id: string } | { kind: 'machine'; id: string }; rows: (MailRowState & { sender: string })[]; keys: [string, string][] }>()
@@ -128,6 +143,9 @@ export class AcrossReceipts extends AcrossCore {
       const key = `${row.messageId}|${row.recipient}`
       const sig = JSON.stringify(state)
       if (this.told.get(key) === sig) continue
+      const moveWaits = toward.kind === 'machine' && this.movesWaiting(toward.machineId, row.messageId).length > 0
+      all &&= !moveWaits
+      if (moveWaits) continue
       const peer = toward.kind === 'hub' ? { kind: 'hub' as const, id: toward.hubId } : { kind: 'machine' as const, id: toward.machineId }
       const k = `${peer.kind}:${peer.id}`
       const batch = out.get(k) ?? { peer, rows: [], keys: [] }
@@ -168,8 +186,8 @@ export class AcrossReceipts extends AcrossCore {
         const stored = message?.sender
         if (!this.tells(from, side === 'copy' ? recipient : stored)) continue
         if (sender !== undefined && sender !== stored) {
-          if (!('machine' in from) || side !== 'copy' || message?.facts.handedOver !== true || stored === undefined) continue
-          this.untoldMoves.set(from.machine, [...(this.untoldMoves.get(from.machine) ?? []), { from: sender, to: stored, ids: [row.messageId] }])
+          if (!sender || !('machine' in from) || side !== 'copy' || message?.facts.handedOver !== true || stored === undefined) continue
+          if (!this.movesWaiting(from.machine, row.messageId).some((move) => move.from === sender)) this.queueMove(from.machine, { from: sender, to: stored, ids: [row.messageId] })
           this.changed()
         }
         const renamed = here.recipient !== recipient

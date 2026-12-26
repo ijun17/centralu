@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { MailRowState } from '@cc/protocol'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { MailMoveParams, MailRowState } from '@cc/protocol'
 import { CENTRALU, sessionAddress } from '../kernel/address.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 import { HOST, NOW, at, hostWorld } from './host-mail.test-helpers.js'
@@ -42,6 +42,7 @@ async function world() {
     answers.set(`${to} ${method}`, () => Promise.reject(new Error('the call timed out')))
     return () => answers.delete(`${to} ${method}`)
   }
+  const answersWith = (to: string, method: string, answer: unknown) => void answers.set(`${to} ${method}`, () => Promise.resolve(answer))
   const holds = (to: string, method: string) => {
     let release = () => {}
     const held = new Promise<void>((r) => (release = r))
@@ -56,7 +57,7 @@ async function world() {
   await w.advance(0)
   calls.length = 0
   reads.mockClear()
-  return { w, calls, linked, away, reads, got, breaks, holds, askedFrom, handled }
+  return { w, calls, linked, away, reads, got, breaks, answersWith, holds, askedFrom, handled }
 }
 
 type World = Awaited<ReturnType<typeof world>>
@@ -117,13 +118,14 @@ describe('what a computer in reach could not be told goes out again at the next 
     const t = await world()
     const handoff = (sender: string) => t.w.across.movedAcross([{ from: at('b'), to: at('a'), ids: [t.askedFrom(sender, `Which one for ${sender}?`)] }])
     const mends = [t.breaks('m1', 'host.mailMove'), t.breaks('m2', 'host.mailMove')]
-    await handoff(M1)
-    await handoff(M2)
+    handoff(M1)
+    handoff(M2)
     await t.w.advance(0)
     mends[0]!()
     const release = t.holds('m1', 'host.mailMove')
     await t.w.advance(SWEEP_MS)
-    await handoff(M2)
+    handoff(M2)
+    await t.w.advance(0)
     mends[1]!()
     t.calls.length = 0
     release()
@@ -219,7 +221,7 @@ describe('a quiet minute reads no receipts (#3275)', () => {
     const id = t.askedFrom(M1)
     t.handled(id)
     await t.w.across.rows([onward], { machine: 'm2' })
-    await t.w.across.movedAcross([{ from: at('b'), to: at('a'), ids: [id] }])
+    t.w.across.movedAcross([{ from: at('b'), to: at('a'), ids: [id] }])
     t.w.mailbox.notice(M1, { body: 'The branch is gone.', facts: {} })
     await t.w.advance(0)
     t.reads.mockClear()
@@ -230,5 +232,137 @@ describe('a quiet minute reads no receipts (#3275)', () => {
     t.w.across.changed()
     await t.w.advance(0)
     expect(new Set(t.calls.filter((c) => c.to === 'm1').map((c) => c.method))).toEqual(new Set(['host.mailRows', 'host.mailMove', 'host.mail']))
+  })
+})
+
+describe('handoffs reach a computer in the order they happened (#3295)', () => {
+  const FIRST = [at('b'), at('a')]
+  const SECOND = [at('a'), at('c')]
+  const THIRD = [at('c'), at('b')]
+  const handoffs = async () => {
+    const t = await world()
+    const lines = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => lines.mockRestore())
+    const id = t.askedFrom(M1)
+    await t.w.advance(0)
+    t.calls.length = 0
+    const handOver = async (from: string, to: string) => {
+      t.w.hooks.handOver?.(from, to, 'all', [])
+      await t.w.advance(0)
+    }
+    const told = (to = 'm1') => t.got(to, 'host.mailMove').map((c) => (c.params as MailMoveParams)).map((p) => [p.from, p.to])
+    const untoldLines = () => lines.mock.calls.map(String).filter((l) => l.includes('in a handoff'))
+    return { ...t, id, handOver, told, untoldLines, receipts: () => t.got('m1', 'host.mailRows').flatMap((c) => (c.params as { rows: MailRowState[] }).rows) }
+  }
+
+  it('a second one that comes before the first is told again goes behind it', async () => {
+    const t = await handoffs()
+    const mend = t.breaks('m1', 'host.mailMove')
+    await t.handOver('b', 'a')
+    mend()
+    t.calls.length = 0
+    await t.handOver('a', 'c')
+    expect(t.told()).toEqual([FIRST, SECOND])
+    await t.w.advance(3 * SWEEP_MS)
+    expect(t.told()).toHaveLength(2)
+  })
+
+  it('a second one that comes while the first is being told again waits for its answer', async () => {
+    const t = await handoffs()
+    t.breaks('m1', 'host.mailMove')
+    await t.handOver('b', 'a')
+    const release = t.holds('m1', 'host.mailMove')
+    t.calls.length = 0
+    await t.w.advance(SWEEP_MS)
+    await t.handOver('a', 'c')
+    expect(t.told()).toEqual([FIRST])
+    release()
+    await t.w.advance(0)
+    expect(t.told()).toEqual([FIRST, SECOND])
+  })
+
+  it('one that a computer refuses each minute drops none behind it, and each line in the log counts them', async () => {
+    const t = await handoffs()
+    const mend = t.breaks('m1', 'host.mailMove')
+    await t.handOver('b', 'a')
+    await t.handOver('a', 'c')
+    await t.handOver('c', 'b')
+    const before = t.untoldLines().length
+    await t.w.advance(2 * SWEEP_MS)
+    expect(t.untoldLines().slice(before)).toEqual([expect.stringContaining('before the 2 that came after it'), expect.stringContaining('before the 2 that came after it')])
+    mend()
+    t.calls.length = 0
+    await t.w.advance(SWEEP_MS)
+    expect(t.told()).toEqual([FIRST, SECOND, THIRD])
+  })
+
+  it('one that a computer answers with a refusal holds none back', async () => {
+    const t = await handoffs()
+    t.answersWith('m1', 'host.mailMove', { ok: false, why: 'not_allowed', text: 'No.' })
+    await t.handOver('b', 'a')
+    await t.handOver('a', 'c')
+    expect(t.told()).toEqual([FIRST, SECOND])
+  })
+
+  it('a computer that does not answer holds back nothing for another one', async () => {
+    const t = await handoffs()
+    const other = t.askedFrom(M2, 'Which port?')
+    await t.w.advance(0)
+    t.breaks('m1', 'host.mailMove')
+    await t.handOver('b', 'a')
+    t.holds('m1', 'host.mailMove')
+    await t.w.advance(SWEEP_MS)
+    await t.handOver('a', 'c')
+    t.w.mailbox.handled(at('c'), other)
+    await t.w.advance(0)
+    expect(t.told('m2')).toEqual([FIRST, SECOND])
+    expect(t.got('m2', 'host.mailRows').at(-1)).toMatchObject({ params: { rows: [{ messageId: other, recipient: at('c'), settled: 'done' }] } })
+  })
+
+  it('a receipt for mail whose handoff waits goes out after it, however long that takes', async () => {
+    const t = await handoffs()
+    const mend = t.breaks('m1', 'host.mailMove')
+    await t.handOver('b', 'a')
+    t.w.mailbox.handled(at('a'), t.id)
+    const other = t.w.mailbox.send(M1, { to: at('a'), text: 'Which tag?', needsReply: true }).id
+    t.w.mailbox.handled(at('a'), other)
+    await t.w.advance(0)
+    expect(t.receipts().map((r) => r.messageId)).toEqual([other])
+    await t.w.advance(30 * SWEEP_MS)
+    t.w.mailbox.notice(at('b'), { body: 'The branch is gone.', facts: {} })
+    await t.w.advance(0)
+    mend()
+    t.calls.length = 0
+    await t.w.advance(SWEEP_MS)
+    expect(t.calls.map((c) => c.method)).toEqual(['host.mailMove', 'host.mailRows'])
+    expect(t.receipts()).toMatchObject([{ messageId: t.id, recipient: at('a'), settled: 'done' }])
+  })
+
+  it('a computer that names no sender at all is told nothing, as it could only refuse that', async () => {
+    const t = await handoffs()
+    const sent = t.w.mailbox.sentAcross(at('b'), { id: `${HOST}.m_01JZZZZZZZZZZZZZZZZZZZZZZ2`, to: M1, text: 'Review this?', needsReply: true })
+    t.w.store.mailbox.messages.repoint(sent.id, at('a'), null, { handedOver: true })
+    await t.w.across.rows([{ ...onward, messageId: sent.id, recipient: M1, sender: '' }], { machine: 'm1' })
+    await t.w.advance(0)
+    expect(t.told()).toEqual([])
+  })
+
+  it('a computer that names an old sender is told once, and before a later handoff', async () => {
+    const t = await handoffs()
+    const sent = t.w.mailbox.sentAcross(at('b'), { id: `${HOST}.m_01JZZZZZZZZZZZZZZZZZZZZZZ2`, to: M1, text: 'Review this?', needsReply: true })
+    const names = (sender: string) => t.w.across.rows([{ ...onward, messageId: sent.id, recipient: M1, sender, settled: null, settledAt: null }], { machine: 'm1' })
+    t.w.store.mailbox.messages.repoint(sent.id, at('a'), null, { handedOver: true })
+    const mend = t.breaks('m1', 'host.mailMove')
+    await names(at('b'))
+    await names(at('b'))
+    await t.w.advance(0)
+    t.w.store.mailbox.messages.repoint(sent.id, at('c'), null, { handedOver: true })
+    t.w.across.movedAcross([{ from: at('a'), to: at('c'), ids: [sent.id] }])
+    await t.w.advance(0)
+    await names(at('b'))
+    mend()
+    t.calls.length = 0
+    await t.w.advance(SWEEP_MS)
+    expect(t.told()).toEqual([FIRST, SECOND])
   })
 })

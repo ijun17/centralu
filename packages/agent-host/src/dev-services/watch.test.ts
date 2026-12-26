@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { realOs } from '../os/real.js'
 import { DirWatchers, MAX_WATCHED_DIRS } from './watch.js'
 import { eventually, quietFor } from '../../../../tooling/test-timing.js'
 import { itSymlink, linkDir } from '../link.test-helpers.js'
@@ -35,6 +36,22 @@ afterEach(() => {
 })
 
 describe('DirWatchers — watches only expanded directories (#34)', () => {
+  it.each([false, true])('takes a report that names no file for a change of the watched folder (one watch for the tree: %s, #3292)', async (oneTree) => {
+    const watch = vi.spyOn(realOs().files, 'watch').mockReturnValue({ close: () => {}, on: vi.fn() })
+    try {
+      const got: string[] = []
+      const w = new DirWatchers((_p, d) => got.push(...d), 1, oneTree)
+      watchers.push(w)
+      w.setWatched('p1', tmp(), [''])
+      expect(watch).toHaveBeenCalledOnce()
+      watch.mock.calls[0]![2]('rename', null)
+      await eventually(() => got.length > 0)
+      expect(got).toEqual([''])
+    } finally {
+      watch.mockRestore()
+    }
+  })
+
   it('a file created from outside is reported by its directory', async () => {
     const root = tmp()
     mkdirSync(join(root, 'src'))
