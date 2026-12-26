@@ -38,7 +38,7 @@ it.each<[string, 'claude' | 'codex', Step[], string[], object]>([
   ['a card in a turn', 'claude', ['say', 'take', 'card', 'exit'], ['approval_resolved', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'person' }],
   ["a person's message waits behind a turn of mail", 'claude', ['mail', 'take', 'say', 'exit'], ['notice', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'agentMail' }],
   ["a person's message joined a turn of mail", 'codex', ['mail', 'take', 'say', 'exit'], ['notice', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'person' }],
-])('a crash is stored after what its process leaves behind, and ends the turn if one ran: %s (#3325, #3328)', async (_name, tool, steps, rows, ends) => {
+])('a crash is stored after what its process leaves behind, and still ends the turn: %s (#3325)', async (_name, tool, steps, rows, ends) => {
   const store = new Store()
   const sent: NormalizedEvent[] = []
   const adapters = [new ClaudeAdapter(CLAUDE_CLI), new CodexAdapter({ git: NO_GIT })].map(standing)
