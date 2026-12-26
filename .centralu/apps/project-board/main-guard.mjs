@@ -5,7 +5,6 @@ import { fetchRefs, git, GitError, remoteFor, topLevel } from './git.mjs'
 import { cancelStray, dispatchOn, strayRuns } from './dispatch.mjs'
 import { short } from './util.mjs'
 import { pathMatches } from './versions.mjs'
-import { commitWithout } from './main-revert.mjs'
 import { CAUSE_TEXT, classifyRun, isFetchStep, jobFailure, looksLikeNetworkError, RERUN_STUCK_MS } from './run-failure.mjs'
 import { now as clock } from './clock.mjs'
 import { runProgram } from './system.mjs'
@@ -92,6 +91,34 @@ async function commitsBetween(dir, repo, defaultBranch, green, red) {
     out.push({ sha, subject, files })
   }
   return { root, remote, commits: out }
+}
+
+async function commitWithout({ dir, repo, base, shas, branch, message }) {
+  const root = await topLevel(dir)
+  const remote = await remoteFor(root, repo)
+  if (!remote) return { error: `the checkout at ${root} has no remote for github.com/${repo}` }
+  const there = (await git(root, ['ls-remote', remote, `refs/heads/${branch}`])).trim().split(/\s+/)[0]
+  if (there) return { sha: there }
+  const tmp = await mkdtemp(join(tmpdir(), 'centralu-probe-'))
+  const env = { GIT_INDEX_FILE: join(tmp, 'index') }
+  try {
+    await git(root, ['read-tree', base], { env })
+    for (const sha of [...shas].reverse()) {
+      const patch = await git(root, ['diff', '--binary', '--no-renames', sha, `${sha}^`])
+      try {
+        await git(root, ['apply', '--cached', '--whitespace=nowarn'], { env, input: patch })
+      } catch (e) {
+        if (!(e instanceof GitError)) throw e
+        return { error: `the reverse of ${short(sha)} does not apply to ${short(base)} (${e.message})` }
+      }
+    }
+    const tree = (await git(root, ['write-tree'], { env })).trim()
+    const commit = (await git(root, ['commit-tree', tree, '-p', base, '-F', '-'], { input: message })).trim()
+    await git(root, ['push', '--quiet', remote, `${commit}:refs/heads/${branch}`])
+    return { sha: commit }
+  } finally {
+    await rm(tmp, { recursive: true, force: true }).catch(() => {})
+  }
 }
 
 export async function diagnose(repo, run, { flaky = QUEUE.flakyJobs } = {}) {

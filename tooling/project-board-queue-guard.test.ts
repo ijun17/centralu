@@ -7,7 +7,7 @@ import { SLOW } from './test-timing.js'
 import { g, GIT_ENV, githubStandIn } from './git-fixture.test-helpers.js'
 import { guardDrives, queueBusy } from '../.centralu/apps/project-board/queue-driver.mjs'
 import { reachable, carried, cleanGreen, earlierFlakes, mainVerdict, nextStep, sortCommits } from '../.centralu/apps/project-board/main-guard.mjs'
-import { actOnRed } from '../.centralu/apps/project-board/main-revert.mjs'
+import { actOnRed } from '../.centralu/apps/project-board/main-report.mjs'
 import { REPO_ROOT, R, SHA, ghCheck, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, IDLE_SERVER, NO_TIERS, FAST_LAND, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, stateOf, short2, watch, seedQueue, landed, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 
 describe('agents find the board tool for the gh command they would type', { timeout: 60_000 * SLOW }, () => {

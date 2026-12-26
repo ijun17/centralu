@@ -69,7 +69,7 @@ import { readBack } from './read-back.mjs'
 import { batchTick, batchWork, formDue } from './queue-batch.mjs'
 import { alive, listSome, plural, sameRepo, short, span, writeJsonAtomic } from './util.mjs'
 import { followed, GUARD_MS, guardTick, readFetchFailure } from './main-guard.mjs'
-import { actOnRed } from './main-revert.mjs'
+import { actOnRed } from './main-report.mjs'
 import { ciSeen, watchStalls } from './stall.mjs'
 
 const QUEUE_FILE = 'merge-queue.json'

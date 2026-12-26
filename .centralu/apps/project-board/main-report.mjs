@@ -1,9 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { createIssue } from './github.mjs'
 import { config } from './config.mjs'
-import { git, GitError, remoteFor, topLevel } from './git.mjs'
 import { pushEvent } from './queue.mjs'
 import { numberKey, short } from './util.mjs'
 import { now as clock } from './clock.mjs'
@@ -31,34 +27,6 @@ const kindText = (red) =>
 const failureLine = (red) => {
   const kind = kindText(red)
   return `${red.jobs?.length ? red.jobs.join(', ') : 'CI'} failed at ${short(red.red)}${kind ? ` (${kind})` : ''}${red.line ? `: ${red.line}` : ''}`
-}
-
-export async function commitWithout({ dir, repo, base, shas, branch, message }) {
-  const root = await topLevel(dir)
-  const remote = await remoteFor(root, repo)
-  if (!remote) return { error: `the checkout at ${root} has no remote for github.com/${repo}` }
-  const there = (await git(root, ['ls-remote', remote, `refs/heads/${branch}`])).trim().split(/\s+/)[0]
-  if (there) return { sha: there }
-  const tmp = await mkdtemp(join(tmpdir(), 'centralu-probe-'))
-  const env = { GIT_INDEX_FILE: join(tmp, 'index') }
-  try {
-    await git(root, ['read-tree', base], { env })
-    for (const sha of [...shas].reverse()) {
-      const patch = await git(root, ['diff', '--binary', '--no-renames', sha, `${sha}^`])
-      try {
-        await git(root, ['apply', '--cached', '--whitespace=nowarn'], { env, input: patch })
-      } catch (e) {
-        if (!(e instanceof GitError)) throw e
-        return { error: `the reverse of ${short(sha)} does not apply to ${short(base)} (${e.message})` }
-      }
-    }
-    const tree = (await git(root, ['write-tree'], { env })).trim()
-    const commit = (await git(root, ['commit-tree', tree, '-p', base, '-F', '-'], { input: message })).trim()
-    await git(root, ['push', '--quiet', remote, `${commit}:refs/heads/${branch}`])
-    return { sha: commit }
-  } finally {
-    await rm(tmp, { recursive: true, force: true }).catch(() => {})
-  }
 }
 
 const TIMING = 'It may also be a failure of timing: one green run on the commit before it proves little.'
