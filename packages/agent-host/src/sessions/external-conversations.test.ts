@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { launchRefusal, sessionLiveDefaults, type AdapterCapabilities, type ExternalSession, type LaunchDemands, type SessionInfo } from '@cc/protocol'
 import { sessionDemands } from './tool-fit.js'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
@@ -101,27 +101,24 @@ describe('who holds a conversation', () => {
   })
 })
 
-describe('whether a conversation is gone (#28)', () => {
-  it('gone only when the full list says so; an unreadable or cut-short list never blocks', async () => {
-    const ext = externals()
-    const m = session('a', { externalId: 'x1' })
-    listed = [row('other')]
-    expect(await ext.externalGone(m, '/one')).toBe(true)
-    listed = [row('x1')]
-    expect(await ext.externalGone(m, '/two')).toBe(false)
-    listed = new Error('the tool did not answer')
-    expect(await ext.externalGone(m, '/three')).toBe(false)
-    listed = Array.from({ length: 200 }, (_, i) => row(`r${i}`))
-    expect(await ext.externalGone(m, '/four')).toBe(false)
-    expect(await ext.externalGone(session('none'), '/five')).toBe(false)
-  })
+describe('listing a folder to catch up (#3321)', () => {
+  afterEach(() => vi.useRealTimers())
 
-  it('the resumed-from original still there counts, and a folder is listed once within its 30 s', async () => {
-    const ext = externals()
-    listed = [row('orig')]
-    expect(await ext.externalGone(session('a', { externalId: 'new', importedFrom: 'orig' }), '/p')).toBe(false)
-    expect(await ext.externalGone(session('b', { externalId: 'orig' }), '/p')).toBe(false)
+  it('happens once within 30 s, whichever of its conversations asks, also one that is not in the list', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const h = host()
+    const claude = h.adapters.get('claude')!
+    const ext = externals(h)
+    listed = [row('x1'), row('x2')]
+    const catchUp = (externalId: string) => ext.syncImportedHistory(session(externalId, { externalId }), claude)
+    for (const id of ['x1', 'x2', 'younger-than-the-list', 'x1']) await catchUp(id)
     expect(lists).toBe(1)
+    vi.advanceTimersByTime(29_999)
+    await catchUp('x2')
+    expect(lists).toBe(1)
+    vi.advanceTimersByTime(1)
+    await catchUp('x2')
+    expect(lists).toBe(2)
   })
 })
 
@@ -174,33 +171,20 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     expect(await ext().listExternalSessions('p1', 'claude', 20)).toMatchObject({ supported: true, sessions: [{ externalId: 'c1' }] })
   })
 
-  it('neither checks nor catches up an imported conversation in a project the tool may not run in', async () => {
+  it('does not catch up an imported conversation in a project the tool may not run in', async () => {
     const { acp, ext } = world()
     conversation.updatedAt = iso(T0 + 3_600_000)
     const untrusted = stored({ projectId: 'p2' })
-    expect(await ext().externalGone(untrusted, '/q')).toBe(false)
     expect(await ext().syncImportedHistory(untrusted, acp)).toBe(0)
     expect(processes).toBe(0)
-    expect(await ext().externalGone(stored({ id: 'b', projectId: 'p1' }), '/p')).toBe(false)
-    expect(processes).toBe(1)
+    expect(await ext().syncImportedHistory(stored({ id: 'b', projectId: 'p1' }), acp)).toBe(2)
+    expect(processes).toBe(2)
   })
 
-  it('takes a conversation for gone only from a complete list of its folder: not one cut by the page cap, nor one holding another folder', async () => {
-    const { ext } = world()
-    const m = stored({})
-    listing = () => ({ sessions: [] })
-    expect(await ext().externalGone(m, '/p')).toBe(true)
-    listing = () => ({ sessions: [{ sessionId: 'x9', cwd: '/elsewhere', updatedAt: iso(T0) }] })
-    expect(await ext().externalGone(m, '/p')).toBe(false)
-    listing = (params) => ({ sessions: [{ sessionId: `p${Number(params.cursor ?? 0)}`, cwd: '/p', updatedAt: iso(T0) }], nextCursor: `${Number(params.cursor ?? 0) + 1}` })
-    expect(await ext().externalGone(m, '/p')).toBe(false)
-  })
-
-  it('neither checks nor catches up a conversation born in Centralu; an imported one, and Claude’s born one at any time, are', async () => {
+  it('does not catch up a conversation born in Centralu; an imported one, and Claude’s born one at any time, are', async () => {
     const { acp, h, ext } = world()
     const born = stored({ importedFrom: null })
     conversation.updatedAt = iso(T0 + 3_600_000)
-    expect(await ext().externalGone(born, '/p')).toBe(false)
     expect(await ext().syncImportedHistory(born, acp)).toBe(0)
     expect(processes).toBe(0)
     const imported = stored({ id: 'b' })
@@ -209,10 +193,8 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     const claude = stored({ id: 'c', tool: 'claude', importedFrom: null, createdAt: 1_000 })
     store.messages.appendMessages([{ sessionId: 'c', seq: 1, role: 'assistant', kind: 'text', payload: { text: 'ours' }, ts: 1_000 }])
     listed = [{ externalId: 'x1', updatedAt: 2_000 } as ExternalSession]
-    expect(await ext().externalGone(claude, '/p')).toBe(false)
-    expect(lists).toBe(1)
     await ext().syncImportedHistory(claude, h.adapters.get('claude')!)
-    expect(reads).toBe(1)
+    expect([lists, reads]).toEqual([1, 1])
   })
 
   it('imports the lines, skips a change that is its own last turn within the slack, and attaches what was said outside after it', async () => {

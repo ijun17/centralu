@@ -86,8 +86,6 @@ export type ExternalSessionSummary = {
   branch?: string
 }
 
-export type ExternalSessionList = ExternalSessionSummary[] & { readonly complete?: boolean }
-
 export type HistoryEvent = Extract<NormalizedEvent, { type: 'tool_call' | 'tool_result' | 'compaction' }>
 export type HistoryMessage =
   | {
@@ -190,7 +188,7 @@ export interface AgentAdapter {
   update?(run: UpdateRun): Promise<string | null>
   readonly npm?: NpmCli
   createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle>
-  listExternalSessions?(cwd: string, limit: number): Promise<ExternalSessionList>
+  listExternalSessions?(cwd: string, limit: number): Promise<ExternalSessionSummary[]>
 
   readonly readCostsAProcess?: true
 

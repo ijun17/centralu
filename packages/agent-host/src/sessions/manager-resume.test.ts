@@ -358,11 +358,13 @@ describe('when the tool cannot find the conversation', () => {
     override readonly capabilities: AdapterCapabilities = {
       approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
     }
-    present: string[] = ['ext-1']
-    failList = false
-    async listExternalSessions() {
-      if (this.failList) throw new Error('could not fetch the list')
-      return this.present.map((externalId) => ({ externalId, title: externalId, updatedAt: 1 }))
+    gone = false
+    async listExternalSessions(_cwd: string) {
+      return [{ externalId: 'ext-1', title: 'ext-1', updatedAt: 1 }]
+    }
+    override async createSession(opts: CreateSessionOpts, emit: EventSink) {
+      if (this.gone && opts.resumeExternalId) throw Object.assign(new Error('Fake has no record of this conversation'), { code: 'conversation_gone' })
+      return super.createSession(opts, emit)
     }
   }
 
@@ -373,7 +375,7 @@ describe('when the tool cannot find the conversation', () => {
     return { a, m, call: createRpcHandler(m, adapters) }
   }
 
-  it('finds a conversation the tool files under the folder before the Assistant’s rename, and resumes it in the new one (#2532)', async () => {
+  it('wakes a session in the Assistant’s renamed folder there, and also looks under the folder before the rename for what to catch up (#2532)', async () => {
     const data = mkdtempSync(join(tmpdir(), 'cc-moved-'))
     vi.stubEnv('CC_DATA_DIR', data)
     try {
@@ -381,7 +383,8 @@ describe('when the tool cannot find the conversation', () => {
       const [before, now] = [join(data, 'orchestrator-agents', 'child'), join(data, 'assistant-agents', 'child')]
       mkdirSync(now, { recursive: true })
       const asked: string[] = []
-      a.listExternalSessions = async (cwd?: string) => (asked.push(cwd!), cwd === before ? [{ externalId: 'ext-1', title: 'ext-1', updatedAt: 1 }] : [])
+      a.listExternalSessions = async (cwd) => (asked.push(cwd), [])
+      Object.assign(a, { readExternalHistory: async () => [] })
       const p = (await trustedProject(call, tmpdir())) as { id: string }
       const s = (await call('agents.createSession', { projectId: p.id, cwd: now, tool: 'claude' })) as { id: string }
       await m.processes.sleepSession(s.id)
@@ -400,9 +403,10 @@ describe('when the tool cannot find the conversation', () => {
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     const startedIn = a.lastCwd
+    store.messages.appendMessages([{ sessionId: s.id, seq: 1, role: 'assistant', kind: 'text', payload: { text: 'Done.' }, ts: 1 }])
     await m.processes.sleepSession(s.id)
 
-    a.present = []
+    a.gone = true
     const r = await m.processes.resumeSession(s.id)
 
     expect(r.resumed).toBe(false)
@@ -427,18 +431,17 @@ describe('when the tool cannot find the conversation', () => {
     expect(r.lockedElsewhere).toBe(true)
   })
 
-  it('answers a conversation the tool itself says is gone as it answers one missing from the list', async () => {
+  it('refuses it right after a wake whose catch-up still listed it (#3321)', async () => {
     const { a, m, call } = setup()
+    Object.assign(a, { readExternalHistory: async () => [] })
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     store.messages.appendMessages([{ sessionId: s.id, seq: 1, role: 'assistant', kind: 'text', payload: { text: 'Done.' }, ts: 1 }])
     await m.processes.sleepSession(s.id)
-
-    a.failList = true
-    a.failCreate = Object.assign(new Error('Fake has no record of this conversation'), { code: 'conversation_gone' })
+    expect((await m.processes.resumeSession(s.id)).resumed).toBe(true)
+    await m.processes.sleepSession(s.id)
+    a.gone = true
     const r = await m.processes.resumeSession(s.id)
-
-    expect(r.resumed).toBe(false)
     expect(r.reason).toMatch(/has no record of this conversation under .* The history kept here is still readable/)
     expect(r.lockedElsewhere).toBeUndefined()
   })
@@ -561,28 +564,16 @@ describe('when the tool cannot find the conversation', () => {
     await m.tenure.disposeAll()
   })
 
-  it('does not conclude deletion when the list cannot be fetched (the tool may just be briefly unavailable)', async () => {
+  it('wakes when the list to catch up from cannot be fetched (the tool may just be briefly unavailable)', async () => {
     const { a, m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     await m.processes.sleepSession(s.id)
 
-    a.failList = true
+    Object.assign(a, { listExternalSessions: async () => { throw new Error('could not fetch the list') }, readExternalHistory: async () => [] })
     const r = await m.processes.resumeSession(s.id)
 
     expect(r.resumed).toBe(true)
-  })
-
-  it('does not treat it as deleted when the resumed original is still alive', async () => {
-    const { a, m, call } = setup()
-    const p = (await trustedProject(call, tmpdir())) as { id: string }
-    const s = (await call('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
-    })) as { id: string }
-    await m.processes.sleepSession(s.id)
-
-    a.present = ['ext-1']
-    expect((await m.processes.resumeSession(s.id)).resumed).toBe(true)
   })
 })
 

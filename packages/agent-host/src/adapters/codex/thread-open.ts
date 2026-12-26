@@ -1,6 +1,8 @@
 import { CLIENT_INFO, parseCliVersion } from '@cc/protocol'
 import { agentTextOf } from '../contract/agent-text.js'
 import { rpcError } from '../../kernel/rpc-error.js'
+import { conversationGone } from '../core/tool-process.js'
+import { CODEX_DESCRIPTOR } from './descriptor.js'
 import type { CreateSessionOpts, EventSink } from '../contract.js'
 import type { CodexClient } from './client.js'
 import { permissionOptionsFor, repoFilesConfig } from './launch-config.js'
@@ -43,11 +45,14 @@ export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<stri
   }
 }
 
+export const NO_ROLLOUT = /no rollout found/i
+
 export function resumeFailure(err: unknown): unknown {
   const msg = (err as Error).message
   if (/active writer/i.test(msg)) {
     return rpcError('This conversation is already open elsewhere (codex in a terminal, another app, or a process left behind by an unclean shutdown)', 'conversation_locked')
   }
+  if (NO_ROLLOUT.test(msg)) return conversationGone(CODEX_DESCRIPTOR.label)
   return err
 }
 

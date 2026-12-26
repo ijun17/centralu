@@ -47,7 +47,7 @@ export type SessionStartsOwn = {
   readonly cards: Pick<SessionCards, 'approvalRules'>
   readonly context: Pick<SessionContext, 'autoCompactPlan'>
   readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent' | 'settleState' | 'turnStarts'>
-  readonly externals: Pick<ExternalConversations, 'externalGone' | 'holderOf' | 'importHistory' | 'syncImportedHistory'>
+  readonly externals: Pick<ExternalConversations, 'holderOf' | 'importHistory' | 'syncImportedHistory'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'writeNote'>
   readonly launchInputs: Pick<LaunchInputs, 'assistantMemory' | 'assistantSkills' | 'settingFilesFor'>
   readonly launches: Pick<LaunchRecords, 'codeIntelligenceOffFor' | 'openedWithFor' | 'rememberLaunchSettings' | 'runningCostFor'>
@@ -509,13 +509,6 @@ export class SessionStarts {
     }
 
     const t0 = Date.now()
-    const gone = await this.own().externals.externalGone(m, cwd)
-    const tCheck = Date.now() - t0
-    if (gone) {
-      return { session: m, resumed: false, reason: externalMissingReason(this.own().toolRegistry.toolLabel(m.tool), cwd) }
-    }
-
-    const tStartFrom = Date.now()
     try {
       await this.bringUp(m, {
         adapter,
@@ -550,19 +543,14 @@ export class SessionStarts {
     } catch (err) {
       const why = withdrawn()
       if (why) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused(why) }
-      const toldGone = err instanceof Error && Reflect.get(err, 'code') === 'conversation_gone'
-      if (toldGone && !startedOver) {
-        const again = await this.startOver(m)
-        if (again) return again
-      }
-      const gone = toldGone || (await withTimeout(this.own().externals.externalGone(m, cwd), GONE_CHECK_MS, 'Checking the tool').catch(() => false))
-      if (gone) {
-        return { session: m, resumed: false, reason: externalMissingReason(this.own().toolRegistry.toolLabel(m.tool), cwd) }
+      if (err instanceof Error && Reflect.get(err, 'code') === 'conversation_gone') {
+        const again = startedOver ? null : await this.startOver(m)
+        return again ?? { session: m, resumed: false, reason: externalMissingReason(this.own().toolRegistry.toolLabel(m.tool), cwd) }
       }
       const locked = (err as { code?: string }).code === 'conversation_locked'
       return { session: m, resumed: false, reason: errorMessage(err), lockedElsewhere: locked || undefined }
     }
-    const tStart = Date.now() - tStartFrom
+    const tStart = Date.now() - t0
     void this.own().toolQueries.listCommands(sessionId).catch(() => {})
 
     let tCatchup = 0
@@ -581,7 +569,7 @@ export class SessionStarts {
     }
     console.error(
       `[agent-host] resumed ${sessionId.slice(0, 8)} tool=${m.tool} ` +
-        `check=${tCheck}ms start=${tStart}ms catchup=${tCatchup}ms added=${added} total=${Date.now() - t0}ms`,
+        `start=${tStart}ms catchup=${tCatchup}ms added=${added} total=${Date.now() - t0}ms`,
     )
     return { session: m, resumed: true }
   }
@@ -602,8 +590,6 @@ function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSin
   const reason = launchRefusal(adapter.capabilities, adapter.descriptor.label, { projectTrusted: opts.projectTrusted, noSettingFiles: opts.noSettingFiles })
   return reason ? Promise.reject(unfitError(reason)) : adapter.createSession(opts, sink)
 }
-
-const GONE_CHECK_MS = 15_000
 
 const START_LIMIT_MS = 150_000
 

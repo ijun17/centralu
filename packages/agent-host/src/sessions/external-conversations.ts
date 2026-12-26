@@ -61,7 +61,7 @@ export class ExternalConversations {
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
 
-  private readonly externalIndex = new Map<string, { ids: Map<string, number>; complete: boolean; at: number }>()
+  private readonly externalIndex = new Map<string, { ids: Map<string, number>; at: number }>()
 
   async listExternalSessions(
     projectId: string,
@@ -126,7 +126,7 @@ export class ExternalConversations {
     if (this.own().processes.startRefusal(info)) return 0
     const cwd = this.own().access.cwdFor(info)
 
-    const changedAt = (await this.externalIndexOf(info, cwd))?.ids.get(externalId) ?? null
+    const changedAt = (await this.externalIndexOf(info, cwd))?.get(externalId) ?? null
     const key = externalSyncedKey(info.id)
     if (changedAt !== null && changedAt <= Number(this.host.store.settings.appSetting(key) ?? '-1')) return 0
     const mark = () => {
@@ -255,39 +255,24 @@ export class ExternalConversations {
     this.host.store.settings.setAppSetting(externalSyncedKey(sessionId), String(Date.now()))
   }
 
-  async externalGone(m: SessionInfo, cwd: string): Promise<boolean> {
-    const id = m.externalId ?? m.importedFrom
-    const adapter = this.host.adapters.get(m.tool)
-    if (!id || !adapter || !this.worthReading(m, adapter)) return false
-    const index = await this.externalIndexOf(m, cwd)
-    if (!index) return false
-    const { ids, complete } = index
-    if (ids.has(id) || (m.importedFrom && ids.has(m.importedFrom))) return false
-    return complete
-  }
-
   private async externalIndexOf(
     m: SessionInfo,
     cwd: string,
-  ): Promise<{
-    ids: Map<string, number>
-    complete: boolean
-  } | null> {
+  ): Promise<ReadonlyMap<string, number> | null> {
     const tool = m.tool
     const adapter = this.host.adapters.get(tool)
     if (!adapter?.listExternalSessions || this.own().processes.startRefusal(m)) return null
 
     const key = `${tool}:${cwd}`
     const cached = this.externalIndex.get(key)
-    if (cached && Date.now() - cached.at < 30_000) return cached
+    if (cached && Date.now() - cached.at < 30_000) return cached.ids
     try {
       const before = folderBeforeMove(cwd)
       const list = adapter.listExternalSessions.bind(adapter)
       const lists = await Promise.all([cwd, ...(before === null ? [] : [before])].map((f) => list(f, EXTERNAL_LIST_LIMIT)))
-      const rows = lists.flat()
-      const index = { ids: new Map(rows.map((r) => [r.externalId, r.updatedAt])), complete: lists.every((l) => l.complete ?? l.length < EXTERNAL_LIST_LIMIT) }
-      remember(this.externalIndex, key, { ...index, at: Date.now() })
-      return index
+      const ids = new Map(lists.flat().map((r) => [r.externalId, r.updatedAt]))
+      remember(this.externalIndex, key, { ids, at: Date.now() })
+      return ids
     } catch {
       return null
     }
