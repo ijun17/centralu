@@ -65,7 +65,7 @@ describe('a session the system ended under the host (#1397)', () => {
     expect(info(nextStart({ at: T0 }), crashed)).toMatchObject({ state: 'idle', interruption: { reason: 'shutdown' } })
   })
 
-  it('looks past an error stored after the crash, as an older build did for what was still queued', async () => {
+  it('looks past the error closing the handle writes for follow-ups still queued (review finding 4)', async () => {
     const { crashed } = await lastHost(T0 + 5_000)
     w.mgr.events.onEvent({ type: 'error', sessionId: crashed, error: { code: 'internal', message: '1 message was still queued when the session closed', retryable: false } })
     expect(rowsOf(crashed).at(-1)).toContain('"code":"internal"')
