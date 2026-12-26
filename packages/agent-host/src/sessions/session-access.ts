@@ -6,7 +6,7 @@ import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionsModules } from './other-modules.js'
 import type { SessionWorktree } from './worktree/port.js'
 
-export type SessionAccessHost = Pick<SessionCore, 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'>
+export type SessionAccessHost = Pick<SessionCore, 'meta' | 'rowOf' | 'starting' | 'store'> & Pick<SessionTable, 'sessionOf'>
 
 export type SessionAccessOwn = {
   readonly worktree: Pick<SessionWorktree, 'worktrees'>
@@ -36,15 +36,12 @@ export class SessionAccess {
     return false
   }
 
-  sessionsInside(target: SessionInfo): SessionInfo[] {
-    const root = target.worktree?.path
-    if (!root) return []
-    const folder = canonicalPath(root)
-    return [...this.host.meta.values()].filter((s) => {
-      if (s.id === target.id) return false
-      const cwd = this.host.store.sessions.sessionCwd(s.id) ?? s.worktree?.path
-      return !!cwd && realOs().paths.inside(folder, canonicalPath(cwd))
-    })
+  sessionsInside(folder: string): string[] {
+    const { meta, starting, store } = this.host
+    const root = canonicalPath(folder)
+    const there = [...meta.values()].map((s) => ({ name: s.name, cwd: store.sessions.sessionCwd(s.id) ?? s.worktree?.path }))
+    const coming = [...starting].filter(([id, s]) => !s.ended && !meta.has(id)).map(([, s]) => ({ name: s.row?.name ?? 'New session', cwd: s.cwd }))
+    return [...there, ...coming].filter(({ cwd }) => !!cwd && realOs().paths.inside(root, canonicalPath(cwd))).map((s) => s.name)
   }
 
   notBeingRemoved(sessionId: string): void {

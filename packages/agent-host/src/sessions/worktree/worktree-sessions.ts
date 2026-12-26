@@ -48,9 +48,11 @@ import type { SessionsModules } from '../other-modules.js'
 
 const SETUP_TIMEOUT_MS = 90_000
 const PROVISION_MS = 150_000
+const REMOVED_NOW = 'is being removed right now'
 
-function sessionNames(sessions: readonly { name: string }[]): string {
-  return sessions.map((s) => `"${s.name}"`).join(', ')
+function notRemoved(left: LeftBehind[]): LeftBehind[] {
+  console.error(`[worktree] a worktree made for a session that never started was not removed: ${leftText(left)}`)
+  return left
 }
 
 export type ForkBase = Omit<ForkFound, 'fact'> & { note: string }
@@ -87,7 +89,8 @@ export class WorktreeSessions {
       projects: () => modules().projects,
       pathFor: (projectId, id) => this.worktreePathFor(projectId, id),
       owned: (path) => this.leftovers.owned(path),
-      discard: (...asked) => this.discardNewWorktree(...asked),
+      holdingFolder: (...asked) => this.holdingFolder(...asked),
+      discard: (...asked) => this.discardHeld(...asked),
     })
   }
 
@@ -185,9 +188,11 @@ export class WorktreeSessions {
     }
     const kept = (why: string) => rpcError(`${where}, the worktree of the archived session "${archived.session.name}", which ${why}. Nothing was removed: start on another branch.`)
     const sid = archived.session.id
-    if (this.worktreeCleanup.has(sid) || this.own().archive.trash.archiveBusy(sid)) throw kept('is being removed right now')
-    this.worktreeCleanup.set(sid, canonicalPath(holder.path))
-    try {
+    const refused = (why: string) => {
+      throw kept(why)
+    }
+    if (this.own().archive.trash.archiveBusy(sid)) return refused(REMOVED_NOW)
+    await this.holdingFolder(sid, holder.path, refused, async () => {
       const folder = worktreeFolderState(holder.path)
       if (typeof folder === 'object') throw kept(`cannot be read (${folder.unreachable})`)
       if (folder === 'present') {
@@ -199,23 +204,37 @@ export class WorktreeSessions {
         if (unpublished === null) throw kept(UNPUBLISHED_UNKNOWN)
         if (unpublished > 0) throw kept(`has ${unpublished} commit${unpublished === 1 ? '' : 's'} that no remote and not the trunk has`)
       }
-      const occupants = this.own().access.sessionsInside(archived.session)
-      if (occupants.length) throw kept(`has ${sessionNames(occupants)} working in it`)
       await gitWorktreeRemove(cwd, holder.path, { worktreeRoot: this.host.worktreeRoot })
-    } finally {
-      this.worktreeCleanup.delete(sid)
-    }
+    })
     console.error(`[worktree] removed the archived session ${sid.slice(0, 8)}'s worktree at ${holder.path} to start a new one on ${branch}`)
   }
 
-  async discardNewWorktree(cwd: string, worktree: Worktree, projectId: string, keepBranch = false, recheck?: () => Promise<unknown>): Promise<LeftBehind[]> {
+  async holdingFolder<T>(id: string, path: string, refused: (why: string, inside: readonly string[]) => T, remove: () => Promise<T>): Promise<T> {
+    if (this.worktreeCleanup.has(id) || this.beingRemoved(path)) return refused(REMOVED_NOW, [])
+    const inside = this.own().access.sessionsInside(path)
+    if (inside.length) return refused(`has ${inside.map((name) => `"${name}"`).join(', ')} working in it`, inside)
+    this.worktreeCleanup.set(id, canonicalPath(path))
+    try {
+      return await remove()
+    } finally {
+      this.worktreeCleanup.delete(id)
+    }
+  }
+
+  discardNewWorktree(cwd: string, worktree: Worktree, projectId: string, keepBranch = false): Promise<LeftBehind[]> {
+    const { path } = worktree
+    const refused = (why: string) => notRemoved([{ what: 'worktree', name: path, cause: `it ${why}` }])
+    return this.holdingFolder(basename(path), path, refused, () => this.discardHeld(cwd, worktree, projectId, keepBranch))
+  }
+
+  private async discardHeld(cwd: string, worktree: Worktree, projectId: string, keepBranch: boolean, recheck?: () => Promise<unknown>): Promise<LeftBehind[]> {
     this.unstarted.removing(basename(worktree.path))
     const left: LeftBehind[] = []
     await gitWorktreeRemove(cwd, worktree.path, { worktreeRoot: this.host.worktreeRoot, resumable: true, recheck }).catch((e: unknown) => left.push({ what: 'worktree', name: worktree.path, cause: errorMessage(e).trim() }))
     if (keepBranch) this.host.store.settings.deleteAppSetting(branchWasThereKey(basename(worktree.path)))
     else if (!recheck || !left.length) await gitBranchDelete(this.modules().projects.files.workspace(projectId, cwd).git, worktree.branch).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
-    if (left.length) console.error(`[worktree] a worktree made for a session that never started was not removed: ${leftText(left)}`)
-    else this.unstarted.forget(basename(worktree.path))
+    if (left.length) return notRemoved(left)
+    this.unstarted.forget(basename(worktree.path))
     return left
   }
 
