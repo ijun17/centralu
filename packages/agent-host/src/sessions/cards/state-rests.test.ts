@@ -83,6 +83,7 @@ describe('a session at rest stays at rest (#428)', () => {
     const { mgr, s, h, info } = await session()
     h.turn()
     h.ev({ type: 'approval_request', requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
+    expect(info()).toMatchObject({ state: 'waiting_input', pendingApproval: { requestId: 'r1' } })
     await mgr.processes.closeProcess(s.id, () => mgr.processes.endTurnWithProcess(s.id))
     expect(info()).toMatchObject({ state: 'waiting_input', pendingApproval: null, interruption: null })
   })
@@ -148,9 +149,10 @@ describe('a session at rest stays at rest (#428)', () => {
   })
 
   it('a card raised at rest holds back what would close its process, until it is answered', async () => {
-    const { mgr, claude, s, h } = await session()
+    const { mgr, claude, s, h, info } = await session()
     h.turn()
     h.ev({ type: 'approval_request', requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
+    expect(info().state).toBe('waiting_input')
     mgr.table.writeSession(mgr.table.sessionOf(s.id), { askedBy: 'asker' })
     expect(mgr.processes.waitsOn('asker')).toEqual([s.id])
     expect((await mgr.sessionSettings.updateSettings(s.id, { model: 'new' })).applied).toBe('after_turn')
@@ -163,10 +165,11 @@ describe('a session at rest stays at rest (#428)', () => {
   })
 
   it('a card raised at rest is still a wait for whoever asks what the session does', async () => {
-    const { mgr, s, h } = await session()
+    const { mgr, s, h, info } = await session()
     const orch = await mgr.starts.createSession({ projectId: null, cwd: root, tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
     h.turn()
     h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })
+    expect(info().state).toBe('waiting_input')
     expect((await mgr.sessionReads(orch.id).listSessions()).find((r) => r.sessionId === s.id)).toMatchObject({ state: 'waiting_approval', waitingOn: 'question' })
   })
 
