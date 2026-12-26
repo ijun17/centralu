@@ -107,6 +107,7 @@ jobs:
           path: |
             ${{ runner.temp }}/shell/Centralu-shell-v*.zip
             ${{ runner.temp }}/shell/entry.json
+          compression-level: 0
           if-no-files-found: error
 
   publish:

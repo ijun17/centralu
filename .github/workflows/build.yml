@@ -757,14 +757,16 @@ jobs:
         with:
           pattern: e2e-blob-*
           path: blobs
+          merge-multiple: true
+          skip-decompress: true
 
       - name: Merge the shard reports, per engine
         run: |
           set -euo pipefail
           for engine in webkit chromium; do
             mkdir -p "merge/$engine"
-            for dir in blobs/e2e-blob-"$engine"-*; do
-              if [ -d "$dir" ]; then find "$dir" -name '*.zip' -exec cp {} "merge/$engine/" \; ; fi
+            for archive in blobs/e2e-blob-"$engine"-*.zip; do
+              if [ -f "$archive" ]; then unzip -qj "$archive" -d "merge/$engine"; fi
             done
             if ls "merge/$engine"/*.zip >/dev/null 2>&1; then
               E2E_FLAKY_LABEL="$engine" PLAYWRIGHT_HTML_OUTPUT_DIR="e2e-report/$engine" pnpm exec playwright merge-reports --reporter html,./e2e/flaky-report.ts "./merge/$engine"

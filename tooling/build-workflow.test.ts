@@ -322,7 +322,8 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
       expect(report).toContain(`needs.${id}.outputs.flaky == 'true'`)
     }
     expect(report).toMatch(/E2E_FLAKY_LABEL="\$engine" .*merge-reports --reporter html,\.\/e2e\/flaky-report\.ts /)
-    expect(workflow).toContain('pattern: e2e-blob-*')
+    expect(report).toContain('pattern: e2e-blob-*\n          path: blobs\n          merge-multiple: true\n          skip-decompress: true\n')
+    expect(report).toContain('for archive in blobs/e2e-blob-"$engine"-*.zip; do\n              if [ -f "$archive" ]; then unzip -qj "$archive"')
   })
 
   it('cuts both engines, and the Chromium stand-in, into the same shards', () => {
