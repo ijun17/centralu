@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket, WebSocketServer } from 'ws'
-import { PROTOCOL_VERSION, type HostLogon, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
+import { MIN_SUPPORTED_VERSION, newInputId, PROTOCOL_VERSION, type HostLogon, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
 import { DirectTunnel, type Tunnel } from './tunnel.js'
@@ -188,17 +188,18 @@ describe('a hub linked to another host (#82)', () => {
       await new Promise<void>((r) => (start = r))
       return deliver(...given)
     }
-    const sent = u.call('agents.send', { sessionId: s.id, text: 'far words' }).catch((e) => e)
+    const as = { id: newInputId(), after: 0 }
+    const sent = u.call('agents.send', { sessionId: s.id, text: 'far words', ...as }).catch((e) => e)
     await eventually(() => start !== undefined)
     for (const ws of (remote.server as unknown as { clients: Set<{ terminate(): void }> }).clients) ws.terminate()
     expect(await sent).toMatchObject({ data: { reason: 'dropped' } })
     await eventually(() => status(hub) === 'connected')
 
-    const said = async (settled?: true) => (await u.call('messages.load', { sessionId: s.id, role: 'user', ...(settled ? { settled } : {}) })).map((m: any) => m.payload.text)
-    const read = said(true)
+    const said = () => u.call('messages.load', { sessionId: s.id, role: 'user' })
+    const asked = u.call('agents.sent', { sessionId: s.id, ...as })
     expect(await said()).toEqual([])
     start!()
-    expect(await read).toEqual(['far words'])
+    expect(await asked).toEqual({ seq: (await said())[0].seq })
   })
 
   it("moves a handed-off session's grid panel to its successor in the stored grid, on a linked machine as here", async () => {
@@ -235,12 +236,12 @@ describe('a hub linked to another host (#82)', () => {
   })
 
   it('connects to a remote on another app version when the protocol matches, naming the older side so an update is offered; another protocol is held (#689)', async () => {
-    const remote = await remoteHost(0, new Store(), { version: '0.1.0-beta.88' })
-    let line = lineFor(remote.port, { version: '0.1.0-beta.88' })
+    const remote = await remoteHost(0, new Store(), { version: MIN_SUPPORTED_VERSION })
+    let line = lineFor(remote.port, { version: MIN_SUPPORTED_VERSION })
     const hub = await hubHost(() => line)
     await eventually(() => status(hub) === 'connected')
     const info = hub.links.list()[0]!
-    expect(info.versions).toMatchObject({ older: 'remote', compatible: true, remote: { version: '0.1.0-beta.88' } })
+    expect(info.versions).toMatchObject({ older: 'remote', compatible: true, remote: { version: MIN_SUPPORTED_VERSION } })
     const u = await ui(hub.port)
     await expect(u.call('sessions.list')).resolves.toEqual([])
     await u.call('machines.acceptVersions', { machineId: 'm1' })

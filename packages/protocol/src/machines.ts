@@ -122,6 +122,7 @@ export const MachineInfo = z.object({
   trashesFolders: z.boolean().optional().catch(undefined),
   reach: MachineReach.optional().catch(undefined),
   switchNote: z.string().nullable().catch(null).optional(),
+  rollbackRefused: z.boolean().optional().catch(undefined),
   followHub: z
     .object({ version: z.string(), failed: z.string(), retryAt: z.number().nullable().catch(null) })
     .nullable()

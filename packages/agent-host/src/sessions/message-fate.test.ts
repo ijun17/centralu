@@ -49,6 +49,7 @@ const FIXED: [string, ToolName, Step[]][] = [
   ['a second message on one that waits on a pick', 'antigravity', ['pick', 'say', 'say', 'take', 'take', 'update']],
 ]
 const SESSIONS = 240
+const PARTS = 4
 const LENGTH = 14
 const settle = async (ticks = 12) => {
   for (let i = 0; i < ticks; i++) await new Promise((r) => setImmediate(r))
@@ -268,12 +269,12 @@ async function play(all: Run[]): Promise<{ broken: string[]; taken: number; back
   return { broken: [...sessions.values()].flatMap((s) => (s.broken.length > 0 ? [`${s.broken[0]}\n  ${s.run.steps.join(', ')}`] : [])), taken: count('taken'), back: count('back') }
 }
 
-it('what became of a message, in any order of what can happen to its session (#3305)', async () => {
+it.each(Array.from({ length: PARTS }, (_, i) => i + 1))('what became of a message, in any order of what can happen to its session (part %i) (#3305)', async (part) => {
   const fixed = FIXED.map(([, tool, steps], i): Run => ({ seed: `fixed${i}`, tool, steps }))
-  const { broken, taken, back } = await play([...fixed, ...runs(SESSIONS)])
+  const { broken, taken, back } = await play([...fixed, ...runs(SESSIONS)].filter((_, i) => i % PARTS === part - 1))
   expect(broken.map((b) => b.replace(/^seed fixed(\d+)/, (_, i) => FIXED[Number(i)]![0]))).toEqual([])
-  expect(taken).toBeGreaterThan(80)
-  expect(back).toBeGreaterThan(80)
+  expect(taken).toBeGreaterThan(80 / PARTS)
+  expect(back).toBeGreaterThan(80 / PARTS)
 })
 
 it.each([[false, 1], [true, 0]])('a mail on its way as the host is killed while a restart closes its tool goes to the next host only if the tool had not taken it (taken: %s) (#3305)', async (taken, again) => {
