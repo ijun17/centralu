@@ -143,6 +143,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
         workingSince: trackWorkingSince(s.workingSince, sessions, Date.now()),
       }
     })
+    const whileStill = get().sessions[sessionId]
     const waking = get().sessions[sessionId]?.live === false && !get().resuming[sessionId]
     if (waking) set((st) => ({ resuming: { ...st.resuming, [sessionId]: true } }))
     try {
@@ -169,7 +170,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
       const slow = outlivedBudget(err)
       const silent = slow || linkSilent(err)
       if (silent || e.code === 'connection_lost') {
-        holdUnsure(seq, { sessionId, text, attachments, reason: slow ? e.message : 'Connection lost' })
+        holdUnsure(seq, { sessionId, text, attachments, reason: slow ? e.message : 'Connection lost', ...(silent ? { prevState, prevInterruption, whileStill } : {}) })
         set({ toast: slow ? stillSending('message') : 'Connection lost while sending — checking whether it arrived once reconnected' })
         if (silent) void settleUnsureSends(get, set)
         return

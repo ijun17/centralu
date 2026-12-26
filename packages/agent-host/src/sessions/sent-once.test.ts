@@ -28,6 +28,14 @@ it('a second send of an id joins the first while that is under way, and does not
   expect(deliver).toHaveBeenCalledTimes(1)
 })
 
+it('one id sent to two sessions at once goes to both (#3309)', () => {
+  const { inputs, deliver } = sending()
+  const as = { id: newInputId(), after: 0 }
+  void inputs.send('s1', 'go', undefined, as)
+  void inputs.send('s2', 'go', undefined, as)
+  expect(deliver.mock.calls.map(([to]) => to)).toEqual(['s1', 's2'])
+})
+
 it('a send that failed before it was stored can be sent again under its id (#3309)', async () => {
   const { inputs, under, deliver } = sending()
   const as = { id: newInputId(), after: 0 }

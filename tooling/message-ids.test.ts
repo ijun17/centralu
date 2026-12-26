@@ -316,7 +316,14 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
 }
 
 it('a message has one fate under its id, whatever the line, the host and the tool do (#3309)', { timeout: 60_000 * SLOW }, async () => {
-  const plays: Play[] = []
+  const steps = <T,>(first: T[], then: T): T[] => [...first, ...Array<T>(LENGTH - first.length).fill(then)]
+  const askedWhileTheHostStillSends: Play = {
+    seed: 0,
+    line: steps(['connect', 'connect', 'reach', 'drop', 'connect', 'reach', 'answer', 'reach', 'answer', 'reach', 'answer'], 'answer'),
+    own: Array.from({ length: SESSIONS }, () => steps(['rest', 'restart', 'say', 'rest', 'again', 'rest', 'rest', 'rest', 'rest', 'rest', 'rest', 'rest', 'let go'], 'rest')),
+    picks: Array<number>(LENGTH).fill(0),
+  }
+  const plays: Play[] = [askedWhileTheHostStillSends]
   let seed = Number(process.env.CC_PROPERTY_SEED ?? 1599)
   forAll(
     (r: Rng): Play => ({

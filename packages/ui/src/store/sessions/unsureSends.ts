@@ -10,7 +10,15 @@ import { trackWorkingSince } from '../sessionList.js'
 import { unknownMethod } from '../unknownMethod.js'
 import { isPendingSend, settledAt, type ChatAttachment, type ChatItem } from '../transcript.js'
 
-type Unsent = { sessionId: string; text: string; attachments?: ChatAttachment[] | undefined; reason: string }
+type Unsent = {
+  sessionId: string
+  text: string
+  attachments?: ChatAttachment[] | undefined
+  reason: string
+  prevState?: SessionSummary['state'] | undefined
+  prevInterruption?: SessionSummary['interruption']
+  whileStill?: SessionSummary | undefined
+}
 type Sent = ChatItem & { kind: 'user' }
 type SentRow = Sent & { storedSeq: number }
 type RowOf = (item: Sent) => SentRow | undefined
@@ -34,11 +42,11 @@ export function draftsWith(
 
 export function unsend(
   set: StoreSet,
-  u: Unsent & { seq: number; prevState?: SessionSummary['state']; prevInterruption?: SessionSummary['interruption'] },
+  u: Unsent & { seq: number },
 ): void {
   set((s) => {
     const cur = s.sessions[u.sessionId]
-    const sessions = cur && u.prevState ? { ...s.sessions, [u.sessionId]: { ...cur, state: u.prevState, interruption: u.prevInterruption ?? null } } : s.sessions
+    const sessions = cur && u.prevState && (u.whileStill ?? cur) === cur ? { ...s.sessions, [u.sessionId]: { ...cur, state: u.prevState, interruption: u.prevInterruption ?? null } } : s.sessions
     const drafts = draftsWith(s.drafts, u.sessionId, u.text, u.attachments)
     return {
       chat: { ...s.chat, [u.sessionId]: (s.chat[u.sessionId] ?? []).filter((i) => i.seq !== u.seq) },

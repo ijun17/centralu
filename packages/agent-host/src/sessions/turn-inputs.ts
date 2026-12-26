@@ -32,12 +32,13 @@ export class TurnInputs {
   async send(sessionId: string, text: string, attachments?: Attachment[], { id: given, after = 0, ...from }: Pick<InputGiven, 'fromPerson' | 'fromScript'> & { id?: string | undefined; after?: number | undefined } = {}): Promise<void> {
     if (from.fromScript && attachments?.length) throw rpcError(SCRIPT_ATTACHMENTS, 'refused')
     const id = given ?? newInputId()
-    const under = this.sending.get(id)
+    const key = `${sessionId} ${id}`
+    const under = this.sending.get(key)
     if (under) return under.delivery
     if (given && this.storedAs(sessionId, id, after) !== null) return
     const delivery = this.own().events.deliver(sessionId, text, { ...(attachments ? { attachments } : {}), ...from, fromPerson: from.fromPerson === true && !from.fromScript, inputId: id })
-    this.sending.set(id, { sessionId, delivery })
-    await delivery.finally(() => this.sending.delete(id))
+    this.sending.set(key, { sessionId, delivery })
+    await delivery.finally(() => this.sending.delete(key))
   }
 
   async sendsSettled(sessionId: string): Promise<void> {
@@ -45,7 +46,7 @@ export class TurnInputs {
   }
 
   async sent({ sessionId, id, after }: RpcParams<'agents.sent'>): Promise<RpcResult<'agents.sent'>> {
-    await this.sending.get(id)?.delivery.catch(() => {})
+    await this.sending.get(`${sessionId} ${id}`)?.delivery.catch(() => {})
     return { seq: this.storedAs(sessionId, id, after) }
   }
 

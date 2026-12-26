@@ -108,6 +108,26 @@ describe('a message whose fate is not known, on a host that knows its id (#3309)
     if (!arrives) expect(useStore.getState().toast).toBe('Could not send: RPC timed out: agents.send')
   })
 
+  it.each([
+    { what: 'as it was before the send', since: false, shown: { state: 'waiting_input', interruption: { reason: 'network' } } },
+    { what: 'as the host has said since', since: true, shown: { state: 'working', interruption: null } },
+  ])('a slow send that was lost leaves its session $what', async ({ since, shown }) => {
+    const id = `rest-${since}`
+    const mock = new MockPlatform()
+    mock.heldSessions.set(id, sessionInfo(id, { state: 'waiting_input', interruption: { reason: 'network', at: 1 } }))
+    await useStore.getState().attach(mock)
+    unheard(mock, outOfTime).arrive(false)
+    let answer!: () => void
+    vi.spyOn(mock.agents, 'sent').mockImplementation(() => new Promise((yes) => (answer = () => yes({ seq: null }))))
+    await useStore.getState().send(id, 'WORDS')
+    expect(useStore.getState().sessions[id]).toMatchObject({ state: 'working', interruption: null })
+    await vi.waitFor(() => expect(mock.agents.sent).toHaveBeenCalled())
+    if (since) mock.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    answer()
+    await vi.waitFor(() => expect(draft(id)).toBe('WORDS'))
+    expect(useStore.getState().sessions[id]).toMatchObject(shown)
+  })
+
   it('asks again when the question itself gets no answer in time, and the message stays pending until then', async () => {
     const mock = await attached('again')
     const line = unheard(mock, outOfTime)
