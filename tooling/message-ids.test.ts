@@ -239,7 +239,7 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
   const shows = (when: string) => {
     for (const [i, id] of ids.entries()) {
       const chat = s().chat[id] ?? []
-      const misplaced = chat.some((it, k) => chat.slice(0, k).some((o) => (o.storedSeq ?? 0) > (it.storedSeq ?? Infinity)))
+      const misplaced = chat.some((it, k) => chat.slice(0, k).some((o) => (o.storedSeq ?? 0) >= (it.storedSeq ?? Infinity)))
       const waiting = chat.flatMap((it) => (it.kind === 'user' && it.pending ? [it.seq] : []))
       if (misplaced || waiting.some((n, k) => n < (waiting[k - 1] ?? 0))) broken.push(`seed ${seed}, session ${i} (${TOOLS[i % TOOLS.length]}), ${when}: ${RULES.screen}: ${chat.slice(-12).map((it) => it.storedSeq ?? `waits ${it.seq}`).join(', ')}\n  ${own[i]!.map((o, at) => `${o}/${line[at]}`).join(', ')}`)
     }
