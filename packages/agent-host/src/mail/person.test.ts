@@ -183,27 +183,28 @@ describe('the news of a mail that changed', () => {
 
   const sweepOneByOne = (w: ReturnType<typeof ready>) => w.store.mailbox.messages.sweep(w.clock.t + 181 * DAY_MS, { batch: 1 })
 
-  it('comes for what a clean-up removed before it failed (#3164)', () => {
+  it('comes for what a clean-up removed before it failed (#3164)', async () => {
     const w = ready()
     const [, kept] = ['one', 'two'].map((text) => w.send(A, B, text))
     dbOf(w).exec(`CREATE TRIGGER keep BEFORE DELETE ON mail WHEN OLD.id = '${kept}' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
     w.news.length = 0
-    expect(() => sweepOneByOne(w)).toThrow('disk full')
+    await expect(sweepOneByOne(w)).rejects.toThrow('disk full')
     expect(w.news).toEqual([{ type: 'mail_changed', toPerson: true }])
   })
 
   it.each([
     ['old mail is cleaned up', sweepOneByOne],
-    ['the mail of a deleted session is removed', (w: ReturnType<typeof ready>) => {
+    ['the mail of a deleted session is removed', (w: ReturnType<typeof ready>): Promise<unknown> => {
       w.store.mailbox.messages.purgeParty(B)
+      return Promise.resolve()
     }],
-  ])('comes once, and names no chain, when %s, and not when there was nothing to remove (#3164)', (_, cleanUp) => {
+  ])('comes once, and names no chain, when %s, and not when there was nothing to remove (#3164)', async (_, cleanUp) => {
     const w = ready()
     for (const text of ['one', 'two', 'three']) w.send(A, B, text)
     w.news.length = 0
-    cleanUp(w)
+    await cleanUp(w)
     expect(w.news).toEqual([{ type: 'mail_changed', toPerson: true }])
-    cleanUp(w)
+    await cleanUp(w)
     expect(w.news).toHaveLength(1)
   })
 })

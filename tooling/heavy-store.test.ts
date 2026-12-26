@@ -112,7 +112,7 @@ describe('heavy-store fixture', () => {
       const waiting = store.mailbox.messages.search({ unansweredBy: PERSON })
       expect(waiting.length).toBeGreaterThan(0)
       for (const q of waiting) expect(store.mailbox.messages.repliesTo(q.id).filter((r) => r.sender === PERSON)).toEqual([])
-      expect(store.mailbox.messages.sweep(at)).toEqual({ messages: 0 })
+      expect(await store.mailbox.messages.sweep(at)).toEqual({ messages: 0 })
     } finally {
       store.close()
     }
