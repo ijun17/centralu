@@ -86,10 +86,9 @@ export class CoreSession<W extends ToolWire = ToolWire> {
 
   private accepted(id: string): void {
     this.receipts.accept(id)
-    const turn = this.turn
-    if (turn?.input.input.id !== id) return
-    turn.sent = true
-    this.core.inputs?.took(namesOf([turn.input]))
+    if (!this.turn) return
+    this.turn.sent = true
+    this.core.inputs?.took(namesOf([this.turn.input]))
   }
 
   private watch(proc: AgentProcess): void {
@@ -322,16 +321,18 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     const open = this.phase !== 'closed'
     this.phase = 'closed'
     if (open) this.wire.releaseCards()
-    this.receipts.fail(this.queue.splice(0).map((q) => q.input.id), new Error('the session closed'))
-    if (!open) return
+    this.queue.length = 0
     const turn = this.turn
     this.turn = null
     if (turn) {
       this.wire.turnOver('Centralu stopped this session while the call ran')
       if (turn.stopTimer) clearTimeout(turn.stopTimer)
-      this.receipts.fail([turn.input.input.id], new Error('the session closed'))
     }
-    await this.wire.close({ turnRunning: turn !== null }).catch(() => {})
-    await this.process.close()
+    try {
+      if (open) await this.wire.close({ turnRunning: turn !== null }).catch(() => {})
+      await this.process.close()
+    } finally {
+      this.receipts.failAll(new Error('the session closed'), true)
+    }
   }
 }

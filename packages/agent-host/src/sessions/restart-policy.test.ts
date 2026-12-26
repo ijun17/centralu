@@ -19,7 +19,7 @@ beforeEach(() => {
   restarts = []
   queued = false
   const own: RestartOwn = {
-    events: { onEvent: () => {}, closeHandle: async () => ({ unbegun: false }) },
+    events: { onEvent: () => {}, closeHandle: async () => {} },
     processes: {
       running,
       inputQueued: () => queued,

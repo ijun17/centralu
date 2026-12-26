@@ -36,7 +36,7 @@ export type HostTenureOwn = {
   readonly cards: Pick<SessionCards, 'cardRests' | 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
   readonly context: Pick<SessionContext, 'stop'>
-  readonly events: Pick<SessionEvents, 'applyStateHint' | 'closeHandle' | 'settleState'>
+  readonly events: Pick<SessionEvents, 'applyStateHint' | 'closeHandle' | 'settleState' | 'turnStarts'>
   readonly externals: Pick<ExternalConversations, 'stampExternalSynced'>
   readonly handoffs: Pick<SessionHandoff, 'handoffFlow' | 'handoffNotes'>
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
@@ -140,8 +140,10 @@ export class HostTenure {
     for (const [id, run] of this.own().record.streams) this.own().record.flushStream(id, run)
     const unbegun = new Set<string>()
     const disposed = [...this.host.handles].map(async ([id, h]) => {
+      const neverBegan = this.own().events.turnStarts.neverBegan(id)
       await this.own().processes.processesClosing.get(id)
-      if (!(await this.own().events.closeHandle(id, h)).unbegun || standing.has(id)) return
+      await this.own().events.closeHandle(id, h)
+      if (!neverBegan() || standing.has(id)) return
       unbegun.add(id)
       const m = this.host.meta.get(id)
       if (m && inTurn(m.state)) this.own().events.settleState(m, { type: 'state_change', sessionId: id, state: 'waiting_input' })

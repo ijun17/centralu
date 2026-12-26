@@ -205,9 +205,9 @@ export class SessionEvents {
     if (source === 'person' && merges && busy) this.turnStarts.joinedByPerson(sessionId)
   }
 
-  async closeHandle(sessionId: string, handle: SessionHandle): Promise<{ unbegun: boolean }> {
+  async closeHandle(sessionId: string, handle: SessionHandle): Promise<void> {
     await handle.dispose().catch(() => {})
-    return this.turnStarts.closed(sessionId)
+    this.turnStarts.closed(sessionId)
   }
 
   private wordsIn(sessionId: string, row: number): string | null {

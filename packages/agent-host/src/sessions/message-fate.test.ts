@@ -15,6 +15,7 @@ const { NO_GIT } = await import('../adapters/codex/no-git.test-helpers.js')
 const { Store } = await import('../dev-services/store.js')
 const { testHost } = await import('../test-host.js')
 const { trustedProject } = await import('./trusted-project.test-helpers.js')
+const { addressOf, wireHostMail } = await import('./host-mail.test-helpers.js')
 const { memoryUpdateFolder } = await import('../updates/updates.test-helpers.js')
 
 const RULES = {
@@ -22,6 +23,7 @@ const RULES = {
   neither: 'a message the tool did not take is given back by the time its process is gone',
   order: 'the words come back in the order written',
   stop: 'a Stop gives back what the tool does not hold',
+  refused: 'a message the tool refuses is given back at once',
   before: 'the loss is said before the error that caused it',
   update: 'an update goes on with a turn only if the tool took its message',
   mail: 'a mail counts as delivered exactly when the tool took it',
@@ -31,8 +33,17 @@ const TOOLS = ['claude', 'codex', 'grok', 'antigravity'] as const
 const STEPS = ['say', 'say', 'say', 'mail', 'take', 'take', 'take', 'end', 'end', 'pick', 'refuse', 'race', 'stop', 'crash', 'restart', 'switch', 'let go', 'let go'] as const
 const LAST = ['archive', 'archive while it restarts', 'update', 'update', 'update'] as const
 type Step = (typeof STEPS)[number] | (typeof LAST)[number]
-type Run = { seed: number; tool: ToolName; steps: Step[] }
+type Run = { seed: number | string; tool: ToolName; steps: Step[] }
 
+const FIXED: [string, ToolName, Step[]][] = [
+  ['a mail Codex takes while a restart closes it', 'codex', ['mail', 'restart', 'take', 'let go', 'update']],
+  ['a message Codex takes while a restart closes it', 'codex', ['say', 'restart', 'take', 'let go', 'update']],
+  ['a message lost to the sign-in refresh, then an update', 'claude', ['say', 'take', 'race', 'update']],
+  ['an update as a restart closes a tool that waits on a pick', 'grok', ['pick', 'say', 'restart', 'update']],
+  ['an archive as a restart closes Codex on an unanswered message', 'codex', ['say', 'archive while it restarts']],
+  ['a Stop on a message that waits on a pick', 'grok', ['pick', 'say', 'say', 'stop', 'update']],
+  ['a second message on one that waits on a pick', 'antigravity', ['pick', 'say', 'say', 'take', 'take', 'update']],
+]
 const SESSIONS = 240
 const LENGTH = 14
 const settle = async (ticks = 12) => {
@@ -51,7 +62,7 @@ function runs(count: number): Run[] {
   return made
 }
 
-type Message = { mail: boolean; taken: number; back: number; sent: boolean | null; stopped: boolean }
+type Message = { mail: boolean; taken: number; back: number; sent: boolean | null; stopped: boolean; refreshFailed: boolean }
 
 class Session {
   readonly messages = new Map<string, Message>()
@@ -71,13 +82,14 @@ class Session {
   }
   private say(mail: boolean): void {
     const text = `${mail ? 'mail' : 'words'}-${this.run.seed}-${this.messages.size}`
-    const message: Message = { mail, taken: 0, back: 0, sent: null, stopped: false }
+    const message: Message = { mail, taken: 0, back: 0, sent: null, stopped: false, refreshFailed: false }
     this.messages.set(text, message)
     const { events, inputs } = this.w.host
     const sent = mail ? events.deliverMail(this.id, { text, quiet: false, line: '' }) : inputs.send(this.id, text, undefined, { fromPerson: true })
     this.do(sent.then(() => (message.sent = true), () => (message.sent = false)))
   }
   private closes(): void {
+    if (!this.w.host.processes.processesClosing.has(this.id)) this.unbegun = tools.get(this.id)?.running.length === 0 && ![...this.messages.values()].some((m) => m.mail && m.sent === null)
     if (this.going) return
     this.w.closing.set(this.id, new Promise((r) => (this.going = r)))
   }
@@ -86,11 +98,14 @@ class Session {
     this.going = null
     this.w.closing.delete(this.id)
   }
+  private failsWaitingMail(): void {
+    for (const m of this.messages.values()) m.stopped ||= m.mail && m.taken === 0
+  }
   private stop(): void {
     const { host } = this.w
     if (!host.table.handles.has(this.id)) return
     const waiting = this.open()
-    for (const m of this.messages.values()) m.stopped ||= m.mail && m.taken === 0
+    this.failsWaitingMail()
     host.inputs.interrupt(this.id)
     if (this.going) return
     this.checks.push(() => {
@@ -99,6 +114,14 @@ class Session {
     })
   }
   readonly checks: (() => void)[] = []
+  private refuse(): void {
+    const tool = tools.get(this.id)
+    const next = tool?.held[0]?.text
+    tool?.refuse()
+    const m = next === undefined || this.going || tool!.held[0]?.text === next ? undefined : this.messages.get(next)
+    if (m?.mail) this.failsWaitingMail()
+    if (m && !m.mail) this.checks.push(() => void (m.back === 1 || this.breaks('refused', next!)))
+  }
   private open(): [string, Message][] {
     return [...this.messages].filter(([, m]) => !m.mail && m.taken + m.back === 0)
   }
@@ -111,7 +134,7 @@ class Session {
       case 'mail': return this.say(true)
       case 'take': return tool?.take()
       case 'end': return tool?.end()
-      case 'refuse': return tool?.refuse()
+      case 'refuse': return this.refuse()
       case 'race': return tool?.race()
       case 'crash': return tool?.crash()
       case 'pick':
@@ -151,18 +174,21 @@ class Session {
     const m = this.messages.get(text)
     if (!m) return this.breaks('once', `${text} is nobody's`)
     m[how]++
+    if (how === 'taken' && this.going) this.unbegun = false
     if (m.taken + m.back > 1) this.breaks('once', `${text}: taken ${m.taken}, given back ${m.back}`)
   }
   async done(): Promise<void> {
     await Promise.all(this.doing)
   }
+  private unbegun = false
   ends(continued: boolean): void {
     this.at = this.run.steps.length
     for (const [text, m] of this.messages) {
-      if (m.mail && !m.stopped && m.sent !== (m.taken > 0)) this.breaks('mail', `${text}: taken ${m.taken}, delivered ${m.sent}`)
+      const takenThenRefreshFailedThenItsProcessGone = m.refreshFailed && m.taken === 0
+      if (m.mail && !m.stopped && !takenThenRefreshFailedThenItsProcessGone && m.sent !== (m.taken > 0)) this.breaks('mail', `${text}: taken ${m.taken}, delivered ${m.sent}`)
       if (!m.mail && m.sent && m.taken + m.back === 0) this.breaks('neither', text)
     }
-    if (continued && ![...this.messages.values()].some((m) => m.taken > 0 || m.mail)) this.breaks('update', 'nothing was taken')
+    if (continued && this.unbegun) this.breaks('update', `the tool ran nothing`)
   }
 }
 
@@ -178,7 +204,7 @@ afterEach(() => {
   place.remove()
 })
 
-async function play(all: Run[]): Promise<string[]> {
+async function play(all: Run[]): Promise<{ broken: string[]; taken: number; back: number }> {
   const store = new Store()
   const folder = memoryUpdateFolder()
   const sessions = new Map<string, Session>()
@@ -187,7 +213,11 @@ async function play(all: Run[]): Promise<string[]> {
   const closing = new Map<string, Promise<void>>()
   const bySeed = new Map<string, Session>()
   const of = (text: string) => bySeed.get(text.split('-')[1]!)
-  tellsTo({ took: (text) => of(text)?.fate(text, 'taken'), lost: (text) => void of(text)!.messages.get(text)!.taken--, closing })
+  tellsTo({ took: (text) => of(text)?.fate(text, 'taken'), lost: (text) => {
+      const m = of(text)!.messages.get(text)!
+      m.taken--
+      m.refreshFailed = true
+    }, closing })
   const project = await trustedProject(host, place.path)
   for (const run of all) {
     const s = new Session(run, { host, closing })
@@ -200,7 +230,12 @@ async function play(all: Run[]): Promise<string[]> {
     await settle()
     for (const s of sessions.values()) for (const check of s.checks.splice(0)) check()
   }
-  for (let at = 0; at <= LENGTH; at++) await each((s) => ((s.at = at), s.step(s.run.steps[at]!)))
+  for (let at = 0; at <= LENGTH; at++) await each((s) => {
+    const step = s.run.steps[at]
+    if (step === undefined) return
+    s.at = at
+    s.step(step)
+  })
   host.tenure.stopForUpdate()
   const leaving = host.tenure.disposeAll()
   await settle()
@@ -211,9 +246,53 @@ async function play(all: Run[]): Promise<string[]> {
   const continued = new Set(folder.turns()?.map((t) => t.id))
   for (const s of sessions.values()) s.ends(continued.has(s.id))
   store.close()
-  return [...sessions.values()].flatMap((s) => (s.broken.length > 0 ? [`${s.broken[0]}\n  ${s.run.steps.join(', ')}`] : []))
+  const messages = [...sessions.values()].flatMap((s) => [...s.messages.values()])
+  const count = (how: 'taken' | 'back') => messages.reduce((n, m) => n + m[how], 0)
+  return { broken: [...sessions.values()].flatMap((s) => (s.broken.length > 0 ? [`${s.broken[0]}\n  ${s.run.steps.join(', ')}`] : [])), taken: count('taken'), back: count('back') }
 }
 
 it('what became of a message, in any order of what can happen to its session (#3305)', async () => {
-  expect((await play(runs(SESSIONS))).slice(0, 40)).toEqual([])
+  const fixed = FIXED.map(([, tool, steps], i): Run => ({ seed: `fixed${i}`, tool, steps }))
+  const { broken, taken, back } = await play([...fixed, ...runs(SESSIONS)])
+  expect(broken.map((b) => b.replace(/^seed fixed(\d+)/, (_, i) => FIXED[Number(i)]![0]))).toEqual([])
+  expect(taken).toBeGreaterThan(120)
+  expect(back).toBeGreaterThan(120)
+})
+
+it.each([[false, 1], [true, 0]])('a mail on its way as the host is killed while a restart closes its tool goes to the next host only if the tool had not taken it (taken: %s) (#3305)', async (taken, again) => {
+  const store = new Store()
+  const closing = new Map<string, Promise<void>>()
+  tellsTo({ took: () => {}, lost: () => {}, closing })
+  const start = () => {
+    const adapter = standing(new CodexAdapter({ git: NO_GIT }))
+    const host = testHost(store, new Map([[adapter.tool, adapter]]), () => {})
+    return { host, mail: wireHostMail(host, store) }
+  }
+  const killed = start()
+  const project = await trustedProject(killed.host, place.path)
+  const session = async () => (await killed.host.starts.createSession({ projectId: project.id, cwd: place.path, tool: 'codex', permissionPreset: 'ask' })).id
+  const [asker, id] = [await session(), await session()]
+  killed.mail.mailbox.send(addressOf(asker), { to: addressOf(id), text: 'fix it', needsReply: true })
+  void killed.mail.delivery.process(addressOf(id))
+  await settle()
+  expect(tools.get(id)!.held).toHaveLength(1)
+  let letGo = () => {}
+  closing.set(id, new Promise((r) => (letGo = r)))
+  const restarting = killed.host.processes.restartSession(id).catch(() => {})
+  await settle()
+  if (taken) tools.get(id)!.take()
+  await settle()
+  killed.mail.delivery.stop()
+  const before = tools.get(id)
+
+  const next = start()
+  await next.mail.delivery.process(addressOf(id)).catch(() => {})
+  await settle()
+  const now = tools.get(id)
+  expect(now === before ? 0 : now!.held.filter((h) => h.text.includes('fix it')).length).toBe(again)
+  next.mail.delivery.stop()
+  letGo()
+  await restarting
+  await Promise.all([killed.host.tenure.disposeAll(), next.host.tenure.disposeAll()])
+  store.close()
 })

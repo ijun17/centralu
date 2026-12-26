@@ -196,7 +196,7 @@ class AcpAgent extends StandInTool {
     if (method === 'session/new') return { result: { sessionId: 'ses', configOptions: [{ id: 'model', category: 'model', type: 'select', currentValue: 'one', options: [{ value: 'one' }, { value: 'two' }] }] } }
     if (method === 'session/set_config_option') return this.picking ? { hold: true } : { result: {} }
     if (method === 'session/close') await truth.closing.get(this.sessionId)
-    if (method === 'session/cancel') this.answers('cancelled')
+    if (method === 'session/cancel') setImmediate(() => this.answers('cancelled'))
     if (method !== 'session/prompt') return { result: {} }
     this.held.push({ id: '', text: (params.prompt as { text: string }[]).at(-1)!.text })
     this.takes()

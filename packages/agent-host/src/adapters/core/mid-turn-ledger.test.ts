@@ -737,11 +737,13 @@ describe('a tool that writes its own inputs, on the ledger with its policies', (
     expect(idle.said).toEqual(['connectionEnded', 'live:asleep'])
   })
 
-  it('the close says nothing more and fails what waits in its words', () => {
+  it('the close says nothing more, and what waits fails only once the process is gone', () => {
     const { said, ledger, observe } = ownInputs()
     void ledger.track(observe('a')).done.catch(() => {})
-    ledger.close(new Error('closed'))
+    ledger.close()
     expect(ledger.closed).toBe(true)
-    expect(said).toEqual(['a:fail closed'])
+    expect(said).toEqual([])
+    ledger.lose()
+    expect(said).toEqual([expect.stringMatching(/^a:fail/)])
   })
 })

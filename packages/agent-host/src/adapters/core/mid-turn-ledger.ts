@@ -104,8 +104,7 @@ export class MidTurnLedger {
 
   private drain(): void {
     if (this.closed) {
-      this.queue = []
-      return void this.receipts.failAll(new Error(PROCESS_ENDED), true)
+      return this.receipts.fail(idsOf(this.queue.splice(0)), new Error(PROCESS_ENDED))
     }
     while (this.phase !== 'opening' && !this.blocking) {
       const next = this.queue.shift()
@@ -295,7 +294,7 @@ export class MidTurnLedger {
   exited(expected: boolean, crash: string): void {
     const held = !expected && !!this.wire.inFlight?.()
     this.endStopWait()
-    this.receipts.failAll(new Error(this.wire.exitWords ?? PROCESS_ENDED), true)
+    this.lose()
     this.wire.connectionEnded()
     if (expected) return
     const busy = held || this.phase !== 'ready' || this.running !== null || this.unanswered.size > 0 || this.queue.length > 0 || this.blocking
@@ -307,17 +306,20 @@ export class MidTurnLedger {
     )
   }
 
-  close(why?: Error): void {
+  close(): void {
     this.phase = 'closed'
-    if (why) this.receipts.failAll(why, true)
+  }
+
+  lose(why = new Error(this.wire.exitWords ?? PROCESS_ENDED)): void {
+    this.receipts.failAll(why, true)
   }
 
   async dispose(): Promise<void> {
-    this.close(new Error(PROCESS_ENDED))
+    this.close()
     this.wire.connectionEnded()
     this.unanswered.clear()
     this.queue = []
-    await this.wire.close?.()
+    await (this.wire.close?.() ?? Promise.resolve()).finally(() => this.lose())
   }
 
 }

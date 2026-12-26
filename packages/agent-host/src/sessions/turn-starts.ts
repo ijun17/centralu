@@ -21,25 +21,25 @@ export class TurnStarts {
   }
 
   reports(sessionId: string): InputReports {
-    const mark = (ids: readonly string[], taken: boolean) => {
-      for (const id of ids) {
-        const input = this.inputs.get(id)
-        if (input) input.taken = taken
-      }
+    const mark = (taken: boolean) => (ids: readonly string[]) => {
+      for (const input of this.known(ids)) input.taken = taken
     }
     return {
-      took: (ids) => mark(ids, true),
-      lost: (ids) => mark(ids, false),
+      took: mark(true),
+      lost: mark(false),
       dropped: (ids, when, closed) => this.giveBack(sessionId, ids, when, closed),
     }
   }
 
-  closed(sessionId: string): { unbegun: boolean } {
-    const opening = (this.running.get(sessionId)?.inputs ?? []).flatMap((id) => this.inputs.get(id) ?? [])
+  neverBegan(sessionId: string): () => boolean {
+    const opening = this.known(this.running.get(sessionId)?.inputs ?? [])
+    return () => opening.some((i) => i.row !== null) && opening.every((i) => !i.taken)
+  }
+
+  closed(sessionId: string): void {
     const ids = this.of(sessionId)
     this.giveBack(sessionId, ids, 'were still queued when the session closed', true)
     for (const id of ids) this.inputs.delete(id)
-    return { unbegun: opening.some((i) => i.row !== null) && opening.every((i) => !i.taken) }
   }
 
   private giveBack(sessionId: string, ids: readonly string[], when: string, closed?: boolean): void {
@@ -71,6 +71,10 @@ export class TurnStarts {
     const personJoined = !!taken?.some((id) => this.inputs.get(id)?.source === 'person')
     for (const id of took) this.inputs.delete(id)
     return by === null ? null : personJoined ? 'person' : by
+  }
+
+  private known(ids: readonly string[]): Input[] {
+    return ids.flatMap((id) => this.inputs.get(id) ?? [])
   }
 
   private of(sessionId: string): string[] {

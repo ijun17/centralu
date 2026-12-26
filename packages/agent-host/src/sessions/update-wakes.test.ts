@@ -20,7 +20,7 @@ class Handle implements SessionHandle {
   readonly sent: string[] = []
   constructor(
     readonly sessionId: string,
-    opts: CreateSessionOpts,
+    private readonly opts: CreateSessionOpts,
     readonly emit: EventSink,
   ) {
     this.externalId = opts.resumeExternalId ?? `ext-${sessionId}`

@@ -261,7 +261,7 @@ export class ClaudeSession implements SessionHandle {
       }
       this.turnNamed = true
       if (!this.cards.pending.size && !this.cards.questions.size) {
-        this.startInputs = m.user_message_uuid ? [m.user_message_uuid] : this.tracks ? [] : null
+        this.startInputs = m.user_message_uuid ? [m.user_message_uuid] : this.tracks || this.namesInputs ? [] : null
         if (opening || this.startInputs !== null) this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
         this.startInputs = null
       }
@@ -613,7 +613,7 @@ export class ClaudeSession implements SessionHandle {
 
   async dispose(): Promise<void> {
     this.turnStart.stop()
-    this.ledger.close(new Error('The session closed before the parent note finished'))
+    this.ledger.close()
     this.stopMidTurnRead()
     this.notify?.()
     this.settleGoalKnown()
@@ -635,6 +635,7 @@ export class ClaudeSession implements SessionHandle {
         void ended.then(() => this.launch.closing.delete(ended))
       }
     }
+    this.ledger.lose(new Error('The session closed before the parent note finished'))
   }
 
   private releaseAgents(why: string): void {
