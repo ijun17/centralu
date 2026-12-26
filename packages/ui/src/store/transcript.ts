@@ -100,6 +100,11 @@ export function settledAt(items: ChatItem[], index: number, item: ChatItem, stor
   return [...rest.slice(0, at), item, ...rest.slice(at)]
 }
 
+export function inPlace(items: ChatItem[], storedSeq: number): ChatItem[] {
+  const row = items.find((i) => i.storedSeq === storedSeq)
+  return row ? settledAt(items, items.indexOf(row), row, storedSeq) : items
+}
+
 function replaceAt(items: ChatItem[], index: number, item: ChatItem): ChatItem[] {
   const next = items.slice()
   next[index] = item

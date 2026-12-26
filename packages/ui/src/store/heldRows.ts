@@ -18,7 +18,7 @@ export function withStretch(held: Held, added: Stretch): Held {
 
 export function withHeard(all: AppState['held'], sessionId: string, seq: number): AppState['held'] {
   const held = all[sessionId] ?? []
-  return seq > (held.at(-1)?.to ?? 0) ? { ...all, [sessionId]: withStretch(held, { from: seq, to: seq }) } : all
+  return holdsRow(held, seq) ? all : { ...all, [sessionId]: withStretch(held, { from: seq, to: seq }) }
 }
 
 export const cutBelow = (held: Held, seq: number): Held => held.filter((h) => h.to >= seq).map((h) => ({ ...h, from: Math.max(h.from, seq) }))

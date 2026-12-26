@@ -56,7 +56,8 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
       if (get().searchTargets[sessionId]?.seq !== seq) return set((s) => loadEnded(s, sessionId, asked))
       bumpChatKeysAbove(page.items)
       set((s) => {
-        const held = withStretch((s.held[sessionId] ?? []).slice(-1), { from: pageReach(before).from, to: pageReach(page.msgs).to })
+        const { from } = pageReach(before)
+        const held = withStretch((s.held[sessionId] ?? []).slice(-1).filter((h) => h.to >= from), { from, to: pageReach(page.msgs).to })
         return {
           ...withPage(s, sessionId, withRead(s.chat[sessionId] ?? [], page), { msgs: page.msgs, mails }, held),
           history: { ...s.history, [sessionId]: { loading: false } },

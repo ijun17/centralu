@@ -7,7 +7,7 @@ import { useStore } from './store.js'
 import { resetStore, sessionInfo } from './store.test-helpers.js'
 
 const ID = 'box.read'
-const STEPS = ['live', 'live', 'many', 'late piece', 'write', 'arrives', 'synced', 'drop', 'back', 'computer', 'open', 'open', 'leave', 'read again', 'older', 'above the gap', 'below the gap', 'jump', 'jump', 'jump ends', 'scroll up', 'to the end', 'answer', 'answer', 'answer', 'newest answer'] as const
+const STEPS = ['live', 'live', 'many', 'late piece', 'told the other way round', 'write', 'arrives', 'synced', 'drop', 'back', 'computer', 'open', 'open', 'leave', 'read again', 'older', 'above the gap', 'below the gap', 'jump', 'jump', 'jump ends', 'scroll up', 'to the end', 'answer', 'answer', 'answer', 'newest answer'] as const
 type Step = readonly [(typeof STEPS)[number], number]
 type Order = { stored: number; steps: Step[] }
 const SEED = Number(process.env.CC_PROPERTY_SEED ?? 1)
@@ -70,7 +70,12 @@ async function world(stored: number) {
 
   const openCalls: { callId: string; seq: number }[] = []
   const replies: { seq: number; text: string }[] = []
+  let toldLast: (() => void)[] | null = null
   const emit = (e: object, heard: boolean) => {
+    if (toldLast) return void toldLast.push(() => tell(e, heard))
+    tell(e, heard)
+  }
+  const tell = (e: object, heard: boolean) => {
     if (connected && heard) s().dispatchEvent({ sessionId: ID, ...e } as NormalizedEvent)
     else missed = true
   }
@@ -131,6 +136,12 @@ async function world(stored: number) {
       reply.text += 'more '
       rows[reply.seq - 1] = { ...rows[reply.seq - 1]!, payload: { text: reply.text } }
       if (connected) emit({ type: 'message_delta', role: 'assistant', text: 'more ', seq: reply.seq, storedTextLength: reply.text.length }, true)
+    },
+    'told the other way round': (x) => {
+      const events: (() => void)[] = (toldLast = [])
+      many(2, x)
+      toldLast = null
+      for (const event of events.reverse()) event()
     },
     write: () => connected && void s().send(ID, 'written'),
     arrives,

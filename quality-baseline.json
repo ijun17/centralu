@@ -66,7 +66,7 @@
     },
     "packages/ui": {
       "files": 484,
-      "ftaOver60": 34,
+      "ftaOver60": 33,
       "clones": 4,
       "duplicatedPercent": 0.13,
       "similarFunctions": 0,

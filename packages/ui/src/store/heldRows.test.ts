@@ -88,12 +88,12 @@ describe('what the window holds is counted from the numbers of the events (#3329
     }
   })
 
-  it('a late piece of a reply that was missed claims no row and is not drawn: it completes the row once a page brings it', async () => {
+  it.each(['message_delta', 'reasoning_delta'])('a late piece (%s) of a reply that was missed claims no row and is not drawn: it completes the row once a page brings it', async (type) => {
     const { mock } = await opened(lines(10))
-    const reply = { ...said(150), role: 'assistant' as const, payload: { text: 'one ' } }
+    const reply: StoredMessage = { ...said(150), role: 'assistant', kind: type === 'message_delta' ? 'text' : 'reasoning', payload: { text: 'one ' } }
     mock.heldMessages.set(ID, lines(300).map((m) => (m.seq === 150 ? reply : m)))
     answers(301, 'missed')
-    hears({ type: 'message_delta', role: 'assistant', seq: 150, text: 'two ', storedTextLength: 8 })
+    hears({ type, role: 'assistant', seq: 150, text: 'two ', storedTextLength: 8 })
     expect(held()).toEqual([{ from: 1, to: 10 }, { from: 301, to: 301 }])
     expect(s().chat[ID]!.map(line)).toEqual(texts(1, 10))
     for (let i = 0; i < 3; i++) await s().loadOlder(ID, 'before')
@@ -105,8 +105,21 @@ describe('what the window holds is counted from the numbers of the events (#3329
     hears({ type: 'message_delta', role: 'assistant', seq: 11, text: 'one ', storedTextLength: 4 })
     calls(12, 'c')
     says(300)
+    const before = s().held
     hears({ type: 'message_delta', role: 'assistant', seq: 11, text: 'two ', storedTextLength: 8 })
+    expect(s().held).toBe(before)
     expect(s().chat[ID]!.map(line)).toEqual([...texts(1, 10), 'one two ', 'c', 'line 300'])
+  })
+
+  it('a row told after a later one is drawn in its place, as an older computer tells a crash after the card it closed', async () => {
+    await opened(lines(10))
+    hears({ type: 'approval_request', seq: 11, requestId: 'r', detail: { kind: 'command', command: 'x' } })
+    hears({ type: 'approval_resolved', seq: 13, requestId: 'r', decision: 'deny' }, { type: 'error', seq: 12, error: { code: 'internal', message: 'crashed', retryable: false } })
+    expect(s().chat[ID]!.slice(10)).toMatchObject([{ kind: 'approval', decision: 'deny' }, { kind: 'mark', text: 'crashed' }])
+    says(15)
+    says(14)
+    expect(s().chat[ID]!.slice(12).map(line)).toEqual(texts(14, 15))
+    expect(held()).toEqual([{ from: 1, to: 15 }])
   })
 
   it('an empty conversation holds no row: what was missed in it is above the first row heard', async () => {
@@ -231,6 +244,33 @@ describe('a page that lands late (#3329)', () => {
 })
 
 describe('what is read after a loss (#3329)', () => {
+  it.each([
+    ['one jump', [500], false],
+    ['a second jump further down', [500, 750], false],
+    ['a second jump further up', [500, 250], false],
+    ['a second loss', [500], true],
+  ])('the page that lands after a jump takes nothing away above the row jumped to: %s', async (_what, targets, again) => {
+    const { mock, holdNext } = await opened(lines(100))
+    mock.heldMessages.set(ID, lines(1_000))
+    let land = holdNext()
+    mock.setConnectionState('resync_required')
+    for (const seq of targets) {
+      s().goToRow(ID, seq)
+      await vi.waitFor(() => expect(s().chat[ID]!.map(line)).toContain(`line ${seq}`))
+    }
+    if (again) {
+      land()
+      land = holdNext()
+      mock.setConnectionState('resync_required')
+    }
+    const above = () => s().chat[ID]!.map(line).slice(0, s().chat[ID]!.findIndex((it) => it.storedSeq === targets.at(-1)) + 1)
+    const before = above()
+    land()
+    await vi.waitFor(() => expect(s().chat[ID]!.map(line)).toContain('line 1000'))
+    expect(above()).toEqual(before)
+    expect(await readAll(ID)).toEqual(texts(1, 1_000))
+  })
+
   const nearTheGap = () => s().keepFilled(ID, 'gap', () => s().loadOlder(ID, 'before'))
   const idle = () => new Promise((r) => setTimeout(r, 0))
 

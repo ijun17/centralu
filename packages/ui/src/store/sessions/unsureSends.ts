@@ -1,7 +1,7 @@
 import type { Platform } from '@cc/platform/ports'
 import type { Draft, StoreGet, StoreSet } from '../state.js'
 import { EMPTY_DRAFT } from '../state.js'
-import { holdsRow, withHeard } from '../heldRows.js'
+import { inHole, withHeard } from '../heldRows.js'
 import { settle } from '../historyPages.js'
 import { withUnsent } from '../patch.js'
 import { retryUntilStopped } from '../retry.js'
@@ -91,9 +91,10 @@ async function storedSeqs(sessionId: string, items: readonly Sent[], get: StoreG
 
 function take(set: StoreSet, sessionId: string, item: ChatItem, row: SentRow): void {
   set((s) => {
-    const held = withHeard(s.held, sessionId, row.storedSeq)
+    const missed = inHole(s.held[sessionId] ?? [], row.storedSeq)
+    const held = missed ? s.held : withHeard(s.held, sessionId, row.storedSeq)
     const have = s.chat[sessionId] ?? []
-    const fits = holdsRow(held[sessionId] ?? [], row.storedSeq) && !have.some((i) => i.storedSeq === row.storedSeq)
+    const fits = !missed && !have.some((i) => i.storedSeq === row.storedSeq)
     const at = have.findIndex((i) => i.seq === item.seq)
     const chat = at < 0 ? have : fits ? settledAt(have, at, settle(have[at] ?? item, row), row.storedSeq) : have.filter((_, i) => i !== at)
     return { held, chat: { ...s.chat, [sessionId]: chat } }

@@ -14,7 +14,7 @@ import { omitKey } from '../patch.js'
 import { notedAside } from '../heardAside.js'
 import { keepRowImages } from '../images.js'
 import { foldFacts } from '../mailPeeks.js'
-import { appendChat, stampSaid, subagentRow, type ChatItem } from '../transcript.js'
+import { appendChat, inPlace, stampSaid, subagentRow, type ChatItem } from '../transcript.js'
 import { raiseSession } from './notices.js'
 
 const proposalCalls = new Set<string>()
@@ -60,8 +60,10 @@ export function conversationEvent(
   if (e.type === 'message_image' && e.seq !== undefined) keepRowImages(sessionId, [{ kind: 'image', seq: e.seq, payload: e }])
   const had = get().chat[sessionId]
   const hostSeq = 'seq' in e && typeof e.seq === 'number' ? e.seq : null
-  const lost = hostSeq !== null && inHole(get().held[sessionId] ?? [], hostSeq)
-  const appended = lost ? had : stampNew(had ?? [], appendChat(had ?? [], e), Date.now())
+  const late = hostSeq !== null && inHole(get().held[sessionId] ?? [], hostSeq)
+  const lost = late && (e.type === 'message_delta' || e.type === 'reasoning_delta') && e.storedTextLength !== e.text?.length
+  const heard = lost ? had : stampNew(had ?? [], appendChat(had ?? [], e), Date.now())
+  const appended = heard && late ? inPlace(heard, hostSeq) : heard
   const chat = had === undefined && !appended?.length ? undefined : appended
   if (e.type === 'tool_call' && /(propose_mcp_server|propose_skill|centralu_run|__centralu)$/.test(e.summary.tool)) {
     if (proposalCalls.size >= PROPOSAL_CALLS_MAX) proposalCalls.delete(proposalCalls.values().next().value!)
@@ -96,7 +98,7 @@ export function conversationEvent(
       (!shown || ((st.stickToBottom[sessionId] ?? true) && !st.searchTargets[sessionId]))
         ? trimWindow(chat, shown ? shownRows(foldFacts(st.inlineViews[sessionId], st.mailPeeks, st.mail)) : OFFSCREEN_ROWS)
         : null
-    const held = hostSeq === null ? st.held : withHeard(st.held, sessionId, hostSeq)
+    const held = hostSeq === null || lost ? st.held : withHeard(st.held, sessionId, hostSeq)
     return {
       sessions,
       held,

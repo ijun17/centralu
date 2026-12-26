@@ -7,8 +7,6 @@ import { ifSessionStill, inOrder, omitKey, stillInOrder } from '../patch.js'
 import { writingProject } from '../projects.js'
 import { shownFirst, type Field } from '../shownFirst.js'
 import { replayPendingEvents, sessionFromInfo } from '../sessionList.js'
-import { rowsToChat } from '../images.js'
-import { bumpChatKeysAbove } from '../transcript.js'
 
 const archivedToast = (name: string) => `Archived ${name} · Settings → Archive keeps it`
 
@@ -125,15 +123,6 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
           : s.projects,
     }))
     get().focusSession(info.id)
-
-    if (opts?.importHistory && opts.resumeExternalId) {
-      const msgs = await platform.messages.load({ sessionId: info.id })
-      if (msgs.length > 0) {
-        const restored = rowsToChat(info.id, msgs)
-        bumpChatKeysAbove(restored)
-        set((s) => ({ chat: { ...s.chat, [info.id]: restored } }))
-      }
-    }
 
     replayPendingEvents(get)
     return info
