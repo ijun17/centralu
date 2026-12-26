@@ -725,11 +725,6 @@ export async function setIssueClosed(repo, number, reason) {
   await restWrite('PATCH', `repos/${repo}/issues/${number}`, { state: 'closed', state_reason: reason }, `closing #${number}`)
 }
 
-export async function closeIssue(repo, number, comment) {
-  await setIssueClosed(repo, number, 'not_planned')
-  await postComment(repo, number, comment)
-}
-
 export async function setPrBase(repo, number, base) {
   checkRepo(repo)
   await restWrite('PATCH', `repos/${repo}/pulls/${number}`, { base }, `the new base of #${number}`)

@@ -64,7 +64,6 @@ export function numberKey(repo, number) {
 export const sameRepo = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase()
 
 export const short = (sha) => (sha ? String(sha).slice(0, 7) : '?')
-export const utcMinute = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ')
 export const span = (ms) => (ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`)
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 export const listSome = (xs, max) => `${xs.slice(0, max).join(', ')}${xs.length > max ? ` and ${xs.length - max} more` : ''}`
