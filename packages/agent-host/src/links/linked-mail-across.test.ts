@@ -1077,3 +1077,44 @@ describe('a session id in either form, on either side (#2898)', () => {
     }
   })
 })
+
+describe('handoffs a linked computer could not be told at once (#3295)', () => {
+  const [H2, H3] = [sid('h2'), sid('h3')]
+  const handOver = (hub: Hub, from: string, to: string) => void hub.mail!.hooks.handOver?.(from, to, 'all', [])
+  const copy = (machine: Machine, id: string) => machine.store.mailbox.messages.recipients(id).map((r) => [r.recipient, r.settled])
+  const firstFails = async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask' }))
+    const link = hub.links.get('m1')!
+    const call = link.call.bind(link)
+    let broken = true
+    link.call = async (method, ...rest) => {
+      if (method === 'host.mailMove' && broken) throw new Error('The link is closed before the machine answered')
+      return call(method, ...rest)
+    }
+    handOver(hub, H1, H2)
+    return { machine, hub, id, mend: () => (broken = false) }
+  }
+
+  it('names the last successor there when the first of two handoffs failed, and says there how the ask ended', async () => {
+    const { machine, hub, id, mend } = await firstFails()
+    mend()
+    handOver(hub, H2, H3)
+    await eventually(() => copy(machine, id)[0]?.[0] === at(hub, H3))
+    hub.mail!.mailbox.handled(at(hub, H3), id)
+    await eventually(() => copy(machine, id)[0]?.[1] === 'done')
+  })
+
+  it('says there how an ask ended that the successor settled before the handoff was told', async () => {
+    const { machine, hub, id, mend } = await firstFails()
+    const later = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which tag?', kind: 'ask' }))
+    hub.mail!.mailbox.handled(at(hub, H2), id)
+    hub.mail!.mailbox.handled(at(hub, H1), later)
+    await eventually(() => copy(machine, later)[0]?.[1] === 'done')
+    expect(copy(machine, id)).toEqual([[at(hub, H1), null]])
+    mend()
+    await hub.mail!.delivery.sweep()
+    await eventually(() => copy(machine, id)[0]?.[1] === 'done')
+    expect(copy(machine, id)).toEqual([[at(hub, H2), 'done']])
+  })
+})

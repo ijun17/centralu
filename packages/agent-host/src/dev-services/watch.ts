@@ -1,13 +1,15 @@
-import { lstatSync, watch, type FSWatcher } from 'node:fs'
+import { lstatSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { wireJoin, wireParent } from '@cc/protocol'
 import { traitsFor } from '../os.js'
+import type { OsWatcher } from '../os/port.js'
+import { realOs } from '../os/real.js'
 import { safeJoin } from './fs.js'
 import { assertExistingPathSync, isMissingPathError } from './path-guard.js'
 
 export const MAX_WATCHED_DIRS = 256
 
-type ProjectWatch = { dirs: Map<string, FSWatcher | null>; tree: { root: string; watcher: FSWatcher } | null }
+type ProjectWatch = { dirs: Map<string, OsWatcher | null>; tree: { root: string; watcher: OsWatcher } | null }
 
 export type WatchHolder = string | number
 
@@ -49,7 +51,7 @@ export class DirWatchers {
   private apply(projectId: string, root: string, rels: readonly string[]): number {
     if (this.released.has(projectId)) return 0
     const want = new Set([...new Set(rels)].slice(0, MAX_WATCHED_DIRS))
-    const cur = this.byProject.get(projectId) ?? { dirs: new Map<string, FSWatcher | null>(), tree: null }
+    const cur = this.byProject.get(projectId) ?? { dirs: new Map<string, OsWatcher | null>(), tree: null }
     this.byProject.set(projectId, cur)
 
     for (const [rel, w] of cur.dirs) {
@@ -74,9 +76,9 @@ export class DirWatchers {
         cur.dirs.set(rel, null)
         continue
       }
-      let w: FSWatcher
+      let w: OsWatcher
       try {
-        w = watch(abs, () => this.schedule(projectId, rel))
+        w = realOs().files.watch(abs, {}, () => this.schedule(projectId, rel))
       } catch {
         this.schedule(projectId, rel)
         continue
@@ -105,9 +107,9 @@ export class DirWatchers {
       for (const rel of cur.dirs.keys()) this.schedule(projectId, rel)
       cur.dirs.clear()
     }
-    let watcher: FSWatcher
+    let watcher: OsWatcher
     try {
-      watcher = watch(abs, { recursive: true }, (event, name) => this.treeEvent(projectId, cur, event, name))
+      watcher = realOs().files.watch(abs, { recursive: true }, (event, name) => this.treeEvent(projectId, cur, event, name))
     } catch {
       return lost()
     }
