@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoredMessage } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
-import { HISTORY_PAGE } from './historyPages.js'
-import { PAGE_OVERLAP } from './missedRows.js'
+import { HISTORY_PAGE, PAGE_OVERLAP } from './historyPages.js'
 import { useStore, type ChatItem } from './store.js'
-import { resetStore, sessionInfo } from './store.test-helpers.js'
+import { resetStore, sessionInfo, windowOf } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
@@ -39,8 +38,8 @@ async function missed(mock: MockPlatform, stored: StoredMessage[]) {
   await s().loadHistory(ID)
 }
 async function fill(edge: 'before' | 'after') {
-  for (let i = 0; i < 10 && s().history[ID]!.gap; i++) await s().loadOlder(ID, edge)
-  expect(s().history[ID]!.gap).toBeUndefined()
+  for (let i = 0; i < 10 && windowOf(ID).gap; i++) await s().loadOlder(ID, edge)
+  expect(windowOf(ID).gap).toBeUndefined()
 }
 
 describe('#3168: a call and its result on two pages', () => {
@@ -77,8 +76,8 @@ describe('#3168: a call and its result on two pages', () => {
   it('the page below a jump ends with the call, and the newest rows begin with the result', async () => {
     await opened(rows(1000, call(900, 'c'), result(901, 'c')))
     s().goToRow(ID, 800)
-    await vi.waitFor(() => expect(s().history[ID]).toMatchObject({ loading: false, oldestSeq: 701 }))
-    expect(s().history[ID]!.gap).toBeUndefined()
+    await vi.waitFor(() => expect(windowOf(ID)).toMatchObject({ loading: false, oldestSeq: 701 }))
+    expect(windowOf(ID).gap).toBeUndefined()
     expect(joined(at(900))).toEqual(FAILED)
   })
   it('two calls at once, cut between them', async () => {
@@ -110,7 +109,7 @@ describe('#3168: a call and its result on two pages', () => {
     s().setStickToBottom(ID, true)
     useStore.setState((st) => ({ sessions: { ...st.sessions, other: { ...st.sessions[ID]!, id: 'other' } } }))
     s().focusSession('other')
-    expect(s().history[ID]!.oldestSeq).toBe(11)
+    expect(windowOf(ID).oldestSeq).toBe(11)
     await s().loadOlder(ID)
     expect(joined(at(10))).toEqual(FAILED)
   })
@@ -172,7 +171,7 @@ describe('what a wider read does not change', () => {
       resetStore()
       await opened(rows(last))
       let pages = 1
-      for (; pages < 9 && s().history[ID]!.more; pages++) await s().loadOlder(ID)
+      for (; pages < 9 && windowOf(ID).more; pages++) await s().loadOlder(ID)
       expect(pages, `${last} rows`).toBe(Math.ceil(last / HISTORY_PAGE))
       expect(s().chat[ID]!.map((it) => it.storedSeq)).toEqual(rows(last).map((m) => m.seq))
     }
@@ -182,7 +181,7 @@ describe('what a wider read does not change', () => {
     mock.heldMessages.set(ID, rows(last))
     useStore.setState({ chat: {}, history: {} })
     s().goToRow(ID, to)
-    await vi.waitFor(() => expect(s().history[ID]).toMatchObject({ loading: false, oldestSeq: from, more: true }))
+    await vi.waitFor(() => expect(windowOf(ID)).toMatchObject({ loading: false, oldestSeq: from, more: true }))
     expect(s().chat[ID]!.map((it) => it.storedSeq)).toEqual(rows(last).map((m) => m.seq).filter((seq) => seq >= from))
   })
   it('a gap whose rows were deleted closes', async () => {
@@ -190,7 +189,7 @@ describe('what a wider read does not change', () => {
       resetStore()
       const mock = await opened(rows(50))
       await missed(mock, rows(350))
-      expect(s().history[ID]!.gap).toBeDefined()
+      expect(windowOf(ID).gap).toBeDefined()
       mock.heldMessages.set(ID, rows(350).filter((m) => m.seq <= 50 || m.seq > 250))
       await fill(edge)
     }

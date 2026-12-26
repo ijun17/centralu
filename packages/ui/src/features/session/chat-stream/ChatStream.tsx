@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
+import { useShallow } from 'zustand/react/shallow'
 import type { SessionSummary } from '@cc/core'
 import { foldFacts, mailUnread } from '../../../store/mailPeeks.js'
-import { GAP_ROW, withGapRow } from '../../../store/historyGap.js'
+import { GAP_ROW, missingAt, withGapRow } from '../../../store/historyGap.js'
 import { inFlightKey, inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
 import { currentStop, useWorkingSince } from '../../../store/selectors.js'
 import { ChatSkeleton } from '../../../components/Skeleton.jsx'
@@ -53,7 +54,7 @@ export function ChatStream({
   dockUp?: boolean
   yieldSpace?: boolean
 }) {
-  const gap = useStore((s) => s.history[sessionId]?.gap)
+  const gap = useStore(useShallow((s) => missingAt(s, sessionId, 'gap')))
   const whole = useMemo(() => withGapRow(loaded, gap), [loaded, gap])
   const peeks = useStore((s) => s.mailPeeks)
   const unread = useMemo(() => new Set(whole.filter((item) => mailUnread(item, peeks))), [whole, peeks])

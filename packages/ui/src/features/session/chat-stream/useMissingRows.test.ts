@@ -95,10 +95,9 @@ function Chat() {
   return createElement(Fragment, null, createElement(Painted, { chat }), createElement(AroundCommit, { before: view.beforeCommit, after: view.afterCommit }))
 }
 
-const rangeOf = (chat: ChatItem[]) => {
-  const oldestSeq = chat[0]?.seq ?? 0
-  const at = chat.indexOf(GAP_ROW)
-  return { oldestSeq, more: oldestSeq > 1, gap: at < 0 ? undefined : { after: chat[at - 1]!.seq, before: chat[at + 1]!.seq } }
+const heldOf = (chat: ChatItem[]) => {
+  const [from, to, at] = [chat[0]?.seq ?? 0, chat.at(-1)?.seq ?? 0, chat.indexOf(GAP_ROW)]
+  return at < 0 ? [{ from, to }] : [{ from, to: chat[at - 1]!.seq }, { from: chat[at + 1]!.seq, to }]
 }
 
 function shows({ chat, loading, ...change }: Partial<Scene> & { chat?: ChatItem[]; loading?: boolean } = {}) {
@@ -108,7 +107,8 @@ function shows({ chat, loading, ...change }: Partial<Scene> & { chat?: ChatItem[
       const shown = [...(chat ?? s.chat[scene.session] ?? [])]
       return {
         chat: { ...s.chat, [scene.session]: shown },
-        history: { ...s.history, [scene.session]: { ...rangeOf(shown), loading: loading ?? s.history[scene.session]?.loading ?? false } },
+        held: { ...s.held, [scene.session]: heldOf(shown) },
+        history: { ...s.history, [scene.session]: { loading: loading ?? s.history[scene.session]?.loading ?? false } },
       }
     })
   })

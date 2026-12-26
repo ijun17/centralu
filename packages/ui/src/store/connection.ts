@@ -28,7 +28,7 @@ import {
   watchLiveEvents,
 } from './sessionList.js'
 import { holdPinnedViews } from './apps.js'
-import { noteMissed } from './missedRows.js'
+import { rereadConversations } from './history.js'
 import { machinesHoldingMirror, reloadCommandRuns } from './machines.js'
 import { settleUnsureSends } from './sessions/unsureSends.js'
 import { readProjectGit } from './projects.js'
@@ -245,7 +245,7 @@ async function readFirstLists(platform: Platform, set: StoreSet, get: StoreGet):
       const was = get().connection
       const resync = connection === 'resync_required'
       if (resync) {
-        set((s) => ({ connection: 'connected', hostResyncs: s.hostResyncs + 1, ...noteMissed(s, Object.keys(s.sessions)) }))
+        set((s) => ({ connection: 'connected', hostResyncs: s.hostResyncs + 1 }))
         reloadCommandRuns(get)
       }
       else set(connection === 'connected' ? { connection } : { connection, toolSetups: {} })
@@ -441,6 +441,7 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     if (!s.platform) return
     void readWorkspaceAgain(get, set)
     void get().checkUpdate(false)
+    if (resync) rereadConversations(get, () => true)
     void settleUnsureSends(get, set)
     const machinesRead = rereadAll(get, set)
     void holdPinnedViews(get, set)
@@ -484,12 +485,5 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     void machinesRead.then(() => {
       for (const id of machinesHoldingMirror(get())) void get().recoverMachine(id)
     })
-
-    const focused = get().focusedSessionId
-    if (resync) {
-      const holding = new Set(Object.keys(get().chat))
-      if (focused) holding.add(focused)
-      for (const id of holding) if (get().sessions[id]) void get().loadHistory(id, { rowsChanged: true })
-    }
   },
 })

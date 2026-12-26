@@ -3,7 +3,7 @@ import type { MailItem, NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
 import { inlineViewsFromHistory, messagesToChat, useStore } from './store.js'
 import { RETRY_MS } from './retry.js'
-import { delta, line, readAll, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
+import { delta, line, readAll, resetStore, sessionInfo, trustedProject, windowOf } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
@@ -29,7 +29,7 @@ describe('history cursor', () => {
     await useStore.getState().focusSession('h2')
 
     const chat = useStore.getState().chat['h1']!
-    const info = useStore.getState().history['h1']!
+    const info = windowOf('h1')
     expect(chat.length).toBe(50)
     expect(info.oldestSeq).toBe(chat[0]!.seq)
     expect(info.more).toBe(true)
@@ -43,10 +43,11 @@ describe('history cursor', () => {
     const say = (text: string) => mock.emit({ sessionId: s, type: 'message_delta', role: 'assistant', text, messageId: 'msg_1' })
     say('Running the suite')
     for (let i = 0; i < 101; i++) mock.emit({ sessionId: s, type: 'tool_call', callId: `c${i}`, summary: { tool: 'Bash', title: `step ${i}`, paths: [] } })
-    expect(useStore.getState().history[s]?.more).toBe(true)
+    expect(useStore.getState().held[s]).toEqual([{ from: 52, to: 102 }])
     expect(useStore.getState().chat[s]!.some((i) => i.kind === 'assistant')).toBe(false)
     say(', then the checks.')
     expect(useStore.getState().chat[s]!.some((i) => i.kind === 'assistant')).toBe(false)
+    useStore.getState().focusSession(s)
     const said = (await readAll(s)).filter((l) => !l.startsWith('step '))
     expect(said).toEqual(['Running the suite, then the checks.'])
   })
@@ -101,17 +102,17 @@ describe('history cursor', () => {
     mock.heldMessages.set('h3084', many('h3084', 260))
     await useStore.getState().attach(mock)
     await useStore.getState().loadHistory('h3084')
-    const newest = useStore.getState().history.h3084
+    const newest = windowOf('h3084')
     expect(newest).toMatchObject({ oldestSeq: 161, more: true, loading: false })
     const load = vi.spyOn(mock.messages, 'load')
 
     useStore.getState().goToRow('h3084', 200)
     expect(load).not.toHaveBeenCalled()
-    expect(useStore.getState().history.h3084).toBe(newest)
+    expect(windowOf('h3084')).toEqual(newest)
 
     for (const seq of [40, 20]) useStore.getState().goToRow('h3084', seq)
     useStore.getState().clearSearchTarget('h3084', useStore.getState().searchTargets.h3084!.at)
-    await vi.waitFor(() => expect(useStore.getState().history.h3084).toEqual(newest))
+    await vi.waitFor(() => expect(windowOf('h3084')).toEqual(newest))
     await useStore.getState().loadOlder('h3084')
     expect(useStore.getState().chat.h3084?.[0]?.storedSeq).toBe(61)
   })
@@ -137,7 +138,7 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
   const ID = 'far'
   const s = () => useStore.getState()
   const held = () => s().chat[ID]!.map((row) => row.storedSeq)
-  const cursor = () => s().history[ID]!
+  const cursor = () => windowOf(ID)
   const textRow = (seq: number) => ({ sessionId: ID, seq, role: 'user' as const, kind: 'text' as const, payload: { text: `line ${seq}` }, ts: seq })
 
   async function far(seqsStored: number[]) {
@@ -241,7 +242,7 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     await jump(500)
     useStore.setState((st) => ({
       chat: { ...st.chat, [ID]: st.chat[ID]!.filter((row) => row.storedSeq! > 580) },
-      history: { ...st.history, [ID]: { ...cursor(), oldestSeq: 581 } },
+      held: { [ID]: [{ from: 581, to: 600 }, ...st.held[ID]!.slice(1)] },
     }))
     for (let i = 0; i < 4 && cursor().gap; i++) await s().loadOlder(ID, edge)
     expect(held()).toEqual([...seqs(581, 600), ...seqs(641, 1000)])
@@ -290,7 +291,6 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     mock.emit({ type: 'history_synced', sessionId: ID, added: 1 })
     mock.emit({ type: 'user_message', sessionId: ID, seq: last + 1, text: `line ${last + 1}` })
     await s().loadHistory(ID)
-    expect(s().missedAfter).toEqual({})
   }
 
   it('are marked where a reconnect missed more than a page and a row arrives before the newest ones (#3136)', async () => {
@@ -392,8 +392,8 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     s().setStickToBottom(ID, false)
     computer.missed(350)
     computer.says(351)
-    await vi.waitFor(() => expect(held()).toEqual([...seqs(1, 100), ...seqs(252, 351)]))
-    expect(cursor().gap).toEqual({ after: 100, before: 252 })
+    await vi.waitFor(() => expect(held()).toEqual([...seqs(1, 100), ...seqs(251, 351)]))
+    expect(cursor().gap).toEqual({ after: 100, before: 251 })
   })
 
   it('are marked below a page that was read before the computer left and lands after it (#3136)', async () => {
@@ -417,7 +417,6 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     await s().loadHistory(ID)
     expect(held()).toEqual([...seqs(1, 100), ...seqs(603, 702)])
     expect(cursor().gap).toEqual({ after: 100, before: 603 })
-    expect(s().missedAfter).toEqual({})
   })
 
   it('are marked from the last loss on once a jump has opened the conversation again (#3136)', async () => {
@@ -426,14 +425,12 @@ describe('the rows missing between a jump and the newest ones (#3125)', () => {
     mock.emit({ type: 'history_synced', sessionId: ID, added: 1 })
     useStore.setState((st) => ({ history: Object.fromEntries(Object.entries(st.history).filter(([id]) => id !== ID)) }))
     await jump(250)
-    expect(s().missedAfter).toEqual({})
   })
 
   it('are none below a jump that opened the conversation after a loss, however many rows come in live from then on (#3136)', async () => {
     const mock = await far(seqs(1, 300))
     mock.setConnectionState('resync_required')
     await s().recoverAfterReconnect(true)
-    expect(s().missedAfter).toHaveProperty(ID)
     await jump(250)
     s().setStickToBottom(ID, false)
     for (const seq of seqs(301, 450)) mock.emit({ type: 'user_message', sessionId: ID, seq, text: `line ${seq}` })
@@ -476,7 +473,7 @@ describe('a page of history that holds mail (#3099)', () => {
     ['the newest page', 230, async () => void s().focusSession(ID)],
     ['an older page', 120, async () => {
       s().focusSession(ID)
-      await vi.waitFor(() => expect(s().history[ID]).toMatchObject({ oldestSeq: 161, loading: false }))
+      await vi.waitFor(() => expect(windowOf(ID)).toMatchObject({ oldestSeq: 161, loading: false }))
       void s().loadOlder(ID)
     }],
     ['the page of a search hit', 5, async () => void s().openSearchHit(ID, 5)],
@@ -820,7 +817,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     }
     useStore.getState().focusSession('t79-other')
     expect(useStore.getState().chat['t79']).toHaveLength(50)
-    expect(useStore.getState().history['t79']!.oldestSeq).toBe(131)
+    expect(windowOf('t79').oldestSeq).toBe(131)
 
     useStore.getState().focusSession('t79')
     expect(await readAll('t79')).toEqual(L(180))
@@ -897,7 +894,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     const asks = vi.spyOn(mock.messages, 'load')
     const asked = () => {
       const st = useStore.getState()
-      return [st.askBefore['on-ask']?.beforeSeq === st.history['on-ask']?.oldestSeq, st.askBefore['on-ask']?.row]
+      return [st.askBefore['on-ask']?.beforeSeq === windowOf('on-ask').oldestSeq, st.askBefore['on-ask']?.row]
     }
 
     emit(mock, 'on-ask', 1, 160)
@@ -957,7 +954,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     mock.heldMessages.set('on-paging', rows('on-paging', 130))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('on-paging')
-    await vi.waitFor(() => expect(useStore.getState().history['on-paging']).toMatchObject({ oldestSeq: 31, more: true }))
+    await vi.waitFor(() => expect(windowOf('on-paging')).toMatchObject({ oldestSeq: 31, more: true }))
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
@@ -987,7 +984,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     useStore.getState().focusSession('off-paging')
     await vi.waitFor(() => expect(useStore.getState().history['off-paging']).toBeDefined())
     useStore.getState().focusSession('off-paging-other')
-    expect(useStore.getState().history['off-paging']).toMatchObject({ oldestSeq: 81, more: true })
+    expect(windowOf('off-paging')).toMatchObject({ oldestSeq: 81, more: true })
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
@@ -1026,17 +1023,17 @@ describe('the cursor for a session where an event arrives before history (#79)',
     await vi.waitFor(() => expect(useStore.getState().chat['mid-read']!.map(line).at(-1)).toBe('L351'))
 
     expect(useStore.getState().chat['mid-read']!.map(line)).toEqual(L(351).slice(50))
-    expect(useStore.getState().history['mid-read']).toMatchObject({ oldestSeq: 51, more: true, loading: false })
+    expect(windowOf('mid-read')).toMatchObject({ oldestSeq: 51, more: true, loading: false })
     expect(await readAll('mid-read')).toEqual(L(351))
   })
 
-  it('a page of older rows that lands after a re-read moved the cursor is dropped, leaving no gap', async () => {
+  it('a page of older rows that lands after the newest rows were read again joins them, leaving no gap', async () => {
     const mock = new MockPlatform()
     mock.heldSessions.set('raced', sessionInfo('raced'))
     mock.heldMessages.set('raced', rows('raced', 350))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('raced')
-    await vi.waitFor(() => expect(useStore.getState().history['raced']).toMatchObject({ oldestSeq: 251 }))
+    await vi.waitFor(() => expect(windowOf('raced')).toMatchObject({ oldestSeq: 251 }))
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
@@ -1050,11 +1047,12 @@ describe('the cursor for a session where an event arrives before history (#79)',
 
     mock.heldMessages.set('raced', rows('raced', 450))
     await useStore.getState().loadHistory('raced')
-    expect(useStore.getState().history['raced']).toMatchObject({ oldestSeq: 351 })
+    expect(useStore.getState().held['raced']).toEqual([{ from: 251, to: 450 }])
 
     release()
     await paging
     mock.messages.load = real
+    expect(useStore.getState().held['raced']).toEqual([{ from: 151, to: 450 }])
 
     expect(await readAll('raced')).toEqual(L(450))
   })
@@ -1224,7 +1222,7 @@ describe('an event arriving before history', () => {
     useStore.getState().focusSession('b')
 
     await vi.waitFor(() => expect(useStore.getState().chat['b']).toHaveLength(50))
-    expect(useStore.getState().history['b']?.more).toBe(false)
+    expect(windowOf('b').more).toBe(false)
   })
 
   it('a non-conversation event slipping in mid-read never discards history', async () => {
@@ -1358,8 +1356,8 @@ describe('the question a held window starts below (#2792)', () => {
     mock.heldMessages.set(id, turn(id, 150))
     await useStore.getState().attach(mock)
     useStore.getState().focusSession(id)
-    await vi.waitFor(() => expect(useStore.getState().history[id]?.more).toBe(true))
-    return useStore.getState().history[id]!.oldestSeq
+    await vi.waitFor(() => expect(windowOf(id).more).toBe(true))
+    return windowOf(id).oldestSeq
   }
 
   it('is loaded on its own, a page above the held rows', async () => {

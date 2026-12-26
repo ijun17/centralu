@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef, type RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { GAP_ROW } from '../../../store/historyGap.js'
+import { GAP_ROW, missingAt } from '../../../store/historyGap.js'
 import { useStore, type ChatItem } from '../../../store/store.js'
 
 type Kept = { lastSeq: number | undefined; end: number }
 
-const rangeLoaded = (sessionId: string, inGap: boolean) => {
-  const held = useStore.getState().history[sessionId]
-  return (inGap ? [held?.gap?.after, held?.gap?.before] : [held?.oldestSeq, held?.more]).join()
-}
+const rangeLoaded = (sessionId: string, inGap: boolean) => Object.values(missingAt(useStore.getState(), sessionId, inGap ? 'gap' : 'top') ?? {}).join()
 
 export function useMissingRows({
   sessionId,

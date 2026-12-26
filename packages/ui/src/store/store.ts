@@ -159,7 +159,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     skillProposals: [] as { name: string; content: string; why?: string; at?: number }[],
     history: {},
     heardAside: {},
-    missedAfter: {},
+    held: {},
     filling: {},
     askBefore: {},
     subagentSteps: {},

@@ -397,7 +397,7 @@ describe('sidebar folding (#205)', () => {
       gitEpoch: { ...s.gitEpoch, [a.id]: 3 },
       expandedDirs: { ...s.expandedDirs, [a.id]: ['src'] },
       drafts: { ...s.drafts, 'kept-s': { text: 'half a thought', attachments: [] } },
-      history: { ...s.history, 'kept-s': { oldestSeq: 1, more: false, loading: false } },
+      history: { ...s.history, 'kept-s': { loading: false } },
     }))
 
     await useStore.getState().deleteProject(a.id, false)

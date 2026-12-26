@@ -138,8 +138,6 @@ function appendText(items: ChatItem[], kind: 'assistant' | 'reasoning', e: Piece
   const at = e.seq === undefined ? -1 : items.findLastIndex((i) => i.kind === kind && i.storedSeq === e.seq)
   const aside = items[at]
   if (continues(aside, kind, e.seq)) return replaceAt(items, at, { ...aside, ...withPiece(aside, e) })
-  const seq = e.seq
-  if (seq !== undefined && items.some((i) => i.storedSeq !== undefined && i.storedSeq > seq)) return items
   if (!e.text) return items
   return [...items, { kind, seq: ++chatSeq, ...stored(e.seq), ...withPiece({ text: '' }, e), ...(e.messageId ? { messageId: e.messageId } : {}) }]
 }

@@ -331,7 +331,7 @@ describe('a session deleted while awaited is never revived (#163)', () => {
     const id = 'del-163'
     useStore.setState({
       sessions: { [id]: { ...sessionInfo(id) } as never },
-      history: { [id]: { oldestSeq: 1, more: false, loading: false } },
+      history: { [id]: { loading: false } },
       drafts: { [id]: { text: 'text being written' } as never },
       heardAside: { [id]: { kind: 'assistant', seq: 1, storedSeq: 1, text: 'heard' } },
       stickToBottom: { [id]: true },
