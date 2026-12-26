@@ -3,13 +3,13 @@ import {
   ApprovalDecision,
   ApprovalScope,
   Attachment,
+  INPUT_ID,
   UsageHistoryBy,
   ProjectId,
   QuestionAnswer,
   SessionId,
   ToolName,
 } from '../../entities.js'
-import { INPUT_ID } from '../../input-id.js'
 import { MAIL_SECRET_FILE, MAIL_SECRET_MAX_CHARS, SIGN_IN_KEY_MAX_CHARS } from '../files.js'
 import { machineParam } from '../machine-fields.js'
 import { CreateSessionParams, UpdateSettingsParams } from '../session-params.js'

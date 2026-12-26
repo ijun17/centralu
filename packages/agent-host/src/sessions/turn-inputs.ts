@@ -1,7 +1,7 @@
 import type { SessionEvents, TurnContinue } from './port.js'
 import type { InputGiven } from './session-events.js'
 import type { SessionCore, SessionTable } from './session-core.js'
-import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, SessionInfo } from '@cc/protocol'
+import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, RpcParams, RpcResult, SessionInfo } from '@cc/protocol'
 import { alwaysAllowKey, newInputId } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -44,9 +44,9 @@ export class TurnInputs {
     await Promise.allSettled([...this.sending.values()].flatMap((s) => (s.sessionId === sessionId ? [s.delivery] : [])))
   }
 
-  async sent(sessionId: string, id: string, after: number): Promise<number | null> {
+  async sent({ sessionId, id, after }: RpcParams<'agents.sent'>): Promise<RpcResult<'agents.sent'>> {
     await this.sending.get(id)?.delivery.catch(() => {})
-    return this.storedAs(sessionId, id, after)
+    return { seq: this.storedAs(sessionId, id, after) }
   }
 
   private storedAs(sessionId: string, id: string, after: number): number | null {

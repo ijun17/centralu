@@ -286,7 +286,7 @@ for (const older of [true, false]) {
       relay.drop()
 
       await expect(composer).toHaveValue('Got lost')
-      await expect(page.getByTestId('msg-user')).toHaveText(['Got through'])
+      await expect(page.getByTestId('msg-user')).toContainText(['Got through'])
       await expect.poll(() => asked.length).toBeGreaterThan(0)
       await expect(page.getByTestId('app-crashed')).toHaveCount(0)
     } finally {

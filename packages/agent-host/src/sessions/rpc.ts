@@ -71,15 +71,15 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.send', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, text, attachments, id, after }, { inputs }, ctx) => {
-      await inputs.send(sessionId, text, attachments, { id, after, fromPerson: true, fromScript: scriptAuthor('agents.send', ctx) })
+    handler: async ({ sessionId, text, attachments, ...as }, { inputs }, ctx) => {
+      await inputs.send(sessionId, text, attachments, { ...as, fromPerson: true, fromScript: scriptAuthor('agents.send', ctx) })
       return { ok: true as const }
     },
   }),
   declare('agents.sent', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, id, after }, { inputs }) => ({ seq: await inputs.sent(sessionId, id, after) }),
+    handler: async (p, { inputs }) => inputs.sent(p),
   }),
   declare('agents.interrupt', {
     rights: 'everyday',

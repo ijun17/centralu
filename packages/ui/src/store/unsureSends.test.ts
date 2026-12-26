@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockPlatform } from '@cc/platform/mock'
 import { useStore } from './store.js'
+import { nextChatKey, settledAt, type ChatItem } from './transcript.js'
 import { resetStore, sessionInfo } from './store.test-helpers.js'
 
 beforeEach(resetStore)
@@ -129,6 +130,19 @@ describe('a message whose fate is not known, on a host that knows its id (#3309)
     }
   })
 
+  it('a message the host stored between rows that are already on screen is shown between them once it is asked about', async () => {
+    const mock = await attached('between')
+    const line = unheard(mock, lost)
+    line.arrive(false)
+    await useStore.getState().send('between', 'WORDS')
+    replies(mock, 'between', 3)
+    mock.heldMessages.set('between', mock.heldMessages.get('between')!.filter((r) => r.seq !== 2))
+    vi.spyOn(mock.agents, 'sent').mockResolvedValue({ seq: 2 })
+    reconnect(mock)
+    await settled('between')
+    expect(useStore.getState().chat.between!.map((i) => i.storedSeq)).toEqual([1, 2, 3])
+  })
+
   it.each(['dropped', 'no_answer'])('a message to a linked computer whose link said %s is asked about at once', async (reason) => {
     const id = `box.${reason}`
     const mock = await attached(id)
@@ -137,5 +151,19 @@ describe('a message whose fate is not known, on a host that knows its id (#3309)
     await settled(id)
     expect(mine(id)).toMatchObject([{ text: 'FAR', storedSeq: 1 }])
     expect(draft(id)).toBe('')
+  })
+})
+
+describe('settledAt: where a settled message stands', () => {
+  const row = (storedSeq?: number): ChatItem => ({ kind: 'user', seq: nextChatKey(), text: '', ...(storedSeq === undefined ? { pending: true } : { storedSeq }) })
+  it.each([
+    { what: 'stays above one that still waits', rows: [1, null, null], index: 1, seq: 2, shown: [1, 2, null] },
+    { what: 'goes below the rows stored before it', rows: [null, 1, 2, null], index: 0, seq: 3, shown: [1, 2, 3, null] },
+    { what: 'goes above the rows stored after it', rows: [1, 3, 4, null], index: 3, seq: 2, shown: [1, 2, 3, 4] },
+    { what: 'goes between', rows: [null, 1, 3], index: 0, seq: 2, shown: [1, 2, 3] },
+    { what: 'is the first of all', rows: [null, 5], index: 0, seq: 4, shown: [4, 5] },
+  ])('$what', ({ rows, index, seq, shown }) => {
+    const items = rows.map((n) => row(n ?? undefined))
+    expect(settledAt(items, index, row(seq), seq).map((i) => i.storedSeq ?? null)).toEqual(shown)
   })
 })

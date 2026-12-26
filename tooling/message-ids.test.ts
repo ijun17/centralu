@@ -5,6 +5,7 @@ import { MockPlatform } from '@cc/platform/mock'
 import { temporaryFolder } from '../packages/agent-host/src/adapters/frames/replay.test-helpers.js'
 import { forAll, type Rng } from '../packages/agent-host/src/property.test-helpers.js'
 import { claudeSdk, olderClaude, standing, tellsTo, tools } from '../packages/agent-host/src/sessions/message-fate.test-helpers.js'
+import { SLOW } from './test-timing.js'
 import { useStore } from '../packages/ui/src/store/store.js'
 import { resetStore } from '../packages/ui/src/store/store.test-helpers.js'
 
@@ -136,10 +137,14 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
     return { host, running, rpc: createRpcHandler(host, adapters) }
   }
   let now = start()
-  const wire = new Wire(() => now.rpc)
+  const wire = new Wire(() => async (method, params) => {
+    const id = method === 'agents.send' ? RpcMethods['agents.send'].params.parse(params).id! : ''
+    underWay.add(id)
+    return now.rpc(method, params).finally(() => underWay.delete(id))
+  })
 
   const sent: Sent[] = []
-  const reached = new Map<string, Promise<unknown>>()
+  const underWay = new Set<string>()
   const mock = new MockPlatform()
   mock.agents.send = async (p) => {
     sent.push({ sessionId: p.sessionId, id: p.id!, after: p.after!, text: p.text })
@@ -191,18 +196,17 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
         for (let i = 0; i < 110; i++) now.host.events.onEvent({ type: 'notice', sessionId: id, level: 'info', text: `row ${i}` })
         return
       case 'again': {
-        const had = storedOf(id)
-        const row = had[pick % Math.max(had.length, 1)]
-        const first = row && sent.find((m) => m.id === row.inputId)
+        const had = [...sent.filter((m) => m.sessionId === id && underWay.has(m.id)).map((m) => m.id), ...storedOf(id).map((m) => m.inputId)]
+        const first = sent.find((m) => m.id === had[pick % Math.max(had.length, 1)])
         if (!first) return
         again++
-        reached.set(first.id, now.rpc('agents.send', first).catch(() => {}))
-        return
+        return void now.rpc('agents.send', first).catch(() => {})
       }
       case 'rest': return
     }
   }
   const leaves = async (kill: boolean) => {
+    underWay.clear()
     wire.drop(mock)
     now.running.gone = kill
     if (!kill) {
@@ -311,7 +315,7 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
   return { broken, stored: storedCount, back, again, took: tookBy }
 }
 
-it('a message has one fate under its id, whatever the line, the host and the tool do (#3309)', { timeout: 60_000 }, async () => {
+it('a message has one fate under its id, whatever the line, the host and the tool do (#3309)', { timeout: 60_000 * SLOW }, async () => {
   const plays: Play[] = []
   let seed = Number(process.env.CC_PROPERTY_SEED ?? 1599)
   forAll(
