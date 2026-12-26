@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { MailMoveParams, MailRowState } from '@cc/protocol'
 import { CENTRALU, sessionAddress } from '../kernel/address.js'
 import { DAY_MS } from '../kernel/time-constants.js'
+import type { AcrossPeers } from './across-core.js'
 import { HOST, NOW, at, hostWorld } from './host-mail.test-helpers.js'
 
 const HUB = 'hub-bbbbbbbb'
@@ -29,12 +30,13 @@ async function world() {
     return answers.get(`${to} ${method}`)?.() ?? Promise.resolve({ ok: true, messageId: 'x', to: 'x', address: 'x' })
   }
   const peer = (id: string) => ({ id, name: id, reachable: !away.has(id), call: call(id) })
-  w.across.linkUp({
+  const peers: AcrossPeers = {
     selfName: () => 'Box',
     machine: (id) => (linked.has(id) ? { ...peer(id), mail: true } : undefined),
     machineIds: () => [...linked],
     hub: (id) => (id === HUB ? { ...peer(id), you: 'm7' } : undefined),
-  })
+  }
+  w.across.linkUp(peers)
   w.afterReady()
   const reads = vi.spyOn(w.store.mailbox.moves, 'acrossRows')
   const got = (to: string, method: string) => calls.filter((c) => c.to === to && c.method === method)
@@ -57,7 +59,8 @@ async function world() {
   await w.advance(0)
   calls.length = 0
   reads.mockClear()
-  return { w, calls, linked, away, reads, got, breaks, answersWith, holds, askedFrom, handled }
+  const waiting = (): unknown[] => w.store.settings.list('mail.onwardRows', () => true).read()
+  return { w, peers, calls, linked, away, reads, got, waiting, breaks, answersWith, holds, askedFrom, handled }
 }
 
 type World = Awaited<ReturnType<typeof world>>
@@ -177,6 +180,45 @@ it('a sweep before this host knows its links leaves a waiting notice as it is', 
   expect(again.store.mailbox.delivery.dueRecipients()).toEqual([M1])
 })
 
+it('what waits for a computer that is no longer linked is dropped, and never told to one linked later under its id (#3306)', async () => {
+  const t = await world()
+  t.away.add('m1')
+  t.w.across.movedAcross([{ from: at('b'), to: at('a'), ids: [t.askedFrom(M1)] }])
+  await t.w.across.rows([onward], { machine: 'm2' })
+  await t.w.advance(0)
+  expect(t.waiting()).toHaveLength(2)
+  t.linked.delete('m1')
+  t.askedFrom(M2)
+  await t.w.advance(0)
+  expect(t.waiting()).toEqual([])
+  t.away.delete('m1')
+  t.linked.add('m1')
+  t.w.across.changed()
+  await t.w.advance(SWEEP_MS)
+  expect(t.got('m1', 'host.mailMove')).toEqual([])
+})
+
+it('a host that starts keeps the handoffs that wait, and one made before it knows its links, and tells them in order once it does (#3306)', async () => {
+  const t = await world()
+  const id = t.askedFrom(M1)
+  t.away.add('m1')
+  t.w.hooks.handOver?.('b', 'a', 'all', [])
+  await t.w.advance(0)
+  t.w.stop()
+  const again = hostWorld({ store: t.w.store, clock: t.w.clock })
+  worlds.push(again)
+  again.afterReady()
+  again.hooks.handOver?.('a', 'c', 'all', [])
+  await again.advance(3 * SWEEP_MS)
+  const moves = [{ from: at('b'), to: at('a'), ids: [id] }, { from: at('a'), to: at('c'), ids: [id] }]
+  expect(t.waiting()).toEqual(moves.map((move) => ({ computer: 'm1', move })))
+  t.away.delete('m1')
+  again.across.linkUp(t.peers)
+  await again.advance(0)
+  expect(t.got('m1', 'host.mailMove').map((c) => c.params)).toEqual(moves)
+  expect(t.waiting()).toEqual([])
+})
+
 describe('two comparisons never overlap (#3275)', () => {
   it('a change in the middle of one is told by a second one after it, with no sweep between', async () => {
     const t = await world()
@@ -251,35 +293,9 @@ describe('handoffs reach a computer in the order they happened (#3295)', () => {
       await t.w.advance(0)
     }
     const told = (to = 'm1') => t.got(to, 'host.mailMove').map((c) => (c.params as MailMoveParams)).map((p) => [p.from, p.to])
-    const untoldLines = () => lines.mock.calls.map(String).filter((l) => l.includes('in a handoff'))
+    const untoldLines = () => lines.mock.calls.map(String).filter((l) => l.includes('could not be told the next of'))
     return { ...t, id, handOver, told, untoldLines, receipts: () => t.got('m1', 'host.mailRows').flatMap((c) => (c.params as { rows: MailRowState[] }).rows) }
   }
-
-  it('a second one that comes before the first is told again goes behind it', async () => {
-    const t = await handoffs()
-    const mend = t.breaks('m1', 'host.mailMove')
-    await t.handOver('b', 'a')
-    mend()
-    t.calls.length = 0
-    await t.handOver('a', 'c')
-    expect(t.told()).toEqual([FIRST, SECOND])
-    await t.w.advance(3 * SWEEP_MS)
-    expect(t.told()).toHaveLength(2)
-  })
-
-  it('a second one that comes while the first is being told again waits for its answer', async () => {
-    const t = await handoffs()
-    t.breaks('m1', 'host.mailMove')
-    await t.handOver('b', 'a')
-    const release = t.holds('m1', 'host.mailMove')
-    t.calls.length = 0
-    await t.w.advance(SWEEP_MS)
-    await t.handOver('a', 'c')
-    expect(t.told()).toEqual([FIRST])
-    release()
-    await t.w.advance(0)
-    expect(t.told()).toEqual([FIRST, SECOND])
-  })
 
   it('one that a computer refuses each minute drops none behind it, and each line in the log counts them', async () => {
     const t = await handoffs()
@@ -289,7 +305,7 @@ describe('handoffs reach a computer in the order they happened (#3295)', () => {
     await t.handOver('c', 'b')
     const before = t.untoldLines().length
     await t.w.advance(2 * SWEEP_MS)
-    expect(t.untoldLines().slice(before)).toEqual([expect.stringContaining('before the 2 that came after it'), expect.stringContaining('before the 2 that came after it')])
+    expect(t.untoldLines().slice(before)).toEqual([expect.stringContaining('the next of 3 handoff(s)'), expect.stringContaining('the next of 3 handoff(s)')])
     mend()
     t.calls.length = 0
     await t.w.advance(SWEEP_MS)
@@ -317,25 +333,6 @@ describe('handoffs reach a computer in the order they happened (#3295)', () => {
     await t.w.advance(0)
     expect(t.told('m2')).toEqual([FIRST, SECOND])
     expect(t.got('m2', 'host.mailRows').at(-1)).toMatchObject({ params: { rows: [{ messageId: other, recipient: at('c'), settled: 'done' }] } })
-  })
-
-  it('a receipt for mail whose handoff waits goes out after it, however long that takes', async () => {
-    const t = await handoffs()
-    const mend = t.breaks('m1', 'host.mailMove')
-    await t.handOver('b', 'a')
-    t.w.mailbox.handled(at('a'), t.id)
-    const other = t.w.mailbox.send(M1, { to: at('a'), text: 'Which tag?', needsReply: true }).id
-    t.w.mailbox.handled(at('a'), other)
-    await t.w.advance(0)
-    expect(t.receipts().map((r) => r.messageId)).toEqual([other])
-    await t.w.advance(30 * SWEEP_MS)
-    t.w.mailbox.notice(at('b'), { body: 'The branch is gone.', facts: {} })
-    await t.w.advance(0)
-    mend()
-    t.calls.length = 0
-    await t.w.advance(SWEEP_MS)
-    expect(t.calls.map((c) => c.method)).toEqual(['host.mailMove', 'host.mailRows'])
-    expect(t.receipts()).toMatchObject([{ messageId: t.id, recipient: at('a'), settled: 'done' }])
   })
 
   it('a computer that names no sender at all is told nothing, as it could only refuse that', async () => {

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { MailAcross } from './mail.test-helpers.js'
+import { MailAcross, NOTHING_KEPT } from './mail.test-helpers.js'
 
 it('many mail writes at once compare the receipts once, and a write after that compares them again', () => {
   const soon: (() => void)[] = []
@@ -9,6 +9,7 @@ it('many mail writes at once compare the receipts once, and a write after that c
     records: {} as never,
     reach: {} as never,
     ownEntries: () => [],
+    settings: NOTHING_KEPT,
     soon: (fn) => void soon.push(fn),
   })
   const sync = vi.spyOn(across, 'sync').mockResolvedValue()

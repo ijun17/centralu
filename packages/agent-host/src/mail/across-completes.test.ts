@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { completes } from './shown-ids.js'
-import { MailAcross } from './mail.test-helpers.js'
+import { MailAcross, NOTHING_KEPT } from './mail.test-helpers.js'
 import { sessionAddress } from '../kernel/address.js'
 import type { AcrossPeers } from './across-core.js'
 
@@ -38,6 +38,7 @@ describe('an answer a peer crafted never fails the send nor moves the copy (#270
       records: { messages: { message: () => undefined } } as never,
       reach: { labelOf: () => 'w1', projectOf: () => null, untrusted: () => false, projectLabel: (p) => p, mayWrite: () => null, isAssistant: () => false, gone: () => false, shownId: (x) => x },
       ownEntries: () => [],
+      settings: NOTHING_KEPT,
       soon: () => {},
     })
     const answer = { address: '' }

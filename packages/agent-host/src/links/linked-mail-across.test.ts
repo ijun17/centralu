@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { runCleanups } from './links-world.test-helpers.js'
+import { runCleanups, seedSession } from './links-world.test-helpers.js'
 import { C1, H1, W1, W2, W3, hubHost, machineHost, remoteChild, sid } from './reverse-link.test-helpers.js'
 import { startedByHubKey } from './starting-hub.js'
 import { PERSON, sessionAddress } from '../kernel/address.js'
@@ -410,6 +410,7 @@ describe('what became of crossing mail is told after the link or the host was aw
       records: mail.records,
       reach: mail.reach,
       ownEntries: () => [],
+      settings: machine.store.settings,
       now: () => Date.now() + 11 * 60_000,
       toldAt: { get: () => Number(machine.store.settings.appSetting('mail.acrossToldAt')) || null, set: () => {} },
     })
@@ -434,6 +435,7 @@ describe('what became of crossing mail is told after the link or the host was aw
       records: mail.records,
       reach: mail.reach,
       ownEntries: () => [],
+      settings: machine.store.settings,
       toldAt: { get: () => settledAt + 5 * 60_000, set: () => {} },
     })
     const peer = { id: hub.id, name: hub.name, label: 'hub', reachable: true, you: 'm1', call: async (method: string, params: unknown) => void told.push({ method, params }) }
@@ -1075,6 +1077,64 @@ describe('a session id in either form, on either side (#2898)', () => {
     for (const typed of ['abcdef12', 'abcdef12-0000-4000-8000-000000000000', 'm7.abcdef12', 'm1.abcdef12', `${machine.hubs.mailHubs()[0]!.label}.abcdef12`]) {
       expect(await tool(machine, W1, 'send', { to: typed, text: `to nobody at ${typed}`, kind: 'note' })).toEqual({ isError: true, text: `Not sent: no session you can see has the id "${typed}".` })
     }
+  })
+})
+
+describe('a handoff on the hub while the computer that asked is away (#3306)', () => {
+  const H2 = sid('h2')
+  const away = async () => {
+    const { machine, hub } = await rig()
+    seedSession(hub.store, 'p-hub', H2, 'worker', 'ext-h2', { name: 'h2' })
+    const ask = async (text: string) => {
+      const id = idOf(await tool(machine, W1, 'send', { to: `${machine.hubs.mailHubs()[0]!.label}.${H1}`, text, kind: 'ask' }))
+      await tool(hub, H1, 'read', { mailId: id })
+      await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.readAt !== null)
+      return id
+    }
+    const goes = async () => {
+      await hub.router.handle('machines.disconnect', { machineId: 'm1' })
+      await eventually(() => machine.hubs.mailHubs().every((h) => !h.reachable))
+      hub.mail!.hooks.handOver?.(H1, H2, 'all', [])
+    }
+    return { machine, hub, ask, goes }
+  }
+
+  it('is told though the hub starts again before that computer is back, and the answer of the successor is taken there', async () => {
+    const { machine, hub, ask, goes } = await away()
+    const id = await ask('which branch?')
+    await goes()
+    await hub.stop()
+    const again = await hubHost(machine.port, { mail: true, store: hub.store })
+    if (!again.links.get('m1')!.reachable) await again.router.handle('machines.reconnect', { machineId: 'm1' })
+    await eventually(() => again.links.get('m1')?.takesMail === true && machine.hubs.mailHubs().some((h) => h.reachable))
+    await eventually(() => machine.store.mailbox.messages.recipient(id, at(again, H2)) !== undefined)
+    expect((await tool(again, H2, 'reply', { mailId: id, kind: 'answer', text: 'main' })).text).toMatch(/^Answered /)
+    expect(machine.store.mailbox.messages.recipients(id)).toEqual([expect.objectContaining({ recipient: at(again, H2), settled: 'answered' })])
+  })
+
+  it('an ask that was read and is withdrawn meanwhile is withdrawn from the successor', async () => {
+    const { machine, hub, ask, goes } = await away()
+    const id = await ask('which branch?')
+    await goes()
+    await tool(machine, W1, 'handled', { mailId: id })
+    await hub.router.handle('machines.reconnect', { machineId: 'm1' })
+    await eventually(() => hub.store.mailbox.messages.recipient(id, at(hub, H2))?.settled === 'withdrawn')
+    expect(hub.store.mailbox.messages.recipients(id)).toHaveLength(1)
+  })
+
+  it('only the computer that asked withdraws it, whether the row names the first holder or the successor', async () => {
+    const { hub, ask } = await away()
+    const id = await ask('which branch?')
+    const withdrawn = (recipient: string) => ({ messageId: id, recipient: at(hub, recipient), sender: at(hub, `m1.${W1}`), deliveredAt: null, readAt: null, settled: 'withdrawn', settledAt: Date.now(), answerId: null, releasedAt: null, releasedWhy: null })
+    const settled = () => hub.store.mailbox.messages.recipients(id).map((r) => [r.recipient, r.settled])
+    await hub.mail!.across.rows([withdrawn(H1)], { machine: 'm2' })
+    expect(settled()).toEqual([[at(hub, H1), null]])
+    hub.mail!.hooks.handOver?.(H1, H2, 'all', [])
+    await hub.mail!.across.rows([withdrawn(H1), withdrawn(H2)], { machine: 'm2' })
+    await hub.mail!.across.rows([{ ...withdrawn(H1), settled: 'done' }], { machine: 'm1' })
+    expect(settled()).toEqual([[at(hub, H2), null]])
+    await hub.mail!.across.rows([withdrawn(H1)], { machine: 'm1' })
+    expect(settled()).toEqual([[at(hub, H2), 'withdrawn']])
   })
 })
 
