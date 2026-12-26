@@ -33,10 +33,11 @@ const RULES = {
   rows: 'rows are sent in the order they are stored',
   update: 'an update goes on with a turn only if the tool took its message',
   mail: 'a mail counts as delivered exactly when the tool took it',
+  card: 'a session shows a card exactly as long as one waits for its answer',
 } as const
 
 const TOOLS = ['claude', 'codex', 'grok', 'antigravity', 'opencode'] as const
-const STEPS = ['say', 'say', 'say', 'mail', 'take', 'take', 'take', 'end', 'end', 'pick', 'refuse', 'race', 'stop', 'card', 'card', 'crash', 'restart', 'switch', 'let go', 'let go'] as const
+const STEPS = ['say', 'say', 'say', 'mail', 'take', 'take', 'take', 'end', 'end', 'pick', 'refuse', 'race', 'stop', 'card', 'card', 'agent card', 'own card', 'answer', 'crash', 'restart', 'switch', 'let go', 'let go'] as const
 const LAST = ['archive', 'archive while it restarts', 'update', 'update', 'update'] as const
 type Step = (typeof STEPS)[number] | (typeof LAST)[number]
 type Run = { seed: number | string; tool: ToolName; steps: Step[] }
@@ -50,6 +51,11 @@ const FIXED: [string, ToolName, Step[]][] = [
   ['a Stop on a message that waits on a pick', 'grok', ['pick', 'say', 'say', 'stop', 'update']],
   ['a crash with a message behind one that waits on a pick', 'grok', ['pick', 'say', 'say', 'crash']],
   ['an update as a card stands that no turn asked for', 'claude', ['card', 'update']],
+  ["a turn's card behind a background agent's", 'claude', ['say', 'take', 'agent card', 'card', 'end', 'say', 'answer', 'update']],
+  ["a background agent's card behind a turn's", 'codex', ['say', 'take', 'card', 'agent card', 'end', 'answer', 'update']],
+  ["two background agents' cards, one after the other", 'claude', ['card', 'agent card', 'answer', 'say', 'take', 'end', 'answer', 'update']],
+  ["a tool's card before Centralu's own, then a Stop", 'codex', ['say', 'take', 'card', 'own card', 'agent card', 'stop', 'answer', 'answer', 'update']],
+  ["Centralu's own card before a tool's, then a crash", 'opencode', ['own card', 'say', 'card', 'crash', 'answer', 'update']],
   ['a second message on one that waits on a pick', 'antigravity', ['pick', 'say', 'say', 'take', 'take', 'update']],
 ]
 const SESSIONS = 300
@@ -144,6 +150,7 @@ class Session {
   step(step: Step): void {
     const { host } = this.w
     const tool = tools.get(this.id)
+    const alive = host.table.handles.has(this.id)
     switch (step) {
       case 'say': return this.say(false)
       case 'mail': return this.say(true)
@@ -151,7 +158,15 @@ class Session {
       case 'end': return tool?.end()
       case 'refuse': return this.refuse()
       case 'race': return tool?.race()
-      case 'card': return tool?.asks()
+      case 'card':
+      case 'agent card': return alive ? tool?.asks(step === 'agent card') : undefined
+      case 'own card':
+        this.own++
+        return void host.cards.hostCards.askHost(this.id, { kind: 'other', raw: 'May I?' }).then(() => this.own--)
+      case 'answer': {
+        const card = host.table.sessionInfo(this.id)?.pendingApproval
+        return card ? host.inputs.respondApproval(this.id, card.requestId, 'allow') : undefined
+      }
       case 'crash': return tool?.crash()
       case 'pick':
         tool?.picks()
@@ -172,6 +187,14 @@ class Session {
       case 'let go': return this.letGo()
       case 'update': return
     }
+  }
+
+  private own = 0
+  cards(): void {
+    const m = this.w.host.table.sessionInfo(this.id)
+    if (!m || this.going) return
+    const waits = [...(tools.get(this.id)?.cards ?? []), ...Array.from({ length: this.own }, () => "Centralu's")]
+    if ((m.pendingApproval !== null) !== (waits.length > 0)) this.breaks('card', `shown ${m.pendingApproval?.requestId ?? 'none'}, waiting: ${waits.join(', ') || 'none'}`)
   }
 
   private lastRow = 0
@@ -250,7 +273,7 @@ async function play(all: Run[]): Promise<{ broken: string[]; taken: number; back
   const each = async (work: (s: Session) => void) => {
     for (const s of sessions.values()) work(s)
     await settle()
-    for (const s of sessions.values()) for (const check of s.checks.splice(0)) check()
+    for (const s of sessions.values()) for (const check of [() => s.cards(), ...s.checks.splice(0)]) check()
   }
   for (let at = 0; at <= LENGTH; at++) await each((s) => {
     const step = s.run.steps[at]

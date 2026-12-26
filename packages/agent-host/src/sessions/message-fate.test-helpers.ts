@@ -13,6 +13,7 @@ export type Truth = { took(text: string, id: string): void; lost(text: string): 
 export abstract class StandInTool {
   readonly held: { id: string; text: string }[] = []
   running: string[] = []
+  readonly cards = new Set<string>()
   constructor(protected readonly truth: Truth) {}
   abstract take(): void
   abstract end(): void
@@ -27,6 +28,12 @@ export abstract class StandInTool {
   protected dies(): void {
     this.held.length = 0
     this.running = []
+    this.cards.clear()
+  }
+
+  protected opens(card: string, answered: Promise<unknown> | undefined): void {
+    this.cards.add(card)
+    void answered?.then(() => this.cards.delete(card))
   }
 
   protected takes(): { id: string; text: string } | undefined {
@@ -52,13 +59,13 @@ class ClaudeCli extends StandInTool {
   private wake = () => {}
   private gone = false
   private said = 0
-  private cards = 0
+  private asked = 0
   constructor(truth: Truth, private readonly older: boolean, private readonly canUseTool: CanUseTool | undefined) {
     super(truth)
   }
   override asks(agent = false): void {
-    const card = `card-${++this.cards}`
-    void this.canUseTool?.('Bash', { command: 'touch x' }, { signal: new AbortController().signal, toolUseID: card, requestId: card, ...(agent ? { agentID: 'agent' } : {}) })
+    const card = `card-${++this.asked}`
+    this.opens(card, this.canUseTool?.('Bash', { command: 'touch x' }, { signal: new AbortController().signal, toolUseID: card, requestId: card, ...(agent ? { agentID: 'agent' } : {}) }))
   }
   override fails(): void {
     this.result({ subtype: 'error_during_execution', is_error: true })
@@ -184,6 +191,7 @@ export class CodexServer extends StandInTool {
     if (turn === null || this.closed) return
     this.turn = null
     this.running = []
+    for (const card of this.cards) if (card.startsWith('own')) this.cards.delete(card)
     this.tell('turn/completed', { turn: { id: turn, status } })
   }
   end(): void {
@@ -196,10 +204,12 @@ export class CodexServer extends StandInTool {
     this.tell('account/rateLimits/updated', { rateLimits: { rateLimitReachedType: 'primary', primary: { usedPercent: 100 } } })
     this.completes('failed')
   }
-  private cards = 0
-  override asks(agent = this.turn === null): void {
-    const id = ++this.cards
-    this.handlers.onServerRequest({ id, method: 'item/commandExecution/requestApproval', params: { threadId: agent ? 'child' : 't1', turnId: agent ? 'child-turn' : this.turn, itemId: `card-${id}`, command: 'touch x', cwd: '/' } })
+  private requests = 0
+  override asks(agent = false): void {
+    const id = ++this.requests
+    const child = agent || this.turn === null
+    this.cards.add(`${child ? 'child' : 'own'}-${id}`)
+    this.handlers.onServerRequest({ id, method: 'item/commandExecution/requestApproval', params: { threadId: child ? 'child' : 't1', turnId: child ? 'child-turn' : this.turn, itemId: `card-${id}`, command: 'touch x', cwd: '/' } })
   }
   crash(): void {
     if (this.closed) return
@@ -208,7 +218,9 @@ export class CodexServer extends StandInTool {
     this.handlers.onExit(1, false)
   }
   notify(): void {}
-  respond(): void {}
+  respond(id: number): void {
+    for (const card of [`child-${id}`, `own-${id}`]) this.cards.delete(card)
+  }
   stderrTail(): string {
     return ''
   }
@@ -256,15 +268,17 @@ class AcpAgent extends StandInTool {
     this.running = []
     this.peer.release('session/prompt', { error: { code: -32003, message: 'limit reached' } })
   }
-  private cards = 0
+  private asked = 0
   override asks(): void {
-    void this.peer.ask('session/request_permission', {
+    const card = `card-${++this.asked}`
+    this.opens(card, this.peer.ask('session/request_permission', {
       sessionId: 'ses',
-      toolCall: { toolCallId: `card-${++this.cards}`, title: 'touch x', kind: 'execute', rawInput: { command: 'touch x' } },
+      toolCall: { toolCallId: card, title: 'touch x', kind: 'execute', rawInput: { command: 'touch x' } },
       options: [{ optionId: 'once', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }],
-    })
+    }))
   }
   crash(): void {
+    this.cards.clear()
     this.peer.exit(1)
   }
   override picks(): void {

@@ -112,6 +112,7 @@ export class SessionEvents {
     let e = raw.type === 'files_touched' ? this.projectRelative(raw) : raw
     if (from && e.type === 'background_tasks' && this.host.handles.get(e.sessionId) !== from) return this.setAsideTasks(e)
     if (from && e.sessionId && this.host.handles.get(e.sessionId) !== from && !CLOSES_ON_SCREEN.has(e.type)) return null
+    if (from && opensCard(e) && this.own().processes.processesClosing.has(from.sessionId)) return null
     if (e.type === 'error') e = this.own().turnContinue.hold(e)
     if (e.sessionId) this.own().turnContinue.observe(e)
     const start = e.sessionId ? this.host.starting.get(e.sessionId) : undefined
