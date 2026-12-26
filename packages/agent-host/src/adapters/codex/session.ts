@@ -15,7 +15,6 @@ import { reconcileOpenedThread, threadSettingsChanged, threadSettingsOf, type Co
 import { CodexRequestInputs } from './token-readings.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { RetryActivity } from '../retry-activity.js'
-import { personsWords } from '../session-kit.js'
 import { sandboxConfig, type SandboxGit } from './sandbox.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { CodexRequests } from './server-requests.js'
@@ -26,7 +25,7 @@ import { threadIdOf, turnIdOf } from './turn-reads.js'
 import { initializeAppServer, resumeFailure, resumeThreadParams, startThreadParams } from './thread-open.js'
 import { watchBackgroundResume } from './background-resume.js'
 import { keepAttachedAppMarks } from '../tool-titles.js'
-import { MidTurnLedger } from '../core/mid-turn-ledger.js'
+import { idsOf, MidTurnLedger } from '../core/mid-turn-ledger.js'
 import type { MidTurnInput } from '../core/seam.js'
 
 export const LAZY_RESUME_WAIT_MS = 3_000
@@ -115,7 +114,7 @@ export class CodexSession implements SessionHandle {
         for (const e of this.childThreads.children.release('Ended with the session process')) this.emit(e)
       },
       close: () => this.close(),
-    })
+    }, opts.inputs)
     this.ready = this.ledger.ready
   }
 
@@ -218,7 +217,7 @@ export class CodexSession implements SessionHandle {
         if (group) {
           this.inputGroups.delete(p.item.clientId)
           if (this.ledger.taken(group, p.turnId)) this.threadWritten()
-          if (opening) this.announceStart(group.flatMap((i) => (i.receipt ? [i.receipt.id] : i.name ? [i.name] : [])))
+          if (opening) this.announceStart(idsOf(group))
         }
       }
     }
@@ -293,8 +292,8 @@ export class CodexSession implements SessionHandle {
     return this.startInputs
   }
 
-  send(text: string, opts?: { origin?: InputOrigin; words?: string; id?: string; attachments?: readonly Attachment[] }): void {
-    this.ledger.send(withAttachmentPaths(text, opts?.attachments), opts?.id, personsWords(text, opts))
+  send(text: string, opts?: { id?: string; attachments?: readonly Attachment[] }): void {
+    this.ledger.send(withAttachmentPaths(text, opts?.attachments), opts?.id)
   }
 
   queuedInputs(): number {
@@ -323,7 +322,7 @@ export class CodexSession implements SessionHandle {
       return { answer, blocking: true }
     }
     if (command) return { answer: command.request }
-    const clientId = inputs.find((i) => i.receipt)?.receipt?.id ?? inputs.find((i) => i.name)?.name
+    const clientId = inputs.find((i) => i.receipt)?.receipt?.id ?? idsOf(inputs)[0]
     if (clientId) this.inputGroups.set(clientId, [...inputs])
     const answer = this.client
       .request('turn/start', {

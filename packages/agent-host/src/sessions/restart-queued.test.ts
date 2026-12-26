@@ -234,13 +234,13 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     expect(said()).toEqual([])
   })
 
-  it('a change of permission does not wait: what Centralu had not handed over yet is said, the ask stays open and the session has not failed', async () => {
+  it('a change of permission does not wait: a compaction Centralu had not handed over yet is no message to resend, the ask stays open and the session has not failed', async () => {
     await host.sessionSettings.updateSettings(id, { permissionPreset: 'auto' })
     host.context.compact(id)
     const before = cli.runs.length
     ends()
     await eventually(() => cli.runs.length === before + 1)
-    await eventually(() => said().length === 1)
+    expect(said()).toEqual([])
     expect(owes()).toEqual([asked])
     expect(session().state).not.toBe('error')
     expect(session().interruption ?? null).toBeNull()
@@ -326,12 +326,6 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
         await person('first')
         await hears(spoken, speaks)
       },
-      'a sign-in refresh failed it halfway and it is to be sent again': async () => {
-        const first = await person('first')
-        await hears(spoken, speaks)
-        await hears((e) => e.type === 'notice' && e.label === 'sign-in refresh', () =>
-          run().say({ type: 'result', subtype: 'success', is_error: true, result: 'Another Claude Code process is refreshing the sign-in', user_message_uuids: [first.uuid], modelUsage: {}, total_cost_usd: 0 }))
-      },
       'the CLI runs a turn of its own before the message': async () => {
         await person('first')
         await hears(spoken, () => run().say({ type: 'assistant', parent_tool_use_id: null, message: { id: `m${++messages}`, role: 'assistant', content: [{ type: 'text', text: 'a schedule fired' }] } }))
@@ -343,6 +337,18 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
         await eventually(() => run().read.length === before + 1)
       },
     }
+    it('an update does not continue a turn that a sign-in refresh failed: its message goes back instead (#3305)', async () => {
+      await restsOnCliWithReceipts()
+      const first = await person('first')
+      await hears(spoken, speaks)
+      await hears((e) => e.type === 'notice' && e.label === 'sign-in refresh', () =>
+        run().say({ type: 'result', subtype: 'success', is_error: true, result: 'Another Claude Code process is refreshing the sign-in', user_message_uuids: [first.uuid], modelUsage: {}, total_cost_usd: 0 }))
+      await nextHost(true)
+      expect(folder.turns()).toBeNull()
+      expect(session()).toMatchObject({ state: 'waiting_input', ...LOST })
+      expect(events.flatMap((e) => (e.type === 'notice' && e.sessionId === id && e.undelivered ? [e.undelivered] : []))).toEqual([['first']])
+    })
+
     it.each(Object.keys(begins))('an update still continues the turn when %s, and a message queued behind it is handed back', async (how) => {
       await restsOnCliWithReceipts()
       await begins[how]!()

@@ -7,12 +7,12 @@ import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 import { ClaudeLinks } from './exe-link.js'
 import { StartGate } from './start-gate.js'
 import type { UsageQuery } from './usage.js'
-import type { AgentProcess, CreateSessionOpts, Disposed, EventSink, InputOrigin, SessionHandle } from '../contract.js'
+import type { AgentProcess, CreateSessionOpts, EventSink, InputOrigin, SessionHandle } from '../contract.js'
 import { startToolProcess, toolNotInstalled } from '../core/tool-process.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { ClaudeStreamNormalizer } from './normalize.js'
 import { noCodeIntelligenceSettings } from './lsp-plugins.js'
-import { adapterNotice, couldNotStop, personsWords, stopUndelivered, undeliveredNotice } from '../session-kit.js'
+import { adapterNotice, couldNotStop, QUEUED_AT_STOP } from '../session-kit.js'
 import { MidTurnLedger } from '../core/mid-turn-ledger.js'
 import { ClaudeCards } from './session-cards.js'
 import { ClaudeServers } from './session-servers.js'
@@ -37,6 +37,7 @@ function isGoalCommand(text: string): boolean {
 const CLAUDE_TURN = 'claude'
 
 const ofPerson = (input: ClaudeInput): boolean => !input.quiet && !input.parentNote
+const uuidsOf = (inputs: readonly ClaudeInput[]): string[] => inputs.map((input) => input.uuid)
 
 const PROCESS_LOST = 'The session process ended before this agent reported back'
 
@@ -60,7 +61,7 @@ export class ClaudeSession implements SessionHandle {
   externalId: string | null = null
   private queue: ClaudeInput[] = []
   private readonly ledger: MidTurnLedger
-  private personInputs = new Map<string, ClaudeInput & { begun?: true }>()
+  private personInputs = new Map<string, ClaudeInput>()
   private turnInput: string | null = null
   private readonly readInputs: string[] = []
   private toldReads = false
@@ -269,12 +270,12 @@ export class ClaudeSession implements SessionHandle {
       this.toldReads = true
       const id = this.raceRetry.ownId(m.command_uuid)
       this.readInputs.push(id)
-      this.begun(id)
+      this.opts.inputs?.took([id])
     }
     if (this.ledger.turnRunning) this.ledger.read(this.readInputs.splice(0))
     if (m.user_message_uuid) {
       this.ledger.accept(m.user_message_uuid)
-      this.begun(m.user_message_uuid)
+      this.opts.inputs?.took([m.user_message_uuid])
       if (!this.quiet.has(m.user_message_uuid)) this.turnInput = m.user_message_uuid
     }
     if (m.type === 'system' && m.subtype === 'init') this.onInit(m)
@@ -295,6 +296,7 @@ export class ClaudeSession implements SessionHandle {
       this.turnNamed = false
     }
     const retrying = m.type === 'result' && this.raceRetry.afterResult(msg as RaceMsg)
+    if (retrying) this.opts.inputs?.lost(uuidsOf(this.raceRetry.held))
     const took = !retrying && this.tracks ? (Array.isArray(m.user_message_uuids) ? m.user_message_uuids.filter((id): id is string => typeof id === 'string') : []) : null
     if (m.type === 'result' && !retrying) {
       const result = msg as { user_message_uuid?: string; user_message_uuids?: string[] }
@@ -381,7 +383,7 @@ export class ClaudeSession implements SessionHandle {
     }
   }
 
-  send(text: string, opts?: { origin?: InputOrigin; words?: string; id?: string; quiet?: boolean; ahead?: string; attachments?: readonly Attachment[] }): void {
+  send(text: string, opts?: { origin?: InputOrigin; id?: string; quiet?: boolean; ahead?: string; attachments?: readonly Attachment[] }): void {
     this.sendInput({
       text: withAttachmentPaths(text, opts?.attachments),
       uuid: opts?.id !== undefined && isUuid(opts.id) ? opts.id : centraluInputId(),
@@ -389,7 +391,6 @@ export class ClaudeSession implements SessionHandle {
       ...(opts?.origin ? { origin: opts.origin } : {}),
       ...(opts?.quiet ? { quiet: true } : {}),
       ...(opts?.ahead ? { ahead: opts.ahead } : {}),
-      ...personsWords(text, opts),
     })
   }
 
@@ -406,18 +407,9 @@ export class ClaudeSession implements SessionHandle {
   }
 
   private answered(id: string): void {
+    this.opts.inputs?.took([id])
     this.personInputs.delete(id)
     this.quiet.answeredWith(id)
-  }
-
-  private begun(id: string): void {
-    const input = this.personInputs.get(id)
-    if (input) this.personInputs.set(id, { ...input, begun: true })
-  }
-
-  private takenInputs(): string[] {
-    if (!this.turnStart.receipts) return this.answeredInputs()
-    return [...this.personInputs].flatMap(([id, input]) => (input.begun ? [id] : []))
   }
 
   private answeredInputs(): string[] {
@@ -472,6 +464,7 @@ export class ClaudeSession implements SessionHandle {
           this.sessionId,
           "This Claude Code does not offer /goal to Centralu (it is not in the CLI's command list) — update Claude Code to use goals here. Sent as a message, the model would only pretend to keep one.",
         ))
+        this.opts.inputs?.took([input.uuid])
         if (!this.ledger.turnRunning) this.emit({ type: 'turn_complete', sessionId: this.sessionId })
         return
       }
@@ -557,7 +550,7 @@ export class ClaudeSession implements SessionHandle {
       for (const input of this.queue) this.withdrawn(input.uuid)
       this.queue = this.queue.filter((input) => input.quiet)
     }
-    this.reportUndelivered(held.length, held.flatMap((input) => input.words ?? []))
+    this.opts.inputs?.dropped(uuidsOf(held), QUEUED_AT_STOP)
     this.opts.apps?.cancelAll()
     this.raceRetry.cancel()
     this.cards.releaseApprovals('Stopped by user')
@@ -570,17 +563,11 @@ export class ClaudeSession implements SessionHandle {
     const cancelled = (response as { cancelled?: unknown } | undefined)?.cancelled
     if (Array.isArray(cancelled)) {
       const ids = cancelled.filter((id): id is string => typeof id === 'string').map((id) => this.raceRetry.ownId(id))
-      let count = 0
-      const mine: string[] = []
       for (const id of ids) {
         this.withdrawn(id)
-        const input = this.personInputs.get(id)
-        if (!input) continue
         this.personInputs.delete(id)
-        count++
-        if (input.words !== undefined) mine.push(input.words)
       }
-      this.reportUndelivered(count, mine)
+      this.opts.inputs?.dropped(ids, QUEUED_AT_STOP)
       for (const again of this.quiet.cancelled(ids)) this.deliver(again)
     }
     if (this.ledger.turnRunning && this.turnInput === null && !this.turnNamed) this.neverBegan()
@@ -611,18 +598,12 @@ export class ClaudeSession implements SessionHandle {
   private notStarted(): void {
     if (this.closed || this.untrackedInputs() + this.ledger.untaken === 0) return
     const within = `in ${TURN_START_MS / 1000} s`
-    const lost = [...this.personInputs.values(), ...this.queue.filter(ofPerson)]
+    this.opts.inputs?.dropped([...this.personInputs.keys(), ...uuidsOf(this.queue)], `got no turn from Claude Code ${within}`)
     this.queue = this.queue.filter((input) => input.quiet)
     this.personInputs.clear()
     this.ledger.failTracked(new Error(`Claude Code started no turn for it ${within}`))
-    const said = undeliveredNotice(this.sessionId, lost.length, `got no turn from Claude Code ${within}`, lost.flatMap((input) => input.words ?? []))
     const error = { code: 'internal' as const, message: `Claude Code started no turn for its input ${within}, so it did not run`, retryable: true }
-    this.ledger.endSaid([...(said ? [said] : []), { type: 'error', sessionId: this.sessionId, error }], undefined, null)
-  }
-
-  private reportUndelivered(count: number, mine: readonly string[]): void {
-    const said = stopUndelivered(this.sessionId, count, mine)
-    if (said) this.emit(said)
+    this.ledger.endSaid([{ type: 'error', sessionId: this.sessionId, error }], undefined, null)
   }
 
   async stopBackgroundTask(taskId: string): Promise<void> {
@@ -630,23 +611,20 @@ export class ClaudeSession implements SessionHandle {
     await this.query.stopTask(taskId)
   }
 
-  async dispose(): Promise<Disposed> {
+  async dispose(): Promise<void> {
     this.turnStart.stop()
     this.ledger.close(new Error('The session closed before the parent note finished'))
     this.stopMidTurnRead()
     this.notify?.()
     this.settleGoalKnown()
     this.opts.apps?.close()
-    for (const id of this.takenInputs()) this.personInputs.delete(id)
-    const inputs = [...this.personInputs.values(), ...this.queue.splice(0), ...this.raceRetry.held, ...this.gated.splice(0)]
-    const held = [...new Map(inputs.map((input) => [input.uuid, input])).values()]
-    const unbegun = !this.turnNamed && !this.raceRetry.sentAgain && held.some((input) => input.uuid === this.turnInput && input.words !== undefined)
+    if (!this.turnStart.receipts) this.opts.inputs?.took(this.answeredInputs())
     this.personInputs.clear()
+    this.queue = []
+    this.gated.length = 0
     this.raceRetry.cancel()
     this.cards.releaseApprovals('Session closed')
     this.cards.releaseQuestions('Session closed')
-    const said = undeliveredNotice(this.sessionId, held.length, 'were still queued when the session closed', held.flatMap((input) => input.words ?? []), true)
-    if (said) this.emit(said)
     this.releaseAgents('The session closed before this agent reported back')
     if (this.query) {
       liveQueries.delete(this.query)
@@ -657,7 +635,6 @@ export class ClaudeSession implements SessionHandle {
         void ended.then(() => this.launch.closing.delete(ended))
       }
     }
-    if (unbegun) return 'turn_unbegun'
   }
 
   private releaseAgents(why: string): void {

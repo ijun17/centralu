@@ -1,18 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { STOP_NOT_CONFIRMED_LABEL, type Attachment, type NormalizedEvent } from '@cc/protocol'
-import { withAttachmentPaths, type InputOrigin } from './contract.js'
+import { STOP_NOT_CONFIRMED_LABEL, type NormalizedEvent } from '@cc/protocol'
 
 let notices = 0
 
 export function adapterNotice(sessionId: string, text: string): NormalizedEvent {
   return { type: 'message_delta', sessionId, role: 'assistant', messageId: `centralu-notice-${++notices}`, text }
-}
-
-export type PersonsWords = { readonly words?: string }
-
-export function personsWords(text: string, opts: { origin?: InputOrigin; words?: string; attachments?: readonly Attachment[] } = {}): PersonsWords {
-  const words = opts.words ?? (opts.origin?.kind === 'human' ? text : undefined)
-  return words === undefined ? {} : { words: withAttachmentPaths(words, opts.attachments) }
 }
 
 export function undeliveredNotice(sessionId: string, count: number, when: string, mine: readonly string[], closed = false): NormalizedEvent | null {
@@ -22,9 +14,7 @@ export function undeliveredNotice(sessionId: string, count: number, when: string
   return { type: 'notice', sessionId, level: 'warning', text, ...(back.length > 0 ? { undelivered: back, ...(closed ? { closed } : {}) } : {}) }
 }
 
-export function stopUndelivered(sessionId: string, count: number, mine: readonly string[]): NormalizedEvent | null {
-  return undeliveredNotice(sessionId, count, 'were still queued when the turn stopped', mine)
-}
+export const QUEUED_AT_STOP = 'were still queued when the turn stopped'
 
 export class PendingCards<T> {
   private readonly cards = new Map<string, T>()

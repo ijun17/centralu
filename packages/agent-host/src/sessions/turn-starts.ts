@@ -1,39 +1,79 @@
-import type { TurnBy } from '@cc/protocol'
-
-const KEPT_INPUTS = 1_000
+import type { NormalizedEvent, TurnBy } from '@cc/protocol'
+import type { InputReports } from '../adapters/contract.js'
+import { undeliveredNotice } from '../adapters/session-kit.js'
 
 export type InputSource = TurnBy | 'centralu'
 
-export class TurnStarts {
-  private readonly inputs = new Map<string, InputSource>()
-  private readonly running = new Map<string, TurnBy>()
+type Input = { sessionId: string; source: InputSource; row: number | null; taken: boolean }
 
-  noted(inputId: string, source: InputSource): void {
-    this.inputs.delete(inputId)
-    this.inputs.set(inputId, source)
-    for (const id of this.inputs.keys()) {
-      if (this.inputs.size <= KEPT_INPUTS) break
-      this.inputs.delete(id)
+export class TurnStarts {
+  private readonly inputs = new Map<string, Input>()
+  private readonly running = new Map<string, { by: TurnBy | null; inputs: readonly string[] }>()
+
+  constructor(
+    private readonly wordsIn: (sessionId: string, row: number) => string | null,
+    private readonly say: (e: NormalizedEvent) => void,
+  ) {}
+
+  given(sessionId: string, inputId: string, source: InputSource, row: number | null, atRest: boolean): void {
+    this.inputs.set(inputId, { sessionId, source, row, taken: false })
+    if (atRest) this.running.set(sessionId, { by: null, inputs: [...(this.running.get(sessionId)?.inputs ?? []), inputId] })
+  }
+
+  reports(sessionId: string): InputReports {
+    const mark = (ids: readonly string[], taken: boolean) => {
+      for (const id of ids) {
+        const input = this.inputs.get(id)
+        if (input) input.taken = taken
+      }
+    }
+    return {
+      took: (ids) => mark(ids, true),
+      lost: (ids) => mark(ids, false),
+      dropped: (ids, when, closed) => this.giveBack(sessionId, ids, when, closed),
     }
   }
 
+  closed(sessionId: string): { unbegun: boolean } {
+    const opening = (this.running.get(sessionId)?.inputs ?? []).flatMap((id) => this.inputs.get(id) ?? [])
+    const ids = this.of(sessionId)
+    this.giveBack(sessionId, ids, 'were still queued when the session closed', true)
+    for (const id of ids) this.inputs.delete(id)
+    return { unbegun: opening.some((i) => i.row !== null) && opening.every((i) => !i.taken) }
+  }
+
+  private giveBack(sessionId: string, ids: readonly string[], when: string, closed?: boolean): void {
+    const back = ids.flatMap((id) => {
+      const input = this.inputs.get(id)
+      if (!input || input.taken) return []
+      this.inputs.delete(id)
+      return input.row ?? []
+    }).sort((a, b) => a - b)
+    const said = undeliveredNotice(sessionId, back.length, when, back.flatMap((row) => this.wordsIn(sessionId, row) ?? []), closed)
+    if (said) this.say(said)
+  }
+
   opened(sessionId: string, started: readonly string[], previous: TurnBy | null): void {
-    const own = started.filter((id) => this.inputs.get(id) !== 'centralu')
-    const by = own.length > 0 ? (own.every((id) => this.inputs.get(id) === 'agentMail') ? 'agentMail' : 'person') : started.length > 0 ? previous : 'person'
-    if (by === null) this.running.delete(sessionId)
-    else this.running.set(sessionId, by)
+    const own = started.filter((id) => this.inputs.get(id)?.source !== 'centralu')
+    const by = own.length > 0 ? (own.every((id) => this.inputs.get(id)?.source === 'agentMail') ? 'agentMail' : 'person') : started.length > 0 ? previous : 'person'
+    this.running.set(sessionId, { by, inputs: started })
   }
 
   joinedByPerson(sessionId: string): void {
-    if (this.running.has(sessionId)) this.running.set(sessionId, 'person')
+    const turn = this.running.get(sessionId)
+    if (turn?.by) turn.by = 'person'
   }
 
   ended(sessionId: string, taken: readonly string[] | null | undefined): TurnBy | null {
-    const by = this.running.get(sessionId) ?? null
+    const by = this.running.get(sessionId)?.by ?? null
     this.running.delete(sessionId)
-    const took = taken ?? []
-    const personJoined = took.some((id) => this.inputs.get(id) === 'person')
+    const took = taken ?? this.of(sessionId).filter((id) => this.inputs.get(id)?.taken)
+    const personJoined = !!taken?.some((id) => this.inputs.get(id)?.source === 'person')
     for (const id of took) this.inputs.delete(id)
     return by === null ? null : personJoined ? 'person' : by
+  }
+
+  private of(sessionId: string): string[] {
+    return [...this.inputs].flatMap(([id, input]) => (input.sessionId === sessionId ? [id] : []))
   }
 }

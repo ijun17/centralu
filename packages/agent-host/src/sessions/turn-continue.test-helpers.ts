@@ -1,5 +1,5 @@
 import type { AdapterCapabilities, ToolName } from '@cc/protocol'
-import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary, InputObserver, SessionHandle } from '../adapters/contract.js'
+import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary, InputObserver, InputReports, SessionHandle } from '../adapters/contract.js'
 import { RETRY_NOTE } from '../adapters/input-receipts.js'
 
 export class Handle implements SessionHandle {
@@ -7,15 +7,17 @@ export class Handle implements SessionHandle {
   constructor(
     readonly sessionId: string,
     readonly emit: EventSink,
+    private readonly inputs?: InputReports,
   ) {}
   readonly sent: string[] = []
   stops = 0
   refuseSend = false
   sendTracked?: (text: string, observer?: InputObserver) => Promise<void>
   private pending: { fail(e: Error): void } | null = null
-  send(text: string) {
+  send(text: string, opts?: { id?: string }) {
     if (this.refuseSend && text !== RETRY_NOTE) throw new Error('the tool refused the message')
     this.sent.push(text)
+    if (opts?.id) this.inputs?.took([opts.id])
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
   slowTake(begins = true): () => void {
@@ -65,7 +67,7 @@ export class Adapter implements AgentAdapter {
   }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
     if (this.failCreate) throw new Error('the tool will not start')
-    const h = new Handle(opts.sessionId, emit)
+    const h = new Handle(opts.sessionId, emit, opts.inputs)
     this.created.push(h)
     return h
   }

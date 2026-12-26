@@ -63,14 +63,14 @@ describe('nothing else is stamped', () => {
     expect(notice).toHaveBeenCalled()
     expect(adapter.last!.sent).toEqual(['[Centralu] Notice: Your root mini apps are gone.\n\nhello', 'hello again'])
     expect(adapter.last!.origins).toEqual([undefined, human])
-    expect(adapter.last!.words).toEqual(['hello', undefined])
+    expect(adapter.last!.byPerson).toEqual([true, false])
   })
 
   it('a send with no flag: a Centralu frame the host sends on the person\'s click', async () => {
     const s = await session()
     await mgr.inputs.send(s.id, '[Centralu] A frame')
     expect(adapter.last!.origins).toEqual([undefined])
-    expect(adapter.last!.words).toEqual([undefined])
+    expect(adapter.last!.byPerson).toEqual([false])
   })
 
   it('an inline app view\'s message', async () => {

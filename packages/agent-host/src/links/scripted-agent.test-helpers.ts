@@ -1,5 +1,5 @@
 import type { AdapterCapabilities, ApprovalDecision, Attachment, QuestionAnswer, ToolName } from '@cc/protocol'
-import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionHandle, type SessionToolCalls } from '../adapters/contract.js'
+import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputReports, type SessionHandle, type SessionToolCalls } from '../adapters/contract.js'
 
 class ScriptedHandle implements SessionHandle {
   readonly externalId: string
@@ -24,6 +24,7 @@ class ScriptedHandle implements SessionHandle {
     private readonly queueBehind = false,
     holdNext = false,
     private readonly tools?: SessionToolCalls,
+    private readonly inputs?: InputReports,
   ) {
     this.externalId = `scripted-${sessionId}`
     this.hold = holdNext
@@ -50,6 +51,7 @@ class ScriptedHandle implements SessionHandle {
 
   send(words: string, opts?: { id?: string; attachments?: readonly Attachment[] }): void {
     const text = withAttachmentPaths(words, opts?.attachments)
+    if (opts?.id) this.inputs?.took([opts.id])
     if (this.queueBehind && (this.open || this.opening)) {
       this.held.push({ text, ...(opts?.id ? { id: opts.id } : {}) })
       if (!this.open && !this.announced) {
@@ -201,7 +203,7 @@ export class ScriptedAdapter implements AgentAdapter {
 
   async createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle> {
     this.created.push(opts.sessionId)
-    const handle = new ScriptedHandle(opts.sessionId, emit, this.immediate, this.queueBehind, this.holdNext, opts.centraluTools)
+    const handle = new ScriptedHandle(opts.sessionId, emit, this.immediate, this.queueBehind, this.holdNext, opts.centraluTools, opts.inputs)
     this.handles.set(opts.sessionId, handle)
     return handle
   }

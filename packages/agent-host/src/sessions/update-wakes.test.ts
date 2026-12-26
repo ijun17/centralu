@@ -25,8 +25,9 @@ class Handle implements SessionHandle {
   ) {
     this.externalId = opts.resumeExternalId ?? `ext-${sessionId}`
   }
-  send(text: string) {
+  send(text: string, opts?: { id?: string }) {
     this.sent.push(text)
+    if (opts?.id) this.opts.inputs?.took([opts.id])
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
   answer() {
@@ -171,17 +172,17 @@ function engine(n: number) {
 }
 
 describe('the sessions an update stopped wake a few at a time (#1913)', { timeout: 30_000 * SLOW }, () => {
-  it.each<[string, (h: Handle) => void]>([
+  it.each<[string, (h: Handle, mgr: TestHost) => void]>([
     ['', () => {}],
     [', its tool having ended a turn of its own', (h) => h.finish()],
-    [', its tool saying a newer message never began (#3155)', (h) => Object.assign(h, { dispose: async () => 'turn_unbegun' })],
+    [', a newer message having gone back to the person (#3155)', (h, mgr) => mgr.events.turnStarts.given(h.sessionId, 'newer', 'person', 1, true)],
   ])('a turn an update cut goes on after a second update that came while its session still read its history%s', async (_, before) => {
     const { store, folder, ids } = await updated(1, 0)
     const id = ids.cut[0]!
     const second = host(store, folder)
     const history = heldHistory(second)
     await history.reading
-    before(second.adapter.handles.get(id)!)
+    before(second.adapter.handles.get(id)!, second.mgr)
     second.mgr.tenure.stopForUpdate()
     const leaving = second.mgr.tenure.disposeAll()
     await new Promise(setImmediate)

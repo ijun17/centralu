@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { SessionHandle } from '../contract.js'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
+import { hosted } from '../input-host.test-helpers.js'
 
 type Input = { uuid: string; shouldQuery?: boolean; message: { content: { text: string }[] } }
 const cli = vi.hoisted(() => ({
@@ -59,7 +60,7 @@ async function session(id: string, agentVersion?: string) {
   cli.read.length = 0
   const events: NormalizedEvent[] = []
   const opts = { sessionId: id, cwd: '/tmp', permissionPreset: 'auto' as const, ...(agentVersion ? { agentVersion } : {}) }
-  const handle = await new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 10 }).createSession(opts, (e) => events.push(e))
+  const handle = await hosted((o, emit) => new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 10 }).createSession(o, emit), opts, (e) => events.push(e))
   return { handle, events }
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
+import { hosted } from '../input-host.test-helpers.js'
 
 const control = vi.hoisted(() => ({
   endStream: () => {},
@@ -191,7 +192,8 @@ describe('when a claude stream ends without warning', () => {
   it('reports the loss when closing with a message still in the queue — staying silent would just reproduce the original bug', async () => {
     const events: NormalizedEvent[] = []
     const adapter = new ClaudeAdapter(CLAUDE_CLI)
-    const handle = await adapter.createSession(
+    const handle = await hosted(
+      adapter.createSession.bind(adapter),
       { sessionId: 's3', cwd: '/tmp', permissionPreset: 'ask' },
       (e) => events.push(e),
     )
@@ -214,7 +216,8 @@ describe('claude /goal — passed through when the CLI offers it, refused when i
   const start = async (sessionId: string, extra: Record<string, unknown> = {}) => {
     const events: NormalizedEvent[] = []
     control.inputs = []
-    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession(
+    const handle = await hosted(
+      (o, emit) => new ClaudeAdapter(CLAUDE_CLI).createSession(o, emit),
       { sessionId, cwd: '/tmp', permissionPreset: 'ask', ...extra },
       (e) => events.push(e),
     )

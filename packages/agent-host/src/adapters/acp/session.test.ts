@@ -14,6 +14,7 @@ import { servedTools } from '../../tools/runner.js'
 import { grokProfile } from '../grok/index.js'
 import { openCodeProfile } from '../opencode/index.js'
 import { antigravityProfile } from '../antigravity/index.js'
+import { hosted } from '../input-host.test-helpers.js'
 
 class FakeAdapter extends AcpAdapter {
   readonly tool = 'fake'
@@ -58,7 +59,7 @@ function world(script: PeerScript = base, opts: Partial<CreateSessionOpts> = {},
     return seen ? Promise.resolve(seen) : new Promise<NormalizedEvent>((resolve) => waiting.push({ pick, resolve }))
   }
   const adapter = new FakeAdapter(withProfile, spawn, 60_000)
-  const start = () => adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true, ...opts }, emit)
+  const start = () => hosted(adapter.createSession.bind(adapter), { sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true, ...opts }, emit)
   return { peers, events, event, start, adapter }
 }
 
@@ -1069,21 +1070,10 @@ describe('model and effort selection in ACP session', () => {
       peer.release('session/set_config_option', { result: {} })
       await new Promise((r) => setImmediate(r))
       peer.release('session/close', { result: null })
-      expect(await closed).toBe('turn_unbegun')
+      await closed
       await s.dispose()
       expect(handedBack(w)).toEqual(both)
       expect(peer.methods()).not.toContain('session/prompt')
-    })
-
-    it('leaves the turn to the host when it is not the person’s own: only what the person queued behind it goes back (#3155)', async () => {
-      const w = world((method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer)), {}, modelProfile)
-      const s = await w.start()
-      s.updateSettings!({ model: 'claude-opus-5-5' })
-      s.send('a mail')
-      s.send('then this', { origin: { kind: 'human' } })
-      await w.peers[0]!.next((m) => m.method === 'session/set_config_option')
-      expect(await s.dispose()).toBeUndefined()
-      expect(handedBack(w)).toEqual([expect.objectContaining({ undelivered: ['then this'] })])
     })
 
     it('goes back when the agent asks for a sign-in, which ends its process', async () => {
