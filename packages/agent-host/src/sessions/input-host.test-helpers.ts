@@ -1,7 +1,7 @@
 import { withAttachmentPaths, type Attachment, type NormalizedEvent } from '@cc/protocol'
-import { TurnStarts } from '../sessions/turn-starts.js'
-import type { CreateSessionOpts, EventSink, InputOrigin, InputReports, SessionHandle } from './contract.js'
-import { centraluInputId } from './input-receipts.js'
+import { TurnStarts } from './turn-starts.js'
+import type { CreateSessionOpts, EventSink, InputOrigin, InputReports, SessionHandle } from '../adapters/contract.js'
+import { centraluInputId } from '../adapters/input-receipts.js'
 
 type Given = { origin?: InputOrigin; words?: string; attachments?: readonly Attachment[]; ahead?: string; compact?: boolean; id?: string }
 type Sends = Pick<SessionHandle, 'send' | 'dispose'>

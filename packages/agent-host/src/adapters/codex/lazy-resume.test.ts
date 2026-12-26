@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { NO_GIT } from './no-git.test-helpers.js'
-import { hosted } from '../input-host.test-helpers.js'
+import { hosted } from '../../sessions/input-host.test-helpers.js'
 
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],

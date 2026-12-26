@@ -6,11 +6,12 @@ import type { ToolQueries } from './tool-queries.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionChildren } from './children/port.js'
 import { relative, resolve, sep } from 'node:path'
+import { z } from 'zod'
 import type { SessionRecord } from './session-record.js'
 import type { SessionCards } from './cards/port.js'
-import type { Attachment, Interruption, NormalizedEvent, SessionInfo, TurnBy, TurnWho } from '@cc/protocol'
+import type { Interruption, NormalizedEvent, SessionInfo, TurnBy, TurnWho } from '@cc/protocol'
 import { TurnStarts, type InputSource } from './turn-starts.js'
-import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, streamRowKind, type LiveStateFields } from '@cc/protocol'
+import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, streamRowKind, type LiveStateFields } from '@cc/protocol'
 import { withAttachmentPaths, type SessionHandle } from '../adapters/contract.js'
 import { centraluInputId } from '../adapters/input-receipts.js'
 import { gitHeadSha } from '../dev-services/git.js'
@@ -28,6 +29,7 @@ import type { SessionContext } from './context/port.js'
 import { notice as noticeHead } from '../kernel/notice.js'
 import type { SessionsModules } from './other-modules.js'
 
+const PersonsRow = z.object({ text: z.string(), byPerson: z.literal(true), attachments: z.array(Attachment).optional() })
 const QUIET = { origin: { kind: 'channel', server: 'centralu' }, quiet: true } as const
 
 export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'saveIfChanged' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts } & TurnHooksHost
@@ -211,8 +213,8 @@ export class SessionEvents {
   }
 
   private wordsIn(sessionId: string, row: number): string | null {
-    const said = this.host.store.messages.loadMessagesFrom(sessionId, row - 1, 1)[0]?.payload as { text: string; attachments?: Attachment[]; byPerson?: true } | undefined
-    return said?.byPerson ? withAttachmentPaths(said.text, said.attachments) : null
+    const { data } = PersonsRow.safeParse(this.host.store.messages.loadMessagesFrom(sessionId, row - 1, 1)[0]?.payload)
+    return data ? withAttachmentPaths(data.text, data.attachments) : null
   }
 
   private ownTurnEnded(sessionId: string, owned: TurnStarter | undefined): void {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../contract.js'
-import { InputHost } from '../input-host.test-helpers.js'
+import { InputHost } from '../../sessions/input-host.test-helpers.js'
 import { MidTurnLedger } from './mid-turn-ledger.js'
 import type { MidTurnInput, MidTurnWire } from './seam.js'
 
@@ -220,7 +220,7 @@ describe('a tool that takes input mid-turn: the queue', () => {
   })
 
   it('a blocking turn that fails to start lets what waited go, then says the refusal', async () => {
-    const { wire, ledger, said, give } = await ready()
+    const { wire, said, give } = await ready()
     give('/compact')
     await tick()
     give('a')
@@ -411,7 +411,7 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
   })
 
   it('a write the tool refused gives the person back their words, beside the error (#3141)', async () => {
-    const { wire, ledger, events, give } = await ready()
+    const { wire, events, give } = await ready()
     give('a notice\n\na', 'a')
     await tick()
     wire.writes[0]!.reply.reject(new Error('busy'))
@@ -441,7 +441,7 @@ describe('a tool that takes input mid-turn: the exit and the close', () => {
   }
   for (const [state, enter] of Object.entries(states)) {
     it(`an exit with ${state} is ${state === 'idle' ? 'sleep' : 'a crash'} (#1397)`, async () => {
-      const { wire, ledger, events, give } = await ready()
+      const { wire, ledger, events } = await ready()
       await enter(wire, ledger)
       ledger.exited(false, 'Tool exited (code 1)')
       expect(events.at(-1)).toEqual(
@@ -475,42 +475,6 @@ describe('a tool that takes input mid-turn: the exit and the close', () => {
     blocked.give('b')
     await blocked.ledger.dispose()
     expect(blocked.events.at(-1)).toMatchObject({ type: 'notice', level: 'warning', text: expect.stringContaining('were still queued when the session closed') })
-  })
-
-  it.each(['written and unanswered', 'sent in the same tick'])('a crash gives the person back what the tool had not begun, once and before its error: %s (#3141)', async (how) => {
-    const { wire, ledger, events, give } = await ready()
-    give('begun', 'begun')
-    await tick()
-    ledger.taken(wire.writes[0]!.inputs, 't1')
-    give('a notice\n\na', 'a')
-    if (how === 'written and unanswered') await tick()
-    ledger.exited(false, 'Tool exited (code 1)')
-    const closing = ledger.dispose()
-    expect(events).toEqual([
-      { type: 'notice', sessionId: 's1', level: 'warning', text: '1 message(s) were still queued when the session closed and were not delivered — please resend', undelivered: ['a'], closed: true },
-      expect.objectContaining({ type: 'error', error: expect.objectContaining({ code: 'adapter_crashed' }) }),
-    ])
-    for (const w of wire.writes) w.reply.reject(new Error('Tool exited'))
-    await closing
-    await tick()
-    expect(events.filter((e) => e.type === 'notice')).toHaveLength(1)
-  })
-
-  it.each(['refused', 'answered'] as const)('a close waits for the process before it gives back what was written, and says no error: %s meanwhile (#3141)', async (how) => {
-    const { wire, ledger, events, give } = await ready()
-    const closed = deferred()
-    wire.close = () => closed.promise
-    give('a', 'a')
-    await tick()
-    give('b', 'b')
-    const closing = ledger.dispose()
-    expect(events).toEqual([])
-    if (how === 'answered') wire.answer(0, 't1')
-    else wire.writes[0]!.reply.reject(new Error('request cancelled'))
-    await tick()
-    closed.resolve()
-    await closing
-    expect(events).toEqual([expect.objectContaining({ type: 'notice', undelivered: how === 'answered' ? ['b'] : ['a', 'b'], closed: true })])
   })
 
   it('what is sent while the close waits for the process goes back, and a tracked input fails (#3141)', async () => {

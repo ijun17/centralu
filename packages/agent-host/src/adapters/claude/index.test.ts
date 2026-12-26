@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
-import { hosted } from '../input-host.test-helpers.js'
+import { hosted } from '../../sessions/input-host.test-helpers.js'
 
 const control = vi.hoisted(() => ({
   endStream: () => {},

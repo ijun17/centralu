@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
+import { quietFor } from '../../../../tooling/test-timing.js'
 import { temporaryFolder } from '../adapters/frames/replay.test-helpers.js'
 import { forAll, type Rng } from '../property.test-helpers.js'
 import { acpAdapter, claudeSdk, standing, tellsTo, tools } from './message-fate.test-helpers.js'
@@ -48,7 +49,7 @@ const SESSIONS = 240
 const LENGTH = 14
 const settle = async (ticks = 12) => {
   for (let i = 0; i < ticks; i++) await new Promise((r) => setImmediate(r))
-  await new Promise((r) => setTimeout(r, 2))
+  await quietFor(2)
 }
 
 function runs(count: number): Run[] {
@@ -185,7 +186,8 @@ class Session {
     this.at = this.run.steps.length
     for (const [text, m] of this.messages) {
       const takenThenRefreshFailedThenItsProcessGone = m.refreshFailed && m.taken === 0
-      if (m.mail && !m.stopped && !takenThenRefreshFailedThenItsProcessGone && m.sent !== (m.taken > 0)) this.breaks('mail', `${text}: taken ${m.taken}, delivered ${m.sent}`)
+      const wrong = m.stopped ? m.sent && m.taken === 0 : m.sent !== (m.taken > 0)
+      if (m.mail && !takenThenRefreshFailedThenItsProcessGone && wrong) this.breaks('mail', `${text}: taken ${m.taken}, delivered ${m.sent}`)
       if (!m.mail && m.sent && m.taken + m.back === 0) this.breaks('neither', text)
     }
     if (continued && this.unbegun) this.breaks('update', `the tool ran nothing`)

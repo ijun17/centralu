@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { NormalizedEvent } from '@cc/protocol'
 import { eventually } from '../../../../../tooling/test-timing.js'
-import { hosted } from '../input-host.test-helpers.js'
+import { hosted } from '../../sessions/input-host.test-helpers.js'
 
 type Started = {
   at: number

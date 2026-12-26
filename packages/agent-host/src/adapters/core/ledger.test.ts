@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import { InputHost } from '../input-host.test-helpers.js'
+import { InputHost } from '../../sessions/input-host.test-helpers.js'
 import { CoreSession } from './ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
 

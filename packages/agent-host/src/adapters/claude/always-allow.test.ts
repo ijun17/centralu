@@ -3,7 +3,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { fakeClaudeSdk, type CanUseTool } from './claude-sdk-fake.test-helpers.js'
 import { answerOrCard } from '../approval-outcome.test-helpers.js'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
-import { hosted } from '../input-host.test-helpers.js'
+import { hosted } from '../../sessions/input-host.test-helpers.js'
 
 const sdk = vi.hoisted(() => ({ canUseTool: null as CanUseTool | null }))
 
