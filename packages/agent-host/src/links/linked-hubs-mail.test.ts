@@ -5,7 +5,7 @@ import { hubHost, machineHost } from './reverse-link.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { startingHub } from './starting-hub.js'
 import { peerAnswer, rpcError } from '../kernel/rpc-error.js'
-import { MailAcross, mailPeers } from '../mail/mail.test-helpers.js'
+import { MailAcross, mailPeers, NOTHING_KEPT } from '../mail/mail.test-helpers.js'
 
 afterEach(runCleanups)
 
@@ -80,6 +80,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
       records: {} as never,
       reach: { labelOf: () => 'child', projectOf: () => null, untrusted: () => false, projectLabel: (p) => p, mayWrite: () => null, isAssistant: () => false, gone: () => false, shownId: (a) => a },
       ownEntries: () => [],
+      settings: NOTHING_KEPT,
       soon: () => {},
     })
     a.linkUp(mailPeers({ hostId: 'hub-0000000f', selfName: () => 'Box', hubs, settings: { appSetting: () => (started ? JSON.stringify(started) : null) } }))
@@ -148,6 +149,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
       records: { messages: { message: () => undefined } } as never,
       reach: { labelOf: () => 'child', projectOf: () => null, untrusted: () => false, projectLabel: (p) => p, mayWrite: () => null, isAssistant: () => false, gone: () => false, shownId: (a) => a },
       ownEntries: () => [],
+      settings: NOTHING_KEPT,
       soon: () => {},
     })
     a.linkUp(mailPeers({ hostId: 'hub-0000000f', selfName: () => 'Box', hubs, settings: { appSetting: () => null } }))

@@ -24,7 +24,7 @@ const SESSIONS: Record<string, Sess> = {
   o: { name: 'orchestrated', projectId: 'p1', askedBy: 'orc' },
 }
 
-export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?: readonly string[]; extra?: Record<string, Sess>; texts?: MailTexts; signIns?: { signedOut(id: string): Promise<string | null> } } = {}) {
+export function hostWorld(opts: { hostId?: string; store?: Store; clock?: { t: number }; fromHub?: readonly string[]; extra?: Record<string, Sess>; texts?: MailTexts; signIns?: { signedOut(id: string): Promise<string | null> } } = {}) {
   const store = opts.store ?? new Store()
   for (const [id, trusted] of [['p1', true], ['p2', true], ['px', false]] as const) {
     if (!store.projects.listProjects().some((p) => p.id === id)) store.projects.addProject({ id, path: `/${id}`, name: id === 'px' ? 'Pex' : id, trusted })
@@ -54,7 +54,7 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
     ...(opts.signIns ? { signedOut: opts.signIns.signedOut.bind(opts.signIns) } : {}),
   }
   const m = hostMail(store, sessions, {
-    hostId: HOST,
+    hostId: opts.hostId ?? HOST,
     texts: opts.texts ?? FAKE_MAIL_TEXTS,
     now: () => clock.t,
     delivery: { schedule, secrets: { sweep: sweepSecrets } },

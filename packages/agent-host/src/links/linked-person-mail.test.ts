@@ -3,7 +3,7 @@ import { runCleanups } from './links-world.test-helpers.js'
 import { C1, H1, W1, hubHost, machineHost, remoteChild } from './reverse-link.test-helpers.js'
 import { startedByHubKey } from './starting-hub.js'
 import { PERSON, PERSON_ID, sessionAddress } from '../kernel/address.js'
-import { MailAcross, mailPeers, MailPerson, personSessions } from '../mail/mail.test-helpers.js'
+import { MailAcross, mailPeers, MailPerson, personSessions, NOTHING_KEPT } from '../mail/mail.test-helpers.js'
 import { LinkedHubs, MAIL_HUBS_KEY } from './linked-hubs.js'
 import { miniappsPeers, LinkedMiniapps } from '../miniapps/miniapps.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
@@ -217,7 +217,7 @@ describe('the person marks done a mail of a machine that is not connected (#2226
 
 describe('which hub a machine session’s mail to the person goes to (`MailAcross.personTarget`)', () => {
   const across = (peers: { hubs: string[]; started?: { id: string; name: string }; linked?: string[] }) => {
-    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, ownEntries: () => [] })
+    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, ownEntries: () => [], settings: NOTHING_KEPT })
     const peer = (id: string) => ({ id, name: `Hub ${id}`, label: id, reachable: true, you: 'm1', call: async () => undefined })
     a.linkUp({ selfName: () => 'Remote box', hubs: () => peers.hubs.map(peer), hub: (id) => ((peers.linked ?? peers.hubs).includes(id) ? peer(id) : undefined), startingHub: () => peers.started ?? null })
     return a
@@ -366,7 +366,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     const s = settings(JSON.stringify([{ id: 'hub-a', name: 'Desk', you: 'm1', at: Date.now() }]))
     const h = hubs(s)
     h.offer(2, { hub: { id: 'hub-b', name: 'Laptop' }, mail: true, you: 'm1' })
-    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, ownEntries: () => [] })
+    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, ownEntries: () => [], settings: NOTHING_KEPT })
     a.linkUp({ selfName: () => 'Remote box', hubs: () => h.mailHubs(), hub: (id) => h.peer(id), startingHub: () => null })
     expect(h.mailHubs().map((x) => [x.id, x.reachable])).toEqual([['hub-a', false], ['hub-b', true]])
     expect(a.personTarget('s', false)).toEqual({ several: true })
