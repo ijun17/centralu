@@ -255,7 +255,7 @@ test('A session whose events arrive first: an older-conversation path stands eve
       page.evaluate(async (id) => {
         const store = (window as any).__store
         await store.getState().loadOlder(id)
-        return store.getState().history[id].more
+        return store.getState().held[id][0].from > 1
       }, g),
     )
     .toBe(false)
@@ -269,8 +269,11 @@ test('A session whose events arrive first: an older-conversation path stands eve
   const stream = page.getByTestId('chat-stream')
   await expect(stream).toContainText('Noted.')
   await expect
-    .poll(() => page.evaluate((id) => (window as any).__store.getState().history[id], f))
-    .toMatchObject({ loading: false, more: false })
+    .poll(() => page.evaluate((id) => {
+      const { held, history } = (window as any).__store.getState()
+      return { loading: history[id]?.loading, from: held[id]?.[0]?.from }
+    }, f))
+    .toEqual({ loading: false, from: 1 })
   await expect(page.getByTestId('load-older')).toBeHidden()
   await expect(stream.getByTestId('msg-user').filter({ hasText: 'Make a note' })).toHaveCount(1)
   await openFolds(page)

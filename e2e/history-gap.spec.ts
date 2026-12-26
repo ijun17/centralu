@@ -33,7 +33,7 @@ async function jumpTo(page: Page, target: number, stored = ROWS, mix: Mix = { ki
           return { ...row, role: 'assistant', kind: 'text', payload: { text: `row ${seq}. ${'More words of this answer. '.repeat((seq * 7) % 40)}` } }
         }),
       )
-      store.setState({ chat: { ...store.getState().chat, [sid]: [] }, history: { ...store.getState().history, [sid]: undefined } })
+      store.setState({ chat: { ...store.getState().chat, [sid]: [] }, history: { ...store.getState().history, [sid]: undefined }, held: {} })
       await store.getState().loadHistory(sid)
       const load = m.messages.load.bind(m.messages)
       const w = window as any
@@ -59,7 +59,10 @@ async function jumpTo(page: Page, target: number, stored = ROWS, mix: Mix = { ki
 
 const jumpFarBack = (page: Page) => jumpTo(page, TARGET)
 
-const gap = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().history[sid].gap ?? null, id)
+const gap = (page: Page, id: string) => page.evaluate((sid) => {
+  const [above, below] = (window as any).__store.getState().held[sid]
+  return below ? { after: above.to, before: below.from } : null
+}, id)
 const line = (page: Page) => page.getByTestId('load-between')
 const lineHeight = (page: Page) => line(page).evaluate((el) => el.getBoundingClientRect().height)
 const heldLoads = (page: Page) => page.evaluate(() => (window as any).__held.length as number)
@@ -162,7 +165,7 @@ for (const { from, share, edge } of [
   })
 }
 
-const oldest = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().history[sid].oldestSeq as number, id)
+const oldest = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().held[sid][0].from as number, id)
 
 async function toTheTop(page: Page, by = 500) {
   const stream = page.getByTestId('chat-stream')

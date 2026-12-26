@@ -163,7 +163,7 @@ async function loadNewest(sessionId: string, platform: Platform, asking: Asking,
   )
   const page = await done
   if (!replaced()) line.ends()
-  if (!page) return fillNear(sessionId, set, get)
+  if (!page) return
   try {
     bumpChatKeysAbove(page.items)
     set((s) => {

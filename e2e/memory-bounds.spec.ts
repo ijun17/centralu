@@ -14,7 +14,8 @@ test('The conversation keeps row heights only for the rows of the session it sho
     }))
     store.setState({
       chat: { ...store.getState().chat, [sid]: chat },
-      history: { ...store.getState().history, [sid]: { oldestSeq: 1000, more: false, loading: false } },
+      held: { ...store.getState().held, [sid]: [{ from: 1, to: 1199 }] },
+      history: { ...store.getState().history, [sid]: { loading: false } },
     })
   }, long)
   const stream = page.getByTestId('chat-stream')
@@ -35,7 +36,8 @@ test('The conversation keeps row heights only for the rows of the session it sho
     const chat = [1, 2, 3].map((seq) => ({ kind: 'assistant', seq, storedSeq: seq, text: `short ${seq}.` }))
     store.setState({
       chat: { ...store.getState().chat, [sid]: chat },
-      history: { ...store.getState().history, [sid]: { oldestSeq: 1, more: false, loading: false } },
+      held: { ...store.getState().held, [sid]: [{ from: 1, to: 3 }] },
+      history: { ...store.getState().history, [sid]: { loading: false } },
     })
   }, short)
   await expect(stream).toContainText('short 3.')

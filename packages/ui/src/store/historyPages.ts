@@ -115,7 +115,7 @@ export function placeRows(have: ChatItem[], rows: ChatItem[]): ChatItem[] {
   let next = 0
   const placed = have.flatMap((it) => {
     const from = next
-    while (it.storedSeq !== undefined && (fresh[next]?.storedSeq ?? Infinity) < it.storedSeq) next++
+    while ((fresh[next]?.storedSeq ?? Infinity) < (it.storedSeq ?? 0)) next++
     return [...fresh.slice(from, next), it]
   })
   return [...placed, ...fresh.slice(next)]
@@ -135,7 +135,7 @@ export function pageOf(read: StoredMessage[], readItems: ChatItem[], { before = 
   return { msgs, items: readItems.filter((it) => inPage.has(it.storedSeq)), readItems }
 }
 
-export const pageReach = (msgs: readonly StoredMessage[]): Stretch => ({ from: msgs.length < HISTORY_PAGE ? 1 : (msgs[0]?.seq ?? 1), to: msgs.at(-1)?.seq ?? 0 })
+export const pageReach = (msgs: readonly StoredMessage[]): Stretch => ({ from: msgs[0]?.seq ?? 1, to: msgs.at(-1)?.seq ?? 0 })
 
 export function withRead(have: ChatItem[], { msgs, items, readItems }: ReturnType<typeof pageOf>): ChatItem[] {
   const first = msgs[0]?.seq ?? 0

@@ -29,7 +29,7 @@ const longAgo = (page: Page, sid: string, ask: string, answer: string) =>
       )
       const st = (window as any).__store
       const { chat, history } = st.getState()
-      st.setState({ chat: { ...chat, [s]: [] }, history: { ...history, [s]: undefined } })
+      st.setState({ chat: { ...chat, [s]: [] }, history: { ...history, [s]: undefined }, held: {} })
       return st.getState().loadHistory(s)
     },
     [sid, ask, answer] as const,

@@ -18,7 +18,8 @@ export function conversationCopiesTests() {
       chat[150] = { ...chat[150]!, seq: 160 }
       store.setState({
         chat: { ...store.getState().chat, [sid]: chat },
-        history: { ...store.getState().history, [sid]: { oldestSeq: 1, more: false, loading: false } },
+        held: { ...store.getState().held, [sid]: [{ from: 1, to: 200 }] },
+        history: { ...store.getState().history, [sid]: { loading: false } },
       })
     }, id)
     await expect(page.getByTestId('chat-stream')).toContainText('passage 200.')

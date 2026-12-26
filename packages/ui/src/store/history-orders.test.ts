@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, StoredMessage } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
 import { holdsRow } from './heldRows.js'
+import { GAP_ROW, missingAt, withGapRow } from './historyGap.js'
 import { useStore } from './store.js'
 import { resetStore, sessionInfo } from './store.test-helpers.js'
 
@@ -190,10 +191,8 @@ async function world(stored: number) {
       }
     },
     async scrollsThroughAll() {
-      for (let before = -1; before !== (s().chat[ID] ?? []).length; ) {
-        before = (s().chat[ID] ?? []).length
-        for (const edge of [undefined, 'before', 'after'] as const) await load(edge)
-      }
+      const lineDrawn = () => withGapRow(s().chat[ID] ?? [], missingAt(s(), ID, 'gap')).includes(GAP_ROW)
+      for (let i = 0; i < 50 && (missingAt(s(), ID, 'top') || lineDrawn()); i++) await load(lineDrawn() ? (['before', 'after'] as const)[i % 2] : undefined)
     },
   }
 }

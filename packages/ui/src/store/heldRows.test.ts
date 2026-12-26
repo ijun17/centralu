@@ -75,6 +75,38 @@ describe('what the window holds is counted from the numbers of the events (#3329
     expect(s().chat[ID]!.map(line)).toEqual([...texts(1, 149), 'one two ', ...texts(151, 300)])
   })
 
+  it('a late piece of a reply above the gap still grows it', async () => {
+    await opened(lines(10))
+    hears({ type: 'message_delta', role: 'assistant', seq: 11, text: 'one ', storedTextLength: 4 })
+    calls(12, 'c')
+    says(300)
+    hears({ type: 'message_delta', role: 'assistant', seq: 11, text: 'two ', storedTextLength: 8 })
+    expect(s().chat[ID]!.map(line)).toEqual([...texts(1, 10), 'one two ', 'c', 'line 300'])
+  })
+
+  it('an empty conversation holds no row: what was missed in it is above the first row heard', async () => {
+    const { mock } = await opened([])
+    mock.heldMessages.set(ID, lines(150))
+    says(151)
+    expect(held()).toEqual([{ from: 151, to: 151 }])
+    expect(windowOf(ID)).toMatchObject({ more: true, gap: undefined })
+  })
+
+  it('a message found by its id in a hole is not drawn there: the page that fills the hole brings it', async () => {
+    const { mock } = await opened(lines(10))
+    let id = ''
+    mock.agents.send = async (p) => {
+      id = p.id!
+      throw Object.assign(new Error('lost'), { code: 'connection_lost' })
+    }
+    mock.agents.sent = async () => ({ seq: 11 })
+    await s().send(ID, 'line 11')
+    mock.heldMessages.set(ID, lines(300).map((m) => (m.seq === 11 ? { ...m, payload: { text: 'line 11', inputId: id } } : m)))
+    mock.setConnectionState('resync_required')
+    await vi.waitFor(() => expect(s().chat[ID]!.map(line)).toEqual([...texts(1, 10), ...texts(201, 300)]))
+    expect(await readAll(ID)).toEqual(texts(1, 300))
+  })
+
   it.each([['all of them', 40], ['more than are kept for it', 2_100]])('events heard before their session is known count once it is: %s', async (_what, last) => {
     const mock = new MockPlatform()
     await s().attach(mock)
@@ -116,6 +148,54 @@ describe('what the window holds is counted from the numbers of the events (#3329
   })
 })
 
+describe('a page that lands late (#3329)', () => {
+  async function olderPageOut() {
+    const w = await opened(lines(400), 'box.other')
+    const land = w.holdNext()
+    const older = s().loadOlder(ID)
+    return { ...w, land: async () => (land(), older) }
+  }
+
+  it('is let go when the person has left and it touches nothing on hand', async () => {
+    const { land } = await olderPageOut()
+    s().focusSession('box.other')
+    await land()
+    expect(held()).toEqual([{ from: 351, to: 400 }])
+    expect(windowOf(ID)).toMatchObject({ more: true, gap: undefined, loading: false })
+  })
+
+  it('brings nothing back of a session that is gone', async () => {
+    const { land } = await olderPageOut()
+    hears({ type: 'session_deleted' })
+    await land()
+    for (const all of [s().chat, s().held, s().history]) expect(all).not.toHaveProperty(ID)
+  })
+
+  it('leaves another load that is on its way marked as such', async () => {
+    const { land, holdNext } = await olderPageOut()
+    const jumpLands = holdNext()
+    s().goToRow(ID, 50)
+    await land()
+    expect(windowOf(ID)).toMatchObject({ oldestSeq: 201, loading: true })
+    await s().loadHistory(ID, { rowsChanged: true })
+    expect(windowOf(ID).loading).toBe(true)
+    jumpLands()
+    await vi.waitFor(() => expect(held()).toEqual([{ from: 1, to: 150 }, { from: 201, to: 400 }]))
+    expect(windowOf(ID).loading).toBe(false)
+  })
+
+  it('claims no row beyond the hole it was asked for', async () => {
+    const { holdNext } = await opened(lines(50))
+    says(101, 105)
+    const land = holdNext()
+    const filling = s().loadOlder(ID, 'after')
+    says(121)
+    land()
+    await filling
+    expect(held()).toEqual([{ from: 1, to: 105 }, { from: 121, to: 121 }])
+  })
+})
+
 describe('what is read after a loss (#3329)', () => {
   const nearTheGap = () => s().keepFilled(ID, 'gap', () => s().loadOlder(ID, 'before'))
   const idle = () => new Promise((r) => setTimeout(r, 0))
@@ -127,12 +207,12 @@ describe('what is read after a loss (#3329)', () => {
     for (const missed of [50, 150]) {
       resetStore()
       const w = await opened(lines(100))
-      const leave = nearTheGap()
       w.mock.heldMessages.set(ID, lines(100 + missed))
       const land = w.holdNext()
       loses(w)
       says(101 + missed)
       expect(windowOf(ID).gap).toEqual({ after: 100, before: 101 + missed })
+      const leave = nearTheGap()
       await idle()
       const reads = () => w.load.mock.calls.filter(([p]) => p.sessionId === ID)
       expect(reads().map(([p]) => p.beforeSeq)).toEqual(reads().map(() => undefined))

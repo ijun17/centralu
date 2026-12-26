@@ -61,8 +61,8 @@ export function conversationEvent(
   const had = get().chat[sessionId]
   const hostSeq = 'seq' in e && typeof e.seq === 'number' ? e.seq : null
   const lost = hostSeq !== null && inHole(get().held[sessionId] ?? [], hostSeq)
-  const appended = lost ? (had ?? []) : stampNew(had ?? [], appendChat(had ?? [], e), Date.now())
-  const chat = had === undefined && appended.length === 0 ? undefined : appended
+  const appended = lost ? had : stampNew(had ?? [], appendChat(had ?? [], e), Date.now())
+  const chat = had === undefined && !appended?.length ? undefined : appended
   if (e.type === 'tool_call' && /(propose_mcp_server|propose_skill|centralu_run|__centralu)$/.test(e.summary.tool)) {
     if (proposalCalls.size >= PROPOSAL_CALLS_MAX) proposalCalls.delete(proposalCalls.values().next().value!)
     proposalCalls.add(`${sessionId}:${e.callId}`)
@@ -108,7 +108,7 @@ export function conversationEvent(
         : {}),
       ...(trimmed ? trimmedWindow({ ...st, held }, sessionId, trimmed) : {}),
       chat: chat === undefined ? st.chat : { ...st.chat, [sessionId]: trimmed ? trimmed.items : chat },
-      ...(lost || appended === had ? notedAside(st, sessionId, e) : {}),
+      ...(appended === had ? notedAside(st, sessionId, e) : {}),
       workingSince,
       ...(stop !== st.stopping[sessionId]
         ? { stopping: stop ? { ...st.stopping, [sessionId]: stop } : omitKey(st.stopping, sessionId) }

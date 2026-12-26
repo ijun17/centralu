@@ -270,7 +270,7 @@ test('reopening a session whose last turn runs past one page pins its question w
     }))
     m.heldMessages.set(sid, [{ sessionId: sid, seq: 1, role: 'user', kind: 'text', payload: { text: 'Fix the build' }, ts: Date.now() }, ...steps])
     const store = (window as any).__store
-    store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, history: {} })
+    store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, history: {}, held: {} })
     return store.getState().loadHistory(sid)
   }, id)
   await expect(page.getByTestId('msg-assistant').last()).toHaveText('step 150')
@@ -291,12 +291,13 @@ test('coming back to a session whose question is held above the view never shows
     store.setState({
       chat: { ...store.getState().chat, [sid]: undefined },
       history: {},
+      held: {},
       askBefore: { [sid]: { beforeSeq: 21, row: { kind: 'user', text: 'Old question', key: 'asked', storedSeq: 1 } } },
     })
     store.getState().focusSession(other)
     return store.getState().loadHistory(sid)
   }, { sid: id, other })
-  expect(await page.evaluate((sid) => (window as any).__store.getState().history[sid].oldestSeq, id)).toBe(21)
+  expect(await page.evaluate((sid) => (window as any).__store.getState().held[sid][0].from, id)).toBe(21)
   await page.evaluate(() => {
     const seen: string[] = ((window as any).__pinsSeen = [])
     new MutationObserver(() => {

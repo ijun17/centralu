@@ -287,7 +287,7 @@ test('A session never opened before still shows its conversation in the grid', a
       },
     ])
     const store = (window as any).__store
-    store.setState({ chat: {}, history: {}, focusedSessionId: null })
+    store.setState({ chat: {}, history: {}, held: {}, focusedSessionId: null })
   }, id)
 
   await page.evaluate((sid) => (window as any).__store.getState().setGridPanels([{ kind: 'session', sessionId: sid }]), id)
