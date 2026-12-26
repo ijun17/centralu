@@ -224,6 +224,28 @@ describe('a turn the network stopped (#2238)', () => {
     expect(lines(id, 'continue').filter((l) => l.level === 'warning')).toEqual([])
   })
 
+  it('a crash whose process fails a note counted as taken says nothing of a continue that failed; its error is stored after the card it closed (#3325)', async () => {
+    const { id, handle } = await cutByNetwork()
+    const mark = events.length
+    handle.sendTracked = (text, observer) => {
+      handle.sent.push(text)
+      handle.dispose = async () => {
+        handle.emit({ type: 'approval_resolved', sessionId: id, requestId: 'card', decision: 'deny' })
+        observer!.fail(new Error('closed'))
+      }
+      return new Promise(() => {})
+    }
+    online = true
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS + MAIL_ACCEPT_MS)
+    expect(handle.sent).toEqual([NETWORK_NOTE])
+    handle.emit({ type: 'error', sessionId: id, error: { code: 'adapter_crashed', message: 'gone', retryable: true } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(lines(id, 'continue').filter((l) => l.level === 'warning')).toEqual([])
+    const last = store.messages.loadMessages(id, 2).map((r) => (r.payload as NormalizedEvent).type)
+    expect(last).toEqual(['approval_resolved', 'error'])
+    expect(events.slice(mark).flatMap((e) => (last.includes(e.type) ? [e.type] : []))).toEqual(last)
+  })
+
   it('a turn the tool begins by itself ends the wait: nothing is sent after it', async () => {
     const { id, handle } = await cutByNetwork()
     const mark = events.length

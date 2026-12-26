@@ -26,7 +26,7 @@ const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
 const crash = (id: string) =>
   handleOf(id).event({ type: 'error', sessionId: id, error: { code: 'adapter_crashed', message: 'codex app-server exited (code 0)', retryable: true } })
 
-async function lastHost(crashedAt: number, o: { queued?: boolean } = {}) {
+async function lastHost(crashedAt: number) {
   const mk = () => w.callerSession()
   const inTurn = await mk()
   const crashed = await mk()
@@ -34,14 +34,6 @@ async function lastHost(crashedAt: number, o: { queued?: boolean } = {}) {
   await w.mgr.inputs.send(inTurn, 'a long job')
   await w.mgr.inputs.send(crashed, 'another job')
   vi.setSystemTime(crashedAt)
-  if (o.queued) {
-    const h = handleOf(crashed)
-    const dispose = h.dispose.bind(h)
-    h.dispose = async () => {
-      h.event({ type: 'error', sessionId: crashed, error: { code: 'internal', message: '1 message was still queued when the session closed', retryable: false } })
-      return dispose()
-    }
-  }
   crash(crashed)
   expect(info(w.mgr, crashed).state).toBe('error')
   return { inTurn, crashed, idle }
@@ -74,7 +66,8 @@ describe('a session the system ended under the host (#1397)', () => {
   })
 
   it('looks past the error closing the handle writes for follow-ups still queued (review finding 4)', async () => {
-    const { crashed } = await lastHost(T0 + 5_000, { queued: true })
+    const { crashed } = await lastHost(T0 + 5_000)
+    w.mgr.events.onEvent({ type: 'error', sessionId: crashed, error: { code: 'internal', message: '1 message was still queued when the session closed', retryable: false } })
     expect(rowsOf(crashed).at(-1)).toContain('"code":"internal"')
     expect(info(nextStart({ at: T0 }), crashed)).toMatchObject({ state: 'idle', interruption: { reason: 'shutdown' } })
   })
