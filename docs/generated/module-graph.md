@@ -147,7 +147,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | reports | base/transport | 4 |
 | sessions | base/agents | 28 |
 | sessions | base/kernel | 43 |
-| sessions | base/lifecycle | 19 |
+| sessions | base/lifecycle | 16 |
 | sessions | base/link | 5 |
 | sessions | base/os | 14 |
 | sessions | base/store | 4 |
@@ -184,8 +184,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/assistant | mcp | 2 |
 | sessions/assistant | miniapps/main | 1 |
 | sessions/assistant | sessions | 14 |
-| sessions/cards | base/kernel | 2 |
-| sessions/cards | base/lifecycle | 1 |
 | sessions/cards | base/link | 2 |
 | sessions/cards | sessions | 6 |
 | sessions/children | base/kernel | 1 |
@@ -395,7 +393,7 @@ other's port is no cycle.
 | sessions/archive port | sessions | 7 |
 | sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 3 |
-| sessions/cards port | sessions | 4 |
+| sessions/cards port | sessions | 3 |
 | sessions/children port | sessions | 5 |
 | sessions/context port | sessions | 10 |
 | sessions/handoff port | sessions | 6 |
