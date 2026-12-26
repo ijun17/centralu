@@ -276,6 +276,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'session_starred', sessionId: 's1', starred: true },
   { type: 'files_touched', sessionId: 's1', paths: ['src/a.ts'] },
   { type: 'user_message', sessionId: 's1', seq: 12, text: 'text the Assistant inserted' },
+  { type: 'user_message', sessionId: 's1', seq: 12, text: 'go on', inputId: '448e4b74-47ed-4add-bd56-ce47a1ce47a1' },
   {
     type: 'user_message',
     sessionId: 's1',

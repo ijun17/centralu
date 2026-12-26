@@ -712,8 +712,8 @@ describe('a message sent at the instant of disconnect (#173)', () => {
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('cl-1')
     await vi.waitFor(() => expect(useStore.getState().history['cl-1']).toBeDefined())
-    vi.spyOn(mock.agents, 'send').mockImplementationOnce(async ({ sessionId, text }) => {
-      if (delivered) mock.heldMessages.set(sessionId, [{ sessionId, seq: 1, role: 'user', kind: 'text', payload: { text }, ts: 1 }])
+    vi.spyOn(mock.agents, 'send').mockImplementationOnce(async ({ sessionId, text, id: inputId }) => {
+      if (delivered) mock.heldMessages.set(sessionId, [{ sessionId, seq: 1, role: 'user', kind: 'text', payload: { text, inputId }, ts: 1 }])
       mock.setConnectionState('disconnected')
       throw Object.assign(new Error('Connection lost'), { code: 'connection_lost', retryable: true })
     })
@@ -758,8 +758,11 @@ describe('a message sent at the instant of disconnect (#173)', () => {
     expect(st.toast).toBe('Could not send: Connection lost')
   })
 
+  const olderHost = (mock: MockPlatform) => vi.spyOn(mock.agents, 'sent').mockRejectedValue(new Error('Unknown method: agents.sent. This Centralu host does not have it; the window may be from another build.'))
+
   async function unsureIn(...sent: (readonly [id: string, text: string])[]) {
     const mock = new MockPlatform()
+    olderHost(mock)
     for (const [id] of sent) mock.heldSessions.set(id, sessionInfo(id))
     await useStore.getState().attach(mock)
     const send = vi.spyOn(mock.agents, 'send').mockRejectedValue(Object.assign(new Error('Connection lost'), { code: 'connection_lost' }))
@@ -785,7 +788,8 @@ describe('a message sent at the instant of disconnect (#173)', () => {
       away = false
       mock.heldMessages.set('off', [{ sessionId: 'off', seq: 1, role: 'user', kind: 'text', payload: { text: 'TO OFF' }, ts: 1 }])
       await vi.advanceTimersByTimeAsync(30_000)
-      expect(useStore.getState().chat.off).toMatchObject([{ text: 'TO OFF', pending: false, storedSeq: 1 }])
+      expect(useStore.getState().chat.off).toEqual([expect.not.objectContaining({ pending: true })])
+      expect(useStore.getState().chat.off).toMatchObject([{ text: 'TO OFF', storedSeq: 1 }])
       expect(draft('off')).toBe('')
       expect(send).toHaveBeenCalledTimes(2)
     } finally {
@@ -798,6 +802,7 @@ describe('a message sent at the instant of disconnect (#173)', () => {
     ['comes back as a draft once that computer answers when it never arrived', false],
   ])("a message a linked computer's link dropped under stays pending, and %s (#3216)", async (_, arrived) => {
     const mock = new MockPlatform()
+    olderHost(mock)
     mock.heldSessions.set('box.far', sessionInfo('box.far', { machine: 'box' }))
     await useStore.getState().attach(mock)
     const send = vi.spyOn(mock.agents, 'send').mockRejectedValue(Object.assign(new Error('The link dropped'), { code: 'internal', retryable: false, data: { reason: 'dropped' } }))
@@ -813,9 +818,11 @@ describe('a message sent at the instant of disconnect (#173)', () => {
 
       away = false
       mock.emit({ type: 'state_change', sessionId: 'box.far', state: 'waiting_input' })
+      mock.heldSessions.set('box.far', sessionInfo('box.far', { machine: 'box', state: 'waiting_input' }))
       if (arrived) mock.heldMessages.set('box.far', [{ sessionId: 'box.far', seq: 1, role: 'user', kind: 'text', payload: { text: 'FAR WORDS' }, ts: 1 }])
       await vi.advanceTimersByTimeAsync(30_000)
-      expect(useStore.getState().chat['box.far']).toMatchObject(arrived ? [{ text: 'FAR WORDS', pending: false, storedSeq: 1 }] : [])
+      expect(useStore.getState().chat['box.far']).toMatchObject(arrived ? [{ text: 'FAR WORDS', storedSeq: 1 }] : [])
+      expect(useStore.getState().chat['box.far']!.filter((i) => i.kind === 'user' && i.pending)).toEqual([])
       expect(draft('box.far')).toBe(arrived ? '' : 'FAR WORDS')
       expect(useStore.getState().sessions['box.far']?.state).toBe('waiting_input')
       expect(send).toHaveBeenCalledTimes(1)
@@ -888,6 +895,7 @@ describe('a message sent at the instant of disconnect (#173)', () => {
 
   it('an equal message from before the send, above the newest page, is not taken for it (#3225)', async () => {
     const mock = new MockPlatform()
+    olderHost(mock)
     mock.heldSessions.set('again', sessionInfo('again', { lastSeq: 131 }))
     mock.heldMessages.set('again', [row('again', 1, 'continue'), ...replies('again', 2, 130)])
     await useStore.getState().attach(mock)
@@ -902,6 +910,7 @@ describe('a message sent at the instant of disconnect (#173)', () => {
 
   it('an equal message from before the send, in the first page this window reads of the session, is not taken for it (#3225)', async () => {
     const mock = new MockPlatform()
+    olderHost(mock)
     mock.heldSessions.set('unread', sessionInfo('unread', { lastSeq: 2 }))
     mock.heldMessages.set('unread', [row('unread', 1, 'continue'), ...replies('unread', 2, 1)])
     await useStore.getState().attach(mock)
@@ -915,6 +924,7 @@ describe('a message sent at the instant of disconnect (#173)', () => {
 
   it('a row that stands for an equal message that got through is not taken for the one that did not, also once it has left the screen (#3225)', async () => {
     const mock = new MockPlatform()
+    olderHost(mock)
     mock.heldSessions.set('pair', sessionInfo('pair'))
     await useStore.getState().attach(mock)
     vi.spyOn(mock.agents, 'send')

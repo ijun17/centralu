@@ -5,7 +5,7 @@ import { callOrder, loadRecording, of, recordedFolders, replaySpawner, temporary
 import { claudeCodec } from './own-answers.test-helpers.js'
 import { notingCentraluTools, type Handed } from '../frames/fakes.test-helpers.js'
 import { drive, type Scenario } from '../frames/scenarios.test-helpers.js'
-import { centraluInputId } from '../input-receipts.js'
+import { newInputId } from '@cc/protocol'
 import { CLAUDE_CENTRALU_SCENARIOS } from './centralu-scenarios.test-helpers.js'
 import { ClaudeAdapter } from './index.js'
 import { CLAUDE_CLI, CLAUDE_RECORDINGS, recordedVersion } from './recorded.test-helpers.js'
@@ -21,7 +21,7 @@ async function replay(name: string) {
     async run(d) {
       for (const raw of spec.turns) {
         const text = raw.replaceAll('{other}', 'frames-record-other')
-        d.session().send(text, { id: centraluInputId() })
+        d.session().send(text, { id: newInputId() })
         await d.waitFor(`the end of the turn "${text.slice(0, 30)}"`, (e) => e.type === 'turn_complete' || e.type === 'error')
       }
     },

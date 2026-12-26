@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { SessionHandle } from '../contract.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
-import { centraluInputId } from '../input-receipts.js'
+import { newInputId } from '@cc/protocol'
 import { ENDED, PROBLEM, REPLAYED, recordingFile, replayAdapters } from './replay-agent.test-helpers.js'
 import { loadRecording, replaySpawner, temporaryFolder, type ReplayPeer } from './replay.test-helpers.js'
 
@@ -70,7 +70,7 @@ describe('a recorded session as the agent of a host', () => {
     const { handle, events, next, started } = await open(project('basic'), 'auto', 'codex')
     const commands = await handle.listCommands?.()
     expect(commands?.map((c) => c.name)).toEqual(expect.arrayContaining(['compact', 'imagegen', 'skill-creator']))
-    const id = centraluInputId()
+    const id = newInputId()
     handle.send('Reply with exactly: hello', { id })
     await next((e) => e.type === 'turn_complete')
     expect(events.find((e) => e.type === 'message_delta')).toMatchObject({ text: 'hello' })

@@ -1,4 +1,4 @@
-import { centraluInputId } from '../input-receipts.js'
+import { newInputId } from '@cc/protocol'
 import type { ClaudeInput } from './sdk-query.js'
 
 export type QuietInput = ClaudeInput & { quiet: true; answeredBy?: string; goesWithIt?: true }
@@ -25,7 +25,7 @@ export class QuietInputs {
     if (next?.ahead === undefined) return next
     const { ahead, ...message } = next
     queue.unshift(message)
-    return this.keep({ text: ahead, uuid: centraluInputId(), parentNote: false, origin: { kind: 'channel', server: 'centralu' }, goesWithIt: true })
+    return this.keep({ text: ahead, uuid: newInputId(), parentNote: false, origin: { kind: 'channel', server: 'centralu' }, goesWithIt: true })
   }
 
   readBefore(id: string, queue: readonly ClaudeInput[]): void {
@@ -48,7 +48,7 @@ export class QuietInputs {
     for (const id of ids) {
       const quiet = this.unanswered.get(id)
       this.unanswered.delete(id)
-      if (quiet && !quiet.goesWithIt) again.push({ text: quiet.text, uuid: centraluInputId(), parentNote: false, ...(quiet.origin ? { origin: quiet.origin } : {}), quiet: true })
+      if (quiet && !quiet.goesWithIt) again.push({ text: quiet.text, uuid: newInputId(), parentNote: false, ...(quiet.origin ? { origin: quiet.origin } : {}), quiet: true })
     }
     return again
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it, afterEach, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { centraluInputId, isCentraluInputId, RETRY_NOTE, UPDATE_CONTINUE_TEXT } from './input-receipts.js'
+import { isInputId, newInputId } from '@cc/protocol'
+import { RETRY_NOTE, UPDATE_CONTINUE_TEXT } from './input-receipts.js'
 import {
   __setSessionApiForTest,
   AGENT_REPORT_NOT_RECORDED,
@@ -91,11 +92,11 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
 
   it("marks the inputs Centralu wrote by the id it gave them, and drops the CLI's line where a turn was stopped (#1618 review)", async () => {
     const note = '[Centralu] Centralu on this machine was updated while your turn was running. Continue where you stopped.'
-    const ours = centraluInputId()
+    const ours = newInputId()
     __setSessionApiForTest({
       listSessions: async () => [],
       getSessionMessages: async () => [
-        { type: 'user', uuid: centraluInputId(), message: { content: 'Make ten Bash calls' } },
+        { type: 'user', uuid: newInputId(), message: { content: 'Make ten Bash calls' } },
         { type: 'assistant', uuid: randomUUID(), message: { id: 'synthetic-1', model: '<synthetic>', content: [{ type: 'text', text: 'No response requested.' }] } },
         { type: 'user', uuid: ours, message: { content: [{ type: 'text', text: note }] } },
         { type: 'user', uuid: randomUUID(), message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } },
@@ -109,7 +110,7 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
       { role: 'user', text: note, sent: true },
       { role: 'user', text: 'typed in a terminal' },
     ])
-    expect([isCentraluInputId(ours), isCentraluInputId(randomUUID()), isCentraluInputId(undefined)]).toEqual([true, false, false])
+    expect([isInputId(ours), isInputId(randomUUID()), isInputId(undefined)]).toEqual([true, false, false])
   })
 
   it("knows Centralu's Continue note by its text where the line lacks the id, and says why (#1626 review)", async () => {
@@ -132,7 +133,7 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
       log.mockClear()
       __setSessionApiForTest({
         listSessions: async () => [],
-        getSessionMessages: async () => [{ type: 'user', uuid: centraluInputId(), message: { content: UPDATE_CONTINUE_TEXT } }],
+        getSessionMessages: async () => [{ type: 'user', uuid: newInputId(), message: { content: UPDATE_CONTINUE_TEXT } }],
       })
       expect(await readClaudeHistory('s', '/p', 100)).toEqual([{ role: 'user', text: UPDATE_CONTINUE_TEXT, sent: true }])
       expect(log).not.toHaveBeenCalled()

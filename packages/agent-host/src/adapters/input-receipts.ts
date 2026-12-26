@@ -1,19 +1,8 @@
-import { randomUUID } from 'node:crypto'
-import { CONTINUE_WORDS } from '@cc/protocol'
+import type { randomUUID } from 'node:crypto'
+import { CONTINUE_WORDS, newInputId } from '@cc/protocol'
 import type { InputObserver } from './contract.js'
 
 export type InputReceipt = { id: ReturnType<typeof randomUUID>; done: Promise<void>; cancelled: boolean; completed: boolean }
-
-const CENTRALU_INPUT_MARK = 'ce47a1ce47a1'
-
-export function centraluInputId(): ReturnType<typeof randomUUID> {
-  const id = randomUUID()
-  return `${id.slice(0, 8)}-${id.slice(9, 13)}-${id.slice(14, 18)}-${id.slice(19, 23)}-${CENTRALU_INPUT_MARK}`
-}
-
-export function isCentraluInputId(id: unknown): boolean {
-  return typeof id === 'string' && id.length === 36 && id.toLowerCase().endsWith(`-${CENTRALU_INPUT_MARK}`)
-}
 
 export const UPDATE_NOTE_HEAD = '[Centralu] Notice: Centralu on this machine was updated'
 export const UPDATE_CONTINUE_TEXT =
@@ -38,7 +27,7 @@ export class InputReceipts {
   private pending = new Map<string, { receipt: InputReceipt; resolve(): void; reject(e: Error): void; turn?: string; observer?: InputObserver; accepted?: true; read?: true }>()
 
   create(observer?: InputObserver, named?: ReturnType<typeof randomUUID>): InputReceipt {
-    const id = named ?? centraluInputId()
+    const id = named ?? newInputId()
     let resolve!: () => void
     let reject!: (e: Error) => void
     const done = new Promise<void>((yes, no) => { resolve = yes; reject = no })

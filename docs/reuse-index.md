@@ -68,6 +68,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `isAssistantKind` | `(kind: unknown): boolean` | commands/sessions.ts |
 | `isAssistantOrCoordinator` | `(kind: unknown): boolean` | commands/sessions.ts |
 | `isCentraluApply` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
+| `isInputId` | `(id: unknown): boolean` | entities/input-id.ts |
 | `isInTurn` | `(state: unknown): boolean` | session-state.ts |
 | `isLocalBuildVersion` | `(v: string \| null \| undefined): boolean` | semver.ts |
 | `isLossAlone` | `(stop: Pick<Interruption, 'reason' \| 'undelivered'>): boolean` | turn-stop.ts |
@@ -97,6 +98,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `nearestTextSize` | `(value: number): number` | entities/preferences.ts |
 | `needsAnswer` | `(s: CardFacts): boolean` | session-state.ts |
 | `newAppIdProblem` | `(id: string, reservedIds: readonly string[] = RESERVED_APP_IDS): NewAppIdProblem \| null` | app-id.ts |
+| `newInputId` | `(): ReturnType<typeof crypto.randomUUID>` | entities/input-id.ts |
 | `nextContext` | `(context: ContextReading, e: NormalizedEvent): ContextReading` | session-state.ts |
 | `nextStateFor` | `(event: NormalizedEvent): SessionState \| null` | session-state.ts |
 | `noSuchAppText` | `(ref: { projectId: string \| null; appId: string }): string` | app-key.ts |

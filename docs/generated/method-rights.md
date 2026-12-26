@@ -27,6 +27,7 @@ With the limited credential: runs.
 - `agents.restartSession`
 - `agents.resumeSession`
 - `agents.send`
+- `agents.sent`
 - `agents.setSleepPolicy`
 - `agents.skillProposals`
 - `agents.sleepPolicy`

@@ -5,7 +5,7 @@ import { inlineViewsFromHistory, mergeInlineHistory } from './apps.js'
 import { gapIndex, newestStretch } from './historyGap.js'
 import { withAnswers, type Peeks } from './mailPeeks.js'
 import { withHeardAside } from './heardAside.js'
-import { foldable, isPendingSend, nextChatKey, streamedAs, type ChatItem, type FoldFacts } from './transcript.js'
+import { foldable, nextChatKey, streamedAs, type ChatItem, type FoldFacts } from './transcript.js'
 
 export function mergeBySeq<T extends { seq: number }>(...lists: readonly (readonly T[])[]): T[] {
   return [...new Map(lists.flat().map((r) => [r.seq, r] as const)).values()].sort((a, b) => a.seq - b.seq)
@@ -32,7 +32,7 @@ export function settle(live: ChatItem, row: ChatItem): ChatItem {
 const isUnsure = (it: ChatItem): boolean => it.kind === 'user' && !!it.pending
 
 function sameLine(live: ChatItem, row: ChatItem): boolean {
-  if (live.kind === 'user' && row.kind === 'user') return isPendingSend(live, row, row.storedSeq)
+  if (live.kind === 'user' && row.kind === 'user') return live.inputId !== undefined && live.inputId === row.inputId
   if (live.kind === 'mark' && row.kind === 'mark') return live.text === row.text
   return false
 }

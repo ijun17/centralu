@@ -1,13 +1,13 @@
-import { errorMessage, isRecord } from '@cc/protocol/client'
+import { errorMessage, isRecord, newInputId } from '@cc/protocol/client'
 import type { SessionSummary } from '@cc/core'
 import { formatBytes } from '../../app/format.js'
 import type { AppState, Draft, StoreGet, StoreSet } from '../state.js'
 import { EMPTY_DRAFT } from '../state.js'
 import { ifSessionStill, omitKey, withDraft } from '../patch.js'
-import { trackWorkingSince } from '../sessionList.js'
+import { liveEventWatchers, trackWorkingSince } from '../sessionList.js'
 import { attachmentKey, images } from '../images.js'
 import { nextChatKey, type ChatAttachment, type ChatItem } from '../transcript.js'
-import { STILL_SENDING_ANSWER } from './answers.js'
+import { outlivedBudget, stillSending } from './answers.js'
 import { draftsWith, holdUnsure, settleUnsureSends, unsend } from './unsureSends.js'
 
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
@@ -36,7 +36,7 @@ export function droppedQuestionsText(questions: string[]): string {
     : `Questions dropped — this message started a new turn instead of answering ${quoted}`
 }
 
-const linkDropped = (e: unknown): boolean => isRecord(e) && isRecord(e.data) && e.data.reason === 'dropped'
+const linkSilent = (e: unknown): boolean => isRecord(e) && isRecord(e.data) && (e.data.reason === 'dropped' || e.data.reason === 'no_answer')
 
 export function withUndelivered(drafts: Record<string, Draft>, sessionId: string, texts: readonly string[]): Record<string, Draft> {
   const back = texts.filter((t) => t !== '').join('\n\n')
@@ -105,15 +105,15 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
         { question: only.questions[0]!.question, answers: [text.trim()] },
       ])
       if (outcome === 'failed') restoreDraft(set, sessionId, text, attachments)
-      if (outcome === 'unsure') set({ toast: STILL_SENDING_ANSWER })
+      if (outcome === 'unsure') set({ toast: stillSending('answer') })
       return
     }
     const dropped = target === 'drops' ? open.flatMap((q) => q.questions.map((x) => x.question)) : []
 
     const seq = nextChatKey()
-    const prevState = get().sessions[sessionId]?.state
+    const inputId = newInputId()
     const after = get().sessions[sessionId]?.lastSeq ?? 0
-    const prevInterruption = get().sessions[sessionId]?.interruption ?? null
+    for (const touched of liveEventWatchers) touched.set(sessionId, new Set([...(touched.get(sessionId) ?? []), 'state', 'interruption']))
     set((s) => {
       const sessions = s.sessions[sessionId]
         ? {
@@ -132,6 +132,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
               text,
               ...(attachments?.length ? { attachments } : {}),
               pending: true,
+              inputId,
               after,
               at: Date.now(),
             },
@@ -144,7 +145,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
     const waking = get().sessions[sessionId]?.live === false && !get().resuming[sessionId]
     if (waking) set((st) => ({ resuming: { ...st.resuming, [sessionId]: true } }))
     try {
-      await get().platform!.agents.send({ sessionId, text, attachments: attachments?.map(({ data: _, ...a }) => a) })
+      await get().platform!.agents.send({ sessionId, text, attachments: attachments?.map(({ data: _, ...a }) => a), id: inputId, after })
       if (dropped.length) {
         const mark: ChatItem = { kind: 'mark', seq: nextChatKey(), text: droppedQuestionsText(dropped), mark: 'notice' }
         set((s) => {
@@ -164,14 +165,15 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
       )
     } catch (err) {
       const e = err as Error & { code?: string }
-      const behindLink = linkDropped(err)
-      if (behindLink || e.code === 'connection_lost') {
-        holdUnsure(seq, { sessionId, text, attachments })
-        set({ toast: 'Connection lost while sending — checking whether it arrived once reconnected' })
-        if (behindLink) void settleUnsureSends(get, set)
+      const slow = outlivedBudget(err)
+      const silent = slow || linkSilent(err)
+      if (silent || e.code === 'connection_lost') {
+        holdUnsure(seq, { sessionId, text, attachments, reason: slow ? e.message : 'Connection lost' })
+        set({ toast: slow ? stillSending('message') : 'Connection lost while sending — checking whether it arrived once reconnected' })
+        if (silent) void settleUnsureSends(get, set)
         return
       }
-      unsend(set, { seq, sessionId, text, attachments, prevState, prevInterruption }, e.message)
+      unsend(get, set, sessionId, [{ seq, sessionId, text, attachments, reason: e.message }])
     } finally {
       if (waking) set((st) => ({ resuming: omitKey(st.resuming, sessionId) }))
     }

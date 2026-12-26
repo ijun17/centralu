@@ -11,9 +11,8 @@ import type { SessionRecord } from './session-record.js'
 import type { SessionCards } from './cards/port.js'
 import type { Interruption, NormalizedEvent, SessionInfo, TurnBy, TurnWho } from '@cc/protocol'
 import { TurnStarts, type InputSource } from './turn-starts.js'
-import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, streamRowKind, type LiveStateFields } from '@cc/protocol'
+import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, streamRowKind, type LiveStateFields, newInputId } from '@cc/protocol'
 import { withAttachmentPaths, type SessionHandle } from '../adapters/contract.js'
-import { centraluInputId } from '../adapters/input-receipts.js'
 import { gitHeadSha } from '../dev-services/git.js'
 import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.js'
 import { canonicalPath } from '../dev-services/path-guard.js'
@@ -56,6 +55,7 @@ export type InputGiven = {
   fromAppVia?: AppViewPlace
   fromPerson?: boolean
   fromScript?: { credential: string }
+  inputId?: string
 }
 
 type TurnStarter = ReturnType<SessionChildren['children']['turnEnded']>
@@ -357,11 +357,10 @@ export class SessionEvents {
     }
   }
 
-  async deliverNow(sessionId: string, text: string, { attachments, fromApp, fromAppVia = 'inline', fromPerson, fromScript }: InputGiven = {}): Promise<void> {
+  async deliverNow(sessionId: string, text: string, { attachments, fromApp, fromAppVia = 'inline', fromPerson, fromScript, inputId = newInputId() }: InputGiven = {}): Promise<void> {
     const asked = this.turnHooks.added(sessionId, fromApp ? 'miniapp' : fromScript ? 'script' : 'person', text, () => rpcError('Stopped before it was sent.'))
     const added = asked ? await asked : ''
     await this.awake(sessionId, () => {}, (m, h) => {
-      const inputId = centraluInputId()
       if (m.autoNamed && m.name === 'New session' && !fromApp && !fromScript) {
         this.host.writeSession(m, { name: truncate(text) })
         this.host.emit({ type: 'session_title', sessionId, title: m.name, auto: true })
@@ -376,7 +375,7 @@ export class SessionEvents {
       this.noteInput(sessionId, inputId, 'person', seq)
       this.host.writeSession(m, { lastSeq: seq })
       this.host.store.sessions.upsertSession(m)
-      this.host.emit({ type: 'user_message', sessionId, seq, ...said })
+      this.host.emit({ type: 'user_message', sessionId, seq, ...said, inputId })
       const adapterText =
         fromApp ? this.host.sessionTexts.appMessageFrame(fromApp, text, fromAppVia)
         : fromScript ? this.host.sessionTexts.scriptMessageFrame(fromScript.credential, text)
@@ -457,7 +456,7 @@ export class SessionEvents {
       const added = asked ? await asked : ''
       await this.awake(sessionId, clear, (_, handle) => {
         this.own().cards.cardRests.turnAsked(sessionId)
-        const id = input.id ?? centraluInputId()
+        const id = input.id ?? newInputId()
         this.noteInput(sessionId, id, input.by ?? 'centralu')
         const taken = this.modules().mail.takeInput(handle, this.withNotices(sessionId, withHookText(input.text, added)).input, { ...(late ? { late } : {}), id, ...(input.listed ? { read: writeLine } : {}), ...(input.unread ? { unread: input.unread } : {}), taken: () => (input.taken?.(), writeLine()) })
         this.own().apps.lateTexts.hadInput(sessionId)

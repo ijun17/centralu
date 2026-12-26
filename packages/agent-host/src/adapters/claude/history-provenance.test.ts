@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isObj } from '../../kernel/json-value.js'
-import { centraluInputId } from '../input-receipts.js'
+import { newInputId } from '@cc/protocol'
 import { realOs } from '../../os/real.js'
 import { namedFolder, removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { __setSessionApiForTest, readClaudeHistory, writtenByTheCli, type TranscriptEntry } from './history.js'
@@ -87,7 +87,7 @@ describe('claude history — who wrote a user line (#2323)', () => {
   })
 
   it("keeps Centralu's own input as Centralu's when its entry names an origin other than the person (#2326 review)", async () => {
-    const nudge = centraluInputId()
+    const nudge = newInputId()
     __setSessionApiForTest({
       getSessionMessages: async () => [{ type: 'user', uuid: nudge, message: { content: 'Mail arrived for this session' } }],
       importSessionToStore: async (_id, store) =>

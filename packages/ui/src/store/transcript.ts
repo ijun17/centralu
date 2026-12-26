@@ -26,6 +26,7 @@ export type ChatItem =
         text: string
         attachments?: ChatAttachment[]
         pending?: boolean
+        inputId?: string
         after?: number
         from?: { sessionId: string; name: string }
         fromApp?: { appId: string; projectId: string | null; name: string }
@@ -89,6 +90,14 @@ function continues<K extends 'assistant' | 'reasoning'>(
   seq: number | undefined,
 ): last is Extract<ChatItem, { kind: K }> {
   return last?.kind === kind && (seq === undefined || last.storedSeq === undefined || last.storedSeq === seq)
+}
+
+export function settledAt(items: ChatItem[], index: number, item: ChatItem, storedSeq: number): ChatItem[] {
+  const rest = [...items.slice(0, index), ...items.slice(index + 1)]
+  const after = rest.findLastIndex((i) => i.storedSeq !== undefined && i.storedSeq < storedSeq) + 1
+  const before = rest.findIndex((i) => i.storedSeq !== undefined && i.storedSeq > storedSeq)
+  const at = before < 0 ? Math.max(index, after) : Math.min(Math.max(index, after), before)
+  return [...rest.slice(0, at), item, ...rest.slice(at)]
 }
 
 function replaceAt(items: ChatItem[], index: number, item: ChatItem): ChatItem[] {
@@ -222,8 +231,9 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
         ...(e.fromApp ? { fromApp: e.fromApp } : {}),
         ...(e.fromScript ? { fromScript: e.fromScript } : {}),
       }
-      const idx = items.findIndex((i) => isPendingSend(i, e))
-      if (idx === -1)
+      const idx = items.findIndex((i) => (e.inputId === undefined ? isPendingSend(i, e) : i.kind === 'user' && i.inputId === e.inputId))
+      const sent = items[idx]
+      if (sent?.kind !== 'user')
         return [
           ...items,
           {
@@ -235,9 +245,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
             ...withAttachments(e.attachments),
           },
         ]
-      return items.map((it, i) =>
-        i === idx && it.kind === 'user' ? { ...it, ...withAttachments(it.attachments), ...origin, pending: false, storedSeq: e.seq } : it,
-      )
+      return settledAt(items, idx, { ...sent, ...withAttachments(sent.attachments), ...origin, pending: false, storedSeq: e.seq }, e.seq)
     }
     case 'history_synced':
       return items
@@ -407,6 +415,7 @@ function pushStored(items: ChatItem[], m: StoredMessage): void {
         fromApp?: { appId: string; projectId: string | null; name: string }
         fromScript?: { credential: string }
         attachments?: ChatAttachment[]
+        inputId?: string
       }
       items.push({
         kind: 'user',
@@ -417,6 +426,7 @@ function pushStored(items: ChatItem[], m: StoredMessage): void {
         ...(p?.fromApp ? { fromApp: p.fromApp } : {}),
         ...(p?.fromScript ? { fromScript: p.fromScript } : {}),
         ...withAttachments(p?.attachments),
+        ...(p?.inputId ? { inputId: p.inputId } : {}),
       })
     } else if (m.kind === 'text' || m.kind === 'reasoning') {
       const e = m.payload as { text?: string; messageId?: string }

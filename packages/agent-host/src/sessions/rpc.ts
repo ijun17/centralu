@@ -29,7 +29,7 @@ import type { SessionRemote } from './remote/port.js'
 type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly archive: Pick<SessionArchive, 'trash'>
   readonly externals: Pick<ExternalConversations, 'listExternalSessions'>
-  readonly inputs: Pick<TurnInputs, 'interrupt' | 'send' | 'sendsSettled'>
+  readonly inputs: Pick<TurnInputs, 'interrupt' | 'send' | 'sendsSettled' | 'sent'>
   readonly layout: Pick<SessionLayout, 'reorderSessions'>
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
   readonly mail: { readonly view: Pick<MailSessionsView, 'stoppedBy'> }
@@ -71,10 +71,13 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.send', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, text, attachments }, { inputs }, ctx) => {
-      await inputs.send(sessionId, text, attachments, { fromPerson: true, fromScript: scriptAuthor('agents.send', ctx) })
-      return { ok: true as const }
-    },
+    handler: async ({ sessionId, text, attachments, ...as }, { inputs }, ctx) =>
+      ack(await inputs.send(sessionId, text, attachments, { ...as, fromPerson: true, fromScript: scriptAuthor('agents.send', ctx) })),
+  }),
+  declare('agents.sent', {
+    rights: 'everyday',
+    route: session(),
+    handler: async (p, { inputs }) => inputs.sent(p),
   }),
   declare('agents.interrupt', {
     rights: 'everyday',
@@ -130,9 +133,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.listExternalSessions', {
     rights: 'everyday',
     route: project((r, q) => q.externalSessions(r)),
-    handler: async ({ projectId, tool, limit }, { externals }) => {
-      return externals.listExternalSessions(projectId, tool, limit)
-    },
+    handler: async ({ projectId, tool, limit }, { externals }) => externals.listExternalSessions(projectId, tool, limit),
   }),
   declare('agents.sleepPolicy', {
     rights: 'everyday',
@@ -197,9 +198,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
       (r, q) => q.sessions(r),
       (p, q) => ({ ...p, orderedIds: Array.isArray(p.orderedIds) ? p.orderedIds.map((id) => q.strip(id, 'A session in the order')) : p.orderedIds }),
     ),
-    handler: async ({ projectId, orderedIds }, { layout }) => {
-      return layout.reorderSessions(projectId, orderedIds)
-    },
+    handler: async ({ projectId, orderedIds }, { layout }) => layout.reorderSessions(projectId, orderedIds),
   }),
   declare('sessions.list', {
     rights: 'everyday',
@@ -220,9 +219,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('sessions.clearError', {
     rights: 'window',
     route: session(),
-    handler: async ({ sessionId, ...mark }, { sessionSettings }) => {
-      return { ok: true as const, ...sessionSettings.clearError(sessionId, mark) }
-    },
+    handler: async ({ sessionId, ...mark }, { sessionSettings }) => ({ ok: true as const, ...sessionSettings.clearError(sessionId, mark) }),
   }),
   declare('sessions.stopContinue', {
     rights: 'window',

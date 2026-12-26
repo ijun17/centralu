@@ -1,5 +1,5 @@
 import type { EventSink } from '../contract.js'
-import { centraluInputId } from '../input-receipts.js'
+import { newInputId } from '@cc/protocol'
 import type { ClaudeInput } from './sdk-query.js'
 
 const REFRESH_RACE = /another Claude Code process is refreshing/i
@@ -75,7 +75,7 @@ export class ClaudeRaceRetry {
       this.retry = null
       if (this.host.closed()) return
       this.host.resend(sent.map((input) => {
-        const sentAs = centraluInputId()
+        const sentAs = newInputId()
         this.sentAs.set(sentAs, input.uuid)
         return { ...input, sentAs }
       }))
