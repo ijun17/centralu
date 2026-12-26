@@ -3,6 +3,7 @@ import type { ExternalSessionSummary, HistoryMessage } from '../contract.js'
 import { asObj, finite, isObj, trimmed } from '../../kernel/json-value.js'
 import { HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
 import { cleanTitle, stripInjectedBlocks } from '../history-text.js'
+import { deleteWhereverItIs } from './conversation-delete.js'
 import { blocksOf, type AssistantBody } from './json.js'
 import { assistantEvents, userEvents } from './model-messages.js'
 import { ProgressNotes } from './progress-notes.js'
@@ -187,5 +188,8 @@ function userText(message: unknown): string {
 export async function deleteClaudeSession(externalId: string, cwd: string): Promise<void> {
   const sdk = await sessionApi()
   if (!sdk?.deleteSession) throw new Error(UNSUPPORTED)
-  await sdk.deleteSession(externalId, { dir: cwd })
+  await sdk.deleteSession(externalId, { dir: cwd }).catch((e: Error) => {
+    if (!e.message.startsWith(`Session ${externalId} not found`)) throw e
+    return deleteWhereverItIs(externalId, e)
+  })
 }

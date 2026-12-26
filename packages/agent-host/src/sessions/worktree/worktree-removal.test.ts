@@ -15,6 +15,13 @@ const git = (cwd: string, ...args: string[]) => fixtureGit(cwd, args).trim()
 
 const startIn = (cwd: string, host: TestHost = wtMgr) => host.starts.createSession({ projectId: project.id, cwd, tool: 'claude', permissionPreset: 'ask' })
 const onBranch = (worktreeBranch: string) => wtRpc('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch }) as Promise<SessionInfo>
+async function withConversation(remove: () => Promise<void>): Promise<SessionInfo> {
+  Object.assign(adapter, { deleteExternalConversation: remove })
+  const s = await create(true)
+  wtMgr.table.writeSession(wtMgr.table.sessionOf(s.id), { externalId: 'conversation' })
+  store.sessions.upsertSession(wtMgr.table.sessionOf(s.id))
+  return s
+}
 const archive = (s: SessionInfo, chosen = {}) => wtRpc('agents.deleteSession', { sessionId: s.id, ...chosen })
 const purge = (s: SessionInfo) => wtRpc('trash.purge', { sessionId: s.id })
 const madeFolder = () => join(wtRoot, project.id, readdirSync(join(wtRoot, project.id))[0]!)
@@ -64,13 +71,10 @@ describe('a removal of a worktree folder (#3206)', () => {
     ['in it through a link', linked],
   ])('is refused for good and all while another session works %s: nothing is deleted, and it goes once that session is archived', async (_where, folderOf) => {
     const forgotten = vi.fn(async () => {})
-    Object.assign(adapter, { deleteExternalConversation: forgotten })
-    const s = await create(true)
+    const s = await withConversation(forgotten)
     const path = s.worktree!.path
     const at = folderOf(path)
     const helper = await helperIn(at)
-    wtMgr.table.writeSession(wtMgr.table.sessionOf(s.id), { externalId: 'conversation' })
-    store.sessions.upsertSession(wtMgr.table.sessionOf(s.id))
     await archive(s, { deleteWorktree: true, deleteExternal: true })
 
     await expect(purge(s)).rejects.toThrow(`Could not remove the worktree at ${path}: it has "helper" working in it. It stays in the session archive. Once that session is archived too, you can delete this entry again; that also deletes any uncommitted files in the folder.`)
@@ -170,6 +174,44 @@ describe('a removal of a worktree folder (#3206)', () => {
     await expect(purge(s)).rejects.toThrow(/locked/)
 
     await expect(startIn(s.worktree!.path)).resolves.toMatchObject({ projectId: project.id })
+  })
+
+  it('that fails leaves the conversation too, and both go once the cause is fixed (#3276)', async () => {
+    const forgotten = vi.fn(async () => {})
+    const s = await withConversation(forgotten)
+    await archive(s, { deleteWorktree: true, deleteExternal: true })
+    git(repo, 'worktree', 'lock', s.worktree!.path)
+
+    await expect(purge(s)).rejects.toThrow(/locked/)
+    expect(forgotten).not.toHaveBeenCalled()
+
+    git(repo, 'worktree', 'unlock', s.worktree!.path)
+    await purge(s)
+    expect([existsSync(s.worktree!.path), store.trash.isTrashed(s.id), forgotten.mock.calls.length]).toEqual([false, false, 1])
+  })
+
+  it('is not in the way of the entry when only the conversation could not go: a second try finishes it (#3276)', async () => {
+    const forgotten = vi.fn(async () => {}).mockRejectedValueOnce(new Error('the tool does not answer'))
+    const s = await withConversation(forgotten)
+    await archive(s, { deleteWorktree: true, deleteExternal: true })
+
+    await expect(purge(s)).rejects.toThrow(`The worktree at ${s.worktree!.path} is deleted, but the conversation is not: the tool does not answer. This entry stays in the session archive; delete it again to finish.`)
+    expect([existsSync(s.worktree!.path), await wtRpc('trash.list', {})]).toMatchObject([false, { sessions: [{ id: s.id, worktree: null, conversationFile: 'remove' }] }])
+
+    await purge(s)
+    expect(store.trash.isTrashed(s.id)).toBe(false)
+  })
+
+  it('leaves the conversation to a session that is starting on it (#3276)', async () => {
+    const forgotten = vi.fn(async () => {})
+    const s = await withConversation(forgotten)
+    await archive(s, { deleteWorktree: true, deleteExternal: true })
+    const answer = await hanging(() => wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', resumeExternalId: 'conversation' }))
+
+    await purge(s)
+
+    expect([existsSync(s.worktree!.path), forgotten.mock.calls.length]).toEqual([false, 0])
+    await answer()
   })
 
   it('is refused while another removal holds the folder, and says so', async () => {

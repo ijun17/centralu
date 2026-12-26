@@ -116,7 +116,7 @@ describe('purging a session for good', () => {
     rmSync(data, { recursive: true, force: true })
   })
 
-  type Opts = { removeExternal?: boolean; externalId?: string | null; held?: boolean; worktree?: boolean; adapter?: boolean | 'gone' }
+  type Opts = { removeExternal?: boolean; externalId?: string | null; held?: boolean; starting?: boolean; worktree?: boolean; adapter?: boolean | 'gone' }
   function setup(id: string, o: Opts = {}) {
     const calls: string[] = []
     const deleteExternalConversation = vi.fn(async () => {})
@@ -127,6 +127,7 @@ describe('purging a session for good', () => {
     const record = { projectId: null, projectPath: o.worktree ? join(data, 'gone-repo') : null, removeExternal: o.removeExternal ?? false, removeWorktree: o.worktree ?? false }
     const host = {
       meta: new Map<string, SessionInfo>(o.held ? [['other', { tool: 'claude', externalId: 'ext-1' } as SessionInfo]] : []),
+      starting: new Map(o.starting ? [['new', { row: null, resumes: 'ext-1' }]] : []),
       adapters: new Map<string, AgentAdapter>(o.adapter === 'gone' ? [] : [['claude', (o.adapter === false ? {} : { deleteExternalConversation }) as unknown as AgentAdapter]]),
       store: {
         trash: { trashedSession: () => ({ session, record }), purgeSession: async () => void calls.push('rows') },
@@ -173,9 +174,9 @@ describe('purging a session for good', () => {
     expect(deleteExternalConversation).not.toHaveBeenCalled()
   })
 
-  it('leaves the file alone while a live session holds the same conversation', async () => {
+  it.each(['held', 'starting'])('leaves the file alone while a session that is %s has the same conversation', async (by) => {
     const id = randomUUID()
-    const { trash, deleteExternalConversation, calls } = setup(id, { removeExternal: true, held: true })
+    const { trash, deleteExternalConversation, calls } = setup(id, { removeExternal: true, [by]: true })
     await trash.purgeSession(id)
     expect(deleteExternalConversation).not.toHaveBeenCalled()
     expect(calls).toContain('rows')
