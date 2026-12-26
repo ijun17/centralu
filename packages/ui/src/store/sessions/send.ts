@@ -4,7 +4,7 @@ import { formatBytes } from '../../app/format.js'
 import type { AppState, Draft, StoreGet, StoreSet } from '../state.js'
 import { EMPTY_DRAFT } from '../state.js'
 import { ifSessionStill, omitKey, withDraft } from '../patch.js'
-import { trackWorkingSince } from '../sessionList.js'
+import { liveEventWatchers, trackWorkingSince } from '../sessionList.js'
 import { attachmentKey, images } from '../images.js'
 import { nextChatKey, type ChatAttachment, type ChatItem } from '../transcript.js'
 import { outlivedBudget, stillSending } from './answers.js'
@@ -113,6 +113,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
     const seq = nextChatKey()
     const inputId = newInputId()
     const after = get().sessions[sessionId]?.lastSeq ?? 0
+    for (const touched of liveEventWatchers) touched.set(sessionId, new Set([...(touched.get(sessionId) ?? []), 'state', 'interruption']))
     set((s) => {
       const sessions = s.sessions[sessionId]
         ? {

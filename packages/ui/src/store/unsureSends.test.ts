@@ -139,20 +139,25 @@ describe('a message whose fate is not known, on a host that knows its id (#3309)
     }
   })
 
-  it('what the host says while the list is on its way wins over the older row in it', async () => {
+  it.each([
+    { what: 'what the host says', then: 'event' },
+    { what: 'a newer send', then: 'send' },
+  ])('$what while the list is on its way wins over the older row in it, and no other session comes back with it', async ({ then }) => {
     const mock = new MockPlatform()
-    mock.heldSessions.set('since', sessionInfo('since', { state: 'waiting_input' }))
+    mock.heldSessions.set(then, sessionInfo(then, { state: 'waiting_input', interruption: { reason: 'network', at: 1 } }))
     await useStore.getState().attach(mock)
-    unheard(mock, refused).arrive(false)
-    const older = structuredClone(await mock.sessions.list())
+    const send = vi.spyOn(mock.agents, 'send').mockRejectedValueOnce(refused()).mockImplementation(() => new Promise(() => {}))
+    const older = [...structuredClone(await mock.sessions.list()), sessionInfo('deleted meanwhile')]
     let answer!: () => void
     vi.spyOn(mock.sessions, 'list').mockImplementation(() => new Promise((yes) => (answer = () => yes(older))))
-    await useStore.getState().send('since', 'WORDS')
-    mock.emit({ type: 'state_change', sessionId: 'since', state: 'working' })
+    await useStore.getState().send(then, 'WORDS')
+    if (then === 'event') mock.emit({ type: 'state_change', sessionId: then, state: 'working' })
+    else void useStore.getState().send(then, 'MORE')
+    expect(send).toHaveBeenCalledTimes(then === 'event' ? 1 : 2)
     answer()
-    await vi.waitFor(() => expect(mock.sessions.list).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 0))
-    expect(useStore.getState().sessions.since).toMatchObject({ state: 'working' })
+    expect(useStore.getState().sessions[then]).toMatchObject(then === 'event' ? { state: 'working' } : { state: 'working', interruption: null })
+    expect(Object.keys(useStore.getState().sessions)).toEqual([then])
   })
 
   it('asks again when the question itself gets no answer in time, and the message stays pending until then', async () => {

@@ -52,7 +52,7 @@ async function rereadSession(sessionId: string, get: StoreGet, set: StoreSet): P
   const listed = await untilRead(sessionId, get, () => true, list).finally(watch.stop)
   if (!listed) return
   set((s) => {
-    const { sessions, gone } = mergeListedSince(asked, s.sessions, listed, watch.touched, ({ id }) => id === sessionId)
+    const { sessions, gone } = mergeListedSince(asked, s.sessions, listed.filter(({ id }) => id === sessionId), watch.touched, ({ id }) => id === sessionId)
     return { sessions, ...forgetSessions(s, gone), workingSince: trackWorkingSince(s.workingSince, sessions, Date.now()) }
   })
 }
