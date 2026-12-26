@@ -48,6 +48,10 @@ export function clonesFiles(platform: Platform = HOST_PLATFORM): boolean {
   return platform === 'darwin'
 }
 
+export function losesWatchedChanges(platform: Platform = HOST_PLATFORM): boolean {
+  return platform === 'darwin'
+}
+
 export function usesShippedConpty(platform: Platform = HOST_PLATFORM): boolean {
   return platform === 'win32'
 }

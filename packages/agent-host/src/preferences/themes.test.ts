@@ -1,8 +1,9 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { THEME_SCHEMA_FILE, themeFileJsonSchema } from '@cc/protocol'
+import { realOs } from '../os/real.js'
 import { ThemeFiles } from './themes.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 
@@ -42,6 +43,19 @@ const writeUntilHeard = async (file: string, text: string) => {
 }
 
 describe('the themes folder (#312)', () => {
+  it('takes a report that names no file for a change (#3292)', async () => {
+    files.close()
+    const watch = vi.spyOn(realOs().files, 'watch').mockReturnValue({ close: () => {}, on: vi.fn() })
+    try {
+      await files.start()
+      expect(watch).toHaveBeenCalledOnce()
+      watch.mock.calls[0]![2]('rename', null)
+      await eventually(() => changes === 1)
+    } finally {
+      watch.mockRestore()
+    }
+  })
+
   it('creates the folder and writes the schema an editor completes from', () => {
     const schema = JSON.parse(readFileSync(join(dir, THEME_SCHEMA_FILE), 'utf8'))
     expect(schema).toEqual(themeFileJsonSchema())
