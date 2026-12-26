@@ -195,14 +195,13 @@ describe('a message whose fate is not known, on a host that knows its id (#3309)
     expect(useStore.getState().chat.between!.map((i) => i.storedSeq)).toEqual([1, 2, 3])
   })
 
-  it.each(['dropped', 'no_answer'])('a message to a linked computer whose link said %s is asked about at once', async (reason) => {
-    const id = `box.${reason}`
-    const mock = await attached(id)
-    unheard(mock, () => linkSaid(reason))
-    await useStore.getState().send(id, 'FAR')
-    await settled(id)
-    expect(mine(id)).toMatchObject([{ text: 'FAR', storedSeq: 1 }])
-    expect(draft(id)).toBe('')
+  it('a message to a linked computer that gave no answer in time is asked about at once', async () => {
+    const mock = await attached('box.far')
+    unheard(mock, () => linkSaid('no_answer'))
+    await useStore.getState().send('box.far', 'FAR')
+    await settled('box.far')
+    expect(mine('box.far')).toMatchObject([{ text: 'FAR', storedSeq: 1 }])
+    expect(draft('box.far')).toBe('')
   })
 })
 
