@@ -189,20 +189,19 @@ describe('a resolve arriving after the turn ended does not restart the session',
 })
 
 describe('a state ends no card: its answer or its withdrawal does (#3340)', () => {
-  it.each([ev({ type: 'state_change', state: 'idle', reason: 'resumed' }), WORKING, ev({ type: 'limit_reached', usedPercent: 100 })])('$type $state', (e) => {
-    const s = applyEvent(replay(TURN.slice(0, 3)), e, NOW + 1)
-    expect(s.pendingApproval?.requestId).toBe('r1')
-    expect(s.waitingSince).toBe(NOW)
-    const over = applyEvent(s, ev({ type: 'approval_resolved', requestId: 'r1', decision: 'deny' }), NOW + 2)
-    expect(over.pendingApproval).toBeNull()
-    expect(over.waitingSince).toBeNull()
+  it('a resume, new work and a limit leave the card and the time it waits since', () => {
+    for (const e of [ev({ type: 'state_change', state: 'idle', reason: 'resumed' }), WORKING, ev({ type: 'limit_reached', usedPercent: 100 })]) {
+      const s = applyEvent(replay(TURN.slice(0, 3)), e, NOW + 1)
+      expect(s).toMatchObject({ pendingApproval: { requestId: 'r1' }, waitingSince: NOW })
+      expect(applyEvent(s, ev({ type: 'approval_resolved', requestId: 'r1', decision: 'deny' }), NOW + 2)).toMatchObject({ pendingApproval: null, waitingSince: null })
+    }
   })
 
   it('a request that comes after takes the place of the card', () => {
     const idle = applyEvent(replay(TURN.slice(0, 3)), ev({ type: 'state_change', state: 'idle', reason: 'resumed' }), NOW)
     const again = applyEvent(idle, ev({ type: 'approval_request', requestId: 'r2', detail: { kind: 'command', command: 'ls', cwd: '/' } }), NOW)
     expect(waitsFor(again)).toBe('answer')
-    expect(again.pendingApproval?.requestId).toBe('r2')
+    expect(again).toMatchObject({ state: 'idle', pendingApproval: { requestId: 'r2' } })
   })
 })
 
