@@ -50,10 +50,12 @@ describe('the prompt of a link held on its versions', () => {
   })
 })
 
-it.each([true, false])('offers the earlier version only where the host would go back to it (refused: %s) (#3326)', (rollbackRefused) => {
+it('offers the earlier version only where the host would go back to it (#3326)', () => {
   const install = { managed: true, current: { version: '0.1.0-beta.200', node: '24' }, previous: { version: '0.1.0-beta.114', node: '24' } }
-  const html = row({}, { install, rollbackRefused })
-  expect(html).toContain('Installed from this computer: Centralu 0.1.0-beta.200')
-  expect(html.includes('Roll back to 0.1.0-beta.114')).toBe(!rollbackRefused)
-  expect(html.includes('0.1.0-beta.114 kept to roll back to')).toBe(!rollbackRefused)
+  for (const rollbackRefused of [true, false]) {
+    const html = row({}, { install, rollbackRefused })
+    expect(html).toContain('Installed from this computer: Centralu 0.1.0-beta.200')
+    expect(html.includes('Roll back to 0.1.0-beta.114')).toBe(!rollbackRefused)
+    expect(html.includes('0.1.0-beta.114 kept to roll back to')).toBe(!rollbackRefused)
+  }
 })
