@@ -720,6 +720,11 @@ export async function createIssue(repo, { title, body, labels }) {
   return { number: issue.number, url: issue.html_url ?? null }
 }
 
+export async function recentIssues(repo) {
+  checkRepo(repo)
+  return await restJson(`repos/${repo}/issues?state=all&sort=created&direction=desc&per_page=100`)
+}
+
 export async function setIssueClosed(repo, number, reason) {
   checkRepo(repo)
   await restWrite('PATCH', `repos/${repo}/issues/${number}`, { state: 'closed', state_reason: reason }, `closing #${number}`)

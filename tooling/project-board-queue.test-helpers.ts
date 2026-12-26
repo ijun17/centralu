@@ -250,9 +250,20 @@ if (args[0] === 'issue' && args[1] === 'view') {
   const body = JSON.parse(stdin)
   write(['labels', path.split('/')[4], body.labels])
   out([])
+} else if (path && path.startsWith(R + '/issues?state=all')) {
+  if (st.issuesDown === 'after' && st.issues) fail('Server Error (HTTP 502)')
+  out((st.issues ?? []).map((i, n) => ({ number: 501 + n, title: i.title, body: i.body })).reverse())
 } else if (path === R + '/issues' && args.includes('POST')) {
   const body = JSON.parse(stdin)
+  if (st.issuesDown === 'before') fail('Server Error (HTTP 502)')
   st.issues = [...(st.issues ?? []), body]
+  if (st.issuesDown === 'after') { save(); fail('Server Error (HTTP 502)') }
+  if (st.finishedElsewhere) {
+    const fs = require('node:fs')
+    const q = JSON.parse(fs.readFileSync(st.finishedElsewhere, 'utf8'))
+    q.guard = { hunted: [q.guard.acting.red], acting: { red: 'f'.repeat(40) } }
+    fs.writeFileSync(st.finishedElsewhere, JSON.stringify(q))
+  }
   write(['issue', body.title])
   out({ number: 500 + st.issues.length, html_url: 'https://github.com/ijun17/centralu/issues/' + (500 + st.issues.length) })
 } else if (path && /\/issues\/\d+\/comments$/.test(path) && args.includes('POST')) {

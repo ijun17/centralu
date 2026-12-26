@@ -991,7 +991,7 @@ looked into).
   A repair that needs the reported commit fails without it and can be named itself: the report says what was taken out.
 - **One red at a time, none dropped**: a hunt under way goes on, and a newer red waits for it. Once it
   has ended, the newest red not yet looked into (`guard.hunted`) starts the next hunt, over the commits
-  since the last green one without what is known. Main green during a hunt (a flake) ends it. The range
+  since the last green one without what is known. Main green during a hunt (a flake) ends it, unless its report has begun. The range
   starts at the last fully green commit, not at a repair: a repair that lands while another culprit is
   on main is red too, so the commits before it may still hold one.
 - **Acting** (`actOnRed`): one issue with the failure (the run, the failed jobs, the first failing line, the candidates, the likely
@@ -999,8 +999,11 @@ looked into).
   that landed the likely commit (its merged item, by the commit it landed as, else by the pull request in the subject), else to the
   one that landed the newest commit of the red run, for an infrastructure failure too; it is posted into that session as its notices
   are, and seen by its watch command. Both landed by hand: only the issue remains. The hunt then ends `reported`.
-- **Acting again is safe**: the issue filed for a red is kept (`guard.acting`) until the message is written down, so a try that
-  stopped half way files nothing twice.
+- **A report begun is finished** (#3324): what it says is noted (`guard.acting`) before the issue is filed, and one write adds the
+  message, ends the hunt and clears the note (nothing when the note is no longer this red's: another driver finished it). The guard finishes a noted report before
+  it judges main again, whatever main's state is now; main's runs are counted at every step, so a report GitHub refuses holds no landing.
+  Before an issue is filed it is looked for among the repository's newest 100 issues and pull requests (its title, and the red commit in
+  its body), so a stop, or an answer of GitHub's that was lost, does not file it again.
 - **The release** still needs a fully green commit: its CI gate reads main's own push run (always
   the full tier) on that exact commit, never a batch's quick run on it (`ciForRelease`; test
   "refuses to tag a commit whose only green run is a batch's quick run …").

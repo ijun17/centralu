@@ -1,4 +1,4 @@
-import { createIssue } from './github.mjs'
+import { createIssue, recentIssues } from './github.mjs'
 import { config } from './config.mjs'
 import { pushEvent } from './queue.mjs'
 import { numberKey, short } from './util.mjs'
@@ -67,12 +67,13 @@ export async function actOnRed({ red, culprit, how, why }, { now = clock(), ref,
   const repo = config.repository
   const pr = culprit ? prOfSubject(culprit.subject) : null
   const name = culprit ? (pr ? ref(repo, pr) : short(culprit.sha)) : null
-  let acting = null
-  update((q) => (acting = q.guard?.acting?.red === red.red ? q.guard.acting : null))
-  const issue = acting?.issue ? { number: acting.issue } : await createIssue(repo, redIssue({ red, culprit, how, why, name }))
-  update((q) => (q.guard = { ...(q.guard ?? {}), acting: { red: red.red, issue: issue.number } }))
+  update((q) => (q.guard = { ...(q.guard ?? {}), acting: { red: red.red, found: { red, culprit, how, why } } }))
+  const wanted = redIssue({ red, culprit, how, why, name })
+  const filed = (await recentIssues(repo)).find((i) => i.title === wanted.title && i.body?.includes(red.red))
+  const issue = filed ?? (await createIssue(repo, wanted))
   const at = new Date(now).toISOString()
   update((q) => {
+    if (q.guard?.acting?.red !== red.red) return
     const item = (culprit && landedItem(q, culprit.sha, culprit.subject)) ?? landedItem(q, red.red)
     const failure = `${ref(repo, issue.number)} has the failure.`
     const text = culprit
@@ -81,7 +82,11 @@ export async function actOnRed({ red, culprit, how, why }, { now = clock(), ref,
         ? `Merge queue: main went red at ${short(red.red)}, an infrastructure failure, not a commit's (${failureLine(red)}): ${why} ${failure}`
         : `Merge queue: main went red at ${short(red.red)} (${failureLine(red)}), and the commit that caused it was not found: ${why} ${failure}`
     pushEvent(q, item ?? { repo, pr, owner: null }, { kind: 'main-red', text, notify: true, at, data: { issue: issue.number } })
-    if (q.guard) delete q.guard.acting
+    const { guard: g } = q
+    delete g.acting
+    const hunt = { ...red, probe: null, ...(culprit ? { culprit: { sha: culprit.sha, subject: culprit.subject, how } } : {}), outcome: 'reported', issue: issue.number, endedAt: at }
+    const known = [...(g.known ?? []), ...(culprit ? [{ sha: culprit.sha, subject: culprit.subject }] : [])].slice(-50)
+    Object.assign(g, { hunt, hunted: [...(g.hunted ?? []), red.red].slice(-50), known })
   })
   return { outcome: 'reported', issue: issue.number }
 }
