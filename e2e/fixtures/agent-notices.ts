@@ -45,7 +45,7 @@ async function expectNoToast(page: Page) {
 async function reopen(page: Page, sessionId: string) {
   await page.evaluate((sid) => {
     const store = (window as any).__store
-    store.setState({ chat: { ...store.getState().chat, [sid]: undefined } })
+    store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, held: {} })
     return store.getState().loadHistory(sid)
   }, sessionId)
 }

@@ -124,7 +124,7 @@ test('Old conversation can still be read back through even after compaction', as
   }, id)
   await page.evaluate((sid) => {
     const store = (window as any).__store
-    store.setState({ chat: { ...store.getState().chat, [sid]: undefined } })
+    store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, held: {} })
     return store.getState().loadHistory(sid)
   }, id)
 
@@ -169,7 +169,7 @@ test('Older conversation also loads from the scroll alone, when the browser neve
   }, id)
   await page.evaluate((sid) => {
     const store = (window as any).__store
-    store.setState({ chat: { ...store.getState().chat, [sid]: undefined } })
+    store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, held: {} })
     return store.getState().loadHistory(sid)
   }, id)
 
@@ -302,7 +302,7 @@ test('New messages added to a session loaded from history do not collide with ex
         ts: Date.now(),
       })),
     )
-    store.setState({ chat: { ...store.getState().chat, [sid]: undefined } })
+    store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, held: {} })
     return store.getState().loadHistory(sid)
   }, id)
 

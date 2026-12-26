@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MailItem, NormalizedEvent, StoredMessage } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
-import { missingAt } from './historyGap.js'
+import { GAP_ROW, missingAt, withGapRow } from './historyGap.js'
 import { useStore } from './store.js'
 import { line, readAll, resetStore, sessionInfo, windowOf } from './store.test-helpers.js'
 
@@ -90,6 +90,15 @@ describe('what the window holds is counted from the numbers of the events (#3329
     says(151)
     expect(held()).toEqual([{ from: 151, to: 151 }])
     expect(windowOf(ID)).toMatchObject({ more: true, gap: undefined })
+  })
+
+  it('the line stands above the rows also when nothing of what is held above the hole is drawn', async () => {
+    const { mock } = await opened([])
+    answers(1, 'none')
+    mock.heldMessages.set(ID, lines(60))
+    says(61)
+    expect(windowOf(ID)).toMatchObject({ more: false, gap: { after: 1, before: 61 } })
+    expect(withGapRow(s().chat[ID]!, windowOf(ID).gap)[0]).toBe(GAP_ROW)
   })
 
   it('a message found by its id in a hole is not drawn there: the page that fills the hole brings it', async () => {

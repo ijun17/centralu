@@ -259,7 +259,7 @@ test('A parent\'s mid-turn message appears once in the working child with its or
   const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
   await page.evaluate((sid: string) => {
     const store = (window as never as { __store: any }).__store
-    store.setState({ chat: { ...store.getState().chat, [sid]: undefined } })
+    store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, held: {} })
     return store.getState().loadHistory(sid)
   }, id)
   await expect(page.getByTestId('msg-user-from')).toHaveCount(1)
@@ -284,7 +284,7 @@ test('A message instructed by the Assistant carries an origin label, and it surv
   const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
   await page.evaluate((sid: string) => {
     const store = (window as never as { __store: any }).__store
-    store.setState({ chat: { ...store.getState().chat, [sid]: undefined } })
+    store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, held: {} })
     return store.getState().loadHistory(sid)
   }, id)
   await expect(page.getByTestId('msg-user-from')).toContainText('coordinator session')
