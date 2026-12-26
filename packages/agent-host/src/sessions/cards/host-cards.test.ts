@@ -1,9 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
-import { Store } from '../../dev-services/store.js'
 import { HostCards, type HostAsk, type HostCardsHost, type HostCardsOwn } from './host-cards.js'
 
-let store: Store
 let meta: Map<string, SessionInfo>
 let events: NormalizedEvent[]
 let open: boolean
@@ -12,19 +10,13 @@ let cards: HostCards
 const access: HostAsk['detail'] = { kind: 'other', raw: 'One asks Two' }
 
 beforeEach(() => {
-  store = new Store()
   meta = new Map([['s', { id: 's', state: 'working', pendingApproval: null } as unknown as SessionInfo]])
   events = []
   open = false
   const host: HostCardsHost = {
-    store: { sessions: { upsertSession: () => {} } } as unknown as Store,
     meta,
-    emit: (e) => void events.push(e),
   }
   const seat: HostCardsOwn['events'] = {
-    applyStateHint: (e, m) => {
-      if (e.type === 'approval_request') Object.assign(m, { pendingApproval: { requestId: e.requestId, detail: e.detail } })
-    },
     onEvent: (e) => {
       events.push(e)
       const m = e.sessionId ? meta.get(e.sessionId) : undefined
@@ -38,7 +30,6 @@ beforeEach(() => {
   }
   cards = new HostCards(host, () => ({ access: { presetAsks: () => !open }, events: seat }))
 })
-afterEach(() => store.close())
 
 const raised = () => events.filter((e) => e.type === 'approval_request').map((e) => (e as { requestId: string }).requestId)
 
@@ -79,15 +70,10 @@ describe('the approval slot', () => {
     expect(raised()).toEqual(['xp-1'])
   })
 
-  const turnEnds = () => {
-    Object.assign(meta.get('s')!, { state: 'idle', pendingApproval: null })
-    cards.raiseHostAsks('s')
-  }
-
-  it('a call stopped while its card stands again between turns takes the card away (#428)', async () => {
+  it('a call stopped while its card stands between turns takes the card away (#428)', async () => {
     const stop = new AbortController()
     const asked = cards.askHost('s', access, stop.signal, { requestId: 'xp-1' })
-    turnEnds()
+    meta.get('s')!.state = 'idle'
     expect(meta.get('s')!.pendingApproval).toMatchObject({ requestId: 'xp-1' })
     stop.abort()
     expect(await asked).toBeNull()

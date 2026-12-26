@@ -286,6 +286,7 @@ export class ClaudeSession implements SessionHandle {
     const listed = m.type === 'result' && Array.isArray(m.user_message_uuids) ? m.user_message_uuids.filter((x): x is string => typeof x === 'string') : []
     const named = listed.length === 0 && m.user_message_uuid ? [m.user_message_uuid] : listed
     if (m.type === 'result') {
+      this.cards.turnOver()
       Object.assign(this.modelUsage, m.modelUsage)
       if (this.quiet.tookResult(named, m.num_turns === 0) && !this.cliTurnRan) {
         this.ledger.said(events.filter((e) => e.type !== 'turn_complete' && e.type !== 'usage_update'))

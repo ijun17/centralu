@@ -184,8 +184,7 @@ export class SessionEvents {
     this.settleProcess(sessionId, from)
     this.forgetProcess(sessionId)
     const m = this.host.meta.get(sessionId)
-    const hostCard = !!m?.pendingApproval && this.own().cards.hostCards.isHostAsk(m.pendingApproval.requestId)
-    if (m && cardOrTurn(m) !== null && !hostCard) this.onEvent({ type: 'state_change', sessionId, state: inTurn(m.state) ? 'waiting_input' : m.state })
+    if (m && inTurn(m.state)) this.onEvent({ type: 'state_change', sessionId, state: 'waiting_input' })
   }
 
   private settleProcess(sessionId: string, handle: SessionHandle): void {
@@ -255,7 +254,6 @@ export class SessionEvents {
   }
 
   private turnEndSettles(id: string): void {
-    if (this.host.meta.get(id)?.state !== 'error') this.own().cards.hostCards.raiseHostAsks(id)
     this.forgetCommits(id)
     this.own().restartPolicy.applyDeferredRestart(id)
   }
@@ -289,7 +287,6 @@ export class SessionEvents {
     this.applyStateHint(change, m)
     this.host.store.sessions.upsertSession(m)
     this.host.emit(change)
-    this.own().cards.hostCards.raiseHostAsks(m.id)
     this.modules().mail.view.mailPoke(m.id)
   }
 

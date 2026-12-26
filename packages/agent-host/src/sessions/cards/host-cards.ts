@@ -9,17 +9,16 @@ export type HostAsk = {
   requestId: string
   sessionId: string
   detail: Extract<ApprovalDetail, { kind: 'project_create' | 'project_add' | 'centralu_update' | 'other' }>
-  shown: boolean
   resolve: (d: HostAskAnswer) => void
 }
 
 export type HostAskAnswer = 'allow' | 'always' | 'deny' | null
 
-export type HostCardsHost = Pick<SessionCore, 'emit' | 'meta' | 'store'>
+export type HostCardsHost = Pick<SessionCore, 'meta'>
 
 export type HostCardsOwn = {
   readonly access: Pick<SessionAccess, 'presetAsks'>
-  readonly events: Pick<SessionEvents, 'applyStateHint' | 'onEvent'>
+  readonly events: Pick<SessionEvents, 'onEvent'>
 }
 
 export class HostCards {
@@ -48,14 +47,14 @@ export class HostCards {
     sessionId: string,
     detail: HostAsk['detail'],
     signal?: AbortSignal,
-    card: { requestId?: string; shown?: boolean; log?: string; action?: PresetAction; risky?: boolean } = {},
+    card: { requestId?: string; log?: string; action?: PresetAction; risky?: boolean } = {},
   ): Promise<HostAskAnswer> {
     if (signal?.aborted) return Promise.resolve(null)
     if (card.action && !this.own().access.presetAsks(sessionId, card.action, card.risky ?? true, card.log ?? detail.kind)) return Promise.resolve('allow')
     return new Promise<HostAskAnswer>((resolve) => {
       if (signal?.aborted) return resolve(null)
       const requestId = card.requestId ?? `${detail.kind === 'centralu_update' || isCentraluApply(detail) ? 'up' : 'mk'}-${randomUUID()}`
-      const ask: HostAsk = { requestId, sessionId, detail, shown: card.shown ?? false, resolve }
+      const ask: HostAsk = { requestId, sessionId, detail, resolve }
       this.hostAsks.set(requestId, ask)
       signal?.addEventListener('abort', () => this.withdrawHostAsk(requestId), { once: true })
       this.raiseHostAsks(sessionId)
@@ -107,15 +106,7 @@ export class HostCards {
     if (!m || m.pendingApproval) return
     const next = [...this.hostAsks.values()].find((a) => a.sessionId === sessionId)
     if (!next) return
-    const e = { type: 'approval_request' as const, sessionId, requestId: next.requestId, detail: next.detail }
-    if (!next.shown) {
-      next.shown = true
-      this.own().events.onEvent(e)
-      return
-    }
-    this.own().events.applyStateHint(e, m)
-    this.host.store.sessions.upsertSession(m)
-    this.host.emit(e)
+    this.own().events.onEvent({ type: 'approval_request', sessionId, requestId: next.requestId, detail: next.detail })
   }
 
 }

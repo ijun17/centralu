@@ -10,7 +10,9 @@ import { approvalDetail } from './normalize.js'
 import { isCentraluToolName, parseQuestions } from './permissions.js'
 import { asObj } from '../../kernel/json-value.js'
 
-type PendingApproval = { resolve: (r: { behavior: 'allow'; updatedInput: unknown } | { behavior: 'deny'; message: string }) => void; input: unknown }
+type Asker = { agentID: string | undefined }
+
+type PendingApproval = { resolve: (r: { behavior: 'allow'; updatedInput: unknown } | { behavior: 'deny'; message: string }) => void; input: unknown } & Asker
 
 export type CardsHost = {
   readonly sessionId: string
@@ -42,20 +44,20 @@ export function autoRefusal(toolName: string, cause: AskCause | undefined): stri
 }
 
 export class ClaudeCards {
-  readonly questions = new PendingCards<{ resolve: (r: unknown) => void; input: Record<string, unknown> }>()
+  readonly questions = new PendingCards<{ resolve: (r: unknown) => void; input: Record<string, unknown> } & Asker>()
   readonly pending = new PendingCards<PendingApproval>()
   private readonly grants = new Grants('deny')
   private readonly ids = new CardIds()
   constructor(private readonly host: CardsHost) {}
 
-  async canUseTool(preset: PermissionPreset, toolName: string, toolInput: Record<string, unknown>, options?: { signal?: AbortSignal; matchedAskRule?: unknown; decisionReason?: string }): Promise<PermissionResult> {
+  async canUseTool(preset: PermissionPreset, toolName: string, toolInput: Record<string, unknown>, options?: { signal?: AbortSignal; agentID?: string; matchedAskRule?: unknown; decisionReason?: string }): Promise<PermissionResult> {
     if (toolName === 'AskUserQuestion') {
       const questions = parseQuestions(toolInput)
       if (questions.length === 0) return { behavior: 'allow' as const, updatedInput: toolInput }
       const requestId = this.ids.next('q')
       this.host.emit({ type: 'question_request', sessionId: this.host.sessionId, requestId, questions })
       return new Promise((resolve) => {
-        this.questions.set(requestId, { resolve: resolve as (r: unknown) => void, input: toolInput })
+        this.questions.set(requestId, { resolve: resolve as (r: unknown) => void, input: toolInput, agentID: options?.agentID })
         this.releaseOnCancel(requestId, options?.signal)
       })
     }
@@ -67,7 +69,7 @@ export class ClaudeCards {
     return this.answered(answer, toolName, toolInput, options)
   }
 
-  private async answered(answer: GrantAnswer, toolName: string, toolInput: Record<string, unknown>, options: (AskCause & { signal?: AbortSignal }) | undefined): Promise<PermissionResult> {
+  private async answered(answer: GrantAnswer, toolName: string, toolInput: Record<string, unknown>, options: (AskCause & { signal?: AbortSignal; agentID?: string }) | undefined): Promise<PermissionResult> {
     const signal = options?.signal
     if (answer.grant === 'allow') return { behavior: 'allow' as const, updatedInput: toolInput }
     if (answer.grant === 'deny') return { behavior: 'deny' as const, message: autoRefusal(toolName, options) }
@@ -76,7 +78,7 @@ export class ClaudeCards {
     const requestId = this.ids.next('req')
     this.host.emit({ type: 'approval_request', sessionId: this.host.sessionId, requestId, detail })
     return new Promise((resolve) => {
-      this.pending.set(requestId, { resolve: resolve as PendingApproval['resolve'], input: toolInput })
+      this.pending.set(requestId, { resolve: resolve as PendingApproval['resolve'], input: toolInput, agentID: options?.agentID })
       this.releaseOnCancel(requestId, signal)
     })
   }
@@ -119,14 +121,20 @@ export class ClaudeCards {
     else signal.addEventListener('abort', release, { once: true })
   }
 
-  releaseApprovals(why: string, match?: (card: PendingApproval, requestId: string) => boolean): void {
+  turnOver(): void {
+    const ofTurn = (card: Asker) => card.agentID === undefined
+    this.releaseApprovals('The turn ended', ofTurn)
+    this.releaseQuestions('The turn ended', ofTurn)
+  }
+
+  releaseApprovals(why: string, match?: (card: Asker, requestId: string) => boolean): void {
     this.pending.release((requestId, p) => {
       p.resolve({ behavior: 'deny', message: why })
       this.host.emit({ type: 'approval_resolved', sessionId: this.host.sessionId, requestId, decision: 'deny' })
     }, match)
   }
 
-  releaseQuestions(why: string, match?: (card: unknown, requestId: string) => boolean): void {
+  releaseQuestions(why: string, match?: (card: Asker, requestId: string) => boolean): void {
     this.questions.release((requestId, open) => {
       open.resolve({ behavior: 'deny', message: why })
       this.host.emit({ type: 'question_resolved', sessionId: this.host.sessionId, requestId })

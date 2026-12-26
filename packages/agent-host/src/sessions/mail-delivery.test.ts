@@ -102,6 +102,24 @@ describe('a session at rest is woken by mail', () => {
     await settle()
     expect(handleOf(worker.id).sent.filter((t) => t.includes('> after the card'))).toHaveLength(1)
   })
+
+  it('a card that outlives its turn holds back mail and sleep, and both go on after its answer (#3340)', async () => {
+    Object.assign(w.adapter.capabilities, { backgroundTasks: true })
+    const worker = await create()
+    handleOf(worker.id).send('working')
+    handleOf(worker.id).emitApproval('req-1')
+    handleOf(worker.id).finishTurn()
+    expect(w.mgr.table.sessionInfo(worker.id)).toMatchObject({ state: 'waiting_input', pendingApproval: { requestId: 'req-1' } })
+    personTask(worker.id, 'after the card')
+    await due(worker.id)
+    expect(await w.mgr.processes.sleepSession(worker.id)).toBe(false)
+    expect(handleOf(worker.id).sent).toEqual(['working'])
+    handleOf(worker.id).respondApproval('req-1', 'deny')
+    await settle()
+    expect(handleOf(worker.id).sent.filter((t) => t.includes('> after the card'))).toHaveLength(1)
+    handleOf(worker.id).finishTurn()
+    expect(await w.mgr.processes.sleepSession(worker.id)).toBe(true)
+  })
 })
 
 describe('the mail tool of an ordinary session', () => {

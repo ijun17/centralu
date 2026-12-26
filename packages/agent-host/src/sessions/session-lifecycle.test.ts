@@ -513,6 +513,7 @@ describe('a setting changed mid-turn is applied once the turn ends (#164)', () =
     expect(r.applied).toBe('after_turn')
     expect(running.disposed).toBe(false)
 
+    running.emit({ type: 'approval_resolved', sessionId: id, requestId: 'r1', decision: 'deny' })
     running.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'API Error: 500', retryable: true } })
     await eventually(() => claude.last !== running)
     expect(claude.last.opts.permissionPreset).toBe('auto')

@@ -130,7 +130,6 @@ export type SessionStateStep = {
   changed: boolean
   waitingSince: number | null
   recovered: boolean
-  cardsDead: boolean
 }
 
 export function stepSessionState(
@@ -144,8 +143,7 @@ export function stepSessionState(
   const changed = state !== s.state
 
   const recovered = !illegal && changed && (state === 'working' || state === 'idle')
-  const cardsDead = !illegal && statesTurn(event) && state !== 'waiting_approval'
-  const cardOpen = opensCard(event) || (closesCard(event) ? otherCardOpen(s, event) : !cardsDead && needsAnswer(s))
+  const cardOpen = opensCard(event) || (closesCard(event) ? otherCardOpen(s, event) : needsAnswer({ ...s, state }))
   const waitingSince = isWaiting(state) || cardOpen ? (s.waitingSince ?? now) : null
   return {
     state,
@@ -153,7 +151,6 @@ export function stepSessionState(
     changed,
     waitingSince: illegal ? s.waitingSince : waitingSince,
     recovered,
-    cardsDead,
   }
 }
 
@@ -166,10 +163,6 @@ export function applySessionState(m: LiveStateFields, e: NormalizedEvent, now: n
     if (step.recovered) {
       m.limit = null
       m.lastError = null
-    }
-    if (step.cardsDead) {
-      m.pendingApproval = null
-      m.pendingQuestions = []
     }
   }
   switch (e.type) {

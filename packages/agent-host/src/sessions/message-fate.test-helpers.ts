@@ -20,7 +20,9 @@ export abstract class StandInTool {
   refuse(): void {}
   race(): void {}
   picks(): void {}
-  asks(): void {}
+  asks(_agent = false): void {}
+  fails(): void {}
+  limits(): void {}
 
   protected dies(): void {
     this.held.length = 0
@@ -54,9 +56,16 @@ class ClaudeCli extends StandInTool {
   constructor(truth: Truth, private readonly older: boolean, private readonly canUseTool: CanUseTool | undefined) {
     super(truth)
   }
-  override asks(): void {
+  override asks(agent = false): void {
     const card = `card-${++this.cards}`
-    void this.canUseTool?.('Bash', { command: 'touch x' }, { signal: new AbortController().signal, toolUseID: card, requestId: card })
+    void this.canUseTool?.('Bash', { command: 'touch x' }, { signal: new AbortController().signal, toolUseID: card, requestId: card, ...(agent ? { agentID: 'agent' } : {}) })
+  }
+  override fails(): void {
+    this.result({ subtype: 'error_during_execution', is_error: true })
+  }
+  override limits(): void {
+    this.say({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour' } })
+    this.result({ subtype: 'success', is_error: true, result: 'limit reached' })
   }
 
   say(...frames: Frame[]): void {
@@ -180,10 +189,17 @@ export class CodexServer extends StandInTool {
   end(): void {
     this.completes('completed')
   }
+  override fails(): void {
+    this.completes('failed')
+  }
+  override limits(): void {
+    this.tell('account/rateLimits/updated', { rateLimits: { rateLimitReachedType: 'primary', primary: { usedPercent: 100 } } })
+    this.completes('failed')
+  }
   private cards = 0
-  override asks(): void {
+  override asks(agent = this.turn === null): void {
     const id = ++this.cards
-    this.handlers.onServerRequest({ id, method: 'item/commandExecution/requestApproval', params: { threadId: this.turn === null ? 'child' : 't1', turnId: this.turn ?? 'child-turn', itemId: `card-${id}`, command: 'touch x', cwd: '/' } })
+    this.handlers.onServerRequest({ id, method: 'item/commandExecution/requestApproval', params: { threadId: agent ? 'child' : 't1', turnId: agent ? 'child-turn' : this.turn, itemId: `card-${id}`, command: 'touch x', cwd: '/' } })
   }
   crash(): void {
     if (this.closed) return
@@ -232,6 +248,13 @@ class AcpAgent extends StandInTool {
   }
   end(): void {
     this.answers('end_turn')
+  }
+  override fails(): void {
+    this.answers('refusal')
+  }
+  override limits(): void {
+    this.running = []
+    this.peer.release('session/prompt', { error: { code: -32003, message: 'limit reached' } })
   }
   private cards = 0
   override asks(): void {

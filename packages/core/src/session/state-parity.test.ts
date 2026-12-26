@@ -91,11 +91,15 @@ describe('the host keeps the state the window shows', () => {
     expect(run([E.go, E.question('q1'), E.limit])).toMatchObject({ state: 'waiting_approval', waitingSince: 1_001, questions: ['q1'], limit: { usedPercent: 100 } })
   })
 
+  it('a state ends no card, whichever it is, and the wait keeps its beginning (#3340)', () => {
+    for (const next of [E.go, E.done, E.error, E.limit, E.state('idle'), E.state('waiting_input')]) expect(run([E.go, E.approval('a1'), E.question('q1'), next])).toMatchObject({ approval: 'a1', questions: ['q1'], waitingSince: 1_001 })
+  })
+
   it('the host\'s own statements read the same: resume, tool change, failed re-attach, a card\'s answer and rest', () => {
     expect(run([E.go, E.limit, E.state('idle')])).toMatchObject({ state: 'idle', waitingSince: null, limit: null })
     expect(run([E.go, E.error, E.state('idle')])).toMatchObject({ state: 'idle', waitingSince: null })
     expect(run([E.go, E.activity, E.done, E.state('idle')])).toMatchObject({ state: 'idle', activity: null })
-    expect(run([E.go, E.approval('a1'), E.state('idle')])).toMatchObject({ state: 'idle', approval: null })
+    expect(run([E.go, E.approval('a1'), E.state('idle')])).toMatchObject({ state: 'idle', approval: 'a1' })
     expect(run([E.go, E.approval('h1'), E.approved('h1'), E.state('working')])).toMatchObject({ state: 'working', approval: null })
     expect(run([E.go, E.done, E.approval('h1'), E.state('waiting_input'), E.approved('h1')])).toMatchObject({ state: 'waiting_input', approval: null })
   })

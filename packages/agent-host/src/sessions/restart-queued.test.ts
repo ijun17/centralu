@@ -350,7 +350,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
       expect(session()).toMatchObject({ state: 'waiting_input', pendingApproval: { requestId: 'xp-1' } })
       await person('and the docs')
       await nextHost(true)
-      expect(folder.turns()).toBeNull()
+      expect(folder.turns()).toEqual([])
       expect(givenBack()).toEqual([['and the docs']])
     })
 

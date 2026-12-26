@@ -21,7 +21,12 @@ class Handle implements SessionHandle {
   ) {
     this.externalId = `ext-${sessionId}`
   }
+  private readonly cards = new Map<string, 'approval_resolved' | 'question_resolved'>()
   ev(e: Record<string, unknown> & { type: NormalizedEvent['type'] }) {
+    const card = String(e.requestId)
+    if (e.type === 'approval_request') this.cards.set(card, 'approval_resolved')
+    else if (e.type === 'question_request') this.cards.set(card, 'question_resolved')
+    else this.cards.delete(card)
     this.emit({ sessionId: this.sessionId, ...e } as NormalizedEvent)
   }
   send() {
@@ -43,6 +48,7 @@ class Handle implements SessionHandle {
   interrupt() {}
   async dispose() {
     this.disposed = true
+    for (const [requestId, type] of [...this.cards]) this.ev({ type, requestId, decision: 'deny' })
     if (this.backgroundCall) this.ev({ type: 'tool_result', callId: this.backgroundCall, ok: false, summary: 'The session closed before this agent reported back' })
   }
 }

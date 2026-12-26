@@ -87,6 +87,22 @@ describe('a session at rest stays at rest (#428)', () => {
     expect(info()).toMatchObject({ state: 'waiting_input', pendingApproval: null, interruption: null })
   })
 
+  it("a background agent's card stays through the person's message and the turns after it, and is answered then (#3340)", async () => {
+    const { mgr, s, h, info } = await session()
+    h.turn()
+    h.ev({ type: 'approval_request', requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
+    await mgr.inputs.send(s.id, 'a word meanwhile')
+    expect(info()).toMatchObject({ state: 'working', pendingApproval: { requestId: 'r1' } })
+    h.ev({ type: 'turn_complete' })
+    h.turn()
+    h.ev({ type: 'error', error: { code: 'internal', message: 'overloaded', retryable: true } })
+    expect(info()).toMatchObject({ state: 'error', pendingApproval: { requestId: 'r1' } })
+    mgr.sessionSettings.clearError(s.id, { seq: info().lastSeq })
+    expect(info()).toMatchObject({ state: 'idle', pendingApproval: { requestId: 'r1' } })
+    mgr.inputs.respondApproval(s.id, 'r1', 'allow')
+    expect(info()).toMatchObject({ state: 'idle', pendingApproval: null, waitingSince: null })
+  })
+
   it('a card raised at rest holds back what would close its process, until it is answered', async () => {
     const { mgr, claude, s, h } = await session()
     h.turn()
