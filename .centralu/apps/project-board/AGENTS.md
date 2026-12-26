@@ -988,6 +988,7 @@ looked into).
   and blame a later commit. When the red commit itself carries one, its own run proves nothing: the last candidate is
   probed without it first, and if that passes the red is the known culprit's (`explained`: nothing filed or said again).
   A change that no longer comes out (reverted or repaired since, or its lines changed) ends the hunt with an issue that says the commit could not be probed.
+  A repair that needs the reported commit fails without it and can be named itself: the report says what was taken out.
 - **One red at a time, none dropped**: a hunt under way goes on, and a newer red waits for it. Once it
   has ended, the newest red not yet looked into (`guard.hunted`) starts the next hunt, over the commits
   since the last green one without what is known. Main green during a hunt (a flake) ends it. The range

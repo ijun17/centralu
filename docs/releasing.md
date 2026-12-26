@@ -56,7 +56,8 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
   A batch whose exact tree a full run already passed runs no job ([below](#a-tree-a-full-run-already-passed)).
 - **The main guard** is the net for what a batch left out: when main's full run fails, the board looks for the likely commit
   among those since the last fully green one, files an issue and tells the session that landed it, which decides between a
-  repair and a revert. A run that failed only in a setup step is rerun once and then reported.
+  repair and a revert. A run that failed only in a setup step is rerun once, and blames
+  a commit only when one changed what the setup installs.
 - **A release needs a fully green main commit**: the release's gate reads main's own push run on that commit, never a
   batch's run on it ([Release CI evidence](#release-ci-evidence)).
 - To run the full tier on a pull request yourself: `gh workflow run build.yml --ref <branch>`.

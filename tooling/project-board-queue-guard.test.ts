@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { gitWrapper } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { SLOW } from './test-timing.js'
-import { g, GIT_ENV, githubStandIn } from './git-fixture.test-helpers.js'
+import { g, GIT_ENV, gitAsT, githubStandIn } from './git-fixture.test-helpers.js'
 import { guardDrives, queueBusy } from '../.centralu/apps/project-board/queue-driver.mjs'
 import { reachable, carried, cleanGreen, earlierFlakes, mainVerdict, nextStep, sortCommits } from '../.centralu/apps/project-board/main-guard.mjs'
 import { actOnRed } from '../.centralu/apps/project-board/main-report.mjs'
@@ -897,7 +897,7 @@ describe('the main guard with overlapping failures, and when it acts again (#125
     expect(guardOnDisk().known).toEqual([{ sha: a, subject: 'feat(ui): change 81 (#81)' }])
     patchGh((s) => (s.branchRuns.main = [mainRun(992, c, 'failure'), mainRun(991, a, 'failure'), mainRun(980, repo.green, 'success')]))
     await until(() => guardOnDisk().hunt?.red === c && guardOnDisk().hunt?.endedAt, 'the second culprit')
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c, how: expect.stringContaining('bisected') })
+    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c, how: `the full tier failed on it with ${a.slice(0, 7)}, reported earlier, taken out` })
     const probeBranch = `queue/bisect-${c.slice(0, 12)}`
     const probed = g(repo.origin, 'rev-parse', probeBranch)
     expect(g(repo.origin, 'rev-parse', `${probed}^`)).toBe(c)
@@ -914,7 +914,36 @@ describe('the main guard with overlapping failures, and when it acts again (#125
     expect(guardOnDisk().hunt.culprit).toBeUndefined()
     await polls(6)
     expect(issues()).toHaveLength(3)
-    expect(issues()[2]!.body).toContain(`could not be probed without ${a.slice(0, 7)}, ${c.slice(0, 7)}`)
+    expect(issues()[2]!.body).toContain(`could not be probed without ${a.slice(0, 7)}, ${c.slice(0, 7)}, reported earlier: `)
+  })
+
+  it('uses the probe branch an earlier try pushed as it is, though the checkout does not have its commit', async () => {
+    const repo = mainRepo([
+      { subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] },
+      { subject: 'feat(ui): change 82 (#82)', files: ['packages/ui/src/b.ts'] },
+    ])
+    const [a, c] = repo.shas as [string, string]
+    const branch = `queue/bisect-${c.slice(0, 12)}`
+    const earlier = gitAsT(repo.origin, 'commit-tree', `${repo.green}^{tree}`, '-p', c, '-m', 'an earlier probe')
+    g(repo.origin, 'update-ref', `refs/heads/${branch}`, earlier)
+    landed(c, { green: repo.green, known: [{ sha: a, subject: 'feat(ui): change 81 (#81)' }] })
+    guardRuntime(repo, {
+      origin: repo.origin,
+      branchRuns: { main: [mainRun(992, c, 'failure'), mainRun(980, repo.green, 'success')] },
+      jobs: { 992: [failedJob(32, 'verify')] },
+      probeAnswers: { [branch]: 'failure' },
+    })
+    await call('merge_queue')
+    await until(() => !!guardOnDisk().hunt?.endedAt, 'the culprit')
+    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c })
+    expect(g(repo.origin, 'rev-parse', branch)).toBe(earlier)
+  })
+
+  it('files and says nothing when another driver took the lease', async () => {
+    const update = () => {
+      throw new Error('wrote without the lease')
+    }
+    expect(await actOnRed({ red: { red: 'c'.repeat(40) }, culprit: null, why: 'x' }, { ref: String, update, renew: () => false })).toBe(null)
   })
 
   it('acts again without a second issue: one an earlier try filed for this red is used as it is', async () => {

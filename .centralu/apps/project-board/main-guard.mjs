@@ -346,7 +346,9 @@ export async function guardTick({ q, update, now = clock(), renew, act, dir = QU
   return await stepHunt({ hunt: { ...fresh, confirm }, ...ctx })
 }
 
-async function finish({ hunt, culprit, how, save, now, act, known, hunted }) {
+async function finish({ hunt, culprit, how: found, save, now, act, known, hunted }) {
+  const without = carried(hunt.all ?? hunt.commits, known, culprit.pos)
+  const how = without.length ? `the full tier failed on it with ${without.map(short).join(', ')}, reported earlier, taken out` : found
   const record = await act({ red: hunt, culprit, how })
   if (!record) return { did: 'yielded' }
   save({
@@ -372,7 +374,7 @@ async function stepHunt(ctx) {
     if (without.length) {
       const made = await probeCommit({ dir, repo, base: step.probe.sha, shas: without, branch, message: `Probe: ${step.probe.subject}, without ${without.map(short).join(', ')}\n` })
       if (made.error) {
-        const record = await act({ red: hunt, culprit: null, why: `${short(step.probe.sha)} could not be probed without ${without.map(short).join(', ')}: ${made.error}` })
+        const record = await act({ red: hunt, culprit: null, why: `${short(step.probe.sha)} could not be probed without ${without.map(short).join(', ')}, reported earlier: ${made.error}` })
         if (!record) return { did: 'yielded' }
         ended(record)
         return { did: 'unknown' }
