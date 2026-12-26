@@ -3,7 +3,7 @@ import { createMockPlatform } from './index.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 describe('the mock context gauge', () => {
-  it('follows a turn-end reading, a compaction with a size, and a fresh conversation', async () => {
+  it('follows a reading and a fresh conversation, and stays at a compaction until the next reading', async () => {
     const mock = createMockPlatform()
     try {
       const p = await trustedProject(mock.projects, '/tmp/context-gauge')
@@ -18,7 +18,7 @@ describe('the mock context gauge', () => {
       expect(await context()).toEqual({ used: 964_000, window: 1_000_000, exactness: 'exact' })
 
       mock.emit({ type: 'compaction', sessionId: s.id, failed: false, before: 964_000, after: 8_800 })
-      expect(await context()).toEqual({ used: 8_800, window: 1_000_000, exactness: 'estimate' })
+      expect(await context()).toEqual({ used: 964_000, window: 1_000_000, exactness: 'exact' })
 
       mock.emit({ type: 'conversation_reset', sessionId: s.id, trigger: 'clear' })
       expect(await context()).toBeNull()

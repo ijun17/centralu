@@ -159,7 +159,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       const r = await unasked(start, card)
       expect(r).toMatchObject({ ok: false, error: expect.stringContaining('this session now runs under ask, below the auto the session made there runs under') })
       expect(remote.mgr.table.listSessions().filter((s) => s.startedFromHub)).toEqual([])
-      expect(remote.store.trash.listTrash()).toHaveLength(1)
+      expect(await remote.store.trash.listTrash()).toHaveLength(1)
     })
   })
 

@@ -40,7 +40,7 @@ describe('the reading a context_update leaves (nextContext)', () => {
     expect(nextContext(null, update({}))).toEqual({ used: 304_000, window: 1_000_000, exactness: 'exact' })
   })
 
-  it('keeps them through a compaction that reports its size', () => {
+  it('takes no size from a compaction: the tool’s own count leaves out what every request carries (#3183)', () => {
     const read = nextContext(null, update({ compactAt: 600_000 }))
     const after = nextContext(read, {
       type: 'compaction',
@@ -49,6 +49,6 @@ describe('the reading a context_update leaves (nextContext)', () => {
       before: 304_000,
       after: 8_800,
     })
-    expect(after).toEqual({ used: 8_800, window: 1_000_000, exactness: 'estimate', compactAt: 600_000 })
+    expect(after).toEqual(read)
   })
 })

@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { eventually, quietFor } from '../../../../../tooling/test-timing.js'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
-const cli = vi.hoisted(() => ({ feed: null as null | ((m: unknown) => void), size: 0, asked: 0 }))
+const cli = vi.hoisted(() => ({ feed: null as null | ((m: unknown) => void), size: 0, asked: 0, held: null as null | (() => void)[] }))
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
   query: () => {
@@ -25,7 +25,9 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       supportedCommands: async () => [],
       getContextUsage: async () => {
         cli.asked++
-        return { totalTokens: cli.size, maxTokens: 1_000_000, model: 'claude-opus-5', autoCompactThreshold: 967_000 }
+        const size = cli.size
+        if (cli.held) await new Promise<void>((r) => cli.held?.push(r))
+        return { totalTokens: size, maxTokens: 1_000_000, model: 'claude-opus-5', autoCompactThreshold: 967_000 }
       },
     }
   },
@@ -35,6 +37,8 @@ const { ClaudeAdapter } = await import('./index.js')
 const usage = (n: number) => ({ input_tokens: 3, cache_read_input_tokens: n - 3 - 10, cache_creation_input_tokens: 10, output_tokens: 5 })
 const assistant = (n: number, parent: string | null) => ({ type: 'assistant', parent_tool_use_id: parent, message: { id: `m${n}`, role: 'assistant', model: 'claude-opus-5', content: [{ type: 'text', text: 'x' }], stop_reason: null, usage: usage(n) }, session_id: 'x', uuid: `u${n}-${parent}` })
 const result = { type: 'result', subtype: 'success', is_error: false, duration_ms: 1, num_turns: 1, result: '', session_id: 'x', total_cost_usd: 0, usage: {}, modelUsage: {} }
+
+const compacted = { type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 230_000, post_tokens: 51_000 }, session_id: 'x', uuid: 'u-compact' }
 
 type Reading = Extract<NormalizedEvent, { type: 'context_update' }>
 async function start() {
@@ -46,6 +50,8 @@ async function start() {
 }
 
 describe('the context reading during a Claude turn', () => {
+  afterEach(() => void (cli.held = null))
+
   it('has a reading from the first top-level request, before the turn has a result', async () => {
     cli.asked = 0
     cli.size = 19_301
@@ -96,6 +102,67 @@ describe('the context reading during a Claude turn', () => {
     expect(readings().map((r) => r.used)).toEqual([20_000, 24_000])
     await quietFor(2_300)
     expect(readings().map((r) => r.used)).toEqual([20_000, 24_000])
+    await handle.dispose()
+  })
+
+  it('reads as soon as a compaction is reported, and drops what was asked before it (#3183)', async () => {
+    cli.asked = 0
+    cli.size = 230_000
+    const held: (() => void)[] = (cli.held = [])
+    const { handle, readings } = await start()
+    cli.feed?.(assistant(230_000, null))
+    await eventually(() => held.length === 1)
+    cli.size = 118_000
+    cli.feed?.(compacted)
+    await eventually(() => held.length === 2)
+    held[0]!()
+    await quietFor(20)
+    expect(readings()).toEqual([])
+    held[1]!()
+    await eventually(() => readings().length === 1)
+    expect(readings().map((r) => r.used)).toEqual([118_000])
+    await handle.dispose()
+  })
+
+  it('drops the reading of the turn that compacted after the next request, also when the one asked at the compaction was of no use (#3183)', async () => {
+    cli.size = 2_000_000
+    const held: (() => void)[] = (cli.held = [])
+    const { handle, readings } = await start()
+    cli.feed?.(compacted)
+    await eventually(() => held.length === 1)
+    cli.size = 118_000
+    cli.feed?.(result)
+    await eventually(() => held.length === 2)
+    held[0]!()
+    await quietFor(20)
+    cli.size = 121_000
+    cli.feed?.(assistant(121_000, null))
+    await eventually(() => held.length === 3)
+    held[1]!()
+    await quietFor(20)
+    expect(readings()).toEqual([])
+    held[2]!()
+    await eventually(() => readings().length === 1)
+    expect(readings().map((r) => r.used)).toEqual([121_000])
+    await handle.dispose()
+  })
+
+  it('drops the reading of a compaction that comes after the next request: that one has its own (#3183)', async () => {
+    cli.asked = 0
+    cli.size = 118_000
+    const held: (() => void)[] = (cli.held = [])
+    const { handle, readings } = await start()
+    cli.feed?.(compacted)
+    await eventually(() => held.length === 1)
+    cli.size = 121_000
+    cli.feed?.(assistant(121_000, null))
+    await eventually(() => held.length === 2)
+    held[0]!()
+    await quietFor(20)
+    expect(readings()).toEqual([])
+    held[1]!()
+    await eventually(() => readings().length === 1)
+    expect(readings().map((r) => r.used)).toEqual([121_000])
     await handle.dispose()
   })
 })

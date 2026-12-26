@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { closeSync, createReadStream, createWriteStream, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, watch, type FSWatcher } from 'node:fs'
+import { closeSync, createReadStream, createWriteStream, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs'
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -513,7 +513,7 @@ export async function browserFolder(home: AgyHome, platform: Platform = HOST_PLA
     latestOf.set(session, mine)
     await removeUnpacked(winTemp, await unpacked(winTemp))
   }
-  let watcher: FSWatcher | null = null
+  let looking: NodeJS.Timeout | undefined
   const taken = new Set<string>()
   return {
     browser,
@@ -539,17 +539,13 @@ export async function browserFolder(home: AgyHome, platform: Platform = HOST_PLA
           )
         }
       }
-      try {
-        watcher = watch(dir, () => look())
-        watcher.on('error', () => {})
-      } catch {
-        watcher = null
-      }
+      clearInterval(looking)
+      looking = setInterval(look, LOOK_MS).unref()
       look()
     },
     temp,
     async remove() {
-      watcher?.close()
+      clearInterval(looking)
       const left = latest() ? await unpacked(winTemp).then((names) => (latest() ? names : [])) : []
       const unpack = () => (winTemp && session !== undefined && isLookupId(session) ? removeDir(winTemp) : removeUnpacked(winTemp, latest() ? left : []))
       const rm = async () => (await Promise.all([removeDir(dir), unpack(), ...(ownTemp ? [removeDir(ownTemp)] : [])])).every(Boolean)
@@ -563,6 +559,8 @@ export async function browserFolder(home: AgyHome, platform: Platform = HOST_PLA
 }
 
 const HELD_AGAIN_MS = 5_000
+
+const LOOK_MS = 250
 
 const POSIX_TEMP_PREFIX = 'cc-agy-'
 

@@ -171,7 +171,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/archive | base/kernel | 11 |
 | sessions/archive | base/lifecycle | 1 |
 | sessions/archive | base/link | 2 |
-| sessions/archive | base/os | 4 |
+| sessions/archive | base/os | 5 |
 | sessions/archive | base/store | 1 |
 | sessions/archive | miniapps/main | 1 |
 | sessions/archive | sessions | 19 |
