@@ -30,6 +30,7 @@ export type AcrossPeers = {
   hubs?(): (AcrossPeer & { id: string; label: string; you: string | null; offered?: string | null })[]
   startingHub?(sessionId: string): { id: string; name: string } | null
   machine?(id: string): AcrossMachine | undefined
+  machineIds?(): string[]
   label?(): string | null
   machineSession?(machineId: string, sessionId: string): string | undefined
   machineState?(machineId: string, sessionId: string): string | undefined

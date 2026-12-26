@@ -106,7 +106,7 @@ export class AcrossReceipts extends AcrossCore {
     const at = this.now()
     let all = true
     const mark = this.d.toldAt?.get() ?? null
-    for (const row of this.d.records.moves.acrossRows(this.d.hostId, mark === null ? 0 : Math.max(0, mark - TOLD_SLACK_MS))) {
+    for (const row of this.d.records.moves.acrossRows(this.d.hostId, this.peers?.machineIds?.() ?? [], mark === null ? 0 : Math.max(0, mark - TOLD_SLACK_MS))) {
       const copy = this.foreign(row.recipient)
       if (copy && row.settled !== 'withdrawn') continue
       const toward = this.route(copy ? row.recipient : row.sender)

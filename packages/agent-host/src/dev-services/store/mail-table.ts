@@ -53,6 +53,8 @@ export type RecipientSql = {
 
 export const likePrefix = (prefix: string) => `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
+export const pastPrefix = (prefix: string) => `${prefix.slice(0, -1)}${String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)}`
+
 export const WATCHED = `m.needs_reply = 1`
 export const owedRow = (alias?: string) => {
   const at = alias ? `${alias}.` : ''
