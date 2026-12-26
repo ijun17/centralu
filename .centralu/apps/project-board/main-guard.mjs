@@ -180,7 +180,7 @@ async function noteFlakes({ repo, runs, g, update }) {
 }
 
 export function followed(g) {
-  if (g.acting) return `it is filing an issue for main's red ${short(g.acting.red)}${g.acting.issue != null ? ` (issue #${g.acting.issue})` : ''}`
+  if (g.acting) return `it is filing an issue for main's red ${short(g.acting.red)}`
   if (g.hunt && !g.hunt.endedAt) return `it is hunting the commit that turned main's red ${short(g.hunt.red)} (run ${g.hunt.run ?? '?'})`
   return null
 }
@@ -214,6 +214,7 @@ export async function guardTick({ q, update, now = clock(), renew, act, dir = QU
   if (!QUEUE.guard) return { did: 'off' }
   const g = q.guard ?? {}
   if (g.nextAt && Date.parse(g.nextAt) > now) return { did: 'wait' }
+  if (g.acting?.found) return { did: (await act(g.acting.found)) ? 'finished' : 'yielded' }
   const repo = config.repository
   const { defaultBranch } = await readRepo(repo)
   const runs = await workflowRuns(repo, WORKFLOW, { event: 'push', branch: defaultBranch })
@@ -247,7 +248,6 @@ export async function guardTick({ q, update, now = clock(), renew, act, dir = QU
   const stop = async (why) => {
     const record = await act({ red: base, culprit: null, why })
     if (!record) return { did: 'yielded' }
-    save({ hunt: { ...base, ...record, endedAt: new Date(now).toISOString() }, hunted: [...hunted, base.red].slice(-50) })
     return { did: 'unknown', why }
   }
   let listed = null
@@ -346,22 +346,16 @@ export async function guardTick({ q, update, now = clock(), renew, act, dir = QU
   return await stepHunt({ hunt: { ...fresh, confirm }, ...ctx })
 }
 
-async function finish({ hunt, culprit, how: found, save, now, act, known, hunted }) {
+async function finish({ hunt, culprit, how: found, act, known }) {
   const without = carried(hunt.all ?? hunt.commits, known, culprit.pos)
   const how = without.length ? `the full tier failed on it with ${without.map(short).join(', ')}, reported earlier, taken out` : found
   const record = await act({ red: hunt, culprit, how })
   if (!record) return { did: 'yielded' }
-  save({
-    hunt: { ...hunt, probe: null, culprit: { sha: culprit.sha, subject: culprit.subject, how }, ...record, endedAt: new Date(now).toISOString() },
-    hunted: [...hunted, hunt.red].slice(-50),
-    known: [...known, { sha: culprit.sha, subject: culprit.subject }].slice(-50),
-  })
   return { did: 'culprit', culprit: culprit.sha, how }
 }
 
 async function stepHunt(ctx) {
   const { hunt, save, now, renew, act, repo, dir, probeCommit, known, hunted } = ctx
-  const ended = (record) => save({ hunt: { ...hunt, probe: null, ...record, endedAt: new Date(now).toISOString() }, hunted: [...hunted, hunt.red].slice(-50) })
   const step = nextStep(hunt)
   if (step.refuted) return await stepHunt({ ...ctx, hunt: { ...hunt, confirm: null, refuted: hunt.confirm.how } })
   if (step.culprit) return finish({ ...ctx, culprit: step.culprit, how: step.how })
@@ -376,7 +370,6 @@ async function stepHunt(ctx) {
       if (made.error) {
         const record = await act({ red: hunt, culprit: null, why: `${short(step.probe.sha)} could not be probed without ${without.map(short).join(', ')}, reported earlier: ${made.error}` })
         if (!record) return { did: 'yielded' }
-        ended(record)
         return { did: 'unknown' }
       }
       head = made.sha
@@ -407,7 +400,6 @@ async function stepHunt(ctx) {
       await deleteBranch(repo, probe.branch).catch(() => {})
       const record = await act({ red: hunt, culprit: null, why: `the full tier's run on ${short(probe.sha)} (a bisect step) had not finished after ${Math.round(PROBE_MAX_MS / 60_000)} minutes.` })
       if (!record) return { did: 'yielded' }
-      ended(record)
       return { did: 'unknown' }
     }
     save({ hunt })
@@ -418,7 +410,6 @@ async function stepHunt(ctx) {
     await dropBranch()
     const record = await act({ red: hunt, culprit: null, why })
     if (!record) return { did: 'yielded' }
-    ended(record)
     return { did: 'unknown' }
   }
   if (probe.rerun && (run.attempt ?? 1) <= probe.rerun.attempt) {
@@ -450,13 +441,11 @@ async function stepHunt(ctx) {
     }
     const record = await act({ red: hunt, culprit: null, why: `the full tier's run on ${short(probe.sha)} (a bisect step) was cancelled twice.` })
     if (!record) return { did: 'yielded' }
-    ended(record)
     return { did: 'unknown' }
   }
   if (probe.end && hunt.retest && run.conclusion === 'success') {
     const record = await act({ red: hunt, culprit: null, why: `the failure came ${hunt.repeats.times} times in main's last ${hunt.repeats.window} runs, but the full tier passed when run again on the red commit ${short(probe.sha)} itself, so it is intermittent. No commit is blamed.` })
     if (!record) return { did: 'yielded' }
-    ended(record)
     return { did: 'unknown' }
   }
   if (probe.end && run.conclusion === 'success') {

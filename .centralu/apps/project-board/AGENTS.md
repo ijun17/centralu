@@ -999,8 +999,10 @@ looked into).
   that landed the likely commit (its merged item, by the commit it landed as, else by the pull request in the subject), else to the
   one that landed the newest commit of the red run, for an infrastructure failure too; it is posted into that session as its notices
   are, and seen by its watch command. Both landed by hand: only the issue remains. The hunt then ends `reported`.
-- **Acting again is safe**: the issue filed for a red is kept (`guard.acting`) until the message is written down, so a try that
-  stopped half way files nothing twice.
+- **A report begun is finished** (#3324): what it says is noted (`guard.acting`) before the issue is filed, and one write adds the
+  message, ends the hunt and clears the note. The guard finishes a noted report before it reads main, whatever main's state is now. An
+  issue is looked for among the repository's newest 100 issues and pull requests (its title, and the red commit in its body) before one is
+  filed, so a stop, or an answer of GitHub's that was lost, files nothing twice. While GitHub refuses the issue, the guard does not look at main.
 - **The release** still needs a fully green commit: its CI gate reads main's own push run (always
   the full tier) on that exact commit, never a batch's quick run on it (`ciForRelease`; test
   "refuses to tag a commit whose only green run is a batch's quick run …").

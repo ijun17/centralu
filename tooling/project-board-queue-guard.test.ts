@@ -115,11 +115,11 @@ const probeRun = (id: number, sha: string, conclusion: string) => ({ ...ghRun(co
 const failedJob = (id: number, name: string) => ({ id, name, status: 'completed', conclusion: 'failure', steps: [{ name: 'pnpm test', conclusion: 'failure' }] })
 
 
-function guardRuntime(repo: ReturnType<typeof mainRepo>, state: Gh, env: Record<string, string> = {}) {
+function guardRuntime(repo: ReturnType<typeof mainRepo>, state?: Gh, env: Record<string, string> = {}) {
   mkdirSync(appTmp(), { recursive: true })
   const tmp = { TMPDIR: appTmp(), TEMP: appTmp(), TMP: appTmp() }
   return runtime(
-    ghState(state),
+    state && ghState(state),
     {
       ...FAST_LAND,
       PROJECT_BOARD_QUEUE_GUARD: 'on',
@@ -459,21 +459,58 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
   })
 
   it('tells the session of the newest commit when the likely one was landed by hand, and leaves only the issue when both were', async () => {
-    const told = async (items: Record<string, unknown>[], pr: number) => {
-      const events: { owner: string | null; pr: number; to?: string }[] = []
-      const q: Record<string, unknown> & { events: typeof events } = { seq: 0, items, events }
-      const red = { red: 'c'.repeat(40), jobs: ['verify'], kind: 'test' }
-      q.guard = { acting: { red: red.red, issue: 9 } }
-      await actOnRed({ red, culprit: { sha: 'a'.repeat(40), subject: `feat: a (#${pr})` }, how: 'x' }, { now: 0, ref: (_repo: string, n: number) => `#${n}`, update: (fn: (x: unknown) => unknown) => fn(q) })
-      expect(events).toHaveLength(1)
-      return events[0]
+    const repo = twoCommits()
+    const [first, last] = repo.shas as [string, string]
+    const told = async (items: Record<string, unknown>[]) => {
+      const red = { red: last, jobs: ['verify'], kind: 'test' }
+      seedQueue(items, { acting: { red: last, found: { red, culprit: { sha: first, subject: 'feat(ui): change 81 (#81)' }, how: 'x' } } })
+      guardRuntime(repo, { branchRuns: { main: [mainRun(991, last, 'success')] } })
+      await until(() => mainRedNotices().length > 0, 'the message')
+      await rt!.dispose({ awaitTree: true })
+      forgetApp()
+      expect(issues()).toHaveLength(1)
+      expect(mainRedNotices()).toHaveLength(1)
+      return mainRedNotices()[0]
     }
-    const newest = landedBy('newest', 82, 'c'.repeat(40))
-    expect(await told([newest], 81)).toMatchObject({ owner: 'newest', to: 'address of newest' })
-    expect(await told([landedBy('first', 81, 'a'.repeat(40)), newest], 81)).toMatchObject({ owner: 'first', to: 'address of first' })
-    const nobody = await told([landedBy('other', 80, 'b'.repeat(40))], 81)
+    const newest = landedBy('newest', 82, last)
+    expect(await told([newest])).toMatchObject({ owner: 'newest', to: 'address of newest' })
+    expect(await told([landedBy('first', 81, first), newest])).toMatchObject({ owner: 'first', to: 'address of first' })
+    const nobody = await told([landedBy('other', 80, repo.green)])
     expect(nobody).toMatchObject({ owner: null, pr: 81 })
     expect(nobody).not.toHaveProperty('to')
+  })
+
+  describe.each([
+    ['before the issue is filed', 'before'],
+    ['after the issue is filed and before the message', 'after'],
+    ['after the message', null],
+  ])('stopped %s', (_when, issuesDown) => {
+    it.each(['green', 'still red', 'red for another commit'])('ends in one issue, one message and no note, with main %s afterwards', async (then) => {
+      const repo = twoCommits()
+      const [a, b] = repo.shas as [string, string]
+      seedQueue([landedBy('first', 81, a), landedBy('newest', 82, b)])
+      const { branchRuns, jobs } = redOn(repo, a)
+      guardRuntime(repo, { origin: repo.origin, branchRuns, jobs: { ...jobs, 991: [failedJob(32, 'verify')] }, probeAnswers: { [`queue/bisect-${b.slice(0, 12)}`]: 'failure' }, issuesDown })
+      await until(() => !!(issuesDown ? guardOnDisk().lastError : guardOnDisk().hunt?.endedAt), 'the stop')
+      await rt!.dispose({ awaitTree: true })
+      forgetApp()
+      expect([issues().length, mainRedNotices().length]).toEqual({ before: [0, 0], after: [1, 0] }[issuesDown ?? ''] ?? [1, 1])
+      patchGh((s) => {
+        s.issuesDown = null
+        if (then !== 'still red') s.branchRuns.main.unshift(mainRun(991, b, then === 'green' ? 'success' : 'failure'))
+      })
+      guardRuntime(repo)
+      if (then === 'green') await until(() => guardOnDisk().green === b, 'main green')
+      if (then === 'red for another commit') await until(() => guardOnDisk().hunt?.red === b && guardOnDisk().hunt?.endedAt, 'the next red')
+      await polls(6)
+      const reds = then === 'red for another commit' ? ['#81', '#82'] : ['#81']
+      expect(issues().map((i) => /since (#\d+)/.exec(i.title)?.[1])).toEqual(reds)
+      expect(mainRedNotices().map((n) => [n.owner, /went red after \S*(#\d+)/.exec(n.text)?.[1], /(#50\d) has the failure/.exec(n.text)?.[1]])).toEqual(
+        [['first', '#81', '#501'], ['newest', '#82', '#502']].slice(0, reds.length),
+      )
+      expect(guardOnDisk().acting).toBeUndefined()
+      expect(guardOnDisk().hunted).toEqual([a, b].slice(0, reds.length))
+    })
   })
 
   it('names a chore(release) commit that changes brand.ts like any other', async () => {
@@ -946,19 +983,6 @@ describe('the main guard with overlapping failures, and when it acts again (#125
     expect(await actOnRed({ red: { red: 'c'.repeat(40) }, culprit: null, why: 'x' }, { ref: String, update, renew: () => false })).toBe(null)
   })
 
-  it('acts again without a second issue: one an earlier try filed for this red is used as it is', async () => {
-    const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
-    const culprit = repo.shas[0]!
-    landed(culprit, { acting: { red: culprit, issue: 640 } })
-    guardRuntime(repo, redOn(repo, culprit))
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt && mainRedNotices().length > 0, 'the act')
-    expect(issues()).toEqual([])
-    expect(mainRedNotices()[0]!.text).toContain('#640 has the failure.')
-    expect(guardOnDisk().hunt).toMatchObject({ issue: 640 })
-    expect(guardOnDisk().acting).toBeUndefined()
-  })
-
   it('keeps known culprits out of the candidates, and knows what a commit still carries', () => {
     const c = (sha: string, subject: string) => ({ sha, subject, files: [] })
     const known = [{ sha: 'a', subject: 'feat: a (#81)' }]
@@ -1252,7 +1276,7 @@ describe('only one instance guards main, the one with work of its own (#2087)', 
     const red = 'a'.repeat(40)
     expect(guardDrives({ ...none, guard: { hunt: { red, run: 7 } } }, NOW)).toEqual({ drives: true, why: "it is hunting the commit that turned main's red aaaaaaa (run 7)" })
     expect(guardDrives({ ...none, guard: { hunt: { red, run: 7, endedAt: 'x', issue: 5, revert: { pr: 4 } }, blamed: [{ red, run: 1, endedAt: new Date(NOW - hour).toISOString(), issue: 5 }] } }, NOW)).toMatchObject({ drives: false })
-    expect(guardDrives({ ...none, guard: { acting: { red: 'b'.repeat(40), issue: 9 } } }, NOW)).toEqual({ drives: true, why: "it is filing an issue for main's red bbbbbbb (issue #9)" })
+    expect(guardDrives({ ...none, guard: { acting: { red: 'b'.repeat(40) } } }, NOW)).toEqual({ drives: true, why: "it is filing an issue for main's red bbbbbbb" })
     expect(guardDrives({ ...none, items: [merged(4)], guard: { reruns: { 5: { at: new Date(NOW - hour).toISOString() } } } }, NOW)).toMatchObject({ drives: true })
     expect(guardDrives({ ...none, items: [merged(30)], guard: { reruns: { 5: { at: new Date(NOW - 20 * hour).toISOString() } } } }, NOW)).toMatchObject({ drives: false })
     expect(guardDrives({ ...none, items: [merged(3.5)], guard: { pending: true, pendingShas: ['aaa'] } }, NOW)).toMatchObject({ drives: true, why: expect.stringContaining('still going') })
