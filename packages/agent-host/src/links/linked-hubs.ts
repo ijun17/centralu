@@ -97,7 +97,7 @@ export class LinkedHubs {
     const prev = this.hubs.get(o.hub.id)
     const name = displayName(o.hub.name, 120) || o.hub.id
     this.hubs.set(o.hub.id, { id: o.hub.id, name, label: o.hub.label ?? null, client, mail, apps, kinds: o.mailKinds === true, you: o.you ?? null, upAt: Date.now(), offered: true })
-    if (mail || prev?.mail) this.keepMailHubs()
+    if (mail || prev?.mail) this.stampSafely()
     const waiting = this.waiting.get(client)
     this.waiting.delete(client)
     for (const id of waiting ?? []) this.deps.record?.(id, { id: o.hub.id, name, apps })

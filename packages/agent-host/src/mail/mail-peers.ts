@@ -56,6 +56,7 @@ export function mailPeers(o: {
               }
             )
           },
+          machineIds: () => machines.all().map((m) => m.id),
           machineSession: (machineId: string, sessionId: string) => {
             const m = machines.get(machineId)
             const row = mirrored(machineId, sessionId)

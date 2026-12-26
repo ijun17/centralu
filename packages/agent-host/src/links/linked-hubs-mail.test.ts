@@ -47,6 +47,18 @@ describe('a linked machine keeps the hubs that take mail (#2067 item 1)', () => 
     expect(recorded).toHaveLength(1)
   })
 
+  it('says that a hub is back also when it cannot be written down (#3275)', () => {
+    const full = () => {
+      throw new Error('database or disk is full')
+    }
+    const hubs = new LinkedHubs({ call: async () => ({}), settings: { appSetting: () => null, setAppSetting: full } })
+    const back: string[] = []
+    hubs.onMailOffer((id) => back.push(id))
+    hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, mail: true })
+    expect(back).toEqual(['hub-00000001'])
+    expect(hubs.peer('hub-00000001')?.reachable).toBe(true)
+  })
+
   it('forgets a hub that offers neither mail nor apps', () => {
     const hubs = new LinkedHubs({ call: async () => ({}) })
     hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, mail: true })

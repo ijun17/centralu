@@ -16,6 +16,7 @@ export class AcrossReceipts extends AcrossCore {
   private scheduled = false
   private syncing = false
   private again = false
+  private untold = false
   private readonly passing = new Set<string>()
   private readonly passAgain = new Set<string>()
   private readonly untoldMoves = new Map<string, MailMoveParams[]>()
@@ -48,7 +49,7 @@ export class AcrossReceipts extends AcrossCore {
       const part = { ...params, ids: params.ids.slice(i, i + MOVE_IDS_PER_CALL) }
       const r = m?.reachable ? await m.call('host.mailMove', part).then(() => null, (e: unknown) => errorMessage(e)) : 'not reachable'
       if (!r) continue
-      this.d.log?.(`[mail] ${m?.name ?? machineId} could not be told that ${part.ids.length} message(s) went from ${params.from} to ${params.to} in a handoff: ${r}; told again later`)
+      this.failed(`${m?.name ?? machineId} could not be told that ${part.ids.length} message(s) went from ${params.from} to ${params.to} in a handoff: ${r}; told again later`)
       this.untoldMoves.set(machineId, [...(this.untoldMoves.get(machineId) ?? []), part])
     }
   }
@@ -78,8 +79,18 @@ export class AcrossReceipts extends AcrossCore {
     this.scheduled = true
     ;(this.d.soon ?? ((fn) => setImmediate(fn)))(() => {
       this.scheduled = false
-      void this.sync().catch((e: unknown) => this.d.log?.(`[mail] receipts across could not be compared: ${errorMessage(e)}`))
+      void this.sync().catch((e: unknown) => this.failed(`receipts across could not be compared: ${errorMessage(e)}`))
     })
+  }
+
+  retryUntold(): void {
+    if (this.untold) this.changed()
+    else if (this.peers) this.retryOwed()
+  }
+
+  private failed(what: string): void {
+    this.untold = true
+    this.d.log?.(`[mail] ${what}`)
   }
 
   async sync(): Promise<void> {
@@ -96,8 +107,10 @@ export class AcrossReceipts extends AcrossCore {
   }
 
   protected async syncOnce(): Promise<void> {
-    for (const [machineId, moves] of [...this.untoldMoves]) {
+    this.untold = false
+    for (const machineId of [...this.untoldMoves.keys()]) {
       if (!this.peers?.machine?.(machineId)?.reachable) continue
+      const moves = this.untoldMoves.get(machineId) ?? []
       this.untoldMoves.delete(machineId)
       for (const move of moves) await this.tellMove(machineId, move)
     }
@@ -106,7 +119,7 @@ export class AcrossReceipts extends AcrossCore {
     const at = this.now()
     let all = true
     const mark = this.d.toldAt?.get() ?? null
-    for (const row of this.d.records.moves.acrossRows(this.d.hostId, mark === null ? 0 : Math.max(0, mark - TOLD_SLACK_MS))) {
+    for (const row of this.d.records.moves.acrossRows(this.d.hostId, this.peers?.machineIds?.() ?? [], mark === null ? 0 : Math.max(0, mark - TOLD_SLACK_MS))) {
       const copy = this.foreign(row.recipient)
       if (copy && row.settled !== 'withdrawn') continue
       const toward = this.route(copy ? row.recipient : row.sender)
@@ -134,7 +147,7 @@ export class AcrossReceipts extends AcrossCore {
           for (const [key, sig] of b.keys) this.told.set(key, sig)
         } catch (e) {
           all = false
-          this.d.log?.(`[mail] ${p.name} could not be told what became of ${b.rows.length} message(s): ${errorMessage(e)}`)
+          this.failed(`${p.name} could not be told what became of ${b.rows.length} message(s): ${errorMessage(e)}`)
         }
       }),
     )
@@ -192,7 +205,7 @@ export class AcrossReceipts extends AcrossCore {
         passedOnward(this.waiting, next)
       }
     } catch (e) {
-      this.d.log?.(`[mail] ${m.name} could not be told what became of mail on another computer, and is told again later: ${errorMessage(e)}`)
+      this.failed(`${m.name} could not be told what became of mail on another computer, and is told again later: ${errorMessage(e)}`)
     } finally {
       this.passingRows.delete(id)
     }
@@ -217,9 +230,9 @@ export class AcrossReceipts extends AcrossCore {
     return r?.kind === 'hub' && r.hubId === from.hub
   }
 
-  async passOn(messageId: string): Promise<void> {
+  passOn(messageId: string): void {
     const m = this.d.records.messages.message(messageId)
-    if (m?.sender === CENTRALU) return this.pass(m)
+    if (m?.sender === CENTRALU) this.passSoon(m)
   }
 
   protected async pass(m: MailRow): Promise<void> {
