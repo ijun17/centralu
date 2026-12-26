@@ -4,7 +4,6 @@ import type { RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses, 
 import type { InterruptionWatch } from '../interruption-watch.js'
 import type { MergeChecks } from '../merge-checks.js'
 import { plainQuoted } from '../../kernel/tool-answers.js'
-import { existsSync } from 'node:fs'
 import {
   atRest,
   errorMessage,
@@ -18,6 +17,7 @@ import {
 import { conversationRemover, SessionPurge, type SessionPurgeHost, type SessionPurgeOwn } from './session-purge.js'
 import { noteSeat } from '../session-facts.js'
 import { attachmentBytes } from '../../dev-services/attachments.js'
+import { isThere } from '../../dev-services/is-there.js'
 import { rpcError, Starred } from '../../kernel/rpc-error.js'
 import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
 import type { SessionCore } from '../session-core.js'
@@ -217,7 +217,7 @@ export class SessionTrash {
   async listTrash(): Promise<{ sessions: TrashedSession[]; runs: TrashedRun[]; bytes: number; subagentSteps: TrashedSubagentSteps[] }> {
     const projects = new Map(this.host.store.projects.listProjects().map((p) => [p.id, p]))
     const sessions = await Promise.all(
-      this.host.store.trash.listTrash().map(async (r): Promise<TrashedSession> => {
+      (await this.host.store.trash.listTrash()).map(async (r): Promise<TrashedSession> => {
         const { record } = r
         const live = record.projectId ? projects.get(record.projectId) : undefined
         const seat = noteSeat(record.projectId, r.isAssistant)
@@ -241,11 +241,11 @@ export class SessionTrash {
           messages: r.messages,
           bytes: r.bytes + files,
           conversationFile: !r.hasConversationFile ? 'none' : record.removeExternal && conversationRemover(this.host.adapters, r.tool) ? 'remove' : 'keep',
-          worktree: r.worktree && existsSync(r.worktree.path) ? { ...r.worktree, remove: record.removeWorktree } : null,
+          worktree: r.worktree && (await isThere(r.worktree.path)) ? { ...r.worktree, remove: record.removeWorktree } : null,
         }
       }),
     )
-    const runs = this.host.store.keptRuns.listKeptRuns().map((r): TrashedRun => ({
+    const runs = (await this.host.store.keptRuns.listKeptRuns()).map((r): TrashedRun => ({
       runId: r.runId,
       app: { id: r.appId, name: r.appName, projectId: r.projectId, projectName: r.projectId ? (projects.get(r.projectId)?.name ?? r.projectName) : null },
       sessionName: r.sessionName,
@@ -259,7 +259,7 @@ export class SessionTrash {
       messages: r.messages,
       bytes: r.bytes,
     }))
-    const subagentSteps = this.host.store.subagentSteps.listTrashed().map((r) => ({ ...subagentStepsHeld(r), deletedAt: r.deletedAt }))
+    const subagentSteps = (await this.host.store.subagentSteps.listTrashed()).map((r) => ({ ...subagentStepsHeld(r), deletedAt: r.deletedAt }))
     const bytes = [...sessions, ...runs, ...subagentSteps].reduce((a, x) => a + x.bytes, 0)
     return { sessions, runs, bytes, subagentSteps }
   }
@@ -306,8 +306,8 @@ export class SessionTrash {
     }
   }
 
-  subagentUsage(): { sessions: SubagentStepsHeld[] } {
-    return { sessions: this.host.store.subagentSteps.listHeld().map(subagentStepsHeld) }
+  async subagentUsage(): Promise<{ sessions: SubagentStepsHeld[] }> {
+    return { sessions: (await this.host.store.subagentSteps.listHeld()).map(subagentStepsHeld) }
   }
 
   async trashSubagentSteps(sessionId: string): Promise<{ steps: number; bytes: number }> {
@@ -327,7 +327,7 @@ export class SessionTrash {
 
   async purgeSubagentSteps(sessionId: string, upTo: number): Promise<void> {
     return this.subagentOp(sessionId, async () => {
-      if (!(await this.host.store.subagentSteps.purge(sessionId, upTo))) throw this.notInTrash(sessionId)
+      if (!(await this.host.store.subagentSteps.purge(sessionId, upTo))) throw this.host.meta.has(sessionId) ? this.notInTrash(sessionId) : sessionGone()
     })
   }
 

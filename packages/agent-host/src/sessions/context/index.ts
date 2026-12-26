@@ -26,10 +26,11 @@ export function wire(deps: ContextDeps): SessionContext {
     const m = session(id)
     return (m && hook('compact', hookSession(m), { phase, percent })) ?? null
   }
-  const percentNow = (id: string) => {
+  const percentNow = (id: string): number | null => {
     const m = session(id)
     const size = m && window(m)
-    return m?.context && size ? Math.round((m.context.used / size) * 100) : null
+    const used = m?.context ? selfCompaction.reading(id, m) : null
+    return used !== null && size ? Math.round((used / size) * 100) : null
   }
   const nudgeFilling = (id: string, text: string, percent: number, stands: () => boolean) =>
     askCompact(id, 'filling', percent)?.then((a) => stands() && nudge(id, withHookText(text, hookText(a.parts)), stands)) ?? nudge(id, text, stands)

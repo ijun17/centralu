@@ -299,8 +299,11 @@ describe('worktree sessions: deletion and recovery', () => {
     await wtRpc('agents.deleteSession', { sessionId: s.id, deleteWorktree: true })
     expect(readFileSync(join(path, 'a.txt'), 'utf8')).toBe('not committed yet\n')
     expect(execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf8' })).not.toMatch(/prunable/)
-    const listed = (await wtRpc('trash.list', {})) as { sessions: TrashedSession[] }
-    expect(listed.sessions.find((x) => x.id === s.id)?.worktree).toEqual({ path, branch: s.worktree!.branch, remove: true })
+    const listedWorktree = async () => ((await wtRpc('trash.list', {})) as { sessions: TrashedSession[] }).sessions.find((x) => x.id === s.id)!.worktree
+    expect(await listedWorktree()).toEqual({ path, branch: s.worktree!.branch, remove: true })
+    renameSync(path, `${path}-elsewhere`)
+    expect(await listedWorktree()).toBeNull()
+    renameSync(`${path}-elsewhere`, path)
 
     await wtRpc('trash.purge', { sessionId: s.id })
     expect(existsSync(path)).toBe(false)

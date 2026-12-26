@@ -15,6 +15,7 @@ export type LinkedMachineRow = {
   autoReconnect?: boolean
   lastConnectedAt?: number
   revoked?: Record<string, number>
+  mark?: string | null
 }
 
 const LINK_SLOT_KEY = 'links.slotHighWater'
@@ -23,6 +24,7 @@ const SEEN_KEY = 'links.lastConnected.'
 
 const REVOKED_KEY = 'links.revoked.'
 const DATA_DIR_KEY = 'links.dataDir.'
+const MARK_KEY = 'links.mark.'
 
 const REVOKED_MOST = 256
 
@@ -62,6 +64,7 @@ export class LinkedMachineRecords {
       autoReconnect: r.connect !== 'when_needed',
       ...this.lastSeen(r.id),
       ...this.revokedOf(r.id),
+      mark: this.settings.appSetting(`${MARK_KEY}${r.id}`),
     }))
   }
 
@@ -91,6 +94,11 @@ export class LinkedMachineRecords {
     if (this.db.prepare(`SELECT 1 FROM linked_machines WHERE id = ?`).get(id)) this.settings.setAppSetting(`${SEEN_KEY}${id}`, String(Math.floor(at)))
   }
 
+  setLinkedMachineMark(id: string, mark: string | null): void {
+    if (!mark) this.settings.deleteAppSetting(`${MARK_KEY}${id}`)
+    else if (this.db.prepare(`SELECT 1 FROM linked_machines WHERE id = ?`).get(id)) this.settings.setAppSetting(`${MARK_KEY}${id}`, mark)
+  }
+
   addLinkedMachine(m: Omit<LinkedMachineRow, 'slot'>): LinkedMachineRow {
     return this.db.transaction(() => {
       const used = oneRow(this.db.prepare<unknown[], { s: number | null }>(`SELECT MAX(slot) AS s FROM linked_machines`).get()).s ?? 0
@@ -103,6 +111,7 @@ export class LinkedMachineRecords {
         .run(m.id, m.name, m.sshTarget, m.remote.shell, m.remote.wslDistro ?? null, m.remote.command ?? null, slot, m.addedAt, m.acceptedVersions, connectColumn(m.autoReconnect))
       this.settings.setAppSetting(LINK_SLOT_KEY, String(slot))
       if (m.remote.dataDir) this.settings.setAppSetting(`${DATA_DIR_KEY}${m.id}`, m.remote.dataDir)
+      this.setLinkedMachineMark(m.id, m.mark ?? null)
       return { ...m, autoReconnect: m.autoReconnect !== false, slot }
     })()
   }
@@ -125,6 +134,7 @@ export class LinkedMachineRecords {
       this.settings.deleteAppSetting(`${SEEN_KEY}${id}`)
       this.settings.deleteAppSetting(`${REVOKED_KEY}${id}`)
       this.settings.deleteAppSetting(`${DATA_DIR_KEY}${id}`)
+      this.settings.deleteAppSetting(`${MARK_KEY}${id}`)
       this.settings.deleteAppSetting(`${MIRRORED_KEY}${id}.session`)
       this.settings.deleteAppSetting(`${MIRRORED_KEY}${id}.project`)
     })()

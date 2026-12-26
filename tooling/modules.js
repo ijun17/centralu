@@ -4,7 +4,7 @@ export const MODULES = [
   { id: 'base/kernel', base: true, open: true, home: 'src/kernel/' },
   { id: 'base/agents', base: true, open: true, home: 'src/adapters/', files: ['src/tool-launch.ts', 'src/tool-run.ts', 'src/tool-sign-ins.ts'] },
   { id: 'base/store', base: true, open: true, home: 'src/dev-services/store/', files: ['src/dev-services/schema-doc.ts', 'src/dev-services/store.ts'] },
-  { id: 'base/os', base: true, open: true, home: 'src/os/', files: ['src/dev-services/attachments.ts', 'src/dev-services/entry-sizes.ts', 'src/dev-services/exec-error.ts', 'src/dev-services/file-search.ts', 'src/dev-services/fs.ts', 'src/dev-services/git-attrib.ts', 'src/dev-services/git-exec.ts', 'src/dev-services/git-hidden-work.ts', 'src/dev-services/git-worktree.ts', 'src/dev-services/git-write.ts', 'src/dev-services/git.ts', 'src/dev-services/grouped-child.ts', 'src/dev-services/image-bytes.ts', 'src/dev-services/link-walk.ts', 'src/dev-services/path-guard.ts', 'src/dev-services/proc-table.ts', 'src/dev-services/secret-files.ts', 'src/dev-services/watch.ts', 'src/os.ts'] },
+  { id: 'base/os', base: true, open: true, home: 'src/os/', files: ['src/dev-services/attachments.ts', 'src/dev-services/entry-sizes.ts', 'src/dev-services/exec-error.ts', 'src/dev-services/file-search.ts', 'src/dev-services/fs.ts', 'src/dev-services/git-attrib.ts', 'src/dev-services/git-exec.ts', 'src/dev-services/git-hidden-work.ts', 'src/dev-services/git-worktree.ts', 'src/dev-services/git-write.ts', 'src/dev-services/git.ts', 'src/dev-services/grouped-child.ts', 'src/dev-services/image-bytes.ts', 'src/dev-services/is-there.ts', 'src/dev-services/link-walk.ts', 'src/dev-services/path-guard.ts', 'src/dev-services/proc-table.ts', 'src/dev-services/secret-files.ts', 'src/dev-services/watch.ts', 'src/os.ts'] },
   { id: 'base/transport', base: true, open: true, home: 'src/transport/' },
   { id: 'base/lifecycle', base: true, open: true, home: 'src/lifecycle/', also: ['src/keeper/'], files: ['src/data-dir.ts', 'src/dev-services/data-folder.ts', 'src/dev-services/instance-lock.ts', 'src/drain.ts', 'src/elevation.ts', 'src/env-path.ts', 'src/exit-after-drain.ts', 'src/idle.ts', 'src/log-file.ts', 'src/memory-probe.ts', 'src/timing.ts'] },
   { id: 'base/link', base: true, open: true, home: 'src/links/', files: ['src/rpc/declare.ts'] },
@@ -32,7 +32,7 @@ export const MODULES = [
   { id: 'terminal', home: 'src/terminal/', testDoor: ['src/terminal/terminal.test-helpers.ts'] },
   { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/at-once.ts', 'src/rpc/host-runtime.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
   { id: 'mcp', home: 'src/tools/' },
-  { id: 'assembly', testDoor: ['src/test-host.ts'], files: ['src/assembly.ts', 'src/main.ts', 'src/test-host.ts', 'src/wire-host.ts'] },
+  { id: 'assembly', testDoor: ['src/assembly.test-helpers.ts', 'src/test-host.ts'], files: ['src/assembly.ts', 'src/main.ts', 'src/test-host.ts', 'src/wire-host.ts'] },
 ]
 
 export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'miniapps/main', 'miniapps/hooks', 'miniapps/used-in', 'miniapps/resources', 'reports', 'machines', 'preferences', 'updates', 'usage', 'terminal']

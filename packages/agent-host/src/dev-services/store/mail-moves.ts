@@ -1,4 +1,4 @@
-import { RECIPIENT_HOLDS, ROLE_VIA, WAITING, WATCHED, idList, isReminder, likePrefix, linkHoldEnds, toRecipient, type RecipientSql, type MailTable } from './mail-table.js'
+import { RECIPIENT_HOLDS, ROLE_VIA, WAITING, WATCHED, idList, isReminder, likePrefix, linkHoldEnds, pastPrefix, toRecipient, type RecipientSql, type MailTable } from './mail-table.js'
 import { type HandOverScope, type RecipientRow } from './mail-shapes.js'
 import { oldSettled } from './old-mail-words.js'
 import type { MailReplies } from './mail-replies.js'
@@ -17,18 +17,20 @@ export class MailMoves {
     )
   }
 
-  acrossRows(ownHost: string, since: number): (RecipientRow & { sender: string })[] {
-    const own = `session:${ownHost}/%`
-    const dotted = `session:${ownHost}/%.%`
-    const foreign = (x: string) => `(${x} LIKE 'session:%' AND (${x} NOT LIKE @own OR ${x} LIKE @dotted))`
+  acrossRows(ownHost: string, machineIds: readonly string[], since: number): (RecipientRow & { sender: string })[] {
+    const own = `session:${ownHost}/`
+    const ranges = [['session:', own], [pastPrefix(own), pastPrefix('session:')], ...machineIds.map((id) => [`${own}${id}.`, pastPrefix(`${own}${id}.`)])]
+    const within = (address: string) => `${address} >= x.value->>0 AND ${address} < x.value->>1`
     return this.t.db
-      .prepare<{ own: string; dotted: string; since: number }, RecipientSql & { sender: string }>(
-        `SELECT r.*, m.sender AS sender FROM mail_recipients r JOIN mail m ON m.id = r.message_id
-          WHERE (${foreign('r.recipient')} OR ${foreign('m.sender')})
+      .prepare<{ ranges: string; since: number }, RecipientSql & { sender: string }>(
+        `SELECT r.*, m.sender AS sender FROM mail_recipients r CROSS JOIN mail m ON m.id = r.message_id
+          WHERE r.rowid IN (
+              SELECT r.rowid FROM json_each(@ranges) x CROSS JOIN mail_recipients r ON ${within('r.recipient')}
+              UNION SELECT r.rowid FROM json_each(@ranges) x CROSS JOIN mail m ON ${within('m.sender')} CROSS JOIN mail_recipients r ON r.message_id = m.id)
             AND (r.settled IS NULL OR r.settled_at >= @since OR r.released_at >= @since)
-          ORDER BY m.created_at, m.id`,
+          ORDER BY m.created_at, m.id, r.recipient`,
       )
-      .all({ own, dotted, since })
+      .all({ ranges: JSON.stringify(ranges), since })
       .map((r) => ({ ...toRecipient(r), sender: r.sender }))
   }
 

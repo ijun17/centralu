@@ -601,7 +601,7 @@ describe('resets, notices and switches the tool made (#304)', () => {
     expect(listed.context).toBeNull()
   })
 
-  it('a compaction that reports its size moves the context gauge there, as an estimate in the known window (#1282)', async () => {
+  it('a compaction leaves the context gauge until the next reading, also when it reports a size (#3183)', async () => {
     const { s, h } = await start()
     const listed = async () => ((await rpc('sessions.list', {})) as SessionInfo[]).find((x) => x.id === s.id)!.context
     h.emitEvent({ type: 'compaction', sessionId: s.id, failed: false, before: 964_000, after: 8_800 })
@@ -613,7 +613,9 @@ describe('resets, notices and switches the tool made (#304)', () => {
     expect(await listed()).toEqual({ used: 964_000, window: 1_000_000, exactness: 'exact' })
 
     h.emitEvent({ type: 'compaction', sessionId: s.id, failed: false, before: 964_000, after: 8_800 })
-    const want = { used: 8_800, window: 1_000_000, exactness: 'estimate' }
+    expect(await listed()).toEqual({ used: 964_000, window: 1_000_000, exactness: 'exact' })
+    h.emitContext(118_000, 1_000_000)
+    const want = { used: 118_000, window: 1_000_000, exactness: 'exact' }
     expect(await listed()).toEqual(want)
     expect(store.sessions.listSessions().find((x) => x.id === s.id)!.context).toEqual(want)
   })

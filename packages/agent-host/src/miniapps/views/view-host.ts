@@ -34,6 +34,10 @@ type ViewPage = { instanceId: string; hostOrigin: string }
 
 type Lease = { holder: number | null; orphanSince: number | null }
 
+type Linked = { id: string; lease: Lease }
+
+export type LinkedViewStore = { read(): string[]; write(ids: readonly string[]): void; close(instanceId: string): Promise<unknown> }
+
 type Instance = {
   id: string
   app: MiniappRef
@@ -50,6 +54,7 @@ export type ViewHostOptions = {
   ports: OriginPorts
   hostPort: () => number | null
   remote?: RemoteViews | null
+  linked?: LinkedViewStore
   log?: (line: string) => void
   leaseGraceMs?: number
 }
@@ -76,6 +81,8 @@ export class ViewHost {
   private readonly openingHomes = new Map<string, Promise<HomeView>>()
   private readonly origins: OriginServers
   private readonly remotes: RemoteDocuments
+  private readonly linked = new Map<string, Linked>()
+  private readonly closing = new Set<string>()
   private readonly unsubscribeApps: (() => void) | null
   private readonly allowed: ReadonlySet<string>
   private readonly log: (line: string) => void
@@ -89,6 +96,8 @@ export class ViewHost {
     this.leaseGraceMs = opts.leaseGraceMs ?? LEASE_GRACE_MS
     this.origins = new OriginServers({ pages: this.originPages, ports: opts.ports, shown: (id, key) => this.servedAt(id, key), exists: (app) => opts.source?.exists?.(app) ?? true })
     this.remotes = new RemoteDocuments(opts.remote ?? null)
+    for (const id of opts.linked?.read() ?? []) this.linked.set(id, { id, lease: { holder: null, orphanSince: Date.now() } })
+    if (this.linked.size > 0) this.scheduleSweep()
     this.unsubscribeApps = opts.source?.onAppsChanged?.(() => this.closeGoneOrigins()) ?? null
   }
 
@@ -143,14 +152,15 @@ export class ViewHost {
   }
 
   close(instanceId: string): void {
+    if (this.linked.delete(instanceId)) this.keepLinked()
     this.drop(instanceId)
   }
 
   hold(instanceIds: readonly string[], holder: number): string[] {
     const missing: string[] = []
     for (const id of instanceIds) {
-      if (!INSTANCE_ID.test(id)) continue
-      const inst = this.instances.get(id)
+      if (!INSTANCE_ID.test(id) && !(this.opts.linked && isRemoteInstance(id))) continue
+      const inst = this.instances.get(id) ?? this.linked.get(id)
       if (!inst) missing.push(id)
       else if (inst.lease) inst.lease = { holder, orphanSince: null }
     }
@@ -159,7 +169,7 @@ export class ViewHost {
 
   holderGone(holder: number, now = Date.now()): void {
     let orphaned = false
-    for (const inst of this.instances.values()) {
+    for (const inst of this.leased()) {
       if (inst.lease?.holder !== holder) continue
       inst.lease = { holder: null, orphanSince: now }
       orphaned = true
@@ -167,16 +177,60 @@ export class ViewHost {
     if (orphaned) this.scheduleSweep()
   }
 
+  openLinked(id: string, holder: number | null): void {
+    if (holder === null && this.linked.has(id)) return
+    this.linked.set(id, { id, lease: { holder, orphanSince: holder === null ? Date.now() : null } })
+    this.keepLinked()
+    if (holder === null) this.scheduleSweep()
+  }
+
+  oweLinkedClose(id: string): void {
+    if (this.linked.has(id)) this.owe(id)
+  }
+
+  private owe(id: string): void {
+    this.linked.set(id, { id, lease: { holder: null, orphanSince: Number.NEGATIVE_INFINITY } })
+  }
+
+  linkBack(machineId: string): void {
+    void this.closeLinked([...this.linked.values()].flatMap(({ id, lease }) => (id.startsWith(`${machineId}.`) && lease.orphanSince === Number.NEGATIVE_INFINITY ? [id] : [])))
+  }
+
+  private async closeLinked(ids: readonly string[]): Promise<void> {
+    const { linked } = this.opts
+    if (!linked || ids.length === 0) return
+    for (const id of ids) {
+      this.linked.delete(id)
+      this.closing.add(id)
+    }
+    await Promise.all(ids.map((id) => linked.close(id).catch(() => this.linked.has(id) || this.owe(id)).finally(() => this.closing.delete(id))))
+    this.keepLinked()
+  }
+
+  private keepLinked(): void {
+    if (!this.disposed) this.opts.linked?.write([...this.linked.keys(), ...this.closing])
+  }
+
+  private leased(): (Instance | Linked)[] {
+    return [...this.instances.values(), ...this.linked.values()]
+  }
+
   sweepUnclaimed(now = Date.now()): number {
     let closed = 0
-    for (const inst of [...this.instances.values()]) {
+    const linked: string[] = []
+    for (const inst of this.leased()) {
       const since = inst.lease?.orphanSince
       if (since === null || since === undefined || now - since < this.leaseGraceMs) continue
+      if (this.linked.has(inst.id)) {
+        linked.push(inst.id)
+        continue
+      }
       this.drop(inst.id)
       closed++
     }
+    void this.closeLinked(linked)
     if (closed > 0) this.log(`[agent-host] closed ${closed} mini app view${closed === 1 ? '' : 's'} no window claimed`)
-    if ([...this.instances.values()].some((i) => i.lease?.orphanSince != null)) this.scheduleSweep()
+    if (this.leased().some((i) => Number.isFinite(i.lease?.orphanSince))) this.scheduleSweep()
     return closed
   }
 

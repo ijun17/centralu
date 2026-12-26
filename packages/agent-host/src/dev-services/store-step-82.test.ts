@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { Store } from './store.js'
-import type { NewMail } from './store/mailbox.js'
 import type { MigrationStep } from './store/migrations/context.js'
 
 let newest = 82
@@ -44,11 +43,11 @@ const PERSON = 'person'
 const CLOSED_AT = 300
 
 function mail(s: Build, id: string, o: { sender: string; to: string; needsReply: boolean; at: number; replyTo?: string }): string {
-  const m: NewMail = {
-    id, sender: o.sender, senderProject: null, kind: 'message', body: id, needsReply: o.needsReply, replyTo: o.replyTo ?? null, causeId: null, depth: 0,
-    urgent: false, facts: {}, choices: null, subject: null, dedupeKey: null, origin: 'mail', legacyThread: null, createdAt: o.at,
-  }
-  return s.mailbox.messages.insert(m, [{ recipient: o.to, dueAt: o.at }]).id
+  s.raw
+    .prepare(`INSERT INTO mail (id, sender, kind, needs_reply, reply_to, root_id, body, facts, created_at) VALUES (?, ?, 'message', ?, ?, ?, ?, '{}', ?)`)
+    .run(id, o.sender, o.needsReply ? 1 : 0, o.replyTo ?? null, o.replyTo ?? id, id, o.at)
+  s.raw.prepare(`INSERT INTO mail_recipients (message_id, recipient, due_at) VALUES (?, ?, ?)`).run(id, o.to, o.at)
+  return id
 }
 
 describe('store step 82', () => {

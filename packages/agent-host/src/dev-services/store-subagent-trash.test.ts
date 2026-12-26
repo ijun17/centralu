@@ -44,16 +44,16 @@ const rowsLeft = (s: Store) =>
   ((s as unknown as { db: Database.Database }).db.prepare(`SELECT COUNT(*) as n FROM subagent_messages`).get() as { n: number }).n
 
 describe("a session's subagent steps in the session archive without it (#418)", () => {
-  it('says what each live session holds, largest first, by runs, steps and bytes', () => {
+  it('says what each live session holds, largest first, by runs, steps and bytes', async () => {
     const s = seeded()
     steps(s, 's1', A, 2)
     steps(s, 's1', B, 3)
     steps(s, 's2', A, 7)
-    expect(s.subagentSteps.listHeld()).toEqual([
+    expect(await s.subagentSteps.listHeld()).toEqual([
       { sessionId: 's2', name: 'name of s2', tool: 'claude', projectId: null, projectName: null, runs: 1, steps: 7, bytes: bytesOf('s2', A, 1, 7) },
       { sessionId: 's1', name: 'name of s1', tool: 'claude', projectId: 'p1', projectName: 'alpha', runs: 2, steps: 5, bytes: bytesOf('s1', A, 1, 2) + bytesOf('s1', B, 1, 3) },
     ])
-    expect(s.subagentSteps.listTrashed()).toEqual([])
+    expect(await s.subagentSteps.listTrashed()).toEqual([])
     s.close()
   })
 
@@ -69,8 +69,8 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     expect(s.subagentSteps.trashedOf('s1', A)).toBe(3)
     expect(s.subagentSteps.trashedOf('s1', B)).toBe(2)
     expect(s.messages.replyTextsContaining('s1', './shot.png')).toEqual([])
-    expect(s.subagentSteps.listHeld()).toEqual([])
-    expect(s.subagentSteps.listTrashed()).toEqual([
+    expect(await s.subagentSteps.listHeld()).toEqual([])
+    expect(await s.subagentSteps.listTrashed()).toEqual([
       expect.objectContaining({ sessionId: 's1', runs: 2, steps: 5, deletedAt: 1234 }),
     ])
     expect(s.messages.loadMessages('s1', 200)).toEqual([said])
@@ -83,7 +83,7 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     expect(seqs(s.messages.loadSubagentMessages('s1', A))).toEqual([1, 2, 3, 4])
     expect(seqs(s.messages.loadSubagentMessages('s1', B))).toEqual([1, 2])
     expect(s.subagentSteps.trashedOf('s1', A)).toBe(0)
-    expect(s.subagentSteps.listTrashed()).toEqual([])
+    expect(await s.subagentSteps.listTrashed()).toEqual([])
     expect(await s.subagentSteps.restore('s1')).toBe(false)
     s.close()
   })
@@ -94,7 +94,7 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     await s.subagentSteps.trash('s1', 100)
     steps(s, 's1', B, 1)
     await s.subagentSteps.trash('s1', 200)
-    expect(s.subagentSteps.listTrashed()).toEqual([expect.objectContaining({ sessionId: 's1', runs: 2, steps: 3, deletedAt: 200 })])
+    expect(await s.subagentSteps.listTrashed()).toEqual([expect.objectContaining({ sessionId: 's1', runs: 2, steps: 3, deletedAt: 200 })])
     s.close()
   })
 
@@ -103,7 +103,7 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     session(s, 's3', null)
     for (const id of ['s1', 's2', 's3']) steps(s, id, A, 1)
     for (const id of ['s2', 's3', 's1']) await s.subagentSteps.trash(id, 100)
-    expect(s.subagentSteps.listTrashed().map((t) => t.sessionId)).toEqual(['s1', 's3', 's2'])
+    expect((await s.subagentSteps.listTrashed()).map((t) => t.sessionId)).toEqual(['s1', 's3', 's2'])
     s.close()
   })
 
@@ -114,7 +114,7 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     await s.subagentSteps.trash('s1', 10_000_000)
     await s.subagentSteps.trash('s2', 100)
     await s.subagentSteps.trash('s3', 100)
-    const at = new Map(s.subagentSteps.listTrashed().map((t) => [t.sessionId, t.deletedAt]))
+    const at = new Map((await s.subagentSteps.listTrashed()).map((t) => [t.sessionId, t.deletedAt]))
     expect(at.get('s2')).toBe(100)
     expect(at.get('s3')).toBe(101)
     s.close()
@@ -126,7 +126,7 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     steps(s, 's2', A, 2)
     await s.subagentSteps.trash('s1')
     steps(s, 's1', B, 1)
-    const [listed] = s.subagentSteps.listTrashed()
+    const [listed] = await s.subagentSteps.listTrashed()
     const yields = vi.spyOn(globalThis, 'setImmediate')
     expect(await s.subagentSteps.purge('s1', listed!.deletedAt, 2)).toBe(true)
     expect(yields).toHaveBeenCalledTimes(2)
@@ -145,16 +145,16 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     const s = seeded()
     steps(s, 's1', A, 2)
     await s.subagentSteps.trash('s1', 100)
-    const [seen] = s.subagentSteps.listTrashed()
+    const [seen] = await s.subagentSteps.listTrashed()
     expect(seen).toMatchObject({ steps: 2, deletedAt: 100 })
     steps(s, 's1', B, 3)
     await s.subagentSteps.trash('s1', 100)
-    expect(s.subagentSteps.listTrashed()).toEqual([expect.objectContaining({ steps: 5, deletedAt: 101 })])
+    expect(await s.subagentSteps.listTrashed()).toEqual([expect.objectContaining({ steps: 5, deletedAt: 101 })])
 
     expect(await s.subagentSteps.purge('s1', seen!.deletedAt)).toBe(true)
     expect(s.subagentSteps.trashedOf('s1', A)).toBe(0)
     expect(s.subagentSteps.trashedOf('s1', B)).toBe(3)
-    expect(s.subagentSteps.listTrashed()).toEqual([expect.objectContaining({ runs: 1, steps: 3, deletedAt: 101 })])
+    expect(await s.subagentSteps.listTrashed()).toEqual([expect.objectContaining({ runs: 1, steps: 3, deletedAt: 101 })])
     expect(await s.subagentSteps.purge('s1', seen!.deletedAt)).toBe(false)
     s.close()
   })
@@ -184,11 +184,11 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     steps(s, 's1', A, 3)
     await s.subagentSteps.trash('s1')
     await s.trash.trashSession('s1', KEEP_ALL)
-    expect(s.subagentSteps.listTrashed()).toEqual([])
+    expect(await s.subagentSteps.listTrashed()).toEqual([])
     expect(await s.subagentSteps.trash('s1')).toBeNull()
     expect(await s.subagentSteps.restore('s1')).toBe(false)
     expect(await s.subagentSteps.purge('s1', Number.MAX_SAFE_INTEGER)).toBe(false)
-    expect(s.trash.listTrash()[0]!.bytes).toBe(bytesOf('s1', A, 1, 3))
+    expect((await s.trash.listTrash())[0]!.bytes).toBe(bytesOf('s1', A, 1, 3))
     await s.trash.purgeSession('s1')
     expect(rowsLeft(s)).toBe(0)
     s.close()
@@ -220,7 +220,7 @@ describe('v58 — trashed_at on subagent steps (#418)', () => {
     raw.close()
 
     const s = new Store(file)
-    expect(s.migrationsRun).toBe(31)
+    expect(s.migrationsRun).toBe(32)
     expect(seqs(s.messages.loadSubagentMessages('s1', A))).toEqual([1, 2])
     s.close()
     const older = new Database(file)

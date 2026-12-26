@@ -415,10 +415,10 @@ describe('a hub linked to another host (#82)', () => {
     expect(seen).toEqual(['open', 'close', 'opened', 'close'])
   })
 
-  it("gives a new machine an id that is never the label this hub's own sessions go under on its machines", () => {
+  it("gives a new machine an id that is never the label this hub's own sessions go under on its machines", async () => {
     const links = linksOf(new Store(), { tunnelFor: () => new DirectTunnel(() => lineFor(1)), hubSelf: () => ({ id: 'hub-0000000a', name: 'Desk' }) }, RELEASE)
     cleanups.push(() => links.stop())
-    expect(links.add({ name: 'Desk', sshTarget: 'desk' }).id).toBe('desk-2')
+    expect((await links.add({ name: 'Desk', sshTarget: 'desk' })).id).toBe('desk-2')
   })
 })
 

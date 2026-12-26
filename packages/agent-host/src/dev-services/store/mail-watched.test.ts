@@ -26,11 +26,18 @@ describe('the watched mail store', () => {
     expect(w.messages).toBe(w.messages)
   })
 
-  it('tells nothing when a mutator changed no row', () => {
-    const { store: raw } = store()
+  it.each([
+    [0, 0],
+    [false, 0],
+    [[], 0],
+    [1, 1],
+    [true, 1],
+    [['h1.m_1'], 1],
+    [undefined, 1],
+  ])('a mutator that returns %j tells %i times', (out, times) => {
     let told = 0
-    expect(watched(raw, () => told++).messages.insert(-1)).toBe(0)
-    expect(told).toBe(0)
+    expect(watched({ other: { settle: () => out } }, () => told++).other.settle()).toBe(out)
+    expect(told).toBe(times)
   })
 
   it('passes the transaction through', () => {
@@ -44,7 +51,8 @@ const TELLS_NOTHING = new Set([
   'nextFor', 'hasMessageAfter', 'dueRecipients', 'interrupted', 'linkHeldUntold', 'undeliveredNotices', 'watchedFrom', 'awaitingAnswer', 'owedBy', 'isAnswer', 'awaitingRecipients',
   'sentToward', 'acrossRows', 'movable',
   'countReminder', 'remindOnceMore', 'markLinkHeldTold', 'markStopTold',
-  'carryRelease',
+  'carryRelease', 'dropOld',
+  'markAttempt', 'failedTry', 'takeBack', 'handledWhy', 'deleteRows', 'purgeParty', 'sweep',
 ])
 
 describe("the mail repositories' methods", () => {

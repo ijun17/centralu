@@ -2,7 +2,7 @@
 
 # Store schema
 
-The tables of the host's store (`store.db`) at schema version 88, as a new store has them once
+The tables of the host's store (`store.db`) at schema version 89, as a new store has them once
 schema.sql and every migration step have run. Generated from a real `Store`
 (`packages/agent-host/src/dev-services/schema-doc.ts`); a test fails when this file and the migrations disagree.
 
@@ -223,6 +223,7 @@ erDiagram
     TEXT released_why
     INTEGER told_at
     INTEGER given_again_at
+    INTEGER note
   }
   mail_turns {
     TEXT session_id PK
@@ -726,7 +727,9 @@ Added in v65.
 Indexes:
 
 - `mail_cause`: `cause_id`
+- `mail_created`: `created_at`
 - `mail_legacy`: `legacy_thread`
+- `mail_notices`: `created_at`
 - `mail_reply`: `reply_to`
 - `mail_root`: `root_id`, `created_at`
 - `mail_sender`: `sender`, `created_at`
@@ -767,12 +770,14 @@ Added in v65.
 | `released_why` | TEXT | yes |  |  | v65 |
 | `told_at` | INTEGER | yes |  |  | v65 |
 | `given_again_at` | INTEGER | yes |  |  | v77 |
+| `note` | INTEGER | yes |  |  | v89 |
 
 Indexes:
 
 - `mail_recipients_by`: `recipient`, `delivered_at`
 - `mail_recipients_held`: `held`
 - `mail_recipients_open`: `recipient`
+- `mail_recipients_owing`: `recipient`
 - `mail_recipients_pending`: `recipient`, `due_at`
 - `mail_recipients_untold`: `released_at`
 

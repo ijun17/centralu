@@ -141,7 +141,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   far.across = across
   across.tellUnsent()
   mailbox.onChange((c) => {
-    if (c.recipients.some((r) => across.foreign(r))) void across.passOn(c.messageId)
+    if (c.recipients.some((r) => across.foreign(r))) across.passOn(c.messageId)
   })
   const live = sessions.mailSessions()
   const stoppedKey = (sessionId: string) => `mail_stopped:${sessionId}`
@@ -154,17 +154,25 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     deliver: (id, input, late) => live.deliver(id, input, late),
     note: (id, line) => live.note(id, line),
   }
-  const delivery = new MailDelivery(
+  const delivery: MailDelivery = new MailDelivery(
     records,
     mailbox,
     mailSessions,
     {
       onChange: (listener) => mailbox.onChange((c) => listener(c.recipients)),
       address: addressOf,
-      sweepStore: () => mailbox.sweep(),
+      sweepStore: () => void mailbox.sweep().catch((e: unknown) => console.error(`[mail] removing old mail failed; the next sweep goes on with it: ${errorMessage(e)}`)),
       warn: (body, dedupeKey) => void mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
     },
-    { ...(opts.now ? { now: opts.now } : {}), across: (address) => across.foreign(address), reminders: { sweep: () => reminders.sweep() }, ...opts.delivery },
+    {
+      ...(opts.now ? { now: opts.now } : {}),
+      across: (address) => across.foreign(address),
+      sweeps: [
+        ["the reminders' sweep", () => reminders.sweep()],
+        ['telling other computers again', () => across.retryUntold()],
+      ],
+      ...opts.delivery,
+    },
   )
   const reminders = new MailReminders(mailbox, records, {
     now,

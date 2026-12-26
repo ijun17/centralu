@@ -1,5 +1,5 @@
 import { declare, ack, type Declaration } from '../../rpc/declare.js'
-import { session, project, view, app, HUB, MERGE, each, appInfo } from '../../links/routes.js'
+import { session, project, view, app, HUB, MERGE, each, appInfo, type Route } from '../../links/routes.js'
 import type { MiniappsAcrossDoor } from '../port.js'
 import type { MiniappIdent, UsedIn } from '../used-in/port.js'
 import { asObj } from '../../kernel/json-value.js'
@@ -30,6 +30,8 @@ type MiniappsContext = {
   appsAcross?: MiniappsAcrossDoor
 }
 
+const LEASED_VIEW: Route = { kind: 'project', orMachine: true, leasedHere: true, result: (r, q) => q.openedView(r), params: ({ lease: _lease, ...p }) => p }
+
 const NO_VIEWS = 'Mini app views are unavailable'
 
 function listOf(ref: { projectId: string | null; appId: string }, { externalApps, usedIn }: MiniappsContext): { miniapp: MiniappIdent; list: UsedIn } {
@@ -59,7 +61,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
   }),
   declare('apps.openView', {
     rights: 'window',
-    route: { kind: 'project', orMachine: true, result: (r, q) => q.openedView(r), params: ({ lease: _lease, ...p }) => p },
+    route: LEASED_VIEW,
     handler: async ({ appId, projectId, lease, openKey }, { externalApps, views }, ctx) => {
       return openHomeView(requireService(externalApps, NO_EXTERNAL_APPS), requireService(views, NO_VIEWS), { appId, projectId }, lease && ctx ? ctx.client : undefined, openKey)
     },
@@ -71,7 +73,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
   }),
   declare('apps.recoverView', {
     rights: 'window',
-    route: { kind: 'project', orMachine: true, result: (r, q) => q.openedView(r), params: ({ lease: _lease, ...p }) => p },
+    route: LEASED_VIEW,
     handler: async ({ appId, projectId, openKey, lease }, { views }, ctx) => {
       const prior = requireService(views, NO_VIEWS).homeOpen({ appId, projectId }, openKey, lease && ctx ? ctx.client : undefined)
       if (prior) return prior

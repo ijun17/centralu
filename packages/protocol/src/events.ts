@@ -58,12 +58,15 @@ export type AppChangeCause = z.infer<typeof AppChangeCause>
 
 const MessageId = { messageId: z.string().optional() }
 
+const StreamedText = { storedTextLength: z.number().optional() }
+
 const MessageDelta = z.object({
   ...base,
   ...persistedSeq,
   type: z.literal('message_delta'),
   role: eventEnum(['assistant'], 'assistant'),
   text: z.string(),
+  ...StreamedText,
   ...MessageId,
 })
 
@@ -73,6 +76,7 @@ const ReasoningDelta = z.object({
   type: z.literal('reasoning_delta'),
   text: z.string().optional(),
   estTokens: z.number().optional(),
+  ...StreamedText,
   ...MessageId,
 })
 

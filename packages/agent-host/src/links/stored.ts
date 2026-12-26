@@ -17,6 +17,7 @@ export function storeRegistry(store: Store): MachineRegistry {
     setAutoReconnect: (id, on) => store.machines.setLinkedMachineAutoReconnect(id, on),
     setLastConnected: (id, at) => store.machines.setLinkedMachineSeen(id, at),
     setRevoked: (id, revoked) => store.machines.setLinkedMachineRevoked(id, revoked),
+    setMark: (id, mark) => store.machines.setLinkedMachineMark(id, mark),
   }
 }
 

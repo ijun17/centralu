@@ -3,13 +3,14 @@ import type Database from 'better-sqlite3'
 import type { SessionInfo } from '@cc/protocol'
 import { type SessionRecords } from './sessions.js'
 import type { MailMessages } from './mailbox.js'
-import { asObj, filled } from '../../kernel/json-value.js'
+import { asObj, filled, finite } from '../../kernel/json-value.js'
 import { parseJson } from '../../kernel/json.js'
 import { SESSION_SETTING_OF } from './settings.js'
 import { HUB_SELF_KEY } from './store-keys.js'
 import { placeKey } from './projects.js'
 import { STAMP_AHEAD_WINDOW_MS, stampAfter } from './archive-stamp.js'
 import type { ProjectRootsSignal } from './projects.js'
+import { inSlices, sizeInSlices, SLICE, turnForOthers } from './in-slices.js'
 
 export type TrashRecord = {
   projectId: string | null
@@ -19,13 +20,14 @@ export type TrashRecord = {
   removeWorktree: boolean
 }
 
-export type TrashedRow = {
+type HeldSize = { messages: number; bytes: number }
+type SeqRange = { firstSeq: number | null; lastSeq: number | null }
+
+export type TrashedRow = HeldSize & {
   id: string
   name: string
   tool: string
   deletedAt: number
-  messages: number
-  bytes: number
   hasConversationFile: boolean
   isAssistant: boolean
   record: TrashRecord
@@ -43,7 +45,17 @@ function parseTrashRecord(json: string | null): TrashRecord {
   }
 }
 
-const DELETE_CHUNK = 250
+function keptSize(json: string | null, range: SeqRange): HeldSize | null {
+  const r: Partial<Record<keyof (HeldSize & SeqRange), unknown>> = asObj(parseJson(json))
+  const messages = finite(r.messages)
+  const bytes = finite(r.bytes)
+  const sameRows = (r.firstSeq ?? null) === range.firstSeq && (r.lastSeq ?? null) === range.lastSeq
+  return sameRows && messages !== undefined && bytes !== undefined ? { messages, bytes } : null
+}
+
+const SEQ_RANGE = `(SELECT MIN(seq) FROM messages WHERE session_id = s.id) as firstSeq, (SELECT MAX(seq) FROM messages WHERE session_id = s.id) as lastSeq`
+const CONVERSATION = { table: 'messages', where: 'session_id = ?', order: ['seq'] } as const
+const SUBAGENT_STEPS = { table: 'subagent_messages', where: 'session_id = ?', order: ['parent_call_id', 'seq'] } as const
 
 export class TrashRecords {
   constructor(
@@ -63,7 +75,7 @@ export class TrashRecords {
     return stampAfter(last, now)
   }
 
-  async trashSession(sessionId: string, record: TrashRecord, chunk = DELETE_CHUNK): Promise<boolean> {
+  async trashSession(sessionId: string, record: TrashRecord, chunk = SLICE): Promise<boolean> {
     if (!this.moveToTrash(sessionId, record)) return false
     await this.dropTrashedIndex(sessionId, chunk)
     return true
@@ -80,30 +92,30 @@ export class TrashRecords {
     })()
   }
 
-  async dropTrashedIndex(sessionId: string, chunk = DELETE_CHUNK): Promise<void> {
+  async dropTrashedIndex(sessionId: string, chunk = SLICE): Promise<void> {
     const dropFts = this.db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`)
-    await this.walkMessages(sessionId, chunk, (rows) => {
-      for (const r of rows) dropFts.run(r.rowid)
-    })
+    await this.measure(sessionId, chunk, (row) => dropFts.run(row.rowid))
   }
 
-  async purgeSession(sessionId: string, chunk = DELETE_CHUNK): Promise<boolean> {
+  async purgeSession(sessionId: string, chunk = SLICE): Promise<boolean> {
     if (!this.isTrashed(sessionId)) return false
-    const pick = this.db.prepare<unknown[], { rowid: number }>(`SELECT rowid FROM messages WHERE session_id = ? LIMIT ?`)
+    const pick = this.db.prepare<unknown[], { rowid: number }>(`SELECT rowid FROM messages WHERE session_id = ? ORDER BY seq LIMIT ?`)
     const dropFts = this.db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`)
     const dropMsg = this.db.prepare(`DELETE FROM messages WHERE rowid = ?`)
     const pickSub = this.db.prepare<unknown[], { rowid: number }>(`SELECT rowid FROM subagent_messages WHERE session_id = ? LIMIT ?`)
+    const dropSize = this.db.prepare(`UPDATE sessions SET trash = json_remove(trash, '$.bytes') WHERE id = ? AND json_valid(trash)`)
     const dropSub = this.db.prepare(`DELETE FROM subagent_messages WHERE rowid = ?`)
-    const step = this.db.transaction((): boolean => {
-      const subs = pickSub.all(sessionId, chunk)
-      for (const { rowid } of subs) dropSub.run(rowid)
-      if (subs.length === chunk) return false
+    await inSlices(this.db, () => {
       const rows = pick.all(sessionId, chunk)
       for (const { rowid } of rows) {
         dropFts.run(rowid)
         dropMsg.run(rowid)
       }
       if (rows.length === chunk) return false
+      const subs = pickSub.all(sessionId, chunk)
+      dropSize.run(sessionId)
+      for (const { rowid } of subs) dropSub.run(rowid)
+      if (subs.length === chunk) return false
       this.db.prepare(`DELETE FROM approval_rules WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`DELETE FROM commit_sessions WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`UPDATE miniapp_runs SET session_id = NULL WHERE session_id = ?`).run(sessionId)
@@ -119,27 +131,7 @@ export class TrashRecords {
       this.db.prepare(`DELETE FROM sessions WHERE id = ? AND deleted_at IS NOT NULL`).run(sessionId)
       return true
     })
-    while (!step()) await new Promise<void>((resolve) => setImmediate(resolve))
     return true
-  }
-
-  private async walkMessages(
-    sessionId: string,
-    chunk: number,
-    each: (rows: { rowid: number; seq: number }[]) => void,
-  ): Promise<void> {
-    const pick = this.db.prepare<unknown[], { rowid: number; seq: number }>(
-      `SELECT rowid, seq FROM messages WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?`,
-    )
-    let after = Number.MIN_SAFE_INTEGER
-    const step = this.db.transaction((): boolean => {
-      const rows = pick.all(sessionId, after, chunk)
-      each(rows)
-      const last = rows.at(-1)
-      if (last) after = last.seq
-      return rows.length < chunk
-    })
-    while (!step()) await new Promise<void>((resolve) => setImmediate(resolve))
   }
 
   isTrashed(sessionId: string): boolean {
@@ -168,9 +160,45 @@ export class TrashRecords {
       .all(prefix, prefix)
   }
 
-  listTrash(): TrashedRow[] {
+  async listTrash(slice = SLICE): Promise<TrashedRow[]> {
+    const measured = new Map<string, HeldSize>()
+    for (;;) {
+      const rows = this.trashedRows()
+      const sized = rows.flatMap(({ size, ...row }) => {
+        const held = size ?? measured.get(row.id)
+        return held ? [{ ...row, ...held }] : []
+      })
+      if (sized.length === rows.length) return sized
+      for (const { id, size } of rows) {
+        if (size) continue
+        measured.set(id, await this.measuredOnce(id, slice))
+        await turnForOthers()
+      }
+    }
+  }
+
+  private readonly measuring = new Map<string, Promise<HeldSize>>()
+
+  private measuredOnce(sessionId: string, slice: number): Promise<HeldSize> {
+    const running = this.measuring.get(sessionId)
+    if (running) return running
+    const started = this.measure(sessionId, slice).finally(() => this.measuring.delete(sessionId))
+    this.measuring.set(sessionId, started)
+    return started
+  }
+
+  private async measure(sessionId: string, slice: number, each?: (row: { rowid: number }) => void): Promise<HeldSize> {
+    const range = this.db.prepare<unknown[], SeqRange>(`SELECT ${SEQ_RANGE} FROM sessions s WHERE s.id = ?`).get(sessionId)
+    const conversation = await sizeInSlices(this.db, CONVERSATION, sessionId, slice, each)
+    const steps = await sizeInSlices(this.db, SUBAGENT_STEPS, sessionId, slice)
+    const size: HeldSize = { messages: conversation.rows, bytes: conversation.bytes + steps.bytes }
+    this.db.prepare(`UPDATE sessions SET trash = json_patch(trash, ?) WHERE id = ? AND json_valid(trash)`).run(JSON.stringify({ ...size, ...range }), sessionId)
+    return size
+  }
+
+  private trashedRows(): (Omit<TrashedRow, keyof HeldSize> & { size: HeldSize | null })[] {
     const rows = this.db
-      .prepare<unknown[], (Omit<TrashedRow, 'record' | 'worktree' | 'hasConversationFile' | 'isAssistant'> & {
+      .prepare<unknown[], (Pick<TrashedRow, 'id' | 'name' | 'tool' | 'deletedAt'> & SeqRange & {
       hasConversationFile: number
       isAssistant: number
       trash: string | null
@@ -179,22 +207,19 @@ export class TrashRecords {
     })>(
         `SELECT s.id, s.name, s.tool, s.deleted_at as deletedAt, s.trash as trash, s.is_assistant as isAssistant,
                 s.worktree_path as worktreePath, s.worktree_branch as worktreeBranch,
-                (s.external_id IS NOT NULL OR s.imported_from IS NOT NULL) as hasConversationFile,
-                COUNT(m.seq) as messages,
-                COALESCE(SUM(LENGTH(CAST(m.payload AS BLOB))), 0)
-                  /* a subagent's steps (#222) are part of what it holds, though not of its message count */
-                  + COALESCE((SELECT SUM(LENGTH(CAST(sm.payload AS BLOB))) FROM subagent_messages sm WHERE sm.session_id = s.id), 0) as bytes
-         FROM sessions s LEFT JOIN messages m ON m.session_id = s.id
-         WHERE s.deleted_at IS NOT NULL GROUP BY s.id
+                (s.external_id IS NOT NULL OR s.imported_from IS NOT NULL) as hasConversationFile, ${SEQ_RANGE}
+         FROM sessions s
+         WHERE s.deleted_at IS NOT NULL
          /* archivings no longer tie (nextDeletedAt); rows archived before that did, and newest created first is the best guess left */
          ORDER BY s.deleted_at DESC, s.rowid DESC`,
       )
       .all()
-    return rows.map(({ trash, worktreePath, worktreeBranch, hasConversationFile, isAssistant, ...r }) => ({
+    return rows.map(({ trash, firstSeq, lastSeq, worktreePath, worktreeBranch, hasConversationFile, isAssistant, ...r }) => ({
       ...r,
       hasConversationFile: !!hasConversationFile,
       isAssistant: !!isAssistant,
       record: parseTrashRecord(trash),
+      size: keptSize(trash, { firstSeq, lastSeq }),
       worktree: worktreePath ? { path: worktreePath, branch: worktreeBranch ?? '' } : null,
     }))
   }
