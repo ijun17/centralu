@@ -1,4 +1,3 @@
-import { setImmediate as turnOfTheLoop } from 'node:timers/promises'
 import type { SessionsModules } from './other-modules.js'
 import type { SessionTexts } from './session-texts.js'
 import { blockedOnQuestion, isAssistantKind, type SessionInfo } from '@cc/protocol'
@@ -18,19 +17,6 @@ export const hinted = (refusal: string, hint: string) => (hint ? `${refusal}.${h
 
 export type SessionReadsHost = Pick<SessionCore, 'meta' | 'store'> & { readonly sessionTexts: SessionTexts }
 
-let lastTurn: Promise<void> = Promise.resolve()
-const turnOfItsOwn = () => (lastTurn = lastTurn.then(() => turnOfTheLoop()))
-
-async function eachInItsTurn<T>(slices: Iterable<readonly T[]>): Promise<T[]> {
-  const all: (readonly T[])[] = []
-  await turnOfItsOwn()
-  for (const slice of slices) {
-    all.push(slice)
-    await turnOfItsOwn()
-  }
-  return all.flat()
-}
-
 export function sessionReads(host: SessionReadsHost, modules: () => Pick<SessionsModules, 'projects'>, callerId: string, hubView?: boolean): SessionReads {
   const assistantId = callerId
   const projects = () => new Map(host.store.projects.listProjects().map((p) => [p.id, p.name]))
@@ -45,9 +31,6 @@ export function sessionReads(host: SessionReadsHost, modules: () => Pick<Session
   const markedProject = (projectId: string | null, names: Map<string, string>) =>
     modules().projects.listedProject(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && !modules().projects.registry.projectTrusted(projectId) ? NOT_TRUSTED : '')
   const untrustedMark = () => (id: string) => !modules().projects.registry.projectTrusted(id)
-  function* searchedIn(sessionIds: readonly string[], query: string) {
-    for (const id of sessionIds) yield host.store.messages.searchSession(id, query)
-  }
   const readError = (id: string) => hinted(host.sessionTexts.notReadable(id), staleSessionHint(host, id, readable, () => true, 'read'))
 
   return {
@@ -77,9 +60,9 @@ export function sessionReads(host: SessionReadsHost, modules: () => Pick<Session
 
     recall: async (query, limit) => {
       const cap = limit ?? Infinity
-      const found = (await eachInItsTurn(host.store.messages.matchedPlaces(query))).sort((x, y) => x.rank - y.rank).slice(0, cap * 12)
+      const found = await host.store.messages.placesOf(query, limit === undefined ? undefined : limit * 12)
       const lineage = ownLineage()
-      const earlier = dedupeNearbyHits((await eachInItsTurn(searchedIn(lineage, query))).slice(0, cap * 4))
+      const earlier = dedupeNearbyHits((await Promise.all(lineage.map((id) => host.store.messages.searchSession(id, query)))).flat().slice(0, cap * 4))
       const byId = projects()
       const own = ownProjectId()
       const mine = found.filter((h) => {

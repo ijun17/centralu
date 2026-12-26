@@ -41,14 +41,14 @@ const delta = (text: string, messageId?: string): NormalizedEvent =>
 const texts = () => store.messages.loadMessages('s', 50).filter((r) => r.kind === 'text').map((r) => (r.payload as { text: string }).text)
 
 describe('a streamed message', () => {
-  it('grows in one row, and is written out and indexed when a boundary closes it', () => {
+  it('grows in one row, and is written out and indexed when a boundary closes it', async () => {
     const first = rec.persistMessage(delta('Hel'), m)
     expect(rec.persistMessage(delta('lo'), m)).toBe(first)
-    expect(store.messages.searchMessages('Hello', 5)).toEqual([])
+    expect(await store.messages.searchMessages('Hello', 5)).toEqual([])
     rec.persistMessage({ type: 'turn_complete', sessionId: 's' } as NormalizedEvent, m)
     expect(rec.streams.has('s')).toBe(false)
     expect(texts()).toEqual(['Hello'])
-    expect(store.messages.searchMessages('Hello', 5).map((h) => h.seq)).toEqual([first])
+    expect((await store.messages.searchMessages('Hello', 5)).map((h) => h.seq)).toEqual([first])
     expect(m.lastSeq).toBe(first)
   })
 
@@ -227,12 +227,12 @@ describe('a message that tools interrupt', () => {
     expect(texts()).toEqual(['ab', 'c', 'd', 'e', 'f', 'g'])
   })
 
-  it('is written out and searchable once the turn ends', () => {
+  it('is written out and searchable once the turn ends', async () => {
     const seq = rec.persistMessage(delta('needle', 'm1'), m)
     rec.persistMessage(delta(' is', 'm1'), m)
     rec.persistMessage(call, m)
     expect(texts()).toEqual(['needle is'])
-    expect(store.messages.searchMessages('needle is', 5).map((h) => h.seq)).toEqual([seq])
+    expect((await store.messages.searchMessages('needle is', 5)).map((h) => h.seq)).toEqual([seq])
     const writes = vi.spyOn(store.messages, 'appendMessages')
     rec.persistMessage(call, m)
     expect(writes.mock.calls.map(([rows]) => rows[0]!.kind)).toEqual(['tool_call'])
@@ -241,7 +241,7 @@ describe('a message that tools interrupt', () => {
     expect(m.lastSeq).toBe(seq! + 2)
     rec.persistMessage({ type: 'turn_complete', sessionId: 's' }, m)
     expect(rec.streams.has('s')).toBe(false)
-    expect(store.messages.searchMessages('needle is found', 5).map((h) => h.seq)).toEqual([seq])
+    expect((await store.messages.searchMessages('needle is found', 5)).map((h) => h.seq)).toEqual([seq])
     expect(store.messages.loadMessages('s', 50)[0]!.payload).toMatchObject({ grewAfter: seq! + 2 })
   })
 })

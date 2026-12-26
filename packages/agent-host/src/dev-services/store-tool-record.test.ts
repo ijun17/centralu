@@ -51,14 +51,14 @@ const indexRows = (s: Store): number => {
 }
 
 describe('the search index holds what was said, not the tool calls (#221)', () => {
-  it('a tool call is not found by its command, and what was said around it is', () => {
+  it('a tool call is not found by its command, and what was said around it is', async () => {
     const s = seeded()
     s.messages.appendMessages(conversation('s1'))
-    expect(s.messages.searchMessages('zebracorn')).toEqual([])
-    expect(s.messages.searchMessages('ze')).toEqual([])
-    expect(s.messages.searchMessages('build the package').map((h) => h.seq)).toEqual([1])
-    expect(s.messages.searchMessages('workspace').map((h) => h.seq)).toEqual([2])
-    expect(s.messages.searchMessages('failed at the end').map((h) => h.seq)).toEqual([5])
+    expect(await s.messages.searchMessages('zebracorn')).toEqual([])
+    expect(await s.messages.searchMessages('ze')).toEqual([])
+    expect((await s.messages.searchMessages('build the package')).map((h) => h.seq)).toEqual([1])
+    expect((await s.messages.searchMessages('workspace')).map((h) => h.seq)).toEqual([2])
+    expect((await s.messages.searchMessages('failed at the end')).map((h) => h.seq)).toEqual([5])
     expect(indexRows(s)).toBe(3)
     s.close()
   })
@@ -137,8 +137,8 @@ describe('v40 — tool calls leave an existing index, and the file shrinks (#221
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     const s = new Store(file)
     expect(s.migrationsRun).toBe(50)
-    expect(s.messages.searchMessages('zebracorn')).toEqual([])
-    expect(s.messages.searchMessages('build the package').map((h) => [h.sessionId, h.seq])).toEqual([['s1', 1]])
+    expect(await s.messages.searchMessages('zebracorn')).toEqual([])
+    expect((await s.messages.searchMessages('build the package')).map((h) => [h.sessionId, h.seq])).toEqual([['s1', 1]])
     expect(indexRows(s)).toBe(3)
     s.close()
     const after = statSync(file).size
@@ -172,7 +172,7 @@ describe('v40 — tool calls leave an existing index, and the file shrinks (#221
 
     const s = new Store(file)
     expect(s.schemaVersion).toBe(s.latestKnownVersion)
-    expect(s.messages.searchMessages('zebracorn')).toEqual([])
+    expect(await s.messages.searchMessages('zebracorn')).toEqual([])
     expect(indexRows(s)).toBe(3)
     expect(said.mock.calls.some(([line]) => String(line).includes('could not vacuum'))).toBe(true)
     expect(said.mock.calls.map(([line]) => String(line))).toEqual(expect.arrayContaining([expect.stringMatching(/could not vacuum; \d+(\.\d)? (B|KB|MB) stay free/)]))

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { MEASURED_REPORTS_FOLDER, RESIDENT_BUDGET_CHARS, residentCost } from './tool-cost.js'
 import { FIRST_LEVEL, ROLE_NAMES, type RoleName, type Standing } from './roles.js'
-import { runTool, servedTools } from './runner.js'
+import { rpcLabel, runTool, servedTools } from './runner.js'
 import { usage } from './action-tool.js'
 import { APP_TOOL } from './app-tool.js'
-import { COMMANDS } from './centralu-tool.js'
+import { COMMAND_NAMES, COMMANDS } from './centralu-tool.js'
 import { MAIL_TOOL } from './mail-tool.js'
 import { SESSIONS_TOOL } from './sessions-tool.js'
 import { ASSISTANT, PARENT, contextFor, world, type Calls } from './tools.test-helpers.js'
@@ -120,5 +120,25 @@ describe('every action’s made example', () => {
     if (required.success) return
     const given = new Set([...(example![1] ?? '').matchAll(/(?:^|, )(\w+): /g)].map((m) => m[1]))
     for (const issue of required.error.issues) if (issue.path.length) expect(given, `${tool} ${a.name} names ${String(issue.path[0])}`).toContain(String(issue.path[0]))
+  })
+})
+
+describe('how a call from the bridge is named in the log', () => {
+  const asked = (name: unknown, action?: unknown) => rpcLabel('assistant.tool', { name, args: { action, args: { words: 'private words' } } })
+
+  it('by the tool and the entry of its own list', () => {
+    expect(asked('sessions', 'find')).toBe('assistant.tool sessions find')
+    expect(asked('mail', 'help')).toBe('assistant.tool mail help')
+    expect(asked('miniapp', 'call')).toBe('assistant.tool miniapp call')
+    expect(asked('centralu', COMMAND_NAMES[0])).toBe(`assistant.tool centralu ${COMMAND_NAMES[0]}`)
+    expect(asked('centralu', 'find')).toBe('assistant.tool centralu find')
+  })
+
+  it('without a word that is not in those lists', () => {
+    expect(asked('sessions', 'private words')).toBe('assistant.tool sessions')
+    expect(asked('sessions')).toBe('assistant.tool sessions')
+    expect(asked('private words', 'find')).toBe('assistant.tool')
+    expect(rpcLabel('assistant.tool', null)).toBe('assistant.tool')
+    expect(rpcLabel('messages.search', { name: 'sessions', args: { action: 'find' } })).toBe('messages.search')
   })
 })

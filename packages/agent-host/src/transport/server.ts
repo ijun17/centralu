@@ -100,6 +100,7 @@ export type HostServerOptions = {
   knowsSession?: (sessionId: string) => boolean
   onShowing?: (count: number) => void
   drain?: Drain
+  callLabel?: (method: string, params: unknown) => string
 }
 
 export const TRANSPORT_LIMITS = {
@@ -590,7 +591,7 @@ export class HostServer {
             ...(this.showing.has(ws) ? { window: true as const } : {}),
             signal: withdrawn.signal,
           })
-        const result = await (this.opts.drain ? this.opts.drain.track(`rpc ${method}`, run) : run())
+        const result = await (this.opts.drain ? this.opts.drain.track(`rpc ${this.opts.callLabel?.(method, params) ?? method}`, run) : run())
         this.sendTo(ws, JSON.stringify({ kind: 'res', id, ok: true, result }))
       } catch (err) {
         const e = err as Error & { code?: unknown; retryable?: unknown; data?: unknown }

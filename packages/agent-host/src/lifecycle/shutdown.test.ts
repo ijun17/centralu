@@ -84,6 +84,7 @@ function parts() {
     inlineViews: { dispose: rec('inline views') },
     views: { dispose: async () => void did.push('views') },
     server: { close: async () => void did.push('server') },
+    searches: { stop: async () => void did.push('searches') },
     store: { close: rec('store') },
   }
   return { did, p, releaseSessions, never }
@@ -95,6 +96,26 @@ describe('the stop plan', () => {
     f.p.links = { stop: () => (f.did.push('links'), f.never) }
     void runSteps(stopPlan(f.p), () => {})
     expect(f.did.slice(0, 4)).toEqual(['hand over views', 'record ended', 'terminals end', 'commands end'])
+  })
+
+  it('a search under way is told to stop even when git never ends', () => {
+    const f = parts()
+    f.p.git = { stopAll: () => f.never }
+    void runSteps(stopPlan(f.p), () => {})
+    expect(f.did).toContain('searches')
+  })
+
+  it('a search that does not end holds back the server and the store, and nothing else', async () => {
+    const whole = parts()
+    whole.releaseSessions()
+    await runSteps(stopPlan(whole.p), () => {})
+    const f = parts()
+    f.releaseSessions()
+    f.p.searches = { stop: () => (f.did.push('searches'), f.never) }
+    void runSteps(stopPlan(f.p), () => {})
+    await new Promise((r) => setImmediate(r))
+    expect(whole.did.slice(-2)).toEqual(['server', 'store'])
+    expect(f.did).toEqual(whole.did.slice(0, -2))
   })
 
   it('an update lists the terminals and commands before the shells go (#1902)', async () => {
@@ -138,7 +159,7 @@ describe('the stop plan', () => {
     expect(f.did).not.toContain('store')
     ended()
     await run
-    expect(f.did.slice(-3)).toEqual(['stops wait', 'server', 'store'])
+    expect(f.did.slice(-4)).toEqual(['stops wait', 'searches', 'server', 'store'])
   })
 
   it('the wait for the process stops ends before the host is forced out, however long the steps before it took (#3035)', async () => {

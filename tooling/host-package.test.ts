@@ -69,6 +69,7 @@ describe('staging and checking one (release-npm.mts)', () => {
       writeFileSync(join(at, rel), text)
     }
     file('main.mjs', 'export {}\n')
+    file('sqlite-worker.mjs', 'export {}\n')
     file('bundle-info.json', JSON.stringify({ platform: os, arch }))
     file('node_modules/better-sqlite3/package.json', '{}')
     file('node_modules/node-pty/package.json', '{}')
@@ -106,11 +107,13 @@ describe('staging and checking one (release-npm.mts)', () => {
     const pkg = pkgCopy('win32-x64')
     rmSync(join(src, 'node_modules', 'node-pty', 'prebuilds'), { recursive: true })
     rmSync(join(src, 'node_modules', 'better-sqlite3'), { recursive: true })
+    rmSync(join(src, 'sqlite-worker.mjs'))
     writeFileSync(join(src, 'remote-runtime.json'), '{}\n')
     writeFileSync(join(src, 'centralu-package.json'), '{}\n')
     stageHostPackage(src, pkg)
     writeFileSync(join(pkg, 'centralu.exe'), 'MZ')
     expect(hostPackageProblems(pkg, 'win32-x64')).toEqual([
+      'host/sqlite-worker.mjs is missing: centralu serve would not start',
       'host/node_modules/better-sqlite3/package.json is missing: centralu serve would not start',
       'host/node_modules/node-pty/prebuilds/win32-x64/conpty.node is missing: centralu serve would not start',
       'host/node_modules/node-pty/prebuilds/win32-x64/conpty/conpty.dll is missing: centralu serve would not start',

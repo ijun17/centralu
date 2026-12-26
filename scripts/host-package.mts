@@ -50,7 +50,7 @@ export function hostPackageProblems(pkgDir: string, platform: string, pinFile = 
   const files = hostPackageFiles()
   if (JSON.stringify(manifest.files) !== JSON.stringify(files)) problems.push(`package.json "files" is ${JSON.stringify(manifest.files)}, not ${JSON.stringify(files)}`)
   const host = join(pkgDir, 'host')
-  const needed = ['main.mjs', 'bundle-info.json', 'node_modules/better-sqlite3/package.json', 'node_modules/node-pty/package.json']
+  const needed = ['main.mjs', 'sqlite-worker.mjs', 'bundle-info.json', 'node_modules/better-sqlite3/package.json', 'node_modules/node-pty/package.json']
   if (platform.startsWith('win32-')) for (const f of CONPTY_FILES) needed.push(`node_modules/node-pty/prebuilds/${platform}/${f}`)
   for (const rel of needed) {
     if (!existsSync(join(host, rel))) problems.push(`host/${rel} is missing: centralu serve would not start`)

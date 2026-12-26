@@ -294,6 +294,7 @@ const shutdown = new Shutdown({
       inlineViews: apps.inlineViews,
       views: apps.views,
       server,
+      searches: { stop: () => store.messages.stopSearches() },
       store,
     }),
   log: (line) => console.error(line),

@@ -6,13 +6,6 @@ import { readRows } from './store/messages.js'
 
 const dbOf = (store: Store) => (store as unknown as { db: Database.Database }).db
 
-export function countedLike(store: Store, onRow: () => void): void {
-  dbOf(store).function('like', (pattern: string, text: string) => {
-    onRow()
-    return Number(String(text).toLowerCase().includes(pattern.replace(/%/g, '').toLowerCase()))
-  })
-}
-
 type Planned = { sql: string; plan: string[] }
 
 export function recordReads(store: Store): { reads: Planned[]; stop(): void } {
