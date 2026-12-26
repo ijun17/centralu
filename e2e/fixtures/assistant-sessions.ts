@@ -28,13 +28,15 @@ async function start(page: Page, name: string, by: 'the Assistant' | 'an earlier
 const now = (page: Page, name: string, state: string) =>
   page.evaluate(({ id, state }) => (window as unknown as AppWindow).__mock.emit({ type: 'state_change', sessionId: id, state }), { id: `orc-child-${name}`, state })
 
-async function assistantWith(page: Page, ...names: string[]) {
+export async function assistantWith(page: Page, ...names: string[]) {
   await setup(page, { projects: ['/tmp/consumer'] })
   await page.evaluate(() => (window as unknown as AppWindow).__mock.assistant.get())
   for (const name of names) await start(page, name)
   await button(page).click()
   await expect(conversation(page)).toBeVisible()
 }
+
+export { now as assistantSessionNow, row as assistantSessionRow }
 
 async function settled(page: Page) {
   await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition).length)).toBe(0)
