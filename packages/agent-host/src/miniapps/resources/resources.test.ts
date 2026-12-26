@@ -98,6 +98,7 @@ describe('what a mini app reads', () => {
     const board = miniapp(here, 'board')
     const s = await session(here)
     mgr.events.onEvent({ type: 'approval_request', sessionId: s.id, requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
+    expect(mgr.table.sessionInfo(s.id)?.state).toBe('idle')
     expect((await rows(board))[0]).toMatchObject({ id: s.id, state: 'waiting_approval', needsAnswer: true })
   })
 
