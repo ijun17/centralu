@@ -76,7 +76,7 @@ describe('a subagent\'s steps are kept under the call that launched it (#222)', 
     s.close()
   })
 
-  it('the conversation does not hold them: its pages, its last seq and its search see none of it', () => {
+  it('the conversation does not hold them: its pages, its last seq and its search see none of it', async () => {
     const s = seeded()
     s.messages.appendMessages(conversation)
     steps(s)
@@ -84,8 +84,8 @@ describe('a subagent\'s steps are kept under the call that launched it (#222)', 
     expect(s.messages.loadMessagesFrom('s1', 0, 200)).toEqual(conversation)
     expect(s.sessions.listSessions().find((x) => x.id === 's1')?.lastSeq).toBe(2)
     expect(s.messages.nextSeq('s1')).toBe(3)
-    expect(s.messages.searchMessages('zebracorn').map((h) => h.seq)).toEqual([1])
-    expect(s.messages.searchMessages('tested twice')).toEqual([])
+    expect((await s.messages.searchMessages('zebracorn')).map((h) => h.seq)).toEqual([1])
+    expect(await s.messages.searchMessages('tested twice')).toEqual([])
     s.close()
   })
 

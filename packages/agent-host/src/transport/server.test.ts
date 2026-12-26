@@ -12,6 +12,7 @@ import { hostProof } from './host-proof.js'
 import { eventually, quietFor, SLOW } from '../../../../tooling/test-timing.js'
 import { refuse } from '../mail/mail.test-helpers.js'
 import { METHOD_RIGHTS } from '../rpc.js'
+import { Drain } from '../drain.js'
 
 const TOKEN = 'test-token'
 let server: HostServer | null = null
@@ -1452,4 +1453,14 @@ describe('the mini app names beside the app names (#2868)', () => {
     expect(called).toHaveLength(2)
     for (const c of [full, limited]) c.ws.close()
   })
+})
+
+it('a running call is listed under the name the host gives it', async () => {
+  const drain = new Drain()
+  const { port } = await start(async () => ({ running: drain.calls().map((c) => c.label) }), { drain, callLabel: (method, params) => `${method} ${Object.keys(params as object).join()}` })
+  const c = connect(port)
+  await c.open()
+  c.send({ kind: 'hello', token: TOKEN, protocolVersion: PROTOCOL_VERSION })
+  expect((await rpcCall(c, 'a', 'messages.search', { query: 'private words' })).result).toEqual({ running: ['rpc messages.search query'] })
+  c.ws.close()
 })

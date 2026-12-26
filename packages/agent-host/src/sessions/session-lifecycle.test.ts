@@ -254,7 +254,7 @@ describe('A reply cut by replacing the process stays one row (#213)', () => {
 
     expect(spoke).toBe(true)
     expect(replies(id)).toEqual(['I will commit it now'])
-    expect(store.messages.searchMessages('commit it now', 10).some((h) => h.sessionId === id)).toBe(true)
+    expect((await store.messages.searchMessages('commit it now', 10)).some((h) => h.sessionId === id)).toBe(true)
   })
 
   it('a shutdown cut short before the processes are down still leaves what was said so far on disk (#66)', async () => {

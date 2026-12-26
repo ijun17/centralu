@@ -219,7 +219,7 @@ describe('Store (dev sqlite)', () => {
 })
 
 describe('migrations', () => {
-  it('opening a v1 database adds new columns and FTS, and existing messages become searchable', () => {
+  it('opening a v1 database adds new columns and FTS, and existing messages become searchable', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-migrate-'))
     const file = join(dir, 'old.db')
 
@@ -239,7 +239,7 @@ describe('migrations', () => {
     const store = new Store(file)
     expect(store.schemaVersion).toBe(LATEST_SCHEMA)
 
-    const hits = store.messages.searchMessages('승인')
+    const hits = await store.messages.searchMessages('승인')
     expect(hits.length).toBe(1)
     expect(hits[0]!.sessionId).toBe('s1')
 
@@ -249,54 +249,55 @@ describe('migrations', () => {
     const migrated = store.sessions.listSessions().find((s) => s.id === 's1')
     expect(migrated).toMatchObject({ model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null })
 
+    await store.messages.stopSearches()
     store.close()
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('a search still matches a word with a Korean particle attached (trigram tokenizer)', () => {
+  it('a search still matches a word with a Korean particle attached (trigram tokenizer)', async () => {
     const s = seeded()
     s.messages.appendMessages([
       { sessionId: 's1', seq: 10, role: 'assistant', kind: 'text', payload: { text: '승인을 기다리는 중입니다' }, ts: 0 },
     ])
-    expect(s.messages.searchMessages('승인').length).toBe(1)
-    expect(s.messages.searchMessages('기다리').length).toBe(1)
+    expect((await s.messages.searchMessages('승인')).length).toBe(1)
+    expect((await s.messages.searchMessages('기다리')).length).toBe(1)
     s.close()
   })
 
-  it('rewriting the same message does not grow the index', () => {
+  it('rewriting the same message does not grow the index', async () => {
     const s = seeded()
     const msg = {
       sessionId: 's1', seq: 10, role: 'assistant' as const, kind: 'text' as const,
       payload: { text: 'milky way gradient' }, ts: 0,
     }
     for (let i = 0; i < 5; i++) s.messages.appendMessages([msg])
-    expect(s.messages.searchMessages('milky way').length).toBe(1)
+    expect((await s.messages.searchMessages('milky way')).length).toBe(1)
     s.close()
   })
 
-  it('rewriting the content makes the old content unsearchable', () => {
+  it('rewriting the content makes the old content unsearchable', async () => {
     const s = seeded()
     const at = { sessionId: 's1', seq: 11, role: 'assistant' as const, kind: 'text' as const, ts: 0 }
     s.messages.appendMessages([{ ...at, payload: { text: 'old content' } }])
     s.messages.appendMessages([{ ...at, payload: { text: 'new content' } }])
-    expect(s.messages.searchMessages('old content').length).toBe(0)
-    expect(s.messages.searchMessages('new content').length).toBe(1)
+    expect((await s.messages.searchMessages('old content')).length).toBe(0)
+    expect((await s.messages.searchMessages('new content')).length).toBe(1)
     s.close()
   })
 
-  it('rewriting an indexed spot with no body leaves the batch intact and makes the old body unsearchable', () => {
+  it('rewriting an indexed spot with no body leaves the batch intact and makes the old body unsearchable', async () => {
     const s = seeded()
     const at = { sessionId: 's1', role: 'assistant' as const, kind: 'text' as const, ts: 0 }
     s.messages.appendMessages([{ ...at, seq: 1, payload: { text: 'hello world' } }])
-    expect(s.messages.searchMessages('hello').length).toBe(1)
+    expect((await s.messages.searchMessages('hello')).length).toBe(1)
     s.messages.appendMessages([
       { ...at, seq: 2, role: 'user', payload: { text: 'newly arrived words' } },
       { ...at, seq: 1, payload: { type: 'tool' } },
     ])
     expect(s.messages.loadMessages('s1').map((m) => m.seq)).toEqual([1, 2])
     expect(s.messages.loadMessages('s1')[0]!.payload).toEqual({ type: 'tool' })
-    expect(s.messages.searchMessages('hello').length).toBe(0)
-    expect(s.messages.searchMessages('newly arrived').length).toBe(1)
+    expect((await s.messages.searchMessages('hello')).length).toBe(0)
+    expect((await s.messages.searchMessages('newly arrived')).length).toBe(1)
     s.close()
   })
 
@@ -333,13 +334,13 @@ describe('migrations', () => {
     s.close()
   })
 
-  it('returns the whole body — trimming it is left to the caller', () => {
+  it('returns the whole body — trimming it is left to the caller', async () => {
     const s = seeded()
     const long = `${'앞'.repeat(300)}은하수${'뒤'.repeat(300)}`
     s.messages.appendMessages([
       { sessionId: 's1', seq: 12, role: 'assistant', kind: 'text', payload: { text: long }, ts: 0 },
     ])
-    expect(s.messages.searchMessages('은하수')[0]!.body).toBe(long)
+    expect((await s.messages.searchMessages('은하수'))[0]!.body).toBe(long)
     s.close()
   })
 })
@@ -1060,13 +1061,13 @@ describe('loadMessages reads one row as one message (#77)', () => {
     expect(texts(after)).toEqual([[2, 'the answer that came first.'], [3, 'the later answer.'], [4, 'the next question']])
   })
 
-  it('upsertMessageNoIndex updates only the body and leaves the index untouched', () => {
+  it('upsertMessageNoIndex updates only the body and leaves the index untouched', async () => {
     const s = seeded()
     s.messages.upsertMessageNoIndex({ sessionId: 's1', seq: 1, role: 'assistant', kind: 'text', payload: { text: 'a growing body' }, ts: 1 })
     expect((s.messages.loadMessages('s1')[0]!.payload as { text?: string }).text).toBe('a growing body')
-    expect(s.messages.searchMessages('a growing body').length).toBe(0)
+    expect((await s.messages.searchMessages('a growing body')).length).toBe(0)
     s.messages.appendMessages([{ sessionId: 's1', seq: 1, role: 'assistant', kind: 'text', payload: { text: 'a growing body, done' }, ts: 2 }])
-    expect(s.messages.searchMessages('a growing body').length).toBe(1)
+    expect((await s.messages.searchMessages('a growing body')).length).toBe(1)
   })
 })
 
@@ -1151,15 +1152,15 @@ describe('v21 migration — merges delta rows into messages', () => {
     s.close()
   })
 
-  it('after merging, even a phrase that spanned a chunk boundary is searchable', () => {
+  it('after merging, even a phrase that spanned a chunk boundary is searchable', async () => {
     const { file } = oldDbWithDeltas()
     const raw = new Database(file)
     raw.pragma('user_version = 20')
     raw.close()
 
     const s = new Store(file)
-    expect(s.messages.searchMessages('번에 뽑게').length).toBe(1)
-    expect(s.messages.searchMessages('결과는 이렇습니다').length).toBe(1)
+    expect((await s.messages.searchMessages('번에 뽑게')).length).toBe(1)
+    expect((await s.messages.searchMessages('결과는 이렇습니다')).length).toBe(1)
     s.close()
   })
 
@@ -1523,8 +1524,8 @@ describe('the session archive (#204)', () => {
     expect(s.sessions.listSessions()).toEqual([])
     expect(s.sessions.assistantId()).toBeNull()
     expect(s.grid.listGridView()).toEqual([])
-    expect(s.messages.searchMessages('galaxy')).toEqual([])
-    expect(s.messages.searchMessages('ga')).toEqual([])
+    expect(await s.messages.searchMessages('galaxy')).toEqual([])
+    expect(await s.messages.searchMessages('ga')).toEqual([])
     expect(s.permissions.listApprovalRules()).toEqual([])
     expect(indexRowsOf(s, 's1')()).toBe(0)
     expect(s.messages.loadMessages('s1', 10)).toHaveLength(5)
@@ -1563,16 +1564,16 @@ describe('the session archive (#204)', () => {
     s.messages.appendMessages(galaxy('s1', n))
     const seen: { messages: number; hits: number; listed: number }[] = []
     let busy = true
-    const look = () => {
+    const look = async () => {
       if (!busy) return
       seen.push({
         messages: s.messages.loadMessages('s1', n).length,
-        hits: s.messages.searchMessages('galaxy', n).length,
+        hits: (await s.messages.searchMessages('galaxy', n)).length,
         listed: s.sessions.listSessions().length,
       })
-      setImmediate(look)
+      setImmediate(() => void look())
     }
-    setImmediate(look)
+    setImmediate(() => void look())
     await s.trash.trashSession('s1', KEEP_ALL, 100)
     busy = false
     expect(seen.length).toBeGreaterThanOrEqual(5)
@@ -1646,7 +1647,7 @@ describe('the session archive (#204)', () => {
     const trash = await s.trash.listTrash()
     expect(trash.map((r) => [r.id, r.messages])).toEqual(expect.arrayContaining([['s1', 3], ['s2', 2]]))
     expect(trash.find((r) => r.id === 's1')?.record).toEqual(KEEP_ALL)
-    expect(s.messages.searchMessages('galaxy')).toEqual([])
+    expect(await s.messages.searchMessages('galaxy')).toEqual([])
     const db = (s as unknown as { db: Database.Database }).db
     const rows = (sql: string) => db.prepare(sql).all()
     expect(rows(`SELECT sha FROM commit_sessions`)).toEqual([{ sha: 'sha-s1' }])

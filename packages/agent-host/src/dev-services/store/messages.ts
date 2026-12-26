@@ -3,15 +3,15 @@ import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
 import { CONTINUE_WORDS, type StoredMessage } from '@cc/protocol'
 import { parseJson } from '../../kernel/json.js'
+import type { Os, SqliteReads } from '../../os/port.js'
+import { MAY_STOP } from '../../os/worker-reads.js'
 import { INDEXED_KINDS, indexedText } from './search-index.js'
 
 const OUT_OF_TRASH = `session_id NOT IN (SELECT id FROM sessions WHERE deleted_at IS NOT NULL)`
 
 const CARD_PAYLOAD = `CASE WHEN kind IN ('tool_call', 'tool_result') AND json_valid(payload) THEN json_remove(payload, '$.input', '$.output') ELSE payload END as payload`
 
-export type MatchedPlace = { sessionId: string; seq: number; rank: number }
-
-const SEARCH_SLICE_ROWS = 20_000
+type Place = { sessionId: string; seq: number }
 
 export function readRows(raw: (StoredMessage & { payload: string })[]): StoredMessage[] {
   return raw.map((r) => {
@@ -20,8 +20,25 @@ export function readRows(raw: (StoredMessage & { payload: string })[]): StoredMe
   })
 }
 
+function readsOnItsOwn(db: Database.Database): SqliteReads {
+  db.function(MAY_STOP, { varargs: true }, () => 1)
+  return { all: async <Row>(sql: string, args: readonly unknown[]) => db.prepare<unknown[], Row>(sql).all(...args), stop: async () => {} }
+}
+
 export class MessageRecords {
-  constructor(private readonly db: Database.Database) {}
+  private readonly reads: SqliteReads
+
+  constructor(
+    private readonly db: Database.Database,
+    path: string,
+    os: Pick<Os, 'sqlite'>,
+  ) {
+    this.reads = path === ':memory:' ? readsOnItsOwn(db) : os.sqlite.onWorker(path)
+  }
+
+  stopSearches(): Promise<void> {
+    return this.reads.stop()
+  }
 
   appendMessages(msgs: StoredMessage[]): void {
     const stmt = this.db.prepare(
@@ -51,64 +68,38 @@ export class MessageRecords {
     tx(msgs)
   }
 
-  searchMessages(query: string, limit = 50): { sessionId: string; seq: number; body: string }[] {
-    const q = query.trim()
-    if (!q) return []
-
-    if (q.length < 3) {
-      return this.db
-        .prepare<unknown[], { sessionId: string; seq: number; body: string }>(
-          `SELECT session_id as sessionId, seq, body FROM messages_fts
-           WHERE body LIKE ? AND ${OUT_OF_TRASH} ORDER BY seq DESC LIMIT ?`,
-        )
-        .all(`%${q}%`, limit)
-    }
-
-    try {
-      return this.db
-        .prepare<unknown[], { sessionId: string; seq: number; body: string }>(
-          `SELECT session_id as sessionId, seq, body
-           FROM messages_fts WHERE messages_fts MATCH ? AND ${OUT_OF_TRASH} ORDER BY rank LIMIT ?`,
-        )
-        .all(`"${q.replace(/"/g, '""')}"`, limit)
-    } catch {
-      return []
-    }
+  async searchMessages(query: string, limit = 50): Promise<(Place & { body: string })[]> {
+    const found = await this.placesOf(query, limit, true)
+    const live = this.db.prepare<unknown[], { body: string }>(`SELECT body FROM messages_fts WHERE rowid = ? AND session_id = ? AND seq = ? AND ${OUT_OF_TRASH}`)
+    return found.flatMap(({ rowid, sessionId, seq }) => {
+      const row = live.get(rowid, sessionId, seq)
+      return row ? [{ sessionId, seq, body: row.body }] : []
+    })
   }
 
-  *matchedPlaces(query: string, sliceRows = SEARCH_SLICE_ROWS): Generator<MatchedPlace[]> {
+  async placesOf(query: string, limit = -1, first = false): Promise<(Place & { rowid: number })[]> {
     const q = query.trim()
-    if (!q) return
-    const [rank, holds, wanted] = q.length < 3 ? ['-seq', 'body LIKE ?', `%${q}%`] : ['rank', 'messages_fts MATCH ?', `"${q.replace(/"/g, '""')}"`]
-    const slice = this.db.prepare<unknown[], MatchedPlace>(
-      `SELECT session_id as sessionId, seq, ${rank} as rank FROM messages_fts
-        WHERE ${holds} AND rowid > CAST(? AS INTEGER) AND rowid <= CAST(? AS INTEGER) AND ${OUT_OF_TRASH}`,
+    if (!q || q.includes('\0')) return []
+    const [holds, wanted, order] = q.length < 3 ? ['body LIKE ?', `%${q}%`, 'seq DESC'] : ['messages_fts MATCH ?', `"${q.replace(/"/g, '""')}"`, 'rank']
+    return this.reads.all<Place & { rowid: number }>(
+      `SELECT rowid, session_id as sessionId, seq FROM messages_fts
+        WHERE ${MAY_STOP}(rowid) AND ${holds} AND ${OUT_OF_TRASH} ORDER BY ${order} LIMIT ?`,
+      [wanted, limit],
+      first,
     )
-    const last = oneRow(this.db.prepare<unknown[], { n: number | null }>(`SELECT MAX(rowid) as n FROM messages`).get()).n ?? 0
-    for (let from = 0; from < last; from += sliceRows) {
-      let places: MatchedPlace[]
-      try {
-        places = slice.all(wanted, from, from + sliceRows)
-      } catch (e) {
-        if (from > 0) throw e
-        return
-      }
-      yield places
-    }
   }
 
-  searchSession(sessionId: string, query: string): { sessionId: string; seq: number }[] {
+  async searchSession(sessionId: string, query: string): Promise<Place[]> {
     const q = query.trim()
     if (!q) return []
     const kinds = [...INDEXED_KINDS]
-    return this.db
-      .prepare<unknown[], { sessionId: string; seq: number }>(
-        `SELECT session_id as sessionId, seq FROM messages
-          WHERE session_id = ? AND kind IN (${kinds.map(() => '?').join(',')})
-            AND json_valid(payload) AND json_extract(payload, '$.text') LIKE ? ESCAPE '\\'
-          ORDER BY seq DESC`,
-      )
-      .all(sessionId, ...kinds, `%${q.replace(/[\\%_]/g, '\\$&')}%`)
+    return this.reads.all<Place>(
+      `SELECT session_id as sessionId, seq FROM messages
+        WHERE session_id = ? AND ${MAY_STOP}(rowid) AND kind IN (${kinds.map(() => '?').join(',')})
+          AND json_valid(payload) AND json_extract(payload, '$.text') LIKE ? ESCAPE '\\'
+        ORDER BY seq DESC`,
+      [sessionId, ...kinds, `%${q.replace(/[\\%_]/g, '\\$&')}%`],
+    )
   }
 
   loadMessages(sessionId: string, limit = 200, beforeSeq?: number, role?: StoredMessage['role']): StoredMessage[] {
