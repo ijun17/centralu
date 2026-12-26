@@ -27,6 +27,7 @@ const RULES = {
   refused: 'a message the tool refuses is given back at once',
   early: 'a close gives back at its start what the tool was never handed',
   before: 'the loss is said before the error that caused it',
+  rows: 'rows are sent in the order they are stored',
   update: 'an update goes on with a turn only if the tool took its message',
   mail: 'a mail counts as delivered exactly when the tool took it',
 } as const
@@ -167,7 +168,11 @@ class Session {
     }
   }
 
+  private lastRow = 0
   hears(e: NormalizedEvent): void {
+    const row = 'seq' in e ? (e.seq ?? this.lastRow) : this.lastRow
+    if (row < this.lastRow) this.breaks('rows', `${e.type} ${row} after ${this.lastRow}`)
+    this.lastRow = row
     if (e.type === 'error' && e.error.code === 'adapter_crashed') {
       const lost = this.open().filter(([, m]) => m.sent)
       if (lost.length > 0) this.breaks('before', lost.map(([text]) => text).join(', '))

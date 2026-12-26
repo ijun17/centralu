@@ -26,12 +26,12 @@ const RULES = {
   tool: 'an id reaches the tool at most once',
   order: 'messages are stored and taken in the order written',
   stands: 'a stored message stands once in the window',
-  screen: 'the window shows a message where its stored number belongs, and what still waits in the order written',
+  screen: 'the window shows a row where its stored number belongs, and what still waits in the order written',
   said: 'a message that is not stored comes back as a draft, and no other does',
 } as const
 
 const TOOLS = ['claude', 'older claude', 'codex'] as const
-const OWN = ['say', 'say', 'same', 'same', 'again', 'again', 'take', 'take', 'take', 'end', 'stop', 'restart', 'let go', 'let go', 'page', 'rest'] as const
+const OWN = ['say', 'say', 'same', 'same', 'again', 'again', 'take', 'take', 'take', 'end', 'stop', 'crash', 'restart', 'let go', 'let go', 'page', 'rest'] as const
 const LINE = [...Array<'reach'>(6).fill('reach'), ...Array<'answer'>(5).fill('answer'), ...Array<'connect'>(6).fill('connect'), 'drop', 'drop', 'kill', 'leave'] as const
 const SESSIONS = 24
 const LENGTH = 24
@@ -186,6 +186,7 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
       case 'same': return void s().send(id, 'the same words')
       case 'take': return tool?.take()
       case 'end': return tool?.end()
+      case 'crash': return tool?.crash()
       case 'stop': return now.host.table.handles.has(id) ? now.host.inputs.interrupt(id) : undefined
       case 'let go': return letGo(id)
       case 'restart': {
@@ -238,7 +239,7 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
   const shows = (when: string) => {
     for (const [i, id] of ids.entries()) {
       const chat = s().chat[id] ?? []
-      const misplaced = chat.some((it, k) => it.kind === 'user' && it.storedSeq !== undefined && chat.some((o, l) => o.storedSeq !== undefined && l !== k && (l < k) !== (o.storedSeq < it.storedSeq!)))
+      const misplaced = chat.some((it, k) => chat.slice(0, k).some((o) => (o.storedSeq ?? 0) > (it.storedSeq ?? Infinity)))
       const waiting = chat.flatMap((it) => (it.kind === 'user' && it.pending ? [it.seq] : []))
       if (misplaced || waiting.some((n, k) => n < (waiting[k - 1] ?? 0))) broken.push(`seed ${seed}, session ${i} (${TOOLS[i % TOOLS.length]}), ${when}: ${RULES.screen}: ${chat.slice(-12).map((it) => it.storedSeq ?? `waits ${it.seq}`).join(', ')}\n  ${own[i]!.map((o, at) => `${o}/${line[at]}`).join(', ')}`)
     }
