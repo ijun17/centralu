@@ -889,7 +889,7 @@ describe('a message sent at the instant of disconnect (#173)', () => {
     expect(useStore.getState().chat.above!.filter((i) => i.kind === 'user').map((i) => i.storedSeq)).toEqual([1])
   })
 
-  it('of the questions that wait for one session, only the newest is asked again after a time-out (#3225)', async () => {
+  it('of the reads that wait for one session, only the newest is asked again after a time-out (#3225)', async () => {
     const { mock } = await unsureIn(['flapping', 'WORDS'])
     const waiting = holdAnswers(mock)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
