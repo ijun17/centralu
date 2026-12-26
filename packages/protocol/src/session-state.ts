@@ -217,9 +217,6 @@ export function nextContext(context: ContextReading, e: NormalizedEvent): Contex
       }
     case 'conversation_reset':
       return null
-    case 'compaction':
-      if (e.failed || e.after === undefined || !context) return context
-      return { ...context, used: e.after, exactness: 'estimate' }
     default:
       return context
   }

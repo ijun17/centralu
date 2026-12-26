@@ -293,7 +293,6 @@ export class SessionEvents {
         this.modules().usage.ledger.note(m.id, 'compaction')
         break
       case 'compaction':
-        this.host.writeSession(m, { context: nextContext(m.context, e) })
         this.modules().usage.ledger.note(m.id, 'compaction')
         break
       case 'goal':

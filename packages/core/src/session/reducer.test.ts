@@ -283,10 +283,10 @@ describe('limits, context and errors', () => {
     expect(s.state).toBe('working')
   })
 
-  it('a compaction that reports its size moves the gauge there, as an estimate in the known window (#1282)', () => {
+  it('a compaction leaves the gauge to the next reading, whatever size it reports (#3183)', () => {
     const read = applyEvent(s0(), ev({ type: 'context_update', used: 964000, window: 1000000, exactness: 'exact' }), NOW)
     const compacted = applyEvent(read, ev({ type: 'compaction', failed: false, before: 964000, after: 8800 }), NOW)
-    expect(compacted.context).toEqual({ used: 8800, window: 1000000, exactness: 'estimate' })
+    expect(compacted.context).toEqual(read.context)
     expect(applyEvent(read, ev({ type: 'compaction', failed: true, reason: 'Not enough messages to compact.' }), NOW).context).toEqual(read.context)
     expect(applyEvent(read, ev({ type: 'compaction', failed: false }), NOW).context).toEqual(read.context)
     expect(applyEvent(s0(), ev({ type: 'compaction', failed: false, before: 964000, after: 8800 }), NOW).context).toBeNull()
