@@ -24,6 +24,7 @@ export type HostParts = {
   inlineViews: { dispose(): void }
   views: { dispose(): Promise<void> }
   server: { close(): Promise<void> }
+  searches: { stop(): Promise<void> }
   store: { close(): void }
 }
 
@@ -44,7 +45,7 @@ export function stopPlan(p: HostParts): Step[] {
     { name: 'the mailbox’s delivery', run: () => p.mailDelivery.stop() },
     { name: 'the activity report', run: () => p.stopActivity() },
   )
-  steps.push({ name: 'the git calls still running', run: () => p.git.stopAll() })
+  steps.push({ name: 'telling the searches to end', run: () => void p.searches.stop() }, { name: 'the git calls still running', run: () => p.git.stopAll() })
   steps.push(
     { name: 'the linked machines', run: () => p.links.stop() },
     {
@@ -57,6 +58,7 @@ export function stopPlan(p: HostParts): Step[] {
     { name: 'mini app views in conversations', run: () => p.inlineViews.dispose() },
     { name: 'mini app views', run: () => p.views.dispose() },
     { name: 'the process stops still running', run: () => p.stops.settled(Math.max(0, began + STOPS_SETTLE_MS - Date.now())) },
+    { name: 'the searches still running', run: () => p.searches.stop() },
     { name: 'the server', run: () => p.server.close() },
     { name: 'the store', run: () => p.store.close() },
   )

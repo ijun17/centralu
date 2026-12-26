@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RoleName } from '../../adapters/contract/tool-contract.js'
+import { hostDrain } from '../../drain.js'
 import { servedTools } from '../../tools/runner.js'
 import type { SessionToolCalls } from '../contract.js'
 import { ClaudeServers } from './session-servers.js'
@@ -37,5 +38,14 @@ describe('the Claude in-process server', () => {
     const out = await handler('sessions')({ action: 'find', args: { words: 'docs' } }, { signal, _meta: { 'claudecode/toolUseId': 'toolu_1' } })
     expect(out).toEqual({ content: [{ type: 'text', text: 'answered' }], isError: undefined })
     expect(seen).toEqual([{ name: 'sessions', input: { action: 'find', args: { words: 'docs' } }, call: { signal, callId: 'toolu_1' } }])
+  })
+
+  it('a running call is named by its tool and its own action, with nothing of what it was given', async () => {
+    const running: string[] = []
+    const { handler } = registered('assistant', async () => (running.push(...hostDrain.calls().map((c) => c.label)), { text: '' }))
+    await handler('sessions')({ action: 'find', args: { words: 'private words' } }, {})
+    await handler('miniapp')({ action: 'call', args: { miniapp: 'private-app', tool: 'private_tool' } }, {})
+    await handler('centralu')({ action: 'private words', args: {} }, {})
+    expect(running).toEqual(['tool centralu/sessions find', 'tool centralu/miniapp call', 'tool centralu/centralu'])
   })
 })

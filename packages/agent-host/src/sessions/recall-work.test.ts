@@ -44,47 +44,14 @@ it('a search reads no message around a match until that match is read, and the l
   expect(before.mock.calls.length + after.mock.calls.length).toBeLessThanOrEqual(4)
 })
 
-it('other work of the host runs between two slices of a search', async () => {
-  const slices = 5
-  let turns = 0
-  const seen: number[] = []
-  vi.spyOn(store.messages, 'matchedPlaces').mockImplementation(function* () {
-    for (let n = 0; n < slices; n++) {
-      seen.push(turns)
-      yield [{ sessionId: 'b', seq: n * 50 + 1, rank: -n }]
-    }
-  })
-  let searching = true
-  const other = () => {
-    turns++
-    if (searching) setImmediate(other)
-  }
-  setImmediate(other)
-  const { hits } = await reader('a').recall('zebracorn')
-  searching = false
-  expect(hits.map((h) => h.seq)).toEqual([201, 151, 101, 51, 1])
-  expect(new Set(seen).size).toBe(slices)
-})
-
-it('searches at the same time take turns: one slice in a turn of the loop, whoever asked', async () => {
-  let turn = 0
-  const seen: number[] = []
-  vi.spyOn(store.messages, 'matchedPlaces').mockImplementation(function* () {
-    for (let n = 0; n < 4; n++) {
-      seen.push(turn)
-      yield [{ sessionId: 'b', seq: n * 50 + 1, rank: -n }]
-    }
-  })
-  let searching = true
-  const count = () => {
-    turn++
-    if (searching) setImmediate(count)
-  }
-  setImmediate(count)
-  await Promise.all([reader('a').recall('zebracorn'), reader('a').recall('corn'), reader('c').recall('zebra')])
-  searching = false
-  expect(seen).toHaveLength(12)
-  expect(new Set(seen).size).toBe(12)
+it('searches at the same time answer as each does alone, here and in the conversations a session took over from', async () => {
+  const lineage = vi.spyOn(store.handoffs, 'lineage').mockReturnValue(['c', 'b'])
+  const seqs = async (word: string) => (await reader('a').recall(word, 12)).hits.map((h) => `${h.sessionId}:${h.seq}`)
+  const alone = [await seqs('zebracorn'), await seqs('corn 4'), await seqs('ze')]
+  expect(alone.map((x) => x.length)).toEqual([12, 12, 12])
+  expect(alone[0]!.some((x) => x.startsWith('c:'))).toBe(true)
+  expect(await Promise.all([seqs('zebracorn'), seqs('corn 4'), seqs('ze')])).toEqual(alone)
+  lineage.mockRestore()
 })
 
 it('names an archived session by its id without reading what the archive holds', async () => {

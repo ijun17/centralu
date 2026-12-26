@@ -346,5 +346,5 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 | `Os.tools` | `find`, `program`, `resolve` |
 | `Os.env` | `all`, `cwd`, `execPath`, `get`, `home`, `set`, `temp`, `username` |
 | `Os.clock` | `now`, `setTimeout`, `sleep` |
-| `Os.sqlite` | `open` |
+| `Os.sqlite` | `onWorker`, `open` |
 | `Os.traits` | `clonesFiles`, `cpKeepsLinks`, `foldsPathCase`, `hasProcessGroups`, `hasPs`, `hasWindowsFileNames`, `locksRunningPrograms`, `locksWatchedFolders`, `measuresWithDu`, `modesGuardFiles` |

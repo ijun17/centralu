@@ -280,8 +280,14 @@ export interface OsClock {
 
 type SqliteOptions = { readonly?: boolean; fileMustExist?: boolean; timeout?: number }
 
+export interface SqliteReads {
+  all<Row>(sql: string, args: readonly unknown[], first?: boolean): Promise<Row[]>
+  stop(): Promise<void>
+}
+
 interface OsSqlite {
   open(path: HostPath, options?: SqliteOptions): Database.Database
+  onWorker(path: HostPath): SqliteReads
 }
 
 export interface Os {

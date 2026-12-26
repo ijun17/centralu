@@ -121,6 +121,7 @@ export function windowHost(deps: WindowHostDeps) {
     logon: () => logon,
     handover: () => handover,
     drain: deps.drain,
+    callLabel: (method, params) => members.tools.rpcLabel(method, params),
   })
   return {
     router,

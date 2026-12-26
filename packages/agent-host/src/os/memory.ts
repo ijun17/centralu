@@ -206,6 +206,10 @@ function nodeError(code: string, message: string, syscall: string, path: string)
 
 const later = (fn: () => void) => void setImmediate(fn)
 
+const noSqlite = (): never => {
+  throw Object.assign(new Error('memoryOs: SQLite is not modeled'), { code: 'ENOSYS' })
+}
+
 export function memoryOs(options: MemoryOsOptions): MemoryOs {
   const family = options.as
   const windows = family === 'windows'
@@ -1535,9 +1539,8 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     env,
     clock,
     sqlite: {
-      open: () => {
-        throw Object.assign(new Error('memoryOs: SQLite is not modeled'), { code: 'ENOSYS' })
-      },
+      open: noSqlite,
+      onWorker: noSqlite,
     },
     traits,
     programs: {

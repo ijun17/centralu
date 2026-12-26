@@ -102,7 +102,7 @@ function installLinuxHost(pkgDir: string): void {
 }
 
 function checkLinuxHost(pkgDir: string): void {
-  for (const rel of ['host/main.mjs', 'host/bundle-info.json', 'host/node_modules/better-sqlite3/package.json', 'host/node_modules/node-pty/package.json']) {
+  for (const rel of ['host/main.mjs', 'host/sqlite-worker.mjs', 'host/bundle-info.json', 'host/node_modules/better-sqlite3/package.json', 'host/node_modules/node-pty/package.json']) {
     if (!existsSync(join(pkgDir, rel))) fail(`${rel} is missing from the package — \`centralu serve\` would not start`)
   }
   const info = JSON.parse(readFileSync(join(pkgDir, 'host/bundle-info.json'), 'utf8')) as { platform?: string; arch?: string }
