@@ -387,16 +387,6 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
       expect(batchesOnDisk()).toEqual([])
     })
 
-    it("does not hold the guard's own revert", async () => {
-      runtime(tieredState({ releaseRuns: { 'release.yml': [release('in_progress')] }, ...waiting('queued') }), hold())
-      await call('queue_merge', { pr: 77, owner: 'tester' })
-      await until(() => queueOnDisk().runnerHold, 'the hold')
-      const q = JSON.parse(readFileSync(queueFile(), 'utf8'))
-      q.items[0].guardRevert = true
-      writeFileSync(queueFile(), JSON.stringify(q))
-      await until((x) => stateOf(x) === 'merged', 'the merge')
-    })
-
     it('holds for no longer than maxMinutes, so jobs that never start cannot stop the queue', async () => {
       runtime(tieredState({ releaseRuns: { 'release.yml': [release('queued')] }, ...waiting('queued') }), hold({ maxMinutes: 0.001 }))
       await call('queue_merge', { pr: 77, owner: 'tester' })
