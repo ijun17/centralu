@@ -41,6 +41,8 @@ export class TurnStarts {
     const ids = this.of(sessionId)
     this.giveBack(sessionId, ids, QUEUED_AT_CLOSE, true)
     for (const id of ids) this.inputs.delete(id)
+    const turn = this.running.get(sessionId)
+    if (turn) turn.inputs = []
   }
 
   private giveBack(sessionId: string, ids: readonly string[], when: string, closed?: boolean): void {

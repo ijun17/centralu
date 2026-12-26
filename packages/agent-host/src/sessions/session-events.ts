@@ -203,8 +203,7 @@ export class SessionEvents {
   private noteInput(sessionId: string, inputId: string, source: InputSource, row: number | null = null): void {
     const busy = inTurn(this.host.meta.get(sessionId)?.state ?? 'idle') && !this.own().cards.cardRests.resting(sessionId)
     this.turnStarts.given(sessionId, inputId, source, row, !busy)
-    const merges = this.host.handles.get(sessionId)?.turnInputs === undefined
-    if (source === 'person' && merges && busy) this.turnStarts.joinedByPerson(sessionId)
+    if (source === 'person' && busy && this.host.handles.get(sessionId)?.turnInputs === undefined) this.turnStarts.joinedByPerson(sessionId)
   }
 
   async closeHandle(sessionId: string, handle: SessionHandle): Promise<void> {

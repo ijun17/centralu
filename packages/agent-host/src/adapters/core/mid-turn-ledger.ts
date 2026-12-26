@@ -315,8 +315,7 @@ export class MidTurnLedger {
   async dispose(): Promise<void> {
     this.close()
     this.wire.connectionEnded()
-    this.inputs?.dropped(inputIdsOf(this.queue), QUEUED_AT_CLOSE, true)
-    this.queue = []
+    this.inputs?.dropped(inputIdsOf(this.queue.splice(0)), QUEUED_AT_CLOSE, true)
     await (this.wire.close?.() ?? Promise.resolve()).finally(() => this.lose())
   }
 

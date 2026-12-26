@@ -120,9 +120,12 @@ describe('what started a turn (#2816)', () => {
   })
 })
 
-it('a message its tool refused opened no turn: a turn the tool starts by itself began (#3305)', () => {
+it.each<[string, (starts: TurnStarts) => void]>([
+  ['its tool refused', (starts) => starts.reports('s').dropped(['back'], 'got no turn')],
+  ['a close gave back', (starts) => starts.closed('s')],
+])('a message %s opened no turn: a turn the tool starts by itself began (#3305)', (_, goesBack) => {
   const starts = new TurnStarts(() => 'words', () => {})
-  starts.given('s', 'refused', 'person', 1, true)
-  starts.reports('s').dropped(['refused'], 'got no turn')
+  starts.given('s', 'back', 'person', 1, true)
+  goesBack(starts)
   expect(starts.neverBegan('s')()).toBe(false)
 })
