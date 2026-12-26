@@ -29,20 +29,20 @@ afterEach(() => {
 describe('the order of the session archive', () => {
   it('lists sessions archived in one millisecond by the order they were archived in, not the order they were made in', async () => {
     for (const id of ['s2', 's3', 's1']) await s.trash.trashSession(id, RECORD)
-    expect(s.trash.listTrash().map((r) => r.id)).toEqual(['s1', 's3', 's2'])
+    expect((await s.trash.listTrash()).map((r) => r.id)).toEqual(['s1', 's3', 's2'])
   })
 
   it('stamps each archiving above the last, so the time the window shows stays a time', async () => {
     for (const id of ['s2', 's3', 's1']) await s.trash.trashSession(id, RECORD)
-    const at = s.trash.listTrash().map((r) => r.deletedAt)
+    const at = (await s.trash.listTrash()).map((r) => r.deletedAt)
     expect(at).toEqual([at[2]! + 2, at[2]! + 1, at[2]!])
     expect(at[2]).toBe(Date.UTC(2026, 0, 2))
   })
 
-  it('lists the sessions a deleted project takes with it in the sidebar order, top first', () => {
+  it('lists the sessions a deleted project takes with it in the sidebar order, top first', async () => {
     s.sessions.setSessionOrder(['s2', 's3', 's1'])
     s.trash.deleteProject('p1')
-    const rows = s.trash.listTrash()
+    const rows = await s.trash.listTrash()
     expect(rows.map((r) => r.id)).toEqual(['s2', 's3', 's1'])
     expect(new Set(rows.map((r) => r.deletedAt)).size).toBe(3)
   })
@@ -65,7 +65,7 @@ describe('the order of the session archive', () => {
     vi.setSystemTime(Date.UTC(2026, 9, 31))
     await s.trash.trashSession('s2', RECORD)
     await s.trash.trashSession('s3', RECORD)
-    const at = new Map(s.trash.listTrash().map((r) => [r.id, r.deletedAt]))
+    const at = new Map((await s.trash.listTrash()).map((r) => [r.id, r.deletedAt]))
     expect(at.get('s2')).toBe(Date.UTC(2026, 9, 31))
     expect(at.get('s3')).toBe(Date.UTC(2026, 9, 31) + 1)
   })
@@ -74,7 +74,7 @@ describe('the order of the session archive', () => {
     await s.trash.trashSession('s1', RECORD)
     vi.setSystemTime(Date.UTC(2026, 0, 2) - 5_000)
     await s.trash.trashSession('s2', RECORD)
-    const rows = s.trash.listTrash()
+    const rows = await s.trash.listTrash()
     expect(rows.map((r) => r.id)).toEqual(['s2', 's1'])
     expect(rows[0]!.deletedAt).toBe(Date.UTC(2026, 0, 2) + 1)
   })

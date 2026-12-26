@@ -1,6 +1,7 @@
 import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
 import { stampAfter } from './archive-stamp.js'
+import { inSlices, sizeInSlices, SLICE, turnForOthers } from './in-slices.js'
 
 export type SubagentStepsRow = {
   sessionId: string
@@ -15,39 +16,71 @@ export type SubagentStepsRow = {
 
 export type TrashedSubagentStepsRow = SubagentStepsRow & { deletedAt: number }
 
-const CHUNK = 250
-
-const STEP_BYTES = `COALESCE(SUM(LENGTH(CAST(sm.payload AS BLOB))), 0)`
+const LIVE_STEPS = { state: 'trashed_at IS NULL', table: 'subagent_messages', where: 'session_id = ? AND trashed_at IS NULL', order: ['parent_call_id', 'rowid'] } as const
+const TRASHED_STEPS = { state: 'trashed_at IS NOT NULL', table: 'subagent_messages', where: 'session_id = ? AND trashed_at IS NOT NULL', order: ['trashed_at', 'parent_call_id', 'rowid'] } as const
 
 export class SubagentStepRecords {
   private lastMovedAt = 0
 
+  private slicesMoved = 0
+
   constructor(private readonly db: Database.Database) {}
 
-  listHeld(): SubagentStepsRow[] {
-    return this.list<SubagentStepsRow>(`sm.trashed_at IS NULL`, '')
+  async listHeld(slice = SLICE): Promise<SubagentStepsRow[]> {
+    const held = await this.list(LIVE_STEPS, slice)
+    return held.map(({ deletedAt: _, ...row }) => row).sort((a, b) => b.bytes - a.bytes)
   }
 
-  listTrashed(): TrashedSubagentStepsRow[] {
-    return this.list<TrashedSubagentStepsRow>(`sm.trashed_at IS NOT NULL`, ', MAX(sm.trashed_at) as deletedAt')
+  async listTrashed(slice = SLICE): Promise<TrashedSubagentStepsRow[]> {
+    const trashed = await this.list(TRASHED_STEPS, slice)
+    return trashed.sort((a, b) => b.deletedAt - a.deletedAt)
   }
 
-  private list<Row extends SubagentStepsRow>(which: string, more: string): Row[] {
-    return this.db
-      .prepare<unknown[], Row>(
-        `SELECT s.id as sessionId, s.name, s.tool, s.project_id as projectId, p.name as projectName,
-                COUNT(DISTINCT sm.parent_call_id) as runs, COUNT(*) as steps, ${STEP_BYTES} as bytes${more}
-           FROM subagent_messages sm
-           JOIN sessions s ON s.id = sm.session_id AND s.deleted_at IS NULL
-           LEFT JOIN projects p ON p.id = s.project_id
-          WHERE ${which}
-          GROUP BY s.id
-          ORDER BY ${more ? 'deletedAt DESC' : 'bytes DESC'}, s.rowid DESC`,
+  private async list(which: typeof LIVE_STEPS | typeof TRASHED_STEPS, slice: number): Promise<TrashedSubagentStepsRow[]> {
+    const holders = this.db
+      .prepare<unknown[], { id: string }>(
+        `SELECT s.id FROM sessions s WHERE s.deleted_at IS NULL
+            AND EXISTS (SELECT 1 FROM subagent_messages WHERE session_id = s.id AND ${which.state}) ORDER BY s.rowid DESC`,
       )
       .all()
+    const about = this.db.prepare<unknown[], Pick<SubagentStepsRow, 'sessionId' | 'name' | 'tool' | 'projectId' | 'projectName'>>(
+      `SELECT s.id as sessionId, s.name, s.tool, s.project_id as projectId, p.name as projectName
+         FROM sessions s LEFT JOIN projects p ON p.id = s.project_id WHERE s.id = ? AND s.deleted_at IS NULL`,
+    )
+    const listed: TrashedSubagentStepsRow[] = []
+    for (const { id } of holders) {
+      const { calls, deletedAt, size } = await this.unmoved(async () => {
+        const calls = new Set<string>()
+        let deletedAt = 0
+        const size = await sizeInSlices(this.db, which, id, slice, (row) => {
+          calls.add(row.parent_call_id)
+          deletedAt = row.trashed_at ?? 0
+        })
+        return { calls, deletedAt, size }
+      })
+      const session = about.get(id)
+      if (session && size.rows > 0) listed.push({ ...session, runs: calls.size, steps: size.rows, bytes: size.bytes, deletedAt })
+      await turnForOthers()
+    }
+    return listed
   }
 
-  async trash(sessionId: string, now = Date.now(), chunk = CHUNK): Promise<{ steps: number; bytes: number } | null> {
+  private async unmoved<T>(walk: () => Promise<T>): Promise<T> {
+    for (;;) {
+      const before = this.slicesMoved
+      const walked = await walk()
+      if (this.slicesMoved === before) return walked
+    }
+  }
+
+  private inMovingSlices(step: () => boolean): Promise<void> {
+    return inSlices(this.db, () => {
+      this.slicesMoved++
+      return step()
+    })
+  }
+
+  async trash(sessionId: string, now = Date.now(), chunk = SLICE): Promise<{ steps: number; bytes: number } | null> {
     if (!this.isLive(sessionId)) return null
     const { last } = oneRow(this.db.prepare<unknown[], { last: number | null }>(`SELECT MAX(rowid) as last FROM subagent_messages WHERE session_id = ?`).get(sessionId))
     if (last === null) return { steps: 0, bytes: 0 }
@@ -59,12 +92,12 @@ export class SubagentStepRecords {
     const at = Math.max(stampAfter(this.lastMovedAt, now), (prev ?? 0) + 1)
     this.lastMovedAt = at
     const pick = this.db.prepare<unknown[], { rowid: number; bytes: number }>(
-      `SELECT rowid, LENGTH(CAST(payload AS BLOB)) as bytes FROM subagent_messages
+      `SELECT rowid, octet_length(payload) as bytes FROM subagent_messages
         WHERE session_id = ? AND trashed_at IS NULL AND rowid <= ? LIMIT ?`,
     )
     const mark = this.db.prepare(`UPDATE subagent_messages SET trashed_at = ? WHERE rowid = ?`)
     const moved = { steps: 0, bytes: 0 }
-    await this.inChunks(() => {
+    await this.inMovingSlices(() => {
       const rows = pick.all(sessionId, last, chunk)
       for (const r of rows) {
         mark.run(at, r.rowid)
@@ -76,11 +109,11 @@ export class SubagentStepRecords {
     return moved
   }
 
-  async restore(sessionId: string, chunk = CHUNK): Promise<boolean> {
+  async restore(sessionId: string, chunk = SLICE): Promise<boolean> {
     if (!this.hasTrashed(sessionId)) return false
     const pick = this.db.prepare<unknown[], { rowid: number }>(`SELECT rowid FROM subagent_messages WHERE session_id = ? AND trashed_at IS NOT NULL LIMIT ?`)
     const unmark = this.db.prepare(`UPDATE subagent_messages SET trashed_at = NULL WHERE rowid = ?`)
-    await this.inChunks(() => {
+    await this.inMovingSlices(() => {
       const rows = pick.all(sessionId, chunk)
       for (const r of rows) unmark.run(r.rowid)
       return rows.length < chunk
@@ -88,18 +121,23 @@ export class SubagentStepRecords {
     return true
   }
 
-  async purge(sessionId: string, upTo: number, chunk = CHUNK): Promise<boolean> {
+  async purge(sessionId: string, upTo: number, chunk = SLICE): Promise<boolean> {
     if (!this.hasTrashed(sessionId, upTo)) return false
     const pick = this.db.prepare<unknown[], { rowid: number }>(
       `SELECT rowid FROM subagent_messages WHERE session_id = ? AND trashed_at IS NOT NULL AND trashed_at <= ? LIMIT ?`,
     )
     const drop = this.db.prepare(`DELETE FROM subagent_messages WHERE rowid = ?`)
-    await this.inChunks(() => {
+    let stopped = false
+    await this.inMovingSlices(() => {
+      if (!this.isLive(sessionId)) {
+        stopped = true
+        return true
+      }
       const rows = pick.all(sessionId, upTo, chunk)
       for (const r of rows) drop.run(r.rowid)
       return rows.length < chunk
     })
-    return true
+    return !stopped
   }
 
   trashedOf(sessionId: string, parentCallId: string): number {
@@ -122,10 +160,5 @@ export class SubagentStepRecords {
 
   private isLive(sessionId: string): boolean {
     return !!this.db.prepare(`SELECT 1 FROM sessions WHERE id = ? AND deleted_at IS NULL`).get(sessionId)
-  }
-
-  private async inChunks(step: () => boolean): Promise<void> {
-    const once = this.db.transaction(step)
-    while (!once()) await new Promise<void>((resolve) => setImmediate(resolve))
   }
 }

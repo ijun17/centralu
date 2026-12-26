@@ -232,6 +232,26 @@ describe('on the sessions module (#1492)', () => {
     expect(h.nudges).toHaveLength(3)
   })
 
+  it('gives no notice again after a compaction while the old size still stands, and gives it anew once the session has grown past the level (#3183)', async () => {
+    world.adapter.contextAtRequest = true
+    const { id, h } = await session()
+    const used = () => world.mgr.table.listSessions().find((s) => s.id === id)?.context?.used
+    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    request(h, id, 330_000)
+    h.emitContext(330_000, 1_000_000, undefined, 600_000)
+    expect(h.nudges).toHaveLength(1)
+    h.emitEvent({ type: 'compaction', sessionId: id, failed: false, before: 330_000, after: 9_000 })
+    expect(used()).toBe(330_000)
+    h.finishTurn()
+    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    expect(used()).toBe(330_000)
+    request(h, id, 118_000)
+    request(h, id, 290_000)
+    expect(h.nudges).toHaveLength(1)
+    request(h, id, 310_000)
+    expect(h.nudges).toHaveLength(2)
+  })
+
   it('says nothing after a model switch until the new model’s window is read: the old one’s is not its window (#1553)', async () => {
     const { id, h } = await session()
     await world.rpc('agents.updateSettings', { sessionId: id, model: 'sonnet' })

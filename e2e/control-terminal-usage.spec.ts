@@ -32,24 +32,18 @@ test('The context gauge stays filled in after restarting the app (#48)', async (
   await expect(page.getByTestId('context-gauge')).toHaveText('Context 84%')
 })
 
-test('A compaction moves the context gauge to its reported size, as an estimate, without a mark (#1282)', async ({ page }) => {
+test('A compaction leaves the context gauge until the next reading, which it then shows (#3183)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
 
   await emitEvent(page, 0, { type: 'context_update', used: 964000, window: 1000000, exactness: 'exact' })
   await expect(page.getByTestId('context-gauge')).toHaveText('Context 96%')
   await emitEvent(page, 0, { type: 'compaction', failed: false, before: 964000, after: 8800 })
-  await expect(page.getByTestId('context-gauge')).toHaveText('Context 1%')
-  await expect(page.getByTestId('context-gauge')).toHaveAttribute('title', /Context 8\.8k \/ 1M tokens \(estimated/)
+  await expect(page.getByText('Context compacted here')).toBeVisible()
+  await expect(page.getByTestId('context-gauge')).toHaveText('Context 96%')
 
-  await page.evaluate(async () => {
-    const w = window as any
-    await w.__store.getState().attach(w.__mock)
-  })
-  await expect(page.getByTestId('context-gauge')).toHaveText('Context 1%')
-
-  await emitEvent(page, 0, { type: 'context_update', used: 12000, window: 1000000, exactness: 'exact' })
-  await expect(page.getByTestId('context-gauge')).toHaveText('Context 1%')
+  await emitEvent(page, 0, { type: 'context_update', used: 118000, window: 1000000, exactness: 'exact' })
+  await expect(page.getByTestId('context-gauge')).toHaveText('Context 12%')
 })
 
 test('The context gauge reads against the model’s full window and names where the tool compacts in the tooltip (#1553)', async ({ page }) => {

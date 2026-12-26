@@ -1145,6 +1145,14 @@ describe('a session at rest over the lower share (#1451)', () => {
     expect(w.c.sweep()).toEqual(['s1'])
   })
 
+  it('leaves it alone after a compaction while only the old size stands, however long it rests (#3183)', () => {
+    const w = resting()
+    w.emit({ type: 'compaction', sessionId: 's1', failed: false, trigger: 'auto', before: 150_000, after: 9_000 })
+    expect(w.m().context?.used).toBeGreaterThanOrEqual(150_000)
+    later(w, 60)
+    expect(w.c.sweep()).toEqual([])
+  })
+
   it('does not take the session’s next own turn for the compact’s when a compaction was reported with no turn seen to start', () => {
     const w = resting()
     later(w, 10)

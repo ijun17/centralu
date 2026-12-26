@@ -166,6 +166,53 @@ describe('on the sessions module (#1492)', () => {
     expect(context(id)).toEqual({ used: 60_400, window: 200_000, exactness: 'exact' })
   })
 
+  it('goes by the next request after a compaction until the tool has read the size again, for such a tool too (#3183)', async () => {
+    world.adapter.contextAtRequest = true
+    const { id, h } = await session()
+    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    h.emitContext(150_000, 200_000)
+    h.emitEvent({ type: 'compaction', sessionId: id, failed: false, before: 150_000, after: 5_000 })
+    request(h, id, 0)
+    expect(context(id)).toEqual({ used: 150_000, window: 200_000, exactness: 'exact' })
+    request(h, id, 60_000)
+    expect(context(id)).toEqual({ used: 60_000, window: 200_000, exactness: 'estimate' })
+    h.emitContext(60_400, 200_000)
+    vi.setSystemTime(Date.now() + 5_000)
+    request(h, id, 90_000)
+    expect(context(id)).toEqual({ used: 60_400, window: 200_000, exactness: 'exact' })
+  })
+
+  it('takes the first exact reading after a compaction whose own turn ended without one, also after an estimate (#3183)', async () => {
+    world.adapter.contextAtRequest = true
+    const { id, h } = await session()
+    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    h.emitEvent({ type: 'compaction', sessionId: id, failed: false, before: 150_000, after: 5_000 })
+    h.finishTurn()
+    vi.setSystemTime(Date.now() + 5_000)
+    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    request(h, id, 60_000)
+    expect(context(id)).toEqual({ used: 60_000, window: 200_000, exactness: 'estimate' })
+    h.emitContext(60_400, 200_000)
+    expect(context(id)).toEqual({ used: 60_400, window: 200_000, exactness: 'exact' })
+  })
+
+  it('takes every exact reading of the turns after a compaction, for a tool that reads the size just before it reports the compaction (#3183)', async () => {
+    world.adapter.contextAtRequest = true
+    const { id, h } = await session()
+    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    h.emitContext(6_300, 200_000)
+    h.emitEvent({ type: 'compaction', sessionId: id, failed: false })
+    h.finishTurn()
+    for (const [asked, read] of [[13_700, 14_900], [21_000, 24_500]] as const) {
+      vi.setSystemTime(Date.now() + 5_000)
+      h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+      request(h, id, asked)
+      h.emitContext(read, 200_000)
+      expect(context(id)).toEqual({ used: read, window: 200_000, exactness: 'exact' })
+      h.finishTurn()
+    }
+  })
+
   it('moves the meter with the assistant messages of a turn before it ends, tells the window, and leaves the end to the tool’s reading', async () => {
     const { id, h } = await session()
     expect(context(id)).toEqual({ used: 20_000, window: 200_000, exactness: 'exact' })

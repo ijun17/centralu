@@ -39,7 +39,7 @@ async function rig(o: { deps?: Partial<LinkDeps> } = {}) {
   const folder = machine.mgr.projects.registry.projectRow('p-remote')!.path
   const there = {
     projects: () => machine.store.projects.listProjects().map((p) => p.id),
-    archived: () => machine.store.trash.listTrash().map((t) => `${t.id} of ${t.record.projectName}`).sort(),
+    archived: async () => (await machine.store.trash.listTrash()).map((t) => `${t.id} of ${t.record.projectName}`).sort(),
   }
   const stopMachine = async () => {
     await machine.server.close()
@@ -64,12 +64,12 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     expect(await view(hub).sessions()).toEqual([H1])
     expect(view(hub).owed()).toEqual(['m1.p-remote'])
     expect(there.projects()).toEqual(['p-remote'])
-    expect(there.archived()).toEqual([])
+    expect(await there.archived()).toEqual([])
 
     await machine.bounce()
     await connected(hub)
     expect(there.projects()).toEqual([])
-    expect(there.archived()).toEqual([`${W1} of remote-project`])
+    expect(await there.archived()).toEqual([`${W1} of remote-project`])
     expect(realOs().files.existsSync(folder)).toBe(true)
     expect(view(hub).owed()).toEqual([])
     expect(await view(hub).projects()).toEqual(['p-hub'])
@@ -91,7 +91,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     await machine.bounce()
     await connected(again)
     expect(there.projects()).toEqual([])
-    expect(there.archived()).toEqual([`${W1} of remote-project`])
+    expect(await there.archived()).toEqual([`${W1} of remote-project`])
     expect(view(again).owed()).toEqual([])
     expect(await view(again).projects()).toEqual(['p-hub'])
   })
@@ -118,7 +118,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     await machine.swapForUpdate()
     await connected(hub)
     expect(there.projects()).toEqual([])
-    expect(there.archived()).toEqual([`${W1} of remote-project`, `${W2} of remote-project`])
+    expect(await there.archived()).toEqual([`${W1} of remote-project`, `${W2} of remote-project`])
     expect(await view(hub).sessions()).toEqual([H1])
     expect(view(hub).owed()).toEqual([])
   })
@@ -130,7 +130,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     await machine.mgr.projects.deletion.deleteProject('p-remote')
     await machine.bounce()
     await connected(hub)
-    expect(there.archived()).toEqual([`${W1} of remote-project`])
+    expect(await there.archived()).toEqual([`${W1} of remote-project`])
     expect(view(hub).owed()).toEqual([])
     expect(lines.filter((l) => l.includes('could not'))).toEqual([])
     expect(await view(hub).projects()).toEqual(['p-hub'])
@@ -222,7 +222,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     await machine.bounce()
     await connected(hub)
     expect(there.projects()).toEqual([])
-    expect(there.archived()).toEqual([`${W1} of remote-project`])
+    expect(await there.archived()).toEqual([`${W1} of remote-project`])
   })
 
   it('still refuses every other call to the machine while it is away', async () => {

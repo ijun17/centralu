@@ -138,6 +138,18 @@ describe("a session's subagent steps, to the session archive and back without th
     expect(await rpc('messages.subagentTrashed', { sessionId: s.id, parentCallId: 'toolu_later' })).toEqual({ steps: 1 })
   })
 
+  it('a deletion for good that stops because its session is archived says so, and the rest stays with the session', async () => {
+    const s = await newSession(await project())
+    steps(s.id, 1_000)
+    await rpc('subagents.trash', { sessionId: s.id })
+    const purging = rpc('trash.purgeSubagentSteps', { sessionId: s.id, upTo: Number.MAX_SAFE_INTEGER })
+    const said = expect(purging).rejects.toMatchObject({ message: 'That session is no longer here: it was deleted, or is in the session archive' })
+    await rpc('agents.deleteSession', { sessionId: s.id })
+    await said
+    expect((await trash()).sessions).toEqual([expect.objectContaining({ id: s.id, bytes: expect.any(Number) as number })])
+    expect((await trash()).bytes).toBeGreaterThan(0)
+  })
+
   it('refuses a session that is not live: unknown, or in the session archive', async () => {
     const p = await project()
     const s = await newSession(p)

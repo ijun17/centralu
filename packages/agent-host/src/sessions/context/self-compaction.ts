@@ -335,7 +335,7 @@ export class SelfCompaction {
     return true
   }
 
-  private reading(id: string, m: SessionInfo): number | null {
+  reading(id: string, m: SessionInfo): number | null {
     return this.bases.get(id)?.unread ? null : (m.context?.used ?? 0)
   }
 

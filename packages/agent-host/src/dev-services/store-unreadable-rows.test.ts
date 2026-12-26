@@ -74,7 +74,7 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
     await s.trash.trashSession('s1', keep)
     await s.trash.trashSession('s2', keep)
     dbOf(s).prepare(`UPDATE sessions SET trash = 'null' WHERE id = 's1'`).run()
-    const listed = s.trash.listTrash()
+    const listed = await s.trash.listTrash()
     expect(listed.map((t) => t.id).sort()).toEqual(['s1', 's2'])
     expect(listed.find((t) => t.id === 's1')?.record).toMatchObject({ removeExternal: false, removeWorktree: false })
   })
