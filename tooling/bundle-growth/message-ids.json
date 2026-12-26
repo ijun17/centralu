@@ -1,0 +1,4 @@
+{
+  "bytes": 400,
+  "reason": "A message has an id the window makes, and the window asks the host for it after a send without an answer (#3309). The search by text stays beside it for a host without that method, and goes once the oldest supported version has it. Measured 2,018,478 B, 308 B over the ceiling of 2,018,170 B (Windows production build). Plain code with no dependency; lazy loading would not lower the total, which counts every chunk."
+}

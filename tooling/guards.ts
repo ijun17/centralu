@@ -139,6 +139,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/macos-minos.test.ts',
     'tooling/mail-mock-parity.test.ts',
     'tooling/memory-budget.test.ts',
+    'tooling/message-ids.test.ts',
     'tooling/module-move.test.ts',
     'tooling/no-comments.test.ts',
     'tooling/node-pin.test.ts',
