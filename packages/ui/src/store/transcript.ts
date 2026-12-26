@@ -80,8 +80,8 @@ function holds(items: ChatItem[], seq: number | undefined): boolean {
   return seq !== undefined && items.some((i) => i.storedSeq === seq)
 }
 
-export function isPendingSend(item: ChatItem, msg: { text: string; from?: unknown; fromApp?: unknown }, storedSeq = Infinity): boolean {
-  return item.kind === 'user' && !!item.pending && !msg.from && !msg.fromApp && item.text === msg.text && storedSeq > (item.after ?? 0)
+function isPendingSend(item: ChatItem, msg: { text: string; from?: unknown; fromApp?: unknown }): boolean {
+  return item.kind === 'user' && !!item.pending && !msg.from && !msg.fromApp && item.text === msg.text
 }
 
 function continues<K extends 'assistant' | 'reasoning'>(
