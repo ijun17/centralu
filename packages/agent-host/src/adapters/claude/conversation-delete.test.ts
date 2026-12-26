@@ -166,6 +166,7 @@ describe("Claude Code's conversation delete, by the installed SDK", () => {
           { sessionId: 's', cwd: folder, permissionPreset: 'ask', resumeExternalId: id, spawn: (spec) => { spawned.push(spec); throw new Error('no CLI here') } },
           () => {},
         )
+      stored(config, 'another-conversation', `${randomUUID()}.jsonl`)
       await expect(start()).rejects.toMatchObject(REFUSED)
       conversation()
       await deleteClaudeSession(id, folder)
@@ -198,6 +199,7 @@ describe("Claude Code's conversation delete, by the installed SDK", () => {
     })
 
     it.each<[string, () => void]>([
+      ['its records are not there at all, as on a drive that is not connected', () => {}],
       ['the folders cannot be read', () => vi.spyOn(files.promises, 'readdir').mockRejectedValue(refusal('EACCES'))],
       ['a file cannot be looked at', () => {
         stored(config, 'any', 'other.jsonl')

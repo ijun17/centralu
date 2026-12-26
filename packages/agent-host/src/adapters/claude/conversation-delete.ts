@@ -39,5 +39,5 @@ export async function refuseIfGone(externalId: string): Promise<void> {
   const gone = conversationGone(CLAUDE_DESCRIPTOR.label)
   const folders = await conversationFolders(externalId, gone).catch(() => null)
   const looks = folders?.map((folder) => files.promises.access(paths.path.join(folder, `${externalId}.jsonl`)).then(() => true, (e: unknown) => !isMissing(e)))
-  if (looks && !(await Promise.all(looks)).includes(true)) throw gone
+  if (looks?.length && !(await Promise.all(looks)).includes(true)) throw gone
 }
