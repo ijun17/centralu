@@ -214,6 +214,18 @@ describe('a removal of a worktree folder (#3206)', () => {
     await answer()
   })
 
+  it('leaves the conversation to a session archived to keep it while the folder is being removed (#3284)', async () => {
+    const forgotten = vi.fn(async () => {})
+    const s = await withConversation(forgotten)
+    await archive(s, { deleteWorktree: true, deleteExternal: true })
+    const pulledBack = await wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', resumeExternalId: 'conversation' })
+    const ran = atFirstDeletion(() => s.worktree!.path, () => archive(pulledBack))
+
+    await purge(s)
+
+    expect([ran(), existsSync(s.worktree!.path), forgotten.mock.calls.length]).toEqual([1, false, 0])
+  })
+
   it('is refused while another removal holds the folder, and says so', async () => {
     const s = await create(true)
     await archive(s, { deleteWorktree: true })

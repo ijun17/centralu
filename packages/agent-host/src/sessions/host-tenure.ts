@@ -203,6 +203,7 @@ export class HostTenure {
     const stoppedBy = new Map<string, Stopped>()
     const lists = keeperOpts.updateResume ? new (this.modules().updates.UpdateResumeLists)(keeperOpts.updateResume) : null
     this.updateLists = lists
+    store.trash.keepSharedConversations()
     for (const s of store.sessions.listSessions()) {
       const { fixed, lost, goesOn, bySystem } = resetLiveState(withHubMark(store.settings, s), lists, store, keeperOpts.systemEnd)
       this.host.putSession(fixed)

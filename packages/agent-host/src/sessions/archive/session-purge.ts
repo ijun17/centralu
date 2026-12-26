@@ -1,5 +1,5 @@
 import type { SessionHandoff, SessionWorktree } from '../sub-modules.js'
-import { errorMessage, isAssistantKind, type SessionInfo } from '@cc/protocol'
+import { errorMessage, isAssistantKind, type SessionInfo, type TrashedSession } from '@cc/protocol'
 import { clearAttachments } from '../../dev-services/attachments.js'
 import { gitWorktreeRemove } from '../../dev-services/git-worktree.js'
 import { realOs } from '../../os/real.js'
@@ -38,12 +38,10 @@ export class SessionPurge {
       const cwd = this.host.store.sessions.sessionCwd(sessionId) ?? s.worktree?.path ?? record.projectPath
       const worktree = record.removeWorktree && record.projectPath ? s.worktree : null
       if (worktree && record.projectPath) await this.removeWorktree(sessionId, record.projectPath, worktree.path)
-      if (record.removeExternal) {
-        await this.removeConversation(s, cwd).catch((e: unknown) => {
-          if (!worktree) throw e
-          throw rpcError(`The worktree at ${worktree.path} is deleted, but the conversation is not: ${errorMessage(e).trim()}. This entry stays in the session archive; delete it again to finish.`)
-        })
-      }
+      await this.removeConversation(s, cwd).catch((e: unknown) => {
+        if (!worktree) throw e
+        throw rpcError(`The worktree at ${worktree.path} is deleted, but the conversation is not: ${errorMessage(e).trim()}. This entry stays in the session archive; delete it again to finish.`)
+      })
       const recoveryRemoval = await this.own().worktree.stageWorktreeRecoveryRemoval(sessionId)
       try {
         await this.host.store.trash.purgeSession(sessionId)
@@ -66,12 +64,18 @@ export class SessionPurge {
     })
   }
 
+  conversationFile(tool: string, externalId: string | null, removeExternal: boolean): TrashedSession['conversationFile'] {
+    if (!externalId) return 'none'
+    if (!removeExternal || !conversationRemover(this.host.adapters, tool)) return 'keep'
+    const open = [...this.host.meta.values()].some((x) => x.tool === tool && holdsConversation(x, externalId))
+    return open || [...this.host.starting.values()].some((start) => start.resumes === externalId) ? 'keep' : 'remove'
+  }
+
   private async removeConversation(s: Readonly<SessionInfo>, cwd: string | null): Promise<void> {
     const externalId = s.externalId ?? s.importedFrom
-    if (!externalId || [...this.host.meta.values()].some((x) => x.tool === s.tool && holdsConversation(x, externalId))) return
-    if ([...this.host.starting.values()].some((start) => start.resumes === externalId)) return
+    const removeExternal = this.host.store.trash.trashedSession(s.id)?.record.removeExternal === true
     const remove = conversationRemover(this.host.adapters, s.tool)
-    if (!remove) return
+    if (!externalId || !remove || this.conversationFile(s.tool, externalId, removeExternal) !== 'remove') return
     if (!cwd) throw rpcError('The folder this conversation ran in is unknown')
     await remove(externalId, cwd)
   }

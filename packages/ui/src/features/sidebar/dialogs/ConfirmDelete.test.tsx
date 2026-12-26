@@ -31,7 +31,7 @@ describe('the archive dialog and the tool’s conversation file', () => {
   it('offers to delete the file of a tool this build runs, on by default', () => {
     const html = render('claude')
     expect(html).toContain('data-testid="delete-external-toggle"')
-    expect(html).toContain('the conversation file in Claude Code is deleted too')
+    expect(html.replace(/<[^>]+>/g, '')).toContain('the conversation file in Claude Code is deleted too and cannot be pulled back, unless another session still needs it.')
   })
 
   it('offers it for a tool an older host lists, which says nothing of it and deletes as before', () => {

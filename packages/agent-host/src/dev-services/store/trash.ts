@@ -28,7 +28,7 @@ export type TrashedRow = HeldSize & {
   name: string
   tool: string
   deletedAt: number
-  hasConversationFile: boolean
+  conversation: string | null
   isAssistant: boolean
   record: TrashRecord
   worktree: { path: string; branch: string } | null
@@ -53,6 +53,7 @@ function keptSize(json: string | null, range: SeqRange): HeldSize | null {
   return sameRows && messages !== undefined && bytes !== undefined ? { messages, bytes } : null
 }
 
+const CONVERSATION_GOES = `CASE WHEN json_valid(trash) THEN json_extract(trash, '$.removeExternal') IS 1 ELSE 0 END`
 const SEQ_RANGE = `(SELECT MIN(seq) FROM messages WHERE session_id = s.id) as firstSeq, (SELECT MAX(seq) FROM messages WHERE session_id = s.id) as lastSeq`
 const CONVERSATION = { table: 'messages', where: 'session_id = ?', order: ['seq'] } as const
 const SUBAGENT_STEPS = { table: 'subagent_messages', where: 'session_id = ?', order: ['parent_call_id', 'seq'] } as const
@@ -90,6 +91,11 @@ export class TrashRecords {
       this.db.prepare(`DELETE FROM grid_layout WHERE session_id = ?`).run(sessionId)
       return true
     })()
+  }
+
+  keepSharedConversations(): void {
+    const kept = `SELECT k.tool, named.value FROM sessions k, json_each(json_array(k.external_id, k.imported_from)) named WHERE k.deleted_at IS NOT NULL AND NOT ${CONVERSATION_GOES}`
+    this.db.prepare(`UPDATE sessions SET trash = json_set(trash, '$.removeExternal', json('false')) WHERE ${CONVERSATION_GOES} AND (tool, COALESCE(external_id, imported_from)) IN (${kept})`).run()
   }
 
   async dropTrashedIndex(sessionId: string, chunk = SLICE): Promise<void> {
@@ -198,8 +204,7 @@ export class TrashRecords {
 
   private trashedRows(): (Omit<TrashedRow, keyof HeldSize> & { size: HeldSize | null })[] {
     const rows = this.db
-      .prepare<unknown[], (Pick<TrashedRow, 'id' | 'name' | 'tool' | 'deletedAt'> & SeqRange & {
-      hasConversationFile: number
+      .prepare<unknown[], (Pick<TrashedRow, 'id' | 'name' | 'tool' | 'deletedAt' | 'conversation'> & SeqRange & {
       isAssistant: number
       trash: string | null
       worktreePath: string | null
@@ -207,16 +212,15 @@ export class TrashRecords {
     })>(
         `SELECT s.id, s.name, s.tool, s.deleted_at as deletedAt, s.trash as trash, s.is_assistant as isAssistant,
                 s.worktree_path as worktreePath, s.worktree_branch as worktreeBranch,
-                (s.external_id IS NOT NULL OR s.imported_from IS NOT NULL) as hasConversationFile, ${SEQ_RANGE}
+                COALESCE(s.external_id, s.imported_from) as conversation, ${SEQ_RANGE}
          FROM sessions s
          WHERE s.deleted_at IS NOT NULL
          /* archivings no longer tie (nextDeletedAt); rows archived before that did, and newest created first is the best guess left */
          ORDER BY s.deleted_at DESC, s.rowid DESC`,
       )
       .all()
-    return rows.map(({ trash, firstSeq, lastSeq, worktreePath, worktreeBranch, hasConversationFile, isAssistant, ...r }) => ({
+    return rows.map(({ trash, firstSeq, lastSeq, worktreePath, worktreeBranch, isAssistant, ...r }) => ({
       ...r,
-      hasConversationFile: !!hasConversationFile,
       isAssistant: !!isAssistant,
       record: parseTrashRecord(trash),
       size: keptSize(trash, { firstSeq, lastSeq }),
@@ -245,6 +249,7 @@ export class TrashRecords {
           .run(first + left.length - 1 - i, JSON.stringify(record), id)
         this.db.prepare(`DELETE FROM grid_layout WHERE session_id = ?`).run(id)
       }
+      this.keepSharedConversations()
       this.db.prepare(`DELETE FROM grid_layout WHERE kind = 'app' AND project_id = ?`).run(projectId)
       this.db
         .prepare(

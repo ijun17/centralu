@@ -25,7 +25,7 @@ const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
   'agents.deleteSession': (p) =>
     'The session moves to the session archive' +
     (p.deleteWorktree === true ? ', and its worktree is marked to be deleted when the session is deleted from the archive for good' : '') +
-    (p.deleteExternal === true ? ", and the tool's own conversation file with it" : '') +
+    (p.deleteExternal === true ? ", and the tool's own conversation file is deleted when the session is deleted from the archive for good, unless another session still needs it" : '') +
     '.',
   'agents.archiveIfAtRest': () => 'The session moves to the session archive if that loses nothing it holds.',
   'agents.deleteAssistantSkill': (p) => `The Assistant skill ${plainQuoted(str(p.name), 120)} is deleted.`,

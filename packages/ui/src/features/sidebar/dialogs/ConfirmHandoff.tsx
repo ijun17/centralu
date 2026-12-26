@@ -74,7 +74,7 @@ export function ConfirmHandoff({
             <>
               When the new session is ready, this session is archived — and{' '}
               <span className="text-danger">deleting it for good there deletes the {toolLabel} conversation file
-              too</span>. Until then, Settings → Archive reads it.
+              too</span>, unless another session still needs it. Until then, Settings → Archive reads it.
             </>
           ) : (
             'When the new session is ready, this session is archived. Until it is deleted for good there, Settings → Archive reads it.'

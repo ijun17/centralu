@@ -30,6 +30,7 @@ describe('the handoff dialog defaults (#1477)', () => {
     expect(archiveBox(html)).toContain('checked')
     expect(html).toContain('data-testid="handoff-warning"')
     expect(html).toContain('this session is archived')
+    expect(html.replace(/<[^>]+>/g, '')).toMatch(/deleting it for good there deletes the Claude Code conversation file\s+too, unless another session still needs it\. Until then,/)
     expect(html).not.toContain('handoff-keep-note')
   })
 
