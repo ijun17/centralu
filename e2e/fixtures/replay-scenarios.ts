@@ -16,7 +16,7 @@ export type Held = {
   tools: { name: string; marked?: true }[]
   answers: string[]
   thoughts?: number
-  compactions: { before?: number; after?: number }[]
+  compactions: number
   failure?: string
 }
 
@@ -30,7 +30,7 @@ function changeCard(item: unknown): string {
 
 const HELD: Record<string, (recording: Recording) => Held> = {
   claude: (recording) => {
-    const held: Held = { steps: [], said: [], order: [], tools: [], answers: [], compactions: [] }
+    const held: Held = { steps: [], said: [], order: [], tools: [], answers: [], compactions: 0 }
     let running = false
     let ended = false
     const say = (words: string) => {
@@ -47,7 +47,7 @@ const HELD: Record<string, (recording: Recording) => Held> = {
         ended = true
         continue
       }
-      const m = f.msg as { type?: string; subtype?: string; error?: string; parent_tool_use_id?: string | null; message?: { id?: string; content?: { type: string; text?: string; name?: string }[] }; request?: { subtype?: string }; response?: { response?: { updatedInput?: { answers?: Record<string, string> } } }; event?: Record<string, any>; compact_metadata?: { pre_tokens: number; post_tokens: number } } | undefined
+      const m = f.msg as { type?: string; subtype?: string; error?: string; parent_tool_use_id?: string | null; message?: { id?: string; content?: { type: string; text?: string; name?: string }[] }; request?: { subtype?: string }; response?: { response?: { updatedInput?: { answers?: Record<string, string> } } }; event?: Record<string, any> } | undefined
       if (!m) continue
       if (f.dir === 'out') {
         if (m.type === 'user') {
@@ -66,7 +66,7 @@ const HELD: Record<string, (recording: Recording) => Held> = {
         }
       } else if (f.dir === 'in') {
         if (m.type === 'result') running = false
-        if (m.type === 'system' && m.subtype === 'compact_boundary') held.compactions.push({ before: m.compact_metadata!.pre_tokens, after: m.compact_metadata!.post_tokens })
+        if (m.type === 'system' && m.subtype === 'compact_boundary') held.compactions++
         if (m.parent_tool_use_id) continue
         if (m.type === 'assistant' && m.error) held.failure = (m.message?.content ?? []).map((b) => b.text ?? '').join('')
         else if (m.type === 'assistant' && !streamed.has(String(m.message?.id))) {
@@ -92,7 +92,7 @@ const HELD: Record<string, (recording: Recording) => Held> = {
     return held
   },
   codex: (recording) => {
-    const held: Held = { steps: [], said: [], order: [], tools: [], answers: [], compactions: [] }
+    const held: Held = { steps: [], said: [], order: [], tools: [], answers: [], compactions: 0 }
     let running = false
     let ended = false
     let askedToCompact = false
@@ -157,7 +157,7 @@ const HELD: Record<string, (recording: Recording) => Held> = {
         askedToCompact ||= item.tool === 'compact_self' || (item.tool === 'sessions' && (item as { arguments?: { action?: unknown } }).arguments?.action === 'compact')
         held.tools.push(marked(String(item.server)) ? { name: String(item.tool), marked: true } : { name: String(item.tool) })
       }
-      else if (m.method === 'item/completed' && item?.type === 'contextCompaction') held.compactions.push({})
+      else if (m.method === 'item/completed' && item?.type === 'contextCompaction') held.compactions++
     }
     held.thoughts = thoughtRows
     return held
@@ -185,11 +185,6 @@ const text = (s: string) =>
     .replace(/[|`*]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
-
-const compactionMark = (c: { before?: number; after?: number }): string => {
-  const size = (n: number) => `${(n / 1000).toFixed(1)}k`
-  return c.before !== undefined && c.after !== undefined ? `Context compacted here · ${size(c.before)} → ${size(c.after)}` : 'Earlier messages were compacted here'
-}
 
 const POLL = { timeout: 15_000, intervals: [50, 100, 250] }
 
@@ -271,7 +266,7 @@ async function expectPane(page: Page, held: Held): Promise<Seen> {
     .poll(() => cards.evaluateAll((els, mark) => els.map((e) => (e.querySelector('[data-testid=centralu-call-mark]') ? mark : (e.querySelector('[data-testid=tool-card-toggle] > span:first-child')?.textContent ?? ''))), MARK), POLL)
     .toEqual(held.tools.map((t) => (t.marked ? MARK : t.name)))
   await expect(page.getByTestId('centralu-call-mark')).toHaveCount(held.tools.filter((t) => t.marked).length)
-  await expect.poll(async () => (await page.getByTestId('msg-mark').filter({ hasText: /compacted/i }).allInnerTexts()).map(text), POLL).toEqual(held.compactions.map(compactionMark))
+  await expect.poll(async () => (await page.getByTestId('msg-mark').filter({ hasText: /compacted/i }).allInnerTexts()).map(text), POLL).toEqual(Array<string>(held.compactions).fill('Earlier messages were compacted here'))
   return seen
 }
 

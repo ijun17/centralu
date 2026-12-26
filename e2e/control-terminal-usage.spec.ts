@@ -39,7 +39,7 @@ test('A compaction leaves the context gauge until the next reading, which it the
   await emitEvent(page, 0, { type: 'context_update', used: 964000, window: 1000000, exactness: 'exact' })
   await expect(page.getByTestId('context-gauge')).toHaveText('Context 96%')
   await emitEvent(page, 0, { type: 'compaction', failed: false, before: 964000, after: 8800 })
-  await expect(page.getByText('Context compacted here')).toBeVisible()
+  await expect(page.getByText('Earlier messages were compacted here', { exact: true })).toBeVisible()
   await expect(page.getByTestId('context-gauge')).toHaveText('Context 96%')
 
   await emitEvent(page, 0, { type: 'context_update', used: 118000, window: 1000000, exactness: 'exact' })
