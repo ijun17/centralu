@@ -1,28 +1,18 @@
 import { useLayoutEffect, useState } from 'react'
+import { drawnWait } from '../../app/drawnWait.js'
 import type { SettledHere } from '../../store/settledHere.js'
 import { useStore } from '../../store/store.js'
 
-export const SETTLE_MS = 500
-
-const onceDrawn = (then: () => void): (() => void) => {
-  let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(then)
-  })
-  return () => cancelAnimationFrame(frame)
-}
-
-export function answerGuard(counted: SettledHere | null = null, drawn: typeof onceDrawn = onceDrawn) {
+export function answerGuard(counted: SettledHere | null = null, drawn?: Parameters<typeof drawnWait>[0]) {
+  const wait = drawnWait(drawn)
   let scope = ''
   let shown: string | null = null
-  let replacementDrawnAt = -Infinity
-  let forget = () => {}
   return {
     shows(now: string, current: string | null, settled: SettledHere | null = null, here: readonly string[] = []): void {
       if (now !== scope) {
         scope = now
         shown = null
-        forget()
-        replacementDrawnAt = -Infinity
+        wait.end()
       }
       if (current === shown) return
       if (settled !== counted && settled?.id === shown) {
@@ -30,16 +20,11 @@ export function answerGuard(counted: SettledHere | null = null, drawn: typeof on
         shown = null
       }
       if (current === null) return
-      forget()
-      const replaced = shown !== null && !here.includes(shown)
-      replacementDrawnAt = replaced ? Infinity : -Infinity
-      if (replaced)
-        forget = drawn(() => {
-          replacementDrawnAt = performance.now()
-        })
+      if (shown !== null && !here.includes(shown)) wait.begin()
+      else wait.end()
       shown = current
     },
-    waits: (pressedAt: number): boolean => pressedAt - replacementDrawnAt < SETTLE_MS,
+    waits: wait.waits,
   }
 }
 

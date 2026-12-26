@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { answerGuard, SETTLE_MS } from './answerGuard.js'
+import { SETTLE_MS } from '../../app/drawnWait.js'
+import { answerGuard } from './answerGuard.js'
 
 let now = 0
 const atOnce = (then: () => void) => {

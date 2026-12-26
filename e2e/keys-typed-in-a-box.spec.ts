@@ -51,6 +51,8 @@ const pressOnceShown = (page: Page, changes: Record<string, unknown>[], shown: {
       const code = /^[a-z]$/.test(pressed) ? `Key${pressed.toUpperCase()}` : pressed
       const press = new KeyboardEvent('keydown', { key: pressed, code, bubbles: true, cancelable: true })
       freeze('before the key is heard')
+      await frame()
+      await frame()
       ;(document.activeElement ?? document.body).dispatchEvent(press)
     },
     [changes, shown, key, opening, frozen] as const,
@@ -174,16 +176,25 @@ test('d pressed just as a failed session starts again does nothing to the next o
   }).toPass()
 })
 
-for (const { waited, locked } of [{ waited: 0, locked: true }, { waited: 60_000, locked: false }])
-  test(`y pressed as the Inbox opens with a long command that came ${waited} ms before ${locked ? 'does nothing on its card, and answers it once it could be read' : 'answers it at once'} (#3174)`, async ({ page }) => {
+for (const { waited, long = true, frozen } of [
+  { waited: 0 },
+  { waited: 60_000 },
+  { waited: 0, frozen: 'before it is drawn' },
+  { waited: 0, frozen: 'before the key is heard' },
+  { waited: 0, long: false, frozen: 'before it is drawn' },
+  { waited: 0, long: false, frozen: 'before the key is heard' },
+] as { waited: number; long?: boolean; frozen?: Frozen }[])
+  test(`y pressed as the Inbox opens with a ${long ? 'long' : 'short'} command that came ${waited} ms before ${waited === 0 ? `does nothing on its ${long ? 'card' : 'line'}, and answers it once it could be read` : 'answers it at once'}${frozen ? `, though the window stands still ${frozen} (#3297)` : ' (#3174)'}`, async ({ page }) => {
     const { a } = await threeSessions(page)
-    await emit(page, requested(a, 'ra', LONG))
+    const command = long ? LONG : 'rm -rf build'
+    await emit(page, requested(a, 'ra', command))
     await expect(page.getByTestId('count-waiting')).toContainText('1')
-    await pressOnceShown(page, [], { where: '[data-testid="inbox-right"] [data-testid="approval-detail"]', says: LONG.trim() }, 'y', { opening: { id: a, waited } })
-    if (!locked) return expect.poll(() => answers(page)).toEqual(['ra:allow'])
+    const where = long ? '[data-testid="inbox-right"] [data-testid="approval-detail"]' : `[data-testid="inbox-approval-what-${a}"]`
+    await pressOnceShown(page, [], { where, says: command.trim() }, 'y', { opening: { id: a, waited }, frozen })
+    if (waited > 0) return expect.poll(() => answers(page)).toEqual(['ra:allow'])
     expect(await answers(page)).toEqual([])
-    await expect(page.getByTestId(`inbox-approve-open-${a}`)).toBeVisible()
-    await expect(page.getByTestId('inbox-right').getByTestId('approve-allow')).toBeEnabled()
+    await expect(long ? page.getByTestId('inbox-right').getByTestId('approve-allow') : page.getByTestId(`inbox-approve-allow-${a}`)).toBeEnabled()
+    await expect(page.getByTestId(`inbox-approve-open-${a}`)).toHaveCount(long ? 1 : 0)
     await page.keyboard.press('y')
     await expect.poll(() => answers(page)).toEqual(['ra:allow'])
   })
