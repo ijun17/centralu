@@ -163,8 +163,10 @@ describe('a message of the person whose fate is not known, with rows below it wh
     { what: 'was sent twice and the second arrived: that one is its row', unsure: 2, arrived: true, shown: ['L100', 'SENT', 'L102', 'SENT pending'] },
   ])('$what', ({ unsure, arrived, shown }) => {
     const stored = [said(100, 'L100'), ...(arrived ? [said(101, 'SENT', `mine-${unsure - 1}`)] : []), answered(102, 'L102')]
-    const have = around(...Array.from({ length: unsure }, sent))
-    expect(states(mergePage(have, messagesToChat(stored), stored))).toEqual(shown)
+    const waiting = Array.from({ length: unsure }, sent)
+    const merged = mergePage(around(...waiting), messagesToChat(stored), stored)
+    expect(states(merged)).toEqual(shown)
+    if (arrived) expect(merged.find((it) => it.storedSeq === 101)?.seq).toBe(waiting.at(-1)!.seq)
   })
 
   it('is not taken for an earlier message with the same words that is on hand', () => {
