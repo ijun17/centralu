@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Interruption, SessionState } from './entities.js'
 import { failureExcerpt, unheard } from './session-state.js'
-import { continuable, inInbox, readNumberOf, stopOfReadNumbered, stopSeen, turnStop, unseenStop, type StopMark } from './turn-stop.js'
+import { continuable, inInbox, stopSeen, turnStop, unseenStop, type StopMark } from './turn-stop.js'
 
 const stop = (state: SessionState, interruption?: Interruption | null) => turnStop({ state, interruption })
 
@@ -101,25 +101,22 @@ describe('what the Inbox lists of a session (owner, 2026-12-22)', () => {
 describe('a stop the person has seen (#3098)', () => {
   const quit: Interruption = { reason: 'quit', at: 3 }
 
-  it('is seen by a mark that names it, or by one from an older window that read the last row, and only once', () => {
-    const by = (mark: StopMark, interruption: Interruption = quit) => stopSeen({ state: 'idle', lastSeq: 5, interruption }, mark)
-    expect([4, 5, 6].map((seq) => by({ seq })?.seen ?? false)).toEqual([false, true, true])
+  it('is seen by a mark that names it, never by one that names none, and only once', () => {
+    const by = (mark: StopMark, interruption: Interruption = quit) => {
+      const row = { state: 'idle', lastSeq: 5, interruption }
+      return stopSeen(row, mark)
+    }
+    expect(by({ seq: 9 })).toBeNull()
     expect([2, 3, 4].map((at) => by({ seq: 9, at })?.seen ?? false)).toEqual([false, true, false])
     expect(by({ seq: 0, at: 3 })).toEqual({ ...quit, seen: true })
-    expect(by({ seq: 9 }, { ...quit, seen: true })).toBeNull()
-    expect(stopSeen({ state: 'working', lastSeq: 5, interruption: quit }, { seq: 9 })).toBeNull()
-    expect(stopSeen({ state: 'error', lastSeq: 5 }, { seq: 9 })).toBeNull()
-  })
-
-  it('of a build that kept a read number is seen when that number reached the last row', () => {
-    const seen = (lastReadSeq: number | undefined) => stopOfReadNumbered({ state: 'idle', lastSeq: 5, lastReadSeq, interruption: quit })?.seen ?? false
-    expect([undefined, 0, 4, 5, 6].map(seen)).toEqual([false, false, false, true, true])
-    expect(stopOfReadNumbered({ state: 'idle', lastSeq: 5, lastReadSeq: 5 })).toBeNull()
+    expect(by({ seq: 9, at: 3 }, { ...quit, seen: true })).toBeNull()
+    expect(stopSeen({ state: 'working', interruption: quit }, { at: 3 })).toBeNull()
+    expect(stopSeen({ state: 'error' }, { at: 3 })).toBeNull()
   })
 
   it('is seen in a turn too when it is a lost message and the mark names it (#3142)', () => {
     const lost: Interruption = { reason: 'interrupted', at: 3, undelivered: true }
-    const inTurn = (interruption: Interruption, mark: StopMark) => stopSeen({ state: 'working', lastSeq: 5, interruption }, mark)
+    const inTurn = (interruption: Interruption, mark: StopMark) => stopSeen({ state: 'working', interruption }, mark)
     expect(inTurn(lost, { seq: 0, at: 3 })).toEqual({ ...lost, seen: true })
     expect(inTurn(lost, { seq: 9 })).toBeNull()
     expect(inTurn({ reason: 'reconnecting', at: 3 }, { seq: 0, at: 3 })).toBeNull()
@@ -127,18 +124,6 @@ describe('a stop the person has seen (#3098)', () => {
 
   it('stays unseen when its machine goes away in a turn that began after a lost message (#3142)', () => {
     const interruption: Interruption = { reason: 'interrupted', at: 3, undelivered: true }
-    const listed = (i: Interruption) => {
-      const row = { state: 'working' as const, lastSeq: 5, interruption: i }
-      return stopOfReadNumbered(unheard({ ...row, lastReadSeq: readNumberOf(row) }))
-    }
-    expect(listed(interruption)).toEqual(interruption)
-    expect(readNumberOf({ state: 'working', lastSeq: 5, interruption: { reason: 'reconnecting', at: 3 } })).toBe(5)
-  })
-
-  it('is told to an older window as the one unread session', () => {
-    const unread = (s: Parameters<typeof readNumberOf>[0]) => s.lastSeq > readNumberOf(s)
-    expect(unread({ state: 'idle', lastSeq: 5, interruption: quit })).toBe(true)
-    expect(unread({ state: 'idle', lastSeq: 5, interruption: { ...quit, seen: true } })).toBe(false)
-    expect(unread({ state: 'waiting_input', lastSeq: 5 })).toBe(false)
+    expect(inInbox(unheard({ state: 'working', interruption }))).toBe(true)
   })
 })

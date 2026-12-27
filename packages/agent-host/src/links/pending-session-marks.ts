@@ -2,7 +2,7 @@ import { errorMessage, SessionInfo, stopSeen, type NormalizedEvent, type StopMar
 import { isObj } from '../kernel/json-value.js'
 import type { HeadersMirror, PendingSessionMark, PendingSessionMarkList } from './link-deps.js'
 
-const Stop = SessionInfo.pick({ state: true, interruption: true, lastSeq: true })
+const Stop = SessionInfo.pick({ state: true, interruption: true })
 
 type Host = {
   readonly machine: { readonly id: string; readonly name: string }

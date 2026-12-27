@@ -132,7 +132,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `readAutoCompact` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readAutoCompactChosen` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readNotifyPolicy` | `(raw: unknown): NotifyPolicy` | entities/preferences.ts |
-| `readNumberOf` | `(s: ReadNumbered): number` | turn-stop.ts |
 | `readPreset` | `(value: unknown): PermissionPreset` | entities/presets.ts |
 | `recordedRowKind` | `(e: NormalizedEvent): RecordedRowKind \| null` | transcript-rows.ts |
 | `releaseOf` | `(v: string): string` | semver.ts |
@@ -156,8 +155,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `signInStep` | `(d: Pick<ToolDescriptor, 'login'>, from: 'terminal' \| 'centralu' = 'terminal'): string` | entities/tools.ts |
 | `statesTurn` | `(e: NormalizedEvent): boolean` | session-state.ts |
 | `stepSessionState` | `(s: SessionStateFacts, event: NormalizedEvent, now: number): SessionStateStep` | session-state.ts |
-| `stopOfReadNumbered` | `(s: ReadNumbered): Interruption \| null` | turn-stop.ts |
-| `stopSeen` | `(s: Stopped & { lastSeq: number }, { seq, at }: StopMark): Interruption \| null` | turn-stop.ts |
+| `stopSeen` | `(s: Stopped, { at }: Pick<StopMark, 'at'>): Interruption \| null` | turn-stop.ts |
 | `storeWorkOf` | `(raw: unknown): StoreWork \| null` | store-work.ts |
 | `storeWorkWords` | `(work: Pick<StoreWork, 'doing'>, whose = 'its'): string` | store-work.ts |
 | `streamRowKind` | `(e: NormalizedEvent): StreamRowKind \| null` | transcript-rows.ts |
