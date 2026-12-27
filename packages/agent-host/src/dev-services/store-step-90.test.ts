@@ -39,6 +39,11 @@ describe('store step 90: a stop read by the number of its last row says itself t
     expect(listed(s)).toEqual(['rowless'])
   })
 
+  it('leaves no number by which a build up to beta.116 would take a later stop as seen', () => {
+    const s = open(90, at89({ read: { readTo: 5 }, working: { readTo: 5, state: 'working' }, rowless: { rows: 0, readTo: 5 } }))
+    expect(s.raw.prepare(`SELECT DISTINCT last_read_seq AS n FROM sessions`).all()).toEqual([{ n: 0 }])
+  })
+
   it('leaves a stop of a session in a turn, and what is no stop, as it was written', () => {
     const lost = JSON.stringify({ reason: 'interrupted', at: 5, undelivered: true })
     const kept: Record<string, Written> = {

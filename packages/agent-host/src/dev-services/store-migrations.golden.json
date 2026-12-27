@@ -2379,7 +2379,7 @@
       "auto_named": 1,
       "state": "idle",
       "is_orchestrator": 0,
-      "last_read_seq": 2,
+      "last_read_seq": 0,
       "waiting_since": null,
       "created_at": 300,
       "touched_paths": "[]",
