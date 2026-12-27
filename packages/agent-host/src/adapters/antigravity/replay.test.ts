@@ -50,6 +50,7 @@ async function turn(w: ReturnType<typeof world>, handle: Awaited<ReturnType<Anti
     if (e.type !== 'approval_request') return
     answered.add(e.requestId)
     handle.respondApproval(e.requestId, decide)
+    expect(handle.respondApproval(e.requestId, decide === 'deny' ? 'allow' : 'deny')).toBe(false)
   }
 }
 

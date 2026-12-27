@@ -4,6 +4,8 @@ import { PermissionPreset } from './presets.js'
 import { AgentDifficulty } from './tools.js'
 import { trimmed } from '../tolerant.js'
 
+export const APPROVAL_GONE = 'That approval request is already gone. Your answer was not used.'
+
 export const ApprovalDecision = z.enum(['allow', 'deny', 'always'])
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>
 

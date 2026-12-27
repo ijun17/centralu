@@ -31,8 +31,6 @@ export class HostCards {
 
   waiting: Extract<NormalizedEvent, { type: 'approval_request' }>[] = []
 
-  readonly answeredApprovals = new Map<string, string>()
-
   private readonly raisedWatchers = new Map<string, Set<() => void>>()
 
   watchRaised(sessionId: string, fn: () => void): () => void {
