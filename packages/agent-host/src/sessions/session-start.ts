@@ -35,7 +35,7 @@ function externalMissingReason(label: string, cwd: string): string {
   )
 }
 
-export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'dropSession' | 'emit' | 'handles' | 'meta' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> & Pick<HostValues, 'endpoint'> & { readonly sessionTexts: SessionTexts; readonly hook: HookPort; readonly hookOn: MiniappHookPort['isOn'] }
+export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'dropSession' | 'emit' | 'handles' | 'meta' | 'onConversation' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> & Pick<HostValues, 'endpoint'> & { readonly sessionTexts: SessionTexts; readonly hook: HookPort; readonly hookOn: MiniappHookPort['isOn'] }
 
 export type SessionStartsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'folderNotBeingRemoved' | 'openSession'>
@@ -44,11 +44,11 @@ export type SessionStartsOwn = {
   readonly cards: Pick<SessionCards, 'approvalRules'>
   readonly context: Pick<SessionContext, 'autoCompactPlan'>
   readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent' | 'settleState' | 'turnStarts'>
-  readonly externals: Pick<ExternalConversations, 'holderOf' | 'importHistory' | 'syncImportedHistory'>
+  readonly externals: Pick<ExternalConversations, 'importHistory' | 'syncImportedHistory'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'writeNote'>
   readonly launchInputs: Pick<LaunchInputs, 'assistantMemory' | 'assistantSkills' | 'settingFilesFor'>
   readonly launches: Pick<LaunchRecords, 'codeIntelligenceOffFor' | 'openedWithFor' | 'rememberLaunchSettings' | 'runningCostFor'>
-  readonly processes: Pick<SessionProcesses, 'handleSink' | 'leaving' | 'noticeTrustRestart' | 'running'>
+  readonly processes: Pick<SessionProcesses, 'handleSink' | 'leaving' | 'noticeTrustRestart' | 'resuming' | 'running'>
   readonly restartPolicy: Pick<RestartPolicy, 'continuingTurns' | 'restartReasons' | 'trustRestartNotice'>
   readonly tenure: Pick<HostTenure, 'lettingGo'>
   readonly toolQueries: Pick<ToolQueries, 'listCommands'>
@@ -133,7 +133,7 @@ export class SessionStarts {
     if (!adapter) throw rpcError(`Unknown tool: ${params.tool}`, 'tool_not_installed')
 
     if (params.resumeExternalId) {
-      const holder = this.own().externals.holderOf(params.resumeExternalId)
+      const holder = this.host.onConversation(params.tool, params.resumeExternalId)[0]
       if (holder) {
         throw rpcError(`This conversation is already open in the "${holder.name}" session — continue there`)
       }
@@ -146,7 +146,26 @@ export class SessionStarts {
     const permissionPreset = presetFromHub(params, this.modules().preferences.store.uiPreferences())
 
     this.own().access.folderNotBeingRemoved(params.cwd)
-    const start: StartInFlight = { projectId: params.projectId, cwd: params.cwd, row: null, early: [], resumes: params.resumeExternalId }
+    const prompted = params.initialPrompt && !params.fromScript ? truncate(params.initialPrompt) : null
+    const info: SessionInfo = {
+      id, projectId: params.projectId, kind: params.kind ?? 'worker', tool: params.tool, externalId: params.resumeExternalId ?? null,
+      scopeSessionIds: null, roleAppend: null,
+      appId: params.appId ?? null,
+      ...(askedBy ? { askedBy } : {}),
+      name: prompted ?? 'New session',
+      autoNamed: true, state: 'idle', lastSeq: 0,
+      createdAt: Date.now(), waitingSince: null, live: true,
+      model: params.model ?? null, effort: params.effort ?? null,
+      verbosity: params.verbosity ?? null,
+      serviceTier: params.serviceTier ?? null,
+      permissionPreset,
+      importedFrom: params.resumeExternalId ?? null,
+      worktree: null,
+      parentSessionId: null,
+      ...(params.fromHub ? { startedFromHub: true } : {}),
+      ...sessionLiveDefaults(),
+    }
+    const start: StartInFlight = { projectId: params.projectId, cwd: params.cwd, row: info, early: [] }
     this.host.starting.set(id, start)
     let worktree: Worktree | null = null
     let setupProblems: string[] = []
@@ -166,34 +185,16 @@ export class SessionStarts {
 
     const cwd = worktree?.path ?? params.cwd
     start.cwd = cwd
-
-    const namedByBranch = worktree && params.worktreeBranch ? worktree.branch : null
-    const info: SessionInfo = {
-      id, projectId: params.projectId, kind: params.kind ?? 'worker', tool: params.tool, externalId: null,
-      scopeSessionIds: null, roleAppend: null,
-      appId: params.appId ?? null,
-      ...(askedBy ? { askedBy } : {}),
-      name:
-        namedByBranch ??
-        (params.initialPrompt && !params.fromScript ? truncate(params.initialPrompt) : (worktree?.branch ?? 'New session')),
-      autoNamed: !namedByBranch, state: 'idle', lastSeq: 0,
-      createdAt: Date.now(), waitingSince: null, live: true,
-      model: params.model ?? null, effort: params.effort ?? null,
-      verbosity: params.verbosity ?? null,
-      serviceTier: params.serviceTier ?? null,
-      permissionPreset,
-      importedFrom: params.importHistory ? (params.resumeExternalId ?? null) : null,
-      worktree,
-      parentSessionId: worktree && params.askedBy ? params.askedBy : null,
-      ...(params.fromHub ? { startedFromHub: true } : {}),
-      ...sessionLiveDefaults(),
+    if (worktree) {
+      const name = params.worktreeBranch ? worktree.branch : (prompted ?? worktree.branch)
+      Object.assign(info, { worktree, parentSessionId: params.askedBy ?? null, name, autoNamed: !params.worktreeBranch })
     }
+
     info.level = from ? (from.level ?? null) : levelAtStart(info, this.host.meta)
     if ((params.personsPick || from?.starred) && !isAssistantKind(info.kind)) info.starred = true
 
     let handle: SessionHandle
     const discard = async () => (worktree && params.projectId ? this.own().worktree.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : [])
-    start.row = info
     this.own().apps.inheritOnly(id, limitedBy)
     try {
       const { parts, late } = await this.startTexts(info, params)
@@ -270,7 +271,7 @@ export class SessionStarts {
     }
 
     const began = this.forgotten.get(info)
-    if (params.importHistory && params.resumeExternalId) {
+    if (params.resumeExternalId) {
       await this.own().externals.importHistory(info, adapter, params.resumeExternalId, params.cwd)
     }
 
@@ -483,7 +484,7 @@ export class SessionStarts {
     const adapter = this.host.adapters.get(m.tool)
     if (!adapter) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noAdapter', tool: m.tool }) }
     if (!adapter.capabilities.resume) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noResume', tool: m.tool }) }
-    const resumeId = m.externalId ?? m.importedFrom
+    const resumeId = m.externalId
 
     if (!resumeId && this.host.store.messages.conversationAfter(m.id, this.host.store.settings.wholeNumberSetting(freshStartKey(m.id)) ?? -1)) {
       return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'lostId' }) }
@@ -494,7 +495,7 @@ export class SessionStarts {
     const cwd = this.own().access.cwdFor(m)
 
     if (resumeId) {
-      const holder = this.own().externals.holderOf(resumeId, sessionId)
+      const holder = this.host.onConversation(m.tool, resumeId).find((s) => s.id !== sessionId && (this.host.handles.has(s.id) || this.own().processes.resuming.has(s.id)))
       if (holder) {
         return {
           session: m,

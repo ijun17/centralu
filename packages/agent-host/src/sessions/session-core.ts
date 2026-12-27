@@ -1,6 +1,6 @@
 import { withoutToolRecord, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
-import { isAssistantRow } from './session-facts.js'
+import { holdsConversation, isAssistantRow } from './session-facts.js'
 import type { Store } from '../dev-services/store.js'
 import type { LinkedSessions } from '../kernel/linked-sessions.js'
 import type { SystemEnd } from '../lifecycle/system-end.js'
@@ -24,12 +24,13 @@ export type HostValues = {
   linkedReader: () => LinkedSessions | null
 }
 
-export type StartInFlight = { projectId: string | null; cwd: string; row: Readonly<SessionInfo> | null; early: NormalizedEvent[]; resumes?: string; ended?: Promise<unknown> }
+export type StartInFlight = { projectId: string | null; cwd: string; row: Readonly<SessionInfo> | null; early: NormalizedEvent[]; ended?: Promise<unknown> }
 
 export type SessionCore = {
   readonly meta: ReadonlyMap<string, Readonly<SessionInfo>>
   readonly starting: Map<string, StartInFlight>
   rowOf: (sessionId: string) => Readonly<SessionInfo> | null
+  onConversation: (tool: string, externalId: string) => Readonly<SessionInfo>[]
   putSession: (info: SessionInfo) => void
   writeSession: (m: Readonly<SessionInfo>, fields: Partial<SessionInfo>) => void
   saveIfChanged: (m: Readonly<SessionInfo>, save: () => void) => void
@@ -53,6 +54,8 @@ export class SessionTable {
   readonly meta: SessionCore['meta'] = this.rows
   readonly starting: SessionCore['starting'] = new Map()
   readonly rowOf: SessionCore['rowOf'] = (sessionId) => this.rows.get(sessionId) ?? this.starting.get(sessionId)?.row ?? null
+  readonly onConversation: SessionCore['onConversation'] = (tool, externalId) =>
+    [...this.rows.values(), ...[...this.starting.values()].flatMap((s) => s.row ?? [])].filter((m) => m.tool === tool && holdsConversation(m, externalId))
   private readonly live = new Map<string, SessionHandle>()
   readonly handles: SessionCore['handles'] = this.live
   readonly putHandle: SessionCore['putHandle'] = (sessionId, handle) => void this.live.set(sessionId, handle)

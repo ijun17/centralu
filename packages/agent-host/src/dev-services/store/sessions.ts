@@ -98,7 +98,7 @@ export class SessionRecords {
       turnByValue: unknown
       turnBySeq: number | null
     })>(
-        `SELECT s.id, s.project_id as projectId, s.tool, s.external_id as externalId, s.name,
+        `SELECT s.id, s.project_id as projectId, s.tool, COALESCE(s.external_id, s.imported_from) as externalId, s.name,
                 s.auto_named as autoNamed, s.state, s.is_assistant as isAssistant,
                 s.waiting_since as waitingSince, s.created_at as createdAt,
                 s.model, s.effort, s.verbosity, s.service_tier as serviceTier, s.permission_preset as permissionPreset, s.imported_from as importedFrom,
