@@ -683,33 +683,23 @@ describe('a stop the person has seen (#3098)', () => {
     const row = async () => ((await rpc('sessions.list', {})) as SessionInfo[]).find((x) => x.id === s.id)!
     return { s, stop, row }
   }
-  const unreadBefore3098 = (r: SessionInfo) => r.lastSeq > r.lastReadSeq!
 
   it.each(['sessions.markRead', 'sessions.clearError'])('%s marks it seen for every window and for the next start, and touches nothing else', async (method) => {
     const { s, stop, row } = await stopped()
     const before = await stop()
-    expect([inInbox(before), unreadBefore3098(before)]).toEqual([true, true])
+    expect(inInbox(before)).toBe(true)
     const mark = events.length
     await rpc(method, { sessionId: s.id, seq: before.lastSeq })
+    expect(events).toHaveLength(mark)
+    await rpc(method, { sessionId: s.id, seq: before.lastSeq, at: before.interruption!.at })
     const interruption = { ...before.interruption, seen: true }
     expect(events.slice(mark)).toEqual([{ type: 'interruption', sessionId: s.id, interruption }])
     const after = await row()
-    expect(after).toEqual({ ...before, interruption, lastReadSeq: before.lastSeq })
-    expect([inInbox(after), unreadBefore3098(after)]).toEqual([false, false])
+    expect(after).toEqual({ ...before, interruption })
+    expect(inInbox(after)).toBe(false)
     expect(store.sessions.listSessions().find((x) => x.id === s.id)!.interruption).toEqual(interruption)
-    await rpc(method, { sessionId: s.id, seq: before.lastSeq })
+    await rpc(method, { sessionId: s.id, seq: before.lastSeq, at: before.interruption!.at })
     expect(events).toHaveLength(mark + 1)
-  })
-
-  it('leaves a newer stop unseen when an older window gives the number of a row it read before it', async () => {
-    const { s, stop, row } = await stopped()
-    const first = await stop()
-    const second = await stop()
-    await rpc('sessions.markRead', { sessionId: s.id, seq: first.lastSeq })
-    expect(inInbox(await row())).toBe(true)
-    await rpc('sessions.markRead', { sessionId: s.id, seq: second.lastSeq })
-    expect(inInbox(await row())).toBe(false)
-    expect(inInbox(await stop())).toBe(true)
   })
 
   it.each(['sessions.markRead', 'sessions.clearError'])('%s for a stop leaves the next one unseen, though no row came between them', async (method) => {

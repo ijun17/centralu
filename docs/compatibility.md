@@ -53,12 +53,12 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   `takesSignInKey`**, from the window and from a hub on its link to
   a machine: the value never reaches a host that would refuse the call. Guard: `rpc-client.test.ts`,
   `links/links-lifecycle.test.ts`, `e2e/secret-host.spec.ts`.
-- **What is left of sessions counting their rows as read** (`lastReadSeq`, the column `last_read_seq`; now
-  [seen](domain-model.md)): `sessions.list` still carries the number, worked out from the stop for an older window
-  (`readNumberOf`), a stop listed by an older host or read by an older build of the store is seen by it
-  (`stopOfReadNumbered`), and a mark without `at`, from an older window, is one for the last row it read. All three go once
-  `MIN_SUPPORTED_VERSION` is a build whose marks have `at`, and the column, which nothing writes, in a contract step after
-  that. Guard: `turn-stop.test.ts`, `store-older-builds.test.ts`.
+- **What is left of sessions counting their rows as read** (now [seen](domain-model.md)): a computer on a build up to
+  0.1.0-beta.116 lists `lastReadSeq`, and the hub drops it from its copy when it hears a stop, or a window or hub of such
+  a build would take that stop as seen (`links/session-mirror.ts`). `sessions.markRead` still carries `seq`, which those
+  builds require; only `at` marks a stop. Both go once `MIN_SUPPORTED_VERSION` is a later build. The column
+  `last_read_seq`, which they read and step 90 turned into `seen`, goes in a contract step one release after that step.
+  Guard: `links/linked-mirror-state.test.ts`, `store-step-90.test.ts`; `seq` UNGUARDED.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
   needs: the launcher reading an older `serve.json`, and the hub pairing with a launcher that has no `--pair`. Guard:

@@ -832,15 +832,6 @@ describe('the hub router', () => {
       expect(await router.handle('sessions.list', {})).toEqual([expect.objectContaining({ id: 'm1.a', state: 'working' })])
     })
 
-    it('says a stop is read when the list of a machine that is away gave its read number at the last row', async () => {
-      const { router, localAnswers, m1 } = rig()
-      localAnswers['sessions.list'] = []
-      m1.reachable = false
-      const stopped = { state: 'waiting_input', lastSeq: 5, interruption: { reason: 'quit', at: 1 } }
-      m1.mirror.sessions = [session('a', { ...stopped, lastReadSeq: 5 }), session('b', { ...stopped, lastReadSeq: 4 }), session('c', stopped)]
-      expect(((await router.handle('sessions.list', {})) as { lastReadSeq: number }[]).map((s) => s.lastReadSeq)).toEqual([5, 4, 4])
-    })
-
     it('falls back to the mirror when the machine fails mid-read', async () => {
       const { router, localAnswers, m1 } = rig()
       localAnswers['projects.list'] = []

@@ -44,19 +44,10 @@ export function lossWithoutStop(i: Interruption | null | undefined, at = i?.at):
 
 export type StopMark = { seq: number; at?: number }
 
-export function stopSeen(s: Stopped & { lastSeq: number }, { seq, at }: StopMark): Interruption | null {
+export function stopSeen(s: Stopped, { at }: Pick<StopMark, 'at'>): Interruption | null {
   const i = s.interruption
-  return i && (at === undefined ? unseenStop(s) && seq >= s.lastSeq : at === i.at && (unseenStop(s) || unseenLoss(i))) ? { ...i, seen: true } : null
+  return i && at === i.at && (unseenStop(s) || unseenLoss(i)) ? { ...i, seen: true } : null
 }
 
 export const inInbox = (s: CardFacts & Stopped): boolean =>
   needsAnswer(s) || s.interruption?.reason === 'reconnecting' || unseenStop(s) || (s.state === 'error' && !s.interruption)
-
-type ReadNumbered = Stopped & { lastSeq: number; lastReadSeq?: number }
-
-export const readNumberOf = (s: ReadNumbered): number => (unseenStop(s) || unseenLoss(s.interruption) ? s.lastSeq - 1 : s.lastSeq)
-
-export function stopOfReadNumbered(s: ReadNumbered): Interruption | null {
-  const i = s.interruption ?? null
-  return s.lastReadSeq === undefined ? i : (stopSeen(s, { seq: s.lastReadSeq }) ?? i)
-}

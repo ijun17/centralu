@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { RpcMethods, SessionInfo, callBudgetMs, readNumberOf, stopOfReadNumbered, unheard, type RpcMethodName, type StopMark } from '@cc/protocol'
+import { RpcMethods, callBudgetMs, unheard, type RpcMethodName, type StopMark } from '@cc/protocol'
 import type { CallContext } from '../transport/server.js'
 import { decodeNumber, encodeNumber, findMachine, qualifiedMachine } from './machine-ids.js'
 import { awaySentence, windowAwaySentence } from './machine-reach.js'
@@ -12,14 +12,7 @@ import { raceTimeout } from '../timing.js'
 
 export type RpcHandler = (method: string, params: unknown, ctx?: CallContext) => Promise<unknown>
 
-const ReadNumbered = SessionInfo.pick({ state: true, interruption: true, lastSeq: true, lastReadSeq: true })
-
-function asLastHeard(s: unknown): unknown {
-  if (!isObj(s)) return s
-  const row = unheard(s)
-  const read = ReadNumbered.safeParse(row)
-  return read.success ? { ...row, lastReadSeq: readNumberOf({ ...read.data, interruption: stopOfReadNumbered(read.data) }) } : row
-}
+const asLastHeard = (s: unknown): unknown => (isObj(s) ? unheard(s) : s)
 
 export interface RoutedMachine {
   readonly id: string
