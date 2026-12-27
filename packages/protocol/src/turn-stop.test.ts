@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Interruption, SessionState } from './entities.js'
 import { failureExcerpt, unheard } from './session-state.js'
-import { continuable, inInbox, stopSeen, turnStop, type StopMark } from './turn-stop.js'
+import { continuable, inInbox, stopSeen, turnStop, unseenStop, type StopMark } from './turn-stop.js'
 
 const stop = (state: SessionState, interruption?: Interruption | null) => turnStop({ state, interruption })
 
@@ -13,6 +13,13 @@ describe('turnStop: why the last turn stopped, from what the host said (#698, #1
     expect(stop('idle', { reason: 'reconnecting', at: 1 })).toBeNull()
     expect(stop('waiting_input')).toBeNull()
     expect(stop('idle', null)).toBeNull()
+  })
+
+  it('waits its turn behind a card that stands at rest, seen or not (#3328)', () => {
+    const stopped = { state: 'waiting_input' as const, interruption: { reason: 'quit' as const, at: 1 } }
+    expect([turnStop(stopped)?.kind, unseenStop(stopped)]).toEqual(['stopped', true])
+    const asked = { ...stopped, pendingApproval: { requestId: 'r1' } }
+    expect([turnStop(asked), unseenStop(asked)]).toEqual([null, false])
   })
 
   it('is a wait while Centralu continues it by itself, whatever the state it rests in', () => {

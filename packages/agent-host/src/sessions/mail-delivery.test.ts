@@ -6,6 +6,7 @@ import { PERSON } from '../kernel/address.js'
 import type { HostMail } from '../mail/port.js'
 import { MAIL_ACCEPT_MS, MAIL_KEPT_MS } from '../mail/mail.test-helpers.js'
 import { FakeHandle, managerWorld } from './manager.test-helpers.js'
+import { testHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 
@@ -94,13 +95,31 @@ describe('a session at rest is woken by mail', () => {
   it('mail for a session with a card standing waits: it is never taken as the answer, and goes once the card is answered', async () => {
     const worker = await create()
     handleOf(worker.id).emitApproval('req-1')
-    expect(w.mgr.table.sessionInfo(worker.id)?.state).toBe('waiting_approval')
+    expect(w.mgr.table.sessionInfo(worker.id)?.pendingApproval).toMatchObject({ requestId: 'req-1' })
     personTask(worker.id, 'after the card')
     await due(worker.id)
     expect(handleOf(worker.id).sent).toEqual([])
     handleOf(worker.id).respondApproval('req-1', 'deny')
     await settle()
     expect(handleOf(worker.id).sent.filter((t) => t.includes('> after the card'))).toHaveLength(1)
+  })
+
+  it('a card that outlives its turn holds back mail and sleep, and both go on after its answer (#3340)', async () => {
+    Object.assign(w.adapter.capabilities, { backgroundTasks: true })
+    const worker = await create()
+    handleOf(worker.id).send('working')
+    handleOf(worker.id).emitApproval('req-1')
+    handleOf(worker.id).finishTurn()
+    expect(w.mgr.table.sessionInfo(worker.id)).toMatchObject({ state: 'waiting_input', pendingApproval: { requestId: 'req-1' } })
+    personTask(worker.id, 'after the card')
+    await due(worker.id)
+    expect(await w.mgr.processes.sleepSession(worker.id)).toBe(false)
+    expect(handleOf(worker.id).sent).toEqual(['working'])
+    handleOf(worker.id).respondApproval('req-1', 'deny')
+    await settle()
+    expect(handleOf(worker.id).sent.filter((t) => t.includes('> after the card'))).toHaveLength(1)
+    handleOf(worker.id).finishTurn()
+    expect(await w.mgr.processes.sleepSession(worker.id)).toBe(true)
   })
 })
 
@@ -211,6 +230,110 @@ describe('what a session is to the delivery', () => {
 
 })
 
+describe("the person's own mail stands in the conversation when it is sent (#3361)", () => {
+  const words = (id: string) =>
+    stored(id).flatMap((row) => {
+      const p = row.payload as { text?: string; mail?: { messageId: string }[]; summary?: { title: string } }
+      return p.mail ? p.mail.map((d) => d.messageId) : [p.summary?.title ?? p.text ?? '']
+    })
+  const inACall = async () => {
+    const { id } = await create()
+    handleOf(id).send('go')
+    handleOf(id).emitToolCall('Bash', 'a long command')
+    return id
+  }
+
+  it('while a call runs, in a tool that takes no input during a turn: once, where it was sent, above what the agent does after', async () => {
+    const id = await inACall()
+    const first = send(PERSON, id, 'also the docs')
+    const second = send(PERSON, id, 'and the tests')
+    expect(words(id)).toEqual(['echo:go', 'a long command', first.id, second.id])
+    handleOf(id).emitDelta('more of the turn')
+    handleOf(id).finishTurn()
+    await settle()
+    const given = handleOf(id).sent.at(-1)!
+    expect([first.id, second.id].every((mailId) => given.includes(mailId))).toBe(true)
+    expect(words(id)).toEqual(['echo:go', 'a long command', first.id, second.id, 'more of the turn', expect.stringContaining('echo:')])
+  })
+
+  it('as a chat message does: a text being written is closed above it and goes on below', async () => {
+    const id = await inACall()
+    handleOf(id).emitDelta('one ')
+    const mailed = send(PERSON, id, 'also the docs')
+    handleOf(id).emitDelta('two ')
+    await w.mgr.inputs.send(id, 'a chat message')
+    expect(words(id).slice(2)).toEqual(['one ', mailed.id, 'two ', 'a chat message', 'echo:a chat message'])
+  })
+
+  it('while a card waits', async () => {
+    const { id } = await create()
+    handleOf(id).emitApproval('req-1')
+    const mailed = send(PERSON, id, 'after the card')
+    expect(words(id).at(-1)).toBe(mailed.id)
+    expect(w.mgr.table.sessionInfo(id)?.pendingApproval).toMatchObject({ requestId: 'req-1' })
+  })
+
+  it('while the session sleeps, before it wakes', async () => {
+    Object.assign(w.adapter.capabilities, { backgroundTasks: true })
+    const { id } = await create()
+    expect(await w.mgr.processes.sleepSession(id)).toBe(true)
+    const mailed = send(PERSON, id, 'wake up')
+    expect(words(id)).toEqual([mailed.id])
+    expect(w.mgr.table.isLive(id)).toBe(false)
+    await vi.waitFor(() => expect(handleOf(id).sent.some((t) => t.includes('> wake up'))).toBe(true))
+    expect(words(id).filter((t) => t === mailed.id)).toHaveLength(1)
+  })
+
+  it('once over a restart of the host between the sending and the reading', async () => {
+    const id = await inACall()
+    const mailed = send(PERSON, id, 'also the docs')
+    expect(words(id).at(-1)).toBe(mailed.id)
+    m.delivery.stop()
+    await w.mgr.tenure.disposeAll()
+    const next = testHost(w.store, w.adapters, () => {})
+    const again = wireHostMail(next, w.store, { now: () => clock.t })
+    await settle()
+    again.delivery.stop()
+    expect(handleOf(id).sent.at(-1)).toContain(mailed.id)
+    expect(words(id).filter((t) => t === mailed.id)).toHaveLength(1)
+  })
+
+  it("alone: the mail of a session and of Centralu that waits beside it has its line where it is given, without the person's", async () => {
+    const id = await inACall()
+    const own = send(PERSON, id, 'from me')
+    const theirs = send(addressOf((await create()).id), id, 'from a session')
+    const notice = m.mailbox.notice(addressOf(id), { body: 'from Centralu', facts: {} })!
+    const persons = { text: '1 message from the person', mail: [{ messageId: own.id }] }
+    expect(mailLines(id).map((row) => row.payload)).toMatchObject([persons])
+    handleOf(id).finishTurn()
+    await settle()
+    expect(mailLines(id).map((row) => row.payload)).toMatchObject([persons, { text: '2 messages from a session and Centralu', mail: [{ messageId: theirs.id }, { messageId: notice.id }] }])
+  })
+
+  it('one handed over before it was read keeps its line, and has one in the session that took over once it is given there', async () => {
+    const [from, to] = [await inACall(), await inACall()]
+    const mailed = send(PERSON, from, 'also the docs')
+    m.mailbox.handoffs.handOver(addressOf(from), addressOf(to), 'all')
+    expect(words(from)).toContain(mailed.id)
+    expect(words(to)).not.toContain(mailed.id)
+    handleOf(to).finishTurn()
+    await settle()
+    expect(words(to).filter((t) => t === mailed.id)).toHaveLength(1)
+  })
+
+  it('wakes a session whose tool was changed since: the line is no conversation that was lost', async () => {
+    const id = await inACall()
+    handleOf(id).finishTurn()
+    await w.mgr.processes.switchTool(id, 'codex')
+    expect(w.mgr.table.sessionInfo(id)).toMatchObject({ tool: 'codex', externalId: null })
+    const mailed = send(PERSON, id, 'go on')
+    expect(words(id).at(-1)).toBe(mailed.id)
+    await settle()
+    expect(read.row(mailed.id, addressOf(id))).toMatchObject({ deliveredAt: expect.any(Number), lastError: null })
+    expect(w.codexAdapter.handleOf(id)!.sent.at(-1)).toContain(mailed.id)
+  })
+})
+
 describe('a mail given to a turn that runs, to a tool that tells when it read it (#3044)', () => {
   const inTurn = async () => {
     const { id } = await create()
@@ -239,7 +362,7 @@ describe('a mail given to a turn that runs, to a tool that tells when it read it
 
   it('is not counted as given while a command runs on, and is given once, with one line and no failure, when the tool reads it after', async () => {
     const { id, inputs, deliveredAt } = await inTurn()
-    const m1 = personTask(id, 'also the docs')
+    const m1 = send(addressOf((await create()).id), id, 'also the docs')
     await handOver(id)
     await later(10 * MAIL_ACCEPT_MS)
     expect(inputs).toHaveLength(1)

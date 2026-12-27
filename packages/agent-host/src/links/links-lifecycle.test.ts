@@ -31,15 +31,45 @@ describe('a hub linked to another host (#82)', () => {
     expect(u.events().find((e) => e.requestId === 'r-newer')!.detail).toMatchObject({ kind: 'other', about: 'unknown_card' })
     const answered: [string, string][] = []
     const real = remote.mgr.inputs.respondApproval.bind(remote.mgr.inputs)
-    remote.mgr.inputs.respondApproval = ((id: string, requestId: string, decision: string, ...rest: unknown[]) => {
+    remote.mgr.inputs.respondApproval = (id, requestId, decision, ...rest) => {
       answered.push([requestId, decision])
-      return (real as (...a: unknown[]) => unknown)(id, requestId, decision, ...rest)
-    })
+      return real(id, requestId, decision, ...rest)
+    }
     await expect(u.call('agents.respondApproval', { sessionId: s.id, requestId: 'r-newer', decision: 'always' })).rejects.toThrow(/cannot be allowed always/)
     await u.call('agents.respondApproval', { sessionId: s.id, requestId: 'r-known', decision: 'always' }).catch(() => {})
     await u.call('agents.respondApproval', { sessionId: s.id, requestId: 'r-newer', decision: 'allow' }).catch(() => {})
     await eventually(() => answered.length === 2)
     expect(answered).toEqual([['r-known', 'always'], ['r-newer', 'allow']])
+  })
+
+  it.each(['hub', 'its own'])("a linked session's cards take one answer from the windows of both computers, the first one: %s window first (#3343)", async (first) => {
+    const remote = await remoteHost()
+    await trustedProject(remote.mgr, folder())
+    const hub = await hubHost(() => lineFor(remote.port))
+    await eventually(() => status(hub) === 'connected')
+    const [far, near] = [await ui(hub.port), await ui(remote.port)]
+    const [project] = await far.call('projects.list')
+    const s = await far.call('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude' })
+    const localId = s.id.slice(3)
+    const windows = [
+      (requestId: string, decision: string) => far.call('agents.respondApproval', { sessionId: s.id, requestId, decision }),
+      (requestId: string, decision: string) => near.call('agents.respondApproval', { sessionId: localId, requestId, decision }),
+    ]
+    const [one, other] = first === 'hub' ? windows : windows.reverse()
+    const resolved = (u: typeof far, requestId: string) => u.events().filter((e) => e.type === 'approval_resolved' && e.requestId === requestId).map((e) => e.decision)
+    for (const [requestId, decision, later] of [['own-1', 'allow', 'allow'], ['own-2', 'deny', 'allow'], ['own-3', 'allow', 'deny']] as const) {
+      const done = remote.mgr.cards.hostCards.askHost(localId, { kind: 'other', raw: 'May I?' }, undefined, { requestId })
+      await eventually(() => far.events().some((e) => e.type === 'approval_request' && e.requestId === requestId))
+      expect([await one!(requestId, decision), await other!(requestId, later)]).toEqual([{ ok: true, used: true }, { ok: true, used: false }])
+      expect(await done).toBe(decision)
+      await eventually(() => [far, near].every((u) => resolved(u, requestId).length > 0))
+      expect([far, near].map((u) => resolved(u, requestId))).toEqual([[decision], [decision]])
+    }
+    const stop = new AbortController()
+    const withdrawn = remote.mgr.cards.hostCards.askHost(localId, { kind: 'other', raw: 'May I?' }, stop.signal, { requestId: 'own-4' })
+    stop.abort()
+    for (const answer of windows) await expect(answer('own-4', 'allow')).rejects.toThrow('That approval request is already gone. Your answer was not used.')
+    expect(await withdrawn).toBeNull()
   })
 
   it('works a remote session end to end: lists, create, send, approve, with ids qualified and events under the hub’s numbers', async () => {

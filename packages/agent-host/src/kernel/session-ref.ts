@@ -1,10 +1,10 @@
-import { sidebarParentOf, displayName } from '@cc/protocol'
+import { sidebarParentOf, displayName, saidState, type CardFacts } from '@cc/protocol'
 import { trustedJsonText } from './json-value.js'
 import { find } from './find.js'
 import { call, FILL } from './call-shape.js'
 import type { AcrossFact } from './across-fact.js'
 
-export type SessionRow = {
+export type SessionRow = CardFacts & {
   id: string
   name: string
   project: string | null
@@ -75,7 +75,7 @@ export function sessionLabel(s: Pick<SessionRow, 'id' | 'name'>): string {
 }
 
 export function sessionLine(s: SessionRow): string {
-  return `${sessionLabel(s)} · ${s.archived ? 'archived' : s.state}${s.project ? ` · ${s.project}` : ''}${s.machine ? ` · on ${s.machine}` : ''}`
+  return `${sessionLabel(s)} · ${s.archived ? 'archived' : saidState(s)}${s.project ? ` · ${s.project}` : ''}${s.machine ? ` · on ${s.machine}` : ''}`
 }
 
 export type Resolved =

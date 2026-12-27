@@ -4,8 +4,7 @@ import type { ToolRegistry } from './tool-registry.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
 import type { SettingsHand } from './ports.js'
-import { FORMAT_CHARS, SESSION_NAME_HIDDEN, applyBackgroundTasks, displayName, stopSeen, type StopMark } from '@cc/protocol'
-import { inTurn } from '../idle.js'
+import { FORMAT_CHARS, SESSION_NAME_HIDDEN, applyBackgroundTasks, cardOrTurn, displayName, stopSeen, type StopMark } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionsModules } from './other-modules.js'
 
@@ -72,7 +71,7 @@ export class SessionSettings {
 
     let applied: SettingsApplied = 'saved'
     if (drifted && handle) {
-      if (inTurn(m.state) || this.own().restartPolicy.waitsForInput(sessionId, m)) {
+      if (cardOrTurn(m) !== null || this.own().restartPolicy.waitsForInput(sessionId, m)) {
         this.own().restartPolicy.restartAfterTurn.add(sessionId)
         applied = 'after_turn'
       } else {

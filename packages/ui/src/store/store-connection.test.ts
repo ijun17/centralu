@@ -527,14 +527,14 @@ describe('reconnect recovery against live events', () => {
     mock.emit({ type: 'approval_request', sessionId: 'rl-c', requestId: 'rq-1', detail: { kind: 'command', command: 'make' } } as never)
     const live = useStore.getState().sessions['rl-c']!
     expect(live.pendingApproval).not.toBeNull()
-    expect(live.state).toBe('waiting_approval')
+    expect(live.waitingSince).not.toBeNull()
     list.release()
     await settle()
 
     const after = useStore.getState().sessions['rl-c']!
     expect(after.name).toBe('renamed in the gap')
     expect(after.pendingApproval).toEqual(live.pendingApproval)
-    expect(after.state).toBe('waiting_approval')
+    expect(after.waitingSince).toBe(live.waitingSince)
   })
 
   it('a session deleted by a live event while the list is out is not brought back by its older row', async () => {

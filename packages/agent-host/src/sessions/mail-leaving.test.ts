@@ -20,7 +20,6 @@ function world() {
   const own = () => ({
     access: { openSession: () => {}, notBeingRemoved: () => {} },
     apps: { rootAppsNotice: () => null, startTexts: { takeOff: () => [] } },
-    cards: { cardRests: { turnAsked: () => {}, resting: () => false } },
     processes: {
       resuming: new Set<string>(),
       processesClosing: new Set<string>(),

@@ -46,7 +46,7 @@ describe('a session whose process is being restarted (#2994)', () => {
     expect(session().pendingApproval?.requestId).toBe('xp-1')
     close()
     await restarting
-    expect(session()).toMatchObject({ live: true, state: 'waiting_approval', pendingApproval: { requestId: 'xp-1' } })
+    expect(session()).toMatchObject({ live: true, state: 'idle', pendingApproval: { requestId: 'xp-1' } })
     w.mgr.inputs.respondApproval(id, 'xp-1', 'allow')
     expect(await asked).toBe('allow')
     expect(session()).toMatchObject({ pendingApproval: null })

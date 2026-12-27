@@ -66,7 +66,7 @@ export class HandoffNotes {
       const p = r.payload as { type?: string; failed?: boolean }
       if (r.kind === 'marker' && p.type === 'compaction' && !p.failed) pivotSeq = r.seq
     }
-    const externalId = m.externalId ?? m.importedFrom
+    const { externalId } = m
     const summary = externalId
       ? ((await this.host.adapters.get(m.tool)?.lastCompactSummary?.(externalId).catch(() => null)) ?? null)
       : null

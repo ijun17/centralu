@@ -46,7 +46,7 @@ export function truncate(s: string, max = 40): string {
   return oneLineText(s, max)
 }
 
-export type ExternalConversationsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'>
+export type ExternalConversationsHost = Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store' | 'writeSession'>
 
 export type ExternalConversationsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor'>
@@ -112,16 +112,8 @@ export class ExternalConversations {
     return this.modules().projects.registry.trustGate(null, projectId, 'starting sessions') ?? this.own().toolRegistry.refusal(tool, { projectTrusted: true })
   }
 
-  holderOf(externalId: string, exceptSessionId?: string): SessionInfo | null {
-    for (const s of this.host.meta.values()) {
-      if (s.id === exceptSessionId || !this.host.handles.has(s.id)) continue
-      if (holdsConversation(s, externalId)) return s
-    }
-    return null
-  }
-
   async syncImportedHistory(info: Readonly<SessionInfo>, adapter: AgentAdapter): Promise<number> {
-    const externalId = info.externalId ?? info.importedFrom
+    const { externalId } = info
     if (!adapter.readExternalHistory || !externalId || !this.worthReading(info, adapter)) return 0
     if (this.own().processes.startRefusal(info)) return 0
     const cwd = this.own().access.cwdFor(info)
@@ -250,7 +242,7 @@ export class ExternalConversations {
 
   stampExternalSynced(sessionId: string): void {
     const m = this.host.meta.get(sessionId)
-    if (!m || !(m.externalId ?? m.importedFrom)) return
+    if (!m?.externalId) return
     if (!this.host.adapters.get(m.tool)?.capabilities.exclusiveWriter) return
     this.host.store.settings.setAppSetting(externalSyncedKey(sessionId), String(Date.now()))
   }

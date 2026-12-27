@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isInTurn } from '@cc/protocol'
+import { cardOrTurn } from '@cc/protocol'
 import type { ActOutcome } from '../sessions/port.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
@@ -67,7 +67,7 @@ async function actOn(action: 'stop' | 'archive', args: { sessionId: string }, ct
     return toolRefusal(verb, `${sessionLabel(s)} was started by ${by}, not by you. You can ${action} only sessions you started.`, `mail it, ${call('mail', 'send', { to: shortId(s.id), kind: 'ask', text: FILL })}, or ask the person.`)
   }
   if (s.archived) return toolDone(`${sessionLabel(s)} is already archived; nothing changed. It can still be read with ${sessionsCall('read', { sessionId: shortId(s.id) })}.`)
-  if (action === 'stop' && !isInTurn(s.state)) return toolDone(`${sessionLabel(s)} is already resting; nothing changed.`)
+  if (action === 'stop' && cardOrTurn(s) === null) return toolDone(`${sessionLabel(s)} is already resting; nothing changed.`)
   return actedText(action === 'stop' ? await ctx.sessions.stop(ctx.sessionId, s.id) : await ctx.sessions.archive(ctx.sessionId, s.id), verb, s, ctx)
 }
 

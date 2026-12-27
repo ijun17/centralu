@@ -12,7 +12,6 @@ const NAMED: Record<string, string> = {
   'context.observe': 'compactEvent',
   'context.selfCompaction': 'selfCompaction',
   'context.modelWindows': 'modelWindows',
-  'cards.cardRests': 'cardRests',
   'cards.hostCards': 'hostCards',
   'children.children': 'children',
   'processes.running': 'running',

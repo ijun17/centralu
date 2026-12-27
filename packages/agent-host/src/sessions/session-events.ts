@@ -9,9 +9,9 @@ import { relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { SessionRecord } from './session-record.js'
 import type { SessionCards } from './cards/port.js'
-import type { Interruption, NormalizedEvent, SessionInfo, TurnBy, TurnWho } from '@cc/protocol'
+import type { Interruption, NormalizedEvent, SessionInfo, SessionState, TurnBy, TurnWho } from '@cc/protocol'
 import { TurnStarts, type InputSource } from './turn-starts.js'
-import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, streamRowKind, type LiveStateFields, newInputId } from '@cc/protocol'
+import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, cardOrTurn, closesCard, needsAnswer, nextContext, nextStateFor, opensCard, statesTurn, streamRowKind, type LiveStateFields, newInputId } from '@cc/protocol'
 import { withAttachmentPaths, type SessionHandle } from '../adapters/contract.js'
 import { gitHeadSha } from '../dev-services/git.js'
 import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.js'
@@ -36,7 +36,7 @@ export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'e
 export type SessionEventsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'notBeingRemoved' | 'openSession'>
   readonly apps: Pick<SessionAppWiring, 'lateTexts' | 'rootAppsNotice' | 'startTexts'>
-  readonly cards: Pick<SessionCards, 'cardRests' | 'hostCards'>
+  readonly cards: Pick<SessionCards, 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
   readonly context: Pick<SessionContext, 'contextMeter' | 'modelWindows' | 'observe' | 'selfCompaction'>
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
@@ -49,6 +49,8 @@ export type SessionEventsOwn = {
   readonly turnContinue: Pick<TurnContinue, 'armAfter' | 'cutTurnWaits' | 'hold' | 'lost' | 'observe' | 'personContinues' | 'supersede'>
 }
 
+export const ASK_WINDOW_MS = 60_000
+
 export type InputGiven = {
   attachments?: Attachment[]
   fromApp?: AppMessageSource
@@ -60,7 +62,7 @@ export type InputGiven = {
 
 type TurnStarter = ReturnType<SessionChildren['children']['turnEnded']>
 
-type Applied = { seq: number | null; storedTextLength?: number | undefined; endedTurn: boolean; interruptionBefore?: Interruption | null; by?: TurnBy | null }
+type Applied = { seq: number | null; storedTextLength?: number | undefined; endedTurn: boolean; rest?: SessionState | undefined; interruptionBefore?: Interruption | null; by?: TurnBy | null }
 
 const NOT_APPLIED: Applied = { seq: null, endedTurn: false }
 
@@ -86,6 +88,7 @@ export class SessionEvents {
   onEvent(raw: NormalizedEvent, from: SessionHandle | null = null): void {
     const e = this.admit(raw, from)
     if (e === null) return
+    if (this.opensAskedTurn(e)) this.onEvent({ type: 'state_change', sessionId: e.sessionId, state: 'working' })
     if (e.type === 'state_change' && e.state === 'working') {
       const started = this.host.handles.get(e.sessionId)?.turnStartInputs?.()
       if (Array.isArray(started)) this.turnStarts.opened(e.sessionId, started, this.host.meta.get(e.sessionId)?.turnBy ?? null)
@@ -100,7 +103,7 @@ export class SessionEvents {
       this.host.emit({ type: 'interruption', sessionId: e.sessionId, interruption: nowInterrupted })
     }
     this.host.emit(this.said(e, applied, applied.by ? { ...owned, by: applied.by } : owned))
-    this.closeIntoRest(e)
+    if (applied.rest && e.sessionId) this.host.emit({ type: 'state_change', sessionId: e.sessionId, state: applied.rest })
     if (applied.endedTurn && e.sessionId) this.answerTurnEnd(e, e.sessionId, end, nowInterrupted)
     if (e.sessionId) this.afterEvent(e, e.sessionId, applied.endedTurn)
   }
@@ -109,6 +112,7 @@ export class SessionEvents {
     let e = raw.type === 'files_touched' ? this.projectRelative(raw) : raw
     if (from && e.type === 'background_tasks' && this.host.handles.get(e.sessionId) !== from) return this.setAsideTasks(e)
     if (from && e.sessionId && this.host.handles.get(e.sessionId) !== from && !CLOSES_ON_SCREEN.has(e.type)) return null
+    if (from && opensCard(e) && this.own().processes.processesClosing.has(from.sessionId)) return null
     if (e.type === 'error') e = this.own().turnContinue.hold(e)
     if (e.sessionId) this.own().turnContinue.observe(e)
     const start = e.sessionId ? this.host.starting.get(e.sessionId) : undefined
@@ -116,6 +120,7 @@ export class SessionEvents {
       start.early.push(e)
       return null
     }
+    if (this.own().cards.hostCards.queued(e)) return null
     if (e.type === 'subagent_event') {
       this.own().record.recordSubagentStep(e)
       return null
@@ -156,10 +161,9 @@ export class SessionEvents {
     const handle = this.host.handles.get(m.id)
     if (handle?.externalId && m.externalId !== handle.externalId) this.host.writeSession(m, { externalId: handle.externalId })
     const wasBusy = inTurn(m.state)
+    const answered = needsAnswer(m) && closesCard(e) && !this.own().cards.hostCards.waiting.some((w) => w.sessionId === m.id)
     const turnEnds = () => wasBusy && !inTurn(m.state)
-    const before = m.state
     this.applyStateHint(e, m)
-    this.own().cards.cardRests.note(e, m.id, before)
     const interruptionBefore = m.interruption ?? null
     this.own().interruptions.trackInterruption(e, m, turnEnds())
     this.own().turnContinue.armAfter(e, m, turnEnds())
@@ -175,15 +179,14 @@ export class SessionEvents {
     const storedTextLength = streamRowKind(e) ? record.streams.get(m.id)?.text.length : undefined
     if (e.type === 'tool_call' || e.type === 'tool_result') this.observeCommit(e, m)
     this.host.saveIfChanged(m, () => this.host.store.sessions.upsertSession(m))
-    return { seq, storedTextLength, endedTurn, interruptionBefore, by }
+    return { seq, storedTextLength, endedTurn, rest: answered && cardOrTurn(m) === null && m.state !== 'error' ? m.state : undefined, interruptionBefore, by }
   }
 
   private asleep(sessionId: string, from: SessionHandle): void {
     this.settleProcess(sessionId, from)
     this.forgetProcess(sessionId)
     const m = this.host.meta.get(sessionId)
-    const hostCard = !!m?.pendingApproval && this.own().cards.hostCards.isHostAsk(m.pendingApproval.requestId)
-    if (m && inTurn(m.state) && !hostCard) this.onEvent({ type: 'state_change', sessionId, state: 'waiting_input' })
+    if (m && inTurn(m.state)) this.onEvent({ type: 'state_change', sessionId, state: 'waiting_input' })
   }
 
   private settleProcess(sessionId: string, handle: SessionHandle): void {
@@ -205,7 +208,7 @@ export class SessionEvents {
   }
 
   private noteInput(sessionId: string, inputId: string, source: InputSource, row: number | null = null): void {
-    const busy = inTurn(this.host.meta.get(sessionId)?.state ?? 'idle') && !this.own().cards.cardRests.resting(sessionId)
+    const busy = inTurn(this.host.meta.get(sessionId)?.state ?? 'idle')
     this.turnStarts.given(sessionId, inputId, source, row, !busy)
     if (source === 'person' && busy && this.host.handles.get(sessionId)?.turnInputs === undefined) this.turnStarts.joinedByPerson(sessionId)
   }
@@ -240,8 +243,8 @@ export class SessionEvents {
   }
 
   private afterEvent(e: NormalizedEvent, id: string, endedTurn: boolean): void {
-    const cardClosed = e.type === 'question_resolved' || e.type === 'approval_resolved'
-    if (e.type === 'approval_resolved') this.own().cards.hostCards.raiseHostAsks(id)
+    const cardClosed = closesCard(e)
+    if (e.type === 'approval_resolved') this.own().cards.hostCards.raiseNext(id)
     if (endedTurn) this.turnEndSettles(id)
     if (endedTurn) this.modules().mail.view.mailTurnEnded(id)
     this.own().context.observe(e, endedTurn)
@@ -253,7 +256,6 @@ export class SessionEvents {
   }
 
   private turnEndSettles(id: string): void {
-    if (this.host.meta.get(id)?.state !== 'error') this.own().cards.hostCards.raiseHostAsks(id)
     this.forgetCommits(id)
     this.own().restartPolicy.applyDeferredRestart(id)
   }
@@ -270,24 +272,23 @@ export class SessionEvents {
 
   applyStateHint(e: NormalizedEvent, m: Readonly<SessionInfo>): void {
     const live: LiveStateFields = { state: m.state, waitingSince: m.waitingSince, pendingApproval: m.pendingApproval, pendingQuestions: m.pendingQuestions, activity: m.activity, limit: m.limit, lastError: m.lastError }
+    if (statesTurn(e)) this.askedAt.delete(m.id)
     if (applySessionState(live, e, Date.now()).illegal) console.warn(`[agent-host] ignored ${e.type} for ${m.id.slice(0, 8)}: ${m.state} cannot go to ${nextStateFor(e)}`)
     this.host.writeSession(m, live)
     this.trackLiveFacts(e, m)
   }
 
-  private closeIntoRest(e: NormalizedEvent): void {
-    const m = e.sessionId ? this.host.meta.get(e.sessionId) : undefined
-    const rest = m ? this.own().cards.cardRests.restAfter(e, m) : null
-    if (!m || rest === null) return
-    this.settleState(m, { type: 'state_change', sessionId: m.id, state: rest })
+  private readonly askedAt = new Map<string, number>()
+
+  private opensAskedTurn(e: NormalizedEvent): e is Extract<NormalizedEvent, { type: 'approval_request' | 'question_request' }> {
+    const m = opensCard(e) && e.sessionId ? this.host.meta.get(e.sessionId) : undefined
+    return !!m && !inTurn(m.state) && Date.now() - (this.askedAt.get(m.id) ?? 0) < ASK_WINDOW_MS
   }
 
   settleState(m: Readonly<SessionInfo>, change: Extract<NormalizedEvent, { type: 'state_change' }>): void {
-    this.own().cards.cardRests.forget(m.id)
     this.applyStateHint(change, m)
     this.host.store.sessions.upsertSession(m)
     this.host.emit(change)
-    this.own().cards.hostCards.raiseHostAsks(m.id)
     this.modules().mail.view.mailPoke(m.id)
   }
 
@@ -388,7 +389,7 @@ export class SessionEvents {
       const { input, told } = this.withNotices(sessionId, adapterText ?? text)
       const joined = withHookText(input, added)
       const apart = added !== '' && this.host.adapters.get(m.tool)?.quietInput === true
-      this.own().cards.cardRests.turnAsked(sessionId)
+      this.askedAt.set(sessionId, Date.now())
       if (fromPerson && !told && (apart || !added)) h.send(input, { origin: { kind: 'human' }, id: inputId, ...(apart ? { ahead: added } : {}), ...toAgent })
       else h.send(joined, { ...(fromPerson ? { byPerson: true as const } : {}), id: inputId, ...toAgent })
       this.own().apps.lateTexts.hadInput(sessionId)
@@ -459,7 +460,7 @@ export class SessionEvents {
       const asked = this.turnHooks.added(sessionId, input.by ? 'mail' : 'centralu', input.text, stopped)
       const added = asked ? await asked : ''
       await this.awake(sessionId, clear, (_, handle) => {
-        this.own().cards.cardRests.turnAsked(sessionId)
+        this.askedAt.set(sessionId, Date.now())
         const id = input.id ?? newInputId()
         this.noteInput(sessionId, id, input.by ?? 'centralu')
         const taken = this.modules().mail.takeInput(handle, this.withNotices(sessionId, withHookText(input.text, added)).input, { ...(late ? { late } : {}), id, ...(input.listed ? { read: writeLine } : {}), ...(input.unread ? { unread: input.unread } : {}), taken: () => (input.taken?.(), writeLine()) })
@@ -485,7 +486,7 @@ export class SessionEvents {
     const handle = this.host.handles.get(sessionId)
     if (!handle) throw rpcError('The session is not running')
     this.own().record.closeStream(sessionId)
-    this.own().cards.cardRests.turnAsked(sessionId)
+    this.askedAt.set(sessionId, Date.now())
     handle.send(text, { compact: true })
   }
 

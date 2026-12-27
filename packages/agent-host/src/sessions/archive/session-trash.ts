@@ -27,7 +27,7 @@ export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropSession
 
 export type SessionTrashOwn = SessionPurgeOwn & {
   readonly apps: Pick<SessionAppWiring, 'appsHub'>
-  readonly cards: Pick<SessionCards, 'cardRests' | 'hostCards'>
+  readonly cards: Pick<SessionCards, 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
   readonly events: Pick<SessionEvents, 'forgetCommits' | 'turnHooks'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'noteBytes'>
@@ -156,7 +156,7 @@ export class SessionTrash {
       this.host.emit({ type: 'session_deleted', sessionId })
       return false
     }
-    const externalId = m.externalId ?? m.importedFrom
+    const { externalId } = m
     const external = removeExternal && !!externalId && conversationRemover(this.host.adapters, m.tool) !== null
     if (!onlyIf) await this.own().processes.untilWakeWithdrawn(sessionId, { why: 'deleted' })
     if (onlyIf && !onlyIf()) return false
@@ -175,7 +175,6 @@ export class SessionTrash {
       this.own().restartPolicy.trustRestartNotice.delete(sessionId)
       this.own().merges.prCheckedAt.delete(sessionId)
       this.own().events.forgetCommits(sessionId)
-      this.own().cards.cardRests.forget(sessionId)
       this.own().interruptions.stopWatchingReconnect(sessionId)
       this.own().turnContinue.forget(sessionId)
       this.host.dropSession(sessionId)
@@ -204,7 +203,7 @@ export class SessionTrash {
   deletingConversation(tool: ToolName, externalId: string): boolean {
     return [...this.trashBusy].some((id) => {
       const t = this.host.store.trash.trashedSession(id)
-      if (t?.session.tool !== tool || (t.session.externalId ?? t.session.importedFrom) !== externalId) return false
+      if (t?.session.tool !== tool || t.session.externalId !== externalId) return false
       return this.purge.conversationFile(tool, externalId, t.record.removeExternal) === 'remove'
     })
   }

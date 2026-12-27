@@ -5,11 +5,11 @@ import type {
   SessionInfo,
 } from '@cc/protocol'
 import {
+  cardOrTurn,
   liveBackgroundTasks,
 } from '@cc/protocol'
 import { endedTaskName } from '../adapters/background-events.js'
 import type { SessionHandle } from '../adapters/contract.js'
-import { inTurn } from '../idle.js'
 import type { SessionCore } from './session-core.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
 
@@ -103,7 +103,7 @@ export class RestartPolicy {
   applyDeferredRestart(sessionId: string): void {
     if (this.own().tenure.lettingGo()) return
     const session = this.host.meta.get(sessionId)
-    if (!session || inTurn(session.state) || this.deferredRestarts.has(sessionId) || !(this.restartAfterTurn.has(sessionId) || this.rightsChanged(sessionId))) return
+    if (!session || cardOrTurn(session) !== null || this.deferredRestarts.has(sessionId) || !(this.restartAfterTurn.has(sessionId) || this.rightsChanged(sessionId))) return
     const hold = this.backgroundHolds.get(sessionId)
     const holdExpired = !!hold && Date.now() - hold.since >= BACKGROUND_HOLD_MAX_MS
     if (!holdExpired && !this.safetyRestartPending(sessionId) && this.backgroundRunning(sessionId)) {
@@ -127,7 +127,7 @@ export class RestartPolicy {
   }
 
   waitsForInput(sessionId: string, session: SessionInfo): boolean {
-    return !this.rightsChanged(sessionId) && (inTurn(session.state) || this.own().processes.inputQueued(sessionId))
+    return !this.rightsChanged(sessionId) && (cardOrTurn(session) !== null || this.own().processes.inputQueued(sessionId))
   }
 
   rightsChanged(sessionId: string): boolean {

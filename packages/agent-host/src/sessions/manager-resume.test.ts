@@ -608,7 +608,7 @@ describe('the same conversation is not opened by two at once', () => {
     expect(m.table.listSessions()).toHaveLength(1)
   })
 
-  it('can be reopened once the session holding it goes to sleep', async () => {
+  it('says so too while the session holding it sleeps (#3332)', async () => {
     const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', {
@@ -617,10 +617,12 @@ describe('the same conversation is not opened by two at once', () => {
 
     await m.processes.sleepSession(s.id)
 
-    const second = await call('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
-    })
-    expect(second).toBeTruthy()
+    await expect(
+      call('agents.createSession', {
+        projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
+      }),
+    ).rejects.toThrow(/already open in the ".*" session/)
+    expect(m.table.listSessions()).toHaveLength(1)
   })
 })
 
@@ -1003,12 +1005,12 @@ describe('when the resume identifier does not exist yet', () => {
   it.each<[string, Pick<StoredMessage, 'role' | 'kind'>, Record<string, unknown>, boolean]>([
     ['a notice', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'warning', from: 'Centralu', text: 'Setup failed' }, true],
     ['an error', { role: 'system', kind: 'marker' }, { type: 'error', error: { message: 'exited' } }, true],
-    ['mail the agent got', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Mail', mail }, false],
-    ['mail an older build delivered', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from Lead' }, false],
+    ['mail the agent got', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Mail', mail }, true],
+    ['mail an older build delivered', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from Lead' }, true],
     ['mail the agent sent', { role: 'system', kind: 'marker' }, { type: 'notice', level: 'info', from: 'Centralu', label: 'mail', text: 'Sent a mail', sent: true, mail }, true],
     ['a handoff', { role: 'system', kind: 'marker' }, { type: 'handoff', from: 'Before', note: 'Go on' }, true],
-    ['a compaction', { role: 'system', kind: 'marker' }, { type: 'compaction' }, false],
-    ['a message', { role: 'user', kind: 'text' }, { text: 'hello' }, false],
+    ['a compaction', { role: 'system', kind: 'marker' }, { type: 'compaction' }, true],
+    ['a message the agent never answered', { role: 'user', kind: 'text' }, { text: 'hello' }, true],
     ['a reply', { role: 'assistant', kind: 'text' }, { text: 'hi' }, false],
     ['a tool step', { role: 'system', kind: 'tool_call' }, { type: 'tool_call' }, false],
   ])('with no identifier and only %s in the record, starts fresh or states the loss', async (_what, row, payload, fresh) => {
@@ -1018,6 +1020,20 @@ describe('when the resume identifier does not exist yet', () => {
     store.messages.appendMessages([{ sessionId: s.id, seq: 1, ...row, payload: { ...payload, sessionId: s.id }, ts: 1 }])
 
     expect((await m.processes.restartSession(s.id)).resumed).toBe(fresh)
+  })
+
+  it('calls it a conversation from the first thing the agent did, whatever that was, and not for what the person wrote (#3361)', async () => {
+    const { m, call } = setup()
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
+    const wakesWith = async (row: Pick<StoredMessage, 'role' | 'kind'>) => {
+      const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+      const said = { sessionId: s.id, seq: 1, role: 'user' as const, kind: 'text' as const, payload: { text: 'hello' }, ts: 1 }
+      store.messages.appendMessages([said, { ...said, seq: 2, ...row, payload: {} }])
+      return (await m.processes.restartSession(s.id)).resumed
+    }
+    for (const kind of ['tool_call', 'tool_result', 'approval', 'image', 'app_view'] as const) expect(await wakesWith({ role: 'system', kind }), kind).toBe(false)
+    for (const kind of ['text', 'reasoning'] as const) expect(await wakesWith({ role: 'assistant', kind }), kind).toBe(false)
+    expect(await wakesWith({ role: 'user', kind: 'text' })).toBe(true)
   })
 
   it('a fresh-start boundary that is not a number excuses no history since', async () => {
@@ -1033,7 +1049,7 @@ describe('when the resume identifier does not exist yet', () => {
   })
 })
 
-describe('resumes from the original it was imported from when there is no identifier', () => {
+describe('resumes the conversation it was pulled back from before the tool has named one', () => {
   class NoIdAdapter extends FakeAdapter {
     resumedWith: string | undefined
     override async createSession(opts: CreateSessionOpts, emit: EventSink) {
@@ -1050,7 +1066,7 @@ describe('resumes from the original it was imported from when there is no identi
     }
   }
 
-  it('continues via importedFrom even without an external_id', async () => {
+  it('holds it from the start, and a wake goes on with it', async () => {
     const a = new NoIdAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
     const m = testHost(store, adapters, (e) => events.push(e))
@@ -1062,7 +1078,7 @@ describe('resumes from the original it was imported from when there is no identi
       resumeExternalId: 'ext-origin', importHistory: true,
     })) as { id: string }
 
-    expect(m.table.listSessions().find((x) => x.id === s.id)!.externalId).toBeNull()
+    expect(m.table.listSessions().find((x) => x.id === s.id)!.externalId).toBe('ext-origin')
     expect((await call('messages.load', { sessionId: s.id, limit: 10 })) as unknown[]).not.toHaveLength(0)
 
     await m.processes.sleepSession(s.id)

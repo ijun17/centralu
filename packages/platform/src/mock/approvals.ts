@@ -1,5 +1,5 @@
 import type { ApprovalDecision, ApprovalDetail, ApprovalScope } from '@cc/protocol/client'
-import { alwaysAllowKey } from '@cc/protocol/client'
+import { alwaysAllowKey, APPROVAL_GONE } from '@cc/protocol/client'
 import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { SessionStore } from './session-store.js'
@@ -15,10 +15,10 @@ export class ApprovalsMock {
     respondApproval: async ({ sessionId, requestId, decision, scope, matcher }) => {
       const held = this.store.sessions.get(sessionId)
       const pending = held?.pendingApproval?.requestId === requestId ? held.pendingApproval : null
-      if (held && !pending && this.answered.get(requestId) === sessionId) return
+      if (held && !pending && this.answered.get(requestId) === sessionId) return { ok: true, used: false }
       if (held && !pending) {
         this.emit({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' })
-        throw mockError('That approval request is already gone (the agent restarted). The command was not run.')
+        throw mockError(APPROVAL_GONE)
       }
       this.approvalAnswers.push({ sessionId, requestId, decision })
       this.approvalScopes.push(scope ?? null)
@@ -43,6 +43,7 @@ export class ApprovalsMock {
         })
         this.emit({ type: 'turn_complete', sessionId })
       }
+      return { ok: true, used: true }
     },
     answerQuestion: async ({ sessionId, requestId, answers }) => {
       this.emit({ type: 'question_resolved', sessionId, requestId })

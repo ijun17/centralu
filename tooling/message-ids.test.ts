@@ -138,6 +138,7 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
     return { host, running, rpc: createRpcHandler(host, adapters) }
   }
   let now = start()
+  const killed: { host: typeof now.host; waits: (() => void)[] }[] = []
   const wire = new Wire(() => async (method, params) => {
     const id = method === 'agents.send' ? RpcMethods['agents.send'].params.parse(params).id! : ''
     underWay.add(id)
@@ -211,7 +212,8 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
     underWay.clear()
     wire.drop(mock)
     now.running.gone = kill
-    if (!kill) {
+    if (kill) killed.push({ host: now.host, waits: [...release.values()] })
+    else {
       for (const id of ids) letGo(id)
       await now.host.tenure.disposeAll()
     }
@@ -310,7 +312,10 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
   }
   now.running.gone = true
   for (const id of ids) letGo(id)
-  await now.host.tenure.disposeAll()
+  for (const { host, waits } of [...killed, { host: now.host, waits: [] }]) {
+    for (const go of waits) go()
+    await host.tenure.disposeAll()
+  }
   store.close()
   resetStore()
   return { broken, stored: storedCount, back, again, took: tookBy }

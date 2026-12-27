@@ -138,13 +138,13 @@ describe('foldRuns: how a run is remembered and drawn', () => {
 })
 
 describe('runningCall and liveRun', () => {
-  it('a mail between agents that comes in leaves the live line and the name of the call that runs; one of the person ends both (#3099)', () => {
+  it('a mail between agents that comes in leaves the live line and the name of the call that runs; one of the person ends the live line alone (#3099, #3361)', () => {
     const running = tool({ result: undefined, ok: undefined })
     const among = [running, mail()]
     expect(runningCall(among, [], [], 0, none)).toBe('Bash')
     expect(liveRun(among, foldRuns(among, none).runs, true)).toMatchObject({ first: 0, last: 1 })
     const persons = [running, mail([PERSONS])]
-    expect(runningCall(persons, [], [], 0, none)).toBeNull()
+    expect(runningCall(persons, [], [], 0, none)).toBe('Bash')
     expect(liveRun(persons, foldRuns(persons, none).runs, true)).toBeNull()
   })
 
@@ -166,6 +166,14 @@ describe('runningCall and liveRun', () => {
     expect(runningCall(chat, [], [], 1_000, none)).toBe('Bash')
     expect(runningCall(chat, [], [], 3_000, none)).toBeNull()
     expect(runningCall([...chat, tool({ tool: 'Read', at: 4_000 })], [], [], 3_000, none)).toBeNull()
+  })
+
+  it("takes the person's mail as it takes their message, and still stops at a line that is no mail (#3361)", () => {
+    const running = tool({ at: 2_000, result: undefined, ok: undefined })
+    const chat = [running, mail([PERSONS], { at: 3_000 })]
+    expect(runningCall(chat, [], [], 1_000, none)).toBe('Bash')
+    expect(runningCall(chat, [], [], 3_000, none)).toBeNull()
+    expect(runningCall([running, notice()], [], [], 1_000, none)).toBeNull()
   })
 
   it('does not name a call that goes on in the background', () => {

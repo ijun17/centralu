@@ -21,7 +21,7 @@
       "duplicatedPercent": 0.23,
       "similarFunctions": 3,
       "sameNameHelpers": 55,
-      "prosePairs": 53,
+      "prosePairs": 52,
       "classListPairs": 0
     },
     "packages/common": {
@@ -51,7 +51,7 @@
       "duplicatedPercent": 0.35,
       "similarFunctions": 0,
       "sameNameHelpers": 6,
-      "prosePairs": 15,
+      "prosePairs": 14,
       "classListPairs": 0
     },
     "packages/protocol": {
@@ -94,12 +94,12 @@
       "packages/agent-host/src/dev-services/store.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 737,
-      "packages/protocol/src/client.ts": 274,
+      "packages/protocol/src/index.ts": 739,
+      "packages/protocol/src/client.ts": 275,
       "packages/agent-host/src/adapters/contract.ts": 262,
-      "packages/agent-host/src/dev-services/store.ts": 201,
+      "packages/agent-host/src/dev-services/store.ts": 200,
       "packages/ui/src/store/store.ts": 191,
-      "packages/agent-host/src/kernel/json-value.ts": 155,
+      "packages/agent-host/src/kernel/json-value.ts": 154,
       "packages/agent-host/src/os/real.ts": 144,
       "packages/agent-host/src/temp-dir.test-helpers.ts": 123,
       "packages/agent-host/src/test-host.ts": 109,

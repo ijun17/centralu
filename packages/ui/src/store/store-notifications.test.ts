@@ -472,17 +472,29 @@ describe('the settings-change toast (#164)', () => {
 })
 
 describe('the always-allow notification (#170)', () => {
-  async function answerAlways(detail: Record<string, unknown>, scope: 'session' | 'project' = 'session') {
+  async function answerAlways(detail: Record<string, unknown>, scope: 'session' | 'project' = 'session', used = true) {
     const platform = new MockPlatform()
     const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
-    const spy = vi.spyOn(platform.agents, 'respondApproval').mockResolvedValue(undefined as never)
+    const spy = vi.spyOn(platform.agents, 'respondApproval').mockResolvedValue({ ok: true, used })
+    const refreshProjectGit = vi.fn()
     useStore.setState({
       platform,
+      toast: null,
+      refreshProjectGit,
       sessions: { [s.id]: { ...s, pendingApproval: { requestId: 'r1', detail } } as never },
     })
     await useStore.getState().respondApproval(s.id, 'r1', 'always', scope)
-    return { matcher: spy.mock.calls[0]?.[0].matcher, toast: useStore.getState().toast }
+    return { matcher: spy.mock.calls[0]?.[0].matcher, toast: useStore.getState().toast, refreshed: refreshProjectGit.mock.calls.length }
   }
+
+  it.each([
+    ['a file edit', { kind: 'file_edit', path: '/x/a.ts', diffPreview: '', multi: false }],
+    ['a kind with no matcher', { kind: 'other', raw: 'mcp__x__y {}' }],
+    ['access to another project', { kind: 'project_access', from: { id: 'a', name: 'A' }, to: { id: 'b', name: 'B' }, text: '' }],
+  ])('%s: an answer the host did not use says nothing and reads nothing again (#3349)', async (_name, detail) => {
+    expect(await answerAlways(detail, 'session', false)).toMatchObject({ toast: null, refreshed: 0 })
+    expect((await answerAlways(detail)).toast).toMatch(/^(Always a|A)llow/)
+  })
 
   it('a file edit sends its path, and the notification states that path', async () => {
     const r = await answerAlways({ kind: 'file_edit', path: '/x/a.ts', diffPreview: '', multi: false }, 'project')

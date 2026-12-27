@@ -1,8 +1,8 @@
 import type { SessionEvents, TurnContinue } from './port.js'
 import type { InputGiven } from './session-events.js'
 import type { SessionCore, SessionTable } from './session-core.js'
-import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, RpcParams, RpcResult, SessionInfo } from '@cc/protocol'
-import { alwaysAllowKey, newInputId } from '@cc/protocol'
+import type { ApprovalDecision, ApprovalScope, Attachment, NormalizedEvent, QuestionAnswer, RpcParams, RpcResult, SessionInfo } from '@cc/protocol'
+import { alwaysAllowKey, APPROVAL_GONE, cardOrTurn, newInputId } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { inTurn } from '../idle.js'
@@ -12,7 +12,7 @@ import type { SessionCards } from './cards/port.js'
 
 const SCRIPT_ATTACHMENTS = "A script's attachments do not reach the agent. Put the file's path in the text instead."
 
-export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'store'> & Pick<SessionTable, 'requireHandle'>
+export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'store'> & Pick<SessionTable, 'requireHandle' | 'sessionOf'>
 
 export type TurnInputsOwn = {
   readonly cards: Pick<SessionCards, 'approvalRules' | 'hostCards'>
@@ -28,6 +28,7 @@ export class TurnInputs {
 
   readonly turnObservers = new Map<string, Set<TurnWait>>()
   private readonly sending = new Map<string, Promise<void>>()
+  private readonly answeredApprovals = new Set<string>()
 
   async send(sessionId: string, text: string, attachments?: Attachment[], { id: given, after = 0, ...from }: Pick<InputGiven, 'fromPerson' | 'fromScript'> & { id?: string | undefined; after?: number | undefined } = {}): Promise<void> {
     if (from.fromScript && attachments?.length) throw rpcError(SCRIPT_ATTACHMENTS, 'refused')
@@ -60,39 +61,38 @@ export class TurnInputs {
     decision: ApprovalDecision,
     scope?: ApprovalScope,
     matcher?: string,
-  ): void {
-    const m = this.host.meta.get(sessionId)
-
-    if (this.own().cards.hostCards.answerHostAsk(sessionId, requestId, decision)) return
-
-    const pending = m?.pendingApproval
+  ): boolean {
+    const { projectId, pendingApproval: pending } = this.host.sessionOf(sessionId)
+    const { approvalRules, hostCards } = this.own().cards
     const key = pending?.requestId === requestId ? alwaysAllowKey(pending.detail) : ''
     const remembered = decision === 'always' && matcher !== undefined && key !== '' && matcher === key ? matcher : undefined
-    const landed = this.host.requireHandle(sessionId).respondApproval(requestId, decision, scope, remembered)
-
-    if (!landed && this.own().cards.hostCards.answeredApprovals.get(requestId) === sessionId) return
-    if (landed) {
-      const answered = this.own().cards.hostCards.answeredApprovals
-      answered.set(requestId, sessionId)
-      const oldest = answered.keys().next()
-      if (answered.size > 256 && !oldest.done) answered.delete(oldest.value)
-    }
-
+    const card = `${sessionId} ${requestId}`
+    const landed = hostCards.answerHostAsk(sessionId, requestId, decision) || (this.host.handles.get(sessionId)?.respondApproval(requestId, decision, scope, remembered) ?? false)
     if (!landed) {
-      this.host.emit({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' })
-      throw rpcError('That approval request is already gone (the agent restarted). The command was not run.', 'approval_gone')
+      if (this.answeredApprovals.has(card)) return false
+      this.cardGone({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' }, pending?.requestId === requestId)
+      throw rpcError(APPROVAL_GONE, 'approval_gone')
     }
+    this.answeredApprovals.add(card)
+    const oldest = this.answeredApprovals.values().next()
+    if (this.answeredApprovals.size > 256 && !oldest.done) this.answeredApprovals.delete(oldest.value)
 
-    if (decision === 'always' && m && remembered) this.own().cards.approvalRules.rememberAlways(sessionId, m.projectId, scope, remembered)
+    if (remembered) approvalRules.rememberAlways(sessionId, projectId, scope, remembered)
+    return true
   }
 
   answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): void {
-    const handle = this.host.requireHandle(sessionId)
-    const landed = handle.answerQuestion?.(requestId, answers) ?? false
+    const { pendingQuestions } = this.host.sessionOf(sessionId)
+    const landed = this.host.handles.get(sessionId)?.answerQuestion?.(requestId, answers) ?? false
     if (!landed) {
-      this.host.emit({ type: 'question_resolved', sessionId, requestId })
-      throw rpcError('That question is already gone (the agent restarted). The answer was not delivered.', 'question_gone')
+      this.cardGone({ type: 'question_resolved', sessionId, requestId }, pendingQuestions.some((q) => q.requestId === requestId))
+      throw rpcError('That question is already gone. Your answer was not delivered.', 'question_gone')
     }
+  }
+
+  private cardGone(e: NormalizedEvent, stands: boolean): void {
+    if (stands) this.own().events.onEvent(e)
+    else this.host.emit(e)
   }
 
   interrupt(sessionId: string): void {
@@ -101,7 +101,7 @@ export class TurnInputs {
     const took = this.own().turnContinue.cancel(sessionId)
     const waiting = took === 'waiting' || took === 'sending'
     const m = this.host.meta.get(sessionId)
-    if (!waiting && !inTurn(m?.state ?? 'idle') && (unsent || hadWait || (m && !this.host.handles.has(sessionId)))) return
+    if (!waiting && cardOrTurn(m ?? { state: 'idle' }) === null && (unsent || hadWait || (m && !this.host.handles.has(sessionId)))) return
     const handle = waiting ? this.host.handles.get(sessionId) : this.host.requireHandle(sessionId)
     for (const observer of this.turnObservers.get(sessionId) ?? []) observer.stoppedByPerson = true
     if (waiting) this.own().events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })

@@ -25,7 +25,9 @@ describe("a hub's mail directory of a machine's sessions", () => {
       { ...row, id: 'i1', state: 'idle', interruption: { kind: 'stopped' } },
     ]
     const m = { id: 'm1', name: 'Box', reachable: true, call: async () => null, lastKnown: (kind: string) => (kind === 'sessions' ? sessions : []) }
-    const { entries } = mailPeers({ hostId: 'hub-1a2b3c4d', selfName: () => 'Hub', machines: { get: () => m, all: () => [m] } }).machineDirectory!()
+    const peers = mailPeers({ hostId: 'hub-1a2b3c4d', selfName: () => 'Hub', machines: { get: () => m, all: () => [m] } })
+    expect(peers.machineState!('m1', 'a1')).toBe('waiting_approval')
+    const { entries } = peers.machineDirectory!()
     expect(entries.map((e) => [e.address, e.state, e.busy])).toEqual([
       ['session:hub-1a2b3c4d/m1.q1', 'waiting', true],
       ['session:hub-1a2b3c4d/m1.a1', 'waiting', true],

@@ -29,7 +29,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Live**: whether the session has a process now (`SessionInfo.live`; not hidden).
 - **Asleep**: not live because the host ended an idle session's process or nothing has woken it since a restart (not dormant, suspended, hibernated).
 - **Session archive**: where a finished or put-away session is kept until the person deletes it for good (not trash, recycle bin, bin).
-- **Imported session**: a session continued from a conversation the tool started outside Centralu (`SessionInfo.importedFrom`).
+- **Imported session**: a session continued from a conversation the tool started outside Centralu (`SessionInfo.importedFrom`). A tool's conversation has at most one session outside the archive: pulling it back again is refused with that session's name.
 - **Handoff**: a fresh successor session taking over from a predecessor through a note.
 - **Switch tool**: keeping the session and swapping the agent tool under it, which starts a new thread (`agents.switchTool`).
 - **Goal**: an objective set on a session and judged by the tool, live only (`SessionGoal`).
@@ -112,4 +112,4 @@ Every change of state goes through the transition table in `packages/protocol/sr
 
 - The UI never works out a session's state with conditions of its own. Every mark, list, count and button reads `packages/core/src/session/attention.ts`: what waits on the person, how the session looks, what Done does, and whether a hand-off suggests another tool.
 - A stop with a known cause (network, usage limit, quit) waits on the person until it is read, whatever state its turn ended in: its mark goes with its Inbox row, and the note in the session stays. An error with no known cause waits until Done.
-- An approval or question request applies in any state: it is a fact the host received, not an inference.
+- An approval or question request applies in any state: it is a fact the host received, not an inference. Its card stands beside the state. A card that opens in a turn sets it to `waiting_approval`, whoever asks; a session at rest stays at rest, so the state alone says whether a turn runs. What the person or an agent may do meanwhile asks for both (`cardOrTurn`). No state ends a card: it goes when it is answered or when the tool that asked withdraws it, and every process that ends withdraws its own. A further approval request waits behind the open one.

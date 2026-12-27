@@ -8,6 +8,7 @@ import type { AgentAdapter } from '../../adapters/contract.js'
 import { branchWasThereKey, codeIntelligenceKey } from '../session-facts.js'
 import type { Store } from '../../dev-services/store.js'
 import { SessionTrash, type SessionTrashHost, type SessionTrashOwn } from './session-trash.js'
+import { SessionTable } from '../session-core.js'
 import { modulesOver, noModules, noSiblings } from '../other-modules.test-helpers.js'
 
 type Private = {
@@ -124,10 +125,15 @@ describe('purging a session for good', () => {
       id, tool: 'claude', externalId: o.externalId === undefined ? 'ext-1' : o.externalId, importedFrom: null,
       worktree: o.worktree ? { path: join(data, 'gone-worktree'), branch: 'b' } : null,
     } as unknown as SessionInfo
+    const table = new SessionTable()
+    const other = { id: 'other', tool: 'claude', externalId: 'ext-1', importedFrom: null } as SessionInfo
+    if (o.held) table.putSession(other)
+    if (o.starting) table.starting.set(other.id, { projectId: null, cwd: data, row: other, early: [] })
     const record = { projectId: null, projectPath: o.worktree ? join(data, 'gone-repo') : null, removeExternal: o.removeExternal ?? false, removeWorktree: o.worktree ?? false }
     const host = {
-      meta: new Map<string, SessionInfo>(o.held ? [['other', { tool: 'claude', externalId: 'ext-1' } as SessionInfo]] : []),
-      starting: new Map(o.starting ? [['new', { row: null, resumes: 'ext-1' }]] : []),
+      meta: table.meta,
+      starting: table.starting,
+      onConversation: table.onConversation,
       adapters: new Map<string, AgentAdapter>(o.adapter === 'gone' ? [] : [['claude', (o.adapter === false ? {} : { deleteExternalConversation }) as unknown as AgentAdapter]]),
       store: {
         trash: { trashedSession: () => ({ session, record }), purgeSession: async () => void calls.push('rows') },

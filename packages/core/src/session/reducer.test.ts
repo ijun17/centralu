@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NormalizedEvent, type Interruption } from '@cc/protocol'
+import { waitsFor } from './attention.js'
 import { applyEvent, initialSession, rename } from './reducer.js'
 
 const NOW = 1_000_000
@@ -77,23 +78,26 @@ describe('when a wait started (what the inbox order is based on)', () => {
 })
 
 describe('approvals and questions arriving right after a resume (if the state table swallows them, the agent is blocked forever)', () => {
-  it('an approval_request arriving in idle still surfaces as a wait', () => {
+  it('an approval_request arriving in idle still waits on the person, and opens no turn', () => {
     const s = applyEvent(s0(), ev({ type: 'approval_request', requestId: 'r9', detail: { kind: 'command', command: 'npm i', cwd: '/p' } }), NOW)
-    expect(s.state).toBe('waiting_approval')
+    expect(s.state).toBe('idle')
+    expect(waitsFor(s)).toBe('answer')
     expect(s.pendingApproval?.requestId).toBe('r9')
     expect(s.waitingSince).toBe(NOW)
   })
 
   it('so does a question_request in idle', () => {
     const s = applyEvent(s0(), ev({ type: 'question_request', requestId: 'q9', questions: [{ question: '?', header: '', options: [], multiSelect: false }] }), NOW)
-    expect(s.state).toBe('waiting_approval')
+    expect(s.state).toBe('idle')
+    expect(waitsFor(s)).toBe('answer')
     expect(s.pendingQuestions).toHaveLength(1)
     expect(s.waitingSince).toBe(NOW)
   })
 
   it('an approval request arriving in waiting_input (after the turn ended) is not swallowed either', () => {
     const s = applyEvent(replay(TURN), ev({ type: 'approval_request', requestId: 'r10', detail: { kind: 'other', raw: '{}' } }), NOW + 1)
-    expect(s.state).toBe('waiting_approval')
+    expect(s.state).toBe('waiting_input')
+    expect(waitsFor(s)).toBe('answer')
     expect(s.pendingApproval?.requestId).toBe('r10')
   })
 })
@@ -104,15 +108,16 @@ describe('an interrupt while waiting for approval (no dead-end states)', () => {
     expect(s.state).toBe('waiting_input')
   })
 
-  it('getting out also clears the dead approval and question cards — clicking one would answer a dead requestId', () => {
+  it('getting out leaves the cards nobody answered or withdrew, and the session still waits for the answer (#3340)', () => {
     const waiting = applyEvent(
       applyEvent(replay(TURN.slice(0, 3)), ev({ type: 'question_request', requestId: 'q1', questions: [] }), NOW),
       ev({ type: 'turn_complete' }),
       NOW,
     )
     expect(waiting.state).toBe('waiting_input')
-    expect(waiting.pendingApproval).toBeNull()
-    expect(waiting.pendingQuestions).toEqual([])
+    expect(waiting.pendingApproval?.requestId).toBe('r1')
+    expect(waiting.pendingQuestions.map((q) => q.requestId)).toEqual(['q1'])
+    expect(waitsFor(waiting)).toBe('answer')
   })
 })
 
@@ -136,15 +141,16 @@ describe('answering one card while another is still open (the agent is still blo
     expect(s.state).toBe('waiting_approval')
   })
 
-  it('answering one of two questions keeps the other', () => {
+  it('answering one of two questions asked at rest keeps the other, and the wait goes with the last', () => {
     const two = applyEvent(
       applyEvent(s0(), ev({ type: 'question_request', requestId: 'q1', questions: Q }), NOW),
       ev({ type: 'question_request', requestId: 'q2', questions: Q }),
       NOW,
     )
-    const s = applyEvent(two, ev({ type: 'question_resolved', requestId: 'q1' }), NOW + 1)
+    const s = applyEvent(applyEvent(two, ev({ type: 'question_resolved', requestId: 'q1' }), NOW + 1), ev({ type: 'message_delta', text: 'meanwhile' }), NOW + 2)
     expect(s.pendingQuestions.map((q) => q.requestId)).toEqual(['q2'])
-    expect(s.state).toBe('waiting_approval')
+    expect(s.waitingSince).toBe(NOW)
+    expect(applyEvent(s, ev({ type: 'question_resolved', requestId: 'q2' }), NOW + 3)).toMatchObject({ state: 'idle', pendingQuestions: [], waitingSince: null })
   })
 
   it('once the last card is answered, the session is working again', () => {
@@ -182,24 +188,20 @@ describe('a resolve arriving after the turn ended does not restart the session',
   })
 })
 
-describe('cards are cleared on recovery (back to idle or working)', () => {
-  it('waiting_approval → idle (resume) clears the approval card', () => {
-    const s = applyEvent(replay(TURN.slice(0, 3)), ev({ type: 'state_change', state: 'idle', reason: 'resumed' }), NOW)
-    expect(s.state).toBe('idle')
-    expect(s.pendingApproval).toBeNull()
+describe('a state ends no card: its answer or its withdrawal does (#3340)', () => {
+  it('a resume, new work and a limit leave the card and the time it waits since', () => {
+    for (const e of [ev({ type: 'state_change', state: 'idle', reason: 'resumed' }), WORKING, ev({ type: 'limit_reached', usedPercent: 100 })]) {
+      const s = applyEvent(replay(TURN.slice(0, 3)), e, NOW + 1)
+      expect(s).toMatchObject({ pendingApproval: { requestId: 'r1' }, waitingSince: NOW })
+      expect(applyEvent(s, ev({ type: 'approval_resolved', requestId: 'r1', decision: 'deny' }), NOW + 2)).toMatchObject({ pendingApproval: null, waitingSince: null })
+    }
   })
 
-  it('waiting_approval → working resuming clears the card (the host sends a still-valid request again)', () => {
-    const s = applyEvent(replay(TURN.slice(0, 3)), WORKING, NOW)
-    expect(s.state).toBe('working')
-    expect(s.pendingApproval).toBeNull()
-  })
-
-  it('a new approval request is set up again on top of the clearing', () => {
+  it('a request that comes after takes the place of the card', () => {
     const idle = applyEvent(replay(TURN.slice(0, 3)), ev({ type: 'state_change', state: 'idle', reason: 'resumed' }), NOW)
     const again = applyEvent(idle, ev({ type: 'approval_request', requestId: 'r2', detail: { kind: 'command', command: 'ls', cwd: '/' } }), NOW)
-    expect(again.state).toBe('waiting_approval')
-    expect(again.pendingApproval?.requestId).toBe('r2')
+    expect(waitsFor(again)).toBe('answer')
+    expect(again).toMatchObject({ state: 'idle', pendingApproval: { requestId: 'r2' } })
   })
 })
 
@@ -319,14 +321,14 @@ describe('limits, context and errors', () => {
     expect(s.lastError).toBeNull()
   })
 
-  it('entering error clears the dead approval and question cards (their requestId is dead)', () => {
+  it('an error ends no card: a background agent may still wait for it (#3340)', () => {
     let s = applyEvent(replay(TURN.slice(0, 3)), ev({ type: 'question_request', requestId: 'q1', questions: [{ question: '?', header: '', options: [], multiSelect: false }] }), NOW)
     expect(s.pendingApproval).not.toBeNull()
     expect(s.pendingQuestions).toHaveLength(1)
     s = applyEvent(s, ev({ type: 'error', error: { code: 'adapter_crashed', message: 'process exited', retryable: true } }), NOW)
     expect(s.state).toBe('error')
-    expect(s.pendingApproval).toBeNull()
-    expect(s.pendingQuestions).toEqual([])
+    expect(s.pendingApproval).not.toBeNull()
+    expect(s.pendingQuestions).toHaveLength(1)
   })
 })
 

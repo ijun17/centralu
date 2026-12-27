@@ -29,12 +29,12 @@ afterEach(() => {
 })
 
 type Step = 'say' | 'mail' | 'take' | 'end' | 'card' | 'exit' | 'fail'
-const CARD_AT_REST = { stopped: 'error', turnEnded: 1, turnBy: null }
+const NO_TURN = { stopped: '', turnEnded: 0 }
 
 it.each<[string, 'claude' | 'codex', Step[], string[], object]>([
-  ['a card before any turn', 'claude', ['card', 'exit'], ['approval_resolved', 'error'], CARD_AT_REST],
-  ['a card after its turn', 'claude', ['say', 'take', 'end', 'card', 'exit'], ['approval_resolved', 'error'], CARD_AT_REST],
-  ['a card after its turn, and an error without an exit', 'claude', ['say', 'take', 'end', 'card', 'fail'], ['approval_resolved', 'error'], CARD_AT_REST],
+  ['a card before any turn', 'claude', ['card', 'exit'], ['approval_resolved', 'error'], { ...NO_TURN, turnBy: undefined }],
+  ['a card after its turn', 'claude', ['say', 'take', 'end', 'card', 'exit'], ['approval_resolved', 'error'], { ...NO_TURN, turnBy: 'person' }],
+  ['a card after its turn, and an error without an exit', 'claude', ['say', 'take', 'end', 'card', 'fail'], ['approval_resolved', 'error'], { ...NO_TURN, turnBy: 'person' }],
   ['a card in a turn', 'claude', ['say', 'take', 'card', 'exit'], ['approval_resolved', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'person' }],
   ["a person's message waits behind a turn of mail", 'claude', ['mail', 'take', 'say', 'exit'], ['notice', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'agentMail' }],
   ["a person's message joined a turn of mail", 'codex', ['mail', 'take', 'say', 'exit'], ['notice', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'person' }],
@@ -72,6 +72,7 @@ it.each<[string, 'claude' | 'codex', Step[], string[], object]>([
   const stored = store.messages.loadMessages(id, 50).slice(-rows.length).map((r) => ({ seq: r.seq, type: (r.payload as NormalizedEvent).type }))
   expect(said.map((r) => r.type)).toEqual(rows)
   expect(stored).toEqual(said)
+  expect(sent.slice(mark).filter((e) => e.type === 'state_change' && e.state === 'error')).toEqual([])
   expect({ ...told, turnBy: host.table.meta.get(id)!.turnBy }).toEqual(ends)
   await host.tenure.disposeAll()
   store.close()

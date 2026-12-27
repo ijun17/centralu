@@ -1,6 +1,6 @@
 import type { MailMessages, MailRow } from '../dev-services/store/mailbox.js'
 import { PERSON } from '../kernel/address.js'
-import { sentLine, type SentLine } from './frame.js'
+import { sentLine, type NotedLine } from './frame.js'
 import { kindRefusal } from './rules.js'
 import type { MailAcross } from './across.js'
 import type { LocalMail } from './local-mail.js'
@@ -17,7 +17,7 @@ export type MailPortsHost = {
   address(sessionId: string): string
   records: Pick<MailMessages, 'message' | 'recipient' | 'recipients' | 'roleVia'>
   across?: Pick<MailAcross, 'foreign' | 'personTarget' | 'parentHost' | 'shownAddress'>
-  note(sessionId: string, line: SentLine): void
+  note(sessionId: string, line: NotedLine): void
   stillOwed(reader: string, other: string, rootId?: string): MailRow | null
   owedAbove(reader: string, mailId: string): MailRow | null
   answersLater(reader: string, askId: string): void
