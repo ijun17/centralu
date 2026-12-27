@@ -240,6 +240,23 @@ describe('mail kinds across a link (#2689)', () => {
     calls.mockRestore()
   })
 
+  it('an answer in words with choice 0, as builds up to 0.1.0-beta.116 send it, is taken as words, both ways', async () => {
+    const { machine, hub } = await rig()
+    const ask = { text: 'which branch?', kind: 'ask', choices: ['main', 'dev'] }
+    const up = idOf(await tool(machine, C1, 'send', { to: 'parent', ...ask }))
+    const down = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, ...ask }))
+    const words = { text: 'a third one', ends: true, choice: 0 }
+    const toMachine = await hub.links.get('m1')!.call('host.mail', { from: at(hub, H1), to: C1, replyTo: up, id: `${hub.id}.m_01JCH01CEZERQ0000000000000`, ...words })
+    const toHub = await machine.hubs.mailHubs()[0]!.call('hub.mail', { sessionId: W1, to: at(hub, H1), replyTo: down, id: `${machine.id}.m_01JCH01CEZERQ0000000000001`, ...words })
+    for (const [asker, said, id] of [[machine, toMachine, up], [hub, toHub, down]] as const) {
+      expect(said).toMatchObject({ ok: true, ended: true })
+      const [reply] = asker.store.mailbox.messages.repliesTo(id)
+      expect(reply).toMatchObject({ body: 'a third one' })
+      expect(reply!.facts).not.toHaveProperty('choice')
+      expect(asker.store.mailbox.messages.recipients(id)[0]).toMatchObject({ settled: 'answered', answerId: reply!.id })
+    }
+  })
+
   it('an answer that raced a withdrawal there ends nothing here, as the other side said, and the withdrawal arrives after', async () => {
     const { machine, hub } = await rig()
     const T = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, kind: 'ask', text: 'Fix it' }))
