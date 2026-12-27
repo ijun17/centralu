@@ -41,6 +41,9 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
 - **`choice: 0` on an answer** comes from builds up to 0.1.0-beta.116, for an answer in words to an ask with choices. This
   build sends none and must take it as no choice until `MIN_SUPPORTED_VERSION` is a later build. Guard:
   `links/linked-mail-across.test.ts`.
+- **`prints: true` in the answer to `reports.frame` with `print`** is sent for windows up to 0.1.0-beta.116, which say
+  "Update Centralu to save reports as PDF" without it. This build does not read it. It goes once
+  `MIN_SUPPORTED_VERSION` is a later build. Guard: `reports/reports.test.ts`.
 - **`storedTextLength` on a piece of a reply** is the length of the reply's stored row once the piece is in it, so a host
   that changes the text on its way to the row counts the row. A window adds from its live text what a page of messages
   lacks. Without the number (an older host, or an older hub, which drops it) the page's text stands, unless the live text

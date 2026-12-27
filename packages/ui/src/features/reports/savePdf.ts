@@ -9,8 +9,7 @@ export async function saveReportPdf(platform: Platform, { id, machine, modifiedA
   const failed = (why: string) => useStore.setState({ toast: `Could not save this report as a PDF: ${why}` })
   try {
     const page = await platform.reports.frame({ id, hostOrigin: window.location.origin, machine, modifiedAt, mode: activeTheme(), print: true })
-    if (page.url && !page.prints) useStore.setState({ toast: 'Update Centralu to save reports as PDF' })
-    else if (page.url) await platform.system.openUrl(page.url)
+    if (page.url) await platform.system.openUrl(page.url)
     else failed(REFUSED[page.refused ?? 'gone'])
   } catch (e) {
     failed(errorMessage(e))
