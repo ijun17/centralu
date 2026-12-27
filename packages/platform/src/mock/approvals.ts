@@ -18,7 +18,7 @@ export class ApprovalsMock {
       if (held && !pending && this.answered.get(requestId) === sessionId) return
       if (held && !pending) {
         this.emit({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' })
-        throw mockError('That approval request is already gone (the agent restarted). The command was not run.')
+        throw mockError('That approval request is already gone. Your answer was not used.')
       }
       this.approvalAnswers.push({ sessionId, requestId, decision })
       this.approvalScopes.push(scope ?? null)

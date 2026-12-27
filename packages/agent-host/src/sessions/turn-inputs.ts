@@ -12,7 +12,7 @@ import type { SessionCards } from './cards/port.js'
 
 const SCRIPT_ATTACHMENTS = "A script's attachments do not reach the agent. Put the file's path in the text instead."
 
-export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'store'> & Pick<SessionTable, 'requireHandle'>
+export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'store'> & Pick<SessionTable, 'requireHandle' | 'sessionOf'>
 
 export type TurnInputsOwn = {
   readonly cards: Pick<SessionCards, 'approvalRules' | 'hostCards'>
@@ -28,6 +28,7 @@ export class TurnInputs {
 
   readonly turnObservers = new Map<string, Set<TurnWait>>()
   private readonly sending = new Map<string, Promise<void>>()
+  private readonly answeredApprovals = new Map<string, string>()
 
   async send(sessionId: string, text: string, attachments?: Attachment[], { id: given, after = 0, ...from }: Pick<InputGiven, 'fromPerson' | 'fromScript'> & { id?: string | undefined; after?: number | undefined } = {}): Promise<void> {
     if (from.fromScript && attachments?.length) throw rpcError(SCRIPT_ATTACHMENTS, 'refused')
@@ -61,37 +62,30 @@ export class TurnInputs {
     scope?: ApprovalScope,
     matcher?: string,
   ): void {
-    const m = this.host.meta.get(sessionId)
-
-    if (this.own().cards.hostCards.answerHostAsk(sessionId, requestId, decision)) return
-
-    const pending = m?.pendingApproval
+    const { projectId, pendingApproval: pending } = this.host.sessionOf(sessionId)
+    if (this.answeredApprovals.get(requestId) === sessionId) return
+    const { approvalRules, hostCards } = this.own().cards
     const key = pending?.requestId === requestId ? alwaysAllowKey(pending.detail) : ''
     const remembered = decision === 'always' && matcher !== undefined && key !== '' && matcher === key ? matcher : undefined
-    const landed = this.host.requireHandle(sessionId).respondApproval(requestId, decision, scope, remembered)
-
-    if (!landed && this.own().cards.hostCards.answeredApprovals.get(requestId) === sessionId) return
-    if (landed) {
-      const answered = this.own().cards.hostCards.answeredApprovals
-      answered.set(requestId, sessionId)
-      const oldest = answered.keys().next()
-      if (answered.size > 256 && !oldest.done) answered.delete(oldest.value)
-    }
-
+    this.answeredApprovals.set(requestId, sessionId)
+    const landed = hostCards.answerHostAsk(sessionId, requestId, decision) || (this.host.handles.get(sessionId)?.respondApproval(requestId, decision, scope, remembered) ?? false)
     if (!landed) {
+      this.answeredApprovals.delete(requestId)
       this.cardGone({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' }, pending?.requestId === requestId)
-      throw rpcError('That approval request is already gone (the agent restarted). The command was not run.', 'approval_gone')
+      throw rpcError('That approval request is already gone. Your answer was not used.', 'approval_gone')
     }
+    const oldest = this.answeredApprovals.keys().next()
+    if (this.answeredApprovals.size > 256 && !oldest.done) this.answeredApprovals.delete(oldest.value)
 
-    if (decision === 'always' && m && remembered) this.own().cards.approvalRules.rememberAlways(sessionId, m.projectId, scope, remembered)
+    if (remembered) approvalRules.rememberAlways(sessionId, projectId, scope, remembered)
   }
 
   answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): void {
-    const handle = this.host.requireHandle(sessionId)
-    const landed = handle.answerQuestion?.(requestId, answers) ?? false
+    const { pendingQuestions } = this.host.sessionOf(sessionId)
+    const landed = this.host.handles.get(sessionId)?.answerQuestion?.(requestId, answers) ?? false
     if (!landed) {
-      this.cardGone({ type: 'question_resolved', sessionId, requestId }, !!this.host.meta.get(sessionId)?.pendingQuestions.some((q) => q.requestId === requestId))
-      throw rpcError('That question is already gone (the agent restarted). The answer was not delivered.', 'question_gone')
+      this.cardGone({ type: 'question_resolved', sessionId, requestId }, pendingQuestions.some((q) => q.requestId === requestId))
+      throw rpcError('That question is already gone. Your answer was not delivered.', 'question_gone')
     }
   }
 
