@@ -125,12 +125,17 @@ export class AcrossCore {
     return false
   }
 
+  heardName(address: string): string | undefined {
+    const r = this.route(address)
+    return this.names.get(address) ?? (r?.kind === 'machine' ? this.peers?.machineSession?.(r.machineId, r.sessionId) : undefined)
+  }
+
   foreignName(address: string): { name: string } | undefined {
     const r = this.route(address)
     if (!r || r.kind === 'here') return undefined
-    const heard = this.names.get(address) ?? (r.kind === 'machine' ? this.peers?.machineSession?.(r.machineId, r.sessionId) : undefined)
+    const heard = this.heardName(address)
     if (heard) return { name: heard }
-    const computer = this.computerOf(r)
+    const computer = this.computerOf(address)
     return { name: computer ? `a session on ${computer}` : this.d.reach.shownId(address) }
   }
 
@@ -139,9 +144,10 @@ export class AcrossCore {
     return r?.kind === 'machine' ? this.peers?.machineState?.(r.machineId, r.sessionId) : undefined
   }
 
-  protected computerOf(r: Route): string | null {
-    if (r.kind === 'machine') return this.peers?.machine?.(r.machineId)?.name ?? null
-    if (r.kind === 'hub') return this.peers?.hub?.(r.hubId)?.name ?? null
+  computerOf(address: string): string | null {
+    const r = this.route(address)
+    if (r?.kind === 'machine') return this.peers?.machine?.(r.machineId)?.name ?? null
+    if (r?.kind === 'hub') return this.peers?.hub?.(r.hubId)?.name ?? null
     return null
   }
 

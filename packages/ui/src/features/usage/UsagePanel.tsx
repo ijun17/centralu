@@ -1,3 +1,4 @@
+import { DAY } from '../../app/labelClock.js'
 import { useNowUntil } from '../../app/useLabelNow.js'
 import type { CacheStats, ToolName, UsageSnapshot, UsageWindow } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
@@ -268,14 +269,18 @@ function ResetTime({ resetsAt }: { resetsAt: string | null }) {
 function DailyTokens({ daily }: { daily: { date: string; tokens: number }[] }) {
   const recent = daily.slice(-7)
   const peak = Math.max(...recent.map((d) => d.tokens), 1)
-  const today = recent.at(-1)
+  const last = recent.at(-1)
+  const ends = last ? Date.parse(last.date) + DAY : NaN
+  const now = useNowUntil(ends)
 
   return (
     <section className="mt-5 border-t border-line pt-3" data-testid="usage-daily">
       <div className="flex items-baseline gap-2">
         <Badge>Daily tokens</Badge>
-        {today && (
-          <span className="readout ml-auto text-xs text-ink">Today {formatCount(today.tokens)}</span>
+        {last && (
+          <span className="readout ml-auto text-xs text-ink">
+            {now < ends ? 'Today' : last.date.slice(5)} {formatCount(last.tokens)}
+          </span>
         )}
       </div>
       <ul className="mt-2 space-y-1">

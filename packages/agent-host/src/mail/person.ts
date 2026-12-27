@@ -1,8 +1,7 @@
 import { closingFiles, plainLine, plainLines, type MailItem as WindowMail, type MailOpened, type MailParty, type NormalizedEvent } from '@cc/protocol'
 import type { MailStore, MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { PERSON, parseAddress } from '../kernel/address.js'
-import type { MailReach } from './reach.js'
+import { PERSON, isPerson, ownSessionId, parseAddress } from '../kernel/address.js'
 import type { Mailbox } from './mailbox.js'
 import type { MailChange } from './mail-changes.js'
 import type { MailAcross } from './across.js'
@@ -10,19 +9,21 @@ import { MailRefused, mailKind, type Refusal } from './port.js'
 import { owes } from './answers.js'
 
 export type PersonHost = {
-  session(sessionId: string): { name: string; state: string | null } | undefined
+  session(address: string): { name: string; state: string | null } | undefined
   across?: Pick<MailAcross, 'foreign' | 'sendFrom'>
 }
 
 export function personSessions(
   local: (sessionId: string) => { name: string; state: string } | undefined,
-  mail: { mailbox: Pick<Mailbox, 'sessionAddress'>; reach: Pick<MailReach, 'elsewhere' | 'labelOf'>; across: Pick<MailAcross, 'foreignState'> },
+  { across }: { across: Pick<MailAcross, 'hostId' | 'computerOf' | 'heardName' | 'foreignState'> },
 ): PersonHost['session'] {
-  return (id) => {
-    const here = local(id)
-    if (here) return here
-    const address = mail.mailbox.sessionAddress(id)
-    return mail.reach.elsewhere(address) ? { name: mail.reach.labelOf(address), state: mail.across.foreignState(address) ?? null } : undefined
+  return (address) => {
+    const id = ownSessionId(address, across.hostId)
+    if (id) return local(id)
+    const computer = across.computerOf(address)
+    if (isPerson(address)) return { name: `The person on ${computer ?? 'another computer'}`, state: null }
+    const name = across.heardName(address) || (computer && `A session on ${computer}`)
+    return name ? { name, state: across.foreignState(address) ?? null } : undefined
   }
 }
 
@@ -204,7 +205,7 @@ export class MailPerson {
   private party(address: string): MailParty {
     const p = parseAddress(address)
     if (p?.kind === 'session') {
-      const s = this.host.session(p.sessionId)
+      const s = this.host.session(address)
       return { address, kind: 'session', sessionId: p.sessionId, name: s?.name ?? null, state: s?.state ?? null }
     }
     if (p?.kind === 'app') return { address, kind: 'app', sessionId: null, name: p.appId, state: null }
