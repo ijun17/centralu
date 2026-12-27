@@ -1,4 +1,5 @@
 import type { Ref } from 'react'
+import { SkeletonLines } from '../../../components/Skeleton.jsx'
 import { fillKey } from '../../../store/keepFilled.js'
 import type { LoadFailure, MissingPlace } from '../../../store/state/conversation.js'
 import { useMachineName, useSessionAway } from '../../../store/selectors.js'
@@ -20,9 +21,8 @@ export function LoadLine({ ref, sessionId, place }: { ref?: Ref<HTMLDivElement>;
 export function LoadWords({ failure, waitsFor }: { failure: LoadFailure | null; waitsFor: string | null }) {
   const words = waitsFor
     ? `Waiting for ${waitsFor}`
-    : failure
-      ? `Could not load messages${failure.reason ? `: ${failure.reason}` : ''}. Trying again…`
-      : 'Loading messages…'
+    : failure && `Could not load messages${failure.reason ? `: ${failure.reason}` : ''}. Trying again…`
+  if (!words) return <SkeletonLines lines={2} className="w-full px-4" label="Loading messages" />
   return (
     <span key={words} className="cc-fade min-w-0 truncate" title={failure?.raw}>
       {words}
