@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ApprovalDecision } from '@cc/protocol'
-import { events, host, session, useRestHosts } from '../state-rests.test-helpers.js'
+import { events, host, root, session, useRestHosts } from '../state-rests.test-helpers.js'
 import type { HostAsk, HostAskAnswer } from './host-cards.js'
 
 useRestHosts()
@@ -77,6 +77,9 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
     await mgr.processes.closeProcess(s.id, () => mgr.processes.endTurnWithProcess(s.id))
     answer('r1', 'deny')
     expect(resolved()).toEqual([['r1', 'allow']])
+    const other = await mgr.starts.createSession({ projectId: mgr.table.sessionOf(s.id).projectId, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    await mgr.processes.closeProcess(other.id, () => {})
+    expect(() => mgr.inputs.respondApproval(other.id, 'r1', 'deny')).toThrow(GONE)
   })
 
   it('a card that was withdrawn, not answered, refuses every answer and does nothing', async () => {
