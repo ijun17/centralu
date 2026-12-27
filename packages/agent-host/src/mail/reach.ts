@@ -22,7 +22,6 @@ export type MailReach = {
   isAssistant(address: string): boolean
   projectOf(address: string): string | null
   parentOf(address: string): string | null
-  elsewhere(address: string): boolean
   gone(address: string): boolean
   labelOf(address: string, reader?: string): string
   shownId(address: string, reader?: string): string
@@ -59,7 +58,6 @@ export function mailReach(host: ReachHost): MailReach {
       return (app ? (host.appName(app) ?? app.appId) : sessionOf(address)?.info?.name) ?? shownId(address, reader)
     },
     shownId,
-    elsewhere: (address) => sessionOf(address)?.info?.host === 'elsewhere',
     gone: (address) => {
       const s = sessionOf(address)
       return s !== undefined && s.info?.here !== true

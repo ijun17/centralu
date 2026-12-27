@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { closingFiles, type MailItem } from '@cc/protocol/client'
-import { needsAnswer, partyName, takesDone, type SessionSummary } from '@cc/core'
+import { needsAnswer, takesDone, type SessionSummary } from '@cc/core'
 import { mailBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
 import type { OwnRow } from '../../components/ChoiceList.js'
@@ -31,6 +31,7 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
   const { mail: m, about, thread } = shows
   const { reply: theirs, waits, sessionId } = mailPane(m)
   const session = useStore((s) => s.sessions[about?.id ?? sessionId ?? ''])
+  const other = usePartyName(theirs ? m.sender : m.to)
   const ownRow = useRef<HTMLButtonElement>(null)
   const [own, setOwn] = useState(() => ({ open: !emptyDraft(m.id), pressed: 0 }))
   const choosing = m.needsReply && !!m.choices
@@ -49,7 +50,7 @@ export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; o
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-surface-floor" data-testid="mail-view" data-dock-pane>
       <CompactHeader
-        name={session?.name ?? about?.name ?? partyName(theirs ? m.sender : m.to)}
+        name={session?.name ?? about?.name ?? other}
         projectId={session?.projectId}
         onBack={onBack}
         actions={
