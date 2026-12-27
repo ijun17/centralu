@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ToolName, UsageHistory } from '@cc/protocol'
 import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
 import { openCodeUsageReader } from '../adapters/opencode/usage.js'
@@ -410,6 +410,8 @@ describe('agents.usage: limits and prompt cache figures', () => {
   })
 
   it('keeps the counted requests per hour and answers usage.history with them; a purge takes that session rows', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 9, 27, 12, 0) })
+    onTestFinished(() => void vi.useRealTimers())
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     const emit = (e: NormalizedEvent) => (adapter.handleOf(s.id)! as unknown as { emit: (e: NormalizedEvent) => void }).emit(e)
