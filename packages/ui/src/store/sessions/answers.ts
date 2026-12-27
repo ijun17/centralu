@@ -24,7 +24,8 @@ export const answerActions = (set: StoreSet, get: StoreGet): AnswerActions => ({
     set((s) => ({ approvalsInFlight: { ...s.approvalsInFlight, [flight]: true }, settledHere: { id: flight } }))
     const matcher = (decision === 'always' && pending && alwaysAllowKey(pending.detail)) || undefined
     try {
-      await get().platform!.agents.respondApproval({ sessionId, requestId, decision, scope, matcher })
+      const { used } = await get().platform!.agents.respondApproval({ sessionId, requestId, decision, scope, matcher })
+      if (!used) return
       if (decision === 'always') {
         const access = pending?.detail.kind === 'project_access' ? pending.detail : null
         set({

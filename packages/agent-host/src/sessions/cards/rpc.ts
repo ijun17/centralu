@@ -5,7 +5,7 @@ import { session, MERGE } from '../../links/routes.js'
 
 type CardsContext = {
   readonly inputs: {
-    respondApproval(sessionId: string, requestId: string, decision: ApprovalDecision, scope?: ApprovalScope, matcher?: string): void
+    respondApproval(sessionId: string, requestId: string, decision: ApprovalDecision, scope?: ApprovalScope, matcher?: string): boolean
     answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): void
   }
   readonly cards: Pick<SessionCards, 'approvalRules'>
@@ -15,7 +15,7 @@ export const DECLARATIONS: readonly Declaration<CardsContext>[] = [
   declare('agents.respondApproval', {
     rights: 'window',
     route: session(),
-    handler: async ({ sessionId, requestId, decision, scope, matcher }, { inputs }) => ack(inputs.respondApproval(sessionId, requestId, decision, scope, matcher)),
+    handler: async ({ sessionId, requestId, decision, scope, matcher }, { inputs }) => ({ ok: true, used: inputs.respondApproval(sessionId, requestId, decision, scope, matcher) }),
   }),
   declare('agents.answerQuestion', {
     rights: 'window',

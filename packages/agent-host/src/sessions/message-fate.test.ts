@@ -165,7 +165,7 @@ class Session {
         return void host.cards.hostCards.askHost(this.id, { kind: 'other', raw: 'May I?' }).then(() => this.own--)
       case 'answer': {
         const card = host.table.sessionInfo(this.id)?.pendingApproval
-        return card ? host.inputs.respondApproval(this.id, card.requestId, 'allow') : undefined
+        return card ? void host.inputs.respondApproval(this.id, card.requestId, 'allow') : undefined
       }
       case 'crash': return tool?.crash()
       case 'pick':

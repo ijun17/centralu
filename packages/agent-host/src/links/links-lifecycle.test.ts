@@ -31,10 +31,10 @@ describe('a hub linked to another host (#82)', () => {
     expect(u.events().find((e) => e.requestId === 'r-newer')!.detail).toMatchObject({ kind: 'other', about: 'unknown_card' })
     const answered: [string, string][] = []
     const real = remote.mgr.inputs.respondApproval.bind(remote.mgr.inputs)
-    remote.mgr.inputs.respondApproval = ((id: string, requestId: string, decision: string, ...rest: unknown[]) => {
+    remote.mgr.inputs.respondApproval = (id, requestId, decision, ...rest) => {
       answered.push([requestId, decision])
-      return (real as (...a: unknown[]) => unknown)(id, requestId, decision, ...rest)
-    })
+      return real(id, requestId, decision, ...rest)
+    }
     await expect(u.call('agents.respondApproval', { sessionId: s.id, requestId: 'r-newer', decision: 'always' })).rejects.toThrow(/cannot be allowed always/)
     await u.call('agents.respondApproval', { sessionId: s.id, requestId: 'r-known', decision: 'always' }).catch(() => {})
     await u.call('agents.respondApproval', { sessionId: s.id, requestId: 'r-newer', decision: 'allow' }).catch(() => {})
@@ -60,8 +60,7 @@ describe('a hub linked to another host (#82)', () => {
     for (const [requestId, decision, later] of [['own-1', 'allow', 'allow'], ['own-2', 'deny', 'allow'], ['own-3', 'allow', 'deny']] as const) {
       const done = remote.mgr.cards.hostCards.askHost(localId, { kind: 'other', raw: 'May I?' }, undefined, { requestId })
       await eventually(() => far.events().some((e) => e.type === 'approval_request' && e.requestId === requestId))
-      await one!(requestId, decision)
-      await other!(requestId, later)
+      expect([await one!(requestId, decision), await other!(requestId, later)]).toEqual([{ ok: true, used: true }, { ok: true, used: false }])
       expect(await done).toBe(decision)
       await eventually(() => [far, near].every((u) => resolved(u, requestId).length > 0))
       expect([far, near].map((u) => resolved(u, requestId))).toEqual([[decision], [decision]])

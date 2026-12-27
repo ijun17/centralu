@@ -86,8 +86,8 @@ export class HostCards {
 
   private closeAsk(ask: HostAsk, emitted: ApprovalDecision, answer: HostAskAnswer): void {
     this.hostAsks.delete(ask.requestId)
-    this.own().events.onEvent({ type: 'approval_resolved', sessionId: ask.sessionId, requestId: ask.requestId, decision: emitted })
     ask.resolve(answer)
+    this.own().events.onEvent({ type: 'approval_resolved', sessionId: ask.sessionId, requestId: ask.requestId, decision: emitted })
   }
 
   queued(e: NormalizedEvent): boolean {

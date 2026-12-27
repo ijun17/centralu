@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ApprovalDecision } from '@cc/protocol'
-import { events, host, root, session, useRestHosts } from '../state-rests.test-helpers.js'
+import { events, host, root, session, store, useRestHosts } from '../state-rests.test-helpers.js'
 import type { HostAsk, HostAskAnswer } from './host-cards.js'
 
 useRestHosts()
@@ -38,11 +38,10 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
         const { answer, resolved, own, h } = await world()
         h.forgets = true
         const work = own(detail)
-        answer('own', first)
-        answer('own', second)
+        const used = [answer('own', first), answer('own', second)]
         await settled()
-        answer('own', second)
-        expect([work, resolved()]).toEqual([[first], [['own', first]]])
+        used.push(answer('own', second))
+        expect([work, resolved(), used]).toEqual([[first], [['own', first]], [true, false, false]])
       }
     },
   )
@@ -61,9 +60,9 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
   it("a tool's card as well, also with another answer and after its process has gone", async () => {
     const { mgr, s, h, answer, resolved } = await world()
     h.ev({ type: 'approval_request', requestId: 'r1', detail: COMMAND })
-    answer('r1', 'allow')
+    expect(answer('r1', 'allow')).toBe(true)
     h.forgets = true
-    for (const second of ['allow', 'deny', 'always'] as const) answer('r1', second)
+    for (const second of ['allow', 'deny', 'always'] as const) expect(answer('r1', second)).toBe(false)
     await mgr.processes.closeProcess(s.id, () => mgr.processes.endTurnWithProcess(s.id))
     answer('r1', 'deny')
     expect(resolved()).toEqual([['r1', 'allow']])
@@ -107,6 +106,18 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
     expect(() => next.mgr.inputs.respondApproval(s.id, 'own', 'allow')).toThrow(expect.objectContaining({ code: 'approval_gone', message: GONE }))
     expect(() => next.mgr.inputs.answerQuestion(s.id, 'q1', [])).toThrow(expect.objectContaining({ code: 'question_gone', message: 'That question is already gone. Your answer was not delivered.' }))
     expect(work).toEqual(['allow'])
+  })
+
+  it.each(['allow', 'deny'] as const)("whoever asked for Centralu's own card hears the answer (%s) also when its closing cannot be written (#3352)", async (decision) => {
+    const { info, answer, own } = await world()
+    const work = own()
+    vi.spyOn(store.sessions, 'upsertSession').mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+    expect(() => answer('own', decision)).toThrow('disk full')
+    await settled()
+    expect(work).toEqual([decision])
+    expect(info().pendingApproval).toBeNull()
   })
 
   it('an answer that failed on its way is not noted: the next one is refused and closes the card', async () => {
