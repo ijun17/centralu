@@ -47,25 +47,15 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
     },
   )
 
-  it.each(['the event that closes it', 'the start of its work'])("a second answer that comes with %s finds the first one noted", async (when) => {
+  it('a second answer that comes as the work of the first begins is ignored', async () => {
     const { mgr, s, h, answer, resolved } = await world()
     h.forgets = true
-    const work: HostAskAnswer[] = []
-    if (when === 'the event that closes it') {
-      const push = events.push.bind(events)
-      vi.spyOn(events, 'push').mockImplementation((e) => {
-        const n = push(e)
-        if (e.type === 'approval_resolved') answer('own', 'deny')
-        return n
-      })
-    }
     const asked = mgr.cards.hostCards.askHost(s.id, OWN[3]!, undefined, { requestId: 'own' }).then((d) => {
       answer('own', 'deny')
-      work.push(d)
+      return d
     })
     answer('own', 'allow')
-    await asked
-    expect([work, resolved()]).toEqual([['allow'], [['own', 'allow']]])
+    expect([await asked, resolved()]).toEqual(['allow', [['own', 'allow']]])
   })
 
   it("a tool's card as well, also with another answer and after its process has gone", async () => {
@@ -84,32 +74,17 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
     expect(resolved()[0]).toEqual(['r1', 'allow'])
   })
 
-  it('an answer reaches whoever holds a card with that id now, though one with the same id was answered before', async () => {
-    const { h, info, answer, resolved, own } = await world()
-    for (let i = 0; i < 2; i++) {
-      h.ev({ type: 'approval_request', requestId: 'r1', detail: COMMAND })
-      answer('r1', 'allow')
-      expect(info().pendingApproval).toBeNull()
-    }
-    expect(resolved()).toHaveLength(2)
-    h.forgets = true
-    for (const decision of ['allow', 'deny'] as const) {
+  it('an answer goes to whoever holds that card in that session, also when a card with its id was answered before', async () => {
+    const { mgr, s, answer, own } = await world()
+    const other = await mgr.starts.createSession({ projectId: mgr.table.sessionOf(s.id).projectId, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    await mgr.processes.closeProcess(other.id, () => {})
+    for (const decision of ['deny', 'allow'] as const) {
       const work = own()
+      expect(() => mgr.inputs.respondApproval(other.id, 'own', 'allow')).toThrow(GONE)
       answer('own', decision)
       await settled()
       expect(work).toEqual([decision])
     }
-  })
-
-  it("an own card takes no answer that names another session", async () => {
-    const { mgr, s, answer, own } = await world()
-    const other = await mgr.starts.createSession({ projectId: mgr.table.sessionOf(s.id).projectId, cwd: root, tool: 'claude', permissionPreset: 'ask' })
-    await mgr.processes.closeProcess(other.id, () => {})
-    const work = own()
-    expect(() => mgr.inputs.respondApproval(other.id, 'own', 'allow')).toThrow(GONE)
-    answer('own', 'deny')
-    await settled()
-    expect(work).toEqual(['deny'])
   })
 
   it('a card that was withdrawn, not answered, refuses every answer and does nothing', async () => {

@@ -67,19 +67,13 @@ export class TurnInputs {
     const key = pending?.requestId === requestId ? alwaysAllowKey(pending.detail) : ''
     const remembered = decision === 'always' && matcher !== undefined && key !== '' && matcher === key ? matcher : undefined
     const card = `${sessionId} ${requestId}`
-    const again = this.answeredApprovals.has(card)
-    let landed = false
-    this.answeredApprovals.add(card)
-    try {
-      landed = hostCards.answerHostAsk(sessionId, requestId, decision) || (this.host.handles.get(sessionId)?.respondApproval(requestId, decision, scope, remembered) ?? false)
-    } finally {
-      if (!landed && !again) this.answeredApprovals.delete(card)
-    }
+    const landed = hostCards.answerHostAsk(sessionId, requestId, decision) || (this.host.handles.get(sessionId)?.respondApproval(requestId, decision, scope, remembered) ?? false)
     if (!landed) {
-      if (again) return
+      if (this.answeredApprovals.has(card)) return
       this.cardGone({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' }, pending?.requestId === requestId)
       throw rpcError(APPROVAL_GONE, 'approval_gone')
     }
+    this.answeredApprovals.add(card)
     const oldest = this.answeredApprovals.values().next()
     if (this.answeredApprovals.size > 256 && !oldest.done) this.answeredApprovals.delete(oldest.value)
 
