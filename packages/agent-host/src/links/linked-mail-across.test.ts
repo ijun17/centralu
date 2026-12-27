@@ -225,6 +225,7 @@ describe('mail kinds across a link (#2689)', () => {
     expect(machine.store.mailbox.messages.message(answer)).toMatchObject({ replyTo: id, body: 'dev', facts: { choice: { n: 2, text: 'dev' } } })
     await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'answered')
     const calls = vi.spyOn(RemoteClient.prototype, 'call')
+    const taken = vi.spyOn(hub.mail!.across, 'fromMachine')
     for (const [asker, from, to, replier, by] of [[machine, C1, 'parent', hub, H1], [hub, H1, `m1.${W1}`, machine, W1]] as const) {
       const ask = idOf(await tool(asker, from, 'send', { to, text: 'which branch?', kind: 'ask', choices: ['main', 'dev'] }))
       await eventually(() => replier.store.mailbox.messages.message(ask) !== undefined)
@@ -235,6 +236,7 @@ describe('mail kinds across a link (#2689)', () => {
       await eventually(() => asker.store.mailbox.messages.recipients(ask)[0]?.settled === 'answered')
     }
     expect(calls.mock.calls.filter(([method]) => method === 'host.mail').map(([, params]) => 'choice' in (params as object))).toEqual([false, false])
+    expect(taken.mock.calls.map(([, params]) => 'choice' in params)).toEqual([false, false])
     calls.mockRestore()
   })
 
