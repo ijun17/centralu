@@ -95,7 +95,10 @@ describe('a stop the person has seen (#3098)', () => {
   const quit: Interruption = { reason: 'quit', at: 3 }
 
   it('is seen by a mark that names it, never by one that names none, and only once', () => {
-    const by = (mark: StopMark, interruption: Interruption = quit) => stopSeen({ state: 'idle', interruption }, mark)
+    const by = (mark: StopMark, interruption: Interruption = quit) => {
+      const row = { state: 'idle', lastSeq: 5, interruption }
+      return stopSeen(row, mark)
+    }
     expect(by({ seq: 9 })).toBeNull()
     expect([2, 3, 4].map((at) => by({ seq: 9, at })?.seen ?? false)).toEqual([false, true, false])
     expect(by({ seq: 0, at: 3 })).toEqual({ ...quit, seen: true })
