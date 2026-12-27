@@ -26,13 +26,12 @@ function world() {
 }
 
 describe('Done kept for a machine that is away (#2815)', () => {
-  it('shows a stop as seen once a mark reaches or names it, keeps one mark per session at the highest seq and the stop it named, and clears only an error the row showed', () => {
+  it('shows a stop as seen once a mark names it, keeps one mark per session at the highest seq and the stop it named, and clears only an error the row showed', () => {
     const { list, heard, marks } = world()
     const seen = { type: 'interruption', sessionId: 's1', interruption: { reason: 'quit', at: 1, seen: true } }
     expect(marks.keep('s1', { seq: 3 }, false)).toEqual({ cleared: false, newer: false })
     expect(heard).toEqual([])
     marks.keep('s1', { seq: 5 }, false)
-    expect(heard.splice(0)).toEqual([seen])
     marks.keep('s1', { seq: 3, at: 2 }, false)
     expect(heard).toEqual([])
     marks.keep('s1', { seq: 3, at: 1 }, false)

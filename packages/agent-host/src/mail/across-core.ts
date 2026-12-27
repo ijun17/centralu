@@ -20,7 +20,6 @@ export type AcrossPeer = {
   reachable: boolean
   away?(): AcrossFact
   call(method: string, params: unknown): Promise<unknown>
-  kinds?: boolean
 }
 
 export type AcrossMachine = AcrossPeer & { id: string; mail?: boolean | undefined }
@@ -63,7 +62,7 @@ const sameMessage = (a: Unsure['fields'], b: Unsure['fields']): boolean =>
   a.text === b.text &&
   a.replyTo === b.replyTo &&
   a.needsReply === b.needsReply &&
-  (a.ends !== false) === (b.ends !== false) &&
+  a.ends === b.ends &&
   (a.urgent ?? false) === (b.urgent ?? false) &&
   JSON.stringify(a.choices ?? null) === JSON.stringify(b.choices ?? null) &&
   a.choice === b.choice
@@ -126,12 +125,17 @@ export class AcrossCore {
     return false
   }
 
+  heardName(address: string): string | undefined {
+    const r = this.route(address)
+    return this.names.get(address) ?? (r?.kind === 'machine' ? this.peers?.machineSession?.(r.machineId, r.sessionId) : undefined)
+  }
+
   foreignName(address: string): { name: string } | undefined {
     const r = this.route(address)
     if (!r || r.kind === 'here') return undefined
-    const heard = this.names.get(address) ?? (r.kind === 'machine' ? this.peers?.machineSession?.(r.machineId, r.sessionId) : undefined)
+    const heard = this.heardName(address)
     if (heard) return { name: heard }
-    const computer = this.computerOf(r)
+    const computer = this.computerOf(address)
     return { name: computer ? `a session on ${computer}` : this.d.reach.shownId(address) }
   }
 
@@ -140,9 +144,10 @@ export class AcrossCore {
     return r?.kind === 'machine' ? this.peers?.machineState?.(r.machineId, r.sessionId) : undefined
   }
 
-  protected computerOf(r: Route): string | null {
-    if (r.kind === 'machine') return this.peers?.machine?.(r.machineId)?.name ?? null
-    if (r.kind === 'hub') return this.peers?.hub?.(r.hubId)?.name ?? null
+  computerOf(address: string): string | null {
+    const r = this.route(address)
+    if (r?.kind === 'machine') return this.peers?.machine?.(r.machineId)?.name ?? null
+    if (r?.kind === 'hub') return this.peers?.hub?.(r.hubId)?.name ?? null
     return null
   }
 

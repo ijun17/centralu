@@ -73,7 +73,7 @@ export type LinkedSessions = {
   makePlace(
     machineId: string,
     spec: { project: { id: string; name: string }; git: string; branch: string },
-  ): Promise<Outcome<{ project: LinkedProject; base: string }> | { ok: false; older: true }>
+  ): Promise<Outcome<{ project: LinkedProject; base: string }>>
   interrupt(sessionId: string, by?: string): Promise<Outcome>
   deleteSession(sessionId: string): Promise<Outcome | { ok: false; starred: true }>
   machineNamed(ref: string): { id: string; name: string } | null

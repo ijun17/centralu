@@ -65,7 +65,6 @@ export type RemoteStartTexts = {
   autoNote(machine: string, there: AutoThere): string
   machinePicks(machine: string): string
   cannotCopy(machine: string, why: CannotCopy): string
-  older(machine: string): string
   cloneFailed(machine: string, key: string, cause: string): string
   placeNote(key: string, branch: string, base: string): string
   away(machine: string, said: AcrossFact): string

@@ -33,13 +33,6 @@ export type SessionsSlice = {
     projectId: string,
     opts?: {
       tool?: ToolName
-      model?: string
-      effort?: string
-      verbosity?: string
-      serviceTier?: string
-      permissionPreset?: PermissionPreset
-      initialPrompt?: string
-      handoff?: { from: string; note: string; fromSessionId?: string }
       resumeExternalId?: string
       importHistory?: boolean
       worktree?: boolean

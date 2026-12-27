@@ -304,24 +304,31 @@ test('Usage modal: a donut per window, and hovering shows the reset time', async
   await expect(page.getByTestId('usage-drop')).toBeHidden()
 })
 
-test('A tool that provides daily tokens shows them alongside', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await page.getByTestId('project-header-alpha').click()
-  await page.evaluate(() => {
-    ;(window as any).__mock.usageState = {
-      supported: true,
-      usage: {
-        plan: 'pro',
-        windows: [{ id: 'primary', label: '1 week', percent: 22, resetsAt: null, scope: null }],
-        daily: [
-          { date: '2026-08-15', tokens: 115640 },
-          { date: '2026-08-16', tokens: 9005155 },
-        ],
-      },
-    }
+test.describe('in a time zone that is not UTC', () => {
+  test.use({ timezoneId: 'Asia/Tokyo' })
+
+  test('A tool that provides daily tokens shows them alongside, and says Today only until that day ends (UTC)', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-08-16T23:50:00Z') })
+    await setup(page, { projects: ['/tmp/alpha'] })
+    await page.getByTestId('project-header-alpha').click()
+    await page.evaluate(() => {
+      ;(window as any).__mock.usageState = {
+        supported: true,
+        usage: {
+          plan: 'pro',
+          windows: [{ id: 'primary', label: '1 week', percent: 22, resetsAt: null, scope: null }],
+          daily: [
+            { date: '2026-08-15', tokens: 115640 },
+            { date: '2026-08-16', tokens: 9005155 },
+          ],
+        },
+      }
+    })
+    await page.getByTestId('usage-donut-claude').click()
+    await expect(page.getByTestId('usage-daily')).toContainText('Daily tokensToday 9M')
+    await page.clock.fastForward('11:00')
+    await expect(page.getByTestId('usage-daily')).toContainText('Daily tokens08-16 9M')
   })
-  await page.getByTestId('usage-donut-claude').click()
-  await expect(page.getByTestId('usage-daily')).toContainText('Today 9M')
 })
 
 test('When usage cannot be read, the reason is stated (never left as a blank screen)', async ({ page }) => {

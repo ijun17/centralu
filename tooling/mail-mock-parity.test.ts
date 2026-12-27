@@ -26,7 +26,7 @@ function hostDriver(): Driver {
   const w = hostWorld()
   w.afterReady()
   stops.push(w.stop)
-  const person = new MailPerson(w.mailbox, w.store.mailbox, { session: (id) => ({ name: id, state: 'idle' }) })
+  const person = new MailPerson(w.mailbox, w.store.mailbox, { session: (address) => ({ name: address, state: 'idle' }) })
   return {
     async asks() {
       for (const m of MAILS) {

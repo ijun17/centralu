@@ -10,7 +10,7 @@ import type { RpcServices } from '../rpc/whole-host.js'
 import { createAbove, settingsAbove, SETTINGS_NOT_BELOW, SWITCH_TOOL_RIGHTS } from '../transport/method-rights.js'
 import { session, project, MERGE, sessionInfo, sessionResult, messages, type ScriptTextCall } from '../links/routes.js'
 import { isObj } from '../kernel/json-value.js'
-import { readNumberOf, RpcMethods } from '@cc/protocol'
+import { RpcMethods } from '@cc/protocol'
 import { requireService } from '../kernel/rpc-error.js'
 import { scriptLabel } from '../transport/script-label.js'
 import type { CallContext } from '../transport/server.js'
@@ -201,7 +201,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     rights: 'everyday',
     route: MERGE,
     raw: true,
-    handler: async (_p: unknown, { table }) => table.listSessions().map((s) => ({ ...s, lastReadSeq: readNumberOf(s) })),
+    handler: async (_p: unknown, { table }) => table.listSessions(),
   }),
   declare('sessions.rename', {
     rights: 'everyday',

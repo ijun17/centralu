@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { runCleanups, seedSession } from './links-world.test-helpers.js'
 import { C1, H1, W1, W2, W3, hubHost, machineHost, remoteChild, sid } from './reverse-link.test-helpers.js'
+import { RemoteClient } from './remote-client.js'
 import { startedByHubKey } from './starting-hub.js'
 import { PERSON, sessionAddress } from '../kernel/address.js'
 import { MailAcross, mailPeers } from '../mail/mail.test-helpers.js'
@@ -122,6 +123,19 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     expect(machine.store.mailbox.messages.recipient(idOf(back), at(machine, W1))).toBeDefined()
   })
 
+  it("a machine's answer to another machine keeps the choice it picked on its way through the hub", async () => {
+    const machine = await machineHost({ sessions: ['w1'], mail: true })
+    const second = await machineHost({ sessions: ['w2'], mail: true })
+    const hub = await hubHost(machine.port, { mail: true, second: second.port })
+    await eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
+    await eventually(() => machine.hubs.mailHubs().length === 1 && second.hubs.mailHubs().length === 1)
+    await eventually(() => (hub.links.get('m2')?.lastKnown('sessions') ?? []).length >= 1)
+    const id = idOf(await tool(machine, W1, 'send', { to: `${machine.hubs.mailHubs()[0]!.label}.m2.${W2.slice(0, 8)}`, text: 'which branch?', kind: 'ask', choices: ['main', 'dev'] }))
+    const answer = await tool(second, W2, 'reply', { mailId: id, kind: 'answer', choice: 2, text: 'after the release' })
+    expect(answer.text).toMatch(/^Answered /)
+    expect(machine.store.mailbox.messages.repliesTo(id)[0]).toMatchObject({ facts: { choice: { n: 2, text: 'dev' } } })
+  })
+
   it("a machine's answer to a hub this machine no longer has a link to names that hub by its name, not its id", async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'is the build green?', kind: 'ask' }))
@@ -187,7 +201,11 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
 
 describe('mail kinds across a link (#2689)', () => {
   it('a note under an ask across ends nothing on either side, and says the ask still waits', async () => {
+    const calls = vi.spyOn(RemoteClient.prototype, 'call')
     const { machine, hub } = await rig()
+    const offer = calls.mock.calls.findIndex(([method]) => method === 'host.hubOffer')
+    expect([calls.mock.calls[offer]?.[1], await calls.mock.results[offer]?.value]).toMatchObject([{ mailKinds: true }, { mailKinds: true }])
+    calls.mockRestore()
     const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask' }))
     const n = await tool(hub, H1, 'reply', { mailId: id, kind: 'note', text: 'looking into it' })
     expect(n.text).toContain(', a note. It needs no answer.')
@@ -211,7 +229,7 @@ describe('mail kinds across a link (#2689)', () => {
     expect(hub.store.mailbox.messages.recipient(id, at(hub, H1))).toMatchObject({ settled: null })
   })
 
-  it('an answer by a choice alone carries the choice words across', async () => {
+  it('an answer by a choice alone carries the choice words across, and one in words ends the ask with no choice picked, both ways', async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask', choices: ['main', 'dev'] }))
     const a = await tool(hub, H1, 'reply', { mailId: id, kind: 'answer', choice: 2 })
@@ -219,6 +237,37 @@ describe('mail kinds across a link (#2689)', () => {
     const answer = replyTo(hub, at(hub, `m1.${C1}`), id)
     expect(machine.store.mailbox.messages.message(answer)).toMatchObject({ replyTo: id, body: 'dev', facts: { choice: { n: 2, text: 'dev' } } })
     await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'answered')
+    const calls = vi.spyOn(RemoteClient.prototype, 'call')
+    const taken = vi.spyOn(hub.mail!.across, 'fromMachine')
+    for (const [asker, from, to, replier, by] of [[machine, C1, 'parent', hub, H1], [hub, H1, `m1.${W1}`, machine, W1]] as const) {
+      const ask = idOf(await tool(asker, from, 'send', { to, text: 'which branch?', kind: 'ask', choices: ['main', 'dev'] }))
+      await eventually(() => replier.store.mailbox.messages.message(ask) !== undefined)
+      expect((await tool(replier, by, 'reply', { mailId: ask, kind: 'answer', text: 'a third one' })).text).toMatch(/^Answered /)
+      const [said] = replier.store.mailbox.messages.repliesTo(ask)
+      expect(asker.store.mailbox.messages.message(said!.id)).toMatchObject({ replyTo: ask, body: 'a third one' })
+      expect(asker.store.mailbox.messages.message(said!.id)!.facts).not.toHaveProperty('choice')
+      await eventually(() => asker.store.mailbox.messages.recipients(ask)[0]?.settled === 'answered')
+    }
+    expect(calls.mock.calls.filter(([method]) => method === 'host.mail').map(([, params]) => 'choice' in (params as object))).toEqual([false, false])
+    expect(taken.mock.calls.map(([, params]) => 'choice' in params)).toEqual([false, false])
+    calls.mockRestore()
+  })
+
+  it('an answer in words with choice 0, as builds up to 0.1.0-beta.116 send it, is taken as words, both ways', async () => {
+    const { machine, hub } = await rig()
+    const ask = { text: 'which branch?', kind: 'ask', choices: ['main', 'dev'] }
+    const up = idOf(await tool(machine, C1, 'send', { to: 'parent', ...ask }))
+    const down = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, ...ask }))
+    const words = { text: 'a third one', ends: true, choice: 0 }
+    const toMachine = await hub.links.get('m1')!.call('host.mail', { from: at(hub, H1), to: C1, replyTo: up, id: `${hub.id}.m_01JCH01CEZERQ0000000000000`, ...words })
+    const toHub = await machine.hubs.mailHubs()[0]!.call('hub.mail', { sessionId: W1, to: at(hub, H1), replyTo: down, id: `${machine.id}.m_01JCH01CEZERQ0000000000001`, ...words })
+    for (const [asker, said, id] of [[machine, toMachine, up], [hub, toHub, down]] as const) {
+      expect(said).toMatchObject({ ok: true, ended: true })
+      const [reply] = asker.store.mailbox.messages.repliesTo(id)
+      expect(reply).toMatchObject({ body: 'a third one' })
+      expect(reply!.facts).not.toHaveProperty('choice')
+      expect(asker.store.mailbox.messages.recipients(id)[0]).toMatchObject({ settled: 'answered', answerId: reply!.id })
+    }
   })
 
   it('an answer that raced a withdrawal there ends nothing here, as the other side said, and the withdrawal arrives after', async () => {
@@ -277,22 +326,6 @@ describe('mail kinds across a link (#2689)', () => {
     expect((await tool(hub, H1, 'reply', { mailId: id, kind: 'answer', text: 'main after all' })).text).toMatch(/^Answered /)
     expect(hub.store.mailbox.messages.recipient(id, at(hub, H1))).toMatchObject({ settled: 'answered' })
     await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'answered')
-  })
-})
-
-describe('mail kinds with a peer that does not read them (#2689)', () => {
-  it("an older machine's reply to a note said under a task answers the note's sender with a note, and leaves the task waiting", async () => {
-    const { machine, hub } = await rig()
-    ;(hub.links.get('m1') as unknown as { kindsBack: boolean }).kindsBack = false
-    const T = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, kind: 'ask', text: 'Fix the login bug' }))
-    const N = idOf(await tool(hub, H1, 'reply', { mailId: T, kind: 'note', text: 'FYI CI is red on main' }))
-    await eventually(() => machine.store.mailbox.messages.message(N) !== undefined)
-    expect(machine.store.mailbox.messages.message(N)).toMatchObject({ body: `Re ${T}: FYI CI is red on main`, replyTo: null })
-    const r = await hub.mail!.across.fromMachine({ id: 'm1', name: 'Remote box' }, { sessionId: W1, to: at(hub, H1), text: 'ok, thanks', replyTo: N })
-    expect(r).toMatchObject({ ok: true, ended: false })
-    expect(hub.store.mailbox.messages.recipient(T, at(hub, `m1.${W1}`))).toMatchObject({ settled: null, answerId: null })
-    expect(await hub.mail!.across.fromMachine({ id: 'm1', name: 'Remote box' }, { sessionId: W1, to: at(hub, H1), text: 'fixed', replyTo: T })).toMatchObject({ ok: true, ended: true })
-    expect(hub.store.mailbox.messages.recipient(T, at(hub, `m1.${W1}`))).toMatchObject({ settled: 'answered' })
   })
 })
 

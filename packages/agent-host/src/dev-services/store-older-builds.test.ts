@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { inInbox, sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
+import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import { Store } from './store.js'
 
 const dirs: string[] = []
@@ -88,37 +88,6 @@ describe.each([20, 39, 47])('a store the v%i build wrote', (version) => {
   })
 })
 
-describe('a store that says how far a session was read, not which stop was seen (#3098)', () => {
-  it.each([4, 5, 6])('of a stop whose last row is 5, read up to %i: gone when read to it, listed when not, and the same after this build wrote the row', (readTo) => {
-    const file = olderStore(47)
-    new Store(file).close()
-    const db = new Database(file)
-    db.prepare(`UPDATE sessions SET state = 'waiting_input', interruption = '{"reason":"quit","at":5}', last_read_seq = ? WHERE id = 's1'`).run(readTo)
-    db.close()
-    const loaded = () => {
-      const store = new Store(file)
-      try {
-        const s = store.sessions.listSessions().find((x) => x.id === 's1')!
-        store.sessions.upsertSession(s)
-        return inInbox(s)
-      } finally {
-        store.close()
-      }
-    }
-    expect([loaded(), loaded()]).toEqual(readTo < 5 ? [true, true] : [false, false])
-  })
-
-  it.each([4, 5])('of a stop this build wrote and an older one then read up to %i of 5: gone when read to it, listed when not', (readTo) => {
-    const store = new Store(olderStore(47))
-    const row = () => store.sessions.listSessions().find((x) => x.id === 's1')!
-    store.sessions.upsertSession({ ...row(), state: 'waiting_input', interruption: { reason: 'quit', at: 5 } })
-    expect(inInbox(row())).toBe(true)
-    ;(store as unknown as { db: Database.Database }).db.prepare(`UPDATE sessions SET last_read_seq = ? WHERE id = 's1'`).run(readTo)
-    expect(inInbox(row())).toBe(readTo < 5)
-    store.close()
-  })
-})
-
 describe('a store written before a question’s choices had a column (v69, #1630)', () => {
   it('migrates with its mail intact, shows a question without choices, and an older build’s insert leaves the column empty', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-mail-choices-'))
@@ -136,7 +105,7 @@ describe('a store written before a question’s choices had a column (v69, #1630
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(20)
+    expect(second.migrationsRun).toBe(21)
     expect(second.mailbox.messages.message('h1.m_1')).toMatchObject({ body: 'Which?', choices: null })
     const db = (second as unknown as { db: Database.Database }).db
     db.prepare(`INSERT INTO mail (id, sender, kind, needs_reply, root_id, body, facts, created_at) VALUES ('h1.m_2', 'session:h1/a', 'message', 1, 'h1.m_2', 'old', '{}', ?)`).run(at)
@@ -161,7 +130,7 @@ describe('a store written before a chain’s subject had a column (v70, #2229)',
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(19)
+    expect(second.migrationsRun).toBe(20)
     expect(second.mailbox.messages.message('h1.m_1')).toMatchObject({ body: 'Ship it?', subject: null })
     const db = (second as unknown as { db: Database.Database }).db
     db.prepare(`INSERT INTO mail (id, sender, kind, needs_reply, root_id, body, facts, choices, created_at) VALUES ('h1.m_2', 'session:h1/a', 'message', 1, 'h1.m_2', 'old', '{}', NULL, ?)`).run(at)
@@ -209,7 +178,7 @@ describe('a store holding mail an earlier build held (v71, #2243)', () => {
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(18)
+    expect(second.migrationsRun).toBe(19)
     const read = new Database(file, { readonly: true })
     const waiting = read
       .prepare<[], { id: string; held: string }>(`SELECT message_id AS id, held FROM mail_recipients WHERE held IS NOT NULL AND held NOT IN ('released', 'dismissed', 'link') AND read_at IS NULL AND COALESCE(settled, '') <> 'gone'`)

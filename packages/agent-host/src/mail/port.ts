@@ -7,7 +7,6 @@ import type { MailNotAtRest } from './delivery.js'
 import type { mailLine } from './frame.js'
 import type { takeInput } from './mail-accept.js'
 import type { MailSessionsHost, MailSessionsView } from './mail-sessions.js'
-import type { mailSwitchRollbackText, rollbackCrossesMailSwitch } from './mail-switch.js'
 import type { MailPerson } from './person.js'
 import type { mailHost } from './host-runtime.js'
 import type { bodyRefusal } from './rules.js'
@@ -107,7 +106,5 @@ export type SessionMail = {
   readonly takeInput: typeof takeInput
   readonly mailLine: typeof mailLine
   readonly bodyRefusal: typeof bodyRefusal
-  readonly rollbackCrossesMailSwitch: typeof rollbackCrossesMailSwitch
-  readonly mailSwitchRollbackText: typeof mailSwitchRollbackText
   readonly host: typeof mailHost
 }

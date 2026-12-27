@@ -1,4 +1,4 @@
-import { stopOfReadNumbered, type NormalizedEvent, type SessionInfo } from '@cc/protocol/client'
+import type { NormalizedEvent, SessionInfo } from '@cc/protocol/client'
 import { initialSession, type SessionSummary } from '@cc/core'
 import type { AppState } from './state.js'
 
@@ -19,7 +19,7 @@ function liveFactsOf(
     agentVersion: s.agentVersion,
     machine: s.machine ?? null,
     unreachable: s.unreachable === true,
-    interruption: stopOfReadNumbered(s),
+    interruption: s.interruption ?? null,
     lostInTurn: false,
     startedFromHub: s.startedFromHub === true,
   }

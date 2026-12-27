@@ -8,7 +8,6 @@ import { computeInbox } from './inbox.js'
 import { resyncsOf } from './machines.js'
 import { readProjectGit } from './projects.js'
 import { askAgain, RETRY_MS } from './retry.js'
-import { sessionFromInfo } from './sessionList.js'
 import { appInfo, delta, holdList, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
@@ -1525,11 +1524,5 @@ describe('a stop the person opened (#3098)', () => {
     })
     await useStore.getState().markDone('m')
     expect(listed()).toEqual(['m'])
-  })
-
-  it('listed by a host of an older build is seen once its read number reached the last row', () => {
-    const interruption = { reason: 'quit' as const, at: 1 }
-    const seen = (lastReadSeq: number) => sessionFromInfo(sessionInfo('m', { lastSeq: 4, lastReadSeq, interruption })).interruption?.seen
-    expect([3, 4].map(seen)).toEqual([undefined, true])
   })
 })

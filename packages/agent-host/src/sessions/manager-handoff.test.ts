@@ -51,13 +51,13 @@ describe('the dead-agent handoff record (#78)', () => {
       asked.push(ext)
       return 'Original compact summary text pulled from the rollout. '.repeat(30)
     }
-    out = await mgr.handoffs.handoffNotes.exportHandoffRecord(s.id)
+    out = await mgr.handoffs.handoffNotes.exportHandoffRecord(s.id, 'claude')
     expect(asked).toEqual(['ext-1'])
     expect(out.text).toContain('Original compact summary text pulled from the rollout')
     expect(out.text).not.toContain('Old question')
     expect(out.text).toContain('Question after compaction')
 
-    await expect(mgr.handoffs.handoffNotes.exportHandoffRecord('nope')).rejects.toThrow(/Session not found/)
+    await expect(mgr.handoffs.handoffNotes.exportHandoffRecord('nope', 'claude')).rejects.toThrow(/Session not found/)
   })
 })
 
@@ -77,7 +77,7 @@ describe('the contents of a handoff record (#1481)', () => {
       { sessionId: orig.id, seq: 102, role: 'assistant', kind: 'text', payload: { text: 'State: the parser is done.' }, ts: 2 },
     ])
 
-    const out = await mgr.handoffs.handoffNotes.exportHandoffRecord(orig.id)
+    const out = await mgr.handoffs.handoffNotes.exportHandoffRecord(orig.id, 'claude')
 
     expect(out.text).toContain(`previous handoff note (this session took over from another; the file is rewritten by every handoff from that session, and may be gone): ${join(process.env.CC_DATA_DIR!, 'handoff', p.id, `${earlier}.md`)}`)
     expect(out.text).toContain('Report at seq 102:\n    State: the parser is done.')
@@ -98,7 +98,7 @@ describe('the handoff lineage in a note (#1487)', () => {
     handoffFrom(mid.id, grand.id)
     handoffFrom(orig.id, mid.id)
     const line = SESSION_TEXTS.lineage([orig.id, mid.id, grand.id])
-    expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orig.id)).text).toContain(line)
+    expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orig.id, 'claude')).text).toContain(line)
 
     const otherDir = mkdtempSync(join(tmpdir(), 'cc-1487-other-'))
     const other = (await trustedProject(rpc, otherDir)) as { id: string; path: string }
@@ -117,7 +117,7 @@ describe('the handoff lineage in a note (#1487)', () => {
 
     await store.trash.trashSession(mid.id, { projectId: p.id, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
     await store.trash.purgeSession(mid.id)
-    expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orig.id)).text).toContain(SESSION_TEXTS.lineage([orig.id]))
+    expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orig.id, 'claude')).text).toContain(SESSION_TEXTS.lineage([orig.id]))
   })
 
   it('lets the Assistant hand to an Assistant only, from its own note folder, and nothing else with no project hand off', async () => {
@@ -131,13 +131,13 @@ describe('the handoff lineage in a note (#1487)', () => {
     await expect(mgr.starts.createSession({ projectId: null, cwd: tmpdir(), ...handoff(orch.id) })).rejects.toThrow(/live session of the same project/)
 
     const folder = join(dataRoot(), 'handoff', ASSISTANT_NOTE_SEAT)
-    expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orch.id)).path).toBe(join(folder, `${orch.id}.md`))
+    expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orch.id, 'claude')).path).toBe(join(folder, `${orch.id}.md`))
     const heir = await toAssistant(orch.id)
     expect(store.handoffs.predecessorOf(heir.id)).toBe(orch.id)
     expect(adapter.lastOpts?.readableDirs).toEqual([folder])
 
     const loose = await mgr.starts.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })
-    await expect(mgr.handoffs.handoffNotes.exportHandoffRecord(loose.id)).rejects.toThrow('Only project sessions and the Assistant can hand off')
+    await expect(mgr.handoffs.handoffNotes.exportHandoffRecord(loose.id, 'claude')).rejects.toThrow('Only project sessions and the Assistant can hand off')
   })
 })
 
@@ -306,7 +306,7 @@ describe('a handoff note lives in the data folder (#142)', () => {
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: repo, tool: 'claude' })) as SessionInfo
     const expected = join(data, 'handoff', p.id, `${s.id}.md`)
 
-    const record = (await rpc('agents.exportHandoffRecord', { sessionId: s.id, toTool: 'codex' })) as { text: string; path: string }
+    const record = await mgr.handoffs.handoffNotes.exportHandoffRecord(s.id, 'codex')
     expect(record.path).toBe(expected)
     expect(readFileSync(expected, 'utf8')).toBe(record.text)
 

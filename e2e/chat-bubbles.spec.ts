@@ -5,6 +5,7 @@ const bubbles = (page: import('@playwright/test').Page) =>
   page.locator('[data-bubble]').evaluateAll((els) => els.map((el) => el.getAttribute('data-bubble')))
 
 test("the agent's words share a bubble that a tool call or reasoning splits, and its time goes under the last one", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 9, 18, 15, 42))
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'look into it')
 

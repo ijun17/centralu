@@ -47,7 +47,7 @@ export type RecordBackground = { id: string; kind: string; description: string; 
 export type HandoffRecordFacts = {
   name: string
   tool: string
-  toTool?: string
+  toTool: string
   summary: string | null
   rows: StoredMessage[]
   pivotSeq: number | null

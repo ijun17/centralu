@@ -348,7 +348,7 @@ describe("a mail a session sends, in its sender's conversation (#2985)", () => {
 describe("a mail to the person, in its sender's conversation", () => {
   it("is answered by the person when they owe it, and is a note otherwise (rule 8)", async () => {
     const w = world()
-    const person = new MailPerson(w.mail, w.store.mailbox, { session: (id) => ({ name: id, state: 'idle' }) })
+    const person = new MailPerson(w.mail, w.store.mailbox, { session: (address) => ({ name: address, state: 'idle' }) })
     const p = ask(w, A, PERSON, 'Target main or dev?', ['main', 'dev'])
     const answer = await person.answer(p.id, 'main', 1)
     expect(w.row(p.id, PERSON)).toMatchObject({ settled: 'answered', answerId: answer.id })
@@ -359,7 +359,7 @@ describe("a mail to the person, in its sender's conversation", () => {
 
   it('refuses a late pick on an ask already closed, writing nothing, as the same pick across is refused', async () => {
     const w = world()
-    const person = new MailPerson(w.mail, w.store.mailbox, { session: (id) => ({ name: id, state: 'idle' }) })
+    const person = new MailPerson(w.mail, w.store.mailbox, { session: (address) => ({ name: address, state: 'idle' }) })
     const p = ask(w, A, PERSON, 'Target main or dev?', ['main', 'dev'])
     await person.answer(p.id, 'main', 1)
     const before = w.store.mailbox.messages.repliesTo(p.id).length

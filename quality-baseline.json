@@ -15,7 +15,7 @@
       "classListPairs": 3
     },
     "packages/agent-host": {
-      "files": 775,
+      "files": 774,
       "ftaOver60": 68,
       "clones": 11,
       "duplicatedPercent": 0.23,
@@ -65,7 +65,7 @@
       "classListPairs": 0
     },
     "packages/ui": {
-      "files": 484,
+      "files": 483,
       "ftaOver60": 33,
       "clones": 4,
       "duplicatedPercent": 0.13,
@@ -94,8 +94,8 @@
       "packages/agent-host/src/dev-services/store.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 738,
-      "packages/protocol/src/client.ts": 275,
+      "packages/protocol/src/index.ts": 737,
+      "packages/protocol/src/client.ts": 274,
       "packages/agent-host/src/adapters/contract.ts": 262,
       "packages/agent-host/src/dev-services/store.ts": 201,
       "packages/ui/src/store/store.ts": 191,
@@ -105,7 +105,7 @@
       "packages/agent-host/src/test-host.ts": 109,
       "packages/core/src/index.ts": 101,
       "packages/agent-host/src/kernel/rpc-error.ts": 90,
-      "packages/platform/src/ports/index.ts": 84,
+      "packages/platform/src/ports/index.ts": 83,
       "packages/agent-host/src/rpc.ts": 82,
       "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 79,
       "packages/ui/src/components/Button.tsx": 78

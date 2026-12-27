@@ -130,7 +130,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `readAutoCompact` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readAutoCompactChosen` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readNotifyPolicy` | `(raw: unknown): NotifyPolicy` | entities/preferences.ts |
-| `readNumberOf` | `(s: ReadNumbered): number` | turn-stop.ts |
 | `readPreset` | `(value: unknown): PermissionPreset` | entities/presets.ts |
 | `recordedRowKind` | `(e: NormalizedEvent): RecordedRowKind \| null` | transcript-rows.ts |
 | `releaseOf` | `(v: string): string` | semver.ts |
@@ -152,8 +151,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `sidebarProjectOf` | `<K>(own: K, placeOf: K \| undefined, listed: (project: K) => boolean): K` | session-tree.ts |
 | `signInStep` | `(d: Pick<ToolDescriptor, 'login'>, from: 'terminal' \| 'centralu' = 'terminal'): string` | entities/tools.ts |
 | `stepSessionState` | `(s: SessionStateFacts, event: NormalizedEvent, now: number): SessionStateStep` | session-state.ts |
-| `stopOfReadNumbered` | `(s: ReadNumbered): Interruption \| null` | turn-stop.ts |
-| `stopSeen` | `(s: Stopped & { lastSeq: number }, { seq, at }: StopMark): Interruption \| null` | turn-stop.ts |
+| `stopSeen` | `(s: Stopped, { at }: Pick<StopMark, 'at'>): Interruption \| null` | turn-stop.ts |
 | `storeWorkOf` | `(raw: unknown): StoreWork \| null` | store-work.ts |
 | `storeWorkWords` | `(work: Pick<StoreWork, 'doing'>, whose = 'its'): string` | store-work.ts |
 | `streamRowKind` | `(e: NormalizedEvent): StreamRowKind \| null` | transcript-rows.ts |
@@ -271,7 +269,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `packGrid` | `(spans: readonly GridSpan[], cols: number, room: GridSpan): { rows: number; cells: GridCell[] }` | grid/span.ts |
 | `parsePanelId` | `(id: string): { kind: 'session' \| 'app'; id: string } \| null` | grid/project.ts |
 | `partyName` | `(p: Pick<MailParty, 'kind' \| 'name' \| 'address'>): string` | inbox/mail-party.ts |
-| `partyOnComputer` | `(p: MailParty, machines: Named, ownName: string \| null): { name: string; computer: string \| null }` | inbox/mail-party.ts |
+| `partyOnComputer` | `(p: MailParty, machines: Named): { name: string; computer: string \| null }` | inbox/mail-party.ts |
 | `pendingProposals` | `(lists: { mcpProposals: readonly { name: string; at?: number }[]; skillProposals: readonly { name: string; at?: number }[] }): PendingProposal[]` | inbox/inbox.ts |
 | `percentOf` | `(rate: number): string` | usage/cache.ts |
 | `probeChoices` | `(alias: string, probe: MachineProbe, linked: SshHost['linked']): MachineChoice[]` | machines/add-machine.ts |

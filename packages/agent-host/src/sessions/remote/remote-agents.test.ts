@@ -254,7 +254,6 @@ describe('a place a start makes on a machine', () => {
   })
 
   it.each([
-    ['an older machine', { ok: false, older: true } as const, REMOTE_START_TEXTS.older('Box')],
     ['a clone that failed there', { ok: false, said: { fact: 'failed', computer: 'Box', cause: 'There is no repository at the address.' } } as const, REMOTE_START_TEXTS.cloneFailed('Box', 'github.com/me/app', 'There is no repository at the address.')],
     ['a machine that went away', { ok: false, said: DROPPED } as const, REMOTE_START_TEXTS.notStarted('Box', DROPPED)],
   ])('says so for %s, and starts no session', async (_what, answer, said) => {

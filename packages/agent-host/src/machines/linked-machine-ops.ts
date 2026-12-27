@@ -402,7 +402,6 @@ export class LinkedMachine extends LinkedMachineLife {
   private rollbackPair(): { current: InstalledVersion; previous: InstalledVersion } | string {
     const { current, previous } = this.installed ?? {}
     if (!current || !previous) return `There is no earlier version installed on ${this.name} to go back to`
-    if (this.deps.mailSwitch.rollbackCrossesMailSwitch(current.version, previous.version)) return this.deps.mailSwitch.mailSwitchRollbackText(this.name, previous.version, current.version)
     if (!mayConnect(compareVersions(this.deps.hub, { ...this.deps.hub, version: previous.version }, false)))
       return `${this.name} cannot go back to Centralu ${previous.version}: it is older than ${MIN_SUPPORTED_VERSION}, the oldest this computer works with, so the two could no longer connect.`
     return { current, previous }

@@ -27,7 +27,6 @@ describe("a linked machine's mail parties in the hub's terms", () => {
   it("keeps what is on the hub's side already, the person, Centralu, and any other host's", () => {
     const q = machine()
     for (const p of [
-      party(`session:${HUB}/h1`, { sessionId: 'h1', name: 'Lead' }),
       party(`session:${HUB}/m2.x`, { sessionId: 'm2.x' }),
       party(`session:${OWN}/m3.y`, { sessionId: 'm3.y' }),
       party('session:hub-cccc3333/z', { sessionId: 'z' }),
@@ -35,6 +34,12 @@ describe("a linked machine's mail parties in the hub's terms", () => {
       { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null },
     ]) {
       expect(q.mailParty(p)).toEqual(p)
+    }
+  })
+
+  it("takes no name for a session on the hub's side, which only the hub can name (#3021)", () => {
+    for (const id of ['h1', 'm2.x']) {
+      expect(machine().mailParty(party(`session:${HUB}/${id}`, { sessionId: id, name: 'Lead on Desk', state: 'idle' }))).toEqual(party(`session:${HUB}/${id}`, { sessionId: id }))
     }
   })
 

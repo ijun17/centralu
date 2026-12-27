@@ -35,6 +35,15 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   person's own mail, also when a handoff gives it to another session, or a clean-up that removed mail) it reads
   everything shown again. Guard:
   `mail/person.test.ts`, `store-mail.test.ts`.
+- **`mailKinds: true` in a hub's offer and in the machine's answer** is sent for builds up to 0.1.0-beta.116, which read
+  it and take a side without it for one that cannot tell an answer from an ask or a note. This build does not read it. It
+  goes once `MIN_SUPPORTED_VERSION` is a later build. Guard: `links/linked-mail-across.test.ts`.
+- **`choice: 0` on an answer** comes from builds up to 0.1.0-beta.116, for an answer in words to an ask with choices. This
+  build sends none and must take it as no choice until `MIN_SUPPORTED_VERSION` is a later build. Guard:
+  `links/linked-mail-across.test.ts`.
+- **`prints: true` in the answer to `reports.frame` with `print`** is sent for windows up to 0.1.0-beta.116, which say
+  "Update Centralu to save reports as PDF" without it. This build does not read it. It goes once
+  `MIN_SUPPORTED_VERSION` is a later build. Guard: `reports/reports.test.ts`.
 - **`storedTextLength` on a piece of a reply** is the length of the reply's stored row once the piece is in it, so a host
   that changes the text on its way to the row counts the row. A window adds from its live text what a page of messages
   lacks. Without the number (an older host, or an older hub, which drops it) the page's text stands, unless the live text
@@ -47,12 +56,13 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   `takesSignInKey`**, from the window and from a hub on its link to
   a machine: the value never reaches a host that would refuse the call. Guard: `rpc-client.test.ts`,
   `links/links-lifecycle.test.ts`, `e2e/secret-host.spec.ts`.
-- **What is left of sessions counting their rows as read** (`lastReadSeq`, the column `last_read_seq`; now
-  [seen](domain-model.md)): `sessions.list` still carries the number, worked out from the stop for an older window
-  (`readNumberOf`), a stop listed by an older host or read by an older build of the store is seen by it
-  (`stopOfReadNumbered`), and a mark without `at`, from an older window, is one for the last row it read. All three go once
-  `MIN_SUPPORTED_VERSION` is a build whose marks have `at`, and the column, which nothing writes, in a contract step after
-  that. Guard: `turn-stop.test.ts`, `store-older-builds.test.ts`.
+- **What is left of sessions counting their rows as read** (now [seen](domain-model.md)): a computer on a build up to
+  0.1.0-beta.116 lists `lastReadSeq`, and the hub drops it from its copy when it hears a stop, or a window or hub of such
+  a build would take that stop as seen (`links/session-mirror.ts`). `sessions.markRead` still carries `seq`, which those
+  builds require; only `at` marks a stop. Both go once `MIN_SUPPORTED_VERSION` is a later build. The column
+  `last_read_seq`, which they read, says nothing since step 90 turned it into `seen` and set it to 0; it goes in a contract
+  step one release after that step.
+  Guard: `links/linked-mirror-state.test.ts`, `store-step-90.test.ts`; `seq` UNGUARDED.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
   needs: the launcher reading an older `serve.json`, and the hub pairing with a launcher that has no `--pair`. Guard:

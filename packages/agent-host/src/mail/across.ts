@@ -3,7 +3,7 @@ import { CENTRALU, PERSON, PERSON_ID, isPerson, isSessionId, parseAddress, sessi
 import { refusalReason } from './rules.js'
 import { MailRefused, type Ending, type Refusal } from './port.js'
 import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
-import { endedOf, forPeer, writeReply, type KindFields } from './kinds-across.js'
+import { endedOf, writeReply } from './kinds-across.js'
 import { mayStandFor, noSession, onlyOne, otherMachineSession, partyShown, sideOf } from './across-ids.js'
 import { later } from '../kernel/later.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
@@ -105,7 +105,7 @@ export class MailAcross extends AcrossReceipts {
         peer: m,
         method: 'host.mail',
         from: { machineId: route.machineId },
-        params: (id, text) => ({ from: sender, name: `${sender === PERSON ? 'the person' : this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: route.sessionId, ...this.fieldsFor({ ...fields, text }, m), id }) satisfies HostMailParams,
+        params: (id, text) => ({ from: sender, name: `${sender === PERSON ? 'the person' : this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: route.sessionId, ...fields, text, id }) satisfies HostMailParams,
       }
     }
     const sessionId = sessionIdOf(sender)
@@ -116,7 +116,7 @@ export class MailAcross extends AcrossReceipts {
       peer: h,
       method: 'hub.mail',
       from: { hubId: route.hubId },
-      params: (id, text) => ({ sessionId, to: this.asHubNames(route.hubId, to), name: this.d.reach.labelOf(sender), ...this.fieldsFor({ ...fields, text }, h), id }) satisfies HubMailParams,
+      params: (id, text) => ({ sessionId, to: this.asHubNames(route.hubId, to), name: this.d.reach.labelOf(sender), ...fields, text, id }) satisfies HubMailParams,
     }
   }
 
@@ -140,7 +140,7 @@ export class MailAcross extends AcrossReceipts {
       return unreachable(h)
     }
     const id = this.idFor(sender, 'parent', kept, name)
-    const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...this.fieldsFor(fields, h), id } satisfies HubMailParams))
+    const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...fields, id } satisfies HubMailParams))
     if (!r.ok && (r.why === 'not_yours' || r.why === 'gone')) return { ok: false, why: 'gone', said: { fact: 'parent_gone', computer: name } }
     return this.wrote(sender, r.ok ? r.address : null, kept, name, r)
   }
@@ -159,15 +159,10 @@ export class MailAcross extends AcrossReceipts {
         }
       }
     }
-    if (address && fields.replyTo && fields.ends !== false && r.ended !== false && this.d.records.messages.message(r.messageId)) {
+    if (address && fields.replyTo && fields.ends && r.ended && this.d.records.messages.message(r.messageId)) {
       ended = this.d.mailbox.answeredAcross(sender, r.messageId, fields.replyTo)
     }
     return { ok: true, messageId: r.messageId, to: r.to, address: address ?? '', computer, ...ended }
-  }
-
-  private fieldsFor<F extends KindFields>(f: F, peer: AcrossPeer) {
-    const { text, replyTo, ends, choice, ...rest } = f
-    return { ...rest, ...forPeer({ text, replyTo, ends, choice }, peer.kinds, (id) => Boolean(this.d.records.messages.message(id)?.choices)) }
   }
 
   async fromMachine(machine: { id: string; name: string }, p: HubMailParams): Promise<HubMailResult> {
@@ -198,7 +193,7 @@ export class MailAcross extends AcrossReceipts {
       if (route.machineId === machine.id) return { ok: false, why: 'bad_address', text: `That is a session on your own computer: write to it by its id, ${route.sessionId}.` }
       const m = this.peers?.machine?.(route.machineId)
       if (!m) return noSession(this.selfName(), `${route.machineId}.${route.sessionId}`)
-      const r = await this.ask(m, 'host.mail', { from: sender, name: this.names.get(sender) ?? p.name, to: route.sessionId, ...this.fieldsFor({ text: p.text, ...pick(p) }, m) } satisfies HostMailParams)
+      const r = await this.ask(m, 'host.mail', { from: sender, name: this.names.get(sender) ?? p.name, to: route.sessionId, text: p.text, ...pick(p) } satisfies HostMailParams)
       return r.ok
         ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: this.completed(to, r.address, { machineId: route.machineId }), ...endedOf(r) }
         : { ok: false, why: r.why, text: r.text ?? `${m.name} did not take it (${r.why}).` }
@@ -251,7 +246,7 @@ export class MailAcross extends AcrossReceipts {
       }
       const id = p.id ? { id: p.id } : {}
       if (p.replyTo && !p.notice) {
-        const r = writeReply(this.d, from, { ...p, replyTo: p.replyTo })
+        const r = writeReply(this.d.mailbox, from, { ...p, replyTo: p.replyTo })
         return { ok: true, messageId: r.id, to: this.label(r.to), address: r.to, ended: r.ended }
       }
       const sent = this.d.mailbox.send(from, { to, text: p.text, needsReply: p.notice ? false : (p.needsReply ?? true), ...(p.choices ? { choices: p.choices } : {}), ...id })

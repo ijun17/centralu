@@ -138,7 +138,6 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     callClient: (client, method, params, opts) => host.late.door.get().server.call(client, method, params, opts),
     call: (method, params) => host.late.door.get().router.handle(method, params),
     sessions: { remote: mgr.remote, layout: mgr.layout, texts: mgr.sessionTexts, listedProject: mgr.projects.listedProject },
-    mailSwitch: mgr.mail,
     onOfferAnswered: (hubs) => apps.backOn({ hubs, answered: () => hostMailbox.across.changed() }),
     tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
     hubSettings: () => mgr.preferences.hubOffer(mgr.preferences.store),

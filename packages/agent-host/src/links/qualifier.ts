@@ -232,6 +232,7 @@ export class Qualifier {
     if (address !== p.address && named?.kind === 'session') {
       return { ...p, address, sessionId: named.sessionId, name: typeof p.name === 'string' ? onMachine(p.name, t.computer()) : p.name }
     }
+    if (named?.kind === 'session' && named.host === t.hub) return { ...p, name: null, state: null }
     const app = parseAddress(p.address)
     return app?.kind === 'app' && app.host === t.own ? { ...p, address: appAddress(t.hub, this.id(app.projectId), app.appId) } : p
   }
