@@ -1,4 +1,4 @@
-import { backgroundCount, isInTurn, toolStuck, type SessionSummary } from '@cc/core'
+import { backgroundCount, cardOrTurn, toolStuck, type SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { ConfirmHandoff } from '../dialogs/ConfirmHandoff.jsx'
 import { ConfirmDelete } from '../dialogs/ConfirmDelete.jsx'
@@ -46,7 +46,7 @@ export function ProjectSessionDialogs({
           })()}
           working={(() => {
             const s = sessions.find((x) => x.id === handingOff)
-            return s ? isInTurn(s.state) : false
+            return s ? cardOrTurn(s) !== null : false
           })()}
           backgroundTasks={backgroundCount(sessions.find((x) => x.id === handingOff)?.backgroundTasks ?? [])}
           onCancel={() => setHandingOff(null)}

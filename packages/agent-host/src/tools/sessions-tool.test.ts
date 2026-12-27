@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { runTool } from './runner.js'
 import { matchOf } from '../kernel/recall-match.test-helpers.js'
-import { shortId } from '../kernel/session-ref.js'
+import { sessionLine, shortId, type SessionRow } from '../kernel/session-ref.js'
 import { START_TEXTS } from './start-texts.js'
 import { SESSIONS_TOOL, sessionsPurpose } from './sessions-tool.js'
 import { MAIL_TOOL } from './mail-tool.js'
@@ -10,9 +10,9 @@ import { OWN_MODEL } from './seat-texts.js'
 import { ARCHIVED, ASSISTANT, CHILD, OTHER, PARENT, SIBLING, contextFor, world, type Calls, type GivenPorts } from './tools.test-helpers.js'
 
 const readOk = async () => ({ ok: true as const, lines: ['{"role":"assistant","text":"done"}'], state: 'idle' })
-const run = (from: string, input: Record<string, unknown>, given: GivenPorts['sessions'] = {}, starred: readonly string[] = []) => {
+const run = (from: string, input: Record<string, unknown>, given: GivenPorts['sessions'] = {}, starred: readonly string[] = [], more: readonly SessionRow[] = []) => {
   const calls: Calls = []
-  const w = world({ starred })
+  const w = world({ starred, more })
   return runTool(contextFor(from, w, { sessions: given }, calls), 'sessions', input).then((r) => ({ ...r, calls }))
 }
 const done = (id: string, name: string) => async () => ({ state: 'done' as const, session: { id, name } })
@@ -294,6 +294,13 @@ describe('the same call twice', () => {
     expect(archive.text).toBe('"release notes" (e5000000) is already archived; nothing changed. It can still be read with sessions(action="read", args={sessionId: "e5000000"}).')
     expect(archive.isError).toBeFalsy()
     expect([...stop.calls, ...archive.calls]).toEqual([])
+  })
+
+  it('a session at rest with a card open is working to an agent, and can be stopped (#3328)', async () => {
+    const waiting = { id: '17000000-0000-4000-8000-000000000008', name: 'asks', project: 'p1', state: 'waiting_input', pendingApproval: { requestId: 'r1' }, isAssistant: false, startedBy: PARENT }
+    expect((await run(PARENT, { action: 'stop', args: { sessionId: shortId(waiting.id) } }, { stop: done(waiting.id, 'asks') }, [], [waiting])).calls).toEqual([{ name: 'stop', args: [PARENT, waiting.id] }])
+    expect((await run(PARENT, { action: 'find' }, {}, [], [waiting])).text).toMatch(/asks.*working/)
+    expect(sessionLine(waiting)).toContain('waiting_approval')
   })
 })
 

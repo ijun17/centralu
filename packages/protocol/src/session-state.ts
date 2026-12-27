@@ -14,11 +14,15 @@ export function pausedOnBackground(s: { state: unknown; backgroundTasks?: readon
   return (s.state === 'waiting_input' || s.state === 'idle') && !s.interruption && workTasks(s.backgroundTasks ?? []).length > 0
 }
 
-export type CardFacts = { state: unknown; pendingApproval?: unknown; pendingQuestions?: { readonly length: number } }
+export type CardFacts = { state: unknown; pendingApproval?: unknown; pendingQuestions?: unknown }
+
+const questionOpen = (s: Omit<CardFacts, 'state'>): boolean => Array.isArray(s.pendingQuestions) && s.pendingQuestions.length > 0
 
 export function needsAnswer(s: CardFacts): boolean {
-  return s.state === 'waiting_approval' || !!s.pendingApproval || (s.pendingQuestions?.length ?? 0) > 0
+  return s.state === 'waiting_approval' || !!s.pendingApproval || questionOpen(s)
 }
+
+export const saidState = <S>(s: CardFacts & { state: S }): S | 'waiting_approval' => (needsAnswer(s) ? 'waiting_approval' : s.state)
 
 export function atRest(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): boolean {
   return busyWith(s) === null
@@ -35,7 +39,7 @@ export function busyWith(s: CardFacts & { backgroundTasks?: readonly BackgroundT
 }
 
 export function cardOrTurn(s: CardFacts): Exclude<BusyReason, 'background'> | null {
-  if (needsAnswer(s)) return (s.pendingQuestions?.length ?? 0) > 0 && !s.pendingApproval ? 'question' : 'approval'
+  if (needsAnswer(s)) return blockedOnQuestion(s) ? 'question' : 'approval'
   return isInTurn(s.state) ? 'turn' : null
 }
 
@@ -92,6 +96,12 @@ export function nextStateFor(event: NormalizedEvent): SessionState | null {
   }
 }
 
+export const opensCard = (e: NormalizedEvent): boolean => e.type === 'approval_request' || e.type === 'question_request'
+
+export const closesCard = (e: NormalizedEvent): boolean => e.type === 'approval_resolved' || e.type === 'question_resolved'
+
+export const statesTurn = (e: NormalizedEvent): boolean => nextStateFor(e) !== null && !opensCard(e) && !closesCard(e)
+
 export type TransitionResult = {
   state: SessionState
   illegal: boolean
@@ -100,14 +110,8 @@ export type TransitionResult = {
 export function transition(from: SessionState, event: NormalizedEvent): TransitionResult {
   const to = nextStateFor(event)
   if (to === null) return { state: from, illegal: false }
-  if (event.type === 'approval_request' || event.type === 'question_request')
-    return { state: to, illegal: false }
-  if (
-    (event.type === 'approval_resolved' || event.type === 'question_resolved') &&
-    from !== 'waiting_approval'
-  ) {
-    return { state: from, illegal: false }
-  }
+  if (opensCard(event)) return { state: isInTurn(from) ? to : from, illegal: false }
+  if (closesCard(event) && from !== 'waiting_approval') return { state: from, illegal: false }
   if (event.type === 'limit_reached' && from === 'waiting_approval') return { state: from, illegal: false }
   if (!canTransition(from, to)) return { state: from, illegal: true }
   return { state: to, illegal: false }
@@ -126,7 +130,6 @@ export type SessionStateStep = {
   changed: boolean
   waitingSince: number | null
   recovered: boolean
-  cardsDead: boolean
 }
 
 export function stepSessionState(
@@ -134,29 +137,20 @@ export function stepSessionState(
   event: NormalizedEvent,
   now: number,
 ): SessionStateStep {
-  const { state, illegal } = otherCardOpen(s, event)
+  const { state, illegal } = s.state === 'waiting_approval' && otherCardOpen(s, event)
     ? { state: s.state, illegal: false }
     : transition(s.state, event)
   const changed = state !== s.state
 
-  const waitingSince = isWaiting(state)
-    ? isWaiting(s.state) && s.waitingSince != null
-      ? s.waitingSince
-      : now
-    : null
-
   const recovered = !illegal && changed && (state === 'working' || state === 'idle')
-  const cardsDead =
-    !illegal &&
-    changed &&
-    (state === 'error' || recovered || (s.state === 'waiting_approval' && state === 'waiting_input'))
+  const cardOpen = opensCard(event) || (closesCard(event) ? otherCardOpen(s, event) : needsAnswer({ ...s, state }))
+  const waitingSince = isWaiting(state) || cardOpen ? (s.waitingSince ?? now) : null
   return {
     state,
     illegal,
     changed,
     waitingSince: illegal ? s.waitingSince : waitingSince,
     recovered,
-    cardsDead,
   }
 }
 
@@ -169,10 +163,6 @@ export function applySessionState(m: LiveStateFields, e: NormalizedEvent, now: n
     if (step.recovered) {
       m.limit = null
       m.lastError = null
-    }
-    if (step.cardsDead) {
-      m.pendingApproval = null
-      m.pendingQuestions = []
     }
   }
   switch (e.type) {
@@ -237,14 +227,11 @@ export function contextShare(context: ContextReading): ContextShare | null {
   return { fraction: context.used / context.window, window: context.window, compactAt }
 }
 
-export function blockedOnQuestion(
-  s: Pick<SessionInfo, 'state' | 'pendingApproval' | 'pendingQuestions'>,
-): boolean {
-  return s.state === 'waiting_approval' && !s.pendingApproval && s.pendingQuestions.length > 0
+export function blockedOnQuestion(s: Omit<CardFacts, 'state'>): boolean {
+  return !s.pendingApproval && questionOpen(s)
 }
 
 function otherCardOpen(s: SessionStateFacts, event: NormalizedEvent): boolean {
-  if (s.state !== 'waiting_approval') return false
   if (event.type === 'approval_resolved') {
     return (
       (s.pendingApproval !== null && s.pendingApproval.requestId !== event.requestId) ||

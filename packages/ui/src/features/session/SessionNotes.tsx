@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { CONTINUE_WORDS, continuable, turnStop, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
+import { CONTINUE_WORDS, continuable, turnStop, type CardFacts, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
 import { lastTurnRefusedModel, useStore } from '../../store/store.js'
 import { useMachineName } from '../../store/selectors.js'
 import { turnStopLabel } from '../../components/primitives.jsx'
@@ -11,14 +11,14 @@ import { AutoContinueWait } from './AutoContinueWait.jsx'
 
 const NOTE = 'mb-2 px-3 py-1.5 text-xs'
 
-type NotedSession = { id: string; state: SessionState; live: boolean; interruption?: Interruption | null }
+type NotedSession = CardFacts & { id: string; state: SessionState; live: boolean; interruption?: Interruption | null }
 
 export function useSessionNotes(session: NotedSession | undefined, away: boolean) {
   const waking = useStore((s) => !!(session && s.resuming[session.id]))
   const wakeError = useStore((s) => (session ? s.wakeError[session.id]?.reason : undefined))
   const state = session?.state
-  const interruption = session?.interruption
-  const stop = useMemo(() => (state && !away ? turnStop({ state, interruption }) : null), [state, interruption, away])
+  const { interruption, pendingApproval, pendingQuestions } = session ?? {}
+  const stop = useMemo(() => (state && !away ? turnStop({ state, interruption, pendingApproval, pendingQuestions }) : null), [state, interruption, pendingApproval, pendingQuestions, away])
   const dormant = !!session && !away && !session.live
   return {
     stop,

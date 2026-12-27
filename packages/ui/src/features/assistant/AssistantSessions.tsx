@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { isInTurn, waitsFor, type SessionSummary } from '@cc/core'
+import { cardOrTurn, waitsFor, type SessionSummary } from '@cc/core'
 import { SidePanel } from '../../app/SidePanel.jsx'
 import { screenChanged } from '../../app/useNarrow.js'
 import { IconButton } from '../../components/IconButton.jsx'
@@ -127,7 +127,7 @@ function Row({ s, onArchive }: { s: SessionSummary; onArchive: () => void }) {
         </IconButton>
       </span>
       <RowMenu open={!!menu} anchorEl={menu} testId={`session-menu-open-${s.id}`} onClose={() => setMenu(null)}>
-        {isInTurn(s.state) && <MenuItem label="Stop" onClick={pick(() => void useStore.getState().interrupt(s.id))} testId={`stop-session-${s.id}`} />}
+        {cardOrTurn(s) !== null && <MenuItem label="Stop" onClick={pick(() => void useStore.getState().interrupt(s.id))} testId={`stop-session-${s.id}`} />}
         <MenuItem label="Archive session…" onClick={pick(onArchive)} testId={`delete-session-${s.id}`} danger />
       </RowMenu>
     </li>

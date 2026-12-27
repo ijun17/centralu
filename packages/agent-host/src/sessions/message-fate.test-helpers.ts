@@ -4,7 +4,7 @@ import type { AdapterCapabilities } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink } from '../adapters/contract.js'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type Answer } from '../adapters/acp/fake-peer.test-helpers.js'
-import type { AcpProfile } from '../adapters/acp/profile.js'
+import type { AcpProfile, AcpToolShape } from '../adapters/acp/profile.js'
 
 type Frame = Record<string, unknown>
 
@@ -13,6 +13,7 @@ export type Truth = { took(text: string, id: string): void; lost(text: string): 
 export abstract class StandInTool {
   readonly held: { id: string; text: string }[] = []
   running: string[] = []
+  readonly cards = new Set<string>()
   constructor(protected readonly truth: Truth) {}
   abstract take(): void
   abstract end(): void
@@ -20,11 +21,20 @@ export abstract class StandInTool {
   refuse(): void {}
   race(): void {}
   picks(): void {}
-  asks(): void {}
+  asks(_agent = false): void {}
+  fails(): void {}
+  limits(): void {}
+  starts(): void {}
 
   protected dies(): void {
     this.held.length = 0
     this.running = []
+    this.cards.clear()
+  }
+
+  protected opens(card: string, answered: Promise<unknown> | undefined): void {
+    this.cards.add(card)
+    void answered?.then(() => this.cards.delete(card))
   }
 
   protected takes(): { id: string; text: string } | undefined {
@@ -50,13 +60,20 @@ class ClaudeCli extends StandInTool {
   private wake = () => {}
   private gone = false
   private said = 0
-  private cards = 0
+  private asked = 0
   constructor(truth: Truth, private readonly older: boolean, private readonly canUseTool: CanUseTool | undefined) {
     super(truth)
   }
-  override asks(): void {
-    const card = `card-${++this.cards}`
-    void this.canUseTool?.('Bash', { command: 'touch x' }, { signal: new AbortController().signal, toolUseID: card, requestId: card })
+  override asks(agent = false): void {
+    const card = `card-${++this.asked}`
+    this.opens(card, this.canUseTool?.('Bash', { command: 'touch x' }, { signal: new AbortController().signal, toolUseID: card, requestId: card, ...(agent ? { agentID: 'agent' } : {}) }))
+  }
+  override fails(): void {
+    this.result({ subtype: 'error_during_execution', is_error: true })
+  }
+  override limits(): void {
+    this.say({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour' } })
+    this.result({ subtype: 'success', is_error: true, result: 'limit reached' })
   }
 
   say(...frames: Frame[]): void {
@@ -72,8 +89,11 @@ class ClaudeCli extends StandInTool {
       if (!this.gone) await new Promise<void>((r) => (this.wake = r))
     }
   }
-  private speaks(id: string): Frame {
-    return { type: 'assistant', parent_tool_use_id: null, ...(this.older ? {} : { user_message_uuid: id }), message: { id: `m${++this.said}`, role: 'assistant', content: [{ type: 'text', text: 'on it' }] } }
+  override starts(): void {
+    this.say(this.speaks())
+  }
+  private speaks(id?: string): Frame {
+    return { type: 'assistant', parent_tool_use_id: null, ...(this.older || !id ? {} : { user_message_uuid: id }), message: { id: `m${++this.said}`, role: 'assistant', content: [{ type: 'text', text: 'on it' }] } }
   }
   take(): void {
     const next = this.takes()
@@ -129,7 +149,7 @@ export const claudeSdk = () => ({
   },
 })
 
-type CodexHandlers = { onNotification(n: { method: string; params: unknown }): void; onExit(code: number | null, expected: boolean): void }
+type CodexHandlers = { onNotification(n: { method: string; params: unknown }): void; onServerRequest(r: { id: number; method: string; params: unknown }): void; onExit(code: number | null, expected: boolean): void }
 type Asked = { id: string; resolve(v: unknown): void; reject(e: Error): void }
 
 export class CodexServer extends StandInTool {
@@ -175,10 +195,25 @@ export class CodexServer extends StandInTool {
     if (turn === null || this.closed) return
     this.turn = null
     this.running = []
+    for (const card of this.cards) if (card.startsWith('own')) this.cards.delete(card)
     this.tell('turn/completed', { turn: { id: turn, status } })
   }
   end(): void {
     this.completes('completed')
+  }
+  override fails(): void {
+    this.completes('failed')
+  }
+  override limits(): void {
+    this.tell('account/rateLimits/updated', { rateLimits: { rateLimitReachedType: 'primary', primary: { usedPercent: 100 } } })
+    this.completes('failed')
+  }
+  private requests = 0
+  override asks(agent = false): void {
+    const id = ++this.requests
+    const child = agent || this.turn === null
+    this.cards.add(`${child ? 'child' : 'own'}-${id}`)
+    this.handlers.onServerRequest({ id, method: 'item/commandExecution/requestApproval', params: { threadId: child ? 'child' : 't1', turnId: child ? 'child-turn' : this.turn, itemId: `card-${id}`, command: 'touch x', cwd: '/' } })
   }
   crash(): void {
     if (this.closed) return
@@ -187,7 +222,9 @@ export class CodexServer extends StandInTool {
     this.handlers.onExit(1, false)
   }
   notify(): void {}
-  respond(): void {}
+  respond(id: number): void {
+    for (const card of [`child-${id}`, `own-${id}`]) this.cards.delete(card)
+  }
   stderrTail(): string {
     return ''
   }
@@ -228,7 +265,24 @@ class AcpAgent extends StandInTool {
   end(): void {
     this.answers('end_turn')
   }
+  override fails(): void {
+    this.answers('refusal')
+  }
+  override limits(): void {
+    this.running = []
+    this.peer.release('session/prompt', { error: { code: -32003, message: 'limit reached' } })
+  }
+  private asked = 0
+  override asks(): void {
+    const card = `card-${++this.asked}`
+    this.opens(card, this.peer.ask('session/request_permission', {
+      sessionId: 'ses',
+      toolCall: { toolCallId: card, title: 'touch x', kind: 'execute', rawInput: { command: 'touch x' } },
+      options: [{ optionId: 'once', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }],
+    }))
+  }
   crash(): void {
+    this.cards.clear()
     this.peer.exit(1)
   }
   override picks(): void {
@@ -236,21 +290,21 @@ class AcpAgent extends StandInTool {
   }
 }
 
-const profile = (name: string, interruptForInput: boolean): AcpProfile => ({
+const profile = (name: string, shape: AcpToolShape | undefined): AcpProfile => ({
   descriptor: { name, label: name, mark: 'F', install: 'install it', login: 'log in' },
   capabilities: { approvals: true, contextUsage: 'exact', resume: false, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false } as unknown as AdapterCapabilities,
   surface: undefined as never,
   launch: async () => ({ command: name, args: ['acp'] }),
   detect: async () => ({ tool: name, installed: true, loggedIn: true, detail: '' }),
   installedVersion: async () => '0.0.1',
-  shape: { supportsModelOption: true, interruptForInput },
+  shape: { ...shape, onConfigOptions: () => {} },
 })
 
-export function acpAdapter(name: string, interruptForInput: boolean): AgentAdapter {
+export function acpAdapter({ descriptor: { name }, shape }: Pick<AcpProfile, 'descriptor' | 'shape'>): AgentAdapter {
   class Acp extends AcpAdapter {
     readonly tool = name
   }
-  return new Acp(profile(name, interruptForInput), () => {
+  return new Acp(profile(name, shape), () => {
     const id = opening.getStore()!
     return opened(id, new AcpAgent(id)).peer
   }, 60_000)

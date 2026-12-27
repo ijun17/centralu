@@ -1,4 +1,4 @@
-import { isInTurn } from '@cc/protocol'
+import { cardOrTurn } from '@cc/protocol'
 import type { RecallMatch } from '../kernel/linked-sessions.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { quote, toolRefusal, wordsRefused } from './answer.js'
@@ -22,7 +22,7 @@ export async function findSessions(args: { words?: string | string[]; project?: 
     const named = headingProject(projects, args.project)
     if (typeof named === 'string') return toolRefusal('listed', named)
   }
-  const listed = sessions.filter(reads(ctx)).map((s) => ({ ...s, state: isInTurn(s.state) ? 'working' : 'resting', you: s.id === ctx.sessionId }))
+  const listed = sessions.filter(reads(ctx)).map((s) => ({ ...s, state: cardOrTurn(s) !== null ? 'working' : 'resting', you: s.id === ctx.sessionId }))
   const lines = sidebarList(projects, listed, { ...(words.length ? { words } : {}), ...(args.project?.trim() ? { project: args.project } : {}), ...(since !== undefined ? { since } : {}), lines: LIST_LINES - recalled.length }, ctx.me.projectId)
   if (!lines.length) lines.push('No project or session matches.')
   const others = listed.filter((s) => s.id !== ctx.sessionId)

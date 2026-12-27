@@ -10,14 +10,14 @@ describe('PendingCards', () => {
     expect(cards.size).toBe(0)
   })
 
-  it('releases the cards a match picks, in the order raised, and leaves the rest open', () => {
+  it('releases the cards a match picks, the newest first so that none behind it is shown (#3340), and leaves the rest open', () => {
     const cards = new PendingCards<{ thread: string }>()
     cards.set('a', { thread: 't1' })
     cards.set('b', { thread: 't2' })
     cards.set('c', { thread: 't1' })
     const closed: string[] = []
     cards.release((id) => closed.push(id), (card) => card.thread === 't1')
-    expect(closed).toEqual(['a', 'c'])
+    expect(closed).toEqual(['c', 'a'])
     expect(cards.ids()).toEqual(['b'])
   })
 

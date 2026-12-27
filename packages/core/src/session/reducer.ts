@@ -76,7 +76,7 @@ export const lossCame = (before: Pick<SessionSummary, 'interruption' | 'lostInTu
   unseenLoss(now) && (before.lostInTurn === true || !unseenLoss(before.interruption))
 
 export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: number): SessionSummary {
-  const { state, illegal, changed: stateChanged, waitingSince, recovered, cardsDead } = stepSessionState(s, event, now)
+  const { state, illegal, changed: stateChanged, waitingSince, recovered } = stepSessionState(s, event, now)
 
   const activity = event.type === 'activity' ? event.activity : state === 'working' ? s.activity : null
 
@@ -97,7 +97,6 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
         ...(recovered ? { limit: null, lastError: null } : {}),
         ...(stateChanged && state === 'working' ? { interruption: lossWithoutStop(s.interruption) } : {}),
         ...(s.lostInTurn && !isInTurn(state) ? { lostInTurn: false } : {}),
-        ...(cardsDead ? { pendingApproval: null, pendingQuestions: [] } : {}),
       }
 
   switch (event.type) {

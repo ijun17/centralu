@@ -2,9 +2,8 @@ import { z } from 'zod'
 import type { RestartPolicy, SessionProcesses } from './port.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { SessionCore } from './session-core.js'
-import type { SessionInfo } from '@cc/protocol'
+import { cardOrTurn, type SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts, LaunchSettings } from '../adapters/contract.js'
-import { inTurn } from '../idle.js'
 import { tryParseJson } from '../kernel/json-value.js'
 import { codeIntelligenceKey } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
@@ -95,7 +94,7 @@ export class LaunchRecords {
       this.host.store.settings.setAppSetting(key, next)
       return
     }
-    if (inTurn(session.state)) {
+    if (cardOrTurn(session) !== null) {
       restartAfterTurn.add(session.id)
       launchSettingsRestartAfterTurn.add(session.id)
       return

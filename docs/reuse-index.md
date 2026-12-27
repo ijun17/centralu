@@ -27,7 +27,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `autoContinueOf` | `(prefs: Pick<UiPreferences, 'continueAfterLimit' \| 'continueOnNetwork'>): { limit: boolean; network: boolean }` | entities/preferences.ts |
 | `base64urlLength` | `(bytes: number): number` | link-wire.ts |
 | `base64urlShape` | `(bytes: number): RegExp` | link-wire.ts |
-| `blockedOnQuestion` | `(s: Pick<SessionInfo, 'state' \| 'pendingApproval' \| 'pendingQuestions'>): boolean` | session-state.ts |
+| `blockedOnQuestion` | `(s: Omit<CardFacts, 'state'>): boolean` | session-state.ts |
 | `busyNow` | `(s: CardFacts & { live: boolean; backgroundTasks?: readonly BackgroundTask[] }): boolean` | session-state.ts |
 | `busyWith` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): BusyReason \| null` | session-state.ts |
 | `callBudgetMs` | `(method: string): number` | call-budget.ts |
@@ -40,6 +40,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `centraluToolOfName` | `(name: string): string \| null` | centralu-calls.ts |
 | `chainRoot` | `(m: Pick<MailItem, 'id' \| 'rootId'>): string` | entities/mail.ts |
 | `changedFileCount` | `(files: readonly Pick<GitFileStatus, 'path'>[]): number` | git.ts |
+| `closesCard` | `(e: NormalizedEvent): boolean` | session-state.ts |
 | `closingFiles` | `({ body, choice }: { body: string; choice?: MailItem['choice'] \| undefined }): MailFiles & { text: string }` | entities/mail.ts |
 | `contextShare` | `(context: ContextReading): ContextShare \| null` | session-state.ts |
 | `continuable` | `(stop: TurnStop \| null): boolean` | turn-stop.ts |
@@ -61,7 +62,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier' \| 'permissionPreset'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string; permissionPreset: SessionInfo['permissionPreset'] }` | handoff.ts |
 | `hubAutoOf` | `(prefs: Pick<UiPreferences, 'hubAuto'>): boolean` | entities/preferences.ts |
 | `importedSessionIds` | `(sessions: Iterable<{ id: string; tool: string; importedFrom?: string \| null; externalId?: string \| null }>, tool: string): Map<string, string>` | commands/sessions.ts |
-| `inInbox` | `(s: CardFacts & Stopped): boolean` | turn-stop.ts |
+| `inInbox` | `(s: Stopped): boolean` | turn-stop.ts |
 | `installedUpdate` | `(update: UpdateStatus \| null, windowVersion: string, relaunch: RelaunchCheck \| null \| undefined): UpdateStatus \| null` | entities/updates.ts |
 | `isAppCall` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `isAssistantChange` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
@@ -109,6 +110,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `offersNoChoices` | `(mailId: string): string` | entities/mail.ts |
 | `oneLinePath` | `(text: string): string` | plain-line.ts |
 | `oneLineText` | `(value: unknown, max = Infinity): string` | plain-line.ts |
+| `opensCard` | `(e: NormalizedEvent): boolean` | session-state.ts |
 | `osPathBaseName` | `(path: string): string` | paths.ts |
 | `parseAppKey` | `(key: string): { projectId: string \| null; appId: string; machine?: string } \| null` | app-key.ts |
 | `parseClientFrame` | `(raw: unknown)` | client-frames.ts |
@@ -136,6 +138,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `repoNameOf` | `(url: string): string` | paths.ts |
 | `reportKey` | `(r: Pick<ReportEntry, 'id' \| 'machine'>): string` | entities/reports.ts |
 | `runsOlderCli` | `(running: string \| null \| undefined, installed: string \| null \| undefined): boolean` | agent-version.ts |
+| `saidState` | `<S>(s: CardFacts & { state: S }): S \| 'waiting_approval'` | session-state.ts |
 | `sameApp` | `(a: AppIdent, b: AppIdent): boolean` | app-key.ts |
 | `secretCall` | `(method: string): (typeof SECRET_CALLS)[keyof typeof SECRET_CALLS] \| null` | commands/files.ts |
 | `secretFlags` | `(hello: Partial<Record<SecretFlag, true>>): SecretFlag[]` | commands/files.ts |
@@ -150,6 +153,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `sidebarParentOf` | `(s: { id: string; parentSessionId?: string \| null; askedBy?: string \| null }, inList: (id: string) => boolean): string \| null` | session-tree.ts |
 | `sidebarProjectOf` | `<K>(own: K, placeOf: K \| undefined, listed: (project: K) => boolean): K` | session-tree.ts |
 | `signInStep` | `(d: Pick<ToolDescriptor, 'login'>, from: 'terminal' \| 'centralu' = 'terminal'): string` | entities/tools.ts |
+| `statesTurn` | `(e: NormalizedEvent): boolean` | session-state.ts |
 | `stepSessionState` | `(s: SessionStateFacts, event: NormalizedEvent, now: number): SessionStateStep` | session-state.ts |
 | `stopSeen` | `(s: Stopped, { at }: Pick<StopMark, 'at'>): Interruption \| null` | turn-stop.ts |
 | `storeWorkOf` | `(raw: unknown): StoreWork \| null` | store-work.ts |
@@ -164,7 +168,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `trimmed` | `(v: unknown): string \| undefined` | tolerant.ts |
 | `tryParseJson` | `(text: string): unknown` | tolerant.ts |
 | `turnsRunning` | `(a: HostActivity \| null \| undefined): number` | machines.ts |
-| `turnStop` | `(s: { state: SessionState; interruption?: Interruption \| null }): TurnStop \| null` | turn-stop.ts |
+| `turnStop` | `(s: CardFacts & { state: SessionState; interruption?: Interruption \| null }): TurnStop \| null` | turn-stop.ts |
 | `unheard` | `<T extends { state?: unknown; backgroundTasks?: unknown }>(row: T): T` | session-state.ts |
 | `unseenLoss` | `(i: Interruption \| null \| undefined): boolean` | turn-stop.ts |
 | `unseenStop` | `(s: Stopped): boolean` | turn-stop.ts |

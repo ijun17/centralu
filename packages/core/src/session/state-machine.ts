@@ -1,6 +1,7 @@
 export {
   isWaiting,
   isInTurn,
+  cardOrTurn,
   needsAnswer,
   canTransition,
   nextStateFor,

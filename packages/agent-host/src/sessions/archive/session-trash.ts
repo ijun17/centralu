@@ -27,7 +27,7 @@ export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropSession
 
 export type SessionTrashOwn = SessionPurgeOwn & {
   readonly apps: Pick<SessionAppWiring, 'appsHub'>
-  readonly cards: Pick<SessionCards, 'cardRests' | 'hostCards'>
+  readonly cards: Pick<SessionCards, 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
   readonly events: Pick<SessionEvents, 'forgetCommits' | 'turnHooks'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'noteBytes'>
@@ -175,7 +175,6 @@ export class SessionTrash {
       this.own().restartPolicy.trustRestartNotice.delete(sessionId)
       this.own().merges.prCheckedAt.delete(sessionId)
       this.own().events.forgetCommits(sessionId)
-      this.own().cards.cardRests.forget(sessionId)
       this.own().interruptions.stopWatchingReconnect(sessionId)
       this.own().turnContinue.forget(sessionId)
       this.host.dropSession(sessionId)

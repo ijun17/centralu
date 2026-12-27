@@ -1,6 +1,6 @@
 import type { SessionsModules } from './other-modules.js'
 import type { SessionTexts } from './session-texts.js'
-import { blockedOnQuestion, isAssistantKind, type SessionInfo } from '@cc/protocol'
+import { blockedOnQuestion, isAssistantKind, saidState, type SessionInfo } from '@cc/protocol'
 import type { SessionReads } from './ports.js'
 import type { RecallMatch } from '../kernel/linked-sessions.js'
 import { staleSessionHint } from './stale-session-id.js'
@@ -47,7 +47,7 @@ export function sessionReads(host: SessionReadsHost, modules: () => Pick<Session
           sessionId: s.id,
           name: labelOf(host.store.messages, s),
           project: markedProject(s.projectId, byId),
-          state: s.state,
+          state: saidState(s),
           ...(blockedOnQuestion(s) ? { waitingOn: 'question' as const } : {}),
           ...(s.worktreeMerged ? { merged: true } : {}),
           ...(s.worktreePr ? { pr: { number: s.worktreePr.number, state: s.worktreePr.state } } : {}),

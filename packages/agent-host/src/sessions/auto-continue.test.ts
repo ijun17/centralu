@@ -116,6 +116,26 @@ describe('a turn the network stopped (#2238)', () => {
     expect(a.session(id).state).toBe('working')
   })
 
+  it("is continued although a background agent's card is open, which stays (#3340)", async () => {
+    const a = host()
+    const { id, handle } = await started(a)
+    handle.emit({ type: 'approval_request', sessionId: id, requestId: 'agent-1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
+    handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: NO_DNS, retryable: true } })
+    online = true
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS)
+    expect(handle.sent).toEqual([NETWORK_NOTE])
+    expect(a.session(id).pendingApproval).toMatchObject({ requestId: 'agent-1' })
+  })
+
+  it("the person's Stop at rest reaches the tool while a card is open (#3328)", async () => {
+    const a = host()
+    const { id, handle } = await started(a)
+    handle.emit({ type: 'approval_request', sessionId: id, requestId: 'agent-1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
+    handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: NO_DNS, retryable: true } })
+    await a.rpc('agents.interrupt', { sessionId: id })
+    expect(handle.stops).toBe(1)
+  })
+
   it(`is left for the person after ${MAX_TRIES.network} continues that the network ended again, each try waiting longer than the one before`, async () => {
     const { a, id, handle } = await cutByNetwork()
     online = true

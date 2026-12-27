@@ -1,38 +1,35 @@
 import type { SessionEvents } from '../port.js'
 import type { SessionAccess } from '../session-access.js'
 import { randomUUID } from 'node:crypto'
-import type { ApprovalDecision, ApprovalDetail, PresetAction, SessionState } from '@cc/protocol'
+import type { ApprovalDecision, ApprovalDetail, NormalizedEvent, PresetAction } from '@cc/protocol'
 import { isCentraluApply, sessionOnlyAlways } from '@cc/protocol'
-import { inTurn } from '../../idle.js'
 import type { SessionCore } from '../session-core.js'
-import type { CardRests } from './card-rest.js'
 
 export type HostAsk = {
   requestId: string
   sessionId: string
   detail: Extract<ApprovalDetail, { kind: 'project_create' | 'project_add' | 'centralu_update' | 'other' }>
-  shown: boolean
-  restState?: SessionState
   resolve: (d: HostAskAnswer) => void
 }
 
 export type HostAskAnswer = 'allow' | 'always' | 'deny' | null
 
-export type HostCardsHost = Pick<SessionCore, 'emit' | 'meta' | 'store'>
+export type HostCardsHost = Pick<SessionCore, 'meta'>
 
 export type HostCardsOwn = {
   readonly access: Pick<SessionAccess, 'presetAsks'>
-  readonly events: Pick<SessionEvents, 'applyStateHint' | 'onEvent' | 'settleState'>
+  readonly events: Pick<SessionEvents, 'onEvent'>
 }
 
 export class HostCards {
   constructor(
     private readonly host: HostCardsHost,
     private readonly own: () => HostCardsOwn,
-    private readonly rests: Pick<CardRests, 'note'>,
   ) {}
 
   private readonly hostAsks = new Map<string, HostAsk>()
+
+  waiting: Extract<NormalizedEvent, { type: 'approval_request' }>[] = []
 
   readonly answeredApprovals = new Map<string, string>()
 
@@ -52,17 +49,17 @@ export class HostCards {
     sessionId: string,
     detail: HostAsk['detail'],
     signal?: AbortSignal,
-    card: { requestId?: string; shown?: boolean; log?: string; action?: PresetAction; risky?: boolean } = {},
+    card: { requestId?: string; log?: string; action?: PresetAction; risky?: boolean } = {},
   ): Promise<HostAskAnswer> {
     if (signal?.aborted) return Promise.resolve(null)
     if (card.action && !this.own().access.presetAsks(sessionId, card.action, card.risky ?? true, card.log ?? detail.kind)) return Promise.resolve('allow')
     return new Promise<HostAskAnswer>((resolve) => {
       if (signal?.aborted) return resolve(null)
       const requestId = card.requestId ?? `${detail.kind === 'centralu_update' || isCentraluApply(detail) ? 'up' : 'mk'}-${randomUUID()}`
-      const ask: HostAsk = { requestId, sessionId, detail, shown: card.shown ?? false, resolve }
+      const ask: HostAsk = { requestId, sessionId, detail, resolve }
       this.hostAsks.set(requestId, ask)
       signal?.addEventListener('abort', () => this.withdrawHostAsk(requestId), { once: true })
-      this.raiseHostAsks(sessionId)
+      this.own().events.onEvent({ type: 'approval_request', sessionId, requestId, detail })
       for (const fn of [...(this.raisedWatchers.get(sessionId) ?? [])]) fn()
     })
   }
@@ -70,10 +67,6 @@ export class HostCards {
   withdrawHostAsk(requestId: string): void {
     const ask = this.hostAsks.get(requestId)
     if (ask) this.closeAsk(ask, 'deny', null)
-  }
-
-  isHostAsk(requestId: string): boolean {
-    return this.hostAsks.has(requestId)
   }
 
   answerHostAsk(sessionId: string, requestId: string, decision: ApprovalDecision): boolean {
@@ -88,41 +81,36 @@ export class HostCards {
     for (const ask of [...this.hostAsks.values()]) {
       if (sessionId !== undefined && ask.sessionId !== sessionId) continue
       this.hostAsks.delete(ask.requestId)
+      this.leavesQueue(ask)
       ask.resolve(null)
     }
   }
 
   private closeAsk(ask: HostAsk, emitted: ApprovalDecision, answer: HostAskAnswer): void {
     this.hostAsks.delete(ask.requestId)
-    const m = this.host.meta.get(ask.sessionId)
-    const standing = m?.pendingApproval?.requestId === ask.requestId
-    if (standing && ask.restState) this.own().events.settleState(m, { type: 'state_change', sessionId: ask.sessionId, state: ask.restState })
-    if (standing || answer !== null) {
-      this.own().events.onEvent({ type: 'approval_resolved', sessionId: ask.sessionId, requestId: ask.requestId, decision: emitted })
-    }
+    this.own().events.onEvent({ type: 'approval_resolved', sessionId: ask.sessionId, requestId: ask.requestId, decision: emitted })
     ask.resolve(answer)
   }
 
-  raiseHostAsks(sessionId: string): void {
-    this.raiseNext(sessionId)
+  queued(e: NormalizedEvent): boolean {
+    if (e.type === 'approval_resolved') return this.leavesQueue(e)
+    if (e.type !== 'approval_request') return false
+    const standing = this.host.meta.get(e.sessionId)?.pendingApproval
+    if (!standing || standing.requestId === e.requestId) return false
+    this.waiting.push(e)
+    return true
   }
 
-  private raiseNext(sessionId: string): void {
-    const m = this.host.meta.get(sessionId)
-    if (!m || m.pendingApproval) return
-    const next = [...this.hostAsks.values()].find((a) => a.sessionId === sessionId)
-    if (!next) return
-    const e = { type: 'approval_request' as const, sessionId, requestId: next.requestId, detail: next.detail }
-    next.restState = next.shown && !inTurn(m.state) ? m.state : undefined
-    if (!next.shown) {
-      next.shown = true
-      this.own().events.onEvent(e)
-      return
-    }
-    this.rests.note(e, sessionId, m.state)
-    this.own().events.applyStateHint(e, m)
-    this.host.store.sessions.upsertSession(m)
-    this.host.emit(e)
+  private leavesQueue(card: { sessionId: string; requestId: string }): boolean {
+    const before = this.waiting.length
+    this.waiting = this.waiting.filter((w) => w.sessionId !== card.sessionId || w.requestId !== card.requestId)
+    return this.waiting.length < before
   }
 
+  raiseNext(sessionId: string): void {
+    const next = this.waiting.find((w) => w.sessionId === sessionId)
+    if (!next || this.host.meta.get(sessionId)?.pendingApproval) return
+    this.leavesQueue(next)
+    this.own().events.onEvent(next)
+  }
 }

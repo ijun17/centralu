@@ -1,4 +1,4 @@
-import { backgroundCount, isInTurn, toolStuck, type SessionSummary } from '@cc/core'
+import { backgroundCount, cardOrTurn, toolStuck, type SessionSummary } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { Dialog } from '../../components/Dialog.jsx'
 import { Button } from '../../components/Button.jsx'
@@ -24,7 +24,7 @@ export function AssistantDialogs({ session, ask, onDone }: { session: SessionSum
       name={session.name}
       tool={session.tool}
       toolStuck={toolStuck(session)}
-      working={isInTurn(session.state)}
+      working={cardOrTurn(session) !== null}
       backgroundTasks={backgroundCount(session.backgroundTasks ?? [])}
       onCancel={onDone}
       onConfirm={(tool) => {

@@ -51,11 +51,10 @@ describe('blocking illegal transitions', () => {
     expect(r.state).toBe('idle')
   })
 
-  it('approval and question requests are facts, so the table cannot swallow them (even in idle right after a resume)', () => {
+  it('approval and question requests are facts: a turn waits for them, and a session at rest stays where it is (#3328)', () => {
     for (const type of ['approval_request', 'question_request'] as const) {
-      const r = transition('idle', ev({ type }))
-      expect(r.illegal).toBe(false)
-      expect(r.state).toBe('waiting_approval')
+      expect(transition('working', ev({ type }))).toEqual({ state: 'waiting_approval', illegal: false })
+      for (const rest of ['idle', 'waiting_input', 'limited', 'error'] as const) expect(transition(rest, ev({ type }))).toEqual({ state: rest, illegal: false })
     }
   })
 

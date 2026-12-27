@@ -506,7 +506,7 @@ describe('while-alive facts are carried in the list', () => {
 
     h.emitApproval('req-1')
     let m = await listed(s.id)
-    expect(m.state).toBe('waiting_approval')
+    expect(m.state).toBe('idle')
     expect(m.pendingApproval).toEqual({
       requestId: 'req-1',
       detail: { kind: 'command', command: 'rm -rf node_modules', cwd: '/tmp' },
@@ -536,20 +536,20 @@ describe('while-alive facts are carried in the list', () => {
     expect(m.limit).toBeNull()
   })
 
-  it('clears approvals and questions for dead requestIds when an error arrives', async () => {
+  it('keeps the approvals and questions an error did not withdraw: a background agent may wait for them (#3340)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     const h = adapter.handleOf(s.id)!
     const emit = (e: NormalizedEvent) => (h as unknown as { emit: (e: NormalizedEvent) => void }).emit(e)
 
-    h.emitApproval('req-dead')
-    emit({ type: 'question_request', sessionId: s.id, requestId: 'q-dead', questions: [] })
+    h.emitApproval('req-open')
+    emit({ type: 'question_request', sessionId: s.id, requestId: 'q-open', questions: [] })
     emit({ type: 'error', sessionId: s.id, error: { code: 'internal', message: 'boom', retryable: false } })
 
     const m = await listed(s.id)
     expect(m.state).toBe('error')
-    expect(m.pendingApproval).toBeNull()
-    expect(m.pendingQuestions).toEqual([])
+    expect(m.pendingApproval).toMatchObject({ requestId: 'req-open' })
+    expect(m.pendingQuestions).toMatchObject([{ requestId: 'q-open' }])
   })
 })
 
