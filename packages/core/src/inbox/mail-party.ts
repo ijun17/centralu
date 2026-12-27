@@ -19,7 +19,6 @@ type Named = Readonly<Record<string, { name: string }>>
 
 export function partyOnComputer(p: MailParty, machines: Named): { name: string; computer: string | null } {
   const whole = partyName(p)
-  if (p.kind !== 'session' || p.name === null) return { name: whole, computer: null }
   const machine = Object.entries(machines).find(([id]) => p.sessionId?.startsWith(`${id}.`))?.[1].name
   if (machine && whole.endsWith(` on ${machine}`)) return { name: whole.slice(0, -` on ${machine}`.length), computer: machine }
   return { name: whole, computer: null }

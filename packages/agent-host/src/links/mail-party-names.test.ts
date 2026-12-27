@@ -38,15 +38,22 @@ async function three() {
   return { studio, garden, hub, down, up, asked, answered, over }
 }
 
-it('names both parties of a mail in the window of either computer, whichever of them each party is on (#3021)', async () => {
+it('names both parties of a mail in the window of either computer, and leaves the hub to name its own (#3021)', async () => {
   const { studio, garden, hub, down, up, asked, answered, over } = await three()
   const seen = async (id: string) => [at(hub, id), await openedOnHub(hub, `m1.${id}`), at(studio, id)]
-  expect(await seen(down)).toEqual([['h1', 'w1 on Remote box'], ['h1 on Hub mac', 'w1 on Remote box'], ['h1 on Hub mac', 'w1']])
+  expect(await seen(down)).toEqual([['h1', 'w1 on Remote box'], [null, 'w1 on Remote box'], ['h1 on Hub mac', 'w1']])
   expect(personAt(hub).peek(down).mail.sender.state).toBe(hub.mgr.table.sessionInfo(H1)!.state)
-  expect(await seen(up)).toEqual([['w1 on Remote box', 'h1'], ['w1 on Remote box', 'h1 on Hub mac'], ['w1', 'h1 on Hub mac']])
+  expect(await seen(up)).toEqual([['w1 on Remote box', 'h1'], ['w1 on Remote box', null], ['w1', 'h1 on Hub mac']])
   expect(await seen(asked)).toEqual([['w1 on Remote box', 'You'], ['w1 on Remote box', 'You'], ['w1', 'The person on Hub mac']])
   expect(await seen(answered)).toEqual([['You', 'w1 on Remote box'], ['You', 'w1 on Remote box'], ['The person on Hub mac', 'w1']])
-  expect([at(studio, over), await openedOnHub(hub, `m2.${over}`), at(garden, over)]).toEqual([['w1', 'w2 on Second box on Hub mac'], ['w1 on Remote box', 'w2 on Second box'], ['w1 on Remote box', 'w2']])
+  expect([at(studio, over), await openedOnHub(hub, `m2.${over}`), at(garden, over)]).toEqual([['w1', 'w2 on Second box on Hub mac'], [null, 'w2 on Second box'], ['w1 on Remote box', 'w2']])
+})
+
+it('a session named like a sentence keeps its own name (#3021)', async () => {
+  const { studio, hub } = await three()
+  hub.mgr.sessionSettings.rename(H1, 'a session')
+  const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, kind: 'note', text: 'Renamed.' }))
+  expect(at(studio, id)).toEqual(['a session on Hub mac', 'w1'])
 })
 
 it('says the computer of a party it heard no name of since it started, and that a session of its own is gone (#3021)', async () => {
@@ -62,12 +69,13 @@ it('says the computer of a party it heard no name of since it started, and that 
   expect(at(again, down)).toEqual([null, 'A session on Remote box'])
 })
 
-it('a session on a computer that was removed is gone after the next start, not its address (#3021)', async () => {
+it('after a start of the hub a session has the name in the list of its computer, and is gone once that computer was removed (#3021)', async () => {
   const { studio, garden, hub, down } = await three()
-  await hub.router.handle('machines.remove', { machineId: 'm1' })
-  await hub.stop()
-  const again = await hubHost(studio.port, { mail: true, second: garden.port, store: hub.store })
-  expect(at(again, down)).toEqual(['h1', null])
+  const next = (h: Hub) => h.stop().then(() => hubHost(studio.port, { mail: true, second: garden.port, store: h.store }))
+  const again = await next(hub)
+  expect(at(again, down)).toEqual(['h1', 'w1 on Remote box'])
+  await again.router.handle('machines.remove', { machineId: 'm1' })
+  expect(at(await next(again), down)).toEqual(['h1', null])
 })
 
 it('a hub away for more than 30 days is another computer: its session is gone, its person is still a person (#3021)', async () => {

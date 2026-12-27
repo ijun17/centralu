@@ -2,7 +2,6 @@ import { closingFiles, plainLine, plainLines, type MailItem as WindowMail, type 
 import type { MailStore, MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { PERSON, isPerson, ownSessionId, parseAddress } from '../kernel/address.js'
-import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
 import type { MailChange } from './mail-changes.js'
 import type { MailAcross } from './across.js'
@@ -16,16 +15,15 @@ export type PersonHost = {
 
 export function personSessions(
   local: (sessionId: string) => { name: string; state: string } | undefined,
-  mail: { reach: Pick<MailReach, 'labelOf' | 'shownId'>; across: Pick<MailAcross, 'hostId' | 'computerOf' | 'foreignState'> },
+  { across }: { across: Pick<MailAcross, 'hostId' | 'computerOf' | 'heardName' | 'foreignState'> },
 ): PersonHost['session'] {
   return (address) => {
-    const id = ownSessionId(address, mail.across.hostId)
+    const id = ownSessionId(address, across.hostId)
     if (id) return local(id)
-    const computer = mail.across.computerOf(address)
+    const computer = across.computerOf(address)
     if (isPerson(address)) return { name: `The person on ${computer ?? 'another computer'}`, state: null }
-    const label = mail.reach.labelOf(address)
-    if (label === mail.reach.shownId(address)) return undefined
-    return { name: label === `a session on ${computer}` ? `A session on ${computer}` : label, state: mail.across.foreignState(address) ?? null }
+    const name = across.heardName(address) || (computer && `A session on ${computer}`)
+    return name ? { name, state: across.foreignState(address) ?? null } : undefined
   }
 }
 
