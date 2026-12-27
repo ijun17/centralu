@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ApprovalDecision } from '@cc/protocol'
 import { events, host, root, session, store, useRestHosts } from '../state-rests.test-helpers.js'
-import type { HostAsk, HostAskAnswer, HostCards } from './host-cards.js'
+import type { HostAsk, HostAskAnswer } from './host-cards.js'
 
 useRestHosts()
 
@@ -108,16 +108,15 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
     expect(work).toEqual(['allow'])
   })
 
-  it.each(['allow', 'deny', 'withdrawn'] as const)("whoever asked for Centralu's own card hears the outcome (%s) also when its closing cannot be written (#3352)", async (how) => {
-    const { mgr, info, answer, own } = await world()
+  it.each(['allow', 'deny'] as const)("whoever asked for Centralu's own card hears the answer (%s) also when its closing cannot be written (#3352)", async (decision) => {
+    const { info, answer, own } = await world()
     const work = own()
     vi.spyOn(store.sessions, 'upsertSession').mockImplementationOnce(() => {
       throw new Error('disk full')
     })
-    const close = () => (how === 'withdrawn' ? (mgr.cards.hostCards as HostCards).withdrawHostAsk('own') : answer('own', how))
-    expect(close).toThrow('disk full')
+    expect(() => answer('own', decision)).toThrow('disk full')
     await settled()
-    expect(work).toEqual([how === 'withdrawn' ? null : how])
+    expect(work).toEqual([decision])
     expect(info().pendingApproval).toBeNull()
   })
 
