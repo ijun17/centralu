@@ -2,7 +2,7 @@ import type { SessionEvents, TurnContinue } from './port.js'
 import type { InputGiven } from './session-events.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { ApprovalDecision, ApprovalScope, Attachment, NormalizedEvent, QuestionAnswer, RpcParams, RpcResult, SessionInfo } from '@cc/protocol'
-import { alwaysAllowKey, cardOrTurn, newInputId } from '@cc/protocol'
+import { alwaysAllowKey, APPROVAL_GONE, cardOrTurn, newInputId } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { inTurn } from '../idle.js'
@@ -67,12 +67,16 @@ export class TurnInputs {
     const { approvalRules, hostCards } = this.own().cards
     const key = pending?.requestId === requestId ? alwaysAllowKey(pending.detail) : ''
     const remembered = decision === 'always' && matcher !== undefined && key !== '' && matcher === key ? matcher : undefined
+    let landed = false
     this.answeredApprovals.set(requestId, sessionId)
-    const landed = hostCards.answerHostAsk(sessionId, requestId, decision) || (this.host.handles.get(sessionId)?.respondApproval(requestId, decision, scope, remembered) ?? false)
+    try {
+      landed = hostCards.answerHostAsk(sessionId, requestId, decision) || (this.host.handles.get(sessionId)?.respondApproval(requestId, decision, scope, remembered) ?? false)
+    } finally {
+      if (!landed) this.answeredApprovals.delete(requestId)
+    }
     if (!landed) {
-      this.answeredApprovals.delete(requestId)
       this.cardGone({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' }, pending?.requestId === requestId)
-      throw rpcError('That approval request is already gone. Your answer was not used.', 'approval_gone')
+      throw rpcError(APPROVAL_GONE, 'approval_gone')
     }
     const oldest = this.answeredApprovals.keys().next()
     if (this.answeredApprovals.size > 256 && !oldest.done) this.answeredApprovals.delete(oldest.value)

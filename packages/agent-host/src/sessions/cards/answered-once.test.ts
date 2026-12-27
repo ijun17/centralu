@@ -104,6 +104,18 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
     expect(work).toEqual(['allow'])
   })
 
+  it('an answer that failed on its way is not noted: the next one is refused and closes the card', async () => {
+    const { h, info, answer } = await world()
+    h.ev({ type: 'approval_request', requestId: 'r1', detail: COMMAND })
+    vi.spyOn(h, 'respondApproval').mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+    expect(() => answer('r1', 'allow')).toThrow('disk full')
+    h.forgets = true
+    expect(() => answer('r1', 'allow')).toThrow(GONE)
+    expect(info().pendingApproval).toBeNull()
+  })
+
   it("a card still shown for a session whose process is gone is closed by the answer, and a session that does not exist is not found", async () => {
     const { mgr, s, h, info, answer } = await world()
     h.ev({ type: 'question_request', requestId: 'q1', questions: [] })

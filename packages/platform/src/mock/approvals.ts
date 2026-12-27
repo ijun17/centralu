@@ -1,5 +1,5 @@
 import type { ApprovalDecision, ApprovalDetail, ApprovalScope } from '@cc/protocol/client'
-import { alwaysAllowKey } from '@cc/protocol/client'
+import { alwaysAllowKey, APPROVAL_GONE } from '@cc/protocol/client'
 import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { SessionStore } from './session-store.js'
@@ -18,7 +18,7 @@ export class ApprovalsMock {
       if (held && !pending && this.answered.get(requestId) === sessionId) return
       if (held && !pending) {
         this.emit({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' })
-        throw mockError('That approval request is already gone. Your answer was not used.')
+        throw mockError(APPROVAL_GONE)
       }
       this.approvalAnswers.push({ sessionId, requestId, decision })
       this.approvalScopes.push(scope ?? null)
