@@ -17,18 +17,12 @@ describe('naming the parties', () => {
 
 describe('telling the computer of a session apart from its name', () => {
   const machines = { m1: { name: 'Studio' }, m10: { name: 'Box on Desk' } }
-  const on = (over: Partial<MailParty>, own: string | null = null) => partyOnComputer(party(over), machines, own)
+  const on = (over: Partial<MailParty>) => partyOnComputer(party(over), machines)
 
   it('takes the name of the computer the session is on, never a word of the session’s own name', () => {
     expect(on({ sessionId: 'm1.w1', name: 'Work on mail on Studio' })).toEqual({ name: 'Work on mail', computer: 'Studio' })
     expect(on({ sessionId: 'm10.w1', name: 'Docs on Box on Desk' })).toEqual({ name: 'Docs', computer: 'Box on Desk' })
     expect(on({ sessionId: 's1', name: 'Work on Studio' })).toEqual({ name: 'Work on Studio', computer: null })
-  })
-
-  it('reads this computer’s own session as another computer named it, by the name it has here', () => {
-    expect(on({ sessionId: 's1', name: 'Work on mail on Desk' }, 'Work on mail')).toEqual({ name: 'Work on mail', computer: 'Desk' })
-    expect(on({ sessionId: 's1', name: 'Work on mail on Desk' }, 'Renamed since')).toEqual({ name: 'Work on mail on Desk', computer: null })
-    expect(on({ sessionId: 's1', name: 'Work on mail on Desk' }, 'Work')).toEqual({ name: 'Work on mail on Desk', computer: null })
   })
 
   it('keeps the name whole when the computer has another name by now, or the party is no session', () => {
