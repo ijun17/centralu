@@ -660,7 +660,7 @@ describe('merging the session list on reconnect (U4)', () => {
     await useStore.getState().attach(mock)
     useStore.setState((s) => ({
       drafts: { ...s.drafts, 'u4-vanished': { text: 'unsent', attachments: [] } },
-      history: { ...s.history, 'u4-vanished': { oldestSeq: 1, more: false, loading: false } },
+      history: { ...s.history, 'u4-vanished': { loading: false } },
     }))
 
     mock.heldSessions.delete('u4-vanished')
@@ -1117,6 +1117,7 @@ describe('linked machines (#82)', () => {
     await vi.waitFor(() => expect(load).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'box.mh-1' })))
     expect(load.mock.calls.map(([{ sessionId }]) => sessionId)).not.toContain('mh-local')
 
+    await useStore.getState().loadHistory('box.mh-1')
     load.mockClear().mockImplementation(() => new Promise(() => {}))
     void useStore.getState().loadHistory('box.mh-1')
     mock.emit({ type: 'machine_resync', machineId: 'box' })

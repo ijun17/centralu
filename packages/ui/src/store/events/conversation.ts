@@ -7,13 +7,14 @@ import {
 } from '@cc/core'
 import type { StoreGet, StoreSet } from '../state.js'
 import { OFFSCREEN_ROWS, putSubagentSteps, shownRows, trimWindow, trimmedWindow } from '../historyPages.js'
+import { inHole, withHeard } from '../heldRows.js'
 import { sessionOnScreen } from '../screens.js'
 import { liveEventWatchers, penEvent, trackWorkingSince } from '../sessionList.js'
 import { omitKey } from '../patch.js'
 import { notedAside } from '../heardAside.js'
 import { keepRowImages } from '../images.js'
 import { foldFacts } from '../mailPeeks.js'
-import { appendChat, stampSaid, subagentRow, type ChatItem } from '../transcript.js'
+import { appendChat, inPlace, stampSaid, subagentRow, type ChatItem } from '../transcript.js'
 import { raiseSession } from './notices.js'
 
 const proposalCalls = new Set<string>()
@@ -58,8 +59,12 @@ export function conversationEvent(
   }
   if (e.type === 'message_image' && e.seq !== undefined) keepRowImages(sessionId, [{ kind: 'image', seq: e.seq, payload: e }])
   const had = get().chat[sessionId]
-  const appended = stampNew(had ?? [], appendChat(had ?? [], e), Date.now())
-  const chat = had === undefined && appended.length === 0 ? undefined : appended
+  const hostSeq = 'seq' in e && typeof e.seq === 'number' ? e.seq : null
+  const late = hostSeq !== null && inHole(get().held[sessionId] ?? [], hostSeq)
+  const lost = late && (e.type === 'message_delta' || e.type === 'reasoning_delta') && e.storedTextLength !== e.text?.length
+  const heard = lost ? had : stampNew(had ?? [], appendChat(had ?? [], e), Date.now())
+  const appended = heard && late ? inPlace(heard, hostSeq) : heard
+  const chat = had === undefined && !appended?.length ? undefined : appended
   if (e.type === 'tool_call' && /(propose_mcp_server|propose_skill|centralu_run|__centralu)$/.test(e.summary.tool)) {
     if (proposalCalls.size >= PROPOSAL_CALLS_MAX) proposalCalls.delete(proposalCalls.values().next().value!)
     proposalCalls.add(`${sessionId}:${e.callId}`)
@@ -78,7 +83,6 @@ export function conversationEvent(
         : [...st.worktreeProposals, { projectId: cur.projectId as string, branch }],
     }))
   }
-  const hostSeq = 'seq' in e && typeof e.seq === 'number' ? e.seq : null
   let withSeq = hostSeq != null ? bumpSeq(next, hostSeq) : next
   const lockedLate = e.type === 'error' && e.error.code === 'conversation_locked' ? e.error.message : null
   if (lockedLate !== null) withSeq = { ...withSeq, live: false }
@@ -94,15 +98,17 @@ export function conversationEvent(
       (!shown || ((st.stickToBottom[sessionId] ?? true) && !st.searchTargets[sessionId]))
         ? trimWindow(chat, shown ? shownRows(foldFacts(st.inlineViews[sessionId], st.mailPeeks, st.mail)) : OFFSCREEN_ROWS)
         : null
+    const held = hostSeq === null || lost ? st.held : withHeard(st.held, sessionId, hostSeq)
     return {
       sessions,
+      held,
       ...(lockedLate !== null
         ? {
             wakeError: { ...st.wakeError, [sessionId]: { reason: lockedLate, saidByLine: true } },
             wakeLocked: { ...st.wakeLocked, [sessionId]: true },
           }
         : {}),
-      ...(trimmed ? trimmedWindow(st, sessionId, trimmed) : {}),
+      ...(trimmed ? trimmedWindow({ ...st, held }, sessionId, trimmed) : {}),
       chat: chat === undefined ? st.chat : { ...st.chat, [sessionId]: trimmed ? trimmed.items : chat },
       ...(appended === had ? notedAside(st, sessionId, e) : {}),
       workingSince,

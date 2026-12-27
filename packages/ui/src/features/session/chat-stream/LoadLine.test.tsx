@@ -9,8 +9,12 @@ const shown = (failure: LoadFailure | null, waitsFor: string | null = null) => {
 }
 
 describe('the line where messages are missing (#3170)', () => {
-  it('says that they load, and why not once that is known in plain words', () => {
-    expect(shown(null)).toEqual({ words: 'Loading messages…', tooltip: undefined })
+  it('draws a skeleton while they load, without words', () => {
+    expect(shown(null).words).toBe('')
+    expect(renderToStaticMarkup(<LoadWords failure={null} waitsFor={null} />)).toContain('aria-label="Loading messages"')
+  })
+
+  it('says why they do not load once that is known in plain words', () => {
     expect(shown({ reason: 'no answer yet', raw: 'RPC timed out: messages.load' })).toEqual({ words: 'Could not load messages: no answer yet. Trying again…', tooltip: 'RPC timed out: messages.load' })
   })
 

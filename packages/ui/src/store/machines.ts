@@ -1,5 +1,6 @@
 import { errorMessage, type MachineInfo } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
+import { rereadConversations } from './history.js'
 import { omitKey } from './patch.js'
 import { forgetSessions, mergeListedSince, replayPendingEvents, trackWorkingSince, watchLiveEvents } from './sessionList.js'
 
@@ -202,6 +203,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
     const s = get()
     if (!s.platform) return
     const ofMachine = (x: { machine?: string | null }) => (x.machine ?? null) === machineId
+    rereadConversations(get, ofMachine)
     const asked = s.sessions
     const watch = watchLiveEvents()
     const platform = s.platform
@@ -241,13 +243,5 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
     get().pruneFoldedGroups()
     void get().refreshExternalApps()
     if (get().machineAgentVersions[machineId]) void get().checkMachineAgentVersions(machineId)
-
-    const holding = new Set(Object.keys(get().chat))
-    const focused = get().focusedSessionId
-    if (focused) holding.add(focused)
-    for (const id of holding) {
-      const cur = get().sessions[id]
-      if (cur && ofMachine(cur)) void get().loadHistory(id, { rowsChanged: true })
-    }
   },
 })

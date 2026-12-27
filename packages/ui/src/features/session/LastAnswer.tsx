@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
 import { useSessionFolder, useWorkingSince } from '../../store/selectors.js'
-import { withGapRow } from '../../store/historyGap.js'
+import { missingAt, withGapRow } from '../../store/historyGap.js'
 import { useStore } from '../../store/store.js'
 import { ChatRow } from './chat-rows/ChatRow.jsx'
 import { AnswerBubble } from './chat-stream/ChatStream.jsx'
@@ -13,7 +14,7 @@ import { ReplyReports } from '../reports/ReplyReports.jsx'
 
 export function LastAnswer({ sessionId }: { sessionId: string }) {
   const rows = useStore((s) => s.chat[sessionId] ?? EMPTY_CHAT)
-  const gap = useStore((s) => s.history[sessionId]?.gap)
+  const gap = useStore(useShallow((s) => missingAt(s, sessionId, 'gap')))
   const chat = useMemo(() => withGapRow(rows, gap), [rows, gap])
   const loaded = useStore((s) => !!s.history[sessionId])
   const projectId = useStore((s) => s.sessions[sessionId]?.projectId ?? null)

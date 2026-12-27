@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StoredMessage } from '@cc/protocol'
-import { LEFT_ROWS, mergeBySeq, mergePage, prependPage, shownRows, trimWindow } from './historyPages.js'
-import { keptAbove } from './missedRows.js'
+import { LEFT_ROWS, mergeBySeq, mergePage, placeRows, shownRows, trimWindow } from './historyPages.js'
 import { bumpChatKeysAbove, messagesToChat, nextChatKey, type ChatItem } from './transcript.js'
 
 describe('mergeBySeq', () => {
@@ -136,16 +135,16 @@ describe('mergePage: the newest page against the rows already on screen', () => 
   })
 })
 
-describe('prependPage: an older page above the screen', () => {
+describe('placeRows: an older page above the screen', () => {
   it('puts the older rows above, without a second copy of a number already on screen', () => {
     const have = [live({ kind: 'user', storedSeq: 3, text: 'L3' }), live({ kind: 'assistant', storedSeq: 4, text: 'L4' })]
     const older = read([said(1, 'L1'), answered(2, 'L2'), said(3, 'L3')])
-    expect(prependPage(have, older).map(text)).toEqual(['L1', 'L2', 'L3', 'L4'])
+    expect(placeRows(have, older).map(text)).toEqual(['L1', 'L2', 'L3', 'L4'])
   })
 
   it('leaves the screen rows and their keys as they were, and rekeys an older row that clashes', () => {
     const onScreen = { kind: 'assistant', seq: 1, storedSeq: 9, text: 'L9' } as ChatItem
-    const merged = prependPage([onScreen], read([said(1, 'L1')]))
+    const merged = placeRows([onScreen], read([said(1, 'L1')]))
     expect(merged.map(text)).toEqual(['L1', 'L9'])
     expect(merged[1]).toBe(onScreen)
     expect(keysUnique(merged)).toBe(true)
@@ -180,47 +179,6 @@ describe('a message of the person whose fate is not known, with rows below it wh
     const withSent = (pending: boolean) => [...rows.slice(0, 20), { ...sent(), pending } as ChatItem, ...rows.slice(20)]
     expect(trimWindow(withSent(true), LEFT_ROWS)).toBeNull()
     expect(trimWindow(withSent(false), LEFT_ROWS)?.oldestSeq).toBe(151)
-  })
-})
-
-describe('keptAbove: the pages already read back above a re-read page', () => {
-  const page = [said(101, 'L101'), answered(102, 'L102')]
-  const from = (oldestSeq: number, gap?: { after: number; before: number }) => ({ oldestSeq, more: true, loading: false, gap })
-  const onHand = (...seqs: number[]) => seqs.map((seq) => live({ kind: 'user', storedSeq: seq, text: `L${seq}` }))
-  const keeps = (...args: Parameters<typeof keptAbove>) => {
-    const { kept, gap } = keptAbove(...args)
-    return { kept: kept.map((it) => it.storedSeq), gap }
-  }
-
-  it.each([
-    { what: 'nothing was missed: all from the cursor down to the page', missedAfter: undefined, gap: undefined },
-    { what: 'the page reaches the last message before the loss: no gap', missedAfter: 100, gap: undefined },
-    { what: 'one message lies between: a gap', missedAfter: 99, gap: { after: 99, before: 101 } },
-  ])('$what', ({ missedAfter, gap }) => {
-    const rows = missedAfter === 99 ? onHand(98, 99) : onHand(98, 99, 100)
-    expect(keeps([...onHand(97), ...rows, ...onHand(101)], from(98), page, missedAfter)).toEqual({ kept: rows.map((it) => it.storedSeq), gap })
-  })
-
-  it('live rows from after the loss go into the gap with what was missed', () => {
-    expect(keeps(onHand(50, 51, 90, 91, 101), from(50), page, 51)).toEqual({ kept: [50, 51], gap: { after: 51, before: 101 } })
-  })
-
-  it('a second loss widens the gap there is', () => {
-    expect(keeps(onHand(10, 11, 50, 51), from(10, { after: 11, before: 50 }), page, 51)).toEqual({ kept: [10, 11], gap: { after: 11, before: 101 } })
-  })
-
-  it('keeps nothing when a gap of unknown size lies between the screen and the page', () => {
-    expect(keeps(onHand(50, 51), from(50), page, undefined).kept).toEqual([])
-  })
-
-  it('keeps nothing below a jump that is still opening the conversation, whose cursor stands for no rows yet', () => {
-    expect(keeps(onHand(50, 101), { ...from(40), opening: true }, page, 50).kept).toEqual([])
-  })
-
-  it('keeps nothing when the cursor is already at the page or nothing was read yet', () => {
-    expect(keeps(onHand(101), from(101), page, undefined).kept).toEqual([])
-    expect(keeps(onHand(101), undefined, page, undefined).kept).toEqual([])
-    expect(keeps([], from(1), [], undefined).kept).toEqual([])
   })
 })
 

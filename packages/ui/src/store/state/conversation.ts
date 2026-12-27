@@ -14,6 +14,7 @@ export type KeptDraft = { sessionId: string; name: string | null; text: string }
 export type SubagentSteps = { open: boolean; rows: StoredMessage[]; more: boolean; loading: boolean; error: string | null; trashed?: number }
 
 export type HistoryGap = { after: number; before: number }
+export type Stretch = { from: number; to: number }
 export type MissingPlace = 'top' | 'gap'
 export type LoadFailure = { reason: string | null; raw: string }
 
@@ -26,8 +27,8 @@ export type ConversationSlice = {
   workingSince: Record<string, number>
   stopping: Record<string, { turn: number | undefined; failed?: string }>
   heardAside: Record<string, ChatItem>
-  missedAfter: Record<string, { after: number; loss: number }>
-  history: Record<string, { oldestSeq: number; more: boolean; loading: boolean; opening?: boolean; gap?: HistoryGap | undefined }>
+  held: Record<string, readonly Stretch[]>
+  history: Record<string, { loading: boolean }>
   filling: Record<string, LoadFailure | null>
   askBefore: Record<string, { beforeSeq: number; row: ChatItem | null }>
   subagentSteps: Record<string, Record<string, SubagentSteps>>

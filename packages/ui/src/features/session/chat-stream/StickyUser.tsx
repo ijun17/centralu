@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { GAP_ROW } from '../../../store/historyGap.js'
+import { GAP_ROW, missingAt } from '../../../store/historyGap.js'
 import { useStore, type ChatItem } from '../../../store/store.js'
 import { isRelayed, mineBubbleAttrs, mineBubbleLook } from '../chat-rows/bubbleLook.js'
 import { FromArrowIcon } from '../../../components/icons.jsx'
@@ -44,11 +44,7 @@ export function useStickyUser({
 
   const belowGap = foundIndex !== null && chat[foundIndex] === GAP_ROW
   const heldIndex = belowGap ? null : foundIndex
-  const askBeforeSeq = useStore((s) => {
-    const held = s.history[sessionId]
-    if (belowGap) return held?.gap?.before ?? null
-    return heldIndex === null && held?.more ? held.oldestSeq : null
-  })
+  const askBeforeSeq = useStore((s) => (heldIndex === null ? (missingAt(s, sessionId, belowGap ? 'gap' : 'top')?.before ?? null) : null))
   const askBefore = useStore((s) => s.askBefore[sessionId])
   useEffect(() => {
     if (askBeforeSeq !== null) void useStore.getState().loadAskBefore(sessionId, askBeforeSeq)

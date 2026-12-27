@@ -3,6 +3,7 @@ import type { NormalizedEvent, ProjectInfo, SessionInfo } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
 import type { Platform } from '@cc/platform/ports'
 import type { ProjectMiniapp } from './appKeys.js'
+import { missingAt } from './historyGap.js'
 import { useStore, type ChatItem } from './store.js'
 
 export async function trustedProject(via: typeof useStore | Pick<Platform, 'projects'>, path: string, machine?: string): Promise<ProjectInfo> {
@@ -32,9 +33,14 @@ export const delta = (sessionId: string, text: string) =>
 export const line = (i: ChatItem): string =>
   i.kind === 'tool' ? i.title : i.kind === 'image' ? (i.readable ? 'image' : 'no image') : i.kind === 'approval' ? i.summary : i.text
 
+export function windowOf(id: string) {
+  const s = useStore.getState()
+  return { oldestSeq: s.held[id]?.[0]?.from ?? 0, more: !!missingAt(s, id, 'top'), gap: missingAt(s, id, 'gap'), loading: s.history[id]?.loading }
+}
+
 export async function readAll(id: string): Promise<string[]> {
   await vi.waitFor(() => expect(useStore.getState().history[id]).toBeDefined())
-  for (let i = 0; i < 50 && useStore.getState().history[id]!.more; i++) await useStore.getState().loadOlder(id)
+  for (let i = 0; i < 50 && (windowOf(id).more || windowOf(id).gap); i++) await useStore.getState().loadOlder(id, windowOf(id).gap && 'before')
   return useStore.getState().chat[id]!.map(line)
 }
 
@@ -86,7 +92,7 @@ export function resetStore() {
     view: 'focus',
     history: {},
     heardAside: {},
-    missedAfter: {},
+    held: {},
     filling: {},
     askBefore: {},
     subagentSteps: {},

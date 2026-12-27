@@ -19,7 +19,8 @@ export const eventActions = (set: StoreSet, get: StoreGet): Pick<AppState, 'disp
 
     if (sessionEvent(e, sessionId, set, get)) return
     turnEnded(e, sessionId, set, get)
-    if (sessionListEvent(e, sessionId, set, get) || appViewEvent(e, sessionId, set, get)) return
+    if (sessionListEvent(e, sessionId, set, get)) return
+    if (e.type === 'app_view') appViewEvent(e, sessionId, set, get)
     conversationEvent(e, sessionId, set, get, id)
   },
 })

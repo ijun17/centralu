@@ -1,6 +1,7 @@
 import { errorMessage } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import type { LoadFailure, MissingPlace } from './state/conversation.js'
+import { missingAt } from './historyGap.js'
 import { omitKey } from './patch.js'
 import { retryUntilStopped } from './retry.js'
 
@@ -61,8 +62,9 @@ export function fillNear(sessionId: string, set: StoreSet, get: StoreGet): void 
 async function fill(sessionId: string, near: Near, set: StoreSet, get: StoreGet): Promise<void> {
   near.askNow = () => {}
   const missing = (place: MissingPlace) => {
-    const held = get().history[sessionId]
-    return !!held && !held.loading && (place === 'gap' ? !!held.gap : held.more)
+    const s = get()
+    const onItsWay = s.history[sessionId]?.loading || (place === 'gap' && fillKey(sessionId, 'newest') in s.filling)
+    return !onItsWay && !!missingAt(s, sessionId, place)
   }
   const next = () => (get().sessions[sessionId] ? [...near.places].find(([place]) => missing(place)) : undefined)
   for (let due = next(); due; due = next()) {

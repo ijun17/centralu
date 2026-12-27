@@ -1,8 +1,8 @@
 import type { StoredMessage } from '@cc/protocol/client'
 import type { AppState, SubagentSteps } from './state.js'
-import type { HistoryGap } from './state/conversation.js'
+import type { Stretch } from './state/conversation.js'
 import { inlineViewsFromHistory, mergeInlineHistory } from './apps.js'
-import { gapIndex, newestStretch } from './historyGap.js'
+import { cutBelow, holdsRow } from './heldRows.js'
 import { withAnswers, type Peeks } from './mailPeeks.js'
 import { withHeardAside } from './heardAside.js'
 import { foldable, nextChatKey, streamedAs, type ChatItem, type FoldFacts } from './transcript.js'
@@ -12,6 +12,7 @@ export function mergeBySeq<T extends { seq: number }>(...lists: readonly (readon
 }
 
 export const HISTORY_PAGE = 100
+export const PAGE_OVERLAP = 20
 
 function rekeyAgainst(incoming: ChatItem[], taken: Set<number>): ChatItem[] {
   return incoming.map((it) => (taken.has(it.seq) ? { ...it, seq: nextChatKey() } : it))
@@ -108,16 +109,37 @@ export function mergePage(have: ChatItem[], page: ChatItem[], rows: StoredMessag
   return [...body, ...approvals, ...tail]
 }
 
-export function prependPage(have: ChatItem[], older: ChatItem[], gap?: HistoryGap): ChatItem[] {
-  const held = new Set(have.flatMap((it) => (it.storedSeq === undefined ? [] : [it.storedSeq])))
-  const fresh = older.filter((it) => it.storedSeq === undefined || !held.has(it.storedSeq))
-  const at = gap ? gapIndex(have, gap) : 0
-  return [...have.slice(0, at), ...rekeyAgainst(fresh, new Set(have.map((it) => it.seq))), ...have.slice(at)]
+export function placeRows(have: ChatItem[], rows: ChatItem[]): ChatItem[] {
+  const onHand = new Set(have.map((it) => it.storedSeq))
+  const fresh = rekeyAgainst(rows.filter((it) => !onHand.has(it.storedSeq)), new Set(have.map((it) => it.seq)))
+  let next = 0
+  const placed = have.flatMap((it) => {
+    const from = next
+    while ((fresh[next]?.storedSeq ?? Infinity) < (it.storedSeq ?? 0)) next++
+    return [...fresh.slice(from, next), it]
+  })
+  return [...placed, ...fresh.slice(next)]
 }
 
-export function startsAfter(held: AppState['history'][string] | undefined, rows: StoredMessage[]): boolean {
-  const last = rows.at(-1)
-  return !!held && !!last && held.oldestSeq > last.seq + 1
+export function completedBy(have: ChatItem[], read: ChatItem[]): ChatItem[] {
+  const rows = new Map(read.map((it) => [it.storedSeq, it]))
+  return have.map((it) => {
+    const row = rows.get(it.storedSeq)
+    return row ? settle(it, row) : it
+  })
+}
+
+export function pageOf(read: StoredMessage[], readItems: ChatItem[], { before = Infinity, rows = HISTORY_PAGE } = {}) {
+  const msgs = read.filter((m) => m.seq < before).slice(-rows)
+  const inPage = new Set<number | undefined>(msgs.map((m) => m.seq))
+  return { msgs, items: readItems.filter((it) => inPage.has(it.storedSeq)), readItems }
+}
+
+export const pageReach = (msgs: readonly StoredMessage[]): Stretch => ({ from: msgs[0]?.seq ?? 1, to: msgs.at(-1)?.seq ?? 0 })
+
+export function withRead(have: ChatItem[], { msgs, items, readItems }: ReturnType<typeof pageOf>): ChatItem[] {
+  const first = msgs[0]?.seq ?? 0
+  return placeRows(mergePage(have, items, msgs), completedBy(have.filter((it) => (it.storedSeq ?? first) < first), readItems))
 }
 
 type HeldRows = { keep: number; cutAbove: number; counts?: (item: ChatItem, next: ChatItem | undefined) => boolean }
@@ -153,13 +175,13 @@ export function trimmedWindow(
   s: AppState,
   sessionId: string,
   trimmed: { oldestSeq: number; cut: ChatItem[] },
-): Pick<AppState, 'history' | 'subagentSteps'> & Partial<Pick<AppState, 'askBefore'>> {
+): Pick<AppState, 'held' | 'subagentSteps'> & Partial<Pick<AppState, 'askBefore'>> {
   const before = s.askBefore[sessionId]
-  const cur = s.history[sessionId]
-  const gapCut = cur?.gap && cur.gap.before <= trimmed.oldestSeq ? cur.gap : undefined
-  const row = newestStretch(trimmed.cut, gapCut).findLast((i) => i.kind === 'user') ?? (before?.beforeSeq === (gapCut?.before ?? cur?.oldestSeq) ? before?.row : null)
+  const held = s.held[sessionId] ?? []
+  const from = held.find((h) => h.to >= trimmed.oldestSeq)?.from ?? 0
+  const row = trimmed.cut.findLast((i) => i.kind === 'user' && (i.storedSeq ?? 0) >= from) ?? (before?.beforeSeq === from ? before.row : null)
   return {
-    history: { ...s.history, [sessionId]: { oldestSeq: trimmed.oldestSeq, more: trimmed.oldestSeq > 1, loading: false, gap: gapCut ? undefined : cur?.gap } },
+    held: { ...s.held, [sessionId]: cutBelow(held, trimmed.oldestSeq) },
     subagentSteps: withoutClosedSteps(s.subagentSteps, sessionId),
     ...(row ? { askBefore: { ...s.askBefore, [sessionId]: { beforeSeq: trimmed.oldestSeq, row } } } : {}),
   }
@@ -184,17 +206,9 @@ export function putSubagentSteps(
   return { subagentSteps: { ...all, [sessionId]: { ...all[sessionId], [callId]: next } } }
 }
 
-type Cursor = AppState['history'][string]
-
-export const pageCursor = (msgs: readonly StoredMessage[], oldestSeq = 0): Cursor => ({
-  oldestSeq: msgs[0]?.seq ?? oldestSeq,
-  more: msgs.length >= HISTORY_PAGE && msgs[0]?.seq !== 1,
-  loading: false,
-})
-
-export const withPage = (s: AppState, sessionId: string, chat: ChatItem[], page: { msgs: StoredMessage[]; mails: Peeks }, cursor: Cursor) => ({
-  ...withHeardAside(s, sessionId, chat),
+export const withPage = (s: AppState, sessionId: string, chat: ChatItem[], page: { msgs: StoredMessage[]; mails: Peeks }, held: readonly Stretch[]) => ({
+  ...withHeardAside(s, sessionId, chat.filter((it) => it.storedSeq === undefined || holdsRow(held, it.storedSeq))),
   mailPeeks: withAnswers(s.mailPeeks, page.mails),
   inlineViews: mergeInlineHistory(s.inlineViews, sessionId, inlineViewsFromHistory(page.msgs)),
-  history: { ...s.history, [sessionId]: cursor },
+  held: { ...s.held, [sessionId]: held },
 })

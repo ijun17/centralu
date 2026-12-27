@@ -72,7 +72,7 @@ test("a step's card opens alone: a card of the conversation with the same number
     const call = (seq: number, callId: string, tool: string) => ({ sessionId, seq, ts: seq, role: 'system', kind: 'tool_call', payload: { type: 'tool_call', callId, summary: { tool, title: callId, paths: [] } } })
     const answer = (seq: number, callId: string) => ({ sessionId, seq, ts: seq, role: 'system', kind: 'tool_result', payload: { type: 'tool_result', callId, ok: true, summary: `output of ${callId}` } })
     w.__mock.heldMessages.set(sessionId, [call(1, 'plain', 'Bash'), answer(2, 'plain'), call(3, agent, 'Agent'), answer(4, agent)])
-    w.__store.setState((s: any) => ({ chat: { ...s.chat, [sessionId]: [] }, history: { ...s.history, [sessionId]: undefined } }))
+    w.__store.setState((s: any) => ({ chat: { ...s.chat, [sessionId]: [] }, history: { ...s.history, [sessionId]: undefined }, held: {} }))
     return w.__store.getState().loadHistory(sessionId)
   }, AGENT)
   await emit(page, step({ type: 'tool_call', callId: 'inner', summary: { tool: 'Bash', title: 'inner', paths: [] } }))

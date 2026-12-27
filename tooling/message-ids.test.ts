@@ -6,6 +6,7 @@ import { temporaryFolder } from '../packages/agent-host/src/adapters/frames/repl
 import { forAll, type Rng } from '../packages/agent-host/src/property.test-helpers.js'
 import { claudeSdk, olderClaude, standing, tellsTo, tools } from '../packages/agent-host/src/sessions/message-fate.test-helpers.js'
 import { SLOW } from './test-timing.js'
+import { holdsRow } from '../packages/ui/src/store/heldRows.js'
 import { useStore } from '../packages/ui/src/store/store.js'
 import { resetStore } from '../packages/ui/src/store/store.test-helpers.js'
 
@@ -295,12 +296,11 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
     for (const t of new Set(took)) if (count(took, t) > 1) breaks('tool', written[nth(t)]!.text)
     for (const list of [rows.map((r) => nth(r.inputId)), took.map(nth)]) if (list.some((n, k) => n < (list[k - 1] ?? 0))) breaks('order', list.join(', '))
     const chat = (s().chat[id] ?? []).filter((it) => it.kind === 'user')
-    const { oldestSeq = 0, gap } = s().history[id] ?? {}
-    const loaded = (seq: number) => seq >= oldestSeq && !(gap && seq > gap.after && seq < gap.before)
+    const held = s().held[id] ?? []
     for (const it of chat) if (it.pending || it.storedSeq === undefined) breaks('stands', `"${it.text}" is still pending`)
     for (const r of rows) {
       const shown = chat.filter((it) => it.storedSeq === r.seq).length
-      if (shown > 1 || (shown === 0 && loaded(r.seq))) breaks('stands', `"${r.text}" (row ${r.seq}) ${shown} times, loaded from ${oldestSeq}`)
+      if (shown > 1 || (shown === 0 && holdsRow(held, r.seq))) breaks('stands', `"${r.text}" (row ${r.seq}) ${shown} times, held: ${JSON.stringify(held)}`)
     }
     const drafts = (s().drafts[id]?.text ?? '').split('\n')
     for (const text of new Set(written.map((m) => m.text))) {

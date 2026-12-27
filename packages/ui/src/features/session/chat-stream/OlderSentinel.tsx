@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { missingAt } from '../../../store/historyGap.js'
 import { useStore } from '../../../store/store.js'
 import { LoadLine } from './LoadLine.jsx'
 
@@ -15,7 +16,7 @@ export function OlderSentinel({
   load: (inGap: boolean) => Promise<void>
   inGap?: boolean
 }) {
-  const more = useStore((s) => inGap || (s.history[sessionId]?.more ?? false))
+  const more = useStore((s) => inGap || !!missingAt(s, sessionId, 'top'))
   const ref = useRef<HTMLDivElement>(null)
   const loadNow = useRef(load)
   loadNow.current = load

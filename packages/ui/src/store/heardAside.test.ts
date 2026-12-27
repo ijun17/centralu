@@ -61,7 +61,7 @@ describe('pieces of a reply whose row is not on hand', () => {
     mock.heldSessions.set(S, sessionInfo(S))
     mock.heldMessages.set(S, [stored(3, 'ask'), stored(4, 'one ', 'assistant')])
     await s().attach(mock)
-    useStore.setState({ chat: { [S]: [{ kind: 'user', seq: 90, storedSeq: 5, text: 'later' }] }, history: { [S]: { oldestSeq: 5, more: true, loading: false } } })
+    useStore.setState({ chat: { [S]: [{ kind: 'user', seq: 90, storedSeq: 5, text: 'later' }] }, held: { [S]: [{ from: 5, to: 5 }] }, history: { [S]: { loading: false } } })
     const load = mock.messages.load
     mock.messages.load = async (q) => {
       const rows = await load(q)

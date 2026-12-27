@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoredMessage } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
 import { HISTORY_PAGE } from './historyPages.js'
+import { missingAt } from './historyGap.js'
 import { fillKey } from './keepFilled.js'
 import type { MissingPlace } from './state/conversation.js'
 import { useStore } from './store.js'
-import { resetStore, sessionInfo } from './store.test-helpers.js'
+import { resetStore, sessionInfo, windowOf } from './store.test-helpers.js'
 
 const ID = 'box.far'
 const CALL_LIMIT = 30_000
@@ -139,12 +140,13 @@ async function world(random: ReturnType<typeof randomFrom>) {
   }
 }
 
-const isMissing = (place: MissingPlace) => (place === 'gap' ? !!s().history[ID]?.gap : !!s().history[ID]?.more)
+const isMissing = (place: MissingPlace) => !!missingAt(s(), ID, place)
 
 function reader(at: Awaited<ReturnType<typeof world>>['at'], random: ReturnType<typeof randomFrom>) {
   const near = new Set<MissingPlace>()
   const leave = new Map<MissingPlace, () => void>()
   let onScreen = true
+  const isOwed = (place: MissingPlace) => isMissing(place) && !(place === 'gap' && fillKey(ID, 'newest') in s().filling)
   const load = (place: MissingPlace) => async () => {
     at.mostOlderOut = Math.max(at.mostOlderOut, ++at.olderOut)
     try {
@@ -170,13 +172,13 @@ function reader(at: Awaited<ReturnType<typeof world>>['at'], random: ReturnType<
   const stop = useStore.subscribe(draw)
   return {
     near,
-    owes: () => (!onScreen ? null : !s().history[ID] ? ('newest' as const) : [...near].some(isMissing) ? ('older' as const) : null),
+    owes: () => (!onScreen ? null : !s().history[ID] ? ('newest' as const) : [...near].some(isOwed) ? ('older' as const) : null),
     goesTo(place: MissingPlace, isNear: boolean) {
-      const owedBefore = near.has(place) && isMissing(place)
+      const owedBefore = near.has(place) && isOwed(place)
       if (isNear) near.add(place)
       else near.delete(place)
       draw()
-      return onScreen && isNear && !owedBefore && isMissing(place)
+      return onScreen && isNear && !owedBefore && isOwed(place)
     },
     looksAway() {
       onScreen = false
@@ -198,7 +200,7 @@ const settle = () => vi.advanceTimersByTimeAsync(0)
 
 function expectNoUnmarkedHole(newest: number) {
   const seqs = s().chat[ID]!.flatMap((row) => (row.storedSeq === undefined ? [] : [row.storedSeq]))
-  const { gap, oldestSeq } = s().history[ID]!
+  const { gap, oldestSeq } = windowOf(ID)
   const jumps = seqs.slice(1).flatMap((seq, i) => (seq === seqs[i]! + 1 ? [] : [{ after: seqs[i]!, before: seq }]))
   expect(jumps).toEqual(gap ? [gap] : [])
   expect(seqs[0]).toBe(oldestSeq)
@@ -312,7 +314,7 @@ describe('a place with missing messages that is near the view (#3170)', () => {
   async function nearTop(load: () => Promise<void>) {
     const { mock } = await farSession()
     await s().attach(mock)
-    useStore.setState({ history: { [ID]: { oldestSeq: 101, more: true, loading: false } } })
+    useStore.setState({ held: { [ID]: [{ from: 101, to: 200 }] }, history: { [ID]: { loading: false } } })
     return { mock, leave: s().keepFilled(ID, 'top', load) }
   }
   const said = () => s().filling[fillKey(ID, 'top')]
@@ -384,7 +386,7 @@ describe('a place with missing messages that is near the view (#3170)', () => {
   it('waits while a jump loads, and is asked for as soon as that has failed', async () => {
     const { mock } = await farSession()
     await s().attach(mock)
-    useStore.setState({ history: { [ID]: { oldestSeq: 101, more: true, loading: false } } })
+    useStore.setState({ held: { [ID]: [{ from: 101, to: 200 }] }, history: { [ID]: { loading: false } } })
     const fails: ((e: Error) => void)[] = []
     mock.messages.load = () => new Promise((_, no) => fails.push(no))
     void s().loadHistoryAt(ID, 40)

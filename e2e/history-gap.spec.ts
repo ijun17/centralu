@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { newSession, nextFrames, setup } from './fixtures/control.js'
 import { entrancesOver } from './fixtures/motion.js'
 
@@ -33,7 +33,7 @@ async function jumpTo(page: Page, target: number, stored = ROWS, mix: Mix = { ki
           return { ...row, role: 'assistant', kind: 'text', payload: { text: `row ${seq}. ${'More words of this answer. '.repeat((seq * 7) % 40)}` } }
         }),
       )
-      store.setState({ chat: { ...store.getState().chat, [sid]: [] }, history: { ...store.getState().history, [sid]: undefined } })
+      store.setState({ chat: { ...store.getState().chat, [sid]: [] }, history: { ...store.getState().history, [sid]: undefined }, held: {} })
       await store.getState().loadHistory(sid)
       const load = m.messages.load.bind(m.messages)
       const w = window as any
@@ -59,8 +59,12 @@ async function jumpTo(page: Page, target: number, stored = ROWS, mix: Mix = { ki
 
 const jumpFarBack = (page: Page) => jumpTo(page, TARGET)
 
-const gap = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().history[sid].gap ?? null, id)
+const gap = (page: Page, id: string) => page.evaluate((sid) => {
+  const [above, below] = (window as any).__store.getState().held[sid]
+  return below ? { after: above.to, before: below.from } : null
+}, id)
 const line = (page: Page) => page.getByTestId('load-between')
+const skeleton = (at: Locator) => at.getByRole('status', { name: 'Loading messages' })
 const lineHeight = (page: Page) => line(page).evaluate((el) => el.getBoundingClientRect().height)
 const heldLoads = (page: Page) => page.evaluate(() => (window as any).__held.length as number)
 const answerHeld = (page: Page, how: 'go' | 'fail') =>
@@ -146,13 +150,13 @@ for (const { from, share, edge } of [
     const id = await jumpFarBack(page)
     expect(await gap(page, id)).toEqual({ after: 600, before: 901 })
     await bringLineTo(page, share, from)
-    await expect(line(page)).toHaveText('Loading messages…')
+    await expect(skeleton(line(page))).toBeVisible()
     await expect(line(page).getByRole('button')).toHaveCount(0)
     const whileLoading = await lineHeight(page)
     await watchRow(page, from)
     await answerHeld(page, 'fail')
     await expect.poll(() => heldLoads(page)).toBe(1)
-    await expect(line(page)).toHaveText('Loading messages…')
+    await expect(skeleton(line(page))).toBeVisible()
     expect(await lineHeight(page)).toBe(whileLoading)
     expect(await gap(page, id)).toEqual({ after: 600, before: 901 })
     await expectRowStayed(page)
@@ -162,7 +166,7 @@ for (const { from, share, edge } of [
   })
 }
 
-const oldest = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().history[sid].oldestSeq as number, id)
+const oldest = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().held[sid][0].from as number, id)
 
 async function toTheTop(page: Page, by = 500) {
   const stream = page.getByTestId('chat-stream')
@@ -217,15 +221,16 @@ test('a load at the top that goes on failing says so, moves nothing and is asked
   await toTheTop(page, 20_000)
   const older = page.getByTestId('load-older')
   const height = () => older.evaluate((el) => el.getBoundingClientRect().height)
-  await expect(older).toHaveText('Loading messages…')
+  await expect(skeleton(older)).toBeVisible()
   const whileLoading = await height()
   await watchRow(page, 'below', 'load-older')
   for (let failures = 0; failures < 3; failures++) {
     await expect.poll(() => heldLoads(page), { timeout: 10_000 }).toBe(1)
-    await expect(older).toHaveText('Loading messages…')
+    await expect(skeleton(older)).toBeVisible()
     await answerHeld(page, 'fail')
   }
   await expect(older).toHaveText('Could not load messages. Trying again…')
+  await expect(skeleton(older)).toHaveCount(0)
   await expect(older.getByTitle('link down')).toBeVisible()
   await expect(older.getByRole('button')).toHaveCount(0)
   expect(await height()).toBe(whileLoading)
@@ -237,7 +242,7 @@ test('a load at the top that goes on failing says so, moves nothing and is asked
     m.setConnectionState('connected')
   })
   await expect.poll(() => heldLoads(page)).toBe(1)
-  await expect(older).toHaveText('Loading messages…')
+  await expect(skeleton(older)).toBeVisible()
   await watchRow(page, 'below', 'load-older')
   await answerHeld(page, 'go')
   await expect.poll(() => oldest(page, id)).toBe(301)
@@ -325,7 +330,7 @@ test('a person reading the rows between two holes sees later messages under the 
   await expect.poll(() => page.evaluate(({ sid, name }) => (window as any).__store.getState().chat[sid].some((it: { text?: string }) => it.text?.startsWith(name)), { sid: id, name: read })).toBe(true)
 })
 
-test('the line stands between the two sides: copied with them, and no question from above it is pinned below it (#3125)', async ({ page }) => {
+test('the line stands between the two sides and adds nothing to a copy of them, and no question from above it is pinned below it (#3125)', async ({ page }) => {
   await jumpFarBack(page)
   await bringLineTo(page, 0.35, 'below')
   const copied = await page.evaluate(() => {
@@ -339,7 +344,8 @@ test('the line stands between the two sides: copied with them, and no question f
     selection.addRange(range)
     return selection.toString()
   })
-  expect(copied).toMatch(/row 600\.[\s\S]*Loading messages…[\s\S]*question 901\./)
+  expect(copied).toMatch(/row 600\.[\s\S]*question 901\./)
+  expect(copied).not.toMatch(/loading/i)
 
   const stream = page.getByTestId('chat-stream')
   await stream.evaluate((el) => {

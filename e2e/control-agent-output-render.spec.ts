@@ -365,7 +365,7 @@ test('An image sent by the agent renders in the conversation — a failure state
 
   await page.evaluate((sid: string) => {
     const store = (window as never as { __store: any }).__store
-    store.setState({ chat: { ...store.getState().chat, [sid]: undefined } })
+    store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, held: {} })
     return store.getState().loadHistory(sid)
   }, id)
   await expect(img).toBeVisible()
@@ -496,7 +496,7 @@ test("codex's reasoning summary shows as a gray block and survives a restore", a
   const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
   await page.evaluate((sid: string) => {
     const store = (window as never as { __store: any }).__store
-    store.setState({ chat: { ...store.getState().chat, [sid]: undefined } })
+    store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, held: {} })
     return store.getState().loadHistory(sid)
   }, id)
   await openFolds(page)
