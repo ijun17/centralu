@@ -139,11 +139,11 @@ class ClaudeCli extends StandInTool {
 export const olderClaude = new Set<string>()
 
 export const claudeSdk = () => ({
-  query: ({ prompt, options }: { prompt: Parameters<ClaudeCli['read']>[0]; options?: { canUseTool?: CanUseTool } }) => {
+  query: ({ prompt, options }: { prompt: Parameters<ClaudeCli['read']>[0]; options?: { canUseTool?: CanUseTool; resume?: string } }) => {
     const id = opening.getStore()!
     const older = olderClaude.has(id)
     const cli = opened(id, new ClaudeCli(truth, older, options?.canUseTool))
-    cli.say({ type: 'system', subtype: 'init', session_id: 'conversation', claude_code_version: older ? '2.1.200' : '2.1.296', capabilities: older ? [] : ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1'], slash_commands: [] })
+    cli.say({ type: 'system', subtype: 'init', session_id: options?.resume ?? `conversation-${id}`, claude_code_version: older ? '2.1.200' : '2.1.296', capabilities: older ? [] : ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1'], slash_commands: [] })
     void cli.read(prompt)
     return cli.query()
   },
@@ -158,17 +158,19 @@ export class CodexServer extends StandInTool {
   private turns = 0
   private closed = false
   private readonly sessionId: string
+  private thread: string
 
   constructor(private readonly handlers: CodexHandlers, opts: { sessionId: string }) {
     super(truth)
     this.sessionId = opts.sessionId
+    this.thread = `thread-${opts.sessionId}`
     opened(opts.sessionId, this)
   }
   private tell(method: string, params: Frame): void {
-    this.handlers.onNotification({ method, params: { threadId: 't1', ...params } })
+    this.handlers.onNotification({ method, params: { threadId: this.thread, ...params } })
   }
   request(method: string, params: { clientUserMessageId: string; input: { text: string }[]; threadId?: string }): Promise<unknown> {
-    if (method === 'thread/start' || method === 'thread/resume') return Promise.resolve({ thread: { id: 't1' } })
+    if (method === 'thread/start' || method === 'thread/resume') return Promise.resolve({ thread: { id: (this.thread = params.threadId ?? this.thread) } })
     if (method === 'turn/interrupt') {
       setImmediate(() => this.completes('interrupted'))
       return Promise.resolve({})
@@ -213,7 +215,7 @@ export class CodexServer extends StandInTool {
     const id = ++this.requests
     const child = agent || this.turn === null
     this.cards.add(`${child ? 'child' : 'own'}-${id}`)
-    this.handlers.onServerRequest({ id, method: 'item/commandExecution/requestApproval', params: { threadId: child ? 'child' : 't1', turnId: child ? 'child-turn' : this.turn, itemId: `card-${id}`, command: 'touch x', cwd: '/' } })
+    this.handlers.onServerRequest({ id, method: 'item/commandExecution/requestApproval', params: { threadId: child ? 'child' : this.thread, turnId: child ? 'child-turn' : this.turn, itemId: `card-${id}`, command: 'touch x', cwd: '/' } })
   }
   crash(): void {
     if (this.closed) return
@@ -245,7 +247,7 @@ class AcpAgent extends StandInTool {
   }
   private async answer(method: string, params: Frame): Promise<Answer> {
     if (method === 'initialize') return { result: { ...INIT_RESULT, agentCapabilities: { ...INIT_RESULT.agentCapabilities, sessionCapabilities: { close: {} } } } }
-    if (method === 'session/new') return { result: { sessionId: 'ses', configOptions: [{ id: 'model', category: 'model', type: 'select', currentValue: 'one', options: [{ value: 'one' }, { value: 'two' }] }] } }
+    if (method === 'session/new') return { result: { sessionId: `ses-${this.sessionId}`, configOptions: [{ id: 'model', category: 'model', type: 'select', currentValue: 'one', options: [{ value: 'one' }, { value: 'two' }] }] } }
     if (method === 'session/set_config_option') return this.picking ? { hold: true } : { result: {} }
     if (method === 'session/close') await truth.closing.get(this.sessionId)
     if (method === 'session/cancel') setImmediate(() => this.answers('cancelled'))
@@ -276,7 +278,7 @@ class AcpAgent extends StandInTool {
   override asks(): void {
     const card = `card-${++this.asked}`
     this.opens(card, this.peer.ask('session/request_permission', {
-      sessionId: 'ses',
+      sessionId: `ses-${this.sessionId}`,
       toolCall: { toolCallId: card, title: 'touch x', kind: 'execute', rawInput: { command: 'touch x' } },
       options: [{ optionId: 'once', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }],
     }))

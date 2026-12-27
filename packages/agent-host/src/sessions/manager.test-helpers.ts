@@ -116,8 +116,8 @@ export class FakeAdapter implements AgentAdapter {
     this.lastOpts = opts
     this.lastCentraluTools = opts.centraluTools
     this.last = new FakeHandle(opts.sessionId, emit, opts.inputs)
-    if (opts.resumeExternalId) this.last.externalId = opts.resumeExternalId
     this.handles.set(opts.sessionId, this.last)
+    this.last.externalId = opts.resumeExternalId ?? `ext-${[...this.handles.keys()].indexOf(opts.sessionId) + 1}`
     return this.last
   }
 }
