@@ -216,7 +216,7 @@ describe('mail kinds across a link (#2689)', () => {
     expect(hub.store.mailbox.messages.recipient(id, at(hub, H1))).toMatchObject({ settled: null })
   })
 
-  it('an answer by a choice alone carries the choice words across', async () => {
+  it('an answer by a choice alone carries the choice words across, and one in words ends the ask with no choice picked, both ways', async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask', choices: ['main', 'dev'] }))
     const a = await tool(hub, H1, 'reply', { mailId: id, kind: 'answer', choice: 2 })
@@ -224,6 +224,18 @@ describe('mail kinds across a link (#2689)', () => {
     const answer = replyTo(hub, at(hub, `m1.${C1}`), id)
     expect(machine.store.mailbox.messages.message(answer)).toMatchObject({ replyTo: id, body: 'dev', facts: { choice: { n: 2, text: 'dev' } } })
     await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'answered')
+    const calls = vi.spyOn(RemoteClient.prototype, 'call')
+    for (const [asker, from, to, replier, by] of [[machine, C1, 'parent', hub, H1], [hub, H1, `m1.${W1}`, machine, W1]] as const) {
+      const ask = idOf(await tool(asker, from, 'send', { to, text: 'which branch?', kind: 'ask', choices: ['main', 'dev'] }))
+      await eventually(() => replier.store.mailbox.messages.message(ask) !== undefined)
+      expect((await tool(replier, by, 'reply', { mailId: ask, kind: 'answer', text: 'a third one' })).text).toMatch(/^Answered /)
+      const [said] = replier.store.mailbox.messages.repliesTo(ask)
+      expect(asker.store.mailbox.messages.message(said!.id)).toMatchObject({ replyTo: ask, body: 'a third one' })
+      expect(asker.store.mailbox.messages.message(said!.id)!.facts).not.toHaveProperty('choice')
+      await eventually(() => asker.store.mailbox.messages.recipients(ask)[0]?.settled === 'answered')
+    }
+    expect(calls.mock.calls.filter(([method]) => method === 'host.mail').map(([, params]) => 'choice' in (params as object))).toEqual([false, false])
+    calls.mockRestore()
   })
 
   it('an answer that raced a withdrawal there ends nothing here, as the other side said, and the withdrawal arrives after', async () => {

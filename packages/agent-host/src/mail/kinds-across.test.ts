@@ -1,21 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { forPeer } from './kinds-across.js'
 import { remoteMail } from './remote-mail.js'
 import { acrossWhy } from './across.js'
-
-const withChoices = (id: string) => id === 'h.m_choices'
-
-describe('forPeer', () => {
-  it('gives a peer every field of a reply, and a new mail as it is', () => {
-    expect(forPeer({ text: 'q', replyTo: 'h.m_1', ends: false }, withChoices)).toEqual({ text: 'q', replyTo: 'h.m_1', ends: false })
-    expect(forPeer({ text: 'q' }, withChoices)).toEqual({ text: 'q' })
-  })
-
-  it('gives an answer in words to an ask with choices with choice 0, and an ask or a note said in reply none', () => {
-    expect(forPeer({ text: 'main', replyTo: 'h.m_choices', ends: true }, withChoices)).toEqual({ text: 'main', replyTo: 'h.m_choices', ends: true, choice: 0 })
-    expect(forPeer({ text: 'Which?', replyTo: 'h.m_choices', ends: false }, withChoices)).toEqual({ text: 'Which?', replyTo: 'h.m_choices', ends: false })
-  })
-})
 
 describe('choices sent to another computer (owner, #2813)', () => {
   it('are checked here before anything goes: outside the bounds nothing is asked of the other side', async () => {

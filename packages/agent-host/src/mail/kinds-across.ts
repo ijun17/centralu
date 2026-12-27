@@ -3,14 +3,6 @@ import type { MailStore } from '../dev-services/store/mailbox.js'
 import type { Mailbox } from './mailbox.js'
 import type { ReplyKind } from './port.js'
 
-export type KindFields = { text: string; replyTo?: string | undefined; ends?: boolean | undefined; choice?: number | undefined }
-export function forPeer(f: KindFields, hasChoices: (id: string) => boolean): { text: string; replyTo?: string; ends?: boolean; choice?: number } {
-  const { text, replyTo, ends, choice } = f
-  if (replyTo === undefined) return { text, ...(choice !== undefined ? { choice } : {}) }
-  const picked = { text, ...(choice !== undefined ? { choice } : ends !== false && hasChoices(replyTo) ? { choice: 0 } : {}) }
-  return { ...picked, replyTo, ...(ends !== undefined ? { ends } : {}) }
-}
-
 export function wireKind(records: Pick<MailStore, 'messages'>, from: string, p: { replyTo: string; ends?: boolean | undefined; needsReply?: boolean | undefined }): ReplyKind {
   if (p.ends) return 'answer'
   if (p.ends === undefined) {
