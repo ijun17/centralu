@@ -3,6 +3,7 @@ import { setup } from './control.js'
 
 type MockWindow = { __mock: any }
 
+const NOON = new Date(2026, 9, 27, 12, 0).getTime()
 const NONE = { plan: null, windows: [], daily: [] }
 const PLAN = { ...NONE, plan: 'Free' }
 const TOTALS = {
@@ -119,12 +120,13 @@ export function usageNotReportedTests(): void {
     test('says when the totals were read: the clock time for today, the date as well for an earlier day, nothing from a host that predates it', async ({ page }) => {
       const read = (asOf: number | undefined) => ({ ...TOTALS, totals: { ...TOTALS.totals, ...(asOf === undefined ? {} : { asOf }) } })
       const line = page.getByTestId('usage-totals-as-of')
-      await open(page, answer(read(Date.now() - 60_000)))
+      await page.clock.setFixedTime(NOON)
+      await open(page, answer(read(NOON - 60_000)))
       await expect(line).toHaveText(/^As of \d{1,2}:\d{2}\s(AM|PM)$/)
 
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('usage-drop')).toHaveCount(0)
-      await page.evaluate((c) => ((window as unknown as MockWindow).__mock.toolUsage = { codex: c }), answer(read(Date.now() - 3 * 86_400_000)))
+      await page.evaluate((c) => ((window as unknown as MockWindow).__mock.toolUsage = { codex: c }), answer(read(NOON - 3 * 86_400_000)))
       await page.getByTestId('usage-donut-codex').click()
       await expect(line).toHaveText(/^As of [A-Z][a-z]{2} \d{1,2}(, \d{4})?, \d{1,2}:\d{2}\s(AM|PM)$/)
 
@@ -162,6 +164,7 @@ export function usageNotReportedTests(): void {
     })
 
     test('old totals shown while the host reads again: the open panel gets the new totals and their time when the read lands, without reopening, by a fade', async ({ page }) => {
+      await page.clock.setFixedTime(NOON)
       await setup(page, { projects: ['/tmp/alpha'] })
       const read = (sessions: number, asOf: number) => ({ ...NONE, totals: { scope: 'all time', asOf, rows: [{ id: 'sessions', label: 'Sessions', value: sessions, unit: 'count' }] } })
       await page.evaluate(
@@ -171,7 +174,7 @@ export function usageNotReportedTests(): void {
           m.settledUsage = { codex: fresh }
           m.settleDelayMs = 1500
         },
-        [{ ...answer(read(28, Date.now() - 3 * 86_400_000)), provisional: true }, answer(read(30, Date.now() - 1000))] as const,
+        [{ ...answer(read(28, NOON - 3 * 86_400_000)), provisional: true }, answer(read(30, NOON - 1000))] as const,
       )
       await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('disconnected'))
       await expect(page.getByTestId('connection')).toBeVisible()
