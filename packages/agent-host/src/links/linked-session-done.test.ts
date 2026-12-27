@@ -60,9 +60,9 @@ describe('Done on a row of a machine that is not connected (#2815)', () => {
     await hub.router.handle('machines.disconnect', { machineId: 'm1' })
     await eventually(() => !hub.links.get('m1')!.reachable)
     const away = await listed(LINKED)
-    expect(away.lastReadSeq).toBe(away.lastSeq - 1)
+    expect(inInbox(away)).toBe(true)
     await expect(hub.router.handle('sessions.markRead', { sessionId: LINKED, seq: 0, at: away.interruption!.at }, WINDOW)).resolves.toEqual({ ok: true })
-    expect(await listed(LINKED)).toMatchObject({ interruption: { seen: true }, lastReadSeq: away.lastSeq })
+    expect(await listed(LINKED)).toMatchObject({ interruption: { seen: true } })
     expect(there().interruption).not.toHaveProperty('seen')
 
     await hub.router.handle('machines.reconnect', { machineId: 'm1' })
@@ -92,7 +92,7 @@ describe('Done on a row of a machine that is not connected (#2815)', () => {
     const m1 = hub.links.get('m1')!
     await hub.router.handle('machines.disconnect', { machineId: 'm1' })
     await eventually(() => !m1.reachable)
-    const { lastSeq } = await listed(LINKED)
+    const { lastSeq, interruption } = await listed(LINKED)
 
     const apply = m1.sessionMarks.apply.bind(m1.sessionMarks)
     let once = true
@@ -100,7 +100,7 @@ describe('Done on a row of a machine that is not connected (#2815)', () => {
       await apply(call, up)
       if (once) {
         once = false
-        m1.sessionMarks.keep(W1, { seq: lastSeq }, false)
+        m1.sessionMarks.keep(W1, { seq: lastSeq, at: interruption!.at }, false)
       }
     })
     await hub.router.handle('machines.reconnect', { machineId: 'm1' })
@@ -118,7 +118,8 @@ describe('two windows on one Centralu (#3098)', () => {
     const inInboxView = await windowOf(hub.port)
     expect([looking.inbox.has(id), inInboxView.inbox.has(id)]).toEqual([true, true])
 
-    await looking.client.call('sessions.markRead', { sessionId: id, seq: looking.sessions.get(id)!.lastSeq })
+    const { lastSeq, interruption } = looking.sessions.get(id)!
+    await looking.client.call('sessions.markRead', { sessionId: id, seq: lastSeq, at: interruption!.at })
 
     await eventually(() => !looking.inbox.has(id) && !inInboxView.inbox.has(id))
     expect((await windowOf(hub.port)).inbox.has(id)).toBe(false)

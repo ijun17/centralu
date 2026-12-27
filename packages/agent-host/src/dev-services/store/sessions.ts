@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { SessionInfo } from '@cc/protocol'
-import { Interruption as InterruptionSchema, readPreset, sessionLiveDefaults, stopOfReadNumbered, isAssistantKind, ASSISTANT_KIND, TurnBy } from '@cc/protocol'
+import { Interruption as InterruptionSchema, readPreset, sessionLiveDefaults, isAssistantKind, ASSISTANT_KIND, TurnBy } from '@cc/protocol'
 import { z } from 'zod'
 import { readJson, readJsonList } from '../../kernel/json.js'
 
@@ -100,7 +100,6 @@ export class SessionRecords {
     })>(
         `SELECT s.id, s.project_id as projectId, s.tool, s.external_id as externalId, s.name,
                 s.auto_named as autoNamed, s.state, s.is_assistant as isAssistant,
-                s.last_read_seq as lastReadSeq,
                 s.waiting_since as waitingSince, s.created_at as createdAt,
                 s.model, s.effort, s.verbosity, s.service_tier as serviceTier, s.permission_preset as permissionPreset, s.imported_from as importedFrom,
                 s.worktree_path as worktreePath, s.worktree_branch as worktreeBranch,
@@ -132,7 +131,6 @@ export class SessionRecords {
         starredValue,
         turnByValue,
         turnBySeq,
-        lastReadSeq,
         ...r
       }) => ({
         ...r,
@@ -163,7 +161,7 @@ export class SessionRecords {
                 exactness: contextExactness === 'exact' ? ('exact' as const) : ('estimate' as const),
               }
             : null,
-        interruption: stopOfReadNumbered({ state: r.state, lastSeq: r.lastSeq, lastReadSeq, interruption: readJson(interruptionJson, InterruptionSchema.nullable(), null) }),
+        interruption: readJson(interruptionJson, InterruptionSchema.nullable(), null),
         turnBy: turnBySeq === r.lastSeq ? (TurnBy.safeParse(turnByValue).data ?? null) : null,
       }),
     )
