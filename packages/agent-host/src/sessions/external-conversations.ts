@@ -46,7 +46,7 @@ export function truncate(s: string, max = 40): string {
   return oneLineText(s, max)
 }
 
-export type ExternalConversationsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'>
+export type ExternalConversationsHost = Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store' | 'writeSession'>
 
 export type ExternalConversationsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor'>

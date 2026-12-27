@@ -3,7 +3,7 @@ import { launchRefusal, sessionLiveDefaults, type AdapterCapabilities, type Exte
 import { sessionDemands } from './tool-fit.js'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
 import { FakeAcpPeer, type PeerScript } from '../adapters/acp/fake-peer.test-helpers.js'
-import type { AgentAdapter, HistoryMessage, SessionHandle } from '../adapters/contract.js'
+import type { AgentAdapter, HistoryMessage } from '../adapters/contract.js'
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { Store } from '../dev-services/store.js'
 import { ExternalConversations, type ExternalConversationsHost, type ExternalConversationsOwn } from './external-conversations.js'
@@ -12,7 +12,6 @@ import { modulesOver, noModules } from './other-modules.test-helpers.js'
 
 let store: Store
 let meta: Map<string, SessionInfo>
-let handles: Map<string, SessionHandle>
 let listed: ExternalSession[] | Error
 let lists: number
 let reads: number
@@ -41,7 +40,7 @@ function host(): ExternalConversationsHost {
       return history
     },
   } as unknown as AgentAdapter
-  return { store, meta, writeSession: new SessionTable().writeSession, handles, adapters: new Map([['claude', adapter]]), emit: () => {} }
+  return { store, meta, writeSession: new SessionTable().writeSession, adapters: new Map([['claude', adapter]]), emit: () => {} }
 }
 
 function externals(h = host(), modules = gate): ExternalConversations {
@@ -62,7 +61,6 @@ function externals(h = host(), modules = gate): ExternalConversations {
 beforeEach(() => {
   store = new Store()
   meta = new Map()
-  handles = new Map()
   listed = []
   lists = 0
   reads = 0

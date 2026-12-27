@@ -92,6 +92,7 @@ describe('one conversation has one session (#3332)', () => {
     const { id } = await pulledBack({ importHistory: undefined })
     const texts = ((await world.rpc('messages.load', { sessionId: id, limit: 10 })) as { payload: { text?: string } }[]).map((r) => r.payload.text)
     expect(texts).toEqual(['said before', 'answered before'])
+    expect(sessions()).toMatchObject([{ externalId: 'past', importedFrom: 'past' }])
 
     expect((await world.mgr.archive.archived()).sessions.map((s) => s.conversationFile)).toEqual(['keep'])
     await world.mgr.archive.purgeSession(entry.id)
@@ -100,6 +101,20 @@ describe('one conversation has one session (#3332)', () => {
     await world.mgr.processes.sleepSession(id)
     expect((await world.mgr.processes.resumeSession(id)).resumed).toBe(true)
     expect(world.adapter.lastOpts?.resumeExternalId).toBe('past')
+  })
+
+  it('a session whose tool went on under a new id still counts for the one it was pulled back from, and keeps its file', async () => {
+    const entry = await pulledBack()
+    await world.rpc('agents.deleteSession', { sessionId: entry.id, deleteExternal: true })
+    const { id } = await pulledBack()
+    world.adapter.last!.externalId = 'next'
+    world.adapter.last!.emitDelta('on a new id')
+    await world.mgr.processes.sleepSession(id)
+    expect(sessions()).toMatchObject([{ externalId: 'next', importedFrom: 'past' }])
+
+    for (const resumeExternalId of ['past', 'next']) expect(await answer(pulledBack({ resumeExternalId }))).toMatch(TAKEN)
+    await world.mgr.archive.purgeSession(entry.id)
+    expect(deleted).toEqual([])
   })
 
   describe('two that an older store holds on one', () => {
@@ -115,6 +130,7 @@ describe('one conversation has one session (#3332)', () => {
 
     it('wake one at a time, also when asked at once, and each can be opened once the other sleeps', async () => {
       expect(await Promise.all(['a', 'b'].map(wake))).toEqual(['woke', 'held'])
+      expect(await wake('b')).toBe('held')
       expect(world.adapter.lastOpts?.resumeExternalId).toBe('past')
       await world.mgr.processes.sleepSession('a')
       expect(await Promise.all(['b', 'a'].map(wake))).toEqual(['woke', 'held'])
