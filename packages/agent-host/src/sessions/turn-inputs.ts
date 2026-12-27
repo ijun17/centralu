@@ -28,7 +28,7 @@ export class TurnInputs {
 
   readonly turnObservers = new Map<string, Set<TurnWait>>()
   private readonly sending = new Map<string, Promise<void>>()
-  private readonly answeredApprovals = new Map<string, string>()
+  private readonly answeredApprovals = new Set<string>()
 
   async send(sessionId: string, text: string, attachments?: Attachment[], { id: given, after = 0, ...from }: Pick<InputGiven, 'fromPerson' | 'fromScript'> & { id?: string | undefined; after?: number | undefined } = {}): Promise<void> {
     if (from.fromScript && attachments?.length) throw rpcError(SCRIPT_ATTACHMENTS, 'refused')
@@ -63,22 +63,24 @@ export class TurnInputs {
     matcher?: string,
   ): void {
     const { projectId, pendingApproval: pending } = this.host.sessionOf(sessionId)
-    if (this.answeredApprovals.get(requestId) === sessionId) return
     const { approvalRules, hostCards } = this.own().cards
     const key = pending?.requestId === requestId ? alwaysAllowKey(pending.detail) : ''
     const remembered = decision === 'always' && matcher !== undefined && key !== '' && matcher === key ? matcher : undefined
+    const card = `${sessionId} ${requestId}`
+    const again = this.answeredApprovals.has(card)
     let landed = false
-    this.answeredApprovals.set(requestId, sessionId)
+    this.answeredApprovals.add(card)
     try {
       landed = hostCards.answerHostAsk(sessionId, requestId, decision) || (this.host.handles.get(sessionId)?.respondApproval(requestId, decision, scope, remembered) ?? false)
     } finally {
-      if (!landed) this.answeredApprovals.delete(requestId)
+      if (!landed && !again) this.answeredApprovals.delete(card)
     }
     if (!landed) {
+      if (again) return
       this.cardGone({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' }, pending?.requestId === requestId)
       throw rpcError(APPROVAL_GONE, 'approval_gone')
     }
-    const oldest = this.answeredApprovals.keys().next()
+    const oldest = this.answeredApprovals.values().next()
     if (this.answeredApprovals.size > 256 && !oldest.done) this.answeredApprovals.delete(oldest.value)
 
     if (remembered) approvalRules.rememberAlways(sessionId, projectId, scope, remembered)
