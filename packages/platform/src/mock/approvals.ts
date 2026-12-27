@@ -15,7 +15,7 @@ export class ApprovalsMock {
     respondApproval: async ({ sessionId, requestId, decision, scope, matcher }) => {
       const held = this.store.sessions.get(sessionId)
       const pending = held?.pendingApproval?.requestId === requestId ? held.pendingApproval : null
-      if (held && !pending && this.answered.get(requestId) === sessionId) return
+      if (held && !pending && this.answered.get(requestId) === sessionId) return { ok: true, used: false }
       if (held && !pending) {
         this.emit({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' })
         throw mockError(APPROVAL_GONE)
@@ -43,6 +43,7 @@ export class ApprovalsMock {
         })
         this.emit({ type: 'turn_complete', sessionId })
       }
+      return { ok: true, used: true }
     },
     answerQuestion: async ({ sessionId, requestId, answers }) => {
       this.emit({ type: 'question_resolved', sessionId, requestId })

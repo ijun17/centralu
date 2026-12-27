@@ -38,11 +38,10 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
         const { answer, resolved, own, h } = await world()
         h.forgets = true
         const work = own(detail)
-        answer('own', first)
-        answer('own', second)
+        const used = [answer('own', first), answer('own', second)]
         await settled()
-        answer('own', second)
-        expect([work, resolved()]).toEqual([[first], [['own', first]]])
+        used.push(answer('own', second))
+        expect([work, resolved(), used]).toEqual([[first], [['own', first]], [true, false, false]])
       }
     },
   )
@@ -61,9 +60,9 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
   it("a tool's card as well, also with another answer and after its process has gone", async () => {
     const { mgr, s, h, answer, resolved } = await world()
     h.ev({ type: 'approval_request', requestId: 'r1', detail: COMMAND })
-    answer('r1', 'allow')
+    expect(answer('r1', 'allow')).toBe(true)
     h.forgets = true
-    for (const second of ['allow', 'deny', 'always'] as const) answer('r1', second)
+    for (const second of ['allow', 'deny', 'always'] as const) expect(answer('r1', second)).toBe(false)
     await mgr.processes.closeProcess(s.id, () => mgr.processes.endTurnWithProcess(s.id))
     answer('r1', 'deny')
     expect(resolved()).toEqual([['r1', 'allow']])

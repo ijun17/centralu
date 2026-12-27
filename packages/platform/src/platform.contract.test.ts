@@ -574,12 +574,13 @@ describe.each([
       const rules = async () => (await h.platform.approvals.rules()).filter((r) => r.sessionId === s.id).map((r) => [r.matcher, r.decision])
       await ask('req-a', 'npm test')
       events.length = 0
-      await h.platform.agents.respondApproval({ sessionId: s.id, requestId: 'req-a', decision: 'always', scope: 'session', matcher: 'npm test' })
+      const first = await h.platform.agents.respondApproval({ sessionId: s.id, requestId: 'req-a', decision: 'always', scope: 'session', matcher: 'npm test' })
       await waitFor(() => events.some((e) => e.type === 'approval_resolved' && e.sessionId === s.id))
       expect(events.some((e) => e.type === 'turn_complete' && e.sessionId === s.id)).toBe(false)
       expect(await rules()).toEqual([['npm test', 'allow']])
       events.length = 0
-      await h.platform.agents.respondApproval({ sessionId: s.id, requestId: 'req-a', decision: 'deny' })
+      const second = await h.platform.agents.respondApproval({ sessionId: s.id, requestId: 'req-a', decision: 'deny' })
+      expect([first, second]).toEqual([{ ok: true, used: true }, { ok: true, used: false }])
       expect(events.filter((e) => e.sessionId === s.id)).toEqual([])
 
       await ask('req-b', 'npm run build')

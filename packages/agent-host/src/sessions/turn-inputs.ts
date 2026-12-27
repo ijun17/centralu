@@ -61,7 +61,7 @@ export class TurnInputs {
     decision: ApprovalDecision,
     scope?: ApprovalScope,
     matcher?: string,
-  ): void {
+  ): boolean {
     const { projectId, pendingApproval: pending } = this.host.sessionOf(sessionId)
     const { approvalRules, hostCards } = this.own().cards
     const key = pending?.requestId === requestId ? alwaysAllowKey(pending.detail) : ''
@@ -69,7 +69,7 @@ export class TurnInputs {
     const card = `${sessionId} ${requestId}`
     const landed = hostCards.answerHostAsk(sessionId, requestId, decision) || (this.host.handles.get(sessionId)?.respondApproval(requestId, decision, scope, remembered) ?? false)
     if (!landed) {
-      if (this.answeredApprovals.has(card)) return
+      if (this.answeredApprovals.has(card)) return false
       this.cardGone({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' }, pending?.requestId === requestId)
       throw rpcError(APPROVAL_GONE, 'approval_gone')
     }
@@ -78,6 +78,7 @@ export class TurnInputs {
     if (this.answeredApprovals.size > 256 && !oldest.done) this.answeredApprovals.delete(oldest.value)
 
     if (remembered) approvalRules.rememberAlways(sessionId, projectId, scope, remembered)
+    return true
   }
 
   answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): void {

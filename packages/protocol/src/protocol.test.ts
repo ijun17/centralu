@@ -1300,6 +1300,10 @@ describe("the Assistant's values under both names (#2133)", () => {
   })
 })
 
+it('an approval answer counts as used on an older host, which does not say (#3349)', () => {
+  expect([{ ok: true }, { ok: true, used: false }].map((raw) => parseRpcResult('agents.respondApproval', raw).used)).toEqual([true, false])
+})
+
 describe("a usage answer's providers (#2462)", () => {
   const answer = (usage: unknown) => ({ supported: true, usage, cache: { writes: false, countingSince: '2026-11-22T00:00:00.000Z', windows: [] } })
 
