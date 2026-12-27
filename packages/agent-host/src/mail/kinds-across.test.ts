@@ -1,33 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { forPeer } from './kinds-across.js'
 import { remoteMail } from './remote-mail.js'
 import { acrossWhy } from './across.js'
-
-const withChoices = (id: string) => id === 'h.m_choices'
-
-describe('forPeer', () => {
-  it('gives a peer that reads kinds every field, and a new mail as it is to any peer', () => {
-    expect(forPeer({ text: 'q', replyTo: 'h.m_1', ends: false }, true, withChoices)).toEqual({ text: 'q', replyTo: 'h.m_1', ends: false })
-    expect(forPeer({ text: 'q' }, false, withChoices)).toEqual({ text: 'q' })
-  })
-
-  it('gives every peer an answer in words to an ask with choices with choice 0, and an ask or a note said in reply none', () => {
-    expect(forPeer({ text: 'main', replyTo: 'h.m_choices', ends: true }, true, withChoices)).toEqual({ text: 'main', replyTo: 'h.m_choices', ends: true, choice: 0 })
-    expect(forPeer({ text: 'Which?', replyTo: 'h.m_choices', ends: false }, true, withChoices)).toEqual({ text: 'Which?', replyTo: 'h.m_choices', ends: false })
-    const relayed = forPeer({ text: 'main', replyTo: 'h.m_choices', ends: true }, true, withChoices)
-    expect(forPeer(relayed, false, () => false)).toEqual({ text: 'main', replyTo: 'h.m_choices', choice: 0 })
-  })
-
-  it('gives an older peer an answer as its reply, with choice 0 when it answers an ask with choices in words', () => {
-    expect(forPeer({ text: 'main', replyTo: 'h.m_1', ends: true }, false, withChoices)).toEqual({ text: 'main', replyTo: 'h.m_1' })
-    expect(forPeer({ text: 'main', replyTo: 'h.m_choices', ends: true }, undefined, withChoices)).toEqual({ text: 'main', replyTo: 'h.m_choices', choice: 0 })
-    expect(forPeer({ text: 'main', replyTo: 'h.m_choices', choice: 2 }, false, withChoices)).toEqual({ text: 'main', replyTo: 'h.m_choices', choice: 2 })
-  })
-
-  it('gives an older peer an ask or a note said in reply as a new mail headed with what it was said to, so it settles nothing there', () => {
-    expect(forPeer({ text: 'Which branch?', replyTo: 'h.m_1', ends: false }, false, withChoices)).toEqual({ text: 'Re h.m_1: Which branch?' })
-  })
-})
 
 describe('choices sent to another computer (owner, #2813)', () => {
   it('are checked here before anything goes: outside the bounds nothing is asked of the other side', async () => {

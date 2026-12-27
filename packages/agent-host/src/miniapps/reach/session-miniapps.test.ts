@@ -321,7 +321,7 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     await holding
   })
 
-  it("a chain a linked host's session started is asked of that session's own host, never run unasked here; one that does not know the ask refuses it", async () => {
+  it("a chain a linked host's session started is asked of that session's own host, never run unasked here; an ask that fails refuses it", async () => {
     const notes = { projectId: 'p1', appId: 'notes' }
     let parent = ''
     preset = 'ask'
@@ -334,8 +334,8 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     expect(await hop()).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
     expect(asks).toEqual([expect.objectContaining({ session: 'sess-far', tool: 'poke', args: { to: 9 }, unasked: false })])
     expect(asked).toEqual([])
-    reply = () => Promise.reject(new Error('Unknown method: hub.approveAppCall. This Centralu host does not have it; the window may be from another build.'))
-    expect(await hop()).toMatchObject({ status: 'rejected', error: "That computer's Centralu cannot ask about it; update it. Nothing ran." })
+    reply = () => Promise.reject(new Error('Box is not connected.'))
+    expect(await hop()).toMatchObject({ status: 'rejected', error: 'Box is not connected. Nothing ran.' })
     reply = () => Promise.resolve({ refused: null })
     expect(await hop()).toMatchObject({ status: 'ok' })
     writeFileSync(w.gate('notes'), '')

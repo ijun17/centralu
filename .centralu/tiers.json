@@ -115,8 +115,6 @@
         "packages/agent-host/src/miniapps/linked/linked-views.ts",
         "packages/agent-host/src/mail/mail-peers.test.ts",
         "packages/agent-host/src/mail/mail-peers.ts",
-        "packages/agent-host/src/mail/mail-switch.test.ts",
-        "packages/agent-host/src/mail/mail-switch.ts",
         "packages/agent-host/src/sessions/remote/linked-sessions.test.ts",
         "packages/agent-host/src/sessions/remote/linked-sessions.ts",
         "packages/agent-host/src/sessions/remote/linked-host.ts",

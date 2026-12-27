@@ -41,7 +41,6 @@ const OFFER_WAIT_MS = 10_000
 
 export type MachineDeps = LinkDeps & {
   hub: MachineSide
-  mailSwitch: { rollbackCrossesMailSwitch(current: string, previous: string): boolean; mailSwitchRollbackText(machine: string, previous: string, current: string): string }
   hubMail?: boolean
   hubApps?: boolean
   onOfferAnswered?: (machineId: string) => void
@@ -404,7 +403,6 @@ export abstract class LinkedMachineLife implements RoutedMachine {
     try {
       const answer = await client.call('host.hubOffer', { hub: { ...self, label }, ...(this.deps.hubMail ? { mail: true, mailKinds: true, you: this.id } : {}), ...(this.deps.hubApps ? { apps: true } : {}) })
       if (this.link.client === client) this.mailBack = isObj(answer) && answer.mail === true
-      if (this.link.client === client) this.kindsBack = isObj(answer) && answer.mailKinds === true
       if (this.link.client === client) this.appsBack = isObj(answer) && answer.apps === true
       if (this.link.client === client) this.trashBack(isObj(answer) && answer.trash === true)
       this.link.mailTermsAnswered(client, { hub: self.id, own: isObj(answer) && typeof answer.host === 'string' ? answer.host : null, computer: () => this.name })
@@ -412,7 +410,6 @@ export abstract class LinkedMachineLife implements RoutedMachine {
       if (this.link.client === client) this.appsBack = false
       if (this.link.client === client) this.trashBack(false)
       if (this.link.client === client) this.mailBack = false
-      if (this.link.client === client) this.kindsBack = false
     }
     if (this.link.client !== client) return
     this.deps.onOfferAnswered?.(this.id)
@@ -452,11 +449,6 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   private mailBack: boolean | undefined = undefined
   get takesMail(): boolean | undefined {
     return this.mailBack
-  }
-
-  private kindsBack = false
-  get takesMailKinds(): boolean {
-    return this.kindsBack
   }
 
   private appsBack = false

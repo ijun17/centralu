@@ -1,9 +1,7 @@
-import { gridSessionIds, type SessionSummary } from '@cc/core'
-import { errorMessage, gridWithSuccessor, handoffOpening, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol/client'
-import type { Platform } from '@cc/platform/ports'
+import { gridSessionIds } from '@cc/core'
+import { errorMessage, type SessionInfo } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { sessionFromInfo } from '../sessionList.js'
-import { unknownMethod } from '../unknownMethod.js'
 
 function markReplacing(set: StoreSet, get: StoreGet, sessionId: string, doing: AppState['replacing'][string]): boolean {
   if (get().replacing[sessionId]) return false
@@ -38,20 +36,15 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
     }
     if (!markReplacing(set, get, sessionId, 'handoff')) return
     try {
-      try {
-        const { heir } = await s.platform.agents.handoff({ sessionId, ...opts })
-        if (!project) {
-          set((st) => withHeir(st, heir))
-        } else {
-          set((st) => ({
-            ...withHeir(st, heir),
-            projects: st.projects[project.id] ? { ...st.projects, [project.id]: { ...st.projects[project.id]!, defaultTool: opts.tool } } : st.projects,
-          }))
-          get().focusSession(heir.id, gridSessionIds(get().gridPanels).includes(heir.id) ? { preferGrid: true, toReply: true } : undefined)
-        }
-      } catch (e) {
-        if (!unknownMethod(e) || !project) throw e
-        await handoffInSteps(s.platform, get, session, project, opts)
+      const { heir } = await s.platform.agents.handoff({ sessionId, ...opts })
+      if (!project) {
+        set((st) => withHeir(st, heir))
+      } else {
+        set((st) => ({
+          ...withHeir(st, heir),
+          projects: st.projects[project.id] ? { ...st.projects, [project.id]: { ...st.projects[project.id]!, defaultTool: opts.tool } } : st.projects,
+        }))
+        get().focusSession(heir.id, gridSessionIds(get().gridPanels).includes(heir.id) ? { preferGrid: true, toReply: true } : undefined)
       }
       set({ toast: `Handed off: ${session.name}` })
     } catch (e) {
@@ -74,38 +67,3 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
     }
   },
 })
-
-async function handoffInSteps(
-  platform: Platform,
-  get: StoreGet,
-  session: SessionSummary,
-  project: ProjectInfo,
-  { tool: heirTool, deleteOld }: { tool: ToolName; deleteOld: boolean },
-): Promise<void> {
-  const sessionId = session.id
-  const record = await platform.agents.exportHandoffRecord({ sessionId, toTool: heirTool })
-
-  const sameTool = heirTool === session.tool
-  const info = await get().createSession(project.id, {
-    tool: heirTool,
-    model: sameTool ? (session.model ?? undefined) : undefined,
-    effort: sameTool ? (session.effort ?? undefined) : undefined,
-    verbosity: sameTool ? (session.verbosity ?? undefined) : undefined,
-    serviceTier: sameTool ? (session.serviceTier ?? undefined) : undefined,
-    permissionPreset: session.permissionPreset,
-    initialPrompt: handoffOpening(session.name, record.text, record.path),
-    handoff: { from: session.name, note: record.text, fromSessionId: sessionId, ...(deleteOld ? { removesOriginal: true } : {}) },
-  })
-  await get().rename(info.id, session.name)
-
-  const grid = gridWithSuccessor(get().gridPanels, sessionId, info.id)
-  if (grid) {
-    await get().setGridPanels(grid)
-    get().focusSession(info.id, { preferGrid: true, toReply: true })
-  }
-
-  if (deleteOld) {
-    if (session.starred) await platform.sessions.setStarred({ sessionId, starred: false })
-    await platform.agents.deleteSession({ sessionId, deleteWorktree: false, deleteExternal: true })
-  }
-}

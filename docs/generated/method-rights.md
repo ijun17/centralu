@@ -18,7 +18,6 @@ With the limited credential: runs.
 - `agents.clearBackgroundTasks`
 - `agents.commands`
 - `agents.detect`
-- `agents.exportHandoffRecord`
 - `agents.interrupt`
 - `agents.known`
 - `agents.listExternalSessions`

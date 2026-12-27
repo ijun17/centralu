@@ -600,8 +600,8 @@ describe('one send is one row when the host labels it as a script’s (#2469)', 
     const mock = new MockPlatform()
     mock.heldSessions.set(id, sessionInfo(id))
     await useStore.getState().attach(mock)
-    mock.agents.send = async ({ sessionId, text }) => {
-      useStore.getState().dispatchEvent({ type: 'user_message', sessionId, seq: 7, text, fromScript: asScript })
+    mock.agents.send = async ({ sessionId, text, id: inputId }) => {
+      useStore.getState().dispatchEvent({ type: 'user_message', sessionId, seq: 7, text, inputId, fromScript: asScript })
     }
 
     await useStore.getState().send(id, 'look at this')
@@ -616,13 +616,14 @@ describe('one send is one row when the host labels it as a script’s (#2469)', 
     const mock = new MockPlatform()
     mock.heldSessions.set(id, sessionInfo(id))
     await useStore.getState().attach(mock)
-    mock.agents.send = async () => {}
+    const ids: (string | undefined)[] = []
+    mock.agents.send = async ({ id: inputId }) => void ids.push(inputId)
 
     await useStore.getState().send(id, 'go')
     await useStore.getState().send(id, 'go')
     expect(users(id).map((u) => (u as { pending?: boolean }).pending)).toEqual([true, true])
-    useStore.getState().dispatchEvent({ type: 'user_message', sessionId: id, seq: 7, text: 'go', fromScript: asScript })
-    useStore.getState().dispatchEvent({ type: 'user_message', sessionId: id, seq: 8, text: 'go', fromScript: asScript })
+    useStore.getState().dispatchEvent({ type: 'user_message', sessionId: id, seq: 7, text: 'go', inputId: ids[0], fromScript: asScript })
+    useStore.getState().dispatchEvent({ type: 'user_message', sessionId: id, seq: 8, text: 'go', inputId: ids[1], fromScript: asScript })
 
     expect(users(id).map((u) => ({ seq: u.storedSeq, script: (u as { fromScript?: unknown }).fromScript }))).toEqual([
       { seq: 7, script: asScript },

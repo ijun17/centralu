@@ -211,14 +211,4 @@ describe('the Report view', () => {
     await useStore.getState().refreshReports()
     expect(useStore.getState().openReportId).toBeNull()
   })
-
-  it('says to update when the host does not know reports', async () => {
-    const platform = withReports()
-    platform.mockReports.reports.list = async () => {
-      throw new Error('Unknown method: reports.list')
-    }
-    useStore.getState().openReport(null)
-    await expect.poll(() => useStore.getState().reportsTrouble).toBe('Update Centralu to see reports')
-    expect(useStore.getState().reports).toBeNull()
-  })
 })

@@ -40,7 +40,6 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
     why === 'not_git'
       ? `This project is not a git repository, so ${machine} has nothing to clone it from and nothing was started there. Start the agent here, without machine.`
       : `This project has ${why === 'local_origin' ? 'a local folder as its origin remote' : 'no origin remote'}, so ${machine} has nothing to clone it from and nothing was started there. Push it to a remote first, or start the agent here, without machine.`,
-  older: (machine) => `${machine} runs an older Centralu that cannot make a worktree of a project from another computer, so nothing was started there. The person can update Centralu on ${machine}.`,
   cloneFailed: (machine, key, cause) => `${machine} could not clone ${key}, so nothing was started there: ${withoutStop(cause)}.`,
   placeNote: (key, branch, base) => `its worktree is a new clone of ${key}, branch ${branch} from ${base}: commits not pushed from this computer are not in it`,
   away: (machine, said) => machineAwayRefusal(machine, said, 'nothing was started there'),

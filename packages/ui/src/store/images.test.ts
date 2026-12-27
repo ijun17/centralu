@@ -194,7 +194,7 @@ describe('the images of a conversation', () => {
     const sending = useStore.getState().send('send', 'look', [{ ...shot, data: bytes }])
     await vi.waitFor(() => expect(send).toHaveBeenCalled())
     expect(JSON.stringify(useStore.getState().chat['send'])).toContain(bytes)
-    mock.emit({ type: 'user_message', sessionId: 'send', seq: 1, text: 'look', attachments: [shot] })
+    mock.emit({ type: 'user_message', sessionId: 'send', seq: 1, text: 'look', inputId: send.mock.calls[0]![0].id!, attachments: [shot] })
     arrive()
     await sending
     const row = useStore.getState().chat['send']!.at(-1)!
