@@ -216,24 +216,13 @@ export class MessageRecords {
     )
   }
 
-  hasAgentRows(sessionId: string): boolean {
+  hasAgentRows(sessionId: string, after = -1): boolean {
     return (
       this.db
         .prepare<unknown[], { n: number }>(
-          `SELECT 1 AS n FROM messages WHERE session_id = ? AND (role = 'assistant' OR (role <> 'user' AND kind IN ('tool_call', 'tool_result', 'approval', 'image', 'reasoning', 'app_view'))) LIMIT 1`,
+          `SELECT 1 AS n FROM messages WHERE session_id = ? AND seq > ? AND (role = 'assistant' OR (role <> 'user' AND kind IN ('tool_call', 'tool_result', 'approval', 'image', 'reasoning', 'app_view'))) LIMIT 1`,
         )
-        .get(sessionId) !== undefined
-    )
-  }
-
-  conversationAfter(sessionId: string, seq: number): boolean {
-    return (
-      this.db
-        .prepare<unknown[], { n: number }>(
-          `SELECT 1 AS n FROM messages WHERE session_id = ? AND seq > ? AND NOT (kind = 'marker' AND json_valid(payload)
-             AND (json_extract(payload, '$.type') IN ('error', 'handoff') OR (json_extract(payload, '$.type') IS 'notice' AND (json_extract(payload, '$.label') IS NOT 'mail' OR json_extract(payload, '$.sent') IS 1)))) LIMIT 1`,
-        )
-        .get(sessionId, seq) !== undefined
+        .get(sessionId, after) !== undefined
     )
   }
 

@@ -8,6 +8,7 @@ import { MidTurnLedger } from '../adapters/core/mid-turn-ledger.js'
 import { QUEUED_AT_STOP, undeliveredNotice } from '../adapters/session-kit.js'
 import { Store } from '../dev-services/store.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
+import { PERSON } from '../kernel/address.js'
 import type { UpdateResumeFolder } from '../updates/updates.test-helpers.js'
 import { memoryUpdateFolder } from '../updates/updates.test-helpers.js'
 import { HOST_FAMILY } from '../os/real.js'
@@ -965,6 +966,28 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     expect(cutEnds(child)).toHaveLength(1)
     expect(noticesTo(parent)).toEqual([])
     expect(sentTo(b, child)).toHaveLength(2)
+  })
+
+  it("goes on as well when the person's mail comes in while the host stops: that line is written as the mail is given, the line of one before the stop at once (#3361)", async () => {
+    const f = folder()
+    const a = host({ updateResume: f })
+    const mail = wireHostMail(a.mgr, store)
+    const { child } = await parentAndChild(a)
+    const reply = (text: string) => mail.mailbox.send(PERSON, { to: addressOf(child), text, needsReply: false })
+    const before = reply('also the footer')
+    expect(lines(child).filter((l) => l.includes(before.id))).toHaveLength(1)
+    mail.delivery.stop()
+    await stopForUpdate(a)
+    const sent = reply('also the header')
+
+    const b = host({ updateResume: f })
+    wireHostMail(b.mgr, store)
+    expect(b.mgr.tenure.updateContinued().map((c) => c.sessionId)).toEqual([child])
+    await eventually(() => sentTo(b, child).length === 1)
+    b.claude.handles.get(child)!.answer('Sidebar indent fixed.')
+    await eventually(() => sentTo(b, child).some((text) => text.includes(sent.id)))
+    await eventually(() => lines(child).filter((l) => l.includes(sent.id)).length === 1)
+    expect(lines(child).filter((l) => l.includes(before.id))).toHaveLength(1)
   })
 
   it('a host stopped again before the Continue went in leaves the turn listed, and the one after it continues it once (#1618 review D2)', async () => {
