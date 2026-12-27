@@ -154,6 +154,6 @@ describe('a value a newer build wrote that this build cannot read (#384)', () =>
     dbOf(s).prepare(`UPDATE sessions SET interruption = ? WHERE id = 's1'`).run(JSON.stringify({ reason: 'power-cut', at: 5, laterField: 1 }))
     dbOf(s).prepare(`UPDATE sessions SET interruption = '{"reason":"net' WHERE id = 's2'`).run()
     const byId = Object.fromEntries(s.sessions.listSessions().map((x) => [x.id, x.interruption]))
-    expect(byId).toEqual({ s1: { reason: 'interrupted', at: 5, seen: true }, s2: null })
+    expect(byId).toEqual({ s1: { reason: 'interrupted', at: 5 }, s2: null })
   })
 })

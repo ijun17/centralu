@@ -53,7 +53,6 @@ export const SessionInfo = z.object({
   name: z.string(),
   autoNamed: z.boolean(),
   state: SessionState,
-  lastReadSeq: z.number().optional(),
   lastSeq: z.number().default(0),
   createdAt: z.number(),
   waitingSince: z.number().nullable().default(null),

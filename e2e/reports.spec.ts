@@ -177,8 +177,8 @@ test("Save as PDF… opens a page that prints the report in the mode shown, a li
     m.reports.frame = async (p: { print?: boolean }) => {
       if (!p.print) return shown(p)
       ;(window as any).__asked = p
-      const { __refused: refused, __older: older } = window as any
-      return refused ? { url: null, refused } : { url: 'http://127.0.0.1:4100/print/', refused: null, prints: older ? undefined : true }
+      const { __refused: refused } = window as any
+      return refused ? { url: null, refused } : { url: 'http://127.0.0.1:4100/print/', refused: null }
     }
   })
   const save = async () => {
@@ -197,9 +197,6 @@ test("Save as PDF… opens a page that prints the report in the mode shown, a li
     await save()
     await expect(page.getByTestId('toast')).toContainText(`Could not save this report as a PDF: ${why}`)
   }
-  await page.evaluate(() => Object.assign(window, { __refused: null, __older: true }))
-  await save()
-  await expect(page.getByTestId('toast')).toContainText('Update Centralu to save reports as PDF')
   expect(await opened()).toHaveLength(1)
 })
 

@@ -123,6 +123,19 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     expect(machine.store.mailbox.messages.recipient(idOf(back), at(machine, W1))).toBeDefined()
   })
 
+  it("a machine's answer to another machine keeps the choice it picked on its way through the hub", async () => {
+    const machine = await machineHost({ sessions: ['w1'], mail: true })
+    const second = await machineHost({ sessions: ['w2'], mail: true })
+    const hub = await hubHost(machine.port, { mail: true, second: second.port })
+    await eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
+    await eventually(() => machine.hubs.mailHubs().length === 1 && second.hubs.mailHubs().length === 1)
+    await eventually(() => (hub.links.get('m2')?.lastKnown('sessions') ?? []).length >= 1)
+    const id = idOf(await tool(machine, W1, 'send', { to: `${machine.hubs.mailHubs()[0]!.label}.m2.${W2.slice(0, 8)}`, text: 'which branch?', kind: 'ask', choices: ['main', 'dev'] }))
+    const answer = await tool(second, W2, 'reply', { mailId: id, kind: 'answer', choice: 2, text: 'after the release' })
+    expect(answer.text).toMatch(/^Answered /)
+    expect(machine.store.mailbox.messages.repliesTo(id)[0]).toMatchObject({ facts: { choice: { n: 2, text: 'dev' } } })
+  })
+
   it("a machine's answer to a hub this machine no longer has a link to names that hub by its name, not its id", async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'is the build green?', kind: 'ask' }))
