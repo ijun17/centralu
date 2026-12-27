@@ -110,7 +110,7 @@ export class SessionMiniappsHub implements AttachmentHub {
     try {
       return (await asked).refused
     } catch (e) {
-      return /Unknown method/.test(errorMessage(e)) ? this.opts.texts.appLinkedCannotAsk : `${errorMessage(e).replace(/\.$/, '')}. Nothing ran.`
+      return `${errorMessage(e).replace(/\.$/, '')}. Nothing ran.`
     }
   }
 
