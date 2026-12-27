@@ -139,7 +139,7 @@ function threeHosts(seed: number) {
   const openAsks = () => asks.filter((a) => copy(a.from, a.id).open && copy(a.to, a.id).open)
   const answer = async (a: Ask) => {
     const { sender, recipient } = copy(a.to, a.id)
-    return at[a.to].world.across.sendFrom(recipient, { to: sender, text: `answer ${a.n}`, needsReply: false, replyTo: a.id })
+    return at[a.to].world.across.sendFrom(recipient, { to: sender, text: `answer ${a.n}`, needsReply: false, replyTo: a.id, ends: true })
   }
 
   const acts: [number, () => string | Promise<string>][] = [

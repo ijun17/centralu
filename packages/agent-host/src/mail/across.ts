@@ -159,7 +159,7 @@ export class MailAcross extends AcrossReceipts {
         }
       }
     }
-    if (address && fields.replyTo && fields.ends !== false && r.ended !== false && this.d.records.messages.message(r.messageId)) {
+    if (address && fields.replyTo && fields.ends && r.ended && this.d.records.messages.message(r.messageId)) {
       ended = this.d.mailbox.answeredAcross(sender, r.messageId, fields.replyTo)
     }
     return { ok: true, messageId: r.messageId, to: r.to, address: address ?? '', computer, ...ended }
@@ -246,7 +246,7 @@ export class MailAcross extends AcrossReceipts {
       }
       const id = p.id ? { id: p.id } : {}
       if (p.replyTo && !p.notice) {
-        const r = writeReply(this.d, from, { ...p, replyTo: p.replyTo })
+        const r = writeReply(this.d.mailbox, from, { ...p, replyTo: p.replyTo })
         return { ok: true, messageId: r.id, to: this.label(r.to), address: r.to, ended: r.ended }
       }
       const sent = this.d.mailbox.send(from, { to, text: p.text, needsReply: p.notice ? false : (p.needsReply ?? true), ...(p.choices ? { choices: p.choices } : {}), ...id })
