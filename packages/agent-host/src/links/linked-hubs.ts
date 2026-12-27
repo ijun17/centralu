@@ -14,7 +14,7 @@ export type AppsPeer = {
   call(method: 'apps' | 'appCall' | 'appCancel' | 'appNotice' | 'approveAppCall', params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown>
 }
 
-type Hub = { id: string; name: string; label: string | null; client: number | null; mail: boolean; apps: boolean; kinds: boolean; you: string | null; upAt: number; offered: boolean }
+type Hub = { id: string; name: string; label: string | null; client: number | null; mail: boolean; apps: boolean; you: string | null; upAt: number; offered: boolean }
 
 const MAIL_MS = 30_000
 
@@ -48,7 +48,7 @@ export class LinkedHubs {
     } catch {}
     const read = KeptMailHubs.safeParse(kept)
     for (const h of read.success ? read.data : []) {
-      this.hubs.set(h.id, { id: h.id, name: h.name || h.id, label: h.label, client: null, mail: true, apps: false, kinds: false, you: h.you, upAt: h.at, offered: false })
+      this.hubs.set(h.id, { id: h.id, name: h.name || h.id, label: h.label, client: null, mail: true, apps: false, you: h.you, upAt: h.at, offered: false })
     }
   }
 
@@ -96,7 +96,7 @@ export class LinkedHubs {
     }
     const prev = this.hubs.get(o.hub.id)
     const name = displayName(o.hub.name, 120) || o.hub.id
-    this.hubs.set(o.hub.id, { id: o.hub.id, name, label: o.hub.label ?? null, client, mail, apps, kinds: o.mailKinds === true, you: o.you ?? null, upAt: Date.now(), offered: true })
+    this.hubs.set(o.hub.id, { id: o.hub.id, name, label: o.hub.label ?? null, client, mail, apps, you: o.you ?? null, upAt: Date.now(), offered: true })
     if (mail || prev?.mail) this.stampSafely()
     const waiting = this.waiting.get(client)
     this.waiting.delete(client)
@@ -143,7 +143,7 @@ export class LinkedHubs {
     return undefined
   }
 
-  peer(hubId: string): { id: string; name: string; label: string; offered: string | null; reachable: boolean; you: string | null; kinds: boolean; call(method: string, params: unknown): Promise<unknown> } | undefined {
+  peer(hubId: string): { id: string; name: string; label: string; offered: string | null; reachable: boolean; you: string | null; call(method: string, params: unknown): Promise<unknown> } | undefined {
     const h = this.hubs.get(hubId)
     if (!h) return undefined
     if (this.expired(h) && h.mail) {
@@ -160,7 +160,6 @@ export class LinkedHubs {
       offered: h.label,
       reachable: h.client !== null,
       you: h.you,
-      kinds: h.kinds,
       call: (method, params) => {
         const client = this.hubs.get(hubId)?.client
         if (client === null || client === undefined) return Promise.reject(new Error(`${h.name} is ${NOT_REACHABLE}`))

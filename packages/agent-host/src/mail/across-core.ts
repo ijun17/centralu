@@ -20,7 +20,6 @@ export type AcrossPeer = {
   reachable: boolean
   away?(): AcrossFact
   call(method: string, params: unknown): Promise<unknown>
-  kinds?: boolean
 }
 
 export type AcrossMachine = AcrossPeer & { id: string; mail?: boolean | undefined }

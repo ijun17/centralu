@@ -78,7 +78,7 @@ function threeHosts(seed: number) {
       const across = () => at[name].world.across
       const self = { id: HOST, name: 'Hub' }
       return {
-        id, name: id, mail: true, kinds: true, reachable: hub.runs && links[name].up,
+        id, name: id, mail: true, reachable: hub.runs && links[name].up,
         call: (method: string, params: unknown) =>
           over(hub, name, method, params, (p) => (method === 'host.mail' ? across().fromHub(self, p) : method === 'host.mailMove' ? across().moveFromHub(self, p) : across().rows((p as { rows: [] }).rows, { hub: HOST }))),
       }
@@ -88,7 +88,7 @@ function threeHosts(seed: number) {
   const machinePeers = (host: Host, name: Machine) => {
     const across = () => at.hub.world.across
     const hub = () => ({
-      id: HOST, name: 'Hub', label: 'hub', you: name, kinds: true, reachable: host.runs && links[name].up,
+      id: HOST, name: 'Hub', label: 'hub', you: name, reachable: host.runs && links[name].up,
       call: (method: string, params: unknown) =>
         over(host, name, method, params, (p) => (method === 'hub.mail' ? across().fromMachine({ id: name, name }, p) : across().rows((p as { rows: [] }).rows, { machine: name }))),
     })

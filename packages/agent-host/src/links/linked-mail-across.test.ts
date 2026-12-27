@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { runCleanups, seedSession } from './links-world.test-helpers.js'
 import { C1, H1, W1, W2, W3, hubHost, machineHost, remoteChild, sid } from './reverse-link.test-helpers.js'
+import { RemoteClient } from './remote-client.js'
 import { startedByHubKey } from './starting-hub.js'
 import { PERSON, sessionAddress } from '../kernel/address.js'
 import { MailAcross, mailPeers } from '../mail/mail.test-helpers.js'
@@ -187,7 +188,11 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
 
 describe('mail kinds across a link (#2689)', () => {
   it('a note under an ask across ends nothing on either side, and says the ask still waits', async () => {
+    const calls = vi.spyOn(RemoteClient.prototype, 'call')
     const { machine, hub } = await rig()
+    const offer = calls.mock.calls.findIndex(([method]) => method === 'host.hubOffer')
+    expect([calls.mock.calls[offer]?.[1], await calls.mock.results[offer]?.value]).toMatchObject([{ mailKinds: true }, { mailKinds: true }])
+    calls.mockRestore()
     const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask' }))
     const n = await tool(hub, H1, 'reply', { mailId: id, kind: 'note', text: 'looking into it' })
     expect(n.text).toContain(', a note. It needs no answer.')
@@ -277,22 +282,6 @@ describe('mail kinds across a link (#2689)', () => {
     expect((await tool(hub, H1, 'reply', { mailId: id, kind: 'answer', text: 'main after all' })).text).toMatch(/^Answered /)
     expect(hub.store.mailbox.messages.recipient(id, at(hub, H1))).toMatchObject({ settled: 'answered' })
     await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'answered')
-  })
-})
-
-describe('mail kinds with a peer that does not read them (#2689)', () => {
-  it("an older machine's reply to a note said under a task answers the note's sender with a note, and leaves the task waiting", async () => {
-    const { machine, hub } = await rig()
-    ;(hub.links.get('m1') as unknown as { kindsBack: boolean }).kindsBack = false
-    const T = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, kind: 'ask', text: 'Fix the login bug' }))
-    const N = idOf(await tool(hub, H1, 'reply', { mailId: T, kind: 'note', text: 'FYI CI is red on main' }))
-    await eventually(() => machine.store.mailbox.messages.message(N) !== undefined)
-    expect(machine.store.mailbox.messages.message(N)).toMatchObject({ body: `Re ${T}: FYI CI is red on main`, replyTo: null })
-    const r = await hub.mail!.across.fromMachine({ id: 'm1', name: 'Remote box' }, { sessionId: W1, to: at(hub, H1), text: 'ok, thanks', replyTo: N })
-    expect(r).toMatchObject({ ok: true, ended: false })
-    expect(hub.store.mailbox.messages.recipient(T, at(hub, `m1.${W1}`))).toMatchObject({ settled: null, answerId: null })
-    expect(await hub.mail!.across.fromMachine({ id: 'm1', name: 'Remote box' }, { sessionId: W1, to: at(hub, H1), text: 'fixed', replyTo: T })).toMatchObject({ ok: true, ended: true })
-    expect(hub.store.mailbox.messages.recipient(T, at(hub, `m1.${W1}`))).toMatchObject({ settled: 'answered' })
   })
 })
 
