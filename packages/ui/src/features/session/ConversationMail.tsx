@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { closingFiles, type MailItem, type MailParty } from '@cc/protocol/client'
-import { partyName, partyOnComputer } from '@cc/core'
+import { partyOnComputer } from '@cc/core'
 import { mailBubble } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
 import type { OwnRow } from '../../components/ChoiceList.js'
@@ -11,6 +11,7 @@ import { Pill } from '../../components/Pill.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
 import { useStore } from '../../store/store.js'
 import { mailPane } from '../inbox/inboxList.js'
+import { usePartyName } from '../inbox/PartyName.js'
 import { MailChoices, answerIn } from '../inbox/MailChoices.js'
 import { AnsweredQuestion } from './AnsweredQuestion.js'
 import { MailReports } from '../reports/ReplyReports.js'
@@ -28,10 +29,9 @@ export function ConversationMail({ mail: m, sessionId, sent, arriving }: { mail:
   )
 }
 
-function PartyWords({ party, sessionId, className = '' }: { party: MailParty; sessionId: string; className?: string }) {
+function PartyWords({ party, className = '' }: { party: MailParty; className?: string }) {
   const machines = useStore((s) => s.machines)
-  const ownName = useStore((s) => (s.sessions[sessionId]?.machine && party.sessionId ? (s.sessions[party.sessionId]?.name ?? null) : null))
-  const { name, computer } = partyOnComputer(party, machines, ownName)
+  const { name, computer } = partyOnComputer({ ...party, name: usePartyName(party) }, machines)
   return (
     <NameAndNote anyLength>
       <span className={className} data-testid="mail-line-party">{name}</span>
@@ -57,7 +57,7 @@ function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: st
           <span className="flex min-w-0 items-center gap-1.5">
             <MailIcon />
             <span className="shrink-0">{sent ? 'To' : 'From'}</span>
-            <Party party={sent ? m.to : m.sender} from={sessionId} />
+            <Party party={sent ? m.to : m.sender} />
           </span>
           <span className="shrink-0 whitespace-nowrap text-ink-faint">
             {m.kind && `${KIND[m.kind]} · `}<RelativeAge when={m.createdAt} />
@@ -82,18 +82,18 @@ function WholeMail({ mail: m, sessionId, sent }: { mail: MailItem; sessionId: st
   )
 }
 
-function Party({ party, from }: { party: MailParty; from: string }) {
+function Party({ party }: { party: MailParty }) {
   const known = useStore((s) => party.sessionId !== null && !!s.sessions[party.sessionId])
-  const name = partyName(party)
+  const name = usePartyName(party)
   const { sessionId } = party
   if (!known || sessionId === null) return (
     <span className="flex min-w-0 items-center gap-1" title={name}>
-      <PartyWords party={party} sessionId={from} className="text-ink" />
+      <PartyWords party={party} className="text-ink" />
     </span>
   )
   return (
     <Pill size="line" tone="muted" onClick={() => useStore.getState().focusSession(sessionId)} title={`Open ${name}`} data-testid="mail-line-session">
-      <PartyWords party={party} sessionId={from} />
+      <PartyWords party={party} />
       <span aria-hidden>→</span>
     </Pill>
   )

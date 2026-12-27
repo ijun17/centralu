@@ -13,6 +13,8 @@ export const mailLine = (page: Page, sessionId: string, ids: string[], sent = fa
     [sessionId, ids, sent] as const,
   )
 
+export const rename = (page: Page, sessionId: string, name: string) => page.evaluate(([s, n]) => (window as any).__store.getState().rename(s, n), [sessionId, name] as const)
+
 export const bubble = (page: Page, id: string) => page.locator(`[data-mail="${id}"]`)
 
 export async function twoSessions(page: Page): Promise<{ other: string; sid: string }> {

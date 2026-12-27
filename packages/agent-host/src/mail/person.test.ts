@@ -18,7 +18,7 @@ function ready() {
   const w = hostWorld()
   w.afterReady()
   stops.push(w.stop)
-  const person = new MailPerson(w.mail, w.store.mailbox, { session: (id) => (id === 'gone' ? undefined : { name: id, state: 'idle' }) })
+  const person = new MailPerson(w.mail, w.store.mailbox, { session: (address) => (address === at('gone') ? undefined : { name: `name of ${address}`, state: 'idle' }) })
   const news: unknown[] = []
   w.mail.onChange((c) => news.push(person.changeEvent(c)))
   const send = (from: string, to: string, text: string, more: { needsReply?: boolean; choices?: string[] } = {}) => {
