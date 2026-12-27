@@ -80,10 +80,6 @@ function holds(items: ChatItem[], seq: number | undefined): boolean {
   return seq !== undefined && items.some((i) => i.storedSeq === seq)
 }
 
-function isPendingSend(item: ChatItem, msg: { text: string; from?: unknown; fromApp?: unknown }): boolean {
-  return item.kind === 'user' && !!item.pending && !msg.from && !msg.fromApp && item.text === msg.text
-}
-
 function continues<K extends 'assistant' | 'reasoning'>(
   last: ChatItem | undefined,
   kind: K,
@@ -231,7 +227,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
         ...(e.fromApp ? { fromApp: e.fromApp } : {}),
         ...(e.fromScript ? { fromScript: e.fromScript } : {}),
       }
-      const idx = items.findIndex((i) => (e.inputId === undefined ? isPendingSend(i, e) : i.kind === 'user' && i.inputId === e.inputId))
+      const idx = items.findIndex((i) => i.kind === 'user' && e.inputId !== undefined && i.inputId === e.inputId)
       const sent = items[idx]
       if (sent?.kind !== 'user')
         return [

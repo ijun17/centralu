@@ -56,10 +56,6 @@ export const sessionsParams = {
   'agents.resolveSkillProposal': z.object({ name: z.string(), approve: z.boolean() }),
   'agents.assistantSkills': z.object({}),
   'agents.deleteAssistantSkill': z.object({ name: z.string() }),
-  'agents.exportHandoffRecord': z.object({
-    sessionId: SessionId,
-    toTool: ToolName.optional(),
-  }),
   'agents.handoff': z.object({
     sessionId: SessionId,
     tool: ToolName,

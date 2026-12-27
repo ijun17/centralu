@@ -16,7 +16,6 @@ const LONG_CALLS: ReadonlySet<string> = new Set([
   'agents.send',
   'agents.createSession',
   'agents.restartSession',
-  'agents.exportHandoffRecord',
   'agents.handoff',
   'assistant.reset',
   'agents.updateSettings',

@@ -19,7 +19,6 @@ type Machine = {
   call(method: string, params: unknown): Promise<unknown>
   lastKnown(kind: 'sessions' | 'projects'): unknown[] | null
   takesMail?: boolean | undefined
-  takesMailKinds?: boolean
 }
 
 export function mailPeers(o: {
@@ -50,7 +49,7 @@ export function mailPeers(o: {
             const m = machines.get(id)
             return (
               m && {
-                id: m.id, name: m.name, reachable: m.reachable && m.takesMail !== undefined, mail: m.takesMail, kinds: m.takesMailKinds === true,
+                id: m.id, name: m.name, reachable: m.reachable && m.takesMail !== undefined, mail: m.takesMail,
                 call: (method: string, params: unknown) => m.call(method, params),
                 away: () => awayFact(m),
               }

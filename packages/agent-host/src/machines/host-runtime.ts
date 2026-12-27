@@ -29,7 +29,6 @@ export type MachinesHostDeps = {
     texts: Parameters<SessionRemote['reader']>[1]['texts']
     listedProject: Parameters<SessionRemote['reader']>[1]['listedProject']
   }
-  mailSwitch: MachineDeps['mailSwitch']
   tellPerson: MachineDeps['tellPerson']
   onOfferAnswered: (hubs: LinkedHubs) => NonNullable<MachineDeps['onOfferAnswered']>
   hubSettings: NonNullable<MachineDeps['hubSettings']>
@@ -64,7 +63,6 @@ export function machinesHost(flow: MachineFlow, deps: MachinesHostDeps) {
       hubApps: true,
       onOfferAnswered: deps.onOfferAnswered(hubs),
       tellPerson: deps.tellPerson,
-      mailSwitch: deps.mailSwitch,
       hubSettings: deps.hubSettings,
       autoUpdate: deps.autoUpdate,
       reverse: reverseCalls.answer,

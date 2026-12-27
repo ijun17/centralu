@@ -264,7 +264,7 @@ export function linkedSessions(
 
     async makePlace(machineId, spec) {
       const r = await viaMachine(machineId, async (m) => ({ raw: await port.call('places.make', { ...spec, machine: m.id }), m }))
-      if (!r.ok) return r.said.fact === 'failed' && /^Unknown method/.test(r.said.cause) ? { ok: false, older: true } : r
+      if (!r.ok) return r
       const p = RpcMethods['places.make'].result.safeParse(r.raw)
       if (!p.success) return refusal({ fact: 'unreadable', computer: r.m.name })
       const { id, name, path, defaultTool, trusted, base } = p.data

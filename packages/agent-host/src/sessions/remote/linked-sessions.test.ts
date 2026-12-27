@@ -108,9 +108,6 @@ describe('reading a linked machine for the hub’s assistant', () => {
       throw rpcError('git said no', 'internal')
     })).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'git said no' } })
     expect(await place(async () => {
-      throw rpcError('Unknown method: places.make. This Centralu host does not have it; the window may be from another build.')
-    })).toEqual({ ok: false, older: true })
-    expect(await place(async () => {
       throw rpcError('Could not start claude session: claude: not found', 'internal', { data: { step: 'start', cause: 'claude: not found', left: [] } })
     })).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'claude: not found' } })
     const long = 'git said no '.repeat(60).trim()

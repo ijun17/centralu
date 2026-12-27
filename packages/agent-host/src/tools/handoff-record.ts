@@ -137,7 +137,7 @@ export function buildHandoffRecord(opts: HandoffRecordFacts): string {
     `covers seq ${num(from)}–${num(lastSeq)} of ${num(lastSeq)}` +
     ` · ${bytesText(cap)} cap` +
     (dropped > 0 || folded ? " · earlier material stays in Centralu's records" : '')
-  const header = `# Handoff · ${trustedJsonText(opts.name)} · ${escapedLine(opts.tool)}${opts.toTool ? ` → ${escapedLine(opts.toTool)}` : ''}\n${covers}\n${previousLine}${lineageText}${touchedLine}\n`
+  const header = `# Handoff · ${trustedJsonText(opts.name)} · ${escapedLine(opts.tool)} → ${escapedLine(opts.toTool)}\n${covers}\n${previousLine}${lineageText}${touchedLine}\n`
 
   const layout = (parts: Part[]) => {
     const contents = contentsOf(parts)

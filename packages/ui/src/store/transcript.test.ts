@@ -34,9 +34,9 @@ describe("Centralu's notice that the context is filling up (#3099)", () => {
 
 describe('a script’s first message', () => {
   it('is a message of its own kind live and stored, and the host’s copy of a pending send takes the bubble with that label (#2469)', () => {
-    const pending: ChatItem[] = [{ kind: 'user', seq: 1, text: 'Triage the build', pending: true }]
-    const live = feed([{ type: 'user_message', seq: 9, text: 'Triage the build', fromScript: { credential: 'ci runner' } }], pending)
-    expect(live).toEqual([{ kind: 'user', seq: 1, text: 'Triage the build', pending: false, storedSeq: 9, fromScript: { credential: 'ci runner' } }])
+    const pending: ChatItem[] = [{ kind: 'user', seq: 1, text: 'Triage the build', pending: true, inputId: 'mine' }]
+    const live = feed([{ type: 'user_message', seq: 9, text: 'Triage the build', inputId: 'mine', fromScript: { credential: 'ci runner' } }], pending)
+    expect(live).toEqual([{ kind: 'user', seq: 1, text: 'Triage the build', pending: false, inputId: 'mine', storedSeq: 9, fromScript: { credential: 'ci runner' } }])
     const stored = messagesToChat([row(3, 'text', { text: 'Triage the build', fromScript: { credential: 'ci runner' } }, 'user')])
     expect(stored[0]).toMatchObject({ kind: 'user', fromScript: { credential: 'ci runner' } })
   })
@@ -45,7 +45,7 @@ describe('a script’s first message', () => {
 describe('another sender’s message with the words of a pending send', () => {
   it('from another session or an app is a row of its own: the bubble, its attachments and its undo stay the person’s', () => {
     const shot = { kind: 'image', path: '/a/shot.png', name: 'shot.png', mime: 'image/png', bytes: 3 }
-    const pending: ChatItem[] = [{ kind: 'user', seq: 1, text: 'go', pending: true, attachments: [shot] as never }]
+    const pending: ChatItem[] = [{ kind: 'user', seq: 1, text: 'go', pending: true, inputId: 'mine', attachments: [shot] as never }]
     const live = feed(
       [
         { type: 'user_message', seq: 5, text: 'go', from: { sessionId: 'orch', name: 'Assistant' } },

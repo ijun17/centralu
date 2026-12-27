@@ -154,26 +154,13 @@ describe('machines.update through the link (#82)', () => {
     expect(hub.links.list()[0]!.switchNote).toBe(`Remote box was updated to Centralu ${RELEASE} while this computer was away`)
   })
 
-  it('refuses a rollback back across the mail switch with S17, and runs nothing there', async () => {
-    const { hub, u, runs } = await setup({ startsVersion: RELEASE, busy: false })
-    expect(hub.links.installRefusal('m1', 'rollback')).toBe('There is no earlier version installed on Remote box to go back to')
-    expect(hub.links.installRefusal('m1', 'uninstall')).toBe('Nothing this computer installed is on Remote box')
-    await u.call('machines.update', { machineId: 'm1' })
-    await eventually(() => status(hub) === 'connected')
-    const ran = runs.length
-    expect(hub.links.installRefusal('m1', 'rollback')).toContain('cannot go back to Centralu 0.0.1')
-    await expect(u.call('machines.rollback', { machineId: 'm1' })).rejects.toThrow(
-      `cannot go back to Centralu 0.0.1: since ${RELEASE} its mail is kept in a form 0.0.1 cannot read, so mail waiting there would never arrive. Update it instead.`,
-    )
-    expect(runs.slice(ran).filter((k) => k !== 'open')).toEqual([])
-    expect(hub.links.list()[0]!.versions?.remote.version).toBe(RELEASE)
-  })
-
   it.each([
     { previous: '0.1.0-beta.114', refused: true },
     { previous: MIN_SUPPORTED_VERSION, refused: false },
   ])('offers a rollback to $previous, or refuses it because this computer would no longer connect ($refused) (#3326)', async ({ previous, refused }) => {
     const { hub, u, runs } = await setup({ startsVersion: RELEASE, busy: false, oldVersion: previous })
+    expect(hub.links.installRefusal('m1', 'rollback')).toBe('There is no earlier version installed on Remote box to go back to')
+    expect(hub.links.installRefusal('m1', 'uninstall')).toBe('Nothing this computer installed is on Remote box')
     await u.call('machines.update', { machineId: 'm1' })
     await eventually(() => status(hub) === 'connected')
     expect(hub.links.list()[0]).toMatchObject({ install: { previous: { version: previous } }, rollbackRefused: refused })
@@ -183,6 +170,7 @@ describe('machines.update through the link (#82)', () => {
       `Remote box cannot go back to Centralu ${previous}: it is older than ${MIN_SUPPORTED_VERSION}, the oldest this computer works with, so the two could no longer connect.`,
     )
     expect(runs.slice(ran).filter((k) => k !== 'open')).toEqual([])
+    expect(hub.links.list()[0]!.versions?.remote.version).toBe(RELEASE)
   })
 
   it('says what would stop, holds the link while the host is down, reports each step, and answers once the new version said hello', async () => {

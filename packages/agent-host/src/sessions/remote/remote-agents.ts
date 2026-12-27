@@ -133,7 +133,6 @@ export class RemoteAgents {
     if ('project' in target) return { project: target.project }
     const { placeOf, copy, branch } = target
     const made = await reader.makePlace(machine.id, { project: { id: placeOf.id, name: placeOf.name }, git: copy.git, branch })
-    if ('older' in made) return { error: this.texts.older(machine.name) }
     if (!made.ok) return { error: made.said.fact === 'failed' ? this.texts.cloneFailed(machine.name, copy.key, made.said.cause) : this.texts.notStarted(machine.name, made.said) }
     return { project: made.project, placeNote: this.texts.placeNote(copy.key, branch, made.base) }
   }

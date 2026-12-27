@@ -35,6 +35,12 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   person's own mail, also when a handoff gives it to another session, or a clean-up that removed mail) it reads
   everything shown again. Guard:
   `mail/person.test.ts`, `store-mail.test.ts`.
+- **`mailKinds: true` in a hub's offer and in the machine's answer** is sent for builds up to 0.1.0-beta.116, which read
+  it and take a side without it for one that cannot tell an answer from an ask or a note. This build does not read it. It
+  goes once `MIN_SUPPORTED_VERSION` is a later build. Guard: `links/linked-mail-across.test.ts`.
+- **`choice: 0` on an answer** comes from builds up to 0.1.0-beta.116, for an answer in words to an ask with choices. This
+  build sends none and must take it as no choice until `MIN_SUPPORTED_VERSION` is a later build. Guard:
+  `links/linked-mail-across.test.ts`.
 - **`storedTextLength` on a piece of a reply** is the length of the reply's stored row once the piece is in it, so a host
   that changes the text on its way to the row counts the row. A window adds from its live text what a page of messages
   lacks. Without the number (an older host, or an older hub, which drops it) the page's text stands, unless the live text

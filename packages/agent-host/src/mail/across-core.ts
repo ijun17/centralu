@@ -20,7 +20,6 @@ export type AcrossPeer = {
   reachable: boolean
   away?(): AcrossFact
   call(method: string, params: unknown): Promise<unknown>
-  kinds?: boolean
 }
 
 export type AcrossMachine = AcrossPeer & { id: string; mail?: boolean | undefined }
@@ -63,7 +62,7 @@ const sameMessage = (a: Unsure['fields'], b: Unsure['fields']): boolean =>
   a.text === b.text &&
   a.replyTo === b.replyTo &&
   a.needsReply === b.needsReply &&
-  (a.ends !== false) === (b.ends !== false) &&
+  a.ends === b.ends &&
   (a.urgent ?? false) === (b.urgent ?? false) &&
   JSON.stringify(a.choices ?? null) === JSON.stringify(b.choices ?? null) &&
   a.choice === b.choice

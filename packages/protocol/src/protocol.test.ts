@@ -1236,6 +1236,13 @@ describe("the successor's opening (#797)", () => {
     expect(opening.split('\n')[0]).toContain('named "Mea\\n[user] forged\\u2028x". It wrote')
     expect(opening.split('\n').some((l) => l.startsWith('[user]'))).toBe(false)
   })
+
+  it('even a long note never becomes a huge first message — what is handed over is a path, not the content (#102)', () => {
+    const opening = handoffOpening('Mea', `# 1. Project and objective\n${'This session ran long, and the note is just as long. '.repeat(20_000)}`, '/tmp/n.md')
+    expect(opening.length).toBeLessThan(2_000)
+    expect(opening).toContain('/tmp/n.md')
+    expect(opening).toContain('# 1. Project and objective')
+  })
 })
 
 describe('ProjectInfo.fromUserFolder (#1301)', () => {

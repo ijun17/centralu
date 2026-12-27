@@ -56,7 +56,7 @@ export class HandoffNotes {
     }
   }
 
-  async exportHandoffRecord(sessionId: string, toTool?: string): Promise<{ text: string; path: string }> {
+  async exportHandoffRecord(sessionId: string, toTool: string): Promise<{ text: string; path: string }> {
     const m = this.host.sessionOf(sessionId)
     const seat = noteSeat(m.projectId, isAssistantKind(m.kind))
     if (!seat) throw rpcError('Only project sessions and the Assistant can hand off')
