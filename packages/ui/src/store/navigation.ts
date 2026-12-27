@@ -2,7 +2,6 @@ import { errorMessage, reportKey, type ReportEntry } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { step, type Screen } from './navHistory.js'
 import { screenExists } from './screens.js'
-import { unknownMethod } from './unknownMethod.js'
 
 const REPORT_GONE = 'This report is gone'
 
@@ -132,7 +131,7 @@ export const reportActions = (set: StoreSet, get: StoreGet, ask = answersInOrder
       })
     } catch (e) {
       if (overtaken()) return
-      set({ reportsTrouble: unknownMethod(e) ? 'Update Centralu to see reports' : `Could not load the reports: ${errorMessage(e)}` })
+      set({ reportsTrouble: `Could not load the reports: ${errorMessage(e)}` })
     }
   },
 
