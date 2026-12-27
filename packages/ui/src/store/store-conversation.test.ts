@@ -736,7 +736,7 @@ describe('an approval is sent only once per request (#158)', () => {
     const finish: (() => void)[] = []
     const spy = vi
       .spyOn(platform.agents, 'respondApproval')
-      .mockImplementation(() => new Promise<void>((r) => void finish.push(r)))
+      .mockImplementation(() => new Promise((r) => void finish.push(() => r({ ok: true, used: true }))))
     const first = useStore.getState().respondApproval(id, 'r1', 'allow')
     const second = useStore.getState().respondApproval(id, 'r1', 'deny')
     finish.forEach((f) => f())
@@ -753,7 +753,7 @@ describe('an approval is sent only once per request (#158)', () => {
     const finish: (() => void)[] = []
     const spy = vi
       .spyOn(platform.agents, 'respondApproval')
-      .mockImplementation(() => new Promise<void>((r) => void finish.push(r)))
+      .mockImplementation(() => new Promise((r) => void finish.push(() => r({ ok: true, used: true }))))
     const first = useStore.getState().respondApproval(id, 'r1', 'allow')
     const second = useStore.getState().respondApproval(other.id, 'r1', 'deny')
     finish.forEach((f) => f())
@@ -763,7 +763,7 @@ describe('an approval is sent only once per request (#158)', () => {
 
   it('nothing is sent for a request whose card is already dismissed', async () => {
     const { platform, id } = await pendingCard()
-    const spy = vi.spyOn(platform.agents, 'respondApproval').mockResolvedValue(undefined as never)
+    const spy = vi.spyOn(platform.agents, 'respondApproval').mockResolvedValue({ ok: true, used: true })
     useStore.setState((st) => ({ sessions: { ...st.sessions, [id]: { ...st.sessions[id]!, pendingApproval: null } } }))
     await useStore.getState().respondApproval(id, 'r1', 'allow')
     expect(spy).not.toHaveBeenCalled()
@@ -775,7 +775,7 @@ describe('an approval is sent only once per request (#158)', () => {
     await useStore.getState().respondApproval(id, 'r1', 'allow')
     expect(useStore.getState().toast).toBe('Connection lost')
     expect(useStore.getState().settledHere, 'the request still waits, so its leaving later is not this answer (#3094)').toBeNull()
-    spy.mockResolvedValue(undefined as never)
+    spy.mockResolvedValue({ ok: true, used: true })
     await useStore.getState().respondApproval(id, 'r1', 'allow')
     expect(useStore.getState().settledHere).toEqual({ id: inFlightKey(id, 'r1') })
     expect(spy).toHaveBeenCalledTimes(2)

@@ -40,7 +40,7 @@ export class TrashMock {
       messages: this.store.messages.get(sessionId) ?? [],
       deletedAt: this.clock.now(),
       project: p ? { id: p.id, name: p.name, path: p.path } : null,
-      removeExternal: removeExternal && !!(session.externalId ?? session.importedFrom),
+      removeExternal: removeExternal && !!session.externalId,
       removeWorktree: removeWorktree && !!session.worktree,
     })
     this.store.sessions.delete(sessionId)
@@ -55,7 +55,7 @@ export class TrashMock {
         .sort((a, b) => b.deletedAt - a.deletedAt)
         .map(({ session: s, messages, deletedAt, project, removeExternal, removeWorktree }) => {
           const live = project ? this.projectStore.list.find((x) => x.id === project.id) : undefined
-          const hasFile = !!(s.externalId ?? s.importedFrom)
+          const hasFile = !!s.externalId
           const conversationFile: 'none' | 'remove' | 'keep' = !hasFile ? 'none' : removeExternal ? 'remove' : 'keep'
           return {
             id: s.id,

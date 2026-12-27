@@ -362,12 +362,13 @@ function installResponder(mock: MockPlatform): void {
     for (const [at, run] of steps) setTimeout(run, at)
   }
   const answer = mock.agents.respondApproval.bind(mock.agents)
-  mock.agents.respondApproval = async ({ sessionId, requestId, decision, scope, matcher }) => {
-    const asked = mock.heldSessions.get(sessionId)?.pendingApproval?.requestId === requestId
-    await answer({ sessionId, requestId, decision, scope, matcher })
-    if (!asked || requestId.startsWith('cap-')) return
+  mock.agents.respondApproval = async (given) => {
+    const { sessionId, requestId, decision } = given
+    const done = await answer(given)
+    if (!done.used || requestId.startsWith('cap-')) return done
     const line = decision === 'deny' ? 'Understood — I left that alone.' : 'Done — that went through.'
     setTimeout(() => mock.emit({ type: 'message_delta', sessionId, role: 'assistant', text: line }), 400)
     setTimeout(() => mock.emit({ type: 'turn_complete', sessionId }), 800)
+    return done
   }
 }

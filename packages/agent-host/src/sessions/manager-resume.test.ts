@@ -608,7 +608,7 @@ describe('the same conversation is not opened by two at once', () => {
     expect(m.table.listSessions()).toHaveLength(1)
   })
 
-  it('can be reopened once the session holding it goes to sleep', async () => {
+  it('says so too while the session holding it sleeps (#3332)', async () => {
     const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', {
@@ -617,10 +617,12 @@ describe('the same conversation is not opened by two at once', () => {
 
     await m.processes.sleepSession(s.id)
 
-    const second = await call('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
-    })
-    expect(second).toBeTruthy()
+    await expect(
+      call('agents.createSession', {
+        projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
+      }),
+    ).rejects.toThrow(/already open in the ".*" session/)
+    expect(m.table.listSessions()).toHaveLength(1)
   })
 })
 
@@ -1047,7 +1049,7 @@ describe('when the resume identifier does not exist yet', () => {
   })
 })
 
-describe('resumes from the original it was imported from when there is no identifier', () => {
+describe('resumes the conversation it was pulled back from before the tool has named one', () => {
   class NoIdAdapter extends FakeAdapter {
     resumedWith: string | undefined
     override async createSession(opts: CreateSessionOpts, emit: EventSink) {
@@ -1064,7 +1066,7 @@ describe('resumes from the original it was imported from when there is no identi
     }
   }
 
-  it('continues via importedFrom even without an external_id', async () => {
+  it('holds it from the start, and a wake goes on with it', async () => {
     const a = new NoIdAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
     const m = testHost(store, adapters, (e) => events.push(e))
@@ -1076,7 +1078,7 @@ describe('resumes from the original it was imported from when there is no identi
       resumeExternalId: 'ext-origin', importHistory: true,
     })) as { id: string }
 
-    expect(m.table.listSessions().find((x) => x.id === s.id)!.externalId).toBeNull()
+    expect(m.table.listSessions().find((x) => x.id === s.id)!.externalId).toBe('ext-origin')
     expect((await call('messages.load', { sessionId: s.id, limit: 10 })) as unknown[]).not.toHaveLength(0)
 
     await m.processes.sleepSession(s.id)

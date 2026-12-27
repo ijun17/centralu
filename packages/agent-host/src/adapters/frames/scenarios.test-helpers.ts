@@ -188,6 +188,7 @@ export const SCENARIOS: readonly Scenario[] = [
       if (card.type !== 'question_request') return
       const q = card.questions[0]!
       d.session().answerQuestion!(card.requestId, [{ question: q.question, answers: [q.options[0]!.label] }])
+      if (d.session().answerQuestion!(card.requestId, [{ question: q.question, answers: [q.options[1]!.label] }])) throw new Error('the adapter took a second answer to one question')
       await d.waitFor('the end of the turn', ended)
     },
   },
@@ -473,6 +474,7 @@ export const SCENARIOS: readonly Scenario[] = [
         if (card.type !== 'approval_request') return
         const matcher = decide === 'always' ? (alwaysAllowKey(card.detail) ?? undefined) : undefined
         d.session().respondApproval(card.requestId, decide, undefined, matcher)
+        if (d.session().respondApproval(card.requestId, decide === 'deny' ? 'allow' : 'deny')) throw new Error('the adapter took a second answer to one approval')
         await d.waitFor('the end of the turn', ended)
       }
       await answer(`Run the shell command: ${commandAsked(d.tool, 1)} . Then say done.`, 'allow')

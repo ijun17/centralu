@@ -119,7 +119,6 @@ describe('archived sessions on one conversation (#3284)', () => {
     world.adapter.hangCreate = true
     const starting = pulledBack()
     await vi.waitFor(() => expect(world.adapter.resolveLate).not.toBeNull())
-    world.mgr.table.starting.forEach((start) => expect(start.resumes).toBe('shared'))
     expect(await says(id)).toEqual(['keep'])
     await purge(id)
     expect(deleted).toEqual([])

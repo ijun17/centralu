@@ -29,7 +29,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Live**: whether the session has a process now (`SessionInfo.live`; not hidden).
 - **Asleep**: not live because the host ended an idle session's process or nothing has woken it since a restart (not dormant, suspended, hibernated).
 - **Session archive**: where a finished or put-away session is kept until the person deletes it for good (not trash, recycle bin, bin).
-- **Imported session**: a session continued from a conversation the tool started outside Centralu (`SessionInfo.importedFrom`).
+- **Imported session**: a session continued from a conversation the tool started outside Centralu (`SessionInfo.importedFrom`). A tool's conversation has at most one session outside the archive: pulling it back again is refused with that session's name.
 - **Handoff**: a fresh successor session taking over from a predecessor through a note.
 - **Switch tool**: keeping the session and swapping the agent tool under it, which starts a new thread (`agents.switchTool`).
 - **Goal**: an objective set on a session and judged by the tool, live only (`SessionGoal`).

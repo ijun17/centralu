@@ -66,7 +66,7 @@ export class SessionsMock {
         id,
         projectId: params.projectId,
         tool: params.tool,
-        externalId: `ext-${id}`,
+        externalId: params.resumeExternalId ?? `ext-${id}`,
         worktree,
         parentSessionId,
         effort: params.effort ?? null,
@@ -82,9 +82,8 @@ export class SessionsMock {
         model: params.model ?? null,
         permissionPreset: params.permissionPreset ?? HOST_DEFAULT_PRESET,
         starred: true,
-        importedFrom: params.importHistory ? (params.resumeExternalId ?? null) : null,
+        importedFrom: params.resumeExternalId ?? null,
       })
-      if (params.resumeExternalId) info.externalId = params.resumeExternalId
       this.store.sessions.set(id, info)
       const owner = this.projectStore.list.find((p) => p.id === params.projectId)
       if (owner && owner.defaultTool !== params.tool) {
@@ -92,7 +91,7 @@ export class SessionsMock {
         this.emit({ type: 'projects_changed' })
       }
       this.emit({ type: 'session_created', sessionId: id, session: structuredClone(info) })
-      if (params.importHistory && params.resumeExternalId) {
+      if (params.resumeExternalId) {
         const history = this.externalSessionsMock.externalHistory.get(params.resumeExternalId) ?? []
         for (const h of history) {
           const seq = (this.store.messages.get(id)?.length ?? 0) + 1

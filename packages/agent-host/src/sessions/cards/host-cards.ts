@@ -31,8 +31,6 @@ export class HostCards {
 
   waiting: Extract<NormalizedEvent, { type: 'approval_request' }>[] = []
 
-  readonly answeredApprovals = new Map<string, string>()
-
   private readonly raisedWatchers = new Map<string, Set<() => void>>()
 
   watchRaised(sessionId: string, fn: () => void): () => void {
@@ -88,8 +86,8 @@ export class HostCards {
 
   private closeAsk(ask: HostAsk, emitted: ApprovalDecision, answer: HostAskAnswer): void {
     this.hostAsks.delete(ask.requestId)
-    this.own().events.onEvent({ type: 'approval_resolved', sessionId: ask.sessionId, requestId: ask.requestId, decision: emitted })
     ask.resolve(answer)
+    this.own().events.onEvent({ type: 'approval_resolved', sessionId: ask.sessionId, requestId: ask.requestId, decision: emitted })
   }
 
   queued(e: NormalizedEvent): boolean {

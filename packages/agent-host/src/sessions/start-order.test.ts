@@ -61,12 +61,13 @@ async function world() {
   return { ...w, log, start, asleep, causes: () => noted.mock.calls.map(([, cause]) => cause) }
 }
 
-const NEW_SESSION = [
-  'write session externalId=null',
+const newSession = (externalId: string | null) => [
+  `write session externalId=${externalId}`,
   'write folder',
   'write launch_settings',
   'session_created',
 ]
+const NEW_SESSION = newSession(null)
 
 describe('what a session that comes up stores and says, in order', () => {
   it('a new one is stored before a window hears of it, and its first message goes last', async () => {
@@ -94,14 +95,14 @@ describe('what a session that comes up stores and says, in order', () => {
     expect(w.log).toEqual([...NEW_SESSION, 'write default tool', 'projects_changed', 'write session externalId=ext-1'])
   })
 
-  it('an imported one is stored, then its history, then the conversation it goes on with', async () => {
+  it('an imported one is stored with its conversation, then its history', async () => {
     const w = await world()
     Object.assign(w.adapter, { readExternalHistory: async () => SPOKEN })
     await w.start({ resumeExternalId: 'ext-past', importHistory: true })
     expect(w.log).toEqual([
-      ...NEW_SESSION,
+      ...newSession('ext-past'),
       'write user text, assistant text',
-      'write session externalId=null',
+      'write session externalId=ext-past',
       'session_title',
       'write session externalId=ext-past',
     ])

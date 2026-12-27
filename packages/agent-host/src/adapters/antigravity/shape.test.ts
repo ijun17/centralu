@@ -60,6 +60,7 @@ describe("Antigravity's questions", () => {
       expect(q.questions).toEqual([{ question: 'Which file should I change?', header: '', multiSelect: false, options: ['a.txt', 'b.txt', 'Neither'].map((label) => ({ label, description: '' })) }])
       expect(w.events.some((e) => e.type === 'approval_request')).toBe(false)
       expect(handle.answerQuestion!(q.requestId, [{ question: q.questions[0]!.question, answers: ['b.txt'] }])).toBe(true)
+      expect(handle.answerQuestion!(q.requestId, [{ question: q.questions[0]!.question, answers: ['a.txt'] }])).toBe(false)
       expect(await answered).toEqual({ outcome: { outcome: 'selected', optionId: 'opt-1' } })
       expect(w.events.some((e) => e.type === 'question_resolved' && e.requestId === q.requestId)).toBe(true)
       await handle.dispose()
