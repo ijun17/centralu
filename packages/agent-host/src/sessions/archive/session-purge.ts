@@ -5,7 +5,7 @@ import { gitWorktreeRemove } from '../../dev-services/git-worktree.js'
 import { realOs } from '../../os/real.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { isAssistantAgentFolder } from '../../data-dir.js'
-import { branchWasThereKey, codeIntelligenceKey, holdsConversation, noteSeat } from '../session-facts.js'
+import { branchWasThereKey, codeIntelligenceKey, noteSeat } from '../session-facts.js'
 import type { SessionCore } from '../session-core.js'
 import type { SessionsModules } from '../other-modules.js'
 
@@ -14,7 +14,7 @@ export function conversationRemover(adapters: SessionPurgeHost['adapters'], tool
   return adapter?.deleteExternalConversation?.bind(adapter) ?? null
 }
 
-export type SessionPurgeHost = Pick<SessionCore, 'adapters' | 'meta' | 'starting' | 'store'>
+export type SessionPurgeHost = Pick<SessionCore, 'adapters' | 'meta' | 'onConversation' | 'starting' | 'store'>
 
 export type SessionPurgeOwn = {
   readonly handoffs: Pick<SessionHandoff, 'handoffNotes'>
@@ -67,12 +67,11 @@ export class SessionPurge {
   conversationFile(tool: string, externalId: string | null, removeExternal: boolean): TrashedSession['conversationFile'] {
     if (!externalId) return 'none'
     if (!removeExternal || !conversationRemover(this.host.adapters, tool)) return 'keep'
-    const open = [...this.host.meta.values()].some((x) => x.tool === tool && holdsConversation(x, externalId))
-    return open || [...this.host.starting.values()].some((start) => start.resumes === externalId) ? 'keep' : 'remove'
+    return this.host.onConversation(tool, externalId).length > 0 ? 'keep' : 'remove'
   }
 
   private async removeConversation(s: Readonly<SessionInfo>, cwd: string | null): Promise<void> {
-    const externalId = s.externalId ?? s.importedFrom
+    const { externalId } = s
     const removeExternal = this.host.store.trash.trashedSession(s.id)?.record.removeExternal === true
     const remove = conversationRemover(this.host.adapters, s.tool)
     if (!externalId || !remove || this.conversationFile(s.tool, externalId, removeExternal) !== 'remove') return

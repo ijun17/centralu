@@ -156,7 +156,7 @@ export class SessionTrash {
       this.host.emit({ type: 'session_deleted', sessionId })
       return false
     }
-    const externalId = m.externalId ?? m.importedFrom
+    const { externalId } = m
     const external = removeExternal && !!externalId && conversationRemover(this.host.adapters, m.tool) !== null
     if (!onlyIf) await this.own().processes.untilWakeWithdrawn(sessionId, { why: 'deleted' })
     if (onlyIf && !onlyIf()) return false
@@ -203,7 +203,7 @@ export class SessionTrash {
   deletingConversation(tool: ToolName, externalId: string): boolean {
     return [...this.trashBusy].some((id) => {
       const t = this.host.store.trash.trashedSession(id)
-      if (t?.session.tool !== tool || (t.session.externalId ?? t.session.importedFrom) !== externalId) return false
+      if (t?.session.tool !== tool || t.session.externalId !== externalId) return false
       return this.purge.conversationFile(tool, externalId, t.record.removeExternal) === 'remove'
     })
   }

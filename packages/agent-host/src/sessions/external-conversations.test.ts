@@ -86,21 +86,6 @@ function storedSession(extra: Partial<SessionInfo>): SessionInfo {
   return m
 }
 
-describe('who holds a conversation', () => {
-  it('a live session holding it by its id or the one it resumed from, never the asking one or one asleep', () => {
-    meta.set('a', session('a', { externalId: 'x1' }))
-    meta.set('b', session('b', { importedFrom: 'x2' }))
-    meta.set('asleep', session('asleep', { externalId: 'x3' }))
-    handles.set('a', {} as SessionHandle)
-    handles.set('b', {} as SessionHandle)
-    const ext = externals()
-    expect(ext.holderOf('x1')?.id).toBe('a')
-    expect(ext.holderOf('x2')?.id).toBe('b')
-    expect(ext.holderOf('x1', 'a')).toBeNull()
-    expect(ext.holderOf('x3')).toBeNull()
-  })
-})
-
 describe('listing a folder to catch up (#3321)', () => {
   afterEach(() => vi.useRealTimers())
 
