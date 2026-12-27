@@ -7,8 +7,8 @@ export function deliveryLine(messages: number, relations: ReadonlySet<string>): 
   return `${messages} ${messages === 1 ? 'message' : 'messages'} from ${from}`
 }
 
-export type SentLine = { text: string; sent: true; mail: MailDelivered[] }
-export function sentLine(mailId: string): SentLine {
+export type NotedLine = { text: string; sent?: true; mail: MailDelivered[] }
+export function sentLine(mailId: string): NotedLine {
   return { text: 'Sent a mail', sent: true, mail: [{ messageId: mailId }] }
 }
 

@@ -5,7 +5,7 @@ import type { SessionRemote } from '../sessions/remote/port.js'
 import type { SessionProjects } from '../projects/port.js'
 import type { Store } from '../dev-services/store.js'
 import type { MailHooks, MailSessionsView } from './mail-sessions.js'
-import { waitingForPerson } from './person.js'
+import { personsLine, waitingForPerson } from './person.js'
 import { PERSON, appAddress, ownSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import { notice } from '../kernel/notice.js'
 import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './delivery.js'
@@ -159,7 +159,12 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     mailbox,
     mailSessions,
     {
-      onChange: (listener) => mailbox.onChange((c) => listener(c.recipients)),
+      onChange: (listener) =>
+        mailbox.onChange((c) => {
+          listener(c.recipients)
+          const line = c.arrived ? personsLine(records.messages.message(c.messageId)) : null
+          if (line) for (const r of c.recipients) live.note(ownSessionId(r, hostId) ?? '', line)
+        }),
       address: addressOf,
       sweepStore: () => void mailbox.sweep().catch((e: unknown) => console.error(`[mail] removing old mail failed; the next sweep goes on with it: ${errorMessage(e)}`)),
       warn: (body, dedupeKey) => void mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),

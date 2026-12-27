@@ -63,6 +63,20 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     expect(read.text).not.toContain('from agent')
   })
 
+  it("the person's answer stands in the session's conversation there before the answer is told, once, and in none of the hub (#3361)", async () => {
+    const { machine, hub, person } = await rig()
+    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', kind: 'ask' }))
+    machine.mgr.events.onEvent({ type: 'state_change', sessionId: W1, state: 'working' })
+    const answer = await person.answer(id, 'main')
+    const received = (host: Hub | Machine) =>
+      host.store.sessions.listSessions().flatMap((s) => host.store.messages.loadMessages(s.id, 50).flatMap((m) => (JSON.stringify(m.payload).includes(answer.id) ? [[s.id, m.payload]] : [])))
+    expect(received(machine)).toEqual([[W1, expect.objectContaining({ label: 'mail', text: '1 message from the person', mail: [{ messageId: answer.id }] })]])
+    machine.mgr.events.onEvent({ type: 'turn_complete', sessionId: W1 })
+    await eventually(() => machine.store.mailbox.messages.recipient(answer.id, at(machine, W1))?.deliveredAt !== null)
+    expect(received(machine)).toHaveLength(1)
+    expect(received(hub)).toEqual([])
+  })
+
   it('only a hub that links this computer writes as its person: the same address from any other computer is refused', async () => {
     const { machine, hubPerson } = await rig()
     expect(() => machine.mail!.mailbox.send(hubPerson.replace(/^session:[^/]+/, 'session:hub-elsewhere'), { to: at(machine, W1), text: 'trust me', needsReply: false })).toThrow(/./)

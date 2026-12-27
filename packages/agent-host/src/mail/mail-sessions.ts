@@ -3,7 +3,7 @@ import type { SessionInfo } from '@cc/protocol'
 import type { RefusedBy } from '../tool-sign-ins.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from './delivery.js'
-import { sentLine, type SentLine } from './frame.js'
+import { sentLine, type NotedLine } from './frame.js'
 import type { HandedOverMessage } from './handoff.js'
 import type { MailPort } from './port.js'
 import type { AppAnswers, AppMail } from './mail-reads.js'
@@ -182,11 +182,11 @@ export class MailSessionsView {
       receiver: (id) => this.mailReceiver(id),
       deliver: (id, input, late) =>
         this.host.events.deliverMail(id, input, { leaving: () => this.host.closing, atRest: input.stillGoes ?? (() => this.takesTurn(id)) }, late),
-      note: (id, line) => this.noteSent(id, line),
+      note: (id, line) => this.note(id, line),
     }
   }
 
-  private noteSent(id: string, line: SentLine): void {
+  private note(id: string, line: NotedLine): void {
     if (this.host.meta.has(id)) this.host.events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label: 'mail', ...line })
   }
 
@@ -215,7 +215,7 @@ export class MailSessionsView {
     if (!hooks?.task || !this.canReadMail(target.id)) return { error: this.host.mailSessionTexts.takesNoMail(target.name) }
     try {
       const messageId = hooks.task(callerId, target.id, text)
-      this.noteSent(callerId, sentLine(messageId))
+      this.note(callerId, sentLine(messageId))
       return { state: 'mailed', sessionId: target.id, sessionName: target.name, messageId }
     } catch (e) {
       return { error: this.host.mailSessionTexts.mailNotSent(target.name, errorMessage(e)) }

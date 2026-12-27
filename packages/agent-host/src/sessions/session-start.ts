@@ -485,7 +485,7 @@ export class SessionStarts {
     if (!adapter.capabilities.resume) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noResume', tool: m.tool }) }
     const resumeId = m.externalId ?? m.importedFrom
 
-    if (!resumeId && this.host.store.messages.conversationAfter(m.id, this.host.store.settings.wholeNumberSetting(freshStartKey(m.id)) ?? -1)) {
+    if (!resumeId && this.host.store.messages.hasAgentRows(m.id, this.host.store.settings.wholeNumberSetting(freshStartKey(m.id)) ?? -1)) {
       return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'lostId' }) }
     }
 

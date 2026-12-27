@@ -4,6 +4,7 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { PERSON, isPerson, ownSessionId, parseAddress } from '../kernel/address.js'
 import type { Mailbox } from './mailbox.js'
 import type { MailChange } from './mail-changes.js'
+import { mailLine, relationOf, type NotedLine } from './frame.js'
 import type { MailAcross } from './across.js'
 import { MailRefused, mailKind, type Refusal } from './port.js'
 import { owes } from './answers.js'
@@ -43,6 +44,12 @@ const shownToPerson = (records: MailStore, m: MailRow): boolean => {
 }
 
 export const waitingForPerson = (records: MailStore): MailRow[] => records.messages.search({ unansweredBy: PERSON }).filter((m) => shownToPerson(records, m))
+
+export function personsLine(m: MailRow | undefined): NotedLine | null {
+  if (!m || !isPerson(m.sender)) return null
+  const { line: text, mail } = mailLine([{ messageId: m.id, relation: relationOf(m.sender) }])
+  return { text, mail }
+}
 
 export class MailPerson {
   private readonly answering = new Map<string, Promise<{ id: string }>>()
