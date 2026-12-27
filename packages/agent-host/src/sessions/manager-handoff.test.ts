@@ -306,7 +306,7 @@ describe('a handoff note lives in the data folder (#142)', () => {
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: repo, tool: 'claude' })) as SessionInfo
     const expected = join(data, 'handoff', p.id, `${s.id}.md`)
 
-    const record = (await rpc('agents.exportHandoffRecord', { sessionId: s.id, toTool: 'codex' })) as { text: string; path: string }
+    const record = await mgr.handoffs.handoffNotes.exportHandoffRecord(s.id, 'codex')
     expect(record.path).toBe(expected)
     expect(readFileSync(expected, 'utf8')).toBe(record.text)
 

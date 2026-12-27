@@ -119,7 +119,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'assistant.configure': { tool: 'claude' },
   'git.cancel': { projectId: P },
   'fs.resolve': { projectId: P, path: 'a.txt' },
-  'agents.exportHandoffRecord': { sessionId: S },
   'themes.resolve': { id: 'no-such-theme' },
   'prefs.set': { patch: {} },
   'agents.setAutoApplyVersions': { enabled: false },

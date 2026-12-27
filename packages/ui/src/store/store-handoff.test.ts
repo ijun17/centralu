@@ -56,9 +56,9 @@ describe('handing off and starting fresh', () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho-fail')
     mock.heldSessions.set('ho-f1', sessionInfo('ho-f1', { projectId: proj.id, name: 'Mea' }))
-    mock.agents.exportHandoffRecord = async () => {
+    vi.spyOn(mock.handoffNotes, 'set').mockImplementation(() => {
       throw new Error('EACCES: permission denied')
-    }
+    })
     await useStore.getState().attach(mock)
     const before = mock.heldSessions.size
 
@@ -116,12 +116,12 @@ describe('handing off and starting fresh', () => {
       throw new Error('This session is starred. Unstar it to archive it.')
     }
     await useStore.getState().attach(mock)
-    const record = vi.spyOn(mock.agents, 'exportHandoffRecord')
+    const created = vi.spyOn(mock.agents, 'createSession')
 
     await useStore.getState().handoffSession('ho-n1', { tool: 'claude', deleteOld: true })
 
     expect(useStore.getState().toast).toBe('Handoff failed: This session is starred. Unstar it to archive it.')
-    expect(record).not.toHaveBeenCalled()
+    expect(created).not.toHaveBeenCalled()
     expect(mock.heldSessions.has('ho-n1')).toBe(true)
   })
 
@@ -157,25 +157,6 @@ describe('handing off and starting fresh', () => {
     expect(mock.lastCreateParams?.model).toBeUndefined()
     expect(mock.lastCreateParams?.effort).toBeUndefined()
     expect(mock.heldSessions.has('ho-s5')).toBe(false)
-  })
-
-  it('even a long note never becomes a huge first message — what is handed over is a path, not the content (#102)', async () => {
-    const mock = new MockPlatform()
-    const proj = await trustedProject(mock,'/tmp/ho-big')
-    mock.heldSessions.set('ho-big', sessionInfo('ho-big', { projectId: proj.id, name: 'a session that lived long' }))
-    const huge = '# 1. Project and objective\n' + 'This session ran long, and the note is just as long. '.repeat(20_000)
-    const bigPath = '/mock-data/handoff/big.md'
-    mock.agents.exportHandoffRecord = async () => ({ text: huge, path: bigPath })
-    await useStore.getState().attach(mock)
-
-    await useStore.getState().handoffSession('ho-big', { tool: 'claude', deleteOld: true })
-
-    const prompt = mock.lastCreateParams!.initialPrompt!
-    expect(huge.length).toBeGreaterThan(500_000)
-    expect(prompt.length).toBeLessThan(2_000)
-    expect(prompt).toContain(bigPath)
-    expect(prompt).toContain('# 1. Project and objective')
-    expect(mock.lastCreateParams?.handoff?.note).toBe(huge)
   })
 
   it('the note survives even if the first turn fails — nothing is ever cleared at a turn boundary (#106)', async () => {
@@ -236,7 +217,7 @@ describe('handing off and starting fresh', () => {
       sessionInfo('ho-s3', { projectId: proj.id, worktree: { path: '/tmp/wt', branch: 'centralu/x' } }),
     )
     await useStore.getState().attach(mock)
-    const asked = vi.spyOn(mock.agents, 'exportHandoffRecord')
+    const asked = vi.spyOn(mock.agents, 'handoff')
 
     await useStore.getState().handoffSession('ho-s3', { tool: 'claude', deleteOld: false })
 

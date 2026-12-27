@@ -8,18 +8,13 @@ import { mockError } from './mock-error.js'
 export class HandoffMock {
   handoffNotes = new Map<string, string>()
 
-  private placeHandoffNote(s: SessionInfo, text: string): string {
+  private record(s: SessionInfo, toTool: ToolName): { text: string; path: string } {
+    const text = `# CentralU Handoff Record (automatic)\n\npredecessor "${s.name}" (${s.tool} → ${toTool}) — mock record for ${s.id}`
     const path = `/mock-data/handoff/${s.projectId ?? 'assistant'}/${s.id}.md`
     this.handoffNotes.set(path, text)
-    return path
+    return { text, path }
   }
-  readonly agents: Pick<HostCalls['agents'], 'exportHandoffRecord' | 'handoff'> = {
-    exportHandoffRecord: async ({ sessionId, toTool }) => {
-      const s = this.store.sessions.get(sessionId)
-      if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
-      const text = `# CentralU Handoff Record (automatic)\n\npredecessor "${s.name}" (${s.tool}${toTool ? ` → ${toTool}` : ''}) — mock record for ${sessionId}`
-      return { text, path: this.placeHandoffNote(s, text) }
-    },
+  readonly agents: Pick<HostCalls['agents'], 'handoff'> = {
     handoff: async ({ sessionId, tool, deleteOld }) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
@@ -39,7 +34,7 @@ export class HandoffMock {
 
   private async replace(s: SessionInfo, tool: ToolName, keeps: boolean, deleteOld: boolean): Promise<SessionInfo> {
     const { agents, sessions } = this.host()
-    const record = keeps ? await agents.exportHandoffRecord({ sessionId: s.id, toTool: tool }) : null
+    const record = keeps ? this.record(s, tool) : null
     const opening = record && {
       initialPrompt: handoffOpening(s.name, record.text, record.path),
       handoff: { from: s.name, note: record.text, fromSessionId: s.id, ...(deleteOld ? { removesOriginal: true } : {}) },
