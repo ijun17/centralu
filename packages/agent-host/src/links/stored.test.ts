@@ -7,7 +7,6 @@ import { Store } from '../dev-services/store.js'
 import type { SshTunnel } from './tunnel.js'
 import { hubSelfId } from './self-id.js'
 import { linkDepsFor, storeMirror, storeProjectDeletes, storeProjectOrder, storeRegistry, tunnelsFor } from './stored.js'
-import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
 const machine = (id: string) => ({ id, name: id, sshTarget: `${id}.lan`, remote: { shell: 'wsl' as const, wslDistro: 'Ubuntu-24.04', command: null }, addedAt: 1, acceptedVersions: null })
 
@@ -211,7 +210,7 @@ describe('the deletes the hub owes machines that were away, in the store (#2330)
   })
 
   it('is what main.ts links with: a delete kept through its deps is read by the next host on the store', () => {
-    const rest = { hub: { version: '0', protocolVersion: 1, dev: true }, mailSwitch: MAIL_SWITCH, broadcast: () => {}, terminal: () => {}, installer: {} as never, hubSelf: () => ({ id: 'x', name: 'x' }), tellPerson: () => {} }
+    const rest = { hub: { version: '0', protocolVersion: 1, dev: true }, broadcast: () => {}, terminal: () => {}, installer: {} as never, hubSelf: () => ({ id: 'x', name: 'x' }), tellPerson: () => {} }
     const store = new Store()
     linkDepsFor(store, rest).projectDeletes.write([owed('m1', 'p1')])
     expect(linkDepsFor(store, rest).projectDeletes.read()).toEqual([owed('m1', 'p1')])
@@ -262,7 +261,7 @@ describe('this host’s id (#550, and the host id in every mail address)', () =>
 
   it("makes the tunnel main.ts links with from the store: it pairs as the store's hub id, and main.ts has no tunnel of its own to give", () => {
     const record = { id: 'm1', name: 'box', sshTarget: 'box', remote: { shell: 'posix' as const }, slot: 1, addedAt: 0, acceptedVersions: null }
-    const rest = { hub: { version: '0', protocolVersion: 1, dev: true }, mailSwitch: MAIL_SWITCH, broadcast: () => {}, terminal: () => {}, installer: {} as never, hubSelf: () => ({ id: 'x', name: 'x' }), tellPerson: () => {} }
+    const rest = { hub: { version: '0', protocolVersion: 1, dev: true }, broadcast: () => {}, terminal: () => {}, installer: {} as never, hubSelf: () => ({ id: 'x', name: 'x' }), tellPerson: () => {} }
     const store = new Store()
     try {
       const deps = linkDepsFor(store, rest)

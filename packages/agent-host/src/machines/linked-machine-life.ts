@@ -41,7 +41,6 @@ const OFFER_WAIT_MS = 10_000
 
 export type MachineDeps = LinkDeps & {
   hub: MachineSide
-  mailSwitch: { rollbackCrossesMailSwitch(current: string, previous: string): boolean; mailSwitchRollbackText(machine: string, previous: string, current: string): string }
   hubMail?: boolean
   hubApps?: boolean
   onOfferAnswered?: (machineId: string) => void

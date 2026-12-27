@@ -1,7 +1,6 @@
 import { MailNotAtRest } from './delivery.js'
 import { mailLine } from './frame.js'
 import { takeInput } from './mail-accept.js'
-import { mailSwitchRollbackText, rollbackCrossesMailSwitch } from './mail-switch.js'
 import type { SessionMail } from './port.js'
 import type { ListSettings } from './untold.js'
 
@@ -21,5 +20,3 @@ export { oldWake, type OldWakeItem } from './old-wake.test-helpers.js'
 export const NOTHING_KEPT: ListSettings = { list: () => ({ read: () => [], write: () => {} }) }
 
 export const DELIVERY_STEPS: Pick<SessionMail, 'takeInput' | 'mailLine' | 'MailNotAtRest'> = { takeInput, mailLine, MailNotAtRest }
-
-export const MAIL_SWITCH: Pick<SessionMail, 'rollbackCrossesMailSwitch' | 'mailSwitchRollbackText'> = { rollbackCrossesMailSwitch, mailSwitchRollbackText }

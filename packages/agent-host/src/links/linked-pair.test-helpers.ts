@@ -15,7 +15,7 @@ import type { UpdateResumeFolder } from '../updates/updates.test-helpers.js'
 import { TOKEN, cleanups, folder, lineFor as worldLine, seedSession } from './links-world.test-helpers.js'
 import { LinkedHubs } from './linked-hubs.js'
 import { hubSelfId } from './self-id.js'
-import { mailPeers, mailReverse, MAIL_SWITCH } from '../mail/mail.test-helpers.js'
+import { mailPeers, mailReverse } from '../mail/mail.test-helpers.js'
 import { miniappsReverse } from '../miniapps/miniapps.test-helpers.js'
 import { ReverseCallTable } from './reverse-calls.js'
 import type { MachineRecord, ReverseCalls } from './link-deps.js'
@@ -41,7 +41,6 @@ export const QUICK_RETRY = { retryMs: [50, 200], client: { maxBackoffMs: 100 } }
 
 export function linksOf(store: Store, deps: Partial<MachineDeps> & Pick<MachineDeps, 'tunnelFor'>, version = APP_VERSION): Links {
   return new Links({
-    mailSwitch: MAIL_SWITCH,
     hub: { version, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: () => {},
     terminal: () => {},
