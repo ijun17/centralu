@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { nextFrames } from './fixtures/control.js'
 import { link } from './fixtures/sidebar-machines.js'
 import { openFolds } from './fixtures/folds.js'
-import { bubble, mailLine, party, PERSON, seed, twoSessions } from './fixtures/mail-lines.js'
+import { bubble, mailLine, party, PERSON, rename, seed, twoSessions } from './fixtures/mail-lines.js'
 
 const ranCall = (page: Page, sid: string, callId: string) =>
   page.evaluate(
@@ -16,7 +16,8 @@ const ranCall = (page: Page, sid: string, callId: string) =>
 test('Mail in a conversation is a bubble: the side says the direction, it tells who wrote it, and its session is a press away (#2985)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
   const fromPerson = await seed(page, { from: PERSON, to: party(sid, 'this'), body: 'Keep the *old* name.', needsReply: false })
-  const fromAgent = await seed(page, { from: party(other, 'A session with a name far longer than any bubble in this window can hold on one line of its head, however wide it is drawn'), to: party(sid, 'this'), body: 'The **draft** is ready.', needsReply: false })
+  await rename(page, other, 'A session with a name far longer than any bubble in this window can hold on one line of its head, however wide it is drawn')
+  const fromAgent = await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: 'The **draft** is ready.', needsReply: false })
   const out = await seed(page, { from: party(sid, 'this'), to: party(other, 'Parser'), body: 'Thanks.', needsReply: false })
   await page.evaluate(() => {
     const mail = (window as any).__mock.mail
@@ -181,7 +182,8 @@ test('A mail with a session on a linked computer tells the computer apart from t
   const { other, sid } = await twoSessions(page)
   const studio = await link(page, 'Studio')
   const away = await seed(page, { from: party(sid, 'this'), to: party(`${studio}.w1`, 'Work on mail on Studio'), body: 'Go on.', needsReply: false })
-  const here = await seed(page, { from: party(other, 'Work on Studio'), to: party(sid, 'this'), body: 'Done.', needsReply: false })
+  await rename(page, other, 'Work on Studio')
+  const here = await seed(page, { from: party(other, 'Work on Studio on Desk'), to: party(sid, 'this'), body: 'Done.', needsReply: false })
   await mailLine(page, sid, [away], true)
   await mailLine(page, sid, [here])
   await openFolds(page)
@@ -190,6 +192,19 @@ test('A mail with a session on a linked computer tells the computer apart from t
   await expect(bubble(page, away).getByTitle('Work on mail on Studio')).toBeVisible()
   await expect(bubble(page, here).getByTestId('mail-line-party')).toHaveText('Work on Studio')
   await expect(bubble(page, here).getByTestId('mail-line-computer')).toHaveCount(0)
+})
+
+test('A mail in an open conversation says the new name of its session as soon as it is renamed (#3021)', async ({ page }) => {
+  const { other, sid } = await twoSessions(page)
+  await rename(page, other, 'Parser')
+  const id = await seed(page, { from: party(other, 'Parser'), to: party(sid, 'this'), body: 'Done.', needsReply: false })
+  await mailLine(page, sid, [id])
+  await openFolds(page)
+  const name = bubble(page, id).getByTestId('mail-line-party')
+  await expect(name).toHaveText('Parser')
+  await rename(page, other, 'Lexer')
+  await expect(name).toHaveText('Lexer')
+  await expect(bubble(page, id).getByTitle('Open Lexer')).toBeVisible()
 })
 
 test('The computer beside a session name takes its own width, and stays whole beside a name that is cut (#3046)', async ({ page }) => {
@@ -217,6 +232,7 @@ test('The computer beside a session name takes its own width, and stays whole be
 test('In a narrow window a mail bubble writes its sender in full before the kind and the age, which take a second line (#2985)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
   await page.setViewportSize({ width: 380, height: 720 })
+  await rename(page, other, 'checkout retries')
   const id = await seed(page, { from: party(other, 'checkout retries'), to: party(sid, 'this'), body: 'The retries are capped at three, and the tests cover the last one.', needsReply: false })
   await page.evaluate(() => {
     const mail = (window as any).__mock.mail
@@ -234,6 +250,7 @@ test('In a narrow window a mail bubble writes its sender in full before the kind
 test('A mail bubble stays inside its column with an unbroken word, at a narrow width and a large text size', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 720 })
   const { other, sid } = await twoSessions(page)
+  await rename(page, other, 'A long session name that cannot fit')
   const id = await seed(page, { from: party(other, 'A long session name that cannot fit'), to: party(sid, 'this'), body: `${'x'.repeat(300)} and more words after it`, needsReply: false })
   await mailLine(page, sid, [id])
   await page.evaluate(() => (document.documentElement.style.fontSize = '24px'))
@@ -251,6 +268,7 @@ test('A mail bubble stays inside its column with an unbroken word, at a narrow w
 
 test('A mail the session sent shows once: its bubble, and not the call that sent it too (#2985)', async ({ page }) => {
   const { other, sid } = await twoSessions(page)
+  await rename(page, other, 'Parser')
   const id = await seed(page, { from: party(sid, 'this'), to: party(other, 'Parser'), body: 'The port is 8080.', needsReply: false })
   await page.evaluate((s) => (window as any).__mock.emit({ type: 'tool_call', sessionId: s, callId: 'c1', summary: { tool: 'mcp__centralu__mail', title: 'The port is 8080.', centralu: { tool: 'mail', label: 'Sent mail' } } }), sid)
   await expect(page.getByTestId('fold-summary')).toHaveText('1 tool')
