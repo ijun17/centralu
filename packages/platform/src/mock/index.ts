@@ -245,7 +245,6 @@ export class MockPlatform implements Platform {
 
   get handoffNotes() { return this.handoffMock.handoffNotes }
   set handoffNotes(value: HandoffMock['handoffNotes']) { this.handoffMock.handoffNotes = value }
-  set handoffUnknown(value: boolean) { this.handoffMock.handoffUnknown = value }
 
   get externalSessions() { return this.externalSessionsMock.externalSessions }
   set externalSessions(value: ExternalSessionsMock['externalSessions']) { this.externalSessionsMock.externalSessions = value }

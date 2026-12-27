@@ -7,7 +7,6 @@ import { mockError } from './mock-error.js'
 
 export class HandoffMock {
   handoffNotes = new Map<string, string>()
-  handoffUnknown = false
 
   private placeHandoffNote(s: SessionInfo, text: string): string {
     const path = `/mock-data/handoff/${s.projectId ?? 'assistant'}/${s.id}.md`
@@ -22,7 +21,6 @@ export class HandoffMock {
       return { text, path: this.placeHandoffNote(s, text) }
     },
     handoff: async ({ sessionId, tool, deleteOld }) => {
-      if (this.handoffUnknown) throw mockError('Unknown method: agents.handoff')
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
       const assistant = s.projectId === null && isAssistantKind(s.kind)

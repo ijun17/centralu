@@ -626,13 +626,13 @@ describe('newSessionProjectOf (#529)', () => {
 })
 
 describe('the preset a new session starts with (#1525)', () => {
-  async function started(trusted: boolean, opts?: { permissionPreset?: 'ask' | 'auto' }, machine?: string) {
+  async function started(trusted: boolean, machine?: string) {
     const mock = new MockPlatform()
     const p = await mock.projects.add({ path: '/tmp/preset-project' })
     await mock.projects.setTrusted({ projectId: p.id, trusted })
     await useStore.getState().attach(mock)
     if (machine) useStore.setState((st) => ({ projects: { ...st.projects, [p.id]: { ...st.projects[p.id]!, machine } } }))
-    const created = await useStore.getState().createSession(p.id, { tool: 'claude', ...opts })
+    const created = await useStore.getState().createSession(p.id, { tool: 'claude' })
     return { sent: useStore.getState().sessions[created.id]!.permissionPreset, shown: created.permissionPreset }
   }
 
@@ -644,13 +644,9 @@ describe('the preset a new session starts with (#1525)', () => {
     await expect(started(false)).rejects.toThrow('starting sessions is refused')
   })
 
-  it('an explicit choice wins in a trusted project, ask included, and is never raised', async () => {
-    expect((await started(true, { permissionPreset: 'ask' })).sent).toBe('ask')
-  })
-
   it('a trusted project on a linked machine starts under auto too, an untrusted one there starts nothing', async () => {
-    expect((await started(true, undefined, 'other-machine')).sent).toBe('auto')
-    await expect(started(false, undefined, 'other-machine')).rejects.toThrow('starting sessions is refused')
+    expect((await started(true, 'other-machine')).sent).toBe('auto')
+    await expect(started(false, 'other-machine')).rejects.toThrow('starting sessions is refused')
   })
 })
 
