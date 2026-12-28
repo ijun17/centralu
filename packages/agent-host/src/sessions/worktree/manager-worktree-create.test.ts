@@ -33,7 +33,7 @@ describe('worktree sessions', () => {
     ).rejects.toThrow(/project id/i)
     expect(existsSync(escaped)).toBe(false)
     await expect(
-      wtMgr.starts.createSession({ projectId: '../escaped', cwd: repo, tool: 'claude', worktree: true, permissionPreset: 'ask' }),
+      wtMgr.starts.createSession({ projectId: '../escaped', cwd: repo, tool: 'claude', worktree: true }),
     ).rejects.toThrow(/Not a project id/)
     expect(existsSync(escaped)).toBe(false)
     const branches = execFileSync('git', ['branch', '--list', 'centralu/*'], { cwd: repo, encoding: 'utf8' })
@@ -224,7 +224,7 @@ describe('worktree sessions', () => {
     expect(wtMgr.table.listSessions().map((x) => x.name)).not.toContain('Worktree manager')
     expect(wtMgr.tools.roleOf(isolated.id)).toBe('session')
     const parent = await create(false)
-    const child = await wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', worktree: true, askedBy: parent.id })
+    const child = await wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', worktree: true, askedBy: parent.id })
     expect(child.parentSessionId).toBe(parent.id)
     expect(wtMgr.tools.roleOf(parent.id)).toBe('session')
   })
@@ -349,7 +349,7 @@ describe('worktree sessions', () => {
       const s = await start('pr/occupied')
       commit(s.worktree!.path, 'occupied.txt')
       git(s.worktree!.path, 'push', '-q', 'origin', 'pr/occupied')
-      const helper = await wtMgr.starts.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
+      const helper = await wtMgr.starts.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', askedBy: s.id })
       wtMgr.sessionSettings.rename(helper.id, 'helper')
       await wtRpc('agents.deleteSession', { sessionId: s.id })
 

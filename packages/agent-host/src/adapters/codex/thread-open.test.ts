@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resumeThreadParams } from './thread-open.js'
 
-const opts = { sessionId: 's1', cwd: '/work/moved-here', permissionPreset: 'ask' as const, resumeExternalId: 'ext-1' }
+const opts = { sessionId: 's1', cwd: '/work/moved-here', resumeExternalId: 'ext-1' }
 
 describe('thread/resume params', () => {
   it("name the session's folder, so a thread whose stored folder a move left gone runs in the new one (#2532)", () => {

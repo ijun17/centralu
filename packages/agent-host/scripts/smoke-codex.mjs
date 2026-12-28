@@ -27,17 +27,12 @@ check(codexInfo?.installed === true, 'Codex detected', codexInfo?.detail)
 
 const project = await c1.call('projects.add', { path: CWD })
 const session = await c1.call('agents.createSession', {
-  projectId: project.id, cwd: CWD, tool: 'codex', permissionPreset: 'ask',
+  projectId: project.id, cwd: CWD, tool: 'codex',
   initialPrompt: 'Create a file named codex-ok.txt containing exactly: OK. Remember the codeword MELON. Then stop.',
 })
-const approval = await c1.next((e) => e.type === 'approval_request', 'approval request', 180000)
-check(true, 'S9 approval request received (session-level override of the global never)', approval.detail.kind)
-
-await c1.call('agents.respondApproval', {
-  sessionId: session.id, requestId: approval.requestId, decision: 'allow',
-})
 await c1.next((e) => e.type === 'turn_complete', 'turn complete', 180000)
-check(existsSync(join(CWD, 'codex-ok.txt')), 'S9 file actually created after approval')
+check(!c1.events.some((e) => e.type === 'approval_request'), 'S9 nothing was asked')
+check(existsSync(join(CWD, 'codex-ok.txt')), 'S9 file created')
 
 const written = (await c1.call('sessions.list', {})).find((s) => s.id === session.id)
 check(!!written?.externalId, 'thread id saved once the first turn has run', written?.externalId ?? 'none')

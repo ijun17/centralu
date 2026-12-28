@@ -27,7 +27,7 @@ describe('one conversation has one session (#3332)', () => {
   })
 
   const pulledBack = (over: Record<string, unknown> = {}) =>
-    world.rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask', resumeExternalId: 'past', importHistory: true, ...over }) as Promise<SessionInfo>
+    world.rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', resumeExternalId: 'past', importHistory: true, ...over }) as Promise<SessionInfo>
   const answer = (p: Promise<SessionInfo>) => p.then(() => 'opened', (e: Error) => e.message)
   const sessions = () => world.mgr.table.listSessions()
   const steps = async (n: number) => { for (let i = 0; i < n; i++) await Promise.resolve() }

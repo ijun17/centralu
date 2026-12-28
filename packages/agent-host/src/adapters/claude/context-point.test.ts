@@ -32,7 +32,7 @@ const { modelWindow } = await import('./turn-ending.js')
 
 async function reading(opts: Record<string, unknown>): Promise<Extract<NormalizedEvent, { type: 'context_update' }> | undefined> {
   const events: NormalizedEvent[] = []
-  const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'c1', cwd: '/tmp', permissionPreset: 'ask', ...opts }, (e) => events.push(e))
+  const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'c1', cwd: '/tmp', ...opts }, (e) => events.push(e))
   await eventually(() => cli.release !== null)
   cli.release?.()
   cli.release = null

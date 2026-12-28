@@ -1,4 +1,4 @@
-import { errorMessage, alwaysAllowKey } from '@cc/protocol/client'
+import { errorMessage } from '@cc/protocol/client'
 import { unsettled } from '../settledHere.js'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 
@@ -17,28 +17,16 @@ type AnswerActions = Pick<
 >
 
 export const answerActions = (set: StoreSet, get: StoreGet): AnswerActions => ({
-  async respondApproval(sessionId, requestId, decision, scope) {
+  async respondApproval(sessionId, requestId, decision) {
     const pending = get().sessions[sessionId]?.pendingApproval
     const flight = inFlightKey(sessionId, requestId)
     if (get().approvalsInFlight[flight] || pending?.requestId !== requestId) return
     set((s) => ({ approvalsInFlight: { ...s.approvalsInFlight, [flight]: true }, settledHere: { id: flight } }))
-    const matcher = (decision === 'always' && pending && alwaysAllowKey(pending.detail)) || undefined
     try {
-      const { used } = await get().platform!.agents.respondApproval({ sessionId, requestId, decision, scope, matcher })
+      const { used } = await get().platform!.agents.respondApproval({ sessionId, requestId, decision })
       if (!used) return
-      if (decision === 'always') {
-        const access = pending?.detail.kind === 'project_access' ? pending.detail : null
-        set({
-          toast: access
-            ?
-              `Always allowed: ${access.from.name} → ${access.to.name}.`
-            : matcher
-              ? `Always allow in ${scope === 'project' ? 'this project' : 'this session'}: ${matcher}`
-              : 'Allowed once — this kind of request cannot be always-allowed yet',
-        })
-      }
       const changing =
-        decision !== 'deny' && (pending?.detail.kind === 'file_edit' || pending?.detail.kind === 'command')
+        decision === 'allow' && (pending?.detail.kind === 'file_edit' || pending?.detail.kind === 'command')
       const projectId = get().sessions[sessionId]?.projectId
       if (changing && projectId) get().refreshProjectGit(projectId)
     } catch (e) {

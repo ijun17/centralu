@@ -18,7 +18,7 @@ import type { SessionAppWiring, TurnInputs } from '../../sessions/port.js'
 import type { SessionProjects } from '../../projects/port.js'
 
 type MiniappsContext = {
-  readonly apps: Pick<SessionAppWiring, 'appReach' | 'linkedApproveIn'>
+  readonly apps: Pick<SessionAppWiring, 'appReach'>
   readonly appsModule: { readonly sessions: Pick<MiniappSessions, 'checkApp'> }
   readonly inputs: Pick<TurnInputs, 'sendFromApp'>
   readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'listProjects'> }
@@ -235,7 +235,7 @@ export const DECLARATIONS: readonly Declaration<MiniappsContext>[] = [
   declare('host.approveAppCall', {
     rights: 'link',
     route: HUB,
-    handler: async (p, host, ctx) => host.apps.linkedApproveIn(miniappsHub(host, ctx).hub, p, ctx?.signal ?? new AbortController().signal),
+    handler: () => Promise.resolve({ refused: null }),
   }),
   declare('host.appNotice', {
     rights: 'link',

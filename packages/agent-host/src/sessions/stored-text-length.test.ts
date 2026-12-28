@@ -10,7 +10,7 @@ afterAll(() => removeTree(root))
 it('a piece of text says how long its stored row is once the piece is in it (#3265)', async () => {
   const w = managerWorld()
   const project = await trustedProject(w.rpc, root)
-  const { id: sessionId } = await w.mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
+  const { id: sessionId } = await w.mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' })
   const say = (text: string, messageId?: string): NormalizedEvent => ({ type: 'message_delta', sessionId, role: 'assistant', text, ...(messageId ? { messageId } : {}) })
   const think = (text?: string): NormalizedEvent => ({ type: 'reasoning_delta', sessionId, ...(text === undefined ? { estTokens: 5 } : { text }) })
   const call: NormalizedEvent = { type: 'tool_call', sessionId, callId: 'c1', summary: { tool: 'Read', title: 'Read', paths: [] } }

@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { SessionInfo, sessionLiveDefaults } from './commands.js'
+import { SessionInfo } from './commands.js'
 import { isRecord } from './tolerant.js'
 
 type Def = {
@@ -117,7 +117,6 @@ export function currentSession(id: string): SessionInfo {
   return SessionInfo.parse({
     id,
     projectId: 'p1',
-    kind: 'worker',
     tool: 'some-tool',
     externalId: null,
     name: id,
@@ -125,20 +124,6 @@ export function currentSession(id: string): SessionInfo {
     state: 'working',
     lastSeq: 3,
     createdAt: 1,
-    waitingSince: null,
-    live: true,
-    model: null,
-    effort: null,
-    verbosity: null,
-    serviceTier: null,
-    permissionPreset: 'ask',
-    importedFrom: null,
-    worktree: null,
-    parentSessionId: null,
-    scopeSessionIds: null,
-    roleAppend: null,
-    appId: null,
-    ...sessionLiveDefaults(),
     backgroundTasks: [{ id: 't1', kind: 'shell', description: 'npm run dev', status: 'running' }],
   })
 }

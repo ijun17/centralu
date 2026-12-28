@@ -30,9 +30,6 @@ class Handle implements SessionHandle {
   send(text: string) {
     sentToAgent.set(this.sessionId, [...(sentToAgent.get(this.sessionId) ?? []), text])
   }
-  respondApproval() {
-    return false
-  }
   interrupt() {}
   async dispose() {}
 }
@@ -100,7 +97,7 @@ async function start(idleMs = 60_000, limits: Partial<InlineLimits> = {}, maxFai
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt, usedIn, views, inlineViews: inline })
   projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
-  const session = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
+  const session = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude' })) as SessionInfo
   const apps = mgr.apps.sessionAppsHub()!.liveFor(session.id)!
   await apps.tools('app-viewer')
   return { sessionId: session.id, apps }

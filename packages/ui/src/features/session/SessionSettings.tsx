@@ -5,8 +5,6 @@ import { NameAndNote } from '../../components/NameAndNote.jsx'
 import {
   autoCompactOf,
   listedModel,
-  PermissionPreset,
-  PRESET_WORDS,
   type AdapterCapabilities,
   type ModelOption,
   type ToolName,
@@ -15,8 +13,6 @@ import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { useStore } from '../../store/store.js'
 import { useToolMeta } from '../../store/selectors.js'
-
-const PRESETS = PermissionPreset.options.map((value) => ({ value, ...PRESET_WORDS[value] }))
 
 export function useModels(
   tool: ToolName,
@@ -104,7 +100,6 @@ export function SessionSettings({
   effort,
   verbosity,
   serviceTier,
-  preset,
   live,
   onOpenChange,
 }: {
@@ -114,7 +109,6 @@ export function SessionSettings({
   effort: string | null
   verbosity: string | null
   serviceTier: string | null
-  preset: PermissionPreset
   live: boolean
   onOpenChange?: (open: boolean) => void
 }) {
@@ -175,7 +169,6 @@ export function SessionSettings({
     effort,
     verbosity && `${verbosity} verbosity`,
     serviceTier && (current?.tiers.find((t) => t.id === serviceTier)?.name ?? serviceTier),
-    PRESETS.find((p) => p.value === preset)?.label,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -192,7 +185,7 @@ export function SessionSettings({
         title={
           reason
             ? `Could not load models: ${reason}`
-            : 'Model, effort, permissions — applies from the next turn'
+            : 'Model, effort: applies from the next turn'
         }
         className="flex h-6.5 min-w-0 cursor-pointer items-center gap-1 rounded-full border border-line px-2.5 text-xs text-ink-muted transition-colors hover:bg-surface-hover/50 hover:text-ink"
       >
@@ -310,19 +303,6 @@ export function SessionSettings({
               </p>
             </MenuSection>
           )}
-
-          <MenuSection label="Permissions">
-            {PRESETS.map((p) => (
-              <MenuRow
-                key={p.value}
-                testId={`settings-preset-${p.value}`}
-                label={p.label}
-                hint={p.hint}
-                selected={p.value === preset}
-                onPick={() => choose({ permissionPreset: p.value })}
-              />
-            ))}
-          </MenuSection>
 
         </div>
       </Menu>

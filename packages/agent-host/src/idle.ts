@@ -20,13 +20,8 @@ export function hostBusy(s: ActivitySnapshot): boolean {
   return s.terminals > 0 || s.commandRuns > 0 || (s.signIns ?? 0) > 0 || s.sessions.some(busyNow)
 }
 
-export function hostBusyBesides(s: ActivitySnapshot, sessionId: string): boolean {
-  return hostBusy({ ...s, sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, state: 'waiting_input' as const } : x)) })
-}
-
-export function updateAtRest(i: { automatic: boolean; draining: boolean; activity: ActivitySnapshot; besides?: string }): boolean {
-  if (!i.automatic || i.draining) return false
-  return !(i.besides === undefined ? hostBusy(i.activity) : hostBusyBesides(i.activity, i.besides))
+export function updateAtRest(i: { automatic: boolean; draining: boolean; activity: ActivitySnapshot }): boolean {
+  return i.automatic && !i.draining && !hostBusy(i.activity)
 }
 
 const COUNTED = { approval: 'approvals', question: 'questions', turn: 'working', background: 'background' } as const satisfies Record<BusyReason, keyof HostActivity>

@@ -48,7 +48,7 @@ export abstract class AcpAdapter implements AgentAdapter {
   readonly readCostsAProcess = true
 
   launchSettingsFingerprint(settings: LaunchSettings): string {
-    return JSON.stringify({ v: 1, cwd: settings.cwd, permission: settings.permissionPreset, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles })
+    return JSON.stringify({ v: 1, cwd: settings.cwd, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles })
   }
 
   listExternalSessions(cwd: string, limit: number): Promise<ExternalSessionSummary[]> {

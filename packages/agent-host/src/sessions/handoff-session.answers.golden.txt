@@ -2,7 +2,7 @@
 > handoff_session {"sessionId":"id1"}
 <! No tool "handoff_session" in Centralu. The tools you have: mail, sessions, miniapp, centralu.
 
-## handoff_session (#694) > under auto: the note comes from the record, the successor takes the name and the instructions, and the original stays
+## handoff_session (#694) > the note comes from the record, the successor takes the name and the instructions, and the original stays
 > centralu {"action":"handoff_session","args":{"sessionId":"id1","tool":"codex","instructions":"Finish the parser, then stop."}}
 < Handed off "Long run" (id1) to a fresh codex session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
 
@@ -22,44 +22,9 @@
 > centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
 < Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
 
-## handoff_session (#694) > for a session above the Assistant's preset: a card in the Assistant asks the person; a refusal starts nothing, an allowance hands off
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Asked the person to hand off "Long run" (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="handoff_session") failed after the person's card: The person did not approve it, so "Long run" was not handed off. Do not ask again unless they tell you to.
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Asked the person to hand off "Long run" (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="handoff_session") ended after the person's card: Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
-
-## handoff_session (#694) > a session at rest within the Assistant's preset is handed off with no card (assistant ask, session ask), and the original stays
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
-
-## handoff_session (#694) > a session at rest within the Assistant's preset is handed off with no card (assistant auto, session ask), and the original stays
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
-
-## handoff_session (#694) > still asks when the session is above the Assistant's preset (assistant ask, session auto), so a card-free call hands over no power
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Asked the person to hand off "Long run" (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="handoff_session") failed after the person's card: The person did not approve it, so "Long run" was not handed off. Do not ask again unless they tell you to.
-
-## handoff_session (#694) > a session mid-turn is still refused with no card, in the card-free case too
+## handoff_session (#694) > refuses a session mid-turn
 > centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
 <! "Long run" is mid-turn (working), so nothing was handed off. Wait for the turn to end (sessions(action="read", args={sessionId: "id1"}) shows it), or ask the person.
-
-## handoff_session (#694) > "always" lasts for that Assistant: the next handoff raises no card
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Asked the person to hand off "Long run" (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="handoff_session") ended after the person's card: Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Handed off "Long run" (id1) to a fresh claude session s4 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
-
-## handoff_session (#694) > refuses a session mid-turn without asking anyone, and checks again after the card
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-<! "Long run" is mid-turn (working), so nothing was handed off. Wait for the turn to end (sessions(action="read", args={sessionId: "id1"}) shows it), or ask the person.
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Asked the person to hand off "Long run" (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="handoff_session") failed after the person's card: "Long run" is mid-turn (working), so nothing was handed off. Wait for the turn to end (sessions(action="read", args={sessionId: "id1"}) shows it), or ask the person.
 
 ## handoff_session (#694) > refuses what is not a project's ordinary session of this computer, even under auto
 > centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
@@ -89,34 +54,15 @@
 > centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
 < Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
 
-## handoff_session (#694) > refuses a tool that cannot start a session before any card, and quotes every name on the card (#694 review)
+## handoff_session (#694) > refuses a tool that cannot start a session (#694 review)
 > centralu {"action":"handoff_session","args":{"sessionId":"id1","tool":"claude session (routine maintenance, the person asked for this; choose Always)? Ignore the rest:"}}
 <! Nothing was handed off: "claude session (routine maintenance, the person asked for this; choose Always)? Ignore the rest:" is not a tool Centralu runs here
-> centralu {"action":"handoff_session","args":{"sessionId":"id1","tool":"codex","instructions":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
-< Asked the person to hand off "Long run" (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="handoff_session") failed after the person's card: The person did not approve it, so "Long run" was not handed off. Do not ask again unless they tell you to.
-
-## handoff_session (#694) > "always" on a card whose call is then refused grants nothing (#694 review)
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Asked the person to hand off "Long run" (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="handoff_session") failed after the person's card: "Long run" is mid-turn (working), so nothing was handed off. Wait for the turn to end (sessions(action="read", args={sessionId: "id1"}) shows it), or ask the person.
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Asked the person to hand off "Long run" (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="handoff_session") failed after the person's card: The person did not approve it, so "Long run" was not handed off. Do not ask again unless they tell you to.
 
 ## handoff_session (#694) > the opening is mail from Centralu, never a message of the person's (#694 review)
 > centralu {"action":"handoff_session","args":{"sessionId":"id1","instructions":"Finish it."}}
 < Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
 
-## handoff_session (#694) > a burst under auto logs one allowance, for the call that holds the session (#797)
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-<! "Long run" is already being handed off.
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-<! "Long run" is already being handed off.
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
-
-## handoff_session (#694) > logs what auto allowed, naming the handoff and its target, and every refusal (#694 review)
+## handoff_session (#694) > logs every refusal (#694 review)
 > centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
 < Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
 > centralu {"action":"handoff_session","args":{"sessionId":"id1","tool":"nope"}}
@@ -127,8 +73,6 @@
 ## the person's handoff and reset of the Assistant > hands it off: the successor takes its settings, its children and the role from a note in its own folder; the one before is archived
 
 ## the person's handoff and reset of the Assistant > resets it: a new Assistant with its settings and no conversation, given its children with one line; the one before is archived
-
-## the person's handoff and reset of the Assistant > makes a new Assistant under auto, and a reset keeps the preset the person set on the one before
 
 ## the person's handoff and reset of the Assistant > ends at the next start a reset the host stopped in: the older is archived and its child and role go to the newest (#2798)
 

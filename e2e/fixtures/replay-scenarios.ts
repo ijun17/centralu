@@ -1,13 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PermissionPreset, type ToolName } from '@cc/protocol'
+import type { ToolName } from '@cc/protocol'
 import { recordedScenarios, recordingFile, REPLAYED } from '../../packages/agent-host/src/adapters/frames/replay-agent.test-helpers.js'
 import { inFolder, loadRecording, type Recording } from '../../packages/agent-host/src/adapters/frames/replay.test-helpers.js'
 import { scenariosFor } from '../../packages/agent-host/src/adapters/frames/scenarios.test-helpers.js'
 import { CENTRALU_MCP_NAME } from '../../packages/agent-host/src/adapters/contract/tool-contract.js'
 import { openFolds } from './folds.js'
 import { openSession, type ReplayHost, type ReplayRun, startReplayHost } from './replay-host.js'
-
-type Decision = 'allow' | 'deny' | 'always'
 
 export type Held = {
   steps: ({ kind: 'prompt'; text: string; during?: boolean } | { kind: 'stop'; after?: 'thinking' | 'text' } | { kind: 'restart' })[]
@@ -169,7 +167,6 @@ export type Seen = { folds: string[] }
 export type Replay = {
   tool: ToolName
   scenario: string
-  cards?: Decision[]
   stopAt?: 'thinking' | 'folded'
   shows?(page: Page, held: Held, seen: Seen): Promise<void>
   between?(page: Page, step: number): Promise<void>
@@ -190,34 +187,22 @@ const POLL = { timeout: 15_000, intervals: [50, 100, 250] }
 
 const MARK = '<mark>'
 
-const approvals = (page: Page) => page.getByTestId('msg-approval-log').allInnerTexts().then((rows) => rows.map(text))
 const folds = (page: Page) => page.getByTestId('fold-line').allInnerTexts().then((rows) => rows.map(text))
 
-type Answers = { cards: Decision[]; picks: string[] }
-
-async function settled(page: Page, answers: Answers): Promise<void> {
-  const card = page.getByTestId('approval-card')
+async function settled(page: Page, picks: string[]): Promise<void> {
   const question = page.getByTestId('question-card')
   for (;;) {
-    await expect.poll(async () => ((await card.count()) + (await question.count()) > 0 ? 'card' : (await page.getByTestId('turn-state').count()) === 0 ? 'idle' : 'busy'), POLL).not.toBe('busy')
-    if ((await question.count()) > 0) {
-      const pick = answers.picks.shift()
-      if (!pick) throw new Error(`a card asked ${await question.innerText()} and the recording holds no answer to it`)
-      await question.getByTestId('question-option').filter({ hasText: pick }).first().click({ timeout: 10_000 })
-      await expect(question).toHaveCount(0)
-      continue
-    }
-    if ((await card.count()) === 0) return
-    const decision = answers.cards.shift()
-    const detail = await card.getByTestId('approval-detail').innerText()
-    if (!decision) throw new Error(`a card asked for ${detail} and the entry has no answer for it`)
-    await card.getByTestId(`approve-${decision}`).click({ timeout: 10_000 })
-    await expect(card.filter({ hasText: detail })).toHaveCount(0)
+    await expect.poll(async () => ((await question.count()) > 0 ? 'card' : (await page.getByTestId('turn-state').count()) === 0 ? 'idle' : 'busy'), POLL).not.toBe('busy')
+    if ((await question.count()) === 0) return
+    const pick = picks.shift()
+    if (!pick) throw new Error(`a card asked ${await question.innerText()} and the recording holds no answer to it`)
+    await question.getByTestId('question-option').filter({ hasText: pick }).first().click({ timeout: 10_000 })
+    await expect(question).toHaveCount(0)
   }
 }
 
 async function play(page: Page, replay: Replay, held: Held, run: ReplayRun): Promise<void> {
-  const answers: Answers = { cards: [...(replay.cards ?? [])], picks: [...held.answers] }
+  const picks = [...held.answers]
   const input = page.getByTestId('prompt-input')
   for (const [i, step] of held.steps.entries()) {
     if (step.kind === 'stop') {
@@ -227,7 +212,7 @@ async function play(page: Page, replay: Replay, held: Held, run: ReplayRun): Pro
       }[replay.stopAt ?? 'thinking']
       await expect(cue.first()).toBeVisible()
       await page.getByTestId('turn-stop').press('Enter', { timeout: 10_000 })
-      await settled(page, answers)
+      await settled(page, picks)
       continue
     }
     if (step.kind === 'restart') {
@@ -241,10 +226,12 @@ async function play(page: Page, replay: Replay, held: Held, run: ReplayRun): Pro
     if (step.text.startsWith('/')) await input.press('Enter')
     await input.press('Enter')
     const next = held.steps[i + 1]
-    if (next?.kind !== 'stop' && !(next?.kind === 'prompt' && next.during)) await settled(page, answers)
+    if (next?.kind !== 'stop' && !(next?.kind === 'prompt' && next.during)) await settled(page, picks)
     await replay.between?.(page, i)
   }
-  expect(answers, 'every answer the entry and the recording hold was asked for').toEqual({ cards: [], picks: [] })
+  expect(picks, 'every answer the recording holds was asked for').toEqual([])
+  await expect(page.getByTestId('approval-card')).toHaveCount(0)
+  await expect(page.getByTestId('msg-approval-log')).toHaveCount(0)
 }
 
 async function expectPane(page: Page, held: Held): Promise<Seen> {
@@ -291,31 +278,15 @@ export const REPLAYS: Replay[] = [
   {
     tool: 'claude',
     scenario: 'basic',
-    cards: ['allow'],
     async shows(page, _held, seen) {
       expect(seen.folds).toEqual(['1 tool'])
-      expect(await approvals(page)).toEqual([expect.stringMatching(/^Allowed · .*probe\.txt/)])
     },
   },
   {
     tool: 'claude',
     scenario: 'tools',
-    cards: ['allow', 'allow'],
     async shows(page, _held, seen) {
-      expect(await approvals(page)).toEqual([expect.stringMatching(/^Allowed · .*note\.txt/), 'Allowed · touch tools-done.txt'])
-      expect(seen.folds).toEqual(['2 tools', '1 tool'])
-    },
-  },
-  {
-    tool: 'claude',
-    scenario: 'approval',
-    cards: ['allow', 'deny', 'always'],
-    async shows(page, held, seen) {
-      expect(await approvals(page)).toEqual(['Allowed · touch probe-1.txt', 'Denied · touch probe-2.txt', 'Allowed · touch probe-3.txt'])
-      expect(seen.folds.filter((f) => / failed$/.test(f))).toEqual(['1 tool 1 failed'])
-      expect(held.steps.filter((s) => s.kind === 'prompt')).toHaveLength(4)
-      expect((await cardTexts(page)).filter((c) => c.includes('touch probe-3.txt'))).toHaveLength(2)
-      expect((await approvals(page)).filter((a) => a.includes('probe-3'))).toHaveLength(1)
+      expect(seen.folds).toEqual(['3 tools'])
     },
   },
   {
@@ -391,13 +362,7 @@ export const REPLAYS: Replay[] = [
       expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Find mini apps', 'Mini app', 'Called a mini app'])
     },
   },
-  {
-    tool: 'claude',
-    scenario: 'plan',
-    async shows(page) {
-      expect(await approvals(page)).toEqual([])
-    },
-  },
+  { tool: 'claude', scenario: 'plan' },
   { tool: 'claude', scenario: 'powershell' },
   {
     tool: 'claude',
@@ -456,16 +421,6 @@ export const REPLAYS: Replay[] = [
     scenario: 'basic',
     async shows(page, _held, seen) {
       expect(seen.folds).toEqual(['1 thought', '1 tool'])
-      expect(await approvals(page)).toEqual([])
-    },
-  },
-  {
-    tool: 'codex',
-    scenario: 'approval',
-    cards: ['allow', 'deny', 'always'],
-    async shows(page, _held, seen) {
-      expect(await approvals(page)).toEqual([expect.stringMatching(/^Allowed · .*touch probe-1\.txt'?$/), expect.stringMatching(/^Denied · .*touch probe-2\.txt'?$/), expect.stringMatching(/^Allowed · .*touch probe-3\.txt \.'?$/)])
-      expect(seen.folds.map((f) => f.replace(/\d+ thoughts? · /, '')).filter((f) => f.includes('tool'))).toEqual(['1 tool', '1 tool 1 failed', '1 tool', '1 tool'])
     },
   },
   { tool: 'codex', scenario: 'big-output', shows: oneLongAnswer },
@@ -612,9 +567,7 @@ export const REPLAYS: Replay[] = [
 const NOT_PLAYED: Record<string, string> = {
   'claude/steered': 'its second input is a mail the host hands over during the turn; the replay host has no other session to send it, and mail-order.test plays it through the host to the order of the lines',
   'claude/steered-stopped': 'its second input is a mail the host hands over during the turn; the replay host has no other session to send it, and mail-order.test plays it through the host to the one line it shows',
-  'claude/interrupt-approval': 'the screen has no Stop while a card is open: the person answers the card, which the approval scenario plays',
   'claude/question-declined': 'the screen has no Stop while a question card is open: it is answered by an option or by words, which the question scenario plays',
-  'codex/interrupt-approval': 'the screen has no Stop while a card is open: the person answers the card, which the approval scenario plays',
   'codex/centralu-wake': 'the second turn is started by the host from a mail that another session answers with; the replay host has no other session to send it, and the words typed as a person would be drawn as theirs, not as a mail',
   'codex/centralu-compact-real': 'the host starts the compaction (thread/compact/start) after the agent calls Centralu\'s compact_self, and a replay host never serves that call (the bridge is the recording host\'s); playing it would mean typing /compact, which draws a bubble the real session never draws, and the host-started compaction would go unexercised',
   'codex/goal-set':
@@ -660,8 +613,7 @@ export function replayTests(): void {
       try {
         await page.setViewportSize({ width: 1280, height: 3000 })
         await page.goto('/')
-        const preset = PermissionPreset.safeParse(recording.header.preset)
-        sessionId = await openSession(page, host, replay.scenario, replay.tool, preset.success ? preset.data : (scenariosFor(replay.tool).find((s) => s.name === replay.scenario)?.preset ?? 'ask'))
+        sessionId = await openSession(page, host, replay.scenario, replay.tool)
         await play(page, replay, held, run)
         const seen = await expectPane(page, held)
         await replay.shows?.(page, held, seen)

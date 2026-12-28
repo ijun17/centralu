@@ -21,9 +21,6 @@ class Handle implements SessionHandle {
     if (version) emit({ type: 'agent_version', sessionId, version })
   }
   send() {}
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   async dispose() {
     this.disposed = true
@@ -99,7 +96,7 @@ describe('moving a session to a newly installed CLI (#297)', () => {
     const a = host(adapter)
     await a.svc.check(true)
     const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     const agent = adapter.created.at(-1)!
     agent.emit({ type: 'background_tasks', sessionId: s.id, live: [{ id: 't1', kind: 'shell', description: 'sleep 100', status: 'running' }] })
     adapter.cli = '2.1.290'
@@ -122,7 +119,7 @@ describe('moving a session to a newly installed CLI (#297)', () => {
       a.svc.setAutoApply(false)
       await a.svc.check(true)
       const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-      const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+      const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
       adapter.cli = '2.1.290'
       await a.svc.check(true)
       const before = a.events.length
@@ -147,7 +144,7 @@ describe('a session start while its CLI is being updated (#2985)', () => {
     a.svc.setAutoApply(false)
     await a.svc.check(true)
     const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-    const create = () => a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' }) as Promise<{ id: string }>
+    const create = () => a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' }) as Promise<{ id: string }>
     const begin = () => {
       let resolve = (_ran: boolean) => {}
       running = new Promise((r) => (resolve = r))

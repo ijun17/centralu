@@ -76,9 +76,9 @@ export async function startReplayHost(scenarios: readonly string[]): Promise<Rep
   }
 }
 
-export async function openSession(page: Page, replay: ReplayHost, scenario: string, tool: ToolName, preset: string): Promise<string> {
+export async function openSession(page: Page, replay: ReplayHost, scenario: string, tool: ToolName): Promise<string> {
   const cwd = replay.folder(scenario)
-  const made = (await hostCall(replay.host.port, 'agents.createSession', { projectId: replay.projectId(scenario), cwd, tool, permissionPreset: preset }, REPLAY_TOKEN)).result as { id: string }
+  const made = (await hostCall(replay.host.port, 'agents.createSession', { projectId: replay.projectId(scenario), cwd, tool }, REPLAY_TOKEN)).result as { id: string }
   await page.getByTestId(`session-row-${made.id}`).click()
   await expect(page.getByTestId('prompt-input')).toBeVisible()
   return made.id

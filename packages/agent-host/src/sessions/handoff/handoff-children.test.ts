@@ -42,10 +42,10 @@ function host(updateResume?: UpdateResumeFolder) {
   return { mgr, claude }
 }
 
-async function parentOf(h: ReturnType<typeof host>, preset: 'ask' | 'auto' = 'ask') {
+async function parentOf(h: ReturnType<typeof host>) {
   const project = await h.mgr.projects.creation.addProject(root)
   h.mgr.projects.registry.setProjectTrusted(project.id, true)
-  const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: preset })).id
+  const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })).id
   h.mgr.sessionSettings.rename(parent, 'Planner')
   return { project: project.id, parent }
 }
@@ -64,9 +64,8 @@ async function taken(h: ReturnType<typeof host>, child: string) {
 
 async function handOff(h: ReturnType<typeof host>, project: string, parent: string, deleteOld = true, says = deleteOld) {
   await writeHandoffNote(project, parent, 'NOTE BODY: where things stand')
-  const preset = h.mgr.table.listSessions().find((s) => s.id === parent)!.permissionPreset
   const heir = (await h.mgr.starts.createSession({
-    projectId: project, cwd: root, tool: 'claude', permissionPreset: preset,
+    projectId: project, cwd: root, tool: 'claude',
     initialPrompt: 'You are taking over. Read the note.',
     handoff: { from: 'Planner', note: 'NOTE BODY: where things stand', fromSessionId: parent, ...(says ? { removesOriginal: true } : {}) },
   })).id
@@ -112,7 +111,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     await startChild(h, parent, 'long work')
     const record = await h.mgr.handoffs.handoffNotes.exportHandoffRecord(parent, 'claude')
     await h.mgr.starts.createSession({
-      projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', initialPrompt: 'You are taking over. Read the note.',
+      projectId: project, cwd: root, tool: 'claude', initialPrompt: 'You are taking over. Read the note.',
       handoff: { from: 'Planner', note: record.text, fromSessionId: parent },
     })
 
@@ -138,7 +137,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
       finished.push(child)
     }
     const working = await startChild(h, parent, 'long work')
-    const stranger = (await h.mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+    const stranger = (await h.mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude' })).id
     const heir = await handOff(h, project, parent, false)
 
     const archive = (id: string) => h.mgr.assistantSlot.runCentraluTool(heir, 'sessions', { action: 'archive', args: { sessionId: shortId(id) } })
@@ -185,7 +184,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     if (withWorking) h.mgr.sessionSettings.rename(await startChild(h, parent, 'long work'), 'Port the parser')
     await writeHandoffNote(project, parent, 'NOTE BODY: where things stand')
     const heir = (await h.mgr.starts.createSession({
-      projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', initialPrompt: 'You are taking over. Read the note.',
+      projectId: project, cwd: root, tool: 'claude', initialPrompt: 'You are taking over. Read the note.',
       handoff: { from: 'Planner', note: 'NOTE BODY: where things stand', fromSessionId: parent },
       handedOffBy: { sessionId: 'orc', told: (successorId) => ({ by: 'Orc', tool: 'claude', successorId }) },
     })).id
@@ -208,8 +207,8 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const h = host()
     const project = await h.mgr.projects.creation.addProject(root)
     h.mgr.projects.registry.setProjectTrusted(project.id, true)
-    const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'auto' })).id
-    const other = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+    const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })).id
+    const other = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })).id
     h.mgr.table.writeSession(h.mgr.table.sessionInfo(other)!, { parentSessionId: parent })
     h.mgr.sessionSettings.rename(other, 'Docs')
     await h.mgr.inputs.send(other, 'tidy the docs')
@@ -364,7 +363,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const child = await settledChild(h, parent)
     await writeHandoffNote(project, first, 'SECOND NOTE')
     const second = (await h.mgr.starts.createSession({
-      projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', initialPrompt: 'Take over.',
+      projectId: project, cwd: root, tool: 'claude', initialPrompt: 'Take over.',
       handoff: { from: 'Planner', note: 'SECOND NOTE', fromSessionId: first, removesOriginal: true },
     })).id
     await h.mgr.archive.trash.trashSession(first)
@@ -404,7 +403,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const older = await handOff(h, project, parent, false)
     await writeHandoffNote(project, older, 'SECOND NOTE')
     const olderHeir = (await h.mgr.starts.createSession({
-      projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', initialPrompt: 'Take over.',
+      projectId: project, cwd: root, tool: 'claude', initialPrompt: 'Take over.',
       handoff: { from: 'Planner', note: 'SECOND NOTE', fromSessionId: older },
     })).id
     await h.mgr.archive.trash.trashSession(older)
@@ -421,7 +420,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const h = host()
     const { project, parent } = await parentOf(h)
     const child = await settledChild(h, parent)
-    const other = (await h.mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+    const other = (await h.mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude' })).id
     const theirs = await settledChild(h, other, 'Their notes')
     await h.mgr.archive.trash.trashSession(child)
     await h.mgr.archive.trash.trashSession(theirs)

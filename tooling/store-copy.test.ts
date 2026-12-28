@@ -102,7 +102,7 @@ describe('the fence', () => {
     hosts.push(host)
     const port = await host.ready
     await rpc(port, token, 'projects.setTrusted', { projectId: project.id, trusted: true })
-    await rpc(port, token, 'agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' }).catch(() => {})
+    await rpc(port, token, 'agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude' }).catch(() => {})
     await expect.poll(() => stubStarts(fence).some((s) => s.name === 'claude' && s.argv.includes('--output-format')), { timeout: 30_000 * SLOW }).toBe(true)
   }, 90_000 * SLOW)
 })

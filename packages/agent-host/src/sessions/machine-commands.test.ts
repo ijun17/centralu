@@ -440,9 +440,8 @@ describe('remove_machine', () => {
     expect(ops.changes()).toEqual([['remove', 'laptop']])
   })
 
-  it('removes nothing when the person denies it, and asks again under auto', async () => {
+  it('removes nothing when the person denies it', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
     const { r } = await answered(orc.id, 'remove_machine', { machine: 'laptop' }, 'deny')
     expect(r.isError).toBe(true)
     expect(ops.changes()).toEqual([])
@@ -665,10 +664,9 @@ describe('rollback_machine', () => {
     expect(r.r.text).toBe('Nothing changed: fatal: invalid reference: main.')
   })
 
-  it('asks again under auto, and "always" rolls back this one and remembers nothing', async () => {
+  it('asks each time, and "always" rolls back this one and remembers nothing', async () => {
     ops.patch({ install: installed })
     const orc = await mgr.assistantSlot.assistant()
-    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
     const first = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'always')
     expect(first.r.isError).toBeFalsy()
     const second = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'deny')

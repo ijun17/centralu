@@ -23,7 +23,7 @@
 > centralu {"action":"add_project","args":{"path":"code/site"}}
 <! Nothing was added: Give the folder's full path: "code/site" is not one.
 
-## add_project on this computer > asks under auto too: an existing folder is never added without the person
+## add_project on this computer > an existing folder is never added without the person
 > centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/plain"}}
 < Asked the person to add "<tmp>/cc-addproj-XXXXXX/plain" as a project (a card in their window). You are told when they answer; end your turn.
 ! notice: centralu(action="add_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.

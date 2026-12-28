@@ -73,7 +73,6 @@ export class SessionStore {
       s.effort = event.effort
       s.verbosity = event.verbosity
       s.serviceTier = event.serviceTier ?? null
-      if (event.permissionPreset) s.permissionPreset = event.permissionPreset
     }
   }
 

@@ -42,13 +42,10 @@ export const hostResults = {
   'machines.uninstall': MachineUninstallResult,
   'machines.autostart': MachineAutostartResult,
   'machines.activity': z.object({ activity: HostActivity.nullable() }),
-  'machines.hubAuto': z.object({ state: z.enum(['on', 'off', 'unreachable']) }),
   'host.activity': HostActivity,
   'host.sessions': z.array(HostSessionRow),
   'host.readSession': HostReadSessionResult,
   'host.recall': z.array(HostRecallHit),
-  'host.hubAuto': z.object({ allowed: z.boolean() }),
-  'host.setHubAuto': z.object({ allowed: z.boolean() }),
   'host.credentials': z.object({
     credentials: z
       .array(z.object({ id: z.string().max(16), label: z.string().max(80), created: z.number(), replaced: z.boolean().catch(false).default(false), gone: z.boolean().optional(), check: z.string().max(64).optional(), publicKey: z.string().max(64).optional().catch(undefined) }))

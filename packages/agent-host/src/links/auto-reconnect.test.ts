@@ -947,7 +947,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
     const desk: RoutedMachine = {
       id: 'm2',
       name: 'Desk',
-      q: new Qualifier('m2', 2),
+      q: new Qualifier('m2'),
       reachable: true,
       call: async (method) => {
         if (method === 'projects.list') return []
@@ -997,7 +997,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     const desk: RoutedMachine = {
       id: 'm2',
       name: 'Desk',
-      q: new Qualifier('m2', 2),
+      q: new Qualifier('m2'),
       reachable: true,
       call: async (method) => {
         if (method === 'projects.list') deskLists.count++
@@ -1013,7 +1013,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       ...desk,
       id: 'm3',
       name: 'Dead',
-      q: new Qualifier('m3', 3),
+      q: new Qualifier('m3'),
       reachable: false,
       attemptUnderWay: true,
       callWindowMs: 15_000,

@@ -15,12 +15,12 @@
       "classListPairs": 3
     },
     "packages/agent-host": {
-      "files": 774,
-      "ftaOver60": 68,
+      "files": 766,
+      "ftaOver60": 67,
       "clones": 11,
       "duplicatedPercent": 0.23,
       "similarFunctions": 3,
-      "sameNameHelpers": 55,
+      "sameNameHelpers": 53,
       "prosePairs": 52,
       "classListPairs": 0
     },
@@ -55,24 +55,24 @@
       "classListPairs": 0
     },
     "packages/protocol": {
-      "files": 108,
+      "files": 106,
       "ftaOver60": 3,
       "clones": 4,
-      "duplicatedPercent": 0.83,
+      "duplicatedPercent": 0.85,
       "similarFunctions": 0,
       "sameNameHelpers": 5,
       "prosePairs": 0,
       "classListPairs": 0
     },
     "packages/ui": {
-      "files": 483,
-      "ftaOver60": 33,
+      "files": 481,
+      "ftaOver60": 31,
       "clones": 4,
       "duplicatedPercent": 0.13,
       "similarFunctions": 0,
-      "sameNameHelpers": 19,
+      "sameNameHelpers": 17,
       "prosePairs": 8,
-      "classListPairs": 185
+      "classListPairs": 181
     }
   },
   "hubs": {
@@ -81,33 +81,33 @@
       "packages/platform/src/mock/index.ts": 39,
       "packages/ui/src/app/App.tsx": 38,
       "packages/ui/src/features/files/fileIcon.ts": 38,
-      "packages/protocol/src/client.ts": 33,
-      "packages/protocol/src/index.ts": 33,
+      "packages/protocol/src/client.ts": 32,
+      "packages/protocol/src/index.ts": 32,
       "packages/agent-host/src/miniapps/runtime/runtime.ts": 31,
       "packages/agent-host/src/adapters/claude/session.ts": 29,
       "packages/ui/src/store/store.ts": 29,
       "packages/agent-host/src/main.ts": 28,
       "packages/ui/src/features/session/chat-stream/ChatStream.tsx": 28,
-      "packages/agent-host/src/adapters/claude/index.ts": 27,
       "packages/agent-host/src/adapters/codex/session.ts": 27,
-      "packages/agent-host/src/adapters/opencode/index.ts": 27,
-      "packages/agent-host/src/dev-services/store.ts": 27
+      "packages/agent-host/src/mail/host-mail.ts": 27,
+      "packages/agent-host/src/miniapps/port.ts": 27,
+      "packages/agent-host/src/sessions/rpc.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 739,
-      "packages/protocol/src/client.ts": 275,
-      "packages/agent-host/src/adapters/contract.ts": 262,
-      "packages/agent-host/src/dev-services/store.ts": 200,
+      "packages/protocol/src/index.ts": 730,
+      "packages/protocol/src/client.ts": 274,
+      "packages/agent-host/src/adapters/contract.ts": 267,
+      "packages/agent-host/src/dev-services/store.ts": 201,
       "packages/ui/src/store/store.ts": 191,
-      "packages/agent-host/src/kernel/json-value.ts": 154,
-      "packages/agent-host/src/os/real.ts": 144,
+      "packages/agent-host/src/kernel/json-value.ts": 151,
+      "packages/agent-host/src/os/real.ts": 145,
       "packages/agent-host/src/temp-dir.test-helpers.ts": 123,
-      "packages/agent-host/src/test-host.ts": 109,
-      "packages/core/src/index.ts": 101,
-      "packages/agent-host/src/kernel/rpc-error.ts": 90,
+      "packages/agent-host/src/test-host.ts": 111,
+      "packages/core/src/index.ts": 102,
+      "packages/agent-host/src/kernel/rpc-error.ts": 88,
+      "packages/agent-host/src/rpc.ts": 83,
       "packages/platform/src/ports/index.ts": 83,
-      "packages/agent-host/src/rpc.ts": 82,
-      "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 79,
+      "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 80,
       "packages/ui/src/components/Button.tsx": 78
     }
   }

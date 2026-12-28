@@ -39,7 +39,7 @@ async function openInbox(page: Page) {
 }
 
 export function rowApprovalTests() {
-  test('the waiting list row shows the command and allows it without opening the session', async ({ page }) => {
+  test('the waiting list row says what is asked and opens its card over the list, the session left where it was', async ({ page }) => {
     const { target, shown } = await twoSessions(page)
     await ask(page, target, { kind: 'command', command: COMMAND, cwd: CWD })
     await openInbox(page)
@@ -51,15 +51,16 @@ export function rowApprovalTests() {
     await expect(page.getByTestId(`inbox-approval-tip-${target}`)).toContainText(COMMAND)
     await expect(page.getByTestId(`inbox-approval-tip-${target}`)).toContainText(CWD)
 
-    await page.getByTestId(`inbox-approve-allow-${target}`).click()
+    await page.keyboard.press('y')
+    expect(await answers(page)).toEqual([])
+    await page.getByTestId(`inbox-approve-open-${target}`).click()
+    await page.getByTestId('inbox-right').getByTestId('approve-allow').click()
 
     await expect.poll(() => answers(page)).toEqual([{ sessionId: target, requestId: 'r1', decision: 'allow' }])
     expect(await focused(page)).toBe(shown)
-    await expect(page.getByTestId('inbox')).toBeVisible()
-    await expect(page.getByTestId(`inbox-approval-${target}`)).toHaveCount(0)
   })
 
-  test('in the waiting list, y allows and n denies the row under the cursor, printed on its buttons', async ({ page }) => {
+  test('in the waiting list, y allows and n denies the row under the cursor, on its card beside the list', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
     const a = await newSession(page, 'alpha')
     const b = await newSession(page, 'alpha')
@@ -69,19 +70,20 @@ export function rowApprovalTests() {
     await page.keyboard.press('Meta+i')
     await expect(page.locator('[data-testid^="inbox-approval-what-"]')).toHaveCount(2)
 
+    const card = page.getByTestId('inbox-right')
+    const saysOf = (id: string) => (id === a ? CWD : 'src/app.ts')
     const first = await inboxRows(page).first().getAttribute('data-testid')
     const firstId = first!.slice('mail-waiting-'.length)
     const secondId = firstId === a ? b : a
-    await expect(page.getByTestId(`inbox-approve-allow-${firstId}`)).toContainText('y')
     await page.keyboard.press('j')
-    await expect(page.getByTestId(`inbox-approve-deny-${secondId}`)).toContainText('n')
-    await expect(page.getByTestId(`inbox-approve-deny-${secondId}`)).toBeEnabled()
+    await expect(card.getByTestId('approval-detail')).toContainText(saysOf(secondId))
+    await expect(card.getByTestId('approve-deny')).toBeEnabled()
     await page.keyboard.press('n')
     await expect.poll(() => answers(page)).toEqual([{ sessionId: secondId, requestId: secondId === a ? 'ra' : 'rb', decision: 'deny' }])
 
     await page.keyboard.press('k')
-    await expect(page.getByTestId(`inbox-approve-allow-${firstId}`)).toContainText('y')
-    await expect(page.getByTestId(`inbox-approve-allow-${firstId}`)).toBeEnabled()
+    await expect(card.getByTestId('approval-detail')).toContainText(saysOf(firstId))
+    await expect(card.getByTestId('approve-allow')).toBeEnabled()
     await page.keyboard.press('y')
     await expect.poll(async () => (await answers(page)).length).toBe(2)
     expect((await answers(page))[1]).toEqual({ sessionId: firstId, requestId: firstId === a ? 'ra' : 'rb', decision: 'allow' })
@@ -91,7 +93,7 @@ export function rowApprovalTests() {
     const { target } = await twoSessions(page)
     await ask(page, target, { kind: 'command', command: 'rm -rf build', cwd: CWD })
     await page.keyboard.press('Meta+i')
-    await expect(page.getByTestId(`inbox-approve-allow-${target}`)).toBeEnabled()
+    await expect(page.getByTestId('inbox-right').getByTestId('approve-allow')).toBeEnabled()
 
     await page.keyboard.press('ControlOrMeta+k')
     await expect(page.getByTestId('palette-input')).toBeFocused()
@@ -115,67 +117,26 @@ export function rowApprovalTests() {
     await expect.poll(() => answers(page)).toEqual([{ sessionId: target, requestId: 'r1', decision: 'allow' }])
   })
 
-  test('a command too long for the row shows Open there; an edit shows its file name first', async ({ page }) => {
+  test('a card that just appeared does not answer until the rows stand still', async ({ page }) => {
     const { target } = await twoSessions(page)
-    await ask(page, target, { kind: 'command', command: COMMAND, cwd: CWD })
-    await openInbox(page)
-    await expect(page.getByTestId(`inbox-approve-allow-${target}`)).toBeEnabled()
-    const LONG = `${COMMAND} && ${COMMAND} && ${COMMAND}`
-    await page.evaluate(({ sid }) => ((window as any).__mock as Mock).emit({ type: 'approval_resolved', sessionId: sid, requestId: 'r1', decision: 'deny' }), { sid: target })
-    await ask(page, target, { kind: 'command', command: LONG, cwd: CWD }, 'r1b')
-    await expect(page.getByTestId(`inbox-approve-open-${target}`)).toBeVisible()
-    await expect(page.getByTestId(`inbox-approve-allow-${target}`)).toHaveCount(0)
-    await page.getByTestId(`inbox-approval-what-${target}`).hover()
-    await expect(page.getByTestId(`inbox-approval-tip-${target}`)).toContainText(LONG)
-
-    await page.evaluate(({ sid }) => ((window as any).__mock as Mock).emit({ type: 'approval_resolved', sessionId: sid, requestId: 'r1b', decision: 'deny' }), { sid: target })
-    await ask(page, target, { kind: 'file_edit', path: '/tmp/alpha/packages/ui/src/features/approval/RowApproval.tsx', diffPreview: '+x', multi: false }, 'r2')
-    await expect(page.getByTestId(`inbox-approval-file-${target}`)).toHaveText('RowApproval.tsx')
-    await expect(page.getByTestId(`inbox-approval-what-${target}`)).toContainText('packages/ui/')
-    await expect(page.getByTestId(`inbox-approval-what-${target}`)).not.toContainText('/tmp/alpha')
-    await expect(page.getByTestId(`inbox-approve-allow-${target}`)).toBeEnabled()
-  })
-
-  test('a network approval, an edit naming no file, a delete, a command outside the sandbox and a path climbing out show Open', async ({ page }) => {
-    await setup(page, ['/tmp/alpha'])
-    const ids = [await newSession(page, 'alpha'), await newSession(page, 'alpha'), await newSession(page, 'alpha'), await newSession(page, 'alpha'), await newSession(page, 'alpha')]
-    await newSession(page, 'alpha')
-    await ask(page, ids[0]!, { kind: 'command', command: '', cwd: CWD, network: { host: 'docs.example.com', protocol: 'https' } })
-    await ask(page, ids[1]!, { kind: 'file_edit', path: '(no path)', diffPreview: '', multi: false })
-    await ask(page, ids[2]!, { kind: 'file_edit', path: '/tmp/alpha/old.ts', diffPreview: '-x', multi: false, change: 'delete' })
-    await ask(page, ids[3]!, { kind: 'command', command: 'curl x', cwd: CWD, unsandboxed: true })
-    await ask(page, ids[4]!, { kind: 'file_edit', path: '/tmp/alpha/src/../../../etc/zshrc', diffPreview: '+x', multi: false })
-    await openInbox(page)
-    for (const id of ids) {
-      await expect(page.getByTestId(`inbox-approve-open-${id}`)).toBeVisible()
-      await expect(page.getByTestId(`inbox-approve-allow-${id}`)).toHaveCount(0)
-    }
-    await expect(page.getByTestId(`inbox-approval-what-${ids[0]}`)).toContainText('network access to docs.example.com')
-    await expect(page.getByTestId(`inbox-approval-what-${ids[2]}`)).toContainText('Delete')
-    await expect(page.getByTestId(`inbox-approval-what-${ids[4]}`)).toContainText('zshrc/etc/')
-    await page.getByTestId(`inbox-approve-open-${ids[3]}`).click()
-    await expect(page.getByTestId('approval-detail')).toContainText('Runs outside the sandbox')
-  })
-
-  test('a row that just appeared or moved does not answer until the rows stand still', async ({ page }) => {
-    const { target } = await twoSessions(page)
-    await openInbox(page)
+    await page.keyboard.press('Meta+i')
     const disabledWhenDrawn = await page.evaluate(async ({ sid }) => {
       ;((window as any).__mock as Mock).requestApproval(sid, { kind: 'command', command: 'ls', cwd: '/tmp/alpha' }, 'r1')
       for (let i = 0; i < 120; i++) {
         await new Promise((r) => requestAnimationFrame(r))
-        const b = document.querySelector<HTMLButtonElement>(`[data-testid="inbox-approve-allow-${sid}"]`)
+        const b = document.querySelector<HTMLButtonElement>(`[data-testid="inbox-right"] [data-testid="approve-allow"]`)
         if (b) return b.disabled
       }
       return null
     }, { sid: target })
     expect(disabledWhenDrawn).toBe(true)
-    await expect(page.getByTestId(`inbox-approve-allow-${target}`)).toBeEnabled()
-    await page.getByTestId(`inbox-approve-allow-${target}`).click()
+    const allow = page.getByTestId('inbox-right').getByTestId('approve-allow')
+    await expect(allow).toBeEnabled()
+    await allow.click()
     await expect.poll(() => answers(page)).toEqual([{ sessionId: target, requestId: 'r1', decision: 'allow' }])
   })
 
-  test('a row whose request the host has replaced is refused there, and the new request is not answered', async ({ page }) => {
+  test('a card whose request the host has replaced is refused there, and the new request is not answered', async ({ page }) => {
     const { target } = await twoSessions(page)
     await ask(page, target, { kind: 'command', command: 'ls', cwd: CWD }, 'old')
     await openInbox(page)
@@ -185,7 +146,8 @@ export function rowApprovalTests() {
       ({ sid }) => ((window as any).__mock as Mock).replaceApprovalUnseen(sid, { kind: 'command', command: 'rm -rf /', cwd: '/' }, 'new'),
       { sid: target },
     )
-    await page.getByTestId(`inbox-approve-allow-${target}`).click()
+    await page.getByTestId(`inbox-approve-open-${target}`).click()
+    await page.getByTestId('inbox-right').getByTestId('approve-allow').click()
 
     await expect(page.getByTestId('toast')).toContainText('already gone')
     expect(await answers(page)).toEqual([])
@@ -196,46 +158,6 @@ export function rowApprovalTests() {
       { sid: target },
     )
     await expect(page.getByTestId(`inbox-approval-what-${target}`)).toContainText('rm -rf /')
-  })
-
-  test('a card that offers more than allow and deny shows Open on its row, which opens the session’s pane over the list', async ({ page }) => {
-    await setup(page, ['/tmp/alpha'])
-    const agents = await newSession(page, 'alpha')
-    const files = await newSession(page, 'alpha')
-    const asking = await newSession(page, 'alpha')
-    await newSession(page, 'alpha')
-    await ask(page, agents, {
-      kind: 'agent_start',
-      project: { id: 'p', name: 'alpha' },
-      tool: 'Codex',
-      preset: 'ask',
-      text: 'write the parser',
-    }, 'ra')
-    await ask(page, files, { kind: 'file_edit', path: 'a.ts, b.ts', diffPreview: '+x', multi: true }, 'rf')
-    await ask(page, asking, { kind: 'command', command: 'ls', cwd: CWD }, 'rq')
-    await page.evaluate(
-      ({ sid }) =>
-        ((window as any).__mock as Mock).emit({
-          type: 'question_request',
-          sessionId: sid,
-          requestId: 'q1',
-          questions: [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }, { label: 'B', description: '' }] }],
-        }),
-      { sid: asking },
-    )
-
-    await openInbox(page)
-    await expect(page.getByTestId(`inbox-approval-what-${agents}`)).toContainText('Start Codex in "alpha"')
-    for (const id of [agents, files, asking]) {
-      await expect(page.getByTestId(`inbox-approve-open-${id}`)).toBeVisible()
-      await expect(page.getByTestId(`inbox-approve-allow-${id}`)).toHaveCount(0)
-    }
-    await page.keyboard.press('y')
-    await page.getByTestId(`inbox-approve-open-${agents}`).click()
-
-    await expect(page.getByTestId('inbox-right').getByTestId('approval-card')).toBeVisible()
-    expect(await focused(page)).not.toBe(agents)
-    expect(await answers(page)).toEqual([])
   })
 
   test('the sidebar draws no approval line for a waiting session, and its mark is drawn differently while it waits', async ({ page }) => {
@@ -250,7 +172,8 @@ export function rowApprovalTests() {
     await expect(page.getByTestId('sidebar').locator('[data-testid*="approval"], [data-testid*="approve-"]')).toHaveCount(0)
 
     await openInbox(page)
-    await page.getByTestId(`inbox-approve-allow-${target}`).click()
+    await page.getByTestId(`inbox-approve-open-${target}`).click()
+    await page.getByTestId('inbox-right').getByTestId('approve-allow').click()
     await expect.poll(fill).toBe(resting)
   })
 }

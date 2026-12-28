@@ -12,7 +12,7 @@ const { runGit } = await import('../src/dev-services/git-exec.js')
 const cwd = mkdtempSync(join(tmpdir(), 'cc-interrupt-'))
 const events: NormalizedEvent[] = []
 const adapter = new CodexAdapter({ git: runGit })
-const h = await adapter.createSession({ sessionId: 'int-x', cwd, permissionPreset: 'auto' }, (e) => {
+const h = await adapter.createSession({ sessionId: 'int-x', cwd }, (e) => {
   events.push(e)
   if (e.type === 'error') console.log('[codex] error:', e.error.message)
 })

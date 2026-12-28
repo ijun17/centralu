@@ -43,7 +43,6 @@ describe.each([20, 39, 47])('a store the v%i build wrote', (version) => {
         name: `seeded at v${version}`,
         autoNamed: false,
         model: 'opus',
-        permissionPreset: 'ask',
       })
 
       expect(store.messages.loadMessages('s1').map((m) => [m.seq, m.role, m.kind, m.payload])).toEqual([
@@ -61,7 +60,7 @@ describe.each([20, 39, 47])('a store the v%i build wrote', (version) => {
       expect(await store.messages.searchMessages('galaxy colour')).toHaveLength(2)
       expect(await store.messages.searchMessages('docs/colour.md')).toEqual([])
 
-      expect(store.permissions.listApprovalRules()).toEqual([expect.objectContaining({ scope: 'project', projectId: 'p1', matcher: 'npm test', decision: 'allow' })])
+      expect((store as unknown as { db: Database.Database }).db.prepare(`SELECT scope, project_id, matcher, decision FROM approval_rules`).all()).toEqual([{ scope: 'project', project_id: 'p1', matcher: 'npm test', decision: 'allow' }])
     } finally {
       await store.messages.stopSearches()
       store.close()
@@ -197,6 +196,29 @@ describe('a store holding mail an earlier build held (v71, #2243)', () => {
   })
 })
 
+describe('how a session asked, across a step back (#3382)', () => {
+  it('a row that says ask keeps it through every write, and a new row says auto', () => {
+    const store = new Store()
+    const { db } = store as unknown as { db: Database.Database }
+    const session = (id: string): SessionInfo => ({
+      id, projectId: null, kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle',
+      lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null, serviceTier: null,
+      importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+      ...sessionLiveDefaults(),
+    })
+    store.sessions.upsertSession(session('asked'))
+    db.prepare(`UPDATE sessions SET permission_preset = 'ask' WHERE id = 'asked'`).run()
+    const read = store.sessions.listSessions().find((s) => s.id === 'asked')!
+    store.sessions.upsertSession({ ...read, name: 'renamed' })
+    store.sessions.upsertSession(session('new'))
+    expect(db.prepare('SELECT name, permission_preset FROM sessions ORDER BY name').all()).toEqual([
+      { name: 'new', permission_preset: 'auto' },
+      { name: 'renamed', permission_preset: 'ask' },
+    ])
+    store.close()
+  })
+})
+
 describe('what started a turn, across a rollback (v84, #2816)', () => {
   it('a mark an older build ran a turn past reads as none, so its turn is listed; the newest turn’s mark reads back', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-turn-by-'))
@@ -205,7 +227,7 @@ describe('what started a turn, across a rollback (v84, #2816)', () => {
     const session: SessionInfo = {
       id: 's1', projectId: null, kind: 'worker', tool: 'claude', externalId: null, name: 's1', autoNamed: false, state: 'waiting_input',
       lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null, serviceTier: null,
-      permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+      importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
       ...sessionLiveDefaults(), turnBy: 'agentMail',
     }
     const said = (seq: number) => ({ sessionId: 's1', seq, role: 'assistant' as const, kind: 'text' as const, payload: { text: `answer ${seq}` }, ts: seq })

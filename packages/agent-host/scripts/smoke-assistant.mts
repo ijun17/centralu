@@ -13,7 +13,7 @@ const { events, call: rpc, next } = client
 
 const project = await rpc('projects.add', { path: cwd })
 const worker = await rpc('agents.createSession', {
-  projectId: project.id, cwd, tool: 'claude', permissionPreset: 'auto',
+  projectId: project.id, cwd, tool: 'claude',
 })
 await rpc('sessions.rename', { sessionId: worker.id, name: 'readme-owner' })
 log('target session:', worker.id, '(readme-owner)')

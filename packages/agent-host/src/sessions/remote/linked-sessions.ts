@@ -1,4 +1,4 @@
-import { HOST_DEFAULT_PRESET, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, ToolName, isAssistantKind, errorMessage, displayName, saidState } from '@cc/protocol'
+import { AUTO_FOR_OLDER_BUILDS, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, ToolName, isAssistantKind, errorMessage, displayName, saidState } from '@cc/protocol'
 import type { AcrossRefusal, LinkedProject, LinkedSessions, OrchestratedSession, ProjectNeed, RecallHit } from '../../kernel/linked-sessions.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
@@ -245,20 +245,20 @@ export function linkedSessions(
           projectId: project.id,
           cwd: project.path,
           tool,
-          permissionPreset: opts.preset ?? HOST_DEFAULT_PRESET,
+          ...AUTO_FOR_OLDER_BUILDS,
           ...(opts.model ? { model: opts.model } : {}),
           ...(opts.effort ? { effort: opts.effort } : {}),
           ...(opts.agentDepth ? { agentDepth: opts.agentDepth } : {}),
-          ...(opts.callerPreset ? { fromHub: { callerPreset: opts.callerPreset, ...(opts.startTexts ? { startTexts: opts.startTexts } : {}) } } : {}),
+          fromHub: { callerPreset: AUTO_FOR_OLDER_BUILDS.permissionPreset, ...(opts.startTexts ? { startTexts: opts.startTexts } : {}) },
         }),
       }))
       if (!made.ok) return made
       const info = RpcMethods['agents.createSession'].result.safeParse(made.raw)
       if (!info.success) return refusal({ fact: 'unreadable', computer: m.name })
-      const { id, name, permissionPreset } = info.data
+      const { id, name } = info.data
       return attempt(m, async () => {
         if (opts.name) await port.call('sessions.rename', { sessionId: id, name: opts.name })
-        return { sessionId: id, name: opts.name ?? name, preset: permissionPreset }
+        return { sessionId: id, name: opts.name ?? name }
       })
     },
 

@@ -46,14 +46,13 @@ export class LaunchRecords {
     }
   }
 
-  launchSettingsFor(session: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset'>, cwd: string): LaunchSettings {
+  launchSettingsFor(session: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId' | 'model' | 'effort' | 'verbosity' | 'serviceTier'>, cwd: string): LaunchSettings {
     return {
       cwd,
       model: session.model ?? undefined,
       effort: session.effort ?? undefined,
       verbosity: session.verbosity ?? undefined,
       serviceTier: session.serviceTier ?? undefined,
-      permissionPreset: session.permissionPreset,
       ...this.own().launchInputs.settingFilesFor(session),
       ...(this.codeIntelligenceOffFor(session.id) ? { noCodeIntelligence: true } : {}),
     }

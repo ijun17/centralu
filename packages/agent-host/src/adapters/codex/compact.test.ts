@@ -60,7 +60,7 @@ async function session(emit: (e: unknown) => void = () => {}) {
   const adapter = new CodexAdapter({ git: NO_GIT })
   const handle = await hosted(
     adapter.createSession.bind(adapter),
-    { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' },
+    { sessionId: 's1', cwd: '/tmp' },
     emit as Parameters<typeof adapter.createSession>[1],
   )
   return handle

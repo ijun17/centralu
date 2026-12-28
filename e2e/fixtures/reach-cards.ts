@@ -9,104 +9,20 @@ async function emit(page: Page, sessionId: string, event: Record<string, unknown
 const projectId = (page: Page, name: string) =>
   page.evaluate((n) => Object.values((window as any).__store.getState().projects as Record<string, { id: string; name: string }>).find((p) => p.name === n)!.id, name)
 
-async function start(page: Page): Promise<{ caller: string; consumer: string; toolkit: string }> {
-  await setup(page, ['/tmp/consumer', '/tmp/toolkit'])
+async function start(page: Page): Promise<{ caller: string; consumer: string }> {
+  await setup(page, ['/tmp/consumer'])
   const caller = await newSession(page, 'consumer')
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-  return { caller, consumer: await projectId(page, 'consumer'), toolkit: await projectId(page, 'toolkit') }
+  return { caller, consumer: await projectId(page, 'consumer') }
 }
 
 export function reachCardsTests(): void {
-  test.describe("using another project's app (#371)", () => {
-    test('the consent card asks in words, and "a" answers always for the pair', async ({ page }) => {
-      const { caller, consumer, toolkit } = await start(page)
-      await emit(page, caller, { type: 'state_change', state: 'working' })
-      await emit(page, caller, {
-        type: 'approval_request',
-        requestId: 'xp-1',
-        detail: {
-          kind: 'project_access',
-          from: { id: consumer, name: 'consumer' },
-          to: { id: toolkit, name: 'toolkit' },
-          text: 'use Board',
-          app: { appId: 'board', name: 'Board' },
-        },
-      })
-      const card = page.locator('[data-testid="approval-card"][data-kind="project_access"]')
-      await expect(card).toBeVisible()
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the mini app "Board" from "toolkit"?')
-      await expect(card.getByTestId('approve-allow')).toContainText('Allow once')
-      await expect(card.getByTestId('approve-always')).toContainText('Always for this pair')
-      await expect(card.getByTestId('approve-deny')).toContainText('Deny')
-
-      await page.keyboard.press('a')
-      await expect
-        .poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers))
-        .toEqual([{ sessionId: caller, requestId: 'xp-1', decision: 'always' }])
-      await expect(card).toHaveCount(0)
-      await expect(page.getByText('Always allowed: consumer → toolkit.')).toBeVisible()
-    })
-
-    test('a card for an untrusted target says it is not trusted; a trusted one says nothing more', async ({ page }) => {
-      const { caller, consumer, toolkit } = await start(page)
-      await emit(page, caller, { type: 'state_change', state: 'working' })
-      const ask = (requestId: string, trusted: boolean) =>
-        emit(page, caller, {
-          type: 'approval_request',
-          requestId,
-          detail: {
-            kind: 'project_access',
-              from: { id: consumer, name: 'consumer' },
-            to: { id: toolkit, name: 'toolkit', trusted },
-            text: 'use Board',
-            app: { appId: 'board', name: 'Board' },
-          },
-        })
-      await ask('xp-u', false)
-      const card = page.locator('[data-testid="approval-card"][data-kind="project_access"]')
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the mini app "Board" from "toolkit" (not trusted)?')
-      await expect(card.getByTestId('approval-untrusted')).toContainText('You have not trusted toolkit.')
-      await page.keyboard.press('n')
-      await expect(card).toHaveCount(0)
-
-      await ask('xp-t', true)
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the mini app "Board" from "toolkit"?')
-      await expect(card.getByTestId('approval-untrusted')).toHaveCount(0)
-    })
-
-    test('a card for a project on a linked machine names the machine and has no "always"', async ({ page }) => {
-      const { caller, consumer } = await start(page)
-      await emit(page, caller, { type: 'state_change', state: 'working' })
-      await emit(page, caller, {
-        type: 'approval_request',
-        requestId: 'xp-m',
-        detail: {
-          kind: 'project_access',
-          from: { id: consumer, name: 'consumer' },
-          to: { id: 'win-pc.p-cc', name: 'cc', machine: 'Windows PC', trusted: true },
-          text: 'use Board',
-          app: { appId: 'board', name: 'Board' },
-        },
-      })
-      const card = page.locator('[data-testid="approval-card"][data-kind="project_access"]')
-      await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the mini app "Board" from "cc" on "Windows PC"?')
-      await expect(card.getByTestId('approve-always')).toHaveCount(0)
-      await expect(card).toContainText('Nothing is remembered for a project on another machine')
-      await page.keyboard.press('a')
-      await expect(card).toBeVisible()
-      await page.keyboard.press('y')
-      await expect
-        .poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers))
-        .toEqual([{ sessionId: caller, requestId: 'xp-m', decision: 'allow' }])
-    })
-  })
-
   test.describe('starting another agent (#561)', () => {
-    const agentCard = (page: Page, caller: string, consumer: string, requestId: string) =>
+    const addCard = (page: Page, caller: string, requestId: string) =>
       emit(page, caller, {
         type: 'approval_request',
         requestId,
-        detail: { kind: 'agent_start', project: { id: consumer, name: 'consumer' }, tool: 'Codex', preset: 'ask', text: 'write the parser', machine: 'Windows PC' },
+        detail: { kind: 'project_add', name: 'site', path: '/tmp/site', exists: true, folder: true, git: false, origin: null, text: 'Add the folder /tmp/site as the project site?' },
       })
 
     test('a start\'s card opens the session it started, and the task shows who started it', async ({ page }) => {
@@ -156,36 +72,36 @@ export function reachCardsTests(): void {
     const nameOf = (page: Page, id: string) => page.evaluate((sid) => (window as any).__store.getState().sessions[sid].name as string, id)
 
     test('a card raised in a session off screen is told in the inbox capsule, and the inbox opens it', async ({ page }) => {
-      const { caller, consumer } = await start(page)
+      const { caller } = await start(page)
       await emit(page, caller, { type: 'state_change', state: 'working' })
       const other = await newSession(page, 'consumer')
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(other)
-      await agentCard(page, caller, consumer, 'ag-off')
-      await expect(page.getByTestId('inbox-peek')).toHaveText(`${await nameOf(page, caller)} wants to start an agent`)
+      await addCard(page, caller, 'ag-off')
+      await expect(page.getByTestId('inbox-peek')).toHaveText(`${await nameOf(page, caller)} asks for approval`)
       await page.getByTestId('counter').click()
       await page.getByTestId(`mail-waiting-${caller}`).click()
       await page.getByTestId('pane-open-session').click()
       await expect(page.getByTestId('inbox')).toBeHidden()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(caller)
-      await expect(page.locator('[data-testid="approval-card"][data-kind="agent_start"]')).toBeVisible()
+      await expect(page.locator('[data-testid="approval-card"][data-kind="project_add"]')).toBeVisible()
     })
 
     test('a card answered elsewhere takes its row away', async ({ page }) => {
-      const { caller, consumer } = await start(page)
+      const { caller } = await start(page)
       await emit(page, caller, { type: 'state_change', state: 'working' })
       await newSession(page, 'consumer')
-      await agentCard(page, caller, consumer, 'ag-else')
+      await addCard(page, caller, 'ag-else')
       await expect(page.getByTestId('count-waiting')).toHaveText('1')
       await emit(page, caller, { type: 'approval_resolved', requestId: 'ag-else', decision: 'allow' })
       await expect(page.getByTestId('count-waiting')).toHaveText('0')
     })
 
-    test('a card raised in the session on screen is told in the capsule too, in its own words', async ({ page }) => {
-      const { caller, consumer } = await start(page)
+    test('a card raised in the session on screen is told in the capsule too', async ({ page }) => {
+      const { caller } = await start(page)
       await emit(page, caller, { type: 'state_change', state: 'working' })
-      await agentCard(page, caller, consumer, 'ag-on')
-      await expect(page.locator('[data-testid="approval-card"][data-kind="agent_start"]')).toBeVisible()
-      await expect(page.getByTestId('inbox-peek')).toHaveText(`${await nameOf(page, caller)} wants to start an agent`)
+      await addCard(page, caller, 'ag-on')
+      await expect(page.locator('[data-testid="approval-card"][data-kind="project_add"]')).toBeVisible()
+      await expect(page.getByTestId('inbox-peek')).toHaveText(`${await nameOf(page, caller)} asks for approval`)
     })
 
     test('the child links back to the session that started it, by name', async ({ page }) => {

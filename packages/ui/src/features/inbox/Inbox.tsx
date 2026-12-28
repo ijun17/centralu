@@ -142,7 +142,7 @@ function ShownInbox({ panelRef, leaving }: { panelRef: RefObject<HTMLDivElement 
         style={room === null ? undefined : wide ? { maxWidth: room.right } : besideOrAcross(room)}
         data-testid="inbox"
         header={<InboxHeader count={list.length} choices={choices} done={doneByKey(onRow) !== undefined} />}
-        list={<InboxRows list={list} cursor={cursor} settled={settled} show={show} openSession={openSession} everythingOpen={everythingOpen} onToggleEverything={() => setEverythingOpen((o) => !o)} />}
+        list={<InboxRows list={list} cursor={cursor} show={show} openSession={openSession} everythingOpen={everythingOpen} onToggleEverything={() => setEverythingOpen((o) => !o)} />}
         pane={
           <RowsSettled.Provider value={settled}>
             <InboxPane shows={right} onOpenSession={openSession} onBack={wide ? undefined : back} />

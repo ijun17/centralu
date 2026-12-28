@@ -13,7 +13,6 @@ import {
   ContrastIcon,
   CrownIcon,
   MonitorIcon,
-  ShieldIcon,
   ArchiveIcon,
 } from '../../components/icons.jsx'
 import { SettingsNav } from './SettingsLayout.jsx'
@@ -25,7 +24,6 @@ import { AgentsPage } from './AgentsPage.jsx'
 import { AppearancePage } from './AppearancePage.jsx'
 import { BackgroundPage } from './BackgroundPage.jsx'
 import { NotificationsPage } from './NotificationsPage.jsx'
-import { PermissionsPage } from './PermissionsPage.jsx'
 
 const CATEGORIES = [
   { id: 'assistant', label: 'Assistant', Icon: CrownIcon },
@@ -35,7 +33,6 @@ const CATEGORIES = [
   { id: 'background', label: 'Background & updates', Icon: BackgroundIcon },
   { id: 'machines', label: 'Machines', Icon: MonitorIcon },
   { id: 'appearance', label: 'Appearance', Icon: ContrastIcon },
-  { id: 'permissions', label: 'Permissions', Icon: ShieldIcon },
   { id: 'archive', label: 'Archive', Icon: ArchiveIcon },
 ] as const
 
@@ -103,7 +100,6 @@ export function Settings() {
             {category === 'background' && <BackgroundPage />}
             {category === 'machines' && <MachinesSection onOpenCategory={setCategory} />}
             {category === 'appearance' && <AppearancePage />}
-            {category === 'permissions' && <PermissionsPage />}
             {category === 'archive' && <ArchiveSection />}
           </div>
         </div>

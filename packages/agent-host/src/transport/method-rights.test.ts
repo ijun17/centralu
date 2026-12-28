@@ -61,7 +61,7 @@ describe('the method classification (#1405)', () => {
     for (const m of ['agents.respondApproval', 'agents.answerQuestion', 'updates.answerApply', 'updates.reportApply', 'agents.resolveMcpProposal', 'agents.resolveSkillProposal'])
       expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('window')
     expect(limitedRight(METHOD_RIGHTS, 'host.systemEnding', {})).toBe('window')
-    for (const m of ['host.hubOffer', 'host.setHubAuto', 'host.readSession', 'host.apps', 'host.appCall', 'host.appCancel', 'host.appNotice', 'host.mail', 'host.mailRows', 'host.mailMove']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('link')
+    for (const m of ['host.hubOffer', 'host.readSession', 'host.apps', 'host.appCall', 'host.appCancel', 'host.appNotice', 'host.mail', 'host.mailRows', 'host.mailMove']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('link')
     for (const m of ['assistant.tool', 'assistant.tools']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('bridge')
   })
 
@@ -77,17 +77,9 @@ describe('the method classification (#1405)', () => {
 
   it('asks when the parameters widen, runs when they narrow, and asks for parameters it cannot read', () => {
     const cases: [string, unknown, 'asks' | 'everyday'][] = [
-      ['agents.createSession', { permissionPreset: 'auto' }, 'asks'],
-      ['agents.createSession', { permissionPreset: 'ask' }, 'everyday'],
       ['agents.createSession', {}, 'everyday'],
-      ['agents.createSession', { permissionPreset: 7 }, 'asks'],
-      ['agents.createSession', { permissionPreset: 'normal' }, 'asks'],
-      ['agents.createSession', { permissionPreset: 'safe' }, 'asks'],
       ['agents.createSession', { projectId: 'p1', fromHub: { callerPreset: 'auto' } }, 'asks'],
-      ['agents.createSession', { projectId: 'p1', fromHub: { callerPreset: 'ask' } }, 'asks'],
-      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'auto' }, 'asks'],
-      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'safe' }, 'asks'],
-      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'ask' }, 'everyday'],
+      ['agents.createSession', { projectId: 'p1', fromHub: {} }, 'asks'],
       ['agents.updateSettings', { sessionId: 's1', model: 'm' }, 'everyday'],
       ['agents.updateSettings', { sessionId: 's1', model: 'm', by: 'assistant' }, 'asks'],
       ['agents.updateSettings', { sessionId: 's1', model: 'm', bySession: 's2' }, 'asks'],
@@ -102,14 +94,8 @@ describe('the method classification (#1405)', () => {
       ['updates.setAutoApply', { enabled: true }, 'asks'],
       ['agents.setAutoApplyVersions', { enabled: true }, 'asks'],
       ['agents.setAutoApplyVersions', { enabled: false }, 'everyday'],
-      ['machines.hubAuto', { machineId: 'm1' }, 'everyday'],
-      ['machines.hubAuto', { machineId: 'm1', allowed: true }, 'everyday'],
-      ['machines.hubAuto', { machineId: 'm1', allowed: false }, 'everyday'],
       ['prefs.set', { patch: { textSize: 14 } }, 'everyday'],
       ['prefs.set', { patch: { agentDepth: 3 } }, 'asks'],
-      ['prefs.set', { patch: { agentDepth: 2, hubAuto: true } }, 'asks'],
-      ['prefs.set', { patch: { hubAuto: true } }, 'everyday'],
-      ['prefs.set', { patch: { hubAuto: false } }, 'everyday'],
       ['prefs.set', { patch: { notifyPolicy: { approval: false } } }, 'asks'],
       ['prefs.set', { patch: { notifyPolicy: { sound: false } } }, 'asks'],
       ['prefs.set', { patch: { notifyPolicy: { done: false } } }, 'everyday'],
@@ -168,7 +154,7 @@ describe('the method classification (#1405)', () => {
       "agents.updateSettings is refused to a session's credential when it sets the model, effort, service tier or verbosity of its own session or one not below it: only a session above it changes those",
     )
     expect(set({ sessionId: 's2', model: 'm' }, 's1', null)).toBe('own')
-    expect(set({ sessionId: 's1', permissionPreset: 'auto' }, 's1')).toBe('asks')
+    expect(set({ sessionId: 's1', by: 'assistant' }, 's1')).toBe('asks')
     expect(set({ sessionId: 's3', model: 'm' })).toBe('everyday')
     expect(right('agents.switchTool', { sessionId: 's3', tool: 'codex' })).toBe('everyday')
     expect(limitedRight(METHOD_RIGHTS, 'agents.send', { sessionId: 's1', model: 'm' }, host, 's1')).toBe('everyday')

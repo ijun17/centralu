@@ -69,7 +69,6 @@ export class RestartPolicy {
       cause === 'launch_settings' ? 'changed launch settings'
       : cause === 'instructions' ? "changed Centralu tool definitions"
       : cause === 'model_change' ? 'a model change'
-      : this.own().processes.running.get(sessionId)?.permissionPreset !== m.permissionPreset ? 'a permission change'
       : 'changed settings'
     const tasks = liveBackgroundTasks(m.backgroundTasks)
     if (tasks.length === 0) return
@@ -95,8 +94,7 @@ export class RestartPolicy {
       (live.model !== m.model ||
         live.effort !== m.effort ||
         live.verbosity !== m.verbosity ||
-        live.serviceTier !== m.serviceTier ||
-        live.permissionPreset !== m.permissionPreset)
+        live.serviceTier !== m.serviceTier)
     )
   }
 
@@ -131,9 +129,7 @@ export class RestartPolicy {
   }
 
   rightsChanged(sessionId: string): boolean {
-    const m = this.host.meta.get(sessionId)
-    const live = this.own().processes.running.get(sessionId)
-    return this.trustRestartNotice.has(sessionId) || (!!m && !!live && live.permissionPreset !== m.permissionPreset)
+    return this.trustRestartNotice.has(sessionId)
   }
 
   private safetyRestartPending(sessionId: string): boolean {

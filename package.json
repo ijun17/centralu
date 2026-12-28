@@ -46,7 +46,6 @@
     "app:open": "open \"apps/desktop/src-tauri/target/release/bundle/macos/Centralu.app\"",
     "app:dev": "pnpm --filter @cc/desktop exec tauri dev",
     "smoke:question": "node --import tsx packages/agent-host/scripts/smoke-question.mts",
-    "smoke:perm": "tsx packages/agent-host/scripts/smoke-perm.mts",
     "smoke:usage": "tsx packages/agent-host/scripts/smoke-usage.mts",
     "smoke:context": "tsx packages/agent-host/scripts/smoke-context.mts",
     "smoke:models": "tsx packages/agent-host/scripts/smoke-models.mts",

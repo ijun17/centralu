@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
-import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
+import type { NormalizedEvent } from '@cc/protocol'
 import * as kit from '../../miniapps/runtime/test-helpers.js'
 import { SessionMiniappsHub } from '../../miniapps/miniapps.test-helpers.js'
 import type { MiniappSessionKey } from '../../miniapps/port.js'
@@ -71,7 +71,7 @@ async function start(key: MiniappSessionKey, over: Partial<CreateSessionOpts> = 
   state.instances.length = 0
   events = []
   handle = await new CodexAdapter({ git: NO_GIT }).createSession(
-    { sessionId: key.id, cwd: '/tmp', permissionPreset: 'ask', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluBridge: BRIDGE, ...over },
+    { sessionId: key.id, cwd: '/tmp', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluBridge: BRIDGE, ...over },
     (e) => events.push(e),
   )
   return state.instances[0]!
@@ -117,12 +117,10 @@ describe("thread/start — Centralu's bridge alone, whatever apps the session ha
     expect(Object.keys(mcpServers(c, 'thread/resume') ?? {})).toEqual(['centralu'])
   })
 
-  for (const preset of ['ask', 'auto'] as PermissionPreset[]) {
-    it(`Centralu's own tools are approved up front under ${preset}: Codex never asks about an app call itself`, async () => {
-      const c = await start(WORKER, { centraluTools: tools, permissionPreset: preset })
-      expect(mcpServers(c)!.centralu!.default_tools_approval_mode).toBe('approve')
-    })
-  }
+  it("Centralu's own tools are approved up front: Codex never asks about an app call itself", async () => {
+    const c = await start(WORKER, { centraluTools: tools })
+    expect(mcpServers(c)!.centralu!.default_tools_approval_mode).toBe('approve')
+  })
 })
 
 describe('elicitation — only our own server is accepted; no app stands behind one any more', () => {

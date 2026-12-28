@@ -38,7 +38,7 @@ describe('what OpenCode is started with', () => {
     [true, true, { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }],
     [false, true, { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }],
   ] as const)('a project trusted %s, reading no setting files %s, gets %o', async (projectTrusted, noSettingFiles, env) => {
-    const launch = await openCodeProfile().launch({ sessionId: 's1', cwd: '/work', permissionPreset: 'auto', projectTrusted, noSettingFiles })
+    const launch = await openCodeProfile().launch({ sessionId: 's1', cwd: '/work', projectTrusted, noSettingFiles })
     expect(launch?.env).toEqual(env)
   })
 })

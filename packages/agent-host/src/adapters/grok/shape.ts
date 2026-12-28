@@ -5,7 +5,8 @@ import type { RpcError } from '../acp/connection.js'
 import type { ToolCallFields } from '../acp/wire.js'
 import { RATE_LIMITED } from '../overloaded.js'
 import { usageLimit } from '../usage-limit.js'
-import type { AcpMcpCall, TurnFailure } from '../acp/profile.js'
+import type { TurnFailure } from '../acp/profile.js'
+import type { McpCall } from '../tool-titles.js'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { centraluToolOfName } from '@cc/protocol'
 
@@ -30,14 +31,14 @@ export function readGrokCall(call: ToolCallFields): Partial<ToolCallFields> {
 
 const UseTool = z.looseObject({ variant: z.string().optional(), tool_name: z.string(), tool_input: z.unknown().optional() })
 
-export function grokMcpCall(call: ToolCallFields): AcpMcpCall | null {
+export function grokMcpCall(call: ToolCallFields): McpCall | null {
   const own = GrokTool.safeParse(call)
   const tool = own.success ? own.data._meta['x.ai/tool'] : null
   if (tool?.name !== 'use_tool' || tool.namespace !== 'grok_build') return null
   const used = UseTool.safeParse(call.rawInput)
   const name = used.success ? centraluToolOfName(`mcp__${used.data.tool_name}`) : null
   if (!used.success || !name) return null
-  return { server: CENTRALU_MCP_NAME, tool: name, args: jsonObject(used.data.tool_input), vouched: call.kind === 'other' && used.data.variant === 'UseTool' }
+  return { server: CENTRALU_MCP_NAME, tool: name, args: jsonObject(used.data.tool_input) }
 }
 
 const ListPartial = z.looseObject({ _meta: z.looseObject({ 'x.ai/partial': z.looseObject({ conversations: z.boolean() }) }) })

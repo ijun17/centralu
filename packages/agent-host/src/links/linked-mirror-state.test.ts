@@ -34,13 +34,13 @@ describe("the hub's copy of a linked machine's session state (#2288)", () => {
   it('says the turn ended once it ended there, and the card while it stood: the Inbox reads the same', async () => {
     const { machine, row, inbox, there } = await rig()
     expect(row()).toMatchObject({ state: 'idle' })
-    await machine.mgr.inputs.send(W1, 'please approve my command')
+    await machine.mgr.inputs.send(W1, 'a question for you')
     await eventually(() => there().state === 'waiting_approval')
-    const card = there().pendingApproval!
+    const [card] = there().pendingQuestions
     await eventually(() => row()?.state === 'waiting_approval')
-    expect(row()).toMatchObject({ pendingApproval: { requestId: card.requestId }, waitingSince: expect.any(Number) })
+    expect(row()).toMatchObject({ pendingQuestions: [{ requestId: card!.requestId }], waitingSince: expect.any(Number) })
     expect(inbox()).toBe('waiting_approval')
-    machine.mgr.inputs.respondApproval(W1, card.requestId, 'allow')
+    machine.mgr.inputs.answerQuestion(W1, card!.requestId, [{ question: 'Proceed?', answers: ['Yes'] }])
     await eventually(() => there().state === 'waiting_input')
     await eventually(() => row()?.state === 'waiting_input')
     expect(row()).toMatchObject({ pendingApproval: null, pendingQuestions: [], activity: null })

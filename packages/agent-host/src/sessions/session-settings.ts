@@ -2,7 +2,7 @@ import type { RestartPolicy, SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
 import type { ToolRegistry } from './tool-registry.js'
 import type { SessionCore, SessionTable } from './session-core.js'
-import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
+import type { NormalizedEvent, SessionInfo, SettingsApplied } from '@cc/protocol'
 import type { SettingsHand } from './ports.js'
 import { FORMAT_CHARS, SESSION_NAME_HIDDEN, applyBackgroundTasks, cardOrTurn, displayName, stopSeen, type StopMark } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -27,7 +27,7 @@ export class SessionSettings {
 
   async updateSettings(
     sessionId: string,
-    s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null; permissionPreset?: PermissionPreset },
+    s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null },
     by: SettingsHand = 'person',
   ): Promise<SessionInfo & { applied: SettingsApplied }> {
     const m = this.own().access.openSession(sessionId)
@@ -37,7 +37,6 @@ export class SessionSettings {
       ...(s.effort !== undefined ? { effort: s.effort } : {}),
       ...(s.verbosity !== undefined ? { verbosity: s.verbosity } : {}),
       ...(s.serviceTier !== undefined ? { serviceTier: s.serviceTier } : {}),
-      ...(s.permissionPreset ? { permissionPreset: s.permissionPreset } : {}),
     })
     this.host.store.sessions.upsertSession(m)
     if ((s.model !== undefined || s.effort !== undefined) && m.projectId && typeof by !== 'object') {
@@ -52,7 +51,6 @@ export class SessionSettings {
       effort: m.effort,
       verbosity: m.verbosity,
       serviceTier: m.serviceTier,
-      permissionPreset: m.permissionPreset,
       ...(by === 'person' ? { person: true } : typeof by === 'object' ? { bySession: by.session } : { by }),
     })
 

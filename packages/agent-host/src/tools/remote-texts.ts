@@ -24,17 +24,8 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   noMail: (machine) => `Nothing was made on ${machine}: this computer gives work to another machine only by mail, and its mail is not running.`,
   notMade: (tool, machine, said) => `Could not start ${tool} on ${machine}: ${withoutStop(acrossRefused(said))}. ${ASK_THE_PERSON}`,
   notStarted: (machine, said) => `Nothing was started on ${machine}: ${acrossRefused(said)}`,
-  madeAbove: ({ machine, name, now, preset, kept }) => {
-    const why = `this session now runs under ${now}, below the ${preset} the session made there runs under`
-    const gone = kept === undefined ? '' : `, or would have: it could not be archived (${withoutStop(acrossRefused(kept, `"${name}"`))}), so "${name}" stays there with no task`
-    return `${why}, so the session made there was given no task and went to ${machine}'s session archive${gone}. Start it again to ask the person. ${ASK_THE_PERSON}`
-  },
   modelUnchecked: (machine, model, effort) => `${[model && `model "${model}"`, effort && `effort "${effort}"`].filter(Boolean).join(' and ')} not checked against ${machine}'s list`,
   lspNotPassed: (machine) => `lsp is not passed to another machine: it starts as ${machine} starts a session`,
-  autoNote: (machine, there) =>
-    there.auto
-      ? `it runs under auto on ${machine}, as this session does`
-      : `it runs under Ask on ${machine}: that computer does not take auto from another computer (its "Allow auto from a linked computer" setting is off)`,
   machinePicks: (machine) => `the model ${machine} picks for it`,
   cannotCopy: (machine, why) =>
     why === 'not_git'

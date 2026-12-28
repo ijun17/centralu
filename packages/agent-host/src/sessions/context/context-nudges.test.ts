@@ -194,7 +194,7 @@ describe('on the sessions module (#1492)', () => {
   async function session(window = 1_000_000) {
     const { rpc, mgr, adapter } = world
     const p = (await trustedProject(rpc, dir('nudge-'))) as { id: string }
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('nudge-cwd-'), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('nudge-cwd-'), tool: 'claude' })) as { id: string }
     const h = adapter.last!
     await mgr.inputs.send(s.id, 'hello')
     h.emitContext(20_000, window, undefined, Math.round(window * 0.6))
@@ -271,7 +271,7 @@ describe('on the sessions module (#1492)', () => {
     const earlier = { window: 400_000, model: 'claude-opus-5-6' }
     store.settings.setAppSetting('model_window:claude:opus', JSON.stringify(earlier))
     const p = (await trustedProject(rpc, dir('nudge-'))) as { id: string }
-    const { id } = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('nudge-cwd-'), tool: 'claude', model: 'opus', permissionPreset: 'ask' })) as { id: string }
+    const { id } = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('nudge-cwd-'), tool: 'claude', model: 'opus' })) as { id: string }
     const h = adapter.last!
     await mgr.inputs.send(id, 'hello')
     h.emitContext(200_000, 400_000, 'claude-opus-5-6', undefined, true)

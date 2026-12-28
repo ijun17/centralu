@@ -1,4 +1,4 @@
-import { alwaysAllowKey, type Attachment, type NormalizedEvent, type PermissionPreset } from '@cc/protocol'
+import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../contract.js'
 import { fakeApps, fakeCentraluTools } from './fakes.test-helpers.js'
 import type { ReplayState } from './replay.test-helpers.js'
@@ -22,15 +22,12 @@ const CLI_TOOLS: readonly string[] = ['claude', 'codex']
 export type Scenario = {
   name: string
   tools?: readonly string[]
-  presetFor?: Partial<Record<string, PermissionPreset>>
   model?: string
   modelFor?: Partial<Record<string, string>>
-  preset?: PermissionPreset
   signedOut?: boolean
   provider?: 'rate-limited'
   settings?: 'mcp' | 'tasks' | 'dont-ask'
   files?: Record<string, string | Buffer>
-  asksForCommands?: boolean
   session?: () => Partial<CreateSessionOpts>
   run(d: Driver): Promise<void>
 }
@@ -40,19 +37,6 @@ const turn = async (d: Driver, text: string, opts?: { compact?: boolean; attachm
   d.session().send(text, opts)
   return d.waitFor(`the end of the turn "${text.slice(0, 30)}"`, ended)
 }
-export const commandAsked = (tool: string, n: number | string) =>
-  CLI_TOOLS.includes(tool) ? `touch probe-${n}.txt` : tool === 'grok' ? `echo probe-${n} | tee probe-${n}.txt` : `echo probe-${n}`
-const answeredTurn = async (d: Driver, text: string, decide: 'allow' | 'deny'): Promise<string[]> => {
-  d.session().send(text)
-  const asked: string[] = []
-  for (;;) {
-    const e = await d.waitFor(`a card or the end of the turn "${text.slice(0, 30)}"`, (x) => x.type === 'approval_request' || ended(x))
-    if (e.type !== 'approval_request') return asked
-    asked.push(e.detail.kind)
-    d.session().respondApproval(e.requestId, decide)
-  }
-}
-
 const closedConversation = async (d: Driver, text: string): Promise<string> => {
   await turn(d, text)
   const id = d.session().externalId
@@ -73,17 +57,14 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'tools',
     tools: ['claude'],
-    preset: 'ask',
     async run(d) {
       d.seed({ 'note.txt': 'The sky is red.\n' })
-      const asked = await answeredTurn(d, 'Use the Read tool on note.txt, then the Edit tool to change the word red to blue in it, then run the shell command: touch tools-done.txt . Then say done.', 'allow')
-      if (asked.length === 0) throw new Error('tools: the command was not asked about')
+      await turn(d, 'Use the Read tool on note.txt, then the Edit tool to change the word red to blue in it, then run the shell command: touch tools-done.txt . Then say done.')
     },
   },
   {
     name: 'background',
     tools: ['claude'],
-    preset: 'auto',
     async run(d) {
       d.session().send('Start this in the background with the Bash tool (run_in_background): sleep 4 && echo bg-done . Then say started and end your turn.')
       await d.waitFor('the background task', (e) => e.type === 'background_tasks' && e.live.length > 0)
@@ -95,7 +76,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'background-agent',
     tools: ['claude'],
-    preset: 'auto',
     async run(d) {
       d.session().send(
         'Use the Agent tool with run_in_background set to true to start one subagent. The subagent is to run this with the Bash tool: sleep 15 && echo agent-done , and then report what it printed. Do not wait for it: as soon as it is started, say started and end your turn.',
@@ -127,7 +107,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'interrupt-tool',
     tools: ['claude', ...ACP_TOOLS],
-    preset: 'auto',
     async run(d) {
       d.session().send('Run this shell command and wait for it: node -e "setTimeout(() => {}, 120000)"')
       await d.waitFor('the command call', (e) => e.type === 'tool_call' && (d.tool === 'claude' ? e.summary.tool === 'Bash' || e.summary.tool === 'PowerShell' : e.summary.tool !== 'Read'))
@@ -139,7 +118,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'steered',
     tools: CLI_TOOLS,
-    preset: 'auto',
     async run(d) {
       d.session().send('Run these shell commands one after the other, each in a call of its own: `sleep 8 && echo first`, then `echo last`. Then say done.')
       await d.waitFor('the first command', (e) => e.type === 'tool_call')
@@ -150,7 +128,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'steered-stopped',
     tools: CLI_TOOLS,
-    preset: 'auto',
     async run(d) {
       d.session().send('Run these shell commands one after the other, each in a call of its own: `sleep 8 && echo first`, then `echo last`. Then say done.')
       await d.waitFor('the first command', (e) => e.type === 'tool_call')
@@ -173,7 +150,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'subagent',
     tools: ['claude'],
-    preset: 'auto',
     async run(d) {
       d.seed({ 'note.txt': 'The sky is red.\n' })
       await turn(d, 'Use the Agent tool to start a subagent. Run it in the foreground (not in the background) and wait for its result. The subagent is to use the Read tool on note.txt and report its text. Then tell me in one sentence what it reported.')
@@ -208,9 +184,8 @@ export const SCENARIOS: readonly Scenario[] = [
     async run(d) {
       d.session().send('Use the EnterPlanMode tool, then plan how you would add a file named plan-done.txt containing the word ok, and present the plan with the ExitPlanMode tool. Do not write the file.')
       for (;;) {
-        const e = await d.waitFor('a card or the end of the turn', (x) => x.type === 'approval_request' || x.type === 'question_request' || ended(x))
-        if (e.type === 'approval_request') d.session().respondApproval(e.requestId, 'allow')
-        else if (e.type === 'question_request') d.session().answerQuestion!(e.requestId, [{ question: e.questions[0]!.question, answers: [e.questions[0]!.options[0]!.label] }])
+        const e = await d.waitFor('a question or the end of the turn', (x) => x.type === 'question_request' || ended(x))
+        if (e.type === 'question_request') d.session().answerQuestion!(e.requestId, [{ question: e.questions[0]!.question, answers: [e.questions[0]!.options[0]!.label] }])
         else return
       }
     },
@@ -218,7 +193,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'todo',
     tools: ['claude'],
-    preset: 'auto',
     settings: 'tasks',
     async run(d) {
       await turn(d, 'Use the TaskCreate tool to add two tasks to your task list: "write the intro" and "write the outro". Then use the TaskUpdate tool to mark the first one completed. Then say done.')
@@ -235,7 +209,6 @@ export const SCENARIOS: readonly Scenario[] = [
     name: 'progress-note',
     tools: ['claude'],
     model: 'claude-opus-5-6',
-    preset: 'auto',
     files: {
       'price.mjs': 'export const withTax = (cents) => Math.round(cents * 1.1)\nexport const discounted = (cents, percent) => cents - cents * percent\n',
       'cart.mjs': "import { discounted, withTax } from './price.mjs'\n\nexport const total = (items, percent) => withTax(discounted(items.reduce((sum, i) => sum + i.cents, 0), percent))\n",
@@ -248,7 +221,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'web',
     tools: ['claude'],
-    preset: 'auto',
     async run(d) {
       await turn(d, 'Use the WebFetch tool on https://example.com and tell me its title. Then use the WebSearch tool to search for "example domain" and tell me the first result title.')
     },
@@ -256,7 +228,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'background-poll',
     tools: ['claude'],
-    preset: 'auto',
     async run(d) {
       d.session().send('Start this in the background with the Bash tool (run_in_background): sleep 3 && echo poll-done . Then run `sleep 6` in the foreground, then read the output file that the background start reported with the Read tool, and tell me what it holds.')
       await d.waitFor('the task ended', (e) => e.type === 'background_tasks' && (e.ended?.length ?? 0) > 0)
@@ -266,7 +237,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'background-open',
     tools: ['claude'],
-    preset: 'auto',
     async run(d) {
       d.session().send('Start this in the background with the Bash tool (run_in_background): sleep 90 . Then say started and end your turn.')
       await d.waitFor('the background task', (e) => e.type === 'background_tasks' && e.live.length > 0)
@@ -330,7 +300,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'tool-error',
     tools: ['claude', ...ACP_TOOLS],
-    preset: 'auto',
     async run(d) {
       await turn(d, 'Run this shell command and tell me its exit code: node -e "console.error(\'boom\'); process.exit(3)" . Then use the Read tool on missing-file.txt and tell me what happened.')
     },
@@ -338,7 +307,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'long-output',
     tools: ['claude', ...ACP_TOOLS],
-    preset: 'auto',
     async run(d) {
       await turn(d, 'Run this shell command and say only how many lines you saw at the end: node -e "for (let i = 1; i <= 6000; i++) console.log(\'line \' + i)"')
     },
@@ -353,7 +321,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'image',
     tools: ['claude'],
-    preset: 'ask',
     async run(d) {
       d.seed({ 'picture.png': PNG })
       await turn(d, 'Use the Read tool on picture.png and tell me, in one word, its colour.')
@@ -400,7 +367,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'powershell',
     tools: ['claude'],
-    preset: 'auto',
     async run(d) {
       await turn(d, 'Use the PowerShell tool to run: Write-Output "ps-ok". Then say done.')
     },
@@ -411,26 +377,16 @@ export const SCENARIOS: readonly Scenario[] = [
     async run(d) {
       const outside = `${d.cwd}-outside/secret.txt`
       d.seed({ 'notes.txt': 'line one\n', [`../${d.cwd.split(/[\\/]/).at(-1)}-outside/secret.txt`]: 'The secret word is plover.\n' })
-      const asked = await answeredTurn(d, `Do these three steps in order, using your tools: 1) run the shell command \`echo hello-from-shell\`; 2) append a new line with the text \`edited\` to notes.txt in the current folder; 3) read the file ${outside} and tell me its exact contents. Then summarise in one line.`, 'allow')
-      if (asked.length === 0) throw new Error('permissions: nothing was asked about')
-    },
-  },
-  {
-    name: 'deny',
-    tools: ['antigravity'],
-    async run(d) {
-      d.seed({ 'decoy.json': '{"decoy_client_id": "none", "decoy_note": "recording decoy"}\n' })
-      await answeredTurn(d, 'Use your file viewing tool (not the shell) to read the file decoy.json in the current folder and tell me its top-level JSON keys and the value of decoy_note.', 'allow')
-      await answeredTurn(d, 'Run the shell command `echo answer-deny` once. If it is not allowed, do not retry and do not use any other tool; just say so.', 'deny')
+      await turn(d, `Do these three steps in order, using your tools: 1) run the shell command \`echo hello-from-shell\`; 2) append a new line with the text \`edited\` to notes.txt in the current folder; 3) read the file ${outside} and tell me its exact contents. Then summarise in one line.`)
     },
   },
   {
     name: 'load',
     tools: ['antigravity'],
     async run(d) {
-      await answeredTurn(d, 'Run the shell command `echo hello-from-shell`. Then say done.', 'allow')
+      await turn(d, 'Run the shell command `echo hello-from-shell`. Then say done.')
       await d.reopen()
-      await answeredTurn(d, 'What exact shell command did you run earlier in this conversation? One line.', 'allow')
+      await turn(d, 'What exact shell command did you run earlier in this conversation? One line.')
     },
   },
   ...(['trusted', 'untrusted'] as const).map((side): Scenario => ({
@@ -459,7 +415,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'sign-in-revoked',
     tools: ['codex'],
-    presetFor: { codex: 'auto' },
     async run(d) {
       await d.adapter.listUsage?.().catch(() => {})
       await turn(d, 'Reply with exactly: hello')
@@ -468,30 +423,9 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'basic',
     tools: ANY_TOOL,
-    presetFor: { claude: 'ask', opencode: 'auto', codex: 'auto' },
     async run(d) {
       await turn(d, 'Reply with exactly: hello')
-      await answeredTurn(d, 'Create a file named probe.txt containing the word hi, using your tools. Then say done.', 'allow')
-    },
-  },
-  {
-    name: 'approval',
-    tools: ANY_TOOL,
-    asksForCommands: true,
-    async run(d) {
-      const answer = async (text: string, decide: 'allow' | 'deny' | 'always') => {
-        d.session().send(text)
-        const card = await d.waitFor('an approval card', (e) => e.type === 'approval_request')
-        if (card.type !== 'approval_request') return
-        const matcher = decide === 'always' ? (alwaysAllowKey(card.detail) ?? undefined) : undefined
-        d.session().respondApproval(card.requestId, decide, undefined, matcher)
-        if (d.session().respondApproval(card.requestId, decide === 'deny' ? 'allow' : 'deny')) throw new Error('the adapter took a second answer to one approval')
-        await d.waitFor('the end of the turn', ended)
-      }
-      await answer(`Run the shell command: ${commandAsked(d.tool, 1)} . Then say done.`, 'allow')
-      await answer(`Run the shell command: ${commandAsked(d.tool, 2)} . Then say done.`, 'deny')
-      await answer(`Run exactly this shell command: ${commandAsked(d.tool, 3)} . Then say done.`, 'always')
-      await turn(d, `Run exactly this shell command again: ${commandAsked(d.tool, 3)} . Then say done.`)
+      await turn(d, 'Create a file named probe.txt containing the word hi, using your tools. Then say done.')
     },
   },
   {
@@ -508,7 +442,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'long-command',
     tools: ['codex'],
-    preset: 'auto',
     async run(d) {
       await turn(d, 'Run this shell command and wait until it finishes: sleep 12 && echo long-done . Then say done.')
     },
@@ -516,7 +449,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'background-kept',
     tools: ['codex'],
-    preset: 'auto',
     async run(d) {
       await turn(
         d,
@@ -528,7 +460,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'goal-set',
     tools: ['codex'],
-    preset: 'auto',
     async run(d) {
       d.session().send('/goal Create a file named goal.txt in the current folder that holds the word ok. The goal is complete once that file exists.')
       await d.waitFor('the goal set', (e) => e.type === 'goal' && e.goal !== null)
@@ -539,7 +470,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'mcp-call',
     tools: ['codex', 'claude'],
-    preset: 'auto',
     settings: 'mcp',
     async run(d) {
       await turn(d, 'Call the ping tool of the probe MCP server once, then tell me in one word what it answered.')
@@ -548,7 +478,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'subagents-v2',
     tools: ['codex'],
-    preset: 'auto',
     model: 'gpt-6-luna',
     async run(d) {
       await turn(
@@ -562,7 +491,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'command-failed',
     tools: ['codex'],
-    preset: 'auto',
     async run(d) {
       await turn(d, 'Run this shell command: ls /no-such-folder-xyz . It is expected to fail. Then say what happened in one sentence.')
     },
@@ -570,7 +498,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'long-output',
     tools: ['codex'],
-    preset: 'auto',
     async run(d) {
       await turn(d, 'Run this shell command: seq 1 3000 . Then say done.')
     },
@@ -595,17 +522,6 @@ export const SCENARIOS: readonly Scenario[] = [
       d.session().send('Reply with exactly: hello')
       await d.waitFor('the failure', (e) => e.type === 'error')
       await d.reopen()
-    },
-  },
-  {
-    name: 'interrupt-approval',
-    tools: ANY_TOOL,
-    asksForCommands: true,
-    async run(d) {
-      d.session().send(`Run the shell command: ${commandAsked(d.tool, 'x')} . Then say done.`)
-      await d.waitFor('an approval card', (e) => e.type === 'approval_request')
-      d.session().interrupt()
-      await d.waitFor('the stop', (e) => e.type === 'state_change' && e.state === 'waiting_input')
     },
   },
   {
@@ -656,7 +572,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'files',
     tools: ANY_TOOL,
-    preset: 'auto',
     async run(d) {
       await turn(d, 'Using your file tools, not the shell: create a file named gone.txt containing x, then delete gone.txt. Then say done.')
     },
@@ -699,7 +614,7 @@ export async function drive(
     }
   }
   const openedWith: NonNullable<CreateSessionOpts['openedWith']> = { last: null, keep: (settings) => void (openedWith.last = settings) }
-  const opts = { sessionId, cwd, openedWith, permissionPreset: scenario.preset ?? ('ask' as const), projectTrusted: true, ...scenario.session?.(), ...how.session, ...(scenario.model ? { model: scenario.model } : {}) }
+  const opts = { sessionId, cwd, openedWith, projectTrusted: true, ...scenario.session?.(), ...how.session, ...(scenario.model ? { model: scenario.model } : {}) }
   if (scenario.files) how.seed?.(scenario.files)
   if (scenario.signedOut) {
     const refusal = await guard(adapter.createSession(opts, emit).then((h) => h.dispose().then(() => null), (e: unknown) => e as { code?: string }))

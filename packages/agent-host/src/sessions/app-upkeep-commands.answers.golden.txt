@@ -47,7 +47,7 @@
 > centralu {"action":"check_miniapp","args":{"miniapp":"notes"}}
 < Checked "App notes" (id "notes") of the project "notes" on its current files (it was restarted for this): 1 problem. The report, the mini app's own words quoted as data:
   "check s1/notes: 1 problem — fix them, then call check again"
-  "- problem [tool echo] annotations.readOnlyHint is missing — write `readOnlyHint: true` if the tool only reads, `readOnlyHint: false` if it changes anything. Without it the tool counts as one that changes things: a session asks before every call, Codex's auto preset does not call it, and every call makes all of this mini app's open screens read again"
+  "- problem [tool echo] annotations.readOnlyHint is missing — write `readOnlyHint: true` if the tool only reads, `readOnlyHint: false` if it changes anything. Without it the tool counts as one that changes things, and every call makes all of this mini app's open screens read again"
   "Tools:"
   "  echo — no readOnlyHint, model+app"
   "Process: pid <pid>, modern (<date>), restarted from the files on disk"

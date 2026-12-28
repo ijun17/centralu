@@ -2,7 +2,7 @@
 # Lowered by `pnpm lint:tighten`, which also moves a file's lines along a rename git sees; no line may be new or higher than main's.
 packages/agent-host/scripts/measure-tools.mts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/scripts/measure-tools.mts @typescript-eslint/no-unsafe-argument 16
-packages/agent-host/scripts/measure-tools.mts @typescript-eslint/no-unsafe-assignment 14
+packages/agent-host/scripts/measure-tools.mts @typescript-eslint/no-unsafe-assignment 12
 packages/agent-host/scripts/measure-tools.mts @typescript-eslint/no-unsafe-type-assertion 15
 packages/agent-host/scripts/measure-tools/host.mts @typescript-eslint/no-non-null-assertion 4
 packages/agent-host/scripts/measure-tools/host.mts @typescript-eslint/no-unnecessary-type-assertion 2
@@ -48,8 +48,6 @@ packages/agent-host/scripts/smoke-orphan.mts @typescript-eslint/no-unsafe-assign
 packages/agent-host/scripts/smoke-orphan.mts @typescript-eslint/no-unsafe-call 4
 packages/agent-host/scripts/smoke-orphan.mts @typescript-eslint/no-unsafe-member-access 4
 packages/agent-host/scripts/smoke-orphan.mts @typescript-eslint/no-unsafe-type-assertion 1
-packages/agent-host/scripts/smoke-perm.mts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/scripts/smoke-perm.mts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/scripts/smoke-question.mts @typescript-eslint/no-unsafe-assignment 9
 packages/agent-host/scripts/smoke-question.mts @typescript-eslint/no-unsafe-call 3
 packages/agent-host/scripts/smoke-question.mts @typescript-eslint/no-unsafe-member-access 7
@@ -83,16 +81,14 @@ packages/agent-host/src/adapters/claude/index.ts @typescript-eslint/no-unsafe-ty
 packages/agent-host/src/adapters/claude/local-spawn.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/adapters/claude/lsp-plugins.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/adapters/claude/permissions.ts @typescript-eslint/no-base-to-string 2
-packages/agent-host/src/adapters/claude/permissions.ts @typescript-eslint/no-unnecessary-type-assertion 2
 packages/agent-host/src/adapters/claude/permissions.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/adapters/claude/refresh-race.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/adapters/claude/schedules.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/adapters/claude/schedules.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/adapters/claude/sdk-query.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/src/adapters/claude/session-cards.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/src/adapters/claude/session-servers.ts @typescript-eslint/no-unsafe-type-assertion 2
+packages/agent-host/src/adapters/claude/session-cards.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/adapters/claude/session.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/adapters/claude/session.ts @typescript-eslint/no-unsafe-type-assertion 6
+packages/agent-host/src/adapters/claude/session.ts @typescript-eslint/no-unsafe-type-assertion 4
 packages/agent-host/src/adapters/claude/subagent.test.ts @typescript-eslint/no-unnecessary-type-assertion 2
 packages/agent-host/src/adapters/claude/surface.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/adapters/claude/task-plan.ts @typescript-eslint/no-non-null-assertion 1
@@ -106,7 +102,7 @@ packages/agent-host/src/adapters/codex/bridge-apps.test.ts @typescript-eslint/no
 packages/agent-host/src/adapters/codex/bridge-reconnect.test.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/adapters/codex/bridge-utf8.test.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/adapters/codex/client.ts @typescript-eslint/no-unsafe-type-assertion 1
-packages/agent-host/src/adapters/codex/compact.test.ts @typescript-eslint/no-unnecessary-type-assertion 2
+packages/agent-host/src/adapters/codex/compact.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/adapters/codex/history.ts @typescript-eslint/no-unsafe-assignment 1
 packages/agent-host/src/adapters/codex/history.ts @typescript-eslint/no-unsafe-type-assertion 10
 packages/agent-host/src/adapters/codex/index.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
@@ -123,18 +119,16 @@ packages/agent-host/src/adapters/codex/project-trust.test.ts @typescript-eslint/
 packages/agent-host/src/adapters/codex/rollout.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/adapters/codex/sandbox.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/adapters/codex/sandbox.ts @typescript-eslint/no-unsafe-type-assertion 1
-packages/agent-host/src/adapters/codex/server-requests.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/adapters/codex/session.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/adapters/codex/slash-commands.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/adapters/codex/thread-open.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/adapters/codex/thread-servers.ts @typescript-eslint/no-non-null-assertion 2
-packages/agent-host/src/adapters/codex/thread-servers.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/adapters/codex/thread-settings.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/adapters/codex/turn-reads.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/adapters/codex/usage-client.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/adapters/codex/usage.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/adapters/codex/usage.ts @typescript-eslint/no-unsafe-type-assertion 1
-packages/agent-host/src/adapters/file-changes.ts @typescript-eslint/no-non-null-assertion 2
+packages/agent-host/src/adapters/file-changes.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/adapters/history-events.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/adapters/local-process.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/adapters/local-process.ts @typescript-eslint/no-unsafe-type-assertion 2
@@ -147,8 +141,6 @@ packages/agent-host/src/kernel/cli-version.ts @typescript-eslint/no-unsafe-type-
 packages/agent-host/src/lifecycle/endings.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/lifecycle/endings.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/lifecycle/handed-token.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/lifecycle/host-process.test.ts @typescript-eslint/no-base-to-string 2
-packages/agent-host/src/lifecycle/host-process.test.ts @typescript-eslint/no-unnecessary-type-assertion 10
 packages/agent-host/src/lifecycle/launch-env.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/lifecycle/shutdown.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/lifecycle/steps.ts @typescript-eslint/no-non-null-assertion 1
@@ -169,7 +161,7 @@ packages/agent-host/src/links/remote-client.ts @typescript-eslint/no-base-to-str
 packages/agent-host/src/links/remote-client.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/links/router.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/links/router.ts @typescript-eslint/no-unsafe-assignment 1
-packages/agent-host/src/links/router.ts @typescript-eslint/no-unsafe-type-assertion 5
+packages/agent-host/src/links/router.ts @typescript-eslint/no-unsafe-type-assertion 4
 packages/agent-host/src/links/ssh-run.ts @typescript-eslint/no-non-null-assertion 6
 packages/agent-host/src/links/stored.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/links/tunnel.test.ts @typescript-eslint/no-misused-promises 1
@@ -197,7 +189,7 @@ packages/agent-host/src/miniapps/process/miniapp-process.ts @typescript-eslint/n
 packages/agent-host/src/miniapps/process/secrets.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/miniapps/process/stream-transport.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/miniapps/reach/miniapp-access.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/miniapps/reach/session-miniapps.ts @typescript-eslint/no-non-null-assertion 4
+packages/agent-host/src/miniapps/reach/session-miniapps.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/miniapps/rules/manifest.ts @typescript-eslint/no-unsafe-type-assertion 4
 packages/agent-host/src/miniapps/rules/runs.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/miniapps/rules/runs.ts @typescript-eslint/no-unsafe-type-assertion 2
@@ -235,7 +227,6 @@ packages/agent-host/src/miniapps/views/view-host.ts @typescript-eslint/no-unsafe
 packages/agent-host/src/preferences/themes.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/archive/session-trash.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/assistant/assistant-slot.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/sessions/cards/approval-rules.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/cards/host-cards.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/children/start-agent-flow.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/codex-seats.test.ts @typescript-eslint/no-base-to-string 1
@@ -254,7 +245,7 @@ packages/agent-host/src/sessions/interruption-watch.ts @typescript-eslint/no-unn
 packages/agent-host/src/sessions/interruptions.test.ts @typescript-eslint/no-floating-promises 1
 packages/agent-host/src/sessions/manager-handoff.test.ts @typescript-eslint/no-unnecessary-type-assertion 4
 packages/agent-host/src/sessions/manager-resume.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/sessions/preferences-commands.test.ts @typescript-eslint/no-unnecessary-type-assertion 3
+packages/agent-host/src/sessions/preferences-commands.test.ts @typescript-eslint/no-unnecessary-type-assertion 2
 packages/agent-host/src/sessions/remote/linked-sessions.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/sessions/session-events.ts @typescript-eslint/consistent-type-assertions 1
 packages/agent-host/src/sessions/session-events.ts @typescript-eslint/no-unsafe-type-assertion 1
@@ -276,7 +267,6 @@ packages/agent-host/src/sessions/transcript-view.ts @typescript-eslint/no-unsafe
 packages/agent-host/src/sessions/turn-answer.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/sessions/turn-answer.ts @typescript-eslint/no-non-null-assertion 3
 packages/agent-host/src/sessions/turn-answer.ts @typescript-eslint/no-unsafe-type-assertion 1
-packages/agent-host/src/sessions/worktree/worktree-sessions.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/temp-dir.test.ts @typescript-eslint/no-unnecessary-type-assertion 2
 packages/agent-host/src/timing.ts @typescript-eslint/no-unnecessary-type-assertion 2
 packages/agent-host/src/tool-launch.ts @typescript-eslint/no-non-null-assertion 1
@@ -285,7 +275,6 @@ packages/agent-host/src/tools/handoff-record.ts @typescript-eslint/no-non-null-a
 packages/agent-host/src/transport/bridge-token.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/transport/bridge-token.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/transport/event-log.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/transport/http.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/transport/json-lines.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/transport/json-lines.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/transport/server.test.ts @typescript-eslint/no-base-to-string 1

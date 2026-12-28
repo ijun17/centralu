@@ -53,20 +53,6 @@ test('the history tab says a failed read of the commits failed, not that there a
   await expect(page.getByTestId('evidence-history-empty')).toBeVisible()
 })
 
-test('settings say a failed read of the always-allow rules failed, not that there are none', async ({ page }) => {
-  await setup(page, [])
-  const heal = await failing(page, 'approvals', 'rules', 'rules did not answer')
-  await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
-  await page.getByTestId('settings-tab-permissions').click()
-
-  await expect(page.getByTestId('rules-failed')).toContainText('rules did not answer')
-  await expect(page.getByTestId('rules-empty')).toHaveCount(0)
-
-  await heal()
-  await page.getByTestId('rules-failed-retry').click()
-  await expect(page.getByTestId('rules-empty')).toBeVisible()
-})
-
 test('a refresh of the changes that fails keeps the last list, with the error beside it', async ({ page }) => {
   await setup(page, ['/tmp/alpha'])
   await page.evaluate(() => {

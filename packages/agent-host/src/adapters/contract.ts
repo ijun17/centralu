@@ -3,10 +3,7 @@ import type {
   Attachment,
   ModelOption,
   UsageSnapshot,
-  ApprovalDecision,
-  ApprovalScope,
   NormalizedEvent,
-  PermissionPreset,
   QuestionAnswer,
   SessionGoal,
   ToolName,
@@ -42,7 +39,6 @@ export type CreateSessionOpts = {
   verbosity?: string
   serviceTier?: string
   autoCompactTokens?: number
-  permissionPreset: PermissionPreset
   projectTrusted?: boolean
   noSettingFiles?: boolean
   noCodeIntelligence?: boolean
@@ -75,7 +71,7 @@ export function hostAccessEnv(access: CreateSessionOpts['hostAccess']): Record<s
 
 export type LaunchSettings = Pick<
   CreateSessionOpts,
-  'cwd' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset' | 'projectTrusted' | 'noSettingFiles' | 'noCodeIntelligence'
+  'cwd' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'projectTrusted' | 'noSettingFiles' | 'noCodeIntelligence'
 >
 
 export type ExternalSessionSummary = {
@@ -137,9 +133,7 @@ export interface SessionHandle {
   turnInputs?(): readonly string[] | null
   turnStartInputs?(): readonly string[] | null
   sendTracked?(text: string, observer?: InputObserver, opts?: { origin?: InputOrigin; id?: string }): Promise<void>
-  respondApproval(requestId: string, decision: ApprovalDecision, scope?: ApprovalScope, matcher?: string): boolean
   answerQuestion?(requestId: string, answers: QuestionAnswer[]): boolean
-  applyRules?(matchers: readonly string[]): void
   compactCommand?(focus: string | null): string | null
   takeOpenedSettings?(): { model: string | null; effort: string | null } | null
   updateSettings?(settings: { model?: string | null; effort?: string | null }): void

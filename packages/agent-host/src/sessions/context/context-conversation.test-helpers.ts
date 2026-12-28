@@ -134,7 +134,6 @@ export class Conversation {
       sessionId: 's1',
       externalId: null,
       send: () => undefined,
-      respondApproval: () => false,
       interrupt: () => undefined,
       dispose: async () => undefined,
       queuedInputs: () => this.queue.length,

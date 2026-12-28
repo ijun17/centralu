@@ -20,7 +20,7 @@ describe('worktree sessions: deletion and recovery', () => {
     const makeChild = async (branch: string) => {
       const parent = await create(false)
       const s = await wtMgr.starts.createSession({
-        projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', worktree: true, worktreeBranch: branch, askedBy: parent.id,
+        projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: branch, askedBy: parent.id,
       })
       return { s }
     }
@@ -217,7 +217,7 @@ describe('worktree sessions: deletion and recovery', () => {
   it('a session with an unmerged worktree child can be deleted, and the child stays with its worktree', async () => {
     const parent = await create(false)
     const worked = await wtMgr.starts.createSession({
-      projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', worktree: true, worktreeBranch: 'feat/pin', askedBy: parent.id,
+      projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat/pin', askedBy: parent.id,
     })
     writeFileSync(join(worked.worktree!.path, 'w.txt'), 'x\n')
     await expect(wtMgr.archive.trash.trashSession(parent.id)).resolves.toBeUndefined()

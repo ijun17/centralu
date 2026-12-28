@@ -374,7 +374,7 @@ describe("the Centralu tools see only this app's sessions", () => {
   it("switching tools drops model, effort, verbosity, and tier — words not in the other tool's dictionary", async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask', model: 'sonnet', effort: 'max',
+      projectId: p.id, cwd: p.path, tool: 'claude', model: 'sonnet', effort: 'max',
     })) as { id: string }
 
     const r = await mgr.processes.switchTool(s.id, 'codex')
@@ -385,7 +385,6 @@ describe("the Centralu tools see only this app's sessions", () => {
     await mgr.processes.resumeSession(s.id)
     expect(codexAdapter.lastOpts?.model).toBeUndefined()
     expect(codexAdapter.lastOpts?.effort).toBeUndefined()
-    expect(codexAdapter.lastOpts?.permissionPreset).toBe('ask')
   })
 
   it("a plain session gets the session role's tools even after an older window sent the switch off (always on, 2026-10-20)", async () => {
@@ -569,10 +568,10 @@ describe('the Assistant', () => {
     const p1 = await addProject()
     const p2 = (await trustedProject(rpc, projectDir('cc-proj-'))) as { id: string }
     const here = (await rpc('agents.createSession', {
-      projectId: p1.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
+      projectId: p1.id, cwd: tmpdir(), tool: 'claude',
     })) as { id: string }
     const there = (await rpc('agents.createSession', {
-      projectId: p2.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
+      projectId: p2.id, cwd: tmpdir(), tool: 'claude',
     })) as { id: string }
     const orc = await mgr.assistantSlot.assistant()
 
@@ -603,7 +602,7 @@ describe("the Assistant's app guide and settings (#30)", () => {
   it("sessions model — the Assistant's change is saved, told to the screen as its own, and remembered as the project's choice", async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude',
     })) as { id: string }
     const orc = await mgr.assistantSlot.assistant()
 
@@ -617,7 +616,7 @@ describe("the Assistant's app guide and settings (#30)", () => {
 
   it("sessions model — a session's change of its child and grandchild names it to the screen and is not the project's choice", async () => {
     const p = await addProject()
-    const make = async (askedBy?: string) => (await mgr.starts.createSession({ projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask', ...(askedBy ? { askedBy } : {}) })).id
+    const make = async (askedBy?: string) => (await mgr.starts.createSession({ projectId: p.id, cwd: tmpdir(), tool: 'claude', ...(askedBy ? { askedBy } : {}) })).id
     const parent = await make()
     const child = await make(parent)
     const grandchild = await make(child)
@@ -638,7 +637,7 @@ describe("the Assistant's app guide and settings (#30)", () => {
 
   it('sessions model — a session archived in the middle leaves its starter above its child', async () => {
     const p = await addProject()
-    const make = async (askedBy?: string) => (await mgr.starts.createSession({ projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask', ...(askedBy ? { askedBy } : {}) })).id
+    const make = async (askedBy?: string) => (await mgr.starts.createSession({ projectId: p.id, cwd: tmpdir(), tool: 'claude', ...(askedBy ? { askedBy } : {}) })).id
     const parent = await make()
     const child = await make(parent)
     const grandchild = await make(child)
@@ -654,7 +653,7 @@ describe("the Assistant's app guide and settings (#30)", () => {
   it("sessions model — does not interrupt a working session's turn, and applies once it ends (#164)", async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude',
     })) as { id: string }
     const orc = await mgr.assistantSlot.assistant()
     const worker = adapter.handleOf(s.id)!

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { Store } from '../dev-services/store.js'
@@ -70,12 +70,10 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
   it('refuses a project here it cannot clone or that is not trusted, and a machine that is not linked', async () => {
     const { remoteStore, hub, hubFolder, start, card } = await rig()
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', false)
-    await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
     expect(await start()).toMatchObject({ ok: false, error: expect.stringContaining('"app" is not trusted') })
     expect(card()).toBeFalsy()
     expect(remoteStore.projects.listProjects()).toHaveLength(2)
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
-    await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'ask' })
     expect(await start()).toMatchObject({ ok: true })
     expect(remoteStore.projects.listProjects()).toHaveLength(3)
     execFileSync('git', ['-C', hubFolder, 'remote', 'set-url', 'origin', '/srv/git/app.git'], { stdio: 'ignore' })
@@ -87,80 +85,15 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(remoteStore.projects.listProjects()).toHaveLength(3)
   })
 
-  describe("an auto caller's child there (#1273)", () => {
-    const unasked = async (start: Awaited<ReturnType<typeof rig>>['start'], card: () => unknown, opts: Partial<StartOpts> = {}) => {
-      const r = await start({ lsp: true, ...opts })
-      return card() ? { ok: false as const, error: 'a card was raised' } : r
-    }
-
-    it('runs it under auto there, starts it without a card, and both machines show its preset', async () => {
-      const { remote, hub, card, start } = await rig()
-      await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
-      const r = await unasked(start, card)
-      expect(r).toMatchObject({ ok: true, notice: expect.stringContaining('it runs under auto on Remote box') })
-      expect((r as { notice: string }).notice).toContain('lsp is not passed to another machine')
-      if (!r.ok) return
-      const id = r.sessionId.slice('m1.'.length)
-      expect(remote.mgr.table.listSessions().find((s) => s.id === id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
-      const u = await ui(hub.port)
-      expect((await u.call('sessions.list')).find((s: { id: string }) => s.id === r.sessionId)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
-      await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'ask' })
-      const asked = await unasked(start, card, { task: 'once more' })
-      if (!asked.ok) throw new Error(asked.error)
-      expect(asked.notice ?? '').not.toContain('runs under')
-      expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === asked.sessionId)).toMatchObject({ permissionPreset: 'ask', startedFromHub: true })
-    })
-
-    it("runs it under ask with no card where the machine's switch is off, and says why", async () => {
-      const { remote, hub, card, start } = await rig()
-      remote.mgr.preferences.store.setUiPreferences({ hubAuto: false })
-      await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
-      const r = await unasked(start, card)
-      expect(r).toMatchObject({ ok: true, notice: expect.stringContaining('it runs under Ask on Remote box: that computer does not take auto') })
-      if (!r.ok) return
-      expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ permissionPreset: 'ask' })
-    })
-
-    it("reads and sets the machine's own switch from the hub, which the machine then keeps to", async () => {
-      const { remote, hub, card, start } = await rig()
-      const u = await ui(hub.port)
-      expect(await u.call('machines.hubAuto', { machineId: 'm1' })).toEqual({ state: 'on' })
-      expect(await u.call('machines.hubAuto', { machineId: 'm1', allowed: false })).toEqual({ state: 'off' })
-      expect(remote.mgr.preferences.store.uiPreferences().hubAuto).toBe(false)
-      await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
-      const off = await unasked(start, card)
-      if (!off.ok) throw new Error(off.error)
-      expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === off.sessionId)).toMatchObject({ permissionPreset: 'ask' })
-      expect(await u.call('machines.hubAuto', { machineId: 'm1', allowed: true })).toEqual({ state: 'on' })
-      expect(remote.mgr.preferences.store.uiPreferences().hubAuto).toBe(true)
-    })
-
-    it('says a failure there in its own words, not as the link being down', async () => {
-      const { hub } = await rig({
-        remote: {
-          onCall: (method) => {
-            if (method === 'host.setHubAuto') throw new Error('the store is read-only')
-          },
-        },
-      })
-      const u = await ui(hub.port)
-      await expect(u.call('machines.hubAuto', { machineId: 'm1', allowed: false })).rejects.toThrow(/did not answer for its "Allow auto from a linked computer": .*the store is read-only/)
-      expect(await u.call('machines.hubAuto', { machineId: 'm1' })).toEqual({ state: 'on' })
-    })
-
-    it('starts nothing when the caller leaves auto while the machine makes its child', async () => {
-      const { remote, hub, card, start } = await rig()
-      await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
-      const create = remote.mgr.starts.createSession.bind(remote.mgr.starts)
-      vi.spyOn(remote.mgr.starts, 'createSession').mockImplementation(async (...a) => {
-        void hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'ask' })
-        return create(...a)
-      })
-      const r = await unasked(start, card)
-      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('this session now runs under ask, below the auto the session made there runs under') })
-      expect(remote.mgr.table.listSessions().filter((s) => s.startedFromHub)).toEqual([])
-      expect(await remote.store.trash.listTrash()).toHaveLength(1)
-    })
+  it('starts it without a card, and both machines show it as started from there', async () => {
+    const { remote, hub, card, start } = await rig()
+    const r = await start({ lsp: true })
+    if (!r.ok) throw new Error(r.error)
+    expect(card()).toBeFalsy()
+    expect(r.notice).toContain('lsp is not passed to another machine')
+    expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ startedFromHub: true })
+    const u = await ui(hub.port)
+    expect((await u.call('sessions.list')).find((s: { id: string }) => s.id === r.sessionId)).toMatchObject({ startedFromHub: true })
   })
 
   it('starts it in its place on the branch its answer names, and says where that forked', async () => {
@@ -219,7 +152,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       if (!r.ok) throw new Error(r.error)
       return r.sessionId
     }
-    const a = await begin('please approve the command')
+    const a = await begin('a question about the command')
     await remote.close()
     await eventually(() => status(hub) !== 'connected')
     const there = testHost(remoteStore, scriptedAdapters(), () => {})
@@ -229,7 +162,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     back.mgr.projects.creation.clonePlace = async (_git, into) => void execFileSync('git', ['clone', '-q', '--', hubFolder, into], { stdio: 'ignore' })
     await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesMail === true)
     await eventually(() => records().length === 0)
-    await begin('please approve this one too')
+    await begin('a question about this one too')
     expect(records()).toHaveLength(1)
     await hub.links.remove('m1')
     await eventually(() => records().length === 0)
@@ -299,7 +232,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     if (!r.ok) throw new Error(r.error)
     expect(card()).toBeFalsy()
     const child = remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
-    expect(child).toMatchObject({ projectId: projectOf(r.sessionId), permissionPreset: 'ask', level: 1 })
+    expect(child).toMatchObject({ projectId: projectOf(r.sessionId), level: 1 })
     expect(taskOf(child.id)).toMatchObject({ kind: 'message', needsReply: true, body: 'say hello' })
     expect(await start({ task: 'once more' })).toMatchObject({ ok: true })
     expect(card()).toBeFalsy()

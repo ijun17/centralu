@@ -35,11 +35,11 @@ function waiting(detail: ApprovalDetail, over: Partial<SessionSummary> = {}): Se
   } as SessionSummary
 }
 
-function render(session: SessionSummary | null, props: { settled?: boolean; keys?: boolean } = {}) {
-  state = { sessions: session ? { [session.id]: session } : {}, approvalsInFlight: {} }
+function render(session: SessionSummary | null) {
+  state = { sessions: session ? { [session.id]: session } : {} }
   const html = renderToStaticMarkup(
     <PlatformProvider platform={platform}>
-      <RowApproval sessionId="s1" settled onOpen={() => {}} {...props} />
+      <RowApproval sessionId="s1" onOpen={() => {}} />
     </PlatformProvider>,
   )
   return { html, text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() }
@@ -48,75 +48,19 @@ function render(session: SessionSummary | null, props: { settled?: boolean; keys
 const button = (html: string, part: string) => new RegExp(`<button[^>]*data-testid="inbox-${part}-s1"[^>]*>`).exec(html)?.[0] ?? null
 
 describe('RowApproval', () => {
-  it('shows the verb and the command, and Allow and Deny that carry the request id the row was drawn from', () => {
-    const { html, text } = render(waiting(command('kill -TERM 40321')), { settled: true })
-    expect(text).toContain('Run kill -TERM 40321')
-    expect(html).toContain('data-request="r7"')
-    expect(button(html, 'approve-allow')).toContain('aria-label="Allow run kill -TERM 40321 in Clean up"')
-    expect(button(html, 'approve-deny')).not.toBeNull()
-    expect(button(html, 'approve-open')).toBeNull()
-    expect(button(html, 'approve-allow')).toContain('data-row-answer="allow"')
-    expect(button(html, 'approve-deny')).toContain('data-row-answer="deny"')
-  })
-
-  it('does not answer until it has measured that the line fits whole, even once the rows have settled', () => {
-    const { html } = render(waiting(command('kill -TERM 40321')), { settled: true })
-    expect(button(html, 'approve-allow')).toContain('disabled=""')
-    expect(button(html, 'approve-deny')).toContain('disabled=""')
-  })
-
-  it("an edit shows the file's name first, then its folder inside the session's folder", () => {
-    const { text, html } = render(waiting({ kind: 'file_edit', path: '/work/site/src/features/app.ts', diffPreview: '+x', multi: false }), { settled: true })
-    expect(text).toContain('Edit app.ts src/features/')
-    expect(html).toMatch(/data-testid="inbox-approval-file-s1"[^>]*>app\.ts</)
-    expect(button(html, 'approve-allow')).not.toBeNull()
-  })
-
-  it('an empty, flagged, multi-line or outside-the-folder request shows Open', () => {
-    const open = (d: ApprovalDetail) => {
-      const { html, text } = render(waiting(d), { settled: true })
-      expect(button(html, 'approve-allow'), JSON.stringify(d)).toBeNull()
-      expect(button(html, 'approve-open'), JSON.stringify(d)).not.toBeNull()
-      return text
-    }
-    expect(open({ kind: 'command', command: '', cwd: '/w', network: { host: 'docs.example.com', protocol: 'https' } })).toContain('Run network access to docs.example.com')
-    open({ ...command('curl x'), unsandboxed: true })
-    expect(open({ ...command('y'), stdin: true })).toContain('Type y')
-    open(command('cd /tmp\nrm -rf build'))
-    open({ kind: 'file_edit', path: '(no path)', diffPreview: '', multi: false })
-    expect(open({ kind: 'file_edit', path: '/work/site/old.ts', diffPreview: '', multi: false, change: 'delete' })).toContain('Delete old.ts')
-    open({ kind: 'file_edit', path: '/work/site/a.ts', diffPreview: '', multi: false, change: 'move', movePath: '/work/site/b.ts' })
-    open({ kind: 'file_edit', path: '/etc/hosts', diffPreview: '', multi: false })
-  })
-
-  it('does not answer before the rows have stood still', () => {
-    const { html } = render(waiting(command('ls')))
-    expect(button(html, 'approve-allow')).toContain('disabled=""')
-    expect(button(html, 'approve-deny')).toContain('disabled=""')
-  })
-
-  it('prints y and n on the row under the waiting list cursor only', () => {
-    expect(render(waiting(command('ls')), { settled: true, keys: true }).text).toContain('y Allow n Deny')
-    expect(render(waiting(command('ls')), { settled: true }).text).not.toContain('y Allow')
-  })
-
-  it('a card that offers more shows Open, still saying what it asks', () => {
-    const agent: ApprovalDetail = { kind: 'agent_start', project: { id: 'p', name: 'site' }, tool: 'Codex', preset: 'ask', text: 'write the parser' }
-    const a = render(waiting(agent), { settled: true })
-    expect(a.text).toContain('Start agent Start Codex in &quot;site&quot;, with ask permissions, to write the parser?')
-    expect(button(a.html, 'approve-open')).not.toBeNull()
-    expect(button(a.html, 'approve-allow')).toBeNull()
-
-    const files = render(waiting({ kind: 'file_edit', path: 'a.ts, b.ts', diffPreview: '', multi: true }), { settled: true })
-    expect(button(files.html, 'approve-open')).not.toBeNull()
-    expect(button(files.html, 'approve-allow')).toBeNull()
-  })
-
-  it('a question pending beside the approval shows Open', () => {
-    const s = waiting(command('ls'), { pendingQuestions: [{ requestId: 'q', questions: [] }] })
-    const { html } = render(s, { settled: true })
-    expect(button(html, 'approve-open')).not.toBeNull()
-    expect(button(html, 'approve-allow')).toBeNull()
+  it.each<[string, ApprovalDetail]>([
+    ['Run kill -TERM 40321', command('kill -TERM 40321')],
+    ['Type y', { ...command('y'), stdin: true }],
+    ['Run network access to docs.example.com', { kind: 'command', command: '', cwd: '/w', network: { host: 'docs.example.com', protocol: 'https' } }],
+    ['Edit app.ts src/features/', { kind: 'file_edit', path: '/work/site/src/features/app.ts', diffPreview: '+x', multi: false }],
+    ['Delete old.ts', { kind: 'file_edit', path: '/work/site/old.ts', diffPreview: '', multi: false, change: 'delete' }],
+    ['Add project Add the folder?', { kind: 'project_add', name: 'site', path: '/w', exists: true, folder: true, git: false, origin: null, text: 'Add the folder?' }],
+    ['Start agent Start Codex in &quot;site&quot;', { kind: 'agent_start', project: { id: 'p', name: 'site' }, tool: 'Codex', preset: 'ask', text: 'write the parser' }],
+  ])('says %s, and opens the card that answers it', (says, detail) => {
+    const { html, text } = render(waiting(detail))
+    expect(text).toContain(says)
+    expect(button(html, 'approve-open')).toContain('aria-label="Open Clean up to answer its approval"')
+    expect(html.match(/<button/g)).toHaveLength(1)
   })
 
   it('draws nothing once nothing is pending', () => {
@@ -125,9 +69,9 @@ describe('RowApproval', () => {
 })
 
 describe('what a row says', () => {
-  it('cuts a command to its first line on the row, does not answer it there, and keeps it whole in the tooltip', () => {
+  it('cuts a command to its first line on the row, and keeps it whole in the tooltip', () => {
     const d = command('git commit -m "one\n\ntwo"')
-    expect(rowView(d, null)).toMatchObject({ verb: 'Run', line: 'git commit -m "one …', inPlace: false })
+    expect(rowView(d, null)).toMatchObject({ verb: 'Run', line: 'git commit -m "one …' })
     expect(tooltipText(d)).toBe('git commit -m "one\n\ntwo"\n/work/site')
   })
 
@@ -139,31 +83,31 @@ describe('what a row says', () => {
   })
 
   it("splits a path into its name and its folder inside the session's folder, on any platform", () => {
-    expect(pathParts('/work/site/src/a.ts', '/work/site')).toEqual({ name: 'a.ts', dir: 'src/', inside: true })
-    expect(pathParts('/work/site/a.ts', '/work/site/')).toEqual({ name: 'a.ts', dir: '', inside: true })
-    expect(pathParts('src/a.ts', '/work/site')).toEqual({ name: 'a.ts', dir: 'src/', inside: true })
-    expect(pathParts('C:\\Work\\Site\\src\\a.ts', 'c:\\work\\site')).toEqual({ name: 'a.ts', dir: 'src/', inside: true })
-    expect(pathParts('/work/site-2/a.ts', '/work/site')).toEqual({ name: 'a.ts', dir: '/work/site-2/', inside: false })
-    expect(pathParts('../x/a.ts', '/work/site').inside).toBe(false)
-    expect(pathParts('/etc/hosts', null)).toEqual({ name: 'hosts', dir: '/etc/', inside: false })
+    expect(pathParts('/work/site/src/a.ts', '/work/site')).toEqual({ name: 'a.ts', dir: 'src/' })
+    expect(pathParts('/work/site/a.ts', '/work/site/')).toEqual({ name: 'a.ts', dir: '' })
+    expect(pathParts('src/a.ts', '/work/site')).toEqual({ name: 'a.ts', dir: 'src/' })
+    expect(pathParts('C:\\Work\\Site\\src\\a.ts', 'c:\\work\\site')).toEqual({ name: 'a.ts', dir: 'src/' })
+    expect(pathParts('/work/site-2/a.ts', '/work/site')).toEqual({ name: 'a.ts', dir: '/work/site-2/' })
+    expect(pathParts('../x/a.ts', '/work/site').dir).toBe('../x/')
+    expect(pathParts('/etc/hosts', null)).toEqual({ name: 'hosts', dir: '/etc/' })
   })
 
   it('normalizes a path before comparing it, so one that climbs out of the folder is outside', () => {
-    expect(pathParts('/Users/me/proj/src/../../../../etc/zshrc', '/Users/me/proj')).toEqual({ name: 'zshrc', dir: '/etc/', inside: false })
-    expect(pathParts('/Users/me/proj/src/./a/../b.ts', '/Users/me/proj')).toEqual({ name: 'b.ts', dir: 'src/', inside: true })
-    expect(pathParts('/Users/me/proj//src///b.ts', '/Users/me/proj/')).toEqual({ name: 'b.ts', dir: 'src/', inside: true })
-    expect(pathParts('/Users/me/proj/../proj-2/a.ts', '/Users/me/proj')).toEqual({ name: 'a.ts', dir: '/Users/me/proj-2/', inside: false })
-    expect(pathParts('/Users/me/proj/src/..', '/Users/me/proj').inside).toBe(false)
-    expect(pathParts('/Users/me/proj/a.ts', '/Users/me/x/../proj').inside).toBe(true)
-    expect(pathParts('src/../a.ts', '/Users/me/proj')).toEqual({ name: 'a.ts', dir: '', inside: true })
-    expect(pathParts('src/../../a.ts', '/Users/me/proj')).toEqual({ name: 'a.ts', dir: '../', inside: false })
+    expect(pathParts('/Users/me/proj/src/../../../../etc/zshrc', '/Users/me/proj')).toEqual({ name: 'zshrc', dir: '/etc/' })
+    expect(pathParts('/Users/me/proj/src/./a/../b.ts', '/Users/me/proj')).toEqual({ name: 'b.ts', dir: 'src/' })
+    expect(pathParts('/Users/me/proj//src///b.ts', '/Users/me/proj/')).toEqual({ name: 'b.ts', dir: 'src/' })
+    expect(pathParts('/Users/me/proj/../proj-2/a.ts', '/Users/me/proj')).toEqual({ name: 'a.ts', dir: '/Users/me/proj-2/' })
+    expect(pathParts('/Users/me/proj/src/..', '/Users/me/proj').dir).toBe('/Users/me/')
+    expect(pathParts('/Users/me/proj/a.ts', '/Users/me/x/../proj').dir).toBe('')
+    expect(pathParts('src/../a.ts', '/Users/me/proj')).toEqual({ name: 'a.ts', dir: '' })
+    expect(pathParts('src/../../a.ts', '/Users/me/proj')).toEqual({ name: 'a.ts', dir: '../' })
   })
 
   it('normalizes Windows paths the same way, without case', () => {
-    expect(pathParts('C:\\proj\\..\\x', 'C:\\proj')).toEqual({ name: 'x', dir: 'C:/', inside: false })
-    expect(pathParts('C:\\proj\\src\\..\\..\\Windows\\win.ini', 'c:\\Proj')).toEqual({ name: 'win.ini', dir: 'C:/Windows/', inside: false })
-    expect(pathParts('c:/PROJ/src/./a.ts', 'C:\\proj')).toEqual({ name: 'a.ts', dir: 'src/', inside: true })
-    expect(pathParts('D:\\proj\\a.ts', 'C:\\proj').inside).toBe(false)
+    expect(pathParts('C:\\proj\\..\\x', 'C:\\proj')).toEqual({ name: 'x', dir: 'C:/' })
+    expect(pathParts('C:\\proj\\src\\..\\..\\Windows\\win.ini', 'c:\\Proj')).toEqual({ name: 'win.ini', dir: 'C:/Windows/' })
+    expect(pathParts('c:/PROJ/src/./a.ts', 'C:\\proj')).toEqual({ name: 'a.ts', dir: 'src/' })
+    expect(pathParts('D:\\proj\\a.ts', 'C:\\proj').dir).toBe('D:/proj/')
   })
 
   it("cuts a long diff in the tooltip and says the rest is on the card", () => {

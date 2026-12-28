@@ -15,7 +15,7 @@ import { broadcastMiniappChanges, broadcastMiniappRuns } from './rpc/miniapp-cha
 import { onMiniappListChanged } from './rpc/miniapp-list-events.js'
 import { storeRunLedger } from './miniapp-run-ledger.js'
 import { runtimeViewSource } from './views/miniapp-view-source.js'
-import { miniappsBackNotice, miniappsBackOn, miniappsPeers, miniappsReverse, hubMiniappCalls, linkedApprovals, linkedNotices, machineMiniappCalls } from './linked/miniapps-across.js'
+import { miniappsBackNotice, miniappsBackOn, miniappsPeers, miniappsReverse, hubMiniappCalls, linkedNotices, machineMiniappCalls } from './linked/miniapps-across.js'
 import { Miniapps } from './runtime/runtime.js'
 import { attachInlineViews, type InlineViews } from './views/inline-views.js'
 import { LinkedMiniapps } from './linked/linked-miniapps.js'
@@ -29,7 +29,7 @@ export type MiniappsHostDeps = {
   store: Store
   dataRoot: string
   push: (e: NormalizedEvent) => void
-  sessions: Pick<SessionAppWiring, 'attachRuntime' | 'linkedNotices' | 'linkedApprovals' | 'linkedNoticeIn' | 'linkedApproveIn' | 'sessionAppsHub' | 'recordAppView'>
+  sessions: Pick<SessionAppWiring, 'attachRuntime' | 'linkedNotices' | 'linkedNoticeIn' | 'sessionAppsHub' | 'recordAppView'>
   projects: Pick<ProjectRegistry, 'sessionsMovedToProject' | 'appRoots'>
   data: Pick<MiniappSessions, 'reader'>
   views: { allowedOrigins: readonly string[]; hostPort: () => number | null; call: RpcHandler }
@@ -137,13 +137,11 @@ export function miniappsRuntime(deps: MiniappsHostDeps) {
       miniappsReverse(o.reverse, {
         calls: hubMiniappCalls(externalApps, { selfName: o.selfName, parentProject: o.parentProject, projectName: projectNameHere }),
         notice: (machine, p) => deps.sessions.linkedNoticeIn(machine.id, p),
-        approve: (machine, p, signal) => deps.sessions.linkedApproveIn(machine, p, signal),
       })
       linkedApps.peers.set(miniappsPeers({ machines: o.machines, hubs: o.hubs, settings: store.settings }))
       linkedApps.tell.set(miniappsBackNotice(o.mailbox, o.hostId))
       o.mailAcross.refusedAway.set((host, sessionId, to) => linkedApps.mailedAway(host, sessionId, to))
       deps.sessions.linkedNotices.set(linkedNotices({ machines: o.machines, hubs: o.hubs }))
-      deps.sessions.linkedApprovals.set(linkedApprovals({ machines: o.machines, hubs: o.hubs }))
     },
     handOverViews(): void {
       try {

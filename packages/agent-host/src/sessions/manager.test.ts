@@ -37,7 +37,7 @@ describe('registry defaults', () => {
     await expect(emptyRpc('assistant.get', {})).rejects.toMatchObject({
       code: 'tool_not_installed', message: expect.stringContaining('No agent adapter is available'),
     })
-    await expect(emptyManager.starts.createSession({ projectId: project.id, cwd: project.path, tool: null, permissionPreset: 'ask' })).rejects.toMatchObject({
+    await expect(emptyManager.starts.createSession({ projectId: project.id, cwd: project.path, tool: null })).rejects.toMatchObject({
       code: 'tool_not_installed', message: expect.stringContaining('Install and configure an agent CLI'),
     })
     expect(emptyManager.table.listSessions()).toEqual([])
@@ -277,24 +277,24 @@ describe('automatic continuation', () => {
 })
 
 describe('a settings change actually takes effect', () => {
-  it('tells every subscriber the new model and permission preset, not only the caller (#659)', async () => {
+  it('tells every subscriber the new model, not only the caller (#659)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'fable', permissionPreset: 'ask',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'fable',
     })) as { id: string }
     events.length = 0
 
-    await rpc('agents.updateSettings', { sessionId: s.id, model: 'opus', permissionPreset: 'auto' })
+    await rpc('agents.updateSettings', { sessionId: s.id, model: 'opus' })
 
     const changed = events.filter((e) => e.type === 'settings_changed' && e.sessionId === s.id)
     expect(changed).toHaveLength(1)
-    expect(changed[0]).toMatchObject({ model: 'opus', permissionPreset: 'auto', person: true })
+    expect(changed[0]).toMatchObject({ model: 'opus', person: true })
     expect(changed[0]).not.toHaveProperty('by')
     expect(NormalizedEventSchema.safeParse(changed[0]).success).toBe(true)
 
     events.length = 0
     await rpc('agents.updateSettings', { sessionId: s.id, effort: 'high' })
-    expect(events.filter((e) => e.type === 'settings_changed')).toMatchObject([{ model: 'opus', effort: 'high', permissionPreset: 'auto' }])
+    expect(events.filter((e) => e.type === 'settings_changed')).toMatchObject([{ model: 'opus', effort: 'high' }])
   })
 
   it("announces a change as the Assistant's when the call says so, with no person flag (#659)", async () => {
@@ -327,25 +327,10 @@ describe('a settings change actually takes effect', () => {
     expect(events.filter((e) => e.type === 'settings_changed')).toEqual([])
   })
 
-  it('changing permissions swaps out the live agent', async () => {
-    const p = await addProject()
-    const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
-    })) as { id: string }
-    const before = adapter.last!
-
-    await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
-
-    expect(before.disposed).toBe(true)
-    expect(adapter.last).not.toBe(before)
-    expect(mgr.table.listSessions().find((x) => x.id === s.id)!.permissionPreset).toBe('auto')
-    expect(mgr.table.isLive(s.id)).toBe(true)
-  })
-
   it('changing verbosity swaps the process, and the new one launches with that value (#54)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude',
     })) as { id: string }
     const before = adapter.last!
 
@@ -360,8 +345,8 @@ describe('a settings change actually takes effect', () => {
 
   it('every setting the call carries reaches the session', async () => {
     const p = await addProject()
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
-    const change = { model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority', permissionPreset: 'auto' }
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    const change = { model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority' }
     const settings = Object.keys(RpcMethods['agents.updateSettings'].params.shape).filter((k) => !['sessionId', 'by', 'bySession'].includes(k))
     expect(Object.keys(change).sort()).toEqual(settings.sort())
 
@@ -373,7 +358,7 @@ describe('a settings change actually takes effect', () => {
   it('a swapped process is handed the goal the session had (knownGoal)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude',
     })) as { id: string }
     const goal = { objective: 'the file done.txt exists', status: 'active', iterations: 1 }
     adapter.last!.emitEvent({ type: 'goal', sessionId: s.id, goal })
@@ -387,11 +372,11 @@ describe('a settings change actually takes effect', () => {
   it('saving the same value again does not touch the process', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude',
     })) as { id: string }
     const before = adapter.last!
 
-    await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'ask' })
+    await rpc('agents.updateSettings', { sessionId: s.id, verbosity: null })
 
     expect(before.disposed).toBe(false)
     expect(adapter.last).toBe(before)
@@ -400,44 +385,13 @@ describe('a settings change actually takes effect', () => {
   it('a sleeping session only has its metadata fixed (it launches with the new settings next time)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude',
     })) as { id: string }
     await mgr.processes.sleepSession(s.id)
 
-    await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
-    expect(mgr.table.listSessions().find((x) => x.id === s.id)!.permissionPreset).toBe('auto')
+    await rpc('agents.updateSettings', { sessionId: s.id, verbosity: 'low' })
+    expect(mgr.table.listSessions().find((x) => x.id === s.id)!.verbosity).toBe('low')
     expect(mgr.table.isLive(s.id)).toBe(false)
-  })
-})
-
-describe('settings drift is judged against the process, not the screen value', () => {
-  it('when meta is already auto but the process is normal, reselecting the same value still swaps it', async () => {
-    const p = await addProject()
-    const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
-    })) as { id: string }
-    const before = adapter.last!
-
-    mgr.table.writeSession(mgr.table.sessionOf(s.id), { permissionPreset: 'auto' })
-
-    await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
-
-    expect(before.disposed).toBe(true)
-    expect(adapter.last).not.toBe(before)
-    expect(mgr.table.isLive(s.id)).toBe(true)
-  })
-
-  it('leaves it alone when the process and the screen value already match', async () => {
-    const p = await addProject()
-    const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'auto',
-    })) as { id: string }
-    const before = adapter.last!
-
-    await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
-
-    expect(before.disposed).toBe(false)
-    expect(adapter.last).toBe(before)
   })
 })
 
@@ -502,17 +456,15 @@ describe('while-alive facts are carried in the list', () => {
   it('an approval request is carried as pendingApproval, and cleared once resolved', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
-    const h = adapter.handleOf(s.id)!
-
-    h.emitApproval('req-1')
+    void mgr.cards.hostCards.askHost(s.id, { kind: 'other', raw: 'May I?' }, undefined, { requestId: 'req-1' })
     let m = await listed(s.id)
     expect(m.state).toBe('idle')
     expect(m.pendingApproval).toEqual({
       requestId: 'req-1',
-      detail: { kind: 'command', command: 'rm -rf node_modules', cwd: '/tmp' },
+      detail: { kind: 'other', raw: 'May I?' },
     })
 
-    h.respondApproval('req-1', 'allow')
+    mgr.inputs.respondApproval(s.id, 'req-1', 'allow')
     m = await listed(s.id)
     expect(m.pendingApproval).toBeNull()
   })
@@ -542,7 +494,7 @@ describe('while-alive facts are carried in the list', () => {
     const h = adapter.handleOf(s.id)!
     const emit = (e: NormalizedEvent) => (h as unknown as { emit: (e: NormalizedEvent) => void }).emit(e)
 
-    h.emitApproval('req-open')
+    void mgr.cards.hostCards.askHost(s.id, { kind: 'other', raw: 'May I?' }, undefined, { requestId: 'req-open' })
     emit({ type: 'question_request', sessionId: s.id, requestId: 'q-open', questions: [] })
     emit({ type: 'error', sessionId: s.id, error: { code: 'internal', message: 'boom', retryable: false } })
 
@@ -572,7 +524,6 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
       projectId: p.id,
       cwd: p.path,
       tool: 'claude',
-      permissionPreset: 'ask',
     })) as SessionInfo
     return { m, r, s }
   }
@@ -627,7 +578,7 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
     const { m, r, s } = await setupWith(a)
     await r('agents.deleteSession', { sessionId: s.id, deleteExternal: true })
     await r('agents.createSession', {
-      projectId: s.projectId, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', permissionPreset: 'ask',
+      projectId: s.projectId, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1',
     })
     await m.archive.purgeSession(s.id)
     expect(a.deletedExternals).toEqual([])

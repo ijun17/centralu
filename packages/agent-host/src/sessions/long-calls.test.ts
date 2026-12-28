@@ -110,24 +110,19 @@ describe('240 seconds — hand back an early result, and the call keeps going', 
 })
 
 describe('what run_status shows', () => {
-  it('appears read-only in every app\'s list, and is called with no approval', async () => {
-    const asked: string[] = []
-    const gated = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
+  it('appears read-only in every app\'s list', async () => {
+    const own = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
-      approval: { preset: () => 'ask', ask: async (_id, detail) => (asked.push(detail.raw), 'deny') },
     })
     try {
-      const a = gated.attach(WORKER)
+      const a = own.attach(WORKER)
       const spec = (await a.tools('app-notes')).find((t) => t.name === 'run_status')
       expect(spec?.annotations?.readOnlyHint).toBe(true)
       expect(spec?.inputSchema).toMatchObject({ required: ['run_id'] })
       const r = await a.call('app-notes', 'run_status', { run_id: 'run_nope' })
       expect(text(r)).toContain('Unknown run id')
-      expect(asked).toEqual([])
-      expect(text(await a.call('app-notes', 'poke', { to: 1 }))).toContain('The person denied this call')
-      expect(asked).toHaveLength(1)
     } finally {
-      gated.dispose()
+      own.dispose()
     }
   })
 

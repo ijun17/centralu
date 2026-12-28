@@ -38,7 +38,6 @@ export class UiPreferenceStore {
       prefs.notifyPolicy = carried
       this.host.store.settings.setAppSetting(UI_PREFS_KEY, JSON.stringify({ ...stored, notifyPolicy: carried }))
     }
-    if (this.brokenRow() || ('hubAuto' in stored && typeof stored.hubAuto !== 'boolean')) prefs.hubAuto = false
     prefs.sessionTools = true
     const beside: Record<string, unknown> = {}
     for (const field of COMPACT_BESIDE_FIELDS) if (COMPACT_BESIDE[field] in stored) beside[field] = stored[COMPACT_BESIDE[field]]
@@ -81,12 +80,10 @@ export class UiPreferenceStore {
       ...besides,
     }
     const stored = this.storedUiPreferences()
-    const damaged = this.brokenRow() || ('hubAuto' in stored && typeof stored.hubAuto !== 'boolean')
-    const kept = damaged && patch.hubAuto === undefined ? { hubAuto: false } : {}
     const { autoCompact: _two, ...shown } = written
     for (const key of Object.values(COMPACT_BESIDE)) delete (shown as Record<string, unknown>)[key]
     const saved = { ...current, ...shown, ...(merged ? { autoCompact: merged } : {}) }
-    const record = JSON.stringify({ ...stored, ...kept, ...written, ...(stamp !== undefined ? { [HUB_STAMP]: stamp } : {}) })
+    const record = JSON.stringify({ ...stored, ...written, ...(stamp !== undefined ? { [HUB_STAMP]: stamp } : {}) })
     if (record === this.host.store.settings.appSetting(UI_PREFS_KEY)) return { saved, changed: false }
     this.host.store.settings.setAppSetting(UI_PREFS_KEY, record)
     this.host.emit({ type: 'prefs_changed' })

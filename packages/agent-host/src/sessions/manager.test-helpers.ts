@@ -1,5 +1,5 @@
 import { afterEach } from 'vitest'
-import { sessionLiveDefaults, type AdapterCapabilities, type ApprovalDecision, type Attachment, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { sessionLiveDefaults, type AdapterCapabilities, type Attachment, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type InputReports, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
@@ -13,7 +13,6 @@ export class FakeHandle implements SessionHandle {
   byPerson: boolean[] = []
   aheads: (string | undefined)[] = []
   compacts: boolean[] = []
-  approvals: { requestId: string; decision: ApprovalDecision }[] = []
   nudges: string[] = []
   takesNudges = true
   disposed = false
@@ -32,14 +31,6 @@ export class FakeHandle implements SessionHandle {
   nudge(text: string): boolean {
     if (!this.takesNudges) return false
     this.nudges.push(text)
-    return true
-  }
-  approvalsLost = false
-  dropApprovals() { this.approvalsLost = true }
-  respondApproval(requestId: string, decision: ApprovalDecision): boolean {
-    if (this.approvalsLost) return false
-    this.approvals.push({ requestId, decision })
-    this.emit({ type: 'approval_resolved', sessionId: this.sessionId, requestId, decision })
     return true
   }
   interrupt() {}
@@ -69,14 +60,6 @@ export class FakeHandle implements SessionHandle {
   emitError(message: string) {
     this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'internal', message, retryable: true } })
   }
-  emitApproval(requestId: string) {
-    this.emit({
-      type: 'approval_request',
-      sessionId: this.sessionId,
-      requestId,
-      detail: { kind: 'command', command: 'rm -rf node_modules', cwd: '/tmp' },
-    })
-  }
   async dispose() { this.disposed = true }
 }
 
@@ -90,7 +73,7 @@ export class FakeAdapter implements AgentAdapter {
   contextAtRequest = false
   compactCommand: AgentAdapter['compactCommand']
   launchSettingsFingerprint(settings: import('../adapters/contract.js').LaunchSettings) {
-    return `${this.launchFingerprint}:${settings.cwd}:${settings.permissionPreset}:${settings.projectTrusted ? 'trusted' : 'untrusted'}`
+    return `${this.launchFingerprint}:${settings.cwd}:${settings.projectTrusted ? 'trusted' : 'untrusted'}`
   }
   last: FakeHandle | null = null
   lastCentraluTools: SessionToolCalls | undefined
@@ -165,7 +148,7 @@ export const wtRow = (id: string, projectId: string, over: Partial<SessionInfo> 
   id, projectId, kind: 'worker', tool: 'claude', externalId: null, name: id,
   autoNamed: true, state: 'idle', lastSeq: 0,
   createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-  serviceTier: null, permissionPreset: 'ask', importedFrom: null,
+  serviceTier: null, importedFrom: null,
   worktree: { path: `/tmp/wt/${id}`, branch: `centralu/${id}` }, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
   ...sessionLiveDefaults(), ...over,
 })

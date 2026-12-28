@@ -15,7 +15,7 @@ function SeededInbox({ layout }: { layout: (typeof INBOX_LAYOUTS)[number] }) {
       header={<InboxHeader count={1} choices={mail.choices?.length ?? 0} done={false} />}
       list={
         <ul className="flex flex-col gap-0.5 p-1">
-          <WaitingMailRow row={{ mail }} active leaving={false} settled onShow={() => {}} onOpen={() => {}} />
+          <WaitingMailRow row={{ mail }} active leaving={false} onShow={() => {}} onOpen={() => {}} />
         </ul>
       }
       pane={<InboxPane shows={{ mail, thread: [mail] }} onOpenSession={() => {}} onBack={layout === 'covered' ? () => {} : undefined} />}

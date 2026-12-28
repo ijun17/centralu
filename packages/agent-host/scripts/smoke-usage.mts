@@ -21,7 +21,7 @@ const show = (name: string, s: UsageSnapshot) => {
 
 const cwd = mkdtempSync(join(tmpdir(), 'cc-usage-'))
 const ca = new ClaudeAdapter({ userSettings: false })
-const h = await ca.createSession({ sessionId: 'u1', cwd, permissionPreset: 'auto' }, () => {})
+const h = await ca.createSession({ sessionId: 'u1', cwd }, () => {})
 await new Promise((r) => setTimeout(r, 7000))
 try {
   show('claude', await ca.listUsage())

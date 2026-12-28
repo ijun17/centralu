@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CALL_BUDGET_MS } from '@cc/protocol'
-import { encodeNumber } from './machine-ids.js'
 import { Qualifier } from './qualifier.js'
 import { ROUTES } from '../rpc.js'
 import { Router, keepUnseen } from './router.js'
@@ -10,7 +9,7 @@ const session = (id: string, extra: Record<string, unknown> = {}) => ({ id, proj
 
 describe('the hub router', () => {
   it('rewrites every answer the way the qualifier does: a field it cannot read passes as it is (#850)', () => {
-    const q = new Qualifier('m1', 1)
+    const q = new Qualifier('m1')
     const fields = ['terminals', 'runs', 'run', 'restarted', 'busy', 'cache', 'sessions', 'session', 'project', 'app', 'builder', 'sessionId', 'file']
     for (const [method, route] of ROUTES) {
       const fix = 'result' in route ? route.result : undefined
@@ -52,7 +51,7 @@ describe('the hub router', () => {
     await router.handle('apps.invoke', { projectId: 'm1.p1', appId: 'a', tool: 't', args: {} }, window)
     await router.handle('agents.resumeSession', { sessionId: 'm1.s1' }, window)
     await router.handle('git.status', { projectId: 'm1.p1' }, window)
-    expect(m1.timeouts).toEqual({ 'git.commit': 11 * 60_000, 'apps.invoke': 15 * 60_000, 'agents.resumeSession': 180_000, 'git.status': 30_000 })
+    expect(m1.timeouts).toEqual({ 'git.commit': 11 * 60_000, 'apps.invoke': 11 * 60_000, 'agents.resumeSession': 180_000, 'git.status': 30_000 })
   })
 
   it('leaves the link’s own 200 s to a call the hub made itself: no window waits on it, and a delete there can outlast a window’s 30 s (#2170)', async () => {
@@ -299,7 +298,7 @@ describe('the hub router', () => {
 
     it('hands the hub’s own handler the window’s connection whatever the route, and never a linked machine (#392)', async () => {
       const seen: { method: string; client: number | undefined }[] = []
-      const m1 = new FakeMachine('m1', 1)
+      const m1 = new FakeMachine('m1')
       const router = new Router({ routes: ROUTES,
         local: async (method, _p, ctx) => {
           seen.push({ method, client: ctx?.client })
@@ -453,7 +452,7 @@ describe('the hub router', () => {
     })
 
     it('qualifies the view instance in a remote session’s events, so the window opens, calls and closes the right one', () => {
-      const q = new Qualifier('m1', 1)
+      const q = new Qualifier('m1')
       expect(q.event({ type: 'app_view', sessionId: 's1', callId: 'c1', appId: 'board', projectId: 'p1', tool: 'show', phase: 'open', instanceId: 'inst' })).toMatchObject({
         sessionId: 'm1.s1',
         projectId: 'm1.p1',
@@ -469,7 +468,7 @@ describe('the hub router', () => {
     })
 
     it('qualifies the new owner a handoff on that machine gave a session (#693), so the sidebar hangs it there', () => {
-      const q = new Qualifier('m1', 1)
+      const q = new Qualifier('m1')
       expect(q.event({ type: 'session_owner', sessionId: 's1', askedBy: 'heir', parentSessionId: null })).toEqual({
         type: 'session_owner', sessionId: 'm1.s1', askedBy: 'm1.heir', parentSessionId: null,
       })
@@ -876,7 +875,7 @@ describe('the hub router', () => {
       })
 
       it('ends every other merged read of a window before the window’s own limit, and leaves an agent’s reads and a write their time', async () => {
-        const reads = ['messages.search', 'approvals.rules', 'trash.list', 'subagents.usage', 'reports.list']
+        const reads = ['messages.search', 'trash.list', 'subagents.usage', 'reports.list']
         const { router, m1 } = rig()
         for (const method of [...reads, 'trash.empty']) await router.handle(method, {}, window)
         for (const method of reads) expect(m1.timeouts[method], method).toBeLessThan(DEFAULT_CALL_BUDGET_MS)
@@ -925,24 +924,6 @@ describe('the hub router', () => {
       ])
     })
 
-    it('folds each machine’s approval rule ids apart, and deletes by the folded id on the right machine', async () => {
-      const { router, local, localAnswers, m1, m2 } = rig()
-      const rule = (id: number) => ({ id, scope: 'project', matcher: 'echo *', decision: 'allow', createdAt: 1, projectId: 'p1', sessionId: null })
-      localAnswers['approvals.rules'] = [rule(7)]
-      m1.answers['approvals.rules'] = [rule(7)]
-      m2.answers['approvals.rules'] = [rule(7)]
-      const rules = (await router.handle('approvals.rules', {})) as { id: number; projectId: string }[]
-      expect(rules.map((r) => r.id)).toEqual([7, encodeNumber(1, 7), encodeNumber(2, 7)])
-      expect(new Set(rules.map((r) => r.id)).size).toBe(3)
-      expect(rules[2]!.projectId).toBe('m2.p1')
-
-      await router.handle('approvals.deleteRule', { id: encodeNumber(2, 7) })
-      expect(m2.calls.at(-1)).toEqual({ method: 'approvals.deleteRule', params: { id: 7 } })
-      await router.handle('approvals.deleteRule', { id: 7 })
-      expect(local.at(-1)).toEqual({ method: 'approvals.deleteRule', params: { id: 7 } })
-      expect(m1.calls.filter((c) => c.method === 'approvals.deleteRule')).toEqual([])
-    })
-
     it('splits the project order per machine', async () => {
       const { router, local, localAnswers, m1 } = rig()
       localAnswers['projects.reorder'] = [{ id: 'h1' }, { id: 'h2' }]
@@ -958,10 +939,10 @@ describe('the hub router', () => {
       const order = { read: () => saved.at(-1) ?? [], write: (ids: readonly string[]) => void saved.push([...ids]) }
       const local: { method: string; params: unknown }[] = []
       const localAnswers: Record<string, unknown> = { 'projects.reorder': [{ id: 'h2' }, { id: 'h1' }], 'projects.list': [{ id: 'h2' }, { id: 'h1' }, { id: 'h3' }] }
-      const m1 = new FakeMachine('m1', 1)
+      const m1 = new FakeMachine('m1')
       m1.answers['projects.reorder'] = [{ id: 'b' }, { id: 'a' }]
       m1.answers['projects.list'] = [{ id: 'b' }, { id: 'a' }]
-      const m2 = new FakeMachine('m2', 2)
+      const m2 = new FakeMachine('m2')
       m2.answers['projects.list'] = [{ id: 'c' }]
       const router = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2], reportsChanged: () => {}, order })
 
@@ -984,8 +965,8 @@ describe('the hub router', () => {
         'projects.list': () => hubIds.map((id) => ({ id })),
         'projects.reorder': (p: { orderedIds: string[] }) => [...p.orderedIds.filter((id) => hubIds.includes(id)), ...hubIds.filter((id) => !p.orderedIds.includes(id))].map((id) => ({ id })),
       }
-      const m1 = new FakeMachine('m1', 1)
-      const m2 = new FakeMachine('m2', 2)
+      const m1 = new FakeMachine('m1')
+      const m2 = new FakeMachine('m2')
       for (const m of [m1, m2]) {
         const own = m === m1 ? ['a', 'b'] : ['c']
         m.answers['projects.list'] = () => own.map((id) => ({ id }))
@@ -1063,7 +1044,7 @@ describe('the hub router', () => {
       m1.reachable = false
       m1.mirror.projects = [{ id: 'a', path: '/srv/a', name: 'a' }, { id: 'b', path: '/srv/b', name: 'b' }]
       m2.answers['projects.reorder'] = [{ id: 'd' }, { id: 'c' }]
-      const m3 = new FakeMachine('m3', 3)
+      const m3 = new FakeMachine('m3')
       m3.answers['projects.reorder'] = new Error('dropped')
       m3.mirror.projects = [{ id: 'e', path: '/srv/e', name: 'e' }]
       const routed = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2, m3], reportsChanged: () => {} })
@@ -1190,13 +1171,6 @@ describe('the hub router', () => {
         Object.assign(r.m1, { reachForCall: async () => void tried++ })
         return { ...r, tried: () => tried }
       }
-      const rule = { id: encodeNumber(1, 7) }
-
-      it('does not try to connect a machine that is down for a rule deleted from the window', async () => {
-        const { router, tried } = down(false)
-        await router.handle('approvals.deleteRule', rule, window).catch(() => undefined)
-        expect(tried()).toBe(0)
-      })
 
       it('does not try to connect a machine that is down for a project order sent from the window', async () => {
         const { router, tried } = down(false)
@@ -1204,17 +1178,10 @@ describe('the hub router', () => {
         expect(tried()).toBe(0)
       })
 
-      it('tells the window where to connect a machine the person disconnected, not to ask the person', async () => {
-        const { router } = down(true)
-        const refused = await router.handle('approvals.deleteRule', rule, window).catch((e: Error) => e.message)
-        expect(refused).toBe('Machine m1 is not connected. Connect it in Settings → Machines, then try again.')
-      })
-
       it('still tries for an agent’s own (no socket behind it)', async () => {
         const { router, tried } = down(false)
-        await router.handle('approvals.deleteRule', rule).catch(() => undefined)
         await router.handle('projects.reorder', { orderedIds: ['m1.p1'] })
-        expect(tried()).toBe(2)
+        expect(tried()).toBe(1)
       })
     })
   })

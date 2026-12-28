@@ -131,7 +131,6 @@ export const UiPreferences = z.object({
   agentCeiling: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
   agentDepth: z.number().int().min(1).max(AGENT_DEPTH_MAX).optional(),
   agentModels: AgentModels.optional(),
-  hubAuto: z.boolean().optional(),
   continueAfterLimit: z.boolean().optional(),
   continueOnNetwork: z.boolean().optional(),
   foldedGroups: z.array(z.string().max(300)).max(500),
@@ -184,10 +183,6 @@ export type HubSettingsStamp = z.infer<typeof HubSettingsStamp>
 
 export const DEFAULT_AGENT_DEPTH = 1
 export const MAX_AGENT_DEPTH = 3
-
-export function hubAutoOf(prefs: Pick<UiPreferences, 'hubAuto'>): boolean {
-  return prefs.hubAuto !== false
-}
 
 export function autoContinueOf(prefs: Pick<UiPreferences, 'continueAfterLimit' | 'continueOnNetwork'>): { limit: boolean; network: boolean } {
   return { limit: prefs.continueAfterLimit !== false, network: prefs.continueOnNetwork !== false }

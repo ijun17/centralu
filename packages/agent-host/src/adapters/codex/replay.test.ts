@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import { PermissionPreset } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
 import { callOrder, codexCodec, loadRecording, newestVersion, of, recordedFolders, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { CodexAdapter } from './index.js'
-import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, recordedVersion } from './recorded.test-helpers.js'
+import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, RECORDED_BEFORE, recordedVersion } from './recorded.test-helpers.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 import { readCodexUsage } from './usage-client.js'
 
@@ -13,12 +12,10 @@ type Replayed = { events: NormalizedEvent[]; problems: string[]; left: number; s
 
 async function replay(dir: string, name: string): Promise<Replayed> {
   const recording = loadRecording(recordedFolders(CODEX_RECORDINGS).find((f) => f.dir === dir)!.file(name))
-  const named = scenariosFor('codex').find((s) => s.name === name)!
-  const preset = PermissionPreset.safeParse(recording.header.preset)
-  const scenario = preset.success ? { ...named, preset: preset.data } : named
+  const scenario = scenariosFor('codex').find((s) => s.name === name)!
   const folder = temporaryFolder('codex-replay-')
   const cwd = folder.path
-  const { spawn: replayed, state, peers } = replaySpawner(recording, codexCodec(cwd, { since: { 'thread/resume': ['cwd'] } }))
+  const { spawn: replayed, state, peers } = replaySpawner(recording, codexCodec(cwd, { since: RECORDED_BEFORE }))
   const started: AgentSpawnSpec[] = []
   const spawn = (spec: AgentSpawnSpec) => (started.push(spec), replayed(spec))
   const events = await drive(new CodexAdapter({ git: NO_GIT, spawn }), scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
@@ -80,7 +77,7 @@ describe(`what the adapter makes of the app-server’s real turns (${recordedVer
     expect(stepTools).toEqual(['wait'])
   })
 
-  it('basic: a plain turn streams its words and ends once; a file written under `auto` asks nothing and is marked touched', async () => {
+  it('basic: a plain turn streams its words and ends once; a file written asks nothing and is marked touched', async () => {
     const { events } = await run('basic')
     expect(ended(events)).toBe(2)
     expect(of(events, 'message_delta')[0]).toMatchObject({ text: 'hello' })
@@ -90,32 +87,12 @@ describe(`what the adapter makes of the app-server’s real turns (${recordedVer
     expect(of(events, 'error')).toEqual([])
   })
 
-  it('approval: three commands asked and answered allow, deny and always; the same command again is run on the rule, without a card', async () => {
-    const { events } = await run('approval')
-    expect(of(events, 'approval_request').map((c) => (c.detail.kind === 'command' ? c.detail.command : c.detail.kind))).toEqual([
-      "/bin/zsh -lc 'touch probe-1.txt'",
-      "/bin/zsh -lc 'touch probe-2.txt'",
-      "/bin/zsh -lc 'touch probe-3.txt .'",
-    ])
-    expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['allow', 'deny', 'always'])
-    expect(of(events, 'tool_result').map((r) => r.ok)).toEqual([true, false, true, true])
-    expect(ended(events)).toBe(4)
-  })
-
   it('interrupt: a Stop in the middle of an answer ends the turn as stopped, not as a failure, and the next turn runs', async () => {
     const { events } = await run('interrupt')
     expect(of(events, 'error')).toEqual([])
     expect(stops(events)).toBe(1)
     expect(ended(events)).toBe(1)
     expect(said(events)).toMatch(/ok/i)
-  })
-
-  it('interrupt-approval: a Stop while a command waits for the person ends the card and the turn', async () => {
-    const { events } = await run('interrupt-approval')
-    expect(of(events, 'approval_request')).toHaveLength(1)
-    expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['deny'])
-    expect(of(events, 'error')).toEqual([])
-    expect(events.at(-1)).toMatchObject({ type: 'state_change', state: 'waiting_input', reason: 'interrupted' })
   })
 
   it('queued: a message sent while a turn runs joins that turn (the app-server steers it in), and both are answered by the one turn that ends', async () => {

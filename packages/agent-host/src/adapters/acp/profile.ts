@@ -64,15 +64,13 @@ export type SignInWanted = {
   remove(): Promise<void>
 }
 
-export type AcpMcpCall = McpCall & { vouched: boolean }
-
 export type TurnFailure = { reason: RetryLaterReason } | UsageLimit
 
 export type Refusal = { words: string; limit: UsageLimit; resetLater?: () => Promise<string | undefined> }
 
 export type AcpToolShape = {
   readCall?(call: ToolCallFields): Partial<ToolCallFields>
-  readonly mcpCallOf?: (call: ToolCallFields) => AcpMcpCall | null
+  readonly mcpCallOf?: (call: ToolCallFields) => McpCall | null
   isQuestion?(req: RequestPermission): boolean
   readonly editRunsAsNewCall?: boolean
   readonly listPartial?: (page: unknown) => boolean

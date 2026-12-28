@@ -8,7 +8,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 
 - **Project**: a folder registered with Centralu, git or not (`ProjectInfo`; not workspace, repo).
 - **Trusted project**: a project the person said yes to, so its mini apps run and its repository settings apply ([security.md](security.md) §1.3).
-- **Session**: one conversation with one agent tool, with its own state, model, permission preset and, when live, process (`SessionInfo`; not chat, thread, agent).
+- **Session**: one conversation with one agent tool, with its own state, model and, when live, process (`SessionInfo`; not chat, thread, agent).
 - **Agent tool**: the CLI a session runs, such as Claude Code or Codex (`ToolName`; not model, provider).
 - **Project default tool**: the tool a new session in the project starts on when none is named, moved only by the person's pick in their own window (`projects.default_tool`).
 - **Adapter**: the module that wraps one agent tool in the common contract and turns its output into normalized events (`AgentAdapter`; not driver).
@@ -25,7 +25,6 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Star**: the person's mark that keeps a session on top of its project's list and out of the archive (not pin).
 - **Role**: which of Centralu's own tools a session's agent gets and what it may do to which session, `assistant` or `session` (`roleOf`; not tool profile, seat).
 - **Short id**: the first 8 characters of a session's UUID, `<machine>.<short id>` on another machine (`shortId`).
-- **Permission preset**: how much the agent may do without asking, `ask` or `auto` (`PermissionPreset`; not mode).
 - **Live**: whether the session has a process now (`SessionInfo.live`; not hidden).
 - **Asleep**: not live because the host ended an idle session's process or nothing has woken it since a restart (not dormant, suspended, hibernated).
 - **Session archive**: where a finished or put-away session is kept until the person deletes it for good (not trash, recycle bin, bin).
@@ -46,7 +45,6 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Subagent step**: a step of a subagent the agent launched, hung off the launching tool call and outside the conversation's numbering.
 - **Approval**: a pending yes/no on something the agent wants to do, at most one per session (`pendingApproval`; not permission request).
 - **Approval detail**: what an approval asks about (`ApprovalDetail`).
-- **Approval rule**: a remembered "always allow" for commands, scoped to a session or a project (`ApprovalRule`; not allowlist).
 - **Question**: a choice the agent asks the person to make, of which any number may wait (`Question`; not prompt).
 - **Seen**: said of an interruption once its session was on screen with the app in front, or the person pressed Done on it (`Interruption.seen`), so it leaves the Inbox of every window. Only a mail is unread. It is set by `sessions.markRead`, which names the stop by its time (`at`), so a newer one stays unseen. The stop is unseen again, at a new time, when an error comes at rest or Centralu gives up on continuing it.
 

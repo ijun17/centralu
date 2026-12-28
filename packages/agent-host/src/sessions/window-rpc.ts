@@ -28,8 +28,6 @@ export const WINDOW_METHODS = [
   'projects.setTrusted',
   'apps.list',
   'machines.list',
-  'approvals.rules',
-  'approvals.deleteRule',
   'sessions.list',
   'sessions.rename',
   'sessions.setStarred',

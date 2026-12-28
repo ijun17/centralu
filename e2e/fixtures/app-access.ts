@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test'
-import { startSession } from './new-session.js'
 import { openMock } from './mock-page.js'
 
 type AppInfo = {
@@ -43,12 +42,6 @@ async function addProject(page: Page, path: string): Promise<string> {
     (p) => (Object.values((window as any).__store.getState().projects) as { id: string; path: string }[]).find((x) => x.path === p)!.id,
     path,
   )
-}
-
-async function newSession(page: Page, project: string): Promise<string> {
-  await startSession(page, project)
-  await expect(page.getByTestId('session-view')).toBeVisible()
-  return page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
 }
 
 export function appAccessTests(): void {
@@ -109,39 +102,5 @@ export function appAccessTests(): void {
     await expect(box).toBeChecked()
     await expect(row.getByTestId('external-app-status')).toHaveText('Stopped')
     await expect(row.getByTestId('external-app-reason')).toBeHidden()
-  })
-
-  test("attaching another project's app asks once for the pair, naming the app, and 'a' answers always", async ({ page }) => {
-    await openMock(page)
-    const pid = await addProject(page, '/tmp/website')
-    await page.getByTestId('trust-ask-yes-website').click()
-    const sessionId = await newSession(page, 'website')
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-    await page.evaluate(
-      ([sid, from]) =>
-        (window as any).__mock.requestApproval(
-          sid,
-          {
-            kind: 'project_access',
-            from: { id: from, name: 'website' },
-            to: { id: 'p-ops', name: 'ops' },
-            text: 'use its mini app Counter',
-            app: { appId: 'counter', name: 'Counter' },
-          },
-          'xp-1',
-        ),
-      [sessionId, pid],
-    )
-    const card = page.getByTestId('approval-card')
-    await expect(card).toHaveAttribute('data-kind', 'project_access')
-    await expect(card.getByTestId('approval-detail')).toHaveText('Let "website" use the mini app "Counter" from "ops"?')
-    await expect(card).toContainText("The mini app's tools attach to this session while it uses them.")
-    await expect(card.getByTestId('approve-allow')).toBeVisible()
-    await expect(card.getByTestId('approve-deny')).toBeVisible()
-    await page.keyboard.press('a')
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers))
-      .toEqual([{ sessionId, requestId: 'xp-1', decision: 'always' }])
-    await expect(card).toHaveCount(0)
   })
 }

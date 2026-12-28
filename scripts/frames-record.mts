@@ -108,7 +108,6 @@ async function main(): Promise<number> {
       const outside: string[] = []
       const seeded: string[] = []
       try {
-        const run: { preset?: string } = runAs(tool, scenario.drive)
         const toolModel = tool === 'opencode' ? scenario.drive.modelFor?.[tool] : undefined
         if (tool === 'opencode') {
           const config = toolModel ? JSON.stringify({ model: toolModel }) : openCodeConfig
@@ -118,7 +117,7 @@ async function main(): Promise<number> {
         const given = ACP_TOOLS.includes(tool) ? scenario.drive.session?.() : undefined
         if (given?.centraluTools) bridge = await startBridgeHost(given.centraluTools)
         const session = { ...sessionFor(tool, spawn).session, ...(signedIn ? { model: AGY_MODEL } : {}), ...(bridge ? { centraluBridge: { url: bridge.url, token: bridge.token } } : {}) }
-        const events = await drive(adapter, run as Scenario, cwd, sessionId, 300_000, () => last?.kill('SIGKILL'), { seed: (files: Record<string, string | Buffer>) => (seeded.push(...Object.keys(files)), outside.push(...seedFiles(cwd, files))), tool, session })
+        const events = await drive(adapter, scenario.drive, cwd, sessionId, 300_000, () => last?.kill('SIGKILL'), { seed: (files: Record<string, string | Buffer>) => (seeded.push(...Object.keys(files)), outside.push(...seedFiles(cwd, files))), tool, session })
         const files = readdirSync(raw)
           .filter((n) => n.startsWith(`${sessionId}.`))
           .sort((a, b) => Number(a.split('.').at(-2)) - Number(b.split('.').at(-2)))
@@ -126,7 +125,7 @@ async function main(): Promise<number> {
         const folder = `${tool === 'claude' ? 'claude-code' : tool}-${version.replace(/^(agent|codex-cli) /, '').split(/[-\s]/)[0]}`
         const dir = agyCli ? join((cliOut ??= mkdtempSync(join(tmpdir(), 'frames-agy-cli-'))), folder) : join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', folder)
         mkdirSync(dir, { recursive: true })
-        const header = { header: { tool, version, model: toolModel ?? scenario.model ?? modelOf(tool), scenario: scenario.name, preset: run.preset ?? 'ask', protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
+        const header = { header: { tool, version, model: toolModel ?? scenario.model ?? modelOf(tool), scenario: scenario.name, protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
         writeFileSync(join(dir, `${scenario.name}.jsonl`), [header, ...bridgeAsPlaceholders(scrub(frames, cwd))].map((l) => JSON.stringify(l)).join('\n') + '\n')
         console.log(`[record] ${tool} ${scenario.name}: ${frames.length} frames, ${events.length} events -> ${dir}`)
         if (scenario.drive.provider && api?.requests() === asked) throw new Error('the tool never asked the local API: the recording is not of it (kept to read)')
@@ -216,11 +215,6 @@ function adapterFor(tool: string, spawn: (spec: AgentSpawnSpec) => AgentProcess)
   if (tool === 'claude') return new ClaudeAdapter()
   if (tool === 'codex') return new CodexAdapter({ git: runGit })
   return new RecordingAdapter(tool === 'grok' ? grokProfile() : openCodeProfile(), spawn)
-}
-
-function runAs(tool: string, scenario: Scenario): Scenario {
-  const preset = scenario.presetFor?.[tool] ?? (scenario.asksForCommands ? 'ask' : undefined)
-  return preset ? { ...scenario, preset } : scenario
 }
 
 process.exit(await main())

@@ -6,7 +6,7 @@ function liveFactsOf(
   s: SessionInfo,
 ): Pick<
   SessionSummary,
-  'pendingApproval' | 'pendingQuestions' | 'activity' | 'limit' | 'usage' | 'context' | 'backgroundTasks' | 'agentVersion' | 'machine' | 'unreachable' | 'interruption' | 'lostInTurn' | 'startedFromHub'
+  'pendingApproval' | 'pendingQuestions' | 'activity' | 'limit' | 'usage' | 'context' | 'backgroundTasks' | 'agentVersion' | 'machine' | 'unreachable' | 'interruption' | 'lostInTurn'
 > {
   return {
     pendingApproval: s.pendingApproval,
@@ -21,7 +21,6 @@ function liveFactsOf(
     unreachable: s.unreachable === true,
     interruption: s.interruption ?? null,
     lostInTurn: false,
-    startedFromHub: s.startedFromHub === true,
   }
 }
 
@@ -46,7 +45,6 @@ export function sessionFromInfo(f: SessionInfo, cur?: SessionSummary): SessionSu
     effort: f.effort,
     verbosity: f.verbosity,
     serviceTier: f.serviceTier,
-    permissionPreset: f.permissionPreset,
     worktree: f.worktree,
     parentSessionId: f.parentSessionId,
     merged: f.worktreeMerged,

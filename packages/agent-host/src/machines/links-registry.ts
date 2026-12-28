@@ -200,10 +200,6 @@ export class Links {
     return this.need(id).activity()
   }
 
-  hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'unreachable'> {
-    return this.need(id).hubAuto(allowed)
-  }
-
   async offerHubSettings(): Promise<void> {
     await Promise.all([...this.machines.values()].map((m) => m.offerHubSettings()))
   }

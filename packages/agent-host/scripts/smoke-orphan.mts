@@ -15,7 +15,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const cwd = mkdtempSync(join(tmpdir(), 'cc-orphan-'))
 
 const ev1: NormalizedEvent[] = []
-const a = await adapter.createSession({ sessionId: 'o1', cwd, permissionPreset: 'auto' }, (e) => ev1.push(e))
+const a = await adapter.createSession({ sessionId: 'o1', cwd }, (e) => ev1.push(e))
 a.send('Remember this word: PINEAPPLE. Reply with exactly: OK')
 await wait(15_000)
 const externalId = a.externalId
@@ -33,7 +33,7 @@ let threw: string | null = null
 let handle = null
 try {
   handle = await adapter.createSession(
-    { sessionId: 'o1', cwd, permissionPreset: 'auto', resumeExternalId: externalId ?? 'gone' },
+    { sessionId: 'o1', cwd, resumeExternalId: externalId ?? 'gone' },
     (e) => ev2.push(e),
   )
   handle.send('What word did I ask you to remember? Reply with just the word, or NONE.')

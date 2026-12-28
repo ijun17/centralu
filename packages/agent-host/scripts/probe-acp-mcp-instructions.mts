@@ -58,7 +58,7 @@ async function probe(tool: string): Promise<void> {
   const profile = make()
   const cwd = mkdtempSync(join(tmpdir(), `cc-acp-instructions-${tool}-`))
   const server = writeServer(cwd)
-  const opts: CreateSessionOpts = { sessionId: 'probe', cwd, permissionPreset: 'auto', projectTrusted: true }
+  const opts: CreateSessionOpts = { sessionId: 'probe', cwd, projectTrusted: true }
   const spec = await profile.launch(opts)
   if (!spec) return void console.log(`${tool}: not installed here`)
   let answer = ''

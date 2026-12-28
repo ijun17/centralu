@@ -23,7 +23,7 @@ length). Those are plain, non-secret values; change them there, not in code.
   with the fix (`classify` in `github.mjs`). Agent tools answer them with `isError`; `show`
   answers them as data (`ok: false`) so the screen can say why there is no board.
 - **Agents read short answers.** Claude Code hands the model a result's `structuredContent`, not
-  its text (packages/agent-host/app-template/AGENTS.md "Asking, results, secrets and long calls"), so the agent tools answer `{ summary, items }` (or `results` and
+  its text (packages/agent-host/app-template/AGENTS.md "Results, secrets and long calls"), so the agent tools answer `{ summary, items }` (or `results` and
   `failed` for writes) as one line per item, `#113 Title — Status · Priority · Area`, and the text
   is the same lines. URLs, ids and whole item objects only with `detail: "full"`. `get_items` (or
   `list_items` with `numbers`) reads a few items in the order asked and names the ones not in the
@@ -1374,26 +1374,11 @@ push run of CI is fully green, the full tier included (or `commit`).
    `server.registerTool`). The handler then knows which call it is serving, which
    `centralu.agent()` needs.
 4. **Annotate every tool**: `annotations: { readOnlyHint: true }` if it only reads,
-   `readOnlyHint: false` if it changes anything. Read-only tools run without asking the person;
-   the others follow the session's approval setting. The same hint decides refreshes: every call to
+   `readOnlyHint: false` if it changes anything. No tool call asks the person
+   first. The hint decides refreshes: every call to
    a tool that is not `readOnlyHint: true` tells this app's open screens to read again (rule 8). A
    read tool left unannotated costs a refresh cycle each time it is called, and screens that re-read
    with it keep refreshing each other.
-   A write may also declare its risk in `_meta`, so the person is not asked for every call (packages/agent-host/app-template/AGENTS.md
-   "Asking, results, secrets and long calls"): `'centralu/risk': 'local'` for bookkeeping in this app's own
-   data (with `destructiveHint: false`), `'routine'` for an ordinary write of this project's own pull
-   requests, issues and queue (no card in a trusted project's own app under `ask`), and
-   `'centralu/askWhen': { push: true, path: '*' }` to ask for a call where any named argument holds that value
-   (`'*'`: is set at all), and `'centralu/askUnless'` to ask unless one does. This app declares `ack`, `unqueue`
-   and `mark_answer_recorded` local, and `comment`, `file_issue`, `set_item_fields`, `add_item`, `sweep_board`, `mark_ready`,
-   `open_pr`, `pre_pr` and `rebase_stack` routine. `rebase_stack` asks when `path` names a checkout of the caller's choosing
-   (its git would run there) or when `push` is true. `open_pr` and `pre_pr` ask unless `skipPrePr` is given (or `dryRun`):
-   `pnpm pre-pr` runs the tests and the vitest config of the head the session pushed, outside any sandbox, and also
-   when `path` is set. `queue_merge`, `integrate`, `close_issue`, `edit_comment`, `release` and
-   `edit_private_words` declare nothing and always ask. The merges, so a card stays the check on "never merge your
-   own pull request" (the owner's call, 2026-10-24); `edit_comment`, because every comment is under the one gh
-   login and the owner's cannot be told from the session's; the word list, so a session refused for a private
-   word cannot remove it unasked and post again. A new write declares nothing until its risk is judged.
 5. **Visibility**: by default a tool is visible to agents and to the screen. A tool only the screen
    should call gets `_meta: { ui: { visibility: ['app'] } }`; one only agents should call gets
    `['model']`.

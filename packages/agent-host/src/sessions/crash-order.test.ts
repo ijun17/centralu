@@ -32,10 +32,10 @@ type Step = 'say' | 'mail' | 'take' | 'end' | 'card' | 'exit' | 'fail'
 const NO_TURN = { stopped: '', turnEnded: 0 }
 
 it.each<[string, 'claude' | 'codex', Step[], string[], object]>([
-  ['a card before any turn', 'claude', ['card', 'exit'], ['approval_resolved', 'error'], { ...NO_TURN, turnBy: undefined }],
-  ['a card after its turn', 'claude', ['say', 'take', 'end', 'card', 'exit'], ['approval_resolved', 'error'], { ...NO_TURN, turnBy: 'person' }],
-  ['a card after its turn, and an error without an exit', 'claude', ['say', 'take', 'end', 'card', 'fail'], ['approval_resolved', 'error'], { ...NO_TURN, turnBy: 'person' }],
-  ['a card in a turn', 'claude', ['say', 'take', 'card', 'exit'], ['approval_resolved', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'person' }],
+  ['a card before any turn', 'claude', ['card', 'exit'], ['error'], { ...NO_TURN, turnBy: undefined }],
+  ['a card after its turn', 'claude', ['say', 'take', 'end', 'card', 'exit'], ['error'], { ...NO_TURN, turnBy: 'person' }],
+  ['a card after its turn, and an error without an exit', 'claude', ['say', 'take', 'end', 'card', 'fail'], ['error'], { ...NO_TURN, turnBy: 'person' }],
+  ['a card in a turn', 'claude', ['say', 'take', 'card', 'exit'], ['error'], { stopped: 'error', turnEnded: 1, turnBy: 'person' }],
   ["a person's message waits behind a turn of mail", 'claude', ['mail', 'take', 'say', 'exit'], ['notice', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'agentMail' }],
   ["a person's message joined a turn of mail", 'codex', ['mail', 'take', 'say', 'exit'], ['notice', 'error'], { stopped: 'error', turnEnded: 1, turnBy: 'person' }],
 ])('a crash is stored after what its process leaves behind, and still ends the turn: %s (#3325)', async (_name, tool, steps, rows, ends) => {
@@ -47,7 +47,7 @@ it.each<[string, 'claude' | 'codex', Step[], string[], object]>([
   const told = { stopped: '', turnEnded: 0 }
   host.mail.view.hooks.set({ sessionChanged: () => {}, sessionGone: () => {}, stopped: (_id, why) => void (told.stopped = why), turnEnded: () => void told.turnEnded++ })
   const project = await trustedProject(host, place.path)
-  const { id } = await host.starts.createSession({ projectId: project.id, cwd: place.path, tool, permissionPreset: 'ask' })
+  const { id } = await host.starts.createSession({ projectId: project.id, cwd: place.path, tool })
   await settle()
   let mark = 0
   const step = (what: Step) => {

@@ -22,9 +22,6 @@ class Handle implements SessionHandle {
     this.sent.push(text)
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   disposeGate: Promise<void> = Promise.resolve()
   async dispose() {
@@ -90,7 +87,7 @@ const holdNextStart = () => {
     release()
   }
 }
-const session = async () => (await mgr.starts.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })).id
+const session = async () => (await mgr.starts.createSession({ projectId, cwd: tmpdir(), tool: 'claude' })).id
 const leaveHeld = (live: Handle) => {
   let release!: () => void
   live.disposeGate = new Promise<void>((r) => (release = r))
@@ -129,7 +126,7 @@ describe('a host leaving (#839)', () => {
   it('a new session whose process comes up during a quit stops it, and is not created', async () => {
     const live = await session()
     const release = holdNextStart()
-    const creating = mgr.starts.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })
+    const creating = mgr.starts.createSession({ projectId, cwd: tmpdir(), tool: 'claude' })
     void creating.catch(() => {})
     await eventually(() => claude.starting)
     const left = leaveHeld(claude.last)

@@ -79,9 +79,6 @@ class Handle implements SessionHandle {
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text: 'checking the build' })
     this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'internal', message, retryable: true } })
   }
-  respondApproval() {
-    return false
-  }
   interrupt() {}
   async dispose() {}
 }
@@ -166,7 +163,7 @@ function host(o: { updateResume?: UpdateResumeFolder } = {}) {
 async function parentAndChild(h: ReturnType<typeof host>) {
   const project = await trustedProject(h.mgr, root)
   h.mgr.projects.registry.setProjectTrusted(project.id, true)
-  const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+  const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })).id
   const started = await h.mgr.children.start(parent, { task: 'fix the sidebar indent' })
   if (!started.ok) throw new Error(started.error)
   return { parent, child: started.sessionId, project }
@@ -205,7 +202,7 @@ describe('a turn the network stopped (#698)', () => {
   it('is kept across a restart, and cleared when the session works again', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })
     await a.mgr.inputs.send(s.id, 'go')
     a.claude.handles.get(s.id)!.ownTurnFails(ECONNREFUSED)
     expect(store.sessions.listSessions().find((x) => x.id === s.id)?.interruption).toMatchObject({ reason: 'network' })
@@ -237,7 +234,7 @@ describe('the text of the error a turn ended with (#2985)', () => {
   it('is in the list without the stderr, after a restart too, and is gone once the session works again', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })
     await a.mgr.inputs.send(s.id, 'go')
     a.claude.handles.get(s.id)!.ownTurnFails('unexpected status 401 Unauthorized. stderr: noise')
     const failed = { state: 'error', lastError: 'unexpected status 401 Unauthorized.' }
@@ -254,7 +251,7 @@ describe('errors that did not end a running turn (#698)', () => {
   it('a crash is not a network stop, whatever its stderr says', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })
     await a.mgr.inputs.send(s.id, 'go')
     a.claude.handles.get(s.id)!.emit({ type: 'error', sessionId: s.id, error: { code: 'adapter_crashed', message: `${ECONNREFUSED}. stderr: fetch failed`, retryable: true } })
     expect(info(a, s.id).interruption ?? null).toBeNull()
@@ -264,7 +261,7 @@ describe('errors that did not end a running turn (#698)', () => {
   it('an error at rest stops no turn, so it offers nothing to continue', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })
     await a.mgr.inputs.send(s.id, 'go')
     a.claude.handles.get(s.id)!.answer('done')
     a.claude.handles.get(s.id)!.emit({ type: 'error', sessionId: s.id, error: { code: 'internal', message: ECONNREFUSED, retryable: true } })
@@ -300,7 +297,7 @@ describe('a turn its tool interrupted (#698)', () => {
   it("the person's Stop is not an interruption to flag: they know", async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })
     await a.mgr.inputs.send(s.id, 'go')
     a.claude.handles.get(s.id)!.emit({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
     expect(info(a, s.id).interruption ?? null).toBeNull()
@@ -310,7 +307,7 @@ describe('a turn its tool interrupted (#698)', () => {
   it('a Stop that dropped a queued message rests where its last event says, in the list and the store (#2696)', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })
     await a.mgr.inputs.send(s.id, 'go')
     const h = a.claude.handles.get(s.id)!
     h.emit(undeliveredNotice(s.id, 1, QUEUED_AT_STOP, ['then this'])!)
@@ -324,7 +321,7 @@ describe('a message the process closed on (#3111)', () => {
   const opening = async (fromPerson: boolean) => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const { id } = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const { id } = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })
     await a.mgr.inputs.send(id, 'go')
     a.claude.handles.get(id)!.answer('done')
     a.claude.opening = true
@@ -845,7 +842,7 @@ describe('a turn a quit stopped (#698)', () => {
   it('a start that resets a session mid-turn to idle leaves a line in its conversation and marks it quit', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })
     await a.mgr.inputs.send(s.id, 'a long job')
     expect(store.sessions.listSessions().find((x) => x.id === s.id)?.state).toBe('working')
 
@@ -860,7 +857,7 @@ describe('a turn a quit stopped (#698)', () => {
   it('a session started from another computer is marked in the list and the store alike, and keeps its mark (#3191)', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', fromHub: { callerPreset: 'ask' } })
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', fromHub: {} })
     await a.mgr.inputs.send(s.id, 'a long job')
 
     const b = host()
@@ -872,7 +869,7 @@ describe('a turn a quit stopped (#698)', () => {
   it('a session at rest is left alone by the next start', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })
     await a.mgr.inputs.send(s.id, 'short')
     a.claude.handles.get(s.id)!.answer('done')
     const before = store.messages.loadMessages(s.id, 10).length
@@ -1207,7 +1204,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const f = folder()
     const a = host({ updateResume: f })
     const project = await trustedProject(a.mgr, root)
-    const open = async () => (await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+    const open = async () => (await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })).id
     const [cut, stopped, rest] = [await open(), await open(), await open()]
     for (const id of [cut, stopped]) await a.mgr.inputs.send(id, 'a long job')
     a.claude.handles.get(stopped)!.emit({ type: 'state_change', sessionId: stopped, state: 'waiting_input', reason: 'interrupted' })
@@ -1231,7 +1228,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const f = folder()
     const a = host({ updateResume: f })
     const project = await trustedProject(a.mgr, root)
-    const open = async () => (await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+    const open = async () => (await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })).id
     const [rest, turn, theToolsOwn] = [await open(), await open(), await open()]
     for (const id of [rest, turn, theToolsOwn]) await a.mgr.inputs.send(id, 'a job')
     for (const id of [rest, theToolsOwn]) a.claude.handles.get(id)!.answer('done')
@@ -1330,7 +1327,7 @@ describe("what an update's stop ends besides a turn (#1902)", () => {
   }
   async function withDevServer(h: ReturnType<typeof host>) {
     const project = await trustedProject(h.mgr, root)
-    const id = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+    const id = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })).id
     await h.mgr.inputs.send(id, 'start the dev server')
     const handle = h.claude.handles.get(id)!
     handle.emit({ type: 'tool_call', sessionId: id, callId: 'call-1', summary: { tool: 'Bash', title: 'npm run dev', paths: [] }, input: { command: 'npm run dev -- --port 4000', run_in_background: true } })
@@ -1444,7 +1441,7 @@ describe("what an update's stop ends besides a turn (#1902)", () => {
     const f = memoryUpdateFolder()
     const a = host({ updateResume: f })
     const project = await trustedProject(a.mgr, root)
-    const empty = (await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+    const empty = (await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })).id
     const busy = (await withDevServer(a)).id
     await stopForUpdate(a)
     expect(f.ids()).toEqual([busy])
@@ -1488,14 +1485,14 @@ describe("what an update's stop ends besides a turn (#1902)", () => {
     expect(JSON.parse([...f.files.values()][0]!).stopped[0].seq).toBe(rows)
     const b = host({ updateResume: f })
     await eventually(() => sentTo(b, id).length === 1)
-    expect(sentTo(b, id)[0]).toContain('The update closed the permission card of your pending tool call. The person did not refuse it')
+    expect(sentTo(b, id)[0]).toContain('The update closed a card before the person answered it. They neither allowed nor refused it.')
   })
 })
 
 describe('a tool reconnecting for too long (#698)', () => {
   async function working(a: ReturnType<typeof host>) {
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })
     await a.mgr.inputs.send(s.id, 'go')
     return { id: s.id, h: a.claude.handles.get(s.id)! }
   }

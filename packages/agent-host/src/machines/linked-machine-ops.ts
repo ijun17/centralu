@@ -1,7 +1,6 @@
 import { errorMessage, HostActivity, isLocalBuildVersion, isNewerVersion, MIN_SUPPORTED_VERSION, releaseOf, turnsRunning } from '@cc/protocol'
 import type { InstalledVersion, MachineAutostartResult, MachineInfo, MachineInstallResult, MachineOperation, MachineUninstallResult } from '@cc/protocol'
 import { autostartRemote } from './autostart.js'
-import { askHubAuto, type HubAuto } from './hub-auto.js'
 import { installRemote, type InstallResult } from './install.js'
 import { LinkedMachineLife, type LinkInstaller } from './linked-machine-life.js'
 import { compareVersions, mayConnect } from '../links/versions.js'
@@ -11,12 +10,11 @@ import { RemoteClient, linkAuth } from '../links/remote-client.js'
 import { lastLine, npmInstall, sshFailure, parseRevoke, revokeCommand, type RemoteCommand, type RemoteRun } from '../links/tunnel.js'
 import { rollbackRemote, uninstallRemote, updateRemote, type HostControl, type UpdateStep } from './update.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { durationText, sleep, withTimeout } from '../timing.js'
+import { sleep } from '../timing.js'
 
 const linkError = (message: string) => rpcError(message)
 
 const ACTIVITY_POLL_MS = 15_000
-const HUB_AUTO_READ_MS = 15_000
 const ACTIVITY_SETTLE_MS = 3_000
 const ACTIVITY_UNREAD_RETRIES = 2
 const FOLLOW_RETRY_MS = 10 * 60_000
@@ -316,21 +314,6 @@ export class LinkedMachine extends LinkedMachineLife {
       done()
     }
     return { machine: this.info(), autostart: state }
-  }
-
-  async hubAuto(allowed?: boolean): Promise<HubAuto | 'unreachable'> {
-    const client = this.link.client
-    if (!client?.connected) return 'unreachable'
-    const ms = this.deps.hubAutoReadMs ?? HUB_AUTO_READ_MS
-    try {
-      return await askHubAuto(async (method, params) => {
-        if (allowed !== undefined) return client.call(method, params)
-        return withTimeout(client.call(method, params), ms, (t) => `no answer within ${durationText(t)}`)
-      }, allowed)
-    } catch (err) {
-      if (!client.connected) return 'unreachable'
-      throw rpcError(`${this.name} did not answer for its "Allow auto from a linked computer": ${errorMessage(err)}`)
-    }
   }
 
   activity(): Promise<HostActivity | null> {

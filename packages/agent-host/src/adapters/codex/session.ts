@@ -1,6 +1,6 @@
 import { hostAccessEnv, withAttachmentPaths } from '../contract.js'
 import type { InputObserver, InputOrigin } from '../contract.js'
-import { endsStreamRow, streamRowKind, type ApprovalDecision, type ApprovalScope, type Attachment } from '@cc/protocol'
+import { endsStreamRow, streamRowKind, type Attachment } from '@cc/protocol'
 import { toolCommand } from '../../tool-launch.js'
 import type { CreateSessionOpts, EventSink, SessionHandle } from '../contract.js'
 import { CodexClient } from './client.js'
@@ -17,7 +17,7 @@ import { UnmappedTypes } from '../unmapped.js'
 import { RetryActivity } from '../retry-activity.js'
 import { sandboxConfig, type SandboxGit } from './sandbox.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
-import { CodexRequests } from './server-requests.js'
+import { answerCodexRequest } from './server-requests.js'
 import { CodexServers } from './thread-servers.js'
 import { CodexChildThreads } from './child-threads.js'
 import { CodexSlashCommands } from './slash-commands.js'
@@ -49,7 +49,6 @@ export class CodexSession implements SessionHandle {
   private shown: { model: string | null; effort: string | null } | null = null
   private threadSettings: CodexThreadSettings | null = null
   private readonly threadServers: CodexServers
-  private readonly serverRequests: CodexRequests
   readonly ready: Promise<void>
 
   private readonly reasoningParts = new ReasoningParts()
@@ -80,18 +79,10 @@ export class CodexSession implements SessionHandle {
       opts,
       request: (method, params) => this.client.request(method, params),
     })
-    this.serverRequests = new CodexRequests({
-      sessionId: opts.sessionId,
-      emit: (e) => this.emit(e),
-      respond: (id, result) => this.client.respond(id, result),
-      refuse: (id, method) => this.client.refuse(id, method),
-      threadId: () => this.threadId,
-      ownServer: () => this.threadServers.ownServer,
-    })
     this.client = new CodexClient(
       {
         onNotification: (n) => this.onNotification(n),
-        onServerRequest: (r) => this.serverRequests.onServerRequest(r),
+        onServerRequest: (r) => answerCodexRequest(r, { sessionId: opts.sessionId, emit: this.emit, client: this.client, ownServer: this.threadServers.ownServer }),
         onExit: (code, expected) => this.ledger.exited(expected, withStderrTail(`codex app-server exited (code ${code ?? 'null'})`, this.client)),
       },
       {
@@ -187,8 +178,6 @@ export class CodexSession implements SessionHandle {
   }
 
   private onNotification(n: { method: string; params?: unknown }): void {
-    this.serverRequests.noteFileChange(n)
-    this.serverRequests.noteRequestEnded(n)
     this.unmapped.note(n.method)
     const from = (n.params as { threadId?: unknown } | undefined)?.threadId
     if (typeof from === 'string' && this.threadId !== null && from !== this.threadId) {
@@ -350,14 +339,6 @@ export class CodexSession implements SessionHandle {
     }
   }
 
-  respondApproval(requestId: string, decision: ApprovalDecision, _scope?: ApprovalScope, matcher?: string): boolean {
-    return this.serverRequests.respondApproval(requestId, decision, _scope, matcher)
-  }
-
-  applyRules(matchers: readonly string[]): void {
-    this.serverRequests.applyRules(matchers)
-  }
-
   listCommands(): Promise<{ name: string; description?: string; argumentHint?: string }[]> {
     return this.slashCommands.list()
   }
@@ -372,9 +353,6 @@ export class CodexSession implements SessionHandle {
 
   private releaseCards(): void {
     this.opts.apps?.cancelAll()
-    for (const requestId of this.serverRequests.approvals.ids((a) => a.threadId === null || a.threadId === this.threadId)) {
-      this.respondApproval(requestId, 'deny')
-    }
   }
 
   async stopBackgroundTask(taskId: string): Promise<void> {
@@ -399,7 +377,6 @@ export class CodexSession implements SessionHandle {
 
   private async close(): Promise<void> {
     this.opts.apps?.close()
-    this.serverRequests.closeApprovals()
     await this.client.dispose()
   }
 

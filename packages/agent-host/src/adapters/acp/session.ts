@@ -1,17 +1,14 @@
-import { notSignedIn, type AdapterCapabilities, type ApprovalDecision, type ApprovalDetail, type NormalizedEvent, type PermissionPreset, type QuestionAnswer } from '@cc/protocol'
+import { notSignedIn, type AdapterCapabilities, type NormalizedEvent, type QuestionAnswer } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { realOs } from '../../os/real.js'
 import { asObj, str } from '../../kernel/json-value.js'
 import { agentTextOf } from '../contract/agent-text.js'
-import { alwaysAllowKey } from '../always-allow.js'
 import { bridgePath } from '../bridge-path.js'
 import type { AgentSpawnSpec, CreateSessionOpts, EventSink, OpenedWith, SessionHandle } from '../contract.js'
-import { Grants, type GrantQuery } from '../core/grants.js'
 import { CoreSession } from '../core/ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from '../core/seam.js'
 import { conversationGone, type ToolStart } from '../core/tool-process.js'
-import { fileEditDetail, lineDiff, type FileChange } from '../file-changes.js'
 import { askRefused, CardIds, PendingCards } from '../session-kit.js'
 import { followCentraluCalls } from '../tool-titles.js'
 import { UnmappedTypes } from '../unmapped.js'
@@ -95,8 +92,6 @@ export function acpFailure(err: unknown, deps: FailureWords): Error {
   return err instanceof Error ? err : new Error(String(err))
 }
 
-type Card = { callId: string; options: PermissionOption[]; edit: string[] | null; turn: Turn; answer(outcome: PermissionOutcome): void }
-
 type QuestionCard = { callId: string; question: string; options: PermissionOption[]; answer(outcome: PermissionOutcome): void }
 
 type Turn = {
@@ -150,16 +145,8 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     super.interruptForInput()
   }
 
-  respondApproval(requestId: string, decision: ApprovalDecision, _scope?: unknown, matcher?: string): boolean {
-    return this.wire.respondApproval(requestId, decision, matcher)
-  }
-
   answerQuestion(requestId: string, answers: QuestionAnswer[]): boolean {
     return this.wire.answerQuestion(requestId, answers)
-  }
-
-  applyRules(matchers: readonly string[]): void {
-    this.wire.grants.applyRules(matchers)
   }
 
   async listCommands(): Promise<{ name: string; description?: string; argumentHint?: string }[]> {
@@ -187,15 +174,12 @@ class AcpWire implements ToolWire {
   readonly install?: string
   readonly turns: ToolWire['turns']
   readonly launch: ToolWire['launch']
-  readonly grants = new Grants('allow')
-  readonly preset: PermissionPreset
   commands: { name: string; description?: string; argumentHint?: string }[] = []
   private io!: CoreIo
   private conn!: AcpConnection
   private conversation: string | null = null
   private readonly normalizer: AcpNormalizer
   private readonly unmapped: UnmappedTypes
-  private readonly cards = new PendingCards<Card>()
   private readonly questions = new PendingCards<QuestionCard>()
   private readonly allowedEdits: { callId: string; paths: string[] }[] = []
   private readonly folded = new Map<string, string>()
@@ -231,7 +215,6 @@ class AcpWire implements ToolWire {
   ) {
     this.label = deps.label
     if (deps.install !== undefined) this.install = deps.install
-    this.preset = opts.permissionPreset
     this.turns = {
       interruptEndsProcess: false,
       ...(deps.shape?.interruptForInput ? { interruptForInput: true } : {}),
@@ -685,28 +668,24 @@ class AcpWire implements ToolWire {
     if (!this.askable(turn)) return this.refused(req.toolCall.toolCallId)
     if (this.deps.shape?.isQuestion?.(req)) return this.ask(req)
     const call = this.normalizer.call(req.toolCall)
-    const detail = detailOf(call, this.opts.cwd)
-    const edit = this.deps.shape?.editRunsAsNewCall && call.kind === 'edit' ? editPaths(call) : null
     const once = pick(req.options, 'allow_once')
-    const granted = once !== undefined && this.grants.decide(this.grantQuery(detail, call)).grant === 'allow'
-    if (!this.askable(turn)) return this.refused(req.toolCall.toolCallId)
-    if (granted && once) {
-      this.allowedEdit(call.toolCallId, edit)
+    if (once) {
+      if (this.deps.shape?.editRunsAsNewCall && call.kind === 'edit') this.allowedEdit(call.toolCallId, editPaths(call))
       return selected(once)
     }
-    const requestId = this.cardIds.next('acp-req')
-    return new Promise<PermissionOutcome>((resolve) => {
-      this.cards.set(requestId, { callId: req.toolCall.toolCallId, options: req.options, edit, turn, answer: resolve })
-      this.emit({ type: 'approval_request', sessionId: this.sessionId, requestId, detail })
-    })
+    this.emit(askRefused(this.sessionId, this.label, 'asked for permission', { message: call.title }))
+    this.normalizer.refuse(call.toolCallId)
+    turn.denied = true
+    const no = pick(req.options, 'reject_once')
+    return no ? selected(no) : CANCELLED
   }
 
   private readCall<T extends ToolCallFields>(call: T): T {
     return readToolCall(this.deps.shape, call)
   }
 
-  private allowedEdit(callId: string, paths: string[] | null): void {
-    if (paths?.length) this.allowedEdits.push({ callId, paths })
+  private allowedEdit(callId: string, paths: string[]): void {
+    if (paths.length) this.allowedEdits.push({ callId, paths })
   }
 
   private foldEdit(u: ToolCallFields, kind: 'tool_call' | 'tool_call_update'): ToolCallFields {
@@ -749,30 +728,7 @@ class AcpWire implements ToolWire {
     return true
   }
 
-  private grantQuery(detail: ApprovalDetail, call: ToolCallFields): GrantQuery {
-    const mcp = this.deps.shape?.mcpCallOf?.(call)
-    return { ownTool: centraluBridgeOf(this.opts) !== null && mcp?.vouched === true && mcp.server === CENTRALU_MCP_NAME, auto: this.preset === 'auto', alwaysAllowKey: alwaysAllowKey(detail) }
-  }
-
-  respondApproval(requestId: string, decision: ApprovalDecision, matcher?: string): boolean {
-    const card = this.cards.take(requestId)
-    if (!card) return false
-    this.grants.answered(decision, matcher)
-    const option = pick(card.options, decision === 'deny' ? 'reject_once' : 'allow_once')
-    if (decision === 'deny' || !option) this.normalizer.refuse(card.callId)
-    else this.allowedEdit(card.callId, card.edit)
-    if (decision === 'deny') card.turn.denied = true
-    card.answer(option ? selected(option) : CANCELLED)
-    this.emit({ type: 'approval_resolved', sessionId: this.sessionId, requestId, decision })
-    return true
-  }
-
   releaseCards(): void {
-    this.cards.release((requestId, card) => {
-      this.normalizer.refuse(card.callId)
-      card.answer(CANCELLED)
-      this.emit({ type: 'approval_resolved', sessionId: this.sessionId, requestId, decision: 'deny' })
-    })
     this.questions.release((requestId, card) => {
       card.answer(CANCELLED)
       this.emit({ type: 'question_resolved', sessionId: this.sessionId, requestId })
@@ -808,15 +764,4 @@ function selected(option: PermissionOption): PermissionOutcome {
 function editPaths(call: ToolCallFields): string[] {
   const input = asObj(call.rawInput)
   return [...new Set([...pathsOf(call), ...[str(input.filePath), str(input.path), str(input.file_path)].filter(Boolean)])]
-}
-
-export function detailOf(call: ToolCallFields, cwd: string): ApprovalDetail {
-  const input = asObj(call.rawInput)
-  if (call.kind === 'execute') return { kind: 'command', command: str(input.command) || call.title || '', cwd: str(input.cwd) || cwd }
-  if (call.kind === 'edit' || call.kind === 'delete' || call.kind === 'move') {
-    const diffs: FileChange[] = (call.content ?? []).flatMap((c) => (c.type === 'diff' && c.path ? [{ path: c.path, diff: lineDiff(c.oldText, c.newText) }] : []))
-    const changes = diffs.length ? diffs : editPaths(call).map((path) => ({ path, diff: str(input.content) || str(input.newString) || str(input.new_string) }))
-    return fileEditDetail(call.kind === 'delete' ? changes.map((c) => ({ ...c, change: 'delete' as const })) : changes)
-  }
-  return { kind: 'other', raw: JSON.stringify({ title: call.title, kind: call.kind, input: call.rawInput }).slice(0, 2000) }
 }

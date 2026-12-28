@@ -32,7 +32,7 @@ afterEach(() => store.close())
 
 function localWorld(): World {
   const row = (id: string, more: Partial<SessionInfo> = {}) =>
-    ({ id, name: id === 'w' ? 'worker' : id, projectId: 'p1', kind: 'worker', tool: 'claude', state: 'working', permissionPreset: 'ask', ...sessionLiveDefaults(), ...more }) as unknown as SessionInfo
+    ({ id, name: id === 'w' ? 'worker' : id, projectId: 'p1', kind: 'worker', tool: 'claude', state: 'working', ...sessionLiveDefaults(), ...more }) as unknown as SessionInfo
   const meta = new Map([['w', row('w')], ['a', row('a', { kind: 'assistant', projectId: null })], ['k', row('k', { state: 'idle' })]])
   const stopped: string[] = []
   const archived: string[] = []
@@ -196,7 +196,7 @@ describe("a linked machine's sessions, one tree for the window and the agents", 
     { id: 'kid2', askedBy: 'lead', parentSessionId: null },
   ]
   const startedHere = (id: string) => (id === 'm1.kid' ? 'h1' : undefined)
-  const q = new Qualifier('m1', 1, startedHere)
+  const q = new Qualifier('m1', startedHere)
   const reader: Pick<LinkedSessions, 'mirrored' | 'projects'> = {
     mirrored: () =>
       raw.map((s) => ({

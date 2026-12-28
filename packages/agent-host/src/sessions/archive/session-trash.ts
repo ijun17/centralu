@@ -164,7 +164,6 @@ export class SessionTrash {
     if (heir) this.own().handoffs.handoffChildren.moveChildren(sessionId, heir, 'removed')
     for (const observer of this.own().inputs.turnObservers.get(sessionId) ?? []) observer.fail(new Error('the person deleted the session before it answered'))
     this.own().children.children.forgetHandedOver(sessionId)
-    this.modules().updates.asked.updateApplyConsents.delete(sessionId)
     this.own().cards.hostCards.endHostAsks(sessionId)
     await this.own().processes.closeProcess(sessionId, () => {
       this.own().restartPolicy.clearBackgroundHold(sessionId)

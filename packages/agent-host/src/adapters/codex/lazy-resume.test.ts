@@ -55,7 +55,7 @@ describe('codex lazy resume — like Claude', () => {
 
     const t0 = Date.now()
     const h = await adapter.createSession(
-      { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'big-thread' },
+      { sessionId: 's1', cwd: '/tmp', resumeExternalId: 'big-thread' },
       (e) => events.push(e),
     )
     const waited = Date.now() - t0
@@ -80,7 +80,7 @@ describe('codex lazy resume — like Claude', () => {
     const events: NormalizedEvent[] = []
     const h = await hosted(
       (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
-      { sessionId: 's4', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'big-thread' },
+      { sessionId: 's4', cwd: '/tmp', resumeExternalId: 'big-thread' },
       (e) => events.push(e),
     )
     h.send('message sent before it woke up')
@@ -100,14 +100,14 @@ describe('codex lazy resume — like Claude', () => {
     const adapter = new CodexAdapter({ git: NO_GIT })
     await expect(
       adapter.createSession(
-        { sessionId: 's2', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'locked' },
+        { sessionId: 's2', cwd: '/tmp', resumeExternalId: 'locked' },
         () => {},
       ),
     ).rejects.toThrow(/already open elsewhere/)
   })
 
   it('a conversation Codex has no rollout of is told as gone, and any other refusal in its own words (#3321)', async () => {
-    const resume = () => new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's3', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'gone' }, () => {})
+    const resume = () => new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's3', cwd: '/tmp', resumeExternalId: 'gone' }, () => {})
     state.fail.set('thread/resume', '{"code":-32600,"message":"no rollout found for thread id 01a2b286-e3ea-7fc3-bdf7-2ac3b218b0a4"}')
     await expect(resume()).rejects.toMatchObject({ code: 'conversation_gone', message: 'Codex has no record of this conversation' })
     state.fail.set('thread/resume', '{"code":-32600,"message":"invalid thread id"}')
@@ -119,7 +119,7 @@ describe('codex lazy resume — like Claude', () => {
     const events: NormalizedEvent[] = []
     const h = await hosted(
       (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
-      { sessionId: 's5', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'held' },
+      { sessionId: 's5', cwd: '/tmp', resumeExternalId: 'held' },
       (e) => events.push(e),
     )
     h.send('message sent while it was opening', { origin: { kind: 'human' } })
@@ -139,7 +139,7 @@ describe('codex lazy resume — like Claude', () => {
     const events: NormalizedEvent[] = []
     const h = await hosted(
       (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
-      { sessionId: 's6', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'big-thread' },
+      { sessionId: 's6', cwd: '/tmp', resumeExternalId: 'big-thread' },
       (e) => events.push(e),
     )
     h.send('first message while it wakes')
@@ -161,7 +161,7 @@ describe('codex lazy resume — like Claude', () => {
       const events: NormalizedEvent[] = []
       const h = await hosted(
       (o, emit) => new CodexAdapter({ git: NO_GIT }).createSession(o, emit),
-        { sessionId: 's7', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'slow-thread' },
+        { sessionId: 's7', cwd: '/tmp', resumeExternalId: 'slow-thread' },
         (e) => events.push(e),
       )
       h.send('message while it wakes', { origin: { kind: 'human' } })
@@ -182,7 +182,7 @@ describe('codex lazy resume — like Claude', () => {
     const events: NormalizedEvent[] = []
     const adapter = new CodexAdapter({ git: NO_GIT })
     await adapter.createSession(
-      { sessionId: 's3', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'doomed' },
+      { sessionId: 's3', cwd: '/tmp', resumeExternalId: 'doomed' },
       (e) => events.push(e),
     )
 

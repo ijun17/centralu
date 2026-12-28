@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import {
   ApprovalDecision,
-  ApprovalScope,
   Attachment,
   INPUT_ID,
   UsageHistoryBy,
@@ -29,8 +28,6 @@ export const sessionsParams = {
     sessionId: SessionId,
     requestId: z.string(),
     decision: ApprovalDecision,
-    scope: ApprovalScope.optional(),
-    matcher: z.string().optional(),
   }),
   'agents.answerQuestion': z.object({
     sessionId: SessionId,

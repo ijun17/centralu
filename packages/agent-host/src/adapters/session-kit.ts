@@ -20,8 +20,8 @@ export const QUEUED_AT_STOP = 'were still queued when the turn stopped'
 export const QUEUED_AT_CLOSE = 'were still queued when the session closed'
 
 export function askRefused(sessionId: string, agent: string, asked: string, params: unknown): NormalizedEvent {
-  const { reason, message, questions } = asObj(params)
-  const said = [reason, message, ...(Array.isArray(questions) ? questions.map((q) => asObj(q).question) : [])].map((word) => str(word)).filter(Boolean).join(' ')
+  const { reason, message, command, questions } = asObj(params)
+  const said = [reason, message, command, ...(Array.isArray(questions) ? questions.map((q) => asObj(q).question) : [])].map((word) => str(word)).filter(Boolean).join(' ')
   const text = `${agent} ${asked}. Centralu cannot show this request, so it was refused.${said ? ` The request said: "${said}"` : ''}`
   return { type: 'notice', sessionId, level: 'warning', text: textHead(text, 2000), from: agent, label: `${asked}, refused`, oncePerSession: !said }
 }

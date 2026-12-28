@@ -38,8 +38,8 @@ there, in the same project and with the same mini apps. You can also run differe
 
 ### See only the decisions that need you
 
-Questions and approval requests from every session come to one Inbox. Have an agent ask before each command, or let it
-work on its own. You get a notification even when you're in another window.
+Questions from every session come to one Inbox. Agents work without asking you before each command or edit; Centralu
+asks before what cannot be undone, such as deleting for good. You get a notification even when you're in another window.
 
 ### Let agents work together
 
@@ -97,7 +97,7 @@ telemetry. It does go online for things like checking for updates, and
 [everything it sends is listed here](docs/code-signing-policy.md#privacy).
 
 Your agents run with your user account's permissions and send your prompts to their own vendors, just as they do without
-Centralu.
+Centralu. They run commands and change files without asking first.
 
 ## Contributing
 

@@ -1,10 +1,11 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, flagSettings } from './sdk-query.js'
 import type { CreateSessionOpts } from '../contract.js'
 import { ROLE_NAMES } from '../../tools/roles.js'
 import { servedTools } from '../../tools/runner.js'
 import { SHARED_PROMPT } from '../contract/system-prompt.js'
+import { probeIds } from './live-queries.js'
 
 const off = { settings: { enabledPlugins: { 'ts-lsp': false as const } } }
 
@@ -40,10 +41,9 @@ describe('the options of a session\'s query', () => {
     claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', ...(autoCompactTokens ? { autoCompactTokens } : {}), ...more },
+      opts: { sessionId: 's1', cwd: '/tmp', ...(autoCompactTokens ? { autoCompactTokens } : {}), ...more },
       executablePath: undefined,
       servers: {},
-      permissionOptions: { permissionMode: 'default' },
       codeIntelligence: {},
       spawn: () => {
         throw new Error('not started')
@@ -51,6 +51,13 @@ describe('the options of a session\'s query', () => {
       canUseTool: () => Promise.resolve({ behavior: 'deny' as const, message: '' }),
       onElicitation: () => Promise.resolve(null),
     })
+  it('work without asking, and only the look at the usage, which runs nothing, keeps the mode every account may start in', () => {
+    expect(options()).toMatchObject({ permissionMode: 'bypassPermissions' })
+    probeIds.add('s1')
+    onTestFinished(() => void probeIds.delete('s1'))
+    expect(options()).toMatchObject({ permissionMode: 'default' })
+  })
+
   it('carry the setting', () => {
     expect(options(120_000)).toMatchObject({ settings: { autoCompactWindow: 153_000, autoCompactEnabled: true } })
     expect(options().settings).toEqual({ crossSessionInbound: 'refuse' })
@@ -80,10 +87,9 @@ describe('thinking (#2062)', () => {
     const o = claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' },
+      opts: { sessionId: 's1', cwd: '/tmp' },
       executablePath: '/nowhere/claude',
       servers: {},
-      permissionOptions: { permissionMode: 'default' },
       codeIntelligence: {},
       spawn: (spec) => {
         specs.push(spec)
@@ -108,10 +114,9 @@ describe('the task-list tools (#2063)', () => {
     const o = claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', hostAccess: { url: 'http://127.0.0.1:1', credential: 'c' } },
+      opts: { sessionId: 's1', cwd: '/tmp', hostAccess: { url: 'http://127.0.0.1:1', credential: 'c' } },
       executablePath: '/nowhere/claude',
       servers: {},
-      permissionOptions: { permissionMode: 'default' },
       codeIntelligence: {},
       spawn: (spec) => {
         specs.push(spec)
@@ -141,10 +146,9 @@ describe("the CLI's process", () => {
     const o = claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' },
+      opts: { sessionId: 's1', cwd: '/tmp' },
       executablePath: undefined,
       servers: {},
-      permissionOptions: { permissionMode: 'default' },
       codeIntelligence: {},
       spawn: (spec) => {
         specs.push(spec)

@@ -47,7 +47,7 @@ const scriptAuthor = (_call: ScriptTextCall, ctx?: CallContext) => (ctx?.rights 
 
 const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.createSession', {
-    rights: { asks: createAbove, when: "it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)" },
+    rights: { asks: createAbove, when: "it says a hub starts it (`fromHub`)" },
     route: project(sessionInfo, (p, q) => {
       const handoff = p.handoff
       if (!isObj(handoff) || typeof handoff.fromSessionId !== 'string') return p
@@ -120,7 +120,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.updateSettings', {
     rights: {
       asks: settingsAbove,
-      when: 'it sets a preset other than `ask`, or names a hand (`by`, `bySession`), which only a hub sends',
+      when: 'it names a hand (`by`, `bySession`), which only a hub sends',
       own: SETTINGS_NOT_BELOW,
     },
     route: session(sessionInfo),

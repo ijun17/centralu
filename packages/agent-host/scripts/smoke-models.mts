@@ -13,7 +13,7 @@ async function tryClaude() {
     console.log('without a session: failed —', (e as Error).message)
   }
   const h = await a.createSession(
-    { sessionId: 'smoke', cwd, permissionPreset: 'auto' },
+    { sessionId: 'smoke', cwd },
     () => {},
   )
   await new Promise((r) => setTimeout(r, 1500))

@@ -1,6 +1,6 @@
 import type { HostTenure, RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
-import type { SessionArchive, SessionCards, SessionContext, SessionHandoff } from './sub-modules.js'
+import type { SessionArchive, SessionContext, SessionHandoff } from './sub-modules.js'
 import { hookSession, type HookAnswer, type MiniappHookPort, type HookPart, type HookPort } from './hooks.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { ToolRegistry } from './tool-registry.js'
@@ -8,7 +8,7 @@ import type { HostValues, RunningConfig, SessionCore, StartInFlight } from './se
 import { unfitError } from './tool-fit.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, RebuildCause, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
-import { launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
+import { launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
 import { folderMissing } from '../dev-services/path-guard.js'
@@ -34,7 +34,6 @@ export type SessionStartsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'folderNotBeingRemoved' | 'openSession'>
   readonly archive: Pick<SessionArchive, 'trash'>
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'lateTexts' | 'startTexts'>
-  readonly cards: Pick<SessionCards, 'approvalRules'>
   readonly context: Pick<SessionContext, 'autoCompactPlan'>
   readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent' | 'settleState' | 'turnStarts'>
   readonly externals: Pick<ExternalConversations, 'importHistory' | 'syncImportedHistory'>
@@ -144,7 +143,6 @@ export class SessionStarts {
     }
 
     const id = randomUUID()
-    const permissionPreset = presetFromHub(params, this.modules().preferences.store.uiPreferences())
 
     this.own().access.folderNotBeingRemoved(params.cwd)
     const prompted = params.initialPrompt && !params.fromScript ? truncate(params.initialPrompt) : null
@@ -159,7 +157,6 @@ export class SessionStarts {
       model: params.model ?? null, effort: params.effort ?? null,
       verbosity: params.verbosity ?? null,
       serviceTier: params.serviceTier ?? null,
-      permissionPreset,
       importedFrom: params.resumeExternalId ?? null,
       worktree: null,
       parentSessionId: null,
@@ -354,7 +351,7 @@ export class SessionStarts {
       this.host.writeSession(m, { agentVersion })
       apps = this.own().apps.appsFor(m)
       const from = this.own().processes.handleSink()
-      const launched: RunningConfig = { model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier, permissionPreset: m.permissionPreset }
+      const launched: RunningConfig = { model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier }
       const creating = startFit(adapter, this.launchOptions(m, launched, how, apps), from.sink)
       handle = await withTimeout(creating, START_LIMIT_MS, () => {
         const closed = creating.then((h) => (from.own(h), h.dispose())).catch(() => {})
@@ -368,7 +365,6 @@ export class SessionStarts {
       this.host.putHandle(id, handle)
       this.own().launches.rememberLaunchSettings(m, cwd)
       this.own().processes.running.set(id, launched)
-      handle.applyRules?.(this.own().cards.approvalRules.rulesFor(id, m.projectId))
       this.modules().usage.ledger.note(id, this.own().restartPolicy.restartReasons.get(id) ?? how.cause)
       if (this.own().restartPolicy.restartReasons.delete(id)) this.own().processes.noticeTrustRestart(id)
       this.own().restartPolicy.trustRestartNotice.delete(id)
@@ -435,7 +431,6 @@ export class SessionStarts {
       verbosity: launched.verbosity ?? undefined,
       serviceTier: launched.serviceTier ?? undefined,
       ...this.autoCompactFor(m),
-      permissionPreset: launched.permissionPreset,
       resumeExternalId: how.resumeExternalId ?? undefined,
       runningCost: this.own().launches.runningCostFor(m.id, !!how.resumeExternalId),
       openedWith: this.own().launches.openedWithFor(m.id, how.resumeExternalId),

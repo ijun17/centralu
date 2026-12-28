@@ -2,7 +2,7 @@ import { displayName } from '@cc/protocol'
 import { call } from '../kernel/call-shape.js'
 import { shortId } from '../kernel/session-ref.js'
 import type { HandedOffBy, MovedChild, MovedState, SessionTexts, StaleId } from '../sessions/port.js'
-import { cardDenied, cardWithdrawn, plainQuoted } from '../kernel/tool-answers.js'
+import { plainQuoted } from '../kernel/tool-answers.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import type { HandoffRefused } from '../sessions/handoff/port.js'
 
@@ -120,20 +120,6 @@ export function staleId({ doing, trashed, heir, named }: StaleId): string {
 export const heirTold: SessionTexts['heirTold'] = ({ original, moved }) =>
   `“${original.name}” [${original.id}], which handed over to this session, was archived. This session follows what it still had from now on: ${moved.map(item).join('; ')}.`
 
-export const handoffCard: SessionTexts['handoffCard'] = ({ name: raw, tool, preset, instructions }) => {
-  const name = trustedJsonText(raw)
-  const words = instructions
-    ? ` The Assistant adds, as JSON: ${trustedJsonText(instructions.slice(0, 400))}` +
-      (instructions.length > 400 ? ` (cut here; ${instructions.length} characters in all, given whole to the new session).` : '')
-    : ''
-  return (
-    `Allow the Assistant to hand off the session ${name} to a fresh session of the tool ${trustedJsonText(tool)}? ` +
-    'The note is built from its stored conversation; the session is not asked. ' +
-    `${name} stays, the sessions it started move to the new session, the Centralu mini apps it attached are copied to it (one it was allowed only once is not), and the new session runs under the ${preset} preset.` +
-    words
-  )
-}
-
 export const resetTold: SessionTexts['resetTold'] = ({ original }) =>
   `The person reset the Assistant. The sessions it started and the mail it had open are now yours; its conversation is archived and can be read with ${call('sessions', 'read', { sessionId: shortId(original.id) })}.`
 
@@ -145,8 +131,6 @@ export function handoffRefused(r: HandoffRefused): string {
       return 'That session runs on a linked machine; hand it off there.'
     case 'unknown':
       return `No such session: ${r.id}${r.hint ? `.${r.hint}` : ''}`
-    case 'withdrawn':
-      return cardWithdrawn('nothing was handed off')
     case 'running':
       return `${trustedJsonText(r.name)} is already being handed off.`
     case 'notOrdinary':
@@ -157,12 +141,8 @@ export function handoffRefused(r: HandoffRefused): string {
       return `${trustedJsonText(r.name)} has background work still running, so nothing was handed off. Wait for it to end, or ask the person to stop it.`
     case 'midTurn':
       return `${trustedJsonText(r.name)} is mid-turn (${r.busy === 'question' ? 'waiting on a question' : r.busy === 'approval' ? 'waiting for an approval' : r.busy}), so nothing was handed off. Wait for the turn to end (${call('sessions', 'read', { sessionId: shortId(r.sessionId) })} shows it), or ask the person.`
-    case 'denied':
-      return cardDenied(`${trustedJsonText(r.name)} was not handed off`)
     case 'gone':
       return `${trustedJsonText(r.name)} is gone.`
-    case 'presetChanged':
-      return `The preset of ${trustedJsonText(r.name)} or of the Assistant changed before the successor started; nothing was handed off. Call again to be asked.`
     case 'failed':
       return `Nothing was handed off: ${r.error}`
   }

@@ -37,11 +37,3 @@ export function recordedThinking(scenario: string): Record<'thoughts' | 'notes',
   }
   return found
 }
-
-export function recordedApprovals(scenario: string): { tool: string; input: Record<string, unknown> }[] {
-  const recording = loadRecording(fileOf(scenario))
-  return recording.frames.flatMap((f) => {
-    const request = (f.msg as { type?: string; request?: { subtype?: string; tool_name?: string; input?: Record<string, unknown> } } | undefined)?.request
-    return f.dir === 'in' && f.msg?.type === 'control_request' && request?.subtype === 'can_use_tool' ? [{ tool: String(request.tool_name), input: request.input ?? {} }] : []
-  })
-}

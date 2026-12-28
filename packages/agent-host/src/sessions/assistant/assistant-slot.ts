@@ -3,7 +3,7 @@ import type { AgentTools } from '../ports.js'
 import type { HostValues, SessionCore } from '../session-core.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { ToolRegistry } from '../tool-registry.js'
-import { ASSISTANT_DEMANDS, ASSISTANT_KIND, NEW_SESSION_PRESET, errorMessage } from '@cc/protocol'
+import { ASSISTANT_DEMANDS, ASSISTANT_KIND, errorMessage } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../../adapters/contract.js'
 import { assistantHome } from '../../data-dir.js'
@@ -141,7 +141,6 @@ export class AssistantSlot {
       kind: ASSISTANT_KIND,
       cwd: assistantHome(),
       tool: this.own().toolRegistry.firstTool(configured),
-      permissionPreset: NEW_SESSION_PRESET,
     })
     this.own().sessionSettings.rename(info.id, 'Assistant')
     return this.host.meta.get(info.id)!

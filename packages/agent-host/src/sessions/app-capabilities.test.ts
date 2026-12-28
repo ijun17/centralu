@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { APP_CALL, type PermissionPreset, type SessionInfo } from '@cc/protocol'
+import type { SessionInfo } from '@cc/protocol'
 import { PROJECT_MINIAPPS, plantMiniapp } from '../miniapps/runtime/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
@@ -13,9 +13,9 @@ const answerAgent = () => {
     h.done()
   }
 }
-const session = async (permissionPreset?: PermissionPreset) =>
-  (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', ...(permissionPreset ? { permissionPreset } : {}) })) as SessionInfo
-const capabilityCards = () => w.events.filter((e) => e.type === 'approval_request' && !(e.detail.kind === 'other' && e.detail.about === APP_CALL))
+const session = async () =>
+  (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
+const capabilityCards = () => w.events.filter((e) => e.type === 'approval_request')
 const viewAsksForAgent = () => w.rt.call(APP(), 'ask_broker', { mode: 'run', tool: 'run_agent', args: { task: 'x' } }, { kind: 'view' })
 
 beforeEach(async () => {
@@ -27,13 +27,11 @@ afterEach(async () => {
 })
 
 describe('the declaration is the consent: no card asks (#2237, owner 12-06 Q4)', () => {
-  it('a session under any preset: the app runs its agent with no card, and nothing is remembered', async () => {
+  it('a session: the app runs its agent with no card, and nothing is remembered', async () => {
     w.plant('notes', { agent: true })
     w.rt.refresh()
     answerAgent()
-    for (const preset of ['ask', 'auto'] as const) {
-      expect(brokerSaid(await w.callFromSession(await session(preset), 'app-notes', { args: { task: 'x' } }))).toMatchObject({ isError: false })
-    }
+    expect(brokerSaid(await w.callFromSession(await session(), 'app-notes', { args: { task: 'x' } }))).toMatchObject({ isError: false })
     expect(capabilityCards()).toEqual([])
     expect(await w.rpc('apps.permissions', { appId: 'notes', projectId: w.projectId })).toEqual([])
   })

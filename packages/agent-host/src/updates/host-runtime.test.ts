@@ -48,7 +48,7 @@ function hostUpdates(o: { build?: string; rows?: Record<string, string>; env?: R
       sessionSettings: { noteAgentMoved: () => {}, noteAgentMoveFailed: () => {} },
       hear: () => {},
     },
-    asked: { updates: later('updates'), updateApply: later('apply'), updateAtRest: later('at rest') },
+    asked: { updates: later('updates'), updateApply: later('apply') },
     activity: () => ({ sessions: [], terminals: 0, commandRuns: 0 }),
     drain,
   })

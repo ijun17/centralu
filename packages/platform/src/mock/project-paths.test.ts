@@ -12,7 +12,7 @@ describe('the mock project list', () => {
     const m = new MockPlatform()
     const p = await m.projects.add({ path: '/tmp/untrusted-worktree' })
     await expect(
-      m.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask', worktree: true }),
+      m.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', worktree: true }),
     ).rejects.toThrow('is not trusted, so checking out a worktree is refused')
   })
 })

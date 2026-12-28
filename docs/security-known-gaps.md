@@ -11,9 +11,10 @@ an item is added only with the owner's decision.
 2. **Mini apps an earlier build imported run as the person's own.** One imported and never enabled now runs unasked.
    2026-12-07, PR #2709.
 3. **A trusted mini app's declared `uses` runs with no card.** A mini app that declares an agent starts agents when it
-   decides, and a `uses` changed by a pull applies unasked. 2026-11-13, #2237; under every preset, 2026-12-06, #2633.
-4. **A mini app's agent can run under `auto` with no session behind it.** A call from a view the person opened, with no
-   session's call open into the mini app, starts an `auto` agent unasked. 2026-11-05, #1988.
+   decides, and a `uses` changed by a pull applies unasked. 2026-11-13, #2237; for every session, 2026-12-06, #2633.
+4. **A mini app can start an agent with no session behind it.** A view the person opened, a hook with no session or a
+   caller on another computer starts one that works without asking. 2026-11-05, #1988; the hook and the other computer
+   2026-12-28, #3382.
 5. **`miniapp check` runs a session's own mini app code with no card.** 2026-10-11, #382.
 6. **A report's script runs in the full view.** One that loops can freeze the window until it is reloaded.
    2026-12-15, #2919.
@@ -24,8 +25,9 @@ an item is added only with the owner's decision.
 
 1. **ACP tools read the Assistant's folder.** OpenCode imports the plugins there and Antigravity reads its instruction
    files, and other sessions can write to that folder. 2026-12-09, #2712.
-2. **The Assistant runs under `auto` by default.** It reads mail from every session, and under `auto` no approval
-   stands between a planted instruction and a command. 2026-11-05, #1988; restated 2026-12-12, #2813.
+2. **No approval stands between a planted instruction and a command.** Every agent works without asking, and the
+   Assistant reads mail from every session. 2026-11-05, #1988; restated 2026-12-12, #2813; every session, 2026-12-28,
+   #3382.
 3. **The Assistant's judgement is the only gate on a session's request.** Mail between sessions is warned about past
    a rate, not limited. 2026-11-21, #2411.
 4. **Sessions read every session but an Assistant's.** Coordinators', mini app sessions' and those with no project
@@ -45,8 +47,8 @@ an item is added only with the owner's decision.
    stored verifier while the host is down. Held until key pairing lands: 2026-10-29, #1711 (open).
 3. **A socket holding the limited credential gets the event stream.** It reads every conversation as it happens, to
    be revisited once the Assistant's tooling no longer needs it. 2026-10-21, #1405.
-4. **The hub-auto switch turns on with no card.** An `auto` agent on the hub can turn a machine's switch on and then
-   start `auto` sessions there. 2026-11-05, #1988.
+4. **A script with the limited credential can start a session, which works without asking.** The same credential can
+   already send a task to one, and refusing the start would break scripts that rely on it. 2026-12-28, #3382.
 5. **A child on a linked machine starts with no card.** 2026-12-12, #2813.
 6. **Any program of the user can run `centralu serve --window` for a full credential.** The window runs it on Windows,
    where the owner accepted it (2026-10-21, #1405); the launcher checks neither the OS nor its parent, so macOS and

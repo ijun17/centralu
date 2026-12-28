@@ -132,7 +132,7 @@ test('Reports pressed as soon as the window is drawn stay and are read (#3248)',
   await expect(page.getByTestId('report-empty')).toBeVisible()
 })
 
-test('Creating a session: only the tool is picked — model and permission are set after, in the header (M2.5)', async ({
+test('Creating a session: only the tool is picked — the model is set after, in the header (M2.5)', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -153,9 +153,8 @@ test('Creating a session: only the tool is picked — model and permission are s
 
   await pickSetting(page, 'settings-model-haiku')
   await expect(page.getByTestId('toast')).toContainText('haiku')
-  await pickSetting(page, 'settings-preset-ask')
   const sessions = await page.evaluate(() => [...(window as any).__mock.heldSessions.values()])
-  expect(sessions[0]).toMatchObject({ model: 'haiku', permissionPreset: 'ask' })
+  expect(sessions[0]).toMatchObject({ model: 'haiku' })
 })
 
 test('The create-session dialog warns about concurrent sessions', async ({ page }) => {

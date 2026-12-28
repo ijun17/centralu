@@ -1,48 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ApprovalDetail, Question, QuestionAnswer } from '@cc/protocol'
-import { crossWorld, type CrossHandle, type CrossWorld } from './cross-project.test-helpers.js'
+import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { PERSON } from '../kernel/address.js'
-
-const QUESTION: Question = {
-  question: 'Which database should the schema target?',
-  header: 'Database',
-  options: [{ label: 'Postgres', description: 'the server' }, { label: 'SQLite', description: 'the file' }],
-  multiSelect: false,
-}
-const COMMAND: ApprovalDetail = { kind: 'command', command: 'rm -rf build', cwd: '/tmp' }
-
-function answering(h: CrossHandle) {
-  const answered: { requestId: string; answers?: QuestionAnswer[]; decision?: string }[] = []
-  const open = new Set<string>()
-  const self = h as unknown as {
-    answerQuestion(requestId: string, answers: QuestionAnswer[]): boolean
-    respondApproval(requestId: string, decision: string): boolean
-  }
-  self.answerQuestion = (requestId, answers) => {
-    if (!open.delete(requestId)) return false
-    answered.push({ requestId, answers })
-    h.event({ type: 'question_resolved', sessionId: h.sessionId, requestId })
-    return true
-  }
-  self.respondApproval = (requestId, decision) => {
-    if (!open.delete(requestId)) return false
-    answered.push({ requestId, decision })
-    h.event({ type: 'approval_resolved', sessionId: h.sessionId, requestId, decision: decision as 'allow' })
-    return true
-  }
-  return {
-    answered,
-    ask(requestId: string, questions: Question[] = [QUESTION]) {
-      open.add(requestId)
-      h.event({ type: 'question_request', sessionId: h.sessionId, requestId, questions })
-    },
-    approval(requestId: string, detail: ApprovalDetail = COMMAND) {
-      open.add(requestId)
-      h.event({ type: 'approval_request', sessionId: h.sessionId, requestId, detail })
-    },
-  }
-}
 
 function mailOn(w: CrossWorld) {
   const clock = { t: Date.now() }
@@ -73,12 +32,11 @@ describe('cards in work another session gave (#676)', () => {
     await w.dispose()
   })
 
-  const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
-
   it('writes the person no notice of a card in their own work: they have the card itself', async () => {
-    const target = (await w.mgr.starts.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'ask' })).id
+    const target = (await w.mgr.starts.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude' })).id
     const asked = mail.m.mailbox.send(PERSON, { to: addressOf(target), text: 'the script asks', needsReply: true }).id
-    answering(handleOf(target)).approval('a-person-work')
+    void w.mgr.cards.hostCards.askHost(target, { kind: 'other', raw: 'May I?' })
+    expect(w.mgr.table.sessionInfo(target)?.pendingApproval).toBeTruthy()
     expect(mail.read.to(addressOf(PERSON))).toEqual([])
     expect(w.store.mailbox.messages.recipient(asked, addressOf(target))).toMatchObject({ settled: null })
   })

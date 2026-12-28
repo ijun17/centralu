@@ -119,7 +119,7 @@ describe('claude usage with no session running (#726)', () => {
     seen.push(ClaudeAdapter.lastQuery)
     await reading
     expect(seen).toEqual([null])
-    const session = await adapter.createSession({ sessionId: 's726b', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+    const session = await adapter.createSession({ sessionId: 's726b', cwd: '/tmp' }, () => {})
     try {
       expect(fake.options.at(-1)!.strictMcpConfig).toBeUndefined()
     } finally {
@@ -219,7 +219,7 @@ describe('claude usage with no session running (#726)', () => {
     fake.queries.length = 0
     fake.failFirst = 0
     const adapter = new ClaudeAdapter(CLAUDE_CLI)
-    const session = await adapter.createSession({ sessionId: 's726', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+    const session = await adapter.createSession({ sessionId: 's726', cwd: '/tmp' }, () => {})
     try {
       await adapter.listUsage()
       expect(fake.queries).toHaveLength(1)

@@ -73,7 +73,7 @@ try {
   const p = await host.rpc('projects.add', { path: dir })
   const projectId = str(p.id)
   await host.rpc('projects.setTrusted', { projectId, trusted: true })
-  const s = await host.rpc('agents.createSession', { projectId, cwd: dir, tool: opt.tool, ...(opt.model ? { model: opt.model } : {}), permissionPreset: 'ask' })
+  const s = await host.rpc('agents.createSession', { projectId, cwd: dir, tool: opt.tool, ...(opt.model ? { model: opt.model } : {}) })
   const sessionId = str(s.id)
   if (opt.model && s.model !== opt.model) await host.rpc('agents.updateSettings', { sessionId, model: opt.model })
 

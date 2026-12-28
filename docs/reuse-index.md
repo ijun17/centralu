@@ -10,7 +10,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 |---|---|---|
 | `agentDepthOf` | `(prefs: Pick<UiPreferences, 'agentDepth'>): number` | entities/preferences.ts |
 | `agentLook` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[]; interruption?: unknown }): AgentLook` | session-state.ts |
-| `alwaysAllowKey` | `(detail: ApprovalDetail): string` | always-allow.ts |
 | `appCanLines` | `(lines: readonly string[]): string[]` | entities/apps.ts |
 | `appIdProblemText` | `(id: string, problem: NewAppIdProblem): string` | app-id.ts |
 | `appKeyOf` | `(a: AppIdent \| string \| null \| undefined, appId?: string, machine?: string \| null): string` | app-key.ts |
@@ -21,7 +20,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `applyVerdict` | `(update: UpdateStatus \| null, windowVersion: string, relaunch: RelaunchCheck \| null): AgentApplyVerdict` | entities/updates.ts |
 | `appServerName` | `(appId: string): string` | app-id.ts |
 | `appViewRecord` | `(e: Extract<NormalizedEvent, { type: 'app_view' }>): Record<string, unknown>` | transcript-rows.ts |
-| `asksAbout` | `(preset: PermissionPreset, action: PresetAction, risky = true): boolean` | entities/presets.ts |
 | `atRest` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): boolean` | session-state.ts |
 | `autoCompactOf` | `(prefs: Pick<UiPreferences, 'autoCompact'>): AutoCompact` | entities/preferences.ts |
 | `autoContinueOf` | `(prefs: Pick<UiPreferences, 'continueAfterLimit' \| 'continueOnNetwork'>): { limit: boolean; network: boolean }` | entities/preferences.ts |
@@ -60,21 +58,16 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `handledMethodName` | `(method: string): string` | miniapp-names.ts |
 | `handoffBar` | `(s: Pick<SessionInfo, 'kind' \| 'projectId' \| 'appId' \| 'worktree'>): 'notOrdinary' \| 'worktree' \| null` | handoff.ts |
 | `handoffOpening` | `(predecessor: string, note: string, path: string, extra?: { from: string; text: string }): string` | handoff.ts |
-| `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier' \| 'permissionPreset'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string; permissionPreset: SessionInfo['permissionPreset'] }` | handoff.ts |
-| `hubAutoOf` | `(prefs: Pick<UiPreferences, 'hubAuto'>): boolean` | entities/preferences.ts |
+| `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string }` | handoff.ts |
 | `importedSessionIds` | `(sessions: Iterable<{ id: string; tool: string; importedFrom?: string \| null; externalId?: string \| null }>, tool: string): Map<string, string>` | commands/sessions.ts |
 | `inInbox` | `(s: Stopped): boolean` | turn-stop.ts |
 | `installedUpdate` | `(update: UpdateStatus \| null, windowVersion: string, relaunch: RelaunchCheck \| null \| undefined): UpdateStatus \| null` | entities/updates.ts |
-| `isAppCall` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
-| `isAssistantChange` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `isAssistantKind` | `(kind: unknown): boolean` | commands/sessions.ts |
 | `isAssistantOrCoordinator` | `(kind: unknown): boolean` | commands/sessions.ts |
-| `isCentraluApply` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `isInputId` | `(id: unknown): boolean` | entities/input-id.ts |
 | `isInTurn` | `(state: unknown): boolean` | session-state.ts |
 | `isLocalBuildVersion` | `(v: string \| null \| undefined): boolean` | semver.ts |
 | `isLossAlone` | `(stop: Pick<Interruption, 'reason' \| 'undelivered'>): boolean` | turn-stop.ts |
-| `isMachineChange` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `isNewerVersion` | `(a: string, b: string): boolean` | semver.ts |
 | `isPresetThemeId` | `(id: string): boolean` | theme.ts |
 | `isRecord` | `(v: unknown): v is Record<string, unknown>` | tolerant.ts |
@@ -91,9 +84,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
 | `lossWithoutStop` | `(i: Interruption \| null \| undefined, at = i?.at): Interruption \| null` | turn-stop.ts |
-| `lowestPreset` | `(...presets: readonly PermissionPreset[]): PermissionPreset` | entities/presets.ts |
 | `markPictureDrag` | `(e: DragEvent, mark: string): void` | app-drag.ts |
-| `matchesAllowRule` | `(key: string, matcher: string): boolean` | always-allow.ts |
 | `mcpNameParts` | `(name: string): { server: string; tool: string } \| null` | centralu-calls.ts |
 | `miniappEventName` | `(type: string): string` | miniapp-names.ts |
 | `miniappMethodName` | `(method: string): string` | miniapp-names.ts |
@@ -126,14 +117,11 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `pickableThemes` | `(files: readonly Pick<ThemeFileEntry, 'id' \| 'name' \| 'base' \| 'broken'>[]): { id: string; name: string; base: 'dark' \| 'light'; file: boolean }[]` | theme.ts |
 | `plainLine` | `(body: string, max: number): string` | plain-line.ts |
 | `plainLines` | `(body: string, lines: number, max: number): string` | plain-line.ts |
-| `presetFromHub` | `(params: { permissionPreset?: PermissionPreset; fromHub?: { callerPreset: PermissionPreset } }, prefs: Pick<UiPreferences, 'hubAuto'>): PermissionPreset` | entities/presets.ts |
 | `presetIdRefusal` | `(id: string): string` | theme.ts |
-| `presetWithin` | `(child: PermissionPreset, parent: PermissionPreset): boolean` | entities/presets.ts |
 | `projectAddQuestion` | `(d: { name: string path: string machine?: string git: boolean origin: string \| null }): string` | entities/approvals.ts |
 | `readAutoCompact` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readAutoCompactChosen` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readNotifyPolicy` | `(raw: unknown): NotifyPolicy` | entities/preferences.ts |
-| `readPreset` | `(value: unknown): PermissionPreset` | entities/presets.ts |
 | `recordedRowKind` | `(e: NormalizedEvent): RecordedRowKind \| null` | transcript-rows.ts |
 | `releaseOf` | `(v: string): string` | semver.ts |
 | `repoNameOf` | `(url: string): string` | paths.ts |
@@ -147,7 +135,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `sentenceStart` | `(words: string): string` | plain-line.ts |
 | `serverNameProblem` | `(name: string): ServerNameProblem \| null` | app-id.ts |
 | `sessionLiveDefaults` | `(): Pick< SessionInfo, \| 'pendingApproval' \| 'pendingQuestions' \| 'activity' \| 'limit' \| 'usage' \| 'context' \| 'worktreeMerged' \| 'worktreePr' \| 'goal' \| 'backgroundTasks' \| 'agentVersion' >` | commands/sessions.ts |
-| `sessionOnlyAlways` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `setsAsideStreamRow` | `(open: OpenStreamRow, e: NormalizedEvent): boolean` | transcript-rows.ts |
 | `settledAutoCompact` | `(c: AutoCompact): AutoCompact` | entities/preferences.ts |
 | `setupOfDetection` | `(installed: boolean, loggedIn: boolean \| null): ToolSetup` | entities/tools.ts |
@@ -212,9 +199,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | Helper | Signature | Module |
 |---|---|---|
 | `addPanel` | `(ids: readonly string[], id: string): string[]` | grid/layout.ts |
-| `agentStartNote` | `(d: Extract<ApprovalDetail, { kind: 'agent_start' }>): string` | approval/approval.ts |
 | `agentStartQuestion` | `(d: Extract<ApprovalDetail, { kind: 'agent_start' }>): string` | approval/approval.ts |
-| `answersInPlace` | `(detail: ApprovalDetail, otherPending = 0): boolean` | approval/approval.ts |
 | `appArrivalCandidates` | `(arrivals: readonly AppArrival[]): InboxCandidate[]` | inbox/inbox.ts |
 | `appGridPanel` | `(projectId: string \| null, appId: string, machine?: string \| null): GridPanel` | grid/panels.ts |
 | `applyEvent` | `(s: SessionSummary, event: NormalizedEvent, now: number): SessionSummary` | session/reducer.ts |
@@ -238,7 +223,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `countWaiting` | `(candidates: readonly InboxCandidate[]): WaitingCounts` | inbox/inbox.ts |
 | `elevatedNote` | `(m: Pick<MachineInfo, 'elevated' \| 'name' \| 'shell'>): { title: string; fix: string } \| null` | machines/machines.ts |
 | `explainGridSpan` | `(placement: GridSpan \| undefined, setting: GridSpan \| undefined, recommended: GridSpan \| undefined): { span: GridSpan; from: GridSpanSource }` | grid/span.ts |
-| `findMatchingRule` | `(detail: ApprovalDetail, rules: readonly ApprovalRule[], ctx: { sessionId: string; projectId: string }): ApprovalRule \| null` | approval/approval.ts |
 | `firstChoice` | `(choices: readonly MachineChoice[]): MachineChoice \| null` | machines/add-machine.ts |
 | `followHubLead` | `(autoApply: boolean): string \| null` | machines/machines.ts |
 | `followHubNote` | `(m: Pick<MachineInfo, 'followHub'>): string \| null` | machines/machines.ts |
@@ -267,7 +251,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `machineReach` | `(m: Reached): MachineReach` | machines/machines.ts |
 | `mailNotification` | `(arrived: ArrivedMail & { preview: string }, { appFocused, policy = DEFAULT_NOTIFY_POLICY }: NotifyContext): NotifyRequest \| null` | notify/notify.ts |
 | `mailTitle` | `(m: ArrivedMail): string` | notify/notify.ts |
-| `matchesRule` | `(command: string, matcher: string): boolean` | approval/approval.ts |
 | `nextWaitingSession` | `(inbox: readonly InboxItem[], currentId: string \| null): string \| null` | inbox/inbox.ts |
 | `noteAppArrivals` | `(apps: readonly { key: string; projectId: string \| null; appId: string; title: string; asks: string[] }[], trusted: ReadonlySet<string>, seen: Readonly<Record<string, readonly string[]>>, now: number): { seen: Record<string, string[]>; arrived: AppArrival[] }` | inbox/inbox.ts |
 | `operationNote` | `(m: Pick<MachineInfo, 'operation'>): string \| null` | machines/machines.ts |
@@ -279,7 +262,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `percentOf` | `(rate: number): string` | usage/cache.ts |
 | `probeChoices` | `(alias: string, probe: MachineProbe, linked: SshHost['linked']): MachineChoice[]` | machines/add-machine.ts |
 | `probeProblem` | `(probe: MachineProbe): MachineProblem \| null` | machines/add-machine.ts |
-| `projectAccessNotes` | `(d: Extract<ApprovalDetail, { kind: 'project_access' }>): { remembered: string; untrusted: string \| null }` | approval/approval.ts |
 | `projectAccessQuestion` | `(d: Extract<ApprovalDetail, { kind: 'project_access' }>): string` | approval/approval.ts |
 | `projectCardText` | `(d: Extract<ApprovalDetail, { kind: 'project_create' \| 'project_add' }>): { name: string; machine: string \| null; branch: string \| null; note: string }` | approval/approval.ts |
 | `projectCreateQuestion` | `(d: Extract<ApprovalDetail, { kind: 'project_create' }>): string` | approval/approval.ts |
@@ -302,7 +284,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `sshHostDetail` | `(h: Pick<SshHost, 'alias' \| 'hostName' \| 'user' \| 'port'>): string \| null` | machines/add-machine.ts |
 | `stampProposals` | `<T extends { name: string }>(prev: readonly { name: string; at?: number }[], next: readonly T[], now: number): (T & { at: number })[]` | inbox/inbox.ts |
 | `startNumberedLists` | `(text: string): string` | session/ordered-list-start.ts |
-| `suggestMatcher` | `(command: string): string` | approval/approval.ts |
 | `takesDone` | `(s: Standing & { arrival?: unknown }): boolean` | session/attention.ts |
 | `toolStuck` | `(s: Pick<SessionSummary, 'state' \| 'limit' \| 'interruption'>): boolean` | session/attention.ts |
 | `topUsage` | `(rows: readonly UsageHistoryRow[], count: number): UsageTop[]` | usage/history.ts |
@@ -326,7 +307,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 | adapters/antigravity/agent-files.ts | `agyAppFinder`, `agyAppPaths`, `agyHome`, `agyHomeWithVersion`, `agyPlatformKey`, `agyProgram`, `browserFolder`, `decodedLength`, `findInstalledAgy`, `findInstalledAgyVersions`, `hasSignIn`, `installAgy`, `isInstalled`, `notOwnFolder`, `ownerGone`, `ownerTag`, `posixTemp`, `posixTempRoot`, `readCachedAgyModels`, `removeLeftovers`, `removeStale`, `sessionTemp`, `spareFolder`, `sweepSessionTemps`, `usagePlace`, `windowsBrowserCommand`, `writeCachedAgyModels` |
 | adapters/claude/exe-link.ts | `windowsStart` |
 | env-path.ts | `ensureToolPath`, `fallbackDirs`, `probeLoginShell`, `whichTool` |
-| os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `losesWatchedChanges`, `npmMachine`, `openCodeMatchesAnyCase`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `startFolder`, `systemSettingsFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty`, `xdgDataFile` |
+| os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `losesWatchedChanges`, `npmMachine`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `startFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty`, `xdgDataFile` |
 | os/ask-http.ts | `askHttpUntilAnswered` |
 | os/ask-windows.ts | `windowsAround` |
 | os/copy.ts | `copiedLinkKind`, `copySteps`, `copyTreeAsync`, `folderOverOther` |

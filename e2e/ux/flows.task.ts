@@ -353,7 +353,7 @@ async function failedTurns(page: Page): Promise<string[]> {
       ['Probe start-up', 'Start-up is 180 ms faster; the numbers are in docs/perf.md.'],
       ['Tidy the tests', 'Removed four tests that checked nothing.'],
     ]) {
-      const s = await w.__mock.agents.createSession({ projectId, cwd: '', tool: w.__mock.assistantTool, permissionPreset: 'ask' })
+      const s = await w.__mock.agents.createSession({ projectId, cwd: '', tool: w.__mock.assistantTool })
       await w.__mock.sessions.rename({ sessionId: s.id, name })
       w.__mock.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
       w.__mock.emit({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: said })

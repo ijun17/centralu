@@ -1,5 +1,5 @@
 import { asObj, filled, jsonObject } from '../../kernel/json-value.js'
-import type { AcpMcpCall } from '../acp/profile.js'
+import type { McpCall } from '../tool-titles.js'
 import type { RequestPermission, ToolCallFields } from '../acp/wire.js'
 
 export function readAgyCall(call: ToolCallFields): Partial<ToolCallFields> {
@@ -30,11 +30,11 @@ export function isAgyQuestion(req: Pick<RequestPermission, 'toolCall'>): boolean
   return req.toolCall.toolCallId.startsWith('interaction_')
 }
 
-export function agyMcpCall(call: ToolCallFields): AcpMcpCall | null {
+export function agyMcpCall(call: ToolCallFields): McpCall | null {
   const mcp = asObj(asObj(call._meta).mcp)
   const server = filled(mcp.server)
   const tool = filled(mcp.tool)
-  return server && tool ? { server, tool, args: jsonObject(asObj(call.rawInput).arguments), vouched: call.kind === 'other' } : null
+  return server && tool ? { server, tool, args: jsonObject(asObj(call.rawInput).arguments) } : null
 }
 
 export function agyStderrLine(line: string): string | null {

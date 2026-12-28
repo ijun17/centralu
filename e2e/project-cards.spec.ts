@@ -9,7 +9,7 @@ async function start(page: Page) {
 }
 
 
-test('create_project: the card in the Assistant names the folder and its full path, has no always, and Create answers allow', async ({ page }) => {
+test('create_project: the card in the Assistant names the folder and its full path, and Create answers allow', async ({ page }) => {
   await start(page)
   await page.getByTestId('suggest-create-project').click()
   await expect(page.getByTestId('msg-user').first()).toBeVisible()
@@ -22,14 +22,13 @@ test('create_project: the card in the Assistant names the folder and its full pa
   await expect(card).toHaveAttribute('data-kind', 'project_create')
   await expect(card.getByTestId('approval-detail')).toHaveText('Make a new project shop?')
   await expect(card.getByTestId('approval-path')).toHaveText('/Users/you/Centralu/projects/shop')
-  await expect(card.getByTestId('approve-always')).toHaveCount(0)
   await card.getByTestId('approve-allow').click()
   await expect
     .poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers))
     .toEqual([{ sessionId: orc, requestId: 'mk-1', decision: 'allow' }])
 })
 
-test('a new-project card takes y and n from the keyboard, and a does nothing — there is nothing to always allow', async ({ page }) => {
+test('a new-project card takes y and n from the keyboard, and a does nothing', async ({ page }) => {
   await start(page)
   await page.evaluate(() => {
     ;(window as any).__mock.nextPickedDirectory = '/tmp/alpha'
@@ -99,7 +98,7 @@ test('create_project with git: the card names the repository, its branch and whe
   await expect.poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers)).toEqual([{ sessionId: orc, requestId: 'mk-3', decision: 'deny' }])
 })
 
-test('add_project: the card shows the folder, its machine and its git facts, has no always, and answers allow or deny', async ({ page }) => {
+test('add_project: the card shows the folder, its machine and its git facts, and answers allow or deny', async ({ page }) => {
   await start(page)
   await page.getByTestId('suggest-create-project').click()
   await expect(page.getByTestId('msg-user').first()).toBeVisible()
@@ -122,7 +121,6 @@ test('add_project: the card shows the folder, its machine and its git facts, has
   await expect(card.getByTestId('approval-path')).toHaveText('/Users/you/code/site')
   await expect(card.getByTestId('approval-found')).toHaveText('A folder that exists')
   await expect(card.getByTestId('approval-git')).toHaveText('A git repository, origin git@github.com:me/site.git')
-  await expect(card.getByTestId('approve-always')).toHaveCount(0)
   await card.getByTestId('approve-deny').click()
   await expect.poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers)).toEqual([{ sessionId: orc, requestId: 'mk-a1', decision: 'deny' }])
   await expect(page.getByText(here.text)).toBeVisible()
@@ -152,7 +150,7 @@ test('add_project: the card shows the folder, its machine and its git facts, has
     ])
 })
 
-test('an add-folder card takes y and n from the keyboard, and a does nothing — there is nothing to always allow', async ({ page }) => {
+test('an add-folder card takes y and n from the keyboard, and a does nothing', async ({ page }) => {
   await start(page)
   await page.evaluate(() => {
     ;(window as any).__mock.nextPickedDirectory = '/tmp/alpha'

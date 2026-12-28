@@ -11,7 +11,7 @@ describe('a session deleted while a switch waits (#839)', () => {
   })
 
   const session = async () => {
-    const id = (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
+    const id = (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude' })).id
     w.adapters.get('claude')!.handles.get(id)!.externalId = 'ext-1'
     w.adapters.get('claude')!.handles.get(id)!.event({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'Ready.' })
     return id

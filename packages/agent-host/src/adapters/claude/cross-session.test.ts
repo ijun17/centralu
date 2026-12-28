@@ -29,7 +29,7 @@ describe('Claude cross-session controls', () => {
     expect(process.env.CLAUDE_CODE_HARBOR_KITE).toBe('1')
   })
 
-  it('refuses peers under every preset, auto included: the options do not depend on the preset', () => {
+  it('refuses peers', () => {
     vi.stubEnv('CLAUDE_CODE_HARBOR_KITE', '1')
     const options = { settings: { crossSessionInbound: 'accept' as const }, disallowedTools: ['WebFetch'], env: { KEEP: 'yes' } }
     const result = withoutCrossSessionMessaging(options)

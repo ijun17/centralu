@@ -50,13 +50,13 @@ type Host = ReturnType<typeof host>
 async function parentOf(h: Host) {
   const project = await h.mgr.projects.creation.addProject(root)
   await h.mgr.projects.registry.setProjectTrusted(project.id, true)
-  const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+  const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })).id
   h.mgr.sessionSettings.rename(parent, 'Planner')
   return { project: project.id, parent }
 }
 
 async function session(h: Host, project: string) {
-  return (await h.mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+  return (await h.mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude' })).id
 }
 
 async function startChild(h: Host, parent: string, task: string) {
@@ -68,7 +68,7 @@ async function startChild(h: Host, parent: string, task: string) {
 async function handOff(h: Host, project: string, from: string, deleteOld = true, says = deleteOld) {
   await writeHandoffNote(project, from, 'NOTE BODY: where things stand')
   const heir = (await h.mgr.starts.createSession({
-    projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask',
+    projectId: project, cwd: root, tool: 'claude',
     initialPrompt: 'You are taking over. Read the note.',
     handoff: { from: 'Planner', note: 'NOTE BODY: where things stand', fromSessionId: from, ...(says ? { removesOriginal: true } : {}) },
   })).id

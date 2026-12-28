@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { IMAGE_PREVIEW_MAX_BYTES, type ApprovalDecision, type MessageImage, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
+import { IMAGE_PREVIEW_MAX_BYTES, type MessageImage, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost } from '../test-host.js'
@@ -25,9 +25,6 @@ class ScriptHandle implements SessionHandle {
   }
   raw(e: NormalizedEvent) {
     this.emit(e)
-  }
-  respondApproval(_requestId: string, _decision: ApprovalDecision): boolean {
-    return true
   }
   interrupt() {}
   async dispose() {}

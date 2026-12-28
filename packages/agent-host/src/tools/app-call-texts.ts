@@ -21,11 +21,6 @@ export const APP_CALL_TEXTS: MiniappCallTexts = {
   appNotHere: (app) => `This session has no Centralu mini app named ${app}.`,
   appNoTool: (app, tool, tools) => `${app} has no tool ${JSON.stringify(tool)}. Nothing ran. Its tools: ${tools.join(', ') || '(none listed yet)'}.`,
   appWrongArgs: (tool, issues, schema) => `${wrongArguments(tool, issues)} Its arguments: ${JSON.stringify(schema)}`,
-  appCallDenied: 'The person denied this call. Nothing ran.',
-  appCardLate: (seconds) =>
-    `The person did not answer the card for this call within ${seconds} s, so it was withdrawn and nothing ran. Tell them what you want to do, and call again once they agree.`,
-  appCardWithdrawn: 'The card for this call was withdrawn. Nothing ran.',
-  appLinkedCannotAsk: "That computer's Centralu cannot ask about it; update it. Nothing ran.",
   runRunning: (runId, seconds) => `Run ${runId} is still running${seconds === undefined ? '' : ` (${seconds} s so far)`}. Check again a little later.`,
   runFinished: (runId, status, durationMs) => `Run ${runId} has finished (${status}${durationMs === undefined ? '' : `, ${durationText(durationMs)}`}). Its result:`,
   runLogged: (runId, status, error) => `Run ${runId}: ${status}${error ? ` — ${error}` : ''}${status === 'running' ? '' : ' (its result is no longer kept)'}`,

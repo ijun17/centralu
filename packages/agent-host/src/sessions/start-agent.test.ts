@@ -3,7 +3,7 @@ import { inTurn } from '../idle.js'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { launchRefusal, type PermissionPreset } from '@cc/protocol'
+import { launchRefusal } from '@cc/protocol'
 import { grokProfile } from '../adapters/grok/index.js'
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { antigravityProfile } from '../adapters/antigravity/index.js'
@@ -134,8 +134,8 @@ describe('starting another agent in the same project', () => {
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id) ?? w.adapters.get('codex')!.handles.get(id)
   const childrenOf = (id: string) => w.mgr.table.listSessions().filter((s) => s.askedBy === id)
   const rested = (id: string) => w.until(() => { const c = w.mgr.table.listSessions().find((s) => s.id === id); return !!c && !inTurn(c.state) })
-  const session = async (preset: PermissionPreset = 'ask') =>
-    (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: preset })).id
+  const session = async () =>
+    (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude' })).id
   const agentCard = (id: string) => {
     const p = w.mgr.table.listSessions().find((s) => s.id === id)?.pendingApproval
     return p?.detail.kind === 'agent_start' ? p : undefined
@@ -260,7 +260,7 @@ describe('starting another agent in the same project', () => {
   })
 
   it('in a trusted project an ask session starts the child without a card (#673)', async () => {
-    const s = await session('ask')
+    const s = await session()
     const r = await w.mgr.children.start(s, { task: 'write it' })
     expect(r).toMatchObject({ ok: true, state: 'working' })
     expect(childrenOf(s)).toHaveLength(1)
@@ -268,7 +268,7 @@ describe('starting another agent in the same project', () => {
   })
 
   it("gives a started agent no project instructions of Centralu's own, whatever an earlier build kept", async () => {
-    const s = await session('ask')
+    const s = await session()
     w.store.settings.setAppSetting(`agent_instructions:${w.caller.id}`, 'Never use git stash.')
     const child = await startRunning(s, 'implement the parser')
     await w.until(() => !!handleOf(child)?.sent.length)
@@ -283,7 +283,7 @@ describe('starting another agent in the same project', () => {
     })
 
     it('starts the person\'s model and effort for that tool and difficulty', async () => {
-      const s = await session('ask')
+      const s = await session()
       expect(await w.mgr.children.start(s, { task: 'design the store', tool: 'codex', difficulty: 'heavy' })).toMatchObject({ ok: true, state: 'working' })
       await w.until(() => !!childrenOf(s)[0] && !!handleOf(childrenOf(s)[0]!.id))
       const c = childrenOf(s)[0]!
@@ -291,7 +291,7 @@ describe('starting another agent in the same project', () => {
     })
 
     it('a model named still wins', async () => {
-      const s = await session('ask')
+      const s = await session()
       await w.mgr.children.start(s, { task: 'design it', tool: 'codex', model: 'gpt-small', difficulty: 'heavy' })
       await w.until(() => !!childrenOf(s)[0] && !!handleOf(childrenOf(s)[0]!.id))
       expect(handleOf(childrenOf(s)[0]!.id)!.opts).toMatchObject({ model: 'gpt-small' })
@@ -450,15 +450,6 @@ describe('starting another agent in the same project', () => {
     })
   })
 
-  it('the child gets the parent\'s preset, whatever it is', async () => {
-    for (const preset of ['ask', 'auto'] as const) {
-      const s = await session(preset)
-      const c = await startRunning(s)
-      expect(w.mgr.table.listSessions().find((x) => x.id === c)?.permissionPreset).toBe(preset)
-      expect(handleOf(c)!.opts.permissionPreset).toBe(preset)
-    }
-  })
-
   it('two levels: a child, at level 2, starts no agent', async () => {
     const s = await session()
     const c = await startRunning(s)
@@ -540,9 +531,9 @@ describe('starting another agent in the same project', () => {
       expect(w.store.trash.trashedSession(c)?.record.projectId).toBe(w.caller.id)
     })
 
-    it.each(['ask', 'auto'] as const)('refuses another caller\'s child and an unowned session under %s', async (preset) => {
+    it('refuses another caller\'s child and an unowned session', async () => {
       const owner = await session()
-      const caller = await session(preset)
+      const caller = await session()
       const c = await startRunning(owner)
       for (const target of [c, owner]) {
         const dispose = vi.spyOn(handleOf(target)!, 'dispose')
@@ -574,8 +565,8 @@ describe('starting another agent in the same project', () => {
       }
     })
 
-    it.each(['ask', 'auto'] as const)('%s moves its completed child to the sidebar trash, preserving its history and creator link', async (preset) => {
-      const s = await session(preset)
+    it('moves its completed child to the sidebar trash, preserving its history and creator link', async () => {
+      const s = await session()
       const c = await startRunning(s)
       handleOf(c)!.answer('Research complete.')
       await rested(c)
@@ -638,7 +629,7 @@ describe('starting another agent in the same project', () => {
       expect(agentCard(orch.id)).toBeUndefined()
       await w.until(() => !!childrenOf(orch.id)[0] && !!handleOf(childrenOf(orch.id)[0]!.id)?.sent.length)
       const c = childrenOf(orch.id)[0]!
-      expect(c).toMatchObject({ projectId: null, kind: 'worker', askedBy: orch.id, permissionPreset: orch.permissionPreset, tool: orch.tool })
+      expect(c).toMatchObject({ projectId: null, kind: 'worker', askedBy: orch.id, tool: orch.tool })
       expect(handleOf(c.id)!.sent[0]).toContain('Look up the release notes')
       expect(w.mgr.tools.roleOf(c.id)).toBe('session')
       expect(w.mgr.tools.roleOf(c.id)).not.toBe('assistant')
@@ -676,7 +667,6 @@ describe('starting another agent in the same project', () => {
     it("reads its sibling but not the Assistant's conversation, mails its parent, and stops no session it did not start", async () => {
       mailOn()
       const { orch } = await theAssistant()
-      await w.mgr.sessionSettings.updateSettings(orch.id, { permissionPreset: 'auto' }, 'person')
       await w.mgr.children.start(orch.id, { task: 'first lookup' })
       await w.mgr.children.start(orch.id, { task: 'second lookup' })
       const [kid, sib] = childrenOf(orch.id)
@@ -691,7 +681,6 @@ describe('starting another agent in the same project', () => {
 
     it("gives each child a folder of its own, never the Assistant's, gone when the child is deleted for good", async () => {
       const { orch } = await theAssistant()
-      await w.mgr.sessionSettings.updateSettings(orch.id, { permissionPreset: 'auto' }, 'person')
       await w.mgr.children.start(orch.id, { task: 'first lookup' })
       await w.mgr.children.start(orch.id, { task: 'second lookup' })
       const [a, b] = childrenOf(orch.id).map((c) => handleOf(c.id)!.opts.cwd)
@@ -713,7 +702,6 @@ describe('starting another agent in the same project', () => {
     it('starts a child asked for a worktree without one, and says so: a session outside any project has no repository', async () => {
       mailOn()
       const { orch } = await theAssistant()
-      await w.mgr.sessionSettings.updateSettings(orch.id, { permissionPreset: 'auto' }, 'person')
       const r = await w.mgr.children.start(orch.id, { task: 'x', worktree: true })
       expect(r).toMatchObject({ ok: true, state: 'working', notice: expect.stringContaining('a session outside any project has no worktree, so it started without one') })
       expect(childrenOf(orch.id)).toEqual([expect.objectContaining({ worktree: null })])
@@ -797,7 +785,7 @@ describe('starting another agent in the same project', () => {
     })
 
     it('starts the children of a session outside any project outside any project too', async () => {
-      const outside = (await w.mgr.starts.createSession({ projectId: null, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
+      const outside = (await w.mgr.starts.createSession({ projectId: null, cwd: w.caller.path, tool: 'claude' })).id
       expect(await createTool(outside, { task: 'port the lexer', project: w.target.name })).toEqual({ isError: true, text: NO_ASSISTANT })
       const r = await startTool(outside, { task: 'look it up' })
       if (r.text.startsWith('No session yet')) w.mgr.inputs.respondApproval(outside, agentCard(outside)!.requestId, 'allow')
@@ -903,7 +891,7 @@ describe('starting another agent in the same project', () => {
 
     it('names the child and its branch by the short name the caller gave', async () => {
       repo()
-      const s = await session('ask')
+      const s = await session()
       await w.mgr.children.start(s, { task: 'Round 4 refactor of Centralu, area C (stored data)', worktree: true, name: 'Area C: stored data' })
       await w.until(() => !!childrenOf(s)[0] && !!handleOf(childrenOf(s)[0]!.id)?.sent.length)
       const c = childrenOf(s)[0]!
@@ -931,7 +919,7 @@ describe('starting another agent in the same project', () => {
 
     it('opens the child in a worktree on a branch named from its job, linked to its parent', async () => {
       repo()
-      const s = await session('ask')
+      const s = await session()
       await w.mgr.children.start(s, { task: 'Write the parser!', worktree: true })
       await w.until(() => !!childrenOf(s)[0] && !!handleOf(childrenOf(s)[0]!.id)?.sent.length)
       const c = childrenOf(s)[0]!
@@ -953,7 +941,7 @@ describe('starting another agent in the same project', () => {
       writeFileSync(join(parentInWorktree.worktree!.path, 'parser.ts'), 'x')
       git(parentInWorktree.worktree!.path, 'add', '.')
       git(parentInWorktree.worktree!.path, 'commit', '-qm', 'parser')
-      const own = await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask', worktree: true, worktreeBranch: 'feat/lexer', worktreeBase: 'feat/parser' })
+      const own = await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', worktree: true, worktreeBranch: 'feat/lexer', worktreeBase: 'feat/parser' })
       writeFileSync(join(own.worktree!.path, 'lexer.ts'), 'x')
       git(own.worktree!.path, 'add', '.')
       git(own.worktree!.path, 'commit', '-qm', 'lexer')
@@ -986,7 +974,7 @@ describe('starting another agent in the same project', () => {
   })
 
   it('opens a visible child in the same folder on the tool asked for, its task mail from the parent', async () => {
-    const s = await session('ask')
+    const s = await session()
     expect(await w.mgr.children.start(s, { task: 'implement the parser', tool: 'codex' })).toMatchObject({ ok: true, state: 'working' })
     expect(agentCard(s)).toBeUndefined()
     await w.until(() => childrenOf(s).length === 1 && !!handleOf(childrenOf(s)[0]!.id)?.sent.length)

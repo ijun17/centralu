@@ -71,7 +71,7 @@ const stateOf = (events: NormalizedEvent[]): SessionState => {
 async function session(options: ConstructorParameters<typeof ClaudeAdapter>[0] = {}) {
   const events: NormalizedEvent[] = []
   const handle = await new ClaudeAdapter({ ...CLAUDE_CLI, ...options }).createSession(
-    { sessionId: 's1', cwd: '/tmp', permissionPreset: 'auto' },
+    { sessionId: 's1', cwd: '/tmp' },
     (e) => events.push(e),
   )
   return { handle, events, errors: () => events.filter((e) => e.type === 'error') }
@@ -338,7 +338,7 @@ describe('every turn ends (#1829)', () => {
     it(name, async () => {
       cli.written.length = 0
       const events: NormalizedEvent[] = []
-      const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+      const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's1', cwd: '/tmp' }, (e) => events.push(e))
       for (const [what, act, turnOpen] of steps) {
         act(handle)
         await tick()

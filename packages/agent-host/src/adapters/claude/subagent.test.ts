@@ -156,7 +156,7 @@ async function run(messages: unknown[]): Promise<NormalizedEvent[]> {
   script.messages = messages
   const events: NormalizedEvent[] = []
   const adapter = new ClaudeAdapter(CLAUDE_CLI)
-  const handle = await adapter.createSession({ sessionId: 's1', cwd: '/repo', permissionPreset: 'auto' }, (e) => events.push(e))
+  const handle = await adapter.createSession({ sessionId: 's1', cwd: '/repo' }, (e) => events.push(e))
   await new Promise((r) => setTimeout(r, 20))
   await handle.dispose()
   script.release()

@@ -214,7 +214,7 @@ export const tools = {
         detail: detailInput.describe('"full" lists passed and non-required checks too'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-      _meta: { 'centralu/risk': 'routine', ui: { visibility: ['model'] } },
+      _meta: { ui: { visibility: ['model'] } },
     },
     handler: answering(serially(markReadyForReview), 'Not marked ready: '),
   },

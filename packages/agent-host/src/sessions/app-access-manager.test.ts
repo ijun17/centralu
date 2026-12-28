@@ -18,9 +18,6 @@ class Handle implements SessionHandle {
   externalId = 'ext-1'
   constructor(readonly sessionId: string) {}
   send() {}
-  respondApproval() {
-    return false
-  }
   interrupt() {}
   async dispose() {}
 }
@@ -113,8 +110,8 @@ const create = async (projectId: string, t: ToolName) =>
   (await rpc('agents.createSession', { projectId, cwd: join(root, projectId === alpha ? 'alpha' : 'beta'), tool: t })) as SessionInfo
 
 describe('trust', () => {
-  it.each(['claude', 'codex'] as const)('%s: auto does not attach or call an untrusted project\'s app, from any caller', async (cli) => {
-    const s = await mgr.starts.createSession({ projectId: alpha, cwd: join(root, 'alpha'), tool: cli, permissionPreset: 'auto' })
+  it.each(['claude', 'codex'] as const)('%s: does not attach or call an untrusted project\'s app, from any caller', async (cli) => {
+    const s = await mgr.starts.createSession({ projectId: alpha, cwd: join(root, 'alpha'), tool: cli })
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
     await rpc('projects.setTrusted', { projectId: beta, trusted: false })
     rt.refresh()
@@ -125,8 +122,8 @@ describe('trust', () => {
     expect((await rt.call({ projectId: beta, appId: 'board' }, 'peek', {}, { kind: 'session', sessionId: s.id })).status).toBe('rejected')
   })
 
-  it.each(['ask'] as const)('%s still refuses untrusted callers and target apps', async (preset) => {
-    const s = await mgr.starts.createSession({ projectId: alpha, cwd: join(root, 'alpha'), tool: 'claude', permissionPreset: preset })
+  it('refuses untrusted callers and target apps', async () => {
+    const s = await mgr.starts.createSession({ projectId: alpha, cwd: join(root, 'alpha'), tool: 'claude' })
     await rpc('projects.setTrusted', { projectId: beta, trusted: false })
     rt.refresh()
     expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: refusedBy('beta/board is in a project the person has not trusted, so it does not run.') })
@@ -256,7 +253,7 @@ describe('a handoff carries the attached apps (#1638)', () => {
   async function handOff(from: SessionInfo, t: ToolName, removesOriginal = false) {
     mgr.handoffs.writeNote(alpha, from.id, 'NOTE BODY')
     return mgr.starts.createSession({
-      projectId: alpha, cwd: join(root, 'alpha'), tool: t, permissionPreset: 'ask', initialPrompt: 'You are taking over.',
+      projectId: alpha, cwd: join(root, 'alpha'), tool: t, initialPrompt: 'You are taking over.',
       handoff: { from: 'Planner', note: 'NOTE BODY', fromSessionId: from.id, ...(removesOriginal ? { removesOriginal: true } : {}) },
     })
   }

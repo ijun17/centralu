@@ -26,7 +26,7 @@ describe('the host process, started for real: the system ending', () => {
       store.sessions.upsertSession({
         id: 's1', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'a long job', autoNamed: false, state: 'working',
         lastSeq: 0, createdAt: Date.now(), waitingSince: null, live: false, model: null, effort: null,
-        verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
+        verbosity: null, serviceTier: null, importedFrom: null, worktree: null,
         parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
       })
     } finally {

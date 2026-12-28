@@ -17,15 +17,6 @@ test('Approval: pressing y on the card approves it', async ({ page }) => {
   await expect(page.getByTestId('approval-card')).toBeHidden()
 })
 
-test('Approval: "always allow" states its scope', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'x')
-  await injectApproval(page, 0, { kind: 'command', command: 'npm test --watch', cwd: '/tmp/alpha' })
-  await page.getByTestId('approve-always').click()
-  await expect(page.getByTestId('toast')).toContainText('this session')
-  await expect(page.getByTestId('toast')).toContainText('npm test --watch')
-})
-
 test('An approval from another session is answered on that session card via the inbox', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha', '/tmp/beta'] })
   await newSession(page, 'alpha', 'A task')

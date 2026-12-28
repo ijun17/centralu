@@ -72,7 +72,7 @@ describe('a hub linked to another host (#82)', () => {
     expect(await withdrawn).toBeNull()
   })
 
-  it('works a remote session end to end: lists, create, send, approve, with ids qualified and events under the hub’s numbers', async () => {
+  it('works a remote session end to end: lists, create, send, answer, with ids qualified and events under the hub’s numbers', async () => {
     const remote = await remoteHost()
     const remoteProject = await trustedProject(remote.mgr, folder())
     const hub = await hubHost(() => lineFor(remote.port))
@@ -94,12 +94,12 @@ describe('a hub linked to another host (#82)', () => {
 
     await u.call('agents.send', { sessionId: s.id, text: 'hello' })
     await eventually(() => u.events().some((e) => e.type === 'message_delta' && e.text === 'echo: hello'))
-    await u.call('agents.send', { sessionId: s.id, text: 'approve this' })
-    await eventually(() => u.events().some((e) => e.type === 'approval_request'))
-    const ask = u.events().find((e) => e.type === 'approval_request')!
+    await u.call('agents.send', { sessionId: s.id, text: 'a question for you' })
+    await eventually(() => u.events().some((e) => e.type === 'question_request'))
+    const ask = u.events().find((e) => e.type === 'question_request')!
     expect(ask.sessionId).toBe(s.id)
-    await u.call('agents.respondApproval', { sessionId: s.id, requestId: ask.requestId, decision: 'allow' })
-    await eventually(() => u.events().some((e) => e.type === 'message_delta' && e.text === 'approved'))
+    await u.call('agents.answerQuestion', { sessionId: s.id, requestId: ask.requestId, answers: [{ question: 'Proceed?', answers: ['Yes'] }] })
+    await eventually(() => u.events().some((e) => e.type === 'message_delta' && e.text === 'answered: Yes'))
 
     const seqs = u.frames.filter((f) => f.kind === 'event').map((f) => f.seq)
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b))

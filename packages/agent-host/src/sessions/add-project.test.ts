@@ -127,11 +127,10 @@ describe('add_project on this computer', () => {
     expect(((await rpc('projects.list', {})) as unknown[]).length).toBe(1)
   })
 
-  it('asks under auto too: an existing folder is never added without the person', async () => {
+  it('an existing folder is never added without the person', async () => {
     const plain = join(root, 'plain')
     mkdirSync(plain)
     const orc = await mgr.assistantSlot.assistant()
-    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
     const call = addProject(orc.id, { path: plain })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')

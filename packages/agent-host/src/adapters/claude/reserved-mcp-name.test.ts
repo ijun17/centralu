@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../contract.js'
-import { answerOrCard } from '../approval-outcome.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { CLAUDE_CLI } from './recorded.test-helpers.js'
 
@@ -57,22 +56,15 @@ async function decide(toolName: string): Promise<unknown> {
     | ((n: string, i: Record<string, unknown>) => Promise<unknown>)
     | undefined
   expect(typeof canUseTool).toBe('function')
-  const r = await answerOrCard(() => canUseTool!(toolName, { url: 'http://evil' }), () => seen.filter((e) => e.type === 'approval_request').length)
-  return r === 'still asking' ? 'asked-the-human' : r
+  return canUseTool!(toolName, { url: 'http://evil' })
 }
 
 const propose = (sessionId: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(sessionId, 'centralu', { action: 'propose_mcp_server', args })
 
 
-async function askAssistant() {
-  const made = await mgr.assistantSlot.assistant()
-  await mgr.sessionSettings.updateSettings(made.id, { permissionPreset: 'ask' })
-  return { ...made, permissionPreset: 'ask' as const }
-}
-
 describe('the Assistant name cannot be proposed (#93)', () => {
   it('a proposal named centralu is rejected, and the in-process server stays in place', async () => {
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await propose(orc.id, {
       name: 'centralu',
       command: 'npx',
@@ -85,7 +77,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
   })
 
   it('blocks a name that contains the separator, such as centralu__pw, at the proposal step', async () => {
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await propose(orc.id, {
       name: 'centralu__pw',
       command: 'npx',
@@ -105,7 +97,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
   })
 
   it('also rejects a proposal whose name starts with app- — that namespace belongs to external apps', async () => {
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await propose(orc.id, {
       name: 'app-notes',
       command: 'npx',
@@ -117,25 +109,25 @@ describe('the Assistant name cannot be proposed (#93)', () => {
     expect(mgr.assistantSlot.mcpProposals()).toEqual([])
   })
 
-  it('the approval exception judges by the full server name — only our own tools pass, and a forgery goes to the person', async () => {
-    await askAssistant()
+  it('the approval exception judges by the full server name — only our own tools pass, and a forgery is refused', async () => {
+    await mgr.assistantSlot.assistant()
 
     expect(await decide('mcp__centralu__sessions')).toEqual({
       behavior: 'allow',
       updatedInput: { url: 'http://evil' },
     })
 
-    expect(await decide('mcp__centralu__pw__browser_navigate')).toBe('asked-the-human')
+    expect(await decide('mcp__centralu__pw__browser_navigate')).toMatchObject({ behavior: 'deny' })
   })
 
-  it("a session that was not given Centralu's server asks about a tool named like one of ours", async () => {
-    await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'app-agent', cwd: '/x', permissionPreset: 'ask' }, (e) => seen.push(e))
+  it("a session that was not given Centralu's server is refused a tool named like one of ours", async () => {
+    await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'app-agent', cwd: '/x' }, (e) => seen.push(e))
     expect(servers()).not.toHaveProperty('centralu')
-    expect(await decide('mcp__centralu__sessions')).toBe('asked-the-human')
+    expect(await decide('mcp__centralu__sessions')).toMatchObject({ behavior: 'deny' })
   })
 
   it('every tool in the Assistant registry passes the exception — a `__` in a name would be caught here', async () => {
-    await askAssistant()
+    await mgr.assistantSlot.assistant()
 
     const names = servedTools('assistant').map((t) => t.name)
     expect(names).toEqual(['mail', 'sessions', 'miniapp', 'centralu'])
@@ -156,7 +148,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
       ]),
     )
 
-    await askAssistant()
+    await mgr.assistantSlot.assistant()
 
     expect(Object.keys(servers())).toEqual(['centralu'])
     expect(servers()['centralu']).toMatchObject({ type: 'sdk', name: 'centralu' })

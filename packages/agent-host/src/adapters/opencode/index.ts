@@ -6,9 +6,7 @@ import type { ToolRecords } from '../folder-records.js'
 import { realOs } from '../../os/real.js'
 import { openCodeDb, openCodeRecords, openCodeRunning } from './folder-records.js'
 import { readsRepoFiles } from '../contract.js'
-import { readOpenCodeConfigs } from './config-files.js'
 import { deleteOpenCodeConversation } from './conversation-delete.js'
-import { presetEnv } from './config.js'
 import { openCodeDetection } from './detection.js'
 import { findOpenCode } from './install.js'
 import { openCodeRefusals } from './refusal.js'
@@ -74,8 +72,7 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
       const l = findOpenCode()
       if (!l) return null
       const own: Record<string, string> = readsRepoFiles(opts) ? {} : { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }
-      const env = { ...process.env, ...own }
-      return { command: l.command, args: [...l.args, 'acp', '--print-logs', '--log-level', 'ERROR'], env: { ...own, ...presetEnv(opts.permissionPreset, env, readOpenCodeConfigs(opts.cwd, env)) } }
+      return { command: l.command, args: [...l.args, 'acp', '--print-logs', '--log-level', 'ERROR'], env: own }
     },
     installedVersion: version,
     npm: { package: 'opencode-ai', path: () => whichTool('opencode'), notWithPnpm: 'it leaves a copy installed with pnpm unable to start' },

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { HOST_DATA_TOOL, NOTICE_TOOL, type BrokerCall, type BrokerToolName, type CallerTool } from './broker.js'
-import type { AgentCaller } from '../rules/broker-terms.js'
 import { HOST_DATA, isHostCapability } from '../rules/capabilities.js'
 import type { MiniappManifest } from '../rules/manifest.js'
 import { mayCall } from '../rules/reach.js'
@@ -25,7 +24,6 @@ export type AgentRunRequest = {
   tool: string
   task: string
   choices?: string[]
-  callers: AgentCaller[]
 }
 
 export type AgentRunResult = { sessionId: string; mailId: string }
@@ -35,7 +33,6 @@ export type DeskMiniapps = {
   name(ref: MiniappRef): string
   redactor(ref: MiniappRef): (text: string) => string
   chain(runId: string): { ref: MiniappRef; tool: string }[]
-  agentCallers(ref: MiniappRef): AgentCaller[]
   noticeSession(ref: MiniappRef, address: string): string | null
   resources(ref: MiniappRef): ResourceDoor | null
   call(
@@ -228,7 +225,7 @@ export class BrokerDesk {
     const picked = pickAgentTool(declared, requested, host.defaultAgentTool(app.ref.projectId))
     if ('error' in picked) return refuse(`run_agent refused: ${picked.error}`)
 
-    const r = await host.startAgent({ app: app.ref, appName: app.name, tool: picked.tool, task, ...(choices?.length ? { choices } : {}), callers: this.apps.agentCallers(app.ref) })
+    const r = await host.startAgent({ app: app.ref, appName: app.name, tool: picked.tool, task, ...(choices?.length ? { choices } : {}) })
     row.agent = { request: task }
     row.link(r.sessionId)
     const out = { sessionId: r.sessionId, mailId: r.mailId }

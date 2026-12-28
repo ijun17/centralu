@@ -163,7 +163,7 @@ describe("Claude Code's conversation delete, by the installed SDK", () => {
       const spawned: unknown[] = []
       const start = () =>
         new ClaudeAdapter({ ...CLAUDE_CLI, dataRoot: () => config }).createSession(
-          { sessionId: 's', cwd: folder, permissionPreset: 'ask', resumeExternalId: id, spawn: (spec) => { spawned.push(spec); throw new Error('no CLI here') } },
+          { sessionId: 's', cwd: folder, resumeExternalId: id, spawn: (spec) => { spawned.push(spec); throw new Error('no CLI here') } },
           () => {},
         )
       stored(config, 'another-conversation', `${randomUUID()}.jsonl`)

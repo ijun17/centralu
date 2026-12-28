@@ -1,5 +1,4 @@
-import { launchesSubagent, mcpNameParts, type ApprovalDetail, type ToolSummary } from '@cc/protocol'
-import { diffLines, fileEditDetail, type FileChange } from '../file-changes.js'
+import { launchesSubagent, mcpNameParts, type ToolSummary } from '@cc/protocol'
 import { centraluRow } from '../tool-titles.js'
 import { asObj } from '../../kernel/json-value.js'
 import { str, type Json } from './json.js'
@@ -54,30 +53,4 @@ export function resultOutput(content: unknown): string {
     .filter((b: unknown) => str(asObj(b).type) !== 'image' && str(asObj(asObj(b).source).type) !== 'base64')
     .map((b: unknown) => (str(asObj(b).type) === 'text' ? str(asObj(b).text) : JSON.stringify(b)))
     .join('\n')
-}
-
-export function claudeFileChange(name: string, input: Json, isNew?: boolean): FileChange {
-  const path = str(input.file_path ?? input.notebook_path)
-  if (name === 'Edit') {
-    const diff = [diffLines('-', str(input.old_string)), diffLines('+', str(input.new_string))].filter(Boolean).join('\n')
-    return { path, diff: input.replace_all === true && diff ? `(every occurrence)\n${diff}` : diff }
-  }
-  if (name === 'Write') {
-    const content = str(input.content)
-    if (isNew === true) return { path, diff: diffLines('+', content), change: 'add' }
-    const head = isNew === false ? '(replaces the whole file)' : '(writes the whole file)'
-    return { path, diff: content ? `${head}\n${content.replace(/\n$/, '')}` : '' }
-  }
-  const mode = str(input.edit_mode)
-  const diff = diffLines('+', str(input.new_source))
-  return { path, diff: mode === 'delete' ? `(deletes cell ${str(input.cell_id) || '?'})` : mode === 'insert' ? `(inserts a cell)\n${diff}` : diff }
-}
-
-export function approvalDetail(name: string, input: Json, cwd: string, isNew?: boolean): ApprovalDetail {
-  if (SHELL_TOOLS.has(name)) return { kind: 'command', command: str(input.command), cwd, ...(input.dangerouslyDisableSandbox === true ? { unsandboxed: true } : {}) }
-  if (FILE_EDIT_TOOLS.has(name)) {
-    const change = claudeFileChange(name, input, isNew)
-    return fileEditDetail([change.diff ? change : { ...change, diff: JSON.stringify(input) }])
-  }
-  return { kind: 'other', raw: `${name} ${JSON.stringify(input).slice(0, 300)}` }
 }

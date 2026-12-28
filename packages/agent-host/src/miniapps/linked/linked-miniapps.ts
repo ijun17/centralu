@@ -7,7 +7,7 @@ import type { MiniappCallOutcome, MiniappRef } from '../runtime/runtime.js'
 import { LOOKUP_MS, awayRefusal, runNotLookedUp } from '../../links/machine-reach.js'
 import { qualify, splitQualified } from '../../links/machine-ids.js'
 import type { AppsPeer } from '../../links/linked-hubs.js'
-import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../reach/miniapp-call-bounds.js'
+import { RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../reach/miniapp-call-bounds.js'
 import { later } from '../../kernel/later.js'
 import { call } from '../../kernel/call-shape.js'
 
@@ -39,7 +39,6 @@ export class LinkedMiniapps {
   private lists = new Map<string, { apps: LinkedApp[]; at: number; missed?: string }>()
   private labels = new Map<string, string>()
   private lost = new Set<string>()
-  private into = new Map<string, { open: number; until: number }>()
   private refusedAway = new Map<string, { name: string; sessions: Map<string, Set<string>> }>()
   private mailAway = new Map<string, { name: string; sessions: Map<string, Set<string>> }>()
 
@@ -200,7 +199,6 @@ export class LinkedMiniapps {
     let runId = ''
     const cancel = () => void peer.call('appCancel', { call: callId }, this.deps.lookupMs ?? LOOKUP_MS).catch(() => {})
     opts.signal?.addEventListener('abort', cancel, { once: true })
-    const into = this.openInto(peer.id, sessionId)
     try {
       for (let wait = Math.min(FIRST_MS, this.deps.chunkMs ?? CHUNK_MS); ; wait = this.deps.chunkMs ?? CHUNK_MS) {
         if (opts.signal?.aborted) return { runId, status: 'cancelled', result: null, error: 'The call was cancelled', durationMs: 0 }
@@ -211,7 +209,6 @@ export class LinkedMiniapps {
         } catch {
           if (opts.signal?.aborted) return { runId, status: 'cancelled', result: null, error: 'The call was cancelled', durationMs: 0 }
           if (runId) this.keepLost(runId)
-          into.until = Date.now() + DETACHED_KEEP_MS
           const lost = `The link to ${peer.name} was lost during the call, so ${what} may or may not have done this.`
           if (!runId) return failed(runId, `${lost} Its run id there is not known: check what it did before calling it again.`)
           const status = call('miniapp', 'call', { miniapp: opts.name ?? ref.appId, tool: RUN_STATUS_TOOL, input: { run_id: runId } })
@@ -227,22 +224,7 @@ export class LinkedMiniapps {
       }
     } finally {
       opts.signal?.removeEventListener('abort', cancel)
-      into.open -= 1
     }
-  }
-
-  calledInto(sessionId: string, peer: string): boolean {
-    const e = this.into.get(key(peer, sessionId))
-    return !!e && (e.open > 0 || e.until > Date.now())
-  }
-
-  private openInto(peer: string, sessionId: string): { open: number; until: number } {
-    const now = Date.now()
-    for (const [k, e] of this.into) if (e.open === 0 && e.until <= now) this.into.delete(k)
-    const e = this.into.get(key(peer, sessionId)) ?? { open: 0, until: 0 }
-    e.open += 1
-    this.into.set(key(peer, sessionId), e)
-    return e
   }
 
   knows(runId: string): boolean {

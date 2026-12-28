@@ -19,9 +19,6 @@ export class Handle implements SessionHandle {
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text })
     this.emit({ type: 'turn_complete', sessionId: this.sessionId })
   }
-  respondApproval() {
-    return false
-  }
   emitEvent(e: NormalizedEvent) {
     this.emit(e)
   }

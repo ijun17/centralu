@@ -56,22 +56,6 @@ test("Settings: the sessions' read-only tools have no switch and read as on", as
   await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.sessionTools)).toBe(true)
 })
 
-test('Settings: auto from a linked computer starts on, and turning it off is remembered', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const open = async () => {
-    await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
-    await page.getByTestId('settings-tab-agents').click()
-  }
-  await open()
-  await expect(page.getByTestId('settings-hub-auto')).toBeChecked()
-  await page.getByTestId('settings-hub-auto').uncheck()
-  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.hubAuto)).toBe(false)
-
-  await page.reload()
-  await open()
-  await expect(page.getByTestId('settings-hub-auto')).not.toBeChecked()
-})
-
 test("Settings: when agents compact starts on at 65%, moves in steps of 5, and turning Centralu's control off hides the shares", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const open = async () => {
@@ -269,72 +253,6 @@ test("Settings: changing the text size does not change the grid's column count",
 
   expect(counts).toEqual([2])
   expect(await colsOf()).toBe(2)
-})
-
-test('Settings: viewing and deleting approval rules', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await page.evaluate(() => {
-    ;(window as any).__mock.rulesList = [
-      { id: 1, scope: 'session', matcher: 'npm test*', decision: 'allow', createdAt: Date.now() },
-    ]
-  })
-  await newSession(page, 'alpha', 'task')
-
-  await page.keyboard.press('Meta+k')
-  await page.getByTestId('palette-input').fill('settings')
-  await page.getByTestId('palette-item-action').click()
-
-  await page.getByTestId('settings-tab-permissions').click()
-  await expect(page.getByTestId('rules-list')).toContainText('npm test*')
-  await page.getByTestId('delete-rule-1').click()
-  await expect(page.getByTestId('rules-empty')).toBeVisible()
-})
-
-test('Settings: an approval rule row shows which project or session it belongs to (#183)', async ({
-  page,
-}) => {
-  await setup(page, { projects: ['/tmp/alpha', '/tmp/beta'] })
-  await newSession(page, 'alpha', 'task')
-  await page.evaluate(() => {
-    const st = (window as any).__store.getState()
-    const id = (name: string) =>
-      Object.values(st.projects as Record<string, any>).find((p) => p.name === name)!.id
-    ;(window as any).__mock.rulesList = [
-      {
-        id: 1,
-        scope: 'project',
-        matcher: 'pnpm test',
-        decision: 'allow',
-        createdAt: 1,
-        projectId: id('alpha'),
-        sessionId: null,
-      },
-      {
-        id: 2,
-        scope: 'project',
-        matcher: 'pnpm test',
-        decision: 'allow',
-        createdAt: 2,
-        projectId: id('beta'),
-        sessionId: null,
-      },
-      {
-        id: 3,
-        scope: 'session',
-        matcher: 'git push',
-        decision: 'allow',
-        createdAt: 3,
-        projectId: null,
-        sessionId: st.focusedSessionId,
-      },
-    ]
-    st.toggleSettings(true)
-  })
-  await page.getByTestId('settings-tab-permissions').click()
-
-  await expect(page.getByTestId('rule-owner-1')).toHaveText('alpha')
-  await expect(page.getByTestId('rule-owner-2')).toHaveText('beta')
-  await expect(page.getByTestId('rule-owner-3')).toHaveText('task')
 })
 
 test('Settings: turning off a notification policy is persisted', async ({ page }) => {
@@ -560,21 +478,20 @@ test('Switching models resets the reasoning effort', async ({ page }) => {
   expect(effort).toBeNull()
 })
 
-test('The chosen model and permission stay visible even after restarting the app', async ({ page }) => {
+test('The chosen model and effort stay visible even after restarting the app', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
 
   await pickSetting(page, 'settings-model-fable')
   await pickSetting(page, 'settings-effort-high')
-  await pickSetting(page, 'settings-preset-auto')
-  await expect(page.getByTestId('settings-open')).toHaveText(/Fable · high · Auto/)
+  await expect(page.getByTestId('settings-open')).toHaveText(/Fable · high/)
 
   await page.evaluate(async () => {
     const w = window as any
     await w.__store.getState().attach(w.__mock)
   })
 
-  await expect(page.getByTestId('settings-open')).toHaveText(/Fable · high · Auto/)
+  await expect(page.getByTestId('settings-open')).toHaveText(/Fable · high/)
 })
 
 test('The session settings menu cannot switch agents — creating a new one covers that', async ({ page }) => {
@@ -583,7 +500,6 @@ test('The session settings menu cannot switch agents — creating a new one cove
 
   await page.getByTestId('settings-open').click()
   await expect(page.getByTestId('settings-menu')).toBeVisible()
-  await expect(page.getByTestId('settings-menu')).toContainText('Permissions')
   await expect(page.getByTestId('settings-tool-codex')).toHaveCount(0)
   await expect(page.getByTestId('settings-menu')).not.toContainText('starts a fresh conversation')
 })
@@ -599,8 +515,7 @@ test('Settings are split into tabs, and only one tab shows at a time', async ({ 
   await expect(page.getByTestId('settings-send-with-mod-enter')).toBeVisible()
   await expect(page.getByTestId('notify-approval')).toBeHidden()
 
-  await page.getByTestId('settings-tab-permissions').click()
-  await expect(page.getByTestId('rules-empty')).toBeVisible()
+  await page.getByTestId('settings-tab-archive').click()
   await expect(page.getByTestId('settings-send-with-mod-enter')).toBeHidden()
 })
 
@@ -608,17 +523,6 @@ test('Settings opens directly from the top bar', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.getByTestId('open-settings').click()
   await expect(page.getByTestId('settings')).toBeVisible()
-})
-
-test('A new session in a trusted project starts under auto, and the person can still pick another', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first instruction')
-  await page.getByTestId('settings-open').click()
-  await expect(page.getByTestId('settings-preset-auto')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('settings-preset-ask')).toHaveAttribute('aria-checked', 'false')
-  expect((await page.evaluate(() => [...(window as any).__mock.heldSessions.values()]))[0]).toMatchObject({ permissionPreset: 'auto' })
-  await pickSetting(page, 'settings-preset-ask')
-  expect((await page.evaluate(() => [...(window as any).__mock.heldSessions.values()]))[0]).toMatchObject({ permissionPreset: 'ask' })
 })
 
 test("Switching sessions does not leave the previous tool's model list behind", async ({ page }) => {

@@ -35,8 +35,6 @@ With the limited credential: runs.
 - `agents.usage`
 - `agents.versions`
 - `agents.worktreeStatus`
-- `approvals.deleteRule`
-- `approvals.rules`
 - `apps.check`
 - `apps.errors`
 - `apps.forgetPermission`
@@ -84,7 +82,6 @@ With the limited credential: runs.
 - `machines.activity`
 - `machines.cancelUpdate`
 - `machines.disconnect`
-- `machines.hubAuto`
 - `machines.list`
 - `machines.probe`
 - `machines.reconnect`
@@ -174,9 +171,9 @@ With the limited credential: waits for the person's card in the window and runs 
 
 Asks only for some parameters (everyday otherwise):
 
-- `agents.createSession`, when it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)
+- `agents.createSession`, when it says a hub starts it (`fromHub`)
 - `agents.setAutoApplyVersions`, when it turns updating the agent CLIs on
-- `agents.updateSettings`, when it sets a preset other than `ask`, or names a hand (`by`, `bySession`), which only a hub sends
+- `agents.updateSettings`, when it names a hand (`by`, `bySession`), which only a hub sends
 - `apps.setOff`, when it turns the mini app back on
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
 - `miniapps.setUsedIn`, when the list names a project
@@ -236,7 +233,6 @@ With the limited credential: refused: a hub linked to this host calls it, with t
 - `host.approveAppCall`
 - `host.apps`
 - `host.credentials`
-- `host.hubAuto`
 - `host.hubOffer`
 - `host.mail`
 - `host.mailMove`
@@ -244,7 +240,6 @@ With the limited credential: refused: a hub linked to this host calls it, with t
 - `host.readSession`
 - `host.recall`
 - `host.sessions`
-- `host.setHubAuto`
 - `places.make`
 
 ## bridge

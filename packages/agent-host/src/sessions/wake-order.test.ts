@@ -14,7 +14,7 @@ describe('a send while the session wakes (#839)', () => {
 
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
   const asleep = async () => {
-    const t = (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
+    const t = (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude' })).id
     handleOf(t).externalId = 'ext-t'
     handleOf(t).event({ type: 'message_delta', sessionId: t, role: 'assistant', text: 'Ready.' })
     handleOf(t).event({ type: 'error', sessionId: t, error: { code: 'adapter_crashed', message: 'the process exited', retryable: true } })

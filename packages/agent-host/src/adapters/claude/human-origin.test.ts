@@ -9,7 +9,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => fakeClaudeSdkWire(wire.messages)
 const { ClaudeAdapter } = await import('./index.js')
 const tick = () => new Promise((r) => setTimeout(r, 10))
 
-const start = (id: string) => new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: id, cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+const start = (id: string) => new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: id, cwd: '/tmp' }, () => {})
 const textOf = (m: Record<string, unknown>) => ((m.message as { content: { text: string }[] }).content[0]!.text)
 
 describe('the origin on a user message written to the CLI', () => {

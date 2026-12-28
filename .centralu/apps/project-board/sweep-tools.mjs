@@ -49,7 +49,6 @@ export const tools = {
         "Put the repository's open issues missing from the project board on it as Ready (Needs decision with the proposal label), and move closed issues and merged pull requests still on the board to Done. Answers one line per item. dryRun lists them without writing.",
       inputSchema: z.object({ dryRun: z.boolean().optional().describe('List what would change without writing') }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-      _meta: { 'centralu/risk': 'routine' },
     },
     handler: serially(answering(sweepBoard)),
   },

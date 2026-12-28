@@ -17,7 +17,6 @@ const HELD = [
   'approval_resolved.decision',
   'usage_update.request.cacheTtl',
   'activity.activity',
-  'settings_changed.permissionPreset',
   'tool_setup.setup.state',
   'tool_setup.setup.install',
   'tool_setup.setup.signIn',

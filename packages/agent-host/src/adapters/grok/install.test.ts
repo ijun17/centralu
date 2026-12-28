@@ -83,9 +83,9 @@ describe('the Grok Build line', () => {
   it('starts its ACP server outside a shared leader, and nothing when it is not installed', async () => {
     const os = memoryOs({ as: 'posix' })
     os.env.set('PATH', '/usr/local/bin')
-    expect(await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask' })).toBeNull()
+    expect(await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work' })).toBeNull()
     grokAt(os, '/home/person/.grok/bin/grok')
-    expect(await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask' })).toMatchObject({ command: '/home/person/.grok/bin/grok', args: ['agent', '--no-leader', 'stdio'] })
+    expect(await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work' })).toMatchObject({ command: '/home/person/.grok/bin/grok', args: ['agent', '--no-leader', 'stdio'] })
   })
 
   it.each([
@@ -97,7 +97,7 @@ describe('the Grok Build line', () => {
   ] as const)('a project trusted %s, reading no setting files %s, passes Grok %o', async (projectTrusted, noSettingFiles, env) => {
     const os = memoryOs({ as: 'posix' })
     grokAt(os, '/home/person/.grok/bin/grok')
-    const launch = await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted, noSettingFiles })
+    const launch = await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', projectTrusted, noSettingFiles })
     expect(launch?.env).toEqual(env)
   })
 })

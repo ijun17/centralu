@@ -9,13 +9,12 @@ import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionTexts } from './session-texts.js'
 import { parseJson } from '../kernel/json.js'
 import { isObj, tryParseJson } from '../kernel/json-value.js'
-import { UNKNOWN_PRESET, errorMessage, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
+import { errorMessage, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type NormalizedEvent, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
-import type { MiniappAccess, MiniappCallTexts, MiniappRef, MiniappSessionKey, AttachTexts, BrokerHost, Miniapps, LinkedApprove, SessionMiniappsHub } from '../miniapps/port.js'
+import type { MiniappAccess, MiniappCallTexts, MiniappRef, MiniappSessionKey, AttachTexts, BrokerHost, Miniapps, SessionMiniappsHub } from '../miniapps/port.js'
 import { later } from '../kernel/later.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import type { SessionCards } from './cards/port.js'
 import type { HostTenure } from './host-tenure.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
@@ -25,11 +24,10 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 const onlyMiniappKey = (sessionId: string) => `only_miniapp:${sessionId}`
 const OnlyMiniapp = z.object({ projectId: z.string().nullable(), appId: z.string() })
 
-export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'rowOf' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: MiniappCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts } & MiniappStartTextsHost & MiniappLateTextsHost
+export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly appCallTexts: MiniappCallTexts; readonly attachTexts: AttachTexts; readonly runStatusSpec: Omit<AppToolSpec, 'name'>; readonly sessionTexts: SessionTexts } & MiniappStartTextsHost & MiniappLateTextsHost
 
 export type SessionAppWiringOwn = {
   readonly assistantSlot: Pick<SessionAssistant, 'proposals'>
-  readonly cards: Pick<SessionCards, 'hostCards'>
   readonly events: Pick<SessionEvents, 'onEvent'>
   readonly tenure: Pick<HostTenure, 'lettingGo'>
   readonly toolRegistry: Pick<ToolRegistry, 'defaultToolFor'>
@@ -72,12 +70,6 @@ export class SessionAppWiring {
   }
 
   readonly linkedNotices = later<(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void> | null>("a linked host's mini app notices")
-  readonly linkedApprovals = later<LinkedApprove>("a linked host's hop asks")
-
-  async linkedApproveIn(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }> {
-    if (!this.host.meta.get(p.session) || !this.appsHub) throw rpcError('That session is not here')
-    return { refused: (await this.appsHub.approveForLinked(peer, p, signal)) ?? null }
-  }
 
   async linkedNoticeIn(hostId: string, p: LinkedAppNoticeParams): Promise<void> {
     const m = this.host.meta.get(p.session)
@@ -90,19 +82,14 @@ export class SessionAppWiring {
     this.modules().mail.view.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
 
-  attachRuntime(rt: Miniapps, opts?: Omit<ConstructorParameters<typeof SessionMiniappsHub>[1], 'onDemand' | 'texts' | 'runStatus' | 'linkedApprovals'>): void {
+  attachRuntime(rt: Miniapps, opts?: Omit<ConstructorParameters<typeof SessionMiniappsHub>[1], 'onDemand' | 'texts' | 'runStatus'>): void {
     this.appAccess?.dispose()
     this.appsHub?.dispose()
     const settings = this.host.store.settings
     this.appsHub = new (this.modules().apps.SessionMiniappsHub)(rt, {
       ...opts,
-      linkedApprovals: this.linkedApprovals,
       texts: this.host.appCallTexts,
       runStatus: this.host.runStatusSpec,
-      approval: {
-        preset: (id) => this.host.rowOf(id)?.permissionPreset ?? UNKNOWN_PRESET,
-        ask: (id, detail, signal) => this.own().cards.hostCards.askHost(id, detail, signal),
-      },
       names: {
         load: (id) => {
           const raw = parseJson(settings.appSetting(`${this.modules().apps.MINIAPP_NAMES_PREFIX}${id}`))

@@ -22,9 +22,6 @@ class Handle implements SessionHandle {
     emit({ type: 'agent_version', sessionId, version })
   }
   send() {}
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   async dispose() {
     this.disposed = true
@@ -89,7 +86,7 @@ function host() {
 
 async function session(h: ReturnType<typeof host>): Promise<string> {
   const p = (await trustedProject(h.rpc, tmpdir())) as { id: string }
-  const s = (await h.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+  const s = (await h.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
   return s.id
 }
 

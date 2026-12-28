@@ -160,7 +160,7 @@ async function play({ seed, line, own, picks }: Play): Promise<{ broken: string[
   const ids: string[] = []
   for (let i = 0; i < SESSIONS; i++) {
     const tool = TOOLS[i % TOOLS.length]!
-    const { id } = await now.host.starts.createSession({ projectId: project.id, cwd: place.path, tool: tool === 'codex' ? 'codex' : 'claude', permissionPreset: 'ask' })
+    const { id } = await now.host.starts.createSession({ projectId: project.id, cwd: place.path, tool: tool === 'codex' ? 'codex' : 'claude' })
     if (tool === 'older claude') olderClaude.add(id)
     ids.push(id)
   }

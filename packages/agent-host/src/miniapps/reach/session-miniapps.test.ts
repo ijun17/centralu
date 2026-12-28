@@ -2,13 +2,10 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
-import { APP_CALL, type LinkedApproveParams, type LinkedApproveResult, type PermissionPreset } from '@cc/protocol'
 import { MANIFEST_FILE } from '../rules/manifest.js'
 import * as kit from '../runtime/test-helpers.js'
-import { qualify } from '../../links/machine-ids.js'
-import { later, type Later } from '../../kernel/later.js'
 import type { MiniappSessionKey } from './session-key.js'
-import { SessionMiniappsHub, type LinkedApprove } from './session-miniapps.js'
+import { SessionMiniappsHub } from './session-miniapps.js'
 import { attachWorld, type AttachWorld } from './session-miniapps.test-helpers.js'
 
 let w: AttachWorld
@@ -263,121 +260,8 @@ describe('joining a call to its card id', () => {
   })
 })
 
-describe("the person's say on an app call, at the call (#2231)", () => {
-  type Asked = { sessionId: string; raw: string; about: string | undefined; signal: AbortSignal }
-  let asked: Asked[]
-  let answer: 'allow' | 'always' | 'deny' | 'wait'
-  let preset: PermissionPreset
-  let linkedApprovals: Later<LinkedApprove>
-
-  beforeEach(() => {
-    asked = []
-    answer = 'allow'
-    preset = 'ask'
-    hub.dispose()
-    linkedApprovals = later<LinkedApprove>("a linked host's hop asks")
-    hub = new SessionMiniappsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
-      toolListWaitMs: 10_000,
-      callJoinWaitMs: 100,
-      linkedApprovals,
-      approval: {
-        preset: () => preset,
-        ask: (sessionId, detail, signal) => {
-          asked.push({ sessionId, raw: detail.raw, about: detail.about, signal })
-          if (answer !== 'wait') return Promise.resolve(answer)
-          return new Promise((resolve) => signal.addEventListener('abort', () => resolve(null), { once: true }))
-        },
-      },
-    })
-  })
-
-  const ran = () => w.rt.runs({ projectId: 'p1', appId: 'notes' }).map((r) => r.tool)
-
-  const matrix: [PermissionPreset, boolean][] = [
-    ['ask', true],
-    ['auto', false],
-  ]
-  for (const [p, asks] of matrix) {
-    it(`${p}: a read never asks, and a write ${asks ? 'asks with its arguments' : 'runs unasked'}`, async () => {
-      preset = p
-      const a = hub.attach(worker('p1', 'sess-matrix'))
-      expect(await a.call('app-notes', 'peek', {})).toMatchObject({ isError: false })
-      expect(await a.call('app-notes', 'poke', { to: 2 })).toMatchObject({ isError: false })
-      expect(asked.map((x) => [x.sessionId, x.raw])).toEqual(asks ? [['sess-matrix', 'notes: poke {"to":2}']] : [])
-      expect(ran()).toEqual(['poke', 'peek'])
-    })
-  }
-
-  it("an inline view's call in a session is decided by that session's preset; a screen the person opened runs unasked", async () => {
-    const notes = { projectId: 'p1', appId: 'notes' }
-    for (const p of ['ask', 'auto'] as const) {
-      preset = p
-      asked = []
-      expect(await w.rt.call(notes, 'app_only', {}, { kind: 'view', sessionId: 'sess-view' })).toMatchObject({ status: 'ok' })
-      expect(asked.map((x) => [x.sessionId, x.raw.endsWith('app_only {}')]), p).toEqual(p === 'ask' ? [['sess-view', true]] : [])
-    }
-    preset = 'ask'
-    asked = []
-    expect(await w.rt.call(notes, 'app_only', {}, { kind: 'view' })).toMatchObject({ status: 'ok' })
-    expect(asked).toEqual([])
-    answer = 'deny'
-    expect(await w.rt.call(notes, 'app_only', {}, { kind: 'view', sessionId: 'sess-view' })).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
-  })
-
-  it("a call an app makes in a chain a session started is decided by that session's preset", async () => {
-    const notes = { projectId: 'p1', appId: 'notes' }
-    let parent = ''
-    const holding = w.rt.call(notes, 'hold', {}, { kind: 'session', sessionId: 'sess-chain' }, { onRun: (id) => (parent = id) })
-    await kit.until(() => w.records('notes'), (recs) => recs.some((r) => (r as { t?: string }).t === 'holding'))
-    answer = 'deny'
-    expect(await w.rt.call(notes, 'poke', { to: 9 }, { kind: 'app', parentRunId: parent })).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
-    expect(asked.map((x) => [x.sessionId, x.raw.endsWith('poke {"to":9}')])).toEqual([['sess-chain', true]])
-    writeFileSync(w.gate('notes'), '')
-    await holding
-  })
-
-  it("a chain a linked host's session started is asked of that session's own host, never run unasked here; an ask that fails refuses it", async () => {
-    const notes = { projectId: 'p1', appId: 'notes' }
-    let parent = ''
-    preset = 'ask'
-    const asks: LinkedApproveParams[] = []
-    let reply = (): Promise<LinkedApproveResult> => Promise.resolve({ refused: 'The person denied this call. Nothing ran.' })
-    linkedApprovals.set((peer, p) => (asks.push(p), peer === 'hub' ? reply() : null))
-    const holding = w.rt.call(notes, 'hold', {}, { kind: 'session', sessionId: qualify('hub', 'sess-far') }, { onRun: (id) => (parent = id) })
-    await kit.until(() => w.records('notes'), (recs) => recs.some((r) => (r as { t?: string }).t === 'holding'))
-    const hop = () => w.rt.call(notes, 'poke', { to: 9 }, { kind: 'app', parentRunId: parent })
-    expect(await hop()).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
-    expect(asks).toEqual([expect.objectContaining({ session: 'sess-far', tool: 'poke', args: { to: 9 }, unasked: false })])
-    expect(asked).toEqual([])
-    reply = () => Promise.reject(new Error('Box is not connected.'))
-    expect(await hop()).toMatchObject({ status: 'rejected', error: 'Box is not connected. Nothing ran.' })
-    reply = () => Promise.resolve({ refused: null })
-    expect(await hop()).toMatchObject({ status: 'ok' })
-    writeFileSync(w.gate('notes'), '')
-    await holding
-  })
-
-  it('the card is marked as an app call (no "always" in a window), and an "always" from an older window runs this call only: nothing is remembered', async () => {
-    answer = 'always'
-    const a = hub.attach(worker('p1'))
-    expect(await a.call('app-notes', 'poke', { to: 6 })).toMatchObject({ isError: false })
-    expect(await a.call('app-notes', 'poke', { to: 7 })).toMatchObject({ isError: false })
-    expect(asked.map((x) => [x.about, x.raw])).toEqual([
-      [APP_CALL, 'notes: poke {"to":6}'],
-      [APP_CALL, 'notes: poke {"to":7}'],
-    ])
-    expect(ran()).toEqual(['poke', 'poke'])
-  })
-
-  it("the person's Deny runs nothing and says so", async () => {
-    answer = 'deny'
-    const a = hub.attach(worker('p1'))
-    const out = await a.call('app-notes', 'poke', { to: 3 })
-    expect(out).toMatchObject({ isError: true, content: [{ type: 'text', text: 'The person denied this call. Nothing ran.' }] })
-    expect(ran()).toEqual([])
-  })
-
-  it('arguments its schema refuses are answered with the schema, before any card, and nothing runs; so is an unknown tool', async () => {
+describe('a call no app gets', () => {
+  it('arguments its schema refuses are answered with the schema, and nothing runs; so is an unknown tool', async () => {
     const a = hub.attach(worker('p1'))
     const wrong = await a.call('app-notes', 'poke', { to: 'seven' })
     expect(wrong.isError).toBe(true)
@@ -385,7 +269,6 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     expect(JSON.stringify(wrong.content)).toContain('the new value')
     const missing = await a.call('app-notes', 'nope', {})
     expect(JSON.stringify(missing.content)).toContain('notes has no tool \\"nope\\". Nothing ran.')
-    expect(asked).toEqual([])
     expect(w.rt.runs({ projectId: 'p1', appId: 'notes' }).map((r) => `${r.tool} ${r.status}`)).toEqual(['nope rejected'])
   })
 
@@ -395,28 +278,7 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     expect(w.rt.runs({ projectId: 'p1', appId: 'notes' }).map((r) => `${r.tool} ${r.status}`)).toEqual(['poke rejected'])
   })
 
-  it('a card the person has not answered within the bridge bound is withdrawn, and nothing runs', async () => {
-    answer = 'wait'
-    const a = hub.attach(worker('p1'))
-    const out = await a.call('app-notes', 'poke', { to: 4 }, { waitMs: 1_000 })
-    expect(JSON.stringify(out.content)).toContain('did not answer the card for this call within 1 s, so it was withdrawn')
-    expect(asked[0]!.signal.aborted).toBe(true)
-    expect(ran()).toEqual([])
-  })
-
-  it('stopping the session while its card stands withdraws the card and refuses the call', async () => {
-    answer = 'wait'
-    const a = hub.attach(worker('p1'))
-    const p = a.call('app-notes', 'poke', { to: 5 })
-    await kit.until(() => asked.length, (n) => n === 1)
-    a.cancelAll()
-    expect(await p).toMatchObject({ isError: true, content: [{ type: 'text', text: 'The card for this call was withdrawn. Nothing ran.' }] })
-    expect(asked[0]!.signal.aborted).toBe(true)
-    expect(ran()).toEqual([])
-  })
-
-  it('an app the session does not have is refused before any card, whatever the preset', async () => {
-    preset = 'auto'
+  it('an app the session does not have is refused', async () => {
     const a = hub.attach(worker('p1'))
     expect(await a.call('app-other', 'peek', {})).toMatchObject({ isError: true })
     expect(w.rt.runs({ projectId: 'p2', appId: 'other' })).toEqual([])

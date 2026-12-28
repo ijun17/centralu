@@ -17,7 +17,7 @@ describe('a turn its process took with it (#839)', () => {
 
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id) ?? w.adapters.get('codex')!.handles.get(id)
   const childrenOf = (id: string) => w.mgr.table.listSessions().filter((s) => s.askedBy === id)
-  const parent = async () => (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
+  const parent = async () => (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude' })).id
   const named = (child: string) => {
     const h = handleOf(child)!
     h.externalId = `ext-${child}`

@@ -3,7 +3,7 @@ import { newInputId } from '@cc/protocol'
 import type { InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
 import { withAttachmentPaths, type InputObserver } from '../contract.js'
-import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer } from '@cc/protocol'
+import type { Attachment, QuestionAnswer } from '@cc/protocol'
 import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 import { ClaudeLinks } from './exe-link.js'
 import { StartGate } from './start-gate.js'
@@ -17,7 +17,7 @@ import { adapterNotice, couldNotStop, QUEUED_AT_STOP } from '../session-kit.js'
 import { MidTurnLedger } from '../core/mid-turn-ledger.js'
 import { ClaudeCards } from './session-cards.js'
 import { ClaudeServers } from './session-servers.js'
-import { permissionOptionsFor, settingSourcesFor } from './permissions.js'
+import { settingSourcesFor } from './permissions.js'
 import { liveQueries, probeIds, querySessions } from './live-queries.js'
 import type { ClaudeMessage } from './json.js'
 import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, type ClaudeInput, type QueryHandle } from './sdk-query.js'
@@ -125,7 +125,7 @@ export class ClaudeSession implements SessionHandle {
       connectionEnded: () => this.releaseAgents(PROCESS_LOST),
     })
     this.servers = new ClaudeServers({ sessionId, opts })
-    this.cards = new ClaudeCards({ sessionId, opts, emit: (e) => this.emit(e), ownServer: () => this.servers.centraluToolsServer !== null })
+    this.cards = new ClaudeCards({ sessionId, emit: (e) => this.emit(e), ownServer: () => this.servers.centraluToolsServer !== null })
     this.stream = new ClaudeStreamNormalizer(sessionId, () => ({
       model: opts.model ?? null,
       effort: opts.effort ?? null,
@@ -151,15 +151,12 @@ export class ClaudeSession implements SessionHandle {
   }
 
   async start(): Promise<void> {
-    const preset = this.opts.permissionPreset
-
     const exe = this.launch.executable()
     if (!exe) throw toolNotInstalled(CLAUDE_DESCRIPTOR.label, CLAUDE_DESCRIPTOR.install)
     const run = await this.launch.links.ensure(exe)
 
     this.servers.load()
     const servers = this.servers.mcpServers()
-    const permissionOptions = await permissionOptionsFor(this.opts, this.launch.userSettings)
     const codeIntelligence = this.opts.noCodeIntelligence
       ? { settings: await noCodeIntelligenceSettings(this.opts.cwd, settingSourcesFor(this.opts, this.launch.userSettings) as { settingSources?: SettingSource[] }) }
       : {}
@@ -176,10 +173,9 @@ export class ClaudeSession implements SessionHandle {
         userSettings: this.launch.userSettings,
         executablePath: run.path,
         servers,
-        permissionOptions,
         codeIntelligence,
         spawn: (o) => (this.proc = startToolProcess(o, { sessionId: this.sessionId, ...(this.opts.spawn ? { spawn: this.opts.spawn } : {}) })),
-        canUseTool: (toolName, toolInput, options) => this.cards.canUseTool(preset, toolName, toolInput, options),
+        canUseTool: (toolName, toolInput, options) => this.cards.canUseTool(toolName, toolInput, options),
         onElicitation: async (request) => this.cards.refuseMcpInput(request),
       }),
     }))
@@ -246,7 +242,7 @@ export class ClaudeSession implements SessionHandle {
   }
 
   private inFlight(): boolean {
-    return !this.spoke || this.ledger.tracking > 0 || this.cards.pending.size > 0 || this.cards.questions.size > 0 || this.queue.length > 0 ||
+    return !this.spoke || this.ledger.tracking > 0 || this.cards.questions.size > 0 || this.queue.length > 0 ||
       this.quiet.open || this.stream.backgroundRunning || this.raceRetry.held.length > 0 || this.sendGate !== null
   }
 
@@ -483,16 +479,8 @@ export class ClaudeSession implements SessionHandle {
     if (starting) this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
 
-  respondApproval(requestId: string, decision: ApprovalDecision, scope?: ApprovalScope, matcher?: string): boolean {
-    return this.cards.respondApproval(requestId, decision, scope, matcher)
-  }
-
   answerQuestion(requestId: string, answers: QuestionAnswer[]): boolean {
     return this.cards.answerQuestion(requestId, answers)
-  }
-
-  applyRules(matchers: readonly string[]): void {
-    this.cards.applyRules(matchers)
   }
 
   async listCommands(): Promise<{ name: string; description?: string; argumentHint?: string }[]> {
@@ -553,7 +541,6 @@ export class ClaudeSession implements SessionHandle {
     this.opts.inputs?.dropped(uuidsOf(held), QUEUED_AT_STOP)
     this.opts.apps?.cancelAll()
     this.raceRetry.cancel()
-    this.cards.releaseApprovals('Stopped by user')
     this.cards.releaseQuestions('Stopped by user')
     if (this.ledger.turnRunning) this.stream.stopped()
   }
@@ -621,7 +608,6 @@ export class ClaudeSession implements SessionHandle {
     if (!this.turnStart.receipts) this.opts.inputs?.took(this.answeredInputs())
     this.gated.length = 0
     this.raceRetry.cancel()
-    this.cards.releaseApprovals('Session closed')
     this.cards.releaseQuestions('Session closed')
     this.releaseAgents('The session closed before this agent reported back')
     if (this.query) {

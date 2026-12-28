@@ -16,9 +16,6 @@ class Handle implements SessionHandle {
   externalId = 'ext-1'
   constructor(readonly sessionId: string) {}
   send() {}
-  respondApproval() {
-    return false
-  }
   interrupt() {}
   async dispose() {}
 }

@@ -284,7 +284,7 @@ describe.each([
 
   it('creating a session shows up in the list', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     expect(s.id).toBeTruthy()
     const list = await h.platform.sessions.list()
     expect(list.some((x) => x.id === s.id)).toBe(true)
@@ -292,7 +292,7 @@ describe.each([
 
   it('sending delivers an event to subscribers', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     events.length = 0
     await h.platform.agents.send({ sessionId: s.id, text: 'hi' })
     await waitFor(() => events.length > 0)
@@ -301,14 +301,14 @@ describe.each([
 
   it('the first message becomes the session name', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     await h.platform.agents.send({ sessionId: s.id, text: 'refactor auth please' })
     await waitFor(async () => (await h.platform.sessions.list()).find((x) => x.id === s.id)?.name === 'refactor auth please')
   })
 
   it('after a rename, the automatic name does not overwrite it', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     await h.platform.sessions.rename({ sessionId: s.id, name: 'my session' })
     await h.platform.agents.send({ sessionId: s.id, text: 'a different prompt' })
     const found = (await h.platform.sessions.list()).find((x) => x.id === s.id)
@@ -317,13 +317,13 @@ describe.each([
 
   it('archiving a session nobody waits for loses nothing', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     expect((await h.platform.agents.archiveLosses({ sessionId: s.id })).asks).toEqual([])
   })
 
   it('saves a message and reads it back', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     await h.platform.agents.send({ sessionId: s.id, text: 'a message to record' })
     await waitFor(async () => (await h.platform.messages.load({ sessionId: s.id })).length > 0)
     const msgs = await h.platform.messages.load({ sessionId: s.id })
@@ -332,7 +332,7 @@ describe.each([
 
   it('keeps one row per message and the marker row of an error, as the host stores them', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     events.length = 0
     h.agentSays([
       { type: 'state_change', sessionId: s.id, state: 'working' },
@@ -357,7 +357,7 @@ describe.each([
 
   it('text, an image, then text are three rows in that order', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     events.length = 0
     h.agentSays([
       { type: 'state_change', sessionId: s.id, state: 'working' },
@@ -380,7 +380,7 @@ describe.each([
 
   it('text, an image with its bytes, then text are three rows in that order, and the image row ends up with its picture', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     events.length = 0
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
     h.agentSays([
@@ -406,7 +406,7 @@ describe.each([
 
   it('a deleted session goes to the session archive, reads, comes back, and is deleted for good only from there', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     await h.platform.agents.send({ sessionId: s.id, text: 'kept in the session archive' })
     await waitFor(async () => (await h.platform.messages.load({ sessionId: s.id })).length > 0)
     const said = (await h.platform.messages.load({ sessionId: s.id })).map((m) => [m.seq, m.role, m.payload])
@@ -436,7 +436,7 @@ describe.each([
     await expect(h.platform.mail.answer({ id: missing, text: 'hello' })).rejects.toMatchObject({ code: 'refused' })
     await expect(h.platform.mail.done({ id: missing })).rejects.toMatchObject({ code: 'refused' })
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     expect(await h.platform.messages.mailRow({ sessionId: s.id, mailId: missing })).toEqual({ seq: null })
   })
 
@@ -449,7 +449,7 @@ describe.each([
 
   it("a session's subagent steps go to the session archive and back while the session stays", async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     const step = (text: string) => ({ type: 'subagent_event' as const, sessionId: s.id, parentCallId: 'toolu_a', step: { type: 'message_delta' as const, sessionId: s.id, role: 'assistant' as const, text } })
     events.length = 0
     h.agentSays([step('first'), step('second'), { type: 'turn_complete', sessionId: s.id }])
@@ -506,7 +506,7 @@ describe.each([
     })
     const session = async (projectId?: string) => {
       const p = projectId ?? (await aProject()).id
-      return h.platform.agents.createSession({ projectId: p, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })
+      return h.platform.agents.createSession({ projectId: p, cwd: tmpdir(), tool: 'claude' })
     }
     const sessionNamed = async (id: string) => (await h.platform.sessions.list()).find((x) => x.id === id)
 
@@ -545,7 +545,6 @@ describe.each([
           projectId: p.id,
           cwd: p.path,
           tool: 'claude',
-          permissionPreset: 'ask',
           worktree: true,
           ...(worktreeBranch ? { worktreeBranch } : {}),
         })
@@ -559,34 +558,11 @@ describe.each([
 
     it('no session starts in a project that is not trusted, in the same words, and none is listed (#2643)', async () => {
       const p = await h.platform.projects.add({ path: repo })
-      const start = () => h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+      const start = () => h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
       await expect(start()).rejects.toThrow(/^Could not start claude session: Project "[^"]+" is not trusted, so starting sessions is refused — trust it from the project menu\.$/)
       expect((await h.platform.sessions.list()).filter((s) => s.projectId === p.id)).toEqual([])
       await h.platform.projects.setTrusted({ projectId: p.id, trusted: true })
       await expect(start()).resolves.toMatchObject({ projectId: p.id })
-    })
-
-    it("an approval answer lets the agent go on, a second answer is ignored, and always keeps only the card's own key", async () => {
-      const s = await session()
-      const ask = async (requestId: string, command: string) => {
-        h.agentSays([{ type: 'approval_request', sessionId: s.id, requestId, detail: { kind: 'command', command, cwd: tmpdir() } }])
-        await waitFor(async () => (await sessionNamed(s.id))?.pendingApproval?.requestId === requestId)
-      }
-      const rules = async () => (await h.platform.approvals.rules()).filter((r) => r.sessionId === s.id).map((r) => [r.matcher, r.decision])
-      await ask('req-a', 'npm test')
-      events.length = 0
-      const first = await h.platform.agents.respondApproval({ sessionId: s.id, requestId: 'req-a', decision: 'always', scope: 'session', matcher: 'npm test' })
-      await waitFor(() => events.some((e) => e.type === 'approval_resolved' && e.sessionId === s.id))
-      expect(events.some((e) => e.type === 'turn_complete' && e.sessionId === s.id)).toBe(false)
-      expect(await rules()).toEqual([['npm test', 'allow']])
-      events.length = 0
-      const second = await h.platform.agents.respondApproval({ sessionId: s.id, requestId: 'req-a', decision: 'deny' })
-      expect([first, second]).toEqual([{ ok: true, used: true }, { ok: true, used: false }])
-      expect(events.filter((e) => e.sessionId === s.id)).toEqual([])
-
-      await ask('req-b', 'npm run build')
-      await h.platform.agents.respondApproval({ sessionId: s.id, requestId: 'req-b', decision: 'always', scope: 'session', matcher: 'npm run *' })
-      expect(await rules()).toEqual([['npm test', 'allow']])
     })
 
     it("a change to a project's trust, commands, worktree setup, agent instructions or trunk tells every window; the same value does not", async () => {
@@ -877,7 +853,7 @@ describe.each([
   describe('where a session compacts (#1376)', () => {
     it('answers what the next start passes: the setting, and no tokens for a model whose window has not been read', async () => {
       const p = await aProject()
-      const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+      const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
       expect(await h.platform.agents.autoCompact({ sessionId: s.id })).toEqual({ controlled: true, share: 0.65, tokens: null, taken: true })
     })
   })
@@ -917,7 +893,7 @@ describe.each([
     const seen: NormalizedEvent[] = []
     const off = h.platform.events.subscribe((e) => seen.push(e))
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
     await h.platform.agents.send({ sessionId: s.id, text: 'a' })
     await waitFor(() => seen.length > 0)
     const count = seen.length
@@ -1248,7 +1224,7 @@ describe('Platform contract: an image a reply names (web + real host)', () => {
     try {
       await waitFor(() => platform.sessions.list().then(() => true).catch(() => false))
       const p = await trustedProject(platform.projects, dir)
-      const s = await platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+      const s = await platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
       await platform.agents.send({ sessionId: s.id, text: `![shot](${join(dir, 'shot.png')})` })
       expect(await platform.messages.image({ sessionId: s.id, path: join(dir, 'shot.png') })).toEqual({
         ok: true,

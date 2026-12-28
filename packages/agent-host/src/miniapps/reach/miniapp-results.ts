@@ -6,10 +6,6 @@ export type MiniappCallTexts = {
   appNotHere(app: string): string
   appNoTool(app: string, tool: string, tools: readonly string[]): string
   appWrongArgs(tool: string, issues: string, schema: unknown): string
-  appCallDenied: string
-  appCardLate(seconds: number): string
-  appCardWithdrawn: string
-  appLinkedCannotAsk: string
   runRunning(runId: string, seconds?: number): string
   runFinished(runId: string, status: string, durationMs?: number): string
   runLogged(runId: string, status: string, error: string | null): string

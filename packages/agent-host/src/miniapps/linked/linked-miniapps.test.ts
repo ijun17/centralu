@@ -45,7 +45,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     expect(hub.apps!.rt.list()).toEqual([])
 
     const poking = live.call('app-board', 'poke', { to: 3 })
-    await hub.answer('allow')
     expect(text(await poking)).toBe('poked 3')
   })
 
@@ -110,7 +109,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
     const asks = vi.spyOn(hub.links.get('m1')!, 'call')
     const holding = live.call('app-board', 'hold', {})
-    await hub.answer('allow')
     await eventually(() => machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' }).some((r) => r.status === 'running'))
     const runId = machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })[0]!.id
     await eventually(() => asks.mock.calls.filter(([method]) => method === 'host.appCall').length > 1)
@@ -141,12 +139,11 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
   })
 
   it('withdraws a call there when the caller cancels it', async () => {
-    const { machine, hub, access, live } = await world()
+    const { machine, access, live } = await world()
     await access.refreshLinked(H1)
     await access.attach(H1, 'Remote box/remote-project/board')
     const abort = new AbortController()
     const holding = live.call('app-board', 'hold', {}, { signal: abort.signal })
-    await hub.answer('allow')
     await eventually(() => machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' }).some((r) => r.status === 'running'))
     abort.abort()
     await holding
@@ -154,12 +151,11 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
   })
 
   it('answers run_status from the machine for a call that ended past its wait', async () => {
-    const { machine, hub, access, live } = await world()
+    const { machine, access, live } = await world()
     await access.refreshLinked(H1)
     await access.attach(H1, 'Remote box/remote-project/board')
     const app = live.current().find((a) => a.server === 'app-board')!.name
     const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'miniapp', { action: 'call', args: { miniapp: app, tool: 'hold' } })
-    await hub.answer('allow')
     const first = await holding
     expect(first.text).toContain('This call is still running (past 3 s).')
     const runId = (first.structuredContent as { runId: string }).runId
@@ -174,7 +170,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await access.attach(H1, 'Remote box/remote-project/board')
     const app = live.current().find((a) => a.server === 'app-board')!.name
     const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'miniapp', { action: 'call', args: { miniapp: app, tool: 'hold' } })
-    await hub.answer('allow')
     const runId = ((await holding).structuredContent as { runId: string }).runId
     await machine.close()
     await eventually(() => hub.machine().status !== 'connected')
@@ -191,7 +186,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await access.attach(H1, 'Remote box/remote-project/board')
     const app = live.current().find((a) => a.server === 'app-board')!.name
     const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'miniapp', { action: 'call', args: { miniapp: app, tool: 'hold' } })
-    await hub.answer('allow')
     const runId = ((await holding).structuredContent as { runId: string }).runId
     await machine.bounce(undefined, async () => {
       await eventually(() => hub.machine().status !== 'connected')

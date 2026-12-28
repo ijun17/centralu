@@ -42,7 +42,7 @@ describe('attachments named by path', () => {
   })
 
   it('are what Claude Code reads', async () => {
-    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'att-claude', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'att-claude', cwd: '/tmp' }, () => {})
     handle.send('Look at these', { origin: { kind: 'human' }, attachments: FILES })
     await until(() => wire.claude.length === 1)
     expect(wire.claude.map((m) => (m.message as { content: { text: string }[] }).content[0]!.text)).toEqual([SENT])
@@ -51,7 +51,7 @@ describe('attachments named by path', () => {
 
   it('are what Codex reads in its turn', async () => {
     const turns = () => wire.codex.filter((r) => r.method === 'turn/start')
-    const handle = await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 'att-codex', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+    const handle = await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 'att-codex', cwd: '/tmp' }, () => {})
     handle.send('Look at these', { attachments: FILES })
     await until(() => turns().length === 1)
     expect(turns().map((r) => r.params?.input)).toEqual([[{ type: 'text', text: SENT }]])

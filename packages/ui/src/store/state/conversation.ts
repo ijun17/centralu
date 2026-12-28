@@ -55,12 +55,7 @@ export type ConversationSlice = {
   setScrollAnchor(sessionId: string, anchor: { seq: number; offset: number } | null): void
   send(sessionId: string, text: string, attachments?: ChatAttachment[]): Promise<void>
   attachFile: (sessionId: string, file: File, countedBy?: string) => Promise<ChatAttachment | null>
-  respondApproval(
-    sessionId: string,
-    requestId: string,
-    decision: 'allow' | 'deny' | 'always',
-    scope?: 'session' | 'project',
-  ): Promise<void>
+  respondApproval(sessionId: string, requestId: string, decision: 'allow' | 'deny'): Promise<void>
   answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): Promise<AnswerOutcome>
   interrupt(sessionId: string): Promise<void>
   stopBackgroundTask(sessionId: string, taskId: string): Promise<void>

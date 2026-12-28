@@ -251,7 +251,7 @@ describe('guard/type-assertions', () => {
     expect(Object.keys(ASSERTIONS).length).toBe(7)
   })
   it("holds the ceilings at what the packages hold today, with no room above them", () => {
-    expect(ASSERTIONS).toEqual({ 'apps/desktop': 3, 'apps/web': 6, 'packages/agent-host': 297, 'packages/core': 1, 'packages/platform': 3, 'packages/protocol': 0, 'packages/ui': 121 })
+    expect(ASSERTIONS).toEqual({ 'apps/desktop': 3, 'apps/web': 6, 'packages/agent-host': 258, 'packages/core': 1, 'packages/platform': 3, 'packages/protocol': 0, 'packages/ui': 113 })
     expect(readFileSync(join(ROOT, 'tooling/lint-allowlist.ts'), 'utf8')).not.toMatch(/ASSERTION_ROOM/)
   })
   it('lowers a ceiling to what its package holds, as pnpm lint:tighten writes it, and never raises one', () => {
@@ -278,7 +278,7 @@ describe('guard/protocol-type-copies', () => {
     ['export interface FsEntry { name: string }'],
     ['declare type HostBuild = string'],
     ['export type SessionActivity = "idle"'],
-    [`namespace N {${NL}  interface ApprovalScope {}${NL}}`],
+    [`namespace N {${NL}  interface ApprovalDecision {}${NL}}`],
   ])('reports %s', async (code) => {
     expect((await lines(file, code, 'protocol-type-copies')).length).toBe(1)
   })
@@ -314,6 +314,6 @@ describe('guard/protocol-type-copies', () => {
     })
   })
   it('knows the names the protocol exports', async () => {
-    for (const name of ['GitCommit', 'FsEntry', 'HostBuild', 'SessionActivity', 'ApprovalScope']) expect(await lines(file, `type ${name} = string`, 'protocol-type-copies'), name).toEqual([1])
+    for (const name of ['GitCommit', 'FsEntry', 'HostBuild', 'SessionActivity', 'ApprovalDecision']) expect(await lines(file, `type ${name} = string`, 'protocol-type-copies'), name).toEqual([1])
   })
 })

@@ -30,7 +30,7 @@ async function answers(h: { send: (t: string) => void }, tag: string, sink: Norm
 const claude = new ClaudeAdapter({ userSettings: false })
 const aEvents: NormalizedEvent[] = []
 const a = await claude.createSession(
-  { sessionId: 'probe', cwd, model: 'sonnet', permissionPreset: 'auto' },
+  { sessionId: 'probe', cwd, model: 'sonnet' },
   (e) => { aEvents.push(e); log('claude')(e) },
 )
 console.log('claude first turn:', (await answers(a, 'claude', aEvents)) ? 'answered' : 'failed')
@@ -43,7 +43,7 @@ const codex = new CodexAdapter({ git: runGit })
 const bEvents: NormalizedEvent[] = []
 try {
   const b = await codex.createSession(
-    { sessionId: 'probe', cwd, model: 'sonnet', permissionPreset: 'auto' },
+    { sessionId: 'probe', cwd, model: 'sonnet' },
     (e) => { bEvents.push(e); log('codex')(e) },
   )
   console.log('codex session created: success')
@@ -57,7 +57,7 @@ console.log('\n── [after the fix] to codex, dropping the model ──')
 const cEvents: NormalizedEvent[] = []
 try {
   const c = await codex.createSession(
-    { sessionId: 'probe2', cwd, permissionPreset: 'auto' },
+    { sessionId: 'probe2', cwd },
     (e) => { cEvents.push(e); log('codex-plain')(e) },
   )
   console.log('codex (no model) first turn:', (await answers(c, 'codex-plain', cEvents)) ? 'answered' : 'failed')

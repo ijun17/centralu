@@ -1,8 +1,8 @@
 import type { SessionEvents, TurnContinue } from './port.js'
 import type { InputGiven } from './session-events.js'
 import type { SessionCore, SessionTable } from './session-core.js'
-import type { ApprovalDecision, ApprovalScope, Attachment, NormalizedEvent, QuestionAnswer, RpcParams, RpcResult, SessionInfo } from '@cc/protocol'
-import { alwaysAllowKey, APPROVAL_GONE, cardOrTurn, newInputId } from '@cc/protocol'
+import type { ApprovalDecision, Attachment, NormalizedEvent, QuestionAnswer, RpcParams, RpcResult, SessionInfo } from '@cc/protocol'
+import { APPROVAL_GONE, cardOrTurn, newInputId } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { inTurn } from '../idle.js'
@@ -15,7 +15,7 @@ const SCRIPT_ATTACHMENTS = "A script's attachments do not reach the agent. Put t
 export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'store'> & Pick<SessionTable, 'requireHandle' | 'sessionOf'>
 
 export type TurnInputsOwn = {
-  readonly cards: Pick<SessionCards, 'approvalRules' | 'hostCards'>
+  readonly cards: Pick<SessionCards, 'hostCards'>
   readonly events: Pick<SessionEvents, 'deliver' | 'onEvent' | 'turnHooks'>
   readonly turnContinue: Pick<TurnContinue, 'cancel' | 'stopContinue'>
 }
@@ -55,20 +55,10 @@ export class TurnInputs {
     return this.own().events.deliver(sessionId, text, { fromApp: app, fromAppVia: place })
   }
 
-  respondApproval(
-    sessionId: string,
-    requestId: string,
-    decision: ApprovalDecision,
-    scope?: ApprovalScope,
-    matcher?: string,
-  ): boolean {
-    const { projectId, pendingApproval: pending } = this.host.sessionOf(sessionId)
-    const { approvalRules, hostCards } = this.own().cards
-    const key = pending?.requestId === requestId ? alwaysAllowKey(pending.detail) : ''
-    const remembered = decision === 'always' && matcher !== undefined && key !== '' && matcher === key ? matcher : undefined
+  respondApproval(sessionId: string, requestId: string, decision: ApprovalDecision): boolean {
+    const { pendingApproval: pending } = this.host.sessionOf(sessionId)
     const card = `${sessionId} ${requestId}`
-    const landed = hostCards.answerHostAsk(sessionId, requestId, decision) || (this.host.handles.get(sessionId)?.respondApproval(requestId, decision, scope, remembered) ?? false)
-    if (!landed) {
+    if (!this.own().cards.hostCards.answerHostAsk(sessionId, requestId, decision)) {
       if (this.answeredApprovals.has(card)) return false
       this.cardGone({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' }, pending?.requestId === requestId)
       throw rpcError(APPROVAL_GONE, 'approval_gone')
@@ -76,8 +66,6 @@ export class TurnInputs {
     this.answeredApprovals.add(card)
     const oldest = this.answeredApprovals.values().next()
     if (this.answeredApprovals.size > 256 && !oldest.done) this.answeredApprovals.delete(oldest.value)
-
-    if (remembered) approvalRules.rememberAlways(sessionId, projectId, scope, remembered)
     return true
   }
 

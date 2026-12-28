@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { PermissionPreset, type NormalizedEvent } from '@cc/protocol'
+import { type NormalizedEvent } from '@cc/protocol'
 import { openCodeProfile } from '../opencode/index.js'
 import { AcpAdapter } from '../acp/adapter.js'
 import type { FrameRecorder } from '../frames/recorder.js'
@@ -32,8 +32,7 @@ async function play(name: string, record: boolean) {
   const { spawn, state, peers } = replaySpawner(rec)
   const version = async () => String(rec.header.version)
   const profile = { ...openCodeProfile({ version }), launch: async () => ({ command: 'opencode', args: ['acp'] }), installedVersion: version }
-  const preset = PermissionPreset.safeParse(rec.header.preset)
-  const scenario = { ...SCENARIOS.find((s) => s.name === name)!, ...(preset.success ? { preset: preset.data } : {}) }
+  const scenario = SCENARIOS.find((s) => s.name === name)!
   const events: NormalizedEvent[] = await drive(new ReplayAdapter(profile, spawn, 60_000), scenario, '/work', 'tap-replay', 0, () => peers.at(-1)?.kill('SIGKILL'), { replay: state })
   const exits = () => recorded.filter((e) => e.dir === 'exit').length
   const want = rec.frames.filter((f) => f.dir === 'exit').length
@@ -46,7 +45,7 @@ const withoutId = (m: unknown): unknown => (typeof m === 'object' && m !== null 
 const stable = (events: NormalizedEvent[]): unknown => JSON.parse(JSON.stringify(events).replace(/acp-req-[0-9a-f]+-/g, 'acp-req-'))
 
 describe('a recorded replay through the tap', () => {
-  for (const name of ['basic', 'approval', 'interrupt']) {
+  for (const name of ['basic', 'files', 'interrupt']) {
     it(`${name}: records the frames the recording holds, in order, and changes no event`, async () => {
       const plain = await play(name, false)
       expect(recorded).toEqual([])

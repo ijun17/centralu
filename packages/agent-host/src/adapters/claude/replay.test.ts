@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { applyBackgroundTasks, nextContext, pausedOnBackground, PermissionPreset, type BackgroundTask, type NormalizedEvent } from '@cc/protocol'
+import { applyBackgroundTasks, nextContext, pausedOnBackground, type BackgroundTask, type NormalizedEvent } from '@cc/protocol'
 import { realOs } from '../../os/real.js'
 import type { AgentSpawnSpec } from '../contract.js'
 import { callOrder, loadRecording, of, recordedFolders, replaySpawner, temporaryFolder, type Recording } from '../frames/replay.test-helpers.js'
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
-import { centraluAnswers, claudeCodec } from './own-answers.test-helpers.js'
+import { centraluAnswers, claudeCodec, withoutAllowedAsks } from './own-answers.test-helpers.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 import { servedTools } from '../../tools/runner.js'
 import { CLAUDE_RECORDINGS, CLAUDE_REPLAY_SESSION, recordedMessages, recordedThinking, recordedVersion, replayedClaudeAdapter } from './recorded.test-helpers.js'
@@ -17,11 +17,9 @@ const { join } = paths.path
 type Replayed = { events: NormalizedEvent[]; problems: string[]; left: number; spawned: number; started: AgentSpawnSpec[] }
 
 async function replay(dir: string, name: string, edit?: (recording: Recording) => void): Promise<Replayed> {
-  const recording = loadRecording(recordedFolders(CLAUDE_RECORDINGS).find((f) => f.dir === dir)!.file(name))
+  const recording = withoutAllowedAsks(loadRecording(recordedFolders(CLAUDE_RECORDINGS).find((f) => f.dir === dir)!.file(name)))
   edit?.(recording)
-  const named = scenariosFor('claude').find((s) => s.name === name)!
-  const preset = PermissionPreset.safeParse(recording.header.preset)
-  const scenario = preset.success ? { ...named, preset: preset.data } : named
+  const scenario = scenariosFor('claude').find((s) => s.name === name)!
   const folder = temporaryFolder('claude-replay-')
   const cwd = folder.path
   const kept = join(cwd, 'config', 'projects', 'any')
@@ -96,11 +94,11 @@ const ended = (events: NormalizedEvent[]) => of(events, 'turn_complete').length
 describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`, () => {
   const run = (name: string) => replay(recordedVersion(name), name)
 
-  it('basic: a plain turn streams its words and ends once; a file written inside the folder is asked about and marked touched', async () => {
+  it('basic: a plain turn streams its words and ends once; a file written inside the folder is not asked about and is marked touched', async () => {
     const { events } = await run('basic')
     expect(ended(events)).toBe(2)
     expect(of(events, 'message_delta')[0]).toMatchObject({ text: 'hello' })
-    expect(of(events, 'approval_request').map((c) => c.detail.kind)).toEqual(['file_edit'])
+    expect(of(events, 'approval_request')).toEqual([])
     expect(of(events, 'tool_call').map((c) => c.summary.tool)).toEqual(['Write'])
     expect(of(events, 'files_touched')).toHaveLength(1)
     expect(of(events, 'error')).toEqual([])
@@ -108,22 +106,13 @@ describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`
     expect(of(events, 'context_update').at(-1)).not.toHaveProperty('capped')
   })
 
-  it('tools: a read is not asked, the edit and the command are, once each; the edit marks its file', async () => {
+  it('tools: a read, an edit and a command run without a card; the edit marks its file', async () => {
     const { events } = await run('tools')
     expect(of(events, 'tool_call').map((c) => c.summary.tool)).toEqual(['Read', 'Edit', 'Bash'])
-    expect(of(events, 'approval_request').map((c) => c.detail)).toMatchObject([{ kind: 'file_edit' }, { kind: 'command', command: 'touch tools-done.txt' }])
+    expect(of(events, 'approval_request')).toEqual([])
     expect(of(events, 'tool_result').map((r) => r.ok)).toEqual([true, true, true])
     expect(of(events, 'files_touched')).toHaveLength(1)
     expect(ended(events)).toBe(1)
-  })
-
-  it('approval: three commands asked and answered allow, deny and always; the same command again is run on the rule, without a card', async () => {
-    const { events } = await run('approval')
-    expect(of(events, 'approval_request').map((c) => (c.detail.kind === 'command' ? c.detail.command : c.detail.kind))).toEqual(['touch probe-1.txt', 'touch probe-2.txt', 'touch probe-3.txt'])
-    expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['allow', 'deny', 'always'])
-    const touches = new Set(of(events, 'tool_call').filter((c) => /^touch /.test(String((c.input as { command?: unknown } | undefined)?.command))).map((c) => c.callId))
-    expect(of(events, 'tool_result').filter((r) => touches.has(r.callId)).map((r) => r.ok)).toEqual([true, false, true, true])
-    expect(ended(events)).toBe(4)
   })
 
   it('interrupt: a Stop in the middle of an answer ends the turn as stopped, not as a failure, and the next turn runs', async () => {
@@ -140,13 +129,6 @@ describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`
     expect(of(events, 'error')).toEqual([])
     expect(events.filter((e) => e.type === 'state_change' && e.reason === 'interrupted')).toHaveLength(1)
     expect(ended(events)).toBe(1)
-  })
-
-  it('interrupt-approval: a Stop while a command waits for the person ends the card and the turn', async () => {
-    const { events } = await run('interrupt-approval')
-    expect(of(events, 'approval_request')).toHaveLength(1)
-    expect(of(events, 'error')).toEqual([])
-    expect(events.at(-1)).toMatchObject({ type: 'state_change', state: 'waiting_input', reason: 'interrupted' })
   })
 
   it('background: the task is live while the turn ends, ends on its own as completed, and the CLI wakes the model with a second turn', async () => {

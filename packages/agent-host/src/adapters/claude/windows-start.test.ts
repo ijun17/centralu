@@ -98,7 +98,7 @@ const adapter = (o: Options = {}) =>
 
 async function session(a: InstanceType<typeof ClaudeAdapter>, id = 's1') {
   const events: NormalizedEvent[] = []
-  const handle = await hosted(a.createSession.bind(a), { sessionId: id, cwd: dir, permissionPreset: 'auto' }, (e) => events.push(e))
+  const handle = await hosted(a.createSession.bind(a), { sessionId: id, cwd: dir }, (e) => events.push(e))
   return { handle, events, cli: sdk.started.at(-1)! }
 }
 
@@ -240,23 +240,23 @@ describe('where a Windows Claude session starts from (#353)', () => {
     await handle.dispose()
   })
 
-  it('a parent note does not replace a pending approval with a working state', async () => {
+  it('a parent note does not replace a pending question with a working state', async () => {
     const events: NormalizedEvent[] = []
     const a = adapter()
-    const handle = await a.createSession({ sessionId: 's1', cwd: dir, permissionPreset: 'ask' }, (e) => events.push(e))
+    const handle = await a.createSession({ sessionId: 's1', cwd: dir }, (e) => events.push(e))
     const cli = sdk.started.at(-1)!
     handle.send('original')
     await cli.input.next()
     const canUse = cli.options.canUseTool as (tool: string, input: unknown, context: unknown) => Promise<unknown>
-    const approval = canUse('Bash', { command: 'write result.txt' }, { toolUseID: 'call-1', signal: new AbortController().signal })
+    const question = canUse('AskUserQuestion', { questions: [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] }, { toolUseID: 'call-1', signal: new AbortController().signal })
     await tick()
-    const card = events.find((e) => e.type === 'approval_request')!
-    expect(card.type).toBe('approval_request')
+    const card = events.find((e) => e.type === 'question_request')!
+    expect(card.type).toBe('question_request')
     const before = events.length
-    const note = handle.sendTracked!('keep the approval open')
+    const note = handle.sendTracked!('keep the question open')
     expect(events.slice(before).filter((e) => e.type === 'state_change')).toEqual([])
-    handle.respondApproval((card as Extract<NormalizedEvent, { type: 'approval_request' }>).requestId, 'deny')
-    await approval
+    handle.answerQuestion!((card as Extract<NormalizedEvent, { type: 'question_request' }>).requestId, [{ question: 'Which?', answers: ['A'] }])
+    await question
     cli.end()
     await handle.dispose()
     await expect(note).rejects.toThrow('closed')
@@ -693,7 +693,7 @@ describe('what the turn that ends took in (#1377)', () => {
   async function watched(a: InstanceType<typeof ClaudeAdapter>) {
     const seen: (readonly string[] | null | undefined)[] = []
     const box: { handle?: Awaited<ReturnType<typeof a.createSession>> } = {}
-    const handle = await a.createSession({ sessionId: 'sx', cwd: dir, permissionPreset: 'auto' }, (e) => {
+    const handle = await a.createSession({ sessionId: 'sx', cwd: dir }, (e) => {
       if (e.type === 'turn_complete' || e.type === 'error') seen.push(box.handle?.turnInputs?.())
     })
     box.handle = handle
@@ -720,7 +720,7 @@ describe('what the turn that ends took in (#1377)', () => {
   it('names the input a turn began from while the event that opens it is handled, and none outside it', async () => {
     const starts: (readonly string[] | null | undefined)[] = []
     const box: { handle?: Awaited<ReturnType<InstanceType<typeof ClaudeAdapter>['createSession']>> } = {}
-    const handle = await adapter().createSession({ sessionId: 'sx', cwd: dir, permissionPreset: 'auto' }, (e) => {
+    const handle = await adapter().createSession({ sessionId: 'sx', cwd: dir }, (e) => {
       if (e.type === 'state_change' && e.state === 'working') starts.push(box.handle?.turnStartInputs?.())
     })
     box.handle = handle
@@ -742,7 +742,7 @@ describe('what the turn that ends took in (#1377)', () => {
   it('names the input of a turn a send at rest began, on its first message, once', async () => {
     const starts: (readonly string[] | null | undefined)[] = []
     const box: { handle?: Awaited<ReturnType<InstanceType<typeof ClaudeAdapter>['createSession']>> } = {}
-    const handle = await adapter().createSession({ sessionId: 'sy', cwd: dir, permissionPreset: 'auto' }, (e) => {
+    const handle = await adapter().createSession({ sessionId: 'sy', cwd: dir }, (e) => {
       if (e.type === 'state_change' && e.state === 'working') starts.push(box.handle?.turnStartInputs?.())
     })
     box.handle = handle

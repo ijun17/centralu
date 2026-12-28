@@ -10,7 +10,7 @@ let cwd: string
 beforeEach(async () => {
   w = managerWorld()
   cwd = tempRoot('cc-bridge-gone-')
-  orc = await w.mgr.starts.createSession({ projectId: null, cwd, tool: 'claude', permissionPreset: 'auto', kind: 'orchestrator' })
+  orc = await w.mgr.starts.createSession({ projectId: null, cwd, tool: 'claude', kind: 'orchestrator' })
 })
 afterEach(async () => {
   await w.mgr.tenure.disposeAll()
@@ -46,8 +46,8 @@ it("lists its role's tools to a bridge that asks while the session starts, befor
     asked.push(((await w.rpc('assistant.tools', { sessionId: opts.sessionId })) as { name: string }[]).map((t) => t.name))
     return create(opts, emit)
   }
-  await w.mgr.starts.createSession({ projectId: null, cwd, tool: 'claude', permissionPreset: 'auto', kind: 'orchestrator' })
-  await w.mgr.starts.createSession({ projectId: null, cwd, tool: 'claude', permissionPreset: 'auto' })
+  await w.mgr.starts.createSession({ projectId: null, cwd, tool: 'claude', kind: 'orchestrator' })
+  await w.mgr.starts.createSession({ projectId: null, cwd, tool: 'claude' })
   expect(asked).toHaveLength(2)
   expect(asked[0]).toEqual(expect.arrayContaining(['sessions', 'mail', 'centralu']))
   expect(asked[1]).toEqual(expect.arrayContaining(['sessions', 'mail']))

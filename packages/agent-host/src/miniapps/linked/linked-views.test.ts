@@ -48,7 +48,7 @@ function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = 
   const m: RoutedMachine & { reachable: boolean; asked: unknown[]; answer?: (p: { instanceId: string }) => unknown } = {
     id: 'm1',
     name: 'Remote box',
-    q: new Qualifier('m1', 1),
+    q: new Qualifier('m1'),
     reachable: true,
     asked: [],
     async call(method, params) {

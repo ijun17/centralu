@@ -18,7 +18,7 @@ beforeEach(() => {
   store.sessions.upsertSession({
     id: 'h1', projectId: null, kind: 'worker', name: 'Parent', tool: 'claude', externalId: 'ext-h1', autoNamed: false,
     state: 'idle', lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-    serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
+    serviceTier: null, importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
     roleAppend: null, appId: null, ...sessionLiveDefaults(),
   })
   store.settings.setRemoteAgents([CHILD])

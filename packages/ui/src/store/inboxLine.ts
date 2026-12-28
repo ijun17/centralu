@@ -6,7 +6,7 @@ import { appCanLines } from './uses-lines.js'
 export function inboxLine(it: InboxItem, now: number, name = it.name): string {
   if (it.arrival) return [`${name} is a new mini app`, ...appCanLines(it.arrival.asks)].join('. ')
   if (it.proposal) return `The assistant wants to ${it.proposal.kind === 'mcp' ? 'install the MCP server' : 'save the skill'} ${name}`
-  if (it.pendingApproval) return `${name} ${it.pendingApproval.detail.kind === 'agent_start' ? 'wants to start an agent' : 'asks for approval'}`
+  if (it.pendingApproval) return `${name} asks for approval`
   const question = it.pendingQuestions?.[0]?.questions[0]?.question
   if (question !== undefined) return `${name} asks: ${question}`
   const stop = turnStop(it)

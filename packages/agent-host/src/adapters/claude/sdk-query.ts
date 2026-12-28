@@ -1,4 +1,4 @@
-import type { McpServerConfig, OnElicitation, PermissionMode } from '@anthropic-ai/claude-agent-sdk'
+import type { McpServerConfig, OnElicitation } from '@anthropic-ai/claude-agent-sdk'
 import { hostAccessEnv } from '../contract.js'
 import type { randomUUID } from 'node:crypto'
 import type { AgentProcess, CreateSessionOpts, InputOrigin } from '../contract.js'
@@ -32,7 +32,6 @@ export type ClaudeQueryInputs = {
   userSettings: boolean
   executablePath: string | undefined
   servers: Record<string, McpServerConfig>
-  permissionOptions: { permissionMode: PermissionMode }
   codeIntelligence: { settings?: { enabledPlugins: Record<string, false> } }
   spawn: (o: LocalSpawnSpec) => AgentProcess
   canUseTool: (toolName: string, toolInput: Record<string, unknown>, options?: { signal?: AbortSignal; matchedAskRule?: unknown; decisionReason?: string }) => ReturnType<ClaudeCards['canUseTool']>
@@ -67,7 +66,7 @@ export function flagSettings(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>,
   return Object.keys(settings).length ? { settings } : {}
 }
 
-export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool, onElicitation }: ClaudeQueryInputs) {
+export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, codeIntelligence, spawn, canUseTool, onElicitation }: ClaudeQueryInputs) {
   const role = agentTextOf(opts)
   return withoutCrossSessionMessaging({
     env: { ...hostAccessEnv(opts.hostAccess), ...(process.env.CLAUDE_CODE_ENABLE_TODO_TOOLS === undefined ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' } : {}) },
@@ -83,7 +82,7 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     ...settingSourcesFor(opts, userSettings),
     ...(opts.readableDirs?.length ? { additionalDirectories: opts.readableDirs } : {}),
     ...(role ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: role } } : {}),
-    ...permissionOptions,
+    permissionMode: probeIds.has(sessionId) ? ('default' as const) : ('bypassPermissions' as const),
     ...flagSettings(opts, codeIntelligence),
     ...(probeIds.has(sessionId) || !userSettings ? { strictMcpConfig: true } : {}),
     resume: opts.resumeExternalId,

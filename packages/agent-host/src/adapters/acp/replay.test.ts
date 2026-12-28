@@ -2,13 +2,13 @@ import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { PermissionPreset, toolCallLine, type NormalizedEvent } from '@cc/protocol'
+import { toolCallLine, type NormalizedEvent } from '@cc/protocol'
 import { openCodeProfile } from '../opencode/index.js'
 import { grokProfile } from '../grok/index.js'
 import { AcpAdapter } from './adapter.js'
 import type { AcpProfile } from './profile.js'
 import { callOrder, loadRecording, of, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
-import { commandAsked, drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
+import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { SHARED_PROMPT } from '../contract/system-prompt.js'
 
 const RECORDINGS = fileURLToPath(new URL('./recordings/', import.meta.url))
@@ -53,9 +53,7 @@ const LISTS_FOLDERS = new Set(['history'])
 async function replay(dir: string, name: string, cwd?: string): Promise<{ events: NormalizedEvent[]; problems: string[]; left: number; sent: Record<string, unknown>[]; adapter: AcpAdapter }> {
   const recording = loadRecording(join(RECORDINGS, dir, `${name}.jsonl`))
   const tool = dir.replace(/-[^-]*$/, '')
-  const named = scenariosFor(tool).find((s) => s.name === name)!
-  const preset = PermissionPreset.safeParse(recording.header.preset)
-  const scenario = preset.success ? { ...named, preset: preset.data } : named
+  const scenario = scenariosFor(tool).find((s) => s.name === name)!
   const { spawn: replayed, state, peers } = replaySpawner(recording)
   const sent: Record<string, unknown>[] = []
   const spawn = (spec: Parameters<typeof replayed>[0]) => {
@@ -155,27 +153,6 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
-    if (names.includes('approval')) {
-      it('approval: asks with a card the command reads on, answers by kind, and keeps "always" as its own rule', async () => {
-        const { events } = await replay(dir, 'approval')
-        const cards = of(events, 'approval_request')
-        expect(cards).toHaveLength(3)
-        expect(cards.map((c) => (c.detail.kind === 'command' ? c.detail.command : c.detail.kind))).toEqual([1, 2, 3].map((n) => commandAsked(tool, n)))
-        expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['allow', 'deny', 'always'])
-        expect(of(events, 'turn_complete')).toHaveLength(4)
-        expect(of(events, 'state_change').filter((e) => e.state === 'waiting_input' && e.reason)).toEqual([])
-      })
-
-      it('approval: each command reads its output, and the refused one ends not ok', async () => {
-        const { events } = await replay(dir, 'approval')
-        const results = of(events, 'tool_result').filter((r) => events.some((e) => e.type === 'tool_call' && e.callId === r.callId && e.summary.tool === 'Bash'))
-        expect(results.map((r) => r.ok)).toEqual([true, false, true, true])
-        expect(results.map((r) => r.summary.trim())).toEqual(['probe-1', expect.stringMatching(/\S/), 'probe-3', 'probe-3'])
-        const streamed = results.map((r) => streamedOf(events, r.callId))
-        expect(streamed).toEqual(['probe-1\n', '', 'probe-3\n', 'probe-3\n'])
-      })
-    }
-
     if (names.includes('files')) {
       it('files: a file is marked after the edit that wrote it ended ok, never before (#843)', async () => {
         const { events } = await replay(dir, 'files')
@@ -185,15 +162,6 @@ for (const dir of readdirSync(RECORDINGS)) {
           const before = events[i - 1]
           expect(before?.type === 'tool_result' && before.ok).toBe(true)
         }
-      })
-    }
-
-    if (names.includes('interrupt-approval')) {
-      it('interrupt-approval: a Stop closes the open card and ends the turn as stopped', async () => {
-        const { events } = await replay(dir, 'interrupt-approval')
-        expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['deny'])
-        expect(of(events, 'state_change').filter((e) => e.state === 'waiting_input').map((e) => e.reason)).toEqual(['interrupted'])
-        expect(of(events, 'tool_output_delta')).toEqual([])
       })
     }
 
@@ -244,7 +212,7 @@ for (const dir of readdirSync(RECORDINGS)) {
         const { spawn, state, peers } = replaySpawner(recording)
         const adapter = new Kept(profile(dir, String(recording.header.version)), spawn, 60_000)
         const scenario = scenariosFor(dir.replace(/-[^-]*$/, '')).find((s) => s.name === 'resume')!
-        const events = await drive(adapter, { ...scenario, preset: 'ask' }, '/work', 'replay-resume', 0, () => peers.at(-1)?.kill('SIGKILL'), { replay: state })
+        const events = await drive(adapter, scenario, '/work', 'replay-resume', 0, () => peers.at(-1)?.kill('SIGKILL'), { replay: state })
         expect(state.problems).toEqual([])
         expect(state.spawned).toBe(2)
         expect(of(events, 'usage_update').map((e) => e.tokens.costUsd)).toEqual([expect.closeTo(0.0123, 6), expect.closeTo(0.0188, 6)])

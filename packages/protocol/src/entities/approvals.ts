@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { GitSource } from './git.js'
-import { PermissionPreset } from './presets.js'
 import { AgentDifficulty } from './tools.js'
 import { trimmed } from '../tolerant.js'
 
@@ -8,9 +7,6 @@ export const APPROVAL_GONE = 'That approval request is already gone. Your answer
 
 export const ApprovalDecision = z.enum(['allow', 'deny', 'always'])
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>
-
-export const ApprovalScope = z.enum(['session', 'project'])
-export type ApprovalScope = z.infer<typeof ApprovalScope>
 
 const ApprovalDetailKinds = z.discriminatedUnion('kind', [
   z.object({
@@ -49,7 +45,7 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
     tool: z.string(),
     model: z.string().optional(),
     difficulty: AgentDifficulty.optional(),
-    preset: PermissionPreset,
+    preset: z.enum(['ask', 'auto']),
     worktree: z.object({ branch: z.string() }).optional(),
     text: z.string(),
     name: z.string().optional(),
@@ -156,28 +152,6 @@ export function isUnknownCard(d: ApprovalDetail): boolean {
   return d.kind === 'other' && d.about === UNKNOWN_CARD
 }
 
-export const NO_PATH = '(no path)'
-
-export const CENTRALU_APPLY = 'centralu_apply'
-
-export const CENTRALU_APPLY_QUESTION =
-  'Allow this session to apply the installed Centralu update? The window relaunches into it and the agent host restarts: ' +
-  'running turns in every session, this one included, stop and go on once it is back, each told to check what already ' +
-  'happened. Open terminals and Run commands start again; a waiting approval or question is asked again.'
-
-export function isCentraluApply(d: ApprovalDetail): boolean {
-  return d.kind === 'other' && d.about === CENTRALU_APPLY
-}
-
-export const SESSION_HANDOFF = 'session_handoff'
-
-export function sessionOnlyAlways(d: ApprovalDetail): boolean {
-  return (
-    d.kind === 'centralu_update' ||
-    (d.kind === 'other' && (d.about === CENTRALU_APPLY || d.about === SESSION_HANDOFF))
-  )
-}
-
 export function projectAddQuestion(d: {
   name: string
   path: string
@@ -196,18 +170,4 @@ export function projectAddQuestion(d: {
 
 export const MACHINE_CHANGE = 'machine_change'
 
-export function isMachineChange(d: ApprovalDetail): boolean {
-  return d.kind === 'other' && d.about === MACHINE_CHANGE
-}
-
 export const ASSISTANT_CHANGE = 'assistant_change'
-
-export function isAssistantChange(d: ApprovalDetail): boolean {
-  return d.kind === 'other' && d.about === ASSISTANT_CHANGE
-}
-
-export const APP_CALL = 'app_call'
-
-export function isAppCall(d: ApprovalDetail): boolean {
-  return d.kind === 'other' && d.about === APP_CALL
-}

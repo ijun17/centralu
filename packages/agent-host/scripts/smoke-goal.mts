@@ -24,7 +24,7 @@ async function codexSmoke() {
   const cwd = mkdtempSync(join(tmpdir(), 'cc-goal-x-'))
   const events: NormalizedEvent[] = []
   const adapter = new CodexAdapter({ git: runGit })
-  const h = await adapter.createSession({ sessionId: 'goal-x', cwd, permissionPreset: 'auto' }, (e) => {
+  const h = await adapter.createSession({ sessionId: 'goal-x', cwd }, (e) => {
     events.push(e)
     if (e.type === 'goal') console.log('[codex] goal event:', JSON.stringify(e.goal))
     if (e.type === 'message_delta') console.log('[codex] chat line:', e.text)
@@ -58,7 +58,7 @@ async function claudeSmoke() {
   const events: NormalizedEvent[] = []
   const adapter = new ClaudeAdapter({ userSettings: false })
   const h = await adapter.createSession(
-    { sessionId: 'goal-c', cwd, permissionPreset: 'auto', model: 'haiku' },
+    { sessionId: 'goal-c', cwd, model: 'haiku' },
     (e) => {
       events.push(e)
       if (e.type === 'goal') console.log('[claude] goal event:', JSON.stringify(e.goal))

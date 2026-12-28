@@ -32,7 +32,7 @@ async function started(sessionSpawn: boolean): Promise<{ own: AgentSpawnSpec[]; 
   const session: AgentSpawnSpec[] = []
   const adapter = new FakeAdapter(profile, (spec: AgentSpawnSpec) => (own.push(spec), new FakeAcpPeer(script)), 60_000)
   const spawn = (spec: AgentSpawnSpec) => (session.push(spec), new FakeAcpPeer(script))
-  const s = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'auto', projectTrusted: true, ...(sessionSpawn ? { spawn } : {}) }, () => {})
+  const s = await adapter.createSession({ sessionId: 's1', cwd: '/work', projectTrusted: true, ...(sessionSpawn ? { spawn } : {}) }, () => {})
   await s.dispose()
   return { own, session }
 }

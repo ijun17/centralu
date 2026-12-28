@@ -1,6 +1,5 @@
 import { errorMessage } from '@cc/protocol'
 import { z } from 'zod'
-import type { PermissionPreset } from '@cc/protocol'
 import type { AcrossFact } from '../kernel/across-fact.js'
 
 export type CannotCopy = 'not_git' | 'no_origin' | 'local_origin'
@@ -49,8 +48,6 @@ export function startFailedOf(e: unknown): StartFailed {
 
 export const leftText = (left: readonly LeftBehind[]): string => left.map((l) => `${l.what} ${l.name} was left: ${l.cause}`).join('; ')
 
-export type AutoThere = { auto: true } | { auto: false; withheld: 'machine_off' }
-
 export type RemoteStartTexts = {
   legacy(lost: readonly { name: string; machine: string; sessionId: string; owed: boolean; held: number }[]): string
   machineNeedsProject(assistant: boolean): string
@@ -59,10 +56,8 @@ export type RemoteStartTexts = {
   noMail(machine: string): string
   notMade(tool: string, machine: string, said: AcrossFact): string
   notStarted(machine: string, said: AcrossFact): string
-  madeAbove(o: { machine: string; name: string; now: PermissionPreset; preset: PermissionPreset; kept?: AcrossFact }): string
   modelUnchecked(machine: string, model?: string, effort?: string): string
   lspNotPassed(machine: string): string
-  autoNote(machine: string, there: AutoThere): string
   machinePicks(machine: string): string
   cannotCopy(machine: string, why: CannotCopy): string
   cloneFailed(machine: string, key: string, cause: string): string

@@ -39,9 +39,6 @@ class Handle implements SessionHandle {
     if (answers) this.listCommands = async () => [{ name: 'from-the-tool' }]
   }
   send() {}
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   async dispose() {}
 }
@@ -135,7 +132,7 @@ describe('the sessions module writes its per-folder caches through remember (#39
 
   it("the index of a tool's stored conversations", async () => {
     store.projects.addProject({ id: 'p', path: root, name: 'p', trusted: true })
-    const session = { id: 's', tool: 'claude', kind: 'worker', projectId: 'p', appId: null, roleAppend: null, permissionPreset: 'ask' }
+    const session = { id: 's', tool: 'claude', kind: 'worker', projectId: 'p', appId: null, roleAppend: null }
     const indexOf = (cwd: string) => (mgr as unknown as { externals: { externalIndexOf(m: typeof session, c: string): Promise<unknown> } }).externals.externalIndexOf(session, cwd)
     for (let i = 0; i < FOLDERS; i++) expect(await indexOf(join(root, `f${i}`))).not.toBeNull()
     expect(held('externalIndex')).toBe(FOLDER_CACHE_KEYS)

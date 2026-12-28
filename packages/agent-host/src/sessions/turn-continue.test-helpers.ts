@@ -36,9 +36,6 @@ export class Handle implements SessionHandle {
     this.pending?.fail(e)
     this.pending = null
   }
-  respondApproval() {
-    return true
-  }
   interrupt() {
     this.stops++
     this.pending?.fail(new Error('The parent note was stopped before it finished'))

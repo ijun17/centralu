@@ -18,7 +18,6 @@ const session = (await rpc('agents.createSession', {
   projectId: project.id,
   cwd,
   tool: 'claude',
-  permissionPreset: 'ask',
 })) as { id: string }
 const term = (await rpc('terminal.create', { projectId: project.id, cols: 80, rows: 24 })) as { terminalId: string }
 
@@ -44,7 +43,7 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'agents.commands': { sessionId: S },
   'agents.listExternalSessions': { projectId: P, tool: 'claude', limit: 3 },
   'agents.switchTool': { sessionId: S, tool: 'claude' },
-  'agents.updateSettings': { sessionId: S, model: null, effort: null, permissionPreset: 'ask' },
+  'agents.updateSettings': { sessionId: S, model: null, effort: null },
   'sessions.rename': { sessionId: S, name: 'for the check' },
   'sessions.setStarred': { sessionId: S, starred: true },
   'sessions.markRead': { sessionId: S, seq: 0 },
@@ -57,7 +56,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'grid.set': { panels: [{ kind: 'session', sessionId: S }], sessionIds: [S] },
   'workspace.save': { layout: { focusedSessionId: S } },
   'workspace.load': {},
-  'approvals.rules': {},
   'trash.list': {},
   'files.search': { projectId: P, query: 'a' },
   'fs.listDir': { projectId: P, path: '' },
@@ -73,12 +71,11 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'terminal.input': { terminalId: T, data: '\n' },
   'terminal.resize': { terminalId: T, cols: 80, rows: 24 },
   'terminal.restart': { terminalId: T, cols: 80, rows: 24 },
-  'agents.createSession': { projectId: P, cwd, tool: 'claude', permissionPreset: 'ask' },
+  'agents.createSession': { projectId: P, cwd, tool: 'claude' },
   'git.commit': { projectId: P, message: 'commit for the check' },
   'git.checkout': { projectId: P, branch: 'main', dryRun: true },
   'git.push': { projectId: P },
   'attachments.save': { sessionId: S, name: 'a.txt', mime: 'text/plain', dataBase64: 'aGk=' },
-  'approvals.deleteRule': { id: 999999 },
   'agents.send': { sessionId: S, text: 'hi' },
   'apps.errors': { appId: 'no-such-app', projectId: P },
   'apps.inlineViews': { sessionId: S },
@@ -109,7 +106,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'machines.sshHosts': {},
   'host.activity': {},
   'host.sessions': {},
-  'host.hubAuto': {},
   'host.readSession': { sessionId: S },
   'host.recall': { query: 'the check' },
   'mail.inbox': {},
@@ -125,7 +121,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'agents.setSleepPolicy': { afterMinutes: null },
   'projects.createPreview': { name: 'check' },
   'agents.autoCompact': { sessionId: S },
-  'host.setHubAuto': { allowed: false },
   'updates.setAuto': { enabled: false },
   'updates.setAutoApply': { enabled: false },
   'projects.setTrusted': { projectId: P, trusted: true },
@@ -135,7 +130,7 @@ const skipped = (why: string, methods: string[]) => Object.fromEntries(methods.m
 
 const SKIP: Record<string, string> = {
   ...skipped('needs a linked machine, which a headless host does not have (machines.test.ts, links-*.test.ts)', [
-    ...['add', 'probe', 'remove', 'reconnect', 'disconnect', 'setAutoReconnect', 'setConnect', 'need', 'acceptVersions', 'install', 'update', 'cancelUpdate', 'rollback', 'uninstall', 'autostart', 'activity', 'hubAuto'].map((m) => `machines.${m}`),
+    ...['add', 'probe', 'remove', 'reconnect', 'disconnect', 'setAutoReconnect', 'setConnect', 'need', 'acceptVersions', 'install', 'update', 'cancelUpdate', 'rollback', 'uninstall', 'autostart', 'activity'].map((m) => `machines.${m}`),
     'host.hubOffer',
   ]),
   ...skipped('installs, signs in, updates, or ends the host, an agent tool or a process for real', [
@@ -150,7 +145,7 @@ const SKIP: Record<string, string> = {
   ]),
   'fs.watch': 'a stream of changes, not a call with an answer',
   'host.credentials': 'hands out a credential, which only a limited call asks for (links-credentials.test.ts)',
-  'agents.respondApproval': 'needs a pending approval request (covered by smoke.mjs)',
+  'agents.respondApproval': 'needs a pending approval request (a card of its own)',
   'machines.revokeCredential': 'needs a linked machine with another full credential (links-credentials.test.ts)',
   'requests.answer': 'needs a host request, which only a limited call raises while a window shows them (host-requests.test.ts)',
   'agents.answerQuestion': 'needs a pending question request (same reason as the approval one)',

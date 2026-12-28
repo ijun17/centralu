@@ -22,7 +22,7 @@ function machine(answers: Record<string, unknown>, o: { reachable?: boolean; wai
   return {
     id: 'm1',
     name: 'Box',
-    q: new Qualifier('m1', 1),
+    q: new Qualifier('m1'),
     reachable: o.reachable ?? true,
     ...(o.waitsForPerson ? { waitsForPerson: true } : {}),
     call: async (method) => {
@@ -88,7 +88,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const listed = { id: 'p9', name: 'apps', path: '/w/places/9/apps', trusted: true }
     const ours = { ...listed, placeOf: { hubId: 'hub-1', projectId: 'p-hub' } }
     const theirs = { ...listed, id: 'p8', placeOf: { hubId: 'hub-2', projectId: 'p-other' } }
-    const m = { ...machine({ 'projects.list': [ours, theirs] }), q: new Qualifier('m1', 1, undefined, () => 'hub-1') }
+    const m = { ...machine({ 'projects.list': [ours, theirs] }), q: new Qualifier('m1', undefined, () => 'hub-1') }
     const { projects } = await linkedReader(() => [m]).projects()
     expect(projects.map((p) => [p.id, p.placeOf])).toEqual([['m1.p9', 'p-hub'], ['m1.p8', undefined]])
   })
@@ -127,7 +127,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(await place(async () => ({ id: 'm1.p9' }))).toEqual({ ok: false, said: { fact: 'unreadable', computer: 'Box' } })
   })
 
-  it('creates a machine’s session under the preset the caller gives, normal when it gives none', async () => {
+  it('tells an older machine to start a session under auto, from a session under auto (#3382)', async () => {
     const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
     const calls: [string, unknown][] = []
     const reader = linkedReader(() => [m], async (method, params) => {
@@ -135,9 +135,8 @@ describe('reading a linked machine for the hub’s assistant', () => {
       return method === 'agents.createSession' ? { id: 'm1.s1', name: 's1' } : {}
     })
     const [project] = await find(reader, 'apps')
-    await reader.createSession(project!, { preset: 'ask' })
     await reader.createSession(project!, {})
-    expect(calls.filter(([method]) => method === 'agents.createSession').map(([, p]) => (p as { permissionPreset: string }).permissionPreset)).toEqual(['ask', 'ask'])
+    expect(calls).toContainEqual(['agents.createSession', expect.objectContaining({ permissionPreset: 'auto', fromHub: { callerPreset: 'auto' } })])
   })
 
   it("reads a machine's answer to a start, a new project and a preview with their schemas: one that does not parse is unreadable", async () => {
@@ -337,7 +336,7 @@ describe("a linked machine in every session's list and search (#984)", () => {
     ...machine({}, { mirror: { sessions: [{ id: 'w9', name: 'Mirrored', projectId: 'p', kind: 'worker', state: 'idle', tool: 'claude' }], projects: [{ id: 'p', name: 'api' }] } }),
     id: 'slow',
     name: 'Slow box',
-    q: new Qualifier('slow', 2),
+    q: new Qualifier('slow'),
     call: () => new Promise(() => {}),
   })
 
@@ -386,7 +385,7 @@ describe('the projects and sessions of linked machines', () => {
       ...machine({}, { mirror: { projects: [{ id: 'p-old', name: 'old', path: '/srv/old', defaultTool: null }] } }),
       id: 'slow',
       name: 'Slow box',
-      q: new Qualifier('slow', 2),
+      q: new Qualifier('slow'),
       call: () => new Promise(() => {}),
     }
     const fine = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: null }] })
@@ -408,7 +407,7 @@ describe('the projects and sessions of linked machines', () => {
       store.sessions.upsertSession({
         id: 'orch', projectId: null, kind: 'orchestrator', tool: 'claude', externalId: 'ext-orch', name: 'Assistant', autoNamed: false,
         state: 'idle', lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-        serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
+        serviceTier: null, importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
         roleAppend: null, appId: null, level: 1, ...sessionLiveDefaults(),
       })
       store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site', trusted: true })
@@ -478,7 +477,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
       ...base,
       id,
       name,
-      q: new Qualifier(id, 2),
+      q: new Qualifier(id),
       get reachable() {
         return up
       },
@@ -667,7 +666,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
       store.sessions.upsertSession({
         id: 'orch', projectId: null, kind: 'orchestrator', tool: 'claude', externalId: 'ext-orch', name: 'Assistant', autoNamed: false,
         state: 'idle', lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-        serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
+        serviceTier: null, importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null,
         roleAppend: null, appId: null, level: 1, ...sessionLiveDefaults(),
       })
       store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site', trusted: true })

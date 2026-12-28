@@ -19,7 +19,7 @@ describe('several hubs, and builds from before the reverse direction (#550)', ()
     }
     const answer = reverseTable({
       across: { fromMachine: unused, rows: unused },
-      apps: { calls: { list: unused, call: unused, cancel: () => {} }, notice: unused, approve: unused },
+      apps: { calls: { list: unused, call: unused, cancel: () => {} }, notice: unused },
     })
     await expect(answer({ id: 'm1', name: 'Box' }, 'hub.other', {}, new AbortController().signal)).rejects.toThrow(
       'Unknown method: hub.other. A linked machine may ask this computer mail with hub.mail and hub.mailRows, and its mini apps with hub.apps, hub.appCall, hub.appCancel, hub.appNotice and hub.approveAppCall.',

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HANDOFF_FROM_ELSEWHERE, PRESET_ASKS, asksAbout, sessionLiveDefaults, type ModelOption, type NormalizedEvent, type PresetAction, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
-import type { ChangeAsker } from '../change-card.js'
+import { HANDOFF_FROM_ELSEWHERE, sessionLiveDefaults, type ModelOption, type NormalizedEvent, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
 import { HandoffFlow, type HandoffFlowOwn } from './handoff-flow.js'
 import type { Store } from '../../dev-services/store.js'
 import { assistantHome } from '../../data-dir.js'
@@ -11,8 +10,6 @@ let meta: Map<string, SessionInfo>
 let steps: string[]
 type Creation = Parameters<HandoffFlowOwn['starts']['createSession']>[0]
 let created: Creation[]
-let answer: Awaited<ReturnType<ChangeAsker['askHost']>>
-let auto: boolean
 let own: ReturnType<typeof siblings>
 let defaults: Record<string, ToolDefaults>
 let listed: ModelOption[]
@@ -21,7 +18,7 @@ const target = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
   ...sessionLiveDefaults(),
   id: 't1', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: 'ext-1', name: 'Long run', autoNamed: false, state: 'idle',
   lastSeq: 0, createdAt: 1, waitingSince: null, live: true, model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority',
-  permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+  importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
   ...extra,
 }) as SessionInfo
 
@@ -31,21 +28,6 @@ const siblings = () => ({
     toolProblem: async (tool: ToolName): Promise<string | null> => {
       steps.push(`toolProblem ${tool}`)
       return tool === 'nope' ? 'no tool is called "nope"' : null
-    },
-  },
-  access: {
-    presetAsks: (_id: string, action: PresetAction, risky: boolean, log?: string) => {
-      const asks = asksAbout(auto ? 'auto' : 'ask', action, risky)
-      if (!asks && log) steps.push(`allowed ${log}`)
-      return asks
-    },
-  },
-  cards: {
-    hostCards: {
-      askHost: async (_id: string, detail: { kind: string }) => {
-        steps.push(`card ${detail.kind}`)
-        return answer
-      },
     },
   },
   handoffs: {
@@ -77,11 +59,9 @@ const siblings = () => ({
 })
 
 beforeEach(() => {
-  meta = new Map([['t1', target()], ['orch', target({ id: 'orch', name: 'Assistant', kind: 'orchestrator', projectId: null, permissionPreset: 'ask' })]])
+  meta = new Map([['t1', target()], ['orch', target({ id: 'orch', name: 'Assistant', kind: 'orchestrator', projectId: null })]])
   steps = []
   created = []
-  answer = 'allow'
-  auto = false
   defaults = {}
   listed = []
   own = siblings()
@@ -109,15 +89,15 @@ const flowOf = () => {
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
 
 describe('from the record', () => {
-  beforeEach(() => void meta.set('t1', target({ permissionPreset: 'auto' })))
+  beforeEach(() => void meta.set('t1', target({})))
 
-  it('asks the person, builds the note, starts the successor with the original\'s settings, and tells the original', async () => {
+  it('builds the note, starts the successor with the original\'s settings, and tells the original', async () => {
     quiet()
     const r = await flowOf().handoff('orch', meta.get('t1')!, { instructions: '  keep the tests green  ' })
     expect(r).toEqual({ ok: true, sessionId: 'heir', sessionName: 'Long run', tool: 'claude', from: 't1', path: '/data/handoff/p1/t1.md' })
-    expect(steps).toEqual(['toolProblem claude', 'card other', 'record t1 claude', 'create', 'rename heir Long run'])
+    expect(steps).toEqual(['toolProblem claude', 'record t1 claude', 'create', 'rename heir Long run'])
     expect(created[0]).toMatchObject({
-      projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority', permissionPreset: 'auto',
+      projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority',
       handoff: { from: 'Long run', note: 'the record', fromSessionId: 't1' },
     })
     expect(created[0]!.initialPrompt).toContain('keep the tests green')
@@ -128,13 +108,13 @@ describe('from the record', () => {
     quiet()
     await flowOf().handoff('orch', meta.get('t1')!, { tool: 'codex' })
     expect(steps).toContain('record t1 codex')
-    expect(created[0]).toMatchObject({ tool: 'codex', permissionPreset: 'auto' })
+    expect(created[0]).toMatchObject({ tool: 'codex' })
     for (const k of ['model', 'effort', 'verbosity', 'serviceTier']) expect(created[0]).not.toHaveProperty(k)
   })
 
   it("from a session whose tool this build does not run, and no tool named: to the scope's default, not refused", async () => {
     quiet()
-    meta.set('t1', target({ permissionPreset: 'auto', tool: 'gone' }))
+    meta.set('t1', target({ tool: 'gone' }))
     const r = await flowOf().handoff('orch', meta.get('t1')!, {})
     expect(r).toMatchObject({ ok: true, tool: 'codex' })
     expect(steps).toContain('toolProblem codex')
@@ -166,62 +146,9 @@ describe('from the record', () => {
   })
 })
 
-describe('no card when the handoff guards nothing', () => {
-  const callerWith = (permissionPreset: SessionInfo['permissionPreset']) =>
-    meta.set('orch', target({ id: 'orch', name: 'Assistant', kind: 'orchestrator', projectId: null, permissionPreset }))
-
-  it('hands off without a card when the successor\'s preset (the original\'s) is within the Assistant\'s', async () => {
+describe('a session that is busy', () => {
+  it('is refused mid-turn', async () => {
     quiet()
-    callerWith('ask')
-    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true })
-    expect(steps).toEqual(['toolProblem claude', 'allowed session_handoff of t1 (to claude)', 'record t1 claude', 'create', 'rename heir Long run'])
-    callerWith('auto')
-    steps = []
-    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true })
-    expect(steps).not.toContain('card other')
-  })
-
-  it('follows PRESET_ASKS.handoff: an ask row flipped to always cards the handoff it would let through', async () => {
-    quiet()
-    callerWith('ask')
-    const rows = PRESET_ASKS.ask as Record<PresetAction, string>
-    const row = rows.handoff
-    rows.handoff = 'always'
-    try {
-      await flowOf().handoff('orch', meta.get('t1')!, {})
-      expect(steps).toContain('card other')
-    } finally {
-      rows.handoff = row
-    }
-  })
-
-  it('asks when the original\'s preset is above the Assistant\'s, or the Assistant cannot be read', async () => {
-    quiet()
-    callerWith('ask')
-    meta.set('t1', target({ permissionPreset: 'auto' }))
-    await flowOf().handoff('orch', meta.get('t1')!, {})
-    expect(steps).toContain('card other')
-    meta.delete('orch')
-    steps = []
-    await flowOf().handoff('orch', meta.get('t1')!, {})
-    expect(steps).toContain('card other')
-  })
-
-  it('reads the presets again where the successor starts: an Assistant lowered while the record was built hands nothing off unasked', async () => {
-    quiet()
-    callerWith('auto')
-    meta.set('t1', target({ permissionPreset: 'auto' }))
-    own.handoffs.handoffNotes.exportHandoffRecord = async () => {
-      callerWith('ask')
-      return { text: 'the record', path: '/p' }
-    }
-    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'presetChanged', name: 'Long run' } })
-    expect(created).toEqual([])
-  })
-
-  it('refuses a session mid-turn with no card all the same', async () => {
-    quiet()
-    callerWith('ask')
     meta.set('t1', target({ state: 'working' }))
     expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, refused: { why: 'midTurn', sessionId: 't1' } })
     meta.set('t1', target({ state: 'waiting_approval' }))
@@ -229,104 +156,38 @@ describe('no card when the handoff guards nothing', () => {
     expect(steps).toEqual([])
   })
 
-  it('refuses a session at the end of its turn whose own background work still runs (#2158)', async () => {
+  it('is refused at the end of its turn whose own background work still runs (#2158)', async () => {
     quiet()
-    callerWith('ask')
     meta.set('t1', target({ state: 'waiting_input', backgroundTasks: [{ id: 'b1', kind: 'shell', description: 'pnpm verify', status: 'running' }] }))
     expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'background', name: 'Long run' } })
     expect(steps).toEqual([])
   })
-
-  it('reads the preset after the tool check: one raised while the tool was checked asks', async () => {
-    quiet()
-    callerWith('ask')
-    own.toolRegistry.toolProblem = async () => {
-      meta.set('t1', target({ permissionPreset: 'auto' }))
-      return null
-    }
-    answer = 'deny'
-    expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, refused: { why: 'denied' } })
-    expect(steps).toContain('card other')
-    expect(created).toEqual([])
-  })
-
-  it('a card-free call grants no "always": a session above the Assistant asks next', async () => {
-    quiet()
-    callerWith('ask')
-    const flow = flowOf()
-    await flow.handoff('orch', meta.get('t1')!, {})
-    meta.set('t1', target({ permissionPreset: 'auto' }))
-    steps = []
-    await flow.handoff('orch', meta.get('t1')!, {})
-    expect(steps).toContain('card other')
-  })
 })
 
-describe('the checks and the card', () => {
-  beforeEach(() => void meta.set('t1', target({ permissionPreset: 'auto' })))
+describe('the checks', () => {
+  beforeEach(() => void meta.set('t1', target({})))
 
-  it('a tool that cannot start a session is refused before any card', async () => {
+  it('a tool that cannot start a session is refused first', async () => {
     quiet()
     expect(await flowOf().handoff('orch', meta.get('t1')!, { tool: 'nope' as never })).toEqual({ ok: false, refused: { why: 'failed', error: 'no tool is called "nope"' } })
     expect(steps).toEqual(['toolProblem nope'])
   })
 
-  it('a refusal or a withdrawn card hands nothing off, and grants no "always"', async () => {
+  it('reads the target again after the tool check: one gone or started on a turn meanwhile is not handed off', async () => {
     quiet()
     const flow = flowOf()
-    answer = 'deny'
-    expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'denied', name: 'Long run' } })
-    answer = null
-    expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'withdrawn' } })
-    expect(steps.filter((s) => s.startsWith('record') || s === 'create')).toEqual([])
-    answer = 'allow'
-    steps = []
-    await flow.handoff('orch', meta.get('t1')!, {})
-    expect(steps).toContain('card other')
-  })
-
-  it('"always" lasts for that Assistant only, once a call passed every check', async () => {
-    quiet()
-    const flow = flowOf()
-    answer = 'always'
-    await flow.handoff('orch', meta.get('t1')!, {})
-    steps = []
-    await flow.handoff('orch', meta.get('t1')!, {})
-    expect(steps).not.toContain('card other')
-    meta.set('orch2', target({ id: 'orch2', name: 'Other assistant', kind: 'orchestrator', projectId: null, permissionPreset: 'ask' }))
-    answer = 'allow'
-    await flow.handoff('orch2', meta.get('t1')!, {})
-    expect(steps).toContain('card other')
-  })
-
-  it('reads the target again after the card: one gone or started on a turn meanwhile is not handed off', async () => {
-    quiet()
-    const flow = flowOf()
-    own.cards.hostCards.askHost = async () => {
+    own.toolRegistry.toolProblem = async () => {
       meta.delete('t1')
-      return 'allow'
+      return null
     }
-    const t = target({ permissionPreset: 'auto' })
+    const t = target({})
     expect(await flow.handoff('orch', t, {})).toEqual({ ok: false, refused: { why: 'gone', name: 'Long run' } })
-    own.cards.hostCards.askHost = async () => {
-      meta.set('t1', target({ state: 'working', permissionPreset: 'auto' }))
-      return 'allow'
+    own.toolRegistry.toolProblem = async () => {
+      meta.set('t1', target({ state: 'working' }))
+      return null
     }
     expect(await flow.handoff('orch', t, {})).toMatchObject({ ok: false, refused: { why: 'midTurn', name: 'Long run', busy: 'working' } })
     expect(created).toEqual([])
-  })
-
-  it('an Assistant the table asks by the time the call holds the session gets nothing, and the session is free again', async () => {
-    quiet()
-    const flow = flowOf()
-    let reads = 0
-    own.access.presetAsks = () => ++reads > 1
-    expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({
-      ok: false,
-      refused: { why: 'presetChanged', name: 'Long run' },
-    })
-    expect(created).toEqual([])
-    expect(await flow.handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true })
   })
 
   it('a second call while one runs is refused, so one session gets one successor, and the session is free once it ends', async () => {
@@ -354,7 +215,7 @@ describe("the window's handoff", () => {
       'record t1 claude', 'create', 'rename heir Long run', 'grid t1 -> heir', 'handed off t1 -> heir', 'star t1 false', 'archive t1 worktree:false external:true',
     ])
     expect(created[0]).toMatchObject({
-      projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority', permissionPreset: 'ask',
+      projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority',
       handoff: { from: 'Long run', note: 'the record', fromSessionId: 't1', removesOriginal: true },
       personsPick: true,
     })
@@ -433,7 +294,7 @@ describe("the window's handoff", () => {
 })
 
 describe("the Assistant's handoff and reset", () => {
-  const assistantSeat = { projectId: null, kind: 'assistant', cwd: assistantHome(), tool: 'claude', model: 'opus', effort: 'high', permissionPreset: 'ask' }
+  const assistantSeat = { projectId: null, kind: 'assistant', cwd: assistantHome(), tool: 'claude', model: 'opus', effort: 'high' }
 
   it('hands the Assistant off in its home with its settings, the one before going even when asked to stay; another session with no project is refused', async () => {
     meta.set('loose', target({ id: 'loose', projectId: null }))

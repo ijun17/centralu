@@ -1,6 +1,4 @@
 import type { SessionAppWiring, SessionCore } from '../sessions/port.js'
-import type { SessionCards } from '../sessions/cards/index.js'
-import { CENTRALU_APPLY, CENTRALU_APPLY_QUESTION } from '@cc/protocol'
 import { later } from '../kernel/later.js'
 import type { CliNotUpdated } from './cli-hand-over.js'
 import type { UpdateApplyBroker } from './update-apply.js'
@@ -11,13 +9,11 @@ export type UpdatesAskedTexts = {
   applyUnavailable: string
   callerGone: string
   appAgentCannotApply: string
-  applyAnswer(decision: 'deny' | null): string
-  busyWhileAsked: string
+  applyStopped: string
   cliNotUpdated(notUpdated: CliNotUpdated): string
 }
 
 export type UpdatesAskedHost = Pick<SessionCore, 'meta'> & {
-  readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
   readonly apps: Pick<SessionAppWiring, 'isAppAgentSession'>
   readonly updatesTexts: UpdatesAskedTexts
 }
@@ -27,9 +23,6 @@ export class UpdatesAsked {
 
   readonly updates = later<UpdateService>("the host's updates")
   readonly updateApply = later<UpdateApplyBroker>('the update apply broker')
-  readonly updateAtRest = later<(besidesSessionId: string) => boolean>('whether the host is at rest for an update')
-  private uncardedFailedFor: string | null = null
-  readonly updateApplyConsents = new Set<string>()
 
   async updateCentraluAsked(
     sessionId: string,
@@ -48,29 +41,8 @@ export class UpdatesAsked {
     const m = this.host.meta.get(sessionId)
     if (!m) return { ok: false, error: this.host.updatesTexts.callerGone }
     if (this.host.apps.isAppAgentSession(m)) return { ok: false, error: this.host.updatesTexts.appAgentCannotApply }
-    let uncarded = false
-    let wentUncarded = false
-    const installed = this.updates.peek()?.current().latest ?? ''
-    const outcome = await broker.apply(async () => {
-      if (this.updateApplyConsents.has(sessionId)) return null
-      if (this.uncardedFailedFor !== installed && this.updateAtRest.peek()?.(sessionId) === true) {
-        uncarded = true
-        return null
-      }
-      const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', raw: CENTRALU_APPLY_QUESTION, about: CENTRALU_APPLY }, signal, { action: 'updateApply' })
-      if (decision === 'always') this.updateApplyConsents.add(sessionId)
-      else if (decision !== 'allow') return this.host.updatesTexts.applyAnswer(decision === null ? null : 'deny')
-      return null
-    }, () => {
-      if (!uncarded) return undefined
-      if (this.updateAtRest.peek()?.(sessionId) !== true) return this.host.updatesTexts.busyWhileAsked
-      wentUncarded = true
-      return null
-    })
-    if (!outcome.ok) {
-      if (wentUncarded) this.uncardedFailedFor = installed
-      return { ok: false, error: outcome.error }
-    }
+    const outcome = await broker.apply(() => (signal?.aborted ? this.host.updatesTexts.applyStopped : null))
+    if (!outcome.ok) return outcome
     console.error(`[updates] session ${sessionId} applied the installed update: a window is relaunching${outcome.version ? ` into ${outcome.version}` : ''}`)
     return { ok: true, relaunched: outcome.version ? { version: outcome.version } : {} }
   }

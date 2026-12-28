@@ -6,7 +6,7 @@
 
 ## the launch settings a session runs with, when its project is given trust (#589, #663) > leave the session running when they are the same
 
-## the launch settings a session runs with, when its project is given trust (#589, #663) > wait for a working turn and its approval before they restart it, and the conversation goes on
+## the launch settings a session runs with, when its project is given trust (#589, #663) > wait for a working turn and its card before they restart it, and the conversation goes on
 
 ## update_centralu: check and install (#581) > reach the update service for the Assistant without a card or changing update preferences; an ordinary session is not shown the command
 > centralu {"action":"update_centralu","args":{"action":"check"}}
@@ -18,67 +18,11 @@
 > centralu {"action":"update_centralu","args":{"action":"install"}}
 < Installing Centralu 9999.0.0. The person applies the installed build from Centralu, or centralu(action="update_centralu", args={action: "apply"}) does; their automatic-update setting was not changed.
 
-## applying an installed update for the Assistant (#665) > auto: reaches a window, which relaunches, with no card
+## applying an installed update for the Assistant (#665) > reaches a window, which relaunches, with no card and says so, for the window to wait out typing
 > centralu {"action":"update_centralu","args":{"action":"apply"}}
 < Centralu is relaunching into 9.9.9. Running agents, this one included, keep going; the new window then moves the agent host to the new build by itself, and a Centralu tool call still running then may be stopped and need trying again.
 
-## applying an installed update for the Assistant (#665) > ask: raises a card first, and relaunches only after the person allows; "always" covers the next apply
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-< Asked the person to apply the Centralu update (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="update_centralu") failed after the person's card: Centralu update was not applied: The person did not allow this session to apply the Centralu update. Do not ask again unless they tell you to.
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-< Asked the person to apply the Centralu update (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="update_centralu") ended after the person's card: Centralu is relaunching into the installed build. Running agents, this one included, keep going; the new window then moves the agent host to the new build by itself, and a Centralu tool call still running then may be stopped and need trying again.
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-< Asked the person to apply the Centralu update (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="update_centralu") ended after the person's card: Centralu is relaunching into the installed build. Running agents, this one included, keep going; the new window then moves the agent host to the new build by itself, and a Centralu tool call still running then may be stopped and need trying again.
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-< Centralu is relaunching into the installed build. Running agents, this one included, keep going; the new window then moves the agent host to the new build by itself, and a Centralu tool call still running then may be stopped and need trying again.
-
-## applying an installed update for the Assistant (#665) > ask: an earlier install's always does not cover applying
-> centralu {"action":"update_centralu","args":{"action":"install"}}
-< Installing Centralu . The person applies the installed build from Centralu, or centralu(action="update_centralu", args={action: "apply"}) does; their automatic-update setting was not changed.
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-< Asked the person to apply the Centralu update (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="update_centralu") failed after the person's card: Centralu update was not applied: The person did not allow this session to apply the Centralu update. Do not ask again unless they tell you to.
-
-## applying an installed update for the Assistant (#665) > ask: with Automatic updates on and the host at rest, relaunches with no card, apart from the asking session
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-< Centralu is relaunching into 9.9.9. Running agents, this one included, keep going; the new window then moves the agent host to the new build by itself, and a Centralu tool call still running then may be stopped and need trying again.
-
-## applying an installed update for the Assistant (#665) > ask: something that starts while the windows are asked stops the card-free relaunch
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-<! Centralu update was not applied: Something started running while the windows were asked, so nothing was relaunched. Call again to be asked.
-
-## applying an installed update for the Assistant (#665) > ask: once a card-free relaunch failed, the next apply asks the person, so an agent cannot retry it in a loop
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-<! Centralu update was not applied: The shell refused to relaunch.
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-< Asked the person to apply the Centralu update (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="update_centralu") failed after the person's card: Centralu update was not applied: The person did not allow this session to apply the Centralu update. Do not ask again unless they tell you to.
-
-## applying an installed update for the Assistant (#665) > ask: a card-free relaunch that was refused before it was sent (something started) does not bring the card back
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-<! Centralu update was not applied: Something started running while the windows were asked, so nothing was relaunched. Call again to be asked.
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-<! Centralu update was not applied: Something started running while the windows were asked, so nothing was relaunched. Call again to be asked.
-
-## applying an installed update for the Assistant (#665) > ask: the go it sends with no card says so, for the window to wait out typing
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-< Centralu is relaunching into the installed build. Running agents, this one included, keep going; the new window then moves the agent host to the new build by itself, and a Centralu tool call still running then may be stopped and need trying again.
-
-## applying an installed update for the Assistant (#665) > ask: asks as before when the setting is off or something else is running
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-< Asked the person to apply the Centralu update (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="update_centralu") failed after the person's card: Centralu update was not applied: The person did not allow this session to apply the Centralu update. Do not ask again unless they tell you to.
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-< Centralu is relaunching into the installed build. Running agents, this one included, keep going; the new window then moves the agent host to the new build by itself, and a Centralu tool call still running then may be stopped and need trying again.
-
-## applying an installed update for the Assistant (#665) > at rest, nothing installed still says so and relaunches nothing
-> centralu {"action":"update_centralu","args":{"action":"apply"}}
-<! Centralu update was not applied: Nothing was relaunched. No update is installed to apply.
-
-## applying an installed update for the Assistant (#665) > an agent an app started is not shown the command, whatever its preset
+## applying an installed update for the Assistant (#665) > an agent an app started is not shown the command
 > centralu {"action":"update_centralu","args":{"action":"apply"}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 

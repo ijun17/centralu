@@ -3,10 +3,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { isAppCall } from '@cc/protocol'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, AppCallOpts, AppToolResult, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { storeRunLedger, Miniapps, miniappNameOf, wireResources, wireUsedIn } from '../miniapps/miniapps.test-helpers.js'
+import { storeRunLedger, Miniapps, wireResources, wireUsedIn } from '../miniapps/miniapps.test-helpers.js'
 import type { RuntimeTiming } from '../miniapps/port.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -50,7 +49,6 @@ export class WorldTimers {
 export class FakeHandle implements SessionHandle {
   readonly externalId: string
   readonly sent: string[] = []
-  readonly answered: { requestId: string; decision: string }[] = []
   interrupted = false
   disposed = false
   closing: Promise<void> | null = null
@@ -67,10 +65,6 @@ export class FakeHandle implements SessionHandle {
   send(text: string) {
     this.sent.push(text)
     this.timers.after(this.answerDelayMs, () => this.onSend(this, text))
-  }
-  respondApproval(requestId: string, decision: string) {
-    this.answered.push({ requestId, decision })
-    return true
   }
   interrupt() {
     this.interrupted = true
@@ -133,7 +127,6 @@ export type BrokerWorld = {
   rpc: ReturnType<typeof createRpcHandler>
   events: NormalizedEvent[]
   projectId: string
-  answerAppCalls: 'allow' | 'deny' | null
   plant(id: string, uses: Record<string, unknown>): string
   plantHooks(id: string, hook: 'answers' | 'hangs' | 'refuses', points: readonly string[], folder?: string): void
   breakHooks(id: string): void
@@ -162,23 +155,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     ['codex', codex],
   ])
   const events: NormalizedEvent[] = []
-  const made: { w?: BrokerWorld } = {}
-  const openCalls = new Map<string, string[]>()
-  const onEvent = (e: NormalizedEvent) => {
-    events.push(e)
-    const world = made.w
-    if (e.type === 'approval_request' && e.detail.kind === 'other' && isAppCall(e.detail) && world?.answerAppCalls) {
-      const raw = e.detail.raw
-      if ((openCalls.get(e.sessionId) ?? []).some((start) => raw.startsWith(start))) {
-        const answer = world.answerAppCalls
-        timers.after(5, () => {
-          try {
-            world.mgr.inputs.respondApproval(e.sessionId, e.requestId, answer)
-          } catch {}
-        })
-      }
-    }
-  }
+  const onEvent = (e: NormalizedEvent) => void events.push(e)
   const mgr = testHost(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
   const usedIn = wireUsedIn(store.settings)
@@ -198,7 +175,6 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
   const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
   const w: BrokerWorld = {
-    answerAppCalls: 'allow',
     root,
     repo,
     dataRoot,
@@ -232,11 +208,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
       return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { t: string }) : []
     },
     appCall(session, server, tool, args, opts = {}) {
-      const start = `${miniappNameOf(server)}: ${tool} `
-      const open = openCalls.get(session.id) ?? []
-      openCalls.set(session.id, open)
-      open.push(start)
-      return mgr.apps.sessionAppsHub()!.liveFor(session.id)!.call(server, tool, args, opts).finally(() => void open.splice(open.indexOf(start), 1))
+      return mgr.apps.sessionAppsHub()!.liveFor(session.id)!.call(server, tool, args, opts)
     },
     callFromSession(session, server, args, signal) {
       return w.appCall(session, server, 'ask_broker', { mode: 'run', ...args }, signal ? { signal } : {})
@@ -252,6 +224,5 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
       rmSync(root, { recursive: true, force: true })
     },
   }
-  made.w = w
   return w
 }

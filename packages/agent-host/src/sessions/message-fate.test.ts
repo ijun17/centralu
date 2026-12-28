@@ -166,8 +166,9 @@ class Session {
         this.own++
         return void host.cards.hostCards.askHost(this.id, { kind: 'other', raw: 'May I?' }).then(() => this.own--)
       case 'answer': {
-        const card = host.table.sessionInfo(this.id)?.pendingApproval
-        return card ? void host.inputs.respondApproval(this.id, card.requestId, 'allow') : undefined
+        const { pendingApproval: card, pendingQuestions: [question] = [] } = host.table.sessionInfo(this.id) ?? {}
+        if (card) return void host.inputs.respondApproval(this.id, card.requestId, 'allow')
+        return question ? host.inputs.answerQuestion(this.id, question.requestId, [{ question: 'Which?', answers: ['A'] }]) : undefined
       }
       case 'crash': return tool?.crash()
       case 'pick':
@@ -195,8 +196,9 @@ class Session {
   cards(): void {
     const m = this.w.host.table.sessionInfo(this.id)
     if (!m || this.going) return
-    const waits = [...(tools.get(this.id)?.cards ?? []), ...Array.from({ length: this.own }, () => "Centralu's")]
-    if ((m.pendingApproval !== null) !== (waits.length > 0)) this.breaks('card', `shown ${m.pendingApproval?.requestId ?? 'none'}, waiting: ${waits.join(', ') || 'none'}`)
+    if ((m.pendingApproval !== null) !== (this.own > 0)) this.breaks('card', `shown ${m.pendingApproval?.requestId ?? 'none'}, ${this.own} of Centralu's waiting`)
+    const asked = tools.get(this.id)?.cards.size ?? 0
+    if (m.pendingQuestions.length !== asked) this.breaks('card', `${m.pendingQuestions.length} questions shown, ${asked} waiting`)
   }
 
   private lastRow = 0
@@ -268,7 +270,7 @@ async function play(all: Run[]): Promise<{ broken: string[]; taken: number; back
   const project = await trustedProject(host, place.path)
   for (const run of all) {
     const s = new Session(run, { host, closing })
-    s.id = (await host.starts.createSession({ projectId: project.id, cwd: place.path, tool: run.tool, permissionPreset: 'ask' })).id
+    s.id = (await host.starts.createSession({ projectId: project.id, cwd: place.path, tool: run.tool })).id
     sessions.set(s.id, s)
     bySeed.set(String(run.seed), s)
   }
@@ -318,7 +320,7 @@ it.each([[false, 1], [true, 0]])('a mail on its way as the host is killed while 
   }
   const killed = start()
   const project = await trustedProject(killed.host, place.path)
-  const session = async () => (await killed.host.starts.createSession({ projectId: project.id, cwd: place.path, tool: 'codex', permissionPreset: 'ask' })).id
+  const session = async () => (await killed.host.starts.createSession({ projectId: project.id, cwd: place.path, tool: 'codex' })).id
   const [asker, id] = [await session(), await session()]
   killed.mail.mailbox.send(addressOf(asker), { to: addressOf(id), text: 'fix it', needsReply: true })
   void killed.mail.delivery.process(addressOf(id))

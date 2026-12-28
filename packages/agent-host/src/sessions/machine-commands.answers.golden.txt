@@ -171,7 +171,7 @@ Now:
 < Asked the person to unlink "Laptop" (a card in their window). You are told when they answer; end your turn.
 ! notice: centralu(action="remove_machine") ended after the person's card: Removed "Laptop" [laptop] from this computer's linked machines. Nothing on it changed.
 
-## remove_machine > removes nothing when the person denies it, and asks again under auto
+## remove_machine > removes nothing when the person denies it
 ? card: Remove the linked machine Laptop (me@laptop)? Its sessions and projects leave this computer's lists, and what this computer let its sessions ask is forgotten. Nothing on Laptop changes: its sessions keep running there, and adding it again lists them again.
 > centralu {"action":"remove_machine","args":{"machine":"laptop"}}
 < Asked the person to unlink "laptop" (a card in their window). You are told when they answer; end your turn.
@@ -349,7 +349,7 @@ Now:
 ? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one; what runs there could not be read, so a turn in progress may be lost), starts the new one, and puts the old one back if it does not answer in 30 s.
 ! notice: centralu(action="install_machine") failed after the person's card: Nothing changed: fatal: invalid reference: main.
 
-## rollback_machine > asks again under auto, and "always" rolls back this one and remembers nothing
+## rollback_machine > asks each time, and "always" rolls back this one and remembers nothing
 ? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
 > centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
 < Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.

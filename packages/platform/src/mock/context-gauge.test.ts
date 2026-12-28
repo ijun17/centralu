@@ -7,7 +7,7 @@ describe('the mock context gauge', () => {
     const mock = createMockPlatform()
     try {
       const p = await trustedProject(mock.projects, '/tmp/context-gauge')
-      const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+      const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude' })
       const context = async () => (await mock.sessions.list()).find((x) => x.id === s.id)!.context
 
       mock.emit({ type: 'compaction', sessionId: s.id, failed: false, before: 964_000, after: 8_800 })

@@ -36,9 +36,6 @@ class Handle implements SessionHandle {
   finish() {
     this.emit({ type: 'turn_complete', sessionId: this.sessionId })
   }
-  respondApproval() {
-    return true
-  }
   interrupt() {
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })
   }
@@ -105,7 +102,7 @@ async function updated(cut: number, idle: number) {
   const ids = { cut: [] as string[], idle: [] as string[] }
   for (let i = 0; i < cut + idle; i++) {
     const p = (await trustedProject(a.rpc, dir(`wakes-p${i}-`))) as { id: string }
-    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir(`wakes-c${i}-`), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir(`wakes-c${i}-`), tool: 'claude' })) as { id: string }
     await a.mgr.inputs.send(s.id, 'hello')
     const h = a.adapter.handles.get(s.id)!
     if (i < cut) {

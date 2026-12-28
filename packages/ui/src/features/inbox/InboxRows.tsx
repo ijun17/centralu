@@ -18,7 +18,6 @@ const GROUPS = [
 export function InboxRows({
   list,
   cursor,
-  settled,
   show,
   openSession,
   everythingOpen,
@@ -26,7 +25,6 @@ export function InboxRows({
 }: {
   list: readonly InboxRow[]
   cursor: number
-  settled: boolean
   show: (row: InboxRow, place: number) => void
   openSession: (id: string) => void
   everythingOpen: boolean
@@ -53,7 +51,6 @@ export function InboxRows({
                 row={row}
                 active={place === cursor}
                 leaving={place === null}
-                settled={settled}
                 onShow={() => place !== null && show(row, place)}
                 onOpen={() => openSession(row.mail.id)}
               />

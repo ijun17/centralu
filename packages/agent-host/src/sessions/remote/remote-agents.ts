@@ -1,6 +1,6 @@
 import type { RemoteStartTexts, StartTexts } from '../start-facts.js'
 import { randomUUID } from 'node:crypto'
-import { presetWithin, readPreset, UNKNOWN_PRESET, type PermissionPreset, displayName, isAssistantKind } from '@cc/protocol'
+import { displayName, isAssistantKind } from '@cc/protocol'
 import type { LinkedProject, LinkedSessions } from '../../kernel/linked-sessions.js'
 import type { OrchestratedSession } from '../../kernel/linked-sessions.js'
 import { readJsonObjects } from '../../kernel/json.js'
@@ -21,7 +21,6 @@ export type RemoteAgent = {
   tool: string
   project: string
   worktree?: string
-  preset?: PermissionPreset
   startedAt: number
 }
 
@@ -29,8 +28,6 @@ type StoredRemoteAgent = RemoteAgent & { owed?: unknown; whose?: unknown; given?
 const LEGACY = ['owed', 'whose', 'given', 'queued', 'sent', 'turn'] as const
 
 export type LinkedEvent = { type: string; sessionId?: unknown; machineId?: unknown; to?: unknown }
-
-export const REMOTE_PRESET: PermissionPreset = 'ask'
 
 export type RemoteAgentsHost = Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> & Pick<HostValues, 'linkedReader'> & { readonly remoteTexts: RemoteStartTexts; readonly startTexts: StartTexts }
 
@@ -126,7 +123,7 @@ export class RemoteAgents {
     const target: Target = 'placeOf' in found ? { ...found, branch: agentBranch(basis, randomUUID()) } : found
     const branch = 'branch' in target ? target.branch : undefined
     const name = given ?? agentName(basis)
-    return this.makeChild(callerId, opts, { machine, target, tool, ...(name ? { name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fellBack ? { fellBack } : {}), ...(branch ? { branch } : {}), preset: this.callerPreset(callerId) }, reader)
+    return this.makeChild(callerId, opts, { machine, target, tool, ...(name ? { name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fellBack ? { fellBack } : {}), ...(branch ? { branch } : {}) }, reader)
   }
 
   private async projectThere(target: Target, machine: { id: string; name: string }, reader: LinkedSessions): Promise<{ project: LinkedProject; placeNote?: string } | { error: string }> {
@@ -143,7 +140,6 @@ export class RemoteAgents {
     c: {
       machine: { id: string; name: string }; target: Target; tool: string; name?: string; model?: string; effort?: string; branch?: string
       fellBack?: string
-      preset: PermissionPreset
     },
     reader: LinkedSessions,
   ): Promise<ChildRunResult> {
@@ -153,22 +149,14 @@ export class RemoteAgents {
     const made = await reader.createSession(at.project, {
       tool: tool,
       ...(name ? { name } : {}),
-      preset: REMOTE_PRESET,
-      callerPreset: c.preset,
       ...(opts.startTexts ? { startTexts: opts.startTexts } : {}),
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
     })
     if (!made.ok) return { ok: false, error: this.texts.notMade(tool, machine.name, made.said) }
-    const childPreset: PermissionPreset = made.preset ?? REMOTE_PRESET
-    const now = this.callerPreset(callerId)
-    if (!presetWithin(childPreset, now)) {
-      const gone = await reader.deleteSession(made.sessionId)
-      return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, now, preset: childPreset, ...(gone.ok ? {} : { kept: 'said' in gone ? gone.said : { fact: 'refused', computer: machine.name, why: 'starred' } }) }) }
-    }
     const rec: RemoteAgent = {
       sessionId: made.sessionId, callerId, machineId: machine.id, machine: machine.name, name: made.name, tool,
-      project: at.project.name, ...(branch ? { worktree: branch } : {}), startedAt: Date.now(), preset: childPreset,
+      project: at.project.name, ...(branch ? { worktree: branch } : {}), startedAt: Date.now(),
     }
     this.save([...this.records(), rec])
     this.owned(rec.sessionId, callerId)
@@ -181,7 +169,6 @@ export class RemoteAgents {
       at.placeNote ?? '',
       model || effort ? this.texts.modelUnchecked(machine.name, model, effort) : '',
       opts.lsp ? this.texts.lspNotPassed(machine.name) : '',
-      c.preset === 'auto' && made.preset ? this.texts.autoNote(machine.name, made.preset === 'auto' ? { auto: true } : { auto: false, withheld: 'machine_off' }) : '',
     ].filter(Boolean).join('; ')
     return { ok: true, state: 'working', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, taskMail: sent.messageId, ...(notes ? { notice: notes } : {}) }
   }
@@ -214,7 +201,7 @@ export class RemoteAgents {
     this.loaded ??= readJsonObjects<StoredRemoteAgent>(
       this.host.store.settings.remoteAgents(),
       (x) => typeof x.sessionId === 'string' && typeof x.callerId === 'string' && typeof x.machineId === 'string',
-    ).map((r) => (r.preset === undefined ? r : { ...r, preset: readPreset(r.preset) }))
+    )
     return this.loaded
   }
 
@@ -229,9 +216,5 @@ export class RemoteAgents {
     this.save(this.records().filter((r) => r.sessionId !== sessionId))
     const reader = this.host.linkedReader()
     if (reader && !reader.machineLinked(rec.machineId)) this.modules().mail.view.linkedMail?.gone(sessionId)
-  }
-
-  private callerPreset(callerId: string): PermissionPreset {
-    return this.host.meta.get(callerId)?.permissionPreset ?? UNKNOWN_PRESET
   }
 }

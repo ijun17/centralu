@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { inTurn } from '../idle.js'
-import type { PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 
 describe('child sessions and the machine (#686)', () => {
@@ -15,8 +14,8 @@ describe('child sessions and the machine (#686)', () => {
   const claude = () => w.adapters.get('claude')!
   const handleOf = (id: string) => claude().handles.get(id)!
   const childrenOf = (id: string) => w.mgr.table.listSessions().filter((s) => s.askedBy === id)
-  const session = async (preset: PermissionPreset = 'ask') =>
-    (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: preset })).id
+  const session = async () =>
+    (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude' })).id
 
   describe('code intelligence', () => {
 
@@ -29,7 +28,7 @@ describe('child sessions and the machine (#686)', () => {
 
     it('an agent an app asked for starts without it', async () => {
       vi.spyOn(w.mgr.mail.view, 'appMail').mockReturnValue('m_task')
-      const { sessionId } = await w.mgr.appsModule.sessions.startAppAgent({ app: { projectId: w.caller.id, appId: 'app-notes' }, appName: 'Notes', tool: 'claude', task: 'look around', callers: [] })
+      const { sessionId } = await w.mgr.appsModule.sessions.startAppAgent({ app: { projectId: w.caller.id, appId: 'app-notes' }, appName: 'Notes', tool: 'claude', task: 'look around' })
       expect(handleOf(sessionId).opts.noCodeIntelligence).toBe(true)
     })
 

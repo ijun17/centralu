@@ -8,7 +8,6 @@ useRestHosts()
 const OWN: HostAsk['detail'][] = [
   { kind: 'project_create', name: 'web', path: '/work/web' },
   { kind: 'project_add', name: 'web', path: '/work/web', exists: true, folder: true, git: false, origin: null, text: 'Add it?' },
-  { kind: 'centralu_update', action: 'install' },
   { kind: 'other', raw: 'May I?' },
 ]
 const COMMAND = { kind: 'command', command: 'ls', cwd: '/' }
@@ -19,7 +18,7 @@ async function world() {
   a.h.turn()
   const answer = (requestId: string, decision: ApprovalDecision) => a.mgr.inputs.respondApproval(a.s.id, requestId, decision)
   const resolved = () => events.flatMap((e) => (e.type === 'approval_resolved' ? [[e.requestId, e.decision]] : []))
-  const own = (detail: HostAsk['detail'] = OWN[3]!, signal?: AbortSignal) => {
+  const own = (detail: HostAsk['detail'] = OWN[2]!, signal?: AbortSignal) => {
     const work: HostAskAnswer[] = []
     void a.mgr.cards.hostCards.askHost(a.s.id, detail, signal, { requestId: 'own' }).then((d) => work.push(d))
     return work
@@ -35,8 +34,7 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
     async ({ detail, second }) => {
       for (const first of ['allow', 'deny'] as const) {
         events.length = 0
-        const { answer, resolved, own, h } = await world()
-        h.forgets = true
+        const { answer, resolved, own } = await world()
         const work = own(detail)
         const used = [answer('own', first), answer('own', second)]
         await settled()
@@ -47,9 +45,8 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
   )
 
   it('a second answer that comes as the work of the first begins is ignored', async () => {
-    const { mgr, s, h, answer, resolved } = await world()
-    h.forgets = true
-    const asked = mgr.cards.hostCards.askHost(s.id, OWN[3]!, undefined, { requestId: 'own' }).then((d) => {
+    const { mgr, s, answer, resolved } = await world()
+    const asked = mgr.cards.hostCards.askHost(s.id, OWN[2]!, undefined, { requestId: 'own' }).then((d) => {
       answer('own', 'deny')
       return d
     })
@@ -57,25 +54,9 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
     expect([await asked, resolved()]).toEqual(['allow', [['own', 'allow']]])
   })
 
-  it("a tool's card as well, also with another answer and after its process has gone", async () => {
-    const { mgr, s, h, answer, resolved } = await world()
-    h.ev({ type: 'approval_request', requestId: 'r1', detail: COMMAND })
-    expect(answer('r1', 'allow')).toBe(true)
-    h.forgets = true
-    for (const second of ['allow', 'deny', 'always'] as const) expect(answer('r1', second)).toBe(false)
-    await mgr.processes.closeProcess(s.id, () => mgr.processes.endTurnWithProcess(s.id))
-    answer('r1', 'deny')
-    expect(resolved()).toEqual([['r1', 'allow']])
-    const other = await mgr.starts.createSession({ projectId: mgr.table.sessionOf(s.id).projectId, cwd: root, tool: 'claude', permissionPreset: 'ask' })
-    await mgr.processes.closeProcess(other.id, () => {})
-    expect(() => mgr.inputs.respondApproval(other.id, 'r1', 'deny')).toThrow(GONE)
-    answer('r1', 'deny')
-    expect(resolved()[0]).toEqual(['r1', 'allow'])
-  })
-
   it('an answer goes to whoever holds that card in that session, also when a card with its id was answered before', async () => {
     const { mgr, s, answer, own } = await world()
-    const other = await mgr.starts.createSession({ projectId: mgr.table.sessionOf(s.id).projectId, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const other = await mgr.starts.createSession({ projectId: mgr.table.sessionOf(s.id).projectId, cwd: root, tool: 'claude' })
     await mgr.processes.closeProcess(other.id, () => {})
     for (const decision of ['deny', 'allow'] as const) {
       const work = own()
@@ -87,8 +68,7 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
   })
 
   it('a card that was withdrawn, not answered, refuses every answer and does nothing', async () => {
-    const { h, answer, resolved, own } = await world()
-    h.forgets = true
+    const { answer, resolved, own } = await world()
     const stop = new AbortController()
     const work = own(OWN[0], stop.signal)
     stop.abort()
@@ -117,18 +97,6 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
     expect(() => answer('own', decision)).toThrow('disk full')
     await settled()
     expect(work).toEqual([decision])
-    expect(info().pendingApproval).toBeNull()
-  })
-
-  it('an answer that failed on its way is not noted: the next one is refused and closes the card', async () => {
-    const { h, info, answer } = await world()
-    h.ev({ type: 'approval_request', requestId: 'r1', detail: COMMAND })
-    vi.spyOn(h, 'respondApproval').mockImplementationOnce(() => {
-      throw new Error('disk full')
-    })
-    expect(() => answer('r1', 'allow')).toThrow('disk full')
-    h.forgets = true
-    expect(() => answer('r1', 'allow')).toThrow(GONE)
     expect(info().pendingApproval).toBeNull()
   })
 

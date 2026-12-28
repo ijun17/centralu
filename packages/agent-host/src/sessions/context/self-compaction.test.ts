@@ -1249,7 +1249,7 @@ describe('on the sessions module (#1451)', () => {
   async function session() {
     const { rpc, mgr, adapter } = world
     const p = (await trustedProject(rpc, dir('compact-self-'))) as { id: string }
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('compact-cwd-'), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('compact-cwd-'), tool: 'claude' })) as { id: string }
     const tools = adapter.lastCentraluTools!
     const h = adapter.last!
     await mgr.inputs.send(s.id, 'hello')

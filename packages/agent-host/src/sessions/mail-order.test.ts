@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NormalizedEvent, PermissionPreset, ToolName } from '@cc/protocol'
+import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import { PROBLEM, REPLAYED, replayAdapters } from '../adapters/frames/replay-agent.test-helpers.js'
 import { temporaryFolder } from '../adapters/frames/replay.test-helpers.js'
 import { Store } from '../dev-services/store.js'
@@ -33,12 +33,12 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function played(tool: ToolName, scenario: string, permissionPreset: PermissionPreset): Promise<string> {
+async function played(tool: ToolName, scenario: string): Promise<string> {
   const cwd = paths.path.join(folder.path, scenario)
   files.mkdirSync(cwd)
   mgr = testHost(store, replayAdapters(REPLAYED.filter((r) => r.tool === tool)), (e) => events.push(e))
   const project = await trustedProject(mgr, cwd)
-  return (await mgr.starts.createSession({ projectId: project.id, cwd, tool, permissionPreset })).id
+  return (await mgr.starts.createSession({ projectId: project.id, cwd, tool })).id
 }
 
 const mail = (id: string, text: string, messageId: string, taken?: () => void) =>
@@ -64,7 +64,7 @@ const live = () =>
 
 describe('a mail handed over during a turn (#3044)', () => {
   it('stands where Claude Code read it, before all it did about it, in the open window and in a later one', async () => {
-    const id = await played('claude', 'steered', 'auto')
+    const id = await played('claude', 'steered')
     await mgr.inputs.send(id, COMMANDS)
     await heard('tool_call')
     await mail(id, 'Before you go on, write the word understood, then run the shell command `echo second`, then go on.', 'm1')
@@ -76,7 +76,7 @@ describe('a mail handed over during a turn (#3044)', () => {
   }, 30_000 * SLOW)
 
   it('is given when the turn is stopped after Claude Code read it: the next turn still knows it', async () => {
-    const id = await played('claude', 'steered-stopped', 'auto')
+    const id = await played('claude', 'steered-stopped')
     await mgr.inputs.send(id, COMMANDS)
     await heard('tool_call')
     const taken = vi.fn()
@@ -96,7 +96,7 @@ describe('a mail handed over during a turn (#3044)', () => {
   }, 30_000 * SLOW)
 
   it('stands before the answer to it in Codex, which takes it at once', async () => {
-    const id = await played('codex', 'queued', 'ask')
+    const id = await played('codex', 'queued')
     await Promise.all([mail(id, 'Write a two-sentence story about a lighthouse.', 'm1'), mail(id, 'What is 2+2? Answer in one word.', 'm2')])
     await heard('turn_complete')
     const words = stored(id)

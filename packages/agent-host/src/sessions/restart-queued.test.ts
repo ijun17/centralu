@@ -67,10 +67,13 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
   let events: NormalizedEvent[]
   let versions: InstanceType<typeof AgentVersionService>
   let place: ReturnType<typeof temporaryFolder>
+  let askersPlace: ReturnType<typeof temporaryFolder>
   let id: string
   let asker: string
   let asked: string
   let folder: ReturnType<typeof memoryUpdateFolder>
+  let projectId: string
+  let adapter: AgentAdapter
   let messages = 0
 
   beforeEach(async () => {
@@ -91,10 +94,11 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
       quietMs: 0,
     })
     place = temporaryFolder('cc-queued-')
-    const project = await trustedProject(host, place.path)
-    const start = async () => (await host.starts.createSession({ projectId: project.id, cwd: place.path, tool: 'claude', permissionPreset: 'ask', model: 'old' })).id
-    asker = await start()
-    id = await start()
+    askersPlace = temporaryFolder('cc-asker-')
+    const start = async (project: string, cwd: string) => (await host.starts.createSession({ projectId: project, cwd, tool: 'claude', model: 'old' })).id
+    asker = await start((await trustedProject(host, askersPlace.path)).id, askersPlace.path)
+    projectId = (await trustedProject(host, place.path)).id
+    id = await start(projectId, place.path)
     asked = mail.mailbox.send(addressOf(asker), { to: addressOf(id), text: 'fix it', needsReply: true }).id
     await mail.delivery.process(addressOf(id))
     await eventually(() => run().read.length === 1)
@@ -107,10 +111,11 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     await host.tenure.disposeAll()
     store.close()
     place.remove()
+    askersPlace.remove()
   })
 
   const startHost = () => {
-    const adapter = offlineClaude(new ClaudeAdapter(CLAUDE_CLI))
+    adapter = offlineClaude(new ClaudeAdapter(CLAUDE_CLI))
     host = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { updateResume: folder })
     mail = wireHostMail(host, store)
   }
@@ -122,6 +127,10 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
   }
   const ends = (input = run().read.at(-1)!) =>
     run().say({ type: 'result', subtype: 'success', is_error: false, result: '', user_message_uuids: [input.uuid], modelUsage: {}, total_cost_usd: 0 })
+  const trustGiven = () => {
+    adapter.launchSettingsFingerprint = () => 'changed'
+    return host.projects.registry.setProjectTrusted(projectId, true)
+  }
   const said = () => events.filter((e) => e.sessionId === id).flatMap((e) => (e.type === 'error' ? [e.error.message] : e.type === 'notice' ? [e.text] : [])).filter((t) => HELD.test(t))
   const owes = () => store.mailbox.replies.owedBy(addressOf(id)).map((r) => r.messageId)
 
@@ -235,8 +244,8 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     expect(said()).toEqual([])
   })
 
-  it('a change of permission does not wait: a compaction Centralu had not handed over yet is no message to resend, the ask stays open and the session has not failed', async () => {
-    await host.sessionSettings.updateSettings(id, { permissionPreset: 'auto' })
+  it('trust given to the project does not wait: a compaction Centralu had not handed over yet is no message to resend, the ask stays open and the session has not failed', async () => {
+    await trustGiven()
     host.context.compact(id)
     const before = cli.runs.length
     ends()
@@ -247,8 +256,8 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     expect(session().interruption ?? null).toBeNull()
   })
 
-  it('a change of permission hands back a message the CLI had taken and not answered, in the same notice, and not the one its turn answered', async () => {
-    await host.sessionSettings.updateSettings(id, { permissionPreset: 'auto' })
+  it('trust given to the project hands back a message the CLI had taken and not answered, in the same notice, and not the one its turn answered', async () => {
+    await trustGiven()
     const first = run().read.at(-1)!
     await host.inputs.send(id, 'and the docs', undefined, { fromPerson: true })
     await reads('and the docs')

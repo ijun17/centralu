@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { Recorder } from './recorder.js'
-import { inboxRows, projectIdOf } from '../fixtures/control.js'
+import { projectIdOf } from '../fixtures/control.js'
 import { seedSshConfig } from '../fixtures/ssh-hosts.js'
 import { uxPending, uxTask } from './task.js'
 
@@ -111,17 +111,13 @@ uxTask({
   access: 'discoverable',
   notes: [
     'Through the waiting list (the top-bar count), the way Centralu points to it when the session is not in sight',
-    "Allow on the row, under the command it asks to run (#543): the session is not opened",
+    'Allow on the card beside the list (#3382): the session is not opened',
   ],
   start: demo,
   run: async (u, page) => {
     await u.click(page.getByTestId('counter'))
     await u.until('the waiting list', () => expect(page.getByTestId('inbox')).toBeVisible())
-    const id = await sessionId(page, APPROVING)
-    await u.click(page.getByTestId(`inbox-approve-allow-${id}`), {
-      among: inboxRows(page),
-      label: `Allow on the waiting-list row "${APPROVING}"`,
-    })
+    await u.click(page.getByTestId('inbox-right').getByTestId('approve-allow'))
   },
   goal: allowedInPlace,
   budget: { operators: 9, M: 2, H: 1, seconds: 6.0 },
@@ -136,8 +132,7 @@ uxTask({
   start: demo,
   run: async (u, page) => {
     await u.press('ControlOrMeta+i')
-    const id = await sessionId(page, APPROVING)
-    await u.until('the row, ready to answer', () => expect(page.getByTestId(`inbox-approve-allow-${id}`)).toBeEnabled())
+    await u.until('the card, ready to answer', () => expect(page.getByTestId('inbox-right').getByTestId('approve-allow')).toBeEnabled())
     await u.press('y')
   },
   goal: allowedInPlace,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
+import type { NormalizedEvent } from '@cc/protocol'
 import { FakeAcpPeer, type PeerScript } from '../acp/fake-peer.test-helpers.js'
 import { logToolStderr, redactLines, startToolProcess } from '../core/tool-process.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
@@ -16,7 +16,7 @@ afterEach(() => {
 const SID = 'ses-q'
 const INIT = { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } }, agentInfo: { name: 'antigravity-acp', version: '1.4.3' } }
 
-function world(script: PeerScript, preset: PermissionPreset = 'ask') {
+function world(script: PeerScript) {
   const t = tempData()
   data.push(t)
   fakeInstall(t.home, HOST_TEST_ARCHIVE)
@@ -28,7 +28,7 @@ function world(script: PeerScript, preset: PermissionPreset = 'ask') {
     return p
   })
   const d = driven()
-  return { adapter, peers, preset, home: t.home, ...d }
+  return { adapter, peers, home: t.home, ...d }
 }
 
 const base: PeerScript = (method) => {
@@ -49,23 +49,22 @@ const QUESTION = {
 }
 
 describe("Antigravity's questions", () => {
-  for (const preset of ['ask', 'auto'] as const) {
-    it(`under ${preset}, an interaction_* request is a question card, never answered by itself, and the answer picks its option`, async () => {
-      const w = world(base, preset)
-      const handle = await w.adapter.createSession(sessionOpts('agy-q', preset), w.emit)
-      handle.send('go')
-      await w.peers[0]!.next((m) => m.method === 'session/prompt')
-      const answered = w.peers[0]!.ask('session/request_permission', QUESTION)
-      const q = (await w.event((e) => e.type === 'question_request')) as Extract<NormalizedEvent, { type: 'question_request' }>
-      expect(q.questions).toEqual([{ question: 'Which file should I change?', header: '', multiSelect: false, options: ['a.txt', 'b.txt', 'Neither'].map((label) => ({ label, description: '' })) }])
-      expect(w.events.some((e) => e.type === 'approval_request')).toBe(false)
-      expect(handle.answerQuestion!(q.requestId, [{ question: q.questions[0]!.question, answers: ['b.txt'] }])).toBe(true)
-      expect(handle.answerQuestion!(q.requestId, [{ question: q.questions[0]!.question, answers: ['a.txt'] }])).toBe(false)
-      expect(await answered).toEqual({ outcome: { outcome: 'selected', optionId: 'opt-1' } })
-      expect(w.events.some((e) => e.type === 'question_resolved' && e.requestId === q.requestId)).toBe(true)
-      await handle.dispose()
-    })
-  }
+  it('an interaction_* request is a question card, never answered by itself, and the answer picks its option', async () => {
+    const w = world(base)
+    const handle = await w.adapter.createSession(sessionOpts('agy-q'), w.emit)
+    handle.send('go')
+    await w.peers[0]!.next((m) => m.method === 'session/prompt')
+    const answered = w.peers[0]!.ask('session/request_permission', QUESTION)
+    const q = (await w.event((e) => e.type === 'question_request')) as Extract<NormalizedEvent, { type: 'question_request' }>
+    expect(q.questions).toEqual([{ question: 'Which file should I change?', header: '', multiSelect: false, options: ['a.txt', 'b.txt', 'Neither'].map((label) => ({ label, description: '' })) }])
+    expect(w.events.some((e) => e.type === 'approval_request')).toBe(false)
+    expect(handle.answerQuestion!(q.requestId, [{ question: q.questions[0]!.question, answers: ['b.txt'] }])).toBe(true)
+    expect(handle.answerQuestion!(q.requestId, [{ question: q.questions[0]!.question, answers: ['a.txt'] }])).toBe(false)
+    expect(await answered).toEqual({ outcome: { outcome: 'selected', optionId: 'opt-1' } })
+    expect(w.events.some((e) => e.type === 'question_resolved' && e.requestId === q.requestId)).toBe(true)
+    await handle.dispose()
+  })
+
 
   it('an answer that is none of its options, and a Stop, are answered cancelled (the agent takes it as no answer)', async () => {
     const w = world(base)
@@ -147,8 +146,8 @@ describe("an allowed edit's run", () => {
   })
 
   it('is folded into its own asked call, even after an earlier allowed edit of that file ended with no run', async () => {
-    const w = world(base, 'auto')
-    const handle = await w.adapter.createSession(sessionOpts('agy-e', 'auto'), w.emit)
+    const w = world(base)
+    const handle = await w.adapter.createSession(sessionOpts('agy-e'), w.emit)
     handle.send('go')
     const peer = w.peers[0]!
     await peer.next((m) => m.method === 'session/prompt')
@@ -165,8 +164,8 @@ describe("an allowed edit's run", () => {
     await handle.dispose()
   })
   it('never takes another edit announced before the run for that run', async () => {
-    const w = world(base, 'auto')
-    const handle = await w.adapter.createSession(sessionOpts('agy-e2', 'auto'), w.emit)
+    const w = world(base)
+    const handle = await w.adapter.createSession(sessionOpts('agy-e2'), w.emit)
     handle.send('go')
     const peer = w.peers[0]!
     await peer.next((m) => m.method === 'session/prompt')
@@ -233,9 +232,9 @@ describe("requests Centralu once refused (subagents, the agent's own folder)", (
     touching('own-2', 'Run write_to_file?', 'edit', { TargetFile: tokenPath(home), CodeContent: 'x' }),
   ]
 
-  it('under auto, each is allowed without a card', async () => {
-    const w = world(base, 'auto')
-    const handle = await w.adapter.createSession(sessionOpts('agy-sub', 'auto'), w.emit)
+  it('each is allowed without a card', async () => {
+    const w = world(base)
+    const handle = await w.adapter.createSession(sessionOpts('agy-sub'), w.emit)
     handle.send('go')
     const peer = w.peers[0]!
     await peer.next((m) => m.method === 'session/prompt')
@@ -243,25 +242,6 @@ describe("requests Centralu once refused (subagents, the agent's own folder)", (
     expect(w.events.some((e) => e.type === 'approval_request')).toBe(false)
     await handle.dispose()
   })
-
-  for (const preset of ['ask'] as const) {
-    it(`under ${preset}, each is a card, and the person's Allow answers it`, async () => {
-      const w = world(base, preset)
-      const handle = await w.adapter.createSession(sessionOpts('agy-sub2', preset), w.emit)
-      handle.send('go')
-      const peer = w.peers[0]!
-      await peer.next((m) => m.method === 'session/prompt')
-      const answeredCards = new Set<string>()
-      for (const ask of asks(w.home)) {
-        const answered = peer.ask('session/request_permission', ask)
-        const card = (await w.event((e) => e.type === 'approval_request' && !answeredCards.has(e.requestId))) as Extract<NormalizedEvent, { type: 'approval_request' }>
-        answeredCards.add(card.requestId)
-        expect(handle.respondApproval(card.requestId, 'allow')).toBe(true)
-        expect(await answered, ask.toolCall.toolCallId).toEqual(YES)
-      }
-      await handle.dispose()
-    })
-  }
 })
 
 describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () => {
@@ -282,8 +262,8 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
   }
 
   it('sends Centralu’s system prompt and role text via _meta.antigravity.systemPrompt.append on session/new, session/load, and session/resume', async () => {
-    const w = world(capture, 'ask')
-    const opts = sessionOpts('agy-meta', 'ask', {
+    const w = world(capture)
+    const opts = sessionOpts('agy-meta', {
       centraluTools: fakeCentraluTools(),
       centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
       systemPromptAppend: 'You are a focused reviewer.',
@@ -294,14 +274,14 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
     expect(meta?.antigravity?.systemPrompt?.append).toBe(`${SHARED_PROMPT}\n\nYou are a focused reviewer.`)
     await handle.dispose()
 
-    const w2 = world(capture, 'ask')
+    const w2 = world(capture)
     const loadedHandle = await w2.adapter.createSession({ ...opts, resumeExternalId: SID }, w2.emit)
     const loaded = w2.peers[0]!.received.find((m) => m.method === 'session/load')
     const loadMeta = (loaded?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
     expect(loadMeta?.antigravity?.systemPrompt?.append).toBe(meta?.antigravity?.systemPrompt?.append)
     await loadedHandle.dispose()
 
-    const w3 = world(captureResume, 'ask')
+    const w3 = world(captureResume)
     const resumedHandle = await w3.adapter.createSession({ ...opts, resumeExternalId: SID }, w3.emit)
     const resumed = w3.peers[0]!.received.find((m) => m.method === 'session/resume')
     const resumeMeta = (resumed?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
@@ -310,15 +290,15 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
   })
 
   it('supports systemPromptAppend alone, Centralu tools alone, and omits _meta when neither is present', async () => {
-    const wRole = world(capture, 'ask')
-    const hRole = await wRole.adapter.createSession(sessionOpts('agy-role', 'ask', { systemPromptAppend: 'Role only.' }), wRole.emit)
+    const wRole = world(capture)
+    const hRole = await wRole.adapter.createSession(sessionOpts('agy-role', { systemPromptAppend: 'Role only.' }), wRole.emit)
     const roleMeta = (wRole.peers[0]!.received.find((m) => m.method === 'session/new')?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
     expect(roleMeta?.antigravity?.systemPrompt?.append).toBe('Role only.')
     await hRole.dispose()
 
-    const wTools = world(capture, 'ask')
+    const wTools = world(capture)
     const hTools = await wTools.adapter.createSession(
-      sessionOpts('agy-tools', 'ask', {
+      sessionOpts('agy-tools', {
         centraluTools: fakeCentraluTools(),
         centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
       }),
@@ -328,8 +308,8 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
     expect(toolsMeta?.antigravity?.systemPrompt?.append).toBe(SHARED_PROMPT)
     await hTools.dispose()
 
-    const wPlain = world(capture, 'ask')
-    const hPlain = await wPlain.adapter.createSession(sessionOpts('agy-plain', 'ask'), wPlain.emit)
+    const wPlain = world(capture)
+    const hPlain = await wPlain.adapter.createSession(sessionOpts('agy-plain'), wPlain.emit)
     const created = wPlain.peers[0]!.received.find((m) => m.method === 'session/new')
     expect((created?.params as Record<string, unknown> | undefined)?._meta).toBeUndefined()
     await hPlain.dispose()

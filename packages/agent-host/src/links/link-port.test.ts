@@ -17,7 +17,7 @@ function fake(reachable = true): World & { tried: string[] } {
   const m1: RoutedMachine = {
     id: 'm1',
     name: 'Laptop',
-    q: new Qualifier('m1', 1),
+    q: new Qualifier('m1'),
     reachable,
     call: async (method) => (method === 'host.sessions' ? [...names].map(([sessionId, name]) => ({ sessionId, name })) : null),
     lastKnown: () => null,

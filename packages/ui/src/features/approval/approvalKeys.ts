@@ -3,7 +3,7 @@ import { isRecord } from '@cc/protocol/client'
 import { isCovered, type CoveringLayers } from '../../store/layers.js'
 import { composingKey, letterOf } from '../../app/keys.js'
 
-export type ApprovalKeyAction = { decision: 'allow' | 'deny' | 'always'; scope?: 'session' | 'project' }
+export type Answer = 'allow' | 'deny'
 
 export function approvalCardCovered(
   st: CoveringLayers & { focusedSessionId: string | null },
@@ -20,7 +20,7 @@ export function approvalKeyAction(
     covered: boolean
     inComposer?: boolean
   },
-): ApprovalKeyAction | null {
+): Answer | null {
   if (e.repeat || ctx.covered) return null
   if (composingKey({ key: e.key, isComposing: !!e.isComposing, keyCode: e.keyCode ?? 0 })) return null
   const combo = approvalComboOf(e)
@@ -28,26 +28,23 @@ export function approvalKeyAction(
   if (e.metaKey || e.ctrlKey || e.shiftKey) return null
   if (ctx.typing) return null
   const k = letterOf(e)
-  if (k === 'y') return { decision: 'allow' }
-  if (k === 'n') return { decision: 'deny' }
-  if (k === 'a') return { decision: 'always', scope: e.altKey ? 'project' : 'session' }
+  if (k === 'y') return 'allow'
+  if (k === 'n') return 'deny'
   return null
 }
 
 export const APPROVAL_COMBOS = {
   allow: ['mod', '⇧Y'],
   deny: ['mod', '⇧D'],
-  always: ['mod', '⇧L'],
 } as const
 
 function approvalComboOf(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
-): ApprovalKeyAction | null {
+): Answer | null {
   if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return null
   const k = letterOf(e)
-  if (k === 'y') return { decision: 'allow' }
-  if (k === 'd') return { decision: 'deny' }
-  if (k === 'l') return { decision: 'always', scope: 'session' }
+  if (k === 'y') return 'allow'
+  if (k === 'd') return 'deny'
   return null
 }
 
@@ -78,6 +75,6 @@ export function useComposerFocused(sessionId: string): boolean {
   return focused
 }
 
-export type AnswerKeys = { allow: string; deny: string; always: string }
+export type AnswerKeys = Record<Answer, string>
 
-export const BARE_KEYS: AnswerKeys = { allow: 'y', deny: 'n', always: 'a' }
+export const BARE_KEYS: AnswerKeys = { allow: 'y', deny: 'n' }

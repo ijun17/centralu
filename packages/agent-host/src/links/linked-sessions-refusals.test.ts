@@ -9,7 +9,7 @@ const sent: string[] = []
 const m1: RoutedMachine = {
   id: 'm1',
   name: 'Box',
-  q: new Qualifier('m1', 1),
+  q: new Qualifier('m1'),
   reachable: true,
   call: async (method) => {
     sent.push(method)

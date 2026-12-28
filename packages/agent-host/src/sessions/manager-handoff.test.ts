@@ -124,7 +124,7 @@ describe('the handoff lineage in a note (#1487)', () => {
     const p = await addProject()
     const orch = await mgr.assistantSlot.assistant()
     const worker = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-    const handoff = (fromSessionId: string) => ({ handoff: { from: 'x', note: 'n', fromSessionId }, tool: 'claude' as const, permissionPreset: 'ask' as const })
+    const handoff = (fromSessionId: string) => ({ handoff: { from: 'x', note: 'n', fromSessionId }, tool: 'claude' as const })
     const toAssistant = (fromSessionId: string) => mgr.starts.createSession({ projectId: null, kind: 'assistant', cwd: assistantHome(), ...handoff(fromSessionId) })
     await expect(mgr.starts.createSession({ projectId: p.id, cwd: p.path, ...handoff(orch.id) })).rejects.toThrow(/live session of the same project/)
     await expect(toAssistant(worker.id)).rejects.toThrow(/live session of the same project/)
@@ -136,7 +136,7 @@ describe('the handoff lineage in a note (#1487)', () => {
     expect(store.handoffs.predecessorOf(heir.id)).toBe(orch.id)
     expect(adapter.lastOpts?.readableDirs).toEqual([folder])
 
-    const loose = await mgr.starts.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })
+    const loose = await mgr.starts.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude' })
     await expect(mgr.handoffs.handoffNotes.exportHandoffRecord(loose.id, 'claude')).rejects.toThrow('Only project sessions and the Assistant can hand off')
   })
 })

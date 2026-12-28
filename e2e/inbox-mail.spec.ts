@@ -216,7 +216,7 @@ test('Inbox: narrow, opening a row covers the list with its pane, Back and Esc g
   await expect(page.getByTestId('inbox')).toBeHidden()
 })
 
-test('Inbox: a command too long for the list’s row is answered on its card in the pane beside the list, the session left where it was', async ({ page }) => {
+test('Inbox: an approval is answered on its card in the pane beside the list, the session left where it was', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha', 'Cleaner')
   const front = await newSession(page, 'alpha', 'In front')
@@ -233,7 +233,7 @@ test('Inbox: a command too long for the list’s row is answered on its card in 
   expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(front)
 })
 
-test('Inbox: y and n answer the cursor’s approval on its card in the pane when its row has no room for the buttons (#543)', async ({ page }) => {
+test('Inbox: y and n answer the cursor’s approval on its card in the pane (#543)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha', 'Cleaner')
   await newSession(page, 'alpha', 'In front')

@@ -20,53 +20,7 @@ const raise = (page: Page, sessionId: string, requestId: string) =>
     [sessionId, requestId] as const,
   )
 
-test('Centralu update consent offers session-only always by keyboard and click (#581)', async ({ page }) => {
-  const sid = await sessionTyping(page)
-  const card = page.getByTestId('approval-card')
-  const update = (requestId: string) => page.evaluate(
-    ([sessionId, id]) => (window as any).__mock.requestApproval(sessionId, { kind: 'centralu_update', action: 'install' }, id),
-    [sid, requestId] as const,
-  )
-  await page.keyboard.type('continue after updating')
-  await update('up-key')
-  await expect(page.getByTestId('approval-detail')).toContainText('install a Centralu update')
-  await expect(card).not.toContainText('whole project')
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-  await expect(card).toHaveAttribute('data-keys', 'bare')
-  await page.keyboard.press('Alt+a')
-  await expect.poll(() => answers(page)).toEqual([{ sessionId: sid, requestId: 'up-key', decision: 'always' }])
-  expect(await page.evaluate(() => (window as any).__mock.approvalScopes)).toEqual([null])
-  await expect(page.getByTestId('prompt-input')).toHaveValue('continue after updating')
-
-  await update('up-click')
-  await page.getByTestId('approve-always').click({ modifiers: ['Alt'] })
-  await expect.poll(() => answers(page)).toHaveLength(2)
-  expect(await page.evaluate(() => (window as any).__mock.approvalScopes)).toEqual([null, 'session'])
-})
-
-test("the Assistant's handoff card keeps its always to the asking session, by keyboard and click (#694)", async ({ page }) => {
-  const sid = await sessionTyping(page)
-  const card = page.getByTestId('approval-card')
-  const handoff = (requestId: string) => page.evaluate(
-    ([sessionId, id]) => (window as any).__mock.requestApproval(sessionId, { kind: 'other', about: 'session_handoff', raw: 'Allow the Assistant to hand off "Long run" to a fresh codex session?' }, id),
-    [sid, requestId] as const,
-  )
-  await handoff('ho-key')
-  await expect(page.getByTestId('approval-detail')).toContainText('hand off "Long run"')
-  await expect(card).not.toContainText('whole project')
-  await expect(card.getByTestId('approve-always')).toHaveAttribute('title', 'Allow this session to hand off sessions while it is running')
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-  await page.keyboard.press('Alt+a')
-  await expect.poll(() => answers(page)).toEqual([{ sessionId: sid, requestId: 'ho-key', decision: 'always' }])
-  expect(await page.evaluate(() => (window as any).__mock.approvalScopes)).toEqual([null])
-
-  await handoff('ho-click')
-  await page.getByTestId('approve-always').click({ modifiers: ['Alt'] })
-  await expect.poll(() => answers(page)).toHaveLength(2)
-  expect(await page.evaluate(() => (window as any).__mock.approvalScopes)).toEqual([null, 'session'])
-})
-
-test('in the composer, y/n/a are typed and mod+⇧Y / mod+⇧D / mod+⇧L answer the card, which shows them', async ({ page }) => {
+test('in the composer, y and n are typed and mod+⇧Y / mod+⇧D answer the card, which shows them', async ({ page }) => {
   const sid = await sessionTyping(page)
   const input = page.getByTestId('prompt-input')
   const card = page.getByTestId('approval-card')
@@ -77,7 +31,7 @@ test('in the composer, y/n/a are typed and mod+⇧Y / mod+⇧D / mod+⇧L answer
   await expect(card).toHaveAttribute('data-keys', 'composer')
   await expect(card.getByTestId('approve-allow')).toContainText('⌘⇧Y')
   await expect(card.getByTestId('approve-deny')).toContainText('⌘⇧D')
-  await expect(card.getByTestId('approve-always')).toContainText('⌘⇧L')
+  await expect(card.getByRole('button')).toHaveCount(2)
 
   await page.keyboard.type(' no and')
   await expect(input).toHaveValue('yes no and')
@@ -93,16 +47,10 @@ test('in the composer, y/n/a are typed and mod+⇧Y / mod+⇧D / mod+⇧L answer
   await page.keyboard.press('ControlOrMeta+Shift+D')
   await expect.poll(() => answers(page)).toHaveLength(2)
   expect((await answers(page))[1]).toEqual({ sessionId: sid, requestId: 'r2', decision: 'deny' })
-
-  await raise(page, sid, 'r3')
-  await expect(card).toHaveAttribute('data-keys', 'composer')
-  await page.keyboard.press('ControlOrMeta+Shift+L')
-  await expect.poll(() => answers(page)).toHaveLength(3)
-  expect((await answers(page))[2]).toEqual({ sessionId: sid, requestId: 'r3', decision: 'always' })
   await expect(input).toHaveValue('yes no and more')
 })
 
-test('out of the composer the card shows y/n/a again, and a bare y answers it', async ({ page }) => {
+test('out of the composer the card shows y and n again, and a bare y answers it', async ({ page }) => {
   const sid = await sessionTyping(page)
   const card = page.getByTestId('approval-card')
   await raise(page, sid, 'r1')

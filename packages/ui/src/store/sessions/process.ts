@@ -182,7 +182,6 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
             effort: info.effort,
             verbosity: info.verbosity,
             serviceTier: info.serviceTier,
-            permissionPreset: info.permissionPreset,
             worktree: info.worktree,
           },
         },
@@ -194,9 +193,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
             ? `Effort: ${info.effort ?? 'default'}`
             : s.verbosity !== undefined
               ? `Verbosity: ${info.verbosity ?? 'default'}`
-              : s.serviceTier !== undefined
-                ? `Speed: ${info.serviceTier ?? 'default'}`
-                : `Perms: ${info.permissionPreset}`
+              : `Speed: ${info.serviceTier ?? 'default'}`
       const when =
         info.applied === 'restarted' ? 'agent restarted'
         : info.applied === 'after_turn' ? 'applies when this turn ends'

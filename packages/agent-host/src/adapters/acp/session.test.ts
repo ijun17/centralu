@@ -60,7 +60,7 @@ function world(script: PeerScript = base, opts: Partial<CreateSessionOpts> = {},
     return seen ? Promise.resolve(seen) : new Promise<NormalizedEvent>((resolve) => waiting.push({ pick, resolve }))
   }
   const adapter = new FakeAdapter(withProfile, spawn, 60_000)
-  const start = () => hosted(adapter.createSession.bind(adapter), { sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true, ...opts }, emit)
+  const start = () => hosted(adapter.createSession.bind(adapter), { sessionId: 's1', cwd: '/work', projectTrusted: true, ...opts }, emit)
   return { peers, events, event, start, adapter }
 }
 
@@ -314,56 +314,6 @@ describe('the ACP session against a scripted agent', () => {
     expect(w.events.some((e) => e.type === 'turn_complete' || e.type === 'notice')).toBe(false)
   })
 
-  it('shows an edit approval as what the tool replaces and what it writes, and a new file as what it writes', async () => {
-    const w = world()
-    const s = await w.start()
-    s.send('go')
-    const peer = w.peers[0]!
-    await peer.next(isPrompt)
-    const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }]
-    const content = (oldText: string | null) => [{ type: 'diff', path: '/p/a.ts', oldText, newText: 'new line\n' }]
-    void peer.ask('session/request_permission', { sessionId: SID, options, toolCall: { toolCallId: 'c1', kind: 'edit', title: 'edit', content: content('old line\n') } })
-    const edit = await w.event((e) => e.type === 'approval_request' && e.detail.kind === 'file_edit')
-    expect(edit).toMatchObject({ detail: { diffPreview: '-old line\n+new line' } })
-    void peer.ask('session/request_permission', { sessionId: SID, options, toolCall: { toolCallId: 'c2', kind: 'edit', title: 'edit', content: content(null) } })
-    await w.event((e) => e.type === 'approval_request' && e.detail.kind === 'file_edit' && e.detail.diffPreview === '+new line')
-    s.interrupt()
-  })
-
-  it('a permission asked by id alone for a call that already ended still says the command it is for', async () => {
-    const w = world()
-    const s = await w.start()
-    s.send('go')
-    const peer = w.peers[0]!
-    await peer.next(isPrompt)
-    peer.update(SID, { sessionUpdate: 'tool_call', toolCallId: 'c1', kind: 'execute', title: 'Run', status: 'pending', rawInput: { command: 'rm notes.txt' } })
-    peer.update(SID, { sessionUpdate: 'tool_call_update', toolCallId: 'c1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'done' } }] })
-    await w.event((e) => e.type === 'tool_result')
-    void peer.ask('session/request_permission', { sessionId: SID, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }], toolCall: { toolCallId: 'c1' } })
-    expect(await w.event((e) => e.type === 'approval_request')).toMatchObject({ detail: { kind: 'command', command: 'rm notes.txt' } })
-    s.interrupt()
-  })
-
-  it("answers a call the tool's profile reads as Centralu's own with no card only while Centralu's bridge is the session's server", async () => {
-    const own: AcpProfile = { ...profile, shape: { mcpCallOf: () => ({ server: 'centralu', tool: 'mail', args: {}, vouched: true }) } }
-    const bridge = { centraluTools: { role: 'session' as const, served: () => servedTools('session'), run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
-    const asked = async (opts: Partial<CreateSessionOpts>) => {
-      const w = world(base, opts, own)
-      const s = await w.start()
-      s.send('go')
-      const peer = w.peers[0]!
-      await peer.next(isPrompt)
-      const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }]
-      const answer = peer.ask('session/request_permission', { sessionId: SID, options, toolCall: { toolCallId: 'c1', kind: 'other', title: 'centralu__mail', rawInput: {} } })
-      const outcome = await Promise.race([answer, w.event((e) => e.type === 'approval_request').then(() => 'card')])
-      s.interrupt()
-      return outcome
-    }
-    expect(await asked(bridge)).toEqual({ outcome: { outcome: 'selected', optionId: 'yes' } })
-    expect(await asked({})).toBe('card')
-    expect(await asked({ centraluBridge: bridge.centraluBridge })).toBe('card')
-  })
-
   it.each<[string, (peer: FakeAcpPeer) => void, NormalizedEvent['type']]>([
     ['the turn ends without its result', (peer) => peer.release('session/prompt', { result: { stopReason: 'end_turn' } }), 'turn_complete'],
     ['the process dies', (peer) => peer.exit(1), 'error'],
@@ -391,18 +341,15 @@ describe('the ACP session against a scripted agent', () => {
   })
 
   describe("a turn the tool ends 'cancelled' with no Stop of ours", () => {
-    const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }]
-    const ended = async (deny: boolean, stop = false) => {
+    const options = [{ optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }]
+    const ended = async (refused: boolean, stop = false) => {
       const w = world()
       const s = await w.start()
       s.send('go')
       const peer = w.peers[0]!
       await peer.next(isPrompt)
-      if (deny) {
-        const answer = peer.ask('session/request_permission', { sessionId: SID, options, toolCall: { toolCallId: 'c1', kind: 'execute', title: 'tee', rawInput: { command: 'echo y | tee y.txt' } } })
-        const card = (await w.event((e) => e.type === 'approval_request')) as Extract<NormalizedEvent, { type: 'approval_request' }>
-        s.respondApproval(card.requestId, 'deny')
-        await answer
+      if (refused) {
+        expect(await peer.ask('session/request_permission', { sessionId: SID, options, toolCall: { toolCallId: 'c1', kind: 'execute', title: 'tee', rawInput: { command: 'echo y | tee y.txt' } } })).toEqual({ outcome: { outcome: 'selected', optionId: 'no' } })
       }
       if (stop) s.interrupt()
       peer.release('session/prompt', { result: { stopReason: 'cancelled' } })
@@ -410,11 +357,11 @@ describe('the ACP session against a scripted agent', () => {
       return end.type === 'turn_complete' ? 'complete' : (end as Extract<NormalizedEvent, { type: 'state_change' }>).reason
     }
 
-    it('is a finished turn after the person denied one of its cards', async () => {
+    it('is a finished turn after Centralu refused one of its requests', async () => {
       expect(await ended(true)).toBe('complete')
     })
 
-    it('is still the tool ending it with no denial, and a Stop after a denial is still the Stop', async () => {
+    it('is still the tool ending it with no refusal, and a Stop after a refusal is still the Stop', async () => {
       expect(await ended(false)).toBe('interrupted_by_tool')
       expect(await ended(true, true)).toBe('interrupted')
     })
@@ -684,15 +631,15 @@ describe('every turn ends (#1829)', () => {
     ['a message is sent', async (w, s) => (s.send('go'), w.peers[0]!.next(isPrompt)), true],
     ['the agent answers', async (w) => (w.peers[0]!.update(SID, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'on it' } }), w.event((e) => e.type === 'message_delta')), true],
   ]
-  const card: (typeof running)[number] = ['a card is raised', async (w) => {
+  const card: (typeof running)[number] = ['a question is asked', async (w) => {
     void w.peers[0]!.ask('session/request_permission', { sessionId: SID, options, toolCall: { toolCallId: 'call-1', kind: 'execute', title: 'ls', rawInput: { command: 'ls' } } }).catch(() => {})
-    return w.event((e) => e.type === 'approval_request')
+    return w.event((e) => e.type === 'question_request')
   }, true]
   const exits: (typeof running)[number] = ['the agent exits', async (w) => (w.peers[0]!.exit(1), w.event((e) => e.type === 'error')), false]
   const cases: Record<string, typeof running> = {
     'the agent exits mid-turn': [...running, exits],
-    'the agent exits with a card open': [...running, card, exits],
-    'a Stop with a card open': [
+    'the agent exits with a question open': [...running, card, exits],
+    'a Stop with a question open': [
       ...running,
       card,
       ['Stop', async (w, s) => (s.interrupt(), w.peers[0]!.next((m) => m.method === 'session/cancel')), true],
@@ -701,7 +648,7 @@ describe('every turn ends (#1829)', () => {
   }
   for (const [name, steps] of Object.entries(cases)) {
     it(name, async () => {
-      const w = world()
+      const w = world(base, {}, { ...profile, shape: { isQuestion: () => true } })
       const s = await w.start()
       for (const [what, act, turnOpen] of steps) {
         await act(w, s)
@@ -1371,4 +1318,3 @@ describe('attachments in the ACP prompt', () => {
     await s.dispose()
   })
 })
-
