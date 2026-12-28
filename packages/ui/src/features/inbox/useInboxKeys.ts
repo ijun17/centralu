@@ -62,7 +62,7 @@ export function useInboxKeys(k: InboxKeys): void {
         if (button && !button.disabled) button.click()
         else if (!right && row?.mail.choices?.length) openListed(row.mail)
       } else if (action === 'allow' || action === 'deny') {
-        const button = about && approvalButton(panel, about.id, action, right?.about?.id === about.id)
+        const button = about && right?.about?.id === about.id ? approvalButton(panel, action) : null
         if (button && !button.disabled && !rowsWait(e.timeStamp)) button.click()
       } else useStore.getState().toggleInbox(false)
       e.preventDefault()

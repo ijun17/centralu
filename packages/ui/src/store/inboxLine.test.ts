@@ -13,7 +13,6 @@ const card = (detail: NonNullable<InboxItem['pendingApproval']>['detail']) => li
 describe('the line of each row of the Inbox (owner, 2026-12-22)', () => {
   it('what needs an answer', () => {
     expect(card({ kind: 'command', command: 'make', cwd: '/' })).toBe('Parser asks for approval')
-    expect(card({ kind: 'agent_start', project: { id: 'p', name: 'web' }, tool: 'claude', preset: 'ask', text: 'fix it' })).toBe('Parser wants to start an agent')
     expect(line({ state: 'waiting_approval', pendingQuestions: [{ requestId: 'q', questions: [{ question: 'Which branch?', header: '', options: [], multiSelect: false }] }] })).toBe('Parser asks: Which branch?')
     expect(line({ name: 'playwright', proposal: { kind: 'mcp', name: 'playwright' } })).toBe('The assistant wants to install the MCP server playwright')
     expect(line({ name: 'weekly', proposal: { kind: 'skill', name: 'weekly' } })).toBe('The assistant wants to save the skill weekly')

@@ -1,18 +1,15 @@
-import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type MiniappInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
+import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type MiniappInfo, type ProjectInfo, type UiPreferences } from '@cc/protocol'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import type { LookupTexts, HostMiniapps } from '../miniapps/port.js'
 import { findProject, readProjects, type Projects } from './project-find.js'
 import { projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { type FlowAnswer, plainQuoted } from '../kernel/tool-answers.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
-import { refusedReason } from '../kernel/rpc-error.js'
 
 export type AgentLimitChanges = {
   levels: number
 }
 
-export type ApprovalRuleRow = RpcResult<'approvals.rules'>[number]
-export type RuleOwners = { all: Projects; sessions: Map<string, string> }
 export type LimitValue = { key: 'agentDepth'; value: string }
 
 export type TrustTexts = LookupTexts & {
@@ -25,9 +22,6 @@ export type TrustTexts = LookupTexts & {
   appsNotListed(label: string): string
   trusted(label: string): string
   untrusted(label: string): string
-  rules(f: { rules: readonly ApprovalRuleRow[]; owners: RuleOwners; of: string | null }): string
-  noRule(id: number): string
-  ruleRemoved(rule: ApprovalRuleRow, owners: RuleOwners): string
   grants(f: { apps: readonly MiniappInfo[]; more: number; all: Projects }): string
   limitsAsAsked(limits: readonly LimitValue[]): string
   limitsChanged(limits: readonly LimitValue[]): string
@@ -38,9 +32,6 @@ export type TrustMethod =
   | 'machines.list'
   | 'projects.setTrusted'
   | 'apps.list'
-  | 'approvals.rules'
-  | 'approvals.deleteRule'
-  | 'sessions.list'
   | 'prefs.get'
   | 'prefs.set'
 type Calls = WindowCalls<TrustMethod>
@@ -157,40 +148,6 @@ export class TrustFlow {
     if (refused) return { ok: false, error: refused }
     await call('projects.setTrusted', { projectId: p.id, trusted: false })
     return { ok: true, text: this.texts.untrusted(label) }
-  }
-
-  private async rules(call: Calls): Promise<ApprovalRuleRow[]> {
-    return call('approvals.rules', {})
-  }
-
-  private async owners(call: Calls): Promise<RuleOwners> {
-    const [all, sessions] = await Promise.all([readProjects(call), call('sessions.list', {}).catch(() => [])])
-    return { all, sessions: new Map(sessions.map((s) => [s.id, s.name])) }
-  }
-
-  listRules(named?: string): Promise<FlowAnswer> {
-    return this.windowed(async (call) => {
-      const [rules, o] = await Promise.all([this.rules(call), this.owners(call)])
-      if (!named?.trim()) return { ok: true, text: this.texts.rules({ rules, owners: o, of: null }) }
-      const found = findProject(o.all, named, this.texts)
-      if ('error' in found) return { ok: false, error: found.error }
-      return { ok: true, text: this.texts.rules({ rules: rules.filter((r) => r.projectId === found.project.id), owners: o, of: found.project.name }) }
-    })
-  }
-
-  removeRule(id: number): Promise<FlowAnswer> {
-    return this.windowed(async (call) => {
-      const [rules, o] = await Promise.all([this.rules(call), this.owners(call)])
-      const rule = rules.find((r) => r.id === id)
-      if (!rule) return { ok: false, error: this.texts.noRule(id) }
-      try {
-        await call('approvals.deleteRule', { id })
-      } catch (e) {
-        if (refusedReason(e) === 'unlinked') return { ok: false, error: this.texts.noRule(id) }
-        throw e
-      }
-      return { ok: true, text: this.texts.ruleRemoved(rule, o) }
-    })
   }
 
   listAppGrants(named?: string, project?: string): Promise<FlowAnswer> {

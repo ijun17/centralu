@@ -27,7 +27,7 @@ import { PreferencesMock } from './preferences.js'
 import { ProjectStore } from './project-store.js'
 import { ProjectsMock } from './projects.js'
 import { ProposalsMock } from './proposals.js'
-import { RulesMock } from './rules.js'
+import { MessageSearchMock } from './message-search.js'
 import { SessionStore } from './session-store.js'
 import { SessionsMock } from './sessions.js'
 import { SystemMock } from './system.js'
@@ -63,8 +63,8 @@ export class MockPlatform implements Platform {
   private readonly appReachMock = new AppReachMock(this.store, this.registry)
   private readonly appVersionsMock = new AppVersionsMock(this.clock, this.forward, this.registry)
   private readonly appSettingsMock = new AppSettingsMock(this.forward, this.registry)
-  private readonly rulesMock = new RulesMock()
-  private readonly approvalsMock = new ApprovalsMock(this.clock, this.forward, this.store, this.rulesMock)
+  private readonly messageSearch = new MessageSearchMock()
+  private readonly approvalsMock = new ApprovalsMock(this.clock, this.forward, this.store)
   private readonly appsMock = new AppsMock(this.clock, this.forward, this.store, this.registry)
   private readonly terminalsMock = new TerminalsMock(this.clock, this.projectStore)
   private readonly commandsMock = new CommandsMock(this.clock, this.terminalsMock)
@@ -97,7 +97,7 @@ export class MockPlatform implements Platform {
     ...this.agentVersionsMock.agents,
   }
   readonly sessions = this.sessionsMock.sessions
-  readonly messages: HostCalls['messages'] = { ...this.sessionsMock.messages, ...this.rulesMock.messages }
+  readonly messages: HostCalls['messages'] = { ...this.sessionsMock.messages, ...this.messageSearch.messages }
   readonly attachments = this.sessionsMock.attachments
   readonly assistant: HostCalls['assistant'] = { ...this.assistantMock.assistant, ...this.handoffMock.assistant }
   readonly grid = this.gridMock.grid
@@ -157,7 +157,6 @@ export class MockPlatform implements Platform {
   readonly relaunch = this.keeperMock.relaunch
   readonly background = this.keeperMock.background
   readonly processes = this.keeperMock.processes
-  readonly approvals = this.rulesMock.approvals
 
   constructor(opts: MockOptions = {}) {
     if (opts.now) this.clock.now = opts.now
@@ -232,7 +231,6 @@ export class MockPlatform implements Platform {
   set wakeDelayMs(value: SessionsMock['wakeDelayMs']) { this.sessionsMock.wakeDelayMs = value }
 
   get approvalAnswers() { return this.approvalsMock.approvalAnswers }
-  get approvalScopes() { return this.approvalsMock.approvalScopes }
 
   get assistantTool() { return this.assistantMock.assistantTool }
   set assistantTool(value: AssistantMock['assistantTool']) { this.assistantMock.assistantTool = value }
@@ -433,14 +431,12 @@ export class MockPlatform implements Platform {
   get uiPrefs() { return this.preferencesMock.uiPrefs }
   set uiPrefs(value: PreferencesMock['uiPrefs']) { this.preferencesMock.uiPrefs = value }
 
-  get searchResults() { return this.rulesMock.searchResults }
-  set searchResults(value: RulesMock['searchResults']) { this.rulesMock.searchResults = value }
-  get searchMessagesError() { return this.rulesMock.searchMessagesError }
-  set searchMessagesError(value: RulesMock['searchMessagesError']) { this.rulesMock.searchMessagesError = value }
-  get searchHold() { return this.rulesMock.searchHold }
-  set searchHold(value: RulesMock['searchHold']) { this.rulesMock.searchHold = value }
-  get rulesList() { return this.rulesMock.rulesList }
-  set rulesList(value: RulesMock['rulesList']) { this.rulesMock.rulesList = value }
+  get searchResults() { return this.messageSearch.searchResults }
+  set searchResults(value: MessageSearchMock['searchResults']) { this.messageSearch.searchResults = value }
+  get searchMessagesError() { return this.messageSearch.searchMessagesError }
+  set searchMessagesError(value: MessageSearchMock['searchMessagesError']) { this.messageSearch.searchMessagesError = value }
+  get searchHold() { return this.messageSearch.searchHold }
+  set searchHold(value: MessageSearchMock['searchHold']) { this.messageSearch.searchHold = value }
 
   requestApproval(...args: Parameters<ApprovalsMock['requestApproval']>): ReturnType<ApprovalsMock['requestApproval']> { return this.approvalsMock.requestApproval(...args) }
   raiseHostRequest(...args: Parameters<HostRequestsMock['raiseHostRequest']>): string { return this.hostRequestsMock.raiseHostRequest(...args) }

@@ -294,7 +294,7 @@ test('typing in a reply box, or a row that joins the list beside it, never redra
   await box.pressSequentially('abcde')
   await expect(box).toHaveValue('abcde')
   await page.evaluate((s) => (window as any).__mock.requestApproval(s, { kind: 'command', command: 'ls -la', cwd: '/tmp/alpha' }, 'r1'), other)
-  await expect(page.getByTestId(`inbox-approve-allow-${other}`)).toBeEnabled()
+  await expect(page.getByTestId(`inbox-approve-open-${other}`)).toBeVisible()
   const renders = await page.evaluate(() => (window as never as { __renders: Record<string, number> }).__renders)
   expect(renders.ReplyBox).toBeGreaterThanOrEqual(5)
   expect(renders.MailView).toBe(0)
@@ -355,7 +355,7 @@ test('a closed Inbox opens no mail: what waits, and what arrives, is still unrea
   await expect.poll(async () => (await held()).unread).toBe(false)
 })
 
-for (const { waited, locked } of [{ waited: 60_000, locked: false }, { waited: 0, locked: true }]) test(`an approval that came ${waited} ms before the Inbox opened ${locked ? 'is locked on its row, then can be answered' : 'can be answered on its row at once'} (#3164)`, async ({ page }) => {
+for (const { waited, locked } of [{ waited: 60_000, locked: false }, { waited: 0, locked: true }]) test(`an approval that came ${waited} ms before the Inbox opened ${locked ? 'is locked on its card, then can be answered' : 'can be answered on its card at once'} (#3164)`, async ({ page }) => {
   await wide(page)
   const sid = await newSession(page, 'alpha', 'Cleaner')
   await newSession(page, 'alpha', 'In front')
@@ -366,10 +366,10 @@ for (const { waited, locked } of [{ waited: 60_000, locked: false }, { waited: 0
     store.setState((s: any) => ({ sessions: { ...s.sessions, [id]: { ...s.sessions[id], waitingSince: Date.now() - ago } } }))
     store.getState().toggleInbox(true)
     await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
-    return document.querySelector<HTMLButtonElement>(`[data-testid="inbox-approve-allow-${id}"]`)?.disabled
+    return document.querySelector<HTMLButtonElement>('[data-testid="inbox-right"] [data-testid="approve-allow"]')?.disabled
   }, [sid, waited] as const)
   expect(disabledWhenPainted).toBe(locked)
-  await expect(page.getByTestId(`inbox-approve-allow-${sid}`)).toBeEnabled()
+  await expect(page.getByTestId('inbox-right').getByTestId('approve-allow')).toBeEnabled()
 })
 
 test('a read that failed with the cursor on its mail is tried again when the list is read again', async ({ page }) => {

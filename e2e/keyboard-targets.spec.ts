@@ -21,7 +21,7 @@ async function sessionWithApproval(page: Page): Promise<string> {
   return sessionId
 }
 
-test('while the delete-confirmation dialog is open, y/n/a do not reach the approval card behind it (#158)', async ({ page }) => {
+test('while the delete-confirmation dialog is open, y and n do not reach the approval card behind it (#158)', async ({ page }) => {
   const sessionId = await sessionWithApproval(page)
   await unstar(page, sessionId)
 
@@ -38,7 +38,7 @@ test('while the delete-confirmation dialog is open, y/n/a do not reach the appro
   await expect.poll(() => answers(page)).toEqual([{ sessionId, requestId: 'r-hidden', decision: 'allow' }])
 })
 
-test('y/n/a pressed in a focused <select> do not answer the approval card (#1143)', async ({ page }) => {
+test('y and n pressed in a focused <select> do not answer the approval card (#1143)', async ({ page }) => {
   const sessionId = await sessionWithApproval(page)
   await page.evaluate(() => {
     const s = document.createElement('select')

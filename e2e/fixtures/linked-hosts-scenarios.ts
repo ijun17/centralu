@@ -23,7 +23,7 @@ async function send(page: Page, text: string) {
 }
 
 export function linkedHostsTests(): void {
-  test('a session on a linked machine: create, send, approve, answer, terminal, archive', async ({ page }) => {
+  test('a session on a linked machine: create, send, answer, terminal, archive', async ({ page }) => {
     test.setTimeout(120_000)
     const pair = await startPair()
     const relay = new Relay(() => pair.hub.port)
@@ -47,14 +47,6 @@ export function linkedHostsTests(): void {
       await test.step('send, and the reply streams back', async () => {
         await send(page, 'hello there')
         await expect(page.getByTestId('chat-stream')).toContainText('echo: hello there')
-      })
-
-      await test.step('approve', async () => {
-        await send(page, 'please approve this')
-        await expect(page.getByTestId('approval-card')).toBeVisible()
-        await page.getByTestId('approval-card').getByTestId('approve-allow').click()
-        await expect(page.getByTestId('approval-card')).toBeHidden()
-        await expect(page.getByTestId('chat-stream')).toContainText('approved')
       })
 
       await test.step('answer a question', async () => {

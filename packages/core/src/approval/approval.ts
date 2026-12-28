@@ -1,34 +1,4 @@
-import { NO_PATH, alwaysAllowKey, matchesAllowRule, type ApprovalDetail, type ApprovalScope, displayName } from '@cc/protocol/client'
-
-export type ApprovalRule = {
-  scope: ApprovalScope
-  projectId?: string
-  sessionId?: string
-  matcher: string
-}
-
-export function matchesRule(command: string, matcher: string): boolean {
-  return matchesAllowRule(alwaysAllowKey({ kind: 'command', command, cwd: '' }), matcher)
-}
-
-export function findMatchingRule(
-  detail: ApprovalDetail,
-  rules: readonly ApprovalRule[],
-  ctx: { sessionId: string; projectId: string },
-): ApprovalRule | null {
-  if (detail.kind !== 'command') return null
-  return (
-    rules.find((r) => {
-      if (r.scope === 'session' && r.sessionId !== ctx.sessionId) return false
-      if (r.scope === 'project' && r.projectId !== ctx.projectId) return false
-      return matchesRule(detail.command, r.matcher)
-    }) ?? null
-  )
-}
-
-export function suggestMatcher(command: string): string {
-  return alwaysAllowKey({ kind: 'command', command, cwd: '' })
-}
+import { type ApprovalDetail, displayName } from '@cc/protocol/client'
 
 export function projectAccessQuestion(d: Extract<ApprovalDetail, { kind: 'project_access' }>): string {
   const named = d.to.machine ? `${quoted(d.to.name)} on ${quoted(d.to.machine)}` : quoted(d.to.name)
@@ -42,22 +12,6 @@ function quoted(name: string): string {
 
 export function cardName(name: string): string {
   return displayName(name, 120) || '(no name)'
-}
-
-export function projectAccessNotes(d: Extract<ApprovalDetail, { kind: 'project_access' }>): { remembered: string; untrusted: string | null } {
-  return {
-    remembered: d.to.machine
-      ? 'Nothing is remembered for a project on another machine: it asks each time.'
-      : `Always is remembered for ${cardName(d.from.name)} → ${cardName(d.to.name)}; revoke it in Settings.`,
-    untrusted:
-      d.to.trusted === false
-        ? `You have not trusted ${cardName(d.to.name)}. The session there reads none of its settings or instruction files and runs none of its mini apps, but it works on that project's files under your own permission settings.`
-        : null,
-  }
-}
-
-export function agentStartNote(d: Extract<ApprovalDetail, { kind: 'agent_start' }>): string {
-  return `It opens on ${d.machine ? cardName(d.machine) : 'another machine'}, in that machine's checkout of this repository, with that machine's own logins and its own approvals and Stop there; its answer comes back here. Nothing is remembered for another machine: it asks each time.`
 }
 
 export function projectCardText(d: Extract<ApprovalDetail, { kind: 'project_create' | 'project_add' }>): { name: string; machine: string | null; branch: string | null; note: string } {
@@ -112,17 +66,4 @@ export function approvalNotes(d: ApprovalDetail): string[] {
     if (d.change === 'add') return ['Creates the file']
   }
   return []
-}
-
-export function answersInPlace(detail: ApprovalDetail, otherPending = 0): boolean {
-  if (otherPending > 0) return false
-  if (detail.kind === 'command') {
-    const c = detail.command.trim()
-    return c !== '' && !c.includes('\n') && !detail.stdin && !detail.network && !detail.unsandboxed
-  }
-  if (detail.kind === 'file_edit') {
-    const named = detail.path.trim() !== '' && detail.path !== NO_PATH
-    return !detail.multi && named && (detail.change === undefined || detail.change === 'update' || detail.change === 'add')
-  }
-  return false
 }

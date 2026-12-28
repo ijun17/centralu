@@ -75,7 +75,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions/context | 1 |
 | mail | sessions/remote | 1 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 108 |
+| mcp | base/kernel | 105 |
 | mcp | base/lifecycle | 5 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -122,7 +122,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | machines | 1 |
 | preferences | sessions | 1 |
 | preferences | window | 1 |
-| projects | base/kernel | 19 |
+| projects | base/kernel | 18 |
 | projects | base/lifecycle | 5 |
 | projects | base/link | 2 |
 | projects | base/os | 21 |
@@ -185,7 +185,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/assistant | miniapps/main | 1 |
 | sessions/assistant | sessions | 14 |
 | sessions/cards | base/link | 2 |
-| sessions/cards | sessions | 5 |
+| sessions/cards | sessions | 4 |
 | sessions/children | base/kernel | 1 |
 | sessions/children | base/lifecycle | 1 |
 | sessions/children | base/os | 3 |
@@ -274,7 +274,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | preferences | window | 2 |
 | module-front-door | projects | mcp | 1 |
 | module-front-door | projects | window | 2 |
-| module-front-door | sessions | mcp | 20 |
+| module-front-door | sessions | mcp | 19 |
 | module-front-door | sessions | window | 52 |
 | module-front-door | sessions/archive | window | 4 |
 | module-front-door | sessions/assistant | mcp | 3 |
@@ -379,7 +379,7 @@ other's port is no cycle.
 | sessions | sessions port | 22 |
 | sessions | sessions/archive port | 6 |
 | sessions | sessions/assistant port | 7 |
-| sessions | sessions/cards port | 8 |
+| sessions | sessions/cards port | 7 |
 | sessions | sessions/children port | 5 |
 | sessions | sessions/context port | 9 |
 | sessions | sessions/handoff port | 7 |
@@ -392,7 +392,7 @@ other's port is no cycle.
 | sessions/archive port | sessions | 7 |
 | sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 3 |
-| sessions/cards port | sessions | 3 |
+| sessions/cards port | sessions | 2 |
 | sessions/children port | sessions | 5 |
 | sessions/context port | sessions | 10 |
 | sessions/handoff port | sessions | 6 |

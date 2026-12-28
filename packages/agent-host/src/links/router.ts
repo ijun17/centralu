@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { RpcMethods, callBudgetMs, unheard, type RpcMethodName, type StopMark } from '@cc/protocol'
 import type { CallContext } from '../transport/server.js'
-import { decodeNumber, encodeNumber, findMachine, qualifiedMachine } from './machine-ids.js'
+import { findMachine, qualifiedMachine } from './machine-ids.js'
 import { awaySentence, windowAwaySentence } from './machine-reach.js'
 import type { Qualifier } from './qualifier.js'
 import { SCRIPT_TEXT, type Route } from './routes.js'
@@ -268,8 +268,6 @@ export class Router {
         return this.mergeLists(machines, 'projects', params, ctx)
       case 'projects.reorder':
         return this.reorderProjects(machines, params, ctx)
-      case 'approvals.deleteRule':
-        return this.deleteRule(machines, params, ctx)
       default:
         return this.mergeSimple(method, machines, params, ctx)
     }
@@ -346,15 +344,6 @@ export class Router {
       this.opts.order.write(full.filter((id) => listed.has(id) || this.owner(id) !== null))
     }
     return machines.length > 0 ? this.inPersonsOrder(all) : all
-  }
-
-  private async deleteRule(machines: RoutedMachine[], params: unknown, ctx?: CallContext): Promise<unknown> {
-    const id = isObj(params) ? params.id : undefined
-    const folded = typeof id === 'number' ? decodeNumber(id) : null
-    if (!folded) return this.opts.local('approvals.deleteRule', params)
-    const m = machines.find((x) => x.q.slot === folded.slot)
-    if (!m) throw rpcError('That rule belongs to a machine that is no longer linked')
-    return this.forward(m, 'approvals.deleteRule', { id: folded.n }, ctx)
   }
 
   private partOf(m: RoutedMachine, method: RpcMethodName, params: unknown, ctx?: CallContext): Promise<unknown> {
@@ -436,8 +425,6 @@ function combine(method: RpcMethodName, acc: unknown, r: unknown, q: Qualifier):
       return [...list(acc), ...list(r).map((a) => q.app(a))]
     case 'reports.list':
       return [...list(acc), ...list(r).map((x) => q.report(x))]
-    case 'approvals.rules':
-      return [...list(acc), ...list(r).map((x) => q.rule(x, (n) => encodeNumber(q.slot, n)))]
     case 'trash.list': {
       const a = isObj(acc) ? acc : { sessions: [], bytes: 0 }
       const b = isObj(r) ? r : { sessions: [], bytes: 0 }

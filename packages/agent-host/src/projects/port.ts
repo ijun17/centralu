@@ -13,7 +13,7 @@ export type { FolderRefused, ProjectCreationTexts } from './project-creation.js'
 export type { ProjectFindTexts, Projects } from './project-find.js'
 export type { ProjectChoice, ProjectLookupTexts } from './project-lookup.js'
 export type { ProjectRegistryTexts } from './project-registry.js'
-export type { ApprovalRuleRow, LimitValue, RuleOwners, TrustMethod, TrustTexts } from './trust-flow.js'
+export type { LimitValue, TrustMethod, TrustTexts } from './trust-flow.js'
 export type { ProjectCreation, ProjectCreationHost, ProjectDeletion, ProjectDeletionHost, ProjectRegistry, ProjectRegistryHost, TrustFlow, TrustFlowHost }
 
 export type SessionProjects = {

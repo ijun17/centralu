@@ -28,23 +28,3 @@ test('the background switch takes no second click while its change is saving', a
   await expect(toggle).toBeChecked()
   expect(await page.evaluate(() => (window as any).__mock.backgroundOn)).toBe(true)
 })
-
-test('a rule that cannot be deleted says so and stays listed', async ({ page }) => {
-  const unhandled: string[] = []
-  page.on('pageerror', (e) => unhandled.push(e.message))
-  await openMock(page)
-  await expect(page.getByTestId('intro')).toBeVisible()
-  await page.evaluate(() => {
-    const m = (window as any).__mock
-    m.rulesList = [{ id: 7, scope: 'project', matcher: 'Bash(npm test)', decision: 'allow', createdAt: Date.now() }]
-    m.approvals.deleteRule = () => Promise.reject(new Error('the host refused'))
-    ;(window as any).__store.getState().toggleSettings(true)
-  })
-  await page.getByTestId('settings-tab-permissions').click()
-  await expect(page.getByTestId('rules-list')).toContainText('Bash(npm test)')
-
-  await page.getByTestId('delete-rule-7').click()
-  await expect(page.getByTestId('rules-error')).toContainText('the host refused')
-  await expect(page.getByTestId('rules-list')).toContainText('Bash(npm test)')
-  expect(unhandled).toEqual([])
-})

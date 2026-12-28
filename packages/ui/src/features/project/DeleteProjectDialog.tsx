@@ -61,7 +61,7 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
         </p>
       ) : (
         <p data-testid="delete-project-note">
-          The project leaves Centralu with its always-allow rules and usage. Its sessions go to Centralu’s
+          The project leaves Centralu with its usage. Its sessions go to Centralu’s
           session archive — Settings → Archive deletes them for good.{' '}
           <span className="text-ink" data-testid="delete-project-folder-note">
             The folder on disk is left alone.

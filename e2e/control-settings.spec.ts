@@ -255,72 +255,6 @@ test("Settings: changing the text size does not change the grid's column count",
   expect(await colsOf()).toBe(2)
 })
 
-test('Settings: viewing and deleting approval rules', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await page.evaluate(() => {
-    ;(window as any).__mock.rulesList = [
-      { id: 1, scope: 'session', matcher: 'npm test*', decision: 'allow', createdAt: Date.now() },
-    ]
-  })
-  await newSession(page, 'alpha', 'task')
-
-  await page.keyboard.press('Meta+k')
-  await page.getByTestId('palette-input').fill('settings')
-  await page.getByTestId('palette-item-action').click()
-
-  await page.getByTestId('settings-tab-permissions').click()
-  await expect(page.getByTestId('rules-list')).toContainText('npm test*')
-  await page.getByTestId('delete-rule-1').click()
-  await expect(page.getByTestId('rules-empty')).toBeVisible()
-})
-
-test('Settings: an approval rule row shows which project or session it belongs to (#183)', async ({
-  page,
-}) => {
-  await setup(page, { projects: ['/tmp/alpha', '/tmp/beta'] })
-  await newSession(page, 'alpha', 'task')
-  await page.evaluate(() => {
-    const st = (window as any).__store.getState()
-    const id = (name: string) =>
-      Object.values(st.projects as Record<string, any>).find((p) => p.name === name)!.id
-    ;(window as any).__mock.rulesList = [
-      {
-        id: 1,
-        scope: 'project',
-        matcher: 'pnpm test',
-        decision: 'allow',
-        createdAt: 1,
-        projectId: id('alpha'),
-        sessionId: null,
-      },
-      {
-        id: 2,
-        scope: 'project',
-        matcher: 'pnpm test',
-        decision: 'allow',
-        createdAt: 2,
-        projectId: id('beta'),
-        sessionId: null,
-      },
-      {
-        id: 3,
-        scope: 'session',
-        matcher: 'git push',
-        decision: 'allow',
-        createdAt: 3,
-        projectId: null,
-        sessionId: st.focusedSessionId,
-      },
-    ]
-    st.toggleSettings(true)
-  })
-  await page.getByTestId('settings-tab-permissions').click()
-
-  await expect(page.getByTestId('rule-owner-1')).toHaveText('alpha')
-  await expect(page.getByTestId('rule-owner-2')).toHaveText('beta')
-  await expect(page.getByTestId('rule-owner-3')).toHaveText('task')
-})
-
 test('Settings: turning off a notification policy is persisted', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
@@ -566,7 +500,6 @@ test('The session settings menu cannot switch agents — creating a new one cove
 
   await page.getByTestId('settings-open').click()
   await expect(page.getByTestId('settings-menu')).toBeVisible()
-  await expect(page.getByTestId('settings-menu')).toContainText('Permissions')
   await expect(page.getByTestId('settings-tool-codex')).toHaveCount(0)
   await expect(page.getByTestId('settings-menu')).not.toContainText('starts a fresh conversation')
 })
@@ -582,8 +515,7 @@ test('Settings are split into tabs, and only one tab shows at a time', async ({ 
   await expect(page.getByTestId('settings-send-with-mod-enter')).toBeVisible()
   await expect(page.getByTestId('notify-approval')).toBeHidden()
 
-  await page.getByTestId('settings-tab-permissions').click()
-  await expect(page.getByTestId('rules-empty')).toBeVisible()
+  await page.getByTestId('settings-tab-archive').click()
   await expect(page.getByTestId('settings-send-with-mod-enter')).toBeHidden()
 })
 

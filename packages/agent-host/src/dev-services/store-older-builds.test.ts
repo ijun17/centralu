@@ -60,7 +60,7 @@ describe.each([20, 39, 47])('a store the v%i build wrote', (version) => {
       expect(await store.messages.searchMessages('galaxy colour')).toHaveLength(2)
       expect(await store.messages.searchMessages('docs/colour.md')).toEqual([])
 
-      expect(store.permissions.listApprovalRules()).toEqual([expect.objectContaining({ scope: 'project', projectId: 'p1', matcher: 'npm test', decision: 'allow' })])
+      expect((store as unknown as { db: Database.Database }).db.prepare(`SELECT scope, project_id, matcher, decision FROM approval_rules`).all()).toEqual([{ scope: 'project', project_id: 'p1', matcher: 'npm test', decision: 'allow' }])
     } finally {
       await store.messages.stopSearches()
       store.close()

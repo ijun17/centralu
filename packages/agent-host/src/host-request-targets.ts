@@ -30,7 +30,7 @@ const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
   'agents.archiveIfAtRest': () => 'The session moves to the session archive if that loses nothing it holds.',
   'agents.deleteAssistantSkill': (p) => `The Assistant skill ${plainQuoted(str(p.name), 120)} is deleted.`,
   'projects.delete': (p) =>
-    "Centralu's records of the project are erased: its sessions, their conversations, its search index and approval rules. " +
+    "Centralu's records of the project are erased: its sessions, their conversations, and its search index. " +
     (p.deleteFiles === true ? 'Centralu asks the computer it is on to move its folder to its Trash; the folder stays if that computer cannot.' : 'Its folder stays.'),
   'apps.remove': (p) =>
     typeof p.machine === 'string'

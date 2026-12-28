@@ -18,7 +18,6 @@ import { MigrationRunner } from './store/migrate-runner.js'
 import type { SayStoreWork } from './store/store-work.js'
 import { type MigrationStep } from './store/migrations/context.js'
 import { migrationSteps } from './store/migrations/index.js'
-import { PermissionRecords } from './store/permissions.js'
 import { ProjectRecords, ProjectRootsSignal } from './store/projects.js'
 import { StoreTooNewError, storeTooNewMessage } from './store/reader-gate.js'
 import { SessionRecords } from './store/sessions.js'
@@ -49,7 +48,6 @@ export class Store extends MigrationRunner {
   readonly trash: TrashRecords
   readonly subagentSteps: SubagentStepRecords
   readonly settings: SettingsRecords
-  readonly permissions: PermissionRecords
   readonly appRuns: AppRunRecords
   readonly keptRuns: KeptRuns
   readonly children: ChildOwnershipRecords
@@ -74,7 +72,6 @@ export class Store extends MigrationRunner {
     this.handoffs = new HandoffMarkers(this.db)
     this.settings = new SettingsRecords(this.db)
     this.subagentSteps = new SubagentStepRecords(this.db)
-    this.permissions = new PermissionRecords(this.db)
     this.appRuns = new AppRunRecords(this.db)
     this.keptRuns = new KeptRuns(this.db)
     this.children = new ChildOwnershipRecords(this.db)

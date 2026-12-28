@@ -13,10 +13,9 @@ export class FakeMachine implements RoutedMachine {
   mirror: Record<'sessions' | 'projects', unknown[] | null> = { sessions: null, projects: null }
   constructor(
     readonly id: string,
-    slot: number,
     readonly name = `Machine ${id}`,
   ) {
-    this.q = new Qualifier(id, slot)
+    this.q = new Qualifier(id)
   }
   async call(method: string, params: unknown, timeoutMs?: number) {
     this.calls.push({ method, params })
@@ -41,8 +40,8 @@ export class FakeMachine implements RoutedMachine {
 export function rig() {
   const local: { method: string; params: unknown }[] = []
   const localAnswers: Record<string, unknown> = {}
-  const m1 = new FakeMachine('m1', 1)
-  const m2 = new FakeMachine('m2', 2)
+  const m1 = new FakeMachine('m1')
+  const m2 = new FakeMachine('m2')
   const reportsChanged: number[] = []
   const router = new Router({ routes: ROUTES,
     local: async (method, params) => {

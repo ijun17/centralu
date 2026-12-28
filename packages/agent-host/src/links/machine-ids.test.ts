@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SessionId } from '@cc/protocol'
-import { decodeNumber, encodeNumber, findMachine, hubLabel, labelHere, qualifiedMachine, newMachineId, qualify, splitQualified } from './machine-ids.js'
+import { findMachine, hubLabel, labelHere, qualifiedMachine, newMachineId, qualify, splitQualified } from './machine-ids.js'
 
 describe('machine-qualified ids (#82)', () => {
   it('a qualified id is still a valid session id, and splits back at its first dot', () => {
@@ -16,16 +16,6 @@ describe('machine-qualified ids (#82)', () => {
     expect(splitQualified('1m.x')).toBeNull()
     expect(splitQualified('Ubuntu.x')).toBeNull()
     expect(splitQualified('m1.')).toBeNull()
-  })
-
-  it('folds a remote number into a negative one no local row id can be, and back', () => {
-    const folded = encodeNumber(1, 7)
-    expect(folded).toBeLessThan(0)
-    expect(decodeNumber(folded)).toEqual({ slot: 1, n: 7 })
-    expect(decodeNumber(encodeNumber(3, 0))).toEqual({ slot: 3, n: 0 })
-    expect(encodeNumber(1, 7)).not.toBe(encodeNumber(2, 7))
-    expect(decodeNumber(7)).toBeNull()
-    expect(decodeNumber(0)).toBeNull()
   })
 
   it('derives a machine id from the name, unique among the ones taken', () => {

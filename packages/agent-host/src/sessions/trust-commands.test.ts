@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,9 +11,8 @@ import { testHost, type TestHost } from '../test-host.js'
 import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import type { WindowRpc } from './window-rpc.js'
-import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 
-const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_miniapp_grants', 'set_agent_limits'] as const
+const COMMANDS = ['list_projects', 'set_project_trust', 'list_miniapp_grants', 'set_agent_limits'] as const
 
 let root: string
 let store: Store
@@ -197,9 +196,6 @@ describe('set_project_trust', () => {
       const p = await project('Seen')
       onMachine(p, (a) => a, 'unreachable')
       const orc = await mgr.assistantSlot.assistant()
-      const rules = await run(orc.id, 'list_approval_rules')
-      expect(rules.text).toContain('No approval rule was listed.')
-      expect(rules.text).toContain('Not listed: the rules kept on "Laptop", which is not connected just now.')
       expect((await run(orc.id, 'list_miniapp_grants')).text).toContain('Not listed: the mini apps on "Laptop", which is not connected just now.')
       expect((await run(orc.id, 'list_projects')).text).toContain('Not listed: the projects on "Laptop", which is not connected just now.')
     })
@@ -210,7 +206,7 @@ describe('set_project_trust', () => {
         return rpc(method, params)
       })
       const orc = await mgr.assistantSlot.assistant()
-      expect((await run(orc.id, 'list_approval_rules')).text).toContain('The linked machines could not be read just now, so the rules kept on them may be missing.')
+      expect((await run(orc.id, 'list_projects')).text).toContain('The linked machines could not be read just now, so the projects on them may be missing.')
     })
   })
 
@@ -304,65 +300,6 @@ describe('a card approves: what runs is the state once it is allowed', () => {
     expect(question).toContain('It has no mini app.')
     expect(r.isError, r.text).toBeFalsy()
     expect(await trusted(p.id)).toBe(true)
-  })
-})
-
-describe('approval rules', () => {
-  type Rule = { id: number; matcher: string; projectId: string | null; sessionId: string | null }
-  const rules = async () => (await rpc('approvals.rules', {})) as Rule[]
-
-  it('lists each rule with what it allows and what it belongs to, all or one project\'s, and says when there is none', async () => {
-    const orc = await mgr.assistantSlot.assistant()
-    expect((await run(orc.id, 'list_approval_rules')).text).toBe('No approval rule: every action that asks, asks.')
-    const a = await project('Alpha')
-    const b = await project('Beta')
-    await rpc('projects.setTrusted', { projectId: a.id, trusted: true })
-    const s = (await rpc('agents.createSession', { projectId: a.id, cwd: a.path, tool: 'claude' })) as { id: string; name: string }
-    let at = Date.now()
-    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (at += 1000))
-    store.permissions.addApprovalRule({ scope: 'project', projectId: a.id, matcher: 'Bash:npm test', decision: 'allow' })
-    store.permissions.addApprovalRule({ scope: 'session', sessionId: s.id, matcher: 'Bash:git status', decision: 'allow' })
-    store.permissions.addApprovalRule({ scope: 'project', projectId: b.id, matcher: 'Bash:make', decision: 'allow' })
-    clock.mockRestore()
-    const all = await run(orc.id, 'list_approval_rules')
-    expect(all.isError).toBeFalsy()
-    expect(all.text).toContain('3 approval rules, each a standing answer the person gave on a card')
-    const ids = Object.fromEntries((await rules()).map((r) => [r.matcher, r.id]))
-    expect(all.text).toContain(`- [${ids['Bash:npm test']}] allow "Bash:npm test" for the project Alpha (p_${a.id.slice(0, 8)}), since `)
-    expect(all.text).toContain(`- [${ids['Bash:git status']}] allow "Bash:git status" for the session "${s.name}" (${s.id.slice(0, 8)}), since `)
-    const onlyB = await run(orc.id, 'list_approval_rules', { project: 'Beta' })
-    expect(onlyB.text).toContain('1 approval rule of "Beta"')
-    expect(onlyB.text).toContain('"Bash:make"')
-    expect(onlyB.text).not.toContain('npm test')
-    expect((await run(orc.id, 'list_approval_rules', { project: 'Nobody' })).isError).toBe(true)
-  })
-
-  it('removes a rule at once, with no card, through the window\'s call, naming what it was', async () => {
-    const a = await project('Alpha')
-    store.permissions.addApprovalRule({ scope: 'project', projectId: a.id, matcher: 'Bash:npm test', decision: 'allow' })
-    store.permissions.addApprovalRule({ scope: 'project', projectId: a.id, matcher: 'Bash:npm run lint', decision: 'allow' })
-    const [one] = (await rules()).filter((r) => r.matcher === 'Bash:npm test')
-    const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'remove_approval_rule', { id: one!.id })
-    expect(card(orc.id)).toBeUndefined()
-    expect(r.isError).toBeFalsy()
-    expect(r.text).toContain(`Removed the approval rule [${one!.id}] allow "Bash:npm test" for the project Alpha (p_`)
-    expect(r.text).toContain('That action asks again from now on')
-    expect((await rules()).map((x) => x.matcher)).toEqual(['Bash:npm run lint'])
-  })
-
-  it('refuses an id no rule has, removing nothing', async () => {
-    const a = await project('Alpha')
-    store.permissions.addApprovalRule({ scope: 'project', projectId: a.id, matcher: 'Bash:npm test', decision: 'allow' })
-    const orc = await mgr.assistantSlot.assistant()
-    const r = await run(orc.id, 'remove_approval_rule', { id: 987654 })
-    expect(r.isError).toBe(true)
-    expect(r.text).toBe('Nothing changed: No approval rule has the id 987654; list_approval_rules shows them.')
-    expect(await rules()).toHaveLength(1)
-  })
-
-  it('has no command that adds or widens a rule', () => {
-    expect(COMMAND_NAMES.filter((n) => /rule/.test(n))).toEqual(['list_approval_rules', 'remove_approval_rule'])
   })
 })
 
@@ -493,21 +430,14 @@ describe('who may run them', () => {
     await rpc('projects.setTrusted', { projectId: p.id, trusted: true })
     const caller = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     const target = await project('Target')
-    store.permissions.addApprovalRule({ scope: 'project', projectId: target.id, matcher: 'Bash:npm test', decision: 'allow' })
-    const ruleId = ((await rpc('approvals.rules', {})) as { id: number }[])[0]!.id
     for (const name of COMMANDS) {
-      const args = name.includes('rule')
-        ? { id: ruleId }
-        : name === 'set_agent_limits'
-          ? { agentDepth: 3 }
-          : { project: target.id, trusted: true }
+      const args = name === 'set_agent_limits' ? { agentDepth: 3 } : { project: target.id, trusted: true }
       expect(await mgr.assistantSlot.runCentraluTool(caller.id, 'centralu', { action: name, args }), name).toMatchObject({
         isError: true,
         text: expect.stringMatching(/^No tool "centralu" in Centralu/),
       })
     }
     expect(await trusted(target.id)).toBe(false)
-    expect((await rpc('approvals.rules', {})) as unknown[]).toHaveLength(1)
     expect(((await rpc('prefs.get', {})) as { agentDepth?: number }).agentDepth ?? 1).toBe(1)
     const orc = await mgr.assistantSlot.assistant()
     const listed = await run(orc.id, 'list_projects')

@@ -1364,7 +1364,7 @@ Example: centralu(action="set_preferences")
 - machines: list_machines, add_machine, install_machine, remove_machine, reconnect_machine, set_machine_auto_reconnect, set_machine_autostart, disconnect_machine, rollback_machine, uninstall_machine, machine_activity, list_ssh_hosts
 - miniapps: list_miniapp_versions, restore_miniapp_version, restart_miniapp, check_miniapp, list_miniapp_runs, list_miniapp_errors, miniapp_usage, list_miniapp_grants, propose_mcp_server
 - preferences: get_preferences, set_preferences, propose_skill
-- limits: set_agent_limits, list_approval_rules, remove_approval_rule, usage_history
+- limits: set_agent_limits, usage_history
 - reports: list_reports
 One area's commands: centralu(action="help", args={area: "…"}). One command's arguments: centralu(action="help", args={action: "…"}).
 > centralu {"action":"help","args":{"action":"set_preferences"}}

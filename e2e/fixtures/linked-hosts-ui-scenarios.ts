@@ -110,11 +110,11 @@ export function linkedHostsUiTests(): void {
         await expect.poll(() => raised, { timeout: 15_000 }).toEqual(said)
       }
 
-      await test.step('an approval here, and one on the machine', async () => {
-        await say(near, 'please approve this')
-        await next('Question from Centralu: Near asks for approval')
-        await say(far, 'please approve this')
-        await next('Question from Centralu: Far on Remote box asks for approval')
+      await test.step('a question here, and one on the machine', async () => {
+        await say(near, 'ask me a question')
+        await next('Question from Centralu: Near asks: Proceed?')
+        await say(far, 'ask me a question')
+        await next('Question from Centralu: Far on Remote box asks: Proceed?')
       })
 
       await test.step('a finished turn, a reload and a reconnect raise nothing', async () => {
@@ -312,7 +312,7 @@ export function linkedHostsUiTests(): void {
     })
   })
 
-  test('a machine added in Settings: its projects in the one list, a session created, sent to and approved on it', async ({ page }) => {
+  test('a machine added in Settings: its projects in the one list, a session created, sent to and answered on it', async ({ page }) => {
     test.setTimeout(120_000)
     await withPair({ link: false }, async (pair) => {
       const calls = watchCalls(page)
@@ -378,17 +378,17 @@ export function linkedHostsUiTests(): void {
         await expect(page.getByTestId('chat-stream')).toContainText('echo: hello there')
       })
 
-      await test.step('an approval waits in the inbox labelled with its machine, and is answered', async () => {
-        await send(page, 'please approve this')
-        await expect(page.getByTestId('approval-card')).toBeVisible()
+      await test.step('a question waits in the inbox labelled with its machine, and is answered', async () => {
+        await send(page, 'ask me a question')
+        await expect(page.getByTestId('question-card')).toBeVisible()
         await page.getByTestId('counter').click()
         await expect(page.getByTestId(`mail-waiting-machine-${id}`)).toHaveText('Remote box')
         await page.getByTestId(`mail-waiting-${id}`).click()
         await page.getByTestId('pane-open-session').click()
         await expect(page.getByTestId('inbox')).toBeHidden()
-        await page.getByTestId('approval-card').getByTestId('approve-allow').click()
-        await expect(page.getByTestId('approval-card')).toBeHidden()
-        await expect(page.getByTestId('chat-stream')).toContainText('approved')
+        await page.getByTestId('question-option').filter({ hasText: 'Yes' }).click()
+        await expect(page.getByTestId('question-card')).toHaveCount(0)
+        await expect(page.getByTestId('chat-stream')).toContainText('answered: Yes')
       })
     })
   })

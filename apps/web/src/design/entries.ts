@@ -75,7 +75,6 @@ export const NO_ENTRY_YET: readonly string[] = [
   'BellIcon',
   'MonitorIcon',
   'ContrastIcon',
-  'ShieldIcon',
   'ArchiveIcon',
   'FromArrowIcon',
   'MarkIcon',

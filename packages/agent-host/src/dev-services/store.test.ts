@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import Database from 'better-sqlite3'
 import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -199,22 +199,6 @@ describe('Store (dev sqlite)', () => {
     expect(s.messages.loadMessages('s1', 1, 4, 'user').map((m) => m.seq)).toEqual([2])
     expect(s.messages.loadMessages('s1', 1, 2, 'user')).toEqual([])
     expect(s.messages.loadMessages('s1', 1, 7).map((m) => m.seq)).toEqual([6])
-  })
-
-  it('saves and lists approval rules', () => {
-    const s = seeded()
-    s.permissions.addApprovalRule({ scope: 'session', sessionId: 's1', matcher: 'npm test*', decision: 'allow' })
-    const rules = s.permissions.listApprovalRules()
-    expect(rules).toHaveLength(1)
-    expect(rules[0]!.matcher).toBe('npm test*')
-  })
-
-  it('lists rules made in the same millisecond newest first too', () => {
-    const s = seeded()
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
-    for (const matcher of ['git status', 'npm test*', 'ls']) s.permissions.addApprovalRule({ scope: 'project', projectId: 'p1', matcher, decision: 'allow' })
-    now.mockRestore()
-    expect(s.permissions.listApprovalRules().map((r) => r.matcher)).toEqual(['ls', 'npm test*', 'git status'])
   })
 })
 
@@ -1510,10 +1494,14 @@ describe('the session archive (#204)', () => {
       parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(), ...over,
     })
 
+  const approvalRule = (s: Store, sessionId: string | null, matcher: string) =>
+    (s as unknown as { db: Database.Database }).db
+      .prepare(`INSERT INTO approval_rules (scope, project_id, session_id, matcher, decision, created_at) VALUES (?, 'p1', ?, ?, 'allow', 1)`)
+      .run(sessionId ? 'session' : 'project', sessionId, matcher)
+
   it('an archived session leaves every listing and search at once, and keeps its messages', async () => {
     const s = seeded()
     s.messages.appendMessages(galaxy('s1', 5))
-    s.permissions.addApprovalRule({ scope: 'session', projectId: 'p1', sessionId: 's1', matcher: 'Bash(ls)', decision: 'allow' })
     s.grid.setGridView([sp('s1')])
     session(s, 'orch', null, { kind: 'orchestrator' })
     expect(s.sessions.assistantId()).toBe('orch')
@@ -1526,7 +1514,6 @@ describe('the session archive (#204)', () => {
     expect(s.grid.listGridView()).toEqual([])
     expect(await s.messages.searchMessages('galaxy')).toEqual([])
     expect(await s.messages.searchMessages('ga')).toEqual([])
-    expect(s.permissions.listApprovalRules()).toEqual([])
     expect(indexRowsOf(s, 's1')()).toBe(0)
     expect(s.messages.loadMessages('s1', 10)).toHaveLength(5)
     expect((await s.trash.listTrash()).map((r) => [r.id, r.messages, r.record.projectId]).sort()).toEqual([
@@ -1587,7 +1574,7 @@ describe('the session archive (#204)', () => {
     session(s, 's2', 'p1')
     for (const id of ['s1', 's2']) {
       s.messages.appendMessages(galaxy(id, 3))
-      s.permissions.addApprovalRule({ scope: 'session', projectId: 'p1', sessionId: id, matcher: 'Bash(ls)', decision: 'allow' })
+      approvalRule(s, id, 'Bash(ls)')
       s.sessions.recordCommit('p1', `sha-${id}`, id)
       const run = { projectId: 'p1', appId: 'notes', kind: 'broker', tool: 'run_agent', callerKind: 'session', parentRunId: null,
         status: 'ok', durationMs: 1, argsDigest: 'x', argsSummary: '{}', error: null, createdAt: 1 }
@@ -1631,8 +1618,8 @@ describe('the session archive (#204)', () => {
     s.messages.appendMessages(galaxy('s1', 3))
     s.messages.appendMessages(galaxy('s2', 2))
     await s.trash.trashSession('s2', KEEP_ALL)
-    s.permissions.addApprovalRule({ scope: 'session', projectId: 'p1', sessionId: 's1', matcher: 'Bash(ls)', decision: 'allow' })
-    s.permissions.addApprovalRule({ scope: 'project', projectId: 'p1', matcher: 'Bash(pwd)', decision: 'allow' })
+    approvalRule(s, 's1', 'Bash(ls)')
+    approvalRule(s, null, 'Bash(pwd)')
     s.sessions.recordCommit('p1', 'sha-s1', 's1')
     s.sessions.recordCommit('p1', 'sha-gone', 'purged-long-ago')
     const run = { projectId: 'p1', appId: 'notes', kind: 'tool', tool: 't', callerKind: 'view', parentRunId: null,

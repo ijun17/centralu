@@ -8,7 +8,7 @@ const ROOT = `${OWN}.m_01JABCDEFGHJKMNPQRSTVWXY01`
 const party = (address: string, extra: Record<string, unknown> = {}) => ({ address, kind: 'session', sessionId: null, name: null, state: null, ...extra })
 
 function machine(own: string | null = OWN) {
-  const q = new Qualifier('m1', 1)
+  const q = new Qualifier('m1')
   q.mail = { hub: HUB, own, computer: () => 'Box' }
   return q
 }
@@ -58,7 +58,7 @@ describe("a linked machine's mail parties in the hub's terms", () => {
     const own = party(`session:${OWN}/w1`, { sessionId: 'w1', name: 'Docs' })
     expect(machine(null).mailParty(own)).toEqual(own)
     expect(machine(null).mailParty(party(`session:${HUB}/person`))).toMatchObject({ address: 'person', kind: 'person' })
-    expect(new Qualifier('m1', 1).mailParty(own)).toEqual(own)
+    expect(new Qualifier('m1').mailParty(own)).toEqual(own)
   })
 
   it('names every party of an opened mail in the hub’s terms', () => {

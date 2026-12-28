@@ -28,22 +28,6 @@ export function qualifiedMachine<M extends { id: string }>(machines: Iterable<M>
   return split && machine ? { machine, id: split.id } : null
 }
 
-const SLOT = 2 ** 32
-
-export function encodeNumber(slot: number, n: number): number {
-  if (!Number.isSafeInteger(n) || n < 0 || n >= SLOT) throw new Error(`Cannot qualify the number ${n}`)
-  if (!Number.isSafeInteger(slot) || slot < 1) throw new Error(`Not a machine slot: ${slot}`)
-  return -(slot * SLOT + n)
-}
-
-export function decodeNumber(value: number): { slot: number; n: number } | null {
-  if (!Number.isSafeInteger(value) || value >= 0) return null
-  const v = -value
-  const slot = Math.floor(v / SLOT)
-  if (slot < 1) return null
-  return { slot, n: v - slot * SLOT }
-}
-
 export function newMachineId(name: string, taken: ReadonlySet<string>): string {
   return unique(slugOf(name) ?? `m-${randomBytes(3).toString('hex')}`, taken) ?? `m-${randomBytes(4).toString('hex')}`
 }

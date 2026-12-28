@@ -4,7 +4,6 @@ import { z } from 'zod'
 import {
   ApprovalDetail,
   ASSISTANT_KIND,
-  isAssistantChange,
   isAssistantKind,
   isAssistantOrCoordinator,
   UpdateSettingsParams,
@@ -12,17 +11,13 @@ import {
   type HostActivity,
   ProjectInfo,
   MiniappInfo,
-  CENTRALU_APPLY,
   isUnknownCard,
   parseRpcResult,
   UNKNOWN_CARD,
   UNKNOWN_CARD_NOTE,
   UNREADABLE_CARD_NOTE,
-  SESSION_HANDOFF,
-  sessionOnlyAlways,
   handoffBar,
   handoffOpening,
-  CENTRALU_APPLY_QUESTION,
   applyBackgroundTasks,
   ATTACHMENT_MAX_BASE64,
   type BackgroundTask,
@@ -710,7 +705,6 @@ describe("a newer host's approval card", () => {
       UNKNOWN_CARD_NOTE,
     ])
     expect(isUnknownCard(d)).toBe(true)
-    expect(sessionOnlyAlways(d)).toBe(false)
   })
 
   it('with nothing readable in it still arrives, naming its kind', () => {
@@ -1199,36 +1193,18 @@ describe('the apply card in a released window (#665)', () => {
     z.object({ kind: z.literal('other'), raw: z.string() }),
     z.object({ kind: z.literal('centralu_update'), action: z.enum(['check', 'install']) }),
   ])
-  const card = { kind: 'other', raw: CENTRALU_APPLY_QUESTION, about: CENTRALU_APPLY }
+  const card = { kind: 'other', raw: 'Allow this session to apply the installed Centralu update?', about: 'centralu_apply' }
 
   it('parses there, with the question as its text', () => {
     const parsed = released.safeParse(card)
     expect(parsed.success).toBe(true)
-    expect(parsed.data).toEqual({ kind: 'other', raw: CENTRALU_APPLY_QUESTION })
+    expect(parsed.data).toEqual({ kind: 'other', raw: card.raw })
     expect(ApprovalDetail.parse(card)).toEqual(card)
   })
 
   it('would have been dropped as an update card with a new action', () => {
     expect(released.safeParse({ kind: 'centralu_update', action: 'apply' }).success).toBe(false)
     expect(isUnknownCard(ApprovalDetail.parse({ kind: 'centralu_update', action: 'apply' }))).toBe(true)
-  })
-})
-
-describe('sessionOnlyAlways (#581, #665, #694)', () => {
-  it('is an update, an apply and a handoff, and no other card', () => {
-    expect(sessionOnlyAlways({ kind: 'centralu_update', action: 'install' })).toBe(true)
-    expect(sessionOnlyAlways({ kind: 'other', raw: CENTRALU_APPLY_QUESTION, about: CENTRALU_APPLY })).toBe(
-      true,
-    )
-    expect(
-      sessionOnlyAlways({
-        kind: 'other',
-        raw: 'Allow the Assistant to hand off?',
-        about: SESSION_HANDOFF,
-      }),
-    ).toBe(true)
-    expect(sessionOnlyAlways({ kind: 'other', raw: 'Something else?' })).toBe(false)
-    expect(sessionOnlyAlways({ kind: 'command', command: 'ls', cwd: '/tmp' })).toBe(false)
   })
 })
 
@@ -1317,12 +1293,6 @@ describe("the Assistant's values under both names (#2133)", () => {
     expect(UpdateSettingsParams.parse({ sessionId: 's1', by: 'assistant' }).by).toBe('assistant')
     expect(UpdateSettingsParams.safeParse({ sessionId: 's1', by: 'orchestrator' }).success).toBe(false)
     expect(UpdateSettingsParams.safeParse({ sessionId: 's1', by: 'someone' }).success).toBe(false)
-  })
-
-  it("reads the Assistant's card by its about", () => {
-    expect(isAssistantChange({ kind: 'other', about: 'orchestrator_change', raw: 'q' })).toBe(false)
-    expect(isAssistantChange({ kind: 'other', about: 'assistant_change', raw: 'q' })).toBe(true)
-    expect(isAssistantChange({ kind: 'other', about: 'machine_change', raw: 'q' })).toBe(false)
   })
 })
 

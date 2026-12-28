@@ -17,7 +17,6 @@ class CrossMachineError extends Error {
 export class Qualifier {
   constructor(
     readonly machine: string,
-    readonly slot: number,
     private readonly ownerOf?: (sessionId: string) => string | undefined,
     private readonly hubId?: () => string | undefined,
   ) {}
@@ -176,17 +175,6 @@ export class Qualifier {
 
   report(r: unknown): unknown {
     return isObj(r) ? { ...r, sessionId: this.maybeId(r.sessionId), projectId: this.maybeId(r.projectId), machine: this.machine } : r
-  }
-
-  rule(r: unknown, encode: (n: number) => number): unknown {
-    if (!isObj(r)) return r
-    return {
-      ...r,
-      id: typeof r.id === 'number' ? encode(r.id) : r.id,
-      projectId: this.maybeId(r.projectId),
-      sessionId: this.maybeId(r.sessionId),
-      machine: this.machine,
-    }
   }
 
   hits(list: unknown): unknown {

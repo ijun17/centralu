@@ -22,7 +22,7 @@ function machine(answers: Record<string, unknown>, o: { reachable?: boolean; wai
   return {
     id: 'm1',
     name: 'Box',
-    q: new Qualifier('m1', 1),
+    q: new Qualifier('m1'),
     reachable: o.reachable ?? true,
     ...(o.waitsForPerson ? { waitsForPerson: true } : {}),
     call: async (method) => {
@@ -88,7 +88,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const listed = { id: 'p9', name: 'apps', path: '/w/places/9/apps', trusted: true }
     const ours = { ...listed, placeOf: { hubId: 'hub-1', projectId: 'p-hub' } }
     const theirs = { ...listed, id: 'p8', placeOf: { hubId: 'hub-2', projectId: 'p-other' } }
-    const m = { ...machine({ 'projects.list': [ours, theirs] }), q: new Qualifier('m1', 1, undefined, () => 'hub-1') }
+    const m = { ...machine({ 'projects.list': [ours, theirs] }), q: new Qualifier('m1', undefined, () => 'hub-1') }
     const { projects } = await linkedReader(() => [m]).projects()
     expect(projects.map((p) => [p.id, p.placeOf])).toEqual([['m1.p9', 'p-hub'], ['m1.p8', undefined]])
   })
@@ -336,7 +336,7 @@ describe("a linked machine in every session's list and search (#984)", () => {
     ...machine({}, { mirror: { sessions: [{ id: 'w9', name: 'Mirrored', projectId: 'p', kind: 'worker', state: 'idle', tool: 'claude' }], projects: [{ id: 'p', name: 'api' }] } }),
     id: 'slow',
     name: 'Slow box',
-    q: new Qualifier('slow', 2),
+    q: new Qualifier('slow'),
     call: () => new Promise(() => {}),
   })
 
@@ -385,7 +385,7 @@ describe('the projects and sessions of linked machines', () => {
       ...machine({}, { mirror: { projects: [{ id: 'p-old', name: 'old', path: '/srv/old', defaultTool: null }] } }),
       id: 'slow',
       name: 'Slow box',
-      q: new Qualifier('slow', 2),
+      q: new Qualifier('slow'),
       call: () => new Promise(() => {}),
     }
     const fine = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: null }] })
@@ -477,7 +477,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
       ...base,
       id,
       name,
-      q: new Qualifier(id, 2),
+      q: new Qualifier(id),
       get reachable() {
         return up
       },

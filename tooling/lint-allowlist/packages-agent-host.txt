@@ -233,7 +233,6 @@ packages/agent-host/src/miniapps/views/view-host.ts @typescript-eslint/no-unsafe
 packages/agent-host/src/preferences/themes.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/archive/session-trash.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/assistant/assistant-slot.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/sessions/cards/approval-rules.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/cards/host-cards.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/children/start-agent-flow.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/codex-seats.test.ts @typescript-eslint/no-base-to-string 1

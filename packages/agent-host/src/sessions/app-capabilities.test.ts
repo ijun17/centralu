@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { APP_CALL, type SessionInfo } from '@cc/protocol'
+import type { SessionInfo } from '@cc/protocol'
 import { PROJECT_MINIAPPS, plantMiniapp } from '../miniapps/runtime/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
@@ -15,7 +15,7 @@ const answerAgent = () => {
 }
 const session = async () =>
   (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
-const capabilityCards = () => w.events.filter((e) => e.type === 'approval_request' && !(e.detail.kind === 'other' && e.detail.about === APP_CALL))
+const capabilityCards = () => w.events.filter((e) => e.type === 'approval_request')
 const viewAsksForAgent = () => w.rt.call(APP(), 'ask_broker', { mode: 'run', tool: 'run_agent', args: { task: 'x' } }, { kind: 'view' })
 
 beforeEach(async () => {

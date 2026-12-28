@@ -196,7 +196,7 @@ describe("a linked machine's sessions, one tree for the window and the agents", 
     { id: 'kid2', askedBy: 'lead', parentSessionId: null },
   ]
   const startedHere = (id: string) => (id === 'm1.kid' ? 'h1' : undefined)
-  const q = new Qualifier('m1', 1, startedHere)
+  const q = new Qualifier('m1', startedHere)
   const reader: Pick<LinkedSessions, 'mirrored' | 'projects'> = {
     mirrored: () =>
       raw.map((s) => ({

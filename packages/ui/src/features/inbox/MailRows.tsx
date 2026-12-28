@@ -15,7 +15,7 @@ const WAITING_TEXT_MAX = 300
 const MAIL_ROW_MAX = 140
 const NO_WORDS = 'Attachment'
 
-type WaitingRowProps = { row: InboxRow; active: boolean; leaving: boolean; settled: boolean; onShow: () => void; onOpen: () => void }
+type WaitingRowProps = { row: InboxRow; active: boolean; leaving: boolean; onShow: () => void; onOpen: () => void }
 
 export function MailRow({ chain }: { chain: ChainRow }) {
   const open = useStore((s) => s.openMail)
@@ -57,13 +57,13 @@ export function MailRow({ chain }: { chain: ChainRow }) {
   )
 }
 
-export function WaitingMailRow({ row: { mail: m, about }, active, leaving, settled, onShow, onOpen }: WaitingRowProps) {
+export function WaitingMailRow({ row: { mail: m, about }, active, leaving, onShow, onOpen }: WaitingRowProps) {
   const project = useStore((s) => {
     const from = about ?? (m.sender.sessionId === null ? undefined : s.sessions[m.sender.sessionId])
     return from ? projectLabelOf(s.projects, from.projectId) : ''
   })
   const buttons = !about ? null : about.pendingApproval ? (
-    <RowApproval sessionId={about.id} keys={active} settled={settled} onOpen={onShow} />
+    <RowApproval sessionId={about.id} onOpen={onShow} />
   ) : about.pendingQuestions?.length ? (
     <Button shape="pill" className="mb-2 ml-3" onClick={onShow} aria-label={`Answer: ${about.name}`} data-testid={`inbox-answer-${about.id}`}>
       Answer

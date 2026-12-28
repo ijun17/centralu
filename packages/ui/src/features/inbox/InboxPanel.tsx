@@ -123,8 +123,6 @@ export function inboxTabTarget(panel: HTMLElement, back: boolean): HTMLElement |
   return trapTarget(order, active && panel.contains(active) && active !== panel ? active : panel, panel, back)
 }
 
-export function approvalButton(panel: HTMLElement, sessionId: string, answer: 'allow' | 'deny', paneIsTheSession: boolean): HTMLButtonElement | null {
-  const row = panel.querySelector<HTMLButtonElement>(`[data-row-answer="${answer}"][data-session="${CSS.escape(sessionId)}"]`)
-  if (row || !paneIsTheSession) return row
+export function approvalButton(panel: HTMLElement, answer: 'allow' | 'deny'): HTMLButtonElement | null {
   return panel.querySelector<HTMLButtonElement>(`${PANE} [data-testid="approve-${answer}"]`)
 }

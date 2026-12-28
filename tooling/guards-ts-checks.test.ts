@@ -278,7 +278,7 @@ describe('guard/protocol-type-copies', () => {
     ['export interface FsEntry { name: string }'],
     ['declare type HostBuild = string'],
     ['export type SessionActivity = "idle"'],
-    [`namespace N {${NL}  interface ApprovalScope {}${NL}}`],
+    [`namespace N {${NL}  interface ApprovalDecision {}${NL}}`],
   ])('reports %s', async (code) => {
     expect((await lines(file, code, 'protocol-type-copies')).length).toBe(1)
   })
@@ -314,6 +314,6 @@ describe('guard/protocol-type-copies', () => {
     })
   })
   it('knows the names the protocol exports', async () => {
-    for (const name of ['GitCommit', 'FsEntry', 'HostBuild', 'SessionActivity', 'ApprovalScope']) expect(await lines(file, `type ${name} = string`, 'protocol-type-copies'), name).toEqual([1])
+    for (const name of ['GitCommit', 'FsEntry', 'HostBuild', 'SessionActivity', 'ApprovalDecision']) expect(await lines(file, `type ${name} = string`, 'protocol-type-copies'), name).toEqual([1])
   })
 })

@@ -87,9 +87,6 @@ It has no mini app, as its machine listed them just now.
 <! Nothing changed: The Centralu mini apps of Silent (p_id1) on the linked machine "Laptop" could not be listed just now (its machine did not answer for them), so its trust is not changed from here: the card has to name what trusting covers.
 
 ## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > the lists say which machines are not connected, so they do not read as complete
-> centralu {"action":"list_approval_rules","args":{}}
-< No approval rule was listed.
-Not listed: the rules kept on "Laptop", which is not connected just now.
 > centralu {"action":"list_miniapp_grants","args":{}}
 < No mini app.
 Not listed: the mini apps on "Laptop", which is not connected just now.
@@ -99,9 +96,9 @@ Not listed: the mini apps on "Laptop", which is not connected just now.
 Not listed: the projects on "Laptop", which is not connected just now.
 
 ## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > a list says when the linked machines could not be read at all, rather than reading as complete
-> centralu {"action":"list_approval_rules","args":{}}
-< No approval rule was listed.
-The linked machines could not be read just now, so the rules kept on them may be missing.
+> centralu {"action":"list_projects","args":{}}
+< No project is registered. add_project and create_project make one.
+The linked machines could not be read just now, so the projects on them may be missing.
 
 ## set_project_trust > trusts nothing when the person denies it
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
@@ -176,30 +173,6 @@ Example: centralu(action="set_project_trust", args={project: "…", trusted: "�
 Trusting lets this project's mini apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
 It has no mini app.
 ! notice: centralu(action="set_project_trust") ended after the person's card: Grows (p_s1) is trusted now: its Centralu mini apps may run and its settings apply.
-
-## approval rules > lists each rule with what it allows and what it belongs to, all or one project's, and says when there is none
-> centralu {"action":"list_approval_rules","args":{}}
-< No approval rule: every action that asks, asks.
-> centralu {"action":"list_approval_rules","args":{}}
-< 3 approval rules, each a standing answer the person gave on a card (remove_approval_rule removes one; adding one is the person's own "always" on a card):
-- [3] allow "Bash:make" for the project Beta (p_s1), since <date>
-- [2] allow "Bash:git status" for the session "New session" (s2), since <date>
-- [1] allow "Bash:npm test" for the project Alpha (p_s3), since <date>
-> centralu {"action":"list_approval_rules","args":{"project":"Beta"}}
-< 1 approval rule of "Beta", each a standing answer the person gave on a card (remove_approval_rule removes one; adding one is the person's own "always" on a card):
-- [3] allow "Bash:make" for the project Beta (p_s1), since <date>
-> centralu {"action":"list_approval_rules","args":{"project":"Nobody"}}
-<! Nothing changed: No project is called "Nobody"; list_projects names them.
-
-## approval rules > removes a rule at once, with no card, through the window's call, naming what it was
-> centralu {"action":"remove_approval_rule","args":{"id":1}}
-< Removed the approval rule [1] allow "Bash:npm test" for the project Alpha (p_s1), since <date>. That action asks again from now on (a running session takes it at its next start).
-
-## approval rules > refuses an id no rule has, removing nothing
-> centralu {"action":"remove_approval_rule","args":{"id":987654}}
-<! Nothing changed: No approval rule has the id 987654; list_approval_rules shows them.
-
-## approval rules > has no command that adds or widens a rule
 
 ## app grants > lists each app with its trust
 > centralu {"action":"list_miniapp_grants","args":{}}
@@ -350,7 +323,7 @@ Limits on agents (set_agent_limits changes them, behind the person's card)
 - machines: list_machines, add_machine, install_machine, remove_machine, reconnect_machine, set_machine_auto_reconnect, set_machine_autostart, disconnect_machine, rollback_machine, uninstall_machine, machine_activity, list_ssh_hosts
 - miniapps: list_miniapp_versions, restore_miniapp_version, restart_miniapp, check_miniapp, list_miniapp_runs, list_miniapp_errors, miniapp_usage, list_miniapp_grants, propose_mcp_server
 - preferences: get_preferences, set_preferences, propose_skill
-- limits: set_agent_limits, list_approval_rules, remove_approval_rule, usage_history
+- limits: set_agent_limits, usage_history
 - reports: list_reports
 One area's commands: centralu(action="help", args={area: "…"}). One command's arguments: centralu(action="help", args={action: "…"}).
 
@@ -360,10 +333,6 @@ One area's commands: centralu(action="help", args={area: "…"}). One command's 
 > centralu {"action":"list_projects","args":{"project":"id1","trusted":true}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
-> centralu {"action":"list_approval_rules","args":{"id":1}}
-<! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
-> centralu {"action":"remove_approval_rule","args":{"id":1}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.
 > centralu {"action":"list_miniapp_grants","args":{"project":"id1","trusted":true}}
 <! No tool "centralu" in Centralu. The tools you have: mail, sessions, miniapp.

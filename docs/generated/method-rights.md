@@ -35,8 +35,6 @@ With the limited credential: runs.
 - `agents.usage`
 - `agents.versions`
 - `agents.worktreeStatus`
-- `approvals.deleteRule`
-- `approvals.rules`
 - `apps.check`
 - `apps.errors`
 - `apps.forgetPermission`
