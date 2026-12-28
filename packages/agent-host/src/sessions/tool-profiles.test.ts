@@ -53,17 +53,15 @@ describe('through the sessions module: the same role under either tool and any p
     return { mgr, adapters: { claude, codex } }
   }
 
-  it.each(['claude', 'codex'] as const)("%s: an ordinary session and an app's agent are both sessions, under safe, normal and auto", async (tool) => {
+  it.each(['claude', 'codex'] as const)("%s: an ordinary session and an app's agent are both sessions", async (tool) => {
     const { mgr, adapters } = world()
     const project = await trustedProject(mgr, tmpdir())
-    for (const permissionPreset of ['ask', 'auto'] as const) {
-      const s = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset })
-      expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
-      expect(mgr.tools.roleOf(s.id)).toBe('session')
-      const agent = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset, appId: 'app-notes' })
-      expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
-      expect(mgr.tools.roleOf(agent.id)).toBe('session')
-    }
+    const s = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool })
+    expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
+    expect(mgr.tools.roleOf(s.id)).toBe('session')
+    const agent = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool, appId: 'app-notes' })
+    expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
+    expect(mgr.tools.roleOf(agent.id)).toBe('session')
   })
 
   it('the Assistant is the Assistant under either tool', async () => {

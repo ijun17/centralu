@@ -33,7 +33,7 @@ function store(version: number): Versioned {
 
 const session = (id: string, kind: SessionInfo['kind']): SessionInfo => ({
   id, projectId: null, kind, tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle', lastSeq: 0,
-  createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask',
+  createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null, serviceTier: null,
   importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
 })
 

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { SessionInfo } from '@cc/protocol'
-import { Interruption as InterruptionSchema, readPreset, sessionLiveDefaults, isAssistantKind, ASSISTANT_KIND, TurnBy } from '@cc/protocol'
+import { Interruption as InterruptionSchema, sessionLiveDefaults, isAssistantKind, ASSISTANT_KIND, TurnBy } from '@cc/protocol'
 import { z } from 'zod'
 import { readJson, readJsonList } from '../../kernel/json.js'
 
@@ -11,7 +11,7 @@ export class SessionRecords {
     this.db
       .prepare(
         `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, parent_session_id, scope_session_ids, role_append, miniapp_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred, turn_by, turn_by_seq)
-         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, @permissionPreset, @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred, @turnBy, (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = @id))
+         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, 'auto', @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred, @turnBy, (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = @id))
          ON CONFLICT(id) DO UPDATE SET
            tool = excluded.tool,
            external_id = excluded.external_id, name = excluded.name, auto_named = excluded.auto_named,
@@ -20,7 +20,7 @@ export class SessionRecords {
            waiting_since = excluded.waiting_since, model = excluded.model, effort = excluded.effort,
            verbosity = excluded.verbosity,
            service_tier = excluded.service_tier,
-           permission_preset = excluded.permission_preset, imported_from = excluded.imported_from,
+           imported_from = excluded.imported_from,
            worktree_path = excluded.worktree_path, worktree_branch = excluded.worktree_branch,
            worktree_base = excluded.worktree_base,
            parent_session_id = excluded.parent_session_id,
@@ -101,7 +101,7 @@ export class SessionRecords {
         `SELECT s.id, s.project_id as projectId, s.tool, COALESCE(s.external_id, s.imported_from) as externalId, s.name,
                 s.auto_named as autoNamed, s.state, s.is_assistant as isAssistant,
                 s.waiting_since as waitingSince, s.created_at as createdAt,
-                s.model, s.effort, s.verbosity, s.service_tier as serviceTier, s.permission_preset as permissionPreset, s.imported_from as importedFrom,
+                s.model, s.effort, s.verbosity, s.service_tier as serviceTier, s.imported_from as importedFrom,
                 s.worktree_path as worktreePath, s.worktree_branch as worktreeBranch,
                 s.worktree_base as worktreeBase,
                 s.parent_session_id as parentSessionId,
@@ -136,7 +136,6 @@ export class SessionRecords {
         ...r,
         level: typeof levelValue === 'number' && Number.isSafeInteger(levelValue) && levelValue >= 1 ? levelValue : null,
         starred: starredValue === 1,
-        permissionPreset: readPreset(r.permissionPreset),
         autoNamed: !!r.autoNamed,
         kind: isAssistant
           ? ASSISTANT_KIND

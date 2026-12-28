@@ -74,23 +74,17 @@ const appCall = (sessionId: string, app: string, tool: string, input: Record<str
 const propose = (orcId: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: 'propose_mcp_server', args })
 
 async function proposeAndApprove(name: string, server = SERVER, why?: string) {
-  const orc = await askAssistant()
+  const orc = await mgr.assistantSlot.assistant()
   const r = await propose(orc.id, { name, ...server, ...(why ? { why } : {}) })
   expect(r.isError).toBeFalsy()
   return { orc, resolved: await mgr.assistantSlot.resolveMcpProposal(name, true) }
 }
 
 
-async function askAssistant() {
-  const made = await mgr.assistantSlot.assistant()
-  await mgr.sessionSettings.updateSettings(made.id, { permissionPreset: 'ask' })
-  return { ...made, permissionPreset: 'ask' as const }
-}
-
 describe('an approved MCP server becomes a root app in the default projects folder (#2885)', () => {
   it('a proposal creates nothing; approval creates the app, which the Assistant reaches with no restart, and the tool is recorded going through the intermediary', async () => {
     connect()
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     await propose(orc.id, { name: 'echoer', ...SERVER, why: 'test server' })
     expect(mgr.assistantSlot.mcpProposals().map((p) => p.name)).toEqual(['echoer'])
     expect(existsSync(join(projectsHome, 'echoer'))).toBe(false)
@@ -124,7 +118,7 @@ describe('an approved MCP server becomes a root app in the default projects fold
 
   it('a rejection only clears the proposal — no app, no restart', async () => {
     connect()
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     await propose(orc.id, { name: 'figma', command: 'npx', args: [] })
     const before = adapter.seen.length
     await mgr.assistantSlot.resolveMcpProposal('figma', false)
@@ -147,7 +141,7 @@ describe('an approved MCP server becomes a root app in the default projects fold
 
   it('is not proposed under a name Windows keeps for a device, on every machine, since its project folder could not be made there', async () => {
     connect()
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     for (const name of ['con', 'nul', 'com1', 'lpt9']) {
       expect(await propose(orc.id, { name, command: 'npx', args: [] })).toEqual({
         text: `Not proposed: "${name}" is a name Windows does not allow for a folder — choose another name.`,
@@ -159,7 +153,7 @@ describe('an approved MCP server becomes a root app in the default projects fold
 
   it('if a folder of that name appeared in the projects folder while it was awaiting approval, it fails instead of overwriting, and the proposal stays', async () => {
     connect()
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     await propose(orc.id, { name: 'taken', command: 'npx', args: ['-y', 'x'] })
     plantMiniapp(projectsHome, 'taken', { server: SERVER })
     const r = await mgr.assistantSlot.resolveMcpProposal('taken', true)
@@ -195,7 +189,7 @@ describe('migrates an approved server from the legacy registry', () => {
     expect(readdirSync(projectsHome)).toEqual(['echoer'])
     expect(JSON.parse(store.settings.appSetting(LEGACY_KEY)!)).toEqual([{ name: 'centralu', command: 'npx', args: ['-y', 'whatever'] }])
 
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     expect(adapter.last()).not.toHaveProperty('extraMcpServers')
     expect(JSON.stringify(await mgr.assistantSlot.runCentraluTool(orc.id, 'miniapp', { action: 'find' }))).toContain('echoer')
   })

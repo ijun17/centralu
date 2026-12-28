@@ -78,7 +78,7 @@ function host() {
 
 async function sessionWithShell(a: ReturnType<typeof host>, withShell = true) {
   const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
   if (withShell) a.claude.last.emit({ type: 'background_tasks', sessionId: s.id, live: [shell] })
   const trustGiven = () => {
     a.claude.fingerprint = 'v2'
@@ -114,25 +114,20 @@ describe('a restart held back by background work (#648)', () => {
     expect(events).toContainEqual(expect.objectContaining({ type: 'background_tasks', sessionId: id, ended: [expect.objectContaining({ id: 'dev' }), expect.objectContaining({ id: 'watch' })] }))
   })
 
-  it.each([
-    ['a permission change', { permissionPreset: 'auto' as const }],
-    ['trust given to its project', 'trust' as const],
-  ])('%s made mid-turn applies at the end of the turn, while a shell runs', async (_what, settings) => {
+  it('trust given to its project mid-turn applies at the end of the turn, while a shell runs', async () => {
     const b = host()
     const { id, old, trustGiven } = await sessionWithShell(b)
     old.emit({ type: 'state_change', sessionId: id, state: 'working' })
     const restart = vi.spyOn(b.mgr.processes, 'restartSession')
-    if (typeof settings === 'object') expect((await b.mgr.sessionSettings.updateSettings(id, settings)).applied).toBe('after_turn')
-    else await trustGiven()
+    await trustGiven()
     expect(old.disposed).toBe(false)
-    if (settings === 'trust') expect(restart).not.toHaveBeenCalled()
+    expect(restart).not.toHaveBeenCalled()
 
     old.emit({ type: 'turn_complete', sessionId: id })
     await vi.waitFor(() => expect(b.claude.last).not.toBe(old))
     expect(old.disposed).toBe(true)
-    if (settings === 'trust') expect(restart).toHaveBeenCalledWith(id, 'launch_settings')
-    const said = settings === 'trust' ? ['npm run dev', 'new trust'] : ['npm run dev']
-    await vi.waitFor(() => expect(notices(id)).toEqual(said.map((text) => expect.stringContaining(text))))
+    expect(restart).toHaveBeenCalledWith(id, 'launch_settings')
+    await vi.waitFor(() => expect(notices(id)).toEqual([expect.stringContaining('npm run dev'), expect.stringContaining('new trust')]))
   })
 
   it('a change that is not about safety (a model) waits for the shell, at most an hour', async () => {
@@ -282,7 +277,7 @@ describe('a process dropped without a replacement (#648)', () => {
   it('a process that dies tells every window too', async () => {
     const a = host()
     const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     events.length = 0
     a.claude.last.emit({ type: 'error', sessionId: s.id, error: { code: 'adapter_crashed', message: 'claude process ended unexpectedly', retryable: true } })
     expect(a.session(s.id).live).toBe(false)

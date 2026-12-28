@@ -12,7 +12,7 @@ describe('a session whose process is being restarted (#2994)', () => {
   let projectId: string
   let updateResume: ReturnType<typeof memoryUpdateFolder>
   const folder = projectDirs()
-  const another = async () => (await w.mgr.starts.createSession({ projectId, cwd, tool: 'claude', permissionPreset: 'ask' })).id
+  const another = async () => (await w.mgr.starts.createSession({ projectId, cwd, tool: 'claude' })).id
   beforeEach(async () => {
     updateResume = memoryUpdateFolder()
     w = managerWorld({ updateResume })
@@ -120,13 +120,10 @@ describe('a session whose process is being restarted (#2994)', () => {
     await starting
   })
 
-  it.each([
-    ['permission', () => w.mgr.sessionSettings.updateSettings(id, { permissionPreset: 'auto' })],
-    ['trust', () => w.mgr.projects.registry.setProjectTrusted(projectId, false)],
-  ])('a %s changed while a card of the host stands at rest is applied once the last card is answered', async (_, change) => {
+  it('a trust changed while a card of the host stands at rest is applied once the last card is answered', async () => {
     const old = w.adapter.last!
     for (const requestId of ['xp-1', 'xp-2']) void w.mgr.cards.hostCards.askHost(id, { kind: 'other', raw: 'One asks Two' }, undefined, { requestId })
-    await change()
+    await w.mgr.projects.registry.setProjectTrusted(projectId, false)
     w.mgr.inputs.respondApproval(id, 'xp-1', 'allow')
     expect(session()).toMatchObject({ live: true, pendingApproval: { requestId: 'xp-2' } })
     await new Promise(setImmediate)
@@ -208,13 +205,8 @@ describe('a session whose process is being restarted (#2994)', () => {
 
     const message = () => w.mgr.inputs.send(id, 'hello')
     const mail = () => w.mgr.events.deliverMail(id, { text: 'hello', quiet: false, line: '' })
-    const permission = () => w.mgr.sessionSettings.updateSettings(id, { permissionPreset: 'auto' })
     const model = () => w.mgr.sessionSettings.updateSettings(id, { model: 'new' })
     it.each([
-      ['a message that wakes it, then a permission', message, permission],
-      ['a mail that wakes it, then a permission', mail, permission],
-      ['a permission, then a message', permission, message],
-      ['a permission, then a mail', permission, mail],
       ['a message that wakes it, then a model', message, model],
       ['a mail that wakes it, then a model', mail, model],
       ['a model, then a message', model, message],
@@ -247,7 +239,7 @@ describe('a session whose process is being restarted (#2994)', () => {
       expect(session().live).toBe(true)
     })
 
-    it.each(['closes', 'starts', 'reads its history'])('a permission changed while a restart %s is what the session runs with at its end', async (phase) => {
+    it.each(['closes', 'starts', 'reads its history'])('a setting changed while a restart %s is what the session runs with at its end', async (phase) => {
       if (phase !== 'reads its history') read()
       let settle = () => {}
       const held = new Promise<void>((r) => (settle = r))
@@ -258,7 +250,7 @@ describe('a session whose process is being restarted (#2994)', () => {
       if (phase === 'starts') launching = held
       const restarting = restart()
       if (phase === 'starts') await eventually(() => launching === null)
-      const changing = w.mgr.sessionSettings.updateSettings(id, { permissionPreset: 'auto' })
+      const changing = w.mgr.sessionSettings.updateSettings(id, { verbosity: 'low' })
       settle()
       read()
       await Promise.all([waking, restarting, changing])

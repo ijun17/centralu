@@ -59,8 +59,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `handledMethodName` | `(method: string): string` | miniapp-names.ts |
 | `handoffBar` | `(s: Pick<SessionInfo, 'kind' \| 'projectId' \| 'appId' \| 'worktree'>): 'notOrdinary' \| 'worktree' \| null` | handoff.ts |
 | `handoffOpening` | `(predecessor: string, note: string, path: string, extra?: { from: string; text: string }): string` | handoff.ts |
-| `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier' \| 'permissionPreset'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string; permissionPreset: SessionInfo['permissionPreset'] }` | handoff.ts |
-| `hubAutoOf` | `(prefs: Pick<UiPreferences, 'hubAuto'>): boolean` | entities/preferences.ts |
+| `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string }` | handoff.ts |
 | `importedSessionIds` | `(sessions: Iterable<{ id: string; tool: string; importedFrom?: string \| null; externalId?: string \| null }>, tool: string): Map<string, string>` | commands/sessions.ts |
 | `inInbox` | `(s: Stopped): boolean` | turn-stop.ts |
 | `installedUpdate` | `(update: UpdateStatus \| null, windowVersion: string, relaunch: RelaunchCheck \| null \| undefined): UpdateStatus \| null` | entities/updates.ts |
@@ -90,7 +89,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |
 | `lossWithoutStop` | `(i: Interruption \| null \| undefined, at = i?.at): Interruption \| null` | turn-stop.ts |
-| `lowestPreset` | `(...presets: readonly PermissionPreset[]): PermissionPreset` | entities/presets.ts |
 | `markPictureDrag` | `(e: DragEvent, mark: string): void` | app-drag.ts |
 | `matchesAllowRule` | `(key: string, matcher: string): boolean` | always-allow.ts |
 | `mcpNameParts` | `(name: string): { server: string; tool: string } \| null` | centralu-calls.ts |
@@ -125,14 +123,11 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `pickableThemes` | `(files: readonly Pick<ThemeFileEntry, 'id' \| 'name' \| 'base' \| 'broken'>[]): { id: string; name: string; base: 'dark' \| 'light'; file: boolean }[]` | theme.ts |
 | `plainLine` | `(body: string, max: number): string` | plain-line.ts |
 | `plainLines` | `(body: string, lines: number, max: number): string` | plain-line.ts |
-| `presetFromHub` | `(params: { permissionPreset?: PermissionPreset; fromHub?: { callerPreset: PermissionPreset } }, prefs: Pick<UiPreferences, 'hubAuto'>): PermissionPreset` | entities/presets.ts |
 | `presetIdRefusal` | `(id: string): string` | theme.ts |
-| `presetWithin` | `(child: PermissionPreset, parent: PermissionPreset): boolean` | entities/presets.ts |
 | `projectAddQuestion` | `(d: { name: string path: string machine?: string git: boolean origin: string \| null }): string` | entities/approvals.ts |
 | `readAutoCompact` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readAutoCompactChosen` | `(raw: unknown): AutoCompact` | entities/preferences.ts |
 | `readNotifyPolicy` | `(raw: unknown): NotifyPolicy` | entities/preferences.ts |
-| `readPreset` | `(value: unknown): PermissionPreset` | entities/presets.ts |
 | `recordedRowKind` | `(e: NormalizedEvent): RecordedRowKind \| null` | transcript-rows.ts |
 | `releaseOf` | `(v: string): string` | semver.ts |
 | `repoNameOf` | `(url: string): string` | paths.ts |

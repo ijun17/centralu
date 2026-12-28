@@ -462,7 +462,7 @@ describe('the settings-change toast (#164)', () => {
     ['saved', 'Effort: high (from next turn)'],
   ] as const)('%s → %s', async (applied, toast) => {
     const platform = new MockPlatform()
-    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
+    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude' })
     vi.spyOn(platform.agents, 'updateSettings').mockResolvedValue({ ...s, effort: 'high', applied })
     useStore.setState({ platform, sessions: { [s.id]: { ...s } as never } })
 
@@ -474,7 +474,7 @@ describe('the settings-change toast (#164)', () => {
 describe('the always-allow notification (#170)', () => {
   async function answerAlways(detail: Record<string, unknown>, scope: 'session' | 'project' = 'session', used = true) {
     const platform = new MockPlatform()
-    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
+    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude' })
     const spy = vi.spyOn(platform.agents, 'respondApproval').mockResolvedValue({ ok: true, used })
     const refreshProjectGit = vi.fn()
     useStore.setState({
@@ -685,32 +685,31 @@ describe('resets, notices and switches the tool made (#304)', () => {
 
   it('a settings change another client made shows the new model and permission preset, without the Assistant toast (#659)', async () => {
     const mock = new MockPlatform()
-    mock.heldSessions.set('n-4', sessionInfo('n-4', { model: 'fable', permissionPreset: 'ask' }))
+    mock.heldSessions.set('n-4', sessionInfo('n-4', { model: 'fable' }))
     await useStore.getState().attach(mock)
     useStore.setState({ toast: null })
 
-    await mock.agents.updateSettings({ sessionId: 'n-4', model: 'opus', permissionPreset: 'auto' })
+    await mock.agents.updateSettings({ sessionId: 'n-4', model: 'opus' })
 
-    expect(useStore.getState().sessions['n-4']).toMatchObject({ model: 'opus', permissionPreset: 'auto' })
+    expect(useStore.getState().sessions['n-4']).toMatchObject({ model: 'opus' })
     expect(useStore.getState().toast).toBeNull()
   })
 
   it('a settings change that lands back on the value a pending list was asked with is kept over the list (#642, #659)', async () => {
     const mock = new MockPlatform()
-    mock.heldSessions.set('n-5', sessionInfo('n-5', { model: 'fable', permissionPreset: 'ask' }))
+    mock.heldSessions.set('n-5', sessionInfo('n-5', { model: 'fable' }))
     await useStore.getState().attach(mock)
     mock.setConnectionState('disconnected')
-    mock.heldSessions.get('n-5')!.permissionPreset = 'ask'
     const list = holdList(mock)
     const recovery = useStore.getState().recoverAfterReconnect(true)
     await list.asked
-    const set = (model: string, permissionPreset: 'ask' | 'auto') =>
-      mock.emit({ type: 'settings_changed', sessionId: 'n-5', model, effort: null, verbosity: null, serviceTier: null, permissionPreset, person: true })
-    set('opus', 'auto')
-    set('fable', 'ask')
+    const set = (model: string) =>
+      mock.emit({ type: 'settings_changed', sessionId: 'n-5', model, effort: null, verbosity: null, serviceTier: null, person: true })
+    set('opus')
+    set('fable')
     list.release()
     await recovery
-    expect(useStore.getState().sessions['n-5']).toMatchObject({ model: 'fable', permissionPreset: 'ask' })
+    expect(useStore.getState().sessions['n-5']).toMatchObject({ model: 'fable' })
   })
 })
 

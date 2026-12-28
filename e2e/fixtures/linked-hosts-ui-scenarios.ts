@@ -91,7 +91,7 @@ export function linkedHostsUiTests(): void {
       const projects = (await hubCall(pair.hub.port, 'projects.list', {})) as { id: string; name: string; path: string; machine?: string }[]
       const create = async (project: string, name: string) => {
         const p = projects.find((x) => x.name === project)!
-        const { id } = (await hubCall(pair.hub.port, 'agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask', ...(p.machine ? { machine: p.machine } : {}) })) as { id: string }
+        const { id } = (await hubCall(pair.hub.port, 'agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude', ...(p.machine ? { machine: p.machine } : {}) })) as { id: string }
         await hubCall(pair.hub.port, 'sessions.rename', { sessionId: id, name })
         return id
       }

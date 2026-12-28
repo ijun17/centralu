@@ -36,7 +36,7 @@ beforeEach(async () => {
   wireHostMail(w.mgr, w.store)
 })
 
-const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', ...more })
+const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', ...more })
 const send = (id: string) => w.rpc('agents.send', { sessionId: id, text: 'hello' })
 const mails = (id: string) => mailReader(w.store).to(addressOf(id)).map((m) => m.message.body)
 const waiting = () => w.store.settings.settingKeys('miniapp_late_text:')

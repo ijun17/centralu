@@ -132,7 +132,7 @@ export async function crossWorld(): Promise<CrossWorld> {
     adapters,
     caller: { id: caller.id, name: caller.name, path: callerPath },
     target: { id: target.id, name: target.name, path: targetPath },
-    callerSession: async () => (await mgr.starts.createSession({ projectId: caller.id, cwd: callerPath, tool: 'claude', permissionPreset: 'ask' })).id,
+    callerSession: async () => (await mgr.starts.createSession({ projectId: caller.id, cwd: callerPath, tool: 'claude' })).id,
     until,
     dispose: async () => {
       await mgr.tenure.disposeAll()

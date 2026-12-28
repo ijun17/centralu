@@ -21,7 +21,7 @@ export class AssistantMock {
     },
   }
 
-  make(settings: Partial<Pick<SessionInfo, 'tool' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset'>>): SessionInfo {
+  make(settings: Partial<Pick<SessionInfo, 'tool' | 'model' | 'effort' | 'verbosity' | 'serviceTier'>>): SessionInfo {
     const id = `orc-${this.clock.next()}`
     const info = mockSessionInfo({
       tool: this.assistantTool,

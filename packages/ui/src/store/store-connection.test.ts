@@ -642,10 +642,10 @@ describe('merging the session list on reconnect (U4)', () => {
 
   it('a session a linked computer started is read as such from the list, new or already held', async () => {
     const mock = new MockPlatform()
-    mock.heldSessions.set('fh-1', sessionInfo('fh-1', { startedFromHub: true, permissionPreset: 'auto' }))
+    mock.heldSessions.set('fh-1', sessionInfo('fh-1', { startedFromHub: true }))
     mock.heldSessions.set('fh-2', sessionInfo('fh-2'))
     await useStore.getState().attach(mock)
-    expect(useStore.getState().sessions['fh-1']).toMatchObject({ startedFromHub: true, permissionPreset: 'auto' })
+    expect(useStore.getState().sessions['fh-1']).toMatchObject({ startedFromHub: true })
     expect(useStore.getState().sessions['fh-2']!.startedFromHub).toBe(false)
     mock.heldSessions.get('fh-2')!.startedFromHub = true
     mock.setConnectionState('disconnected')

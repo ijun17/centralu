@@ -5,7 +5,6 @@ import type {
   ToolName,
   ApprovalDetail,
   NormalizedEvent,
-  PermissionPreset,
   Question,
   SessionActivity,
   SessionGoal,
@@ -37,7 +36,6 @@ export type SessionSummary = {
   effort: string | null
   verbosity: string | null
   serviceTier: string | null
-  permissionPreset: PermissionPreset
   worktree: { path: string; branch: string } | null
   parentSessionId: string | null
   merged: boolean
@@ -63,7 +61,7 @@ export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | '
     autoNamed: true, state: 'idle', activity: null, waitingSince: null, lastSeq: 0,
     live: true, preview: '', pendingApproval: null, pendingQuestions: [], usage: null, context: null,
     limit: null, touchedPaths: [], model: null, effort: null, verbosity: null, serviceTier: null,
-    permissionPreset: 'ask', worktree: null, parentSessionId: null, merged: false, pr: null, goal: null, backgroundTasks: [], agentVersion: null, thinking: false, plan: null, kind: 'worker' as const,
+    worktree: null, parentSessionId: null, merged: false, pr: null, goal: null, backgroundTasks: [], agentVersion: null, thinking: false, plan: null, kind: 'worker' as const,
     appId: null,
     ...init,
   }

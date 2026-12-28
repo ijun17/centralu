@@ -18,7 +18,7 @@ describe('the sweep of leftover worktrees at a start (#3188)', () => {
     mkdirSync(join(path, 'node_modules'), { recursive: true })
     return path
   }
-  const startIn = (cwd: string) => wtMgr.starts.createSession({ projectId: project.id, cwd, tool: 'claude', permissionPreset: 'ask' })
+  const startIn = (cwd: string) => wtMgr.starts.createSession({ projectId: project.id, cwd, tool: 'claude' })
 
   it('reads the store as often for many folders as for one, and takes them all', async () => {
     for (let i = 0; i < 3; i++) await create(false)

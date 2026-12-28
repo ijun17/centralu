@@ -51,12 +51,6 @@ function card(sessionId: string) {
 }
 
 
-async function askAssistant() {
-  const made = await mgr.assistantSlot.assistant()
-  await mgr.sessionSettings.updateSettings(made.id, { permissionPreset: 'ask' })
-  return { ...made, permissionPreset: 'ask' as const }
-}
-
 describe('projects.create', () => {
   it('makes an empty folder in ~/Centralu/projects, making it when it is missing, and registers it', async () => {
     const info = (await rpc('projects.create', { name: 'game' })) as { id: string; name: string; path: string }
@@ -182,7 +176,7 @@ describe('create_project (the Assistant)', () => {
     mkdirSync(outer)
     const kept = (await rpc('projects.add', { path: outer })) as { id: string; trusted: boolean }
     expect(kept.trusted).toBe(false)
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     const make = () => centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'inner', parent: outer } })
     const refused = make()
     await eventually(() => !!card(orc.id))
@@ -205,7 +199,7 @@ describe('create_project (the Assistant)', () => {
     symlinkSync(join(outer, 'deep'), link, 'junction')
     const macLongSpelling = `/System/Volumes/Data${outer}`
     const shareOfAnotherFolder = `\\\\localhost\\${home[0]}$${home.slice(2)}`
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     for (const parent of [link, macLongSpelling, shareOfAnotherFolder].filter((p) => existsSync(p))) {
       const call = mgr.projects.creation.createProjectWhere(orc.id, { name: 'inner', parent })
       await eventually(() => !!card(orc.id))
@@ -218,7 +212,7 @@ describe('create_project (the Assistant)', () => {
   it('an empty folder in any other parent is made and trusted with no card (#3163)', async () => {
     const parent = join(root, 'work')
     mkdirSync(parent)
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'shop', parent } })
     expect(card(orc.id)).toBeUndefined()
     expect(r.isError, r.text).toBeFalsy()
@@ -228,7 +222,7 @@ describe('create_project (the Assistant)', () => {
 
   it('the default location inside an untrusted project asks first; trusted, it does not (#2643)', async () => {
     const held = (await rpc('projects.add', { path: home })) as { id: string }
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'inner' } })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
@@ -242,7 +236,7 @@ describe('create_project (the Assistant)', () => {
     const link = join(root, 'home-link')
     symlinkSync(home, link, 'junction')
     await rpc('projects.add', { path: link })
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'inner' } })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
@@ -250,7 +244,7 @@ describe('create_project (the Assistant)', () => {
   })
 
   it('an empty folder is made and trusted at once, with no card (#2643)', async () => {
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     for (const name of ['plain', 'blank-parent']) {
       const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name, ...(name === 'blank-parent' ? { parent: '  ' } : {}) } })
       expect(r.isError, name).toBeFalsy()
@@ -266,7 +260,7 @@ describe('create_project (the Assistant)', () => {
 
   it('refuses a taken name before any card, and leaves a folder that took it while the card stood', async () => {
     mkdirSync(join(centralu, 'old'), { recursive: true })
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     const early = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'old' } })
     expect(early).toEqual({ text: `Nothing was made: Something named "old" is already in ${centralu} — choose another name.`, isError: true })
     expect(card(orc.id)).toBeUndefined()
@@ -286,7 +280,7 @@ describe('create_project (the Assistant)', () => {
   })
 
   it("refuses an address it does not clone, and a folder that is not a full path, in the window's own sentence", async () => {
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     const git = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'x', git: 'git://host/repo' } })
     expect(git.text).toBe('Nothing was made: git:// addresses are not cloned — only https://, ssh:// and user@host:path.')
     const added = await centraluOutcome(mgr, orc.id, { action: 'add_project', args: { path: 'relative/folder' } })
@@ -298,7 +292,7 @@ describe('create_project (the Assistant)', () => {
     const outer = join(root, 'cloned')
     mkdirSync(outer)
     await rpc('projects.add', { path: outer })
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     const stop = new AbortController()
     const call = mgr.projects.creation.createProjectWhere(orc.id, { name: 'shop', parent: outer }, stop.signal)
     await eventually(() => !!card(orc.id))

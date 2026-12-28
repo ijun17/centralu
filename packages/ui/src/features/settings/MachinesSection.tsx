@@ -22,7 +22,6 @@ import { MachineStatusMark } from '../machines/MachineStatusMark.jsx'
 import { AwayNote } from '../machines/AwayNote.jsx'
 import { AddMachineForm, SHELL_LABEL, withCode } from './AddMachineForm.jsx'
 import { useLoad } from '../../app/useLoad.js'
-import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { Switch } from '../../components/Switch.jsx'
 import { More, SettingsCard, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 
@@ -208,7 +207,6 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
       <InstalledRow m={m} />
       <AutoReconnectSwitch m={m} />
       <AutostartSwitch m={m} />
-      <HubAutoSwitch m={m} />
     </SettingsCard>
   )
 }
@@ -353,56 +351,6 @@ function AutostartSwitch({ m }: { m: MachineInfo }) {
             void setAutostart(m.id, on).finally(() => setPending(false))
           }}
           data-testid={`machine-autostart-${m.id}`}
-        />
-      }
-    />
-  )
-}
-
-
-export function hubAutoNote(name: string, state: 'on' | 'off' | 'unreachable' | undefined, unread: string | null, failed: string | null): string {
-  if (failed) return `Not changed: ${failed}`
-  if (state === undefined) return unread ?? ''
-  if (state === 'unreachable') return `${name} is not connected, so its setting cannot be read or changed now.`
-  return `${name}'s own "Allow auto from a linked computer", set from here. On, an agent that a session under auto here starts there runs under auto too, without asking; off, it runs under Ask and you are asked each time.`
-}
-
-function HubAutoSwitch({ m }: { m: MachineInfo }) {
-  const platform = usePlatform()
-  const [set, setSet] = useState<{ state: 'on' | 'off' | 'unreachable'; status: MachineInfo['status'] } | null>(null)
-  const [failed, setFailed] = useState<string | null>(null)
-  const [pending, setPending] = useState(false)
-  const read = useLoad(() => platform.machines.hubAuto({ machineId: m.id }).then((r) => r.state), [platform, m.id], [m.status])
-  const state = (set && set.status === m.status ? set.state : undefined) ?? read.data
-  const unread = state === undefined ? read.error : null
-  if (state === undefined && !unread) return null
-  const turn = (allowed: boolean) => {
-    setPending(true)
-    setFailed(null)
-    void platform.machines
-      .hubAuto({ machineId: m.id, allowed })
-      .then((r) => r.state)
-      .then(
-        (next) => setSet({ state: next, status: m.status }),
-        (err: unknown) => setFailed(errorMessage(err)),
-      )
-      .finally(() => setPending(false))
-  }
-  return (
-    <SettingsRow
-      label={<label htmlFor={`machine-hub-auto-input-${m.id}`}>Let auto sessions here start agents under auto on {m.name}</label>}
-      hint={
-        <span data-testid={`machine-hub-auto-note-${m.id}`}>
-          {hubAutoNote(m.name, state, unread, failed)}
-        </span>
-      }
-      control={
-        <Switch
-          id={`machine-hub-auto-input-${m.id}`}
-          checked={state === 'on'}
-          disabled={pending || state === undefined || state === 'unreachable'}
-          onChange={(e) => turn(e.target.checked)}
-          data-testid={`machine-hub-auto-${m.id}`}
         />
       }
     />

@@ -59,7 +59,7 @@ Next: sessions(action="read", args={sessionId: "id3"}) still reads it.
 ? card: Delete the archived session "Old plan" for good? Its 0 messages (0 B), attachments and handoff note leave this computer. This cannot be undone.
 ! notice: centralu(action="delete_archived") ended after the person's card: Deleted "Old plan" [id1] for good.
 
-## delete_archived > deletes nothing when the person denies it, under every preset, and "always" remembers nothing
+## delete_archived > deletes nothing when the person denies it, and "always" remembers nothing
 > centralu {"action":"delete_archived","args":{"sessionId":"id1"}}
 < Asked the person to delete "A" from the archive (a card in their window). You are told when they answer; end your turn.
 ? card: Delete the archived session "A" for good? Its 0 messages (0 B), attachments and handoff note leave this computer. This cannot be undone.

@@ -4,8 +4,6 @@ import {
   ApprovalDetail,
   BackgroundTask,
   Interruption,
-  HOST_DEFAULT_PRESET,
-  PermissionPreset,
   Question,
   SessionActivity,
   SessionGoal,
@@ -61,7 +59,7 @@ export const SessionInfo = z.object({
   effort: z.string().nullable().default(null),
   verbosity: z.string().nullable().default(null),
   serviceTier: z.string().nullable().default(null),
-  permissionPreset: PermissionPreset.default(HOST_DEFAULT_PRESET),
+  permissionPreset: z.string().optional(),
   importedFrom: z.string().nullable().default(null),
   worktree: z
     .object({
@@ -127,6 +125,8 @@ export type SettingsApplied = z.infer<typeof SettingsApplied>
 export const UpdateSettingsResult = SessionInfo.extend({ applied: SettingsApplied.optional() })
 export type UpdateSettingsResult = z.infer<typeof UpdateSettingsResult>
 
+export const AUTO_FOR_OLDER_BUILDS = { permissionPreset: 'auto' } as const
+
 export function sessionLiveDefaults(): Pick<
   SessionInfo,
   | 'pendingApproval'
@@ -153,6 +153,7 @@ export function sessionLiveDefaults(): Pick<
     goal: null,
     backgroundTasks: [],
     agentVersion: null,
+    ...AUTO_FOR_OLDER_BUILDS,
   }
 }
 

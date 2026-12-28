@@ -239,7 +239,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const short = /^Started ".+" \(m1\.([0-9a-f]{8})\) in .+ on Remote box, at the top level of that project\. The task went to it as /.exec(made.text)?.[1]
     expect(short).toBeDefined()
     const s = remote.mgr.table.listSessions().find((x) => x.id.startsWith(short!))!
-    expect(s).toMatchObject({ projectId: 'p-remote', permissionPreset: 'ask' })
+    expect(s).toMatchObject({ projectId: 'p-remote' })
     await eventually(() => answered(s.id, 'hello there'))
 
     const name = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === 'p-remote')!.name

@@ -152,7 +152,7 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   worker: async (tool) => ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id,
   'worktree agent': async (tool) => {
     const parent = ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id
-    return (await mgr.starts.createSession({ projectId, cwd: repo, tool, permissionPreset: 'ask', worktree: true, askedBy: parent })).id
+    return (await mgr.starts.createSession({ projectId, cwd: repo, tool, worktree: true, askedBy: parent })).id
   },
   'project-app agent': (tool) => appAgent(tool),
   'start_agent child': async (tool) => {

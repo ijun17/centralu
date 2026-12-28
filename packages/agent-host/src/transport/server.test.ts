@@ -834,7 +834,7 @@ describe("the Codex bridge's credential (#382)", () => {
     const { port } = await start(onRpc)
     const c = await bridgeConn(port, bridgeToken(TOKEN, 's1'))
     const attempts: [string, unknown][] = [
-      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'auto' }],
+      ['agents.updateSettings', { sessionId: 's1', model: 'opus' }],
       ['projects.setTrusted', { projectId: 'p1', trusted: true }],
       ['sessions.list', {}],
       ['terminals.open', { sessionId: 's1' }],

@@ -7,7 +7,7 @@ import type { RoutedMachine, RpcHandler } from './router.js'
 export { LOOKUP_MS, awayFact } from './machine-reach.js'
 export { findMachine, qualifiedMachine, qualify, splitQualified } from './machine-ids.js'
 
-export type MachineRead = 'host.sessions' | 'host.readSession' | 'host.recall' | 'projects.list' | 'host.hubAuto'
+export type MachineRead = 'host.sessions' | 'host.readSession' | 'host.recall' | 'projects.list'
 
 export type MirroredMachine = Pick<RoutedMachine, 'id' | 'name' | 'q' | 'reachable' | 'whyDown' | 'waitsForPerson' | 'lastKnown' | 'hides'> & {
   readonly attemptUnderWay: boolean

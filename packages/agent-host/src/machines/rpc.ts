@@ -1,7 +1,7 @@
 import { declare, type Declaration } from '../rpc/declare.js'
 import { updateAsks } from '../transport/method-rights.js'
 import { HUB } from '../links/routes.js'
-import { RpcMethods, hubAutoOf, type HubOffer } from '@cc/protocol'
+import { RpcMethods, type HubOffer } from '@cc/protocol'
 import { requireService } from '../kernel/rpc-error.js'
 import type { MailAcross } from '../mail/port.js'
 import type { UiPreferenceStore } from '../preferences/port.js'
@@ -132,24 +132,6 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
     route: HUB,
     raw: true,
     handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).cancelUpdate(RpcMethods['machines.cancelUpdate'].params.parse(p).machineId),
-  }),
-  declare('machines.hubAuto', {
-    rights: 'everyday',
-    route: HUB,
-    handler: async ({ machineId, allowed }, { machines }) => {
-      return { state: await requireService(machines, NO_MACHINES).hubAuto(machineId, allowed) }
-    },
-  }),
-  declare('host.hubAuto', {
-    rights: 'link',
-    route: HUB,
-    raw: true,
-    handler: async (_p: unknown, { prefs }) => ({ allowed: hubAutoOf(prefs.uiPreferences()) }),
-  }),
-  declare('host.setHubAuto', {
-    rights: 'link',
-    route: HUB,
-    handler: async (p, { prefs }) => ({ allowed: hubAutoOf(prefs.setUiPreferences({ hubAuto: p.allowed }).saved) }),
   }),
   declare('host.hubOffer', {
     rights: 'link',

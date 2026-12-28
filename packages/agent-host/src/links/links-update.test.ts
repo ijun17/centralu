@@ -581,7 +581,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       const a = auto(false)
       const { hub, ran, remote } = await waiting({ deps: a.deps, old: a.old })
       const project = await trustedProject(remote().mgr, folder())
-      const s = await remote().mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
+      const s = await remote().mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' })
       await remote().mgr.inputs.send(s.id, 'a question for you')
       await eventually(() => remote().mgr.table.listSessions().find((x) => x.id === s.id)?.state === 'waiting_approval')
       a.state.on = true

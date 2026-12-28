@@ -92,7 +92,7 @@ describe('a setting changed on a running session of an ACP tool', () => {
     nextHost = () => void (host = testHost(store, adapters, (e) => events.push(e)))
     nextHost()
     projectId = (await trustedProject(host, cwd)).id
-    id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto', model: 'old' })).id
+    id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode', model: 'old' })).id
   })
   afterEach(async () => {
     await host.tenure.disposeAll()
@@ -111,8 +111,8 @@ describe('a setting changed on a running session of an ACP tool', () => {
   const ends = (peer: FakeAcpPeer) => peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
   const modelsSet = (peer: FakeAcpPeer) => peer.received.flatMap((m) => (m.method === 'session/set_config_option' && (m.params as { configId: string }).configId === 'model' ? [(m.params as { value: string }).value] : []))
 
-  it('a permission changed at rest is what the session runs with from then on, after one restart', async () => {
-    expect((await change({ permissionPreset: 'ask' })).applied).toBe('restarted')
+  it('a setting no running process takes, changed at rest, is what the session runs with from then on, after one restart', async () => {
+    expect((await change({ verbosity: 'low' })).applied).toBe('restarted')
     expect(launched).toHaveLength(2)
     await works()
     await host.projects.registry.setProjectTrusted(projectId, true)
@@ -120,9 +120,9 @@ describe('a setting changed on a running session of an ACP tool', () => {
     expect(session().state).toBe('working')
   })
 
-  it('a permission and a model changed in a turn are taken up by one restart at its end', async () => {
+  it('such a setting and a model changed in a turn are taken up by one restart at its end', async () => {
     const peer = await works()
-    expect((await change({ permissionPreset: 'ask' })).applied).toBe('after_turn')
+    expect((await change({ verbosity: 'low' })).applied).toBe('after_turn')
     expect((await change({ model: 'new' })).applied).toBe('after_turn')
     expect(launched).toHaveLength(1)
     ends(peer)
@@ -130,7 +130,7 @@ describe('a setting changed on a running session of an ACP tool', () => {
     await host.projects.registry.setProjectTrusted(projectId, true)
     expect(launched).toHaveLength(2)
     expect(modelsSet(peers[1]!).at(-1)).toBe('new')
-    expect(session()).toMatchObject({ model: 'new', permissionPreset: 'ask', live: true })
+    expect(session()).toMatchObject({ model: 'new', live: true })
   })
 
   it('a model change alone reaches the running process, at rest and in a turn', async () => {
@@ -195,9 +195,9 @@ describe('a setting changed on a running session of an ACP tool', () => {
 
   it('an untouched session keeps its model after another opened with a new default, and goes back to it from a pick', async () => {
     standard = { model: 'new', effort: 'high' }
-    id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto' })).id
+    id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode' })).id
     standard = STANDARD
-    await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto' })
+    await host.starts.createSession({ projectId, cwd, tool: 'opencode' })
     await host.tenure.disposeAll()
     nextHost()
     await host.processes.resumeSession(id)
@@ -229,7 +229,7 @@ describe('a setting changed on a running session of an ACP tool', () => {
     expect(now()).toEqual(picked)
 
     conversations.set('elsewhere', { ...picked })
-    id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode', permissionPreset: 'auto', resumeExternalId: 'elsewhere', importHistory: true })).id
+    id = (await host.starts.createSession({ projectId, cwd, tool: 'opencode', resumeExternalId: 'elsewhere', importHistory: true })).id
     expect(session()).toMatchObject(picked)
     expect((await change({ model: null, effort: null })).applied).toBe('restarted')
     expect(modelsSet(peers.at(-1)!)).toEqual([])
@@ -247,23 +247,23 @@ describe('a setting changed on a running session of an ACP tool', () => {
     expect(modelsSet(peers.at(-1)!)).toEqual(says ? ['new'] : [])
   })
 
-  it('a model the tool refuses is put back on the record, and the next change of permission restarts with the one in use', async () => {
+  it('a model the tool refuses is put back on the record, and the next such change restarts with the one in use', async () => {
     setModel = () => ({ error: { code: -32602, message: 'no such model' } })
     await change({ model: 'new' })
     await eventually(() => session().model === 'old')
     expect((await change({ verbosity: null })).applied).toBe('saved')
     expect(launched).toHaveLength(1)
     setModel = () => ({ result: {} })
-    await change({ permissionPreset: 'ask' })
+    await change({ verbosity: 'low' })
     expect(modelsSet(peers[1]!)).toEqual(['old'])
   })
 
-  it('a model still being set when a permission change restarts the session is what the new process starts with', async () => {
+  it('a model still being set when such a change restarts the session is what the new process starts with', async () => {
     setModel = () => ({ hold: true })
     await change({ model: 'new' })
     await peers[0]!.next((m) => m.method === 'session/set_config_option' && (m.params as { value: string }).value === 'new')
     setModel = () => ({ result: {} })
-    expect((await change({ permissionPreset: 'ask' })).applied).toBe('restarted')
+    expect((await change({ verbosity: 'low' })).applied).toBe('restarted')
     expect(modelsSet(peers[1]!).at(-1)).toBe('new')
     expect(session().model).toBe('new')
   })

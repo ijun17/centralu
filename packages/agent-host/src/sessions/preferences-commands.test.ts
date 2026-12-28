@@ -453,9 +453,8 @@ describe('the notification switches (#1306)', () => {
       expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toMatchObject({ approval: true, whenFocused: true })
     })
 
-    it('asks under auto too, and "always" remembers nothing', async () => {
+    it('asks each time, and "always" remembers nothing', async () => {
       const orc = await mgr.assistantSlot.assistant()
-      await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
       await answered(orc.id, { notifications: { approval: false } }, 'always')
       await run(orc.id, 'set_preferences', { notifications: { approval: true } })
       const again = await answered(orc.id, { notifications: { approval: false } }, 'deny')
@@ -512,9 +511,8 @@ describe('the notification switches (#1306)', () => {
       expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toMatchObject({ sound: true, whenFocused: true })
     })
 
-    it('asks under auto too, and "always" remembers nothing', async () => {
+    it('asks each time, and "always" remembers nothing', async () => {
       const orc = await mgr.assistantSlot.assistant()
-      await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
       await answered(orc.id, { notifications: { sound: false } }, 'always')
       await run(orc.id, 'set_preferences', { notifications: { sound: true } })
       const again = await answered(orc.id, { notifications: { sound: false } }, 'deny')
@@ -693,9 +691,8 @@ describe('set_preferences: idle sleep and the update switches', () => {
       expect(r.text).toMatch(/Nothing changed: Automatic updates: The person did not approve it/)
     })
 
-    it('asks under auto too, and "always" is read as allow, once: the next turn-on asks again', async () => {
+    it('asks each time, and "always" is read as allow, once: the next turn-on asks again', async () => {
       const orc = await mgr.assistantSlot.assistant()
-      await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
       await answered(orc.id, { autoUpdate: true }, 'always')
       expect(updates.calls).toContain('setAutoApply:true')
       await run(orc.id, 'set_preferences', { autoUpdate: false })

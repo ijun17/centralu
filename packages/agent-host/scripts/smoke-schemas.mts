@@ -108,7 +108,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'machines.sshHosts': {},
   'host.activity': {},
   'host.sessions': {},
-  'host.hubAuto': {},
   'host.readSession': { sessionId: S },
   'host.recall': { query: 'the check' },
   'mail.inbox': {},
@@ -124,7 +123,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'agents.setSleepPolicy': { afterMinutes: null },
   'projects.createPreview': { name: 'check' },
   'agents.autoCompact': { sessionId: S },
-  'host.setHubAuto': { allowed: false },
   'updates.setAuto': { enabled: false },
   'updates.setAutoApply': { enabled: false },
   'projects.setTrusted': { projectId: P, trusted: true },
@@ -134,7 +132,7 @@ const skipped = (why: string, methods: string[]) => Object.fromEntries(methods.m
 
 const SKIP: Record<string, string> = {
   ...skipped('needs a linked machine, which a headless host does not have (machines.test.ts, links-*.test.ts)', [
-    ...['add', 'probe', 'remove', 'reconnect', 'disconnect', 'setAutoReconnect', 'setConnect', 'need', 'acceptVersions', 'install', 'update', 'cancelUpdate', 'rollback', 'uninstall', 'autostart', 'activity', 'hubAuto'].map((m) => `machines.${m}`),
+    ...['add', 'probe', 'remove', 'reconnect', 'disconnect', 'setAutoReconnect', 'setConnect', 'need', 'acceptVersions', 'install', 'update', 'cancelUpdate', 'rollback', 'uninstall', 'autostart', 'activity'].map((m) => `machines.${m}`),
     'host.hubOffer',
   ]),
   ...skipped('installs, signs in, updates, or ends the host, an agent tool or a process for real', [

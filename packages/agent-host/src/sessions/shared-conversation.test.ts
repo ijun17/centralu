@@ -20,7 +20,7 @@ describe('archived sessions on one conversation (#3284)', () => {
   })
 
   const pulledBack = (tool: ToolName = 'claude', at = project) =>
-    world.rpc('agents.createSession', { projectId: at.id, cwd: at.path, tool, permissionPreset: 'ask', resumeExternalId: 'shared', importHistory: true }) as Promise<SessionInfo>
+    world.rpc('agents.createSession', { projectId: at.id, cwd: at.path, tool, resumeExternalId: 'shared', importHistory: true }) as Promise<SessionInfo>
   const archive = ({ id }: SessionInfo, choice: Kept) => world.rpc('agents.deleteSession', { sessionId: id, deleteExternal: choice === 'delete' })
   const archived = async (choice: Kept, tool?: ToolName) => {
     const s = await pulledBack(tool)

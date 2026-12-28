@@ -67,7 +67,7 @@ async function keptRun() {
   store.sessions.upsertSession({
     id: 'a1', projectId, kind: 'worker', tool: 'claude', externalId: null, name: 'Notes · agent 10:00', autoNamed: false, state: 'idle',
     lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-    verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
+    verbosity: null, serviceTier: null, importedFrom: null, worktree: null,
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: 'notes', ...sessionLiveDefaults(),
   })
   store.appRuns.beginAppRun({
@@ -199,11 +199,10 @@ describe('delete_archived', () => {
     expect((await trash()).sessions.map((s) => s.id)).toEqual([keep.id])
   })
 
-  it('deletes nothing when the person denies it, under every preset, and "always" remembers nothing', async () => {
+  it('deletes nothing when the person denies it, and "always" remembers nothing', async () => {
     const a = await trashed('A')
     const b = await trashed('B')
     const orc = await mgr.assistantSlot.assistant()
-    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
     const denied = await answered(orc.id, 'delete_archived', { sessionId: a.id }, 'deny')
     expect(denied.r.isError).toBe(true)
     expect(denied.r.text).toMatch(/did not approve it, so nothing was deleted/)
@@ -322,7 +321,7 @@ describe('delete_all_archived', () => {
     store.sessions.upsertSession({
       id: 'b1', projectId, kind: 'worker', tool: 'claude', externalId: null, name: `Plan${String.fromCharCode(0x202e)}gnp.txt`, autoNamed: false, state: 'idle',
       lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-      verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
+      verbosity: null, serviceTier: null, importedFrom: null, worktree: null,
       parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
     await store.trash.trashSession('b1', { projectId, projectName: 'proj', projectPath: dir, removeExternal: false, removeWorktree: false })

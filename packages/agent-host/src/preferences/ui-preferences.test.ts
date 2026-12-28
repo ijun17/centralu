@@ -180,11 +180,11 @@ describe('screen preferences across builds', () => {
   it('a broken row reads as the defaults, says so once with the row name, and the next change replaces it', () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { mgr, row } = setup('{"textSize": 1.1, ')
-    expect(mgr.preferences.store.uiPreferences()).toEqual({ ...DEFAULT_UI_PREFERENCES, hubAuto: false })
+    expect(mgr.preferences.store.uiPreferences()).toEqual(DEFAULT_UI_PREFERENCES)
     mgr.preferences.store.uiPreferences()
     expect(said.mock.calls.filter(([line]) => String(line).includes(`app_settings.${KEY}`))).toHaveLength(1)
     mgr.preferences.store.setUiPreferences({ textSize: 1 })
-    expect(row()).toEqual({ textSize: 1, hubAuto: false })
+    expect(row()).toEqual({ textSize: 1 })
   })
 
   it('reads the session tools as on whatever the record holds, and does not store an "off" an older window sends', () => {
@@ -199,20 +199,6 @@ describe('screen preferences across builds', () => {
     expect(fresh.events).not.toContain('prefs_changed')
     expect(fresh.row()).not.toHaveProperty('sessionTools')
     expect(fresh.mgr.preferences.store.uiPreferences().sessionTools).toBe(true)
-  })
-
-  it('keeps a damaged "Allow auto from a linked computer" off when another setting is saved over it', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const broken = setup('{"hubAuto": false, "textSize": 1.1, ')
-    expect(broken.mgr.preferences.store.setUiPreferences({ textSize: 1 }).saved.hubAuto).toBe(false)
-    expect(broken.row()).toMatchObject({ hubAuto: false })
-    expect(broken.mgr.preferences.store.uiPreferences().hubAuto).toBe(false)
-    const odd = setup(JSON.stringify({ hubAuto: 'no' }))
-    odd.mgr.preferences.store.setUiPreferences({ textSize: 1 })
-    expect(odd.row()).toMatchObject({ hubAuto: false })
-    const chosen = setup('{"textSize": 1.1, ')
-    chosen.mgr.preferences.store.setUiPreferences({ hubAuto: true })
-    expect(chosen.mgr.preferences.store.uiPreferences().hubAuto).toBe(true)
   })
 
   describe('the notification switches (#1306)', () => {
@@ -282,7 +268,7 @@ describe('screen preferences across builds', () => {
     const store = new Store()
     store.settings.setAppSetting(KEY, '{"textSize": 1.1, ')
     const mgr = testHost(store, new Map(), () => {})
-    expect(mgr.preferences.store.uiPreferences()).toEqual({ ...DEFAULT_UI_PREFERENCES, hubAuto: false })
+    expect(mgr.preferences.store.uiPreferences()).toEqual(DEFAULT_UI_PREFERENCES)
     expect(store.settings.appSetting(KEY)).toBe('{"textSize": 1.1, ')
   })
 })

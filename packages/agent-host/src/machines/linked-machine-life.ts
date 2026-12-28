@@ -48,7 +48,6 @@ export type MachineDeps = LinkDeps & {
   autoUpdate?: () => boolean
   followRetryMs?: number
   activityPollMs?: number
-  hubAutoReadMs?: number
   offerWaitMs?: number
   versionsRetryMs?: number
   credentialsMs?: number

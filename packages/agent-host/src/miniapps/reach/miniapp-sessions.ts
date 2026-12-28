@@ -1,8 +1,7 @@
 import type { SessionMiniappsHub } from './session-miniapps.js'
 import { sessionLabel } from '../../kernel/session-ref.js'
 import type { AgentRunRequest, AgentRunResult, MiniappCheckReport, MiniappRef } from '../runtime/runtime.js'
-import type { CreateSessionParams, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
-import { lowestPreset, UNKNOWN_PRESET } from '@cc/protocol'
+import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
 import type { ProjectFiles } from '../../projects/workspace/port.js'
@@ -51,10 +50,6 @@ export class MiniappSessions {
     return rt.check(ref)
   }
 
-  private callersPreset(callers: AgentRunRequest['callers']): PermissionPreset {
-    return miniappAgentPreset(callers, (sessionId) => this.host.meta.get(sessionId)?.permissionPreset)
-  }
-
   async startAppAgent(req: AgentRunRequest): Promise<AgentRunResult> {
     const tooLong = this.mail().bodyRefusal(req.task)
     if (tooLong) throw new MailRefused(tooLong)
@@ -72,7 +67,6 @@ export class MiniappSessions {
       projectId: req.app.projectId,
       cwd,
       tool: req.tool,
-      permissionPreset: this.callersPreset(req.callers),
       appId: req.app.appId,
     })
     this.host.rename(info.id, `${req.appName} · agent ${new Date().toTimeString().slice(0, 5)}`)
@@ -94,9 +88,4 @@ export class MiniappSessions {
     if (r.state === 'done') return { archived: 'archived; it stays readable in the session archive' }
     return { refused: `archive refused: ${r.state === 'starred' ? this.host.archiveTexts.starredByPerson(sessionLabel({ id: live.id, name: this.host.labelOf(live) })) : r.text}` }
   }
-}
-
-function miniappAgentPreset(callers: AgentRunRequest['callers'], presetOf: (sessionId: string) => PermissionPreset | undefined): PermissionPreset {
-  if (callers.length === 0) return UNKNOWN_PRESET
-  return lowestPreset(...callers.map((c): PermissionPreset => (c.kind === 'person' ? 'auto' : c.kind === 'session' ? (presetOf(c.sessionId) ?? UNKNOWN_PRESET) : UNKNOWN_PRESET)))
 }

@@ -10,7 +10,7 @@ afterAll(() => removeTree(root))
 it('a commit is recorded for the session that ran git, never for a mini app call whose words read like one', async () => {
   const w = managerWorld()
   const project = await trustedProject(w.rpc, root)
-  const { id } = await w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+  const { id } = await w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude' })
   const run = (callId: string, summary: ToolSummary, output: string) => {
     w.adapter.last!.emitEvent({ type: 'tool_call', sessionId: id, callId, summary })
     w.adapter.last!.emitEvent({ type: 'tool_result', sessionId: id, callId, ok: true, summary: output })

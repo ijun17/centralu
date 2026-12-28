@@ -721,7 +721,7 @@ describe('messages a Stop left undelivered', () => {
 describe('an approval is sent only once per request (#158)', () => {
   async function pendingCard() {
     const platform = new MockPlatform()
-    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
+    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude' })
     useStore.setState({
       platform,
       sessions: {
@@ -746,7 +746,7 @@ describe('an approval is sent only once per request (#158)', () => {
 
   it('an answer in flight in one session does not swallow the same request id in another', async () => {
     const { platform, id } = await pendingCard()
-    const other = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
+    const other = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude' })
     useStore.setState((st) => ({
       sessions: { ...st.sessions, [other.id]: { ...other, pendingApproval: { requestId: 'r1', detail: { kind: 'command', command: 'rm x', cwd: '/tmp' } } } as never },
     }))

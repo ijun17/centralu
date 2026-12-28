@@ -68,10 +68,10 @@ export function handoffOpening(
 }
 
 export function heirSettings(
-  original: Pick<SessionInfo, 'tool' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset'>,
+  original: Pick<SessionInfo, 'tool' | 'model' | 'effort' | 'verbosity' | 'serviceTier'>,
   tool: ToolName,
   remembered: ToolDefaults,
-): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string; permissionPreset: SessionInfo['permissionPreset'] } {
+): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string } {
   const same = tool === original.tool
   const model = (same ? original.model : null) ?? remembered.model
   const effort = (same ? original.effort : null) ?? remembered.effort
@@ -81,6 +81,5 @@ export function heirSettings(
     ...(effort ? { effort } : {}),
     ...(same && original.verbosity ? { verbosity: original.verbosity } : {}),
     ...(same && original.serviceTier ? { serviceTier: original.serviceTier } : {}),
-    permissionPreset: original.permissionPreset,
   }
 }

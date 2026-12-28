@@ -303,7 +303,7 @@ describe('the host process, started for real', () => {
     mkdirSync(project)
     const { id } = (await rpc(port, token, 'projects.add', { path: project })) as { id: string }
     await rpc(port, token, 'projects.setTrusted', { projectId: id, trusted: true })
-    await rpc(port, token, 'agents.createSession', { projectId: id, cwd: project, tool: 'claude', permissionPreset: 'ask' })
+    await rpc(port, token, 'agents.createSession', { projectId: id, cwd: project, tool: 'claude' })
     const launched = await eventually(() => {
       const runs = readdirSync(join(s.dir, 'cli-runs')).map((f) => (JSON.parse(readFileSync(join(s.dir, 'cli-runs', f), 'utf8')) as { argv: string[] }).argv)
       return runs.find((argv) => argv.includes('--output-format'))

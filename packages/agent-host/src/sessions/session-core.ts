@@ -1,4 +1,4 @@
-import { withoutToolRecord, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName } from '@cc/protocol'
+import { withoutToolRecord, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import { holdsConversation, isAssistantRow } from './session-facts.js'
 import type { Store } from '../dev-services/store.js'
@@ -7,7 +7,7 @@ import type { SystemEnd } from '../lifecycle/system-end.js'
 import type { UpdateResumeFolder } from '../updates/port.js'
 import { sessionNotFound } from '../kernel/rpc-error.js'
 
-export type RunningConfig = { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset }
+export type RunningConfig = { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null }
 
 export type InstalledVersions = { installedNow(tool: ToolName): string | null; readyToStart(tool: ToolName): Promise<void> }
 

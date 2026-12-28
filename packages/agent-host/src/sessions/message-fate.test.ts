@@ -270,7 +270,7 @@ async function play(all: Run[]): Promise<{ broken: string[]; taken: number; back
   const project = await trustedProject(host, place.path)
   for (const run of all) {
     const s = new Session(run, { host, closing })
-    s.id = (await host.starts.createSession({ projectId: project.id, cwd: place.path, tool: run.tool, permissionPreset: 'ask' })).id
+    s.id = (await host.starts.createSession({ projectId: project.id, cwd: place.path, tool: run.tool })).id
     sessions.set(s.id, s)
     bySeed.set(String(run.seed), s)
   }
@@ -320,7 +320,7 @@ it.each([[false, 1], [true, 0]])('a mail on its way as the host is killed while 
   }
   const killed = start()
   const project = await trustedProject(killed.host, place.path)
-  const session = async () => (await killed.host.starts.createSession({ projectId: project.id, cwd: place.path, tool: 'codex', permissionPreset: 'ask' })).id
+  const session = async () => (await killed.host.starts.createSession({ projectId: project.id, cwd: place.path, tool: 'codex' })).id
   const [asker, id] = [await session(), await session()]
   killed.mail.mailbox.send(addressOf(asker), { to: addressOf(id), text: 'fix it', needsReply: true })
   void killed.mail.delivery.process(addressOf(id))

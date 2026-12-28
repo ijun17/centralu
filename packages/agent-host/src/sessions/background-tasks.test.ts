@@ -43,7 +43,7 @@ async function setup(opts: { reports?: boolean; stoppable?: boolean } = {}) {
   const events: NormalizedEvent[] = []
   const mgr = testHost(new Store(), new Map([['claude', fakeAdapter(handles, opts)]]), (e) => events.push(e))
   const project = await trustedProject(mgr, process.cwd())
-  const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
+  const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' })
   const info = () => mgr.table.listSessions().find((s) => s.id === session.id)!
   const tasks = (live: BackgroundTask[], ended?: BackgroundTask[], h = handles.at(-1)!) =>
     h.emit({ type: 'background_tasks', sessionId: session.id, live, ...(ended ? { ended } : {}) })

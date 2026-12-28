@@ -670,7 +670,7 @@ Example: centralu(action="set_preferences")
 ! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox on, even while focused on, sound on.
 Not changed: Notifications: The person did not approve it, so it keeps notifying. Do not ask again unless they tell you to.
 
-## the notification switches (#1306) > the approval notification > asks under auto too, and "always" remembers nothing
+## the notification switches (#1306) > the approval notification > asks each time, and "always" remembers nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"approval":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Stop the notifications of new mail in the Inbox? Centralu would no longer show a notice or play a sound when an agent waits for your approval, asks you a question, stops with an error or sends you mail, so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.
@@ -713,7 +713,7 @@ Not changed: Notifications: The person did not approve it, so it keeps notifying
 ! notice: centralu(action="set_preferences") ended after the person's card: Now: notifications: new mail in the Inbox on, even while focused on, sound on.
 Not changed: Notifications: The person did not approve it, so the sound stays on. Do not ask again unless they tell you to.
 
-## the notification switches (#1306) > the sound > asks under auto too, and "always" remembers nothing
+## the notification switches (#1306) > the sound > asks each time, and "always" remembers nothing
 > centralu {"action":"set_preferences","args":{"notifications":{"sound":false}}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.
@@ -1015,7 +1015,7 @@ Not changed: Automatic updates: The person did not approve it, so it stays off. 
 ? card: Turn on "Automatic updates"? From then on this computer checks for a newer Centralu, installs it by itself as soon as one is published, and the desktop window relaunches into it when nothing is busy, without asking again. You can turn it off in Settings, Updates.
 ! notice: centralu(action="set_preferences") failed after the person's card: Nothing changed: Automatic updates: The person did not approve it, so it stays off. Do not ask again unless they tell you to.
 
-## set_preferences: idle sleep and the update switches > autoUpdate > asks under auto too, and "always" is read as allow, once: the next turn-on asks again
+## set_preferences: idle sleep and the update switches > autoUpdate > asks each time, and "always" is read as allow, once: the next turn-on asks again
 > centralu {"action":"set_preferences","args":{"autoUpdate":true}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
 ? card: Turn on "Automatic updates"? From then on this computer checks for a newer Centralu, installs it by itself as soon as one is published, and the desktop window relaunches into it when nothing is busy, without asking again. You can turn it off in Settings, Updates.

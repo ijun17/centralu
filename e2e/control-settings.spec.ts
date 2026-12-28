@@ -56,22 +56,6 @@ test("Settings: the sessions' read-only tools have no switch and read as on", as
   await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.sessionTools)).toBe(true)
 })
 
-test('Settings: auto from a linked computer starts on, and turning it off is remembered', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const open = async () => {
-    await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
-    await page.getByTestId('settings-tab-agents').click()
-  }
-  await open()
-  await expect(page.getByTestId('settings-hub-auto')).toBeChecked()
-  await page.getByTestId('settings-hub-auto').uncheck()
-  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.hubAuto)).toBe(false)
-
-  await page.reload()
-  await open()
-  await expect(page.getByTestId('settings-hub-auto')).not.toBeChecked()
-})
-
 test("Settings: when agents compact starts on at 65%, moves in steps of 5, and turning Centralu's control off hides the shares", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const open = async () => {
@@ -560,21 +544,20 @@ test('Switching models resets the reasoning effort', async ({ page }) => {
   expect(effort).toBeNull()
 })
 
-test('The chosen model and permission stay visible even after restarting the app', async ({ page }) => {
+test('The chosen model and effort stay visible even after restarting the app', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
 
   await pickSetting(page, 'settings-model-fable')
   await pickSetting(page, 'settings-effort-high')
-  await pickSetting(page, 'settings-preset-auto')
-  await expect(page.getByTestId('settings-open')).toHaveText(/Fable · high · Auto/)
+  await expect(page.getByTestId('settings-open')).toHaveText(/Fable · high/)
 
   await page.evaluate(async () => {
     const w = window as any
     await w.__store.getState().attach(w.__mock)
   })
 
-  await expect(page.getByTestId('settings-open')).toHaveText(/Fable · high · Auto/)
+  await expect(page.getByTestId('settings-open')).toHaveText(/Fable · high/)
 })
 
 test('The session settings menu cannot switch agents — creating a new one covers that', async ({ page }) => {
@@ -608,17 +591,6 @@ test('Settings opens directly from the top bar', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.getByTestId('open-settings').click()
   await expect(page.getByTestId('settings')).toBeVisible()
-})
-
-test('A new session in a trusted project starts under auto, and the person can still pick another', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'first instruction')
-  await page.getByTestId('settings-open').click()
-  await expect(page.getByTestId('settings-preset-auto')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('settings-preset-ask')).toHaveAttribute('aria-checked', 'false')
-  expect((await page.evaluate(() => [...(window as any).__mock.heldSessions.values()]))[0]).toMatchObject({ permissionPreset: 'auto' })
-  await pickSetting(page, 'settings-preset-ask')
-  expect((await page.evaluate(() => [...(window as any).__mock.heldSessions.values()]))[0]).toMatchObject({ permissionPreset: 'ask' })
 })
 
 test("Switching sessions does not leave the previous tool's model list behind", async ({ page }) => {

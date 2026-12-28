@@ -53,7 +53,6 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/links/links-host-start.test.ts': 1,
     'packages/agent-host/src/links/links-update.test.ts': 8,
     'packages/agent-host/src/links/remote-client.test.ts': 3,
-    'packages/agent-host/src/machines/hub-auto.test.ts': 1,
     'packages/agent-host/src/machines/ssh-config.test.ts': 1,
     'packages/agent-host/src/miniapps/process/miniapp-process-sweep.test.ts': 2,
     'packages/agent-host/src/miniapps/process/miniapp-process.test.ts': 1,

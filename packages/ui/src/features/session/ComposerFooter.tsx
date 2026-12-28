@@ -29,7 +29,6 @@ export const ComposerFooter = memo(function ComposerFooter({
         effort={session.effort}
         verbosity={session.verbosity}
         serviceTier={session.serviceTier}
-        preset={session.permissionPreset}
         live={session.live}
         onOpenChange={onMenuOpenChange}
       />

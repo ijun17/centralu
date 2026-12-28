@@ -87,12 +87,6 @@ describe('SessionListRow', () => {
     expect(render(session({ projectId: 'p1' }), false)).not.toContain('session-machine-')
   })
 
-  it('shows no preset tag on the row, whichever preset a linked computer started it under', () => {
-    for (const permissionPreset of ['auto', 'ask'] as const) {
-      expect(render(session({ permissionPreset, startedFromHub: true }), false)).not.toContain('session-preset-')
-    }
-  })
-
   it('names a pull request by its number alone, with its state and address in the tooltip', () => {
     const html = render(session({ pr: { number: 1998, state: 'open', url: 'https://example.test/pull/1998' } }), false)
     expect(html).toMatch(/data-testid="pr-badge-s1"[^>]*title="Pull request #1998 — open\nhttps:\/\/example\.test\/pull\/1998"[^>]*>#1998</)

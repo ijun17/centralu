@@ -59,7 +59,7 @@ const RACE = 'Failed to refresh OAuth token: another Claude Code process is refr
 async function session(id: string, agentVersion?: string) {
   cli.read.length = 0
   const events: NormalizedEvent[] = []
-  const opts = { sessionId: id, cwd: '/tmp', permissionPreset: 'auto' as const, ...(agentVersion ? { agentVersion } : {}) }
+  const opts = { sessionId: id, cwd: '/tmp', ...(agentVersion ? { agentVersion } : {}) }
   const handle = await hosted((o, emit) => new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 10 }).createSession(o, emit), opts, (e) => events.push(e))
   return { handle, events }
 }

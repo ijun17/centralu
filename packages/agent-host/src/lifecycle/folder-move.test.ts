@@ -21,7 +21,7 @@ let running: boolean
 
 const session = (id: string, tool: SessionInfo['tool']): SessionInfo => ({
   id, projectId: null, kind: 'worker', tool, externalId: `${id}-ext`, name: id, autoNamed: false, state: 'idle', lastSeq: 0,
-  createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask',
+  createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null, serviceTier: null,
   importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
 })
 

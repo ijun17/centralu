@@ -25,7 +25,7 @@ vi.mock('node:crypto', async (importOriginal) => {
 const DROPPED: AcrossFact = { fact: 'away', computer: 'Box' }
 
 const CHILD = 'm1.c1'
-const caller = { id: 'h1', name: 'Parent', projectId: 'p1', kind: 'worker', tool: 'claude', permissionPreset: 'ask', level: 1, ...sessionLiveDefaults() } as unknown as SessionInfo
+const caller = { id: 'h1', name: 'Parent', projectId: 'p1', kind: 'worker', tool: 'claude', level: 1, ...sessionLiveDefaults() } as unknown as SessionInfo
 
 class Machine {
   state = 'idle'
@@ -145,50 +145,10 @@ describe("a start in a linked machine's project", () => {
   const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
   const made = (ra: RemoteAgents, o: Record<string, unknown> = {}) => ra.start('h1', { task: 'go', ...o }, { here: null, there: far })
 
-  it("sends the task as mail that needs its reply, and names that mail; the caller's preset goes with the request", async () => {
+  it("sends the task as mail that needs its reply, and names that mail", async () => {
     const ra = agents()
-    meta.set('h1', { ...caller, permissionPreset: 'ask' })
     expect(await made(ra)).toMatchObject({ ok: true, state: 'working', sessionId: CHILD, taskMail: 'hub.m_1' })
     expect(mail.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'go' }])
-  })
-
-  it.each([
-    ['an ask caller', 'ask', 'ask', undefined],
-    ['an auto caller on a machine that takes auto', 'auto', 'auto', REMOTE_START_TEXTS.autoNote('Box', { auto: true })],
-    ['an auto caller on a machine that does not', 'auto', 'ask', REMOTE_START_TEXTS.autoNote('Box', { auto: false, withheld: 'machine_off' })],
-  ] as const)('starts for %s with no card, the child under what the machine gave, and says which', async (_what, preset, there, note) => {
-    const reader = machine.reader()
-    more = { linkedReader: () => ({ ...reader, createSession: async () => ({ ok: true, sessionId: CHILD, name: 'Child', preset: there }) }) }
-    meta.set('h1', { ...caller, permissionPreset: preset })
-    const r = await agents().start('h1', { task: 'TASK-TEXT', machine: 'Box' }, ownPlace())
-    expect(r).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
-    expect(r.ok && r.state === 'working' ? r.notice ?? '' : '').toEqual(note === undefined ? expect.not.stringContaining('runs under') : expect.stringContaining(note))
-    expect(machine.deleted).toEqual([])
-    expect(mail.sent).toHaveLength(1)
-  })
-
-  it('archives unstarted a child above a caller whose preset fell meanwhile', async () => {
-    const reader = machine.reader()
-    more = { linkedReader: () => ({ ...reader, createSession: async () => (meta.set('h1', { ...caller, permissionPreset: 'ask' }), { ok: true, sessionId: CHILD, name: 'Child', preset: 'auto' }) }) }
-    meta.set('h1', { ...caller, permissionPreset: 'auto' })
-    expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.madeAbove({ machine: 'Box', name: 'Child', now: 'ask', preset: 'auto' }) })
-    expect(machine.deleted).toEqual([CHILD])
-    expect(mail.sent).toEqual([])
-  })
-
-  it("carries an auto caller's auto for that machine's own switch to take, normal at most otherwise", async () => {
-    const seen: unknown[] = []
-    const reader = machine.reader()
-    more = { linkedReader: () => ({ ...reader, createSession: async (_p: unknown, o: unknown) => (seen.push(o), { ok: true, sessionId: CHILD, name: 'Child' }) }) }
-    const ra = agents()
-    meta.set('h1', { ...caller, permissionPreset: 'auto' })
-    await made(ra)
-    meta.set('h1', { ...caller, permissionPreset: 'ask' })
-    await made(ra)
-    expect(seen).toEqual([
-      { tool: 'claude', name: 'go', preset: 'ask', callerPreset: 'auto' },
-      { tool: 'claude', name: 'go', preset: 'ask', callerPreset: 'ask' },
-    ])
   })
 
   it("keeps the child as the caller's, as a start on a machine does: its record, and its owner told to the windows", async () => {
@@ -213,7 +173,7 @@ describe('a place a start makes on a machine', () => {
     const ra = agents()
     const r = await start(ra)
     expect(machine.places).toEqual([{ machineId: 'm1', spec: { project: { id: 'p1', name: 'p' }, git: 'https://github.com/me/app.git', branch: expect.stringMatching(/^centralu\/task-text-/) } }])
-    expect(seen).toEqual([[expect.objectContaining({ id: 'm1.place1', name: 'p' }), { tool: 'claude', name: 'TASK-TEXT', preset: 'ask', callerPreset: 'ask' }]])
+    expect(seen).toEqual([[expect.objectContaining({ id: 'm1.place1', name: 'p' }), { tool: 'claude', name: 'TASK-TEXT' }]])
     const branch = machine.places[0]!.spec.branch
     expect(r).toEqual({ ok: true, text: expect.stringContaining(`in p on Box, in a new worktree, as your child.`) })
     expect(r).toEqual({ ok: true, text: expect.stringContaining(REMOTE_START_TEXTS.placeNote('github.com/me/app', branch, 'main at 1a2b3c4')) })
@@ -362,7 +322,7 @@ describe('a record an older build kept', () => {
 })
 
 describe('what a start on a linked machine rests on in the caller', () => {
-  const asAuto = () => meta.set(caller.id, { ...caller, permissionPreset: 'auto' })
+  const asAuto = () => meta.set(caller.id, { ...caller })
   let log: ReturnType<typeof vi.spyOn>
   beforeEach(() => {
     log = vi.spyOn(console, 'error').mockImplementation(() => {})

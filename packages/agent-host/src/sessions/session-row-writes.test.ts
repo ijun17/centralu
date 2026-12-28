@@ -12,7 +12,7 @@ afterEach(() => vi.restoreAllMocks())
 it('writes the session row once per event that changes it, never for a streamed piece, and leaves it as a full write would', async () => {
   const w = managerWorld()
   const project = await trustedProject(w.rpc, root)
-  const { id: sessionId } = await w.mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
+  const { id: sessionId } = await w.mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' })
   const h = w.adapter.last!
   const writes = vi.spyOn(w.store.sessions, 'upsertSession')
   const written = async (step: () => unknown): Promise<number> => {

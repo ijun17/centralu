@@ -9,7 +9,6 @@ export class MachinesMock {
   sshConfig: SshHostList = { configFile: '~/.ssh/config', hosts: [], notes: [] }
   probeAnswers: Record<string, Omit<MachineProbe, 'sshTarget'>> = {}
   updates: { machineId: string; when: 'idle' | 'now' }[] = []
-  hubAutoOff = new Set<string>()
   reconnectPlan: { afterMs?: number; status: MachineInfo['status']; error: string | null } | null = null
   private heldReconnects = new Map<string, () => void>()
   finishReconnect(machineId: string): void {
@@ -138,14 +137,6 @@ export class MachinesMock {
       return { machine: this.machineRow(machineId, { autostart }), autostart }
     },
     activity: async () => ({ activity: { working: 1, approvals: 0, questions: 0, background: 0, terminals: 1, commandRuns: 0 } }),
-    hubAuto: async ({ machineId, allowed }) => {
-      if (this.machinesList.find((m) => m.id === machineId)?.status !== 'connected') return { state: 'unreachable' }
-      if (allowed !== undefined) {
-        if (allowed) this.hubAutoOff.delete(machineId)
-        else this.hubAutoOff.add(machineId)
-      }
-      return { state: this.hubAutoOff.has(machineId) ? 'off' : 'on' }
-    },
   }
 
   constructor(

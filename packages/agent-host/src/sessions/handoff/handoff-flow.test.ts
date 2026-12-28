@@ -18,7 +18,7 @@ const target = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
   ...sessionLiveDefaults(),
   id: 't1', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: 'ext-1', name: 'Long run', autoNamed: false, state: 'idle',
   lastSeq: 0, createdAt: 1, waitingSince: null, live: true, model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority',
-  permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+  importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
   ...extra,
 }) as SessionInfo
 
@@ -59,7 +59,7 @@ const siblings = () => ({
 })
 
 beforeEach(() => {
-  meta = new Map([['t1', target()], ['orch', target({ id: 'orch', name: 'Assistant', kind: 'orchestrator', projectId: null, permissionPreset: 'ask' })]])
+  meta = new Map([['t1', target()], ['orch', target({ id: 'orch', name: 'Assistant', kind: 'orchestrator', projectId: null })]])
   steps = []
   created = []
   defaults = {}
@@ -89,7 +89,7 @@ const flowOf = () => {
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
 
 describe('from the record', () => {
-  beforeEach(() => void meta.set('t1', target({ permissionPreset: 'auto' })))
+  beforeEach(() => void meta.set('t1', target({})))
 
   it('builds the note, starts the successor with the original\'s settings, and tells the original', async () => {
     quiet()
@@ -97,7 +97,7 @@ describe('from the record', () => {
     expect(r).toEqual({ ok: true, sessionId: 'heir', sessionName: 'Long run', tool: 'claude', from: 't1', path: '/data/handoff/p1/t1.md' })
     expect(steps).toEqual(['toolProblem claude', 'record t1 claude', 'create', 'rename heir Long run'])
     expect(created[0]).toMatchObject({
-      projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority', permissionPreset: 'auto',
+      projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority',
       handoff: { from: 'Long run', note: 'the record', fromSessionId: 't1' },
     })
     expect(created[0]!.initialPrompt).toContain('keep the tests green')
@@ -108,13 +108,13 @@ describe('from the record', () => {
     quiet()
     await flowOf().handoff('orch', meta.get('t1')!, { tool: 'codex' })
     expect(steps).toContain('record t1 codex')
-    expect(created[0]).toMatchObject({ tool: 'codex', permissionPreset: 'auto' })
+    expect(created[0]).toMatchObject({ tool: 'codex' })
     for (const k of ['model', 'effort', 'verbosity', 'serviceTier']) expect(created[0]).not.toHaveProperty(k)
   })
 
   it("from a session whose tool this build does not run, and no tool named: to the scope's default, not refused", async () => {
     quiet()
-    meta.set('t1', target({ permissionPreset: 'auto', tool: 'gone' }))
+    meta.set('t1', target({ tool: 'gone' }))
     const r = await flowOf().handoff('orch', meta.get('t1')!, {})
     expect(r).toMatchObject({ ok: true, tool: 'codex' })
     expect(steps).toContain('toolProblem codex')
@@ -165,7 +165,7 @@ describe('a session that is busy', () => {
 })
 
 describe('the checks', () => {
-  beforeEach(() => void meta.set('t1', target({ permissionPreset: 'auto' })))
+  beforeEach(() => void meta.set('t1', target({})))
 
   it('a tool that cannot start a session is refused first', async () => {
     quiet()
@@ -180,10 +180,10 @@ describe('the checks', () => {
       meta.delete('t1')
       return null
     }
-    const t = target({ permissionPreset: 'auto' })
+    const t = target({})
     expect(await flow.handoff('orch', t, {})).toEqual({ ok: false, refused: { why: 'gone', name: 'Long run' } })
     own.toolRegistry.toolProblem = async () => {
-      meta.set('t1', target({ state: 'working', permissionPreset: 'auto' }))
+      meta.set('t1', target({ state: 'working' }))
       return null
     }
     expect(await flow.handoff('orch', t, {})).toMatchObject({ ok: false, refused: { why: 'midTurn', name: 'Long run', busy: 'working' } })
@@ -215,7 +215,7 @@ describe("the window's handoff", () => {
       'record t1 claude', 'create', 'rename heir Long run', 'grid t1 -> heir', 'handed off t1 -> heir', 'star t1 false', 'archive t1 worktree:false external:true',
     ])
     expect(created[0]).toMatchObject({
-      projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority', permissionPreset: 'ask',
+      projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority',
       handoff: { from: 'Long run', note: 'the record', fromSessionId: 't1', removesOriginal: true },
       personsPick: true,
     })
@@ -294,7 +294,7 @@ describe("the window's handoff", () => {
 })
 
 describe("the Assistant's handoff and reset", () => {
-  const assistantSeat = { projectId: null, kind: 'assistant', cwd: assistantHome(), tool: 'claude', model: 'opus', effort: 'high', permissionPreset: 'ask' }
+  const assistantSeat = { projectId: null, kind: 'assistant', cwd: assistantHome(), tool: 'claude', model: 'opus', effort: 'high' }
 
   it('hands the Assistant off in its home with its settings, the one before going even when asked to stay; another session with no project is refused', async () => {
     meta.set('loose', target({ id: 'loose', projectId: null }))

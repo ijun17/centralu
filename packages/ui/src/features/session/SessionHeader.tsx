@@ -12,7 +12,6 @@ import { RunMenu } from './RunMenu.jsx'
 import { BackgroundTasksBadge } from './BackgroundTasks.jsx'
 import { AgentVersionNotice } from './AgentVersionNotice.jsx'
 import { SessionMachineTag } from '../machines/MachineTag.jsx'
-import { PresetTag } from './PresetTag.jsx'
 import { SubagentSteps } from './chat-rows/ChatRow.jsx'
 import { SessionHeaderMenu } from './SessionHeaderMenu.jsx'
 import { ReplacingMark } from '../sidebar/marks/ReplacingMark.jsx'
@@ -57,7 +56,6 @@ export function SessionHeader({
       <ReplacingMark sessionId={session.id} />
 
       <SessionMachineTag sessionId={session.id} testId="session-machine" />
-      <PresetTag preset={session.permissionPreset} startedFromHub={session.startedFromHub} testId="session-preset" />
 
       {limitText && (
         <span className="readout line-clamp-2 text-xs leading-tight text-ink-muted" title={limitText} data-testid="limit-badge">

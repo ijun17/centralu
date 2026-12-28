@@ -20,7 +20,6 @@ export function sessionEvent(e: NormalizedEvent, sessionId: string, set: StoreSe
       e.effort !== cur0.effort ? `effort ${e.effort ?? 'default'}` : null,
       e.verbosity !== cur0.verbosity ? `verbosity ${e.verbosity ?? 'default'}` : null,
       (e.serviceTier ?? null) !== cur0.serviceTier ? `speed ${e.serviceTier ?? 'default'}` : null,
-      e.permissionPreset && e.permissionPreset !== cur0.permissionPreset ? `permissions ${e.permissionPreset}` : null,
     ]
       .filter(Boolean)
       .join(' · ')
@@ -33,14 +32,13 @@ export function sessionEvent(e: NormalizedEvent, sessionId: string, set: StoreSe
           effort: e.effort,
           verbosity: e.verbosity,
           serviceTier: e.serviceTier ?? null,
-          permissionPreset: e.permissionPreset ?? s.sessions[sessionId]!.permissionPreset,
         },
       },
       ...(what && e.by !== 'tool' && !e.person ? { toast: `${handOf(e.bySession, get)} changed ${cur0.name}: ${what}` } : {}),
     }))
     for (const touched of liveEventWatchers) {
       const fields = touched.get(sessionId)
-      if (fields) for (const k of ['model', 'effort', 'verbosity', 'serviceTier', 'permissionPreset'] as const) fields.add(k)
+      if (fields) for (const k of ['model', 'effort', 'verbosity', 'serviceTier'] as const) fields.add(k)
     }
     return true
   }

@@ -168,7 +168,7 @@ describe('the line of a mail a session sent (#2985)', () => {
 
 describe('the mail tool of the Assistant', () => {
   it("is its own tool, as every session's, answered by the real tool bundle", async () => {
-    const orc = await w.mgr.starts.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
+    const orc = await w.mgr.starts.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', kind: 'orchestrator' })
     handleOf(orc.id).send('working')
     const task = personTask(orc.id, 'tell me when it lands')
     const run = (args?: Record<string, unknown>) => w.mgr.assistantSlot.runCentraluTool(orc.id, 'mail', { action: 'read', ...(args ? { args } : {}) })

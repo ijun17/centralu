@@ -29,7 +29,7 @@ afterEach(async () => {
 })
 
 const asked = (id: string) => w.records(id).flatMap((r) => (r.given ? [r.given] : []))
-const start = async () => (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
+const start = async () => (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
 const handle = (id: string) => w.claude.handles.get(id)!
 const turnRuns = (id: string) => handle(id).emit({ type: 'state_change', sessionId: id, state: 'working' })
 const OWN_OFF = '[Centralu] Notice: the mini app "Own" no longer adds to this project; what it added at your start no longer applies.'

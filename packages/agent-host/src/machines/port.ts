@@ -27,7 +27,6 @@ export type MachinesPort = {
   linksMachines?(): boolean
   autostart(id: string, on?: boolean): Promise<MachineAutostartResult>
   activity(id: string): Promise<HostActivity | null>
-  hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'unreachable'>
   followHub?(): void
 }
 

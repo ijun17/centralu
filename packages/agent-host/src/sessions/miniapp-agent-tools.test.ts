@@ -13,7 +13,7 @@ afterEach(async () => {
   await w.dispose()
 })
 
-const start = async (permissionPreset: 'ask' | 'auto') => (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', permissionPreset })) as SessionInfo
+const start = async () => (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
 
 async function agentOf(caller: SessionInfo): Promise<SessionInfo> {
   const before = w.agentSessions().length
@@ -31,7 +31,7 @@ describe("the session a mini app's own agent runs in", () => {
   })
 
   it("has that mini app's tools and can call them, and no other mini app's", async () => {
-    const agent = await agentOf(await start('auto'))
+    const agent = await agentOf(await start())
     const apps = w.mgr.apps.sessionAppsHub()!.liveFor(agent.id)!
     expect(apps.current().map((a) => a.server)).toEqual(['app-notes'])
     expect((await apps.call('app-notes', 'model_only', {})).isError).toBeFalsy()
@@ -41,19 +41,13 @@ describe("the session a mini app's own agent runs in", () => {
   })
 
   it('finds and attaches no other mini app', async () => {
-    const agent = await agentOf(await start('auto'))
+    const agent = await agentOf(await start())
     const access = w.mgr.apps.appAccess!
     expect(access.find(agent.id)).toEqual({ ok: true, apps: [] })
     expect(await access.attach(agent.id, 'notes')).toMatchObject({ ok: true, server: 'app-notes', already: true })
     expect(await access.attach(agent.id, 'mine')).toMatchObject({ ok: false })
     expect(await access.attach(agent.id, 'helper')).toMatchObject({ ok: false })
     expect(w.mgr.apps.sessionAppsHub()!.liveFor(agent.id)!.current().map((a) => a.server)).toEqual(['app-notes'])
-  })
-
-  it('never runs above the lowest preset among the sessions with a call open into the mini app, its own calls among them', async () => {
-    const agent = await agentOf(await start('ask'))
-    expect(agent.permissionPreset).toBe('ask')
-    expect((await agentOf(agent)).permissionPreset).toBe('ask')
   })
 })
 
@@ -77,7 +71,7 @@ describe('a session such an agent asks for', () => {
   })
 
   it("keeps that mini app's tools and gets no other's, and so does the one it asks for", async () => {
-    const child = await childOf(await agentOf(await start('auto')))
+    const child = await childOf(await agentOf(await start()))
     const access = w.mgr.apps.appAccess!
     for (const s of [child, await childOf(child)]) {
       expect(servers(s.id)).toEqual(['app-notes'])
@@ -90,7 +84,7 @@ describe('a session such an agent asks for', () => {
   })
 
   it('keeps them after a restart, once the asker is deleted for good, and in the session it is handed off to', async () => {
-    const agent = await agentOf(await start('auto'))
+    const agent = await agentOf(await start())
     const child = await childOf(agent)
     await w.rpc('agents.deleteSession', { sessionId: agent.id })
     await w.rpc('trash.purge', { sessionId: agent.id })
@@ -104,7 +98,7 @@ describe('a session such an agent asks for', () => {
   })
 
   it('leaves nothing kept when it does not start', async () => {
-    const agent = await agentOf(await start('auto'))
+    const agent = await agentOf(await start())
     w.claude.starting = Promise.reject(new Error('no room'))
     w.claude.starting.catch(() => undefined)
     await w.claude.handles.get(agent.id)!.opts.centraluTools!.run('sessions', { action: 'create_sub', args: { task: 'dig', tool: 'claude' } })
@@ -113,6 +107,6 @@ describe('a session such an agent asks for', () => {
   })
 
   it("has all its project's mini apps when an ordinary session asks", async () => {
-    expect(servers((await childOf(await start('auto'))).id)).toEqual(['app-helper', 'app-notes'])
+    expect(servers((await childOf(await start())).id)).toEqual(['app-helper', 'app-notes'])
   })
 })

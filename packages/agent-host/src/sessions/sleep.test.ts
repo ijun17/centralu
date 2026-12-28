@@ -222,7 +222,7 @@ describe('a session put to sleep, on the sessions module', () => {
 
   async function idleSession(): Promise<string> {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string }
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     await mgr.inputs.send(s.id, 'hello')
     adapter.last.emit({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'hi' })
     adapter.last.emit({ type: 'turn_complete', sessionId: s.id })
@@ -365,7 +365,7 @@ describe('a session put to sleep, on the sessions module', () => {
 
   it('a wake starts the process with the options it was created with, and the conversation to resume', async () => {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string }
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask', model: 'm1', effort: 'high' })) as { id: string }
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'm1', effort: 'high' })) as { id: string }
     await mgr.inputs.send(s.id, 'hello')
     adapter.last.emit({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'hi' })
     adapter.last.emit({ type: 'turn_complete', sessionId: s.id })
@@ -431,7 +431,7 @@ describe('a Codex session, on the recording of a real app-server (#2027)', () =>
     const rpc = createRpcHandler(mgr, adapters)
     try {
       const p = (await trustedProject(rpc, cwd)) as { id: string }
-      const { id } = (await rpc('agents.createSession', { projectId: p.id, cwd, tool: 'codex', permissionPreset: 'ask' })) as { id: string }
+      const { id } = (await rpc('agents.createSession', { projectId: p.id, cwd, tool: 'codex' })) as { id: string }
       const ends = () => events.filter((e) => e.sessionId === id && e.type === 'turn_complete').length
       await mgr.inputs.send(id, 'Remember the code word: pelican. Reply with exactly: noted')
       await vi.waitFor(() => expect(ends()).toBe(1), { timeout: 10_000 * SLOW })

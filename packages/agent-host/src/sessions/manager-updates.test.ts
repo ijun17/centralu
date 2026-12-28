@@ -24,7 +24,7 @@ const addProject = () => trustedProject(rpc, tmpdir())
 describe('the launch settings a session runs with, when its project is given trust (#589, #663)', () => {
   const started = async () => {
     const project = await addProject()
-    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
+    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' })
     return { id: session.id, old: adapter.handleOf(session.id)!, giveTrust: () => mgr.projects.registry.setProjectTrusted(project.id, true) }
   }
 
@@ -96,12 +96,6 @@ describe('the launch settings a session runs with, when its project is given tru
   })
 })
 
-async function assistantAt(preset: 'auto' | 'ask') {
-  const orc = await mgr.assistantSlot.assistant()
-  await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: preset })
-  return orc
-}
-
 const update = (sessionId: string, action: 'check' | 'install' | 'apply') => centraluOutcome(mgr, sessionId, { action: 'update_centralu', args: { action } })
 
 describe('update_centralu: check and install (#581)', () => {
@@ -112,14 +106,14 @@ describe('update_centralu: check and install (#581)', () => {
     const autoApply = vi.spyOn(updates, 'setAutoApply')
     mgr.updates.asked.updates.set(updates)
     const project = await addProject()
-    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'auto' })
+    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude' })
     for (const action of ['check', 'install'] as const) {
       expect(await update(session.id, action)).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
     }
     expect(check).not.toHaveBeenCalled()
     expect(apply).not.toHaveBeenCalled()
 
-    const orc = await assistantAt('ask')
+    const orc = await mgr.assistantSlot.assistant()
     expect((await update(orc.id, 'check')).isError).toBeFalsy()
     expect((await update(orc.id, 'install')).isError).toBeFalsy()
     expect(check).toHaveBeenCalledTimes(1)
@@ -159,7 +153,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
 
   it('reaches a window, which relaunches, with no card and says so, for the window to wait out typing', async () => {
     const w = windowWith({ ready: true, version: '9.9.9' })
-    const orc = await assistantAt('auto')
+    const orc = await mgr.assistantSlot.assistant()
     const out = await update(orc.id, 'apply')
     expect(out.isError).toBeUndefined()
     expect(out.text).toContain('relaunching into 9.9.9')
@@ -171,14 +165,14 @@ describe('applying an installed update for the Assistant (#665)', () => {
   it('an agent an app started is not shown the command', async () => {
     const w = windowWith({ ready: true })
     const project = await addProject()
-    const agent = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'auto', appId: 'agent' })
+    const agent = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', appId: 'agent' })
     expect(await update(agent.id, 'apply')).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
     expect(w.asked).toEqual([])
   })
 
   it('nothing installed: says so, and never raises a card', async () => {
     const w = windowWith({ ready: false, reason: 'No update is installed to apply.' })
-    const orc = await assistantAt('ask')
+    const orc = await mgr.assistantSlot.assistant()
     const out = await update(orc.id, 'apply')
     expect(out).toMatchObject({ isError: true, text: expect.stringContaining('No update is installed to apply.') })
     expect(card(orc.id)).toBeUndefined()

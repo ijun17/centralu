@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BackgroundTask, PermissionPreset, RebuildCause, SessionInfo } from '@cc/protocol'
+import type { BackgroundTask, RebuildCause, SessionInfo } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import { RestartPolicy, type RestartOwn } from './restart-policy.js'
 
@@ -9,7 +9,7 @@ let restarts: { id: string; cause?: RebuildCause }[]
 let policy: RestartPolicy
 let queued: boolean
 
-const settings = { model: 'm1', effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask' as PermissionPreset }
+const settings = { model: 'm1', effort: null, verbosity: null, serviceTier: null }
 const shell: BackgroundTask = { id: 't1', kind: 'shell', description: 'dev server', status: 'running' }
 
 beforeEach(() => {
@@ -75,15 +75,12 @@ describe('a restart deferred to the end of a turn', () => {
     expect(await afterTurn()).toHaveLength(1)
   })
 
-  it.each([
-    ['permission', () => void (meta.get('s')!.permissionPreset = 'auto')],
-    ['project trust', () => void policy.trustRestartNotice.add('s')],
-  ])('a restart that waits for a queued input waits no longer once the %s changes', async (_, change) => {
+  it('a restart that waits for a queued input waits no longer once the project trust changes', async () => {
     queued = true
     policy.restartAfterTurn.add('s')
     policy.launchSettingsRestartAfterTurn.add('s')
     expect(await afterTurn()).toEqual([])
-    change()
+    policy.trustRestartNotice.add('s')
     expect(await afterTurn()).toEqual([{ id: 's', cause: 'launch_settings' }])
   })
 
@@ -110,12 +107,13 @@ describe('background work (#648)', () => {
     expect(holds().has('s')).toBe(false)
   })
 
-  it('a change of safety does not wait for it', async () => {
-    meta.get('s')!.permissionPreset = 'auto'
+  it('a change of the project trust does not wait for it', async () => {
+    meta.get('s')!.model = 'm2'
+    policy.trustRestartNotice.add('s')
     meta.get('s')!.backgroundTasks = [shell]
     policy.restartAfterTurn.add('s')
     policy.applyDeferredRestart('s')
     await settle()
-    expect(restarts).toEqual([{ id: 's' }])
+    expect(restarts).toEqual([{ id: 's', cause: 'model_change' }])
   })
 })

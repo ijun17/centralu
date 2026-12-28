@@ -46,7 +46,6 @@ export function sessionFromInfo(f: SessionInfo, cur?: SessionSummary): SessionSu
     effort: f.effort,
     verbosity: f.verbosity,
     serviceTier: f.serviceTier,
-    permissionPreset: f.permissionPreset,
     worktree: f.worktree,
     parentSessionId: f.parentSessionId,
     merged: f.worktreeMerged,

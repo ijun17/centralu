@@ -15,7 +15,7 @@ afterEach(() => {
 async function world() {
   const w = managerWorld()
   const project = await trustedProject(w.rpc, root)
-  const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', ...more })
+  const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', ...more })
   const asleep = async () => {
     const { id } = await start()
     await w.mgr.processes.sleepSession(id)

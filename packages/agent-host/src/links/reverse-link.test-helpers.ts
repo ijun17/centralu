@@ -1,4 +1,4 @@
-import { type HubMailParams, type LinkedAppNoticeParams, type SessionInfo } from '@cc/protocol'
+import { type HubMailParams, type LinkedAppNoticeParams } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -157,13 +157,13 @@ export async function machineHost(
 
 export async function hubHost(
   machinePort: number,
-  o: { name?: string; reverse?: boolean; project?: string; preset?: SessionInfo['permissionPreset']; mail?: true | 'before' | 'delivered'; children?: readonly object[]; origin?: string; apps?: true; deps?: Partial<MachineDeps>; store?: Store; second?: number } = {},
+  o: { name?: string; reverse?: boolean; project?: string; mail?: true | 'before' | 'delivered'; children?: readonly object[]; origin?: string; apps?: true; deps?: Partial<MachineDeps>; store?: Store; second?: number } = {},
 ) {
   const store = o.store ?? new Store()
   const projectName = o.project ?? 'hub-project'
   if (!o.store) {
     store.projects.addProject({ id: 'p-hub', path: projectFolder(projectName, o.origin), name: projectName, trusted: true })
-    seedSession(store, 'p-hub', H1, 'worker', 'ext-h1', { name: 'h1', permissionPreset: o.preset ?? 'ask' })
+    seedSession(store, 'p-hub', H1, 'worker', 'ext-h1', { name: 'h1' })
   }
   if (o.children) store.settings.setRemoteAgents(o.children)
   const { adapters, mgr, server, link } = hubSide(store)
@@ -229,9 +229,9 @@ export async function hubHost(
   return { store, mgr, links, router, server, port, card, finish, machine, stop, name, id: hubSelfId(store), projectName, mail, heard, apps }
 }
 
-export async function rig(o: { sessions?: readonly string[]; preset?: SessionInfo['permissionPreset'] } = {}) {
+export async function rig(o: { sessions?: readonly string[] } = {}) {
   const machine = await machineHost({ sessions: o.sessions, mail: 'delivered' })
-  const hub = await hubHost(machine.port, { preset: o.preset, mail: 'delivered' })
+  const hub = await hubHost(machine.port, { mail: 'delivered' })
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.mailHubs().length > 0)
   return { machine, hub }

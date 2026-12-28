@@ -9,7 +9,7 @@ function session(id: string, over: Partial<SessionInfo> = {}): SessionInfo {
   return {
     id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle',
     lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-    verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
+    verbosity: null, serviceTier: null, importedFrom: null, worktree: null,
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(), ...over,
   }
 }
@@ -81,15 +81,6 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
 })
 
 describe('a value a newer build wrote that this build cannot read (#384)', () => {
-  it('a permission preset this build does not know reads as ask, and the known ones as they are', () => {
-    const s = seeded()
-    s.sessions.upsertSession(session('s2', { permissionPreset: 'auto' }))
-    s.sessions.upsertSession(session('s3', { permissionPreset: 'ask' }))
-    dbOf(s).prepare(`UPDATE sessions SET permission_preset = 'plan' WHERE id = 's1'`).run()
-    const presets = Object.fromEntries(s.sessions.listSessions().map((x) => [x.id, x.permissionPreset]))
-    expect(presets).toEqual({ s1: 'ask', s2: 'auto', s3: 'ask' })
-  })
-
   it('a high-water mark for linked machines that is not a number still adds the machine, past every slot in use, and says so', () => {
     const s = seeded()
     s.machines.addLinkedMachine({ id: 'm1', name: 'm1', sshTarget: 'h1', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })

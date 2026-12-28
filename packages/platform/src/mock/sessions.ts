@@ -1,5 +1,5 @@
 import type { Attachment, SessionInfo, MessageImage, RpcParams } from '@cc/protocol/client'
-import { DEFAULT_AUTO_COMPACT, HOST_DEFAULT_PRESET, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN, lossWithoutStop, stopSeen } from '@cc/protocol/client'
+import { DEFAULT_AUTO_COMPACT, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN, lossWithoutStop, stopSeen } from '@cc/protocol/client'
 import type { HostCalls } from '../ports/index.js'
 import { mockSessionInfo } from './session-info.js'
 import type { MockClock } from './clock.js'
@@ -86,7 +86,6 @@ export class SessionsMock {
         autoNamed: !params.worktreeBranch?.trim(),
         createdAt: this.clock.now(),
         model: params.model ?? null,
-        permissionPreset: params.permissionPreset ?? HOST_DEFAULT_PRESET,
         starred: true,
         importedFrom: params.resumeExternalId ?? null,
       })
@@ -219,7 +218,6 @@ export class SessionsMock {
       if (s.effort !== undefined) sess.effort = s.effort
       if (s.verbosity !== undefined) sess.verbosity = s.verbosity
       if (s.serviceTier !== undefined) sess.serviceTier = s.serviceTier
-      if (s.permissionPreset) sess.permissionPreset = s.permissionPreset
       const at = sess.projectId ? this.projectStore.list.findIndex((p) => p.id === sess.projectId) : -1
       const owner = at === -1 ? undefined : this.projectStore.list[at]
       if ((s.model !== undefined || s.effort !== undefined) && owner) {
@@ -234,7 +232,6 @@ export class SessionsMock {
         effort: sess.effort,
         verbosity: sess.verbosity,
         serviceTier: sess.serviceTier,
-        permissionPreset: sess.permissionPreset,
         person: true,
       })
       return { ...sess }

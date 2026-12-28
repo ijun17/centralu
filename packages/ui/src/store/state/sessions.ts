@@ -1,6 +1,5 @@
 import type {
   KnownTool,
-  PermissionPreset,
   ToolName,
   RpcResult,
   SessionInfo,
@@ -57,7 +56,6 @@ export type SessionsSlice = {
       effort?: string | null
       verbosity?: string | null
       serviceTier?: string | null
-      permissionPreset?: PermissionPreset
     },
   ): Promise<void>
   resumeSession(sessionId: string): Promise<boolean>

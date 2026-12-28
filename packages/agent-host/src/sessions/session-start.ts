@@ -8,7 +8,7 @@ import type { HostValues, RunningConfig, SessionCore, StartInFlight } from './se
 import { unfitError } from './tool-fit.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, RebuildCause, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
-import { launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
+import { launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
 import { folderMissing } from '../dev-services/path-guard.js'
@@ -143,7 +143,6 @@ export class SessionStarts {
     }
 
     const id = randomUUID()
-    const permissionPreset = presetFromHub(params, this.modules().preferences.store.uiPreferences())
 
     this.own().access.folderNotBeingRemoved(params.cwd)
     const prompted = params.initialPrompt && !params.fromScript ? truncate(params.initialPrompt) : null
@@ -158,7 +157,6 @@ export class SessionStarts {
       model: params.model ?? null, effort: params.effort ?? null,
       verbosity: params.verbosity ?? null,
       serviceTier: params.serviceTier ?? null,
-      permissionPreset,
       importedFrom: params.resumeExternalId ?? null,
       worktree: null,
       parentSessionId: null,
@@ -353,7 +351,7 @@ export class SessionStarts {
       this.host.writeSession(m, { agentVersion })
       apps = this.own().apps.appsFor(m)
       const from = this.own().processes.handleSink()
-      const launched: RunningConfig = { model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier, permissionPreset: m.permissionPreset }
+      const launched: RunningConfig = { model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier }
       const creating = startFit(adapter, this.launchOptions(m, launched, how, apps), from.sink)
       handle = await withTimeout(creating, START_LIMIT_MS, () => {
         const closed = creating.then((h) => (from.own(h), h.dispose())).catch(() => {})

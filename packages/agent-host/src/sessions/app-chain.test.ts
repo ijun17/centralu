@@ -19,7 +19,7 @@ describe('the record for a chain', () => {
     w.plant('helper', { agent: true })
     w.rt.refresh()
     w.claude.onSend = () => {}
-    const caller = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
+    const caller = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
     const out = await w.callFromSession(caller, 'app-notes', {
       tool: 'call_app',
       args: { app: 'helper', tool: 'ask_broker', args: { mode: 'run', tool: 'run_agent', args: { task: 'dig into the logs' } } },

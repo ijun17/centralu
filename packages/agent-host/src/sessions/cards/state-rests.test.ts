@@ -164,7 +164,7 @@ describe('a session at rest stays at rest (#428)', () => {
 
   it('a card raised at rest is still a wait for whoever asks what the session does', async () => {
     const { mgr, s, h, info } = await session()
-    const orch = await mgr.starts.createSession({ projectId: null, cwd: root, tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
+    const orch = await mgr.starts.createSession({ projectId: null, cwd: root, tool: 'claude', kind: 'orchestrator' })
     h.turn()
     h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })
     expect(info().state).toBe('waiting_input')
@@ -183,7 +183,7 @@ describe('a session at rest stays at rest (#428)', () => {
 
   it("the list of sessions the Assistant's tools read marks the card as a question, not an approval", async () => {
     const { mgr, h } = await session()
-    const orch = await mgr.starts.createSession({ projectId: null, cwd: root, tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
+    const orch = await mgr.starts.createSession({ projectId: null, cwd: root, tool: 'claude', kind: 'orchestrator' })
     const tools = mgr.sessionReads(orch.id)
     h.send()
     h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })

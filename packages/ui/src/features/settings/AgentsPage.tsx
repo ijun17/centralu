@@ -1,4 +1,4 @@
-import { COMPACT_GROWTH_TOKENS, MAX_AGENT_DEPTH, MAX_AUTO_COMPACT_SHARE, MAX_NUDGE_SHARE, MIN_AUTO_COMPACT_SHARE, MIN_IDLE_COMPACT_SHARE, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, agentDepthOf, autoCompactOf, hubAutoOf, nudgeShares, type UiPreferencesPatch } from '@cc/protocol/client'
+import { COMPACT_GROWTH_TOKENS, MAX_AGENT_DEPTH, MAX_AUTO_COMPACT_SHARE, MAX_NUDGE_SHARE, MIN_AUTO_COMPACT_SHARE, MIN_IDLE_COMPACT_SHARE, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, agentDepthOf, autoCompactOf, nudgeShares, type UiPreferencesPatch } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { SettingsGroup, SettingsPage } from './SettingsLayout.jsx'
 import { SettingSlider } from './SettingSlider.jsx'
@@ -18,7 +18,7 @@ export function AgentsPage() {
       <SettingsGroup title="Limits">
         <SettingSlider
           label="How deep agents may start agents"
-          hint="At 1, only the sessions you start can start agents; each step lets the agents below do the same. Auto stays within it."
+          hint="At 1, only the sessions you start can start agents; each step lets the agents below do the same."
           min={1}
           max={MAX_AGENT_DEPTH}
           step={1}
@@ -29,31 +29,8 @@ export function AgentsPage() {
         />
       </SettingsGroup>
       <AgentModelsSection />
-      <HubAutoSwitch />
       <AutoCompactSetting setPrefs={setPrefs} />
     </SettingsPage>
-  )
-}
-
-function HubAutoSwitch() {
-  const on = useStore((s) => hubAutoOf(s.prefs))
-  const setPrefs = useStore((s) => s.setPrefs)
-  return (
-    <SettingsGroup title="Linked computers">
-      <SettingToggle
-        checked={on}
-        onChange={(next) => setPrefs({ hubAuto: next })}
-        label="Allow auto from a linked computer"
-        testId="settings-hub-auto"
-        hint={
-          <>
-            When a computer that links to this one starts an agent here from a session running under auto, the agent
-            runs under auto here too, and that computer does not ask you first. Off, it runs under Ask here and
-            that computer asks you each time.
-          </>
-        }
-      />
-    </SettingsGroup>
   )
 }
 

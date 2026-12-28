@@ -13,7 +13,7 @@ const { existsSync, mkdirSync, readFileSync, readdirSync, realpathNativeSync, rm
 const { join } = realOs().paths.path
 const git = (cwd: string, ...args: string[]) => fixtureGit(cwd, args).trim()
 
-const startIn = (cwd: string, host: TestHost = wtMgr) => host.starts.createSession({ projectId: project.id, cwd, tool: 'claude', permissionPreset: 'ask' })
+const startIn = (cwd: string, host: TestHost = wtMgr) => host.starts.createSession({ projectId: project.id, cwd, tool: 'claude' })
 const onBranch = (worktreeBranch: string) => wtRpc('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch }) as Promise<SessionInfo>
 async function withConversation(remove: () => Promise<void>): Promise<SessionInfo> {
   Object.assign(adapter, { deleteExternalConversation: remove })
@@ -206,7 +206,7 @@ describe('a removal of a worktree folder (#3206)', () => {
     const forgotten = vi.fn(async () => {})
     const s = await withConversation(forgotten)
     await archive(s, { deleteWorktree: true, deleteExternal: true })
-    const answer = await hanging(() => wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', resumeExternalId: 'conversation' }))
+    const answer = await hanging(() => wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', resumeExternalId: 'conversation' }))
 
     await purge(s)
 
@@ -218,7 +218,7 @@ describe('a removal of a worktree folder (#3206)', () => {
     const forgotten = vi.fn(async () => {})
     const s = await withConversation(forgotten)
     await archive(s, { deleteWorktree: true, deleteExternal: true })
-    const pulledBack = await wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', resumeExternalId: 'conversation' })
+    const pulledBack = await wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', resumeExternalId: 'conversation' })
     const ran = atFirstDeletion(() => s.worktree!.path, () => archive(pulledBack))
 
     await purge(s)

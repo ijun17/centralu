@@ -46,7 +46,7 @@ function miniapp(p: { id: string; path: string }, id: string, era: 'modern' | 'l
 }
 
 const session = async (p: { id: string; path: string }, askedBy?: string) =>
-  mgr.starts.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask', ...(askedBy ? { askedBy } : {}) })
+  mgr.starts.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', ...(askedBy ? { askedBy } : {}) })
 const rows = async (a: ReturnType<typeof miniapp>) => (await a.call('read', { uri: 'centralu://sessions' })).data.sessions as Row[]
 const say = (s: SessionInfo, text: string) => mgr.events.onEvent({ type: 'message_delta', sessionId: s.id, role: 'assistant', text })
 

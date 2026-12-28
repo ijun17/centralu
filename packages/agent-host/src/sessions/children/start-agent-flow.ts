@@ -139,7 +139,6 @@ export class AgentStartFlow {
         tool,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
-        permissionPreset: caller.permissionPreset,
         askedBy: callerId,
         ...(choice.startTexts ? { startTexts: choice.startTexts } : {}),
         ...(choice.lsp !== undefined ? { lsp: choice.lsp } : {}),

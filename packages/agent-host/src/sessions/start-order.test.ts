@@ -50,7 +50,7 @@ async function world() {
   })
   const noted = vi.spyOn(w.mgr.usage.ledger, 'note')
   const start = (more: object = {}) =>
-    w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', ...more })
+    w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', ...more })
   const asleep = async (more: object = {}) => {
     const s = await start(more)
     await w.mgr.processes.sleepSession(s.id)

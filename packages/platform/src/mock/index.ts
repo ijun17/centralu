@@ -349,7 +349,6 @@ export class MockPlatform implements Platform {
   set sshConfig(value: MachinesMock['sshConfig']) { this.machinesMock.sshConfig = value }
   get probeAnswers() { return this.machinesMock.probeAnswers }
   set probeAnswers(value: MachinesMock['probeAnswers']) { this.machinesMock.probeAnswers = value }
-  get hubAutoOff() { return this.machinesMock.hubAutoOff }
   get reconnectPlan() { return this.machinesMock.reconnectPlan }
   set reconnectPlan(value: MachinesMock['reconnectPlan']) { this.machinesMock.reconnectPlan = value }
   finishReconnect(...args: Parameters<MachinesMock['finishReconnect']>): void { this.machinesMock.finishReconnect(...args) }

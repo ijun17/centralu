@@ -119,8 +119,8 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const worker = async (permissionPreset: 'ask' | 'auto' = 'ask', tool: ToolName = 'codex') =>
-  (await mgr.starts.createSession({ projectId, cwd: root, tool, permissionPreset })) as SessionInfo
+const worker = async (tool: ToolName = 'codex') =>
+  (await mgr.starts.createSession({ projectId, cwd: root, tool })) as SessionInfo
 
 const appCall = (app: string, tool: string, input: Record<string, unknown> = {}) => ({ name: 'miniapp', arguments: { action: 'call', args: { miniapp: app, tool, input } } })
 const fromApp = (app: string, text: string) => [{ type: 'text', text: `From the mini app "${app}":` }, { type: 'text', text }]
@@ -140,7 +140,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
   })
 
   it("an app call reaches the runtime with that session as the caller, is logged, and comes back as the app's own result", async () => {
-    const s = await worker('auto')
+    const s = await worker()
     const { request } = bridge(s.id)
     await request('initialize', {})
     const out = await request('tools/call', appCall('notes', 'poke', { to: 5 }))
@@ -149,7 +149,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
   })
 
   it("an app the session cannot use cannot be called — the host decides this, not the bridge; a root app it has not reached yet is reached by the call", async () => {
-    const s = await worker('auto')
+    const s = await worker()
     const { request } = bridge(s.id)
     await request('initialize', {})
     const out = await request('tools/call', appCall('nosuch', 'peek'))
@@ -179,7 +179,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
 
 describe('the bridge — an ACP agent reaches apps through the same bridge (#2231)', () => {
   it('its write runs with no card', async () => {
-    const s = await worker('ask', 'opencode')
+    const s = await worker('opencode')
     const { request } = bridge(s.id)
     await request('initialize', {})
     expect((await request('tools/call', appCall('notes', 'poke', { to: 6 }))).result).toMatchObject({ content: fromApp('notes', 'poked 6'), isError: false })
@@ -206,7 +206,7 @@ async function rawClient(token: string) {
 
 describe("the bridge — its credential opens only its own session's bridge calls (#382)", () => {
   it("the adapter is handed a credential that is not the host's token, and a bridge holding it reaches the app", async () => {
-    const s = await worker('auto')
+    const s = await worker()
     const handed = handedBridge.get(s.id)!
     expect(handed.token).not.toContain(TOKEN)
     const { request } = bridge(s.id)
@@ -216,8 +216,8 @@ describe("the bridge — its credential opens only its own session's bridge call
   })
 
   it("a bridge holding one session's credential cannot call as another session", async () => {
-    const a = await worker('auto')
-    const b = await worker('auto')
+    const a = await worker()
+    const b = await worker()
     const { request } = bridge(b.id, { CC_BRIDGE_TOKEN: handedBridge.get(a.id)!.token })
     await request('initialize', {})
     const out = await request('tools/call', appCall('notes', 'poke', { to: 1 }))
@@ -226,18 +226,18 @@ describe("the bridge — its credential opens only its own session's bridge call
     expect(rt.runs({ projectId, appId: 'notes' })).toEqual([])
   })
 
-  it("cannot set its session's preset to auto or change a project's trust, nor call the removed app bridge methods", async () => {
+  it("cannot change its session's settings or a project's trust, nor call the removed app bridge methods", async () => {
     const s = await worker()
     const stolen = await rawClient(handedBridge.get(s.id)!.token)
-    const preset = await stolen.rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
+    const settings = await stolen.rpc('agents.updateSettings', { sessionId: s.id, model: 'other' })
     const trust = await stolen.rpc('projects.setTrusted', { projectId, trusted: false })
     const old = await stolen.rpc('apps.sessionCall', { sessionId: s.id, server: 'app-notes', name: 'poke', args: { to: 1 } })
     stolen.close()
-    expect(preset).toMatchObject({ ok: false, error: { message: expect.stringContaining('cannot call agents.updateSettings') } })
+    expect(settings).toMatchObject({ ok: false, error: { message: expect.stringContaining('cannot call agents.updateSettings') } })
     expect(trust).toMatchObject({ ok: false, error: { message: expect.stringContaining('cannot call projects.setTrusted') } })
     expect(old).toMatchObject({ ok: false })
     const sessions = (await call('sessions.list', {})) as SessionInfo[]
-    expect(sessions.find((x) => x.id === s.id)?.permissionPreset).toBe('ask')
+    expect(sessions.find((x) => x.id === s.id)?.model).toBeNull()
     const projects = (await call('projects.list', {})) as { id: string; trusted: boolean }[]
     expect(projects.find((p) => p.id === projectId)?.trusted).toBe(true)
     expect(rt.runs({ projectId, appId: 'notes' })).toEqual([])

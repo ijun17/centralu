@@ -43,7 +43,7 @@ beforeEach(async () => {
   })
 })
 
-const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask', ...more })
+const start = (more: object = {}) => w.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', ...more })
 const at = (point: HookPoint) => asked.filter((a) => a.point === point)
 const kept = (id: string) => w.store.settings.appSetting(`miniapp_start_text:${id}`)
 const putToSleep = (id: string) => w.mgr.processes.sleepSession(id)

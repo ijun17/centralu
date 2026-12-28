@@ -1,4 +1,4 @@
-import type { CardFacts, GitSource, Interruption, PermissionPreset, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
+import type { CardFacts, GitSource, Interruption, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
 import type { AcrossFact } from './across-fact.js'
 
 export type OrchestratedSession = {
@@ -68,8 +68,8 @@ export type LinkedSessions = {
   projects(need?: ProjectNeed): Promise<ProjectLookup>
   createSession(
     project: LinkedProject,
-    opts: { tool?: ToolName; name?: string; preset?: PermissionPreset; model?: string; effort?: string; agentDepth?: number; callerPreset?: PermissionPreset; startTexts?: { miniapp: string; name: string; text: string }[] },
-  ): Promise<Outcome<{ sessionId: string; name: string; preset?: PermissionPreset }>>
+    opts: { tool?: ToolName; name?: string; model?: string; effort?: string; agentDepth?: number; startTexts?: { miniapp: string; name: string; text: string }[] },
+  ): Promise<Outcome<{ sessionId: string; name: string }>>
   makePlace(
     machineId: string,
     spec: { project: { id: string; name: string }; git: string; branch: string },

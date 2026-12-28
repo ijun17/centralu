@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { GitSource } from './git.js'
-import { PermissionPreset } from './presets.js'
 import { AgentDifficulty } from './tools.js'
 import { trimmed } from '../tolerant.js'
 
@@ -49,7 +48,7 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
     tool: z.string(),
     model: z.string().optional(),
     difficulty: AgentDifficulty.optional(),
-    preset: PermissionPreset,
+    preset: z.enum(['ask', 'auto']),
     worktree: z.object({ branch: z.string() }).optional(),
     text: z.string(),
     name: z.string().optional(),

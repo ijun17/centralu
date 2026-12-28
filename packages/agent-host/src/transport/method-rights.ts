@@ -1,4 +1,3 @@
-import { HOST_DEFAULT_PRESET } from '@cc/protocol'
 import { asObj } from '../kernel/json-value.js'
 
 export type Rights =
@@ -19,16 +18,11 @@ export type RightsHost = {
   changeRefused(caller: string, target: string): boolean
 }
 
-export const presetAbove = (params: unknown): boolean => {
-  const p = asObj(params).permissionPreset
-  return p !== undefined && p !== HOST_DEFAULT_PRESET
-}
-
-export const createAbove = (params: unknown): boolean => 'fromHub' in asObj(params) || presetAbove(params)
+export const createAbove = (params: unknown): boolean => 'fromHub' in asObj(params)
 
 export const settingsAbove = (params: unknown): boolean => {
   const p = asObj(params)
-  return 'by' in p || 'bySession' in p || presetAbove(params)
+  return 'by' in p || 'bySession' in p
 }
 
 const changesNotBelow =

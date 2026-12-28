@@ -2,7 +2,7 @@
 > handoff_session {"sessionId":"id1"}
 <! No tool "handoff_session" in Centralu. The tools you have: mail, sessions, miniapp, centralu.
 
-## handoff_session (#694) > under auto: the note comes from the record, the successor takes the name and the instructions, and the original stays
+## handoff_session (#694) > the note comes from the record, the successor takes the name and the instructions, and the original stays
 > centralu {"action":"handoff_session","args":{"sessionId":"id1","tool":"codex","instructions":"Finish the parser, then stop."}}
 < Handed off "Long run" (id1) to a fresh codex session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
 
@@ -19,14 +19,6 @@
 ## handoff_session (#694) > a session whose tool is one this build no longer runs > is archived when its file was asked to go too, the file kept
 
 ## handoff_session (#694) > moves the original's live children to the successor, which the note lists (#693)
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
-
-## handoff_session (#694) > a session at rest within the Assistant's preset is handed off with no card (assistant ask, session ask), and the original stays
-> centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
-< Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
-
-## handoff_session (#694) > a session at rest within the Assistant's preset is handed off with no card (assistant auto, session ask), and the original stays
 > centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
 < Handed off "Long run" (id1) to a fresh claude session s3 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id2/id1.md"). The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
 
@@ -81,8 +73,6 @@
 ## the person's handoff and reset of the Assistant > hands it off: the successor takes its settings, its children and the role from a note in its own folder; the one before is archived
 
 ## the person's handoff and reset of the Assistant > resets it: a new Assistant with its settings and no conversation, given its children with one line; the one before is archived
-
-## the person's handoff and reset of the Assistant > makes a new Assistant under auto, and a reset keeps the preset the person set on the one before
 
 ## the person's handoff and reset of the Assistant > ends at the next start a reset the host stopped in: the older is archived and its child and role go to the newest (#2798)
 

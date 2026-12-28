@@ -148,7 +148,7 @@ export const wtRow = (id: string, projectId: string, over: Partial<SessionInfo> 
   id, projectId, kind: 'worker', tool: 'claude', externalId: null, name: id,
   autoNamed: true, state: 'idle', lastSeq: 0,
   createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-  serviceTier: null, permissionPreset: 'ask', importedFrom: null,
+  serviceTier: null, importedFrom: null,
   worktree: { path: `/tmp/wt/${id}`, branch: `centralu/${id}` }, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
   ...sessionLiveDefaults(), ...over,
 })

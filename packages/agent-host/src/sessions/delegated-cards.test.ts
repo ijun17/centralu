@@ -33,7 +33,7 @@ describe('cards in work another session gave (#676)', () => {
   })
 
   it('writes the person no notice of a card in their own work: they have the card itself', async () => {
-    const target = (await w.mgr.starts.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'ask' })).id
+    const target = (await w.mgr.starts.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude' })).id
     const asked = mail.m.mailbox.send(PERSON, { to: addressOf(target), text: 'the script asks', needsReply: true }).id
     void w.mgr.cards.hostCards.askHost(target, { kind: 'other', raw: 'May I?' })
     expect(w.mgr.table.sessionInfo(target)?.pendingApproval).toBeTruthy()

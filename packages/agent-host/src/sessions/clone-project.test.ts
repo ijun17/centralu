@@ -104,12 +104,6 @@ afterEach(async () => {
 })
 
 
-async function askAssistant() {
-  const made = await mgr.assistantSlot.assistant()
-  await mgr.sessionSettings.updateSettings(made.id, { permissionPreset: 'ask' })
-  return { ...made, permissionPreset: 'ask' as const }
-}
-
 describe('projects.create with a git source', () => {
   it('clones over https into a folder named after the repository, and registers it', async () => {
     const info = (await rpc('projects.create', { name: '', source: { git: `${base}/game.git` } })) as { name: string; path: string }
@@ -174,7 +168,7 @@ describe('projects.create with a git source', () => {
 
 describe('create_project with git (the Assistant)', () => {
   it('the clone runs with no card, and is said in the conversation', async () => {
-    const orc = await askAssistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { git: `${base}/game.git`, branch: 'dev' } })
     expect(events.some((e) => e.type === 'approval_request')).toBe(false)
     expect(r.isError).toBeFalsy()

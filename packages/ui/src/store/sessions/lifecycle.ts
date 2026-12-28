@@ -1,5 +1,5 @@
 import { APP_ARRIVAL_ID_PREFIX, isAppArrivalId } from '@cc/core'
-import { NEW_SESSION_PRESET, errorMessage, stopSeen, usableDefaults, type StopMark } from '@cc/protocol/client'
+import { AUTO_FOR_OLDER_BUILDS, errorMessage, stopSeen, usableDefaults, type StopMark } from '@cc/protocol/client'
 import { rename as renamePure, type SessionSummary } from '@cc/core'
 import { unsettled } from '../settledHere.js'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
@@ -103,7 +103,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
           tool,
           model: remembered.model ?? undefined,
           effort: remembered.effort ?? undefined,
-          permissionPreset: NEW_SESSION_PRESET,
+          ...AUTO_FOR_OLDER_BUILDS,
           resumeExternalId: opts?.resumeExternalId,
           importHistory: opts?.importHistory,
           worktree: opts?.worktree,

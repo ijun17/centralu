@@ -61,7 +61,6 @@ export const hostParams = {
   'machines.uninstall': z.object({ machineId: MachineId }),
   'machines.autostart': z.object({ machineId: MachineId, on: z.boolean().optional() }),
   'machines.activity': z.object({ machineId: MachineId }),
-  'machines.hubAuto': z.object({ machineId: MachineId, allowed: z.boolean().optional() }),
   'host.activity': z.object({}),
   'host.sessions': z.object({}),
   'host.readSession': z.object({
@@ -74,8 +73,6 @@ export const hostParams = {
     from: z.number().int().optional(),
   }),
   'host.recall': z.object({ query: z.string(), limit: z.number().int().positive().optional() }),
-  'host.hubAuto': z.object({}),
-  'host.setHubAuto': z.object({ allowed: z.boolean() }),
   'host.credentials': z.object({ nonce: z.string().min(8).max(64).optional() }),
   'host.stop': z.object({ ifIdle: z.boolean().optional(), forUpdate: z.boolean().optional() }),
   'host.handover': z.object({ handover: HostHandover.nullable() }),

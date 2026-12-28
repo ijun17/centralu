@@ -131,7 +131,6 @@ export function currentSession(id: string): SessionInfo {
     effort: null,
     verbosity: null,
     serviceTier: null,
-    permissionPreset: 'ask',
     importedFrom: null,
     worktree: null,
     parentSessionId: null,

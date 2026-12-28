@@ -56,7 +56,7 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
 
   it('an answer goes to whoever holds that card in that session, also when a card with its id was answered before', async () => {
     const { mgr, s, answer, own } = await world()
-    const other = await mgr.starts.createSession({ projectId: mgr.table.sessionOf(s.id).projectId, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    const other = await mgr.starts.createSession({ projectId: mgr.table.sessionOf(s.id).projectId, cwd: root, tool: 'claude' })
     await mgr.processes.closeProcess(other.id, () => {})
     for (const decision of ['deny', 'allow'] as const) {
       const work = own()
