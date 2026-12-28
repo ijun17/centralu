@@ -56,6 +56,12 @@ export function grokFailure(err: RpcError): TurnFailure | null {
   return paid || free ? usageLimit(err.message, paid) : { reason: RATE_LIMITED }
 }
 
+export const GROK_OWN_REQUESTS = {
+  '_x.ai/ask_user_question': 'asked a question',
+  '_x.ai/exit_plan_mode': 'asked to start its plan',
+  '_x.ai/mcp/elicit': 'asked for input for an MCP server',
+}
+
 export const GROK_OWN_NOTIFICATIONS: readonly string[] = [
   '_x.ai/announcements/update',
   '_x.ai/mcp/init_progress',

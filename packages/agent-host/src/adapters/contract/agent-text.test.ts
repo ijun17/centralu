@@ -31,6 +31,7 @@ const TOOLS: { name: ToolName; told: (opts: CreateSessionOpts) => string | undef
             throw new Error('not started')
           },
           canUseTool: () => Promise.resolve({ behavior: 'deny' as const, message: '' }),
+          onElicitation: () => Promise.resolve(null),
         }) as { systemPrompt?: { append?: string } }
       ).systemPrompt?.append,
   },

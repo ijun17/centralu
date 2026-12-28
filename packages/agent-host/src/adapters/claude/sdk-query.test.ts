@@ -49,6 +49,7 @@ describe('the options of a session\'s query', () => {
         throw new Error('not started')
       },
       canUseTool: () => Promise.resolve({ behavior: 'deny' as const, message: '' }),
+      onElicitation: () => Promise.resolve(null),
     })
   it('carry the setting', () => {
     expect(options(120_000)).toMatchObject({ settings: { autoCompactWindow: 153_000, autoCompactEnabled: true } })
@@ -89,6 +90,7 @@ describe('thinking (#2062)', () => {
         throw new Error('not started')
       },
       canUseTool: () => Promise.resolve({ behavior: 'deny' as const, message: '' }),
+      onElicitation: () => Promise.resolve(null),
     })
     expect(() => query({ prompt: 'hi', options: o })).toThrow('not started')
     const args = specs[0]?.args ?? []
@@ -116,6 +118,7 @@ describe('the task-list tools (#2063)', () => {
         throw new Error('not started')
       },
       canUseTool: () => Promise.resolve({ behavior: 'deny' as const, message: '' }),
+      onElicitation: () => Promise.resolve(null),
     })
     expect(() => query({ prompt: 'hi', options: o })).toThrow('not started')
     return specs[0]?.env ?? {}
@@ -148,6 +151,7 @@ describe("the CLI's process", () => {
         throw new Error('not started')
       },
       canUseTool: () => Promise.resolve({ behavior: 'deny' as const, message: '' }),
+      onElicitation: () => Promise.resolve(null),
     })
     expect(() => o.spawnClaudeCodeProcess({ command: 'claude', args: ['-p'], env: {} })).toThrow('not started')
     expect(specs).toEqual([{ command: 'claude', args: ['-p'], env: {} }])

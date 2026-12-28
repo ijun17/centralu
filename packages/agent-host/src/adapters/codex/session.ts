@@ -84,6 +84,7 @@ export class CodexSession implements SessionHandle {
       sessionId: opts.sessionId,
       emit: (e) => this.emit(e),
       respond: (id, result) => this.client.respond(id, result),
+      refuse: (id, method) => this.client.refuse(id, method),
       threadId: () => this.threadId,
       ownServer: () => this.threadServers.ownServer,
     })

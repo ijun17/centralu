@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { str } from '../kernel/json-value.js'
+import { textHead } from '../kernel/quoting.js'
 import { STOP_NOT_CONFIRMED_LABEL, type NormalizedEvent } from '@cc/protocol'
 
 let notices = 0
@@ -16,6 +18,13 @@ export function undeliveredNotice(sessionId: string, count: number, when: string
 
 export const QUEUED_AT_STOP = 'were still queued when the turn stopped'
 export const QUEUED_AT_CLOSE = 'were still queued when the session closed'
+
+export function askRefused(sessionId: string, agent: string, asked: string, said = ''): NormalizedEvent {
+  const text = `${agent} ${asked}. Centralu cannot show this request, so it was refused.`
+  return { type: 'notice', sessionId, level: 'warning', text: textHead(said ? `${text}\n${said}` : text, 2000), from: agent, label: `${asked}, refused` }
+}
+
+export const askedMcpInput = (server: unknown): string => `asked for input for the MCP server "${str(server)}"`
 
 export class PendingCards<T> {
   private readonly cards = new Map<string, T>()

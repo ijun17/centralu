@@ -42,6 +42,17 @@ describe('AskUserQuestion in auto sessions (#171)', () => {
   })
 })
 
+describe('input a connected MCP server asks for', () => {
+  it.each(['ask', 'auto'] as const)('is declined and leaves a line that quotes it (%s)', async (permissionPreset) => {
+    const events: NormalizedEvent[] = []
+    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's5', cwd: '/x', permissionPreset }, (e) => events.push(e))
+    const answer = await sdk.options!.onElicitation!({ serverName: 'notes', message: 'Which list?', mode: 'form' }, { signal: new AbortController().signal, requestId: 'e1' })
+    expect(answer).toEqual({ action: 'decline' })
+    expect(events.filter((e) => e.type === 'notice')).toMatchObject([{ from: 'Claude Code', label: 'asked for input for the MCP server "notes", refused', text: expect.stringContaining('Which list?') }])
+    await handle.dispose()
+  })
+})
+
 describe("Centralu's own tools in auto sessions (#382)", () => {
   it('are allowed when an ask rule sends them to the callback, as under the other presets; anything else is still denied', async () => {
     const events: NormalizedEvent[] = []

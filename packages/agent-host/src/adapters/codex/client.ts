@@ -125,6 +125,10 @@ export class CodexClient {
     this.write({ id, result })
   }
 
+  refuse(id: number | string, method: string): void {
+    this.write({ id, error: { code: -32601, message: `Method not found: ${method}` } })
+  }
+
   private write(obj: unknown): void {
     if (this.closed) return
     this.proc.stdin.write(JSON.stringify(obj) + '\n')

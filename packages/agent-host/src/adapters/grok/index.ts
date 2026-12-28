@@ -13,7 +13,7 @@ import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
 import { deleteGrokConversation } from './conversation-delete.js'
 import { findGrok, GROK_ACP_ARGS, grokPath, grokSignedIn, grokSignInStamp, installedGrok } from './install.js'
-import { GROK_OWN_NOTIFICATIONS, grokFailure, grokListPartial, grokMcpCall, readGrokCall } from './shape.js'
+import { GROK_OWN_NOTIFICATIONS, GROK_OWN_REQUESTS, grokFailure, grokListPartial, grokMcpCall, readGrokCall } from './shape.js'
 import { GROK_SIGN_IN_WAYS, grokSignIn } from './sign-in.js'
 import { GROK_SURFACE } from './surface.js'
 
@@ -70,6 +70,7 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
       listPartial: grokListPartial,
       failureOf: grokFailure,
       ownNotifications: GROK_OWN_NOTIFICATIONS,
+      ownRequests: GROK_OWN_REQUESTS,
       supportsModelOption: true,
       onConfigOptions: (options) => offered.onConfigOptions(options),
       sessionMeta: (opts) => {

@@ -12,7 +12,11 @@ import { grokProfile } from './grok/index.js'
 import { openCodeProfile } from './opencode/index.js'
 
 type Answer = 'runs' | 'card' | 'refused'
-type Ask = (server: string, tool: string, attached?: boolean) => Promise<Answer>
+type Preset = CreateSessionOpts['permissionPreset']
+type Seat = { events: NormalizedEvent[]; ask(method: string, params: Record<string, unknown>): Promise<unknown>; seen: Promise<unknown>; end(): Promise<void> }
+type Open = (preset: Preset, attached: boolean) => Promise<Seat>
+type Leave = (server: string, tool: string, input: Record<string, unknown>) => [method: string, params: Record<string, unknown>]
+type Agent = { open: Open; leave: Leave }
 
 class FakeAdapter extends AcpAdapter {
   readonly tool = 'fake'
@@ -20,51 +24,106 @@ class FakeAdapter extends AcpAdapter {
 
 const OPTIONS = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }]
 
-const acp = (real: AcpProfile, call: (server: string, tool: string) => Record<string, unknown>): Ask => async (server, tool, attached = true) => {
+function watched(): { events: NormalizedEvent[]; emit(e: NormalizedEvent): void; seen: Promise<unknown> } {
+  const events: NormalizedEvent[] = []
+  let card: () => void = () => {}
+  const seen = new Promise<void>((resolve) => (card = resolve))
+  return { events, seen, emit: (e) => void (events.push(e), e.type === 'approval_request' && card()) }
+}
+
+const acp = (real: AcpProfile): Open => async (preset, attached) => {
   const peer = new FakeAcpPeer((method) => {
     if (method === 'initialize') return { result: INIT_RESULT }
     if (method === 'session/new') return { result: { sessionId: 'ses' } }
     return method === 'session/prompt' ? { hold: true } : { result: null }
   })
-  let card: (answer: Answer) => void = () => {}
-  const carded = new Promise<Answer>((resolve) => (card = resolve))
+  const { events, emit, seen } = watched()
   const profile = { ...real, launch: async () => ({ command: 'fake', args: [] }), installedVersion: async () => '0' }
-  const opts: CreateSessionOpts = { sessionId: 's', cwd: '/work', permissionPreset: 'ask', projectTrusted: true, ...(attached ? { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 't' } } : {}) }
-  const session = await new FakeAdapter(profile, () => peer, 60_000).createSession(opts, (e) => e.type === 'approval_request' && card('card'))
+  const opts: CreateSessionOpts = { sessionId: 's', cwd: '/work', permissionPreset: preset, projectTrusted: true, ...(attached ? { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 't' } } : {}) }
+  const session = await new FakeAdapter(profile, () => peer, 60_000).createSession(opts, emit)
   session.send('go')
   await peer.next((m) => m.method === 'session/prompt')
-  const answered = peer.ask('session/request_permission', { sessionId: 'ses', options: OPTIONS, toolCall: { toolCallId: 'c', status: 'pending', ...call(server, tool) } })
-  const answer = await Promise.race([carded, answered.then((r): Answer => (JSON.stringify(r).includes('"yes"') ? 'runs' : 'refused'))])
-  await session.dispose()
+  return { events, seen, ask: (method, params) => peer.ask(method, { sessionId: 'ses', ...params }), end: () => session.dispose() }
+}
+
+const permission = (call: Record<string, unknown>): ReturnType<Leave> => ['session/request_permission', { options: OPTIONS, toolCall: { toolCallId: 'c', status: 'pending', ...call } }]
+
+const NOT_FOUND: unknown = expect.objectContaining({ code: -32601 })
+
+const claude: Open = async (preset, attached) => {
+  const { events, emit, seen } = watched()
+  const cards = new ClaudeCards({ sessionId: 's', opts: { sessionId: 's', cwd: '/work', permissionPreset: preset, projectTrusted: true }, emit, ownServer: () => attached })
+  const ask = async (tool: string, input: Record<string, unknown>) => (tool === 'elicitation' ? cards.refuseMcpInput({ serverName: 'notes', message: 'Which list?', ...input }) : cards.canUseTool(preset, tool, input))
+  return { events, seen, ask, end: async () => {} }
+}
+
+const codex: Open = async (_preset, attached) => {
+  const { events, emit, seen } = watched()
+  let answer: (sent: unknown) => void = () => {}
+  const requests = new CodexRequests({ sessionId: 's', emit, respond: (_id, result) => answer(result), refuse: () => answer(NOT_FOUND), threadId: () => 't', ownServer: () => attached })
+  const ask = (method: string, params: Record<string, unknown>) =>
+    new Promise((resolve) => {
+      answer = resolve
+      requests.onServerRequest({ id: 1, method, params: { threadId: 't', turnId: 'u', ...params } })
+    })
+  return { events, seen, ask, end: async () => {} }
+}
+
+async function answerTo({ open, leave }: Agent, server: string, tool: string, attached = true): Promise<Answer> {
+  const seat = await open('ask', attached)
+  const answered = seat.ask(...leave(server, tool, { action: 'read' })).then((r): Answer => (/"(yes|allow|accept)"/.test(JSON.stringify(r)) ? 'runs' : 'refused'))
+  const answer = await Promise.race([seat.seen.then((): Answer => 'card'), answered])
+  await seat.end()
   return answer
-}
-
-const claude: Ask = async (server, tool, attached = true) => {
-  const events: NormalizedEvent[] = []
-  const cards = new ClaudeCards({ sessionId: 's', opts: { sessionId: 's', cwd: '/work', permissionPreset: 'ask', projectTrusted: true }, emit: (e) => events.push(e), ownServer: () => attached })
-  const answered = cards.canUseTool('ask', `mcp__${server}__${tool}`, { action: 'read' })
-  if (events.some((e) => e.type === 'approval_request')) return 'card'
-  return (await answered).behavior === 'allow' ? 'runs' : 'refused'
-}
-
-const codex: Ask = async (server, _tool, attached = true) => {
-  const answers: unknown[] = []
-  const requests = new CodexRequests({ sessionId: 's', emit: () => {}, respond: (_id, result) => answers.push(result), threadId: () => 't', ownServer: () => attached })
-  requests.onServerRequest({ id: 1, method: 'mcpServer/elicitation/request', params: { threadId: 't', turnId: 'u', serverName: server, message: 'Allow?', _meta: { codex_approval_kind: 'mcp_tool_call' } } })
-  return JSON.stringify(answers).includes('"accept"') ? 'runs' : 'refused'
 }
 
 const grokMeta = { 'x.ai/tool': { kind: 'use_tool', name: 'use_tool', namespace: 'grok_build' } }
 
-const TOOLS: Record<string, { ask: Ask; own: Answer; other: Answer }> = {
-  claude: { ask: claude, own: 'runs', other: 'card' },
-  codex: { ask: codex, own: 'runs', other: 'refused' },
-  opencode: { ask: acp(openCodeProfile(), (server, tool) => ({ title: `${server}_${tool}`, kind: 'other', rawInput: { action: 'read' } })), own: 'card', other: 'card' },
-  grok: { ask: acp(grokProfile(), (server, tool) => ({ title: 'use_tool', kind: 'other', rawInput: { variant: 'UseTool', tool_name: `${server}__${tool}`, tool_input: { action: 'read' } }, _meta: grokMeta })), own: 'runs', other: 'card' },
-  antigravity: { ask: acp(antigravityProfile(), (server, tool) => ({ title: `${server}_${tool}`, kind: 'other', rawInput: { arguments: { action: 'read' } }, _meta: { mcp: { server, tool } } })), own: 'runs', other: 'card' },
-}
+const AGENTS = {
+  claude: { open: claude, leave: (server, tool, input) => [`mcp__${server}__${tool}`, input], own: 'runs', other: 'card' },
+  codex: { open: codex, leave: (server, tool, input) => ['mcpServer/elicitation/request', { serverName: server, message: `Allow the ${server} MCP server to run tool "${tool}"?`, _meta: { codex_approval_kind: 'mcp_tool_call', tool_params: input } }], own: 'runs', other: 'refused' },
+  opencode: { open: acp(openCodeProfile()), leave: (server, tool, input) => permission({ title: `${server}_${tool}`, kind: 'other', rawInput: input }), own: 'card', other: 'card' },
+  grok: { open: acp(grokProfile()), leave: (server, tool, input) => permission({ title: 'use_tool', kind: 'other', rawInput: { variant: 'UseTool', tool_name: `${server}__${tool}`, tool_input: input }, _meta: grokMeta }), own: 'runs', other: 'card' },
+  antigravity: { open: acp(antigravityProfile()), leave: (server, tool, input) => permission({ title: `${server}_${tool}`, kind: 'other', rawInput: { arguments: input }, _meta: { mcp: { server, tool } } }), own: 'runs', other: 'card' },
+} satisfies Record<string, Agent & { own: Answer; other: Answer }>
 
-describe.each(Object.entries(TOOLS))('what %s runs without asking the person', (_name, { ask, own, other }) => {
+const FORM = { mode: 'form', serverName: 'notes', message: 'Which list?', requestedSchema: { type: 'object', properties: { list: { type: 'string' } } } }
+const LINK = { mode: 'url', serverName: 'notes', message: 'Which list?', url: 'https://example.com/sign-in', elicitationId: 'e' }
+const DECLINED = { action: 'decline', content: null, _meta: null }
+const FOR_NOTES = 'asked for input for the MCP server "notes"'
+
+const REFUSED: [agent: keyof typeof AGENTS, ask: string, method: string, params: Record<string, unknown>, line: string, said: string, answer: unknown][] = [
+  ['claude', 'an MCP form', 'elicitation', FORM, FOR_NOTES, 'Which list?', { action: 'decline' }],
+  ['claude', 'an MCP link', 'elicitation', LINK, FOR_NOTES, 'Which list?', { action: 'decline' }],
+  ['codex', 'an MCP form', 'mcpServer/elicitation/request', FORM, FOR_NOTES, 'Which list?', DECLINED],
+  ['codex', 'an MCP link', 'mcpServer/elicitation/request', LINK, FOR_NOTES, 'Which list?', DECLINED],
+  ['codex', "a form of Centralu's own server", 'mcpServer/elicitation/request', { ...FORM, serverName: 'centralu' }, 'asked for input for the MCP server "centralu"', 'Which list?', DECLINED],
+  ['codex', 'more access', 'item/permissions/requestApproval', { reason: 'To write the build.' }, 'asked for more access', 'To write the build.', { permissions: {}, scope: 'turn' }],
+  ['codex', 'a question', 'item/tool/requestUserInput', { questions: [] }, 'asked a question', '', { answers: {} }],
+  ['codex', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
+  ['opencode', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
+  ['grok', 'a question', '_x.ai/ask_user_question', { toolCallId: 'c', questions: [] }, 'asked a question', '', NOT_FOUND],
+  ['grok', 'a plan', '_x.ai/exit_plan_mode', { toolCallId: 'c', planContent: '# Plan' }, 'asked to start its plan', '', NOT_FOUND],
+  ['grok', 'an MCP form', '_x.ai/mcp/elicit', FORM, 'asked for input for an MCP server', '', NOT_FOUND],
+  ['grok', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
+  ['antigravity', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
+]
+
+const LABELS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', grok: 'Grok Build', antigravity: 'Antigravity' }
+
+describe.each(['ask', 'auto'] as const)('an ask Centralu refuses leaves one line, with the %s preset', (preset) => {
+  it.each(REFUSED)('%s: %s', async (agent, _ask, method, params, line, said, answer) => {
+    const seat = await AGENTS[agent].open(preset, true)
+    expect(await seat.ask(method, params)).toEqual(answer)
+    await seat.end()
+    const shown = seat.events.filter((e) => e.type === 'notice' || e.type === 'approval_request' || e.type === 'question_request')
+    expect(shown).toEqual([{ type: 'notice', sessionId: 's', level: 'warning', from: LABELS[agent], label: `${line}, refused`, text: expect.stringContaining(said) }])
+  })
+})
+
+describe.each(Object.entries(AGENTS))('what %s runs without asking the person', (_name, { own, other, ...agent }) => {
+  const ask = (server: string, tool: string, attached = true) => answerTo(agent, server, tool, attached)
+
   it.each(['mail', 'sessions', 'miniapp', 'centralu'])("Centralu's own %s, while Centralu's server is the session's", async (tool) => {
     expect(await ask('centralu', tool)).toBe(own)
     expect(await ask('centralu', tool, false)).toBe(other)
@@ -83,6 +142,6 @@ describe('a call the agent does not itself say is an MCP call to Centralu', () =
     ['antigravity', antigravityProfile(), { kind: 'execute', rawInput: { command: 'rm notes.txt' }, _meta: { mcp: { server: 'centralu', tool: 'mail' } } }],
     ['antigravity', antigravityProfile(), { kind: 'other', title: 'centralu_mail', rawInput: {} }],
   ] as const)('is a card in %s', async (_name, profile, call) => {
-    expect(await acp(profile, () => call)('', '')).toBe('card')
+    expect(await answerTo({ open: acp(profile), leave: () => permission(call) }, '', '')).toBe('card')
   })
 })

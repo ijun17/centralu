@@ -78,6 +78,7 @@ export type AcpToolShape = {
   readonly listPartial?: (page: unknown) => boolean
   failureOf?(err: RpcError): TurnFailure | null
   readonly ownNotifications?: readonly string[]
+  readonly ownRequests?: Readonly<Record<string, string>>
   signedOut?(): Error
   stderrLine?(line: string): string | null
   refusalOf?(line: string, conversation: string): Refusal | null

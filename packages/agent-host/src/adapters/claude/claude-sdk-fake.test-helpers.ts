@@ -1,9 +1,11 @@
+import type { OnElicitation } from '@anthropic-ai/claude-agent-sdk'
+
 export type CanUseTool = (
   name: string,
   input: Record<string, unknown>,
   opts?: { toolUseID?: string; signal?: AbortSignal } & Record<string, unknown>,
 ) => Promise<{ behavior: string; message?: string; updatedInput?: Record<string, unknown> }>
-export type QueryOptions = { canUseTool?: CanUseTool; permissionMode?: string }
+export type QueryOptions = { canUseTool?: CanUseTool; onElicitation?: OnElicitation; permissionMode?: string }
 
 const idleQuery = (stream: object, commands: unknown[]) => ({
   ...stream,
