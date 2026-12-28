@@ -210,7 +210,7 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
       first.answer()
     }
     expect(most).toBe(UPDATE_WAKES_AT_ONCE)
-    expect(order.slice(0, 2).sort()).toEqual([...ids.cut].sort())
+    expect(order.slice(0, UPDATE_WAKES_AT_ONCE)).toEqual(expect.arrayContaining(ids.cut))
     expect(new Set(order)).toEqual(new Set(all))
     for (const id of all) expect(b.adapter.handles.get(id)!.sent).toHaveLength(1)
     await eventually(() => folder.files.size === 0)

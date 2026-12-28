@@ -6,19 +6,25 @@ import type { ServerRequest } from './client.js'
 import { approvalDetailFrom, toCodexDecision } from './approvals.js'
 import { paramsOf } from './params.js'
 import { fileChangesOf } from './items.js'
-import { CardIds, PendingCards } from '../session-kit.js'
+import { askedMcpInput, askRefused, CardIds, PendingCards } from '../session-kit.js'
 import { alwaysAllowKey } from '../always-allow.js'
 import { Grants, type GrantAnswer } from '../core/grants.js'
 import type { FileChange } from '../file-changes.js'
 import { turnIdOf } from './turn-reads.js'
-import { str } from '../../kernel/json-value.js'
+import { asObj, str } from '../../kernel/json-value.js'
 
 export type RequestsHost = {
   readonly sessionId: string
   emit: EventSink
   respond(id: number | string, result: unknown): void
+  refuse(id: number | string, method: string): void
   threadId(): string | null
   ownServer(): boolean
+}
+
+const REFUSED: Readonly<Record<string, { asked: string; answer: unknown }>> = {
+  'item/permissions/requestApproval': { asked: 'asked for more access', answer: { permissions: {}, scope: 'turn' } },
+  'item/tool/requestUserInput': { asked: 'asked a question', answer: { answers: {} } },
 }
 
 export class CodexRequests {
@@ -69,22 +75,20 @@ export class CodexRequests {
   }
 
   onServerRequest(r: { id: number | string; method: string; params?: unknown }): void {
-    if (r.method.toLowerCase().includes('elicitation')) {
+    if (r.method === 'mcpServer/elicitation/request') {
       const p = paramsOf(r, 'mcpServer/elicitation/request')
-      const ours = p.serverName === CENTRALU_MCP_NAME && this.host.ownServer()
+      const leave = asObj(p._meta).codex_approval_kind === 'mcp_tool_call'
+      const ours = leave && p.serverName === CENTRALU_MCP_NAME && this.host.ownServer()
+      if (!ours) this.host.emit(askRefused(this.host.sessionId, 'Codex', askedMcpInput(p.serverName), p))
       this.host.respond(r.id, { action: ours ? 'accept' : 'decline', content: null, _meta: null })
       return
     }
 
-    if (r.method === 'item/permissions/requestApproval') {
-      console.error('[codex] permissions request refused, no card for it yet:', JSON.stringify(r.params ?? {}).slice(0, 500))
-      this.host.respond(r.id, { permissions: {}, scope: 'turn' })
-      return
-    }
-
-    if (!r.method.includes('requestApproval') && !r.method.endsWith('Approval')) {
-      console.error('[codex] unknown server request answered with {}:', r.method)
-      this.host.respond(r.id, {})
+    const known = REFUSED[r.method]
+    if (known || (!r.method.includes('requestApproval') && !r.method.endsWith('Approval'))) {
+      this.host.emit(askRefused(this.host.sessionId, 'Codex', known?.asked ?? `sent ${r.method}`, r.params))
+      if (known) this.host.respond(r.id, known.answer)
+      else this.host.refuse(r.id, r.method)
       return
     }
     const params = (typeof r.params === 'object' && r.params !== null ? r.params : {}) as Record<

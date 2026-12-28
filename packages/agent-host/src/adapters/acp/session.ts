@@ -12,7 +12,7 @@ import { CoreSession } from '../core/ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from '../core/seam.js'
 import { conversationGone, type ToolStart } from '../core/tool-process.js'
 import { fileEditDetail, lineDiff, type FileChange } from '../file-changes.js'
-import { CardIds, PendingCards } from '../session-kit.js'
+import { askRefused, CardIds, PendingCards } from '../session-kit.js'
 import { followCentraluCalls } from '../tool-titles.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
@@ -672,14 +672,16 @@ class AcpWire implements ToolWire {
   }
 
   private async onRequest(_id: RpcId, method: string, params: unknown): Promise<unknown> {
+    const turn = this.turn
+    this.resendLostCancel()
+    const accepted = this.deps.shape?.acceptedRequests?.[method]
+    if (accepted && this.askable(turn)) return accepted
     if (method !== 'session/request_permission') {
-      this.unmapped.note(method)
+      if (!accepted) this.emit(askRefused(this.sessionId, this.label, this.deps.shape?.ownRequests?.[method] ?? `sent ${method}`, params))
       throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`)
     }
     const asked = RequestPermission.parse(params)
     const req = { ...asked, toolCall: this.readCall(asked.toolCall) }
-    const turn = this.turn
-    this.resendLostCancel()
     if (!this.askable(turn)) return this.refused(req.toolCall.toolCallId)
     if (this.deps.shape?.isQuestion?.(req)) return this.ask(req)
     const call = this.normalizer.call(req.toolCall)

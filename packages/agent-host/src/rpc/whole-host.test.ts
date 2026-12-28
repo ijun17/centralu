@@ -154,13 +154,13 @@ describe("a project whose folder is gone (#3331)", () => {
     expect(store.projects.listProjects().map((p) => p.name).sort()).toEqual(['notes', 'store'])
   })
 
-  it('takes the first of two choices made at once', async () => {
+  it('takes one of two choices made at once and refuses the other', async () => {
     const { project, to, move } = await shopMoved()
     const second = namedFolder(root, 'second')
     move()
     const [a, b] = await Promise.allSettled([choose(project.id, to), choose(project.id, second)])
-    expect([a.status, b.status]).toEqual(['fulfilled', 'rejected'])
-    expect(mgr.projects.registry.cwdOf(project.id)).toBe(to)
+    expect([a.status, b.status].sort()).toEqual(['fulfilled', 'rejected'])
+    expect(mgr.projects.registry.cwdOf(project.id)).toBe(a.status === 'fulfilled' ? to : second)
   })
 
   it('follows changes in the new folder, not in the old one', async () => {

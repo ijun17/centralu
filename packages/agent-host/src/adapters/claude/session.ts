@@ -180,6 +180,7 @@ export class ClaudeSession implements SessionHandle {
         codeIntelligence,
         spawn: (o) => (this.proc = startToolProcess(o, { sessionId: this.sessionId, ...(this.opts.spawn ? { spawn: this.opts.spawn } : {}) })),
         canUseTool: (toolName, toolInput, options) => this.cards.canUseTool(preset, toolName, toolInput, options),
+        onElicitation: async (request) => this.cards.refuseMcpInput(request),
       }),
     }))
     if (!probeIds.has(this.sessionId)) liveQueries.add(q)

@@ -1,4 +1,4 @@
-import type { McpServerConfig, PermissionMode } from '@anthropic-ai/claude-agent-sdk'
+import type { McpServerConfig, OnElicitation, PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import { hostAccessEnv } from '../contract.js'
 import type { randomUUID } from 'node:crypto'
 import type { AgentProcess, CreateSessionOpts, InputOrigin } from '../contract.js'
@@ -36,6 +36,7 @@ export type ClaudeQueryInputs = {
   codeIntelligence: { settings?: { enabledPlugins: Record<string, false> } }
   spawn: (o: LocalSpawnSpec) => AgentProcess
   canUseTool: (toolName: string, toolInput: Record<string, unknown>, options?: { signal?: AbortSignal; matchedAskRule?: unknown; decisionReason?: string }) => ReturnType<ClaudeCards['canUseTool']>
+  onElicitation: OnElicitation
 }
 
 export const CLAUDE_AUTO_COMPACT_MIN = 100_000
@@ -66,7 +67,7 @@ export function flagSettings(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>,
   return Object.keys(settings).length ? { settings } : {}
 }
 
-export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
+export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool, onElicitation }: ClaudeQueryInputs) {
   const role = agentTextOf(opts)
   return withoutCrossSessionMessaging({
     env: { ...hostAccessEnv(opts.hostAccess), ...(process.env.CLAUDE_CODE_ENABLE_TODO_TOOLS === undefined ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' } : {}) },
@@ -87,5 +88,6 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     ...(probeIds.has(sessionId) || !userSettings ? { strictMcpConfig: true } : {}),
     resume: opts.resumeExternalId,
     canUseTool,
+    onElicitation,
   })
 }

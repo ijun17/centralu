@@ -73,6 +73,27 @@ describe('CodexClient stream truncation', () => {
   }, 30_000 * SLOW)
 })
 
+describe('a request this client has no method for', () => {
+  it('is answered with a JSON-RPC error', async () => {
+    const fake = [
+      `process.stdout.write(JSON.stringify({ id: 7, method: 'invented/ask' }) + '\\n')`,
+      `process.stdin.once('data', (d) => process.stdout.write(JSON.stringify({ method: 'heard', params: JSON.parse(String(d)) }) + '\\n'))`,
+      `setInterval(() => {}, 60000)`,
+    ].join('\n')
+    const heard = await new Promise((resolve) => {
+      const client = new CodexClient(
+        {
+          onNotification: (n) => void client.dispose().then(() => resolve(n.params)),
+          onServerRequest: (r) => client.refuse(r.id, r.method),
+          onExit: () => {},
+        },
+        { command: process.execPath, args: ['-e', fake] },
+      )
+    })
+    expect(heard).toEqual({ id: 7, error: { code: -32601, message: 'Method not found: invented/ask' } })
+  })
+})
+
 describe('a broken frame', () => {
   it('a non-JSON line starting with { wakes the waiting request with a reason', async () => {
     const fake = [

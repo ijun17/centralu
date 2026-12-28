@@ -47,6 +47,10 @@ vi.mock('./client.js', () => ({
       this.responses.push({ id, payload })
     }
 
+    refuse(id: number | string, method: string): void {
+      this.responses.push({ id, payload: `no method ${method}` })
+    }
+
     trigger(request: MockServerRequest): void {
       this.handlers.onServerRequest(request)
     }
@@ -219,7 +223,6 @@ describe('codex approval requests', () => {
 
   it('a permissions request is refused in its own response shape, not answered with a decision (#169)', async () => {
     const { events, client } = await createLiveSession()
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     client.trigger({
       id: 14,
@@ -229,20 +232,15 @@ describe('codex approval requests', () => {
 
     expect(client.responses).toEqual([{ id: 14, payload: { permissions: {}, scope: 'turn' } }])
     expect(events.some((e) => (e as { type?: string }).type === 'approval_request')).toBe(false)
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('permissions request refused'), expect.any(String))
-    errors.mockRestore()
   })
 
-  it('a server request of a kind it does not know is answered with an empty result and named in the log, so an answer that changes the other side takes one grep to find (#58)', async () => {
+  it('a server request of a kind it does not know is answered as a method it does not have, not with an empty result', async () => {
     const { events, client } = await createLiveSession()
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     client.trigger({ id: 21, method: 'someFuture/request', params: {} })
 
-    expect(client.responses).toEqual([{ id: 21, payload: {} }])
+    expect(client.responses).toEqual([{ id: 21, payload: 'no method someFuture/request' }])
     expect(events.some((e) => (e as { type?: string }).type === 'approval_request')).toBe(false)
-    expect(errors).toHaveBeenCalledWith(expect.stringContaining('unknown server request'), 'someFuture/request')
-    errors.mockRestore()
   })
 
   it('a saved always-allow rule auto-approves as-is', async () => {
@@ -261,7 +259,7 @@ describe('codex approval requests', () => {
   it('accepts our own management MCP elicitation only through an elicitation response, not by bypassing approval', async () => {
     const { client } = await createLiveSession({ centraluTools: { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' } })
 
-    client.trigger({ id: 13, method: 'mcp/elicitation/create', params: { serverName: 'centralu' } })
+    client.trigger({ id: 13, method: 'mcpServer/elicitation/request', params: { serverName: 'centralu', _meta: { codex_approval_kind: 'mcp_tool_call' } } })
 
     expect(client.responses).toContainEqual({
       id: 13,
@@ -272,7 +270,7 @@ describe('codex approval requests', () => {
   it("declines a centralu elicitation on a thread that was not given Centralu's server", async () => {
     const { client } = await createLiveSession()
 
-    client.trigger({ id: 15, method: 'mcp/elicitation/create', params: { serverName: 'centralu' } })
+    client.trigger({ id: 15, method: 'mcpServer/elicitation/request', params: { serverName: 'centralu', _meta: { codex_approval_kind: 'mcp_tool_call' } } })
 
     expect(client.responses).toContainEqual({ id: 15, payload: { action: 'decline', content: null, _meta: null } })
   })

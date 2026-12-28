@@ -4,7 +4,7 @@ import type { ApprovalDecision, ApprovalScope, PermissionPreset, QuestionAnswer 
 import { alwaysAllowKey } from '../always-allow.js'
 import type { CreateSessionOpts, EventSink } from '../contract.js'
 import { Grants, type GrantAnswer } from '../core/grants.js'
-import { CardIds, PendingCards } from '../session-kit.js'
+import { askedMcpInput, askRefused, CardIds, PendingCards } from '../session-kit.js'
 import { newFile } from './new-file.js'
 import { approvalDetail } from './normalize.js'
 import { isCentraluToolName, parseQuestions } from './permissions.js'
@@ -61,6 +61,8 @@ export class ClaudeCards {
         this.releaseOnCancel(requestId, options?.signal)
       })
     }
+    const plan = toolName === 'ExitPlanMode' && !options?.matchedAskRule && benignAskReason(options?.decisionReason)
+    if (plan) return { behavior: 'allow' as const, updatedInput: toolInput }
     const answer = this.grants.decide({
       ownTool: isCentraluToolName(toolName) && this.host.ownServer(),
       auto: preset === 'auto',
@@ -104,6 +106,11 @@ export class ClaudeCards {
     open.resolve({ behavior: 'allow', updatedInput: { ...open.input, answers: byQuestion } })
     this.host.emit({ type: 'question_resolved', sessionId: this.host.sessionId, requestId })
     return true
+  }
+
+  refuseMcpInput(request: { serverName: string; message: string }): { action: 'decline' } {
+    this.host.emit(askRefused(this.host.sessionId, 'Claude Code', askedMcpInput(request.serverName), request))
+    return { action: 'decline' }
   }
 
   applyRules(matchers: readonly string[]): void {
