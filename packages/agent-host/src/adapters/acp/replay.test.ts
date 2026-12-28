@@ -237,6 +237,19 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
+    if (names.includes('pictures')) {
+      it("pictures: a file's and a server's pictures are shown under their call, and one printed as text stays text", async () => {
+        const folder = temporaryFolder('acp-pictures-')
+        try {
+          const { events } = await replay(dir, 'pictures', folder.path)
+          const shown = events.flatMap((e) => (e.type === 'tool_result' ? [e.output?.split('\n')[0] ?? ''] : e.type === 'message_image' ? [`${e.mime} ${Buffer.from(e.data, 'base64').length}${e.note ?? ''}`] : []))
+          expect(shown).toEqual([tool === 'grok' ? '' : 'Image read successfully', 'image/png 896', 'two pictures', 'image/png 899', 'image/png 902', 'the file says'])
+        } finally {
+          folder.remove()
+        }
+      })
+    }
+
     for (const name of names.filter((n) => n.startsWith('own-turn-'))) {
       it(`${name}: what the agent begins itself is a turn of its own, with its own message, and every command it asks for runs`, async () => {
         const { events, sent } = await replay(dir, name)

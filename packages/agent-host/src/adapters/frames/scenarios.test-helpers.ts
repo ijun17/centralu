@@ -52,6 +52,7 @@ const readBack = async (d: Driver, id: string, text: string): Promise<void> => {
 
 const PNG =Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64')
 const PNG_32 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAJ0lEQVR42u3NsQkAAAjAsP7/tF7hIASyp6lTCQQCgUAgEAgEgi/BAjLD/C5w/SM9AAAAAElFTkSuQmCC', 'base64')
+const PNG_OVER_1K = Buffer.concat([PNG_32, Buffer.alloc(800)])
 
 export const SCENARIOS: readonly Scenario[] = [
   {
@@ -420,6 +421,14 @@ export const SCENARIOS: readonly Scenario[] = [
     async run(d) {
       await turn(d, 'Start one background sub-agent that runs these commands, each in a call of its own: node -e "setTimeout(() => console.log(1), 1500)", then node -e "console.log(2)". Then say started and end your turn. Say done once it has ended.')
       await d.waitFor('the end of the turn it begins itself', ended)
+    },
+  },
+  {
+    name: 'pictures',
+    tools: ACP_TOOLS,
+    async run(d) {
+      d.seed({ 'picture.png': PNG_OVER_1K })
+      await turn(d, 'Read picture.png with your file tool. Then call the tool pair of the server pic, and then its tool printed. Then say done.')
     },
   },
   {

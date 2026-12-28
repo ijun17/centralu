@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { NormalizedEvent, RequestInput, TokenUsage, ToolSummary } from '@cc/protocol'
 import { asObj } from '../../kernel/json-value.js'
 import { TouchedFiles } from '../file-changes.js'
-import { inlineImageEvent } from '../images.js'
+import { inlineImageEvent, mcpImageEvents } from '../images.js'
 import { planUpdate } from '../plan.js'
 import { tokenCount } from '../token-usage.js'
 import { toolResultEvent } from '../tool-result.js'
@@ -176,7 +176,11 @@ export class AcpNormalizer {
       const refused = this.refused.delete(id)
       const ok = u.status === 'completed' && !refused && rawOutputOk(seen.rawOutput)
       const text = output ?? rawOutputText(seen.rawOutput) ?? call.output
-      events.push(toolResultEvent(this.sessionId, id, ok, text || (refused ? 'Not run: the request was refused.' : '')), ...this.touched.result(id, ok))
+      events.push(
+        toolResultEvent(this.sessionId, id, ok, text || (refused ? 'Not run: the request was refused.' : '')),
+        ...mcpImageEvents(this.sessionId, u.content?.map((c) => c.content)),
+        ...this.touched.result(id, ok),
+      )
     }
     return events
   }
@@ -247,7 +251,7 @@ function summaryOf(u: ToolCallFields): ToolSummary {
 }
 
 function outputOf(u: ToolCallFields): string | null {
-  if (!u.content?.length) return null
+  if (!u.content?.some((c) => c.content?.type !== 'image')) return null
   return u.content
     .map((c) => (c.type === 'content' ? blockText(c.content) : c.type === 'diff' ? `${c.path ?? ''}\n${c.newText ?? ''}` : ''))
     .join('')
