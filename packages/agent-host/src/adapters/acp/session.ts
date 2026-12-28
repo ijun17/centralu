@@ -590,11 +590,12 @@ class AcpWire implements ToolWire {
   }
 
   private noteAgentTurn({ conversation, runs, ended, how }: AgentTurn): void {
-    if (conversation !== this.conversation || this.replaying || (ended && ended !== this.agentRuns)) return
+    if (conversation !== this.conversation || (ended && ended !== this.agentRuns)) return
     const turn = this.turn
     const over = turn?.input === null && runs !== this.agentRuns
     this.agentRuns = runs
-    if (over) this.settle(turn, how ?? { stopReason: 'end_turn', usage: undefined })
+    if (ended) this.emitAll(this.normalizer.endTurn(), turn)
+    if (over) this.settle(turn, how ?? { stopReason: turn.core.stopAsked ? 'cancelled' : 'end_turn', usage: undefined })
     else if (runs && turn?.core.stopAsked) this.cancel()
     else if (runs) this.io.agentBegan()
   }

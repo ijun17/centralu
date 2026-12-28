@@ -97,7 +97,7 @@ export function grokWithdrawnCall(method: string, params: unknown): string | nul
   return method === '_x.ai/session_notification' ? (Resolved.safeParse(params).data?.update.tool_call_id ?? null) : null
 }
 
-const Completed = z.object({ sessionUpdate: z.literal('turn_completed'), prompt_id: z.string(), stop_reason: z.string(), usage: PromptResult.shape.usage.catch(undefined), error: z.object({ code: z.number(), message: z.string(), data: z.unknown().optional() }).nullish().catch(null) })
+const Completed = z.object({ sessionUpdate: z.literal('turn_completed'), prompt_id: z.string(), stop_reason: z.string().catch('end_turn'), usage: PromptResult.shape.usage.catch(undefined), error: z.object({ code: z.number(), message: z.string(), data: z.unknown().optional() }).nullish().catch(null) })
 const Runs = z.object({ sessionId: z.string(), runningPromptId: z.string().nullish(), update: Completed.optional() })
 
 export function grokTurn(method: string, params: unknown): AgentTurn | null {

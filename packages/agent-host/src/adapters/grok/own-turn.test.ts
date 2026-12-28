@@ -61,6 +61,7 @@ describe('a turn Grok begins itself', () => {
     w.runs('task-1')
     await w.event(working)
     expect(await w.asks()).toEqual(ALLOWED)
+    w.runs('task-1')
     w.ends('task-1', { stop_reason: 'end_turn', usage: { inputTokens: 7, outputTokens: 3 } })
     await w.event(over)
     expect(w.turns()).toEqual(['working', 'end'])
@@ -115,6 +116,71 @@ describe('a turn Grok begins itself', () => {
     w.ends('task-1')
     await w.prompted('next')
     expect(w.turns()).toEqual(['working', 'end', 'working'])
+    await w.session.dispose()
+  })
+
+  it('goes before what waited already when it began', async () => {
+    const w = await opened()
+    w.session.send('one')
+    await w.prompted('one')
+    w.session.send('next')
+    w.runs('task-1')
+    w.answers('end_turn')
+    await w.event(working, 2)
+    expect(await w.asks()).toEqual(ALLOWED)
+    expect(w.count('session/prompt')).toBe(1)
+    w.ends('task-1')
+    await w.prompted('next')
+    await w.session.dispose()
+  })
+
+  it('that crossed with our prompt keeps its text apart from the answer', async () => {
+    const w = await opened()
+    w.runs('task-1')
+    await w.event(working)
+    w.session.send('two')
+    w.ends('task-1')
+    await w.prompted('two')
+    w.runs('task-2')
+    w.says('the second build is done')
+    w.ends('task-2')
+    w.runs('ours')
+    w.says('answer to two')
+    await w.event((e) => e.type === 'message_delta', 2)
+    w.ends('ours')
+    w.answers('end_turn')
+    await w.event(over, 2)
+    const texts = w.events.flatMap((e) => (e.type === 'message_delta' ? [e] : []))
+    expect(texts.map((e) => e.text)).toEqual(['the second build is done', 'answer to two'])
+    expect(new Set(texts.map((e) => e.messageId)).size).toBe(2)
+    await w.session.dispose()
+  })
+
+  it('a message written to its open question stops it and runs next', async () => {
+    const w = await opened()
+    w.runs('task-1')
+    await w.event(working)
+    void w.peer.ask('_x.ai/ask_user_question', { sessionId: 'ses', toolCallId: 'q', questions: [{ question: 'Which?', options: [{ label: 'A', description: 'a' }, { label: 'B', description: 'b' }] }] })
+    await w.event((e) => e.type === 'question_request')
+    w.session.send('neither', { byPerson: true })
+    await w.peer.next((m) => m.method === 'session/cancel')
+    w.ends('task-1', { stop_reason: 'cancelled' })
+    await w.prompted('neither')
+    await w.session.dispose()
+  })
+
+  it.each([
+    ['says no reason', {}, false, ['working', 'end']],
+    ['never comes after a Stop', null, true, ['working', 'interrupted']],
+  ])('whose end %s is still over', async (_what, how, stop, turns) => {
+    const w = await opened()
+    w.runs('task-1')
+    await w.event(working)
+    if (stop) w.session.interrupt()
+    if (how) w.ends('task-1', how)
+    else w.runs()
+    await w.event(over)
+    expect(w.turns()).toEqual(turns)
     await w.session.dispose()
   })
 
@@ -194,7 +260,7 @@ describe('a turn Grok begins itself', () => {
     expect(await w.event((e) => e.type === 'error')).toMatchObject({ error: { code: 'adapter_crashed' } })
   })
 
-  it("is not begun by a sub-agent's turn, nor by one a reopened conversation repeats", async () => {
+  it("is not begun by a sub-agent's turn, nor by one said while a conversation is reopened", async () => {
     const w = await opened('ses', (peer) => peer.write({ jsonrpc: '2.0', method: '_x.ai/queue/changed', params: { sessionId: 'ses', runningPromptId: 'old' } }))
     w.runs('child-turn', 'child')
     await w.asks()
