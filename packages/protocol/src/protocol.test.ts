@@ -801,6 +801,11 @@ describe('forward compatibility (docs/compatibility.md "The wire")', () => {
     }
   })
 
+  it("passes on the mode an older computer's settings_changed names, for an older window behind this hub (#3382)", () => {
+    const event = { type: 'settings_changed', sessionId: 's1', model: null, effort: null, verbosity: null, permissionPreset: 'ask' }
+    expect(NormalizedEvent.parse(event)).toEqual(event)
+  })
+
   it("offers the label the hub's own sessions go under on a machine; a withdrawal names none", () => {
     const offer = { hub: { id: 'hub-0000000a', name: 'Hub mac', label: 'hub-mac' }, mail: true, you: 'm1' }
     expect(RpcMethods['host.hubOffer'].params.parse(offer).hub.label).toBe('hub-mac')

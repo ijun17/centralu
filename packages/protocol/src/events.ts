@@ -272,6 +272,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     effort: z.string().nullable(),
     verbosity: z.string().nullable(),
     serviceTier: z.string().nullable().optional(),
+    permissionPreset: z.string().optional(),
     by: eventEnum(['tool', 'assistant'], 'tool').optional(),
     person: z.boolean().optional(),
     bySession: z.string().optional(),
