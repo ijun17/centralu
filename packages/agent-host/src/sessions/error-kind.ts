@@ -1,11 +1,5 @@
 import { failureSentence } from '@cc/protocol'
 
-export type ErrorKind = 'overloaded' | 'usage limit' | 'network' | 'refused' | 'other'
-
-const USAGE_LIMIT = /usage limit|rate.?limit|\b429\b|quota|limit reached|hit your limit/i
-const OVERLOADED = /overload|\b529\b|\b503\b|capacity|temporarily unavailable/i
-const REFUSED = /refus|denied|not allowed|forbidden|\b403\b|permission/i
-
 export function isPlanLimit(message: string): boolean {
   return PLAN_LIMIT.test(message)
 }
@@ -32,18 +26,6 @@ export function planLimitResetAt(message: string, now: number): number | undefin
 
 const RESET_WORDS = /(?:try again at|resets(?: at)?)\s+(?:([A-Za-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4}),? )?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b/i
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-
-export function errorKind(message: string): ErrorKind {
-  if (USAGE_LIMIT.test(message)) return 'usage limit'
-  if (OVERLOADED.test(message)) return 'overloaded'
-  if (isNetworkFailure(message)) return 'network'
-  if (REFUSED.test(message)) return 'refused'
-  return 'other'
-}
-
-export function errorKindWord(message: string): string {
-  return errorKind(message).replace(' ', '_')
-}
 
 const NETWORK_WORDS = [
   /\b(ECONNREFUSED|ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ENETDOWN)\b/,
