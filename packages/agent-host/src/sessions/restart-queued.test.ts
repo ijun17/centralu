@@ -67,6 +67,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
   let events: NormalizedEvent[]
   let versions: InstanceType<typeof AgentVersionService>
   let place: ReturnType<typeof temporaryFolder>
+  let askersPlace: ReturnType<typeof temporaryFolder>
   let id: string
   let asker: string
   let asked: string
@@ -93,10 +94,11 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
       quietMs: 0,
     })
     place = temporaryFolder('cc-queued-')
+    askersPlace = temporaryFolder('cc-asker-')
+    const start = async (project: string, cwd: string) => (await host.starts.createSession({ projectId: project, cwd, tool: 'claude', model: 'old' })).id
+    asker = await start((await trustedProject(host, askersPlace.path)).id, askersPlace.path)
     projectId = (await trustedProject(host, place.path)).id
-    const start = async () => (await host.starts.createSession({ projectId, cwd: place.path, tool: 'claude', model: 'old' })).id
-    asker = await start()
-    id = await start()
+    id = await start(projectId, place.path)
     asked = mail.mailbox.send(addressOf(asker), { to: addressOf(id), text: 'fix it', needsReply: true }).id
     await mail.delivery.process(addressOf(id))
     await eventually(() => run().read.length === 1)
@@ -109,6 +111,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
     await host.tenure.disposeAll()
     store.close()
     place.remove()
+    askersPlace.remove()
   })
 
   const startHost = () => {
@@ -124,8 +127,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
   }
   const ends = (input = run().read.at(-1)!) =>
     run().say({ type: 'result', subtype: 'success', is_error: false, result: '', user_message_uuids: [input.uuid], modelUsage: {}, total_cost_usd: 0 })
-  const trustGiven = async () => {
-    await host.processes.sleepSession(asker)
+  const trustGiven = () => {
     adapter.launchSettingsFingerprint = () => 'changed'
     return host.projects.registry.setProjectTrusted(projectId, true)
   }
