@@ -40,7 +40,7 @@ async function session() {
   const startedFrom: (readonly string[] | null)[] = []
   const events: NormalizedEvent[] = []
   const handle: { current?: Awaited<ReturnType<InstanceType<typeof CodexAdapter>['createSession']>> } = {}
-  handle.current = await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => {
+  handle.current = await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp' }, (e) => {
     events.push(e)
     if (e.type === 'state_change' && e.state === 'working') startedFrom.push(handle.current?.turnStartInputs?.() ?? null)
   })

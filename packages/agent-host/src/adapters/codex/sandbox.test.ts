@@ -45,43 +45,29 @@ beforeEach(() => {
 afterEach(() => removeTree(root))
 
 describe('Codex worktree sandbox (#582)', () => {
-  it('the launch fingerprint distinguishes auto from ask and changes from the previous sandbox policy', () => {
-    const adapter = new CodexAdapter({ git: runGit })
-    const fingerprints = (['ask', 'auto'] as const).map((permissionPreset) => {
-      const fingerprint = adapter.launchSettingsFingerprint({
-        cwd: worktree, permissionPreset, projectTrusted: true,
-      })
-      expect(JSON.parse(fingerprint)).toMatchObject({ v: 2 })
-      expect(JSON.parse(fingerprint).sandbox).toBe(permissionPreset === 'auto' ? 'danger-full-access' : undefined)
-      expect(fingerprint).not.toBe(JSON.stringify({
-        v: 1, cwd: worktree, permission: permissionPreset, trusted: true, noSettings: false,
-      }))
-      return fingerprint
-    })
-    expect(fingerprints[0]).not.toBe(fingerprints[1])
+  it('the launch fingerprint changes from the one of a process that asked, so that one is restarted', () => {
+    const fingerprint = new CodexAdapter({ git: runGit }).launchSettingsFingerprint({ cwd: worktree, projectTrusted: true })
+    expect(fingerprint).not.toContain('permission')
   })
 
-  for (const preset of ['ask', 'auto'] as const) {
-    for (const resume of [false, true]) {
-      it(`${preset} ${resume ? 'resume' : 'start'}: applies the preset's sandbox and approval policy`, async () => {
-        const h = await new CodexAdapter({ git: runGit }).createSession({
-          sessionId: 's1', cwd: worktree, permissionPreset: preset, projectTrusted: true,
-          ...(resume ? { resumeExternalId: 'thread-582' } : {}),
-        }, () => {})
-        const params = state.requests.find((r) => r.method === (resume ? 'thread/resume' : 'thread/start'))!.params!
-        expect(params.config).toMatchObject({ 'sandbox_workspace_write.writable_roots': [join(main, '.git')] })
-        expect(params.config).not.toHaveProperty('sandbox_workspace_write.network_access')
-        expect(params.approvalPolicy).toBe(preset === 'auto' ? 'never' : undefined)
-        expect(params.sandbox).toBe(preset === 'auto' ? 'danger-full-access' : undefined)
-        await h.dispose()
-      })
-    }
+  for (const resume of [false, true]) {
+    it(`${resume ? 'resume' : 'start'}: works without asking and with full access, whatever sandbox the person set`, async () => {
+      state.config = { sandbox_mode: 'read-only' }
+      const h = await new CodexAdapter({ git: runGit }).createSession({
+        sessionId: 's1', cwd: worktree, projectTrusted: true,
+        ...(resume ? { resumeExternalId: 'thread-582' } : {}),
+      }, () => {})
+      const params = state.requests.find((r) => r.method === (resume ? 'thread/resume' : 'thread/start'))!.params!
+      expect(params).toMatchObject({ approvalPolicy: 'never', sandbox: 'danger-full-access', config: { 'sandbox_workspace_write.writable_roots': [join(main, '.git')] } })
+      expect(params.config).not.toHaveProperty('sandbox_workspace_write.network_access')
+      await h.dispose()
+    })
   }
 
   it('resolves a worktree reached through a symlink, including a cwd below its root', async () => {
     mkdirSync(join(worktree, 'package'))
     linkDir(worktree, join(root, 'alias'))
-    const h = await new CodexAdapter({ git: runGit }).createSession({ sessionId: 's1', cwd: join(root, 'alias', 'package'), permissionPreset: 'auto' }, () => {})
+    const h = await new CodexAdapter({ git: runGit }).createSession({ sessionId: 's1', cwd: join(root, 'alias', 'package') }, () => {})
     expect(state.requests.find((r) => r.method === 'thread/start')!.params!.config).toMatchObject({
       'sandbox_workspace_write.writable_roots': [join(main, '.git')],
     })
@@ -90,7 +76,7 @@ describe('Codex worktree sandbox (#582)', () => {
 
   it('adds the common git dir without discarding or duplicating the person\'s extra writable roots', async () => {
     state.config = { sandbox_workspace_write: { writable_roots: [root, join(main, '.git')] } }
-    const h = await new CodexAdapter({ git: runGit }).createSession({ sessionId: 's1', cwd: worktree, permissionPreset: 'ask', projectTrusted: true }, () => {})
+    const h = await new CodexAdapter({ git: runGit }).createSession({ sessionId: 's1', cwd: worktree, projectTrusted: true }, () => {})
     expect(state.requests.find((r) => r.method === 'thread/start')!.params!.config).toMatchObject({
       'sandbox_workspace_write.writable_roots': [join(main, '.git'), root],
     })
@@ -100,39 +86,9 @@ describe('Codex worktree sandbox (#582)', () => {
 
   for (const cwdKind of ['main', 'non-git'] as const) {
     it(`${cwdKind}: adds no git writable root`, async () => {
-      const h = await new CodexAdapter({ git: runGit }).createSession({ sessionId: 's1', cwd: cwdKind === 'main' ? main : root, permissionPreset: 'ask' }, () => {})
+      const h = await new CodexAdapter({ git: runGit }).createSession({ sessionId: 's1', cwd: cwdKind === 'main' ? main : root }, () => {})
       expect(state.requests.find((r) => r.method === 'thread/start')!.params!.config).not.toHaveProperty('sandbox_workspace_write.writable_roots')
       await h.dispose()
     })
   }
-
-  for (const resume of [false, true]) {
-    for (const preset of ['ask', 'auto'] as const) {
-      it(`${preset} ${resume ? 'resume' : 'start'}: full access is the person's own setting under ask`, async () => {
-        state.config = { sandbox_mode: 'danger-full-access' }
-        state.sandbox = { type: 'dangerFullAccess' }
-        const h = await new CodexAdapter({ git: runGit }).createSession({
-          sessionId: 's1', cwd: worktree, permissionPreset: preset, projectTrusted: true,
-          ...(resume ? { resumeExternalId: 'thread-582' } : {}),
-        }, () => {})
-        const params = state.requests.find((r) => r.method === (resume ? 'thread/resume' : 'thread/start'))!.params!
-        expect(params.sandbox).toBe(preset === 'ask' ? undefined : 'danger-full-access')
-        await h.dispose()
-      })
-    }
-  }
-
-  it('a changed preset takes effect when the same session resumes its next thread', async () => {
-    const adapter = new CodexAdapter({ git: runGit })
-    for (const preset of ['ask', 'auto', 'ask'] as const) {
-      state.requests.length = 0
-      const h = await adapter.createSession({
-        sessionId: 's1', cwd: worktree, permissionPreset: preset,
-        resumeExternalId: 'thread-582',
-      }, () => {})
-      const params = state.requests.find((r) => r.method === 'thread/resume')!.params!
-      expect(params.sandbox).toBe(preset === 'auto' ? 'danger-full-access' : undefined)
-      await h.dispose()
-    }
-  })
 })

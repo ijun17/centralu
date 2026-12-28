@@ -30,6 +30,7 @@ const create = async () => {
   const project = (await trustedProject(w.rpc, tmpdir())) as { id: string }
   return (await w.rpc('agents.createSession', { projectId: project.id, cwd: tmpdir(), tool: 'claude' })) as SessionInfo
 }
+const ask = (id: string, requestId: string) => void w.mgr.cards.hostCards.askHost(id, { kind: 'other', raw: 'May I?' }, undefined, { requestId })
 const handleOf = (id: string): FakeHandle => {
   const h = w.adapter.handleOf(id)
   if (!h) throw new Error(`no process for ${id}`)
@@ -94,12 +95,12 @@ describe('a session at rest is woken by mail', () => {
 
   it('mail for a session with a card standing waits: it is never taken as the answer, and goes once the card is answered', async () => {
     const worker = await create()
-    handleOf(worker.id).emitApproval('req-1')
+    ask(worker.id, 'req-1')
     expect(w.mgr.table.sessionInfo(worker.id)?.pendingApproval).toMatchObject({ requestId: 'req-1' })
     personTask(worker.id, 'after the card')
     await due(worker.id)
     expect(handleOf(worker.id).sent).toEqual([])
-    handleOf(worker.id).respondApproval('req-1', 'deny')
+    w.mgr.inputs.respondApproval(worker.id, 'req-1', 'deny')
     await settle()
     expect(handleOf(worker.id).sent.filter((t) => t.includes('> after the card'))).toHaveLength(1)
   })
@@ -108,14 +109,14 @@ describe('a session at rest is woken by mail', () => {
     Object.assign(w.adapter.capabilities, { backgroundTasks: true })
     const worker = await create()
     handleOf(worker.id).send('working')
-    handleOf(worker.id).emitApproval('req-1')
+    ask(worker.id, 'req-1')
     handleOf(worker.id).finishTurn()
     expect(w.mgr.table.sessionInfo(worker.id)).toMatchObject({ state: 'waiting_input', pendingApproval: { requestId: 'req-1' } })
     personTask(worker.id, 'after the card')
     await due(worker.id)
     expect(await w.mgr.processes.sleepSession(worker.id)).toBe(false)
     expect(handleOf(worker.id).sent).toEqual(['working'])
-    handleOf(worker.id).respondApproval('req-1', 'deny')
+    w.mgr.inputs.respondApproval(worker.id, 'req-1', 'deny')
     await settle()
     expect(handleOf(worker.id).sent.filter((t) => t.includes('> after the card'))).toHaveLength(1)
     handleOf(worker.id).finishTurn()
@@ -185,9 +186,9 @@ describe('what a session is to the delivery', () => {
     expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true })
     handleOf(s.id).send('go')
     expect(port.receiver(s.id)).toEqual({ kind: 'busy', why: 'turn' })
-    handleOf(s.id).emitApproval('r')
+    ask(s.id, 'r')
     expect(port.receiver(s.id)).toEqual({ kind: 'busy', why: 'turn' })
-    handleOf(s.id).respondApproval('r', 'deny')
+    w.mgr.inputs.respondApproval(s.id, 'r', 'deny')
     handleOf(s.id).finishTurn()
     expect(w.mgr.table.sessionInfo(s.id)?.state).toBe('waiting_input')
     expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true })
@@ -227,7 +228,6 @@ describe('what a session is to the delivery', () => {
       vi.useRealTimers()
     }
   })
-
 })
 
 describe("the person's own mail stands in the conversation when it is sent (#3361)", () => {
@@ -267,7 +267,7 @@ describe("the person's own mail stands in the conversation when it is sent (#336
 
   it('while a card waits', async () => {
     const { id } = await create()
-    handleOf(id).emitApproval('req-1')
+    ask(id, 'req-1')
     const mailed = send(PERSON, id, 'after the card')
     expect(words(id).at(-1)).toBe(mailed.id)
     expect(w.mgr.table.sessionInfo(id)?.pendingApproval).toMatchObject({ requestId: 'req-1' })

@@ -22,9 +22,6 @@ class Handle implements SessionHandle {
     this.sent.push(text)
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   lastWords: (() => void) | null = null
   async dispose() {
@@ -294,7 +291,6 @@ describe('a setting changed while waking or restarting still reaches the process
     const asked = claude.asked.length
     const waking = rpc('agents.resumeSession', { sessionId: id })
     await eventually(() => claude.asked.length > asked)
-    expect(claude.asked.at(-1)!.permissionPreset).toBe('auto')
 
     const changing = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'ask' })
     claude.release()
@@ -303,7 +299,6 @@ describe('a setting changed while waking or restarting still reaches the process
 
     expect(mgr.table.isLive(id)).toBe(true)
     expect(claude.last.disposed).toBe(false)
-    expect(claude.last.opts.permissionPreset).toBe('ask')
   })
 
   it('a second change that arrives while a restart is running also reaches the process', async () => {
@@ -320,7 +315,7 @@ describe('a setting changed while waking or restarting still reaches the process
 
     expect(mgr.table.isLive(id)).toBe(true)
     expect(claude.last.disposed).toBe(false)
-    expect(claude.last.opts).toMatchObject({ effort: 'high', permissionPreset: 'ask' })
+    expect(claude.last.opts).toMatchObject({ effort: 'high' })
   })
 })
 
@@ -516,7 +511,6 @@ describe('a setting changed mid-turn is applied once the turn ends (#164)', () =
     running.emit({ type: 'approval_resolved', sessionId: id, requestId: 'r1', decision: 'deny' })
     running.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'API Error: 500', retryable: true } })
     await eventually(() => claude.last !== running)
-    expect(claude.last.opts.permissionPreset).toBe('auto')
   })
 
   it('an idle session is swapped right away, and the response says so', async () => {

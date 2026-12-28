@@ -16,7 +16,7 @@ describe('a stored Grok sign-in that no longer works', () => {
     expect(await profile.detect()).toMatchObject({ installed: true, loggedIn: true })
     const { spawn, state } = replaySpawner(recordingAt(SIGNED_OUT))
     const adapter = new GrokAdapter({ ...profile, launch: async () => ({ command: 'grok', args: [] }), installedVersion: async () => '1.0.106' }, spawn)
-    const refused = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true }, () => {}).then(
+    const refused = await adapter.createSession({ sessionId: 's1', cwd: '/work', projectTrusted: true }, () => {}).then(
       () => null,
       (e: unknown) => e,
     )

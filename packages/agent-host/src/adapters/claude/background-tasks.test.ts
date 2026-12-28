@@ -178,7 +178,7 @@ describe('through the adapter (#290)', () => {
     script.messages = messages
     script.stopped = []
     const events: NormalizedEvent[] = []
-    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's1', cwd: '/repo', permissionPreset: 'auto' }, (e) => events.push(e))
+    const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's1', cwd: '/repo' }, (e) => events.push(e))
     await new Promise((r) => setTimeout(r, 20))
     return { handle, events }
   }

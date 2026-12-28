@@ -19,7 +19,6 @@ import { NO_SESSION_FOR_MODELS, notLoggedInHere, type AgentAdapter, type CreateS
 import { raceTimeout } from '../../timing.js'
 import { liveQueries, probeIds, querySessions } from './live-queries.js'
 import { ClaudeSession, type ClaudeLaunch } from './session.js'
-import { personsDefaultMode } from './permissions.js'
 import { CLAUDE_SURFACE } from './surface.js'
 import { CLAUDE_SUBAGENT_TOOL } from './centralu-mcp.js'
 import { STOP_CONFIRM_MS } from '../core/ledger.js'
@@ -30,7 +29,6 @@ import { claudeRecords } from './folder-records.js'
 import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 import { ClaudeAccount } from './account.js'
 
-export { personsDefaultMode }
 
 
 const CLAUDE_PACKAGE = '@anthropic-ai/claude-code'
@@ -147,7 +145,7 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   launchSettingsFingerprint(settings: import('../contract.js').LaunchSettings): string {
-    return JSON.stringify({ v: settings.permissionPreset === 'auto' ? 3 : 2, cwd: settings.cwd, permission: settings.permissionPreset, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles, ...(settings.noCodeIntelligence ? { noLsp: true } : {}) })
+    return JSON.stringify({ v: 3, cwd: settings.cwd, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles, ...(settings.noCodeIntelligence ? { noLsp: true } : {}) })
   }
 
   detect(): Promise<DetectResult> {
@@ -219,7 +217,7 @@ export class ClaudeAdapter implements AgentAdapter {
     ClaudeAdapter.probeIds.add(sessionId)
     let probe: ClaudeSession | null = null
     try {
-      probe = (await this.createSession({ sessionId, cwd: dir, permissionPreset: 'ask', noSettingFiles: true, noCodeIntelligence: true }, () => {})) as ClaudeSession
+      probe = (await this.createSession({ sessionId, cwd: dir, noSettingFiles: true, noCodeIntelligence: true }, () => {})) as ClaudeSession
       const until = Date.now() + this.probeAskMs
       let failure: unknown
       for (;;) {

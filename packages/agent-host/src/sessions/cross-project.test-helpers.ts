@@ -51,9 +51,6 @@ export class CrossHandle implements SessionHandle {
   async stopBackgroundTask(taskId: string): Promise<void> {
     this.stoppedTasks.push(taskId)
   }
-  respondApproval() {
-    return false
-  }
   interrupt() {
     this.interrupted++
     for (const receipt of this.receipts.splice(0)) receipt.reject(new Error('Stopped'))

@@ -156,9 +156,6 @@ class Handle implements SessionHandle {
     this.sent.push(text)
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   async dispose() {
     if (this.closing) return
@@ -384,7 +381,7 @@ describe('a session put to sleep, on the sessions module', () => {
     const { resumeExternalId: _b, runningCost: _d, openedWith: _f, inputs: _h, ...b } = plain(woken)
     expect(b).toEqual(a)
     expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort())
-    expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', permissionPreset: 'ask', centraluTools: ['role', 'run', 'served'] })
+    expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', centraluTools: ['role', 'run', 'served'] })
   })
 })
 

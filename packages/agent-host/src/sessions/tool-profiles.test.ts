@@ -43,7 +43,7 @@ describe('through the sessions module: the same role under either tool and any p
     }
     async createSession(opts: CreateSessionOpts, _emit: EventSink): Promise<SessionHandle> {
       this.handed.push(opts)
-      return { externalId: null, send() {}, respondApproval: () => true, interrupt() {}, async dispose() {} } as unknown as SessionHandle
+      return { externalId: null, send() {}, interrupt() {}, async dispose() {} } as unknown as SessionHandle
     }
   }
   const world = () => {

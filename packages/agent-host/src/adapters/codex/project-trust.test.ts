@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { PermissionPreset } from '@cc/protocol'
 import type { SessionToolCalls } from '../contract.js'
 import { removeTree } from '../../temp-dir.test-helpers.js'
 import { NO_GIT } from './no-git.test-helpers.js'
@@ -36,13 +35,10 @@ beforeEach(() => {
 })
 afterEach(() => removeTree(cwd))
 
-const start = (permissionPreset: PermissionPreset, projectTrusted: boolean | undefined, extra: Record<string, unknown> = {}) =>
-  new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd, permissionPreset, projectTrusted, ...extra }, () => {})
+const start = (projectTrusted: boolean | undefined, extra: Record<string, unknown> = {}) =>
+  new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd, projectTrusted, ...extra }, () => {})
 
-const PRESET: Record<PermissionPreset, Record<string, unknown>> = {
-  ask: {},
-  auto: { approvalPolicy: 'never', sandbox: 'danger-full-access' },
-}
+const WITHOUT_ASKING = { approvalPolicy: 'never', sandbox: 'danger-full-access' }
 
 function ancestors(p: string): string[] {
   const out: string[] = []
@@ -53,46 +49,38 @@ function ancestors(p: string): string[] {
 }
 
 describe('do files in the repository reach a Codex thread (#92)', () => {
-  for (const preset of ['ask', 'auto'] as const) {
-    it(`${preset}: for an untrusted project, that folder and every ancestor are written "untrusted", only for this thread — the permission options are unchanged`, async () => {
-      await start(preset, false)
-      const params = paramsOf('thread/start')
-      const config = configOf('thread/start')
-      const keys = [...new Set([...ancestors(cwd), ...ancestors(realpathSync.native(cwd))])]
-      expect(config.projects).toEqual(Object.fromEntries(keys.map((k) => [k, { trust_level: 'untrusted' }])))
-      expect(config.project_doc_max_bytes).toBe(0)
-      expect({ approvalPolicy: params.approvalPolicy, sandbox: params.sandbox }).toEqual({
-        approvalPolicy: PRESET[preset].approvalPolicy,
-        sandbox: PRESET[preset].sandbox,
-      })
-    })
+  it(`for an untrusted project, that folder and every ancestor are written "untrusted", only for this thread — and works without asking all the same`, async () => {
+    await start(false)
+    const params = paramsOf('thread/start')
+    const config = configOf('thread/start')
+    const keys = [...new Set([...ancestors(cwd), ...ancestors(realpathSync.native(cwd))])]
+    expect(config.projects).toEqual(Object.fromEntries(keys.map((k) => [k, { trust_level: 'untrusted' }])))
+    expect(config.project_doc_max_bytes).toBe(0)
+    expect(params).toMatchObject(WITHOUT_ASKING)
+  })
 
-    it(`${preset}: a trusted project is unchanged from before — neither trust nor a document ceiling is loaded`, async () => {
-      await start(preset, true)
-      const params = paramsOf('thread/start')
-      const config = configOf('thread/start')
-      expect(config.projects).toBeUndefined()
-      expect(config.project_doc_max_bytes).toBeUndefined()
-      expect({ approvalPolicy: params.approvalPolicy, sandbox: params.sandbox }).toEqual({
-        approvalPolicy: PRESET[preset].approvalPolicy,
-        sandbox: PRESET[preset].sandbox,
-      })
-    })
-  }
+  it(`a trusted project is unchanged from before — neither trust nor a document ceiling is loaded`, async () => {
+    await start(true)
+    const params = paramsOf('thread/start')
+    const config = configOf('thread/start')
+    expect(config.projects).toBeUndefined()
+    expect(config.project_doc_max_bytes).toBeUndefined()
+    expect(params).toMatchObject(WITHOUT_ASKING)
+  })
 
   it('the same decision is loaded on resume too — settings from the repository must not come back alive after waking up', async () => {
-    await start('ask', false, { resumeExternalId: 'ext-1' })
+    await start(false, { resumeExternalId: 'ext-1' })
     const config = configOf('thread/resume')
     expect(config.projects).toMatchObject({ [cwd]: { trust_level: 'untrusted' } })
     expect(config.project_doc_max_bytes).toBe(0)
 
     state.requests.length = 0
-    await start('ask', true, { resumeExternalId: 'ext-1' })
+    await start(true, { resumeExternalId: 'ext-1' })
     expect(configOf('thread/resume').projects).toBeUndefined()
   })
 
   it('unknown trust means untrusted — even an Assistant with no project starts that folder as "untrusted"', async () => {
-    await start('ask', undefined, {
+    await start(undefined, {
       centraluTools: {} as SessionToolCalls,
       centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' },
     })
@@ -105,8 +93,8 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
   const BRIDGE = { centraluTools: {} as SessionToolCalls, centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' } }
 
   it('a session reading no files at all (noSettingFiles — assistant and coordination sessions) turns off the repository layer even when marked trusted — both start and resume', async () => {
-    await start('ask', true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'orchestrator' })
-    await start('ask', true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'scoped', resumeExternalId: 'ext-1' })
+    await start(true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'orchestrator' })
+    await start(true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'scoped', resumeExternalId: 'ext-1' })
     for (const method of ['thread/start', 'thread/resume']) {
       expect(configOf(method).projects).toMatchObject({ [cwd]: { trust_level: 'untrusted' } })
       expect(configOf(method).project_doc_max_bytes).toBe(0)
@@ -119,7 +107,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
       for (const projectTrusted of [true, false]) {
         for (const resumeExternalId of [undefined, 'ext-1']) {
           state.requests.length = 0
-          await start('ask', projectTrusted, { ...BRIDGE, toolProfile, resumeExternalId })
+          await start(projectTrusted, { ...BRIDGE, toolProfile, resumeExternalId })
           const config = configOf(resumeExternalId ? 'thread/resume' : 'thread/start')
           seen.push(`${toolProfile} trusted=${projectTrusted} ${resumeExternalId ? 'resume' : 'start'}: doc=${config.project_doc_max_bytes ?? 'read'} projects=${config.projects ? 'untrusted' : 'untouched'}`)
           expect(config.mcp_servers).toBeDefined()
@@ -140,20 +128,18 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
 })
 
 describe('the folder for an inherited note (#142)', () => {
-  for (const preset of ['ask', 'auto'] as const) {
-    it(`${preset}: what is sent to the thread and turn stays the same even when readableDirs is given — neither the writable roots nor the sandbox widens`, async () => {
-      const sent = async (extra: Record<string, unknown>) => {
-        state.requests.length = 0
-        const h = await start(preset, true, extra)
-        h.send('please read the notes')
-        await vi.waitFor(() => expect(paramsOf('turn/start')).toBeDefined())
-        await h.dispose()
-        return state.requests.map((r) => ({ method: r.method, params: JSON.stringify(r.params) }))
-      }
-      const plain = await sent({})
-      const heir = await sent({ readableDirs: [join(cwd, 'data', 'handoff', 'p1')] })
-      expect(heir).toEqual(plain)
-      expect(JSON.stringify(heir)).not.toMatch(/writableRoots|sandboxPolicy|handoff/)
-    })
-  }
+  it('what is sent to the thread and turn stays the same even when readableDirs is given — neither the writable roots nor the sandbox widens', async () => {
+    const sent = async (extra: Record<string, unknown>) => {
+      state.requests.length = 0
+      const h = await start(true, extra)
+      h.send('please read the notes')
+      await vi.waitFor(() => expect(paramsOf('turn/start')).toBeDefined())
+      await h.dispose()
+      return state.requests.map((r) => ({ method: r.method, params: JSON.stringify(r.params) }))
+    }
+    const plain = await sent({})
+    const heir = await sent({ readableDirs: [join(cwd, 'data', 'handoff', 'p1')] })
+    expect(heir).toEqual(plain)
+    expect(JSON.stringify(heir)).not.toMatch(/writableRoots|sandboxPolicy|handoff/)
+  })
 })

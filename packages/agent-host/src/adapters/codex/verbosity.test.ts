@@ -32,7 +32,7 @@ describe('carrying codex response verbosity through', () => {
   it("is loaded into thread/start's config.model_verbosity", async () => {
     const adapter = new CodexAdapter({ git: NO_GIT })
     await adapter.createSession(
-      { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', verbosity: 'low' },
+      { sessionId: 's1', cwd: '/tmp', verbosity: 'low' },
       () => {},
     )
     expect(paramsOf('thread/start')?.config).toMatchObject({ model_verbosity: 'low' })
@@ -41,7 +41,7 @@ describe('carrying codex response verbosity through', () => {
   it('carries through on resume (thread/resume) too — settings must not reset after waking up', async () => {
     const adapter = new CodexAdapter({ git: NO_GIT })
     await adapter.createSession(
-      { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', verbosity: 'high', resumeExternalId: 'ext-1' },
+      { sessionId: 's1', cwd: '/tmp', verbosity: 'high', resumeExternalId: 'ext-1' },
       () => {},
     )
     expect(paramsOf('thread/resume')?.config).toMatchObject({ model_verbosity: 'high' })
@@ -49,13 +49,13 @@ describe('carrying codex response verbosity through', () => {
 
   it("a speed tier is loaded into thread/start's and thread/resume's config.service_tier", async () => {
     const a1 = new CodexAdapter({ git: NO_GIT })
-    await a1.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', serviceTier: 'priority' }, () => {})
+    await a1.createSession({ sessionId: 's1', cwd: '/tmp', serviceTier: 'priority' }, () => {})
     expect(paramsOf('thread/start')?.config).toMatchObject({ service_tier: 'priority' })
 
     state.requests.length = 0
     const a2 = new CodexAdapter({ git: NO_GIT })
     await a2.createSession(
-      { sessionId: 's2', cwd: '/tmp', permissionPreset: 'ask', serviceTier: 'priority', resumeExternalId: 'ext-1' },
+      { sessionId: 's2', cwd: '/tmp', serviceTier: 'priority', resumeExternalId: 'ext-1' },
       () => {},
     )
     expect(paramsOf('thread/resume')?.config).toMatchObject({ service_tier: 'priority' })
@@ -63,14 +63,14 @@ describe('carrying codex response verbosity through', () => {
 
   it('with nothing selected, the service_tier key does not exist at all — the default speed also belongs to codex', async () => {
     const adapter = new CodexAdapter({ git: NO_GIT })
-    await adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+    await adapter.createSession({ sessionId: 's1', cwd: '/tmp' }, () => {})
     const config = paramsOf('thread/start')?.config as Record<string, unknown>
     expect(config.service_tier).toBeUndefined()
   })
 
   it('sends no verbosity key when nothing is selected — only the reasoning-summary switch is ours to turn on', async () => {
     const adapter = new CodexAdapter({ git: NO_GIT })
-    await adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+    await adapter.createSession({ sessionId: 's1', cwd: '/tmp' }, () => {})
     const config = paramsOf('thread/start')?.config as Record<string, unknown>
     expect(config.model_reasoning_summary).toBe('auto')
     expect(config.model_verbosity).toBeUndefined()
@@ -82,7 +82,6 @@ describe('carrying codex response verbosity through', () => {
       {
         sessionId: 's1',
         cwd: '/tmp',
-        permissionPreset: 'ask',
         verbosity: 'medium',
         centraluTools: {} as never,
         centraluBridge: { url: 'http://127.0.0.1:1', token: 't' },

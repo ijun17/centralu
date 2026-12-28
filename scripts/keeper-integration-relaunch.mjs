@@ -35,7 +35,7 @@ async function scenarioUpdate() {
   check(await waitFor(async () => (await host.call('commands.log', { projectId: p.id, command: cmd })).run?.history.includes('tick 3'), 15_000), 'the dev server prints')
   let claudeId = null
   if (WITH_CLAUDE) {
-    const s = await host.call('agents.createSession', { projectId: p.id, cwd: project, tool: 'claude', model: 'haiku', permissionPreset: 'auto' })
+    const s = await host.call('agents.createSession', { projectId: p.id, cwd: project, tool: 'claude', model: 'haiku' })
     claudeId = s.id
     await host.call('agents.send', { sessionId: claudeId, text: STEPS(4) })
     check(await waitFor(() => toolResults(host, claudeId) >= 1, 90_000, 250), 'a claude turn is under way (first tool result)')
@@ -85,7 +85,7 @@ async function scenarioUpdate() {
   log('\na host crash ends what it started')
   let crashId = null
   if (WITH_CLAUDE) {
-    const s = await host.call('agents.createSession', { projectId: p.id, cwd: project, tool: 'claude', model: 'haiku', permissionPreset: 'auto' })
+    const s = await host.call('agents.createSession', { projectId: p.id, cwd: project, tool: 'claude', model: 'haiku' })
     crashId = s.id
     await host.call('agents.send', { sessionId: crashId, text: STEPS(4) })
     check(await waitFor(() => toolResults(host, crashId) >= 1, 90_000, 250), 'a claude turn is under way')

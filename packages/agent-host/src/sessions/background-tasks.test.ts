@@ -24,7 +24,6 @@ function fakeAdapter(handles: Fake[], opts: { reports?: boolean; stoppable?: boo
         emit,
         stopped: [],
         send: () => {},
-        respondApproval: () => true,
         interrupt: () => {},
         dispose: async () => {},
         ...(opts.stoppable === false ? {} : { stopBackgroundTask: async (id: string) => void h.stopped.push(id) }),

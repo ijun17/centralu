@@ -31,9 +31,6 @@ class Handle implements SessionHandle {
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text })
     this.emit({ type: 'turn_complete', sessionId: this.sessionId })
   }
-  respondApproval() {
-    return false
-  }
   interrupt() {}
   async dispose() {}
 }
@@ -246,17 +243,6 @@ describe('handoff_session (#694)', () => {
     expect(named('Long run')).toHaveLength(1)
   })
 
-  it('"always" lasts for that Assistant: the next handoff raises no card', async () => {
-    const { target, orch } = await world('ask', 'auto')
-    const first = handoff(orch, { sessionId: target })
-    await eventually(() => !!info(orch).pendingApproval)
-    mgr.inputs.respondApproval(orch, info(orch).pendingApproval!.requestId, 'always', 'session')
-    expect((await first).isError).toBeFalsy()
-    const r = await handoff(orch, { sessionId: target })
-    expect(r.isError).toBeFalsy()
-    expect(named('Long run')).toHaveLength(3)
-  })
-
   it('refuses a session mid-turn without asking anyone, and checks again after the card', async () => {
     const { target, orch } = await world('ask', 'auto')
     await mgr.inputs.send(target, 'Keep going')
@@ -339,20 +325,6 @@ describe('handoff_session (#694)', () => {
     expect(raw).toContain(`"${'x'.repeat(400)}" (cut here; 450 characters in all`)
     mgr.inputs.respondApproval(orch, info(orch).pendingApproval!.requestId, 'deny')
     await call
-  })
-
-  it('"always" on a card whose call is then refused grants nothing (#694 review)', async () => {
-    const { target, orch } = await world('ask', 'auto')
-    const call = handoff(orch, { sessionId: target })
-    await eventually(() => !!info(orch).pendingApproval)
-    await mgr.inputs.send(target, 'A turn starts while the card stands')
-    mgr.inputs.respondApproval(orch, info(orch).pendingApproval!.requestId, 'always', 'session')
-    expect((await call).text).toContain('is mid-turn')
-    claude.handles.get(target)!.answer('done')
-    const next = handoff(orch, { sessionId: target })
-    await eventually(() => !!info(orch).pendingApproval)
-    mgr.inputs.respondApproval(orch, info(orch).pendingApproval!.requestId, 'deny')
-    expect((await next).text).toBe('The person did not approve it, so "Long run" was not handed off. Do not ask again unless they tell you to.')
   })
 
   it("the opening is mail from Centralu, never a message of the person's (#694 review)", async () => {

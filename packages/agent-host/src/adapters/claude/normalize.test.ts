@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import { DIFF_PREVIEW_CHARS } from '../file-changes.js'
 import { IMAGE_MAX_BYTES } from '../images.js'
 import { RESULT_SUMMARY_CHARS } from '../tool-result.js'
-import { ClaudeStreamNormalizer, approvalDetail, normalizeMessage, toolSummary } from './normalize.js'
-import { recordedApprovals, recordedMessages, recordedWhere } from './recorded.test-helpers.js'
+import { ClaudeStreamNormalizer, normalizeMessage, toolSummary } from './normalize.js'
+import { recordedMessages, recordedWhere } from './recorded.test-helpers.js'
 import { sdk } from './sdk-message.test-helpers.js'
 
 const SID = 's1'
@@ -105,12 +104,9 @@ describe('tool calls (the actual shape from the spike)', () => {
     expect(out[0]).toMatchObject({ type: 'tool_call', callId: 'toolu_000003', summary: { tool: 'Bash', title: 'touch tools-done.txt' } })
   })
 
-  it('a PowerShell tool_use is a command too: its command is the title, and the approval it asks for is a command card', () => {
-    const out = recordedWhere('approval', (m) => m.type === 'assistant' && JSON.stringify(m).includes('"name":"PowerShell"')).flatMap(n).filter((e) => e.type === 'tool_call')
-    expect(out[0]).toMatchObject({ summary: { tool: 'PowerShell', title: 'touch probe-1.txt' } })
-    const asked = recordedApprovals('approval')[0]!
-    expect(asked.tool).toBe('PowerShell')
-    expect(approvalDetail(asked.tool, asked.input, '/p')).toEqual({ kind: 'command', command: 'touch probe-1.txt', cwd: '/p' })
+  it('a PowerShell tool_use is a command too: its command is the title', () => {
+    const out = recordedWhere('powershell', (m) => m.type === 'assistant' && JSON.stringify(m).includes('"name":"PowerShell"')).flatMap(n).filter((e) => e.type === 'tool_call')
+    expect(out[0]).toMatchObject({ summary: { tool: 'PowerShell', title: 'Write-Output "ps-ok"' } })
   })
 
   it('a Write marks its file (for conflict detection) once its result says it went through', () => {
@@ -209,18 +205,10 @@ describe('tool calls (the actual shape from the spike)', () => {
     expect(toolSummary('Read', { file_path: '/a.ts' })).not.toHaveProperty('readOnly')
   })
 
-  it('tool_result decides ok: a read or a command that ran is, a command the person refused is not', () => {
+  it('tool_result decides ok: a read or a command that ran is, a refused one is not', () => {
     const results = (scenario: string) => recordedWhere(scenario, (m) => m.type === 'user' && JSON.stringify(m).includes('"tool_result"')).flatMap(n).filter((e) => e.type === 'tool_result')
     expect(results('tools')[0]).toMatchObject({ type: 'tool_result', callId: 'toolu_000001', ok: true, summary: '1\tThe sky is red.\n2\t' })
-    const touches = new Set(
-      recordedWhere('approval', (m) => m.type === 'assistant')
-        .flatMap((m) => (m as unknown as { message: { content: { type: string; id?: string; input?: { command?: string } }[] } }).message.content)
-        .filter((c) => c.type === 'tool_use' && /^touch /.test(c.input?.command ?? ''))
-        .map((c) => c.id),
-    )
-    const approval = results('approval').filter((r) => touches.has((r as { callId: string }).callId))
-    expect(approval.map((r) => (r as { ok: boolean }).ok)).toEqual([true, false, true, true])
-    expect(approval[1]).toMatchObject({ summary: 'Denied by user' })
+    expect(results('permission-denied').at(-1)).toMatchObject({ ok: false })
   })
 
   it("a command that exits with a code, and a Read of a file that is not there, are failed results in the tool's own words (recorded)", () => {
@@ -297,50 +285,6 @@ describe('tool calls (the actual shape from the spike)', () => {
     })
     const img = out.find((e) => e.type === 'message_image')
     expect(img).toMatchObject({ data: '', note: expect.stringContaining('url') })
-  })
-})
-
-describe('normalizing an approval request (input to the banner\'s judgment)', () => {
-  it('Bash becomes command (in-place banner approval is possible)', () => {
-    const asked = recordedApprovals('tools').filter((x) => x.tool === 'Bash')
-    expect(asked).toHaveLength(1)
-    expect(approvalDetail(asked[0]!.tool, asked[0]!.input, '/p')).toEqual({ kind: 'command', command: 'touch tools-done.txt', cwd: '/p' })
-  })
-
-  it('Write/Edit become file_edit (a diff needs to be shown)', () => {
-    const d = approvalDetail('Edit', { file_path: '/a.ts', new_string: 'const a = 1' }, '/p')
-    expect(d).toMatchObject({ kind: 'file_edit', path: '/a.ts', diffPreview: '+const a = 1', multi: false })
-  })
-
-  it('an edit shows what it removes as well as what it adds, and a Write to no file is a new file (#843)', () => {
-    const edit = approvalDetail('Edit', { file_path: '/a.ts', old_string: 'const a = 1\nconst b = 2', new_string: 'const a = 3' }, '/p')
-    expect(edit).toMatchObject({ kind: 'file_edit', path: '/a.ts', diffPreview: '-const a = 1\n-const b = 2\n+const a = 3' })
-    expect(edit).not.toHaveProperty('change')
-    const created = approvalDetail('Write', { file_path: '/new.ts', content: 'x\n' }, '/p', true)
-    expect(created).toMatchObject({ kind: 'file_edit', path: '/new.ts', diffPreview: '+x', change: 'add' })
-  })
-
-  it('a Write over a file says it replaces the whole file, and marks none of its lines as added (#843 review)', () => {
-    const replaced = approvalDetail('Write', { file_path: '/old.ts', content: 'a\nb\n' }, '/p', false)
-    expect(replaced).toMatchObject({ kind: 'file_edit', path: '/old.ts', diffPreview: '(replaces the whole file)\na\nb' })
-    expect(replaced).not.toHaveProperty('change')
-    expect(approvalDetail('Write', { file_path: '/x.ts', content: 'a' }, '/p')).toMatchObject({ diffPreview: '(writes the whole file)\na' })
-  })
-
-  it('an edit card carries as much of its diff as a Codex one (#843)', () => {
-    const d = approvalDetail('Write', { file_path: '/a.ts', content: 'y'.repeat(DIFF_PREVIEW_CHARS * 2) }, '/p')
-    expect(d.kind === 'file_edit' && d.diffPreview.length).toBe(DIFF_PREVIEW_CHARS)
-  })
-
-  it('everything else becomes other', () => {
-    expect(approvalDetail('WebFetch', { url: 'http://x' }, '/p').kind).toBe('other')
-  })
-
-  it('keeps a Bash call that runs outside the sandbox, and an edit that names no file says so', () => {
-    expect(approvalDetail('Bash', { command: 'curl x', dangerouslyDisableSandbox: true }, '/p')).toEqual({
-      kind: 'command', command: 'curl x', cwd: '/p', unsandboxed: true,
-    })
-    expect(approvalDetail('Edit', { new_string: 'x' }, '/p')).toMatchObject({ kind: 'file_edit', path: '(no path)' })
   })
 })
 

@@ -5,7 +5,7 @@ import { conversationGone } from '../core/tool-process.js'
 import { CODEX_DESCRIPTOR } from './descriptor.js'
 import type { CreateSessionOpts, EventSink } from '../contract.js'
 import type { CodexClient } from './client.js'
-import { permissionOptionsFor, repoFilesConfig } from './launch-config.js'
+import { WORKS_WITHOUT_ASKING, repoFilesConfig } from './launch-config.js'
 
 export async function initializeAppServer(client: CodexClient, sessionId: string, emit: EventSink): Promise<void> {
   const init = await client.request<{ userAgent?: unknown }>('initialize', {
@@ -38,7 +38,7 @@ export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<stri
   return {
     threadId: opts.resumeExternalId,
     cwd: opts.cwd,
-    ...permissionOptionsFor(opts.permissionPreset),
+    ...WORKS_WITHOUT_ASKING,
     ...(opts.model ? { model: opts.model } : {}),
     excludeTurns: true,
     config: threadConfig(opts, servers, workspaceConfig),
@@ -59,7 +59,7 @@ export function resumeFailure(err: unknown): unknown {
 export function startThreadParams(opts: CreateSessionOpts, servers: Record<string, unknown>, workspaceConfig: Record<string, unknown>): Record<string, unknown> {
   return {
     cwd: opts.cwd,
-    ...permissionOptionsFor(opts.permissionPreset),
+    ...WORKS_WITHOUT_ASKING,
     model: opts.model,
     ...developerInstructions(opts),
     config: threadConfig(opts, servers, workspaceConfig),

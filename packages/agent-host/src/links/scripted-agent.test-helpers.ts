@@ -1,10 +1,9 @@
-import type { AdapterCapabilities, ApprovalDecision, Attachment, QuestionAnswer, ToolName } from '@cc/protocol'
+import type { AdapterCapabilities, Attachment, QuestionAnswer, ToolName } from '@cc/protocol'
 import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputReports, type SessionHandle, type SessionToolCalls } from '../adapters/contract.js'
 
 class ScriptedHandle implements SessionHandle {
   readonly externalId: string
   private seq = 0
-  private approvals = new Set<string>()
   private questions = new Set<string>()
   private open = false
   private readonly held: { text: string; id?: string }[] = []
@@ -72,11 +71,6 @@ class ScriptedHandle implements SessionHandle {
     const bare = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
     const quoted = /^\[Centralu\] /m.test(bare) ? bare.split('\n').filter((l) => l.startsWith('> ')).join('\n') : bare
     const said = quoted.replace(/^(> )?\[.*\]$/gm, '')
-    if (/approve/i.test(said)) {
-      this.approvals.add(id)
-      this.emit({ type: 'approval_request', sessionId: this.sessionId, requestId: id, detail: { kind: 'command', command: 'echo linked', cwd: '.' } })
-      return
-    }
     if (/usage limit/i.test(said)) {
       this.open = false
       this.emit({ type: 'limit_reached', sessionId: this.sessionId, resumeAt: new Date(Date.now() + 60 * 60_000).toISOString(), windowMins: 300 })
@@ -140,13 +134,6 @@ class ScriptedHandle implements SessionHandle {
         setTimeout(begin, 20)
       }
     }
-  }
-
-  respondApproval(requestId: string, decision: ApprovalDecision): boolean {
-    if (!this.approvals.delete(requestId)) return false
-    this.emit({ type: 'approval_resolved', sessionId: this.sessionId, requestId, decision })
-    setTimeout(() => this.say(decision === 'deny' ? 'denied' : 'approved'), 20)
-    return true
   }
 
   answerQuestion(requestId: string, answers: QuestionAnswer[]): boolean {

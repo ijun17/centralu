@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
 import { codexCodec, loadRecording, recordedFolders, ReplayPeer, replaySpawner, temporaryFolder, type Recording } from '../frames/replay.test-helpers.js'
-import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, recordedVersion } from './recorded.test-helpers.js'
+import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, RECORDED_BEFORE, recordedVersion } from './recorded.test-helpers.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
 const wire = vi.hoisted(() => ({ spawn: null as null | ((spec: AgentSpawnSpec) => unknown) }))
@@ -36,11 +36,11 @@ afterEach(() => folders.splice(0).forEach((f) => f.remove()))
 function open(recording: Recording) {
   const folder = temporaryFolder('codex-idle-exit-')
   folders.push(folder)
-  const { spawn, state, peers } = replaySpawner(recording, codexCodec(folder.path))
+  const { spawn, state, peers } = replaySpawner(recording, codexCodec(folder.path, { since: RECORDED_BEFORE }))
   wire.spawn = spawn
   const events: NormalizedEvent[] = []
   const created = new CodexAdapter({ git: NO_GIT }).createSession(
-    { sessionId: 's1', cwd: folder.path, permissionPreset: recording.header.preset as 'ask', projectTrusted: true, ...CODEX_REPLAY_SESSION },
+    { sessionId: 's1', cwd: folder.path, projectTrusted: true, ...CODEX_REPLAY_SESSION },
     (e) => events.push(e),
   )
   created.catch(() => {})

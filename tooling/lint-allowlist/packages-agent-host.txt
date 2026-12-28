@@ -48,8 +48,6 @@ packages/agent-host/scripts/smoke-orphan.mts @typescript-eslint/no-unsafe-assign
 packages/agent-host/scripts/smoke-orphan.mts @typescript-eslint/no-unsafe-call 4
 packages/agent-host/scripts/smoke-orphan.mts @typescript-eslint/no-unsafe-member-access 4
 packages/agent-host/scripts/smoke-orphan.mts @typescript-eslint/no-unsafe-type-assertion 1
-packages/agent-host/scripts/smoke-perm.mts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/scripts/smoke-perm.mts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/scripts/smoke-question.mts @typescript-eslint/no-unsafe-assignment 9
 packages/agent-host/scripts/smoke-question.mts @typescript-eslint/no-unsafe-call 3
 packages/agent-host/scripts/smoke-question.mts @typescript-eslint/no-unsafe-member-access 7

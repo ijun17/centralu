@@ -15,10 +15,10 @@ import { messageBlocks, str, type ClaudeMessage, type UsageRead, type UserRead }
 import { assistantEvents, backgroundLaunch, requestInputTokens, streamEventEvents, userEvents } from './model-messages.js'
 import { ProgressNotes } from './progress-notes.js'
 import { ClaudeTaskPlan } from './task-plan.js'
-import { agentReport, agentStats, approvalDetail, editedPaths, toolSummary } from './tool-summary.js'
+import { agentReport, agentStats, editedPaths, toolSummary } from './tool-summary.js'
 import { rateLimitEvents, resultEvents } from './turn-ending.js'
 
-export { ClaudeBackgroundTracker, ClaudeGoalTracker, approvalDetail, toolSummary }
+export { ClaudeBackgroundTracker, ClaudeGoalTracker, toolSummary }
 
 const NOT_LOGGED_IN = /^Not logged in\b/
 const SIGNED_OUT = {

@@ -162,7 +162,7 @@ async function main(): Promise<number> {
           otherProject = await window.rpc<{ id: string }>('projects.add', { path: other })
         }
         const open = async (prompt: string, where?: { projectId: string; cwd: string }): Promise<string> => {
-          const made = await window.rpc<{ id?: string; sessionId?: string }>('agents.createSession', { projectId: where?.projectId ?? project.id, cwd: where?.cwd ?? folder, tool: toolName, model: tool.model, ...(tool.effort ? { effort: tool.effort } : {}), permissionPreset: 'auto' })
+          const made = await window.rpc<{ id?: string; sessionId?: string }>('agents.createSession', { projectId: where?.projectId ?? project.id, cwd: where?.cwd ?? folder, tool: toolName, model: tool.model, ...(tool.effort ? { effort: tool.effort } : {}) })
           const id = made.id ?? made.sessionId!
           await turn(id, prompt)
           return id
@@ -187,7 +187,7 @@ async function main(): Promise<number> {
         const version = (await adapter.installedVersion?.()) ?? 'unknown'
         const dir = join(ADAPTERS, toolName, 'recordings', `${tool.prefix}-${version.replace(/^codex-cli /, '').split(/[-\s]/)[0]}`)
         mkdirSync(dir, { recursive: true })
-        const header = { header: { tool: toolName, version, scenario: scenario.name, preset: 'auto', protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10), host: true } }
+        const header = { header: { tool: toolName, version, scenario: scenario.name, protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10), host: true } }
         writeFileSync(join(dir, `${scenario.name}.jsonl`), [header, ...scrub(frames, folder, undefined, { cutText: scenario.cutText })].map((l) => JSON.stringify(l)).join('\n') + '\n')
         console.log(`[record] ${toolName} ${scenario.name} (through a host): ${frames.length} frames -> ${dir}`)
       } catch (e) {

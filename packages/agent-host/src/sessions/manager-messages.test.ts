@@ -28,18 +28,9 @@ beforeEach(() => {
 const addProject = () => trustedProject(rpc, tmpdir())
 
 describe('approvals, read state, and messages', () => {
-  it('an approval response is delivered to the adapter', async () => {
-    const p = await addProject()
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
-    await rpc('agents.respondApproval', { sessionId: s.id, requestId: 'r1', decision: 'allow' })
-    expect(adapter.last!.approvals).toEqual([{ requestId: 'r1', decision: 'allow' }])
-  })
-
   it('answering a vanished approval reports it and clears the card from the screen', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
-    adapter.last!.dropApprovals()
-
     await expect(
       rpc('agents.respondApproval', { sessionId: s.id, requestId: 'r-stale', decision: 'allow' }),
     ).rejects.toMatchObject({ code: 'approval_gone' })
@@ -47,32 +38,6 @@ describe('approvals, read state, and messages', () => {
     expect(events).toContainEqual(
       expect.objectContaining({ type: 'approval_resolved', sessionId: s.id, requestId: 'r-stale' }),
     )
-  })
-
-  it('a second response to an approval that already landed leaves it alone silently instead of broadcasting a denial', async () => {
-    const p = await addProject()
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
-    await rpc('agents.respondApproval', { sessionId: s.id, requestId: 'r1', decision: 'allow' })
-    adapter.last!.dropApprovals()
-    await rpc('agents.respondApproval', { sessionId: s.id, requestId: 'r1', decision: 'allow' })
-
-    const resolved = events.filter((e) => e.type === 'approval_resolved' && e.requestId === 'r1')
-    expect(resolved).toEqual([expect.objectContaining({ decision: 'allow' })])
-    await expect(
-      rpc('agents.respondApproval', { sessionId: s.id, requestId: 'r2', decision: 'allow' }),
-    ).rejects.toMatchObject({ code: 'approval_gone' })
-  })
-
-  it("a vanished approval does not leave behind an 'always allow' rule", async () => {
-    const p = await addProject()
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
-    adapter.last!.dropApprovals()
-
-    await expect(
-      rpc('agents.respondApproval', { sessionId: s.id, requestId: 'r1', decision: 'always', matcher: 'git push' }),
-    ).rejects.toMatchObject({ code: 'approval_gone' })
-
-    expect(await rpc('approvals.rules', {})).toEqual([])
   })
 
   it('events recorded with a seq attached do not lose it after passing through the schema, for every kind', async () => {
@@ -85,7 +50,7 @@ describe('approvals, read state, and messages', () => {
     raw({ type: 'reasoning_delta', text: 'thinking' })
     h.emitToolCall('Bash', 'ls')
     raw({ type: 'tool_result', callId: 'c-2', ok: true, summary: 'ok' })
-    h.emitApproval('r-seq')
+    raw({ type: 'approval_request', requestId: 'r-seq', detail: { kind: 'other', raw: 'May I?' } })
     raw({ type: 'approval_resolved', requestId: 'r-seq', decision: 'allow' })
     raw({ type: 'compaction', failed: false })
     raw({ type: 'conversation_reset', trigger: 'clear' })

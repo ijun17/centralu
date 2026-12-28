@@ -211,15 +211,15 @@ describe('a session whose process is being restarted (#2994)', () => {
     const permission = () => w.mgr.sessionSettings.updateSettings(id, { permissionPreset: 'auto' })
     const model = () => w.mgr.sessionSettings.updateSettings(id, { model: 'new' })
     it.each([
-      ['a message that wakes it, then a permission', message, permission, 'auto'],
-      ['a mail that wakes it, then a permission', mail, permission, 'auto'],
-      ['a permission, then a message', permission, message, 'auto'],
-      ['a permission, then a mail', permission, mail, 'auto'],
-      ['a message that wakes it, then a model', message, model, 'ask'],
-      ['a mail that wakes it, then a model', mail, model, 'ask'],
-      ['a model, then a message', model, message, 'ask'],
-      ['a model, then a mail', model, mail, 'ask'],
-    ])('%s: the input arrives once, at the process that stays, with the permission on the record', async (_, first, second, preset) => {
+      ['a message that wakes it, then a permission', message, permission],
+      ['a mail that wakes it, then a permission', mail, permission],
+      ['a permission, then a message', permission, message],
+      ['a permission, then a mail', permission, mail],
+      ['a message that wakes it, then a model', message, model],
+      ['a mail that wakes it, then a model', mail, model],
+      ['a model, then a message', model, message],
+      ['a model, then a mail', model, mail],
+    ])('%s: the input arrives once, at the process that stays', async (_, first, second) => {
       const wakes = first === message || first === mail
       const waking = wakes ? first() : wake()
       await reading
@@ -228,7 +228,6 @@ describe('a session whose process is being restarted (#2994)', () => {
       await Promise.all([waking, ...rest])
       expect(started.flatMap((h) => h.sent)).toEqual(['hello'])
       expect(started.map((h) => [h.disposed, h.sent.length])).toEqual(started.map((h) => (h === started.at(-1) ? [false, 1] : [true, 0])))
-      expect(w.adapter.lastOpts?.permissionPreset).toBe(preset)
     })
 
     it.each([
@@ -263,7 +262,6 @@ describe('a session whose process is being restarted (#2994)', () => {
       settle()
       read()
       await Promise.all([waking, restarting, changing])
-      expect(w.adapter.lastOpts?.permissionPreset).toBe('auto')
       expect(started.at(-1)!.disposed).toBe(false)
       expect(session().live).toBe(true)
     })

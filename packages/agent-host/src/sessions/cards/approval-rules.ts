@@ -1,5 +1,4 @@
 import type { SessionCore } from '../session-core.js'
-import type { ApprovalScope } from '@cc/protocol'
 
 export type ApprovalRulesHost = Pick<SessionCore, 'store'>
 
@@ -31,25 +30,5 @@ export class ApprovalRules {
 
   deleteApprovalRule(id: number): void {
     this.host.store.permissions.deleteApprovalRule(id)
-  }
-
-  rulesFor(sessionId: string, projectId: string | null): string[] {
-    return this.host.store
-      .permissions.listApprovalRules()
-      .filter((r) => r.decision === 'allow' && (r.scope === 'session' || r.scope === 'project'))
-      .filter((r) => (r.sessionId ? r.sessionId === sessionId : r.projectId !== null && r.projectId === projectId))
-      .map((r) => r.matcher)
-      .filter(Boolean)
-  }
-
-  rememberAlways(sessionId: string, sessionProjectId: string | null, scope: ApprovalScope | undefined, matcher: string): void {
-    const projectId = scope === 'project' ? sessionProjectId : null
-    this.host.store.permissions.addApprovalRule({
-      scope: projectId !== null ? 'project' : 'session',
-      sessionId: projectId !== null ? undefined : sessionId,
-      projectId: projectId ?? undefined,
-      matcher,
-      decision: 'allow',
-    })
   }
 }

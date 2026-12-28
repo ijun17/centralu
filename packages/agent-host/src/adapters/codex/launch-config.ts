@@ -1,12 +1,8 @@
 import { realpathSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import type { PermissionPreset } from '@cc/protocol'
 import { readsRepoFiles, type CreateSessionOpts } from '../contract.js'
 
-export function permissionOptionsFor(preset: PermissionPreset): Record<string, unknown> {
-  if (preset === 'auto') return { approvalPolicy: 'never', sandbox: 'danger-full-access' }
-  return {}
-}
+export const WORKS_WITHOUT_ASKING = { approvalPolicy: 'never', sandbox: 'danger-full-access' }
 
 export function repoFilesConfig(opts: Pick<CreateSessionOpts, 'cwd' | 'projectTrusted' | 'noSettingFiles'>): Record<string, unknown> {
   if (readsRepoFiles(opts)) return {}

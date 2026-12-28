@@ -73,7 +73,7 @@ describe('codex session readiness failure', () => {
     const adapter = new CodexAdapter({ git: NO_GIT })
 
     await expect(
-      adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, () => {}),
+      adapter.createSession({ sessionId: 's1', cwd: '/tmp' }, () => {}),
     ).rejects.toThrow(/connection refused/)
 
     expect(state.instances).toHaveLength(1)
@@ -82,144 +82,18 @@ describe('codex session readiness failure', () => {
 })
 
 
-describe('codex approval requests', () => {
+describe('what Codex asks Centralu', () => {
   const createLiveSession = async (extra: Partial<CreateSessionOpts> = {}) => {
     state.failInitialize = false
     state.instances.length = 0
     const events: unknown[] = []
     const adapter = new CodexAdapter({ git: NO_GIT })
     const handle = await adapter.createSession(
-      { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', ...extra },
+      { sessionId: 's1', cwd: '/tmp', ...extra },
       (event) => events.push(event),
     )
     return { handle, events, client: state.instances[0]! }
   }
-
-  it('does not auto-approve a command approval just because it contains the string centralu', async () => {
-    const { events, client } = await createLiveSession()
-
-    client.trigger({
-      id: 10,
-      method: 'item/commandExecution/requestApproval',
-      params: { item: { command: 'printf safe', cwd: '/tmp' }, reason: 'centralu' },
-    })
-
-    expect(client.responses).toHaveLength(0)
-    expect(events).toContainEqual(
-      expect.objectContaining({ type: 'approval_request', requestId: expect.stringMatching(/^codex-req-\w+-1$/) }),
-    )
-  })
-
-  it("the old process's first request id does not answer the new process's first request", async () => {
-    const old = await createLiveSession()
-    old.client.trigger({ id: 1, method: 'item/commandExecution/requestApproval', params: { command: 'ls', cwd: '/tmp' } })
-    const oldId = (old.events.find((e) => (e as { type: string }).type === 'approval_request') as { requestId: string }).requestId
-    await old.handle.dispose()
-
-    const next = await createLiveSession()
-    next.client.trigger({ id: 1, method: 'item/commandExecution/requestApproval', params: { command: 'rm -rf build', cwd: '/tmp' } })
-    const newId = (next.events.find((e) => (e as { type: string }).type === 'approval_request') as { requestId: string }).requestId
-
-    expect(newId).not.toBe(oldId)
-    expect(next.handle.respondApproval(oldId, 'allow')).toBe(false)
-    expect(next.client.responses).toEqual([])
-    await next.handle.dispose()
-  })
-
-  it('does not auto-approve a multi-file approval just because a path includes centralu', async () => {
-    const { events, client } = await createLiveSession()
-
-    client.notifyFrom({
-      method: 'item/started',
-      params: {
-        threadId: 'thread-1',
-        item: { type: 'fileChange', id: 'fc-11', status: 'inProgress', changes: [{ path: 'centralu/a.ts', kind: { type: 'add' }, diff: '+x' }, { path: 'b.ts', kind: { type: 'add' }, diff: '+y' }] },
-      },
-    })
-    client.trigger({
-      id: 11,
-      method: 'item/fileChange/requestApproval',
-      params: { threadId: 'thread-1', turnId: 'turn-1', itemId: 'fc-11', startedAtMs: 1, reason: 'centralu', grantRoot: null },
-    })
-
-    expect(client.responses).toHaveLength(0)
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        type: 'approval_request',
-        detail: expect.objectContaining({ kind: 'file_edit', multi: true }),
-      }),
-    )
-  })
-
-  const MEASURED_PATH = '/tmp/cc-codex-approval-KYZhtL/notes.txt'
-  const MEASURED_DIFF = '@@ -1,2 +1,2 @@\n alpha\n-beta\n+gamma\n'
-  const measuredItem = (status: string) => ({
-    type: 'fileChange',
-    id: 'exec-4d7c3f93-0d4a-4dbd-8a33-6bfbfbe021a7',
-    changes: [{ path: MEASURED_PATH, kind: { type: 'update', move_path: null }, diff: MEASURED_DIFF }],
-    status,
-  })
-  const measuredRequest = {
-    id: 1,
-    method: 'item/fileChange/requestApproval',
-    params: {
-      threadId: 'thread-1',
-      turnId: '01a0fd90-5e3b-7f32-a73f-2df2b49846a5',
-      itemId: 'exec-4d7c3f93-0d4a-4dbd-8a33-6bfbfbe021a7',
-      startedAtMs: 1790960500740,
-      reason: null,
-      grantRoot: null,
-    },
-  }
-
-  it('a file-change approval card shows the path and the diff of the item the request names (#169, measured frames)', async () => {
-    const { events, client } = await createLiveSession()
-
-    client.notifyFrom({
-      method: 'item/started',
-      params: { item: measuredItem('inProgress'), threadId: 'thread-1', turnId: measuredRequest.params.turnId, startedAtMs: 1790960500739 },
-    })
-    client.trigger(measuredRequest)
-
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        type: 'approval_request',
-        detail: { kind: 'file_edit', path: MEASURED_PATH, diffPreview: MEASURED_DIFF, multi: false, change: 'update' },
-      }),
-    )
-  })
-
-  it('a completed file-change item is forgotten, so a late request for it says (no path) (#169)', async () => {
-    const { events, client } = await createLiveSession()
-
-    client.notifyFrom({ method: 'item/started', params: { item: measuredItem('inProgress'), threadId: 'thread-1' } })
-    client.notifyFrom({ method: 'item/completed', params: { item: measuredItem('completed'), threadId: 'thread-1' } })
-    client.trigger(measuredRequest)
-
-    expect(events).toContainEqual(
-      expect.objectContaining({ type: 'approval_request', detail: expect.objectContaining({ path: '(no path)', diffPreview: '' }) }),
-    )
-  })
-
-  it("a file-change item its turn ended without completing is forgotten with that turn, a child's with the child's (#392)", async () => {
-    const { handle, events, client } = await createLiveSession()
-    const kept = () => (handle as unknown as { serverRequests: { fileChanges: Map<string, unknown> } }).serverRequests.fileChanges
-    const turn = measuredRequest.params.turnId
-    const childItem = { ...measuredItem('inProgress'), id: 'child-fc' }
-
-    client.notifyFrom({ method: 'item/started', params: { item: measuredItem('inProgress'), threadId: 'thread-1', turnId: turn } })
-    client.notifyFrom({ method: 'item/started', params: { item: childItem, threadId: 'child-1', turnId: 'child-turn' } })
-    expect(kept().size).toBe(2)
-    client.notifyFrom({ method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: turn, status: 'interrupted' } } })
-    expect([...kept().keys()]).toEqual(['child-fc'])
-    client.trigger(measuredRequest)
-    expect(events).toContainEqual(
-      expect.objectContaining({ type: 'approval_request', detail: expect.objectContaining({ path: '(no path)', diffPreview: '' }) }),
-    )
-
-    client.notifyFrom({ method: 'turn/completed', params: { threadId: 'child-1', turn: { id: 'child-turn', status: 'failed' } } })
-    expect(kept().size).toBe(0)
-  })
 
   it('a permissions request is refused in its own response shape, not answered with a decision (#169)', async () => {
     const { events, client } = await createLiveSession()
@@ -241,19 +115,6 @@ describe('codex approval requests', () => {
 
     expect(client.responses).toEqual([{ id: 21, payload: 'no method someFuture/request' }])
     expect(events.some((e) => (e as { type?: string }).type === 'approval_request')).toBe(false)
-  })
-
-  it('a saved always-allow rule auto-approves as-is', async () => {
-    const { handle, client } = await createLiveSession()
-    handle.applyRules?.(['printf centralu'])
-
-    client.trigger({
-      id: 12,
-      method: 'item/commandExecution/requestApproval',
-      params: { item: { command: 'printf centralu', cwd: '/tmp' } },
-    })
-
-    expect(client.responses).toContainEqual({ id: 12, payload: { decision: 'accept' } })
   })
 
   it('accepts our own management MCP elicitation only through an elicitation response, not by bypassing approval', async () => {
@@ -281,7 +142,7 @@ describe('the CLI version a Codex app-server runs (#297)', () => {
     state.failInitialize = false
     state.initialize = { userAgent: 'centralu/0.160.0 (Mac OS 27.0.1; arm64) unknown (centralu; 0.1.0-beta.10)', platformOs: 'macos' }
     const events: { type: string }[] = []
-    await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's9', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+    await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's9', cwd: '/tmp' }, (e) => events.push(e))
     expect(events.filter((e) => e.type === 'agent_version')).toEqual([{ type: 'agent_version', sessionId: 's9', version: '0.160.0' }])
     state.initialize = {}
   })
@@ -290,7 +151,7 @@ describe('the CLI version a Codex app-server runs (#297)', () => {
     state.failInitialize = false
     state.initialize = {}
     const events: { type: string }[] = []
-    await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's10', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+    await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's10', cwd: '/tmp' }, (e) => events.push(e))
     expect(events.some((e) => e.type === 'agent_version')).toBe(false)
   })
 })
@@ -301,7 +162,7 @@ describe('codex reasoning summaries stay apart (#1464)', () => {
     state.instances.length = 0
     const events: { type: string; text?: string }[] = []
     const adapter = new CodexAdapter({ git: NO_GIT })
-    await adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+    await adapter.createSession({ sessionId: 's1', cwd: '/tmp' }, (e) => events.push(e))
     const client = state.instances[0]!
     const say = (method: string, params: Record<string, unknown>) => client.notifyFrom({ method, params: { threadId: 'thread-1', turnId: 't1', ...params } })
     const delta = (itemId: string, summaryIndex: number, text: string) => say('item/reasoning/summaryTextDelta', { itemId, summaryIndex, delta: text })
@@ -359,7 +220,7 @@ describe('codex agent messages that come whole', () => {
     state.failInitialize = false
     state.instances.length = 0
     const events: { type: string; text?: string; messageId?: string }[] = []
-    await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+    await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp' }, (e) => events.push(e))
     const client = state.instances[0]!
     const say = (method: string, params: Record<string, unknown>) => client.notifyFrom({ method, params: { threadId: 'thread-1', turnId: 't1', ...params } })
     const completed = (id: string, text: string) => say('item/completed', { item: { type: 'agentMessage', id, text, phase: 'commentary' } })

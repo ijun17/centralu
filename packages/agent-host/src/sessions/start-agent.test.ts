@@ -455,7 +455,6 @@ describe('starting another agent in the same project', () => {
       const s = await session(preset)
       const c = await startRunning(s)
       expect(w.mgr.table.listSessions().find((x) => x.id === c)?.permissionPreset).toBe(preset)
-      expect(handleOf(c)!.opts.permissionPreset).toBe(preset)
     }
   })
 

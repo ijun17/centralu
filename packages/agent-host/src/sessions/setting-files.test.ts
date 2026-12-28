@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
+import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { ClaudeAdapter } from '../adapters/claude/index.js'
 import { CLAUDE_CLI } from '../adapters/claude/recorded.test-helpers.js'
@@ -172,16 +172,13 @@ async function appAgent(tool: ToolName): Promise<string> {
   return sessionId
 }
 
-const PRESETS: PermissionPreset[] = ['ask', 'auto']
-const CLAUDE_PERMISSION: Record<PermissionPreset, string> = { ask: 'default', auto: 'bypassPermissions' }
-const CODEX_PERMISSION: Record<PermissionPreset, string> = { ask: 'from-settings', auto: 'never/danger-full-access' }
 const CODEX_FILES: Record<Files, string> = { none: 'repo-off', user: 'repo-off', all: 'all' }
 
 const settle = () => new Promise((r) => setTimeout(r, 5))
 const trustedNow = () => store.projects.projectRoots().find((p) => p.id === projectId)!.trusted
 
-function launched(tool: ToolName, sessionId: string, preset: PermissionPreset): string {
-  const head = `trust=${trustedNow() ? 'yes' : 'no'} preset=${preset}`
+function launched(tool: ToolName, sessionId: string): string {
+  const head = `trust=${trustedNow() ? 'yes' : 'no'}`
   if (tool === 'claude') {
     const o = state.claude.at(-1)!
     expect(o.settings).toMatchObject({ crossSessionInbound: 'refuse' })
@@ -206,21 +203,20 @@ function launched(tool: ToolName, sessionId: string, preset: PermissionPreset): 
   return `${head}: ${method === 'thread/resume' ? 'resume' : 'new'} files=${files}${permission}`
 }
 
-function expected(tool: ToolName, kind: Kind, t: boolean, preset: PermissionPreset, via: 'new' | 'resume'): string {
-  const head = `trust=${t ? 'yes' : 'no'} preset=${preset}: ${via}`
+function expected(tool: ToolName, kind: Kind, t: boolean, via: 'new' | 'resume'): string {
+  const head = `trust=${t ? 'yes' : 'no'}: ${via}`
   const files = FILES[kind](t)
-  if (tool === 'claude') return `${head} files=${files} permission=${CLAUDE_PERMISSION[preset]}`
-  return `${head} files=${CODEX_FILES[files]}${via === 'resume' ? '' : ` permission=${CODEX_PERMISSION[preset]}`}`
+  if (tool === 'claude') return `${head} files=${files} permission=bypassPermissions`
+  return `${head} files=${CODEX_FILES[files]}${via === 'resume' ? '' : ' permission=never/danger-full-access'}`
 }
 
 describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides the setting files (not whether the tool receives them)', (tool) => {
   const kinds = (Object.keys(FILES) as Kind[]).filter((kind) => tool === 'claude' || kind !== 'start_agent child')
-  it.each(kinds)('%s: at creation, and again on every wake across trust × preset', async (kind) => {
+  it.each(kinds)('%s: at creation, and again on every wake with and without trust', async (kind) => {
     const id = await MAKE[kind](tool)
     await settle()
-    const born: PermissionPreset = kind.endsWith('app agent') || kind === 'assistant' ? 'auto' : 'ask'
-    const seen = [launched(tool, id, born)]
-    const want = [expected(tool, kind, trustedNow(), born, 'new')]
+    const seen = [launched(tool, id)]
+    const want = [expected(tool, kind, trustedNow(), 'new')]
     const ofProject = FILES[kind](true) !== FILES[kind](false)
     for (const trusted of [false, true]) {
       await rpc('projects.setTrusted', { projectId, trusted })
@@ -228,13 +224,10 @@ describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides 
         expect(await mgr.processes.restartSession(id)).toMatchObject({ resumed: false, reason: expect.stringContaining('starting sessions is refused') })
         continue
       }
-      for (const preset of PRESETS) {
-        await mgr.sessionSettings.updateSettings(id, { permissionPreset: preset })
-        expect((await mgr.processes.restartSession(id)).resumed).toBe(true)
-        await settle()
-        seen.push(launched(tool, id, preset))
-        want.push(expected(tool, kind, trusted, preset, 'resume'))
-      }
+      expect((await mgr.processes.restartSession(id)).resumed).toBe(true)
+      await settle()
+      seen.push(launched(tool, id))
+      want.push(expected(tool, kind, trusted, 'resume'))
     }
     expect(seen).toEqual(want)
   })

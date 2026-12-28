@@ -18,9 +18,6 @@ class Handle implements SessionHandle {
   send(text: string) {
     this.sent.push(text)
   }
-  respondApproval() {
-    return false
-  }
   interrupt() {}
   async dispose() {}
 }

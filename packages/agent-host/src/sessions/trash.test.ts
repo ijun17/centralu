@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ApprovalDecision, ProjectInfo, SessionInfo, ToolName, TrashedSession } from '@cc/protocol'
+import type { ProjectInfo, SessionInfo, ToolName, TrashedSession } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost } from '../test-host.js'
@@ -21,9 +21,6 @@ class EchoHandle implements SessionHandle {
   send(text: string) {
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text: `echo:${text}` })
     this.emit({ type: 'turn_complete', sessionId: this.sessionId })
-  }
-  respondApproval(_requestId: string, _decision: ApprovalDecision): boolean {
-    return true
   }
   interrupt() {}
   async dispose() {}
@@ -97,7 +94,6 @@ describe('deleting a project', () => {
     await rpc('trash.purge', { sessionId: s.id })
     expect((await trash()).sessions).toEqual([])
   })
-
 })
 
 describe('deleting all archived sessions', () => {

@@ -66,7 +66,7 @@ class ClaudeCli extends StandInTool {
   }
   override asks(agent = false): void {
     const card = `card-${++this.asked}`
-    this.opens(card, this.canUseTool?.('Bash', { command: 'touch x' }, { signal: new AbortController().signal, toolUseID: card, requestId: card, ...(agent ? { agentID: 'agent' } : {}) }))
+    this.opens(card, this.canUseTool?.('AskUserQuestion', { questions: [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }] }, { signal: new AbortController().signal, toolUseID: card, requestId: card, ...(agent ? { agentID: 'agent' } : {}) }))
   }
   override fails(): void {
     this.result({ subtype: 'error_during_execution', is_error: true })
@@ -210,13 +210,6 @@ export class CodexServer extends StandInTool {
     this.tell('account/rateLimits/updated', { rateLimits: { rateLimitReachedType: 'primary', primary: { usedPercent: 100 } } })
     this.completes('failed')
   }
-  private requests = 0
-  override asks(agent = false): void {
-    const id = ++this.requests
-    const child = agent || this.turn === null
-    this.cards.add(`${child ? 'child' : 'own'}-${id}`)
-    this.handlers.onServerRequest({ id, method: 'item/commandExecution/requestApproval', params: { threadId: child ? 'child' : this.thread, turnId: child ? 'child-turn' : this.turn, itemId: `card-${id}`, command: 'touch x', cwd: '/' } })
-  }
   crash(): void {
     if (this.closed) return
     this.closed = true
@@ -224,9 +217,7 @@ export class CodexServer extends StandInTool {
     this.handlers.onExit(1, false)
   }
   notify(): void {}
-  respond(id: number): void {
-    for (const card of [`child-${id}`, `own-${id}`]) this.cards.delete(card)
-  }
+  respond(): void {}
   stderrTail(): string {
     return ''
   }
@@ -276,10 +267,10 @@ class AcpAgent extends StandInTool {
   }
   private asked = 0
   override asks(): void {
-    const card = `card-${++this.asked}`
+    const card = `interaction_${++this.asked}`
     this.opens(card, this.peer.ask('session/request_permission', {
       sessionId: `ses-${this.sessionId}`,
-      toolCall: { toolCallId: card, title: 'touch x', kind: 'execute', rawInput: { command: 'touch x' } },
+      toolCall: { toolCallId: card, title: 'Which?', rawInput: {} },
       options: [{ optionId: 'once', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }],
     }))
   }

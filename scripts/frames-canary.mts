@@ -9,8 +9,8 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const ADAPTERS = join(ROOT, 'packages/agent-host/src/adapters')
 
 export const CANARY: Record<string, readonly string[]> = {
-  claude: ['basic', 'approval', 'thinking', 'interrupt', 'background-agent', 'compact', 'mcp-app'],
-  codex: ['basic', 'approval', 'interrupt', 'mcp-call'],
+  claude: ['basic', 'thinking', 'interrupt', 'background-agent', 'compact', 'mcp-app'],
+  codex: ['basic', 'interrupt', 'mcp-call'],
 }
 
 export type Rules = {
@@ -36,7 +36,7 @@ export const RULES: Record<string, Rules> = {
       'in stream_event:content_block_delta/thinking_delta': ['event.delta.thinking'],
       'in stream_event:content_block_delta/input_json_delta': ['event.delta.partial_json'],
       'in result:*': ['is_error', 'result', 'usage', 'total_cost_usd', 'modelUsage', 'permission_denials', 'user_message_uuid', 'user_message_uuids'],
-      'in control_request:can_use_tool': ['request_id', 'request.tool_name', 'request.input', 'request.tool_use_id', 'request.permission_suggestions'],
+      'in control_request:can_use_tool': ['request_id', 'request.tool_name', 'request.input'],
       'in control_request:mcp_message': ['request_id', 'request.server_name', 'request.message', 'request.message.method', 'request.message.id'],
       'in system:status': ['status', 'user_message_uuids'],
       'in command_lifecycle': ['command_uuid', 'state'],
@@ -51,7 +51,6 @@ export const RULES: Record<string, Rules> = {
       'in assistant:*': ['message.stop_reason'],
       'in stream_event:message_delta': ['event.delta.stop_reason'],
       'in result:*': ['stop_reason', 'terminal_reason'],
-      'in control_request:can_use_tool': ['request.permission_suggestions[].type', 'request.permission_suggestions[].behavior', 'request.permission_suggestions[].destination'],
       'out control_response:success': ['response.response.behavior'],
       'in system:init': ['permissionMode'],
       'in system:status': ['status'],
@@ -87,7 +86,6 @@ export const RULES: Record<string, Rules> = {
       'in item/completed:commandExecution': ['params.item.command', 'params.item.aggregatedOutput', 'params.item.exitCode', 'params.item.status'],
       'in item/completed:mcpToolCall': ['params.item.server', 'params.item.tool', 'params.item.status', 'params.item.result'],
       'in item/agentMessage/delta': ['params.itemId', 'params.delta'],
-      'in item/commandExecution/requestApproval': ['id', 'params.itemId', 'params.command', 'params.turnId'],
       'in turn/completed': ['params.turn.id', 'params.turn.status', 'params.turn.error'],
       'in thread/tokenUsage/updated': ['params.tokenUsage.total', 'params.tokenUsage.last'],
       'in result:thread/start': ['result.thread.id'],
@@ -97,7 +95,6 @@ export const RULES: Record<string, Rules> = {
       'in item/completed:*': ['params.item.type', 'params.item.status'],
       'in turn/completed': ['params.turn.status'],
       'in thread/status/changed': ['params.status.type'],
-      'out result:item/commandExecution/requestApproval': ['result.decision'],
     },
     optional: {
       'in account/rateLimits/updated': [],

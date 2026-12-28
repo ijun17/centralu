@@ -28,9 +28,6 @@ class Handle implements SessionHandle {
     emit({ type: 'agent_version', sessionId, version })
   }
   send() {}
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   async dispose() {
     const exited = new Promise((r) => (this.process.exitCode !== null || this.process.signalCode !== null ? r(null) : this.process.once('exit', r)))

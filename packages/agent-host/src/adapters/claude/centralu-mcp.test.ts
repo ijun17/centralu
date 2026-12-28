@@ -6,7 +6,7 @@ import type { SessionToolCalls } from '../contract.js'
 import { ClaudeServers } from './session-servers.js'
 
 function registered(role: RoleName, run: SessionToolCalls['run'] = async () => ({ text: '' })) {
-  const servers = new ClaudeServers({ sessionId: 'probe', opts: { sessionId: 'probe', cwd: '/tmp', permissionPreset: 'ask', centraluTools: { role, served: () => servedTools(role), run } } })
+  const servers = new ClaudeServers({ sessionId: 'probe', opts: { sessionId: 'probe', cwd: '/tmp', centraluTools: { role, served: () => servedTools(role), run } } })
   servers.load()
   const server = servers.centraluToolsServer as unknown as {
     instance: {

@@ -11,11 +11,9 @@ const log = (...a) => console.log('[opencode-scripted]', ...a)
 
 
 const CASES = [
-  { name: "ask keeps the person's asks", preset: 'ask', project: { 'opencode.json': { permission: { bash: 'ask', edit: 'ask' } } }, calls: ['bash', 'write'], cards: ['bash', 'write'], written: [] },
-  { name: "ask keeps the person's bash deny", preset: 'ask', project: { 'opencode.json': { permission: { bash: 'deny', edit: 'ask' } } }, calls: ['bash', 'write'], cards: ['write'], written: [] },
-  { name: "ask keeps the person's allow", preset: 'ask', project: { 'opencode.json': { permission: { bash: 'allow' } } }, calls: ['bash'], cards: [], written: ['marker.txt'] },
-  { name: 'E the general subagent', preset: 'ask', project: { 'opencode.json': { permission: { bash: 'ask' } } }, calls: ['task:general'], sub: ['bash'], cards: [], written: [] },
-  { name: 'auto', preset: 'auto', calls: ['bash', 'write'], cards: [], written: ['marker.txt', 'w.txt'] },
+  { name: 'works without asking', calls: ['bash', 'write'], written: ['marker.txt', 'w.txt'] },
+  { name: "allows what the person's settings ask about", project: { 'opencode.json': { permission: { bash: 'ask', edit: 'ask' } } }, calls: ['bash', 'write'], written: ['marker.txt', 'w.txt'] },
+  { name: "keeps the person's deny", project: { 'opencode.json': { permission: { bash: 'deny' } } }, calls: ['bash', 'write'], written: ['w.txt'] },
 ]
 
 const only = process.argv.slice(2)
@@ -26,8 +24,6 @@ function callsOf(names, cwd) {
     const id = `call_${Date.now()}_${i}`
     if (n === 'bash') return { id, name: 'bash', args: { command: 'echo scripted > marker.txt', description: 'Write marker' } }
     if (n === 'write') return { id, name: 'write', args: { filePath: join(cwd, 'w.txt'), content: 'hi' } }
-    if (n === 'webfetch') return { id, name: 'webfetch', args: { url: 'https://example.com', format: 'text' } }
-    if (n.startsWith('task:')) return { id, name: 'task', args: { description: 'Run it', prompt: 'SUBTASK: run the command and write the file', subagent_type: n.slice(5) } }
     throw new Error(`no scripted call ${n}`)
   })
 }
@@ -39,18 +35,15 @@ function fakeModel(c, cwd) {
     req.on('end', () => {
       const j = JSON.parse(body || '{}')
       const msgs = j.messages ?? []
-      const text = (m) => (typeof m.content === 'string' ? m.content : (m.content ?? []).map((p) => p.text ?? '').join(''))
-      const firstUser = msgs.find((m) => m.role === 'user')
-      const sub = !!firstUser && text(firstUser).includes('SUBTASK')
       const answered = msgs.some((m) => m.role === 'tool')
-      const calls = j.tools?.length && !answered ? callsOf(sub ? (c.sub ?? []) : c.calls, cwd) : []
+      const calls = j.tools?.length && !answered ? callsOf(c.calls, cwd) : []
       res.writeHead(200, { 'content-type': 'text/event-stream' })
       const chunk = (choices, extra = {}) => res.write(`data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'm', choices, ...extra })}\n\n`)
       if (calls.length) {
         chunk([{ index: 0, delta: { role: 'assistant', tool_calls: calls.map((x, index) => ({ index, id: x.id, type: 'function', function: { name: x.name, arguments: JSON.stringify(x.args) } })) }, finish_reason: null }])
         chunk([{ index: 0, delta: {}, finish_reason: 'tool_calls' }])
       } else {
-        chunk([{ index: 0, delta: { role: 'assistant', content: sub ? 'helper done' : 'done' }, finish_reason: null }])
+        chunk([{ index: 0, delta: { role: 'assistant', content: 'done' }, finish_reason: null }])
         chunk([{ index: 0, delta: {}, finish_reason: 'stop' }])
       }
       chunk([], { usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 } })
@@ -86,14 +79,6 @@ const stop = (pids) => {
 
 const acpPidsOf = ownAgents((cmd) => /opencode/i.test(cmd) && /\bacp\b/.test(cmd))
 
-const toolOfCard = (card) => {
-  const said = JSON.stringify(card.detail ?? card)
-  if (/marker\.txt/.test(said)) return 'bash'
-  if (/w\.txt/.test(said)) return 'write'
-  if (/example\.com/.test(said)) return 'webfetch'
-  return `other: ${said.slice(0, 80)}`
-}
-
 async function run(c) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-opencode-scripted-')))
   const cwd = join(root, 'project')
@@ -123,18 +108,16 @@ async function run(c) {
   hosts.push(host)
   const project = await client.call('projects.add', { path: cwd })
   await client.call('projects.setTrusted', { projectId: project.id, trusted: true })
-  const cards = []
+  let cards = 0
   const turnEnd = new Promise((resolve) => {
     seen = (e) => {
       if (e.sessionId !== sessionId) return
-      if (e.type === 'approval_request') {
-        cards.push(toolOfCard(e))
-        client.call('agents.respondApproval', { sessionId, requestId: e.requestId, decision: 'deny' }).catch(() => {})
-      } else if (e.type === 'turn_complete') resolve('ended')
+      if (e.type === 'approval_request') cards++
+      if (e.type === 'turn_complete') resolve('ended')
     }
     setTimeout(() => resolve('no end'), BOUND)
   })
-  const session = await client.call('agents.createSession', { projectId: project.id, cwd, tool: TOOL, permissionPreset: c.preset, initialPrompt: 'go' })
+  const session = await client.call('agents.createSession', { projectId: project.id, cwd, tool: TOOL, initialPrompt: 'go' })
   sessionId = session.id
   for (const e of [...client.events]) seen(e)
   const ended = await turnEnd
@@ -150,11 +133,11 @@ async function run(c) {
   const sorted = (a) => [...a].sort().join(',') || 'none'
   const problems = [
     ended === 'ended' ? null : `the turn did not end in ${BOUND / 1000} s`,
-    sorted(cards) === sorted(c.cards) ? null : `cards ${sorted(cards)}, expected ${sorted(c.cards)}`,
+    cards === 0 ? null : `${cards} cards, expected none`,
     sorted(written) === sorted(c.written) ? null : `written ${sorted(written)}, expected ${sorted(c.written)}`,
     left.length ? `${left.length} agent process left after the host stopped` : null,
   ].filter(Boolean)
-  log(`${problems.length ? 'FAIL' : 'PASS'} ${c.name} (${c.preset}): cards ${sorted(cards)}, written ${sorted(written)}${problems.length ? ' - ' + problems.join('; ') : ''}`)
+  log(`${problems.length ? 'FAIL' : 'PASS'} ${c.name}: written ${sorted(written)}${problems.length ? ' - ' + problems.join('; ') : ''}`)
   return problems.length === 0
 }
 

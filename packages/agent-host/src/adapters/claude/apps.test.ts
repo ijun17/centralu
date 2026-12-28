@@ -59,7 +59,7 @@ async function start(key: MiniappSessionKey, over: Partial<CreateSessionOpts> = 
     { sessionId: key.id },
   )
   handle = await new ClaudeAdapter(CLAUDE_CLI).createSession(
-    { sessionId: key.id, cwd: '/tmp', permissionPreset: 'ask', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluTools, ...over },
+    { sessionId: key.id, cwd: '/tmp', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluTools, ...over },
     (e) => {
       if (e.type === 'notice') notices.push(e.text)
       if (e.type === 'tool_call') toolCalls.push(e.callId)

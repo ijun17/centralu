@@ -34,7 +34,7 @@ beforeEach(() => {
 async function session() {
   const events: NormalizedEvent[] = []
   const adapter = new CodexAdapter({ git: NO_GIT })
-  const handle = await adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+  const handle = await adapter.createSession({ sessionId: 's1', cwd: '/tmp' }, (e) => events.push(e))
   return { handle, events, notify: (method: string, params: unknown) => state.handlers!.onNotification({ method, params }) }
 }
 

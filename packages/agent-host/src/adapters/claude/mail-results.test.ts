@@ -57,7 +57,7 @@ const uuidOfLast = () => String(wire.written.at(-1)?.uuid)
 
 async function session(events: NormalizedEvent[], said: Record<string, unknown> = init) {
   wire.written.length = 0
-  const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'm1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+  const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'm1', cwd: '/tmp' }, (e) => events.push(e))
   handle.send('start', {})
   await tick()
   wire.say(said)
@@ -238,7 +238,7 @@ describe('the inputs the CLI holds (`queuedInputs`, #2036)', () => {
   it("counts a tracked input at the end of a turn the CLI ran on its own before it, and not once that input's turn named it (#2318 review)", async () => {
     const seen: { inputs: readonly string[] | null | undefined; queued: number | undefined }[] = []
     wire.written.length = 0
-    const handle: SessionHandle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'm1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => {
+    const handle: SessionHandle = await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 'm1', cwd: '/tmp' }, (e) => {
       if (e.type === 'turn_complete') seen.push({ inputs: handle.turnInputs?.(), queued: handle.queuedInputs?.() })
     })
     handle.send('start', {})

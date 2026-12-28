@@ -23,6 +23,18 @@ export function servedOldTools(recording: Recording): boolean {
   })
 }
 
+export function withoutAllowedAsks(recording: Recording): Recording {
+  const stillAsked = (tool: unknown) => tool === 'AskUserQuestion' || tool === 'ExitPlanMode' || String(tool).startsWith(`mcp__${CENTRALU_MCP_NAME}__`)
+  const asks = new Set(
+    recording.frames.flatMap((f) => {
+      const request = f.msg?.request as { subtype?: string; tool_name?: string } | undefined
+      return f.dir === 'in' && request?.subtype === 'can_use_tool' && !stillAsked(request.tool_name) ? [f.msg!.request_id] : []
+    }),
+  )
+  const answers = (f: Recording['frames'][number]) => (f.msg?.response as { request_id?: unknown } | undefined)?.request_id
+  return { ...recording, frames: recording.frames.filter((f) => !asks.has(f.dir === 'in' ? f.msg?.request_id : answers(f))) }
+}
+
 export function claudeCodec(cwd: string, recording: Recording, session: Partial<CreateSessionOpts>, host = false): FrameCodec {
   const old = servedOldTools(recording)
   return host || old ? streamJsonCodec(cwd, { hostAnswers: true, noPrompt: old }) : streamJsonCodec(cwd, { own: centraluAnswers(session) })

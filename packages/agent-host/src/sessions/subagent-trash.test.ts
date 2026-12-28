@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { ApprovalDecision, ProjectInfo, SessionInfo, StoredMessage, SubagentStepsHeld, ToolName, TrashedSession, TrashedSubagentSteps } from '@cc/protocol'
+import type { ProjectInfo, SessionInfo, StoredMessage, SubagentStepsHeld, ToolName, TrashedSession, TrashedSubagentSteps } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost } from '../test-host.js'
@@ -14,9 +14,6 @@ class QuietHandle implements SessionHandle {
   constructor(readonly sessionId: string, private emit: EventSink) {}
   send() {
     this.emit({ type: 'turn_complete', sessionId: this.sessionId })
-  }
-  respondApproval(_requestId: string, _decision: ApprovalDecision): boolean {
-    return true
   }
   interrupt() {}
   async dispose() {}

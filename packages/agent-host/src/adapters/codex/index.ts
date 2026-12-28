@@ -24,7 +24,7 @@ import { raceTimeout } from '../../timing.js'
 import { CodexSession, LAZY_RESUME_WAIT_MS } from './session.js'
 import { CODEX_SURFACE } from './surface.js'
 import { CODEX_SUBAGENT_TOOL, NO_ROLLOUT } from './thread-open.js'
-import { CODEX_TOOL_TIMEOUT_SEC, permissionOptionsFor, repoFilesConfig } from './launch-config.js'
+import { CODEX_TOOL_TIMEOUT_SEC, repoFilesConfig } from './launch-config.js'
 import type { SandboxGit } from './sandbox.js'
 
 export { CODEX_TOOL_TIMEOUT_SEC, LAZY_RESUME_WAIT_MS, repoFilesConfig }
@@ -82,7 +82,7 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   launchSettingsFingerprint(settings: import('../contract.js').LaunchSettings): string {
-    return JSON.stringify({ v: 2, cwd: settings.cwd, permission: settings.permissionPreset, sandbox: permissionOptionsFor(settings.permissionPreset).sandbox, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles })
+    return JSON.stringify({ v: 2, cwd: settings.cwd, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles })
   }
 
   readonly npm = { package: CODEX_PACKAGE, path: () => whichTool('codex') }

@@ -1,9 +1,9 @@
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts, EventSink, SessionHandle } from '../contract.js'
 import { CLAUDE_RECORDINGS, CLAUDE_REPLAY_SESSION, replayedClaudeAdapter } from '../claude/recorded.test-helpers.js'
-import { claudeCodec } from '../claude/own-answers.test-helpers.js'
+import { claudeCodec, withoutAllowedAsks } from '../claude/own-answers.test-helpers.js'
 import { CodexAdapter } from '../codex/index.js'
-import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, hasCentraluBridge, recordedSkillsList, wasProjectTrusted } from '../codex/recorded.test-helpers.js'
+import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, hasCentraluBridge, RECORDED_BEFORE, recordedSkillsList, wasProjectTrusted } from '../codex/recorded.test-helpers.js'
 import { codexCodec, loadRecording, newestVersion, recordedFolders, replaySpawner, type FrameCodec, type Recording, type ReplayPeer } from './replay.test-helpers.js'
 import { notingCentraluTools } from './fakes.test-helpers.js'
 import { scenariosFor } from './scenarios.test-helpers.js'
@@ -41,7 +41,7 @@ export const REPLAYED: readonly ReplayedTool[] = [
     codec: (cwd, recording) =>
       codexCodec(cwd, {
         skills: recordedSkillsList(),
-        since: { 'thread/resume': ['cwd'] },
+        since: RECORDED_BEFORE,
         host: !recording.header.host,
         ...(hasCentraluBridge(recording) ? { ignoreParams: ['developerInstructions'], ignoreConfig: [['mcp_servers', 'centralu'], ['projects'], ['model_auto_compact_token_limit']] } : {}),
       }),
@@ -80,7 +80,7 @@ export function replayAdapters(tools: readonly ReplayedTool[] = REPLAYED): Map<T
     const replayOf = (opts: CreateSessionOpts, scenario: string) => {
       const known = replays.get(opts.sessionId)
       if (known) return known
-      const recording = loadRecording(recordingFile(row, scenario))
+      const recording = withoutAllowedAsks(loadRecording(recordingFile(row, scenario)))
       const { spawn, state } = replaySpawner(recording, row.codec(opts.cwd, recording), (problem) => console.error(`${PROBLEM} ${scenario}: ${problem}`))
       let drained = false
       const started = (spec: AgentSpawnSpec) => {

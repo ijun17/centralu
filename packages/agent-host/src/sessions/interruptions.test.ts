@@ -79,9 +79,6 @@ class Handle implements SessionHandle {
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text: 'checking the build' })
     this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'internal', message, retryable: true } })
   }
-  respondApproval() {
-    return false
-  }
   interrupt() {}
   async dispose() {}
 }

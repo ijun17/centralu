@@ -12,7 +12,7 @@ const { events, call: rpc, next } = client
 const waitFor = (pred: (e: Json) => boolean, ms: number, from?: number) => next(pred, 'event', ms, from).then(() => true, () => false)
 
 const project = await rpc('projects.add', { path: cwd })
-const s = await rpc('agents.createSession', { projectId: project.id, cwd, tool: 'claude', permissionPreset: 'ask' })
+const s = await rpc('agents.createSession', { projectId: project.id, cwd, tool: 'claude' })
 
 await rpc('agents.send', {
   sessionId: s.id,

@@ -385,7 +385,6 @@ describe("the Centralu tools see only this app's sessions", () => {
     await mgr.processes.resumeSession(s.id)
     expect(codexAdapter.lastOpts?.model).toBeUndefined()
     expect(codexAdapter.lastOpts?.effort).toBeUndefined()
-    expect(codexAdapter.lastOpts?.permissionPreset).toBe('ask')
   })
 
   it("a plain session gets the session role's tools even after an older window sent the switch off (always on, 2026-10-20)", async () => {

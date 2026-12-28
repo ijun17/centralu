@@ -34,7 +34,6 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/adapters/claude/local-spawn.test.ts': 2,
     'packages/agent-host/src/adapters/claude/mail-input.test.ts': 1,
     'packages/agent-host/src/adapters/claude/mail-results.test.ts': 1,
-    'packages/agent-host/src/adapters/claude/project-trust.test.ts': 1,
     'packages/agent-host/src/adapters/claude/subagent.test.ts': 1,
     'packages/agent-host/src/adapters/claude/turn-start.test.ts': 1,
     'packages/agent-host/src/adapters/claude/windows-start.test.ts': 1,

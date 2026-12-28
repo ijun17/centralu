@@ -98,16 +98,16 @@ describe('each scenario compared with itself', () => {
   it('counts a kind gone from one scenario though another scenario still sends it', () => {
     const before = new Map([
       ['basic', shapeOf([prompt('a'), status, result(0)], claude)],
-      ['approval', shapeOf([prompt('a'), status, result(0)], claude)],
+      ['files', shapeOf([prompt('a'), status, result(0)], claude)],
     ])
     const now = new Map([
       ['basic', shapeOf([prompt('a'), status, result(0)], claude)],
-      ['approval', shapeOf([prompt('a'), result(0)], claude)],
+      ['files', shapeOf([prompt('a'), result(0)], claude)],
     ])
     const diffs = compareVersions(before, now, { rules: claude })
-    expect(diffs.get('approval')!.gone).toEqual(['in system:status'])
+    expect(diffs.get('files')!.gone).toEqual(['in system:status'])
     expect(differs(diffs.get('basic')!)).toBe(false)
-    expect(toRerecord(diffs, before)).toEqual(['approval', 'basic'])
+    expect(toRerecord(diffs, before)).toEqual(['basic', 'files'])
   })
 
   it("does not count thinking the model chose not to do, but does in the scenario that asks for it", () => {
@@ -218,7 +218,7 @@ describe('the canary scenarios', () => {
     const now = new Map(CANARY.claude!.map((n) => [n, shapeOf(recorded('2.1.316', n), claude)]))
     for (const [n, d] of compareVersions(earlier, now, { rules: claude, unread: unreadKinds('claude', CLAUDE_LIMITATIONS) })) expect(d, n).toMatchObject({ gone: [], added: [], fields: expect.anything(), read: [], types: [], values: [], order: [] })
     expect(toRerecord(compareVersions(earlier, now, { rules: claude, unread: unreadKinds('claude', CLAUDE_LIMITATIONS) }), earlier)).toEqual([])
-    expect(differs(diff(recorded('2.1.296', 'basic'), recorded('2.1.296', 'approval')))).toBe(true)
+    expect(differs(diff(recorded('2.1.296', 'basic'), recorded('2.1.296', 'plan')))).toBe(true)
   })
 
   it('name in their rules only fields and kinds the recordings hold, so a misspelt or renamed entry shows', () => {

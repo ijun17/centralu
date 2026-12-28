@@ -1,11 +1,11 @@
 import { declare, ack, type Declaration } from '../../rpc/declare.js'
-import type { ApprovalDecision, ApprovalScope, QuestionAnswer } from '@cc/protocol'
+import type { ApprovalDecision, QuestionAnswer } from '@cc/protocol'
 import type { SessionCards } from './port.js'
 import { session, MERGE } from '../../links/routes.js'
 
 type CardsContext = {
   readonly inputs: {
-    respondApproval(sessionId: string, requestId: string, decision: ApprovalDecision, scope?: ApprovalScope, matcher?: string): boolean
+    respondApproval(sessionId: string, requestId: string, decision: ApprovalDecision): boolean
     answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): void
   }
   readonly cards: Pick<SessionCards, 'approvalRules'>
@@ -15,7 +15,7 @@ export const DECLARATIONS: readonly Declaration<CardsContext>[] = [
   declare('agents.respondApproval', {
     rights: 'window',
     route: session(),
-    handler: async ({ sessionId, requestId, decision, scope, matcher }, { inputs }) => ({ ok: true, used: inputs.respondApproval(sessionId, requestId, decision, scope, matcher) }),
+    handler: async ({ sessionId, requestId, decision }, { inputs }) => ({ ok: true, used: inputs.respondApproval(sessionId, requestId, decision) }),
   }),
   declare('agents.answerQuestion', {
     rights: 'window',

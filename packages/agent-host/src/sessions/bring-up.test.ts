@@ -29,6 +29,10 @@ async function world() {
       return Object.assign(h, change(h))
     })
   }
+  const nextStepFails = () =>
+    void vi.spyOn(w.mgr.launches, 'rememberLaunchSettings').mockImplementationOnce(() => {
+      throw new Error('the disk is full')
+    })
   const appLink = () => {
     const close = vi.fn()
     vi.spyOn(w.mgr.apps, 'appsFor').mockReturnValue({ servers: () => [], close } as never)
@@ -59,14 +63,8 @@ async function world() {
       changes.forEach(trust)
       return {}
     })
-  return { ...w, start, asleep, nextHandle, appLink, discardOnceEnded, nothingOf, wake, hung, live, trust, trustAsItStarts }
+  return { ...w, start, asleep, nextStepFails, nextHandle, appLink, discardOnceEnded, nothingOf, wake, hung, live, trust, trustAsItStarts }
 }
-
-const refusesRules = () => ({
-  applyRules: () => {
-    throw new Error('the rules did not fit')
-  },
-})
 
 describe('a new session that does not come up leaves nothing', () => {
   it('when its tool never answers, it fails after 150 seconds, and a process that comes later is stopped', async () => {
@@ -160,9 +158,9 @@ describe('a new session that does not come up leaves nothing', () => {
   it('when a step after its process is up throws, the process is stopped and its row goes', async () => {
     const w = await world()
     const close = w.appLink()
-    w.nextHandle(refusesRules)
+    w.nextStepFails()
     w.events.length = 0
-    await expect(w.start()).rejects.toThrow('Could not start claude session: the rules did not fit')
+    await expect(w.start()).rejects.toThrow('Could not start claude session: the disk is full')
     expect(w.adapter.last!.disposed).toBe(true)
     expect(close).toHaveBeenCalled()
     w.nothingOf()
@@ -273,14 +271,14 @@ describe('a session that does not wake is asleep as before', () => {
     const w = await world()
     const id = await w.asleep()
     let closed = false
+    w.nextStepFails()
     w.nextHandle(() => ({
-      ...refusesRules(),
       dispose: async () => {
         await new Promise((r) => setImmediate(r))
         closed = true
       },
     }))
-    expect(await w.wake(id)).toMatchObject({ resumed: false, reason: 'the rules did not fit' })
+    expect(await w.wake(id)).toMatchObject({ resumed: false, reason: 'the disk is full' })
     expect([closed, ...w.live(id)]).toEqual([true, false, false])
     expect(w.events.filter((e) => e.type === 'session_live')).toEqual([])
     expect(await w.wake(id)).toMatchObject({ resumed: true })

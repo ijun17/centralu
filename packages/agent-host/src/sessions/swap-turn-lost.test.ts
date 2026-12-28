@@ -25,9 +25,6 @@ class Handle implements SessionHandle {
     if (this.failSend) throw new Error('the tool takes no input')
     this.sent.push(text)
   }
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   async dispose() {}
 }

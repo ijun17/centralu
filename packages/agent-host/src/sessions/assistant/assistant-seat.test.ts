@@ -197,7 +197,7 @@ describe('over a whole host', () => {
       return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
     }
     async createSession(opts: CreateSessionOpts, _emit: EventSink): Promise<SessionHandle> {
-      return { sessionId: opts.sessionId, externalId: `ext-${opts.sessionId}`, send() {}, respondApproval: () => true, interrupt() {}, async dispose() {} }
+      return { sessionId: opts.sessionId, externalId: `ext-${opts.sessionId}`, send() {}, interrupt() {}, async dispose() {} }
     }
   }
 

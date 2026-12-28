@@ -39,9 +39,6 @@ class Handle implements SessionHandle {
     if (answers) this.listCommands = async () => [{ name: 'from-the-tool' }]
   }
   send() {}
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   async dispose() {}
 }

@@ -25,9 +25,6 @@ class Handle implements SessionHandle {
     return true
   }
   send() {}
-  respondApproval() {
-    return false
-  }
   interrupt() {}
   async dispose() {}
 }

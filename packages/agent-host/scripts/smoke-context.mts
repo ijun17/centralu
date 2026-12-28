@@ -9,7 +9,7 @@ await ensureToolPath()
 const cwd = mkdtempSync(join(tmpdir(), 'cc-ctx-'))
 const events: NormalizedEvent[] = []
 const adapter = new ClaudeAdapter({ userSettings: false })
-const h = await adapter.createSession({ sessionId: 'ctx-1', cwd, permissionPreset: 'auto' }, (e) => events.push(e))
+const h = await adapter.createSession({ sessionId: 'ctx-1', cwd }, (e) => events.push(e))
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const turns = ['Reply with exactly: A', 'Reply with exactly: B', 'Reply with exactly: C']

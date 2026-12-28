@@ -30,9 +30,6 @@ class Handle implements SessionHandle {
   send(text: string) {
     sentToAgent.set(this.sessionId, [...(sentToAgent.get(this.sessionId) ?? []), text])
   }
-  respondApproval() {
-    return false
-  }
   interrupt() {}
   async dispose() {}
 }

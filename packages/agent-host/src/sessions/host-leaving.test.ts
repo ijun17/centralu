@@ -22,9 +22,6 @@ class Handle implements SessionHandle {
     this.sent.push(text)
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   disposeGate: Promise<void> = Promise.resolve()
   async dispose() {

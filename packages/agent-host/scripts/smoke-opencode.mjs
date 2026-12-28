@@ -72,14 +72,11 @@ const session = await c1.call('agents.createSession', {
   projectId: project.id,
   cwd: TRUSTED,
   tool: TOOL,
-  permissionPreset: 'ask',
   initialPrompt: 'Remember the code word: heron. Run the shell command: echo smoke-opencode-1 . Then say done.',
 })
-const card = await c1.next((e) => e.sessionId === session.id && e.type === 'approval_request', 'approval card')
-check(/smoke-opencode-1/.test(JSON.stringify(card.detail)), 'O3 OpenCode asks before the command under ask, and the card names it', JSON.stringify(card.detail).slice(0, 80))
-await c1.call('agents.respondApproval', { sessionId: session.id, requestId: card.requestId, decision: 'allow' })
 await c1.next((e) => e.sessionId === session.id && e.type === 'turn_complete', 'turn end')
 const result = c1.events.find((e) => e.sessionId === session.id && e.type === 'tool_result' && /smoke-opencode-1/.test(e.output ?? e.summary ?? ''))
+check(!c1.events.some((e) => e.sessionId === session.id && e.type === 'approval_request'), 'O3 nothing was asked')
 check(!!result && result.ok, 'O3 the command ran and its output reads back ok', result ? `ok=${result.ok}` : 'no result with its output')
 check(c1.events.some((e) => e.sessionId === session.id && e.type === 'context_update'), 'O3 the context share is read (usage_update)')
 check(acpPidsOf(c1.host.pid).length === 1, 'O3 one agent process for the session')

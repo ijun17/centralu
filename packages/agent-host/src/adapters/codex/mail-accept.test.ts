@@ -32,7 +32,7 @@ beforeEach(() => {
   state.startRefused = null
 })
 
-const open = () => new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+const open = () => new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp' }, () => {})
 
 describe('a wake handed to Codex', () => {
   it('is accepted when turn/start answers, once, before the turn is recorded; a rejected turn/start fails it', async () => {

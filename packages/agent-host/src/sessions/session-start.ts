@@ -1,6 +1,6 @@
 import type { HostTenure, RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses } from './port.js'
 import type { SessionAccess } from './session-access.js'
-import type { SessionArchive, SessionCards, SessionContext, SessionHandoff } from './sub-modules.js'
+import type { SessionArchive, SessionContext, SessionHandoff } from './sub-modules.js'
 import { hookSession, type HookAnswer, type MiniappHookPort, type HookPart, type HookPort } from './hooks.js'
 import type { LaunchInputs } from './launch-inputs.js'
 import type { ToolRegistry } from './tool-registry.js'
@@ -34,7 +34,6 @@ export type SessionStartsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor' | 'folderNotBeingRemoved' | 'openSession'>
   readonly archive: Pick<SessionArchive, 'trash'>
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'lateTexts' | 'startTexts'>
-  readonly cards: Pick<SessionCards, 'approvalRules'>
   readonly context: Pick<SessionContext, 'autoCompactPlan'>
   readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent' | 'settleState' | 'turnStarts'>
   readonly externals: Pick<ExternalConversations, 'importHistory' | 'syncImportedHistory'>
@@ -368,7 +367,6 @@ export class SessionStarts {
       this.host.putHandle(id, handle)
       this.own().launches.rememberLaunchSettings(m, cwd)
       this.own().processes.running.set(id, launched)
-      handle.applyRules?.(this.own().cards.approvalRules.rulesFor(id, m.projectId))
       this.modules().usage.ledger.note(id, this.own().restartPolicy.restartReasons.get(id) ?? how.cause)
       if (this.own().restartPolicy.restartReasons.delete(id)) this.own().processes.noticeTrustRestart(id)
       this.own().restartPolicy.trustRestartNotice.delete(id)
@@ -435,7 +433,6 @@ export class SessionStarts {
       verbosity: launched.verbosity ?? undefined,
       serviceTier: launched.serviceTier ?? undefined,
       ...this.autoCompactFor(m),
-      permissionPreset: launched.permissionPreset,
       resumeExternalId: how.resumeExternalId ?? undefined,
       runningCost: this.own().launches.runningCostFor(m.id, !!how.resumeExternalId),
       openedWith: this.own().launches.openedWithFor(m.id, how.resumeExternalId),

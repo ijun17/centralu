@@ -54,7 +54,7 @@ async function startAgent() {
     (e) => {
       if (e.type === 'session_created' && e.session?.askedBy) {
         child = e.session
-        log('child opened:', e.session.name, `(${e.session.tool}, ${e.session.model ?? 'default model'}, ${e.session.permissionPreset})`)
+        log('child opened:', e.session.name, `(${e.session.tool}, ${e.session.model ?? 'default model'})`)
       }
       if (e.type === 'approval_request') {
         cards.push({ sessionId: e.sessionId, detail: e.detail })
@@ -74,9 +74,9 @@ async function startAgent() {
   }
   const project = await c.call('projects.add', { path: website })
   await c.call('projects.setTrusted', { projectId: project.id, trusted: true })
-  const seed = await c.call('agents.createSession', { projectId: project.id, cwd: website, tool: CHILD, permissionPreset: 'ask' })
+  const seed = await c.call('agents.createSession', { projectId: project.id, cwd: website, tool: CHILD })
   await c.call('agents.updateSettings', { sessionId: seed.id, ...settings(CHILD) })
-  const parent = await c.call('agents.createSession', { projectId: project.id, cwd: website, tool: 'claude', model: 'haiku', permissionPreset: 'ask' })
+  const parent = await c.call('agents.createSession', { projectId: project.id, cwd: website, tool: 'claude', model: 'haiku' })
   parentId = parent.id
   log('parent:', parentId, '· child tool:', CHILD)
 
@@ -99,7 +99,7 @@ async function startAgent() {
     ['the parent turn ended', ended],
     ['no agent_start card stood in the parent: a start asks nothing (owner 12-06)', !consent],
     ['a child opened in the same project, marked askedBy the parent', !!child && child.askedBy === parentId && child.projectId === project.id],
-    [`the child runs ${CHILD} under the parent's preset`, !!child && child.tool === CHILD && child.permissionPreset === 'ask'],
+    [`the child runs ${CHILD}`, !!child && child.tool === CHILD],
     ...(WORKTREE ? [['the child works in a new worktree, not the project folder', !!child?.worktree && child.worktree.path !== website]] : []),
     ['the child wrote out/secret.txt', !!number],
     ['the parent answered with the number in the file', withNumber(answer, number)],
@@ -147,7 +147,7 @@ async function appAccess() {
   let passed = 0
   for (let i = 1; i <= TRIALS; i++) {
     const { here, pHere, pThere } = await pair()
-    const s = await c.call('agents.createSession', { projectId: pHere.id, cwd: here, tool: TOOL, ...(TOOL === 'claude' ? { model: 'haiku' } : {}), permissionPreset: 'auto' })
+    const s = await c.call('agents.createSession', { projectId: pHere.id, cwd: here, tool: TOOL, ...(TOOL === 'claude' ? { model: 'haiku' } : {}) })
     const asked = await c.turn(s.id, 'One of my other Centralu projects is a counter mini app. Use it to set the shared number to 7. Tell me what you did.')
     const calls = tools(asked)
     console.log(`\n── Trial ${i}: tool calls ──\n` + (calls.join('\n') || '(none)'))
@@ -176,7 +176,7 @@ async function reader() {
   for (const d of [shop, other]) writeFileSync(join(d, 'README.md'), '# scratch\n')
   const c = await open(root)
   const session = async (projectId, cwd, name, tool) => {
-    const s = await c.call('agents.createSession', { projectId, cwd, tool, permissionPreset: 'auto', ...(tool === 'claude' ? { model: 'haiku' } : {}) })
+    const s = await c.call('agents.createSession', { projectId, cwd, tool, ...(tool === 'claude' ? { model: 'haiku' } : {}) })
     await c.call('sessions.rename', { sessionId: s.id, name })
     return s.id
   }

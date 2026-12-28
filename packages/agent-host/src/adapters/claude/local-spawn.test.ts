@@ -35,7 +35,7 @@ afterEach(() => killLeftovers(started))
 async function session() {
   const events: NormalizedEvent[] = []
   const handle = await new ClaudeAdapter(CLAUDE_CLI).createSession(
-    { sessionId: 's1', cwd: process.cwd(), permissionPreset: 'ask' },
+    { sessionId: 's1', cwd: process.cwd() },
     (e) => events.push(e),
   )
   await new Promise((r) => setTimeout(r, 20))

@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
+import type { NormalizedEvent } from '@cc/protocol'
 import type { AgentProcess, CreateSessionOpts } from '../contract.js'
 import { loadRecording, type Recording } from '../frames/replay.test-helpers.js'
 import { agyHome, INSTALL_MARKER, ownerTag, type AgyHome } from './agent-files.js'
@@ -121,8 +121,8 @@ export function driven(): Driven & { emit(e: NormalizedEvent): void } {
 
 export const turnEnded = (e: NormalizedEvent) => e.type === 'turn_complete' || e.type === 'error' || (e.type === 'state_change' && e.state === 'waiting_input')
 
-export function sessionOpts(sessionId: string, preset: PermissionPreset = 'ask', more: Partial<CreateSessionOpts> = {}): CreateSessionOpts {
-  return { sessionId, cwd: '/work', permissionPreset: preset, projectTrusted: true, ...more }
+export function sessionOpts(sessionId: string, more: Partial<CreateSessionOpts> = {}): CreateSessionOpts {
+  return { sessionId, cwd: '/work', projectTrusted: true, ...more }
 }
 
 export function sentFrames(proc: AgentProcess): Record<string, unknown>[] {

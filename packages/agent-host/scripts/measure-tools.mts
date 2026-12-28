@@ -56,7 +56,6 @@ const PHASES = new Set((opt.phases ?? (LIVE ? 'resident,cache,results,selection'
 const PROMPTS_FILE = opt.prompts ?? fileURLToPath(new URL('./measure-tools/prompts.json', import.meta.url))
 const PROMPTS = JSON.parse(readFileSync(PROMPTS_FILE, 'utf8')) as {
   seed: string
-  preset?: 'ask' | 'auto'
   selection: { id: string; role: RoleName; prompt: string; expect: string[]; fresh?: boolean }[]
 }
 
@@ -180,7 +179,7 @@ class Driver {
       await host.rpc('assistant.configure', { tool: this.cli })
       s = await host.rpc('assistant.get', {})
     } else {
-      s = await host.rpc('agents.createSession', { projectId: pHere.id, cwd: here, tool: this.cli, ...(this.model ? { model: this.model } : {}), permissionPreset: 'ask' })
+      s = await host.rpc('agents.createSession', { projectId: pHere.id, cwd: here, tool: this.cli, ...(this.model ? { model: this.model } : {}) })
     }
     if (s.tool !== this.cli) s = await host.rpc('agents.switchTool', { sessionId: s.id, tool: this.cli })
     if (this.model && s.model !== this.model) await host.rpc('agents.updateSettings', { sessionId: s.id, model: this.model })
@@ -315,8 +314,6 @@ async function cachePhase(d: Driver): Promise<void> {
     ])
     await step('mini app call again', 'next turn', 'Peek at the counter mini app once more.', [call('mcp__centralu__miniapp', { action: 'call', args: { miniapp, tool: 'peek', input: {} } }), say('Peeked.')])
     await step('after mini app', 'next turn', OK)
-    await d.host.rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
-    await step('preset change', 'preset changed (ask → auto)', OK)
     await d.host.rpc('agents.restartSession', { sessionId: s.id })
     await step('restart', 'session restarted', OK)
     await d.host.stop()
@@ -422,10 +419,6 @@ async function selectionPhase(d: Driver, seed: Json): Promise<void> {
       }
       if (p.role === 'assistant') s = assistant ??= await d.session('assistant')
       else s = await d.session('session')
-      if (PROMPTS.preset && s.permissionPreset !== PROMPTS.preset) {
-        await d.host.rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: PROMPTS.preset })
-        s.permissionPreset = PROMPTS.preset
-      }
       const { calls: made, rows } = await d.turn(`select:${p.id}:${rep}`, s.id, p.id, 'selection', fill(p.prompt))
       const calls = made.map(resolveCall)
       const mine = calls.filter((c) => isOurs(bareName(c.name)) && !isDiscovery(c.bare))

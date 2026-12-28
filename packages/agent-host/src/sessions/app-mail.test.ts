@@ -151,7 +151,6 @@ describe('run_agent — a session under the app, whose work is mail from it', ()
       const caller = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude', permissionPreset: preset })) as SessionInfo
       expect(brokerSaid(await callFromSession(caller, 'app-notes', { args: { task: 'Summarize.' } }))).toMatchObject({ isError: false })
       expect(agentsMade().at(-1), preset).toMatchObject({ appId: 'notes', permissionPreset: preset })
-      expect(claude.opened.at(-1)!.permissionPreset).toBe(preset)
     }
     await rt.call({ projectId, appId: 'notes' }, 'ask_broker', { mode: 'run', args: { task: 'From the screen.' } }, { kind: 'view' })
     expect(agentsMade().at(-1)).toMatchObject({ appId: 'notes', permissionPreset: 'auto' })
@@ -296,5 +295,4 @@ describe('run_agent — a session under the app, whose work is mail from it', ()
     expect(over).toMatchObject({ isError: true, text: 'run_agent failed: mail refused: too_long' })
     expect(agentsMade()).toEqual([])
   })
-
 })

@@ -20,9 +20,6 @@ class Handle implements SessionHandle {
     if (opts.resumeExternalId) this.externalId = opts.resumeExternalId
   }
   send() {}
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   async dispose() {
     for (const e of this.lastWords) this.emit(e)
@@ -133,7 +130,6 @@ describe('a restart held back by background work (#648)', () => {
     old.emit({ type: 'turn_complete', sessionId: id })
     await vi.waitFor(() => expect(b.claude.last).not.toBe(old))
     expect(old.disposed).toBe(true)
-    if (typeof settings === 'object') expect(b.claude.last.opts.permissionPreset).toBe('auto')
     if (settings === 'trust') expect(restart).toHaveBeenCalledWith(id, 'launch_settings')
     const said = settings === 'trust' ? ['npm run dev', 'new trust'] : ['npm run dev']
     await vi.waitFor(() => expect(notices(id)).toEqual(said.map((text) => expect.stringContaining(text))))

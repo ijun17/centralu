@@ -32,11 +32,11 @@ export function recordedSkillsList(): Record<string, unknown> {
 export const recordedNotifications = (scenario: string, method?: string): { method: string; params?: unknown }[] =>
   recordedFrames(scenario).flatMap((f) => (f.dir === 'in' && typeof f.msg.method === 'string' && f.msg.id === undefined && (method === undefined || f.msg.method === method) ? [{ method: f.msg.method, params: f.msg.params }] : []))
 
-export const recordedServerRequests = (scenario: string): { id: number | string; method: string; params?: unknown }[] =>
-  recordedFrames(scenario).flatMap((f) => (f.dir === 'in' && typeof f.msg.method === 'string' && (typeof f.msg.id === 'string' || typeof f.msg.id === 'number') ? [{ id: f.msg.id, method: f.msg.method, params: f.msg.params }] : []))
 
 export function recordedAnswers(scenario: string, method: string): { result?: Record<string, unknown>; error?: unknown }[] {
   const frames = recordedFrames(scenario)
   const asked = new Set(frames.flatMap((f) => (f.dir === 'out' && f.msg.method === method ? [String(f.msg.id)] : [])))
   return frames.flatMap((f) => (f.dir === 'in' && f.msg.method === undefined && asked.has(String(f.msg.id)) ? [{ result: f.msg.result as Record<string, unknown> | undefined, error: f.msg.error }] : []))
 }
+
+export const RECORDED_BEFORE = { 'thread/start': ['approvalPolicy', 'sandbox'], 'thread/resume': ['cwd', 'approvalPolicy', 'sandbox'] }

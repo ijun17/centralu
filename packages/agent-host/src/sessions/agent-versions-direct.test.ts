@@ -22,9 +22,6 @@ class Handle implements SessionHandle {
     emit({ type: 'agent_version', sessionId, version })
   }
   send() {}
-  respondApproval() {
-    return true
-  }
   interrupt() {}
   async dispose() {
     this.disposed = true

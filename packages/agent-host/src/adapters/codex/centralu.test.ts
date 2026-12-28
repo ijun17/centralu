@@ -52,7 +52,6 @@ async function replay(name: string) {
   const hostSent = (method: string) => recordedFrames(name).flatMap((f) => (f.dir === 'out' && f.msg.method === method ? [String(((f.msg.params as { input?: { text?: string }[] }).input ?? [])[0]?.text ?? '')] : []))
   const scenario: Scenario = {
     name,
-    preset: 'auto',
     run: (d) => host(d, spec, hostSent),
   }
   const folder = temporaryFolder('codex-centralu-')

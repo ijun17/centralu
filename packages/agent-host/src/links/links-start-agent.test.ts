@@ -219,7 +219,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       if (!r.ok) throw new Error(r.error)
       return r.sessionId
     }
-    const a = await begin('please approve the command')
+    const a = await begin('a question about the command')
     await remote.close()
     await eventually(() => status(hub) !== 'connected')
     const there = testHost(remoteStore, scriptedAdapters(), () => {})
@@ -229,7 +229,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     back.mgr.projects.creation.clonePlace = async (_git, into) => void execFileSync('git', ['clone', '-q', '--', hubFolder, into], { stdio: 'ignore' })
     await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesMail === true)
     await eventually(() => records().length === 0)
-    await begin('please approve this one too')
+    await begin('a question about this one too')
     expect(records()).toHaveLength(1)
     await hub.links.remove('m1')
     await eventually(() => records().length === 0)

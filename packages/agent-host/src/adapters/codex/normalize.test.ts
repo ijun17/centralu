@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { approvalDetailFrom, toCodexDecision } from './approvals.js'
 import { asObj } from '../../kernel/json-value.js'
 import { CodexChildTracker } from './child-tracker.js'
-import { fileChangesOf } from './items.js'
 import { CompactionMarks, normalizeNotification } from './normalize.js'
 import { __resetWarningsForTest, CodexRequestInputs } from './token-readings.js'
-import { recordedNotifications, recordedServerRequests } from './recorded.test-helpers.js'
+import { recordedNotifications } from './recorded.test-helpers.js'
 
 const S = 'sess-1'
 const n = (method: string, params?: unknown) => normalizeNotification(S, { method, params })
@@ -25,25 +23,25 @@ describe('streaming and tool calls', () => {
 
   it('a completed agentMessage closes with an empty chunk that names it, whether it was the words before a tool call or the final answer', () => {
     for (const phase of ['commentary', 'final_answer']) {
-      const { params, out } = real('approval', 'item/completed', (p) => dig(p, 'item.type') === 'agentMessage' && dig(p, 'item.phase') === phase)
+      const { params, out } = real('basic', 'item/completed', (p) => dig(p, 'item.type') === 'agentMessage' && dig(p, 'item.phase') === phase)
       expect(out).toEqual([{ type: 'message_delta', sessionId: S, role: 'assistant', text: '', messageId: dig(params, 'item.id') }])
     }
   })
 
   it('reasoning summaryTextDelta → reasoning_delta', () => {
-    const { params, out } = real('approval', 'item/reasoning/summaryTextDelta')
+    const { params, out } = real('basic', 'item/reasoning/summaryTextDelta')
     expect(out).toEqual([{ type: 'reasoning_delta', sessionId: S, text: dig(params, 'delta') }])
   })
 
   it('from the second paragraph on, the boundary becomes a blank line — there is nothing before the first paragraph', () => {
-    expect(real('approval', 'item/reasoning/summaryPartAdded').out).toEqual([])
+    expect(real('basic', 'item/reasoning/summaryPartAdded').out).toEqual([])
     expect(n('item/reasoning/summaryPartAdded', { itemId: 'rs-1', summaryIndex: 1 })).toEqual([
       { type: 'reasoning_delta', sessionId: S, text: '\n\n' },
     ])
   })
 
   it('the reasoning item on completed stays silent too (it would duplicate the delta)', () => {
-    expect(real('approval', 'item/completed', (p) => dig(p, 'item.type') === 'reasoning').out).toEqual([])
+    expect(real('basic', 'item/completed', (p) => dig(p, 'item.type') === 'reasoning').out).toEqual([])
   })
 
   it('turn/plan/updated → plan_update (the snapshot, unchanged)', () => {
@@ -88,14 +86,14 @@ describe('streaming and tool calls', () => {
   })
 
   it('the start of a commandExecution → tool_call (the full command text is the title)', () => {
-    const { params, out } = real('approval', 'item/started', (p) => dig(p, 'item.type') === 'commandExecution')
+    const { params, out } = real('long-command', 'item/started', (p) => dig(p, 'item.type') === 'commandExecution')
     expect(out).toMatchObject([
       {
         type: 'tool_call',
         sessionId: S,
         callId: dig(params, 'item.id'),
-        summary: { tool: 'Bash', title: "/bin/zsh -lc 'touch probe-1.txt'", paths: [] },
-        input: { command: "/bin/zsh -lc 'touch probe-1.txt'", cwd: dig(params, 'item.cwd') },
+        summary: { tool: 'Bash', title: "/bin/zsh -lc 'sleep 12 && echo long-done'", paths: [] },
+        input: { command: "/bin/zsh -lc 'sleep 12 && echo long-done'", cwd: dig(params, 'item.cwd') },
       },
     ])
   })
@@ -128,7 +126,7 @@ describe('streaming and tool calls', () => {
   })
 
   it('a declined command closes as not ok and says so (#843)', () => {
-    const { out } = real('approval', 'item/completed', (p) => dig(p, 'item.status') === 'declined')
+    const out = n('item/completed', { item: { type: 'commandExecution', id: 'e', command: 'ls', status: 'declined', aggregatedOutput: null, exitCode: null } })
     expect(out[0]).toMatchObject({ type: 'tool_result', ok: false, summary: '(declined)' })
     expect(out[0]).not.toHaveProperty('output')
   })
@@ -248,104 +246,7 @@ describe('one compaction marker per compaction (CompactionMarks)', () => {
   })
 })
 
-describe('approval request conversion (the basis for approving right from the banner)', () => {
-  it('a command approval → kind=command (a shape the banner can approve directly)', () => {
-    const asked = recordedServerRequests('approval').find((r) => r.method === 'item/commandExecution/requestApproval')!
-    expect(approvalDetailFrom(asked.method, asked.params as Record<string, unknown>)).toEqual({ kind: 'command', command: "/bin/zsh -lc 'touch probe-1.txt'", cwd: '<cwd>' })
-  })
-
-  it('a command approval that names its item in `item` is read the same', () => {
-    const d = approvalDetailFrom('item/commandExecution/requestApproval', {
-      item: { command: 'npm run build', cwd: '/tmp/p' },
-    })
-    expect(d).toEqual({ kind: 'command', command: 'npm run build', cwd: '/tmp/p' })
-  })
-
-  it('a file-edit approval → kind=file_edit with the changes of the item it names (branches to "needs review" since the diff must be seen)', () => {
-    const d = approvalDetailFrom(
-      'item/fileChange/requestApproval',
-      { threadId: 't', turnId: 'u', itemId: 'fc', startedAtMs: 1, reason: null, grantRoot: null },
-      [
-        { path: 'a.ts', diff: '+x' },
-        { path: 'b.ts', diff: '-y' },
-      ],
-    )
-    expect(d).toEqual({ kind: 'file_edit', path: 'a.ts', diffPreview: 'a.ts\n+x\n\nb.ts\n-y', multi: true })
-  })
-
-  it('a file-edit approval whose item is unknown says (no path) rather than an empty path (#169)', () => {
-    const d = approvalDetailFrom('item/fileChange/requestApproval', { threadId: 't', turnId: 'u', itemId: 'gone', startedAtMs: 1 })
-    expect(d).toEqual({ kind: 'file_edit', path: '(no path)', diffPreview: '', multi: false })
-  })
-
-  it('the older applyPatchApproval builds its card from fileChanges, keyed by path (#169)', () => {
-    const d = approvalDetailFrom('applyPatchApproval', {
-      conversationId: 't',
-      callId: 'c',
-      fileChanges: {
-        'src/a.ts': { type: 'update', unified_diff: '@@ -1 +1 @@\n-a\n+b\n', move_path: null },
-        'src/new.ts': { type: 'add', content: 'export {}\n' },
-      },
-      reason: null,
-      grantRoot: null,
-    })
-    expect(d).toEqual({
-      kind: 'file_edit',
-      path: 'src/a.ts',
-      diffPreview: 'src/a.ts\n@@ -1 +1 @@\n-a\n+b\n\n\nsrc/new.ts\nexport {}\n',
-      multi: true,
-    })
-  })
-
-  it('reads a list where an object was meant as empty, not as files named 0, 1, … (#850)', () => {
-    const d = approvalDetailFrom('applyPatchApproval', { fileChanges: [{ type: 'update', unified_diff: '-a\n+b\n' }] })
-    expect(d).toEqual({ kind: 'file_edit', path: '(no path)', diffPreview: '', multi: false })
-  })
-
-  it('keeps what a command approval says beyond its command: the network host, stdin, the reason', () => {
-    expect(
-      approvalDetailFrom('item/commandExecution/requestApproval', {
-        kind: 'command',
-        threadId: 't', turnId: 'u', itemId: 'i', startedAtMs: 1, environmentId: null,
-        reason: 'needs network access to fetch the docs',
-        networkApprovalContext: { host: 'docs.example.com', protocol: 'https' },
-        command: null,
-        cwd: '/tmp/p',
-      }),
-    ).toEqual({
-      kind: 'command',
-      command: '',
-      cwd: '/tmp/p',
-      reason: 'needs network access to fetch the docs',
-      network: { host: 'docs.example.com', protocol: 'https' },
-    })
-    expect(
-      approvalDetailFrom('item/commandExecution/requestApproval', { kind: 'writeStdin', command: 'y', cwd: '/tmp/p' }),
-    ).toEqual({ kind: 'command', command: 'y', cwd: '/tmp/p', stdin: true })
-  })
-
-  it("keeps a single file change's kind: a delete, a move, a new file", () => {
-    const one = (kind: Record<string, unknown>) =>
-      approvalDetailFrom('item/fileChange/requestApproval', { itemId: 'fc' }, fileChangesOf({ changes: [{ path: 'a.ts', kind, diff: '-a' }] }))
-    expect(one({ type: 'delete' })).toMatchObject({ path: 'a.ts', change: 'delete' })
-    expect(one({ type: 'update', move_path: 'b.ts' })).toMatchObject({ change: 'move', movePath: 'b.ts' })
-    expect(one({ type: 'update', move_path: null })).toMatchObject({ change: 'update' })
-    expect(one({ type: 'add' })).toMatchObject({ change: 'add' })
-    expect(approvalDetailFrom('applyPatchApproval', { fileChanges: { 'old.ts': { type: 'delete', content: 'x' } } })).toMatchObject({ path: 'old.ts', change: 'delete' })
-  })
-
-  it('an unknown approval kind becomes other (leaves the judgment to the person)', () => {
-    expect(approvalDetailFrom('item/unknown/requestApproval', { x: 1 })).toMatchObject({ kind: 'other' })
-  })
-})
-
-describe('approval decision mapping (the ones we use, out of the six confirmed in M0)', () => {
-  it('allow, deny, always allow', () => {
-    expect(toCodexDecision('allow')).toBe('accept')
-    expect(toCodexDecision('deny')).toBe('decline')
-    expect(toCodexDecision('always')).toBe('acceptForSession')
-  })
-
+describe('token usage', () => {
   describe('the context window comes from modelContextWindow', () => {
     const notification = {
       method: 'thread/tokenUsage/updated',

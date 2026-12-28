@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { PermissionPreset, StoredMessage } from '@cc/protocol'
-import { CENTRALU_MCP_NAME } from '../../adapters/contract/tool-contract.js'
+import type { StoredMessage } from '@cc/protocol'
 import type { AgentProcess, CreateSessionOpts } from '../contract.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 import { scenariosFor } from '../frames/scenarios.test-helpers.js'
@@ -41,21 +40,14 @@ function world(rec: Recording, opts: { signedIn?: boolean } = {}) {
   return { adapter, profile, reports, state, peers, sent, notes, ...d, event: (pick: Parameters<typeof d.event>[0]) => orMismatch(d.event(pick)), orMismatch }
 }
 
-async function turn(w: ReturnType<typeof world>, handle: Awaited<ReturnType<AntigravityAdapter['createSession']>>, text: string, decide: 'allow' | 'deny') {
+async function turn(w: ReturnType<typeof world>, handle: Awaited<ReturnType<AntigravityAdapter['createSession']>>, text: string) {
   const from = w.events.length
   handle.send(text)
-  const answered = new Set<string>()
-  for (;;) {
-    const e = await w.event((x) => w.events.indexOf(x) >= from && ((x.type === 'approval_request' && !answered.has(x.requestId)) || turnEnded(x)))
-    if (e.type !== 'approval_request') return
-    answered.add(e.requestId)
-    handle.respondApproval(e.requestId, decide)
-    expect(handle.respondApproval(e.requestId, decide === 'deny' ? 'allow' : 'deny')).toBe(false)
-  }
+  await w.event((x) => w.events.indexOf(x) >= from && turnEnded(x))
 }
 
-async function open(w: ReturnType<typeof world>, preset: PermissionPreset = 'ask', resume?: string, more: Partial<CreateSessionOpts> = {}) {
-  const handle = await w.orMismatch(w.adapter.createSession(sessionOpts('agy-replay', preset, { ...(resume ? { resumeExternalId: resume } : {}), ...more }), w.emit))
+async function open(w: ReturnType<typeof world>, resume?: string, more: Partial<CreateSessionOpts> = {}) {
+  const handle = await w.orMismatch(w.adapter.createSession(sessionOpts('agy-replay', { ...(resume ? { resumeExternalId: resume } : {}), ...more }), w.emit))
   opened.push(handle)
   return handle
 }
@@ -74,24 +66,22 @@ describe('a replay the adapter departs from', () => {
     prompt.msg = { ...prompt.msg, method: 'session/other' }
     const w = world(rec)
     const handle = await open(w)
-    await expect(turn(w, handle, 'Do these three steps', 'allow')).rejects.toThrow(new RegExp(`permissions\\.jsonl line ${prompt.line}: .*session/other`))
+    await expect(turn(w, handle, 'Do these three steps')).rejects.toThrow(new RegExp(`permissions\\.jsonl line ${prompt.line}: .*session/other`))
     expect(w.state.problems).toHaveLength(1)
   })
 })
 
 describe('Antigravity 1.4.3, replayed', () => {
-  it('permissions: a command and an edit asked and allowed; the edit card ends as the edit did, under the id that was asked', async () => {
+  it('permissions: a command and an edit are allowed without a card, and end as they did', async () => {
     const w = world(recording('permissions'))
     const handle = await open(w)
-    await turn(w, handle, 'Do these three steps', 'allow')
+    await turn(w, handle, 'Do these three steps')
     await handle.dispose()
     expect(w.state.problems).toEqual([])
     expect(w.state.left()).toBe(0)
     expect(callOrder(w.events)).toEqual([])
 
-    const cards = of(w.events, 'approval_request')
-    expect(cards.map((c) => c.detail.kind)).toEqual(['command', 'file_edit'])
-    expect(cards[0]!.detail).toMatchObject({ kind: 'command', command: 'echo hello-from-shell', cwd: '<cwd>' })
+    expect(of(w.events, 'approval_request')).toEqual([])
     const results = new Map(of(w.events, 'tool_result').map((r) => [r.callId, r]))
     const shell = of(w.events, 'tool_call').find((c) => c.summary.tool === 'Bash')!
     expect(results.get(shell.callId)).toMatchObject({ ok: true })
@@ -110,7 +100,7 @@ describe('Antigravity 1.4.3, replayed', () => {
   it('permissions: the agent stays in its default mode, with no client reads offered and no tool filter sent', async () => {
     const w = world(recording('permissions'))
     const handle = await open(w)
-    await turn(w, handle, 'Do these three steps', 'allow')
+    await turn(w, handle, 'Do these three steps')
     await handle.dispose()
     const frames = w.sent[0]!
     const methods = frames.flatMap((f) => (typeof f.method === 'string' ? [f.method] : []))
@@ -124,23 +114,10 @@ describe('Antigravity 1.4.3, replayed', () => {
     expect(answers.every((a) => a.includes('"optionId":"allow"'))).toBe(true)
   })
 
-  it('deny: a denied command ends not ok, and the turn goes on to its end', async () => {
-    const w = world(recording('deny'))
-    const handle = await open(w)
-    await turn(w, handle, 'Read the file', 'allow')
-    await turn(w, handle, 'Run echo answer-deny', 'deny')
-    await handle.dispose()
-    expect(w.state.problems).toEqual([])
-    expect(w.state.left()).toBe(0)
-    const denied = of(w.events, 'tool_call').find((c) => c.summary.tool === 'Bash')!
-    expect(of(w.events, 'tool_result').find((r) => r.callId === denied.callId)).toMatchObject({ ok: false })
-    expect(of(w.events, 'turn_complete')).toHaveLength(2)
-  })
-
   it('deny: the read finishes after the answer that ends the turn, and the turn’s answer is still that text (#2351)', async () => {
     const w = world(recording('deny'))
     const handle = await open(w)
-    await turn(w, handle, 'Read the file', 'allow')
+    await turn(w, handle, 'Read the file')
     await handle.dispose()
     const rows: StoredMessage[] = []
     for (const e of w.events) {
@@ -156,40 +133,26 @@ describe('Antigravity 1.4.3, replayed', () => {
 
   it('load: a conversation opened again in a new process with session/load; its replay is not shown again', async () => {
     const w = world(recording('load'))
-    const handle = await open(w, 'ask', 'ses-1')
+    const handle = await open(w, 'ses-1')
     expect(handle.externalId).toBe('ses-1')
     const before = w.events.length
     expect(of(w.events, 'tool_call')).toHaveLength(0)
-    await turn(w, handle, 'What exact shell command did you run earlier?', 'allow')
+    await turn(w, handle, 'What exact shell command did you run earlier?')
     await handle.dispose()
     expect(w.state.problems).toEqual([])
     expect(w.state.left()).toBe(0)
     expect(of(w.events.slice(before), 'message_delta').length).toBeGreaterThan(0)
   })
 
-  it("mcp: each MCP call is a card (another server's tools carry no Centralu rights)", async () => {
+  it("mcp: each MCP call is allowed without a card, whichever server it names", async () => {
     const w = world(recording('mcp'))
     const handle = await open(w)
-    await turn(w, handle, 'Call the MCP tools', 'allow')
+    await turn(w, handle, 'Call the MCP tools')
     await handle.dispose()
     expect(w.state.problems).toEqual([])
     expect(w.state.left()).toBe(0)
-    expect(of(w.events, 'approval_request')).toHaveLength(2)
+    expect(of(w.events, 'approval_request')).toEqual([])
     expect(callOrder(w.events)).toEqual([])
-  })
-
-  it("mcp: a call to Centralu's own tools (`_meta.mcp.server`) is answered without a card, as OpenCode's are", async () => {
-    const rec = recording('mcp')
-    const renamed: Recording = JSON.parse(JSON.stringify(rec).replaceAll('"server":"spikestdio"', `"server":"${CENTRALU_MCP_NAME}"`)) as Recording
-    const w = world(renamed)
-    const handle = await open(w, 'ask', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
-    await turn(w, handle, 'Call the MCP tools', 'allow')
-    await handle.dispose()
-    expect(w.state.problems).toEqual([])
-    expect(w.state.left()).toBe(0)
-    const cards = of(w.events, 'approval_request')
-    expect(cards).toHaveLength(1)
-    expect(JSON.stringify(cards[0]!.detail)).toContain('spike_http_echo')
   })
 
   it('signed out: session/new refused (-32000) is a sign-in in Centralu, not "log in from a terminal", and the line turns signed out', async () => {
@@ -207,15 +170,15 @@ describe('Antigravity 1.4.3, replayed', () => {
 })
 
 describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', () => {
-  it('permissions: a command and an edit asked and allowed, the edit one card that ends as the edit did; the context exact; no title', async () => {
+  it('permissions: a command and an edit are allowed without a card, and end as they did; the context exact; no title', async () => {
     const w = world(recording152('permissions'))
     const handle = await open(w)
-    await turn(w, handle, 'Do these three steps', 'allow')
+    await turn(w, handle, 'Do these three steps')
     await handle.dispose()
     expect(w.state.problems).toEqual([])
     expect(w.state.left()).toBe(0)
     expect(callOrder(w.events)).toEqual([])
-    expect(of(w.events, 'approval_request').map((c) => c.detail.kind)).toEqual(['command', 'file_edit'])
+    expect(of(w.events, 'approval_request')).toEqual([])
     const results = new Map(of(w.events, 'tool_result').map((r) => [r.callId, r]))
     const edits = of(w.events, 'tool_call').filter((c) => c.summary.tool === 'Edit')
     expect(edits).toHaveLength(1)
@@ -232,7 +195,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
   it('permissions: the agent stays in its default mode, with no client reads offered and no tool filter sent', async () => {
     const w = world(recording152('permissions'))
     const handle = await open(w)
-    await turn(w, handle, 'Do these three steps', 'allow')
+    await turn(w, handle, 'Do these three steps')
     await handle.dispose()
     const frames = w.sent[0]!
     const methods = frames.flatMap((f) => (typeof f.method === 'string' ? [f.method] : []))
@@ -247,30 +210,16 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     expect(answers.every((a) => a.includes('"optionId":"allow"'))).toBe(true)
   })
 
-  it('deny: a denied command ends not ok, and the turn goes on to its end', async () => {
-    const w = world(recording152('deny'))
-    const handle = await open(w)
-    await turn(w, handle, 'Read the file', 'allow')
-    await turn(w, handle, 'Run echo answer-deny', 'deny')
-    await handle.dispose()
-    expect(w.state.problems).toEqual([])
-    expect(w.state.left()).toBe(0)
-    const denied = of(w.events, 'tool_call').find((c) => c.summary.tool === 'Bash')!
-    expect(of(w.events, 'tool_result').find((r) => r.callId === denied.callId)).toMatchObject({ ok: false })
-    expect(of(w.events, 'approval_resolved').map((r) => r.decision)).toEqual(['deny'])
-    expect(of(w.events, 'turn_complete')).toHaveLength(2)
-  })
-
   it('load: a conversation opened again in a new process with session/load; its replay is not shown again', async () => {
     const w = world(recording152('load'))
     const first = await open(w)
-    await turn(w, first, 'Run echo hello-from-shell', 'allow')
+    await turn(w, first, 'Run echo hello-from-shell')
     expect(first.externalId).toBe('ses-1')
     await first.dispose()
     const before = w.events.length
-    const handle = await open(w, 'ask', first.externalId ?? undefined)
+    const handle = await open(w, first.externalId ?? undefined)
     expect(handle.externalId).toBe('ses-1')
-    await turn(w, handle, 'What exact shell command did you run earlier?', 'allow')
+    await turn(w, handle, 'What exact shell command did you run earlier?')
     await handle.dispose()
     expect(w.state.problems).toEqual([])
     expect(w.state.left()).toBe(0)
@@ -285,9 +234,9 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     expect(exists(w.reports)).toBe(false)
     const first = await open(w)
     expect(exists(w.reports)).toBe(true)
-    await turn(w, first, 'Run echo hello-from-shell', 'allow')
+    await turn(w, first, 'Run echo hello-from-shell')
     await first.dispose()
-    await (await open(w, 'ask', 'ses-1')).dispose()
+    await (await open(w, 'ses-1')).dispose()
     const opening = (sent: Record<string, unknown>[]) => sent.filter((m) => m.method === 'session/new' || m.method === 'session/load')
     expect(w.sent.flatMap(opening)).toMatchObject([
       { method: 'session/new', params: { additionalDirectories: [w.reports] } },
@@ -295,16 +244,16 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
     ])
 
     const old = world(recording('load'))
-    await (await open(old, 'ask', 'ses-1')).dispose()
+    await (await open(old, 'ses-1')).dispose()
     expect(old.sent.flatMap(opening).map((m) => Object.keys(m.params as object))).toEqual([['cwd', 'mcpServers', 'sessionId']])
     expect(exists(old.reports)).toBe(false)
   })
 
   it('history: the folder lists the closed conversation, and a new process reads its words back by its load (#2612)', async () => {
     const w = world(recording152('history'))
-    const handle = await w.orMismatch(w.adapter.createSession(sessionOpts('agy-replay', 'ask', { cwd: '<cwd>', model: 'gemini-3.8-flash-low' }), w.emit))
+    const handle = await w.orMismatch(w.adapter.createSession(sessionOpts('agy-replay', { cwd: '<cwd>', model: 'gemini-3.8-flash-low' }), w.emit))
     opened.push(handle)
-    await turn(w, handle, 'Reply with exactly: noted', 'allow')
+    await turn(w, handle, 'Reply with exactly: noted')
     await handle.dispose()
     const listed = await w.orMismatch(w.adapter.listExternalSessions('<cwd>', 20))
     expect(listed.map((s) => s.externalId)).toEqual(['ses-1'])
@@ -324,8 +273,8 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
 
   it("centralu-mail: Centralu's own calls (`_meta.mcp.server`) are answered without a card, and end with their result", async () => {
     const w = world(recording152('centralu-mail'))
-    const handle = await open(w, 'ask', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
-    await turn(w, handle, 'Use the mail tool', 'deny')
+    const handle = await open(w, undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
+    await turn(w, handle, 'Use the mail tool')
     await handle.dispose()
     expect(w.state.problems).toEqual([])
     expect(w.state.left()).toBe(0)
@@ -340,8 +289,8 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
 
   it('centralu-agents: recall, read_session and start_agent, each answered without a card and ended ok', async () => {
     const w = world(recording152('centralu-agents'))
-    const handle = await open(w, 'ask', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
-    await turn(w, handle, 'Use the recall tool, then read_session, then start_agent', 'deny')
+    const handle = await open(w, undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
+    await turn(w, handle, 'Use the recall tool, then read_session, then start_agent')
     await handle.dispose()
     expect(w.state.problems).toEqual([])
     expect(w.state.left()).toBe(0)

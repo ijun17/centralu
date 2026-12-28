@@ -17,7 +17,6 @@ async function replay(name: string) {
   const spec = CLAUDE_CENTRALU_SCENARIOS.find((s) => s.name === name)!
   const scenario: Scenario = {
     name,
-    preset: 'auto',
     async run(d) {
       for (const raw of spec.turns) {
         const text = raw.replaceAll('{other}', 'frames-record-other')

@@ -79,10 +79,10 @@ describe('the launch settings a session runs with, when its project is given tru
     expect(adapter.handleOf(id)).toBe(old)
   })
 
-  it('wait for a working turn and its approval before they restart it, and the conversation goes on', async () => {
+  it('wait for a working turn and its card before they restart it, and the conversation goes on', async () => {
     const { id, old, giveTrust } = await started()
     await rpc('agents.send', { sessionId: id, text: 'work' })
-    old.emitApproval('held-card')
+    void mgr.cards.hostCards.askHost(id, { kind: 'other', raw: 'May I?' }, undefined, { requestId: 'held-card' })
     adapter.launchFingerprint = 'v2'
 
     await giveTrust()
@@ -169,7 +169,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect(card(orc.id)).toBeUndefined()
   })
 
-  it('ask: raises a card first, and relaunches only after the person allows; "always" covers the next apply', async () => {
+  it('ask: raises a card first, and relaunches only after the person allows', async () => {
     const w = windowWith({ ready: true })
     const orc = await assistantAt('ask')
 
@@ -185,15 +185,6 @@ describe('applying an installed update for the Assistant (#665)', () => {
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
     expect((await call).isError).toBeFalsy()
     expect(w.relaunches).toHaveLength(1)
-
-    const always = update(orc.id, 'apply')
-    await vi.waitFor(() => expect(card(orc.id)).toBeTruthy())
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'always', 'project')
-    expect((await always).isError).toBeFalsy()
-    expect((await update(orc.id, 'apply')).isError).toBeUndefined()
-    expect(card(orc.id)).toBeUndefined()
-    expect(w.relaunches).toHaveLength(3)
-    expect(w.asked.filter((e) => e.type === 'update_apply_go')).toHaveLength(3)
   })
 
   it("ask: an earlier install's always does not cover applying", async () => {

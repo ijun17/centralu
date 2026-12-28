@@ -8,11 +8,7 @@ packages/agent-host/src/adapters/claude/index.ts
 packages/agent-host/src/adapters/claude/local-spawn.test.ts
 packages/agent-host/src/adapters/claude/lsp-plugins.test.ts
 packages/agent-host/src/adapters/claude/lsp-plugins.ts
-packages/agent-host/src/adapters/claude/new-file.test.ts
-packages/agent-host/src/adapters/claude/new-file.ts
-packages/agent-host/src/adapters/claude/permissions.ts
 packages/agent-host/src/adapters/claude/project-trust.test.ts
-packages/agent-host/src/adapters/claude/session-cards.ts
 packages/agent-host/src/adapters/claude/surface.test.ts
 packages/agent-host/src/adapters/claude/surface.ts
 packages/agent-host/src/adapters/claude/tool-prefix.test.ts
@@ -55,8 +51,6 @@ packages/agent-host/src/adapters/images.ts
 packages/agent-host/src/adapters/local-process-spawned-at.test.ts
 packages/agent-host/src/adapters/local-process.test.ts
 packages/agent-host/src/adapters/local-process.ts
-packages/agent-host/src/adapters/opencode/config-files.test.ts
-packages/agent-host/src/adapters/opencode/config-files.ts
 packages/agent-host/src/adapters/opencode/surface.ts
 packages/agent-host/src/adapters/surface-read.test.ts
 packages/agent-host/src/app-secrets.test.ts
@@ -269,7 +263,6 @@ packages/agent-host/src/sessions/message-image.test.ts
 packages/agent-host/src/sessions/message-image.ts
 packages/agent-host/src/sessions/preferences-commands.test.ts
 packages/agent-host/src/sessions/remote/linked-sessions.test.ts
-packages/agent-host/src/sessions/rules.test.ts
 packages/agent-host/src/sessions/running-cost.test.ts
 packages/agent-host/src/sessions/session-apps-manager.test.ts
 packages/agent-host/src/sessions/session-apps.test-helpers.test.ts

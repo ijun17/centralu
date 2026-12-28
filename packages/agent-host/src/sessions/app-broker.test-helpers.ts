@@ -50,7 +50,6 @@ export class WorldTimers {
 export class FakeHandle implements SessionHandle {
   readonly externalId: string
   readonly sent: string[] = []
-  readonly answered: { requestId: string; decision: string }[] = []
   interrupted = false
   disposed = false
   closing: Promise<void> | null = null
@@ -67,10 +66,6 @@ export class FakeHandle implements SessionHandle {
   send(text: string) {
     this.sent.push(text)
     this.timers.after(this.answerDelayMs, () => this.onSend(this, text))
-  }
-  respondApproval(requestId: string, decision: string) {
-    this.answered.push({ requestId, decision })
-    return true
   }
   interrupt() {
     this.interrupted = true

@@ -36,9 +36,6 @@ class Handle implements SessionHandle {
   finish() {
     this.emit({ type: 'turn_complete', sessionId: this.sessionId })
   }
-  respondApproval() {
-    return true
-  }
   interrupt() {
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })
   }

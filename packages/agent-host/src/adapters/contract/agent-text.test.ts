@@ -25,7 +25,6 @@ const TOOLS: { name: ToolName; told: (opts: CreateSessionOpts) => string | undef
           opts,
           executablePath: undefined,
           servers: {},
-          permissionOptions: { permissionMode: 'default' },
           codeIntelligence: {},
           spawn: () => {
             throw new Error('not started')
@@ -44,7 +43,7 @@ const TOOLS: { name: ToolName; told: (opts: CreateSessionOpts) => string | undef
 ]
 
 const tools = { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) } satisfies SessionToolCalls
-const bare: CreateSessionOpts = { sessionId: 's1', cwd: '/work', permissionPreset: 'ask' }
+const bare: CreateSessionOpts = { sessionId: 's1', cwd: '/work' }
 const served: CreateSessionOpts = { ...bare, centraluTools: tools, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
 
 describe('the text a session is told', () => {

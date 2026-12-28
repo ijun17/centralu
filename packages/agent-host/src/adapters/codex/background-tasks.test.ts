@@ -61,7 +61,7 @@ const launched = [status(CHILD, 'idle'), spawned, status(CHILD, 'active'), ['tur
 
 async function session() {
   const events: NormalizedEvent[] = []
-  const handle = await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+  const handle = await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp' }, (e) => events.push(e))
   const notify = (steps: readonly (readonly [string, unknown])[]) => {
     for (const [method, params] of steps) state.handlers!.onNotification({ method, params })
   }

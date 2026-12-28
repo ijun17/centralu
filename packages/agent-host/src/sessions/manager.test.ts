@@ -502,17 +502,15 @@ describe('while-alive facts are carried in the list', () => {
   it('an approval request is carried as pendingApproval, and cleared once resolved', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
-    const h = adapter.handleOf(s.id)!
-
-    h.emitApproval('req-1')
+    void mgr.cards.hostCards.askHost(s.id, { kind: 'other', raw: 'May I?' }, undefined, { requestId: 'req-1' })
     let m = await listed(s.id)
     expect(m.state).toBe('idle')
     expect(m.pendingApproval).toEqual({
       requestId: 'req-1',
-      detail: { kind: 'command', command: 'rm -rf node_modules', cwd: '/tmp' },
+      detail: { kind: 'other', raw: 'May I?' },
     })
 
-    h.respondApproval('req-1', 'allow')
+    mgr.inputs.respondApproval(s.id, 'req-1', 'allow')
     m = await listed(s.id)
     expect(m.pendingApproval).toBeNull()
   })
@@ -542,7 +540,7 @@ describe('while-alive facts are carried in the list', () => {
     const h = adapter.handleOf(s.id)!
     const emit = (e: NormalizedEvent) => (h as unknown as { emit: (e: NormalizedEvent) => void }).emit(e)
 
-    h.emitApproval('req-open')
+    void mgr.cards.hostCards.askHost(s.id, { kind: 'other', raw: 'May I?' }, undefined, { requestId: 'req-open' })
     emit({ type: 'question_request', sessionId: s.id, requestId: 'q-open', questions: [] })
     emit({ type: 'error', sessionId: s.id, error: { code: 'internal', message: 'boom', retryable: false } })
 
