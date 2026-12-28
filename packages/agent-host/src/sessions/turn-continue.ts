@@ -1,6 +1,6 @@
 import { durationText } from '../timing.js'
 import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE } from '../adapters/input-receipts.js'
-import { RATE_LIMITED, RETRY_LATER_REASONS, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
+import { RATE_LIMITED, retryLaterOf, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
 import { inTurn } from '../idle.js'
 import { autoContinueOf, errorMessage, type Interruption, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { HostTenure, SessionEvents } from './port.js'
@@ -8,7 +8,7 @@ import type { Stopped } from '../updates/port.js'
 import { apiAnswers } from './api-answers.js'
 import type { SessionContext } from './context/port.js'
 import type { SessionsModules } from './other-modules.js'
-import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE, unseenFrom } from './interruptions.js'
+import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE, limitSaid, unseenFrom } from './interruptions.js'
 import type { SessionTexts } from './session-texts.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 
@@ -66,11 +66,6 @@ const RETRY_NOW: Record<RetryLaterReason, string> = {
   [SERVER_OVERLOADED]: "The model's servers are at capacity",
   [RATE_LIMITED]: 'The provider is limiting how often requests are sent',
 }
-const isRetryLater = (reason: unknown): reason is RetryLaterReason => RETRY_LATER_REASONS.some((r) => r === reason)
-const retryReason = (data: unknown): RetryLaterReason | null => {
-  const reason = typeof data === 'object' && data !== null ? (data as { reason?: unknown }).reason : undefined
-  return isRetryLater(reason) ? reason : null
-}
 type StopWait = { cause: StopCause; tool: ToolName; at?: number; reset?: number; tries: number; phase: 'waiting' | 'due' | 'sending' | 'handed' }
 
 const endsHanded = (e: NormalizedEvent): boolean => e.type === 'error' || (e.type === 'session_live' && !e.live)
@@ -119,7 +114,7 @@ export class TurnContinue {
 
   hold(e: Extract<NormalizedEvent, { type: 'error' }>): NormalizedEvent {
     const id = e.sessionId
-    const reason = retryReason(e.error.data)
+    const reason = retryLaterOf(e.error.data)
     if (!id || !reason) return e
     const m = this.host.meta.get(id)
     if (!m || !inTurn(m.state) || this.own().tenure.disposing || this.own().context.selfCompaction.compactTurn(id) || this.held.get(id)?.phase === 'waiting') return e
@@ -156,7 +151,7 @@ export class TurnContinue {
     if (!endedTurn && e.type === 'limit_reached') return this.retime(m)
     if (!endedTurn || (i?.reason !== 'network' && i?.reason !== 'limit')) return
     const cause = i.reason
-    if (!this.settings()[cause] || (e.type === 'limit_reached' ? e.credits : m.limit?.credits) || this.own().tenure.disposing || this.own().context.selfCompaction.compactTurn(m.id)) return
+    if (!this.settings()[cause] || limitSaid(e, m.limit).credits || this.own().tenure.disposing || this.own().context.selfCompaction.compactTurn(m.id)) return
     const run = this.stopTries.get(m.id)
     const tries = run?.cause === cause ? run.n : 0
     if (tries >= MAX_TRIES[cause]) {
@@ -198,7 +193,7 @@ export class TurnContinue {
     if (e.type === 'turn_complete' || e.type === 'error' || e.type === 'limit_reached' || e.type === 'session_deleted' || (e.type === 'state_change' && e.state !== 'working')) this.cancelHeld(id)
     if (e.type === 'state_change' && e.state === 'working' && this.held.get(id)?.phase === 'waiting') this.cancelHeld(id)
     if (e.type === 'session_deleted') this.dropStop(id)
-    if (e.type === 'limit_reached' && e.credits && this.stops.get(id)?.cause === 'limit') this.stopContinue(id)
+    if (limitSaid(e, null).credits && this.stops.get(id)?.cause === 'limit') this.stopContinue(id)
     if (e.type !== 'turn_complete') return
     this.stopTries.delete(id)
     const tool = this.host.meta.get(id)?.tool

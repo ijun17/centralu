@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest'
 import type { AdapterCapabilities, NormalizedEvent } from '@cc/protocol'
 import { AcpAdapter } from './adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type PeerScript } from './fake-peer.test-helpers.js'
-import type { AcpProfile } from './profile.js'
+import type { AcpProfile, AcpToolShape } from './profile.js'
 
 const SID = 'ses-a'
 
 class FakeAdapter extends AcpAdapter {
   readonly tool = 'fake'
+}
+
+const refusalOf: NonNullable<AcpToolShape['refusalOf']> = (line, conversation) => {
+  const words = conversation === SID ? /^refused: (.+)$/.exec(line)?.[1] : undefined
+  return words ? { words, limit: { reason: 'usage_limit' } } : null
 }
 
 const profile: AcpProfile = {
@@ -17,7 +22,7 @@ const profile: AcpProfile = {
   launch: async () => ({ command: 'fake', args: ['acp'] }),
   detect: async () => ({ tool: 'fake', installed: true, loggedIn: true, detail: '' }),
   installedVersion: async () => '0.0.1',
-  shape: { refusalOf: (line, conversation) => (conversation === SID ? /^refused: (.+)$/.exec(line)?.[1] ?? null : null) },
+  shape: { refusalOf },
 }
 
 const script: PeerScript = (method) => {
@@ -63,7 +68,7 @@ describe('a provider refusal the tool only retries quietly', () => {
     expect(w.peer().methods().filter((m) => m === 'session/prompt')).toHaveLength(1)
     w.peer().release('session/prompt', { result: { stopReason } })
     const err = await w.event(isError)
-    expect(err).toMatchObject({ type: 'error', error: { code: 'internal', message: "Fake's model refused the turn: Free usage limit reached", retryable: false } })
+    expect(err).toMatchObject({ type: 'error', error: { code: 'internal', message: "Fake's model refused the turn: Free usage limit reached", retryable: false, data: { reason: 'usage_limit' } } })
     await w.peer().next((m) => isPrompt(m) && JSON.stringify(m).includes('again'))
     w.peer().release('session/prompt', { result: { stopReason: 'end_turn' } })
     await w.event((e) => e.type === 'turn_complete')
@@ -116,5 +121,21 @@ describe('a provider refusal the tool only retries quietly', () => {
     await w.event((e) => e.type === 'turn_complete')
     expect(w.events.some(isError)).toBe(false)
     expect(w.peer().methods()).not.toContain('session/cancel')
+  })
+
+  it('says the usage limit, but not when the person stopped the turn after the refusal: Centralu would continue what they stopped', async () => {
+    const said = async (stopped: boolean) => {
+      const w = await start()
+      w.handle.send('hello')
+      await w.peer().next(isPrompt)
+      w.peer().stderr.write('refused: Free usage limit reached\n')
+      await w.peer().next((m) => m.method === 'session/cancel')
+      if (stopped) w.handle.interrupt()
+      w.peer().release('session/prompt', { result: { stopReason: 'cancelled' } })
+      const err = await w.event(isError)
+      return err.type === 'error' ? err.error.data : null
+    }
+    expect(await said(false)).toEqual({ reason: 'usage_limit' })
+    expect(await said(true)).toBeUndefined()
   })
 })

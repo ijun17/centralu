@@ -3,7 +3,9 @@ import { asObj, jsonObject } from '../../kernel/json-value.js'
 import { isAcpToolKind } from '../acp/normalize.js'
 import type { RpcError } from '../acp/connection.js'
 import type { ToolCallFields } from '../acp/wire.js'
-import type { AcpMcpCall } from '../acp/profile.js'
+import { RATE_LIMITED } from '../overloaded.js'
+import { usageLimit } from '../usage-limit.js'
+import type { AcpMcpCall, TurnFailure } from '../acp/profile.js'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { centraluToolOfName } from '@cc/protocol'
 
@@ -45,10 +47,13 @@ export function grokListPartial(page: unknown): boolean {
   return read.success && read.data._meta['x.ai/partial'].conversations
 }
 
-export const GROK_RATE_LIMITED = -32003
+const GROK_RATE_LIMITED = -32003
 
-export function grokQuotaSpent(err: RpcError): boolean {
-  return `${err.message} ${JSON.stringify(err.data ?? '')}`.includes('subscription:free-usage-exhausted')
+export function grokFailure(err: RpcError): TurnFailure | null {
+  const paid = asObj(err.data).http_status === 402
+  if (err.code !== GROK_RATE_LIMITED && !paid) return null
+  const free = `${err.message} ${JSON.stringify(err.data ?? '')}`.includes('subscription:free-usage-exhausted')
+  return paid || free ? usageLimit(err.message, paid) : { reason: RATE_LIMITED }
 }
 
 export const GROK_OWN_NOTIFICATIONS: readonly string[] = [

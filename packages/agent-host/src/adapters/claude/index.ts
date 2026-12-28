@@ -122,6 +122,7 @@ export class ClaudeAdapter implements AgentAdapter {
     for (const q of ClaudeAdapter.liveQueries) last = q
     return last
   }
+  readonly takesCompactPoint = true
   readonly largestCompactTokens = CLAUDE_AUTO_COMPACT_MAX
   compactCommand(focus: string | null): string {
     return focus ? `/compact ${focus}` : '/compact'

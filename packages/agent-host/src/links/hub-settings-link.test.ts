@@ -81,7 +81,7 @@ describe('when agents compact on a linked machine (#1376)', () => {
     await eventually(() => hub.machine().status === 'connected')
     await eventually(() => machine.mgr.preferences.store.uiPreferences().autoCompact?.share === 0.5)
     const answer = await hub.router.handle('agents.autoCompact', { sessionId: 'm1.w1' })
-    expect(answer).toEqual({ controlled: true, share: 0.5, tokens: null })
+    expect(answer).toEqual({ controlled: true, share: 0.5, tokens: null, taken: false })
   })
 
   it('a machine from before the setting answers "Unknown method" to the menu, which means it applies nothing', async () => {

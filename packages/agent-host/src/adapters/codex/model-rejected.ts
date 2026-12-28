@@ -1,11 +1,12 @@
 import type { ProtocolError } from '@cc/protocol'
 import { asObj, str } from '../../kernel/json-value.js'
 import { retryLaterReason } from '../overloaded.js'
+import { saysPlanLimit, usageLimit, type UsageLimit } from '../usage-limit.js'
 
 const MODEL_REJECTED = 'model_rejected'
 
 export function modelRejection(message: string, errorInfo?: unknown): { model: string; reason: string } | null {
-  const kind = typeof errorInfo === 'string' ? errorInfo : errorInfo !== null && typeof errorInfo === 'object' ? Object.keys(errorInfo)[0] : undefined
+  const kind = errorInfoKind(errorInfo)
   if (kind !== undefined && kind !== 'badRequest' && kind !== 'modelNotFound' && kind !== 'other') return null
   const body = jsonBody(message)
   const error = asObj(body.error)
@@ -36,7 +37,8 @@ export function turnError(message: string, errorInfo?: unknown): ProtocolError {
   const rejected = modelRejection(message, errorInfo)
   if (!rejected) {
     const reason = retryLaterReason(errorInfo)
-    return { code: 'internal', message, retryable: true, ...(reason ? { data: { reason } } : {}) }
+    const data = reason ? { reason } : limitOf(message, errorInfo)
+    return { code: 'internal', message, retryable: true, ...(data ? { data } : {}) }
   }
   return {
     code: 'internal',
@@ -45,6 +47,16 @@ export function turnError(message: string, errorInfo?: unknown): ProtocolError {
     data: { reason: MODEL_REJECTED, model: rejected.model },
   }
 }
+
+function limitOf(message: string, errorInfo: unknown): UsageLimit | null {
+  const kind = errorInfoKind(errorInfo)
+  if (kind?.endsWith('SpendLimitExceeded')) return { reason: 'usage_limit', credits: true }
+  const planLimit = saysPlanLimit(message)
+  return planLimit || kind === 'usageLimitExceeded' ? usageLimit(message, !planLimit) : null
+}
+
+const errorInfoKind = (errorInfo: unknown): string | undefined =>
+  typeof errorInfo === 'string' ? errorInfo : errorInfo !== null && typeof errorInfo === 'object' ? Object.keys(errorInfo)[0] : undefined
 
 function jsonBody(message: string): Record<string, unknown> {
   const start = message.indexOf('{')

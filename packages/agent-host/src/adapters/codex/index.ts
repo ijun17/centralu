@@ -55,6 +55,7 @@ export class CodexAdapter implements AgentAdapter {
   apiUrl(): Promise<string> {
     return codexApiUrl()
   }
+  readonly takesCompactPoint = true
   readonly cacheBilling = 'openai' as const
   readonly contextAtRequest = true
   readonly surface = CODEX_SURFACE

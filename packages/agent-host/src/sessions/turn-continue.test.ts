@@ -112,7 +112,7 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
   })
 
   it.each([
-    ['a usage limit', { code: 'internal', message: 'You hit your usage limit', retryable: true }],
+    ['a usage limit', { code: 'internal', message: 'You hit your usage limit', retryable: true, data: { reason: 'usage_limit' } }],
     ['any other error', { code: 'internal', message: 'The model refused the request', retryable: true }],
   ] as const)('does not retry %s', async (_, error) => {
     const { a, id } = await working()

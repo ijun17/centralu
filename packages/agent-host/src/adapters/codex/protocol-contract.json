@@ -183,6 +183,12 @@
     "turn is asked for with no items and found by `inProgress`, and only an `active` thread is asked."
   ],
   "enumValues": {
+    "CodexErrorInfo": [
+      "usageLimitExceeded",
+      "apiKeySpendLimitExceeded",
+      "projectSpendLimitExceeded",
+      "organizationSpendLimitExceeded"
+    ],
     "TurnItemsView": [
       "full",
       "notLoaded"

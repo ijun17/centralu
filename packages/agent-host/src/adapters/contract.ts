@@ -173,6 +173,7 @@ export interface AgentAdapter {
   readonly contextAtRequest?: boolean
   readonly quietInput?: boolean
   readonly capabilities: AdapterCapabilities
+  readonly takesCompactPoint?: true
   readonly largestCompactTokens?: number
   compactCommand?(focus: string | null): string
   apiUrl?(): string | Promise<string>

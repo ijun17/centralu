@@ -68,7 +68,7 @@ export function wire(deps: ContextDeps): SessionContext {
     keep: settingThenKeep(settings),
   })
   const contextNudges = new ContextNudges({ session, hasCompactTool: (id) => mail().canReadMail(id), texts, window, setting, floor: (id) => selfCompaction.floor(id), nudge: nudgeFilling, notice })
-  const plan: SessionContext['autoCompactPlan'] = (m) => autoCompactPlan(setting(), modelWindows, m)
+  const plan: SessionContext['autoCompactPlan'] = (m) => ({ ...autoCompactPlan(setting(), modelWindows, m), taken: host.adapters.get(m.tool)?.takesCompactPoint === true })
   return {
     compact: (sessionId, focus, then) => selfCompaction.request(sessionId, focus, then),
     autoCompactPlan: plan,

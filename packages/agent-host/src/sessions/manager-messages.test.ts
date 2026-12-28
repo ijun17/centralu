@@ -711,7 +711,7 @@ describe('a stop the person has seen (#3098)', () => {
       h.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
       h.emitEvent({ type: 'limit_reached', sessionId: s.id })
       const { lastSeq, interruption } = await row()
-      const fails = () => h.emitEvent({ type: 'error', sessionId: s.id, error: { code: 'internal', message: 'You have hit your limit', retryable: false } })
+      const fails = () => h.emitEvent({ type: 'error', sessionId: s.id, error: { code: 'internal', message: 'You have hit your limit', retryable: false, data: { reason: 'usage_limit' } } })
       return { mark: { sessionId: s.id, seq: lastSeq, at: interruption!.at }, fails }
     }
     const first = await hitLimit(1_000)

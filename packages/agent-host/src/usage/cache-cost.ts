@@ -21,7 +21,8 @@ export type CacheTokens = {
   write1h?: number
 }
 
-export function cacheCost(billing: CacheBilling, model: string | null | undefined, t: CacheTokens, reportsWrites: boolean): { read: number; write: number } {
+export function cacheCost(billing: CacheBilling | undefined, model: string | null | undefined, t: CacheTokens, reportsWrites: boolean): { read: number; write: number } {
+  if (!billing) return { read: 0, write: 0 }
   const price = cachePrices(billing, model)
   const read = t.read * price.read
   if (!reportsWrites) return { read, write: t.input * price.write5m }

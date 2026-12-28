@@ -91,6 +91,7 @@ class EchoHandle implements SessionHandle {
   async dispose() {}
 }
 class EchoAdapter implements AgentAdapter {
+  readonly takesCompactPoint = true
   readonly sinks = new Map<string, EventSink>()
   readonly tool: ToolName = 'claude'
   readonly descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'npm i -g x', login: 'x login' }
@@ -877,7 +878,7 @@ describe.each([
     it('answers what the next start passes: the setting, and no tokens for a model whose window has not been read', async () => {
       const p = await aProject()
       const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
-      expect(await h.platform.agents.autoCompact({ sessionId: s.id })).toEqual({ controlled: true, share: 0.65, tokens: null })
+      expect(await h.platform.agents.autoCompact({ sessionId: s.id })).toEqual({ controlled: true, share: 0.65, tokens: null, taken: true })
     })
   })
 

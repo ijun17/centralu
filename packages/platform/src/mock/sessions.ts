@@ -191,7 +191,7 @@ export class SessionsMock {
     autoCompact: async ({ sessionId }) => {
       const c = DEFAULT_AUTO_COMPACT
       const window = this.store.sessions.get(sessionId)?.context?.window ?? null
-      return { controlled: c.controlled, share: c.share, tokens: c.controlled && window ? Math.round(window * c.share) : null }
+      return { controlled: c.controlled, share: c.share, tokens: c.controlled && window ? Math.round(window * c.share) : null, taken: true }
     },
     worktreeStatus: async ({ sessionId }) => {
       const s = this.store.sessions.get(sessionId)

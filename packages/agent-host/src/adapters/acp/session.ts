@@ -15,12 +15,11 @@ import { fileEditDetail, lineDiff, type FileChange } from '../file-changes.js'
 import { CardIds, PendingCards } from '../session-kit.js'
 import { followCentraluCalls } from '../tool-titles.js'
 import { UnmappedTypes } from '../unmapped.js'
-import { RATE_LIMITED } from '../overloaded.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
 import { currentEffortOf, currentModelOf, effortOptionOf } from './models.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
-import { readToolCall, type AcpToolShape, type SignInWanted } from './profile.js'
+import { readToolCall, type AcpToolShape, type Refusal, type SignInWanted } from './profile.js'
 import { KEPT_REPLAY_LINES, ReplayedHistory } from './history.js'
 import type { HistoryMessage } from '../contract.js'
 import { addTokens, NO_TOKENS } from '../token-usage.js'
@@ -109,7 +108,7 @@ type Turn = {
   used: number | null
   compacted: boolean
   costTotal: number | null
-  refusal: string | null
+  refusal: Refusal | null
   denied: boolean
 }
 
@@ -433,7 +432,7 @@ class AcpWire implements ToolWire {
 
   private async goneOr(err: unknown, id: string, canList: boolean): Promise<unknown> {
     const shape = this.deps.shape
-    if (!(err instanceof RpcError) || err.code === AUTH_REQUIRED || err.code === shape?.rateLimitCode || !canList) return err
+    if (!(err instanceof RpcError) || err.code === AUTH_REQUIRED || shape?.failureOf?.(err) || !canList) return err
     const page = async (cursor: string | undefined) => SessionList.parse(await this.conn.request('session/list', { cwd: this.opts.cwd, ...(cursor ? { cursor } : {}) }, 20_000))
     const listed = await listAllPages(page, shape?.listPartial).catch(() => null)
     if (!listed?.complete || listed.sessions.some((s) => s.sessionId === id)) return err
@@ -460,14 +459,16 @@ class AcpWire implements ToolWire {
 
   private onStderrLine(line: string): void {
     const turn = this.turn
-    const words = turn && !turn.refusal && !turn.core.stopAsked ? this.deps.shape?.refusalOf?.(line, this.conversation ?? '') : null
-    if (!turn || !words) return
-    turn.refusal = `${this.label}'s model refused the turn: ${words}`
+    const refusal = turn && !turn.refusal && !turn.core.stopAsked ? this.deps.shape?.refusalOf?.(line, this.conversation ?? '') : null
+    if (!turn || !refusal) return
+    turn.refusal = { ...refusal, words: `${this.label}'s model refused the turn: ${refusal.words}` }
     this.conn.notify('session/cancel', { sessionId: this.conversation })
   }
 
-  private refusedEnding(message: string): TurnEnding {
-    return { how: 'failed', error: { code: 'internal', message, retryable: false }, inputError: new Error(message) }
+  private refusedEnding({ words, limit }: Refusal, stopAsked: boolean): TurnEnding {
+    const error = { code: 'internal' as const, message: words, retryable: false }
+    if (stopAsked) return { how: 'failed', error, inputError: new Error(words) }
+    return { how: 'failed', error: { ...error, data: limit }, inputError: new Error(words) }
   }
 
   private async prompt(turn: Turn): Promise<void> {
@@ -486,7 +487,7 @@ class AcpWire implements ToolWire {
       result = PromptResult.parse(await answer)
     } catch (err) {
       if (turn.refusal) {
-        turn.core.end(this.refusedEnding(turn.refusal))
+        turn.core.end(this.refusedEnding(turn.refusal, turn.core.stopAsked))
         return
       }
       const failure = err instanceof Error ? err : new Error(String(err))
@@ -494,13 +495,12 @@ class AcpWire implements ToolWire {
         turn.core.end({ how: 'failed', error: { code: 'not_logged_in', message: failure.message, retryable: false }, inputError: failure })
         return
       }
-      const shape = this.deps.shape
-      const limited = !turn.core.stopAsked && failure instanceof RpcError && failure.code === shape?.rateLimitCode && !shape.quotaSpent?.(failure)
-      const error = { code: 'internal' as const, message: `${this.label}: ${failure.message}`, retryable: true, ...(limited ? { data: { reason: RATE_LIMITED } } : {}) }
+      const data = !turn.core.stopAsked && failure instanceof RpcError ? this.deps.shape?.failureOf?.(failure) : null
+      const error = { code: 'internal' as const, message: `${this.label}: ${failure.message}`, retryable: true, ...(data ? { data } : {}) }
       turn.core.end({ how: 'failed', error, inputError: failure })
       return
     }
-    turn.core.end(turn.refusal ? this.refusedEnding(turn.refusal) : this.endingOf(result, turn), () => this.endEvents(result, turn))
+    turn.core.end(turn.refusal ? this.refusedEnding(turn.refusal, turn.core.stopAsked) : this.endingOf(result, turn), () => this.endEvents(result, turn))
   }
 
   private endingOf(result: PromptResult, turn: Turn): TurnEnding {

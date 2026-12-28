@@ -115,15 +115,15 @@ describe('what a session is launched with', () => {
 
   it('what the session menu is told is what the next start passes (agents.autoCompact)', async () => {
     const s = await create()
-    expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toEqual({ controlled: true, share: 0.6, tokens: null })
+    expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toEqual({ controlled: true, share: 0.6, tokens: null, taken: false })
     handle(s.id).emitContext(10_000, 200_000)
-    expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toEqual({ controlled: true, share: 0.6, tokens: 120_000 })
+    expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toEqual({ controlled: true, share: 0.6, tokens: 120_000, taken: false })
     expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
     await world.mgr.processes.resumeSession(s.id)
     expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(120_000)
 
     await world.rpc('agents.updateSettings', { sessionId: s.id, model: 'gpt-5.7' })
-    expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toEqual({ controlled: true, share: 0.6, tokens: null })
+    expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toEqual({ controlled: true, share: 0.6, tokens: null, taken: false })
 
     await world.rpc('prefs.set', { patch: { autoCompact: { controlled: false } } })
     expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toMatchObject({ controlled: false, tokens: null })

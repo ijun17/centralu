@@ -379,6 +379,19 @@ test("The session's settings say when Centralu has not read the model's window t
   await expect(note).toHaveCount(0)
 })
 
+test("The session's settings leave where it compacts to a tool that takes no point from Centralu, by its shown name", async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha')
+  await page.evaluate(async (sessionId) => {
+    const st = (window as any).__store
+    st.setState({ tools: [...st.getState().tools, { ...st.getState().tools[0], name: 'opencode', label: 'OpenCode' }] })
+    await st.getState().switchTool(sessionId, 'opencode')
+    st.getState().platform.agents.autoCompact = async () => ({ controlled: true, share: 0.65, tokens: 260_000, taken: false })
+  }, id)
+  await page.getByTestId('settings-open').click()
+  await expect(page.getByTestId('settings-auto-compact-note')).toHaveText('OpenCode decides this by itself.')
+})
+
 test('The model list comes from what the tool reports, and effort only appears for models that support it', async ({
   page,
 }) => {

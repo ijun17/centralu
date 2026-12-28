@@ -44,3 +44,16 @@ describe('tool surfaces', () => {
     }
   })
 })
+
+describe('what a tool says about itself', () => {
+  it('names a compaction point it takes and how its cache is billed, or neither', () => {
+    const said = [...createAdapters({ git: NO_GIT }).values()].map((a) => [a.tool, a.takesCompactPoint, a.cacheBilling])
+    expect(said).toEqual([
+      ['claude', true, 'anthropic'],
+      ['codex', true, 'openai'],
+      ['opencode', undefined, undefined],
+      ['antigravity', undefined, undefined],
+      ['grok', undefined, undefined],
+    ])
+  })
+})
