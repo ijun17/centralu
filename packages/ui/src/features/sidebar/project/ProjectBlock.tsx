@@ -11,6 +11,7 @@ import { useDropLine, dropLine } from '../dragDrop.js'
 import { GROUP_END } from '../layout.js'
 import { Fold } from '../../../components/Fold.jsx'
 import { TrustAsk } from './TrustAsk.jsx'
+import { FolderMissing } from '../../project/FolderMissing.jsx'
 import { AppRows } from '../apps/AppRows.jsx'
 import { useRowsUi } from '../rows/rowsUi.js'
 import { PendingSessionRow } from '../rows/PendingSessionRow.jsx'
@@ -79,6 +80,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
         />
       )}
 
+      <FolderMissing projectId={projectId} className={`mx-2 pt-1 ${GROUP_END}`} />
       {askingTrust && <TrustAsk project={project} />}
 
       <Fold open={!folded} quick instant={!workspaceReady} className={sessions.length > 0 || !!starting?.tool || projectApps.length > 0 ? GROUP_END : undefined} testId={`project-rows-${project.name}`}>

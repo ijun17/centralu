@@ -2,6 +2,7 @@ import type {
   KnownTool,
   PermissionPreset,
   ToolName,
+  RpcResult,
   SessionInfo,
 } from '@cc/protocol/client'
 import type {
@@ -18,7 +19,7 @@ export type SessionsSlice = {
   newSessionBranch: string
   resuming: Record<string, boolean>
   startingSessions: Record<string, { tool: ToolName; had: readonly string[] }>
-  wakeError: Record<string, { reason: string; saidByLine?: true }>
+  wakeError: Record<string, { reason: string; saidByLine?: true; cannotOpen?: RpcResult<'agents.resumeSession'>['cannotOpen'] }>
   wakeLocked: Record<string, boolean>
   focusSession(id: string | null, opts?: { preferGrid?: boolean; reveal?: boolean; toReply?: boolean }): void
   openWaiting(id: string, opts?: { preferGrid?: boolean }): void

@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Menu, MenuItem, thenClose } from '../../components/Menu.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { DotsIcon } from '../../components/icons.jsx'
+import type { ProjectInfo } from '@cc/protocol/client'
 import { useStore, type PanelTab } from '../../store/store.js'
 import {
   PANEL_TAB_MIME,
@@ -32,7 +33,7 @@ export function PanelGroups({
   isRepo,
 }: {
   projectId: string
-  project: { git?: { denied?: boolean } | null }
+  project: ProjectInfo
   isRepo: boolean
 }) {
   const groups = useStore((s) => s.panelLayout)
@@ -71,7 +72,7 @@ function TabGroup({
   isRepo: boolean
   onLayout: (groups: PanelGroup[]) => void
   projectId: string
-  project: { git?: { denied?: boolean } | null }
+  project: ProjectInfo
 }) {
   const setPanelTab = useStore((s) => s.setPanelTab)
   const panelSplit = useStore((s) => s.panelSplit)

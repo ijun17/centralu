@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
-import { addPickedFolder } from '../../app/addPickedFolder.js'
+import { pickFolder } from '../../app/pickFolder.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
 import { FolderPlusIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
-import { AddRemoteProjectDialog } from '../machines/AddRemoteProjectDialog.jsx'
+import { RemoteFolderDialog } from '../machines/RemoteFolderDialog.jsx'
 import { AddProjectMachines } from './menus/AddProjectMachines.jsx'
 
 export function AddProjectButton() {
@@ -17,7 +17,7 @@ export function AddProjectButton() {
   const [adding, setAdding] = useState(false)
   const pickHere = async () => {
     setAdding(true)
-    await addPickedFolder(platform)
+    await pickFolder(platform)
     setAdding(false)
   }
 
@@ -49,7 +49,7 @@ export function AddProjectButton() {
           else void pickHere()
         }}
       />
-      {addingOn && <AddRemoteProjectDialog machine={addingOn} onClose={() => setAddingOn(null)} />}
+      {addingOn && <RemoteFolderDialog machine={addingOn} onClose={() => setAddingOn(null)} />}
     </>
   )
 }

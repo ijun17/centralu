@@ -1,7 +1,17 @@
-import { gridSessionIds } from '@cc/core'
-import { errorMessage, type SessionInfo } from '@cc/protocol/client'
+import { gridSessionIds, type SessionSummary } from '@cc/core'
+import { errorMessage, handoffBar, type SessionInfo } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { sessionFromInfo } from '../sessionList.js'
+
+const BARRED = {
+  worktree: 'Worktree sessions cannot hand off yet.',
+  notOrdinary: "Only a project's own sessions can be handed off.",
+}
+
+export function handoffBarred(s: Pick<AppState, 'assistantId'>, session: SessionSummary): string | null {
+  const why = session.id === s.assistantId ? null : handoffBar(session)
+  return why && BARRED[why]
+}
 
 function markReplacing(set: StoreSet, get: StoreGet, sessionId: string, doing: AppState['replacing'][string]): boolean {
   if (get().replacing[sessionId]) return false
@@ -30,8 +40,9 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
     const project = session?.projectId ? s.projects[session.projectId] : null
     const assistant = sessionId === s.assistantId
     if (!s.platform || !session || !(project || assistant)) return
-    if (session.worktree) {
-      set({ toast: 'Worktree sessions cannot hand off yet — merge or delete them first' })
+    const barred = handoffBarred(s, session)
+    if (barred) {
+      set({ toast: barred })
       return
     }
     if (!markReplacing(set, get, sessionId, 'handoff')) return

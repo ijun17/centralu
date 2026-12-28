@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import { sessionGridPanel } from '@cc/core'
 import { MockPlatform } from '@cc/platform/mock'
 import { projectScreenOf, useStore } from './store.js'
+import { readProjectGit } from './projects.js'
 import { screenOf } from './screens.js'
 import { EMPTY_NAV } from './navHistory.js'
 import { omitKey } from './patch.js'
@@ -368,6 +370,79 @@ describe('new projects', () => {
     await expect(useStore.getState().createProject('site')).rejects.toThrow(/already in/)
     const clone = await useStore.getState().createProject('', undefined, null, { git: 'https://github.com/me/app.git' })
     expect(useStore.getState().trustAsk).toBe(clone.id)
+  })
+})
+
+describe("a project whose folder is gone (#3331)", () => {
+  async function shop(...asleep: string[]) {
+    const mock = new MockPlatform()
+    const { id } = await mock.projects.add({ path: '/tmp/shop' })
+    for (const sid of asleep) mock.heldSessions.set(sid, sessionInfo(sid, { projectId: id, live: false, ...(sid === 'worktree' ? { worktree: { path: '/tmp/wt', branch: 'b' } } : {}) }))
+    const row = () => mock.projectsList.find((p) => p.id === id)!
+    row().folderMissing = true
+    await useStore.getState().attach(mock)
+    await useStore.getState().refreshProjects()
+    return { mock, id, row, shown: () => useStore.getState().projects[id]! }
+  }
+
+  it('is shown as gone from the host answer on, and as there again once it is back', async () => {
+    const { id, row, shown } = await shop()
+    expect(shown().folderMissing).toBe(true)
+    delete row().folderMissing
+    await readProjectGit(id, useStore.setState, useStore.getState)
+    expect(shown().folderMissing).toBeUndefined()
+    row().folderMissing = true
+    await readProjectGit(id, useStore.setState, useStore.getState)
+    expect(shown().folderMissing).toBe(true)
+  })
+
+  it('takes the folder chosen here, and wakes each of its sleeping sessions on the screen that ran in the old one, no other', async () => {
+    const { mock, id, shown } = await shop('one', 'worktree', 'two', 'aside')
+    useStore.setState({ view: 'grid', gridPanels: ['one', 'worktree', 'two'].map((sid) => sessionGridPanel(sid)) })
+
+    await useStore.getState().setProjectFolder(id, '/tmp/store')
+
+    expect(shown()).toMatchObject({ path: '/tmp/store', name: 'store' })
+    expect(shown().folderMissing).toBeUndefined()
+    await vi.waitFor(() => expect(mock.resumeCalls).toEqual(['one', 'two']))
+  })
+
+  it('is not put back into the old folder by a list read before the choice', async () => {
+    const { mock, id, shown } = await shop()
+    const old = await mock.projects.list()
+    let answer!: () => void
+    vi.spyOn(mock.projects, 'list').mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve(old))))
+    const read = useStore.getState().refreshProjects()
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    const chosen = useStore.getState().setProjectFolder(id, '/tmp/store')
+    await vi.waitFor(async () => expect((await mock.projects.list())[0]!.path).toBe('/tmp/store'))
+    answer()
+    await Promise.all([read, chosen])
+    expect(shown().path).toBe('/tmp/store')
+  })
+
+  it('keeps the old folder when the choice is refused', async () => {
+    const { id, shown } = await shop()
+    await useStore.getState().addProject('/tmp/notes')
+    await expect(useStore.getState().setProjectFolder(id, '/tmp/notes')).rejects.toThrow('is already the project notes')
+    expect(shown()).toMatchObject({ path: '/tmp/shop', folderMissing: true })
+  })
+
+  it('takes over a folder another window chose as a row not yet read, and reads its git state again', async () => {
+    const { mock, id, shown } = await shop()
+    const list = mock.projects.list
+    vi.spyOn(mock.projects, 'list').mockImplementation(async () => (await list()).map((p) => ({ ...p, git: null, gitUnread: true as const })))
+    let answer!: () => void
+    vi.spyOn(mock.projects, 'gitStatus').mockImplementation(async () => new Promise((resolve) => (answer = () => resolve({ ...shown(), git: { isRepo: true, branch: 'main', changedFiles: 0 } }))))
+    await mock.projects.setFolder({ projectId: id, path: '/tmp/store' })
+    await useStore.getState().refreshProjects()
+    expect(shown()).toMatchObject({ path: '/tmp/store', name: 'store', gitUnread: true })
+    expect(shown().folderMissing).toBeUndefined()
+    const epoch = useStore.getState().gitEpoch[id] ?? 0
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    expect(useStore.getState().gitEpoch[id]).toBe(epoch + 1)
+    answer()
+    await vi.waitFor(() => expect(shown().git?.branch).toBe('main'))
   })
 })
 

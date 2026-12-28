@@ -155,6 +155,18 @@ describe('wake — silently waking along the focus path', () => {
     expect(useStore.getState().wakeError[s.id]).toBeTruthy()
   })
 
+  it.each(['wake', 'restartSession'] as const)('%s keeps why a conversation can never be opened again (#3363)', async (how) => {
+    const platform = new MockPlatform()
+    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
+    platform.cannotOpen.set(s.id, 'conversation')
+    useStore.setState({ platform, sessions: { [s.id]: { ...s, live: false } as never } })
+    await useStore.getState()[how](s.id)
+    expect(useStore.getState().wakeError[s.id]).toMatchObject({ cannotOpen: 'conversation' })
+    platform.cannotOpen.clear()
+    await useStore.getState()[how](s.id)
+    expect(useStore.getState().wakeError[s.id]).toBeUndefined()
+  })
+
   it('does nothing at all if it is already alive', async () => {
     const platform = new MockPlatform()
     const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })

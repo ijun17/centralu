@@ -117,6 +117,11 @@ export function useMachineName(machine: string | null | undefined): string | nul
   return useStore((s) => (machine ? machineNameOf(s.machines, machine) : null))
 }
 
+export function isFolderMissing(s: Pick<AppState, 'projects' | 'machines'>, projectId: string | null | undefined): boolean {
+  const p = projectId ? s.projects[projectId] : undefined
+  return p?.folderMissing === true && !p.placeOf && !isAway(p, s.machines)
+}
+
 export function useSessionAway(sessionId: string): boolean {
   return useStore((s) => isAway(s.sessions[sessionId], s.machines))
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ToolName } from '@cc/protocol/client'
-import { useDeletesConversationFile, useRunsTool, useToolMeta, useTools } from '../../../store/selectors.js'
+import { useDeletesConversationFile, useToolMeta, useTools } from '../../../store/selectors.js'
 import { Badge } from '../../../components/Badge.jsx'
 import { Button } from '../../../components/Button.jsx'
 import { CheckRow } from '../../../components/CheckRow.jsx'
@@ -27,9 +27,7 @@ export function ConfirmHandoff({
   onCancel: () => void
 }) {
   const tools = useTools()
-  const otherTool = tools.find((t) => t.name !== tool)?.name ?? tool
-  const runs = useRunsTool(tool)
-  const [heirTool, setHeirTool] = useState<ToolName>(toolStuck || !runs ? otherTool : tool)
+  const [heirTool, setHeirTool] = useState<ToolName>(firstHeir(tools, tool, toolStuck) ?? tool)
   const picked = heirOf(tools, heirTool, tool)
   const [deleteOld, setDeleteOld] = useState(true)
   const deletesFile = useDeletesConversationFile(tool)
@@ -96,6 +94,10 @@ export function ConfirmHandoff({
       )}
     </Dialog>
   )
+}
+
+export function firstHeir(tools: readonly { name: ToolName }[], from: ToolName, stuck: boolean): ToolName | null {
+  return heirOf(tools, (stuck && tools.find((t) => t.name !== from)?.name) || from, from)
 }
 
 export function heirOf(tools: readonly { name: ToolName }[], pick: ToolName, from: ToolName): ToolName | null {

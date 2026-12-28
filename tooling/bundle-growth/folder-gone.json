@@ -1,0 +1,4 @@
+{
+  "bytes": 1100,
+  "reason": "A project whose folder is gone says so in the sidebar and in its sessions and takes another folder, and a conversation that can never be opened again offers its handoff (#3331, #3363). Measured 2,019,428 B, 858 B over the ceiling of 2,018,570 B (Windows production build). Plain code with no dependency; lazy loading would not lower the total, which counts every chunk."
+}

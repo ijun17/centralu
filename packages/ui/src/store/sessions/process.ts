@@ -2,6 +2,7 @@ import { errorMessage } from '@cc/protocol/client'
 import { isAway } from '@cc/core'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { ifSessionStill, omitKey } from '../patch.js'
+import { readProjectGit } from '../projects.js'
 
 type ProcessActions = Pick<
   AppState,
@@ -55,12 +56,13 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
     await withResuming(set, sessionId, async () => {
       try {
         const res = await platform.agents.resumeSession({ sessionId })
+        if (!res.resumed && session.projectId) void readProjectGit(session.projectId, set, get)
         set(
           ifSessionStill(sessionId, (st, cur) => ({
             sessions: { ...st.sessions, [sessionId]: { ...cur, live: res.resumed } },
             wakeError: res.resumed
               ? omitKey(st.wakeError, sessionId)
-              : { ...st.wakeError, [sessionId]: { reason: res.reason ?? 'unknown reason' } },
+              : { ...st.wakeError, [sessionId]: { reason: res.reason ?? 'unknown reason', cannotOpen: res.cannotOpen } },
             wakeLocked:
               res.resumed || !res.lockedElsewhere
                 ? omitKey(st.wakeLocked, sessionId)
@@ -89,7 +91,7 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
           sessions: { ...s.sessions, [sessionId]: { ...cur, live: r.resumed } },
           wakeError: r.resumed
             ? omitKey(s.wakeError, sessionId)
-            : { ...s.wakeError, [sessionId]: { reason: r.reason ?? '' } },
+            : { ...s.wakeError, [sessionId]: { reason: r.reason ?? '', cannotOpen: r.cannotOpen } },
           toast: r.resumed ? 'Agent restarted' : `Could not restart: ${r.reason ?? ''}`,
         })),
       )

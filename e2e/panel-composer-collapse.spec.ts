@@ -386,6 +386,24 @@ const noteCases = [
     dismiss: (page: Page) =>
       page.evaluate(() => (window as never as { __store: any }).__store.setState({ wakeError: {} })),
   },
+  {
+    name: "that its project's folder was not found (Choose folder…)",
+    note: 'dormant-note',
+    button: 'choose-folder',
+    show: (page: Page, id: string) =>
+      page.evaluate((sid) => {
+        const store = (window as never as { __store: any }).__store
+        const st = store.getState()
+        const session = { ...st.sessions[sid], live: false }
+        store.setState({ sessions: { ...st.sessions, [sid]: session }, projects: { ...st.projects, [session.projectId]: { ...st.projects[session.projectId], folderMissing: true } } })
+      }, id),
+    dismiss: (page: Page) =>
+      page.evaluate(() => {
+        const store = (window as never as { __store: any }).__store
+        const { projects } = store.getState()
+        store.setState({ projects: Object.fromEntries(Object.entries(projects).map(([id, p]) => [id, { ...(p as object), folderMissing: undefined }])) })
+      }),
+  },
 ]
 
 for (const c of noteCases) {
