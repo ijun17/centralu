@@ -98,7 +98,7 @@ type Turn = {
   core: RunningTurn
   input: TurnInput | null
   sent: boolean
-  cancelResent: boolean
+  cancelResentTo?: string | null
   usedBefore: number | null
   used: number | null
   compacted: boolean
@@ -437,7 +437,7 @@ class AcpWire implements ToolWire {
   }
 
   startTurn(input: TurnInput | null, core: RunningTurn): void {
-    const turn: Turn = { core, input, sent: input === null, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
+    const turn: Turn = { core, input, sent: input === null, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
     this.turn = turn
     if (input) void this.prompt(turn, input)
   }
@@ -464,20 +464,15 @@ class AcpWire implements ToolWire {
     turn.sent = true
     this.io.inputAccepted(id)
     this.lead = null
-    let how: PromptResult | Error
-    try {
-      const answer = this.conn.request('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS)
-      if (turn.core.stopAsked) this.interrupt()
-      how = PromptResult.parse(await answer)
-    } catch (err) {
-      how = err instanceof Error ? err : new Error(String(err))
-    }
-    this.settle(turn, how)
+    const settle = (answer: unknown) => this.settle(turn, answer)
+    this.conn.ask('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS, { resolve: settle, reject: settle })
+    if (turn.core.stopAsked) this.interrupt()
   }
 
-  private settle(turn: Turn, how: PromptResult | Error): void {
+  private settle(turn: Turn, answer: unknown): void {
     const { refusal, core } = turn
-    if (!(how instanceof Error)) return core.end(refusal ? this.refusedEnding(refusal, core.stopAsked) : this.endingOf(how, turn), () => this.endEvents(how, turn))
+    const { data: result, error: how } = answer instanceof Error ? { error: answer } : PromptResult.safeParse(answer)
+    if (!how) return core.end(refusal ? this.refusedEnding(refusal, core.stopAsked) : this.endingOf(result, turn), () => this.endEvents(result, turn))
     if (refusal) return core.end(this.refusedEnding(refusal, core.stopAsked))
     if (Reflect.get(how, 'code') === 'not_logged_in') {
       return core.end({ how: 'failed', error: { code: 'not_logged_in', message: how.message, retryable: false }, inputError: how })
@@ -596,7 +591,7 @@ class AcpWire implements ToolWire {
     this.agentRuns = runs
     if (ended) this.emitAll(this.normalizer.endTurn(), turn)
     if (over) this.settle(turn, how ?? { stopReason: turn.core.stopAsked ? 'cancelled' : 'end_turn', usage: undefined })
-    else if (runs && turn?.core.stopAsked) this.cancel()
+    else if (runs && turn) this.resendLostCancel()
     else if (runs) this.io.agentBegan()
   }
 
@@ -660,8 +655,8 @@ class AcpWire implements ToolWire {
 
   private resendLostCancel(): void {
     const turn = this.turn
-    if (!turn?.sent || !turn.core.stopAsked || turn.cancelResent) return
-    turn.cancelResent = true
+    if (!turn?.sent || !turn.core.stopAsked || turn.cancelResentTo === this.agentRuns) return
+    turn.cancelResentTo = this.agentRuns
     this.cancel()
   }
 

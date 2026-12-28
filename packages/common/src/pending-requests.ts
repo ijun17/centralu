@@ -1,17 +1,20 @@
-type Waiting<T> = { resolve: (v: T) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
+export type Answered<T = unknown> = { resolve: (v: T) => void; reject: (e: Error) => void }
+type Waiting<T> = Answered<T> & { timer: ReturnType<typeof setTimeout> }
 
 export class PendingRequests<T = unknown> {
   private readonly waiting = new Map<string, Waiting<T>>()
 
   wait(id: string | number, timeoutMs: number, timeout: string | (() => Error)): Promise<T> {
+    return new Promise<T>((resolve, reject) => this.hold(id, timeoutMs, timeout, { resolve, reject }))
+  }
+
+  hold(id: string | number, timeoutMs: number, timeout: string | (() => Error), { resolve, reject }: Answered<T>): void {
     const key = String(id)
-    return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        if (this.waiting.delete(key)) reject(typeof timeout === 'string' ? new Error(timeout) : timeout())
-      }, timeoutMs)
-      timer.unref?.()
-      this.waiting.set(key, { resolve, reject, timer })
-    })
+    const timer = setTimeout(() => {
+      if (this.waiting.delete(key)) reject(typeof timeout === 'string' ? new Error(timeout) : timeout())
+    }, timeoutMs)
+    timer.unref?.()
+    this.waiting.set(key, { resolve, reject, timer })
   }
 
   resolve(id: string | number, value: T): boolean {
