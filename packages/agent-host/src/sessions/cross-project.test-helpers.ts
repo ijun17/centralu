@@ -111,6 +111,7 @@ export async function crossWorld(): Promise<CrossWorld> {
   mkdirSync(callerPath)
   mkdirSync(targetPath)
   const store = new Store()
+  store.settings.setAssistantTool('claude')
   const events: NormalizedEvent[] = []
   const adapters = new Map<ToolName, CrossAdapter>([
     ['claude', new CrossAdapter('claude')],

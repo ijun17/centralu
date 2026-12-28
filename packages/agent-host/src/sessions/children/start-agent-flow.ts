@@ -14,7 +14,6 @@ import { AgentChoices, type StartAgentOpts } from './agent-choices.js'
 import { ASSISTANT_PLACE, assistantPlace, START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
 import { realOs } from '../../os/real.js'
 import { startFailedOf } from '../start-facts.js'
-import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
 import type { SessionsModules } from '../other-modules.js'
 
 type AgentChildMade = { child: { id: string; name: string; tool: string }; notice: string | undefined; taskMail: string }
@@ -27,7 +26,7 @@ export type AgentStartFlowOwn = {
   readonly sessionSettings: Pick<SessionSettings, 'rename'>
   readonly starts: Pick<SessionStarts, 'createSession'>
   readonly toolQueries: Pick<ToolQueries, 'modelsWithin' | 'sameModelFor'>
-  readonly toolRegistry: Pick<ToolRegistry, 'detect' | 'firstTool'>
+  readonly toolRegistry: Pick<ToolRegistry, 'defaultToolFor' | 'detect' | 'toolProblem'>
 }
 
 export class AgentStartFlow {
@@ -55,7 +54,7 @@ export class AgentStartFlow {
     const elsewhere = opts.project && opts.project.id !== caller.projectId ? opts.project : null
     const listed = (id: string | null) => this.host.store.projects.listProjects().find((p) => p.id === id)
     const outside = !caller.projectId && !elsewhere
-    const project = elsewhere ? listed(elsewhere.id) : outside ? assistantPlace(caller) : listed(caller.projectId)
+    const project = elsewhere ? listed(elsewhere.id) : outside ? assistantPlace() : listed(caller.projectId)
     if (!project) return done({ ok: false, error: this.host.startTexts.startProjectGone(!!elsewhere) })
     const noWorktree = outside && (opts.worktree || opts.branch) ? this.host.startTexts.startNoWorktree : undefined
     const gated = agentStartGateError(this.host, this.modules, callerId, project.id)
@@ -64,9 +63,9 @@ export class AgentStartFlow {
       const a = this.host.adapters.get(t)
       return !!a && !launchRefusal(a.capabilities, a.descriptor.label, { projectTrusted: false })
     }
-    const preferred = this.own().toolRegistry.firstTool(project.defaultTool)
-    const tool = opts.tool ?? (outside && preferred && !runsOutside(preferred) ? ([...this.host.adapters.keys()].find(runsOutside) ?? preferred) : preferred)
-    if (!tool) return done({ ok: false, error: NO_AGENT_ADAPTER })
+    const picked = outside ? this.host.store.settings.lastPickedTool() : this.own().toolRegistry.defaultToolFor(project.id)
+    const fits = picked !== null && picked !== caller.tool && (!outside || (!runsOutside(caller.tool) && runsOutside(picked)))
+    const tool = opts.tool ?? (fits && (await this.own().toolRegistry.toolProblem(picked)) === null ? picked : caller.tool)
     const adapter = this.host.adapters.get(tool)
     if (!adapter) return done({ ok: false, error: this.host.startTexts.startNoTool(tool, [...this.host.adapters.keys()]) })
     if (outside && !runsOutside(tool)) {

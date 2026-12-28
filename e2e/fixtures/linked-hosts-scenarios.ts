@@ -37,6 +37,8 @@ export function linkedHostsTests(): void {
       await test.step('create a session in the remote project', async () => {
         await page.getByTestId('project-menu-remote-project').click()
         await page.getByTestId('new-session-remote-project').click()
+        await page.getByTestId('tool-option-claude').click()
+        await page.getByTestId('create-session-confirm').click()
         await expect(page.getByTestId('new-session-dialog')).toHaveCount(0)
         await expect.poll(() => remoteSessionIds(pair)).toHaveLength(1)
       })

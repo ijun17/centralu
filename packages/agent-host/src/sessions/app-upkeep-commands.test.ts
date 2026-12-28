@@ -31,6 +31,7 @@ beforeEach(() => {
   data = join(root, 'data')
   mkdirSync(data)
   store = new Store()
+  store.settings.setAssistantTool('claude')
   rt = new Miniapps({
     projects: () => store.projects.projectRoots(),
     dataRoot: data,

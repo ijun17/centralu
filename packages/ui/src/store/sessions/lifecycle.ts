@@ -4,6 +4,7 @@ import { rename as renamePure, type SessionSummary } from '@cc/core'
 import { unsettled } from '../settledHere.js'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { ifSessionStill, inOrder, omitKey, stillInOrder } from '../patch.js'
+import { usableChoice } from '../usableChoice.js'
 import { writingProject } from '../projects.js'
 import { shownFirst, type Field } from '../shownFirst.js'
 import { replayPendingEvents, sessionFromInfo } from '../sessionList.js'
@@ -61,23 +62,15 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     const project = get().projects[projectId]
     const platform = get().platform
     if (!project || !platform || get().startingSessions[projectId] !== undefined) return
-    let tool = project.defaultTool ?? get().tools[0]?.name ?? ''
     const had = Object.values(get().sessions).flatMap((x) => (x.projectId === projectId ? [x.id] : []))
     const starting = (t: string | null) =>
       set((s) => ({ startingSessions: t === null ? omitKey(s.startingSessions, projectId) : { ...s.startingSessions, [projectId]: { tool: t, had } } }))
-    starting(tool)
+    starting(project.defaultTool ?? '')
     try {
       const found = await platform.agents.detect({ machine: project.machine ?? null }).catch(() => [])
-      const usable = (t: string) => {
-        const d = found.find((x) => x.name === t)
-        return d?.installed === true && d.loggedIn
-      }
-      if (found.length > 0 && !usable(tool)) {
-        const other = found.find((x) => x.installed && x.loggedIn)?.name
-        if (!other) return get().openNewSession(projectId)
-        tool = other
-        starting(tool)
-      }
+      const tool = found.length > 0 ? usableChoice(found, project.defaultTool) : project.defaultTool
+      if (!tool || tool !== (project.defaultTool ?? tool)) return get().openNewSession(projectId)
+      starting(tool)
       const created = await get().createSession(projectId, { tool })
       get().askComposerFocus(created.id)
     } catch (e) {
@@ -91,7 +84,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
   async createSession(projectId, opts) {
     const platform = get().platform!
     const project = get().projects[projectId]!
-    const tool = opts?.tool ?? project.defaultTool ?? get().tools[0]?.name ?? ''
+    const { tool } = opts
     const remembered = await usableDefaults(project.defaultModels?.[tool], () => platform.agents.models({ tool, machine: project.machine }))
     const info = await writingProject(
       projectId,
@@ -104,18 +97,18 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
           model: remembered.model ?? undefined,
           effort: remembered.effort ?? undefined,
           ...AUTO_FOR_OLDER_BUILDS,
-          resumeExternalId: opts?.resumeExternalId,
-          importHistory: opts?.importHistory,
-          worktree: opts?.worktree,
-          worktreeBranch: opts?.worktreeBranch,
-          worktreeBase: opts?.worktreeBase,
+          resumeExternalId: opts.resumeExternalId,
+          importHistory: opts.importHistory,
+          worktree: opts.worktree,
+          worktreeBranch: opts.worktreeBranch,
+          worktreeBase: opts.worktreeBase,
         }),
     )
     set((s) => ({
       sessions: { ...s.sessions, [info.id]: sessionFromInfo(info, s.sessions[info.id]) },
       projects:
-        opts?.tool && s.projects[projectId]
-          ? { ...s.projects, [projectId]: { ...s.projects[projectId], defaultTool: opts.tool } }
+        s.projects[projectId]
+          ? { ...s.projects, [projectId]: { ...s.projects[projectId], defaultTool: tool } }
           : s.projects,
     }))
     get().focusSession(info.id)

@@ -55,6 +55,7 @@ beforeEach(async () => {
   plantMiniapp(join(root, 'own'), 'helper', app)
 
   store = new Store()
+  store.settings.setAssistantTool('claude')
   adapter = new CapturingAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok', credential: 'ccs1-cred' }), { worktreeRoot: join(root, 'worktrees') })

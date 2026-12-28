@@ -21,7 +21,7 @@ export type AssistantSlotOwn = {
   readonly processes: Pick<SessionProcesses, 'restartSession'>
   readonly sessionSettings: Pick<SessionSettings, 'rename'>
   readonly starts: Pick<SessionStarts, 'createSession'>
-  readonly toolRegistry: Pick<ToolRegistry, 'firstTool' | 'refusal'>
+  readonly toolRegistry: Pick<ToolRegistry, 'defaultToolFor' | 'refusal'>
   readonly tools: Pick<AgentTools, 'calls'>
 }
 
@@ -134,13 +134,11 @@ export class AssistantSlot {
   }
 
   private async createAssistant(): Promise<SessionInfo> {
-
-    const configured = this.host.store.settings.assistantTool()
     const info = await this.own().starts.createSession({
       projectId: null,
       kind: ASSISTANT_KIND,
       cwd: assistantHome(),
-      tool: this.own().toolRegistry.firstTool(configured),
+      tool: this.own().toolRegistry.defaultToolFor(null),
     })
     this.own().sessionSettings.rename(info.id, 'Assistant')
     return this.host.meta.get(info.id)!

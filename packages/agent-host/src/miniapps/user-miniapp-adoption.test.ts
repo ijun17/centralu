@@ -298,6 +298,7 @@ describe('what is not moved, and when', () => {
     rt.refresh()
     expect(await adoption.run()).toBe(0)
     expect(store.projects.listProjects().map((p) => p.name).sort()).toEqual(['helper', 'notes'])
+    expect(store.projects.listProjects().map((p) => p.defaultTool)).toEqual([null, null])
     const log = said.mock.calls.map((c) => String(c[0]))
     expect(log.find((l) => l.includes('user-folder mini app notes-copy'))).toContain("the folder name (notes-copy) and the manifest's id (notes) differ")
     const broken = log.find((l) => l.includes('user-folder mini app broken'))

@@ -1,6 +1,10 @@
 import { useState } from 'react'
+import { backgroundCount, cardOrTurn, toolStuck, type SessionSummary } from '@cc/core'
 import type { ToolName } from '@cc/protocol/client'
-import { useDeletesConversationFile, useToolMeta, useTools } from '../../../store/selectors.js'
+import { useLoad } from '../../../app/useLoad.js'
+import { useStore } from '../../../store/store.js'
+import { usableChoice } from '../../../store/usableChoice.js'
+import { useDeletesConversationFile, useRunsTool, useToolMeta, useTools } from '../../../store/selectors.js'
 import { Badge } from '../../../components/Badge.jsx'
 import { Button } from '../../../components/Button.jsx'
 import { CheckRow } from '../../../components/CheckRow.jsx'
@@ -8,27 +12,28 @@ import { Dialog } from '../../../components/Dialog.jsx'
 import { Segmented } from '../../../components/Segmented.jsx'
 
 export function ConfirmHandoff({
-  name,
-  tool,
-  toolStuck,
-  backgroundTasks,
-  working,
+  session,
   assistant = false,
   onConfirm,
   onCancel,
 }: {
-  name: string
-  tool: ToolName
+  session: SessionSummary
   assistant?: boolean
-  toolStuck: boolean
-  backgroundTasks: number
-  working: boolean
   onConfirm: (tool: ToolName, deleteOld: boolean) => void
   onCancel: () => void
 }) {
+  const { name, tool } = session
+  const backgroundTasks = backgroundCount(session.backgroundTasks ?? [])
+  const working = cardOrTurn(session) !== null
   const tools = useTools()
-  const [heirTool, setHeirTool] = useState<ToolName>(firstHeir(tools, tool, toolStuck) ?? tool)
-  const picked = heirOf(tools, heirTool, tool)
+  const own = useOwnHeir(session)
+  const projectTool = useStore((s) => (session.projectId ? s.projects[session.projectId]?.defaultTool : null))
+  const platform = useStore((s) => s.platform)
+  const found = useLoad(() => platform?.agents.detect({ machine: session.machine ?? null }) ?? null, [platform, session.machine]).data
+  const [picked, setPicked] = useState<ToolName | null>(null)
+  const able = found && usableChoice(found.filter((t) => own || t.name !== tool), own, projectTool)
+  if (!picked && able) setPicked(able)
+  const heir = picked ?? (found ? able : own)
   const [deleteOld, setDeleteOld] = useState(true)
   const deletesFile = useDeletesConversationFile(tool)
   const toolLabel = useToolMeta(tool).label
@@ -37,7 +42,7 @@ export function ConfirmHandoff({
       title={assistant ? 'Hand off the Assistant to a fresh one?' : 'Hand off to a fresh session?'}
       onClose={onCancel}
       action={
-        <Button variant="primary" disabled={!picked} onClick={() => picked && onConfirm(picked, deleteOld)} data-testid="confirm-handoff-yes">
+        <Button variant="primary" disabled={!heir} onClick={() => heir && onConfirm(heir, deleteOld)} data-testid="confirm-handoff-yes">
           Hand off
         </Button>
       }
@@ -55,8 +60,8 @@ export function ConfirmHandoff({
         <Segmented
           label="Hand off to"
           layout="wrap"
-          value={picked ?? heirTool}
-          onChange={setHeirTool}
+          value={heir}
+          onChange={setPicked}
           className="mt-1"
           options={tools.map((t) => ({
             value: t.name,
@@ -96,12 +101,9 @@ export function ConfirmHandoff({
   )
 }
 
-export function firstHeir(tools: readonly { name: ToolName }[], from: ToolName, stuck: boolean): ToolName | null {
-  return heirOf(tools, (stuck && tools.find((t) => t.name !== from)?.name) || from, from)
-}
-
-export function heirOf(tools: readonly { name: ToolName }[], pick: ToolName, from: ToolName): ToolName | null {
-  return tools.find((t) => t.name === pick)?.name ?? tools.find((t) => t.name !== from)?.name ?? tools[0]?.name ?? null
+export function useOwnHeir(session: SessionSummary): ToolName | null {
+  const runs = useRunsTool(session.tool)
+  return runs && !toolStuck(session) ? session.tool : null
 }
 
 export function KeepNote({ backgroundTasks }: { backgroundTasks: number }) {

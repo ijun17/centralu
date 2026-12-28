@@ -9,6 +9,7 @@ import type { HostValues, SessionCore } from '../session-core.js'
 import type { AskedStart, ChildRunResult, StartOpts, StartPlace } from '../ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { ToolQueries } from '../tool-queries.js'
+import type { ToolRegistry } from '../tool-registry.js'
 import type { SessionsModules } from '../other-modules.js'
 import { cloneOfOrigin, type PlaceCopy } from './place-copy.js'
 
@@ -33,6 +34,7 @@ export type RemoteAgentsHost = Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 
 
 export type RemoteAgentsOwn = {
   readonly toolQueries: Pick<ToolQueries, 'sameModelFor'>
+  readonly toolRegistry: Pick<ToolRegistry, 'defaultToolFor'>
 }
 
 type Target = { project: LinkedProject } | { placeOf: { id: string; name: string }; copy: Extract<PlaceCopy, { git: string }>; branch: string }
@@ -109,7 +111,7 @@ export class RemoteAgents {
       found = { placeOf: place.here, copy }
     } else return { ok: false, error: caller.projectId ? this.host.startTexts.startProjectGone(false) : this.texts.machineNeedsProject(isAssistantKind(caller.kind)) }
     if (!this.modules().mail.view.linkedMail) return { ok: false, error: this.texts.noMail(machine.name) }
-    const shown = 'project' in found ? found.project : { ...found.placeOf, defaultTool: this.host.store.projects.listProjects().find((p) => p.id === found.placeOf.id)?.defaultTool ?? null }
+    const shown = 'project' in found ? found.project : { ...found.placeOf, defaultTool: this.own().toolRegistry.defaultToolFor(found.placeOf.id) }
     const tool = opts.tool ?? shown.defaultTool ?? caller.tool
     const label = this.host.adapters.get(tool)?.descriptor.label ?? tool
     const remembered = opts.model && place.here ? this.host.store.projects.projectToolDefaults(place.here.id)[tool] : undefined

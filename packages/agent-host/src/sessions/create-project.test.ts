@@ -30,6 +30,7 @@ beforeEach(() => {
   mkdirSync(home)
   centralu = join(home, 'Centralu', 'projects')
   store = new Store()
+  store.settings.setAssistantTool('claude')
   events = []
   claude = new CrossAdapter('claude')
   const adapters = new Map<ToolName, CrossAdapter>([['claude', claude]])

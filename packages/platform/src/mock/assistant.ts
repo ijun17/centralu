@@ -3,12 +3,15 @@ import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import { mockSessionInfo } from './session-info.js'
 import type { SessionStore } from './session-store.js'
-import type { ToolsMock } from './tools.js'
+import type { ProjectStore } from './project-store.js'
+import { mockError } from './mock-error.js'
 
 export class AssistantMock {
   private savedAssistantTool: ToolName | null = null
   get assistantTool(): ToolName {
-    return this.savedAssistantTool ?? this.toolsMock.firstRegisteredTool()
+    const tool = this.savedAssistantTool ?? this.projectStore.lastPicked
+    if (!tool) throw mockError('No agent is picked yet')
+    return tool
   }
   set assistantTool(tool: ToolName) {
     this.savedAssistantTool = tool
@@ -40,6 +43,6 @@ export class AssistantMock {
   constructor(
     private readonly clock: MockClock,
     private readonly store: SessionStore,
-    private readonly toolsMock: ToolsMock,
+    private readonly projectStore: ProjectStore,
   ) {}
 }

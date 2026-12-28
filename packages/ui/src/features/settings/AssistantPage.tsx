@@ -63,7 +63,7 @@ export function AssistantPage() {
   const [asking, setAsking] = useState<KnownTool | null>(null)
   const tools = useTools()
 
-  const current = live ?? peek.data?.tool ?? chosen ?? (tools[0]?.name ?? null)
+  const current = live ?? peek.data?.tool ?? chosen
 
   const apply = async (tool: ToolName) => {
     if (await chooseTool(tool)) await peek.reload()

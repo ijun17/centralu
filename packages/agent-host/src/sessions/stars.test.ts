@@ -21,6 +21,7 @@ const events: NormalizedEvent[] = []
 beforeEach(async () => {
   root = tempRoot('cc-stars-')
   store = new Store()
+  store.settings.setAssistantTool('claude')
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
   events.length = 0
   mgr = testHost(store, agents, (e) => events.push(e))

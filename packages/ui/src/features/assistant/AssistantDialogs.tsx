@@ -1,4 +1,4 @@
-import { backgroundCount, cardOrTurn, toolStuck, type SessionSummary } from '@cc/core'
+import type { SessionSummary } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { Dialog } from '../../components/Dialog.jsx'
 import { Button } from '../../components/Button.jsx'
@@ -21,11 +21,7 @@ export function AssistantDialogs({ session, ask, onDone }: { session: SessionSum
   return (
     <ConfirmHandoff
       assistant
-      name={session.name}
-      tool={session.tool}
-      toolStuck={toolStuck(session)}
-      working={cardOrTurn(session) !== null}
-      backgroundTasks={backgroundCount(session.backgroundTasks ?? [])}
+      session={session}
       onCancel={onDone}
       onConfirm={(tool) => {
         void useStore.getState().handoffSession(session.id, { tool, deleteOld: true })

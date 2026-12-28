@@ -57,11 +57,6 @@ export class ToolsMock {
     ['opencode', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'server' } }],
   ])
 
-  firstRegisteredTool(): ToolName {
-    const first = this.detected[0]?.name
-    if (!first) throw new Error('no mock agent is registered')
-    return first
-  }
   machineDetected: Record<string, ToolStatus[]> = {}
 
   commandState: { ready: boolean; commands: { name: string; description: string; argumentHint: string }[] } =

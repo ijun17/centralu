@@ -34,7 +34,7 @@ describe('events arriving before session registration (U2)', () => {
 
     await useStore.getState().attach(mock)
     const p = await trustedProject(useStore,'/tmp/u2')
-    await useStore.getState().createSession(p.id)
+    await useStore.getState().createSession(p.id, { tool: 'claude' })
 
     expect(useStore.getState().chat['u2-s2']!.filter((i) => i.kind === 'assistant')).toHaveLength(1)
   })

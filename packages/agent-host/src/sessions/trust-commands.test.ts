@@ -24,6 +24,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-trust-')))
   mkdirSync(join(root, 'data'))
   store = new Store()
+  store.settings.setAssistantTool('claude')
   rt = new Miniapps({ projects: () => store.projects.projectRoots(), dataRoot: join(root, 'data'), reservedIds: ['control'] })
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
   mgr = testHost(store, agents, () => {})

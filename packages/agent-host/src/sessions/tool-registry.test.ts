@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentAdapter } from '../adapters/contract.js'
+import { createAdapters } from '../adapters/registry.js'
+import { Store } from '../dev-services/store.js'
 import { ToolRegistry } from './tool-registry.js'
 
 function tool(name: string) {
@@ -66,5 +68,44 @@ describe('a switch reuses a recent detect that found the tool ready (#2786)', ()
     t.loggedIn = true
     expect((await r.usable(t.adapter)).loggedIn).toBe(true)
     expect(t.detects).toBe(2)
+  })
+})
+
+describe('the agent a new session starts with (#3388)', () => {
+  const adapters = createAdapters({ git: {} as never })
+  const shipped = [...adapters.keys()]
+  const world = () => {
+    const store = new Store()
+    store.projects.addProject({ id: 'p1', path: '/p1', name: 'p1' })
+    const registry = { projectRow: (id: string) => store.projects.listProjects().find((p) => p.id === id) }
+    const r = new ToolRegistry({ store, adapters, versions: { peek: () => undefined } }, () => ({ projects: { registry } }) as never)
+    return { store, says: () => [r.defaultToolFor('p1'), r.defaultToolFor(null)] }
+  }
+
+  it('is none before the first pick, whatever this build ships', () => {
+    expect(shipped).toHaveLength(5)
+    expect(world().says()).toEqual([null, null])
+  })
+
+  it.each(shipped)('is the last pick %s, until the project and the Assistant have their own', (tool) => {
+    const { store, says } = world()
+    store.settings.setLastPickedTool(tool)
+    expect(says()).toEqual([tool, tool])
+    const other = shipped.find((t) => t !== tool)!
+    store.projects.setProjectDefaultTool('p1', other)
+    expect(says()).toEqual([other, tool])
+    store.settings.setAssistantTool(other)
+    expect(says()).toEqual([other, other])
+  })
+
+  it('skips an agent this build no longer ships, the own one and the last', () => {
+    const { store, says } = world()
+    store.projects.setProjectDefaultTool('p1', 'gone')
+    store.settings.setAssistantTool('gone')
+    expect(says()).toEqual([null, null])
+    store.settings.setLastPickedTool('codex')
+    expect(says()).toEqual(['codex', 'codex'])
+    store.settings.setLastPickedTool('gone')
+    expect(says()).toEqual([null, null])
   })
 })

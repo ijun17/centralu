@@ -105,7 +105,7 @@ function agents(): RemoteAgents {
   const registry = registryOver(host as unknown as ProjectRegistryHost)
   const ra = new RemoteAgents(
     host,
-    () => ({ toolQueries: { sameModelFor: async () => undefined } }),
+    () => ({ toolQueries: { sameModelFor: async () => undefined }, toolRegistry: { defaultToolFor: (id) => store.projects.listProjects().find((p) => p.id === id)?.defaultTool ?? null } }),
     modulesOver({
       mail: { view: { linkedMail, notice: (_to: string, text: string) => told.push(text) > 0 } },
       preferences: { store: { uiPreferences: () => DEFAULT_UI_PREFERENCES } },

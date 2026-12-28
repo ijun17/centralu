@@ -5,7 +5,7 @@ import { DECLARATIONS as context } from './context/index.js'
 import { DECLARATIONS as handoff } from './handoff/index.js'
 import { DECLARATIONS as remote } from './remote/index.js'
 import { DECLARATIONS as worktree } from './worktree/index.js'
-import { declare, ack, type Declaration } from '../rpc/declare.js'
+import { declare, ack, personsWindow, type Declaration } from '../rpc/declare.js'
 import type { RpcServices } from '../rpc/whole-host.js'
 import { createAbove, settingsAbove, SETTINGS_NOT_BELOW, SWITCH_TOOL_RIGHTS } from '../transport/method-rights.js'
 import { session, project, MERGE, sessionInfo, sessionResult, messages, type ScriptTextCall } from '../links/routes.js'
@@ -62,7 +62,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
         onWorktreeBase: (note) => (worktreeBase = note),
         fromScript: scriptAuthor('agents.createSession', ctx),
         ...(startedByHub ? { startedByHub } : {}),
-        ...(ctx?.window ? { personsPick: true as const } : {}),
+        ...(!p.fromHub && personsWindow(ctx, hubs) ? { personsPick: true as const } : {}),
       })
       if (p.fromHub && ctx && !startedByHub) hubs?.awaitOffer?.(ctx.client, info.id)
       return worktreeBase ? { ...info, worktreeBase } : info

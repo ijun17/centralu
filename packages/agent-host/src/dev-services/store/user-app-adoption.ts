@@ -4,7 +4,7 @@ import { isObj } from '../../kernel/json-value.js'
 import { parseJson } from '../../kernel/json.js'
 import { miniappPanelKey } from './grid.js'
 import type { SettingsRecords } from './settings.js'
-import type { ProjectRootsSignal } from './projects.js'
+import { insertProject, type ProjectRootsSignal } from './projects.js'
 
 export const ADOPTED_USER_APPS_KEY = 'apps.adoptedUserApps'
 const APP_BUILDERS_KEY = 'apps.builders'
@@ -39,9 +39,7 @@ export class UserAppAdoptionRecords {
       const known = this.db.prepare<unknown[], { id: string }>(`SELECT id FROM projects WHERE path = ?`).get(project.path)
       const projectId = known?.id ?? project.newId
       if (!known) {
-        this.db
-          .prepare(`INSERT INTO projects (id, path, name, created_at, trusted) VALUES (?, ?, ?, ?, 1)`)
-          .run(projectId, project.path, project.name, Date.now())
+        insertProject(this.db, { id: projectId, path: project.path, name: project.name, trusted: true })
       }
       const from = appKeyOf(null, appId)
       const to = appKeyOf(projectId, appId)

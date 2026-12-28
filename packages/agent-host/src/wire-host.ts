@@ -49,7 +49,7 @@ export function wireHost(deps: HostDeps): Host {
       get linkedReader() {
         return late.reader.peek() ?? null
       },
-      firstTool: (...a) => toolRegistry.firstTool(...a),
+      defaultToolFor: (...a) => toolRegistry.defaultToolFor(...a),
       refreshLaunchSettings: (...a) => launches.refreshLaunchSettings(...a),
       trashWithProject: (sessionId) => archive.trash.trashWithProject(sessionId),
       appNamesMoved: () => apps.namesMoved(),

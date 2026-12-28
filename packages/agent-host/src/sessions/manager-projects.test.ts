@@ -7,7 +7,7 @@ import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { plantedRepo } from '../dev-services/planted-repo.test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
-import type { TestHost } from '../test-host.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
@@ -15,12 +15,13 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
+let adapters: ReturnType<typeof managerWorld>['adapters']
 let mgr: TestHost
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
 beforeEach(() => {
-  ;({ store, adapter, mgr, events, rpc } = managerWorld())
+  ;({ store, adapter, adapters, mgr, events, rpc } = managerWorld())
 })
 
 const addProject = () => trustedProject(rpc, tmpdir())
@@ -122,22 +123,36 @@ describe('projects', () => {
     }
   }, 30_000 * SLOW)
 
-  it('a session the person creates in their window makes that tool the project default; no other start does', async () => {
-    const p = await addProject()
-    const list = async () => ((await rpc('projects.list', {})) as { id: string; defaultTool: string }[])
+  it("a session the person starts in their window is the project's pick and the last one, for projects with none and after a restart; no other start is (#3388)", async () => {
+    const [p, other] = [await addProject(), (await trustedProject(rpc, projectDir('cc-other-'))) as { id: string; path: string }]
+    const says = async (ask = rpc) => {
+      const rows = (await ask('projects.list', {})) as { id: string; defaultTool: string | null }[]
+      return [p.id, other.id].map((id) => rows.find((x) => x.id === id)!.defaultTool)
+    }
     const window = { client: 1, rights: 'full' as const, window: true as const }
-    expect((await list()).find((x) => x.id === p.id)!.defaultTool).toBe('claude')
-
-    await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' }, window)
-    expect((await list()).find((x) => x.id === p.id)!.defaultTool).toBe('codex')
-
-    await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' }, window)
-    expect((await list()).find((x) => x.id === p.id)!.defaultTool).toBe('claude')
+    expect(await says()).toEqual([null, null])
 
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex', fromHub: { callerPreset: 'ask' } }, { client: 2, rights: 'full' })
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' }, { client: 3, rights: 'limited', label: 'script' })
     await mgr.starts.createSession({ projectId: p.id, cwd: p.path, tool: 'codex' })
-    expect((await list()).find((x) => x.id === p.id)!.defaultTool).toBe('claude')
+    expect(await says()).toEqual([null, null])
+
+    events.length = 0
+    await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' }, window)
+    expect(await says()).toEqual(['codex', 'codex'])
+    await rpc('agents.createSession', { projectId: other.id, cwd: other.path, tool: 'claude' }, window)
+    expect(await says()).toEqual(['codex', 'claude'])
+    expect(events.filter((e) => e.type === 'projects_changed')).toHaveLength(2)
+
+    await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' }, window)
+    expect(store.settings.lastPickedTool()).toBe('codex')
+    expect(events.filter((e) => e.type === 'projects_changed')).toHaveLength(3)
+    await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' }, window)
+    expect(events.filter((e) => e.type === 'projects_changed')).toHaveLength(3)
+
+    const fresh = (await trustedProject(rpc, projectDir('cc-fresh-'))) as { id: string }
+    const restarted = createRpcHandler(testHost(store, adapters, () => {}), adapters)
+    expect(((await restarted('projects.list', {})) as { id: string; defaultTool: string | null }[]).find((x) => x.id === fresh.id)!.defaultTool).toBe('codex')
   })
 })
 

@@ -51,7 +51,7 @@ export class MockPlatform implements Platform {
   private readonly toolsMock = new ToolsMock(this.forward)
   private readonly backgroundMock = new BackgroundTasksMock(this.forward)
   private readonly gitMock = new GitMock()
-  private readonly projectStore = new ProjectStore(() => changedFileCount(this.gitMock.gitState.files))
+  private readonly projectStore = new ProjectStore(() => changedFileCount(this.gitMock.gitState.files), this.toolsMock.detected[0]?.name ?? null)
   private readonly externalSessionsMock = new ExternalSessionsMock(this.store)
   private readonly gridMock = new GridMock(this.store, this.projectStore, this.forward)
   private readonly trashMock = new TrashMock(this.clock, this.forward, this.store, this.projectStore, this.gridMock)
@@ -59,7 +59,7 @@ export class MockPlatform implements Platform {
   private readonly sessionsMock = new SessionsMock(this.clock, this.forward, this.store, this.projectStore, this.externalSessionsMock, this.trashMock, this.mailMock)
   private readonly agentVersionsMock = new AgentVersionsMock(this.clock, this.forward, this.store, this.toolsMock, this.backgroundMock, this.sessionsMock)
   private readonly registry = new AppRegistry(this.forward)
-  private readonly assistantMock = new AssistantMock(this.clock, this.store, this.toolsMock)
+  private readonly assistantMock = new AssistantMock(this.clock, this.store, this.projectStore)
   private readonly appReachMock = new AppReachMock(this.store, this.registry)
   private readonly appVersionsMock = new AppVersionsMock(this.clock, this.forward, this.registry)
   private readonly appSettingsMock = new AppSettingsMock(this.forward, this.registry)
@@ -78,7 +78,7 @@ export class MockPlatform implements Platform {
   private readonly keeperMock = new KeeperMock(this.updatesMock)
   private readonly machinesMock = new MachinesMock(this.forward, this.projectStore)
   private readonly preferencesMock = new PreferencesMock(this.forward)
-  private readonly projectsMock = new ProjectsMock(this.clock, this.forward, this.store, this.projectStore, this.registry, this.toolsMock, this.gridMock, this.machinesMock, this.trashMock)
+  private readonly projectsMock = new ProjectsMock(this.clock, this.forward, this.store, this.projectStore, this.registry, this.gridMock, this.machinesMock, this.trashMock)
   private readonly proposalsMock = new ProposalsMock(this.forward)
   private readonly systemMock = new SystemMock()
   private readonly themesMock = new ThemesMock(this.forward)
@@ -208,6 +208,8 @@ export class MockPlatform implements Platform {
   get inlineInstances() { return this.registry.inlineInstances }
   get inlineRecords() { return this.registry.inlineRecords }
 
+  get lastPicked() { return this.projectStore.lastPicked }
+  set lastPicked(value: ProjectStore['lastPicked']) { this.projectStore.lastPicked = value }
   get projectsList() { return this.projectStore.list }
   set projectsList(value: ProjectStore['list']) { this.projectStore.list = value }
 

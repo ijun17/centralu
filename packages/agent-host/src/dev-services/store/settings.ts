@@ -77,6 +77,7 @@ export function listSetting(
 }
 
 const ASSISTANT_TOOL_KEY = 'assistant_tool'
+const LAST_PICKED_TOOL_KEY = 'last_picked_tool'
 const REMOTE_AGENTS_KEY = 'remote_agents'
 
 const OLD_SETTING_KEYS: ReadonlyMap<string, string> = new Map([
@@ -163,6 +164,14 @@ export class SettingsRecords {
 
   setAssistantTool(tool: string): void {
     this.setAppSetting(ASSISTANT_TOOL_KEY, tool)
+  }
+
+  lastPickedTool(): string | null {
+    return this.appSetting(LAST_PICKED_TOOL_KEY)
+  }
+
+  setLastPickedTool(tool: string): void {
+    this.setAppSetting(LAST_PICKED_TOOL_KEY, tool)
   }
 
   remoteAgents(): string | null {

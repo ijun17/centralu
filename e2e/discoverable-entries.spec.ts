@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { projectIdOf } from './fixtures/control.js'
+import { screenshots } from './fixtures/screenshots.js'
 
 async function demo(page: Page): Promise<void> {
   await page.goto('/?demo')
@@ -79,13 +80,16 @@ async function newSessionFromMenu(page: Page): Promise<void> {
 
 const sessionCount = (page: Page) => page.evaluate(() => Object.keys((window as any).__store.getState().sessions).length)
 
-test("New session falls back to the other tool when the project's is logged out, as the dialog does (#543)", async ({ page }) => {
+test("New session asks before it takes the other tool when the project's is logged out: the dialog marks it (#3388)", async ({ page }) => {
   await demo(page)
   await logOut(page, ['claude'], 'claude')
   const before = await sessionCount(page)
 
   await newSessionFromMenu(page)
 
+  await expect(page.getByTestId('tool-option-codex')).toHaveAttribute('aria-checked', 'true')
+  expect(await sessionCount(page)).toBe(before)
+  await page.getByTestId('create-session-confirm').click()
   await expect.poll(() => sessionCount(page)).toBe(before + 1)
   await expect(page.getByTestId('new-session-dialog')).toHaveCount(0)
   const made = await page.evaluate(() => {
@@ -106,6 +110,76 @@ test("New session opens the dialog instead when no tool can run, and the dialog 
   await expect(page.getByTestId('new-session-dialog')).toBeVisible()
   await expect(page.getByTestId('tool-blocked')).toContainText('needs a login')
   expect(await sessionCount(page)).toBe(before)
+})
+
+test('New session asks once where nobody has picked an agent, and the next project starts on that pick (#3388)', async ({ page }) => {
+  await demo(page)
+  const loggedIn = (on: boolean) =>
+    page.evaluate((yes) => {
+      const mock = (window as any).__mock
+      mock.detected = mock.detected.map((t: any) => ({ ...t, loggedIn: yes }))
+    }, on)
+  await page.evaluate(async () => {
+    const mock = (window as any).__mock
+    mock.lastPicked = null
+    for (const p of mock.projectsList) p.defaultTool = null
+    await (window as any).__store.getState().refreshProjects()
+  })
+  await loggedIn(false)
+  const before = await sessionCount(page)
+  const dialog = page.getByTestId('new-session-dialog')
+  const marked = dialog.getByRole('radio', { checked: true })
+  const start = page.getByTestId('create-session-confirm')
+
+  await newSessionFromMenu(page)
+  await expect(page.getByTestId('no-agent-ready')).toHaveText('No agent is ready on this computer. Pick one to see how to set it up.')
+  await expect(marked).toHaveCount(0)
+  await expect(start).toBeDisabled()
+  await screenshots(page, 'no-agent-ready')
+  await page.getByTestId('tool-option-codex').click()
+  await expect(page.getByTestId('tool-blocked')).toContainText('needs a login')
+  await expect(page.getByTestId('no-agent-ready')).toHaveCount(0)
+  await expect(start).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+
+  await loggedIn(true)
+  await newSessionFromMenu(page)
+  await expect(dialog).toBeVisible()
+  await expect(marked).toHaveCount(0)
+  await expect(page.getByTestId('past-sessions')).toHaveCount(0)
+  await expect(page.getByTestId('no-agent-ready')).toHaveCount(0)
+  await expect(start).toBeDisabled()
+  expect(await sessionCount(page)).toBe(before)
+  await screenshots(page, 'no-agent-picked')
+  await page.getByTestId('tool-option-codex').click()
+  await expect(page.getByTestId('past-sessions')).toBeVisible()
+  await screenshots(page, 'agent-picked')
+  await start.click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(() => sessionCount(page)).toBe(before + 1)
+
+  await page.getByTestId('project-menu-landing-site').click()
+  await page.getByTestId('new-session-landing-site').click()
+  await expect.poll(() => sessionCount(page)).toBe(before + 2)
+  await expect(dialog).toHaveCount(0)
+  expect(
+    await page.evaluate(() => {
+      const st = (window as any).__store.getState()
+      return st.sessions[st.focusedSessionId].tool
+    }),
+  ).toBe('codex')
+})
+
+test('the agent the dialog marked stays marked when another one becomes ready (#3388)', async ({ page }) => {
+  await demo(page)
+  await logOut(page, ['claude'], 'claude')
+  const id = await projectIdOf(page, 'centralu')
+  await page.evaluate((projectId) => (window as any).__store.getState().openNewSession(projectId), id)
+  await expect(page.getByTestId('tool-option-codex')).toHaveAttribute('aria-checked', 'true')
+  await page.evaluate(() => (window as any).__mock.emit({ type: 'tool_setup', tool: 'claude', setup: { state: 'ready', install: 'terminal', signIn: 'terminal' } }))
+  await expect(page.getByTestId('tool-option-claude')).not.toHaveClass(/(^| )opacity-50/)
+  await expect(page.getByTestId('tool-option-codex')).toHaveAttribute('aria-checked', 'true')
 })
 
 test("the palette's New session names the project it starts in and opens its dialog", async ({ page }) => {

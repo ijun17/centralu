@@ -25,6 +25,7 @@ let dir: string
 beforeEach(async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-trash-')))
   store = new Store()
+  store.settings.setAssistantTool('claude')
   const adapters = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
   mgr = testHost(store, agents, () => {})

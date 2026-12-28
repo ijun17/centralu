@@ -10,7 +10,7 @@ import { TRANSCRIPT_TEMPLATE, type ResourceDoor } from '../resources/port.js'
 import type { MiniappIdent } from '../used-in/port.js'
 import { RunRow, type RunLedger } from '../rules/runs.js'
 import { errorMessage, sameApp } from '@cc/protocol'
-import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
+import { NO_AGENT_PICKED } from '../../kernel/tool-answers.js'
 
 export type DeskMiniapp = {
   ref: MiniappRef
@@ -106,7 +106,7 @@ function brokerRow(ledger: RunLedger | null, app: MiniappRef, tool: BrokerToolNa
 
 function pickAgentTool(declared: boolean | string[] | undefined, requested: string | undefined, fallback: string | null): { tool: string } | { error: string } {
   if (declared === true) {
-    if (!fallback) return { error: NO_AGENT_ADAPTER }
+    if (!fallback) return { error: NO_AGENT_PICKED }
     if (requested !== undefined && requested !== fallback) {
       return {
         error:

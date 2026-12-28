@@ -22,12 +22,10 @@ export function openCodeDetection({ name, label }: ToolDescriptor, authFile: str
   const kept = keptFor(VERSION_FOR_MS, readVersion)
   const version = givenVersion ?? kept
   const signIn = openCodeSignIn(label, () => findOpenCode())
-  const setup = new ToolSignIn({ label, ways: OPENCODE_SIGN_IN_WAYS, run: (way, how) => refuseVersion2().then(() => signIn(way, how)) })
+  const setup = new ToolSignIn({ label, ways: OPENCODE_SIGN_IN_WAYS, run: signIn })
   setup.detected(READY)
   const signedIn = () => realOs().files.promises.readFile(authFile, 'utf8').then(signedInWays, () => [])
   const refuseVersion2 = async () => {
-    if (!isVersion2(await version())) return
-    kept.forget()
     if (isVersion2(await version())) throw new Error(NOT_VERSION_2)
   }
   const detect = async (): Promise<DetectResult> => {

@@ -31,8 +31,8 @@ export type SessionsSlice = {
   startSessionNow(projectId: string): Promise<void>
   createSession(
     projectId: string,
-    opts?: {
-      tool?: ToolName
+    opts: {
+      tool: ToolName
       resumeExternalId?: string
       importHistory?: boolean
       worktree?: boolean

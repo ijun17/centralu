@@ -241,12 +241,30 @@ describe('starting another agent in the same project', () => {
   it("a child started on another tool leaves the project's default tool where the person put it (#2350)", async () => {
     const s = await session()
     const defaultTool = () => w.store.projects.listProjects().find((p) => p.id === w.caller.id)?.defaultTool
+    w.store.projects.setProjectDefaultTool(w.caller.id, 'codex')
     const before = defaultTool()
-    const named = await w.mgr.children.start(s, { task: 'review it', tool: before === 'codex' ? 'claude' : 'codex' })
+    const named = await w.mgr.children.start(s, { task: 'review it', tool: 'claude' })
     expect(named).toMatchObject({ ok: true })
     expect(defaultTool()).toBe(before)
     const unnamed = await w.mgr.children.start(s, { task: 'review it again' })
     expect(unnamed).toMatchObject({ ok: true, tool: before })
+    expect(w.store.settings.lastPickedTool()).toBeNull()
+  })
+
+  it.each([
+    ["the project's own pick", 'claude', 'codex', [], 'claude'],
+    ['the last pick, where the project has none', null, 'claude', [], 'claude'],
+    ["its parent's agent, where nobody picked", null, null, [], 'codex'],
+    ["its parent's agent, where the last pick is not usable", null, 'claude', ['claude'], 'codex'],
+    ["its parent's agent, where the project's own pick is not usable, whatever was picked last", 'claude', 'third', ['claude'], 'codex'],
+    ["its parent's agent, where the last pick is not shipped", null, 'gone', [], 'codex'],
+  ])('a child with no tool named starts on %s (#3388)', async (_what, own, last, signedOut, runs) => {
+    const s = (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'codex' })).id
+    w.adapters.set('third', new CrossAdapter('third'))
+    if (own) w.store.projects.setProjectDefaultTool(w.caller.id, own)
+    if (last) w.store.settings.setLastPickedTool(last)
+    for (const t of signedOut) vi.spyOn(w.adapters.get(t)!, 'detect').mockResolvedValue({ tool: t, installed: true, loggedIn: false, detail: 'signed out' })
+    expect(await w.mgr.children.start(s, { task: 'review it' })).toMatchObject({ ok: true, tool: runs })
   })
 
   it('a difficulty with no model set for the tool says which model the child runs on instead (#2350)', async () => {
@@ -652,16 +670,27 @@ describe('starting another agent in the same project', () => {
       expect(await w.mgr.children.start(s, { task: 'check', tool: acp.tool })).toMatchObject({ ok: true })
     })
 
-    it('starts a child it names no tool for on the first tool that can run outside a project, and refuses the named one as before', async () => {
+    it("starts a child it names no tool for on the person's last pick when its own cannot run outside a project, and else names those that can", async () => {
       const acp = new CrossAdapter('acp-like')
       Object.assign(acp.capabilities, { keepsRepoFilesOut: false })
       w.adapters.set(acp.tool, acp)
       w.mgr.assistantSlot.configureAssistant(acp.tool)
       const { orch } = await theAssistant()
       expect(orch.tool).toBe(acp.tool)
-      expect(await w.mgr.children.start(orch.id, { task: 'Look up the release notes' })).toMatchObject({ ok: true })
-      expect(childrenOf(orch.id)[0]).toMatchObject({ tool: 'claude' })
-      expect(await w.mgr.children.start(orch.id, { task: 'again', tool: acp.tool })).toMatchObject({ ok: false })
+      const start = () => w.mgr.children.start(orch.id, { task: 'Look up the release notes' })
+      const refused = { ok: false, error: expect.stringContaining('or here with tool "claude" or "codex"') }
+      expect(await start()).toMatchObject(refused)
+      w.store.settings.setLastPickedTool(acp.tool)
+      expect(await start()).toMatchObject(refused)
+      expect(childrenOf(orch.id)).toEqual([])
+      w.store.settings.setLastPickedTool('codex')
+      expect(await start()).toMatchObject({ ok: true, tool: 'codex' })
+    })
+
+    it('starts a child on its own tool when that can run there, whatever the person picked last', async () => {
+      const { orch } = await theAssistant()
+      w.store.settings.setLastPickedTool('codex')
+      expect(await w.mgr.children.start(orch.id, { task: 'Look it up' })).toMatchObject({ ok: true, tool: orch.tool })
     })
 
     it("reads its sibling but not the Assistant's conversation, mails its parent, and stops no session it did not start", async () => {

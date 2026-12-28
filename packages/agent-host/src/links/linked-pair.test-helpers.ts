@@ -201,6 +201,7 @@ export type Hub = Awaited<ReturnType<typeof hubHost>>
 
 export async function hubHost(line: () => ConnectionLine, store = new Store(), add = true, extra: Partial<MachineDeps> = {}, o: { mail?: boolean } = {}) {
   if (add && !storeRegistry(store).list().length) withMachine(store)
+  store.settings.setAssistantTool('claude')
   const { mgr, server, adapters, link } = hubSide(store)
   const mail = o.mail ? withMail(mgr, store) : null
   const across = mail?.across

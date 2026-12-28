@@ -25,7 +25,7 @@ import { codeIntelligenceKey, codeIntelligenceOff, freshStartKey, noteSeat, star
 import { durationText, withTimeout } from '../timing.js'
 import type { ForkBase, SessionWorktree } from './worktree/index.js'
 import { notice } from '../kernel/notice.js'
-import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
+import { NO_AGENT_PICKED, quittingNow } from '../kernel/tool-answers.js'
 import type { SessionsModules } from './other-modules.js'
 
 export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'dropSession' | 'emit' | 'handles' | 'meta' | 'onConversation' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> & Pick<HostValues, 'endpoint'> & { readonly sessionTexts: SessionTexts; readonly hook: HookPort; readonly hookOn: MiniappHookPort['isOn'] }
@@ -126,7 +126,7 @@ export class SessionStarts {
     const askedBy = params.askedBy ?? (from?.askedBy && this.host.meta.get(from.askedBy)?.projectId === params.projectId ? from.askedBy : undefined)
     const limitedBy = from ?? (askedBy ? this.host.meta.get(askedBy) : undefined)
     if (!params.tool) {
-      throw rpcError(NO_AGENT_ADAPTER, 'tool_not_installed')
+      throw rpcError(NO_AGENT_PICKED, 'tool_not_installed')
     }
     const adapter = this.host.adapters.get(params.tool)
     if (!adapter) throw rpcError(`Unknown tool: ${params.tool}`, 'tool_not_installed')
@@ -245,9 +245,11 @@ export class SessionStarts {
     this.host.store.settings.deleteAppSetting(startingWorktreeKey(id))
     this.host.emit({ type: 'session_created', sessionId: id, session: info })
     if (params.projectId && params.personsPick) {
-      const owner = this.modules().projects.registry.projectRow(params.projectId)
-      if (owner && owner.defaultTool !== params.tool) {
-        this.host.store.projects.setProjectDefaultTool(params.projectId, params.tool)
+      const { projects, settings } = this.host.store
+      const own = this.modules().projects.registry.projectRow(params.projectId)?.defaultTool
+      if (own !== params.tool || settings.lastPickedTool() !== params.tool) {
+        projects.setProjectDefaultTool(params.projectId, params.tool)
+        settings.setLastPickedTool(params.tool)
         this.host.emit({ type: 'projects_changed' })
       }
     }

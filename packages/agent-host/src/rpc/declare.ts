@@ -21,4 +21,8 @@ export function declare<C>(method: RpcMethodName, d: { rights: Rights; route: Ro
   return { method, rights: d.rights, route: d.route, raw: d.raw === true, handler: d.handler }
 }
 
+export type HubsKnown = { on?(client: number): unknown }
+
+export const personsWindow = (call: CallContext | undefined, hubs: HubsKnown | undefined): boolean => call !== undefined && (call.window === true || hubs?.on?.(call.client) !== undefined)
+
 export const ack = (_done?: unknown) => ({ ok: true as const })

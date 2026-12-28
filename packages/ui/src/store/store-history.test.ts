@@ -784,7 +784,7 @@ describe('the cursor for a session where an event arrives before history (#79)',
     mock.externalHistory.set('ext-79', Array.from({ length: 150 }, (_, i) => ({ role: 'user' as const, text: `L${i + 1}` })))
     await useStore.getState().attach(mock)
     const p = await trustedProject(useStore,'/tmp/imp79')
-    const info = await useStore.getState().createSession(p.id, { resumeExternalId: 'ext-79', importHistory: true })
+    const info = await useStore.getState().createSession(p.id, { tool: 'claude', resumeExternalId: 'ext-79', importHistory: true })
 
     expect(await readAll(info.id)).toEqual(L(150))
   })

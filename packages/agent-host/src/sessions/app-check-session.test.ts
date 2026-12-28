@@ -59,6 +59,7 @@ beforeEach(async () => {
   fixtureGit(repo, ['init', '-q', '-b', 'main'])
   appsFolder = namedFolder(namedFolder(repo, '.centralu'), 'apps')
   store = new Store()
+  store.settings.setAssistantTool('claude')
   claude = new FakeAdapter('claude')
   codex = new FakeAdapter('codex')
   const adapters = new Map<ToolName, AgentAdapter>([

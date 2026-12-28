@@ -1,6 +1,6 @@
 import type { SessionAppWiring } from './port.js'
 import type { SessionCore } from './session-core.js'
-import { isAssistantOrCoordinator } from '@cc/protocol'
+import { isAssistantKind } from '@cc/protocol'
 import type { SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
 import type { SessionAssistant } from './assistant/port.js'
@@ -25,7 +25,7 @@ export class LaunchInputs {
   settingFilesFor(
     m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>,
   ): Pick<CreateSessionOpts, 'projectTrusted' | 'noSettingFiles'> {
-    if (isAssistantOrCoordinator(m.kind)) return { projectTrusted: false, noSettingFiles: true }
+    if (isAssistantKind(m.kind)) return { projectTrusted: false, noSettingFiles: true }
     if (m.projectId === null && this.own().apps.isAppAgentSession(m)) return { projectTrusted: false }
     return { projectTrusted: this.modules().projects.registry.projectTrusted(m.projectId) }
   }

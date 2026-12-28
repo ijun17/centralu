@@ -65,4 +65,4 @@ export function toolOutputOf(r: AppToolResult): ToolOutput {
 
 export const quittingNow = (centralu = 'Centralu'): string => `${centralu} is restarting or quitting; try again once it is back`
 
-export const NO_AGENT_ADAPTER = 'No agent adapter is available. Install and configure an agent CLI before starting an agent.'
+export const NO_AGENT_PICKED = 'No agent is picked yet. Start a session in a project with the agent you want.'

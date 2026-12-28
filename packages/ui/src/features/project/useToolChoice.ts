@@ -1,40 +1,31 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { launchRefusal, type AdapterCapabilities, type LaunchDemands, type ToolName, type ToolStatus } from '@cc/protocol/client'
 import type { MachineRef } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
+import { canStart, usableChoice } from '../../store/usableChoice.js'
 import { toolMeta, useToolMeta } from '../../store/selectors.js'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 
-export function useToolChoice(initial: ToolName, machine?: MachineRef, demands?: LaunchDemands) {
+export function useToolChoice(initial: ToolName | null, machine?: MachineRef, demands?: LaunchDemands) {
   const platform = usePlatform()
-  const [tool, setTool] = useState<ToolName>(initial)
-  const toolMeta = useToolMeta(tool)
+  const [picked, setTool] = useState<ToolName | null>(null)
   const detected = useLoad<ToolStatus[]>(() => platform.agents.detect({ machine }), [platform, machine])
   const tools = useLiveTools(detected.data ?? null, machine)
   useReloadOnReconnect(detected.reload)
   const refusal = useRefusals(tools, demands, machine)
-
-  const autoPicked = useRef(false)
-  useEffect(() => {
-    if (!tools || autoPicked.current) return
-    autoPicked.current = true
-    const ok = (t: ToolName) => {
-      const d = tools.find((x) => x.name === t)
-      return d?.installed === true && d.loggedIn
-    }
-    setTool((cur) => (ok(cur) ? cur : (tools.find((x) => x.installed && x.loggedIn)?.name ?? cur)))
-  }, [tools])
+  const anyReady = !tools || tools.some(canStart)
+  const found = tools && usableChoice(tools, initial)
+  if (!picked && found) setTool(found)
+  const tool = picked ?? found ?? (tools && anyReady ? '' : (initial ?? ''))
+  const toolMeta = useToolMeta(tool)
 
   function info(t: ToolName) {
     return tools?.find((x) => x.name === t)
   }
-  const usable = (t: ToolName) => {
-    const d = info(t)
-    return !tools || (d?.installed === true && d.loggedIn && refusal(t) === null)
-  }
-  const blocked = tools ? !usable(tool) : false
-  return { tool, setTool, toolMeta, tools, info, usable, refusal, blocked, detectError: detected.error, redetect: detected.reload }
+  const usable = (t: ToolName) => !tools || (canStart(info(t)) && refusal(t) === null)
+  const blocked = !tool || !usable(tool)
+  return { tool, anyReady, setTool, toolMeta, tools, info, usable, refusal, blocked, detectError: detected.error, redetect: detected.reload }
 }
 
 

@@ -86,6 +86,7 @@ function fakeVersions() {
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-prefs-')))
   store = new Store()
+  store.settings.setAssistantTool('claude')
   claude = new CrossAdapter('claude')
   const adapters = new Map<ToolName, CrossAdapter>([['claude', claude]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>

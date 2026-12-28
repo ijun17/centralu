@@ -39,6 +39,7 @@ beforeEach(() => {
   files.mkdirSync(home)
   files.mkdirSync(join(root, 'data'))
   store = new Store()
+  store.settings.setAssistantTool('claude')
   const agents = new Map<ToolName, AgentAdapter>([['claude', new CapturingAdapter()]])
   mgr = testHost(store, agents, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.projects.creation.home.set(() => mgr.projects.projectsHome(process.platform, home, { USERPROFILE: home }))

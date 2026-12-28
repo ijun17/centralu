@@ -24,7 +24,7 @@ beforeEach(() => {
 
 const addProject = () => trustedProject(rpc, tmpdir())
 
-describe('registry defaults', () => {
+describe('the agents this build ships', () => {
   it('serves projects with no adapters and rejects session creation only when requested', async () => {
     const adapters = new Map<ToolName, AgentAdapter>()
     const emptyManager = testHost(store, adapters, (e) => events.push(e))
@@ -35,10 +35,10 @@ describe('registry defaults', () => {
     expect(await emptyRpc('projects.list', {})).toEqual([expect.objectContaining({ id: project.id, defaultTool: null })])
     expect(await emptyRpc('agents.detect', {})).toEqual([])
     await expect(emptyRpc('assistant.get', {})).rejects.toMatchObject({
-      code: 'tool_not_installed', message: expect.stringContaining('No agent adapter is available'),
+      code: 'tool_not_installed', message: expect.stringContaining('No agent is picked yet'),
     })
     await expect(emptyManager.starts.createSession({ projectId: project.id, cwd: project.path, tool: null })).rejects.toMatchObject({
-      code: 'tool_not_installed', message: expect.stringContaining('Install and configure an agent CLI'),
+      code: 'tool_not_installed', message: expect.stringContaining('Start a session in a project with the agent you want'),
     })
     expect(emptyManager.table.listSessions()).toEqual([])
   })
@@ -48,6 +48,7 @@ describe('registry defaults', () => {
     third.tool = 'fixture-agent'
     third.descriptor = { ...third.descriptor, name: third.tool, label: 'Fixture agent' }
     const adapters = new Map<ToolName, AgentAdapter>([[third.tool, third]])
+    store.settings.setLastPickedTool(third.tool)
     const thirdManager = testHost(store, adapters, (e) => events.push(e))
     const thirdRpc = createRpcHandler(thirdManager, adapters)
     const project = (await trustedProject(thirdRpc, tmpdir())) as { id: string; path: string }

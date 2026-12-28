@@ -1,11 +1,15 @@
-import type { ProjectInfo } from '@cc/protocol/client'
+import type { ProjectInfo, ToolName } from '@cc/protocol/client'
 
 export class ProjectStore {
   list: ProjectInfo[] = []
 
-  constructor(private readonly changedFiles: () => number) {}
+  constructor(
+    private readonly changedFiles: () => number,
+    public lastPicked: ToolName | null,
+  ) {}
 
   withGit(p: ProjectInfo): ProjectInfo {
-    return p.git ? { ...p, git: { ...p.git, changedFiles: this.changedFiles() } } : { ...p }
+    const defaultTool = p.defaultTool ?? this.lastPicked
+    return p.git ? { ...p, defaultTool, git: { ...p.git, changedFiles: this.changedFiles() } } : { ...p, defaultTool }
   }
 }

@@ -10,7 +10,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Trusted project**: a project the person said yes to, so its mini apps run and its repository settings apply ([security.md](security.md) §1.3).
 - **Session**: one conversation with one agent tool, with its own state, model and, when live, process (`SessionInfo`; not chat, thread, agent).
 - **Agent tool**: the CLI a session runs, such as Claude Code or Codex (`ToolName`; not model, provider).
-- **Project default tool**: the tool a new session in the project starts on when none is named, moved only by the person's pick in their own window (`projects.default_tool`).
+- **Project default tool**: the tool a new session in the project starts on when none is named: the project's own pick (`projects.default_tool`), else the last pick in any project (`last_picked_tool`), else none, and the person is asked. Only a pick by the person in a window moves either; `ToolRegistry.defaultToolFor` puts them in this order.
 - **Adapter**: the module that wraps one agent tool in the common contract and turns its output into normalized events (`AgentAdapter`; not driver).
 - **Session kind**: what a session is created as: `worker`, `assistant` or `coordinator`, which no session has any more (`SessionKind`).
 - **Report**: one HTML file an agent writes for the person under `~/Centralu/reports/`, shown isolated (`ReportEntry`; not artifact).

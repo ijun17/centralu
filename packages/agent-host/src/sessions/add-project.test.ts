@@ -21,6 +21,7 @@ let rpc: (method: string, params: unknown) => Promise<unknown>
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-addproj-')))
   store = new Store()
+  store.settings.setAssistantTool('claude')
   events = []
   const adapters = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
