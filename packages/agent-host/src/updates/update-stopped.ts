@@ -70,8 +70,8 @@ export function updateNote(turn: boolean, stopped: Stopped | null): string {
   }
   if (stopped.approvals) {
     parts.push(
-      'The update closed the permission card of your pending tool call. The person did not refuse it, whatever its result says. ' +
-        'Call the tool again if you still need it.',
+      'The update closed a card before the person answered it. They neither allowed nor refused it. ' +
+        'Say what it was about and wait for their answer before you do it.',
     )
   }
   if (stopped.questions.length) {

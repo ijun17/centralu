@@ -1488,7 +1488,7 @@ describe("what an update's stop ends besides a turn (#1902)", () => {
     expect(JSON.parse([...f.files.values()][0]!).stopped[0].seq).toBe(rows)
     const b = host({ updateResume: f })
     await eventually(() => sentTo(b, id).length === 1)
-    expect(sentTo(b, id)[0]).toContain('The update closed the permission card of your pending tool call. The person did not refuse it')
+    expect(sentTo(b, id)[0]).toContain('The update closed a card before the person answered it. They neither allowed nor refused it.')
   })
 })
 

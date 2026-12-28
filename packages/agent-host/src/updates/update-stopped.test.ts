@@ -93,7 +93,8 @@ describe("Centralu's note after an update (#1902)", () => {
   it('names the cards the update closed and says the person did not refuse them', () => {
     const note = updateNote(true, { ...stopped, tasks: [], approvals: true, questions: ['Sushi or ramen?'] })
     expect(note.startsWith(UPDATE_CONTINUE_TEXT)).toBe(true)
-    expect(note).toContain('The update closed the permission card of your pending tool call. The person did not refuse it, whatever its result says.')
+    expect(note).toContain('They neither allowed nor refused it. Say what it was about and wait for their answer before you do it.')
+    expect(note).not.toContain('Call the tool again')
     expect(note).toContain('Ask again if you still need the answer:\n- "Sushi or ramen?"')
     expect(note).not.toContain('background tasks')
   })
