@@ -48,9 +48,7 @@ export type HandoffRecordFacts = {
   name: string
   tool: string
   toTool: string
-  summary: string | null
   rows: StoredMessage[]
-  pivotSeq: number | null
   cap?: number
   previousNote?: string | null
   lineage?: string

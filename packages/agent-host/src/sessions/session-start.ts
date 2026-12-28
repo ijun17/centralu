@@ -71,7 +71,6 @@ type BringUp = {
   resumeExternalId: string | null
   imported: boolean
   noCodeIntelligence: boolean
-  inheritsHandoff: boolean
   cause: RebuildCause
   stillWanted: () => void
   record: (taken: Partial<SessionInfo>) => void
@@ -213,7 +212,6 @@ export class SessionStarts {
         resumeExternalId: params.resumeExternalId ?? null,
         imported: !!params.resumeExternalId,
         noCodeIntelligence,
-        inheritsHandoff: !!params.handoff?.fromSessionId,
         cause: params.resumeExternalId ? 'new_process' : 'cold_start',
         stillWanted,
         record: (taken) => {
@@ -438,7 +436,6 @@ export class SessionStarts {
       ...(m.agentVersion ? { agentVersion: m.agentVersion } : {}),
       ...this.own().launchInputs.settingFilesFor(m),
       ...(how.noCodeIntelligence ? { noCodeIntelligence: true } : {}),
-      ...this.own().handoffs.handoffNotes.handoffReadDirs(m, how.inheritsHandoff),
       centraluTools: this.own().tools.calls(m),
       systemPromptAppend: [this.own().tools.roleText(m, { skills: () => this.own().launchInputs.assistantSkills(), past }), this.own().apps.startTexts.atLaunch(m.id)].filter(Boolean).join('\n\n') || undefined,
       centraluBridge: bridgeOf(this.host.endpoint?.(m.id)),
@@ -512,7 +509,6 @@ export class SessionStarts {
         resumeExternalId: resumeId,
         imported: false,
         noCodeIntelligence: this.own().launches.codeIntelligenceOffFor(sessionId),
-        inheritsHandoff: this.host.store.handoffs.inheritsHandoff(sessionId),
         cause: 'new_process',
         stillWanted: () => {
           const why = withdrawn()

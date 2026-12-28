@@ -81,9 +81,9 @@ afterEach(async () => {
   await removeTree(dir)
 })
 
-function openCode(offered: object = OFFERED, answers: object = ANSWERS) {
+function openCode(offered: object = OFFERED, answers: object = ANSWERS, version: string | Promise<string> = '1.19.6') {
   cli.launch = { command: env.execPath, args: ['-e', fakeOpenCode(dir, offered, answers), '--'] }
-  const { setup } = openCodeProfile({ version: async () => '1.19.6' })
+  const { setup } = openCodeProfile({ version: async () => version })
   if (!setup) throw new Error('OpenCode has no sign-in')
   const told: ToolSetup[] = []
   const ended = new Promise<ToolSetup>((resolve) =>
@@ -107,6 +107,23 @@ function openCode(offered: object = OFFERED, answers: object = ANSWERS) {
 }
 
 describe('signing in to a provider of OpenCode over its own server', () => {
+  it('starts no server once cancelled, also when the version was still being read', async () => {
+    let answer = (_version: string) => {}
+    const { setup } = openCode(OFFERED, ANSWERS, new Promise<string>((resolve) => (answer = resolve)))
+    setup.signIn('openai')
+    const cancelled = setup.cancelSignIn()
+    answer('1.19.6')
+    expect((await cancelled).failure?.reason).toBe('cancelled')
+    expect(files.existsSync(`${dir}/args`)).toBe(false)
+  })
+
+  it('starts no server of OpenCode 2, also when a window that offers it asks', async () => {
+    const { setup, ended } = openCode(OFFERED, ANSWERS, 'opencode v2.6.7')
+    setup.signIn('openai')
+    expect((await ended).failure?.message).toContain('does not support OpenCode 2')
+    expect(files.existsSync(`${dir}/args`)).toBe(false)
+  })
+
   it.each([
     ['openai', { method: 1 }, { url: 'https://auth.openai.com/codex/device', code: 'KFOO-XFHE9' }],
     ['github-copilot', { method: 0, inputs: { deploymentType: 'github.com' } }, { url: 'https://github.com/login/device', code: '1BCB-B18C' }],

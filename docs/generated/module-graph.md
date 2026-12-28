@@ -195,7 +195,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/context | base/link | 2 |
 | sessions/context | base/store | 1 |
 | sessions/context | sessions | 10 |
-| sessions/handoff | base/agents | 1 |
 | sessions/handoff | base/kernel | 4 |
 | sessions/handoff | base/lifecycle | 3 |
 | sessions/handoff | base/link | 2 |

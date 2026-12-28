@@ -9,7 +9,7 @@ import type { SessionsModules } from '../other-modules.js'
 
 export type SessionHandoff = {
   readonly handoffFlow: Pick<HandoffFlow, 'handoff' | 'forWindow' | 'resetAssistant' | 'finishAssistantReplace'>
-  readonly handoffNotes: Pick<HandoffNotes, 'exportHandoffRecord' | 'handoffHeir' | 'handoffReadDirs' | 'sweepOrphanHandoffNotes'>
+  readonly handoffNotes: Pick<HandoffNotes, 'exportHandoffRecord' | 'handoffHeir' | 'sweepOrphanHandoffNotes'>
   readonly handoffChildren: Pick<HandoffChildren, 'moveChildren' | 'carriedApps'>
   writeNote(seat: string, sessionId: string, text: string): string
   noteBytes(seat: string, sessionId: string): Promise<number>

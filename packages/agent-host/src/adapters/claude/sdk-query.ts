@@ -80,7 +80,6 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     extraArgs: { 'thinking-display': 'summarized' },
     ...(Object.keys(servers).length > 0 ? { mcpServers: servers } : {}),
     ...settingSourcesFor(opts, userSettings),
-    ...(opts.readableDirs?.length ? { additionalDirectories: opts.readableDirs } : {}),
     ...(role ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: role } } : {}),
     permissionMode: probeIds.has(sessionId) ? ('default' as const) : ('bypassPermissions' as const),
     ...flagSettings(opts, codeIntelligence),

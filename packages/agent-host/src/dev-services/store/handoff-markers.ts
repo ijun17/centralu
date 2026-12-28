@@ -105,11 +105,4 @@ export class HandoffMarkers {
       return p.type === 'notice' && p.text === text
     })
   }
-
-  inheritsHandoff(sessionId: string): boolean {
-    const rows = this.db
-      .prepare<unknown[], { payload: string }>(`SELECT payload FROM messages WHERE session_id = ? AND kind = 'marker'`)
-      .all(sessionId)
-    return rows.some((r) => handoffFrom(r.payload) !== null)
-  }
 }

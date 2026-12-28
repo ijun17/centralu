@@ -1,14 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeAdapter, managerWorld } from '../../sessions/manager.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 vi.mock('./install.js', () => ({ findOpenCode: () => ({ command: 'opencode', args: [] }) }))
-vi.mock('../../os/exec.js', () => ({ execText: async () => ({ stdout: '1.19.4\n', stderr: '' }) }))
+const cli = vi.hoisted(() => ({ version: '', ran: [] as string[] }))
+vi.mock('../../os/exec.js', () => ({
+  execText: async (_command: string, args: string[]) => {
+    cli.ran.push(args.join(' '))
+    return { stdout: args[0] === '--version' ? `${cli.version}\n` : '', stderr: '' }
+  },
+}))
 
 const { openCodeProfile } = await import('./index.js')
 const { realOs } = await import('../../os/real.js')
 
 let data = ''
 beforeEach(() => {
+  Object.assign(cli, { version: '1.19.4', ran: [] })
   data = tempRoot('opencode-data-')
   vi.stubEnv('XDG_DATA_HOME', data)
 })
@@ -40,5 +48,45 @@ describe('what OpenCode is started with', () => {
   ] as const)('a project trusted %s, reading no setting files %s, gets %o', async (projectTrusted, noSettingFiles, env) => {
     const launch = await openCodeProfile().launch({ sessionId: 's1', cwd: '/work', projectTrusted, noSettingFiles })
     expect(launch?.env).toEqual(env)
+  })
+})
+
+describe('OpenCode 2, which has another agent protocol (#3397)', () => {
+  const NOT_YET = 'Centralu does not support OpenCode 2 yet. It needs version 1 (npm package opencode-ai).'
+
+  it.each(['opencode v2.6.7', '2.0.0'])('%s: the setup line and the refused start say so, and reading the usage starts nothing of it', async (version) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    cli.version = version
+    const profile = openCodeProfile()
+    expect(await profile.detect()).toEqual({ tool: 'opencode', installed: false, loggedIn: false, detail: NOT_YET, setup: { state: 'not_installed', install: 'terminal', signIn: 'none' } })
+    await expect(profile.launch({ sessionId: 's1', cwd: '/work' })).rejects.toThrow(NOT_YET)
+    expect(await profile.localUsage!()).toEqual({})
+    expect(new Set(cli.ran)).toEqual(new Set(['--version']))
+  })
+
+  it('a session is not switched to it, and keeps its conversation', async () => {
+    cli.version = 'opencode v2.6.7'
+    const { adapters, mgr } = managerWorld()
+    adapters.set('opencode', Object.assign(new FakeAdapter(), { tool: 'opencode', detect: () => openCodeProfile().detect() }))
+    const { id } = await mgr.starts.createSession({ projectId: null, cwd: data, tool: 'claude' })
+    await expect(mgr.processes.switchTool(id, 'opencode')).rejects.toThrow(NOT_YET)
+    expect(mgr.table.sessionOf(id)).toMatchObject({ tool: 'claude', externalId: 'ext-1' })
+  })
+
+  it('is ready and starts at once after version 1 took its place', async () => {
+    cli.version = 'opencode v2.6.7'
+    const profile = openCodeProfile()
+    await profile.detect()
+    cli.version = '1.19.6'
+    expect(await profile.detect()).toMatchObject({ installed: true, loggedIn: true, setup: { state: 'ready' } })
+    expect(await profile.launch({ sessionId: 's1', cwd: '/work' })).not.toBeNull()
+  })
+
+  it.each(['1.20.0', '12.0.0'])('%s is not taken for version 2', async (version) => {
+    cli.version = version
+    const profile = openCodeProfile()
+    expect(await profile.launch({ sessionId: 's1', cwd: '/work' })).not.toBeNull()
+    await profile.localUsage!()
+    expect(cli.ran).toEqual(['--version', 'stats'])
   })
 })

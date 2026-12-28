@@ -74,6 +74,7 @@ function serverStart(launch: ToolLaunch, env: Os['env']) {
 }
 
 async function withOpenCodeServer(label: string, { password, spec }: ReturnType<typeof serverStart>, signal: AbortSignal, use: (ask: Ask) => Promise<void>): Promise<void> {
+  signal.throwIfAborted()
   const proc = startToolProcess(spec)
   const gone = new Promise<void>((resolve) => {
     proc.on('exit', () => resolve())

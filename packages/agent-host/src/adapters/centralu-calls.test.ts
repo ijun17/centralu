@@ -1,52 +1,46 @@
 import { describe, expect, it } from 'vitest'
 import { centraluCallOf, mcpNameParts, toolCallLine, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
 import { toolSummary } from './claude/normalize.js'
-import { ClaudeStreamNormalizer } from './claude/normalize.js'
 import { normalizeNotification } from './codex/normalize.js'
-import { AcpNormalizer } from './acp/normalize.js'
-import { readToolCall, type AcpToolShape } from './acp/profile.js'
-import { SessionUpdate } from './acp/wire.js'
-import { agyMcpCall, readAgyCall } from './antigravity/shape.js'
 import type { SessionApps } from './contract/session-apps.js'
-import { of, recordingAt } from './frames/replay.test-helpers.js'
-import { grokMcpCall, readGrokCall } from './grok/shape.js'
-import { openCodeMcpCall, readOpenCodeCall } from './opencode/tool-call.js'
+import { EVENTS_OF, receivedFrames, type Frame } from './frames/readers.test-helpers.js'
+import { of } from './frames/replay.test-helpers.js'
 import { followCentraluCalls, keepAttachedAppMarks } from './tool-titles.js'
 
 const codex = (server: string, tool: string, args: unknown): ToolSummary =>
   (normalizeNotification('s', { method: 'item/started', params: { item: { type: 'mcpToolCall', id: 'm', server, tool, status: 'inProgress', arguments: args } } })[0] as { summary: ToolSummary }).summary
 
-type Frame = Record<string, unknown>
 type Reader = { recording: string; own: string[]; events(frames: readonly Frame[]): NormalizedEvent[] }
-
-const acp = (recording: string, own: string[], shape: AcpToolShape): Reader => ({
-  recording,
-  own,
-  events: (frames) => {
-    const n = new AcpNormalizer('s', shape.mcpCallOf)
-    return frames.flatMap((f) => {
-      const u = SessionUpdate.safeParse((f.params as { update?: unknown } | undefined)?.update)
-      return u.success ? n.update(u.data.sessionUpdate === 'tool_call' || u.data.sessionUpdate === 'tool_call_update' ? readToolCall(shape, u.data) : u.data) : []
-    })
-  },
-})
 
 const READERS = {
   claude: {
-    recording: './claude/recordings/claude-code-2.1.296/centralu-mail.jsonl',
+    recording: 'claude/recordings/claude-code-2.1.296/centralu-mail',
     own: ['mail {"action":"inbox"}', 'mail {"action":"send","to":"Docs worker","text":"use LICENSE"}'],
-    events: (frames) => {
-      const n = new ClaudeStreamNormalizer('s')
-      return frames.flatMap((f) => n.push(f as never))
-    },
+    events: EVENTS_OF.claude,
   },
-  codex: { recording: './codex/recordings/codex-0.160.0/centralu-mail.jsonl', own: ['read_session {"project":"","tools":"titles"}', 'mail {"action":"send","to":"00000008-0000-4000-8000-000000000007","subject":"hello","text":"ping"}', 'mail {"action":"inbox"}'], events: (frames) => frames.flatMap((f) => (typeof f.method === 'string' ? normalizeNotification('s', { method: f.method, params: f.params }) : [])) },
-  opencode: acp('./acp/recordings/opencode-1.19.6/centralu-miniapp.jsonl', ['mail {"action":"find"}', 'sessions {"action":"find","args":{"words":"Docs"}}', 'forecast {"action":"call","args":{"miniapp":"weather","tool":"forecast","input":{"city":"Paris"}}}', 'tides {"action":"call","args":{"miniapp":"weather","tool":"tides","input":{"city":"Paris"}}}'], { readCall: readOpenCodeCall, mcpCallOf: openCodeMcpCall }),
-  grok: acp('./acp/recordings/grok-1.0.106/centralu-mail.jsonl', ['mail {"action":"read"}', 'sessions {"action":"find","args":{"words":"Docs worker"}}', 'mail {"action":"send","args":{"to":"5e550000","text":"use LICENSE","needsReply":false}}'], { readCall: readGrokCall, mcpCallOf: grokMcpCall }),
-  antigravity: acp('./antigravity/recordings/antigravity-1.5.2/centralu-mail.jsonl', ['mail {"action":"inbox"}', 'mail {"action":"send","text":"use LICENSE","to":"Docs worker"}'], { readCall: readAgyCall, mcpCallOf: agyMcpCall }),
+  codex: {
+    recording: 'codex/recordings/codex-0.160.0/centralu-mail',
+    own: ['read_session {"project":"","tools":"titles"}', 'mail {"action":"send","to":"00000008-0000-4000-8000-000000000007","subject":"hello","text":"ping"}', 'mail {"action":"inbox"}'],
+    events: EVENTS_OF.codex,
+  },
+  opencode: {
+    recording: 'acp/recordings/opencode-1.19.6/centralu-miniapp',
+    own: ['mail {"action":"find"}', 'sessions {"action":"find","args":{"words":"Docs"}}', 'forecast {"action":"call","args":{"miniapp":"weather","tool":"forecast","input":{"city":"Paris"}}}', 'tides {"action":"call","args":{"miniapp":"weather","tool":"tides","input":{"city":"Paris"}}}'],
+    events: EVENTS_OF.opencode,
+  },
+  grok: {
+    recording: 'acp/recordings/grok-1.0.106/centralu-mail',
+    own: ['mail {"action":"read"}', 'sessions {"action":"find","args":{"words":"Docs worker"}}', 'mail {"action":"send","args":{"to":"5e550000","text":"use LICENSE","needsReply":false}}'],
+    events: EVENTS_OF.grok,
+  },
+  antigravity: {
+    recording: 'antigravity/recordings/antigravity-1.5.2/centralu-mail',
+    own: ['mail {"action":"inbox"}', 'mail {"action":"send","text":"use LICENSE","to":"Docs worker"}'],
+    events: EVENTS_OF.antigravity,
+  },
 } satisfies Record<string, Reader>
 
-const recorded = (r: Reader): Frame[] => recordingAt(new URL(r.recording, import.meta.url)).frames.flatMap((f) => (f.dir === 'in' && f.msg ? [f.msg] : []))
+const recorded = (r: Reader): Frame[] => receivedFrames(r.recording)
 
 function rewritten(r: Reader, server: string, tool: string, args: unknown): Frame[] {
   const events = r.events(recorded(r))

@@ -42,7 +42,6 @@ export type CreateSessionOpts = {
   projectTrusted?: boolean
   noSettingFiles?: boolean
   noCodeIntelligence?: boolean
-  readableDirs?: string[]
   resumeExternalId?: string
   runningCost?: { last: number | null; keep(total: number): void }
   openedWith?: { last: OpenedWith | null; keep(settings: OpenedWith): void }
@@ -191,7 +190,6 @@ export interface AgentAdapter {
 
   deleteExternalConversation?(externalId: string, cwd: string): Promise<void>
   sweepSessionFiles?(kept: (sessionId: string) => boolean): Promise<void>
-  lastCompactSummary?(externalId: string): Promise<string | null>
   readExternalHistory?(externalId: string, cwd: string, limit: number): Promise<HistoryMessage[]>
 
   listUsage?(): Promise<LimitsAnswer>
