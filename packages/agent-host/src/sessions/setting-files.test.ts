@@ -129,7 +129,7 @@ type Files = 'none' | 'user' | 'all'
 
 const FILES: Record<Kind, (projectTrusted: boolean) => Files> = {
   assistant: () => 'none',
-  coordinator: () => 'none',
+  coordinator: () => 'user',
   worker: (t) => (t ? 'all' : 'user'),
   'worktree agent': (t) => (t ? 'all' : 'user'),
   'project-app agent': (t) => (t ? 'all' : 'user'),

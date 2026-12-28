@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ASSISTANT_KIND, type AdapterCapabilities, type SessionInfo } from '@cc/protocol'
 import { managerWorld } from './manager.test-helpers.js'
+import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 let dir: string
@@ -50,6 +51,13 @@ describe('launching a tool that declares limits', () => {
     expect(refusal(s)).toBeNull()
     expect(refusal({ ...s, projectId: null })).toContain('Limited cannot be kept from reading')
     expect(refusal({ ...s, projectId: null, kind: ASSISTANT_KIND })).toBeNull()
+  })
+
+  it('refuses it to a coordinator an older build left, as to any other session with no project', () => {
+    const world = limitedWorld()
+    const id = plantOldCoordinator(world.store, { name: 'Old', memberSessionIds: [], roleAppend: '', tool: 'codex' })
+    const row = world.store.sessions.listSessions().find((s) => s.id === id)!
+    expect(world.mgr.processes.toolRefusal(row, 'codex')).toContain('runs only in trusted projects')
   })
 
   it('leaves a tool without limits as it was', async () => {
