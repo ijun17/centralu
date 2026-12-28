@@ -3,7 +3,16 @@ import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, sym
 import { tmpdir } from 'node:os'
 import { basename, join, posix, win32 } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { assertCreatePath, assertExistingPath, assertExistingPathSync, pathParts, UnsafePathError } from './path-guard.js'
+import { assertCreatePath, assertExistingPath, assertExistingPathSync, folderMissing, pathParts, UnsafePathError } from './path-guard.js'
+
+describe('a folder that is missing', () => {
+  it('is one that is not there or is no folder, never one that could not be asked', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'cc-missing-'))
+    writeFileSync(join(root, 'file'), '')
+    expect(await Promise.all([root, join(root, 'gone'), join(root, 'file'), join(root, 'file', 'in'), `${root}\0`].map(folderMissing))).toEqual([false, true, true, true, false])
+    rmSync(root, { recursive: true })
+  })
+})
 
 describe('path segments under Windows rules', () => {
   const root = 'C:\\Users\\me\\proj'

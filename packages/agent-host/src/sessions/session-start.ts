@@ -7,10 +7,11 @@ import type { ToolRegistry } from './tool-registry.js'
 import type { HostValues, RunningConfig, SessionCore, StartInFlight } from './session-core.js'
 import { unfitError } from './tool-fit.js'
 import { randomUUID } from 'node:crypto'
-import type { CreateSessionParams, RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
+import type { CreateSessionParams, RebuildCause, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
 import { launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
+import { folderMissing } from '../dev-services/path-guard.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { leftText, startFailedOf, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
@@ -26,14 +27,6 @@ import type { ForkBase, SessionWorktree } from './worktree/index.js'
 import { notice } from '../kernel/notice.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
 import type { SessionsModules } from './other-modules.js'
-
-function externalMissingReason(label: string, cwd: string): string {
-  return (
-    `${label} has no record of this conversation under ${cwd} — either it was removed there, ` +
-    `or this folder has moved since the session started. The history kept here is still readable, ` +
-    `and you can continue in a new session`
-  )
-}
 
 export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'dropSession' | 'emit' | 'handles' | 'meta' | 'onConversation' | 'putHandle' | 'putSession' | 'starting' | 'store' | 'writeSession'> & Pick<HostValues, 'endpoint'> & { readonly sessionTexts: SessionTexts; readonly hook: HookPort; readonly hookOn: MiniappHookPort['isOn'] }
 
@@ -92,6 +85,14 @@ class StartUnanswered extends Error {
     super(`Starting ${tool} did not finish within ${durationText(START_LIMIT_MS)}`)
   }
 }
+
+class FolderMissing extends Error {
+  constructor(cwd: string) {
+    super(`The folder ${cwd} was not found. It was moved, renamed or deleted`)
+  }
+}
+
+export type WakeResult = RpcResult<'agents.resumeSession'>
 
 export class SessionStarts {
   readonly creating = new Set<Promise<SessionInfo>>()
@@ -174,6 +175,7 @@ export class SessionStarts {
     if (params.worktree && params.projectId) {
       let base: ForkBase
       try {
+        if (await folderMissing(params.cwd)) throw new FolderMissing(params.cwd)
         ;({ worktree, setupProblems, base, branchWasThere } = await this.own().worktree.worktrees.createWorktree({ ...params, projectId: params.projectId }, id))
       } catch (e) {
         this.host.starting.delete(id)
@@ -347,6 +349,7 @@ export class SessionStarts {
       await this.own().toolRegistry.readyToStart(tool)
       how.stillWanted()
       this.refuseUntrusted(m)
+      if (await folderMissing(cwd)) throw new FolderMissing(cwd)
       const agentVersion = this.own().toolRegistry.versionHint(tool)
       this.host.writeSession(m, { agentVersion })
       apps = this.own().apps.appsFor(m)
@@ -465,7 +468,7 @@ export class SessionStarts {
     settings.setAppSetting(freshStartKey(sessionId), String(messages.loadMessages(sessionId, 1)[0]?.seq ?? 0))
   }
 
-  private async startOver(m: Readonly<SessionInfo>): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean } | null> {
+  private async startOver(m: Readonly<SessionInfo>): Promise<WakeResult | null> {
     if (m.importedFrom || this.host.store.messages.hasAgentRows(m.id)) return null
     console.error(`[agent-host] ${m.id.slice(0, 8)} tool=${m.tool}: conversation ${m.externalId ?? '?'} is gone and the agent wrote nothing here, starting a new one`)
     this.forgetConversation(m)
@@ -475,19 +478,19 @@ export class SessionStarts {
   async doResumeSession(
     sessionId: string,
     startedOver = false,
-  ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }> {
+  ): Promise<WakeResult> {
     const m = this.own().access.openSession(sessionId)
 
     if (this.host.handles.has(sessionId)) return { session: m, resumed: true }
 
     const withdrawn = this.withdrawal(m)
     const adapter = this.host.adapters.get(m.tool)
-    if (!adapter) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noAdapter', tool: m.tool }) }
-    if (!adapter.capabilities.resume) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noResume', tool: m.tool }) }
+    if (!adapter) return this.neverOpens(m, { why: 'noAdapter', tool: m.tool })
+    if (!adapter.capabilities.resume) return this.neverOpens(m, { why: 'noResume', tool: m.tool })
     const resumeId = m.externalId
 
     if (!resumeId && this.host.store.messages.hasAgentRows(m.id, this.host.store.settings.wholeNumberSetting(freshStartKey(m.id)) ?? -1)) {
-      return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'lostId' }) }
+      return this.neverOpens(m, { why: 'lostId' })
     }
 
     const project = m.projectId === null ? null : this.modules().projects.registry.projectRow(m.projectId)
@@ -543,7 +546,11 @@ export class SessionStarts {
       if (why) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused(why) }
       if (err instanceof Error && Reflect.get(err, 'code') === 'conversation_gone') {
         const again = startedOver ? null : await this.startOver(m)
-        return again ?? { session: m, resumed: false, reason: externalMissingReason(this.own().toolRegistry.toolLabel(m.tool), cwd) }
+        return again ?? this.neverOpens(m, { why: 'gone', tool: this.own().toolRegistry.toolLabel(m.tool) })
+      }
+      if (err instanceof FolderMissing) {
+        const old = project && !(await folderMissing(project.path))
+        return { session: m, resumed: false, reason: err.message, ...(old ? { cannotOpen: 'folder' } : {}) }
       }
       const locked = (err as { code?: string }).code === 'conversation_locked'
       return { session: m, resumed: false, reason: errorMessage(err), lockedElsewhere: locked || undefined }
@@ -570,6 +577,10 @@ export class SessionStarts {
         `start=${tStart}ms catchup=${tCatchup}ms added=${added} total=${Date.now() - t0}ms`,
     )
     return { session: m, resumed: true }
+  }
+
+  private neverOpens(m: SessionInfo, why: WakeRefused): WakeResult {
+    return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused(why), cannotOpen: 'conversation' }
   }
 
   private withdrawal(m: Readonly<SessionInfo>): () => WakeRefused | null {

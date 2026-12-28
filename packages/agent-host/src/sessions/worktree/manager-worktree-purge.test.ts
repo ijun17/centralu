@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, renameSync } from 'node:fs'
@@ -411,7 +412,7 @@ describe('after the worktree manager (#561 part 3)', () => {
   it('a former manager waits on its owned worktree child while that child works, and not once it rests', async () => {
     const p = await addProject()
     store.sessions.upsertSession(wtRow('old-mgr', p.id, { worktree: null }))
-    store.sessions.upsertSession(wtRow('wt-a', p.id, { parentSessionId: 'old-mgr', askedBy: 'old-mgr' }))
+    store.sessions.upsertSession(wtRow('wt-a', p.id, { parentSessionId: 'old-mgr', askedBy: 'old-mgr', worktree: { path: tmpdir(), branch: 'wt-a' } }))
     store.sessions.upsertSession(wtRow('stranger', p.id, { worktree: null }))
     const m2 = boot()
     expect(m2.processes.waitsOn('old-mgr')).toEqual([])

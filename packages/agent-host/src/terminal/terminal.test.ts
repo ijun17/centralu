@@ -97,6 +97,22 @@ describe('a terminal is grouped by cwd', () => {
 })
 
 describe('multiple terminals', () => {
+  it("go on under the project's new folder, and a restarted one starts there (#3331)", () => {
+    const fake = fakePty()
+    const svc = new TerminalService(() => {})
+    stubPty(svc, fake.mod)
+    const ids = [svc.create('/tmp/a', 80, 24).id, svc.create('/tmp/a', 80, 24).id]
+    svc.moveCwd('/tmp/none', '/tmp/moved')
+    svc.moveCwd('/tmp/a', '/tmp/moved')
+    expect(svc.list('/tmp/moved').map((t) => t.id)).toEqual(ids)
+    expect(svc.list('/tmp/a')).toEqual([])
+    expect(fake.instances[0]!.kill).not.toHaveBeenCalled()
+    svc.restart(ids[0]!, 80, 24)
+    expect(fake.spawned.at(-1)!.cwd).toBe('/tmp/moved')
+    svc.close(ids[1]!)
+    expect(svc.list('/tmp/moved')).toHaveLength(1)
+  })
+
   it('opens several in one directory and names them in order', () => {
     const fake = fakePty()
     const svc = new TerminalService(() => {})

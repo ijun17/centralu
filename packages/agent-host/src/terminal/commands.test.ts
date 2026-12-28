@@ -131,6 +131,20 @@ describe('CommandRunner', () => {
     expect(fake.instances).toHaveLength(2)
     expect(svc.state('/tmp/a')).toHaveLength(1)
   })
+
+  it("a run goes on under the project's new folder, with its log, and the old folder has none (#3331)", () => {
+    const fake = fakePty()
+    const svc = new CommandRunner(() => {})
+    stub(svc, fake.mod)
+    const run = svc.run('/tmp/a', 'pnpm dev')
+    svc.run('/tmp/b', 'pnpm dev')
+    svc.moveCwd('/tmp/a', '/tmp/moved')
+    expect(svc.log('/tmp/moved', 'pnpm dev')).toMatchObject({ runId: run.runId, running: true })
+    expect(svc.state('/tmp/moved')).toHaveLength(1)
+    expect(svc.log('/tmp/a', 'pnpm dev')).toBeNull()
+    expect(svc.state('/tmp/b')).toHaveLength(1)
+    expect(fake.instances[0]!.kill).not.toHaveBeenCalled()
+  })
 })
 
 describe.skipIf(process.platform === 'win32')('CommandRunner — tree kill', () => {

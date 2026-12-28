@@ -83,6 +83,15 @@ export class CommandRunner {
     }
   }
 
+  moveCwd(from: string, to: string): void {
+    for (const [key, e] of [...this.entries]) {
+      if (e.cwd !== from) continue
+      e.cwd = to
+      this.entries.delete(key)
+      this.entries.set(this.key(to, e.command), e)
+    }
+  }
+
   state(cwd: string): Omit<CommandRun, 'history'>[] {
     const out: Omit<CommandRun, 'history'>[] = []
     for (const e of this.entries.values()) {

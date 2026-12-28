@@ -20,11 +20,6 @@ export function isAppAgent(f: Pick<SessionFacts, 'kind' | 'appId' | 'builder'>):
   return !!f.appId && f.kind === 'worker' && !RESERVED_APP_IDS.includes(f.appId) && !f.builder
 }
 
-export function isOrdinary(f: { kind: unknown; builder?: boolean } & Pick<SessionFacts, 'projectId' | 'appId'>): boolean {
-  const appOwned = !!f.appId && !RESERVED_APP_IDS.includes(f.appId)
-  return f.kind === 'worker' && !!f.projectId && !appOwned && f.builder !== true
-}
-
 export function isAssistantRow(m: Pick<SessionInfo, 'kind' | 'projectId'>): boolean {
   return isAssistantKind(m.kind) && !m.projectId
 }

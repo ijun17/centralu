@@ -27,6 +27,10 @@ export class MissingPathError extends Error {
   }
 }
 
+export function folderMissing(path: string): Promise<boolean> {
+  return stat(path).then((s) => !s.isDirectory(), isMissing)
+}
+
 export type CreatePathState = { readonly exists: boolean }
 
 type WalkMode = 'existing' | 'create-leaf'

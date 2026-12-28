@@ -13,7 +13,7 @@ import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto, shownRepository } from './project-clone.js'
-import { canonicalPath, insideOneOf } from '../dev-services/path-guard.js'
+import { canonicalPath, folderMissing, insideOneOf } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from './project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
@@ -48,19 +48,34 @@ export type FolderAdded = { ok: true; projectId: string; name: string; path: str
 export class ProjectCreation {
   constructor(
     private readonly host: ProjectCreationHost,
-    private readonly registry: Pick<ProjectRegistry, 'projectInfo'>,
+    private readonly registry: Pick<ProjectRegistry, 'projectInfo' | 'requireProject'>,
   ) {}
 
   async addProject(path: string, opts: { trusted?: boolean } = {}): Promise<ProjectInfo> {
-    if (!existsSync(path) || !statSync(path).isDirectory()) {
-      throw rpcError(`Directory not found: ${path}`)
-    }
-    const spelled = resolve(path).replace(/^[a-z]:/, (drive) => drive.toUpperCase())
-    const existing = this.projectAt(spelled)
+    const { spelled, existing } = this.folderAt(path)
     const at = existing?.path ?? spelled
     const id = existing?.id ?? randomUUID()
     this.host.store.projects.addProject({ id, path: at, name: basename(at), ...(opts.trusted ? { trusted: true } : {}) })
     return this.registry.projectInfo(id, at)
+  }
+
+  private folderAt(path: string): { spelled: string; existing: { id: string; path: string } | undefined } {
+    if (!existsSync(path) || !statSync(path).isDirectory()) {
+      throw rpcError(`Directory not found: ${path}`)
+    }
+    const spelled = resolve(path).replace(/^[a-z]:/, (drive) => drive.toUpperCase())
+    return { spelled, existing: this.projectAt(spelled) }
+  }
+
+  async moveToFolder(projectId: string, path: string): Promise<{ from: string; to: string }> {
+    const from = this.registry.requireProject(projectId).path
+    const missing = await folderMissing(from)
+    const project = this.registry.requireProject(projectId)
+    if (!missing || project.path !== from) throw rpcError(`The folder of ${project.name} is there again: ${project.path}`)
+    const { spelled, existing } = this.folderAt(path)
+    if (existing && existing.id !== projectId) throw rpcError(`${spelled} is already the project ${this.registry.requireProject(existing.id).name}`)
+    this.host.store.projects.setProjectFolder(projectId, from, { path: spelled, name: basename(spelled) })
+    return { from, to: spelled }
   }
 
   async inspectFolder(given: string): Promise<FolderFacts> {

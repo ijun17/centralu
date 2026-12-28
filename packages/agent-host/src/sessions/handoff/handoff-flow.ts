@@ -6,9 +6,9 @@ import type { SessionLayout } from '../session-layout.js'
 import type { SessionSettings } from '../session-settings.js'
 import type { ToolQueries } from '../tool-queries.js'
 import type { ToolRegistry } from '../tool-registry.js'
-import { ASSISTANT_KIND, busyWith, errorMessage, HANDOFF_FROM_ELSEWHERE, handoffOpening, heirSettings, presetWithin, SESSION_HANDOFF, usableDefaults, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
+import { ASSISTANT_KIND, busyWith, errorMessage, HANDOFF_FROM_ELSEWHERE, handoffBar, handoffOpening, heirSettings, presetWithin, SESSION_HANDOFF, usableDefaults, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
 import type { SessionTexts } from '../session-texts.js'
-import { isAssistantRow, isOrdinary } from '../session-facts.js'
+import { isAssistantRow } from '../session-facts.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import type { SessionCore, SessionTable } from '../session-core.js'
 import type { SessionsModules } from '../other-modules.js'
@@ -49,9 +49,8 @@ export class HandoffFlow {
   private refusal(target: SessionInfo, assistant = false): HandoffRefused | null {
     const name = target.name
     if (this.running.has(target.id)) return { why: 'running', name }
-    if (!assistant && !isOrdinary(target)) return { why: 'notOrdinary', name }
-    if (target.worktree) return { why: 'worktree', name }
-    return null
+    const why = assistant ? null : handoffBar(target)
+    return why && { why, name }
   }
 
   private assistantRefusal(callerId: string, target: SessionInfo): HandoffRefused | null {

@@ -663,6 +663,13 @@ describe('the hub router', () => {
     })
   })
 
+  it("answers a machine's project that got another folder as the hub lists it (#3331)", async () => {
+    const { router, m1 } = rig()
+    m1.answers['projects.setFolder'] = { id: 'p1', path: '/home/me/store', name: 'store', git: null }
+    expect(await router.handle('projects.setFolder', { projectId: 'm1.p1', path: '/home/me/store' })).toMatchObject({ id: 'm1.p1', machine: 'm1', name: 'store' })
+    expect(m1.calls).toEqual([{ method: 'projects.setFolder', params: { projectId: 'p1', path: '/home/me/store' } }])
+  })
+
   describe('merges', () => {
     it('lists every machine’s sessions after the hub’s own, qualified, without the remote assistant and coordinators', async () => {
       const { router, localAnswers, m1, m2 } = rig()

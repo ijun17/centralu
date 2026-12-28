@@ -9,8 +9,8 @@ import { isObj } from '../kernel/json-value.js'
 type ProjectsContext = {
   hubs?: { on?(client: number): { id: string; name: string } | undefined }
   readonly projects: Pick<SessionProjects, 'registry' | 'creation' | 'deletion' | 'files'>
-  terminals?: Pick<TerminalService, 'closeCwd'>
-  commands?: Pick<CommandRunner, 'stopCwd' | 'stopDropped'>
+  terminals?: Pick<TerminalService, 'closeCwd' | 'moveCwd'>
+  commands?: Pick<CommandRunner, 'moveCwd' | 'stopCwd' | 'stopDropped'>
 }
 
 const OWN: readonly Declaration<ProjectsContext>[] = [
@@ -71,6 +71,16 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
     rights: 'everyday',
     route: project(),
     handler: async () => ({ folder: 'stays' as const }),
+  }),
+  declare('projects.setFolder', {
+    rights: 'window',
+    route: project(projectInfo),
+    handler: async ({ projectId, path }, { terminals, commands, projects }) => {
+      const { from, to } = await projects.creation.moveToFolder(projectId, path)
+      terminals?.moveCwd(from, to)
+      commands?.moveCwd(from, to)
+      return projects.registry.settleInFolder(projectId, from)
+    },
   }),
   declare('projects.setTrusted', {
     rights: 'asks',

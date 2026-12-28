@@ -29,7 +29,7 @@ export type StaleId = { doing: 'send' | 'read' | 'act'; trashed: string | null; 
 export type RetryEnded = { how: 'spent'; tries: number; reason: RetryLaterReason } | { how: 'preempted' | 'restarted' } | { how: 'failed'; error: string }
 
 export type WakeRefused =
-  | { why: 'noAdapter' | 'noResume'; tool: string }
+  | { why: 'noAdapter' | 'noResume' | 'gone'; tool: string }
   | { why: 'lostId' | 'noProject' | 'deleted' | 'switched' | 'quitting' }
   | { why: 'held'; by: string }
 

@@ -25,6 +25,8 @@ import {
   UpdateSettingsResult,
 } from '../sessions.js'
 
+const CannotOpen = z.enum(['conversation', 'folder']).optional().catch(undefined)
+
 export const sessionsResults = {
   'agents.createSession': SessionInfo.extend({ worktreeBase: z.string().optional() }),
   'agents.send': z.object({ ok: z.literal(true) }),
@@ -79,12 +81,14 @@ export const sessionsResults = {
     session: SessionInfo,
     resumed: z.boolean(),
     reason: z.string().optional(),
+    cannotOpen: CannotOpen,
   }),
   'agents.resumeSession': z.object({
     session: SessionInfo,
     resumed: z.boolean(),
     reason: z.string().optional(),
     lockedElsewhere: z.boolean().optional(),
+    cannotOpen: CannotOpen,
   }),
   'agents.switchTool': SessionInfo,
   'agents.updateSettings': UpdateSettingsResult,

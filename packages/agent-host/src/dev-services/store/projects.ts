@@ -48,6 +48,14 @@ export class ProjectRecords {
       .run(p.id, p.path, p.name, Date.now(), p.trusted ? 1 : 0)
   }
 
+  setProjectFolder(id: string, from: string, to: { path: string; name: string }): void {
+    this.db.transaction(() => {
+      this.db.prepare(`UPDATE sessions SET cwd = ? WHERE project_id = ? AND cwd IS NULL AND worktree_path IS NULL`).run(from, id)
+      this.db.prepare(`UPDATE projects SET path = ?, name = ? WHERE id = ?`).run(to.path, to.name, id)
+    })()
+    this.roots.committed()
+  }
+
   beginPlace(id: string, from: PlaceFrom): void {
     writeStoreKey(this.db, placeKey(id), JSON.stringify({ ...from, begun: true }))
   }

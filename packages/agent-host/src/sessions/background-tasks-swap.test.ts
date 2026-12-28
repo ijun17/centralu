@@ -131,8 +131,8 @@ describe('a restart held back by background work (#648)', () => {
     if (settings === 'trust') expect(restart).not.toHaveBeenCalled()
 
     old.emit({ type: 'turn_complete', sessionId: id })
-    await vi.waitFor(() => expect(old.disposed).toBe(true))
-    expect(b.claude.last).not.toBe(old)
+    await vi.waitFor(() => expect(b.claude.last).not.toBe(old))
+    expect(old.disposed).toBe(true)
     if (typeof settings === 'object') expect(b.claude.last.opts.permissionPreset).toBe('auto')
     if (settings === 'trust') expect(restart).toHaveBeenCalledWith(id, 'launch_settings')
     const said = settings === 'trust' ? ['npm run dev', 'new trust'] : ['npm run dev']
@@ -156,9 +156,9 @@ describe('a restart held back by background work (#648)', () => {
     } finally {
       vi.useRealTimers()
     }
-    await vi.waitFor(() => expect(old.disposed).toBe(true))
+    await vi.waitFor(() => expect(b.claude.last.opts.model).toBe('opus'))
     log.mockRestore()
-    expect(b.claude.last.opts.model).toBe('opus')
+    expect(old.disposed).toBe(true)
     expect(notices(id)).toEqual([expect.stringContaining('npm run dev')])
   })
 
@@ -200,9 +200,9 @@ describe('a restart held back by background work (#648)', () => {
     } finally {
       vi.useRealTimers()
     }
-    await vi.waitFor(() => expect(old.disposed).toBe(true))
+    await vi.waitFor(() => expect(b.claude.last.opts.model).toBe('opus'))
     log.mockRestore()
-    expect(b.claude.last.opts.model).toBe('opus')
+    expect(old.disposed).toBe(true)
   })
 
   it('a restart ends the wait: a later wait gets its own full hour', async () => {
