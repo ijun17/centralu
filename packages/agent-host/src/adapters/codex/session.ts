@@ -24,7 +24,7 @@ import { CodexSlashCommands } from './slash-commands.js'
 import { threadIdOf, turnIdOf } from './turn-reads.js'
 import { initializeAppServer, resumeFailure, resumeThreadParams, startThreadParams } from './thread-open.js'
 import { watchBackgroundResume } from './background-resume.js'
-import { keepAttachedAppMarks } from '../tool-titles.js'
+import { followCentraluCalls } from '../tool-titles.js'
 import { inputIdsOf, MidTurnLedger } from '../core/mid-turn-ledger.js'
 import type { MidTurnInput } from '../core/seam.js'
 
@@ -61,10 +61,10 @@ export class CodexSession implements SessionHandle {
     private readonly git: SandboxGit,
   ) {
     this.sessionId = opts.sessionId
-    const sink = emit
+    const sink = followCentraluCalls(emit, opts.apps)
     this.emit = (e) => {
       if (endsStreamRow(e) || streamRowKind(e) === 'text') this.reasoningParts.reset()
-      sink(keepAttachedAppMarks(e, () => (opts.apps?.current() ?? []).map((a) => a.server)))
+      sink(e)
     }
     this.unmapped = new UnmappedTypes('codex', opts.sessionId, CODEX_KNOWN_NOTIFICATIONS)
     this.retry = new RetryActivity(opts.sessionId)
@@ -109,6 +109,7 @@ export class CodexSession implements SessionHandle {
       refusal: (err) => turnError(err.message),
       interrupt: (turnId) => this.client.request('turn/interrupt', { threadId: this.threadId, turnId }),
       releaseCards: () => this.releaseCards(),
+      turnOver: () => opts.apps?.callEnded(),
       connectionEnded: () => {
         this.inputGroups.clear()
         for (const e of this.childThreads.children.release('Ended with the session process')) this.emit(e)
@@ -207,7 +208,6 @@ export class CodexSession implements SessionHandle {
     if (resumed) this.emit(resumed)
     if (n.method === 'turn/completed') this.retry.ended()
 
-    this.threadServers.noteAppCall(n)
     if (n.method === 'item/started' || n.method === 'item/completed') {
       const p = (n.params ?? {}) as { turnId?: string; item?: { type?: string; clientId?: string } }
       const opening = p.turnId !== undefined && p.turnId === this.openingTurn

@@ -204,7 +204,7 @@ export class Attachment implements SessionMiniappAttachment {
     if (server) this.cards.note(callId, server, tool, args)
   }
 
-  callEnded(callId: string): void {
+  callEnded(callId?: string): void {
     this.cards.ended(callId)
   }
 

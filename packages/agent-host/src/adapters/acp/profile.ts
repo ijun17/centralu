@@ -3,6 +3,7 @@ import type { AdapterCapabilities, ModelOption, ToolDescriptor } from '@cc/proto
 import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage, NpmCli, ToolSetupControl } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
 import type { UpdateRun } from '../self-update.js'
+import type { McpCall } from '../tool-titles.js'
 import type { RpcError } from './connection.js'
 import type { ConfigOption, RequestPermission, ToolCallFields } from './wire.js'
 
@@ -34,7 +35,6 @@ export type AcpProfile = {
   installedVersion(): Promise<string | null>
   update?(run: UpdateRun): Promise<string | null>
   readonly npm?: NpmCli
-  centraluToolOf?(call: ToolCallFields): string | null
   listUsage?(): Promise<LimitsAnswer>
   readonly usageReadStartsAProcess?: true
   localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
@@ -62,8 +62,11 @@ export type SignInWanted = {
   remove(): Promise<void>
 }
 
+export type AcpMcpCall = McpCall & { vouched: boolean }
+
 export type AcpToolShape = {
   readCall?(call: ToolCallFields): Partial<ToolCallFields>
+  readonly mcpCallOf?: (call: ToolCallFields) => AcpMcpCall | null
   isQuestion?(req: RequestPermission): boolean
   readonly editRunsAsNewCall?: boolean
   readonly listPartial?: (page: unknown) => boolean

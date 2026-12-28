@@ -1,6 +1,6 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
 import { APP_CALL, type LinkedApproveParams, type LinkedApproveResult, type PermissionPreset } from '@cc/protocol'
 import { MANIFEST_FILE } from '../rules/manifest.js'
@@ -233,6 +233,21 @@ describe('joining a call to its card id', () => {
     a.noteCall('retry', 'app-notes', 'poke', { to: 5 })
     await a.call('app-notes', 'poke', { to: 5 })
     expect(await calls[0]!.callId).toBe('retry')
+  })
+
+  it('a call that waited longer than a minute for its approval still joins its card, and one whose turn ended does not', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const calls = heard()
+    const a = hub.attach(worker('p1'))
+    a.noteCall('waited', 'app-notes', 'poke', { to: 7 })
+    vi.setSystemTime(Date.now() + 600_000)
+    await a.call('app-notes', 'poke', { to: 7 })
+    a.noteCall('cut', 'app-notes', 'poke', { to: 8 })
+    a.callEnded()
+    a.noteCall('later', 'app-notes', 'poke', { to: 8 })
+    await a.call('app-notes', 'poke', { to: 8 })
+    expect(await Promise.all(calls.map((c) => c.callId))).toEqual(['waited', 'later'])
   })
 
   it('is null if a match never arrives — the call still finishes normally', async () => {

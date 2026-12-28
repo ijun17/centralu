@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { ToolCallFields } from '../acp/wire.js'
 import { recordingAt } from '../frames/replay.test-helpers.js'
-import { grokCentraluTool } from './shape.js'
+import { grokMcpCall } from './shape.js'
+
+const grokCentraluTool = (call: ToolCallFields) => {
+  const own = grokMcpCall(call)
+  return own?.vouched ? own.tool : null
+}
 
 const asked = (scenario: string) =>
   recordingAt(new URL(`../acp/recordings/grok-1.0.106/${scenario}.jsonl`, import.meta.url))

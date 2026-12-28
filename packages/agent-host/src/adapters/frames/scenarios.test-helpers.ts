@@ -282,6 +282,17 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'centralu-miniapp',
+    tools: [...ACP_TOOLS, 'antigravity'],
+    session: () => {
+      const apps = fakeApps()
+      return { apps, centraluTools: fakeCentraluTools(apps) }
+    },
+    async run(d) {
+      await turn(d, 'Use the tools of the centralu server, one call after another: 1. mail with action "find". 2. sessions with action "find" and args {"words": "Docs"}. 3. miniapp with action "call" and args {"miniapp": "weather", "tool": "forecast", "input": {"city": "Paris"}}. 4. miniapp with action "call" and args {"miniapp": "weather", "tool": "tides", "input": {"city": "Paris"}}. The last one may fail: do not repeat it. Then say done.')
+    },
+  },
+  {
     name: 'centralu-agents',
     tools: ['claude', 'opencode', 'antigravity'],
     session: () => ({ centraluTools: fakeCentraluTools() }),

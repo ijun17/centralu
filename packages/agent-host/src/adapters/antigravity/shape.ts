@@ -1,5 +1,5 @@
-import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { asObj, filled, jsonObject } from '../../kernel/json-value.js'
+import type { AcpMcpCall } from '../acp/profile.js'
 import type { RequestPermission, ToolCallFields } from '../acp/wire.js'
 
 export function readAgyCall(call: ToolCallFields): Partial<ToolCallFields> {
@@ -30,10 +30,11 @@ export function isAgyQuestion(req: Pick<RequestPermission, 'toolCall'>): boolean
   return req.toolCall.toolCallId.startsWith('interaction_')
 }
 
-export function agyCentraluTool(call: ToolCallFields): string | null {
-  if (call.kind !== 'other') return null
-  const mcp = asObj(asObj(Reflect.get(call, '_meta')).mcp)
-  return mcp.server === CENTRALU_MCP_NAME && typeof mcp.tool === 'string' && mcp.tool ? mcp.tool : null
+export function agyMcpCall(call: ToolCallFields): AcpMcpCall | null {
+  const mcp = asObj(asObj(call._meta).mcp)
+  const server = filled(mcp.server)
+  const tool = filled(mcp.tool)
+  return server && tool ? { server, tool, args: jsonObject(asObj(call.rawInput).arguments), vouched: call.kind === 'other' } : null
 }
 
 export function agyStderrLine(line: string): string | null {

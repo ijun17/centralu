@@ -30,7 +30,7 @@ export type AttachedApp = {
 export type SessionApps = {
   current(): AttachedApp[]
   noteCall(callId: string, app: string, tool: string, args: unknown): void
-  callEnded(callId: string): void
+  callEnded(callId?: string): void
   cancelAll(): void
   close(): void
 }

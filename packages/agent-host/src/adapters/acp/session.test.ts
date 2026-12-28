@@ -10,6 +10,7 @@ import type { SessionApps } from '../contract/session-apps.js'
 import { AcpAdapter } from './adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type PeerScript } from './fake-peer.test-helpers.js'
 import type { AcpProfile } from './profile.js'
+import { ToolCallFields } from './wire.js'
 import { servedTools } from '../../tools/runner.js'
 import { grokProfile } from '../grok/index.js'
 import { openCodeProfile } from '../opencode/index.js'
@@ -344,7 +345,7 @@ describe('the ACP session against a scripted agent', () => {
   })
 
   it("answers a call the tool's profile reads as Centralu's own with no card only while Centralu's bridge is the session's server", async () => {
-    const own: AcpProfile = { ...profile, centraluToolOf: () => 'mail' }
+    const own: AcpProfile = { ...profile, shape: { mcpCallOf: () => ({ server: 'centralu', tool: 'mail', args: {}, vouched: true }) } }
     const bridge = { centraluTools: { role: 'session' as const, served: () => servedTools('session'), run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
     const asked = async (opts: Partial<CreateSessionOpts>) => {
       const w = world(base, opts, own)
@@ -361,6 +362,32 @@ describe('the ACP session against a scripted agent', () => {
     expect(await asked(bridge)).toEqual({ outcome: { outcome: 'selected', optionId: 'yes' } })
     expect(await asked({})).toBe('card')
     expect(await asked({ centraluBridge: bridge.centraluBridge })).toBe('card')
+  })
+
+  it.each<[string, (peer: FakeAcpPeer) => void, NormalizedEvent['type']]>([
+    ['the turn ends without its result', (peer) => peer.release('session/prompt', { result: { stopReason: 'end_turn' } }), 'turn_complete'],
+    ['the process dies', (peer) => peer.exit(1), 'error'],
+  ])("lets go of a mini app's call it noted when %s", async (_when, end, last) => {
+    const heard: string[] = []
+    const apps: SessionApps = { current: () => [], noteCall: (id, app, tool) => heard.push(`noted ${id} ${app} ${tool}`), callEnded: (id) => heard.push(`ended ${id ?? 'all'}`), cancelAll: () => {}, close: () => {} }
+    const w = world(base, { apps }, { ...profile, shape: openCodeProfile().shape! })
+    const s = await w.start()
+    s.send('go')
+    const peer = w.peers[0]!
+    await peer.next(isPrompt)
+    peer.update(SID, { sessionUpdate: 'tool_call', toolCallId: 'c1', kind: 'other', title: 'centralu_miniapp', status: 'in_progress', rawInput: { action: 'call', args: { miniapp: 'board', tool: 'add' } } })
+    await w.event((e) => e.type === 'tool_call')
+    expect(heard).toEqual(['noted c1 board add'])
+    end(peer)
+    await w.event((e) => e.type === last)
+    expect(heard.at(-1)).toBe('ended c1')
+    await s.dispose()
+  })
+
+  it('knows every tool Centralu serves in OpenCode, which names them only in a title', () => {
+    const served = (['session', 'assistant'] as const).flatMap((role) => servedTools(role).map((t) => t.name))
+    const read = openCodeProfile().shape!.mcpCallOf!
+    expect(served.filter((tool) => read(ToolCallFields.parse({ toolCallId: 'c', kind: 'other', title: `centralu_${tool}` }))?.tool !== tool)).toEqual([])
   })
 
   describe("a turn the tool ends 'cancelled' with no Stop of ours", () => {

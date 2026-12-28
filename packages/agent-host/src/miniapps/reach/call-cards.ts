@@ -1,8 +1,7 @@
 export const CALL_JOIN_WAIT_MS = 5_000
-const NOTED_KEEP_MS = 60_000
 const NOTED_MAX = 64
 
-type Noted = { callId: string; server: string; tool: string; args: string; at: number }
+type Noted = { callId: string; server: string; tool: string; args: string }
 type Waiter = { server: string; tool: string; args: string; resolve: (callId: string | null) => void; timer: NodeJS.Timeout }
 
 export class CallCards {
@@ -21,13 +20,12 @@ export class CallCards {
       waiter.resolve(callId)
       return
     }
-    this.pruneNoted()
-    this.noted.push({ callId, server, tool, args: key, at: Date.now() })
+    this.noted.push({ callId, server, tool, args: key })
     if (this.noted.length > NOTED_MAX) this.noted.shift()
   }
 
-  ended(callId: string): void {
-    this.noted = this.noted.filter((n) => n.callId !== callId)
+  ended(callId?: string): void {
+    this.noted = callId === undefined ? [] : this.noted.filter((n) => n.callId !== callId)
   }
 
   join(server: string, tool: string, args: Record<string, unknown>, explicit?: string): Promise<string | null> {
@@ -36,7 +34,6 @@ export class CallCards {
       return Promise.resolve(explicit)
     }
     const key = argsKey(args)
-    this.pruneNoted()
     const match = this.noted.find((n) => n.server === server && n.tool === tool && n.args === key)
     if (match) {
       this.noted = this.noted.filter((n) => n !== match)
@@ -66,11 +63,6 @@ export class CallCards {
       clearTimeout(w.timer)
       w.resolve(null)
     }
-  }
-
-  private pruneNoted(): void {
-    const cutoff = Date.now() - NOTED_KEEP_MS
-    this.noted = this.noted.filter((n) => n.at >= cutoff)
   }
 }
 

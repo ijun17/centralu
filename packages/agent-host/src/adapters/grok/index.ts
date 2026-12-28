@@ -13,7 +13,7 @@ import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
 import { deleteGrokConversation } from './conversation-delete.js'
 import { findGrok, GROK_ACP_ARGS, grokPath, grokSignedIn, grokSignInStamp, installedGrok } from './install.js'
-import { GROK_OWN_NOTIFICATIONS, GROK_RATE_LIMITED, grokCentraluTool, grokListPartial, grokQuotaSpent, readGrokCall } from './shape.js'
+import { GROK_OWN_NOTIFICATIONS, GROK_RATE_LIMITED, grokListPartial, grokMcpCall, grokQuotaSpent, readGrokCall } from './shape.js'
 import { GROK_SIGN_IN_WAYS, grokSignIn } from './sign-in.js'
 import { GROK_SURFACE } from './surface.js'
 
@@ -65,9 +65,8 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
       installed.forget()
       return why
     },
-    centraluToolOf: grokCentraluTool,
     shape: {
-      readCall: readGrokCall,
+      readCall: readGrokCall, mcpCallOf: grokMcpCall,
       listPartial: grokListPartial,
       rateLimitCode: GROK_RATE_LIMITED,
       quotaSpent: grokQuotaSpent,

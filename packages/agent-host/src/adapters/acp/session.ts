@@ -13,6 +13,7 @@ import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from '../co
 import { conversationGone, type ToolStart } from '../core/tool-process.js'
 import { fileEditDetail, lineDiff, type FileChange } from '../file-changes.js'
 import { CardIds, PendingCards } from '../session-kit.js'
+import { followCentraluCalls } from '../tool-titles.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { RATE_LIMITED } from '../overloaded.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
@@ -47,7 +48,6 @@ export type AcpSessionDeps = {
   start: Omit<ToolStart, 'sessionId'>
   version: () => Promise<string | null>
   stopConfirmMs: number
-  centraluToolOf?: (call: ToolCallFields) => string | null
   infersCompaction?: boolean
   shape?: AcpToolShape
   signInWanted?: SignInWanted
@@ -129,7 +129,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
   ) {
     super(
       { sessionId: opts.sessionId, resumeExternalId: opts.resumeExternalId ?? null, start: deps.start, inputs: opts.inputs, stopConfirmMs: deps.stopConfirmMs },
-      emit,
+      followCentraluCalls(emit, opts.apps),
       new AcpWire(opts, deps),
     )
     if (deps.shape?.supportsModelOption) {
@@ -238,7 +238,7 @@ class AcpWire implements ToolWire {
       ...(deps.shape?.interruptForInput ? { interruptForInput: true } : {}),
     }
     this.launch = async () => deps.spec
-    this.normalizer = new AcpNormalizer(opts.sessionId)
+    this.normalizer = new AcpNormalizer(opts.sessionId, deps.shape?.mcpCallOf)
     this.unmapped = new UnmappedTypes(deps.label, opts.sessionId, new Set([...KNOWN_UPDATES, ...(deps.shape?.ownNotifications ?? [])]))
     deps.signInWanted?.watch(() => this.signInWanted())
   }
@@ -748,7 +748,8 @@ class AcpWire implements ToolWire {
   }
 
   private grantQuery(detail: ApprovalDetail, call: ToolCallFields): GrantQuery {
-    return { ownTool: centraluBridgeOf(this.opts) !== null && Boolean(this.deps.centraluToolOf?.(call)), auto: this.preset === 'auto', alwaysAllowKey: alwaysAllowKey(detail) }
+    const mcp = this.deps.shape?.mcpCallOf?.(call)
+    return { ownTool: centraluBridgeOf(this.opts) !== null && mcp?.vouched === true && mcp.server === CENTRALU_MCP_NAME, auto: this.preset === 'auto', alwaysAllowKey: alwaysAllowKey(detail) }
   }
 
   respondApproval(requestId: string, decision: ApprovalDecision, matcher?: string): boolean {

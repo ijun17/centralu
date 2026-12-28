@@ -6,7 +6,8 @@ import { inlineImageEvent } from '../images.js'
 import { planUpdate } from '../plan.js'
 import { tokenCount } from '../token-usage.js'
 import { toolResultEvent } from '../tool-result.js'
-import { firstLine } from '../tool-titles.js'
+import { centraluRow, firstLine } from '../tool-titles.js'
+import type { AcpToolShape } from './profile.js'
 import { blockText, ToolCallFields, type PromptResult, type SessionUpdate } from './wire.js'
 
 const KIND_TOOL: Record<string, string> = {
@@ -41,7 +42,10 @@ export class AcpNormalizer {
   private segment = 0
   private lastChunk: 'message' | 'thought' | 'other' = 'other'
 
-  constructor(private readonly sessionId: string) {
+  constructor(
+    private readonly sessionId: string,
+    private readonly mcpCallOf?: AcpToolShape['mcpCallOf'],
+  ) {
     this.touched = new TouchedFiles(sessionId)
   }
 
@@ -150,7 +154,11 @@ export class AcpNormalizer {
       if (!ready) return []
       call = { output: '' }
       this.open.set(id, call)
-      events.push({ type: 'tool_call', sessionId: this.sessionId, callId: id, summary: summaryOf(seen), ...(seen.rawInput === undefined ? {} : { input: seen.rawInput }) })
+      const mcp = this.mcpCallOf?.(seen)
+      const own = mcp && centraluRow(mcp)
+      const input = own ? mcp.args : seen.rawInput
+      const summary = own ? { tool: own.tool, title: own.title ?? own.tool, paths: [], centralu: own.centralu } : summaryOf(seen)
+      events.push({ type: 'tool_call', sessionId: this.sessionId, callId: id, summary, ...(input === undefined ? {} : { input }) })
       if (seen.kind === 'edit' || seen.kind === 'delete' || seen.kind === 'move') {
         const paths = pathsOf(seen)
         this.touched.call(id, paths)
