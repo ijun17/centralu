@@ -37,6 +37,8 @@ async function asked(questions: Record<string, unknown>[]) {
     answer: (answers: QuestionAnswer[]) => session.answerQuestion!(requestId, answers),
     resolved: () => events.filter((e) => e.type === 'question_resolved' && e.requestId === requestId).length,
     cards: () => events.filter((e) => e.type === 'question_request').length,
+    prompts: () => peer.methods().filter((m) => m === 'session/prompt').length,
+    stops: () => peer.methods().filter((m) => m === 'session/cancel').length,
     refused: () => events.filter((e) => e.type === 'notice').length,
     told: () => peer.received.filter((m) => m.method === undefined).length,
     withdraw: (toolCallId: string) => peer.write({ jsonrpc: '2.0', method: '_x.ai/session_notification', params: { sessionId: 'ses', update: { sessionUpdate: 'interaction_resolved', tool_call_id: toolCallId } } }),
@@ -93,6 +95,36 @@ describe("Grok's question, as its source of 2026-09-29 sends and reads it (none 
     await w.reply
     expect(await w.peer.ask('_x.ai/ask_user_question', { sessionId: 'ses', toolCallId: 'call-2', mode: 'default', questions: [SIZES] })).toEqual({ outcome: 'cancelled' })
     expect([w.cards(), w.refused()]).toEqual([1, 0])
+    await w.session.dispose()
+  })
+
+  it('gives way to a message of the person: Grok is told cancelled, the turn stops, and the message starts the next one', async () => {
+    const w = await asked([COLOR, SIZES])
+    w.session.send('do it in green', { byPerson: true })
+    expect(await w.reply).toEqual({ outcome: 'cancelled' })
+    await w.peer.next((m) => m.method === 'session/cancel')
+    expect([w.resolved(), w.prompts()]).toEqual([1, 1])
+    w.peer.release('session/prompt', { result: { stopReason: 'cancelled' } })
+    await w.peer.next((m) => m.method === 'session/prompt' && JSON.stringify(m).includes('do it in green'))
+    await w.session.dispose()
+  })
+
+  it('stays, and so does its turn, when what comes is the mail of an agent', async () => {
+    const w = await asked([COLOR, SIZES])
+    w.session.send('mail', { origin: { kind: 'channel', server: 'centralu' } })
+    await w.peer.ask('invented/ask', {})
+    expect([w.resolved(), w.prompts(), w.stops()]).toEqual([0, 1, 0])
+    expect(w.answer([{ question: 'Which color?', answers: ['Red'] }, { question: 'Which sizes?', answers: ['S'] }])).toBe(true)
+    await w.session.dispose()
+  })
+
+  it('once answered, no longer lets a message of the person stop the turn: it waits', async () => {
+    const w = await asked([COLOR])
+    w.answer([{ question: 'Which color?', answers: ['Red'] }])
+    await w.reply
+    w.session.send('and the docs', { byPerson: true })
+    await w.peer.ask('invented/ask', {})
+    expect([w.prompts(), w.stops()]).toEqual([1, 0])
     await w.session.dispose()
   })
 

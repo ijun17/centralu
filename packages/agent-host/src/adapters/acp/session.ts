@@ -181,6 +181,7 @@ class AcpWire implements ToolWire {
   private readonly normalizer: AcpNormalizer
   private readonly unmapped: UnmappedTypes
   private readonly questions = new PendingCards<QuestionCard>()
+  readonly questionOpen = () => this.questions.size > 0
   private readonly allowedEdits: { callId: string; paths: string[] }[] = []
   private readonly folded = new Map<string, string>()
   private readonly cardIds = new CardIds()
