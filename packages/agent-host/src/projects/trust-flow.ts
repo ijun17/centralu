@@ -141,7 +141,7 @@ export class TrustFlow {
   private async untrust(call: Calls, caller: string, p: ProjectInfo, label: string, all: Projects, signal?: AbortSignal): Promise<FlowAnswer> {
     const question = [
       `Take trust away from the project ${shown(p.name)}${whereText(p, all.machines)} at ${shownPath(p.path)}?`,
-      "Its mini apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.",
+      "Its mini apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply.",
       'Its idle sessions restart for it now, a busy one when its turn ends.',
     ].join('\n')
     const refused = await this.ask(caller, question, signal, 'changed')

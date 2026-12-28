@@ -11,8 +11,8 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 ## 1. Who is trusted
 
 1. **Only the person answers.** A card, a trust change or a grant of reach is answered only by the person in a window
-   that holds the host's token: never by a session, a mini app, a script or a linked machine, whatever its role or
-   preset. Guard: `transport/method-rights.test.ts` "never lets the limited credential answer the person's cards"; for
+   that holds the host's token: never by a session, a mini app, a script or a linked machine, whatever its
+   role. Guard: `transport/method-rights.test.ts` "never lets the limited credential answer the person's cards"; for
    sessions UNGUARDED (no tool answers a card).
 2. **A process of the person's user is not the person.** An agent, a script it wrote, a mini app server or a dev page
    runs as the same user, so Centralu removes the path where full power is one request away and makes the rest visible.
@@ -22,8 +22,8 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    program the repository chose. Guard: `sessions/manager-projects.test.ts`, `dev-services/git-untrusted.test.ts`,
    `guard/git-start`, `guard/repo-programs`, `miniapps/reach/miniapp-access.test.ts`.
 4. **A new project's trust follows where its files came from.** An existing folder and a clone start untrusted; only an
-   empty folder Centralu made starts trusted. Under `ask` one in a parent the model names asks first. One known to
-   be inside an untrusted project asks under every preset, and so does one in a named parent where that is not known: on
+   empty folder Centralu made starts trusted. One known to
+   be inside an untrusted project asks first, and so does one in a named parent where that is not known: on
    a network share while any project is untrusted, or on a linked machine that does not say.
    Guard: `sessions/create-project.test.ts`, `sessions/clone-project.test.ts`, `links/links-assistant.test.ts`.
    **A project whose folder was moved, renamed or deleted keeps its trust in the folder the person chooses for it**
@@ -31,40 +31,38 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    this is the same code. So only the person in a window makes it (rule 1), it is refused while the project's own folder
    is there, and no session, mini app or script can. Guard: `rpc/whole-host.test.ts` "a project whose folder is gone",
    `transport/method-rights.test.ts` "never lets the limited credential choose a project's folder".
-5. **`auto` waives cards, never trust.** No preset opens a trust gate, the agent depth or the role table.
+5. **Working without asking never opens a trust gate, the agent depth or the role table.**
    Guard: `sessions/auto-boundaries.test.ts`.
 6. **A linked machine is the person's own device, and the less trusted side.** Starting work there needs no card, but a
    machine reaches this computer only through the reverse allowlist (mail and its mini apps). The link names the machine,
    never the call. Left open: the machine names which of its own sessions sent a mail, so a compromised machine can mail
    as any of its sessions, never as the person; a hub holds each machine's full credential, so it can send as the person
-   there, and a machine's hub-auto switch bounds only Centralu's own starts, not a hub that is not Centralu. Guard:
+   there. Guard:
    `links/reverse-asks.test.ts`, `links/reverse-app-calls.test.ts`.
 
-## 2. Reach and presets
+## 2. Reach
 
 1. **One role table decides what a session sees and may call.** What a role is shown is what it may call; every call
    on every path is checked against the table again, and no check is keyed on a tool's name or a session's kind.
    Guard: `tools/runner.test.ts`, `tools/roles.test.ts`.
-2. **A session never gains through another what its own preset withholds.** A child, a session started in another
-   project, a handoff's successor and a mini app's agent run at the caller's preset or lower. Guard:
-   `protocol/presets.test.ts`, `sessions/start-agent.test.ts`, `miniapps/runtime/miniapp-callers.test.ts`.
-3. **A name resolves only within the caller's view.** An id outside it answers as one that names nothing, and a name
+2. **A name resolves only within the caller's view.** An id outside it answers as one that names nothing, and a name
    where an id goes runs nothing. Guard: `kernel/session-ref.test.ts`.
-4. **A session acts only on what it started, and starts only in its own project.** Stop and archive reach the caller's
-   own children; only the Assistant starts a session in another project; the agent depth binds every start under
-   every preset. Left open: the Assistant's task text comes from its model, so text injected into its context can
+3. **A session acts only on what it started, and starts only in its own project.** Stop and archive reach the caller's
+   own children; only the Assistant starts a session in another project; the agent depth binds every start.
+   Left open: the Assistant's task text comes from its model, so text injected into its context can
    reach another project as a task. Guard: `sessions/start-agent.test.ts`, `sessions/levels.test.ts`.
-5. **Under `ask` the person's own CLI settings are the rules.** Centralu adds no rule to the CLI's tools; its own cards
-   come from one table, `PRESET_ASKS`, read at the call. Guard: `protocol/presets.test.ts`.
-6. **Claude's own cross-session messaging stays closed under every preset.** Sessions reach each other only through
+4. **Agents work without asking.** An ask rule or hook in the person's own settings of a tool refuses the action, with a
+   line in the conversation; Centralu does not raise it as a card. Guard: `adapters/centralu-approvals.test.ts`,
+   `adapters/claude/auto-question.test.ts`.
+5. **Claude's own cross-session messaging stays closed.** Sessions reach each other only through
    Centralu's mailbox. Left open: the organization's managed Claude settings outrank Centralu's and can reopen it.
    Guard: `adapters/claude/cross-session.test.ts`.
-7. **`moveChildren` trusts its caller.** A new path an agent can reach into it checks the caller's authority first.
+6. **`moveChildren` trusts its caller.** A new path an agent can reach into it checks the caller's authority first.
    Guard: UNGUARDED.
 
 ## 3. What asks
 
-1. **What cannot be undone, or widens what runs without the person, asks under every preset.** Deleting for good,
+1. **What cannot be undone, or widens what runs without the person, asks.** Deleting for good,
    trust either way, linking, installing or removing a machine, the agent depth, silencing approval notifications and
    turning Automatic updates on all wait for the person's card. Guard: `rpc/method-rights-doc.test.ts` "classifies
    every call made after a card as asks".
@@ -74,11 +72,8 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 3. **A card shows what will run, and only that runs.** Names are quoted on one line, a call too long to show whole is
    refused, and after Allow the target is read again: one that changed while the card stood does not run.
    Guard: `host-requests.test.ts`, `protocol/plain-line.test.ts`.
-4. **"Always allow" remembers the host's own key for the standing card, never a pattern.** A flagged command gets no
-   "always", and an agent may remove an approval rule but never add one. Guard: `adapters/always-allow.test.ts`.
-5. **The Assistant reaches what the window does only through the same host checks.** A change that widens waits for a
-   card naming exactly what changes, read again after Allow; one that narrows acts at once; no command adds or widens
-   an approval rule. Guard: `preferences/preferences-coverage.test.ts` (a new preference only); the rest UNGUARDED.
+4. **The Assistant reaches what the window does only through the same host checks.** A change that widens waits for a
+   card naming exactly what changes, read again after Allow; one that narrows acts at once. Guard: `preferences/preferences-coverage.test.ts` (a new preference only); the rest UNGUARDED.
 
 ## 4. Credentials
 
@@ -171,11 +166,11 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 
 ## 6. Mini apps
 
-1. **Every mini app call goes through one path, which checks trust, visibility and the caller's preset at each call.**
+1. **Every mini app call goes through one path, which checks trust and visibility at each call.**
    A view reaches only `app` tools, an agent only `model` tools, and a refused call never reaches the mini app. Hiding a
    tool from a list is not refusing it: the call path checks visibility both ways.
    Guard: `miniapps/broker/mediation.test.ts`; the single path itself UNGUARDED.
-2. **An untrusted project's mini apps run nowhere.** They start nowhere and attach to no session under any preset, and
+2. **An untrusted project's mini apps run nowhere.** They start nowhere and attach to no session, and
    trust is read again at every call. What one added to a session's start is not given at a launch once its
    project is untrusted. Guard: `miniapps/reach/miniapp-access.test.ts`, `sessions/app-access-manager.test.ts`,
    `sessions/miniapp-hooks.test.ts`, `sessions/miniapp-hooks-host.test.ts`.
@@ -207,8 +202,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
     machine.** The hub builds the view's policy itself from the machine's raw resource; a call naming two machines, or
     a machine and the hub, is refused. Guard: `miniapps/linked/linked-views.test.ts`, `links/router.test.ts`.
 11. **A session a mini app starts reaches that mini app's tools and no other's**, and so does every session it asks for on
-    the same machine and the one such a session is handed off to. Its preset is never above the lowest one among the
-    sessions with a call open into the mini app, itself included. Guard: `sessions/miniapp-agent-tools.test.ts`.
+    the same machine and the one such a session is handed off to. Guard: `sessions/miniapp-agent-tools.test.ts`.
 12. **A project's sessions call its mini apps, and a root mini app is called from everywhere.** A notice goes to an address the
     calling session gave, so it belongs to calling. Guard: `miniapps/rules/reach.test.ts`.
 13. **Trust lets a mini app run; its "Used in" list is the door for pushing into a project and for reading it.** An empty

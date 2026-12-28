@@ -143,15 +143,8 @@ person asks for goes on. An answer that is late, an error or too long never stop
 on without it, or with the text cut. The text of `session.start` may still come up to 60 s after the start:
 the session then gets it as mail, or is told that your mini app could not be reached.
 
-## Asking, results, secrets and long calls
+## Results, secrets and long calls
 
-- **A write can say how risky it is**, or every call to it asks the person. In the tool's `_meta`:
-  `"centralu/risk": "local"` (it writes only this mini app's own data and can be undone; only next to
-  `annotations: { destructiveHint: false }`) never asks; `"routine"` (an ordinary write its project
-  would do anyway, never a merge or a release) does not ask in the mini app's own project. A `routine` tool
-  asks by argument with `"centralu/askWhen": { "push": true }` (asks when an argument holds that
-  value; `"*"`: is set at all) or `"centralu/askUnless"` (asks unless one does). `check` warns about a
-  declaration Centralu ignores.
 - **Results**: keep `content` and `structuredContent` saying the same thing, and put any sentence the
   model must read inside `structuredContent`: Claude Code shows the model only that part.
 - **One answer holds at most 32 MB**, a tool's result or a resource alike, counted as the JSON that is

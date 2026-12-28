@@ -232,8 +232,7 @@ One session = one agent process (Claude Code, Codex or another coding agent).
   conversation, and the new session starts from
   that note. You can choose the receiving tool. The dialog archives the original session after the
   handoff by default; a checkbox keeps it instead. The Assistant can hand a session off too
-  (its handoff_session command), after you approve its card unless the session is at rest and runs under a preset the Assistant has itself; the original stays. A worktree session cannot be
-  handed off yet.
+  (its handoff_session command); the original stays. A worktree session cannot be handed off yet.
 - Archiving: session's ⋯ → Archive session…. The session leaves the sidebar and goes to the session
   archive (Settings → Archive), where the person can read it or delete it for good.
   A dialog asks first, for every session, and also asks whether deleting it for good should delete the
@@ -250,8 +249,7 @@ Every session has one of two roles.
   any, and manages Centralu itself.
 - Every other session: it reads every session but the Assistant's, archived ones too; it stops and archives
   only the sessions it started; it starts sessions only in its own project, here or on a linked machine.
-None of them can approve on another session's behalf: the target session's approval settings stay exactly as
-they are.
+None of them can answer another session's card: only the person does.
 
 The lists below are generated from the role table.
 
@@ -285,30 +283,24 @@ MCP server. A person uses it through its screen, and agents call the same tools.
   empty list its screen and tools still work; the "Runs on this computer" switch beside it turns the mini app off.
 - Settings → Mini apps lists every mini app with its status and, when something is wrong, why.
 
-# Approvals and permissions
-Every session has a permission preset: Ask (the agent's own permission settings) or Auto (rarely
-asks).
-- Ask starts the agent with the person's own settings for that tool, whatever they are. Auto runs
-  Codex with no sandbox and no permission prompts, like Claude's bypass permissions.
-- Under Ask, Centralu also asks before its own risky actions, such as a Centralu mini app's tool that changes something,
-  reaching another project, cloning a project, applying an update, a start on a linked machine.
-- When an agent wants to do something risky, an approval card appears — y (allow) / n (deny) /
-  a (always allow in this session), ⌥a (always allow in this project).
-- "Always allow" is saved as a rule and can be cleared from Settings → Permissions.
-- Only the person changes this preset — an agent's settings call (sessions model) has no such
-  field. (If it did, switching the preset to Auto would open a back door around
-  approval.)
+# Approvals
+Agents work without asking before a command, an edit or a mini app's tool. Claude Code runs with bypass
+permissions, Codex with no sandbox and no permission prompts.
+- Where the person's own settings of a tool still ask about an action, it is refused, and a line in the
+  conversation says so.
+- Centralu asks the person on a card before what cannot be undone or widens what runs, such as deleting
+  for good, trusting a project, and linking, installing or removing a machine: y (allow) / n (deny).
+- Only the person answers a card, and an agent's own questions.
 
 # Session settings (the menu below the input box)
 - Model: pick from the official list the tool reports.
 - Effort: reasoning effort (shown only when the model supports it).
 - Verbosity: response length (Codex only) — shorter comes back faster.
 - Speed: response speed (shown only when the model reports speed tiers) — faster uses more usage.
-- Permissions: the approval preset (see approvals above).
 Changing a live session's settings restarts the conversation in place — the change applies from
 the next turn on.
 Centralu's settings (the Settings button in the top bar): Assistant (change the Centralu tools
-and approved skills; every session can always look at other sessions), Agents (how deep agents may start agents, which model each difficulty runs), Mini apps (the list of Centralu mini apps), Notifications, Appearance (theme, text, and the sidebar's layout: the Assistant changes it with set_preferences sidebarLayout, and the page goes back to the one before or to Centralu's own), Permissions (saved approval rules),
+and approved skills; every session can always look at other sessions), Agents (how deep agents may start agents, which model each difficulty runs), Mini apps (the list of Centralu mini apps), Notifications, Appearance (theme, text, and the sidebar's layout: the Assistant changes it with set_preferences sidebarLayout, and the page goes back to the one before or to Centralu's own),
 Shortcuts (the shortcut list), Archive (archived sessions: read or delete for good), and Updates.
 
 # Updates
@@ -326,8 +318,7 @@ Once installed, the desktop app offers "Apply now": it relaunches into the new v
 agents, terminals and commands keep going. "Automatic updates" also
 installs a new version without a click and applies it once no session is working or waiting, no
 terminal or command is running, and the person is not typing. An agent can ask for the same Apply now
-(update_centralu's apply action): under auto it applies, under ask the person is asked on a card (none while this switch is on and nothing else is running),
-and it never applies what the button would not offer. With it on, a failed install is tried
+(update_centralu's apply action), which never applies what the button would not offer. With it on, a failed install is tried
 again after 10 minutes, then 1 hour, then every 6 hours; the error stays until the next attempt.
 From the terminal: `centralu update`. `centralu install --force` replaces a kept local build.
 > miniapp {"action":"guide","args":{"topic":"approvals"}}

@@ -112,7 +112,7 @@ It has no mini app.
 > centralu {"action":"set_project_trust","args":{"project":"Gamma","trusted":false}}
 < Asked the person to stop trusting "Gamma" (a card in their window). You are told when they answer; end your turn.
 ? card: Take trust away from the project "Gamma" at "<tmp>/cc-trust-XXXXXX/Gamma"?
-Its mini apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.
+Its mini apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply.
 Its idle sessions restart for it now, a busy one when its turn ends.
 ! notice: centralu(action="set_project_trust") ended after the person's card: Gamma (p_s1) is not trusted now: its Centralu mini apps stop and attach nowhere, and its sessions stop (an idle one now, a busy one when its turn ends) and cannot start until it is trusted again. set_project_trust with trusted true asks the person to trust it again.
 
@@ -120,7 +120,7 @@ Its idle sessions restart for it now, a busy one when its turn ends.
 > centralu {"action":"set_project_trust","args":{"project":"Kept","trusted":false}}
 < Asked the person to stop trusting "Kept" (a card in their window). You are told when they answer; end your turn.
 ? card: Take trust away from the project "Kept" at "<tmp>/cc-trust-XXXXXX/Kept"?
-Its mini apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.
+Its mini apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply.
 Its idle sessions restart for it now, a busy one when its turn ends.
 ! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was changed. Do not ask again unless they tell you to.
 

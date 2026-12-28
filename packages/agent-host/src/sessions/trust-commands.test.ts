@@ -227,7 +227,7 @@ describe('set_project_trust', () => {
     const { question, r } = await answered(orc.id, 'set_project_trust', { project: 'Gamma', trusted: false }, 'allow')
     expect(question).toContain(`Take trust away from the project "Gamma" at ${JSON.stringify(p.path)}?`)
     expect(question).toContain('any deny rules and hooks the project sets for its agents')
-    expect(question).toContain('no longer apply, auto sessions included')
+    expect(question).toContain('no longer apply.')
     expect(question).toContain('Its idle sessions restart for it now')
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain(`Gamma (p_${p.id.slice(0, 8)}) is not trusted now: its Centralu mini apps stop`)
