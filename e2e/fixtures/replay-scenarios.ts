@@ -286,7 +286,7 @@ export const REPLAYS: Replay[] = [
     tool: 'claude',
     scenario: 'tools',
     async shows(page, _held, seen) {
-      expect(seen.folds).toEqual(['2 tools', '1 tool'])
+      expect(seen.folds).toEqual(['3 tools'])
     },
   },
   {

@@ -157,7 +157,7 @@ export function rowApprovalTests() {
       ({ sid }) => ((window as any).__mock as Mock).emit({ type: 'approval_request', sessionId: sid, requestId: 'new', detail: { kind: 'command', command: 'rm -rf /', cwd: '/' } }),
       { sid: target },
     )
-    await expect(page.getByTestId('inbox-right').getByTestId('approval-detail')).toContainText('rm -rf /')
+    await expect(page.getByTestId(`inbox-approval-what-${target}`)).toContainText('rm -rf /')
   })
 
   test('the sidebar draws no approval line for a waiting session, and its mark is drawn differently while it waits', async ({ page }) => {
