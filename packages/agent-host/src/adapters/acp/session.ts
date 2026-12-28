@@ -231,8 +231,8 @@ class AcpWire implements ToolWire {
     const conn = this.conn as AcpConnection | undefined
     if (!conn || conn.isClosed) return
     const error = this.signedOut()
-    conn.failPending(error)
     if (this.opened) void conn.dispose(500)
+    conn.failPending(error)
   }
 
   dropReplay(): void {
