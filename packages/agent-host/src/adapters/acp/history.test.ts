@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { readAgyCall } from '../antigravity/shape.js'
+import { toolCallLine } from '@cc/protocol'
+import { agyMcpCall, readAgyCall } from '../antigravity/shape.js'
 import { UPDATE_NOTE_HEAD } from '../input-receipts.js'
 import { recordingAt } from '../frames/replay.test-helpers.js'
 import type { HistoryMessage } from '../contract.js'
@@ -49,6 +50,15 @@ describe('a conversation read back from its load replay', () => {
     const call = lines[1]
     expect(call?.role === 'system' && call.event.type === 'tool_call' ? call.event.summary : null).toMatchObject({ tool: 'Bash', title: 'echo hello-from-shell' })
     expect(call?.role === 'system' && call.event.type === 'tool_call' ? call.event.input : null).toMatchObject({ command: 'echo hello-from-shell' })
+  })
+
+  it("a call to Centralu's own tool is the row it was live", () => {
+    const calls = recordingAt(AGY('antigravity-1.5.2/centralu-mail.jsonl')).frames.flatMap((f) => {
+      const u = f.dir === 'in' && f.msg?.method === 'session/update' ? readUpdate(f.msg.params) : null
+      return u && 'update' in u ? [u.update] : []
+    })
+    const rows = read(calls, 200, { readCall: readAgyCall, mcpCallOf: agyMcpCall }).flatMap((l) => (l.role === 'system' && l.event.type === 'tool_call' ? [toolCallLine(l.event.summary)] : []))
+    expect(rows).toEqual(['Mail', 'Sent mail'])
   })
 
   it("Antigravity 1.4.3's: four calls, each ended once, and the commands of the replay are not part of it", () => {

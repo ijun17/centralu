@@ -1,18 +1,78 @@
 import { describe, expect, it } from 'vitest'
-import { centraluCallOf, mcpNameParts, toolCallLine, type ToolSummary } from '@cc/protocol'
+import { centraluCallOf, mcpNameParts, toolCallLine, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
 import { toolSummary } from './claude/normalize.js'
+import { ClaudeStreamNormalizer } from './claude/normalize.js'
 import { normalizeNotification } from './codex/normalize.js'
-import { keepAttachedAppMarks } from './tool-titles.js'
+import { AcpNormalizer } from './acp/normalize.js'
+import { readToolCall, type AcpToolShape } from './acp/profile.js'
+import { SessionUpdate } from './acp/wire.js'
+import { agyMcpCall, readAgyCall } from './antigravity/shape.js'
+import type { SessionApps } from './contract/session-apps.js'
+import { of, recordingAt } from './frames/replay.test-helpers.js'
+import { grokMcpCall, readGrokCall } from './grok/shape.js'
+import { openCodeMcpCall, readOpenCodeCall } from './opencode/tool-call.js'
+import { followCentraluCalls, keepAttachedAppMarks } from './tool-titles.js'
 
 const codex = (server: string, tool: string, args: unknown): ToolSummary =>
   (normalizeNotification('s', { method: 'item/started', params: { item: { type: 'mcpToolCall', id: 'm', server, tool, status: 'inProgress', arguments: args } } })[0] as { summary: ToolSummary }).summary
+
+type Frame = Record<string, unknown>
+type Reader = { recording: string; own: string[]; events(frames: readonly Frame[]): NormalizedEvent[] }
+
+const acp = (recording: string, own: string[], shape: AcpToolShape): Reader => ({
+  recording,
+  own,
+  events: (frames) => {
+    const n = new AcpNormalizer('s', shape.mcpCallOf)
+    return frames.flatMap((f) => {
+      const u = SessionUpdate.safeParse((f.params as { update?: unknown } | undefined)?.update)
+      return u.success ? n.update(u.data.sessionUpdate === 'tool_call' || u.data.sessionUpdate === 'tool_call_update' ? readToolCall(shape, u.data) : u.data) : []
+    })
+  },
+})
+
+const READERS = {
+  claude: {
+    recording: './claude/recordings/claude-code-2.1.296/centralu-mail.jsonl',
+    own: ['mail {"action":"inbox"}', 'mail {"action":"send","to":"Docs worker","text":"use LICENSE"}'],
+    events: (frames) => {
+      const n = new ClaudeStreamNormalizer('s')
+      return frames.flatMap((f) => n.push(f as never))
+    },
+  },
+  codex: { recording: './codex/recordings/codex-0.160.0/centralu-mail.jsonl', own: ['read_session {"project":"","tools":"titles"}', 'mail {"action":"send","to":"00000008-0000-4000-8000-000000000007","subject":"hello","text":"ping"}', 'mail {"action":"inbox"}'], events: (frames) => frames.flatMap((f) => (typeof f.method === 'string' ? normalizeNotification('s', { method: f.method, params: f.params }) : [])) },
+  opencode: acp('./acp/recordings/opencode-1.19.6/centralu-miniapp.jsonl', ['mail {"action":"find"}', 'sessions {"action":"find","args":{"words":"Docs"}}', 'forecast {"action":"call","args":{"miniapp":"weather","tool":"forecast","input":{"city":"Paris"}}}', 'tides {"action":"call","args":{"miniapp":"weather","tool":"tides","input":{"city":"Paris"}}}'], { readCall: readOpenCodeCall, mcpCallOf: openCodeMcpCall }),
+  grok: acp('./acp/recordings/grok-1.0.106/centralu-mail.jsonl', ['mail {"action":"read"}', 'sessions {"action":"find","args":{"words":"Docs worker"}}', 'mail {"action":"send","args":{"to":"5e550000","text":"use LICENSE","needsReply":false}}'], { readCall: readGrokCall, mcpCallOf: grokMcpCall }),
+  antigravity: acp('./antigravity/recordings/antigravity-1.5.2/centralu-mail.jsonl', ['mail {"action":"inbox"}', 'mail {"action":"send","text":"use LICENSE","to":"Docs worker"}'], { readCall: readAgyCall, mcpCallOf: agyMcpCall }),
+} satisfies Record<string, Reader>
+
+const recorded = (r: Reader): Frame[] => recordingAt(new URL(r.recording, import.meta.url)).frames.flatMap((f) => (f.dir === 'in' && f.msg ? [f.msg] : []))
+
+function rewritten(r: Reader, server: string, tool: string, args: unknown): Frame[] {
+  const events = r.events(recorded(r))
+  const own = of(events, 'tool_call').find((c) => c.summary.centralu)!
+  const change = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(change)
+    if (typeof v === 'string') return v.replace(new RegExp(`^(mcp__)?centralu(_+)${own.summary.centralu!.tool}$`), (_all, prefix = '', gap: string) => `${prefix}${server}${gap}${tool}`)
+    if (!v || typeof v !== 'object') return v
+    if (JSON.stringify(v) === JSON.stringify(own.input)) return args
+    const o = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, change(x)]))
+    return o.server === 'centralu' ? { ...o, server, tool } : o
+  }
+  return recorded(r).filter((f) => JSON.stringify(f).includes(own.callId)).map((f) => change(f) as Frame)
+}
+
+const summaryIn = (r: Reader) => (server: string, tool: string, args: Record<string, unknown>): ToolSummary => of(r.events(rewritten(r, server, tool, args)), 'tool_call')[0]!.summary
 
 const CHILD = '0f8fad5b-d9cb-469f-a165-70867728950e'
 
 describe.each([
   ['claude', (server: string, tool: string, args: Record<string, unknown>) => toolSummary(`mcp__${server}__${tool}`, args)],
   ['codex', codex],
-] as const)('%s marks a call to Centralu\'s own servers (#730)', (_name, summary) => {
+  ['opencode', summaryIn(READERS.opencode)],
+  ['grok', summaryIn(READERS.grok)],
+  ['antigravity', summaryIn(READERS.antigravity)],
+] as const)('%s marks a call to Centralu\'s own servers (#730)', (name, summary) => {
   it('sessions create_sub: what it did, and the job with the tool and difficulty asked for', () => {
     const s = summary('centralu', 'sessions', { action: 'create_sub', args: { task: 'write the parser\nthen test it', tool: 'codex', difficulty: 'heavy' } })
     expect(s.centralu).toEqual({ tool: 'sessions', label: 'Started a session' })
@@ -81,11 +141,49 @@ describe.each([
     expect(other.title).not.toBe('x')
   })
 
-  it('a call of a tool before #2633 is still marked, by its name alone', () => {
+  it.skipIf(name === 'opencode')('a call of a tool before #2633 is still marked, by its name alone', () => {
     expect(summary('centralu', 'start_agent', { task: 'write the parser' }).centralu).toEqual({ tool: 'start_agent' })
     expect(summary('centralu', 'agent_session', { sessionId: 'c1', action: 'delete' }).centralu).toEqual({ tool: 'agent_session', sessionId: 'c1' })
   })
 })
+
+it("every agent's recorded calls to Centralu are marked, and their input is what the agent handed the tool", () => {
+  const marked = (r: Reader) => of(r.events(recorded(r)), 'tool_call').flatMap((c) => (c.summary.centralu ? [`${c.summary.centralu.tool} ${JSON.stringify(c.input)}`] : []))
+  expect(Object.values(READERS).map(marked)).toEqual(Object.values(READERS).map((r) => r.own))
+})
+
+describe.each(Object.entries(READERS) as [string, Reader][])("%s's own frames", (_name, reader) => {
+  const call = { action: 'call', args: { miniapp: 'board', tool: 'add', input: { text: 'x' } } }
+
+  it("a mini app's call is noted with its id, so its screen opens at that row, and let go when it ends", () => {
+    const { apps, heard } = noting()
+    const passed: NormalizedEvent[] = []
+    const sink = followCentraluCalls((e) => passed.push(e), apps)
+    const events = reader.events(rewritten(reader, 'centralu', 'miniapp', call))
+    events.forEach(sink)
+    const row = of(passed, 'tool_call')[0]!
+    expect(row.summary.centralu).toEqual({ tool: 'add', app: 'board' })
+    expect(heard).toEqual([`noted ${row.callId} board add {"text":"x"}`, `ended ${row.callId}`])
+  })
+
+  it('a call to another server is not noted, whatever its arguments say', () => {
+    const { apps, heard } = noting()
+    reader.events(rewritten(reader, 'other', 'miniapp', call)).filter((e) => e.type === 'tool_call').forEach(followCentraluCalls(() => {}, apps))
+    expect(heard).toEqual([])
+  })
+})
+
+function noting(): { apps: SessionApps; heard: string[] } {
+  const heard: string[] = []
+  const apps: SessionApps = {
+    current: () => [{ name: 'board', server: 'app-board', appId: 'board', tools: [] }],
+    noteCall: (id, app, tool, args) => heard.push(`noted ${id} ${app} ${tool} ${JSON.stringify(args)}`),
+    callEnded: (id) => heard.push(`ended ${id ?? 'all'}`),
+    cancelAll: () => {},
+    close: () => {},
+  }
+  return { apps, heard }
+}
 
 describe('reading a mark (#730)', () => {
   it("reads an older host's Claude name with no mark, and nothing else", () => {

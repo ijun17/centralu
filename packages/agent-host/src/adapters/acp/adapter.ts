@@ -22,7 +22,6 @@ import { launchedIn, newLookupId, type AcpProfile } from './profile.js'
 import { STOP_CONFIRM_MS } from '../core/ledger.js'
 import { toolNotInstalled } from '../core/tool-process.js'
 import { AcpSession } from './session.js'
-import type { ToolCallFields } from './wire.js'
 
 export abstract class AcpAdapter implements AgentAdapter {
   abstract readonly tool: ToolName
@@ -134,7 +133,6 @@ export abstract class AcpAdapter implements AgentAdapter {
       login: this.profile.descriptor.login,
       version: () => this.profile.installedVersion(),
       stopConfirmMs: this.stopConfirmMs,
-      ...(this.profile.centraluToolOf ? { centraluToolOf: (call: ToolCallFields) => this.profile.centraluToolOf?.(call) ?? null } : {}),
       ...(this.profile.infersCompaction ? { infersCompaction: true } : {}),
       ...(shape ? { shape } : {}),
       ...(launch.signInWanted ? { signInWanted: launch.signInWanted } : {}),

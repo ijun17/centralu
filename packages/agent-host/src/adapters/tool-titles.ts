@@ -1,16 +1,18 @@
-import { appServerName, centraluServer, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
-import { miniappCommandName, miniappNamed, MINIAPP_TOOL, CENTRALU_MCP_NAME, OLD_MINIAPP_TOOL } from './contract/tool-contract.js'
+import { appServerName, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
+import type { EventSink } from './contract.js'
+import type { SessionApps } from './contract/session-apps.js'
+import { miniappCommandName, miniappNamed, MINIAPP_TOOL, CENTRALU_MCP_NAME } from './contract/tool-contract.js'
 import { jsonObject, str, trimmed, type Obj } from '../kernel/json-value.js'
 
-export function isCentraluTool(call: { name: string } | { server: string; tool: string }, tool: string): boolean {
-  if ('name' in call) return call.name === `mcp__${CENTRALU_MCP_NAME}__${tool}`
-  return call.tool === tool && (!call.server || call.server === CENTRALU_MCP_NAME)
-}
+export type McpCall = { server: string; tool: string; args: Obj }
 
-export function centraluRunCommand(args: Obj): { command: string; args: Obj } | null {
-  const command = str(args.action).trim()
-  if (command === 'help' || !/^[a-z]+(?:_[a-z]+)*$/.test(command)) return null
-  return { command, args: jsonObject(args.args) }
+export type CentraluRow = McpCall & { centralu: NonNullable<ToolSummary['centralu']>; title?: string }
+
+export function centraluRow(call: McpCall): CentraluRow | null {
+  if (call.server !== CENTRALU_MCP_NAME || !call.tool) return null
+  const command = call.tool === 'centralu' ? str(call.args.action).trim() : 'help'
+  const ran = command === 'help' || !/^[a-z]+(?:_[a-z]+)*$/.test(command) ? call : { ...call, tool: command, args: jsonObject(call.args.args) }
+  return { ...ran, ...centraluMark(ran.tool, ran.args) }
 }
 
 export function firstLine(text: string, max = 200): string {
@@ -79,10 +81,8 @@ const CENTRALU_LABELS: Record<string, string> = {
   propose_skill: 'Proposed a skill',
 }
 
-export function centraluMark(server: string, called: string, args: Record<string, unknown>): { centralu: NonNullable<ToolSummary['centralu']>; title?: string } | null {
+function centraluMark(called: string, args: Obj): Pick<CentraluRow, 'centralu' | 'title'> {
   const tool = miniappCommandName(called)
-  const origin = centraluServer(server)
-  if (!origin || origin.app) return null
   const action = trimmed(args.action)
   if (tool === MINIAPP_TOOL && action === 'call') return appMark(args)
   const a = jsonObject(args.args)
@@ -107,8 +107,7 @@ export function centraluMark(server: string, called: string, args: Record<string
   return { centralu: { ...base, ...(label ? { label } : {}) }, ...(title ? { title } : {}) }
 }
 
-export function appCallOf(call: { name: string } | { server: string; tool: string }, input: unknown): { app: string; tool: string; args: Obj } | null {
-  if (!isCentraluTool(call, MINIAPP_TOOL) && !isCentraluTool(call, OLD_MINIAPP_TOOL)) return null
+function appCallOf(input: unknown): { app: string; tool: string; args: Obj } | null {
   const outer = jsonObject(input)
   const a = jsonObject(outer.args)
   const app = miniappNamed(a)
@@ -116,11 +115,20 @@ export function appCallOf(call: { name: string } | { server: string; tool: strin
   return outer.action === 'call' && app && tool ? { app, tool, args: jsonObject(a.input) } : null
 }
 
-function appMark(args: Obj): { centralu: NonNullable<ToolSummary['centralu']>; title?: string } {
-  const call = appCallOf({ server: CENTRALU_MCP_NAME, tool: MINIAPP_TOOL }, args)
+function appMark(args: Obj): Pick<CentraluRow, 'centralu' | 'title'> {
+  const call = appCallOf(args)
   if (!call) return { centralu: { tool: MINIAPP_TOOL, label: 'Called a mini app' } }
   const shown = Object.keys(call.args).length ? JSON.stringify(call.args) : undefined
   return { centralu: { tool: call.tool, app: call.app }, ...(shown ? { title: shown } : {}) }
+}
+
+export function followCentraluCalls(sink: EventSink, apps: SessionApps | undefined): EventSink {
+  return (e) => {
+    const call = e.type === 'tool_call' && e.summary.centralu?.app ? appCallOf(e.input) : null
+    if (e.type === 'tool_call' && call) apps?.noteCall(e.callId, call.app, call.tool, call.args)
+    else if (e.type === 'tool_result') apps?.callEnded(e.callId)
+    sink(keepAttachedAppMarks(e, () => (apps?.current() ?? []).map((a) => a.server)))
+  }
 }
 
 export function keepAttachedAppMarks(e: NormalizedEvent, attached: () => Iterable<string>): NormalizedEvent {

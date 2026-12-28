@@ -175,6 +175,7 @@ export class MidTurnLedger {
   turnEnded(id: string | null, ending: ToolTurnEnding | null): void {
     const was = this.running
     this.running = null
+    this.wire.turnOver?.()
     if (id) keep(this.ended, id)
     if (id ? id === was : ending) this.endStopWait()
     if (!ending) return
@@ -293,6 +294,7 @@ export class MidTurnLedger {
     const held = !expected && !!this.wire.inFlight?.()
     this.endStopWait()
     this.lose()
+    this.wire.turnOver?.()
     this.wire.connectionEnded()
     if (expected) return
     const busy = held || this.phase !== 'ready' || this.running !== null || this.unanswered.size > 0 || this.queue.length > 0 || this.blocking

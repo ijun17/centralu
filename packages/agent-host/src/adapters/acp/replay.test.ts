@@ -2,7 +2,7 @@ import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { PermissionPreset, type NormalizedEvent } from '@cc/protocol'
+import { PermissionPreset, toolCallLine, type NormalizedEvent } from '@cc/protocol'
 import { openCodeProfile } from '../opencode/index.js'
 import { grokProfile } from '../grok/index.js'
 import { AcpAdapter } from './adapter.js'
@@ -31,7 +31,7 @@ const RECORDED: Record<string, Recorded> = {
     streamedLines: [5001, 6000],
     oneFailingCommand: true,
     textInRules: true,
-    centraluMailCalls: ['search_tool', 'use_tool', 'use_tool', 'use_tool'],
+    centraluMailCalls: ['search_tool', 'mail', 'sessions', 'mail'],
   },
 }
 
@@ -328,6 +328,19 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
+    if (names.includes('centralu-miniapp')) {
+      it("centralu-miniapp: each of Centralu's own calls has its row, the mini app's named by the mini app, and the failed one says so", async () => {
+        const { events } = await replay(dir, 'centralu-miniapp')
+        const ok = new Map(of(events, 'tool_result').map((r) => [r.callId, r.ok]))
+        expect(of(events, 'tool_call').map((c) => [toolCallLine(c.summary), ok.get(c.callId)])).toEqual([
+          ['Mail', true],
+          ['Looked for sessions: Docs', true],
+          ['weather: forecast: {"city":"Paris"}', true],
+          ['weather: tides: {"city":"Paris"}', false],
+        ])
+      })
+    }
+
     for (const name of ['centralu-mail', 'centralu-agents'].filter((n) => names.includes(n))) {
       it(`${name}: the adapter hands the agent Centralu’s bridge as an MCP server, and each call the agent makes through it is a card of its own`, async () => {
         const { events, sent } = await replay(dir, name)
@@ -345,7 +358,7 @@ for (const dir of readdirSync(RECORDINGS)) {
         )
         const results = of(events, 'tool_result')
         expect(results.map((r) => r.ok)).toEqual(calls.map(() => true))
-        const firstOwn = recorded.centraluMailCalls?.indexOf('use_tool') ?? 0
+        const firstOwn = recorded.centraluMailCalls?.indexOf('mail') ?? 0
         expect(results[firstOwn]!.output).toContain(name === 'centralu-mail' ? 'Docs worker' : 'naming question')
         expect(of(events, 'tool_output_delta')).toEqual([])
         expect(of(events, 'turn_complete')).toHaveLength(1)

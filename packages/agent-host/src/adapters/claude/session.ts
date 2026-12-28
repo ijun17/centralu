@@ -29,7 +29,7 @@ import { modelWindow } from './turn-ending.js'
 import { filled, type Obj } from '../../kernel/json-value.js'
 import { initSurfaceLines } from './surface.js'
 import { ClaudeScheduleLook } from './schedule-look.js'
-import { keepAttachedAppMarks } from '../tool-titles.js'
+import { followCentraluCalls } from '../tool-titles.js'
 
 function isGoalCommand(text: string): boolean {
   return /^\/goal(\s|$)/.test(text.trim())
@@ -111,8 +111,7 @@ export class ClaudeSession implements SessionHandle {
   ) {
     this.turnStart = new TurnStartWait(() => this.notStarted(), opts.agentVersion)
     this.ended = new Promise<void>((resolve) => (this.markEnded = resolve))
-    const sink = emit
-    this.emit = (e) => sink(keepAttachedAppMarks(e, () => (opts.apps?.current() ?? []).map((a) => a.server)))
+    this.emit = followCentraluCalls(emit, opts.apps)
     this.ledger = new MidTurnLedger(sessionId, (e) => this.emit(e), {
       label: 'Claude Code',
       interrupt: (_turn, tracked) => this.askInterrupt(tracked || this.cancelsQueued),
@@ -121,6 +120,7 @@ export class ClaudeSession implements SessionHandle {
       idleStop: (tracked) => void this.askInterrupt(tracked || this.cancelsQueued).catch((err: Error) => this.emit(couldNotStop(this.sessionId, err))),
       releaseCards: (tracked) => this.releaseForStop(tracked || this.cancelsQueued),
       inFlight: () => this.inFlight(),
+      turnOver: () => opts.apps?.callEnded(),
       exitWords: PROCESS_LOST,
       connectionEnded: () => this.releaseAgents(PROCESS_LOST),
     })
@@ -278,7 +278,6 @@ export class ClaudeSession implements SessionHandle {
       if (!this.quiet.has(m.user_message_uuid)) this.turnInput = m.user_message_uuid
     }
     if (m.type === 'system' && m.subtype === 'init') this.onInit(m)
-    this.servers.noteAppCalls(msg)
     if (m.type === 'assistant') this.raceRetry.seen(msg as RaceMsg)
     let events = this.stream.push(msg)
     const listed = m.type === 'result' && Array.isArray(m.user_message_uuids) ? m.user_message_uuids.filter((x): x is string => typeof x === 'string') : []

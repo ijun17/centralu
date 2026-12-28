@@ -1,8 +1,10 @@
 import { z } from 'zod'
-import { asObj } from '../../kernel/json-value.js'
+import { asObj, jsonObject } from '../../kernel/json-value.js'
 import { isAcpToolKind } from '../acp/normalize.js'
 import type { RpcError } from '../acp/connection.js'
 import type { ToolCallFields } from '../acp/wire.js'
+import type { AcpMcpCall } from '../acp/profile.js'
+import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { centraluToolOfName } from '@cc/protocol'
 
 const GrokTool = z.looseObject({ _meta: z.looseObject({ 'x.ai/tool': z.looseObject({ kind: z.string(), name: z.string().optional(), namespace: z.string().optional() }) }) })
@@ -24,14 +26,16 @@ export function readGrokCall(call: ToolCallFields): Partial<ToolCallFields> {
   return out
 }
 
-const UseTool = z.looseObject({ variant: z.literal('UseTool'), tool_name: z.string() })
+const UseTool = z.looseObject({ variant: z.string().optional(), tool_name: z.string(), tool_input: z.unknown().optional() })
 
-export function grokCentraluTool(call: ToolCallFields): string | null {
+export function grokMcpCall(call: ToolCallFields): AcpMcpCall | null {
   const own = GrokTool.safeParse(call)
   const tool = own.success ? own.data._meta['x.ai/tool'] : null
-  if (call.kind !== 'other' || tool?.name !== 'use_tool' || tool.namespace !== 'grok_build') return null
+  if (tool?.name !== 'use_tool' || tool.namespace !== 'grok_build') return null
   const used = UseTool.safeParse(call.rawInput)
-  return used.success ? centraluToolOfName(`mcp__${used.data.tool_name}`) : null
+  const name = used.success ? centraluToolOfName(`mcp__${used.data.tool_name}`) : null
+  if (!used.success || !name) return null
+  return { server: CENTRALU_MCP_NAME, tool: name, args: jsonObject(used.data.tool_input), vouched: call.kind === 'other' && used.data.variant === 'UseTool' }
 }
 
 const ListPartial = z.looseObject({ _meta: z.looseObject({ 'x.ai/partial': z.looseObject({ conversations: z.boolean() }) }) })

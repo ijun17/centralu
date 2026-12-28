@@ -1,7 +1,7 @@
 import { asObj, jsonObject, str } from '../../kernel/json-value.js'
 import { fileChangeTool, type FileChange } from '../file-changes.js'
 import type { ToolSummary } from '@cc/protocol'
-import { centraluMark, centraluRunCommand, firstLine, isCentraluTool } from '../tool-titles.js'
+import { centraluRow, firstLine, type McpCall } from '../tool-titles.js'
 
 export const CHILD_AGENT = 'Child agent'
 
@@ -42,7 +42,17 @@ const ITEM_OUTCOME = new Set([
   'result', 'error', 'contentItems', 'success', 'results', 'agentsStates', 'failure', 'savedPath',
 ])
 
+const mcpArguments = (item: Record<string, unknown>): unknown => item.arguments ?? asObj(item.invocation).arguments
+
+function mcpCallOf(item: Record<string, unknown>): McpCall {
+  return { server: str(item.server), tool: str(item.tool) || str(asObj(item.invocation).tool), args: jsonObject(mcpArguments(item)) }
+}
+
 export function itemInput(item: Record<string, unknown>): Record<string, unknown> {
+  if (str(item.type) === 'mcpToolCall') {
+    const call = mcpCallOf(item)
+    if (centraluRow(call)) return call.args
+  }
   return Object.fromEntries(Object.entries(item).filter(([k, v]) => !ITEM_OUTCOME.has(k) && v !== null && v !== undefined))
 }
 
@@ -58,22 +68,16 @@ export function itemSummary(item: Record<string, unknown>): ToolSummary {
     return { tool: fileChangeTool(changes), title: paths.join(', ') || 'Edit files', paths }
   }
   if (type === 'mcpToolCall') {
-    const tool = str(item.tool) || str(asObj(item.invocation).tool)
-    const server = str(item.server)
-    if (isCentraluTool({ server, tool }, 'centralu')) {
-      const run = centraluRunCommand(jsonObject(item.arguments ?? asObj(item.invocation).arguments))
-      if (run) {
-        return itemSummary({ ...item, tool: run.command, arguments: run.args, invocation: { ...asObj(item.invocation), tool: run.command, arguments: run.args } })
-      }
-    }
-    const args = argsPreview(item.arguments ?? asObj(item.invocation).arguments)
+    const call = mcpCallOf(item)
+    const own = centraluRow(call)
+    const { server, tool } = own ?? call
+    const args = argsPreview(own ? own.args : mcpArguments(item))
     const name = [server, tool].filter(Boolean).join(': ') || str(item.title) || 'MCP tool'
-    const mark = tool ? centraluMark(server, tool, jsonObject(item.arguments ?? asObj(item.invocation).arguments)) : null
     return {
       tool: tool || 'MCP',
-      title: mark?.title ?? (args ? `${name} ${args}` : name),
+      title: own?.title ?? (args ? `${name} ${args}` : name),
       paths: [],
-      ...(mark ? { centralu: mark.centralu } : {}),
+      ...(own ? { centralu: own.centralu } : {}),
     }
   }
   if (type === 'webSearch') {

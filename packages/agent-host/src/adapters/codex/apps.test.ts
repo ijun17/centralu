@@ -15,6 +15,8 @@ type Fake = {
   responses: { id: number | string; payload: unknown }[]
   trigger(r: { id: number | string; method: string; params?: unknown }): void
   note(n: { method: string; params?: unknown }): void
+  request(method: string, params?: Record<string, unknown>): Promise<unknown>
+  exit(): void
 }
 
 const state = vi.hoisted(() => ({
@@ -25,8 +27,14 @@ vi.mock('./client.js', () => ({
   CodexClient: class {
     requests: Req[] = []
     responses: { id: number | string; payload: unknown }[] = []
-    constructor(private handlers: { onServerRequest: (r: unknown) => void; onNotification: (n: unknown) => void }) {
+    constructor(private handlers: { onServerRequest: (r: unknown) => void; onNotification: (n: unknown) => void; onExit: (code: number | null, expected: boolean) => void }) {
       state.instances.push(this as unknown as Fake)
+    }
+    exit() {
+      this.handlers.onExit(1, false)
+    }
+    stderrTail() {
+      return ''
     }
     note(n: unknown) {
       this.handlers.onNotification(n)
@@ -173,6 +181,42 @@ describe('the in-conversation screen card id — Codex', () => {
     c.note({ method: 'item/started', params: mcpItem('call_7', 'centralu', poke(7)) })
     await hub.liveFor(WORKER.id)!.call('app-notes', 'poke', { to: 7 })
     expect(await ids[0]).toBe('call_7')
+  })
+
+  it('a call waiting for its approval keeps its card when a second message is refused in the middle of its turn', async () => {
+    const ids: Promise<string | null>[] = []
+    hub.onCall((c) => ids.push(c.callId))
+    const c = await start(WORKER)
+    c.note({ method: 'turn/started', params: { threadId: 'thread-1', turn: { id: 'turn-1' } } })
+    c.note({ method: 'item/started', params: mcpItem('call_waits', 'centralu', poke(10)) })
+    c.request = () => Promise.reject(new Error('refused'))
+    handle!.send('and one more thing')
+    await kit.until(() => events.some((e) => e.type === 'error'), Boolean)
+    await hub.liveFor(WORKER.id)!.call('app-notes', 'poke', { to: 10 })
+    expect(await ids[0]).toBe('call_waits')
+  })
+
+  it('a call cut by the death of the process is let go', async () => {
+    const attached = hub.attach(WORKER)
+    const ended = vi.spyOn(attached, 'callEnded')
+    const c = await start(WORKER, { apps: attached })
+    c.note({ method: 'turn/started', params: { threadId: 'thread-1', turn: { id: 'turn-1' } } })
+    c.note({ method: 'item/started', params: mcpItem('call_dies', 'centralu', poke(11)) })
+    expect(ended).not.toHaveBeenCalled()
+    c.exit()
+    expect(ended).toHaveBeenCalledWith()
+  })
+
+  it('a call whose turn ended without its result does not get matched by the same call of a later turn', async () => {
+    const ids: Promise<string | null>[] = []
+    hub.onCall((c) => ids.push(c.callId))
+    const c = await start(WORKER)
+    c.note({ method: 'turn/started', params: { threadId: 'thread-1', turn: { id: 'turn-1' } } })
+    c.note({ method: 'item/started', params: mcpItem('call_cut', 'centralu', poke(9)) })
+    c.note({ method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: 'turn-1', status: 'interrupted' } } })
+    c.note({ method: 'item/started', params: mcpItem('call_again', 'centralu', poke(9)) })
+    await hub.liveFor(WORKER.id)!.call('app-notes', 'poke', { to: 9 })
+    expect(await ids[0]).toBe('call_again')
   })
 
   it('a card that has already ended does not get matched, and a call to another server, an app the session lacks, or another thread is not recorded', async () => {

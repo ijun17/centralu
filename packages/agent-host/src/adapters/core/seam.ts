@@ -58,6 +58,7 @@ export interface MidTurnWire {
   interrupt(toolTurnId: string, tracked: boolean): Promise<unknown>
   readonly stopConfirmMs?: number
   stopRefused?(): void
+  turnOver?(): void
   idleStop?(tracked: boolean): void
   inFlight?(): boolean
   readonly exitWords?: string

@@ -1,22 +1,20 @@
 import { launchesSubagent, mcpNameParts, type ApprovalDetail, type ToolSummary } from '@cc/protocol'
 import { diffLines, fileEditDetail, type FileChange } from '../file-changes.js'
-import { centraluMark, centraluRunCommand, isCentraluTool } from '../tool-titles.js'
+import { centraluRow } from '../tool-titles.js'
 import { asObj } from '../../kernel/json-value.js'
 import { str, type Json } from './json.js'
 
 const FILE_EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit'])
 
-function commandRunOf(name: string, input: Json): { name: string; input: Json } | null {
-  if (!isCentraluTool({ name }, 'centralu')) return null
-  const run = centraluRunCommand(input)
-  return run ? { name: name.slice(0, -'centralu'.length) + run.command, input: run.args } : null
-}
-
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
 
 export function toolSummary(name: string, input: Json): ToolSummary {
-  const run = commandRunOf(name, input)
-  if (run) return toolSummary(run.name, run.input)
+  const mcp = mcpNameParts(name)
+  const own = mcp && centraluRow({ ...mcp, args: input })
+  if (own) {
+    const tool = `mcp__${own.server}__${own.tool}`
+    return { tool, title: own.title ?? tool, paths: [], centralu: own.centralu }
+  }
   const paths: string[] = []
   let title = name
   if (SHELL_TOOLS.has(name)) title = str(input.command, name)
@@ -26,9 +24,7 @@ export function toolSummary(name: string, input: Json): ToolSummary {
     title = `${name}: ${p || '?'}`
   } else if (name === 'Grep' || name === 'Glob') title = `${name}: ${str(input.pattern)}`
   else if (launchesSubagent(name)) title = str(input.description, name)
-  const parts = mcpNameParts(name)
-  const mark = parts ? centraluMark(parts.server, parts.tool, input) : null
-  return { tool: name, title: mark?.title ?? title, paths, ...(mark ? { centralu: mark.centralu } : {}) }
+  return { tool: name, title, paths }
 }
 
 export function editedPaths(s: ToolSummary): string[] {

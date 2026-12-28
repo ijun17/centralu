@@ -1,7 +1,6 @@
 import { bridgePath } from '../bridge-path.js'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import type { CreateSessionOpts } from '../contract.js'
-import { appCallOf } from '../tool-titles.js'
 import { CODEX_TOOL_TIMEOUT_SEC, repoFilesConfig } from './launch-config.js'
 
 export type ServersHost = {
@@ -51,17 +50,5 @@ export class CodexServers {
     if (this.mcpFailed.has(name)) return false
     this.mcpFailed.add(name)
     return true
-  }
-
-  noteAppCall(n: { method: string; params?: unknown }): void {
-    const apps = this.host.opts.apps
-    if (!apps || (n.method !== 'item/started' && n.method !== 'item/completed')) return
-    const item = (n.params as { item?: Record<string, unknown> } | undefined)?.item
-    if (!item || item.type !== 'mcpToolCall' || typeof item.id !== 'string') return
-    if (n.method === 'item/completed') return apps.callEnded(item.id)
-    const server = typeof item.server === 'string' ? item.server : ''
-    const tool = typeof item.tool === 'string' ? item.tool : ''
-    const call = appCallOf({ server, tool }, item.arguments ?? (item.invocation as { arguments?: unknown } | undefined)?.arguments ?? {})
-    if (call) apps.noteCall(item.id, call.app, call.tool, call.args)
   }
 }
