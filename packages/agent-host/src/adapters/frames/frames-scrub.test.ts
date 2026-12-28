@@ -64,6 +64,15 @@ describe('scrubbing Claude Code’s frames', () => {
     expect(JSON.stringify([init, answer])).not.toMatch(/alice|Notion|acme|secret/i)
   })
 
+  it('names no folder in a path written percent-encoded, whoever’s it is', () => {
+    const cut = (output_file: string) => run([line('in', { output_file })])[0]!.msg.output_file
+    expect(cut(`${HOME}\\.grok\\sessions\\${encodeURIComponent(CWD)}\\terminal\\c1.log`)).toBe('<home>/.grok/sessions/<cwd-slug>/terminal/c1.log')
+    expect(cut(encodeURIComponent('C:\\Users\\alice\\AppData\\Local\\Temp\\other'))).toBe('<tmp-slug>%5Cother')
+    expect(cut(encodeURIComponent('D:\\Users\\bob\\work'))).toBe('<home-slug>%5Cwork')
+    expect(cut(encodeURIComponent('/home/bob/work'))).toBe('<home-slug>%2Fwork')
+    expect(cut(encodeURIComponent('/private/var/folders/ab/c_1/T/run'))).toBe('<tmp-slug>%2Frun')
+  })
+
   it('keeps the name of the recorder’s own probe server and its tool, and renames a connector of the person’s', () => {
     const [init, call] = run([
       line('in', { type: 'system', subtype: 'init', cwd: CWD, tools: ['Bash', 'mcp__probe__ping', 'mcp__claude_ai_Notion__search'] }),
