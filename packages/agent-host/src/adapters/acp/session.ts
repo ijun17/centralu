@@ -1,4 +1,4 @@
-import { notSignedIn, type AdapterCapabilities, type NormalizedEvent, type QuestionAnswer } from '@cc/protocol'
+import { notSignedIn, type AdapterCapabilities, type NormalizedEvent, type Question, type QuestionAnswer } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { realOs } from '../../os/real.js'
@@ -92,7 +92,7 @@ export function acpFailure(err: unknown, deps: FailureWords): Error {
   return err instanceof Error ? err : new Error(String(err))
 }
 
-type QuestionCard = { callId: string; question: string; options: PermissionOption[]; answer(outcome: PermissionOutcome): void }
+type QuestionCard = { callId: string; answer(answers: QuestionAnswer[] | null): void }
 
 type Turn = {
   core: RunningTurn
@@ -586,6 +586,8 @@ class AcpWire implements ToolWire {
 
   private onNotification(method: string, params: unknown): void {
     if (method !== 'session/update') {
+      const withdrawn = this.deps.shape?.withdrawnCall?.(method, params)
+      if (withdrawn) this.releaseCards((card) => card.callId === withdrawn)
       this.unmapped.note(method)
       return
     }
@@ -659,6 +661,8 @@ class AcpWire implements ToolWire {
     this.resendLostCancel()
     const accepted = this.deps.shape?.acceptedRequests?.[method]
     if (accepted && this.askable(turn)) return accepted
+    const form = turn && this.deps.shape?.questionsOf?.(method, params)
+    if (form) return form.reply(this.askable(turn) ? await this.question(form.callId, form.questions) : null)
     if (method !== 'session/request_permission') {
       if (!accepted) this.emit(askRefused(this.sessionId, this.label, this.deps.shape?.ownRequests?.[method] ?? `sent ${method}`, params))
       throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`)
@@ -704,35 +708,35 @@ class AcpWire implements ToolWire {
     return { ...u, toolCallId: allowed.callId }
   }
 
-  private ask(req: { toolCall: ToolCallFields; options: PermissionOption[] }): Promise<PermissionOutcome> {
+  private async ask(req: { toolCall: ToolCallFields; options: PermissionOption[] }): Promise<PermissionOutcome> {
+    const question = firstContentText(req.toolCall) || req.toolCall.title || `${this.label} asks`
+    const options = req.options.map((o) => ({ label: optionLabel(o), description: '' }))
+    const answers = await this.question(req.toolCall.toolCallId, [{ question, header: '', multiSelect: false, options }])
+    const option = req.options.find((o) => optionLabel(o) === answers?.[0]?.answers[0])
+    return option ? selected(option) : CANCELLED
+  }
+
+  private question(callId: string, questions: Question[]): Promise<QuestionAnswer[] | null> {
     const requestId = this.cardIds.next('acp-question')
-    const text = firstContentText(req.toolCall) || req.toolCall.title || `${this.label} asks`
-    return new Promise<PermissionOutcome>((resolve) => {
-      this.questions.set(requestId, { callId: req.toolCall.toolCallId, question: text, options: req.options, answer: resolve })
-      this.emit({
-        type: 'question_request',
-        sessionId: this.sessionId,
-        requestId,
-        questions: [{ question: text, header: '', multiSelect: false, options: req.options.map((o) => ({ label: optionLabel(o), description: '' })) }],
-      })
+    return new Promise((resolve) => {
+      this.questions.set(requestId, { callId, answer: resolve })
+      this.emit({ type: 'question_request', sessionId: this.sessionId, requestId, questions })
     })
   }
 
   answerQuestion(requestId: string, answers: QuestionAnswer[]): boolean {
     const card = this.questions.take(requestId)
     if (!card) return false
-    const chosen = answers.find((a) => a.question === card.question)?.answers[0] ?? answers[0]?.answers[0]
-    const option = card.options.find((o) => optionLabel(o) === chosen)
-    card.answer(option ? selected(option) : CANCELLED)
+    card.answer(answers)
     this.emit({ type: 'question_resolved', sessionId: this.sessionId, requestId })
     return true
   }
 
-  releaseCards(): void {
+  releaseCards(match?: (card: QuestionCard) => boolean): void {
     this.questions.release((requestId, card) => {
-      card.answer(CANCELLED)
+      card.answer(null)
       this.emit({ type: 'question_resolved', sessionId: this.sessionId, requestId })
-    })
+    }, match)
   }
 
   async close(opts: { turnRunning: boolean }): Promise<void> {
