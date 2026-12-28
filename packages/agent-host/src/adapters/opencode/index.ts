@@ -43,6 +43,7 @@ export type OpenCodeProfileDeps = {
 
 export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
   const localUsage = openCodeUsageReader(async (timeout) => {
+    await refuseVersion2()
     const l = findOpenCode()
     if (!l) throw new Error('OpenCode not found')
     const r = await execText(l.command, [...l.args, 'stats'], { timeoutMs: timeout, maxBuffer: 1024 * 1024 })
@@ -56,7 +57,7 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     now: Date.now,
     log: (line) => console.error(line),
   })
-  const { setup, detect, version, readVersion, forgetVersion } = openCodeDetection(DESCRIPTOR, authFile, deps.version)
+  const { setup, detect, refuseVersion2, version, readVersion, forgetVersion } = openCodeDetection(DESCRIPTOR, authFile, deps.version)
   const offered = offeredModels(realOs().paths.path.join(dataRoot(), 'acp-models', 'opencode.json'), version)
   return {
     descriptor: DESCRIPTOR,
@@ -69,6 +70,7 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     listUsage,
     localUsage,
     async launch(opts) {
+      await refuseVersion2()
       const l = findOpenCode()
       if (!l) return null
       const own: Record<string, string> = readsRepoFiles(opts) ? {} : { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }
