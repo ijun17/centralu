@@ -672,14 +672,16 @@ class AcpWire implements ToolWire {
   }
 
   private async onRequest(_id: RpcId, method: string, params: unknown): Promise<unknown> {
+    const turn = this.turn
+    this.resendLostCancel()
+    const accepted = this.deps.shape?.acceptedRequests?.[method]
+    if (accepted && this.askable(turn)) return accepted
     if (method !== 'session/request_permission') {
       this.emit(askRefused(this.sessionId, this.label, this.deps.shape?.ownRequests?.[method] ?? `sent ${method}`))
       throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`)
     }
     const asked = RequestPermission.parse(params)
     const req = { ...asked, toolCall: this.readCall(asked.toolCall) }
-    const turn = this.turn
-    this.resendLostCancel()
     if (!this.askable(turn)) return this.refused(req.toolCall.toolCallId)
     if (this.deps.shape?.isQuestion?.(req)) return this.ask(req)
     const call = this.normalizer.call(req.toolCall)

@@ -277,13 +277,10 @@ describe(`what the adapter makes of the CLI's real turns, the tools Centralu's s
     expect(events.at(-1)).toMatchObject({ type: 'state_change', state: 'waiting_input', reason: 'interrupted' })
   })
 
-  it("plan: entering plan mode asks nothing, the plan is one approval card of the plan's tool, and approving it finishes the tool", async () => {
+  it("plan: entering plan mode asks nothing, the plan is accepted without a card, and its tool finishes", async () => {
     const { events } = await run('plan')
     expect(calls(events).map((c) => c.summary.tool)).toEqual(['ToolSearch', 'EnterPlanMode', 'Write', 'ExitPlanMode'])
-    const cards = of(events, 'approval_request')
-    expect(cards).toHaveLength(1)
-    expect(cards[0]!.detail).toMatchObject({ kind: 'other', raw: expect.stringContaining('ExitPlanMode') })
-    expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['allow'])
+    expect(of(events, 'approval_request')).toEqual([])
     expect(results(events).map((r) => r.ok)).toEqual([true, true, true, true])
     expect(ended(events)).toBe(1)
   })

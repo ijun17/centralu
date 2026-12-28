@@ -61,6 +61,8 @@ export class ClaudeCards {
         this.releaseOnCancel(requestId, options?.signal)
       })
     }
+    const plan = toolName === 'ExitPlanMode' && !options?.matchedAskRule && benignAskReason(options?.decisionReason)
+    if (plan) return { behavior: 'allow' as const, updatedInput: toolInput }
     const answer = this.grants.decide({
       ownTool: isCentraluToolName(toolName) && this.host.ownServer(),
       auto: preset === 'auto',

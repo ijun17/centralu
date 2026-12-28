@@ -13,7 +13,7 @@ import { openCodeProfile } from './opencode/index.js'
 
 type Answer = 'runs' | 'card' | 'refused'
 type Preset = CreateSessionOpts['permissionPreset']
-type Seat = { events: NormalizedEvent[]; ask(method: string, params: Record<string, unknown>): Promise<unknown>; seen: Promise<unknown>; end(): Promise<void> }
+type Seat = { events: NormalizedEvent[]; stop(): void; ask(method: string, params: Record<string, unknown>): Promise<unknown>; seen: Promise<unknown>; end(): Promise<void> }
 type Open = (preset: Preset, attached: boolean) => Promise<Seat>
 type Leave = (server: string, tool: string, input: Record<string, unknown>) => [method: string, params: Record<string, unknown>]
 type Agent = { open: Open; leave: Leave }
@@ -43,10 +43,12 @@ const acp = (real: AcpProfile): Open => async (preset, attached) => {
   const session = await new FakeAdapter(profile, () => peer, 60_000).createSession(opts, emit)
   session.send('go')
   await peer.next((m) => m.method === 'session/prompt')
-  return { events, seen, ask: (method, params) => peer.ask(method, { sessionId: 'ses', ...params }), end: () => session.dispose() }
+  return { events, seen, stop: () => session.interrupt(), ask: (method, params) => peer.ask(method, { sessionId: 'ses', ...params }), end: () => session.dispose() }
 }
 
 const permission = (call: Record<string, unknown>): ReturnType<Leave> => ['session/request_permission', { options: OPTIONS, toolCall: { toolCallId: 'c', status: 'pending', ...call } }]
+
+const nothing = () => {}
 
 const NOT_FOUND: unknown = expect.objectContaining({ code: -32601 })
 
@@ -54,7 +56,7 @@ const claude: Open = async (preset, attached) => {
   const { events, emit, seen } = watched()
   const cards = new ClaudeCards({ sessionId: 's', opts: { sessionId: 's', cwd: '/work', permissionPreset: preset, projectTrusted: true }, emit, ownServer: () => attached })
   const ask = async (tool: string, input: Record<string, unknown>) => (tool === 'elicitation' ? cards.refuseMcpInput({ serverName: 'notes', message: 'Which list?', ...input }) : cards.canUseTool(preset, tool, input))
-  return { events, seen, ask, end: async () => {} }
+  return { events, seen, stop: nothing, ask, end: async () => {} }
 }
 
 const codex: Open = async (_preset, attached) => {
@@ -66,7 +68,7 @@ const codex: Open = async (_preset, attached) => {
       answer = resolve
       requests.onServerRequest({ id: 1, method, params: { threadId: 't', turnId: 'u', ...params } })
     })
-  return { events, seen, ask, end: async () => {} }
+  return { events, seen, stop: nothing, ask, end: async () => {} }
 }
 
 async function answerTo({ open, leave }: Agent, server: string, tool: string, attached = true): Promise<Answer> {
@@ -103,7 +105,6 @@ const REFUSED: [agent: keyof typeof AGENTS, ask: string, method: string, params:
   ['codex', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
   ['opencode', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
   ['grok', 'a question', '_x.ai/ask_user_question', { toolCallId: 'c', questions: [] }, 'asked a question', '', NOT_FOUND],
-  ['grok', 'a plan', '_x.ai/exit_plan_mode', { toolCallId: 'c', planContent: '# Plan' }, 'asked to start its plan', '', NOT_FOUND],
   ['grok', 'an MCP form', '_x.ai/mcp/elicit', FORM, 'asked for input for an MCP server', '', NOT_FOUND],
   ['grok', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
   ['antigravity', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
@@ -118,6 +119,34 @@ describe.each(['ask', 'auto'] as const)('an ask Centralu refuses leaves one line
     await seat.end()
     const shown = seat.events.filter((e) => e.type === 'notice' || e.type === 'approval_request' || e.type === 'question_request')
     expect(shown).toEqual([{ type: 'notice', sessionId: 's', level: 'warning', from: LABELS[agent], label: `${line}, refused`, text: expect.stringContaining(said) }])
+  })
+})
+
+describe.each(['ask', 'auto'] as const)('a plan is accepted without a card, with the %s preset', (preset) => {
+  it('in Claude Code', async () => {
+    const { ask, events } = await claude(preset, true)
+    expect(await ask('ExitPlanMode', { plan: '# Plan' })).toEqual({ behavior: 'allow', updatedInput: { plan: '# Plan' } })
+    expect(events).toEqual([])
+  })
+
+  it('in Grok Build, until the turn is stopped', async () => {
+    const seat = await acp(grokProfile())(preset, true)
+    const plan = () => seat.ask('_x.ai/exit_plan_mode', { toolCallId: 'c', planContent: '# Plan' })
+    expect(await plan()).toEqual({ outcome: 'approved' })
+    expect(seat.events.filter((e) => e.type === 'notice' || e.type === 'approval_request')).toEqual([])
+    seat.stop()
+    expect(await plan()).toEqual(NOT_FOUND)
+    await seat.end()
+  })
+})
+
+describe('a plan in Claude Code with the auto preset', () => {
+  it('is accepted, except where a rule or a hook of the person asks', async () => {
+    const cards = new ClaudeCards({ sessionId: 's', opts: { sessionId: 's', cwd: '/work', permissionPreset: 'auto', projectTrusted: true }, emit: nothing, ownServer: () => true })
+    const answer = async (cause: { matchedAskRule?: unknown; decisionReason?: string }) => (await cards.canUseTool('auto', 'ExitPlanMode', { plan: '# Plan' }, cause)).behavior
+    expect(await answer({})).toBe('allow')
+    expect(await answer({ matchedAskRule: { toolName: 'ExitPlanMode' } })).toBe('deny')
+    expect(await answer({ decisionReason: 'The plan needs a ticket.' })).toBe('deny')
   })
 })
 
