@@ -394,9 +394,8 @@ export const REPLAYS: Replay[] = [
   {
     tool: 'claude',
     scenario: 'plan',
-    cards: ['allow'],
     async shows(page) {
-      expect((await approvals(page))[0]).toMatch(/^Allowed · ExitPlanMode \{"plan":"# Plan/)
+      expect(await approvals(page)).toEqual([])
     },
   },
   { tool: 'claude', scenario: 'powershell' },
