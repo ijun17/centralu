@@ -4,8 +4,6 @@ export const DEFAULT_CALL_BUDGET_MS = 30_000
 
 export const GIT_WRITE_TIMEOUT_MS = 10 * 60_000
 
-export const APP_CARD_ANSWER_MS = 5 * 60_000
-
 export const APP_CALL_TIMEOUT_MS = 10 * 60_000
 
 const MAIL_ANSWERS = ['mail.answer', 'mail.done']
@@ -31,7 +29,7 @@ const LONG_CALLS: ReadonlySet<string> = new Set([
 const GIT_WRITE_BUDGET_MS = GIT_WRITE_TIMEOUT_MS + 60_000
 const GIT_WRITE_CALLS: ReadonlySet<string> = new Set(['git.stage', 'git.commit', 'git.checkout', 'git.push'])
 
-const APP_CALL_BUDGET_MS = APP_CARD_ANSWER_MS + APP_CALL_TIMEOUT_MS
+const APP_CALL_BUDGET_MS = APP_CALL_TIMEOUT_MS + 60_000
 
 export function callBudgetMs(method: string): number {
   if (method === 'apps.invoke') return APP_CALL_BUDGET_MS

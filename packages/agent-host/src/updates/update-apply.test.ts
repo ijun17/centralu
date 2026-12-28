@@ -58,13 +58,14 @@ function host(verdicts: Verdict[], opts: { onGo?: OnGo; reportError?: string; an
   return { broker, events, relaunched, tickets, close, lastGo }
 }
 
-const allow = async () => null
+const allow = () => null
 
 describe('UpdateApplyBroker (#665)', () => {
   it('relaunches the one ready window, and reports the version it starts', async () => {
     const h = host([{ ready: true, version: '9.9.9' }])
     expect(await h.broker.apply(allow)).toEqual({ ok: true, version: '9.9.9' })
     expect(h.relaunched).toEqual([1])
+    expect(h.lastGo().unasked).toBe(true)
   })
 
   it('two ready windows: only one is told to go', async () => {
@@ -80,20 +81,10 @@ describe('UpdateApplyBroker (#665)', () => {
     expect(h.relaunched).toEqual([2])
   })
 
-  it('no window open: says so at once, asking nobody', async () => {
+  it('no window open: says so at once', async () => {
     const h = host([])
-    let asked = false
-    expect(await h.broker.apply(async () => ((asked = true), null))).toEqual({ ok: false, error: NO_WINDOW })
-    expect(asked).toBe(false)
+    expect(await h.broker.apply(allow)).toEqual({ ok: false, error: NO_WINDOW })
     expect(h.events).toEqual([])
-  })
-
-  it('nothing installed: the windows say why, and consent is never asked', async () => {
-    const h = host([{ ready: false, reason: 'No update is installed to apply.' }, { ready: false, reason: 'No update is installed to apply.' }])
-    let asked = false
-    const out = await h.broker.apply(async () => ((asked = true), null))
-    expect(out).toEqual({ ok: false, error: 'Nothing was relaunched. No update is installed to apply.' })
-    expect(asked).toBe(false)
   })
 
   it('a window of an older build never answers: bounded, and says what to do instead', async () => {
@@ -101,21 +92,10 @@ describe('UpdateApplyBroker (#665)', () => {
     expect(await h.broker.apply(allow)).toEqual({ ok: false, error: NO_ANSWER })
   })
 
-  it('consent refused: no window is told to go', async () => {
+  it('a call stopped while the windows answered tells no window to go', async () => {
     const h = host([{ ready: true }])
-    expect(await h.broker.apply(async () => 'The person did not allow it.')).toEqual({ ok: false, error: 'The person did not allow it.' })
+    expect(await h.broker.apply(() => 'Stopped.')).toEqual({ ok: false, error: 'Stopped.' })
     expect(h.events.some((e) => e.type === 'update_apply_go')).toBe(false)
-    expect(h.relaunched).toEqual([])
-  })
-
-  it('asks again after consent: a window that stopped being ready in the meantime is not told to go', async () => {
-    const verdicts: Verdict[] = [{ ready: true }]
-    const h = host(verdicts)
-    const out = await h.broker.apply(async () => {
-      verdicts[0] = { ready: false, reason: 'The window already runs 9.9.9.' }
-      return null
-    })
-    expect(out).toEqual({ ok: false, error: 'Nothing was relaunched. The window already runs 9.9.9.' })
     expect(h.relaunched).toEqual([])
   })
 
@@ -183,30 +163,6 @@ describe('UpdateApplyBroker (#665)', () => {
     await Promise.resolve()
     h.close(1)
     expect(await out).toEqual({ ready: false, error: NO_WINDOW })
-  })
-})
-
-describe('an apply with no card (#1509)', () => {
-  it('reads the host once more after the second ask, and tells the window it went unasked', async () => {
-    const h = host([{ ready: true }])
-    expect(await h.broker.apply(allow, () => null)).toMatchObject({ ok: true })
-    expect(h.lastGo().unasked).toBe(true)
-  })
-
-  it('stops when something started meanwhile, and relaunches nothing', async () => {
-    const h = host([{ ready: true }])
-    expect(await h.broker.apply(allow, () => 'Something started running.')).toEqual({ ok: false, error: 'Something started running.' })
-    expect(h.events.some((e) => e.type === 'update_apply_go')).toBe(false)
-    expect(h.relaunched).toEqual([])
-  })
-
-  it('a card that stood for it, or no second look, sends a go without the mark', async () => {
-    const h = host([{ ready: true }])
-    expect(await h.broker.apply(allow, () => undefined)).toMatchObject({ ok: true })
-    expect(h.lastGo()).not.toHaveProperty('unasked')
-    const g = host([{ ready: true }])
-    expect(await g.broker.apply(allow)).toMatchObject({ ok: true })
-    expect(g.lastGo()).not.toHaveProperty('unasked')
   })
 })
 

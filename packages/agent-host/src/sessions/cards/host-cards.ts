@@ -1,23 +1,20 @@
 import type { SessionEvents } from '../port.js'
-import type { SessionAccess } from '../session-access.js'
 import { randomUUID } from 'node:crypto'
-import type { ApprovalDecision, ApprovalDetail, NormalizedEvent, PresetAction } from '@cc/protocol'
-import { isCentraluApply, sessionOnlyAlways } from '@cc/protocol'
+import type { ApprovalDecision, ApprovalDetail, NormalizedEvent } from '@cc/protocol'
 import type { SessionCore } from '../session-core.js'
 
 export type HostAsk = {
   requestId: string
   sessionId: string
-  detail: Extract<ApprovalDetail, { kind: 'project_create' | 'project_add' | 'centralu_update' | 'other' }>
+  detail: Extract<ApprovalDetail, { kind: 'project_create' | 'project_add' | 'other' }>
   resolve: (d: HostAskAnswer) => void
 }
 
-export type HostAskAnswer = 'allow' | 'always' | 'deny' | null
+export type HostAskAnswer = 'allow' | 'deny' | null
 
 export type HostCardsHost = Pick<SessionCore, 'meta'>
 
 export type HostCardsOwn = {
-  readonly access: Pick<SessionAccess, 'presetAsks'>
   readonly events: Pick<SessionEvents, 'onEvent'>
 }
 
@@ -47,13 +44,12 @@ export class HostCards {
     sessionId: string,
     detail: HostAsk['detail'],
     signal?: AbortSignal,
-    card: { requestId?: string; log?: string; action?: PresetAction; risky?: boolean } = {},
+    card: { requestId?: string } = {},
   ): Promise<HostAskAnswer> {
     if (signal?.aborted) return Promise.resolve(null)
-    if (card.action && !this.own().access.presetAsks(sessionId, card.action, card.risky ?? true, card.log ?? detail.kind)) return Promise.resolve('allow')
     return new Promise<HostAskAnswer>((resolve) => {
       if (signal?.aborted) return resolve(null)
-      const requestId = card.requestId ?? `${detail.kind === 'centralu_update' || isCentraluApply(detail) ? 'up' : 'mk'}-${randomUUID()}`
+      const requestId = card.requestId ?? `mk-${randomUUID()}`
       const ask: HostAsk = { requestId, sessionId, detail, resolve }
       this.hostAsks.set(requestId, ask)
       signal?.addEventListener('abort', () => this.withdrawHostAsk(requestId), { once: true })
@@ -70,7 +66,7 @@ export class HostCards {
   answerHostAsk(sessionId: string, requestId: string, decision: ApprovalDecision): boolean {
     const ask = this.hostAsks.get(requestId)
     if (!ask || ask.sessionId !== sessionId) return false
-    const answer = !sessionOnlyAlways(ask.detail) && decision === 'always' ? 'allow' : decision
+    const answer = decision === 'always' ? 'allow' : decision
     this.closeAsk(ask, answer, answer)
     return true
   }

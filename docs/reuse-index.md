@@ -21,7 +21,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `applyVerdict` | `(update: UpdateStatus \| null, windowVersion: string, relaunch: RelaunchCheck \| null): AgentApplyVerdict` | entities/updates.ts |
 | `appServerName` | `(appId: string): string` | app-id.ts |
 | `appViewRecord` | `(e: Extract<NormalizedEvent, { type: 'app_view' }>): Record<string, unknown>` | transcript-rows.ts |
-| `asksAbout` | `(preset: PermissionPreset, action: PresetAction, risky = true): boolean` | entities/presets.ts |
 | `atRest` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): boolean` | session-state.ts |
 | `autoCompactOf` | `(prefs: Pick<UiPreferences, 'autoCompact'>): AutoCompact` | entities/preferences.ts |
 | `autoContinueOf` | `(prefs: Pick<UiPreferences, 'continueAfterLimit' \| 'continueOnNetwork'>): { limit: boolean; network: boolean }` | entities/preferences.ts |

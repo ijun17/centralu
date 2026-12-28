@@ -114,18 +114,9 @@ describe('an approved MCP server becomes a root app in the default projects fold
     expect(attached(o)).toEqual([])
     expect(o).not.toHaveProperty('extraMcpServers')
 
-    const call = appCall(orc.id, 'echoer', 'poke', { to: 3 })
-    const card = await until(() => mgr.table.sessionInfo(orc.id)?.pendingApproval, (p) => p !== undefined && p !== null)
-    expect(card!.detail).toMatchObject({ kind: 'other', raw: 'echoer: poke {"to":3}', about: 'app_call' })
-    mgr.inputs.respondApproval(orc.id, card!.requestId, 'always')
-    const out = await call
+    const out = await appCall(orc.id, 'echoer', 'poke', { to: 3 })
     expect(out.isError).toBeFalsy()
     expect(out.content).toContainEqual({ type: 'text', text: 'poked 3' })
-    const again = appCall(orc.id, 'echoer', 'poke', { to: 4 })
-    const second = await until(() => mgr.table.sessionInfo(orc.id)?.pendingApproval, (p) => p !== undefined && p !== null && p.requestId !== card!.requestId)
-    expect(second!.detail).toMatchObject({ kind: 'other', raw: 'echoer: poke {"to":4}', about: 'app_call' })
-    mgr.inputs.respondApproval(orc.id, second!.requestId, 'deny')
-    await again
     expect(rt.runs(rootRef('echoer'))).toEqual([
       expect.objectContaining({ tool: 'poke', status: 'ok', callerKind: 'session', callerSessionId: orc.id }),
     ])

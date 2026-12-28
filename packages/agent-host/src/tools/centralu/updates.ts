@@ -11,7 +11,6 @@ export const UPDATES = [
     name: 'update_centralu',
     about:
       "Checks for or installs a Centralu update, or applies the installed one (the window relaunches and the agent host restarts; running turns, yours too, go on once it is back). Never changes the person's automatic-update setting.",
-    asks: (a) => `to ${a.action} the Centralu update`,
     args: z.object({ action: z.enum(['check', 'install', 'apply']) }),
     run: async ({ action }, ctx) => {
       const r = await ctx.updates.updateCentraluAsked(ctx.sessionId, action, ctx.signal)

@@ -177,24 +177,27 @@ describe('projects.create', () => {
 describe('create_project (the Assistant)', () => {
   const away = 'https://127.0.0.1:1/shop.git'
 
-  it('an empty folder in a parent inside an untrusted project asks first, under every preset (#2643)', async () => {
+  it('an empty folder in a parent inside an untrusted project asks first (#2643)', async () => {
     const outer = join(root, 'cloned')
     mkdirSync(outer)
     const kept = (await rpc('projects.add', { path: outer })) as { id: string; trusted: boolean }
     expect(kept.trusted).toBe(false)
     const orc = await askAssistant()
-    for (const preset of ['auto', 'ask'] as const) {
-      await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: preset })
-      const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: preset, parent: outer } })
-      await eventually(() => !!card(orc.id))
-      expect(card(orc.id)!.detail, preset).toEqual({ kind: 'project_create', name: preset, path: join(outer, preset) })
-      mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
-      expect((await call).text).toMatch(/did not approve/)
-      expect(existsSync(join(outer, preset))).toBe(false)
-    }
+    const make = () => centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'inner', parent: outer } })
+    const refused = make()
+    await eventually(() => !!card(orc.id))
+    expect(card(orc.id)!.detail).toEqual({ kind: 'project_create', name: 'inner', path: join(outer, 'inner') })
+    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
+    expect((await refused).text).toMatch(/did not approve/)
+    expect(existsSync(join(outer, 'inner'))).toBe(false)
+    const allowed = make()
+    await eventually(() => !!card(orc.id))
+    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'always')
+    expect((await allowed).isError).toBeFalsy()
+    expect(existsSync(join(outer, 'inner'))).toBe(true)
   })
 
-  itSymlink('a parent that names an untrusted project another way, or a share, asks first too, auto included (#3163)', async () => {
+  itSymlink('a parent that names an untrusted project another way, or a share, asks first too (#3163)', async () => {
     const outer = join(root, 'cloned')
     mkdirSync(join(outer, 'deep'), { recursive: true })
     await rpc('projects.add', { path: outer })
@@ -203,7 +206,6 @@ describe('create_project (the Assistant)', () => {
     const macLongSpelling = `/System/Volumes/Data${outer}`
     const shareOfAnotherFolder = `\\\\localhost\\${home[0]}$${home.slice(2)}`
     const orc = await askAssistant()
-    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
     for (const parent of [link, macLongSpelling, shareOfAnotherFolder].filter((p) => existsSync(p))) {
       const call = mgr.projects.creation.createProjectWhere(orc.id, { name: 'inner', parent })
       await eventually(() => !!card(orc.id))
@@ -213,29 +215,20 @@ describe('create_project (the Assistant)', () => {
     }
   })
 
-  it('an empty folder in any other parent is made and trusted with no card under auto, and asks first under ask (#3163)', async () => {
+  it('an empty folder in any other parent is made and trusted with no card (#3163)', async () => {
     const parent = join(root, 'work')
     mkdirSync(parent)
     const orc = await askAssistant()
-    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
-    const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'auto', parent } })
+    const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'shop', parent } })
     expect(card(orc.id)).toBeUndefined()
     expect(r.isError, r.text).toBeFalsy()
     const listed = (await rpc('projects.list', {})) as { path: string; trusted: boolean }[]
-    expect(listed.find((p) => p.path === join(parent, 'auto'))?.trusted).toBe(true)
-    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'ask' })
-    const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'ask', parent } })
-    await eventually(() => !!card(orc.id))
-    expect(card(orc.id)!.detail).toEqual({ kind: 'project_create', name: 'ask', path: join(parent, 'ask') })
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
-    expect((await call).text).toMatch(/did not approve/)
-    expect(existsSync(join(parent, 'ask'))).toBe(false)
+    expect(listed.find((p) => p.path === join(parent, 'shop'))?.trusted).toBe(true)
   })
 
-  it('the default location inside an untrusted project asks first, auto included; trusted, it does not (#2643)', async () => {
+  it('the default location inside an untrusted project asks first; trusted, it does not (#2643)', async () => {
     const held = (await rpc('projects.add', { path: home })) as { id: string }
     const orc = await askAssistant()
-    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'inner' } })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
@@ -250,87 +243,46 @@ describe('create_project (the Assistant)', () => {
     symlinkSync(home, link, 'junction')
     await rpc('projects.add', { path: link })
     const orc = await askAssistant()
-    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'inner' } })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
     expect((await call).text).toMatch(/did not approve/)
   })
 
-  it('an empty folder is made and trusted at once, with no card, under every preset (#2643)', async () => {
+  it('an empty folder is made and trusted at once, with no card (#2643)', async () => {
     const orc = await askAssistant()
-    for (const preset of ['auto', 'ask'] as const) {
-      await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: preset })
-      const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: preset, ...(preset === 'ask' ? { parent: '  ' } : {}) } })
-      expect(r.isError, preset).toBeFalsy()
-      expect(r.text).toContain(JSON.stringify(join(centralu, preset)))
+    for (const name of ['plain', 'blank-parent']) {
+      const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name, ...(name === 'blank-parent' ? { parent: '  ' } : {}) } })
+      expect(r.isError, name).toBeFalsy()
+      expect(r.text).toContain(JSON.stringify(join(centralu, name)))
       expect(card(orc.id)).toBeUndefined()
       const listed = (await rpc('projects.list', {})) as { id: string; path: string; trusted: boolean }[]
-      const made = listed.find((p) => p.path === join(centralu, preset))
-      expect(made?.trusted, preset).toBe(true)
+      const made = listed.find((p) => p.path === join(centralu, name))
+      expect(made?.trusted, name).toBe(true)
       expect(r.text).toContain(`(p_${made!.id.slice(0, 8)}), an empty folder`)
     }
     expect(events.some((e) => e.type === 'projects_changed')).toBe(true)
   })
 
-  it.each(['auto', 'ask'] as const)('%s: create_project follows the caller preset on every call', async (preset) => {
-    const orc = await askAssistant()
-    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: preset })
-    for (const name of ['first', 'second']) {
-      const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name, git: away, ...(name === 'second' ? { parent: root } : {}) } })
-      if (preset !== 'auto') {
-        await eventually(() => !!card(orc.id))
-        expect(existsSync(join(centralu, name))).toBe(false)
-        mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
-      }
-      const result = await call
-      expect(result.text).toMatch(preset === 'auto' ? /^Nothing was made: / : /did not approve/)
-      expect(existsSync(join(centralu, name))).toBe(false)
-      expect(card(orc.id)).toBeUndefined()
-    }
-  })
-
-  it('raises a card with the full path, makes nothing until the person approves, then makes and registers it', async () => {
-    const orc = await askAssistant()
-    const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'shop', git: away } })
-    await eventually(() => !!card(orc.id))
-    expect(card(orc.id)!.detail).toEqual({ kind: 'project_create', name: 'shop', path: join(centralu, 'shop'), source: { git: away } })
-    expect(mgr.table.listSessions().find((s) => s.id === orc.id)?.state).toBe('idle')
-    expect(existsSync(join(centralu, 'shop'))).toBe(false)
-    expect((await rpc('projects.list', {})) as unknown[]).toEqual([])
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
-    expect((await call).text).toMatch(/^Nothing was made: /)
-    expect(events.some((e) => e.type === 'notice' && e.sessionId === orc.id && /Cloning/.test(e.text))).toBe(true)
-  })
-
-  it('makes nothing when the person denies it', async () => {
-    const orc = await askAssistant()
-    const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'shop', git: away } })
-    await eventually(() => !!card(orc.id))
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
-    const r = await call
-    expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/did not approve/)
-    expect(existsSync(join(centralu, 'shop'))).toBe(false)
-    expect((await rpc('projects.list', {})) as unknown[]).toEqual([])
-  })
-
-  it('refuses a taken name before any card, and a name taken while the card stood, after it', async () => {
+  it('refuses a taken name before any card, and leaves a folder that took it while the card stood', async () => {
     mkdirSync(join(centralu, 'old'), { recursive: true })
     const orc = await askAssistant()
     const early = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'old' } })
     expect(early).toEqual({ text: `Nothing was made: Something named "old" is already in ${centralu} — choose another name.`, isError: true })
     expect(card(orc.id)).toBeUndefined()
 
-    const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'late', git: away } })
+    const outer = join(root, 'cloned')
+    mkdirSync(outer)
+    await rpc('projects.add', { path: outer })
+    const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'late', parent: outer } })
     await eventually(() => !!card(orc.id))
-    mkdirSync(join(centralu, 'late'))
-    writeFileSync(join(centralu, 'late', 'keep.txt'), 'mine')
+    mkdirSync(join(outer, 'late'))
+    writeFileSync(join(outer, 'late', 'keep.txt'), 'mine')
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
     const r = await call
-    expect(r).toEqual({ text: `Nothing was made: Something named "late" is already in ${centralu} — choose another name.`, isError: true })
-    expect(readdirSync(join(centralu, 'late'))).toEqual(['keep.txt'])
-    expect((await rpc('projects.list', {})) as unknown[]).toEqual([])
+    expect(r).toEqual({ text: `Nothing was made: Something named "late" is already in ${outer} — choose another name.`, isError: true })
+    expect(readdirSync(join(outer, 'late'))).toEqual(['keep.txt'])
+    expect((await rpc('projects.list', {})) as unknown[]).toHaveLength(1)
   })
 
   it("refuses an address it does not clone, and a folder that is not a full path, in the window's own sentence", async () => {
@@ -342,28 +294,21 @@ describe('create_project (the Assistant)', () => {
     expect(card(orc.id)).toBeUndefined()
   })
 
-  it('withdraws the card when the call is stopped, and makes nothing', async () => {
+  it('withdraws the card when the call is stopped, and makes nothing; a clone stopped before it began is not begun', async () => {
+    const outer = join(root, 'cloned')
+    mkdirSync(outer)
+    await rpc('projects.add', { path: outer })
     const orc = await askAssistant()
     const stop = new AbortController()
-    const call = mgr.projects.creation.createProjectWhere(orc.id, { name: 'shop', source: { git: away } }, stop.signal)
+    const call = mgr.projects.creation.createProjectWhere(orc.id, { name: 'shop', parent: outer }, stop.signal)
     await eventually(() => !!card(orc.id))
     stop.abort()
     expect((await call).ok).toBe(false)
     expect(card(orc.id)).toBeUndefined()
-    expect(existsSync(join(centralu, 'shop'))).toBe(false)
-  })
-
-  it('"always" on the card makes this one folder and remembers nothing', async () => {
-    const orc = await askAssistant()
-    const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'one', git: away } })
-    await eventually(() => !!card(orc.id))
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'always')
-    await call
-    const second = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'two', git: away } })
-    await eventually(() => !!card(orc.id))
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
-    expect((await second).isError).toBe(true)
-    expect(existsSync(join(centralu, 'two'))).toBe(false)
+    expect(existsSync(join(outer, 'shop'))).toBe(false)
+    events.length = 0
+    expect(await mgr.projects.creation.createProjectWhere(orc.id, { name: 'shop', source: { git: away } }, stop.signal)).toEqual({ ok: false, error: expect.stringContaining('withdrawn') })
+    expect(events.some((e) => e.type === 'notice')).toBe(false)
   })
 })
 

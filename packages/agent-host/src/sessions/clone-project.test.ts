@@ -11,7 +11,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { eventually, SLOW } from '../../../../tooling/test-timing.js'
+import { SLOW } from '../../../../tooling/test-timing.js'
 import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
 let root: string
@@ -173,16 +173,10 @@ describe('projects.create with a git source', () => {
 })
 
 describe('create_project with git (the Assistant)', () => {
-  it('the card names the repository and where it goes; the clone runs only after Create, said in the conversation', async () => {
+  it('the clone runs with no card, and is said in the conversation', async () => {
     const orc = await askAssistant()
-    const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { git: `${base}/game.git`, branch: 'dev' } })
-    await eventually(() => mgr.table.listSessions().find((s) => s.id === orc.id)?.pendingApproval?.detail.kind === 'project_create')
-    const pending = mgr.table.listSessions().find((s) => s.id === orc.id)!.pendingApproval!
-    expect(pending.detail).toEqual({ kind: 'project_create', name: 'game', path: join(centralu, 'game'), source: { git: `${base}/game.git`, branch: 'dev' } })
-    expect(readdirSync(centralu)).toEqual([])
-
-    mgr.inputs.respondApproval(orc.id, pending.requestId, 'allow')
-    const r = await call
+    const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { git: `${base}/game.git`, branch: 'dev' } })
+    expect(events.some((e) => e.type === 'approval_request')).toBe(false)
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('a clone of')
     expect(readFileSync(join(centralu, 'game', 'dev.txt'), 'utf8')).toBe('dev\n')

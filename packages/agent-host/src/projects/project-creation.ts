@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, resolve } from 'node:path'
-import type { GitSource, PresetAction, ProjectInfo, RpcResult } from '@cc/protocol'
+import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions } from '../kernel/linked-sessions.js'
@@ -132,7 +132,7 @@ export class ProjectCreation {
   private async askFolderAdd(sessionId: string, facts: FolderFacts, machine: string | undefined, signal?: AbortSignal): Promise<string | null> {
     const card = { name: folderName(facts.path), path: facts.path, ...(machine ? { machine } : {}), exists: facts.exists, folder: facts.folder, git: facts.git, origin: facts.origin }
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_add', ...card, text: projectAddQuestion(card) }, signal)
-    return decision === 'deny' || decision === null ? this.host.creationTexts.projectCard(decision, 'added') : null
+    return decision === 'allow' ? null : this.host.creationTexts.projectCard(decision, 'added')
   }
 
   private projectAt(path: string): { id: string; path: string } | undefined {
@@ -310,21 +310,16 @@ export class ProjectCreation {
     where: string,
     signal?: AbortSignal,
   ): Promise<string | null> {
-    const ask = cardFor(spec, card.insideUntrusted)
-    if (!ask) return null
+    if (signal?.aborted) return this.host.creationTexts.projectCard(null, 'made')
     const { source } = spec
-    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_create', name: card.name, path: card.path, ...(source ? { source } : {}), ...(card.machine ? { machine: card.machine } : {}) }, signal, ask)
-    if (decision === 'deny' || decision === null) return this.host.creationTexts.projectCard(decision, 'made')
-    if (source) this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'cloning', text: this.host.creationTexts.cloning(source.git, where) })
-    return null
+    if (source) {
+      this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'cloning', text: this.host.creationTexts.cloning(source.git, where) })
+      return null
+    }
+    if (!(card.insideUntrusted ?? spec.parent?.trim())) return null
+    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_create', name: card.name, path: card.path, ...(card.machine ? { machine: card.machine } : {}) }, signal)
+    return decision === 'allow' ? null : this.host.creationTexts.projectCard(decision, 'made')
   }
-}
-
-function cardFor(spec: { parent?: string; source?: GitSource }, insideUntrusted: boolean | undefined): { action?: PresetAction } | null {
-  if (spec.source) return { action: 'cloneProject' }
-  if (insideUntrusted) return {}
-  if (!spec.parent?.trim()) return null
-  return insideUntrusted === undefined ? {} : { action: 'projectInFolder' }
 }
 
 function folderName(path: string): string {

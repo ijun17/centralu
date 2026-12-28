@@ -1,12 +1,11 @@
 import type { SessionStarts } from '../port.js'
-import type { SessionArchive, SessionAssistant, SessionCards } from '../sub-modules.js'
-import type { SessionAccess } from '../session-access.js'
+import type { SessionArchive, SessionAssistant } from '../sub-modules.js'
 import type { SessionHandoff } from './port.js'
 import type { SessionLayout } from '../session-layout.js'
 import type { SessionSettings } from '../session-settings.js'
 import type { ToolQueries } from '../tool-queries.js'
 import type { ToolRegistry } from '../tool-registry.js'
-import { ASSISTANT_KIND, busyWith, errorMessage, HANDOFF_FROM_ELSEWHERE, handoffBar, handoffOpening, heirSettings, presetWithin, SESSION_HANDOFF, usableDefaults, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
+import { ASSISTANT_KIND, busyWith, errorMessage, HANDOFF_FROM_ELSEWHERE, handoffBar, handoffOpening, heirSettings, usableDefaults, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
 import type { SessionTexts } from '../session-texts.js'
 import { isAssistantRow } from '../session-facts.js'
 import { rpcError } from '../../kernel/rpc-error.js'
@@ -16,13 +15,11 @@ import type { HandoffChildren } from './handoff-children.js'
 import { assistantHome } from '../../data-dir.js'
 import { loggedHandoffRefusal, type HandoffRefused, type HandoffResult } from './handoff-refusal.js'
 
-export type HandoffFlowHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly sessionTexts: Pick<SessionTexts, 'assistantFrom' | 'handoffCard' | 'handoffRefused'> }
+export type HandoffFlowHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly sessionTexts: Pick<SessionTexts, 'assistantFrom' | 'handoffRefused'> }
 
 export type HandoffFlowOwn = {
-  readonly access: Pick<SessionAccess, 'presetAsks'>
   readonly archive: Pick<SessionArchive, 'star' | 'trash'>
   readonly assistantSlot: Pick<SessionAssistant, 'assistantPeek' | 'roleFollows'>
-  readonly cards: Pick<SessionCards, 'hostCards'>
   readonly handoffs: Pick<SessionHandoff, 'handoffNotes'>
   readonly layout: Pick<SessionLayout, 'handedOff'>
   readonly sessionSettings: Pick<SessionSettings, 'rename'>
@@ -37,7 +34,6 @@ const RESET: ReplaceHow = { assistant: true, keeps: false, deleteOld: true, pers
 
 export class HandoffFlow {
   private readonly running = new Set<string>()
-  private readonly always = new Set<string>()
 
   constructor(
     private readonly host: HandoffFlowHost,
@@ -67,20 +63,10 @@ export class HandoffFlow {
     return null
   }
 
-  private covered(callerId: string, target: SessionInfo): boolean {
-    const caller = this.host.meta.get(callerId)
-    return caller !== undefined && presetWithin(target.permissionPreset, caller.permissionPreset)
-  }
-
-  private asks(callerId: string, target: SessionInfo, log?: string): boolean {
-    return this.own().access.presetAsks(callerId, 'handoff', !this.covered(callerId, target), log)
-  }
-
   async handoff(
     callerId: string,
     target: SessionInfo,
     opts: { tool?: ToolName; instructions?: string },
-    signal?: AbortSignal,
   ): Promise<HandoffResult> {
     const tool = opts.tool ?? this.own().toolRegistry.heirTool(target)
     const instructions = opts.instructions?.trim() || undefined
@@ -89,26 +75,14 @@ export class HandoffFlow {
     const problem = await this.own().toolRegistry.toolProblem(tool)
     if (problem) return loggedHandoffRefusal(callerId, target.id, { why: 'failed', error: problem })
 
-    let always = false
-    const uncarded = !this.asks(callerId, this.host.meta.get(target.id) ?? target)
-    if (!uncarded && !this.always.has(callerId)) {
-      const decision = await this.own().cards.hostCards.askHost(callerId, { kind: 'other', about: SESSION_HANDOFF, raw: this.host.sessionTexts.handoffCard({ name: target.name, tool, preset: target.permissionPreset, instructions }) }, signal)
-      if (decision === 'deny') return loggedHandoffRefusal(callerId, target.id, { why: 'denied', name: target.name })
-      if (decision === null) return loggedHandoffRefusal(callerId, target.id, { why: 'withdrawn' })
-      always = decision === 'always'
-    }
     const now = this.host.meta.get(target.id)
     if (!now) return loggedHandoffRefusal(callerId, target.id, { why: 'gone', name: target.name })
     const again = this.assistantRefusal(callerId, now)
     if (again) return loggedHandoffRefusal(callerId, now.id, again)
-    if (always) this.always.add(callerId)
 
     return this.holding(now.id, async () => {
-      if (uncarded && this.asks(callerId, now, `${SESSION_HANDOFF} of ${now.id} (to ${tool})`)) {
-        return loggedHandoffRefusal(callerId, now.id, { why: 'presetChanged', name: now.name })
-      }
       const note = await this.own().handoffs.handoffNotes.exportHandoffRecord(now.id, tool)
-      return await this.succeed(callerId, now, tool, note, instructions, uncarded)
+      return await this.succeed(callerId, now, tool, note, instructions)
     }).catch((e: unknown): HandoffResult => ({ ok: false, refused: { why: 'failed', error: errorMessage(e) } }))
   }
 
@@ -127,11 +101,7 @@ export class HandoffFlow {
     tool: ToolName,
     note: { text: string; path: string },
     instructions: string | undefined,
-    uncarded: boolean,
   ): Promise<HandoffResult> {
-    if (uncarded && this.asks(callerId, target)) {
-      return { ok: false, refused: { why: 'presetChanged', name: target.name } }
-    }
     const callerName = this.host.meta.get(callerId)?.name ?? 'Assistant'
     const projectId = target.projectId!
     const info = await this.own().starts.createSession({

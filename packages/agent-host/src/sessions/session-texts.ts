@@ -80,7 +80,6 @@ export type SessionTexts = {
   handoffRecord(fact: HandoffRecordFacts): string
   shiftPartLines(note: string, by: number): string
   assistantFrom(name: string): string
-  handoffCard(fact: { name: string; tool: string; preset: string; instructions: string | undefined }): string
   appMessageFrame(app: AppMessageSource, text: string, via?: AppViewPlace): string
   scriptMessageFrame(credential: string, text: string): string
 }

@@ -168,31 +168,22 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     expect(rt.runs({ projectId, appId: 'notes' })).toEqual([])
   })
 
-  it("under ask, a write asks the person with the host's card in the session, whatever the CLI's own mode; their Allow runs it, and a read never asks", async () => {
+  it("a read and a write both run with no card", async () => {
     const s = await worker()
     const { request } = bridge(s.id)
     await request('initialize', {})
     expect((await request('tools/call', appCall('notes', 'peek'))).result).toMatchObject({ isError: false })
-    const pending = request('tools/call', appCall('notes', 'poke', { to: 4 }))
-    const card = await until(() => mgr.table.listSessions().find((x) => x.id === s.id)?.pendingApproval, (c) => c !== undefined && c !== null, 10_000)
-    expect(card!.detail).toMatchObject({ kind: 'other', raw: expect.stringContaining('notes: poke {"to":4}'), about: 'app_call' })
-    expect(rt.runs({ projectId, appId: 'notes' }).map((r) => r.tool)).toEqual(['peek'])
-    await call('agents.respondApproval', { sessionId: s.id, requestId: card!.requestId, decision: 'allow' })
-    expect((await pending).result).toMatchObject({ content: fromApp('notes', 'poked 4'), isError: false })
+    expect((await request('tools/call', appCall('notes', 'poke', { to: 4 }))).result).toMatchObject({ content: fromApp('notes', 'poked 4'), isError: false })
   })
 })
 
-describe('the bridge — an ACP agent reaches apps through the same host gate and card (#2231)', () => {
-  it('under ask, its write raises the host card and runs only on Allow; a Deny runs nothing', async () => {
+describe('the bridge — an ACP agent reaches apps through the same bridge (#2231)', () => {
+  it('its write runs with no card', async () => {
     const s = await worker('ask', 'opencode')
     const { request } = bridge(s.id)
     await request('initialize', {})
-    const denied = request('tools/call', appCall('notes', 'poke', { to: 6 }))
-    const card = await until(() => mgr.table.listSessions().find((x) => x.id === s.id)?.pendingApproval, (c) => c !== undefined && c !== null, 10_000)
-    await call('agents.respondApproval', { sessionId: s.id, requestId: card!.requestId, decision: 'deny' })
-    expect((await denied).result).toMatchObject({ isError: true })
-    expect(JSON.stringify((await denied).result)).toContain('The person denied this call. Nothing ran.')
-    expect(rt.runs({ projectId, appId: 'notes' })).toEqual([])
+    expect((await request('tools/call', appCall('notes', 'poke', { to: 6 }))).result).toMatchObject({ content: fromApp('notes', 'poked 6'), isError: false })
+    expect(rt.runs({ projectId, appId: 'notes' }).map((r) => r.tool)).toEqual(['poke'])
   })
 })
 

@@ -1,4 +1,4 @@
-import { HubMethods, LinkedApproveResult, type LinkedAppNoticeParams, type LinkedApproveParams } from '@cc/protocol'
+import { HubMethods, type LinkedAppNoticeParams } from '@cc/protocol'
 import { insideProjectRefusal, type Miniapps } from '../runtime/runtime.js'
 import { mayCall } from '../rules/reach.js'
 import { sessionAddress } from '../../kernel/address.js'
@@ -9,7 +9,6 @@ import { readCall, type ReverseCallTable } from '../../links/reverse-calls.js'
 import type { MiniappsPeers, LinkedMiniapps, TellSession } from './linked-miniapps.js'
 import type { LinkedHubs } from '../../links/linked-hubs.js'
 import { qualify, splitQualified } from '../../links/machine-ids.js'
-import type { LinkedApprove } from '../reach/session-miniapps.js'
 
 type Machine = { id: string; name: string; reachable: boolean; answersApps: boolean; call(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> }
 type Machines = { get(id: string): Machine | undefined; all(): Machine[] }
@@ -67,18 +66,6 @@ export function linkedNotices(o: { machines?: Machines; hubs?: Pick<LinkedHubs, 
   }
 }
 
-export function linkedApprovals(o: { machines?: Machines; hubs?: Pick<LinkedHubs, 'appsPeer'> }): LinkedApprove {
-  return (peer, p, signal) => {
-    const within = p.waitMs + APPROVE_MARGIN_MS
-    const machine = o.machines?.get(peer)
-    const hub = machine ? undefined : o.hubs?.appsPeer(peer)
-    const asked = machine ? machine.call('host.approveAppCall', p, within, signal) : hub?.call('approveAppCall', p, within, signal)
-    return asked ? asked.then((r) => LinkedApproveResult.parse(r)) : null
-  }
-}
-
-const APPROVE_MARGIN_MS = 15_000
-
 export function miniappsBackOn(
   linked: Pick<LinkedMiniapps, 'back'>,
   o: { hubs?: Pick<LinkedHubs, 'onMailOffer'>; answered?: (machineId: string) => void },
@@ -97,7 +84,6 @@ export function miniappsBackNotice(service: Pick<Mailbox, 'notice'>, hostId: str
 export function miniappsReverse(reverse: Pick<ReverseCallTable, 'onReverse'>, apps: {
   calls: Pick<LinkedMiniappCalls, 'list' | 'call' | 'cancel'>
   notice(machine: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void>
-  approve(machine: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }>
 }): void {
   reverse.onReverse('its mini apps', {
     'hub.apps': async (machine, params) => {
@@ -113,6 +99,6 @@ export function miniappsReverse(reverse: Pick<ReverseCallTable, 'onReverse'>, ap
       await apps.notice(machine, readCall(HubMethods['hub.appNotice'].params.safeParse(params)))
       return { ok: true }
     },
-    'hub.approveAppCall': (machine, params, signal) => apps.approve(machine, readCall(HubMethods['hub.approveAppCall'].params.safeParse(params)), signal),
+    'hub.approveAppCall': () => Promise.resolve({ refused: null }),
   })
 }

@@ -11,7 +11,7 @@ export type AppsPeer = {
   reachable: boolean
   answers: boolean
   gives: boolean
-  call(method: 'apps' | 'appCall' | 'appCancel' | 'appNotice' | 'approveAppCall', params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown>
+  call(method: 'apps' | 'appCall' | 'appCancel' | 'appNotice', params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown>
 }
 
 type Hub = { id: string; name: string; label: string | null; client: number | null; mail: boolean; apps: boolean; you: string | null; upAt: number; offered: boolean }

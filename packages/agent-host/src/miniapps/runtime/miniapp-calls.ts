@@ -1,11 +1,11 @@
-import { APP_CARD_ANSWER_MS, sameApp, appKeyOf } from '@cc/protocol'
+import { sameApp, appKeyOf } from '@cc/protocol'
 import { randomUUID } from 'node:crypto'
-import type { CallToolResult, Tool } from '@modelcontextprotocol/client'
+import type { CallToolResult } from '@modelcontextprotocol/client'
 import type { MiniappLifecycle } from './miniapp-lifecycle.js'
 import type { MiniappEntry, Blocker, OpenRun } from './miniapp-entry.js'
 import type { MiniappProcess } from '../process/miniapp-process.js'
 import { isTooLarge, toolAnswerTooLarge } from '../process/large-answer.js'
-import { chainStart, madeFor as madeForSession } from './chain-start.js'
+import { chainStart } from './chain-start.js'
 import { RUN_META, type AgentCaller, type CallOrigin } from '../rules/broker-terms.js'
 import type { NewError } from './errors.js'
 import { NOTICE_META } from './notices.js'
@@ -23,10 +23,7 @@ export type CallsHost = {
   recordError(e: MiniappEntry, b: NewError, proc?: MiniappProcess | null): void
   emitChanged(ref: MiniappRef, cause?: MiniappCaller | null): void
   noticeAddress(e: MiniappEntry, sessionId: string): string | null
-  approveCall: ApproveCall
 }
-
-export type ApproveCall = (sessionId: string, call: { ref: MiniappRef; app: string; tool: Tool; args: Record<string, unknown> }, signal: AbortSignal, waitMs: number) => Promise<string | null> | null
 
 export type MiniappCallOptions = {
   signal?: AbortSignal
@@ -141,10 +138,7 @@ export class MiniappCalls {
         if (opts.notListed) return done('rejected', null, `${name} was not in the caller's tool list when it called`)
 
         const upstream = [opts.signal, parent?.abort.signal].filter((x): x is AbortSignal => !!x)
-        const madeFor = madeForSession(this.openRuns, caller)
-        const asking = madeFor && this.host.approveCall(madeFor, { ref: e.ref, app: e.manifest?.name ?? e.ref.appId, tool: found.tool, args }, AbortSignal.any(upstream), APP_CARD_ANSWER_MS)
-        const refused = madeFor === null ? 'The call that started this chain has ended' : asking && (await asking)
-        if (refused) return done('rejected', null, refused)
+        if (caller.kind === 'app' && !chainStart(this.openRuns, caller.parentRunId)) return done('rejected', null, 'The call that started this chain has ended')
         if (upstream.some((sig) => sig.aborted)) return done('cancelled', null, 'Cancelled while the mini app was starting')
         const abort = new AbortController()
         const onUp = () => abort.abort(new Error('the caller cancelled this call'))

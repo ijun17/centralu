@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import type { NormalizedEvent } from '@cc/protocol'
-import { CENTRALU_APPLY, CENTRALU_APPLY_QUESTION } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import type { TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
@@ -131,7 +130,7 @@ describe('update_centralu: check and install (#581)', () => {
 })
 
 describe('applying an installed update for the Assistant (#665)', () => {
-  function windowWith(verdict: { ready: true; version?: string } | { ready: false; reason: string }, failGo?: string) {
+  function windowWith(verdict: { ready: true; version?: string } | { ready: false; reason: string }) {
     const relaunches: string[] = []
     const asked: NormalizedEvent[] = []
     const tickets = new Map<string, string>()
@@ -148,7 +147,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
           }
           if (e.type === 'update_apply_go' && tickets.get(e.requestId) === e.ticket) {
             relaunches.push(e.ticket)
-            broker.report(1, { requestId: e.requestId, ticket: e.ticket, ...(failGo ? { error: failGo } : {}) })
+            broker.report(1, { requestId: e.requestId, ticket: e.ticket })
           }
         })
       },
@@ -157,130 +156,19 @@ describe('applying an installed update for the Assistant (#665)', () => {
     return { relaunches, asked }
   }
   const card = (id: string) => mgr.table.listSessions().find((s) => s.id === id)?.pendingApproval ?? undefined
-  const applyCard = { kind: 'other', raw: CENTRALU_APPLY_QUESTION, about: CENTRALU_APPLY }
 
-  it('auto: reaches a window, which relaunches, with no card', async () => {
+  it('reaches a window, which relaunches, with no card and says so, for the window to wait out typing', async () => {
     const w = windowWith({ ready: true, version: '9.9.9' })
     const orc = await assistantAt('auto')
     const out = await update(orc.id, 'apply')
     expect(out.isError).toBeUndefined()
     expect(out.text).toContain('relaunching into 9.9.9')
     expect(w.relaunches).toHaveLength(1)
-    expect(card(orc.id)).toBeUndefined()
-  })
-
-  it('ask: raises a card first, and relaunches only after the person allows', async () => {
-    const w = windowWith({ ready: true })
-    const orc = await assistantAt('ask')
-
-    const denied = update(orc.id, 'apply')
-    await vi.waitFor(() => expect(card(orc.id)?.detail).toEqual(applyCard))
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
-    expect(await denied).toMatchObject({ isError: true, text: expect.stringContaining('did not allow') })
-    expect(w.relaunches).toEqual([])
-
-    const call = update(orc.id, 'apply')
-    await vi.waitFor(() => expect(card(orc.id)?.detail).toEqual(applyCard))
-    expect(w.relaunches).toEqual([])
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
-    expect((await call).isError).toBeFalsy()
-    expect(w.relaunches).toHaveLength(1)
-  })
-
-  it("ask: an earlier install's always does not cover applying", async () => {
-    windowWith({ ready: true })
-    const updates = isolatedUpdateService(() => {}, { fetchLatest: async () => ({ ok: true as const, version: '9999.0.0' }) })
-    vi.spyOn(updates, 'apply').mockImplementation(async () => ({ ...updates.current(), phase: 'updating' as const }))
-    mgr.updates.asked.updates.set(updates)
-    const orc = await assistantAt('ask')
-    expect((await update(orc.id, 'install')).isError).toBeFalsy()
-    const apply = update(orc.id, 'apply')
-    await vi.waitFor(() => expect(card(orc.id)?.detail).toEqual(applyCard))
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
-    expect((await apply).isError).toBe(true)
-  })
-
-  it('ask: with Automatic updates on and the host at rest, relaunches with no card, apart from the asking session', async () => {
-    const w = windowWith({ ready: true, version: '9.9.9' })
-    const asked: string[] = []
-    mgr.updates.asked.updateAtRest.set((besides) => (asked.push(besides), true))
-    const orc = await assistantAt('ask')
-    const out = await update(orc.id, 'apply')
-    expect(out.isError).toBeUndefined()
-    expect(out.text).toContain('relaunching into 9.9.9')
-    expect(w.relaunches).toHaveLength(1)
-    expect(card(orc.id)).toBeUndefined()
-    expect(asked).toEqual([orc.id, orc.id])
-    expect(mgr.updates.asked.updateApplyConsents.has(orc.id)).toBe(false)
-  })
-
-  it('ask: something that starts while the windows are asked stops the card-free relaunch', async () => {
-    const w = windowWith({ ready: true })
-    let looks = 0
-    mgr.updates.asked.updateAtRest.set(() => ++looks === 1)
-    const orc = await assistantAt('ask')
-    const out = await update(orc.id, 'apply')
-    expect(out).toMatchObject({ isError: true, text: expect.stringContaining('Something started running') })
-    expect(w.relaunches).toEqual([])
-    expect(card(orc.id)).toBeUndefined()
-  })
-
-  it('ask: once a card-free relaunch failed, the next apply asks the person, so an agent cannot retry it in a loop', async () => {
-    const w = windowWith({ ready: true }, 'The shell refused to relaunch.')
-    mgr.updates.asked.updateAtRest.set(() => true)
-    const orc = await assistantAt('ask')
-    const first = await update(orc.id, 'apply')
-    expect(first).toMatchObject({ isError: true, text: expect.stringContaining('The shell refused to relaunch.') })
-    expect(card(orc.id)).toBeUndefined()
-    const again = update(orc.id, 'apply')
-    await vi.waitFor(() => expect(card(orc.id)?.detail).toEqual(applyCard))
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
-    expect((await again).isError).toBe(true)
-    expect(w.relaunches).toHaveLength(1)
-  })
-
-  it('ask: a card-free relaunch that was refused before it was sent (something started) does not bring the card back', async () => {
-    windowWith({ ready: true })
-    let looks = 0
-    mgr.updates.asked.updateAtRest.set(() => ++looks % 2 === 1)
-    const orc = await assistantAt('ask')
-    expect((await update(orc.id, 'apply')).isError).toBe(true)
-    expect((await update(orc.id, 'apply')).isError).toBe(true)
-    expect(card(orc.id)).toBeUndefined()
-  })
-
-  it('ask: the go it sends with no card says so, for the window to wait out typing', async () => {
-    const w = windowWith({ ready: true })
-    mgr.updates.asked.updateAtRest.set(() => true)
-    const orc = await assistantAt('ask')
-    await update(orc.id, 'apply')
     expect(w.asked.find((e) => e.type === 'update_apply_go')).toMatchObject({ unasked: true })
+    expect(card(orc.id)).toBeUndefined()
   })
 
-  it('ask: asks as before when the setting is off or something else is running', async () => {
-    const w = windowWith({ ready: true })
-    let atRest = false
-    mgr.updates.asked.updateAtRest.set(() => atRest)
-    const orc = await assistantAt('ask')
-    const call = update(orc.id, 'apply')
-    await vi.waitFor(() => expect(card(orc.id)?.detail).toEqual(applyCard))
-    expect(w.relaunches).toEqual([])
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
-    expect((await call).isError).toBe(true)
-    atRest = true
-    expect((await update(orc.id, 'apply')).isError).toBeUndefined()
-    expect(w.relaunches).toHaveLength(1)
-  })
-
-  it('at rest, nothing installed still says so and relaunches nothing', async () => {
-    const w = windowWith({ ready: false, reason: 'No update is installed to apply.' })
-    mgr.updates.asked.updateAtRest.set(() => true)
-    const orc = await assistantAt('ask')
-    expect(await update(orc.id, 'apply')).toMatchObject({ isError: true, text: expect.stringContaining('No update is installed to apply.') })
-    expect(w.relaunches).toEqual([])
-  })
-
-  it('an agent an app started is not shown the command, whatever its preset', async () => {
+  it('an agent an app started is not shown the command', async () => {
     const w = windowWith({ ready: true })
     const project = await addProject()
     const agent = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'auto', appId: 'agent' })

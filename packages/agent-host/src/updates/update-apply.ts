@@ -50,16 +50,11 @@ export class UpdateApplyBroker {
     },
   ) {}
 
-  async apply(consent: () => Promise<string | null>, unasked?: () => string | null | undefined): Promise<ApplyOutcome> {
-    const first = await this.probe()
-    if (!first.ready) return { ok: false, error: first.error }
-    const refused = await consent()
-    if (refused) return { ok: false, error: refused }
+  async apply(refusal: () => string | null): Promise<ApplyOutcome> {
     const ready = await this.probe()
     if (!ready.ready) return { ok: false, error: ready.error }
-    const late = unasked?.()
-    if (typeof late === 'string') return { ok: false, error: late }
-    return this.go(ready, late === null)
+    const refused = refusal()
+    return refused ? { ok: false, error: refused } : this.go(ready)
   }
 
   probe(): Promise<ApplyProbe> {
@@ -99,7 +94,7 @@ export class UpdateApplyBroker {
     return { ticket: null }
   }
 
-  go(ready: Extract<ApplyProbe, { ready: true }>, unasked = false): Promise<ApplyOutcome> {
+  go(ready: Extract<ApplyProbe, { ready: true }>): Promise<ApplyOutcome> {
     return new Promise<ApplyOutcome>((resolve) => {
       const g: Go = {
         requestId: ready.requestId,
@@ -125,7 +120,7 @@ export class UpdateApplyBroker {
         this.opts.outcomeMs ?? OUTCOME_MS,
       )
       this.goes.set(ready.ticket, g)
-      this.opts.push({ type: 'update_apply_go', requestId: ready.requestId, ticket: ready.ticket, ...(unasked ? { unasked } : {}) })
+      this.opts.push({ type: 'update_apply_go', requestId: ready.requestId, ticket: ready.ticket, unasked: true })
     })
   }
 

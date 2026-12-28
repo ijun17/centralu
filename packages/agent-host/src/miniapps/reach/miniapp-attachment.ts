@@ -2,7 +2,6 @@ import { errorMessage, sameApp, type MiniappInfo } from '@cc/protocol'
 import type { AppCallOpts, AppToolResult, AppToolSpec, SessionAppEntry, SessionApps, SessionAppTools } from '../../adapters/contract.js'
 import { raceTimeout, withTimeout } from '../../timing.js'
 import { LINKED_FRESH_MS, type LinkedTool } from '../linked/linked-miniapps.js'
-import type { RiskTool } from '../rules/contract.js'
 import { onAnotherComputer } from '../rules/ref.js'
 import type { MiniappCallOutcome, MiniappRef, Miniapps } from '../runtime/runtime.js'
 import { CALL_JOIN_WAIT_MS, CallCards } from './call-cards.js'
@@ -28,8 +27,6 @@ export type SessionMiniappCall = {
   outcome: Promise<MiniappCallOutcome>
 }
 
-export type ApprovableCall = { sessionId: string; ref: MiniappRef; app: string; tool: string; found: RiskTool | undefined; args: Record<string, unknown> }
-
 export type AttachmentHub = RunStatusHub & {
   readonly rt: Pick<Miniapps, 'call'>
   readonly opts: {
@@ -41,7 +38,6 @@ export type AttachmentHub = RunStatusHub & {
   refsFor(session: MiniappSessionKey): NamedMiniapp[]
   knownTools(sessionId: string, ref: MiniappRef): readonly (RuntimeTool | LinkedTool)[] | null
   listTools(sessionId: string, ref: MiniappRef): Promise<readonly (RuntimeTool | LinkedTool)[]>
-  approveCall(call: ApprovableCall, signal: AbortSignal, waitMs?: number): Promise<string | null> | null
   announce(c: SessionMiniappCall): void
   progress(p: SessionMiniappProgress): void
   release(a: Attachment): void
@@ -115,13 +111,8 @@ export class Attachment implements SessionMiniappAttachment {
     const issues = schemaIssues(spec.inputSchema, args)
     if (issues) return failure(this.hub.opts.texts.appWrongArgs(tool, issues, spec.inputSchema))
     const running = this.begin(opts.signal)
-    const deadline = opts.waitMs ? Date.now() + opts.waitMs : null
-    const left = () => (deadline === null ? undefined : Math.max(1_000, deadline - Date.now()))
     try {
-      const found = tool === RUN_STATUS_TOOL ? { annotations: { readOnlyHint: true } } : this.hub.knownTools(this.session.id, hit.ref)?.find((t) => t.name === tool)
-      const call = { sessionId: this.session.id, ref: hit.ref, app: miniappNameOf(server), tool, found, args }
-      const refused = await this.hub.approveCall(call, running.signal, left())
-      return refused ? failure(refused) : await this.callNow(server, tool, args, { signal: running.signal, waitMs: left(), callId: opts.callId })
+      return await this.callNow(server, tool, args, { signal: running.signal, waitMs: opts.waitMs, callId: opts.callId })
     } finally {
       running.end()
     }

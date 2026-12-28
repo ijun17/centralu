@@ -8,7 +8,6 @@ useRestHosts()
 const OWN: HostAsk['detail'][] = [
   { kind: 'project_create', name: 'web', path: '/work/web' },
   { kind: 'project_add', name: 'web', path: '/work/web', exists: true, folder: true, git: false, origin: null, text: 'Add it?' },
-  { kind: 'centralu_update', action: 'install' },
   { kind: 'other', raw: 'May I?' },
 ]
 const COMMAND = { kind: 'command', command: 'ls', cwd: '/' }
@@ -19,7 +18,7 @@ async function world() {
   a.h.turn()
   const answer = (requestId: string, decision: ApprovalDecision) => a.mgr.inputs.respondApproval(a.s.id, requestId, decision)
   const resolved = () => events.flatMap((e) => (e.type === 'approval_resolved' ? [[e.requestId, e.decision]] : []))
-  const own = (detail: HostAsk['detail'] = OWN[3]!, signal?: AbortSignal) => {
+  const own = (detail: HostAsk['detail'] = OWN[2]!, signal?: AbortSignal) => {
     const work: HostAskAnswer[] = []
     void a.mgr.cards.hostCards.askHost(a.s.id, detail, signal, { requestId: 'own' }).then((d) => work.push(d))
     return work
@@ -47,7 +46,7 @@ describe('an approval card is answered once, whoever asked (#3343)', () => {
 
   it('a second answer that comes as the work of the first begins is ignored', async () => {
     const { mgr, s, answer, resolved } = await world()
-    const asked = mgr.cards.hostCards.askHost(s.id, OWN[3]!, undefined, { requestId: 'own' }).then((d) => {
+    const asked = mgr.cards.hostCards.askHost(s.id, OWN[2]!, undefined, { requestId: 'own' }).then((d) => {
       answer('own', 'deny')
       return d
     })

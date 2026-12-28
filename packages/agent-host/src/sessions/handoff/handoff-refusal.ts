@@ -1,9 +1,9 @@
 import type { ToolName } from '@cc/protocol'
 
 export type HandoffRefused =
-  | { why: 'self' | 'remote' | 'withdrawn' }
+  | { why: 'self' | 'remote' }
   | { why: 'unknown'; id: string; hint: string }
-  | { why: 'running' | 'notOrdinary' | 'worktree' | 'background' | 'denied' | 'gone' | 'presetChanged'; name: string }
+  | { why: 'running' | 'notOrdinary' | 'worktree' | 'background' | 'gone'; name: string }
   | { why: 'midTurn'; sessionId: string; name: string; busy: string }
   | { why: 'failed'; error: string }
 

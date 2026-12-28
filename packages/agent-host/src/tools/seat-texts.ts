@@ -11,9 +11,7 @@ export const UPDATES_ASKED_TEXTS: UpdatesAskedTexts = {
   applyUnavailable: 'Applying updates is unavailable on this host',
   callerGone: CALLER_GONE,
   appAgentCannotApply: 'An agent a Centralu mini app started cannot apply Centralu updates.',
-  applyAnswer: (decision) =>
-    decision === 'deny' ? 'The person did not allow this session to apply the Centralu update. Do not ask again unless they tell you to.' : questionWithdrawn('nothing was relaunched'),
-  busyWhileAsked: 'Something started running while the windows were asked, so nothing was relaunched. Call again to be asked.',
+  applyStopped: questionWithdrawn('nothing was relaunched'),
   cliNotUpdated: ({ label, installed, newest, path, why, pnpmPackage, output }) =>
     [
       `Centralu could not update ${label} on this computer. Installed: ${installed ?? 'its version could not be read'}. Newest: ${newest}.`,

@@ -13,7 +13,7 @@ export type SessionHandoff = {
   readonly handoffChildren: Pick<HandoffChildren, 'moveChildren' | 'carriedApps'>
   writeNote(seat: string, sessionId: string, text: string): string
   noteBytes(seat: string, sessionId: string): Promise<number>
-  handoffSession(callerId: string, spec: { sessionId: string; tool?: ToolName; instructions?: string }, signal?: AbortSignal): Promise<HandoffResult>
+  handoffSession(callerId: string, spec: { sessionId: string; tool?: ToolName; instructions?: string }): Promise<HandoffResult>
 }
 
 export type HandoffDeps = {

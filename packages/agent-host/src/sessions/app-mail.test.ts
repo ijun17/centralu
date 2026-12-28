@@ -187,13 +187,10 @@ describe('run_agent — a session under the app, whose work is mail from it', ()
       await open
     })
 
-    it('(b) a view inline in the conversation of an ask session starts an ask agent, once the person allows the call there', async () => {
+    it('(b) a view inline in the conversation of an ask session starts an ask agent', async () => {
       const { auto, safe } = await primed()
       expect(brokerSaid(await callFromSession(auto, 'app-notes', { args: { task: 'first' } }))).toMatchObject({ isError: false })
-      const call = rt.call(ref(), 'ask_broker', { mode: 'run', args: { task: 'From the inline view.' } }, { kind: 'view', instanceId: 'inline-1', sessionId: safe.id })
-      const card = await until(() => mgr.table.listSessions().find((x) => x.id === safe.id)?.pendingApproval, (p) => !!p)
-      mgr.inputs.respondApproval(safe.id, card!.requestId, 'allow')
-      expect(await call).toMatchObject({ status: 'ok' })
+      expect(await rt.call(ref(), 'ask_broker', { mode: 'run', args: { task: 'From the inline view.' } }, { kind: 'view', instanceId: 'inline-1', sessionId: safe.id })).toMatchObject({ status: 'ok' })
       expect(agentsMade().at(-1)).toMatchObject({ appId: 'notes', permissionPreset: 'ask' })
     })
 

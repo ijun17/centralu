@@ -33,17 +33,3 @@ export const PRESET_WORDS: Readonly<Record<PermissionPreset, { label: string; hi
   ask: { label: 'Ask', hint: "Agent's own settings" },
   auto: { label: 'Auto', hint: 'Rarely asks' },
 }
-
-type Asks = 'always' | 'risky' | 'never'
-
-export const PRESET_ASKS = {
-  ask: { appTool: 'risky', cloneProject: 'always', projectInFolder: 'always', handoff: 'risky', updateApply: 'always' },
-  auto: { appTool: 'never', cloneProject: 'never', projectInFolder: 'never', handoff: 'never', updateApply: 'never' },
-} as const satisfies Record<PermissionPreset, Record<string, Asks>>
-
-export type PresetAction = keyof (typeof PRESET_ASKS)['ask']
-
-export function asksAbout(preset: PermissionPreset, action: PresetAction, risky = true): boolean {
-  const asks: Asks = PRESET_ASKS[preset][action]
-  return asks === 'always' || (asks === 'risky' && risky)
-}

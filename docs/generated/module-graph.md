@@ -97,9 +97,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | miniapps/hooks | miniapps/used-in | 1 |
 | miniapps/hooks | sessions | 3 |
 | miniapps/main | base/agents | 9 |
-| miniapps/main | base/kernel | 39 |
+| miniapps/main | base/kernel | 37 |
 | miniapps/main | base/lifecycle | 10 |
-| miniapps/main | base/link | 17 |
+| miniapps/main | base/link | 16 |
 | miniapps/main | base/os | 22 |
 | miniapps/main | base/store | 6 |
 | miniapps/main | base/transport | 8 |
@@ -159,7 +159,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | projects/workspace | 1 |
 | sessions | sessions/archive | 7 |
 | sessions | sessions/assistant | 7 |
-| sessions | sessions/cards | 9 |
+| sessions | sessions/cards | 8 |
 | sessions | sessions/children | 5 |
 | sessions | sessions/context | 9 |
 | sessions | sessions/handoff | 6 |
@@ -185,7 +185,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/assistant | miniapps/main | 1 |
 | sessions/assistant | sessions | 14 |
 | sessions/cards | base/link | 2 |
-| sessions/cards | sessions | 6 |
+| sessions/cards | sessions | 5 |
 | sessions/children | base/kernel | 1 |
 | sessions/children | base/lifecycle | 1 |
 | sessions/children | base/os | 3 |
@@ -200,7 +200,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/handoff | base/lifecycle | 3 |
 | sessions/handoff | base/link | 2 |
 | sessions/handoff | mail | 1 |
-| sessions/handoff | sessions | 24 |
+| sessions/handoff | sessions | 23 |
 | sessions/remote | base/kernel | 13 |
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 4 |
@@ -226,7 +226,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | updates | base/transport | 1 |
 | updates | machines | 1 |
 | updates | sessions | 1 |
-| updates | sessions/cards | 1 |
 | usage | base/agents | 3 |
 | usage | base/kernel | 5 |
 | usage | base/link | 2 |
@@ -380,7 +379,7 @@ other's port is no cycle.
 | sessions | sessions port | 22 |
 | sessions | sessions/archive port | 6 |
 | sessions | sessions/assistant port | 7 |
-| sessions | sessions/cards port | 9 |
+| sessions | sessions/cards port | 8 |
 | sessions | sessions/children port | 5 |
 | sessions | sessions/context port | 9 |
 | sessions | sessions/handoff port | 7 |
@@ -404,7 +403,6 @@ other's port is no cycle.
 | terminal | updates port | 2 |
 | terminal port | terminal | 5 |
 | updates | machines port | 1 |
-| updates | sessions | 1 |
 | updates | sessions port | 1 |
 | updates | updates port | 1 |
 | updates port | updates | 8 |

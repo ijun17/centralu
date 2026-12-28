@@ -251,7 +251,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(both.text).toContain('m1.p-remote')
   })
 
-  it('makes an empty project in its default location on a machine at once, trusted there; one in a parent asks under ask, on a card that names the machine, and not under auto (#2643, #3163)', async () => {
+  it('makes an empty project in its default location on a machine at once, trusted there; one in a parent too, and inside an untrusted project it asks on a card that names the machine (#2643, #3163)', async () => {
     const { tool, remote, hub } = await rig()
     const home = folder()
     remote.mgr.projects.creation.home.set(() => home)
@@ -261,18 +261,8 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(hub.store.projects.listProjects().some((p) => p.path === join(home, 'fresh'))).toBe(false)
 
     const parent = folder()
-    const pending = tool('centralu', 'create_project', { name: 'inside', parent, machine: 'Remote box' })
-    await eventually(() => !!hub.mgr.table.listSessions().find((s) => s.id === HUB_ORCH)?.pendingApproval)
-    const card = hub.mgr.table.listSessions().find((s) => s.id === HUB_ORCH)!.pendingApproval!
-    expect(card.detail).toEqual({ kind: 'project_create', name: 'inside', path: join(parent, 'inside'), machine: 'Remote box' })
-    expect((await remote.mgr.projects.registry.listProjects()).some((p) => p.path === join(parent, 'inside'))).toBe(false)
-    hub.mgr.inputs.respondApproval(HUB_ORCH, card.requestId, 'deny')
-    expect((await pending).text).toMatch(/did not approve/)
-    expect((await remote.mgr.projects.registry.listProjects()).some((p) => p.path === join(parent, 'inside'))).toBe(false)
-
-    await hub.mgr.sessionSettings.updateSettings(HUB_ORCH, { permissionPreset: 'auto' })
-    expect((await tool('centralu', 'create_project', { name: 'auto-inside', parent, machine: 'Remote box' })).text).toMatch(/^Made the project auto-inside /)
-    expect((await remote.mgr.projects.registry.listProjects()).find((p) => p.path === join(parent, 'auto-inside'))?.trusted).toBe(true)
+    expect((await tool('centralu', 'create_project', { name: 'inside', parent, machine: 'Remote box' })).text).toMatch(/^Made the project inside /)
+    expect((await remote.mgr.projects.registry.listProjects()).find((p) => p.path === join(parent, 'inside'))?.trusted).toBe(true)
 
     const projectCard = async () => {
       await eventually(() => {
@@ -282,39 +272,33 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
       })
       return hub.mgr.table.listSessions().find((s) => s.id === HUB_ORCH)!.pendingApproval!
     }
-    const asksUnderAuto = async (name: string, where: { parent?: string }) => {
+    const asksFirst = async (name: string, where: { parent?: string }) => {
       const call = tool('centralu', 'create_project', { name, ...where, machine: 'Remote box' })
-      hub.mgr.inputs.respondApproval(HUB_ORCH, (await projectCard()).requestId, 'deny')
+      const card = await projectCard()
+      expect(card.detail, name).toMatchObject({ kind: 'project_create', name, machine: 'Remote box' })
+      hub.mgr.inputs.respondApproval(HUB_ORCH, card.requestId, 'deny')
       expect((await call).text, name).toMatch(/did not approve/)
     }
     const untrusted = folder()
     remote.store.projects.addProject({ id: 'p-untrusted', path: untrusted, name: 'untrusted' })
-    await asksUnderAuto('in-untrusted', { parent: untrusted })
+    await asksFirst('in-untrusted', { parent: untrusted })
     remote.mgr.projects.creation.home.set(() => untrusted)
-    await asksUnderAuto('default-in-untrusted', {})
+    await asksFirst('default-in-untrusted', {})
     remote.mgr.projects.creation.home.set(() => home)
 
     const creation = remote.mgr.projects.creation
     const preview = creation.projectCreatePreview.bind(creation)
     creation.projectCreatePreview = async (...given) => ({ ...(await preview(...given)), insideUntrusted: undefined })
-    await asksUnderAuto('on-an-older-build', { parent })
+    await asksFirst('on-an-older-build', { parent })
     creation.projectCreatePreview = preview
 
-    await hub.mgr.sessionSettings.updateSettings(HUB_ORCH, { permissionPreset: 'ask' })
-    const git = 'https://127.0.0.1:1/game.git'
-    const clone = tool('centralu', 'create_project', { name: 'game', git, machine: 'Remote box' })
-    const cloneCard = await projectCard()
-    expect(cloneCard.detail).toEqual({ kind: 'project_create', name: 'game', path: join(home, 'game'), machine: 'Remote box', source: { git } })
-    hub.mgr.inputs.respondApproval(HUB_ORCH, cloneCard.requestId, 'deny')
-    expect((await clone).text).toMatch(/did not approve/)
-
-    const late = tool('centralu', 'create_project', { name: 'late', parent, machine: 'Remote box' })
+    const late = tool('centralu', 'create_project', { name: 'late', parent: untrusted, machine: 'Remote box' })
     const lateCard = await projectCard()
-    mkdirSync(join(parent, 'late'))
+    mkdirSync(join(untrusted, 'late'))
     hub.mgr.inputs.respondApproval(HUB_ORCH, lateCard.requestId, 'allow')
     const lateText = (await late).text
     expect(lateText).toMatch(/^Nothing was made: /)
-    expect(lateText).toContain(`Something named "late" is already in ${parent} — choose another name`)
+    expect(lateText).toContain(`Something named "late" is already in ${untrusted} — choose another name`)
 
     expect(await tool('centralu', 'create_project', { name: 'x', machine: 'Nowhere' })).toMatchObject({
       isError: true,

@@ -6,7 +6,7 @@ import { DirWatchers } from '../../dev-services/watch.js'
 import type { MiniappProcess } from '../process/miniapp-process.js'
 import { BrokerDesk, type BrokerHost } from '../broker/desk.js'
 import type { MiniappCheckReport } from './check.js'
-import { MiniappCalls, type MiniappCallOptions, type ApproveCall } from './miniapp-calls.js'
+import { MiniappCalls, type MiniappCallOptions } from './miniapp-calls.js'
 import { checkMiniapp } from './miniapp-check.js'
 import { installRootMiniapp, type FoldersHost, type MakeProject, type ServerMiniappSpec } from './miniapp-folders.js'
 import { MiniappLifecycle } from './miniapp-lifecycle.js'
@@ -73,7 +73,6 @@ export class Miniapps {
   private lifecycle: MiniappLifecycle
   private reflector: ChangeReflector
   private calls: MiniappCalls
-  private approver: ApproveCall | null = null
 
   constructor(private deps: RuntimeDeps) {
     this.timing = { ...DEFAULT_TIMING, ...deps.timing }
@@ -115,7 +114,6 @@ export class Miniapps {
       recordError: (e, b, proc) => this.recordError(e, b, proc),
       emitChanged: (ref, caller) => this.deps.emitChanged?.(ref, caller),
       noticeAddress: (e, sessionId) => (e.manifest?.uses.notices ? this.notices.mint(this.startEnv.appKey(e.ref), sessionId) : null),
-      approveCall: (...a) => this.approver?.(...a) ?? null,
     })
     this.desk = new BrokerDesk(
       {
@@ -241,10 +239,6 @@ export class Miniapps {
     const e = this.require(ref)
     const all = await this.lifecycle.use(e, async () => e.life.tools ?? [])
     return all.filter((t) => !audience || t.visibility.includes(audience)).map((t) => t.tool)
-  }
-
-  approveCallsWith(fn: ApproveCall): void {
-    this.approver = fn
   }
 
   knownTools(ref: MiniappRef, audience?: Audience): Tool[] | null {

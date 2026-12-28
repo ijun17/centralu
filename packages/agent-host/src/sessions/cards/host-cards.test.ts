@@ -4,7 +4,6 @@ import { HostCards, type HostAsk, type HostCardsHost, type HostCardsOwn } from '
 
 let meta: Map<string, SessionInfo>
 let events: NormalizedEvent[]
-let open: boolean
 let cards: HostCards
 
 const access: HostAsk['detail'] = { kind: 'other', raw: 'One asks Two' }
@@ -12,7 +11,6 @@ const access: HostAsk['detail'] = { kind: 'other', raw: 'One asks Two' }
 beforeEach(() => {
   meta = new Map([['s', { id: 's', state: 'working', pendingApproval: null } as unknown as SessionInfo]])
   events = []
-  open = false
   const host: HostCardsHost = {
     meta,
   }
@@ -29,22 +27,12 @@ beforeEach(() => {
       }
     },
   }
-  cards = new HostCards(host, () => ({ access: { presetAsks: () => !open }, events: seat }))
+  cards = new HostCards(host, () => ({ events: seat }))
 })
 
 const raised = () => events.filter((e) => e.type === 'approval_request').map((e) => (e as { requestId: string }).requestId)
 
 describe('the approval slot', () => {
-  it("an action the session's preset does not ask about answers allow and raises nothing; a card with no action stands under every preset", async () => {
-    open = true
-    expect(await cards.askHost('s', access, undefined, { action: 'cloneProject' })).toBe('allow')
-    expect(events).toEqual([])
-    const asked = cards.askHost('s', access, undefined, { requestId: 'xp-1' })
-    expect(raised()).toEqual(['xp-1'])
-    cards.withdrawHostAsk('xp-1')
-    expect(await asked).toBeNull()
-  })
-
   it('one card at a time: the next is raised when the first is withdrawn, which answers it with nothing', async () => {
     const first = cards.askHost('s', access, undefined, { requestId: 'xp-1' })
     const second = cards.askHost('s', access, undefined, { requestId: 'xp-2' })
@@ -97,6 +85,5 @@ describe('the approval slot', () => {
     expect(cards.answerHostAsk('t', 'xp-2', 'allow')).toBe(false)
     expect(events.slice(before)).toEqual([])
   })
-
 })
 

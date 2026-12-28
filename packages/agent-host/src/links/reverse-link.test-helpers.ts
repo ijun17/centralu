@@ -1,4 +1,4 @@
-import { type HubMailParams, type LinkedAppNoticeParams, type LinkedApproveParams, type SessionInfo } from '@cc/protocol'
+import { type HubMailParams, type LinkedAppNoticeParams, type SessionInfo } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -6,7 +6,7 @@ import { createRpcHandler } from '../rpc.js'
 import type { HostServer } from '../transport/server.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { LinkedHubs } from './linked-hubs.js'
-import { miniappsBackNotice, miniappsBackOn, miniappsPeers, hubMiniappCalls, linkedApprovals, linkedNotices, machineMiniappCalls } from '../miniapps/miniapps.test-helpers.js'
+import { miniappsBackNotice, miniappsBackOn, miniappsPeers, hubMiniappCalls, linkedNotices, machineMiniappCalls } from '../miniapps/miniapps.test-helpers.js'
 import { mailPeers, MailPerson, personSessions } from '../mail/mail.test-helpers.js'
 import { DirectTunnel } from './tunnel.js'
 import { hubSelfId } from './self-id.js'
@@ -91,7 +91,6 @@ export async function machineHost(
     if (apps && mail) mail.across.refusedAway.set((host, sessionId, to) => apps.linked.mailedAway(host, sessionId, to))
     if (apps) miniappsBackOn(apps.linked, { hubs })
     if (apps) mgr.apps.linkedNotices.set(linkedNotices({ hubs }))
-    if (apps) mgr.apps.linkedApprovals.set(linkedApprovals({ hubs }))
     const appsAcross =
       apps && o.apps === true ? { appsAcross: { calls: machineMiniappCalls(apps.rt, { projectName: apps.projectName }), notice: (hub: { id: string }, p: LinkedAppNoticeParams) => mgr.apps.linkedNoticeIn(hub.id, p) } } : {}
     const handler = createRpcHandler(mgr, adapters, { hubs, ...(mail ? { mailAcross: mail.across, mailPerson: personOf(mgr, mail) } : {}), ...(apps ? { externalApps: apps.rt, usedIn: apps.usedIn } : {}), ...appsAcross })
@@ -201,7 +200,6 @@ export async function hubHost(
                       projectName: apps.projectName,
                     }),
                     notice: (machine: { id: string }, p: LinkedAppNoticeParams) => mgr.apps.linkedNoticeIn(machine.id, p),
-                    approve: (machine: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal) => mgr.apps.linkedApproveIn(machine, p, signal),
                   },
                 }
               : {}),
@@ -221,22 +219,14 @@ export async function hubHost(
   apps?.linked.peers.set(miniappsPeers({ machines: links }))
   if (apps && mail) apps.linked.tell.set(miniappsBackNotice(mail.mailbox, hubSelfId(store)))
   if (apps) mgr.apps.linkedNotices.set(linkedNotices({ machines: links }))
-  if (apps) mgr.apps.linkedApprovals.set(linkedApprovals({ machines: links }))
   across?.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
   links.start()
   const card = () => mgr.table.listSessions().find((s) => s.id === H1)?.pendingApproval
-  const answer = async (decision: 'allow' | 'deny') => {
-    await eventually(() => !!card())
-    const c = card()!
-    mgr.inputs.respondApproval(H1, c.requestId, decision)
-    await eventually(() => card()?.requestId !== c.requestId)
-    return c
-  }
   const machine = () => links.list()[0]!
   const finish = (sessionId: string, text: string) => {
     for (const a of adapters.values()) if (a instanceof ScriptedAdapter && a.tool === mgr.table.listSessions().find((s) => s.id === sessionId)?.tool) a.finish(sessionId, text)
   }
-  return { store, mgr, links, router, server, port, card, answer, finish, machine, stop, name, id: hubSelfId(store), projectName, mail, heard, apps }
+  return { store, mgr, links, router, server, port, card, finish, machine, stop, name, id: hubSelfId(store), projectName, mail, heard, apps }
 }
 
 export async function rig(o: { sessions?: readonly string[]; preset?: SessionInfo['permissionPreset'] } = {}) {

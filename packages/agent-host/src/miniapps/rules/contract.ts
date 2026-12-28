@@ -19,4 +19,3 @@ export function proposedMcpServerNameError(name: string): string | null {
   return problem === 'server-prefix' || problem === 'builtin' ? appIdProblemText(name, problem) : null
 }
 
-export { runsUnasked, type RiskTool } from './tool-risk.js'

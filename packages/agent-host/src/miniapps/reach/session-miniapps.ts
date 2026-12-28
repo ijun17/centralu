@@ -1,19 +1,15 @@
 import { createListeners } from '@cc/common'
-import { APP_CALL, asksAbout, errorMessage, isAssistantKind, sameApp } from '@cc/protocol'
-import type { AppReach, LinkedApproveParams, LinkedApproveResult, MiniappInfo, PermissionPreset } from '@cc/protocol'
+import { isAssistantKind, sameApp } from '@cc/protocol'
+import type { AppReach, MiniappInfo } from '@cc/protocol'
 import type { AppToolSpec } from '../../adapters/contract.js'
-import { runsUnasked, type RiskTool } from '../rules/contract.js'
 import { mayCall } from '../rules/reach.js'
 import { onAnotherComputer } from '../rules/ref.js'
 import { unusableAs, type MiniappRef, type Miniapps } from '../runtime/runtime.js'
 import type { LinkedMiniapps, LinkedTool } from '../linked/linked-miniapps.js'
-import { splitQualified } from '../../links/machine-ids.js'
-import { rpcError } from '../../kernel/rpc-error.js'
 import { runsNotHere, standIns } from '../linked/linked-session-miniapps.js'
 import type { MiniappCallTexts } from './miniapp-results.js'
-import type { Later } from '../../kernel/later.js'
 import { DetachedRuns } from './detached-runs.js'
-import { Attachment, type ApprovableCall, type AttachmentHub, type SessionMiniappAttachment, type SessionMiniappCall, type SessionMiniappProgress } from './miniapp-attachment.js'
+import { Attachment, type AttachmentHub, type SessionMiniappAttachment, type SessionMiniappCall, type SessionMiniappProgress } from './miniapp-attachment.js'
 import { SessionMiniappNames, type MiniappNameBook, type NamedMiniapp } from './miniapp-names.js'
 import type { MiniappSessionKey } from './session-key.js'
 import type { RuntimeTool } from './tool-specs.js'
@@ -27,11 +23,6 @@ function givesMiniapp(session: MiniappSessionKey, app: Pick<MiniappInfo, 'appId'
   if (session.only) return sameApp(app, session.only)
   return !isAssistantKind(session.kind) && session.projectId !== null && app.projectId === session.projectId
 }
-
-export type LinkedApprove = (peer: string, p: LinkedApproveParams, signal: AbortSignal) => Promise<LinkedApproveResult> | null
-
-const unaskedHere = (found: RiskTool | undefined, own: boolean, args: Record<string, unknown>): boolean =>
-  !!found && (found.annotations?.readOnlyHint === true || runsUnasked(found, { own, args }))
 
 export class SessionMiniappsHub implements AttachmentHub {
   private live = new Map<string, Attachment>()
@@ -51,13 +42,10 @@ export class SessionMiniappsHub implements AttachmentHub {
       onDemand?: OnDemandMiniapps
       names?: MiniappNameBook
       projectName?: (projectId: string) => string | undefined
-      approval?: MiniappApproval
       linked?: LinkedMiniapps
-      linkedApprovals?: Later<LinkedApprove>
     },
   ) {
     this.names = new SessionMiniappNames(opts.names, opts.projectName)
-    rt.approveCallsWith((sessionId, call, signal, waitMs) => this.approveChainHop(sessionId, call, signal, waitMs))
   }
 
   appsOf(sessionId: string): MiniappInfo[] {
@@ -72,65 +60,6 @@ export class SessionMiniappsHub implements AttachmentHub {
   listTools(sessionId: string, ref: MiniappRef): Promise<readonly (RuntimeTool | LinkedTool)[]> {
     if (!onAnotherComputer(ref)) return this.rt.tools(ref, 'model')
     return this.opts.linked ? this.opts.linked.tools(sessionId, ref) : Promise.resolve([])
-  }
-
-  approveCall(
-    call: ApprovableCall,
-    signal: AbortSignal,
-    waitMs?: number,
-  ): Promise<string | null> | null {
-    const approval = this.opts.approval
-    if (!approval) return null
-    const session = this.live.get(call.sessionId)?.session
-    const own = !!session && !isAssistantKind(session.kind) && call.ref.projectId !== null && (call.ref.projectId === session.projectId || this.gives(session, call.ref))
-    return this.decide(call, unaskedHere(call.found, own, call.args), approval, signal, waitMs)
-  }
-
-  private approveChainHop(sessionId: string, call: { ref: MiniappRef; app: string; tool: RiskTool & { name: string }; args: Record<string, unknown> }, signal: AbortSignal, waitMs: number): Promise<string | null> | null {
-    const linked = splitQualified(sessionId)
-    if (!linked || !this.opts.approval) return this.approveCall({ sessionId, ...call, tool: call.tool.name, found: call.tool }, signal, waitMs)
-    const unasked = unaskedHere(call.tool, false, call.args)
-    return this.askLinked(linked, { session: linked.id, app: call.app, tool: call.tool.name, args: call.args, unasked, waitMs }, signal)
-  }
-
-  approveForLinked(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<string | null> | null {
-    if (!this.opts.linked?.calledInto(p.session, peer.id)) throw rpcError(`That session called no mini app on ${peer.name}`)
-    const approval = this.opts.approval
-    return approval ? this.decide({ sessionId: p.session, app: `${p.app} on ${peer.name}`, tool: p.tool, args: p.args }, p.unasked, approval, signal, p.waitMs) : null
-  }
-
-  private decide(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, unasked: boolean, approval: MiniappApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> | null {
-    if (!asksAbout(approval.preset(call.sessionId), 'appTool', !unasked)) return null
-    return this.cardFor(call, approval, signal, waitMs)
-  }
-
-  private async askLinked(peer: { machine: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<string | null> {
-    const asked = this.opts.linkedApprovals?.peek()?.(peer.machine, p, signal)
-    if (!asked) return this.opts.texts.appLinkedCannotAsk
-    try {
-      return (await asked).refused
-    } catch (e) {
-      return `${errorMessage(e).replace(/\.$/, '')}. Nothing ran.`
-    }
-  }
-
-  private async cardFor(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, approval: MiniappApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> {
-    const card = new AbortController()
-    const withdraw = () => card.abort()
-    signal.addEventListener('abort', withdraw, { once: true })
-    let late = false
-    const timer = waitMs === undefined ? null : setTimeout(() => ((late = true), card.abort()), waitMs)
-    try {
-      const raw = `${call.app}: ${call.tool} ${JSON.stringify(call.args).slice(0, 300)}`
-      const answer = await approval.ask(call.sessionId, { kind: 'other', raw, about: APP_CALL }, card.signal)
-      const texts = this.opts.texts
-      if (answer === 'deny') return texts.appCallDenied
-      if (answer !== null) return null
-      return late ? texts.appCardLate(Math.round(waitMs! / 1000)) : texts.appCardWithdrawn
-    } finally {
-      if (timer) clearTimeout(timer)
-      signal.removeEventListener('abort', withdraw)
-    }
   }
 
   gives(session: MiniappSessionKey, app: Pick<MiniappInfo, 'appId' | 'projectId'>): boolean {
@@ -221,9 +150,4 @@ export class SessionMiniappsHub implements AttachmentHub {
     this.goneListeners.clear()
     for (const a of [...this.live.values()]) a.close()
   }
-}
-
-export type MiniappApproval = {
-  preset(sessionId: string): PermissionPreset
-  ask(sessionId: string, detail: { kind: 'other'; raw: string; about: typeof APP_CALL }, signal: AbortSignal): Promise<'allow' | 'always' | 'deny' | null>
 }

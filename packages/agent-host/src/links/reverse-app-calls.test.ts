@@ -257,8 +257,6 @@ describe("a started agent uses its parent project's apps on the hub (#1938)", ()
     const live = attach(W1)
     const { sent, held, ended } = watchHubCalls(machine, holdFrom)
     const calling = live.call('app-board', 'hold', {}, told ? { waitMs: 3_000 * SLOW } : {})
-    const card = await eventually(() => machine.mgr.table.listSessions().find((s) => s.id === W1)?.pendingApproval)
-    machine.mgr.inputs.respondApproval(W1, card!.requestId, 'allow')
     await held
     await eventually(() => boardRuns(hub, 'p-hub').some((r) => r.tool === 'hold' && r.status === 'running'))
     const runId = hub.apps!.rt.runs({ projectId: 'p-hub', appId: 'board' })[0]!.id

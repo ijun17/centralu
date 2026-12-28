@@ -1,4 +1,4 @@
-import { asksAbout, UNKNOWN_PRESET, type PresetAction, type SessionInfo } from '@cc/protocol'
+import type { SessionInfo } from '@cc/protocol'
 import { canonicalPath } from '../dev-services/path-guard.js'
 import { realOs } from '../os/real.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -6,7 +6,7 @@ import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionsModules } from './other-modules.js'
 import type { SessionWorktree } from './worktree/port.js'
 
-export type SessionAccessHost = Pick<SessionCore, 'meta' | 'rowOf' | 'starting' | 'store'> & Pick<SessionTable, 'sessionOf'>
+export type SessionAccessHost = Pick<SessionCore, 'meta' | 'starting' | 'store'> & Pick<SessionTable, 'sessionOf'>
 
 export type SessionAccessOwn = {
   readonly worktree: Pick<SessionWorktree, 'worktrees'>
@@ -27,13 +27,6 @@ export class SessionAccess {
     const derived = m.worktree?.path ?? this.modules().projects.registry.cwdOf(m.projectId)
     this.host.store.sessions.setSessionCwd(m.id, derived)
     return derived
-  }
-
-  presetAsks(sessionId: string, action: PresetAction, risky: boolean, log?: string): boolean {
-    const preset = this.host.rowOf(sessionId)?.permissionPreset ?? UNKNOWN_PRESET
-    if (asksAbout(preset, action, risky)) return true
-    if (log) console.error(`[permissions] ${preset} session ${sessionId}: ${log} allowed`)
-    return false
   }
 
   sessionsInside(folder: string): string[] {

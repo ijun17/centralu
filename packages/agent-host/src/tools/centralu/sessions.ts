@@ -41,8 +41,7 @@ export const SESSIONS = [
     name: 'handoff_session',
     about:
       'Hands a session off to a fresh one that starts from a note built from its stored conversation. ' +
-      'Its children move under the new session and the Centralu mini apps it reached go with it (one it was allowed only once does not); the original stays. Refused while it is mid-turn; asks the person unless you are auto or the session runs under a preset no higher than yours.',
-    asks: (a) => `to hand off ${trustedJsonText(a.sessionId)}`,
+      'Its children move under the new session and the Centralu mini apps it reached go with it (one it was allowed only once does not); the original stays. Refused while it is mid-turn.',
     args: z.object({
       sessionId: SESSION_ID,
       tool: ToolName.optional().describe("The new session's tool. If omitted, the same tool."),
@@ -51,7 +50,7 @@ export const SESSIONS = [
     run: async (args, ctx) => {
       const { tool } = args
       const instructions = args.instructions?.trim() ? args.instructions : undefined
-      const r = await ctx.handoff.handoffSession(ctx.sessionId, { sessionId: args.sessionId, ...(tool ? { tool } : {}), ...(instructions ? { instructions } : {}) }, ctx.signal)
+      const r = await ctx.handoff.handoffSession(ctx.sessionId, { sessionId: args.sessionId, ...(tool ? { tool } : {}), ...(instructions ? { instructions } : {}) })
       if (!r.ok) return { text: handoffRefused(r.refused), isError: true }
       return {
         text:

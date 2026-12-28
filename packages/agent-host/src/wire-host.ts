@@ -84,7 +84,7 @@ export function wireHost(deps: HostDeps): Host {
         preferencesTexts: texts.preferencesTexts,
       },
     }),
-    updates: wireUpdates({ host: { meta, apps, hostCards: cards.hostCards, updatesTexts: texts.updatesTexts } }),
+    updates: wireUpdates({ host: { meta, apps, updatesTexts: texts.updatesTexts } }),
     machines: wireMachines({ host: { askChange, machineTexts: texts.machineTexts }, mail: () => modules.mail }),
     apps: wireApps({
       host: {

@@ -2,7 +2,6 @@ import type { ReadResourceResult, Tool } from '@modelcontextprotocol/client'
 import type { MiniappManifest } from '../rules/manifest.js'
 import { toolNameError } from '../rules/manifest.js'
 import { resourceUriOf, visibilityOf } from '../rules/visibility.js'
-import { askUnless, askWhen, ASK_UNLESS_META_KEY, ASK_WHEN_META_KEY, declaredRisk, RISK_META_KEY } from '../rules/tool-risk.js'
 import { isViewMimeType, viewHtmlOf, VIEW_MIME_TYPE } from '../rules/view-html.js'
 
 const BRIDGE_TAG = 'centralu:mcp-app.js'
@@ -46,34 +45,11 @@ export function checkTools(manifest: MiniappManifest, tools: readonly Tool[]): {
         problem(
           where,
           'annotations.readOnlyHint is missing — write `readOnlyHint: true` if the tool only reads, `readOnlyHint: false` if it changes anything. ' +
-            "Without it the tool counts as one that changes things: a session asks before every call, Codex's auto preset does not call it, " +
-            "and every call makes all of this mini app's open screens read again",
+            "Without it the tool counts as one that changes things, and every call makes all of this mini app's open screens read again",
         ),
       )
     } else if (readOnly && ann?.destructiveHint === true) {
       findings.push(warning(where, 'readOnlyHint: true together with destructiveHint: true — one of them is wrong'))
-    }
-    const declared = t._meta?.[RISK_META_KEY]
-    if (declared !== undefined && !declaredRisk(t)) {
-      findings.push(
-        warning(
-          where,
-          declared === 'local' || declared === 'routine'
-            ? readOnly === true
-              ? `_meta["${RISK_META_KEY}"] on a read-only tool does nothing — it never asks`
-              : `_meta["${RISK_META_KEY}"]: "local" counts only next to annotations.destructiveHint: false — the host ignores it, and the tool still asks`
-            : `_meta["${RISK_META_KEY}"] is ${JSON.stringify(declared)} — the host knows "local" and "routine" only, and ignores this`,
-        ),
-      )
-    }
-    for (const [key, read] of [[ASK_WHEN_META_KEY, askWhen], [ASK_UNLESS_META_KEY, askUnless]] as const) {
-      if (t._meta?.[key] === undefined) continue
-      if (declaredRisk(t) !== 'routine')
-        findings.push(warning(where, `_meta["${key}"] does nothing here — only a tool that declares "${RISK_META_KEY}": "routine" reads it, and any other write asks`))
-      else if (!read(t))
-        findings.push(
-          warning(where, `_meta["${key}"] must be an object of argument names and plain values (true, false, a string, a number or "*"), such as { "push": true }; the host cannot read it, so the tool always asks`),
-        )
     }
     if (!t.description?.trim()) findings.push(warning(where, 'no description — agents pick a tool by reading its description'))
 

@@ -17,10 +17,10 @@ export function wire(deps: HandoffDeps): SessionHandoff {
     handoffChildren,
     writeNote: writeHandoffNoteSync,
     noteBytes: handoffNoteBytes,
-    handoffSession: async (callerId, spec, signal) => {
+    handoffSession: async (callerId, spec) => {
       const t = deps.own().assistantSlot.target(callerId, spec.sessionId)
       if (!t.ok) return loggedHandoffRefusal(callerId, spec.sessionId, t.refused)
-      return handoffFlow.handoff(callerId, t.target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) }, signal)
+      return handoffFlow.handoff(callerId, t.target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) })
     },
   }
 }

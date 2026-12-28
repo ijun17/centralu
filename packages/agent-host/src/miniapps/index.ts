@@ -14,7 +14,7 @@ import { printPage } from './views/print-page.js'
 import type { MiniappsModuleDeps, HostMiniapps } from './port.js'
 
 export type {
-  MiniappAccess, MiniappCallTexts, MiniappCheckTexts, MiniappPlaces, MiniappRef, MiniappsModuleDeps, MiniappSessionKey, MiniappSessions, MiniappSessionsHost, MiniappUpkeepFlow, MiniappUpkeepFlowHost, MiniappUpkeepMethod, MiniappUpkeepTexts, AttachRefused, AttachTexts, BrokerHost, Miniapps, InlineViews, LinkedMiniappCalls, LinkedApprove, LinkedMiniapps, LookupTexts, NotAttachable, OriginPorts, PortBook, RuntimeTiming, HostMiniapps, SessionMiniappsHub, UserMiniappAdoption, ViewHost,
+  MiniappAccess, MiniappCallTexts, MiniappCheckTexts, MiniappPlaces, MiniappRef, MiniappsModuleDeps, MiniappSessionKey, MiniappSessions, MiniappSessionsHost, MiniappUpkeepFlow, MiniappUpkeepFlowHost, MiniappUpkeepMethod, MiniappUpkeepTexts, AttachRefused, AttachTexts, BrokerHost, Miniapps, InlineViews, LinkedMiniappCalls, LinkedMiniapps, LookupTexts, NotAttachable, OriginPorts, PortBook, RuntimeTiming, HostMiniapps, SessionMiniappsHub, UserMiniappAdoption, ViewHost,
 } from './port.js'
 export { DECLARATIONS } from './rpc/rpc.js'
 
