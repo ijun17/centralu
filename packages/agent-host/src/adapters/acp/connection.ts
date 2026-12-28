@@ -52,7 +52,10 @@ export class AcpConnection {
   ) {
     proc.on('error', (err) => this.finish(null, new Error(`${label} failed to start: ${err.message}`)))
     proc.stdin.on('error', () => {})
-    const lines = lineSplitter((line) => this.onLine(line))
+    let answered = Promise.resolve()
+    const lines = lineSplitter((line) => {
+      answered = answered.then(() => this.onLine(line)).catch((err: unknown) => console.error(`[${label}] a line could not be handled:`, err))
+    })
     proc.stdout.on('data', (chunk: Buffer | string) => lines.push(chunk))
     logToolStderr(proc, label, stderrLine)
     if (handlers.onStderrLine) {

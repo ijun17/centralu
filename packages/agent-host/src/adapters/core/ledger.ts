@@ -13,7 +13,7 @@ type Phase = 'opening' | 'ready' | 'closed'
 type Queued = { input: TurnInput; named: string | null }
 
 type Turn = {
-  input: Queued
+  inputs: readonly Queued[]
   sent: boolean
   stopAsked: boolean
   proc: AgentProcess
@@ -81,6 +81,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
       emit: (e) => this.emit(e),
       inputAccepted: (id) => this.accepted(id),
       externalId: (id) => this.process.noteExternalId(id, proc),
+      agentBegan: () => this.drain(),
     }
   }
 
@@ -88,7 +89,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     this.receipts.accept(id)
     if (!this.turn) return
     this.turn.sent = true
-    this.core.inputs?.took(namesOf([this.turn.input]))
+    this.core.inputs?.took(namesOf(this.turn.inputs))
   }
 
   private watch(proc: AgentProcess): void {
@@ -130,28 +131,32 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     return this.lastTurnInputs
   }
 
+  queuedInputs(): number {
+    return this.queue.length
+  }
+
   private drain(): void {
-    if (this.phase !== 'ready' || this.launching || this.queue.length === 0 || this.turn) return
+    if (this.phase !== 'ready' || this.launching || (this.queue.length === 0 && !this.wire.agentRuns) || this.turn) return
     if (this.needsProcess()) {
       void this.replaceProcess()
       return
     }
     const proc = this.live
-    const next = proc ? this.queue.shift() : undefined
-    if (!proc || !next) return
-    const handle = this.handleOf(this.begin(next, proc))
+    if (!proc) return
+    const next = this.wire.agentRuns ? undefined : this.queue.shift()
+    const handle = this.handleOf(this.begin(next ? [next] : [], proc))
     try {
-      this.wire.startTurn(next.input, handle)
+      this.wire.startTurn(next?.input ?? null, handle)
     } catch (err) {
       const failure = err instanceof Error ? err : new Error(String(err))
       handle.end({ how: 'failed', error: { code: 'internal', message: `${this.wire.label}: ${failure.message}`, retryable: true }, inputError: failure })
     }
   }
 
-  private begin(first: Queued, proc: AgentProcess): Turn {
-    const turn: Turn = { input: first, sent: false, stopAsked: false, proc }
+  private begin(inputs: readonly Queued[], proc: AgentProcess): Turn {
+    const turn: Turn = { inputs, sent: inputs.length === 0, stopAsked: false, proc }
     this.turn = turn
-    this.startInputs = namesOf([first])
+    this.startInputs = namesOf(inputs)
     try {
       this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
     } finally {
@@ -258,11 +263,11 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     if (turn.stopTimer) clearTimeout(turn.stopTimer)
     this.wire.turnOver()
     this.wire.releaseCards()
-    const inputs = namesOf([turn.input])
+    const inputs = namesOf(turn.inputs)
     this.lastTurnInputs = inputs
     this.turn = null
     for (const e of events?.() ?? []) this.emit(e)
-    const ids = [turn.input.input.id]
+    const ids = turn.inputs.map((q) => q.input.id)
     const sessionId = this.sessionId
     switch (ending.how) {
       case 'complete':
@@ -306,7 +311,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     const failure = new Error(`${this.wire.label} exited${code === null ? '' : ` (code ${code})`}`)
     if (turn) {
       this.wire.turnOver()
-      this.receipts.fail([turn.input.input.id], failure)
+      this.receipts.fail(turn.inputs.map((q) => q.input.id), failure)
     }
     if (turn || !wasOpen) {
       this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'adapter_crashed', message: withStderrTail(failure.message, proc), retryable: true } })
@@ -318,7 +323,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   private dropQueue(when: string, closed = false): void {
     const dropped = this.queue.splice(0)
     this.receipts.fail(dropped.map((q) => q.input.id), new Error(`${dropped.length} message(s) ${when}`))
-    this.core.inputs?.dropped(namesOf(this.turn ? [this.turn.input, ...dropped] : dropped), when, closed)
+    this.core.inputs?.dropped(namesOf([...(this.turn?.inputs ?? []), ...dropped]), when, closed)
   }
 
   async dispose(): Promise<void> {

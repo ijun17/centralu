@@ -39,7 +39,7 @@ const RULES = {
 } as const
 
 const TOOLS = ['claude', 'codex', 'grok', 'antigravity', 'opencode'] as const
-const STEPS = ['say', 'say', 'say', 'mail', 'take', 'take', 'take', 'end', 'end', 'pick', 'refuse', 'race', 'stop', 'card', 'card', 'agent card', 'own card', 'answer', 'crash', 'restart', 'switch', 'let go', 'let go'] as const
+const STEPS = ['say', 'say', 'say', 'mail', 'take', 'take', 'take', 'end', 'end', 'pick', 'refuse', 'race', 'stop', 'card', 'card', 'agent card', 'own card', 'answer', 'crash', 'restart', 'switch', 'let go', 'let go', 'begins'] as const
 const LAST = ['archive', 'archive while it restarts', 'update', 'update', 'update'] as const
 type Step = (typeof STEPS)[number] | (typeof LAST)[number]
 type Run = { seed: number | string; tool: ToolName; steps: Step[] }
@@ -59,6 +59,10 @@ const FIXED: [string, ToolName, Step[]][] = [
   ["a tool's card before Centralu's own, then a Stop", 'codex', ['say', 'take', 'card', 'own card', 'agent card', 'stop', 'answer', 'answer', 'update']],
   ["Centralu's own card before a tool's, then a crash", 'opencode', ['own card', 'say', 'card', 'crash', 'answer', 'update']],
   ['a second message on one that waits on a pick', 'antigravity', ['pick', 'say', 'say', 'take', 'take', 'update']],
+  ["a message and a mail behind a turn of Grok's own", 'grok', ['begins', 'say', 'mail', 'end', 'end', 'end', 'update']],
+  ["a Stop on a turn of Grok's own with a message behind it", 'grok', ['begins', 'say', 'stop', 'say', 'end', 'update']],
+  ["an update in a turn of Grok's own with a message behind it", 'grok', ['begins', 'say', 'update']],
+  ["a crash in a turn of Grok's own with a message behind it", 'grok', ['begins', 'say', 'crash']],
 ]
 const SESSIONS = 300
 const PARTS = 4
@@ -106,7 +110,7 @@ class Session {
     this.do(sent.then(() => (message.sent = true), () => (message.sent = false)))
   }
   closes(): void {
-    if (!this.w.host.processes.processesClosing.has(this.id)) this.unbegun = tools.get(this.id)?.running.length === 0 && ![...this.messages.values()].some((m) => m.mail && m.sent === null)
+    if (!this.w.host.processes.processesClosing.has(this.id)) this.unbegun = tools.get(this.id)?.running.length === 0 && !tools.get(this.id)?.own && ![...this.messages.values()].some((m) => m.mail && m.sent === null)
     if (this.going) return
     this.w.closing.set(this.id, new Promise((r) => (this.going = r)))
     const waiting = this.open()
@@ -160,6 +164,7 @@ class Session {
       case 'end': return tool?.end()
       case 'refuse': return this.refuse()
       case 'race': return tool?.race()
+      case 'begins': return tool?.begins()
       case 'card':
       case 'agent card': return alive ? tool?.asks(step === 'agent card') : undefined
       case 'own card':

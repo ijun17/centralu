@@ -1116,6 +1116,7 @@ describe('model and effort selection in ACP session', () => {
         },
       ],
     })
+    await peer.ask('fake/after', {})
 
     expect(s.takeOpenedSettings?.()).toEqual({ model: 'gemini-3.8-flash', effort: 'high' })
     await s.dispose()

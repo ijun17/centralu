@@ -13,6 +13,7 @@ export type Truth = { took(text: string, id: string): void; lost(text: string): 
 export abstract class StandInTool {
   readonly held: { id: string; text: string }[] = []
   running: string[] = []
+  own: string | null = null
   readonly cards = new Set<string>()
   constructor(protected readonly truth: Truth) {}
   abstract take(): void
@@ -25,8 +26,10 @@ export abstract class StandInTool {
   fails(): void {}
   limits(): void {}
   starts(): void {}
+  begins(): void {}
 
   protected dies(): void {
+    this.own = null
     this.held.length = 0
     this.running = []
     this.cards.clear()
@@ -233,7 +236,7 @@ class AcpAgent extends StandInTool {
   private picking = false
   readonly peer = new FakeAcpPeer((method, params) => this.answer(method, params))
 
-  constructor(private readonly sessionId: string) {
+  constructor(private readonly sessionId: string, private readonly beginsTurns: boolean) {
     super(truth)
   }
   private async answer(method: string, params: Frame): Promise<Answer> {
@@ -251,9 +254,23 @@ class AcpAgent extends StandInTool {
     this.picking = false
     this.peer.release('session/set_config_option', { result: {} })
   }
-  private answers(stopReason: string): void {
+  private owns = 0
+  private tell(method: string, params: Frame): void {
+    this.peer.write({ jsonrpc: '2.0', method, params: { sessionId: `ses-${this.sessionId}`, ...params } })
+  }
+  override begins(): void {
+    if (!this.beginsTurns || this.own || this.running.length > 0) return
+    this.own = `task-completed-${++this.owns}`
+    this.tell('_x.ai/queue/changed', { runningPromptId: this.own })
+  }
+  private answers(stop_reason: string, error?: Frame): void {
+    if (this.own) {
+      this.tell('_x.ai/session_notification', { update: { sessionUpdate: 'turn_completed', prompt_id: this.own, stop_reason, error } })
+      this.own = null
+      return
+    }
     this.running = []
-    this.peer.release('session/prompt', { result: { stopReason } })
+    this.peer.release('session/prompt', error ? { error: error as { code: number; message: string } } : { result: { stopReason: stop_reason } })
   }
   end(): void {
     this.answers('end_turn')
@@ -262,8 +279,7 @@ class AcpAgent extends StandInTool {
     this.answers('refusal')
   }
   override limits(): void {
-    this.running = []
-    this.peer.release('session/prompt', { error: { code: -32003, message: 'limit reached' } })
+    this.answers('rate_limit', { code: -32003, message: 'limit reached' })
   }
   private asked = 0
   override asks(): void {
@@ -299,7 +315,7 @@ export function acpAdapter({ descriptor: { name }, shape }: Pick<AcpProfile, 'de
   }
   return new Acp(profile(name, shape), () => {
     const id = opening.getStore()!
-    return opened(id, new AcpAgent(id)).peer
+    return opened(id, new AcpAgent(id, shape?.agentTurn !== undefined)).peer
   }, 60_000)
 }
 
