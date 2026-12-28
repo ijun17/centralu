@@ -212,6 +212,7 @@ export class MockPlatform implements Platform {
   get projectsList() { return this.projectStore.list }
   set projectsList(value: ProjectStore['list']) { this.projectStore.list = value }
 
+  get cannotOpen() { return this.sessionsMock.cannotOpen }
   get unresumable() { return this.sessionsMock.unresumable }
   get savedAttachments() { return this.sessionsMock.savedAttachments }
   get sentAttachments() { return this.sessionsMock.sentAttachments }

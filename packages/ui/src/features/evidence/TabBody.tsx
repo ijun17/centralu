@@ -1,3 +1,4 @@
+import type { ProjectInfo } from '@cc/protocol/client'
 import type { PanelTab } from '../../store/store.js'
 import { FileTree } from '../files/FileTree.jsx'
 import { lazyComponent } from '../../components/lazy.jsx'
@@ -15,7 +16,7 @@ export function TabBody({
 }: {
   tab: PanelTab
   projectId: string
-  project: { git?: { denied?: boolean } | null; gitUnread?: true }
+  project: Pick<ProjectInfo, 'path' | 'git' | 'gitUnread' | 'folderMissing'>
 }) {
   const isRepo = !!project.git
 
@@ -28,10 +29,10 @@ export function TabBody({
       <div className="flex min-h-0 flex-1 flex-col">
         {tab !== 'files' && !isRepo && (
           <p className="px-3 py-2 text-xs text-ink-faint" data-testid="evidence-not-repo">
-            Not a git repository
+            {project.folderMissing ? 'Folder not found' : 'Not a git repository'}
           </p>
         )}
-        <FileTree projectId={projectId} />
+        <FileTree key={project.path} projectId={projectId} />
       </div>
     )
   }

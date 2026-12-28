@@ -185,7 +185,7 @@ describe('a turn the network stopped (#2238)', () => {
     online = true
     breaks(w)
     await vi.advanceTimersByTimeAsync(MAX_FAILED_PROBES * PROBE_STEPS_MS[4])
-    expect(lines(id, 'continue').at(-1)).toMatchObject({ level: 'warning' })
+    await vi.waitFor(() => expect(lines(id, 'continue').at(-1)).toMatchObject({ level: 'warning' }))
     expect(inInbox(a.session(id))).toBe(true)
     expect(store.sessions.listSessions().find((s) => s.id === id)!.interruption).toEqual(a.session(id).interruption)
     expect(events.slice(mark).filter((e) => e.type === 'interruption' && !e.interruption?.seen)).toHaveLength(1)
@@ -410,8 +410,8 @@ describe('a turn the network stopped (#2238)', () => {
     expect(b.session(id).interruption?.autoContinue).toEqual({ tries: 0 })
     online = true
     await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS + STAGGER_MS)
+    await vi.waitFor(() => expect(b.adapter.last?.sent).toEqual([NETWORK_NOTE]))
     expect(b.adapter.created).toHaveLength(1)
-    expect(b.adapter.last.sent).toEqual([NETWORK_NOTE])
   })
 })
 

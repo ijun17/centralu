@@ -4,6 +4,7 @@ import { ErrorBoundary } from '../../../app/ErrorBoundary.jsx'
 import { usePlatform } from '../../../app/PlatformProvider.jsx'
 import { useStore } from '../../../store/store.js'
 import { AddProjectButton } from '../AddProjectButton.jsx'
+import { FolderMissing } from '../../project/FolderMissing.jsx'
 import { FirstReadFailed, NoProjects } from '../NoProjects.jsx'
 import { DrawnNodes, StartingHere } from './DrawnNodes.jsx'
 import { idsOf, sidebarLists, useLists } from './lists.js'
@@ -42,6 +43,7 @@ function WhatTheLayoutHasNoPlaceFor({ nodes }: { nodes: readonly LayoutNode[] })
           <AddProjectButton />
         </div>
       )}
+      {projects.map((id) => <FolderMissing key={id} projectId={id} />)}
       {projects.map((id) => (
         <StartingAbove key={id} nodes={nodes} projectId={id} />
       ))}

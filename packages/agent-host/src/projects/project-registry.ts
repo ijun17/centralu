@@ -1,8 +1,9 @@
 import type { ProjectFiles } from './workspace/port.js'
 import { basename } from 'node:path'
-import type { NormalizedEvent, ProjectInfo, SavedCommand, SessionInfo, ToolName } from '@cc/protocol'
-import { gitSummary } from '../dev-services/git.js'
-import { gitValidBranchName } from '../dev-services/git-worktree.js'
+import { errorMessage, type NormalizedEvent, type ProjectInfo, type SavedCommand, type SessionInfo, type ToolName } from '@cc/protocol'
+import { gitSummary, isRepo } from '../dev-services/git.js'
+import { folderMissing } from '../dev-services/path-guard.js'
+import { gitValidBranchName, gitWorktreeList } from '../dev-services/git-worktree.js'
 import type { Store } from '../dev-services/store.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { assistantHome } from '../data-dir.js'
@@ -30,7 +31,7 @@ export type ProjectRegistryHost = {
 export class ProjectRegistry {
   constructor(
     private readonly host: ProjectRegistryHost,
-    private readonly files: () => Pick<ProjectFiles, 'workspace'>,
+    private readonly files: () => Pick<ProjectFiles, 'forgetProject' | 'workspace'>,
   ) {}
 
   projectRow(projectId: string | null | undefined): ReturnType<Store['projects']['listProjects']>[number] | undefined {
@@ -65,8 +66,26 @@ export class ProjectRegistry {
   }
 
   async projectInfo(id: string, path: string): Promise<ProjectInfo> {
+    if (await folderMissing(path)) return { ...this.infoWithoutGit(id, path), git: null, folderMissing: true }
     const git = await gitSummary(this.files().workspace(id, path).git)
     return { ...this.infoWithoutGit(id, path), git: git.isRepo ? git : null }
+  }
+
+  async settleInFolder(projectId: string, from: string): Promise<ProjectInfo> {
+    const { path } = this.requireProject(projectId)
+    this.files().forgetProject(projectId, from)
+    await this.joinWorktrees(projectId, path).catch((e: unknown) => {
+      console.error(`[projects] worktrees not joined to ${path} again: ${errorMessage(e).trim()}`)
+    })
+    this.host.emit({ type: 'projects_changed' })
+    return this.projectInfo(projectId, path)
+  }
+
+  private async joinWorktrees(projectId: string, path: string): Promise<void> {
+    const linked = (await gitWorktreeList(path)).filter((w) => !w.main)
+    const joined = await Promise.all(linked.map((w) => isRepo(w.path)))
+    if (linked.length === 0 || joined.includes(true)) return
+    await this.files().workspace(projectId, path).git.run(['worktree', 'repair'])
   }
 
   projectsWithoutGit(): ProjectInfo[] {

@@ -20,6 +20,7 @@ import {
   UNREADABLE_CARD_NOTE,
   SESSION_HANDOFF,
   sessionOnlyAlways,
+  handoffBar,
   handoffOpening,
   CENTRALU_APPLY_QUESTION,
   applyBackgroundTasks,
@@ -36,6 +37,7 @@ import {
   parseClientFrame,
   parseEventLenient,
   parseServerFrame,
+  RESERVED_APP_IDS,
   RpcMethods,
   SessionInfo,
   isProjectId,
@@ -1242,6 +1244,30 @@ describe("the successor's opening (#797)", () => {
     expect(opening.length).toBeLessThan(2_000)
     expect(opening).toContain('/tmp/n.md')
     expect(opening).toContain('# 1. Project and objective')
+  })
+})
+
+describe('what a newer host says of a folder and a conversation that are gone (#3331, #3363)', () => {
+  it('is read, absent from an older host, and an unheard-of word costs only itself', () => {
+    const project = { id: 'p1', path: '/tmp/shop', name: 'shop' }
+    expect(ProjectInfo.parse({ ...project, folderMissing: true }).folderMissing).toBe(true)
+    expect(ProjectInfo.parse(project).folderMissing).toBeUndefined()
+    expect(ProjectInfo.parse({ ...project, folderMissing: 'elsewhere' })).toMatchObject(project)
+    const wake = RpcMethods['agents.restartSession'].result.pick({ resumed: true, reason: true, cannotOpen: true })
+    for (const cannotOpen of ['conversation', 'folder']) expect(wake.parse({ resumed: false, reason: 'r', cannotOpen })).toEqual({ resumed: false, reason: 'r', cannotOpen })
+    expect(wake.parse({ resumed: false, reason: 'r', cannotOpen: 'planet' }).cannotOpen).toBeUndefined()
+  })
+})
+
+describe('handoffBar', () => {
+  const s = { kind: 'worker', projectId: 'p1', appId: null, worktree: null } as const
+  it("lets a project's own sessions hand off, and bars a mini app's agent, an Assistant's and one in a worktree", () => {
+    expect(handoffBar(s)).toBeNull()
+    for (const appId of RESERVED_APP_IDS) expect(handoffBar({ ...s, appId })).toBeNull()
+    expect(handoffBar({ ...s, appId: 'app-notes' })).toBe('notOrdinary')
+    expect(handoffBar({ ...s, projectId: null })).toBe('notOrdinary')
+    for (const kind of ['orchestrator', 'coordinator', 'assistant'] as const) expect(handoffBar({ ...s, kind })).toBe('notOrdinary')
+    expect(handoffBar({ ...s, worktree: { path: '/tmp/wt', branch: 'b' } })).toBe('worktree')
   })
 })
 

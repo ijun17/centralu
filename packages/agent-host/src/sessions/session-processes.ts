@@ -1,4 +1,5 @@
 import type { HostTenure, RestartPolicy, SessionEvents, SessionStarts, TurnContinue } from './port.js'
+import type { WakeResult } from './session-start.js'
 import type { SessionAccess } from './session-access.js'
 import type { ExternalConversations } from './external-conversations.js'
 import type { LaunchInputs } from './launch-inputs.js'
@@ -42,7 +43,7 @@ export class SessionProcesses {
   readonly running = new Map<string, RunningConfig>()
   readonly resuming = new Map<
     string,
-    Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }>
+    Promise<WakeResult>
   >()
   readonly processesClosing = new Map<string, Promise<void>>()
   readonly leaving = new Map<string, WakeRefused>()
@@ -50,7 +51,7 @@ export class SessionProcesses {
   private readonly lastPick = new WeakMap<Readonly<SessionInfo>, number>()
   async resumeSession(
     sessionId: string,
-  ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }> {
+  ): Promise<WakeResult> {
     const going = this.processesClosing.get(sessionId)
     if (going) await going
     this.own().tenure.refuseWhileLettingGo()
@@ -220,7 +221,7 @@ export class SessionProcesses {
   async restartSession(
     sessionId: string,
     cause?: RebuildCause,
-  ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string }> {
+  ): Promise<WakeResult> {
     this.own().access.notBeingRemoved(sessionId)
     this.own().tenure.refuseWhileLettingGo()
     let closed = false

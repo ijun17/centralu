@@ -106,6 +106,7 @@ describe('a session such an agent asks for', () => {
   it('leaves nothing kept when it does not start', async () => {
     const agent = await agentOf(await start('auto'))
     w.claude.starting = Promise.reject(new Error('no room'))
+    w.claude.starting.catch(() => undefined)
     await w.claude.handles.get(agent.id)!.opts.centraluTools!.run('sessions', { action: 'create_sub', args: { task: 'dig', tool: 'claude' } })
     expect(w.claude.opened).toHaveLength(3)
     expect(w.store.settings.settingKeys('only_miniapp:')).toEqual([])

@@ -402,7 +402,6 @@ describe('when the tool cannot find the conversation', () => {
     const { a, m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    const startedIn = a.lastCwd
     store.messages.appendMessages([{ sessionId: s.id, seq: 1, role: 'assistant', kind: 'text', payload: { text: 'Done.' }, ts: 1 }])
     await m.processes.sleepSession(s.id)
 
@@ -411,7 +410,6 @@ describe('when the tool cannot find the conversation', () => {
 
     expect(r.resumed).toBe(false)
     expect(r.reason).toMatch(/has no record of this conversation/)
-    expect(r.reason).toContain(startedIn!)
     expect(r.reason).not.toMatch(/delete/i)
     expect(m.table.listSessions().find((x) => x.id === s.id)).toBeDefined()
   })
@@ -442,7 +440,7 @@ describe('when the tool cannot find the conversation', () => {
     await m.processes.sleepSession(s.id)
     a.gone = true
     const r = await m.processes.resumeSession(s.id)
-    expect(r.reason).toMatch(/has no record of this conversation under .* The history kept here is still readable/)
+    expect(r.reason).toMatch(/has no record of this conversation any more\. The history kept here is still readable/)
     expect(r.lockedElsewhere).toBeUndefined()
   })
 
@@ -941,6 +939,7 @@ describe('when resuming hangs', () => {
     try {
       adapter.hangCreate = true
       const attempt = mgr.processes.resumeSession(s.id)
+      await vi.waitFor(() => expect(adapter.resolveLate).not.toBeNull())
       await vi.advanceTimersByTimeAsync(150_100)
       const r = await attempt
       expect(r.resumed).toBe(false)

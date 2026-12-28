@@ -1,29 +1,40 @@
 import { useMemo } from 'react'
+import { toolStuck, type SessionSummary } from '@cc/core'
 import { CONTINUE_WORDS, continuable, turnStop, type CardFacts, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
-import { lastTurnRefusedModel, useStore } from '../../store/store.js'
-import { useMachineName } from '../../store/selectors.js'
+import { lastTurnRefusedModel, useStore, type AppState } from '../../store/store.js'
+import { isFolderMissing, useMachineName, useToolMeta, useTools } from '../../store/selectors.js'
+import { handoffBarred } from '../../store/sessions/handoff.js'
 import { turnStopLabel } from '../../components/primitives.jsx'
 import { useNowUntil } from '../../app/useLabelNow.js'
 import { useHeld, usePresence } from '../../components/presence.js'
 import { Button } from '../../components/Button.jsx'
 import { Surface } from '../../components/Surface.jsx'
+import { ChooseFolderButton } from '../project/FolderMissing.jsx'
+import { firstHeir } from '../sidebar/dialogs/ConfirmHandoff.jsx'
 import { AutoContinueWait } from './AutoContinueWait.jsx'
 
 const NOTE = 'mb-2 px-3 py-1.5 text-xs'
 
-type NotedSession = CardFacts & { id: string; state: SessionState; live: boolean; interruption?: Interruption | null }
+type NotedSession = CardFacts & Pick<SessionSummary, 'id' | 'projectId' | 'worktree'> & { state: SessionState; live: boolean; interruption?: Interruption | null }
+
+export type AsleepNote = 'waking' | 'project' | 'folder' | 'conversation' | 'failed'
+
+function asleepNote(s: AppState, session: NotedSession): AsleepNote | null {
+  if (s.resuming[session.id]) return 'waking'
+  if (!session.worktree && isFolderMissing(s, session.projectId)) return 'project'
+  const error = s.wakeError[session.id]
+  return error?.reason ? (error.cannotOpen ?? 'failed') : null
+}
 
 export function useSessionNotes(session: NotedSession | undefined, away: boolean) {
-  const waking = useStore((s) => !!(session && s.resuming[session.id]))
-  const wakeError = useStore((s) => (session ? s.wakeError[session.id]?.reason : undefined))
+  const asleep = useStore((s) => (session && !away && !session.live ? asleepNote(s, session) : null))
   const state = session?.state
   const { interruption, pendingApproval, pendingQuestions } = session ?? {}
   const stop = useMemo(() => (state && !away ? turnStop({ state, interruption, pendingApproval, pendingQuestions }) : null), [state, interruption, pendingApproval, pendingQuestions, away])
-  const dormant = !!session && !away && !session.live
   return {
     stop,
-    dormant,
-    hasButton: stop !== null || (dormant && !!wakeError && !waking),
+    asleep,
+    hasButton: stop !== null || (asleep !== null && asleep !== 'waking'),
   }
 }
 
@@ -105,39 +116,62 @@ export function StopNote({ sessionId, stop: current }: { sessionId: string; stop
   )
 }
 
-export function DormantNote({ sessionId }: { sessionId: string }) {
-  const waking = useStore((s) => !!s.resuming[sessionId])
-  const error = useStore((s) => s.wakeError[sessionId]?.reason)
-  const locked = useStore((s) => !!s.wakeLocked[sessionId])
-  const said = useStore((s) => !!s.wakeError[sessionId]?.saidByLine)
-  const wake = useStore((s) => s.wake)
+function asleepWords(kind: AsleepNote, session: SessionSummary, tool: string, barred: string | null): [what: string, then: string] {
+  switch (kind) {
+    case 'waking':
+      return ['', 'Waking session…']
+    case 'failed':
+      return ['', 'Could not resume']
+    case 'project':
+      return ["This project's folder was not found.", 'Choose where it is now to go on.']
+    case 'folder':
+      return [session.worktree ? "This session's worktree was not found." : "This session ran in the project's old folder.", barred ?? 'A new session can go on in the new one.']
+    case 'conversation':
+      return [`${tool} can no longer open this conversation.`, barred ?? 'A new session can go on from what is kept here.']
+  }
+}
 
-  if (error && !waking) {
-    return (
-      <Surface
-        as="p"
-        className={`pointer-events-auto flex items-center gap-2 leading-body text-ink-muted ${NOTE}`}
-        data-testid="dormant-note"
-      >
-        <span className="min-w-0 flex-1 break-words">{said ? 'Could not resume' : `Could not resume — ${error}`}</span>
-        {!locked && (
-          <Button
-            size="sm"
-            className="shrink-0"
-            onClick={() => void wake(sessionId)}
-            data-testid="dormant-retry"
-          >
+export function DormantNote({ session, note }: { session: SessionSummary; note: AsleepNote | null }) {
+  const { shown, leaving } = usePresence(note !== null)
+  const kind = useHeld(note)
+  const error = useStore((s) => s.wakeError[session.id])
+  const locked = useStore((s) => !!s.wakeLocked[session.id])
+  const project = useStore((s) => (session.projectId ? s.projects[session.projectId] : undefined))
+  const barred = useStore((s) => handoffBarred(s, session))
+  const tool = useToolMeta(session.tool).label
+  if (!shown || !kind) return null
+  const [what, then] = asleepWords(kind, session, tool, barred)
+  return (
+    <Surface
+      className={`${leaving ? 'cc-fade-out' : 'cc-fade pointer-events-auto'} leading-body text-ink-muted ${NOTE}`}
+      aria-hidden={leaving || undefined}
+      data-testid="dormant-note"
+      data-kind={kind}
+    >
+      <div key={kind} className="cc-fade flex items-center gap-2">
+        <span className={`min-w-0 flex-1 break-words ${kind === 'waking' ? 'text-ink-faint' : ''}`}>
+          {what && <strong className="font-medium text-ink">{what} </strong>}
+          {then}
+          {kind === 'failed' && error && !error.saidByLine && ` — ${error.reason}`}
+        </span>
+        {kind === 'failed' && !locked && (
+          <Button size="sm" className="shrink-0" onClick={() => void useStore.getState().wake(session.id)} data-testid="dormant-retry">
             Retry
           </Button>
         )}
-      </Surface>
-    )
-  }
-
-  if (!waking) return null
-  return (
-    <Surface as="p" className={`pointer-events-auto text-ink-faint ${NOTE}`} data-testid="dormant-note">
-      Waking session…
+        {kind === 'project' && project && <ChooseFolderButton project={project} />}
+        {(kind === 'folder' || kind === 'conversation') && !barred && <HandoffButton session={session} />}
+      </div>
     </Surface>
+  )
+}
+
+function HandoffButton({ session }: { session: SessionSummary }) {
+  const heir = firstHeir(useTools(), session.tool, toolStuck(session))
+  const busy = useStore((s) => !!s.replacing[session.id])
+  return (
+    <Button size="sm" className="shrink-0" disabled={!heir} busy={busy} busyText="Handing off…" onClick={() => heir && void useStore.getState().handoffSession(session.id, { tool: heir, deleteOld: true })} data-testid="dormant-handoff">
+      Hand off
+    </Button>
   )
 }

@@ -108,6 +108,7 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
       await vi.advanceTimersByTimeAsync(LONG_AFTER_THE_STEP_MS)
       const waking = w.mgr.processes.resuming.get(child)
       expect(waking).toBeDefined()
+      await vi.waitFor(() => expect(claude.createSession).toBe(create))
       return { child, wake: () => (up(), waking) }
     }
 

@@ -50,7 +50,7 @@ export function ProjectDetail({ project, appBlocked }: { project: ProjectInfo; a
       ) : project.gitUnread ? (
         <SkeletonLines lines={2} label="Loading the branch and changes" testId="project-detail-git-loading" />
       ) : (
-        <span className="text-ink-faint">Not a git repository</span>
+        <span className="text-ink-faint">{project.folderMissing ? 'Folder not found' : 'Not a git repository'}</span>
       )}
       <span className="border-t border-line pt-1.5 text-ink-muted" data-testid={`project-trust-${project.name}`}>
         {project.trusted ? 'Trusted — its mini apps can run' : `Not trusted — ${UNTRUSTED_OFF}`}

@@ -69,6 +69,7 @@ export const projectsParams = {
   }),
   'projects.delete': z.object({ projectId: ProjectId, deleteFiles: z.boolean().optional() }),
   'projects.deleteOutlook': z.object({ projectId: ProjectId }),
+  'projects.setFolder': z.object({ projectId: ProjectId, path: z.string().max(4096) }),
   'projects.setTrusted': z.object({ projectId: ProjectId, trusted: z.boolean() }),
   'projects.reorder': z.object({ orderedIds: z.array(z.string()) }),
   'projects.setCommands': z.object({ projectId: ProjectId, commands: z.array(SavedCommand) }),

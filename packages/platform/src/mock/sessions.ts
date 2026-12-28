@@ -24,6 +24,12 @@ function validBranchName(name: string): boolean {
 
 export class SessionsMock {
   readonly unresumable = new Set<string>()
+  readonly cannotOpen = new Map<string, 'conversation' | 'folder'>()
+
+  private refusedWake(sessionId: string): { reason: string; cannotOpen?: 'conversation' | 'folder' } | null {
+    const cannotOpen = this.cannotOpen.get(sessionId)
+    return cannotOpen || this.unresumable.has(sessionId) ? { reason: 'This session cannot be resumed', ...(cannotOpen ? { cannotOpen } : {}) } : null
+  }
   readonly savedAttachments: Attachment[] = []
   readonly savedSecrets: { sessionId: string; file: string; value: string }[] = []
   secretRefusal: string | null = null
@@ -237,9 +243,8 @@ export class SessionsMock {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError('Session not found', 'session_not_found')
       this.restarted.push(sessionId)
-      if (this.unresumable.has(sessionId)) {
-        return { session: { ...s }, resumed: false, reason: 'This session cannot be resumed' }
-      }
+      const refused = this.refusedWake(sessionId)
+      if (refused) return { session: { ...s }, resumed: false, ...refused }
       s.live = true
       this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'resumed' })
       return { session: { ...s }, resumed: true }
@@ -248,9 +253,8 @@ export class SessionsMock {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError('Session not found', 'session_not_found')
       this.resumeCalls.push(sessionId)
-      if (this.unresumable.has(sessionId)) {
-        return { session: { ...s }, resumed: false, reason: 'This session cannot be resumed' }
-      }
+      const refused = this.refusedWake(sessionId)
+      if (refused) return { session: { ...s }, resumed: false, ...refused }
       if (!s.live) await this.wakeUp(sessionId)
       this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'resumed' })
       return { session: { ...s }, resumed: true }

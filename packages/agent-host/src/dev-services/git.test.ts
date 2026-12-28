@@ -190,6 +190,17 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     }
   })
 
+  it.skipIf(!posix)('a worktree whose repository moved is no repository in the words of git 2.56 too', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'cc-not-git-'))
+    dirs.push(d)
+    const restore = fakeStatus(`echo 'fatal: gitfile does not point to a valid repository: ${d}/.git' >&2; exit 128`)
+    try {
+      expect(await gitSummary(boundGit(d, true))).toEqual({ isRepo: false, branch: '', changedFiles: 0 })
+    } finally {
+      restore()
+    }
+  })
+
   it.skipIf(!posix)('takes no optional lock: the agent\'s own git add or commit is not refused for index.lock', async () => {
     const { d, git } = repo()
     git('commit', '-q', '--allow-empty', '-m', 'init')

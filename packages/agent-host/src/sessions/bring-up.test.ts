@@ -49,6 +49,9 @@ async function world() {
     expect([...w.store.trash.trashedIds()]).toEqual([])
   }
   const wake = (id: string) => w.mgr.processes.resumeSession(id)
+  const hung = async () => {
+    await vi.waitFor(() => expect(w.adapter.resolveLate).not.toBeNull())
+  }
   const live = (id: string) => [w.mgr.table.isLive(id), w.mgr.processes.running.has(id)]
   const trust = (trusted: boolean) => void w.mgr.projects.registry.setProjectTrusted(project.id, trusted)
   const trustAsItStarts = (...changes: boolean[]) =>
@@ -56,7 +59,7 @@ async function world() {
       changes.forEach(trust)
       return {}
     })
-  return { ...w, start, asleep, nextHandle, appLink, discardOnceEnded, nothingOf, wake, live, trust, trustAsItStarts }
+  return { ...w, start, asleep, nextHandle, appLink, discardOnceEnded, nothingOf, wake, hung, live, trust, trustAsItStarts }
 }
 
 const refusesRules = () => ({
@@ -77,6 +80,7 @@ describe('a new session that does not come up leaves nothing', () => {
       code: 'internal',
       data: { step: 'start', left: [] },
     })
+    await w.hung()
     await vi.advanceTimersByTimeAsync(149_900)
     expect(w.mgr.table.starting.size).toBe(1)
     await vi.advanceTimersByTimeAsync(200)
@@ -98,6 +102,7 @@ describe('a new session that does not come up leaves nothing', () => {
     vi.useFakeTimers()
     w.adapter.hangCreate = true
     const failed = expect(w.start({ worktree: true })).rejects.toMatchObject({ data: { step: 'start', left: [] } })
+    await w.hung()
     await vi.advanceTimersByTimeAsync(150_100)
     await failed
     expect(discarded).not.toHaveBeenCalled()
@@ -137,6 +142,7 @@ describe('a new session that does not come up leaves nothing', () => {
     const failed = expect(w.start({ worktree: true })).rejects.toMatchObject(refused)
     const leaving = w.mgr.tenure.disposeAll()
     const late = expect(w.start({ worktree: true })).rejects.toMatchObject(refused)
+    await vi.waitFor(() => expect(making).toHaveBeenCalled())
     made()
     await leaving
     expect([making, process, discarded].map((f) => f.mock.calls.length)).toEqual([1, 0, 1])
@@ -178,6 +184,7 @@ describe('a process that did not answer in 150 seconds is still waited for', () 
     vi.useFakeTimers()
     w.adapter.hangCreate = true
     const begun = begin().catch(() => {})
+    await w.hung()
     await vi.advanceTimersByTimeAsync(150_100)
     await begun
     return { ...w, discarded }
@@ -215,7 +222,9 @@ describe('a process that did not answer in 150 seconds is still waited for', () 
     w.adapter.hangCreate = true
     const answers: (() => void)[] = []
     for (let i = 0; i < 2; i++) {
+      w.adapter.resolveLate = null
       const woken = w.wake(id)
+      await w.hung()
       await vi.advanceTimersByTimeAsync(150_100)
       expect(await woken).toMatchObject({ resumed: false })
       answers.push(w.adapter.resolveLate!)

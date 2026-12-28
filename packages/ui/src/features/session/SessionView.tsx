@@ -220,7 +220,7 @@ export function SessionPane({
 
       <MessageDock>
         <div className={`px-conversation ${SLIDE} ${composerUp ? 'translate-y-0' : 'translate-y-(--composer-height)'}`}>
-          {away ? <AwayNote machine={session.machine ?? null} /> : notes.dormant && <DormantNote sessionId={session.id} />}
+          {away ? <AwayNote machine={session.machine ?? null} /> : <DormantNote key={`asleep-${session.id}`} session={session} note={notes.asleep} />}
           <StopNote key={session.id} sessionId={session.id} stop={notes.stop} />
         </div>
         <div

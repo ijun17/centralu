@@ -126,8 +126,9 @@ describe('starting another agent in the same project', () => {
   const onFakedClock = async <T,>(start: () => Promise<T>): Promise<T> => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     let done = false
+    const bound = Date.now() + START_AGENT_MODEL_CHECK_MS + 500
     const out = start().finally(() => (done = true))
-    while (!done) await vi.advanceTimersByTimeAsync(100)
+    while (!done) await vi.advanceTimersByTimeAsync(Date.now() < bound ? 100 : 0)
     return out
   }
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id) ?? w.adapters.get('codex')!.handles.get(id)

@@ -55,6 +55,7 @@ export const projectsResults = {
   }),
   'projects.delete': z.object({ ok: z.literal(true), folder: z.enum(['trashed', 'stayed']).optional().catch(undefined), reason: z.string().max(1000).optional().catch(undefined) }),
   'projects.deleteOutlook': z.object({ folder: z.enum(['stays', 'may_move', 'around_may_move', 'unsure']) }),
+  'projects.setFolder': ProjectInfo,
   'projects.setTrusted': z.object({ ok: z.literal(true) }),
   'projects.reorder': z.array(ProjectInfo),
   'projects.setCommands': z.array(SavedCommand),

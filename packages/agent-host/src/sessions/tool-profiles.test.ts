@@ -5,28 +5,15 @@ import { RESERVED_APP_IDS, type AdapterCapabilities, type ToolName } from '@cc/p
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost } from '../test-host.js'
-import { codeIntelligenceOff, isAppAgent, isOrdinary, wasBuilder, type CodeIntelligenceFacts, type SessionFacts } from './session-facts.js'
+import { codeIntelligenceOff, isAppAgent, wasBuilder, type CodeIntelligenceFacts } from './session-facts.js'
 
-const facts = (over: Partial<SessionFacts> = {}): SessionFacts => ({ kind: 'worker', projectId: 'p1', appId: null, builder: false, ...over })
-
-describe('isAppAgent and isOrdinary', () => {
+describe('isAppAgent', () => {
   it('an app agent is a worker with an app stamp that is not the builder', () => {
     expect(isAppAgent({ kind: 'worker', appId: 'app-notes', builder: false })).toBe(true)
     expect(isAppAgent({ kind: 'worker', appId: 'app-notes', builder: true })).toBe(false)
     expect(isAppAgent({ kind: 'worker', appId: null, builder: false })).toBe(false)
     expect(isAppAgent({ kind: 'orchestrator', appId: 'app-notes', builder: false })).toBe(false)
     for (const reserved of RESERVED_APP_IDS) expect(isAppAgent({ kind: 'worker', appId: reserved, builder: false })).toBe(false)
-  })
-
-  it('is ordinary only as a worker, in a project, owned by no app: never a builder or an app agent (#2162)', () => {
-    expect(isOrdinary(facts())).toBe(true)
-    expect(isOrdinary(facts({ kind: 'orchestrator' }))).toBe(false)
-    expect(isOrdinary(facts({ kind: 'coordinator' }))).toBe(false)
-    expect(isOrdinary(facts({ projectId: null }))).toBe(false)
-    expect(isOrdinary(facts({ appId: 'app-notes' }))).toBe(false)
-    expect(isOrdinary(facts({ appId: 'app-notes', builder: true }))).toBe(false)
-    for (const reserved of RESERVED_APP_IDS) expect(isOrdinary(facts({ appId: reserved }))).toBe(true)
-    for (const appId of [null, ...RESERVED_APP_IDS]) expect(isOrdinary(facts({ appId, builder: true }))).toBe(false)
   })
 
   it("a builder an earlier build stored is not an app's agent; an app's own agent still is, and an unreadable map names none", () => {

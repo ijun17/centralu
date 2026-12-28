@@ -65,6 +65,10 @@ describe('the method classification (#1405)', () => {
     for (const m of ['assistant.tool', 'assistant.tools']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('bridge')
   })
 
+  it("never lets the limited credential choose a project's folder, which keeps the project's trust (#3331)", () => {
+    expect(limitedRight(METHOD_RIGHTS, 'projects.setFolder', { projectId: 'p1', path: '/tmp/other' })).toBe('window')
+  })
+
   it("never lets the limited credential read or write the person's mail: every mail.* call is the window's (#1347)", () => {
     const mail = Object.keys(RpcMethods).filter((m) => m.startsWith('mail.'))
     expect(mail.length).toBeGreaterThan(0)

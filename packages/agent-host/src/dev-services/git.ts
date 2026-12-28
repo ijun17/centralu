@@ -34,7 +34,7 @@ export async function isRepo(cwd: string): Promise<boolean> {
 
 function notARepository(e: unknown): boolean {
   const err = execFailure(e)
-  return /not a git repository/i.test(String(err.stderr || err.message || '')) || err.code === 'ENOENT'
+  return /not a git repository|gitfile does not point to a valid repository/i.test(String(err.stderr || err.message || '')) || err.code === 'ENOENT'
 }
 
 const SUMMARY_CAP = 10_000

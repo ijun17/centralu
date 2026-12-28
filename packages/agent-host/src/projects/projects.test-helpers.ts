@@ -6,4 +6,4 @@ import type { ProjectRegistryHost, SessionProjects } from './port.js'
 
 export const PROJECT_HELPERS: Pick<SessionProjects, 'listedProject' | 'projectNamed' | 'matchProjects'> = { listedProject, projectNamed, matchProjects }
 
-export const registryOver = (host: ProjectRegistryHost): SessionProjects['registry'] => new ProjectRegistry(host, () => ({ workspace: () => { throw new Error('no workspace in this test') } }))
+export const registryOver = (host: ProjectRegistryHost): SessionProjects['registry'] => new ProjectRegistry(host, () => ({ forgetProject: () => {}, workspace: () => { throw new Error('no workspace in this test') } }))

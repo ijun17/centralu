@@ -15,7 +15,7 @@ vi.mock('../../../store/store.js', async (importOriginal) => {
 })
 vi.mock('../../../components/Modal.jsx', () => ({ Modal: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
 
-const { ConfirmHandoff, KeepNote, heirOf } = await import('./ConfirmHandoff.jsx')
+const { ConfirmHandoff, KeepNote, firstHeir, heirOf } = await import('./ConfirmHandoff.jsx')
 
 const render = (over: Partial<Parameters<typeof ConfirmHandoff>[0]> = {}) =>
   renderToStaticMarkup(
@@ -75,6 +75,15 @@ describe('the handoff dialog defaults (#1477)', () => {
     expect(heirOf(named('claude', 'grok'), 'codex', 'claude')).toBe('grok')
     expect(heirOf(named('claude'), 'codex', 'claude')).toBe('claude')
     expect(heirOf([], 'codex', 'claude')).toBeNull()
+  })
+
+  it('picks at first, for the dialog and for the one press of a note, the same tool, or another where that one is stuck or not run (#3363)', () => {
+    const named = (...n: string[]) => n.map((name) => ({ name }))
+    expect(firstHeir(named('claude', 'codex'), 'codex', false)).toBe('codex')
+    expect(firstHeir(named('claude', 'codex'), 'claude', true)).toBe('codex')
+    expect(firstHeir(named('claude'), 'claude', true)).toBe('claude')
+    expect(firstHeir(named('claude', 'codex'), 'gone', false)).toBe('claude')
+    expect(firstHeir([], 'claude', false)).toBeNull()
   })
 
   it('starts on for a dead session too, with the note from the record', () => {

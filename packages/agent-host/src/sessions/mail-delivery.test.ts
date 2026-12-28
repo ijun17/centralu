@@ -292,9 +292,8 @@ describe("the person's own mail stands in the conversation when it is sent (#336
     await w.mgr.tenure.disposeAll()
     const next = testHost(w.store, w.adapters, () => {})
     const again = wireHostMail(next, w.store, { now: () => clock.t })
-    await settle()
+    await vi.waitFor(() => expect(handleOf(id).sent.at(-1)).toContain(mailed.id))
     again.delivery.stop()
-    expect(handleOf(id).sent.at(-1)).toContain(mailed.id)
     expect(words(id).filter((t) => t === mailed.id)).toHaveLength(1)
   })
 
@@ -328,8 +327,7 @@ describe("the person's own mail stands in the conversation when it is sent (#336
     expect(w.mgr.table.sessionInfo(id)).toMatchObject({ tool: 'codex', externalId: null })
     const mailed = send(PERSON, id, 'go on')
     expect(words(id).at(-1)).toBe(mailed.id)
-    await settle()
-    expect(read.row(mailed.id, addressOf(id))).toMatchObject({ deliveredAt: expect.any(Number), lastError: null })
+    await vi.waitFor(() => expect(read.row(mailed.id, addressOf(id))).toMatchObject({ deliveredAt: expect.any(Number), lastError: null }))
     expect(w.codexAdapter.handleOf(id)!.sent.at(-1)).toContain(mailed.id)
   })
 })
@@ -405,8 +403,10 @@ describe('a mail given to a turn that runs, to a tool that tells when it read it
     handleOf(id).emitEvent({ type: 'error', sessionId: id, error: { code: 'adapter_crashed', message: 'the process ended', retryable: true } })
     expect(deliveredAt(m1.id)).toBeNull()
     await handOver(id)
+    await vi.waitFor(() => {
+      for (const mail of [m1, m2]) expect(handleOf(id).sent.join('\n')).toContain(mail.id)
+    })
     expect(inputs).toHaveLength(1)
-    for (const mail of [m1, m2]) expect(handleOf(id).sent.join('\n')).toContain(mail.id)
     expect(mailLines(id).map((l) => (l.payload as { mail: unknown }).mail)).toEqual([[{ messageId: m1.id }], [{ messageId: m2.id }]])
   })
 

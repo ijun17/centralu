@@ -103,6 +103,14 @@ export class TerminalService {
     this.byCwd.delete(cwd)
   }
 
+  moveCwd(from: string, to: string): void {
+    const moved = this.byCwd.get(from)
+    if (!moved) return
+    for (const e of moved) e.cwd = to
+    this.byCwd.delete(from)
+    this.byCwd.set(to, moved)
+  }
+
   snapshot(): EndedTerminal[] {
     return [...this.byId.values()].map((e) => ({ cwd: e.cwd, cols: e.cols, rows: e.rows }))
   }

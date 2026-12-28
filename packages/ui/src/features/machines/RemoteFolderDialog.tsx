@@ -1,4 +1,4 @@
-import { errorMessage } from '@cc/protocol/client'
+import { errorMessage, type ProjectInfo } from '@cc/protocol/client'
 import { useState } from 'react'
 import { useStore } from '../../store/store.js'
 import { useMachineName } from '../../store/selectors.js'
@@ -6,18 +6,18 @@ import { Dialog } from '../../components/Dialog.jsx'
 import { Button } from '../../components/Button.jsx'
 import { TextField } from '../../components/TextField.jsx'
 
-export function AddRemoteProjectDialog({ machine, onClose }: { machine: string; onClose: () => void }) {
+export function RemoteFolderDialog({ machine, project, onClose }: { machine: string; project?: ProjectInfo; onClose: () => void }) {
   const name = useMachineName(machine)
-  const addProject = useStore((s) => s.addProject)
   const [path, setPath] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const add = async () => {
-    if (!path.trim()) return
+    const at = path.trim()
+    if (!at) return
     setBusy(true)
     setError(null)
     try {
-      await addProject(path.trim(), machine)
+      await (project ? useStore.getState().setProjectFolder(project.id, at) : useStore.getState().addProject(at, machine))
       onClose()
     } catch (err) {
       setError(errorMessage(err))
@@ -29,7 +29,7 @@ export function AddRemoteProjectDialog({ machine, onClose }: { machine: string; 
     <Dialog
       title={
         <>
-          Add a project <span className="text-ink-faint">·</span> <span className="text-ink-muted">{name}</span>
+          {project ? "Choose the project's folder" : 'Add a project'} <span className="text-ink-faint">·</span> <span className="text-ink-muted">{name}</span>
         </>
       }
       onClose={onClose}
@@ -37,13 +37,13 @@ export function AddRemoteProjectDialog({ machine, onClose }: { machine: string; 
       error={error}
       errorTestId="add-remote-project-error"
       action={
-        <Button type="submit" variant="primary" disabled={!path.trim()} busy={busy} busyText="Adding…" data-testid="add-remote-project-confirm">
-          Add project
+        <Button type="submit" variant="primary" disabled={!path.trim()} busy={busy} busyText={project ? 'Choosing…' : 'Adding…'} data-testid="add-remote-project-confirm">
+          {project ? 'Choose folder' : 'Add project'}
         </Button>
       }
       testId="add-remote-project-dialog"
     >
-      <p>A folder on {name}. Its agents, files and terminals run there.</p>
+      <p>{project ? `Where ${project.name} is now` : 'A folder'} on {name}. Its agents, files and terminals run there.</p>
       <TextField
         label="Folder"
         hint={`its path on ${name}, as that machine writes it`}

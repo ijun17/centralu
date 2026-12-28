@@ -6,8 +6,9 @@ import { coalescedRead } from './single-flight.js'
 import { machinesHoldingMirror } from './machines.js'
 import { inOrder, omitKey, stillInOrder } from './patch.js'
 import { machineNameOf } from './names.js'
+import { sessionOnScreen } from './screens.js'
 
-const PROJECT_SETTING_KEYS = ['trusted', 'commands', 'worktreeSetup', 'worktreeManager', 'defaultTool', 'defaultModels'] as const satisfies readonly (keyof ProjectInfo)[]
+const PROJECT_SETTING_KEYS = ['path', 'name', 'trusted', 'commands', 'worktreeSetup', 'worktreeManager', 'defaultTool', 'defaultModels'] as const satisfies readonly (keyof ProjectInfo)[]
 
 const projectWrites = { clock: 0, flying: new Map<string, number>(), last: new Map<string, number>(), held: new Set<string>() }
 
@@ -26,8 +27,9 @@ export async function writingProject<T>(projectId: string, refresh: () => void, 
   }
 }
 
-function applyProjects({ list, began }: { list: ProjectInfo[]; began: number }, set: StoreSet): boolean {
+function applyProjects({ list, began }: { list: ProjectInfo[]; began: number }, set: StoreSet, get: StoreGet): boolean {
   let again = false
+  const before = get().projects
   set((s) => {
     const next = { ...s.projects }
     let changed = false
@@ -38,7 +40,7 @@ function applyProjects({ list, began }: { list: ProjectInfo[]; began: number }, 
         changed = true
         continue
       }
-      const known = (cur.gitUnread || cur.git?.unknown) && !p.gitUnread ? withGit(cur, p.git) : cur
+      const known = (cur.gitUnread || cur.git?.unknown || cur.folderMissing !== p.folderMissing) && !p.gitUnread ? withGit(cur, p) : cur
       if (known !== cur) {
         next[p.id] = known
         changed = true
@@ -47,13 +49,18 @@ function applyProjects({ list, began }: { list: ProjectInfo[]; began: number }, 
         if (projectWrites.flying.has(p.id)) projectWrites.held.add(p.id)
         else if ((projectWrites.last.get(p.id) ?? 0) > began) again = true
         else {
-          next[p.id] = { ...known, ...Object.fromEntries(PROJECT_SETTING_KEYS.map((k) => [k, p[k]])) }
+          next[p.id] = p.path !== cur.path ? p : { ...known, ...Object.fromEntries(PROJECT_SETTING_KEYS.map((k) => [k, p[k]])) }
           changed = true
         }
       }
     }
     return changed ? { projects: next } : {}
   })
+  for (const { id, path } of Object.values(get().projects)) {
+    if (!before[id] || before[id]?.path === path) continue
+    get().refreshProjectGit(id)
+    for (const x of Object.values(get().sessions)) if (x.projectId === id && !x.worktree && sessionOnScreen(get(), x.id)) void get().wake(x.id)
+  }
   return again
 }
 
@@ -76,12 +83,13 @@ export async function readProjectGit(projectId: string, set: StoreSet, get: Stor
     const cur = s.projects[projectId]
     if (!read && !cur?.gitUnread) return {}
     const git = read ? read.git : { isRepo: true, branch: '', changedFiles: 0, unknown: true }
-    if (!cur || (!cur.gitUnread && (sameGit(cur.git, git) || (git?.unknown && cur.git)))) return {}
-    return { projects: { ...s.projects, [projectId]: withGit(cur, git) } }
+    const folderMissing = read ? read.folderMissing : cur?.folderMissing
+    if (!cur || (!cur.gitUnread && folderMissing === cur.folderMissing && (sameGit(cur.git, git) || (git?.unknown && cur.git)))) return {}
+    return { projects: { ...s.projects, [projectId]: withGit(cur, { git, folderMissing }) } }
   })
 }
 
-const withGit = ({ gitUnread: _read, ...p }: ProjectInfo, git: ProjectInfo['git']): ProjectInfo => ({ ...p, git })
+const withGit = ({ gitUnread: _read, ...p }: ProjectInfo, { git, folderMissing }: Pick<ProjectInfo, 'git' | 'folderMissing'>): ProjectInfo => ({ ...p, git, folderMissing })
 
 function sameGit(a: ProjectInfo['git'], b: ProjectInfo['git']): boolean {
   if (a === b) return true
@@ -100,6 +108,7 @@ type ProjectActions = Pick<
   AppState,
   | 'setWorktreeTrunk'
   | 'addProject'
+  | 'setProjectFolder'
   | 'createProject'
   | 'refreshProjects'
   | 'answerTrustAsk'
@@ -146,6 +155,11 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     return p
   },
 
+  async setProjectFolder(projectId, path) {
+    await get().platform?.projects.setFolder({ projectId, path })
+    await get().refreshProjects()
+  },
+
   async createProject(name, parent, machine, source) {
     const p = await get().platform!.projects.create({ name, parent, machine, source })
     set((s) => joinProject(s, p))
@@ -160,7 +174,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
         const began = projectWrites.clock
         return { list: await platform.projects.list(), began }
       },
-      (read) => applyProjects(read, set),
+      (read) => applyProjects(read, set, get),
     )
   },
 

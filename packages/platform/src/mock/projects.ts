@@ -87,6 +87,18 @@ export class ProjectsMock {
       this.projectStore.list.push(info)
       return info
     },
+    setFolder: async ({ projectId, path }) => {
+      const at = this.projectStore.list.findIndex((x) => x.id === projectId)
+      const current = this.projectStore.list[at]
+      if (!current) throw projectNotFound(projectId)
+      const other = this.projectStore.list.find((p) => p.path === path && p.machine === current.machine)
+      if (other) throw mockError(`${path} is already the project ${other.name}`)
+      const { folderMissing: _found, ...kept } = current
+      const moved = { ...kept, path, name: osPathBaseName(path) || path }
+      this.projectStore.list[at] = moved
+      this.emit({ type: 'projects_changed' })
+      return this.projectStore.withGit(moved)
+    },
     setTrusted: async ({ projectId, trusted }) => {
       const at = this.projectStore.list.findIndex((x) => x.id === projectId)
       const current = this.projectStore.list[at]

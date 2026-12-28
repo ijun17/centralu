@@ -6,6 +6,8 @@ import { temporaryFolder } from '../adapters/frames/replay.test-helpers.js'
 import { forAll, type Rng } from '../property.test-helpers.js'
 import { acpAdapter, claudeSdk, standing, tellsTo, tools } from './message-fate.test-helpers.js'
 
+vi.mock('../dev-services/path-guard.js', async (original) => ({ ...(await original<typeof import('../dev-services/path-guard.js')>()), folderMissing: async () => false }))
+
 vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({ ...(await original<object>()), ...claudeSdk() }))
 vi.mock('../adapters/codex/client.js', async () => ({ CodexClient: (await import('./message-fate.test-helpers.js')).CodexServer }))
 

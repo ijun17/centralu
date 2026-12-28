@@ -52,6 +52,7 @@ export const ProjectInfo = z.object({
     .nullable()
     .default(null),
   gitUnread: z.literal(true).optional(),
+  folderMissing: z.literal(true).optional().catch(undefined),
   ...machineField,
   unreachable: z.boolean().optional(),
 })

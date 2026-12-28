@@ -6,8 +6,8 @@ import { assistantPanelShown } from '../../store/assistant-sessions.js'
 import { newSessionProjectOf, useStore, type AppState } from '../../store/store.js'
 import { useAppCatalog } from '../../store/app-catalog.js'
 import { projectLabelOf } from '../../store/names.js'
-import { addPickedFolder } from '../../app/addPickedFolder.js'
-import { AddRemoteProjectDialog } from '../machines/AddRemoteProjectDialog.jsx'
+import { pickFolder } from '../../app/pickFolder.js'
+import { RemoteFolderDialog } from '../machines/RemoteFolderDialog.jsx'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useNavShortcut, useShortcut } from '../../app/shortcut.js'
 import { Kbd } from '../../components/primitives.jsx'
@@ -123,7 +123,7 @@ export function CommandPalette() {
       { kind: 'action', id: 'assistant', label: 'Assistant', sub: 'The conversation that directs your sessions', run: () => void useStore.getState().openAssistant() },
       { kind: 'action', id: 'grid', label: 'Grid', sub: 'Sessions and mini apps side by side', run: () => useStore.getState().setView('grid') },
       { kind: 'action', id: 'report', label: 'Report', sub: 'The HTML reports agents made', run: () => useStore.getState().openReport(null) },
-      { kind: 'action', id: 'add-project', label: 'Add a project', sub: 'A folder on this computer', run: () => void addPickedFolder(platform) },
+      { kind: 'action', id: 'add-project', label: 'Add a project', sub: 'A folder on this computer', run: () => void pickFolder(platform) },
       ...Object.entries(machines)
         .filter(([, m]) => m.status === 'connected')
         .map<Item>(([id, m]) => ({ kind: 'action', id: `add-project-${id}`, label: 'Add a project', sub: `A folder on ${m.name}`, run: () => setAddingOn(id) })),
@@ -267,7 +267,7 @@ export function CommandPalette() {
     window.addEventListener('resize', read)
     return () => window.removeEventListener('resize', read)
   }, [shown])
-  const adding = addingOn && <AddRemoteProjectDialog machine={addingOn} onClose={() => setAddingOn(null)} />
+  const adding = addingOn && <RemoteFolderDialog machine={addingOn} onClose={() => setAddingOn(null)} />
   if (!shown) return adding || null
 
   return (

@@ -62,6 +62,8 @@ function wakeRefused(f: WakeRefused): string {
       return `${f.tool} does not support resume`
     case 'lostId':
       return 'Lost this session\'s resume id — the history is still readable, and you can continue in a new session'
+    case 'gone':
+      return `${f.tool} has no record of this conversation any more. The history kept here is still readable, and you can continue in a new session`
     case 'noProject':
       return 'Project not found'
     case 'held':
