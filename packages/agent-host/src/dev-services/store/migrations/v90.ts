@@ -7,6 +7,7 @@ export class StepsV90 extends MigrationRange {
         to: 90,
         breaksOlderReaders: false,
         run: () => {
+          if (!this.hasColumn('sessions', 'last_read_seq')) return
           this.db.exec(`
             UPDATE sessions SET interruption = json_set(interruption, '$.seen', json('true'))
             WHERE json_valid(interruption) AND state NOT IN ('working', 'waiting_approval')

@@ -59,9 +59,7 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
 - **What is left of sessions counting their rows as read** (now [seen](domain-model.md)): a computer on a build up to
   0.1.0-beta.116 lists `lastReadSeq`, and the hub drops it from its copy when it hears a stop, or a window or hub of such
   a build would take that stop as seen (`links/session-mirror.ts`). `sessions.markRead` still carries `seq`, which those
-  builds require; only `at` marks a stop. Both go once `MIN_SUPPORTED_VERSION` is a later build. The column
-  `last_read_seq`, which they read, says nothing since step 90 turned it into `seen` and set it to 0; it goes in a contract
-  step one release after that step.
+  builds require; only `at` marks a stop. Both go once `MIN_SUPPORTED_VERSION` is a later build.
   Guard: `links/linked-mirror-state.test.ts`, `store-step-90.test.ts`; `seq` UNGUARDED.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
