@@ -45,7 +45,6 @@ export type SessionSummary = {
   agentVersion: string | null
   thinking: boolean
   plan: { text: string; status: 'pending' | 'inProgress' | 'completed' }[] | null
-  startedFromHub?: boolean
   appId: string | null
   askedBy?: string | null
   machine?: string | null

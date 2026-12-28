@@ -1,4 +1,3 @@
-import { sameApp, appKeyOf } from '@cc/protocol'
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import type { MiniappLifecycle } from './miniapp-lifecycle.js'
@@ -6,7 +5,7 @@ import type { MiniappEntry, Blocker, OpenRun } from './miniapp-entry.js'
 import type { MiniappProcess } from '../process/miniapp-process.js'
 import { isTooLarge, toolAnswerTooLarge } from '../process/large-answer.js'
 import { chainStart } from './chain-start.js'
-import { RUN_META, type AgentCaller, type CallOrigin } from '../rules/broker-terms.js'
+import { RUN_META, type CallOrigin } from '../rules/broker-terms.js'
 import type { NewError } from './errors.js'
 import { NOTICE_META } from './notices.js'
 import type { MiniappRef } from '../rules/ref.js'
@@ -44,25 +43,6 @@ export class MiniappCalls {
       run = run.caller.kind === 'app' ? this.openRuns.get(run.caller.parentRunId) : undefined
     }
     return path
-  }
-
-  agentCallers(ref: MiniappRef, seen = new Set<string>()): AgentCaller[] {
-    const key = appKeyOf(ref)
-    if (seen.has(key)) return []
-    seen.add(key)
-    const out: AgentCaller[] = []
-    for (const run of this.openRuns.values()) {
-      if (!sameApp(run.entry.ref, ref)) continue
-      const c = run.caller
-      if (c.kind === 'hook') out.push(c.sessionId ? { kind: 'session', sessionId: c.sessionId } : { kind: 'unknown' })
-      else if (c.kind === 'session') out.push({ kind: 'session', sessionId: c.sessionId })
-      else if (c.kind === 'view') out.push(c.sessionId ? { kind: 'session', sessionId: c.sessionId } : { kind: 'person' })
-      else {
-        const parent = this.openRuns.get(c.parentRunId)
-        out.push(...(parent ? this.agentCallers(parent.entry.ref, seen) : [{ kind: 'unknown' as const }]))
-      }
-    }
-    return out
   }
 
   chainOrigin(runId: string): CallOrigin | null {

@@ -56,18 +56,9 @@ export function usesShippedConpty(platform: Platform = HOST_PLATFORM): boolean {
   return platform === 'win32'
 }
 
-export function systemSettingsFolder(app: string, env: Readonly<Record<string, string | undefined>> = process.env, platform: Platform = HOST_PLATFORM): string {
-  if (platform === 'win32') return win32.join(env.ProgramData || 'C:\\ProgramData', app)
-  return platform === 'darwin' ? `/Library/Application Support/${app}` : `/etc/${app}`
-}
-
 export function xdgDataFile(segments: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env, home: string = homedir(), platform: Platform = HOST_PLATFORM): string {
   const path = pathRules(familyOf(platform))
   return path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), ...segments)
-}
-
-export function openCodeMatchesAnyCase(platform: Platform = HOST_PLATFORM): boolean {
-  return platform === 'win32'
 }
 
 export function programFile(name: string, platform: Platform = HOST_PLATFORM): string {

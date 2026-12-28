@@ -120,7 +120,6 @@ export class Miniapps {
         called: (id) => [...this.scopes.values()].flatMap(({ apps }) => [...apps.values()]).filter((e) => e.scope.trusted && e.ref.appId === id).map(miniappOf),
         name: (ref) => this.find(ref)?.manifest?.name ?? ref.appId,
         redactor: (ref) => this.startEnv.masker(ref),
-        agentCallers: (ref) => this.calls.agentCallers(ref),
         chain: (runId) => this.calls.chainOf(runId),
         call: (ref, tool, args, caller, opts) => this.call(ref, tool, args, caller, opts),
         noticeSession: (ref, address) => this.notices.open(this.startEnv.appKey(ref), address),

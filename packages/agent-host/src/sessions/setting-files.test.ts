@@ -168,7 +168,7 @@ async function appAgent(tool: ToolName): Promise<string> {
   const adapter = adapters.get(tool)!
   adapter.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
   vi.spyOn(mgr.mail.view, 'appMail').mockReturnValue('m_task')
-  const { sessionId } = await mgr.appsModule.sessions.startAppAgent({ app: { projectId, appId: 'notes' }, appName: 'App notes', tool, task: 'look around', callers: [{ kind: 'person' }] })
+  const { sessionId } = await mgr.appsModule.sessions.startAppAgent({ app: { projectId, appId: 'notes' }, appName: 'App notes', tool, task: 'look around' })
   return sessionId
 }
 

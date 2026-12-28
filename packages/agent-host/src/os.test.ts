@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commandInterpreter, openCodeMatchesAnyCase, xdgDataFile, powershell, systemSettingsFolder, systemTool } from './os.js'
+import { commandInterpreter, xdgDataFile, powershell, systemTool } from './os.js'
 
 describe('a Windows system program', () => {
   it('is under %SystemRoot%\\System32 when SystemRoot is a whole path from a drive', () => {
@@ -19,15 +19,6 @@ describe('a Windows system program', () => {
   })
 })
 
-describe('systemSettingsFolder', () => {
-  it("is each OS's folder for every user's settings", () => {
-    expect(systemSettingsFolder('opencode', { ProgramData: 'D:\\Data' }, 'win32')).toBe('D:\\Data\\opencode')
-    expect(systemSettingsFolder('opencode', {}, 'win32')).toBe('C:\\ProgramData\\opencode')
-    expect(systemSettingsFolder('opencode', {}, 'darwin')).toBe('/Library/Application Support/opencode')
-    expect(systemSettingsFolder('opencode', {}, 'linux')).toBe('/etc/opencode')
-  })
-})
-
 describe('xdgDataFile (#2462)', () => {
   const FILE = ['app', 'auth.json']
 
@@ -41,13 +32,5 @@ describe('xdgDataFile (#2462)', () => {
     expect(xdgDataFile(FILE, {}, '/home/p', 'linux')).toBe('/home/p/.local/share/app/auth.json')
     expect(xdgDataFile(FILE, {}, '/Users/p', 'darwin')).toBe('/Users/p/.local/share/app/auth.json')
     expect(xdgDataFile(FILE, { APPDATA: 'D:\\Roaming', XDG_DATA_HOME: '' }, 'C:\\Users\\p', 'win32')).toBe('C:\\Users\\p\\.local\\share\\app\\auth.json')
-  })
-})
-
-describe('openCodeMatchesAnyCase', () => {
-  it('is Windows only, as OpenCode 1.19.4 builds its match', () => {
-    expect(openCodeMatchesAnyCase('win32')).toBe(true)
-    expect(openCodeMatchesAnyCase('darwin')).toBe(false)
-    expect(openCodeMatchesAnyCase('linux')).toBe(false)
   })
 })
