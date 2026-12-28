@@ -73,6 +73,19 @@ describe('codex stop — must point at the running turn to work', () => {
     expect(h.stopping!()).toBe(false)
   })
 
+  it('a turn Codex begins with no message sent (a goal goes on) is work, Stop ends it, and its end is said once (#3400)', async () => {
+    const events: NormalizedEvent[] = []
+    const h = await session(events)
+    state.handlers!.onNotification({ method: 'turn/started', params: { threadId: 't1', turn: { id: 'own-1' } } })
+    expect(events.filter((e) => e.type === 'state_change').map((e) => e.state)).toEqual(['working'])
+
+    h.interrupt()
+    expect(interrupts()[0]?.params).toEqual({ threadId: 't1', turnId: 'own-1' })
+    state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'own-1', status: 'interrupted' } } })
+    expect(events.filter((e) => e.type === 'state_change').map((e) => e.state)).toEqual(['working', 'waiting_input'])
+    expect(h.stopping!()).toBe(false)
+  })
+
   it('stops even when the response arrives before the notification — the case of pressing it very quickly', async () => {
     state.startTurnId = 'turn-9'
     const h = await session()
