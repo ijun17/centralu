@@ -465,10 +465,10 @@ class AcpWire implements ToolWire {
     this.conn.notify('session/cancel', { sessionId: this.conversation })
   }
 
-  private refusedEnding({ words, limit }: Refusal, stopAsked: boolean): TurnEnding {
+  private refusedEnding({ words, limit, resetLater }: Refusal, stopAsked: boolean): TurnEnding {
     const error = { code: 'internal' as const, message: words, retryable: false }
     if (stopAsked) return { how: 'failed', error, inputError: new Error(words) }
-    return { how: 'failed', error: { ...error, data: limit }, inputError: new Error(words) }
+    return { how: 'failed', error: { ...error, data: limit }, inputError: new Error(words), ...(resetLater ? { resetLater: resetLater() } : {}) }
   }
 
   private async prompt(turn: Turn): Promise<void> {

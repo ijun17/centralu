@@ -15,7 +15,7 @@ export type TurnInput = {
 export type TurnEnding =
   | { how: 'complete' }
   | { how: 'interrupted' }
-  | { how: 'failed'; error: ProtocolErrorOf; inputError: Error | null }
+  | { how: 'failed'; error: ProtocolErrorOf; inputError: Error | null; resetLater?: Promise<string | undefined> }
 
 export interface RunningTurn {
   readonly stopAsked: boolean

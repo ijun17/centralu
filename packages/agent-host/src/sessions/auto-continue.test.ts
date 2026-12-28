@@ -4,9 +4,9 @@ import { RpcError } from '../adapters/acp/connection.js'
 import { resultEvents } from '../adapters/claude/turn-ending.js'
 import { turnError } from '../adapters/codex/model-rejected.js'
 import { recordedNotifications } from '../adapters/codex/recorded.test-helpers.js'
-import type { AgentAdapter } from '../adapters/contract.js'
+import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
 import { grokFailure } from '../adapters/grok/shape.js'
-import { openCodeRefusal } from '../adapters/opencode/refusal.js'
+import { openCodeRefusals } from '../adapters/opencode/refusal.js'
 import { LIMIT_NOTE, NETWORK_NOTE } from '../adapters/input-receipts.js'
 import { usageLimit } from '../adapters/usage-limit.js'
 import { MAIL_ACCEPT_MS } from '../mail/mail.test-helpers.js'
@@ -578,7 +578,7 @@ const claude = (result: string): Failure => {
 const acp = (message: string, data: unknown): Failure => ({ code: 'internal', message, retryable: true, ...(data ? { data } : {}) })
 const openCode = (words: string): Failure => {
   const line = `message="stream error" providerID=opencode-go modelID=m session.id=${OPENCODE_ID} small=false agent=build error.error="AI_APICallError: ${words}"`
-  const refusal = openCodeRefusal(line, OPENCODE_ID)
+  const refusal = openCodeRefusals(async () => NO_LIMITS)(line, OPENCODE_ID)
   return acp(words, refusal?.limit)
 }
 const grok = (code: number, data?: unknown): Failure => acp('Rate limited', grokFailure(new RpcError(code, 'Rate limited', data)))

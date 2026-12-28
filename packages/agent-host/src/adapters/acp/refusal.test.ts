@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AdapterCapabilities, NormalizedEvent } from '@cc/protocol'
 import { AcpAdapter } from './adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type PeerScript } from './fake-peer.test-helpers.js'
-import type { AcpProfile, AcpToolShape } from './profile.js'
+import type { AcpProfile, AcpToolShape, Refusal } from './profile.js'
 
 const SID = 'ses-a'
 
@@ -10,9 +10,9 @@ class FakeAdapter extends AcpAdapter {
   readonly tool = 'fake'
 }
 
-const refusalOf: NonNullable<AcpToolShape['refusalOf']> = (line, conversation) => {
+const refusing = (resetLater?: Refusal['resetLater']): NonNullable<AcpToolShape['refusalOf']> => (line, conversation) => {
   const words = conversation === SID ? /^refused: (.+)$/.exec(line)?.[1] : undefined
-  return words ? { words, limit: { reason: 'usage_limit' } } : null
+  return words ? { words, limit: { reason: 'usage_limit' }, ...(resetLater ? { resetLater } : {}) } : null
 }
 
 const profile: AcpProfile = {
@@ -22,7 +22,7 @@ const profile: AcpProfile = {
   launch: async () => ({ command: 'fake', args: ['acp'] }),
   detect: async () => ({ tool: 'fake', installed: true, loggedIn: true, detail: '' }),
   installedVersion: async () => '0.0.1',
-  shape: { refusalOf },
+  shape: { refusalOf: refusing() },
 }
 
 const script: PeerScript = (method) => {
@@ -137,5 +137,70 @@ describe('a provider refusal the tool only retries quietly', () => {
     }
     expect(await said(false)).toEqual({ reason: 'usage_limit' })
     expect(await said(true)).toBeUndefined()
+  })
+})
+
+describe('the reset that a refused turn learns after its end', () => {
+  const AT = '2030-01-01T12:00:00.000Z'
+  const isReport = (e: NormalizedEvent) => e.type === 'limit_reached'
+
+  async function refused() {
+    let answer: (at: string | undefined) => void = () => {}
+    const read = new Promise<string | undefined>((resolve) => (answer = resolve))
+    const w = await start({ ...profile, shape: { refusalOf: refusing(() => read) } })
+    w.handle.send('hello')
+    await w.peer().next(isPrompt)
+    w.peer().stderr.write('refused: Free usage limit reached\n')
+    await w.peer().next((m) => m.method === 'session/cancel')
+    w.peer().release('session/prompt', { result: { stopReason: 'cancelled' } })
+    await w.event(isError)
+    const learns = async (at: string | undefined) => {
+      answer(at)
+      await read
+      await new Promise((r) => setImmediate(r))
+    }
+    const again = async () => {
+      w.handle.send('again')
+      await w.peer().next((m) => isPrompt(m) && JSON.stringify(m).includes('again'))
+    }
+    return { ...w, learns, again }
+  }
+
+  it('comes as a limit report while the stop stands, not when the read finds none, and not in a new turn, after one, or once the session is closed, as a switch to another tool closes it', async () => {
+    const w = await refused()
+    await w.learns(AT)
+    expect(w.events.filter(isReport)).toEqual([{ type: 'limit_reached', sessionId: 's1', resumeAt: AT }])
+    const none = await refused()
+    await none.learns(undefined)
+    expect(none.events.some(isReport)).toBe(false)
+
+    const unread = await start({ ...profile, shape: { refusalOf: refusing(() => Promise.reject(new Error('no usage'))) } })
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    unread.handle.send('hello')
+    await unread.peer().next(isPrompt)
+    unread.peer().stderr.write('refused: Free usage limit reached\n')
+    await unread.peer().next((m) => m.method === 'session/cancel')
+    unread.peer().release('session/prompt', { result: { stopReason: 'cancelled' } })
+    await unread.event(isError)
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(expect.stringContaining('could not be read'), expect.any(Error)))
+    logged.mockRestore()
+    expect(unread.events.some(isReport)).toBe(false)
+
+    const running = await refused()
+    await running.again()
+    await running.learns(AT)
+    expect(running.events.some(isReport)).toBe(false)
+
+    const over = await refused()
+    await over.again()
+    over.peer().release('session/prompt', { result: { stopReason: 'end_turn' } })
+    await over.event((e) => e.type === 'turn_complete')
+    await over.learns(AT)
+    expect(over.events.some(isReport)).toBe(false)
+
+    const closed = await refused()
+    await closed.handle.dispose()
+    await closed.learns(AT)
+    expect(closed.events.some(isReport)).toBe(false)
   })
 })
