@@ -286,8 +286,8 @@ MCP server. A person uses it through its screen, and agents call the same tools.
 # Approvals
 Agents work without asking before a command, an edit or a mini app's tool. Claude Code runs with bypass
 permissions, Codex with no sandbox and no permission prompts.
-- Where the person's own settings of a tool still ask about an action, it is refused, and a line in the
-  conversation says so.
+- Where the person's own settings of a tool still ask about an action, Claude Code and Codex are refused
+  it and told why; the other tools are allowed it. To forbid an action, the person denies it there.
 - Centralu asks the person on a card before what cannot be undone or widens what runs, such as deleting
   for good, trusting a project, and linking, installing or removing a machine: y (allow) / n (deny).
 - Only the person answers a card, and an agent's own questions.
