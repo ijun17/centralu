@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { errorMessage } from '@cc/protocol'
 import type { AgentProcess } from '../contract.js'
 import { logToolStderr, stopToolProcess } from '../core/tool-process.js'
-import { PendingRequests } from '@cc/common'
+import { PendingRequests, type Answered } from '@cc/common'
 import { lineSplitter } from '../../transport/json-lines.js'
 
 export type RpcId = string | number
@@ -111,11 +111,14 @@ export class AcpConnection {
   }
 
   request(method: string, params: unknown, timeoutMs = 120_000): Promise<unknown> {
-    if (this.closed) return Promise.reject(new Error(`${this.label} has already exited`))
+    return new Promise((resolve, reject) => this.ask(method, params, timeoutMs, { resolve, reject }))
+  }
+
+  ask(method: string, params: unknown, timeoutMs: number, answered: Answered): void {
+    if (this.closed) return answered.reject(new Error(`${this.label} has already exited`))
     const id = String(this.nextId++)
-    const answer = this.pending.wait(id, timeoutMs, `No response for ${method}`)
+    this.pending.hold(id, timeoutMs, `No response for ${method}`, answered)
     this.write({ jsonrpc: '2.0', id, method, params })
-    return answer
   }
 
   notify(method: string, params: unknown): void {

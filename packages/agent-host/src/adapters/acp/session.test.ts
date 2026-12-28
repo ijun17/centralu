@@ -1016,6 +1016,21 @@ describe('model and effort selection in ACP session', () => {
     expect(peer.methods()).not.toContain('session/prompt')
   })
 
+  it('a message that waits for a turn is not sent to an agent whose sign-in is lost, and goes back', async () => {
+    let signIn = () => {}
+    const w = world(base, {}, { ...profile, launch: async () => ({ command: 'fake', args: ['acp'], signInWanted: { watch: (wanted) => void (signIn = wanted), remove: async () => {} } }) })
+    const s = await w.start()
+    s.send('one')
+    const peer = w.peers[0]!
+    await peer.next(isPrompt)
+    s.send('two', { words: 'two', origin: { kind: 'human' } })
+    signIn()
+    expect(await w.event((e) => e.type === 'error')).toMatchObject({ error: { code: 'not_logged_in' } })
+    await s.dispose()
+    expect(peer.methods().filter((m) => m === 'session/prompt')).toHaveLength(1)
+    expect(w.events.filter((e) => e.type === 'notice')).toEqual([expect.objectContaining({ undelivered: ['two'] })])
+  })
+
   it('a pick made while the prompt waits on an earlier one is waited for too', async () => {
     const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
     const w = world(holdSet, {}, modelProfile)

@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { asObj, jsonObject } from '../../kernel/json-value.js'
 import { isAcpToolKind } from '../acp/normalize.js'
-import type { RpcError } from '../acp/connection.js'
-import type { ToolCallFields } from '../acp/wire.js'
+import { RpcError } from '../acp/connection.js'
+import { PromptResult, type ToolCallFields } from '../acp/wire.js'
 import { RATE_LIMITED } from '../overloaded.js'
 import { usageLimit } from '../usage-limit.js'
-import type { AcpQuestions, TurnFailure } from '../acp/profile.js'
+import type { AcpQuestions, AgentTurn, TurnFailure } from '../acp/profile.js'
 import type { McpCall } from '../tool-titles.js'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { centraluToolOfName, Question } from '@cc/protocol'
@@ -97,6 +97,20 @@ export function grokWithdrawnCall(method: string, params: unknown): string | nul
   return method === '_x.ai/session_notification' ? (Resolved.safeParse(params).data?.update.tool_call_id ?? null) : null
 }
 
+const Completed = z.object({ sessionUpdate: z.literal('turn_completed'), prompt_id: z.string(), stop_reason: z.string().catch('end_turn'), usage: PromptResult.shape.usage.catch(undefined), error: z.object({ code: z.number(), message: z.string(), data: z.unknown().optional() }).nullish().catch(null) })
+const Runs = z.object({ sessionId: z.string(), runningPromptId: z.string().nullish(), update: Completed.optional() })
+
+export function grokTurn(method: string, params: unknown): AgentTurn | null {
+  const read = method === '_x.ai/queue/changed' || method === '_x.ai/session_notification' ? Runs.safeParse(params).data : null
+  if (!read) return null
+  const { sessionId: conversation, runningPromptId, update } = read
+  if (!update) return { conversation, runs: runningPromptId ?? null }
+  const { prompt_id: ended, stop_reason: stopReason, usage, error } = update
+  return { conversation, runs: null, ended, how: error ? new RpcError(error.code, error.message, error.data) : { stopReason, usage } }
+}
+
+export const GROK_STOP = { cancelTrigger: 'stop' }
+
 export const GROK_OWN_NOTIFICATIONS: readonly string[] = [
   '_x.ai/announcements/update',
   '_x.ai/mcp/init_progress',
@@ -111,4 +125,6 @@ export const GROK_OWN_NOTIFICATIONS: readonly string[] = [
   '_x.ai/session_notification',
   '_x.ai/sessions/changed',
   '_x.ai/settings/update',
+  '_x.ai/task_backgrounded',
+  '_x.ai/task_completed',
 ]

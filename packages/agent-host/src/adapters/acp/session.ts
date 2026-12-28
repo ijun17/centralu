@@ -16,7 +16,7 @@ import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError
 import { KNOWN_UPDATES } from './known-updates.js'
 import { currentEffortOf, currentModelOf, effortOptionOf } from './models.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
-import { readToolCall, type AcpToolShape, type Refusal, type SignInWanted } from './profile.js'
+import { readToolCall, type AcpToolShape, type AgentTurn, type Refusal, type SignInWanted } from './profile.js'
 import { KEPT_REPLAY_LINES, ReplayedHistory } from './history.js'
 import type { HistoryMessage } from '../contract.js'
 import { addTokens, NO_TOKENS } from '../token-usage.js'
@@ -96,9 +96,9 @@ type QuestionCard = { callId: string; answer(answers: QuestionAnswer[] | null): 
 
 type Turn = {
   core: RunningTurn
-  input: TurnInput
+  input: TurnInput | null
   sent: boolean
-  cancelResent: boolean
+  cancelResentTo?: string | null
   usedBefore: number | null
   used: number | null
   compacted: boolean
@@ -186,6 +186,7 @@ class AcpWire implements ToolWire {
   private readonly folded = new Map<string, string>()
   private readonly cardIds = new CardIds()
   private turn: Turn | null = null
+  agentRuns: string | null = null
   private replaying = false
   private replay: ReplayedHistory | null = null
   private keptReplay: HistoryMessage[] | null = null
@@ -230,8 +231,8 @@ class AcpWire implements ToolWire {
     const conn = this.conn as AcpConnection | undefined
     if (!conn || conn.isClosed) return
     const error = this.signedOut()
-    conn.failPending(error)
     if (this.opened) void conn.dispose(500)
+    conn.failPending(error)
   }
 
   dropReplay(): void {
@@ -435,10 +436,10 @@ class AcpWire implements ToolWire {
     return acpMcpServers(this.opts)
   }
 
-  startTurn(input: TurnInput, core: RunningTurn): void {
-    const turn: Turn = { core, input, sent: false, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
+  startTurn(input: TurnInput | null, core: RunningTurn): void {
+    const turn: Turn = { core, input, sent: input === null, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
     this.turn = turn
-    void this.prompt(turn)
+    if (input) void this.prompt(turn, input)
   }
 
   private onStderrLine(line: string): void {
@@ -455,36 +456,30 @@ class AcpWire implements ToolWire {
     return { how: 'failed', error: { ...error, data: limit }, inputError: new Error(words), ...(resetLater ? { resetLater: resetLater() } : {}) }
   }
 
-  private async prompt(turn: Turn): Promise<void> {
-    const { text, attachments } = turn.input
+  private async prompt(turn: Turn, { id, text, attachments }: TurnInput): Promise<void> {
     while (this.settingsPending > 0) await this.settingsQueue
     const given: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
     const prompt: PromptBlock[] = this.lead ? [{ type: 'text', text: this.lead }, ...given] : given
     if (this.turn !== turn || this.conn.isClosed) return
     turn.sent = true
-    this.io.inputAccepted(turn.input.id)
+    this.io.inputAccepted(id)
     this.lead = null
-    let result: PromptResult
-    try {
-      const answer = this.conn.request('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS)
-      if (turn.core.stopAsked) this.interrupt()
-      result = PromptResult.parse(await answer)
-    } catch (err) {
-      if (turn.refusal) {
-        turn.core.end(this.refusedEnding(turn.refusal, turn.core.stopAsked))
-        return
-      }
-      const failure = err instanceof Error ? err : new Error(String(err))
-      if (Reflect.get(failure, 'code') === 'not_logged_in') {
-        turn.core.end({ how: 'failed', error: { code: 'not_logged_in', message: failure.message, retryable: false }, inputError: failure })
-        return
-      }
-      const data = !turn.core.stopAsked && failure instanceof RpcError ? this.deps.shape?.failureOf?.(failure) : null
-      const error = { code: 'internal' as const, message: `${this.label}: ${failure.message}`, retryable: true, ...(data ? { data } : {}) }
-      turn.core.end({ how: 'failed', error, inputError: failure })
-      return
+    const settle = (answer: unknown) => this.settle(turn, answer)
+    this.conn.ask('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS, { resolve: settle, reject: settle })
+    if (turn.core.stopAsked) this.interrupt()
+  }
+
+  private settle(turn: Turn, answer: unknown): void {
+    const { refusal, core } = turn
+    const { data: result, error: how } = answer instanceof Error ? { error: answer } : PromptResult.safeParse(answer)
+    if (!how) return core.end(refusal ? this.refusedEnding(refusal, core.stopAsked) : this.endingOf(result, turn), () => this.endEvents(result, turn))
+    if (refusal) return core.end(this.refusedEnding(refusal, core.stopAsked))
+    if (Reflect.get(how, 'code') === 'not_logged_in') {
+      return core.end({ how: 'failed', error: { code: 'not_logged_in', message: how.message, retryable: false }, inputError: how })
     }
-    turn.core.end(turn.refusal ? this.refusedEnding(turn.refusal, turn.core.stopAsked) : this.endingOf(result, turn), () => this.endEvents(result, turn))
+    const data = !core.stopAsked && how instanceof RpcError ? this.deps.shape?.failureOf?.(how) : null
+    const error = { code: 'internal' as const, message: `${this.label}: ${how.message}`, retryable: true, ...(data ? { data } : {}) }
+    core.end({ how: 'failed', error, inputError: how })
   }
 
   private endingOf(result: PromptResult, turn: Turn): TurnEnding {
@@ -571,7 +566,7 @@ class AcpWire implements ToolWire {
   }
 
   private inferredCompaction(turn: Turn): boolean {
-    if (!this.deps.infersCompaction || !turn.input.compact || turn.compacted) return false
+    if (!this.deps.infersCompaction || !turn.input?.compact || turn.compacted) return false
     return turn.usedBefore !== null && turn.used !== null && turn.used < turn.usedBefore
   }
 
@@ -582,13 +577,30 @@ class AcpWire implements ToolWire {
       queueMicrotask(() => turn.core.end({ how: 'interrupted' }))
       return
     }
-    this.conn.notify('session/cancel', { sessionId: this.conversation })
+    this.cancel()
+  }
+
+  private cancel(): void {
+    this.conn.notify('session/cancel', { sessionId: this.conversation, ...(this.deps.shape?.stopMeta ? { _meta: this.deps.shape.stopMeta } : {}) })
+  }
+
+  private noteAgentTurn({ conversation, runs, ended, how }: AgentTurn): void {
+    if (conversation !== this.conversation || (ended && ended !== this.agentRuns)) return
+    const turn = this.turn
+    const over = turn?.input === null && runs !== this.agentRuns
+    this.agentRuns = runs
+    if (ended) this.emitAll(this.normalizer.endTurn(), turn)
+    if (over) this.settle(turn, how ?? { stopReason: turn.core.stopAsked ? 'cancelled' : 'end_turn', usage: undefined })
+    else if (runs && turn) this.resendLostCancel()
+    else if (runs) this.io.agentBegan()
   }
 
   private onNotification(method: string, params: unknown): void {
     if (method !== 'session/update') {
       const withdrawn = this.deps.shape?.withdrawnCall?.(method, params)
       if (withdrawn) this.releaseCards((card) => card.callId === withdrawn)
+      const agentTurn = this.deps.shape?.agentTurn?.(method, params)
+      if (agentTurn) this.noteAgentTurn(agentTurn)
       this.unmapped.note(method)
       return
     }
@@ -637,15 +649,15 @@ class AcpWire implements ToolWire {
         continue
       }
       if (turn) turn.compacted = true
-      this.emit({ ...e, trigger: turn?.input.compact ? 'manual' : 'auto' })
+      this.emit({ ...e, trigger: turn?.input?.compact ? 'manual' : 'auto' })
     }
   }
 
   private resendLostCancel(): void {
     const turn = this.turn
-    if (!turn?.sent || !turn.core.stopAsked || turn.cancelResent) return
-    turn.cancelResent = true
-    this.conn.notify('session/cancel', { sessionId: this.conversation })
+    if (!turn?.sent || !turn.core.stopAsked || turn.cancelResentTo === this.agentRuns) return
+    turn.cancelResentTo = this.agentRuns
+    this.cancel()
   }
 
   private refused(callId: string): PermissionOutcome {
@@ -653,8 +665,8 @@ class AcpWire implements ToolWire {
     return CANCELLED
   }
 
-  private askable(turn: Turn | null): turn is Turn {
-    return turn !== null && this.turn === turn && !turn.core.stopAsked && !turn.refusal
+  private askable(turn: Turn | null): boolean {
+    return !turn?.core.stopAsked && !turn?.refusal
   }
 
   private async onRequest(_id: RpcId, method: string, params: unknown): Promise<unknown> {
@@ -670,8 +682,9 @@ class AcpWire implements ToolWire {
     }
     const asked = RequestPermission.parse(params)
     const req = { ...asked, toolCall: this.readCall(asked.toolCall) }
-    if (!this.askable(turn)) return this.refused(req.toolCall.toolCallId)
-    if (this.deps.shape?.isQuestion?.(req)) return this.ask(req)
+    const question = this.deps.shape?.isQuestion?.(req)
+    if (!this.askable(turn) || (question && !turn)) return this.refused(req.toolCall.toolCallId)
+    if (question) return this.ask(req)
     const call = this.normalizer.call(req.toolCall)
     const once = pick(req.options, 'allow_once')
     if (once) {
@@ -680,7 +693,7 @@ class AcpWire implements ToolWire {
     }
     this.emit(askRefused(this.sessionId, this.label, 'asked for permission', { message: call.title }))
     this.normalizer.refuse(call.toolCallId)
-    turn.denied = true
+    if (turn) turn.denied = true
     const no = pick(req.options, 'reject_once')
     return no ? selected(no) : CANCELLED
   }

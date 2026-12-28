@@ -237,6 +237,19 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
+    for (const name of names.filter((n) => n.startsWith('own-turn-'))) {
+      it(`${name}: what the agent begins itself is a turn of its own, with its own message, and every command it asks for runs`, async () => {
+        const { events, sent } = await replay(dir, name)
+        const turns = events.flatMap((e) => (e.type === 'turn_complete' ? ['end'] : e.type === 'state_change' ? [e.state] : []))
+        expect(turns).toEqual(['working', 'end', 'working', 'end'])
+        const said = of(events, 'message_delta')
+        expect(said.map((e) => e.text)).toEqual(['started', 'done'])
+        expect(new Set(said.map((e) => e.messageId)).size).toBe(2)
+        const answers = sent.flatMap((m) => (m.method === undefined ? [m.result] : []))
+        expect(answers).toEqual(Array(name === 'own-turn-agent' ? 3 : 2).fill({ outcome: { outcome: 'selected', optionId: 'allow-once' } }))
+      })
+    }
+
     if (names.includes('tool-error')) {
       it('tool-error: a read of a missing file ends not ok with the tool’s words, a command’s stderr is its output, and the turn goes on to its end', async () => {
         const { events } = await replay(dir, 'tool-error')

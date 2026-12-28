@@ -7,7 +7,7 @@ import type { UsageLimit } from '../usage-limit.js'
 import type { UpdateRun } from '../self-update.js'
 import type { McpCall } from '../tool-titles.js'
 import type { RpcError } from './connection.js'
-import type { ConfigOption, RequestPermission, ToolCallFields } from './wire.js'
+import type { ConfigOption, PromptResult, RequestPermission, ToolCallFields } from './wire.js'
 
 export const ACP_CAPABILITIES: AdapterCapabilities = {
   approvals: true,
@@ -70,6 +70,8 @@ export type Refusal = { words: string; limit: UsageLimit; resetLater?: () => Pro
 
 export type AcpQuestions = { callId: string; questions: Question[]; reply(answers: QuestionAnswer[] | null): unknown }
 
+export type AgentTurn = { conversation: string; runs: string | null; ended?: string; how?: PromptResult | RpcError }
+
 export type AcpToolShape = {
   readCall?(call: ToolCallFields): Partial<ToolCallFields>
   readonly mcpCallOf?: (call: ToolCallFields) => McpCall | null
@@ -82,6 +84,8 @@ export type AcpToolShape = {
   readonly ownRequests?: Readonly<Record<string, string>>
   questionsOf?(method: string, params: unknown): AcpQuestions | null
   withdrawnCall?(method: string, params: unknown): string | null
+  agentTurn?(method: string, params: unknown): AgentTurn | null
+  readonly stopMeta?: Readonly<Record<string, unknown>>
   signedOut?(): Error
   stderrLine?(line: string): string | null
   refusalOf?(line: string, conversation: string): Refusal | null

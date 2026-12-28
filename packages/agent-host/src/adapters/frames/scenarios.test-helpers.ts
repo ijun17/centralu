@@ -407,6 +407,22 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'own-turn-command',
+    tools: ['grok'],
+    async run(d) {
+      await turn(d, 'Run this shell command in the background, then say started and end your turn: node -e "setTimeout(() => console.log(1), 1500)" . Once it has ended, run node -e "console.log(2)" and say done.')
+      await d.waitFor('the end of the turn it begins itself', ended)
+    },
+  },
+  {
+    name: 'own-turn-agent',
+    tools: ['grok'],
+    async run(d) {
+      await turn(d, 'Start one background sub-agent that runs these commands, each in a call of its own: node -e "setTimeout(() => console.log(1), 1500)", then node -e "console.log(2)". Then say started and end your turn. Say done once it has ended.')
+      await d.waitFor('the end of the turn it begins itself', ended)
+    },
+  },
+  {
     name: 'signed-out',
     tools: ['antigravity', 'grok'],
     signedOut: true,

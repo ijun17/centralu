@@ -138,6 +138,7 @@ describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`
     expect(levels.flatMap((l) => l.ended ?? [])).toMatchObject([{ kind: 'shell', status: 'completed' }])
     const firstEnd = events.findIndex((e) => e.type === 'turn_complete')
     expect(events.findIndex((e) => e.type === 'background_tasks' && (e.ended?.length ?? 0) > 0)).toBeGreaterThan(firstEnd)
+    expect(events.slice(firstEnd).some((e) => e.type === 'state_change' && e.state === 'working')).toBe(true)
     expect(ended(events)).toBe(2)
   })
 

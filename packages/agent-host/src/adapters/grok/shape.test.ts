@@ -65,13 +65,15 @@ describe("Grok's list of conversations", () => {
 
 describe("Grok's own notifications", () => {
   it('are every one its recordings hold, so a session logs only one it adds later as unmapped', () => {
-    const folder = recordedFolders(`${import.meta.dirname}/../acp/recordings`).find((f) => f.dir === 'grok-1.0.106')!
+    const folders = recordedFolders(`${import.meta.dirname}/../acp/recordings`).filter((f) => f.dir.startsWith('grok-'))
     const sent = new Set(
-      folder.names.flatMap((name) =>
-        loadRecording(folder.file(name)).frames.flatMap((r) => {
-          const method = r.msg?.method
-          return r.dir === 'in' && typeof method === 'string' && method.startsWith('_') ? [method] : []
-        }),
+      folders.flatMap((folder) =>
+        folder.names.flatMap((name) =>
+          loadRecording(folder.file(name)).frames.flatMap((r) => {
+            const method = r.msg?.method
+            return r.dir === 'in' && typeof method === 'string' && method.startsWith('_') ? [method] : []
+          }),
+        ),
       ),
     )
     expect([...sent].sort()).toEqual(GROK_OWN_NOTIFICATIONS)
