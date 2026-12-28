@@ -229,11 +229,17 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
-    if (names.includes('queued')) {
-      it('queued: a message sent during a turn runs as a turn of its own after it', async () => {
-        const { events } = await replay(dir, 'queued')
-        expect(of(events, 'turn_complete')).toHaveLength(2)
-        expect(of(events, 'state_change').filter((e) => e.state === 'working')).toHaveLength(2)
+    if (names.includes('message-joins')) {
+      it('message-joins: a message sent while a command runs is answered in that turn, whose tokens count once', async () => {
+        const { events, sent } = await replay(dir, 'message-joins')
+        expect(sent.filter((m) => m.method === 'session/prompt')).toHaveLength(3)
+        expect(events.flatMap((e) => (e.type === 'message_delta' ? [e.text] : e.type === 'turn_complete' ? ['end'] : e.type === 'error' ? ['error'] : []))).toEqual(['joined', 'end', 'ok', 'end'])
+        expect(of(events, 'usage_update').at(-1)?.tokens.inputTokens).toBe(tool === 'grok' ? 3_000 : 2_000)
+      })
+
+      it('message-stopped: a Stop right after such a message ends the turn once, and the next message is a turn of its own', async () => {
+        const { events } = await replay(dir, 'message-stopped')
+        expect(events.flatMap((e) => (e.type === 'message_delta' ? [e.text] : e.type === 'turn_complete' ? ['end'] : e.type === 'error' ? ['error'] : e.type === 'state_change' ? [e.reason ?? e.state] : []))).toEqual(['working', 'interrupted', 'working', 'ok', 'end'])
       })
     }
 

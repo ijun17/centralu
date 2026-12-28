@@ -13,13 +13,14 @@ import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
 import { deleteGrokConversation } from './conversation-delete.js'
 import { findGrok, GROK_ACP_ARGS, grokPath, grokSignedIn, grokSignInStamp, installedGrok } from './install.js'
-import { GROK_ACCEPTED_REQUESTS, GROK_OWN_NOTIFICATIONS, GROK_OWN_REQUESTS, grokFailure, grokListPartial, grokMcpCall, grokQuestions, GROK_STOP, grokTurn, grokUpdate, grokWindows, grokWithdrawnCall, readGrokCall } from './shape.js'
+import { GROK_ACCEPTED_REQUESTS, GROK_OWN_NOTIFICATIONS, GROK_OWN_REQUESTS, grokFailure, grokListPartial, grokMcpCall, grokQuestions, GROK_STEER, GROK_STOP, grokTurn, grokUpdate, grokWindows, grokWithdrawnCall, readGrokCall } from './shape.js'
 import { GROK_SIGN_IN_WAYS, grokSignIn } from './sign-in.js'
 import { GROK_SURFACE } from './surface.js'
 
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'developer',
+  midTurnInput: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {
@@ -53,7 +54,7 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
     async launch(opts) {
       const install = await installed()
       if (!install) return null
-      return { command: install.launch.command, args: [...install.launch.args, ...GROK_ACP_ARGS], env: { GROK_FOLDER_TRUST: readsRepoFiles(opts) ? '0' : '1' } }
+      return { command: install.launch.command, args: [...install.launch.args, ...GROK_ACP_ARGS], env: { GROK_FOLLOW_UP_BEHAVIOR: 'steer', GROK_FOLDER_TRUST: readsRepoFiles(opts) ? '0' : '1' } }
     },
     installedVersion: version,
     npm: { package: '@xai-official/grok', path: () => grokPath(os) },
@@ -76,6 +77,7 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
       agentTurn: grokTurn,
       ownUpdate: grokUpdate,
       windows: grokWindows,
+      steer: GROK_STEER,
       stopMeta: GROK_STOP,
       supportsModelOption: true,
       onConfigOptions: (options) => offered.onConfigOptions(options),

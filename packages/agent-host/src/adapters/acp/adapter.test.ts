@@ -57,8 +57,8 @@ describe('what the ACP tools keep alike', () => {
   })
 
   it('is ACP_CAPABILITIES for each, each overriding only what it measured different', () => {
-    expect(grokProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'developer' })
-    expect(openCodeProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'server' })
+    expect(grokProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'developer', midTurnInput: true })
+    expect(openCodeProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'server', midTurnInput: true })
     expect(antigravityProfile().capabilities).toStrictEqual({
       ...ACP_CAPABILITIES,
       autoTitle: false,

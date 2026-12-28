@@ -18,6 +18,9 @@ export function undeliveredNotice(sessionId: string, count: number, when: string
 
 export const QUEUED_AT_STOP = 'were still queued when the turn stopped'
 export const QUEUED_AT_CLOSE = 'were still queued when the session closed'
+export const noTurnFrom = (label: string): string => `got no turn from ${label}`
+
+export const isCommand = (input: string): boolean => /^\/[\w:.-]+(\s|$)/.test(input)
 
 export function askRefused(sessionId: string, agent: string, asked: string, params: unknown): NormalizedEvent {
   const { reason, message, command, questions } = asObj(params)

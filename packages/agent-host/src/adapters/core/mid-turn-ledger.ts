@@ -2,7 +2,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL, type EventSink, type InputObserver, type InputReports } from '../contract.js'
 import { InputReceipts, type InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
-import { QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotConfirmed, stopNotEnded } from '../session-kit.js'
+import { noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotConfirmed, stopNotEnded } from '../session-kit.js'
 import { STOP_CONFIRM_MS } from './ledger.js'
 import type { MidTurnInput, MidTurnWire, ToolTurnEnding } from './seam.js'
 
@@ -140,7 +140,7 @@ export class MidTurnLedger {
 
   private refused(inputs: readonly MidTurnInput[], err: Error, queued: boolean): void {
     if (this.closed) return
-    this.inputs?.dropped(inputIdsOf(inputs), `got no turn from ${this.wire.label}`)
+    this.inputs?.dropped(inputIdsOf(inputs), noTurnFrom(this.wire.label))
     const tracked = trackedOf(inputs)
     if (tracked.length > 0 && tracked.every((r) => r.cancelled || r.completed)) return
     if (queued ? this.receipts.size > 0 : tracked.length > 0) this.interrupt(err)

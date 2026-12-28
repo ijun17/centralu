@@ -82,10 +82,20 @@ export type FrameCodec = {
   }
 }
 
+const promptIdOf = (msg: Record<string, unknown>): string => idOf(record(record(msg.params)._meta).promptId)
+
+const swapIds = (v: unknown, ids: Map<string, string | number>): unknown => {
+  if (typeof v === 'string') return ids.get(v) ?? v
+  if (Array.isArray(v)) return v.map((x) => swapIds(x, ids))
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swapIds(x, ids)]))
+  return v
+}
+
 const jsonRpcCodec: FrameCodec = {
   match(sent, want, ids) {
     if (typeof want.method === 'string') {
       if (sent.method !== want.method) return `the adapter sent ${describe(sent)} where the recording sends ${describe(want)}`
+      if (promptIdOf(want)) ids.set(promptIdOf(want), promptIdOf(sent))
       if (want.id !== undefined && (typeof sent.id === 'string' || typeof sent.id === 'number')) ids.set(idOf(want.id), sent.id)
       return null
     }
@@ -93,7 +103,7 @@ const jsonRpcCodec: FrameCodec = {
     return differs('the adapter’s answer', sent.result ?? null, want.result ?? null)
   },
   rewrite(incoming, ids) {
-    const msg = { ...incoming }
+    const msg: Record<string, unknown> = { ...incoming, ...(typeof incoming.method === 'string' && incoming.method.startsWith('_') ? { params: swapIds(incoming.params, ids) } : {}) }
     if (msg.id !== undefined && msg.method === undefined) msg.id = ids.get(idOf(msg.id)) ?? msg.id
     return msg
   },
@@ -150,13 +160,7 @@ export const codexCodec = (
       return null
     },
     rewrite(incoming, ids) {
-      const swap = (v: unknown): unknown => {
-        if (typeof v === 'string') return ids.get(v) ?? v
-        if (Array.isArray(v)) return v.map(swap)
-        if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)]))
-        return v
-      }
-      const msg = inFolder(swap(jsonRpcCodec.rewrite(incoming, ids)), cwd) as Record<string, unknown>
+      const msg = inFolder(swapIds(jsonRpcCodec.rewrite(incoming, ids), ids), cwd) as Record<string, unknown>
       const item = (msg.params as { item?: { type?: string; id?: string; clientId?: unknown } } | undefined)?.item
       if (opts.host && item?.type === 'userMessage' && item.clientId === null && item.id) {
         if (!given.has(item.id) && unnamed.length > 0) given.set(item.id, unnamed.shift()!)

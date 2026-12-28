@@ -6,7 +6,7 @@ import type { OpenedSession, ReadUpdate, ToolCallFields } from '../acp/wire.js'
 import { RATE_LIMITED } from '../overloaded.js'
 import { tokenCount } from '../token-usage.js'
 import { usageLimit } from '../usage-limit.js'
-import type { AcpQuestions, AgentTurn, ModelAnswer, TurnFailure } from '../acp/profile.js'
+import type { AcpQuestions, AgentTurn, ModelAnswer, Steer, TurnFailure } from '../acp/profile.js'
 import type { McpCall } from '../tool-titles.js'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { centraluToolOfName, Question } from '@cc/protocol'
@@ -129,6 +129,14 @@ const Offered = z.object({ models: z.object({ availableModels: z.array(z.object(
 export const grokWindows = (opened: OpenedSession): ReadonlyMap<string, number> =>
   new Map(Offered.safeParse(opened).data?.models.availableModels.map((m) => [m.modelId, m._meta.totalContextTokens]))
 
+const Interjected = z.object({ interjectionId: z.string() })
+
+export const GROK_STEER: Steer = {
+  meta: (promptId) => ({ promptId }),
+  read: (method, params) => (method === '_x.ai/session/interjection' ? (Interjected.safeParse(params).data?.interjectionId ?? null) : null),
+  takeBack: (sessionId, id) => ['_x.ai/queue/remove', { sessionId, id, expectedVersion: 0 }],
+}
+
 export const GROK_STOP = { cancelTrigger: 'stop' }
 
 export const GROK_OWN_NOTIFICATIONS: readonly string[] = [
@@ -139,6 +147,7 @@ export const GROK_OWN_NOTIFICATIONS: readonly string[] = [
   '_x.ai/mcp_initialized',
   '_x.ai/models/update',
   '_x.ai/queue/changed',
+  '_x.ai/session/interjection',
   '_x.ai/session/prompt_complete',
   '_x.ai/session/setup',
   '_x.ai/session/update',

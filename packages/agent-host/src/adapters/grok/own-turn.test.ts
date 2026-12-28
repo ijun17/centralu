@@ -122,21 +122,6 @@ describe('a turn Grok begins itself', () => {
     await w.session.dispose()
   })
 
-  it('goes before what waited already when it began', async () => {
-    const w = await opened()
-    w.session.send('one')
-    await w.prompted('one')
-    w.session.send('next')
-    w.runs('task-1')
-    w.answers('end_turn')
-    await w.event(working, 2)
-    expect(await w.asks()).toEqual(ALLOWED)
-    expect(w.count('session/prompt')).toBe(1)
-    w.ends('task-1')
-    await w.prompted('next')
-    await w.session.dispose()
-  })
-
   it('that crossed with our prompt keeps its text apart from the answer', async () => {
     const w = await opened()
     w.runs('task-1')

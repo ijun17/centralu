@@ -77,6 +77,12 @@ export type AgentTurn = { conversation: string; runs: string | null; ended?: str
 
 export type ModelAnswer = { sessionId: string; tokens: TokenUsage }
 
+export type Steer = {
+  meta(id: string): Readonly<Record<string, unknown>>
+  read(method: string, params: unknown): string | null
+  takeBack(sessionId: string | null, id: string): [method: string, params: unknown]
+}
+
 export type AcpToolShape = {
   readCall?(call: ToolCallFields): Partial<ToolCallFields>
   readonly mcpCallOf?: (call: ToolCallFields) => McpCall | null
@@ -92,6 +98,7 @@ export type AcpToolShape = {
   agentTurn?(method: string, params: unknown): AgentTurn | null
   ownUpdate?(params: unknown): ModelAnswer | ReadUpdate
   windows?(opened: OpenedSession): ReadonlyMap<string, number>
+  readonly steer?: Steer
   readonly stopMeta?: Readonly<Record<string, unknown>>
   signedOut?(): Error
   stderrLine?(line: string): string | null

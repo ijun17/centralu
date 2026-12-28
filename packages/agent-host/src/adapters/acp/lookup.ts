@@ -4,7 +4,7 @@ import { startToolProcess, stopToolProcess, toolNotInstalled } from '../core/too
 import { lookupRecording } from '../frames/recorder.js'
 import { AcpConnection, METHOD_NOT_FOUND, RpcError } from './connection.js'
 import { launchedIn, newLookupId, readNotice, type AcpProfile } from './profile.js'
-import { acpFailure, acpSignedOut } from './session.js'
+import { acpFailure, acpSignedOut } from './failure.js'
 import { InitializeResult, INITIALIZE_PARAMS, type SessionUpdate } from './wire.js'
 
 export const LOOKUP_MS = 12_000
