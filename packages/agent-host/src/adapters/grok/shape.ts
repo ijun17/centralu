@@ -2,10 +2,11 @@ import { z } from 'zod'
 import { asObj, jsonObject } from '../../kernel/json-value.js'
 import { isAcpToolKind } from '../acp/normalize.js'
 import { RpcError } from '../acp/connection.js'
-import { PromptResult, type ToolCallFields } from '../acp/wire.js'
+import type { OpenedSession, ReadUpdate, ToolCallFields } from '../acp/wire.js'
 import { RATE_LIMITED } from '../overloaded.js'
+import { tokenCount } from '../token-usage.js'
 import { usageLimit } from '../usage-limit.js'
-import type { AcpQuestions, AgentTurn, TurnFailure } from '../acp/profile.js'
+import type { AcpQuestions, AgentTurn, ModelAnswer, TurnFailure } from '../acp/profile.js'
 import type { McpCall } from '../tool-titles.js'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { centraluToolOfName, Question } from '@cc/protocol'
@@ -97,7 +98,7 @@ export function grokWithdrawnCall(method: string, params: unknown): string | nul
   return method === '_x.ai/session_notification' ? (Resolved.safeParse(params).data?.update.tool_call_id ?? null) : null
 }
 
-const Completed = z.object({ sessionUpdate: z.literal('turn_completed'), prompt_id: z.string(), stop_reason: z.string().catch('end_turn'), usage: PromptResult.shape.usage.catch(undefined), error: z.object({ code: z.number(), message: z.string(), data: z.unknown().optional() }).nullish().catch(null) })
+const Completed = z.object({ sessionUpdate: z.literal('turn_completed'), prompt_id: z.string(), stop_reason: z.string().catch('end_turn'), error: z.object({ code: z.number(), message: z.string(), data: z.unknown().optional() }).nullish().catch(null) })
 const Runs = z.object({ sessionId: z.string(), runningPromptId: z.string().nullish(), update: Completed.optional() })
 
 export function grokTurn(method: string, params: unknown): AgentTurn | null {
@@ -105,9 +106,28 @@ export function grokTurn(method: string, params: unknown): AgentTurn | null {
   if (!read) return null
   const { sessionId: conversation, runningPromptId, update } = read
   if (!update) return { conversation, runs: runningPromptId ?? null }
-  const { prompt_id: ended, stop_reason: stopReason, usage, error } = update
-  return { conversation, runs: null, ended, how: error ? new RpcError(error.code, error.message, error.data) : { stopReason, usage } }
+  const { prompt_id: ended, stop_reason: stopReason, error } = update
+  return { conversation, runs: null, ended, how: error ? new RpcError(error.code, error.message, error.data) : { stopReason, usage: undefined } }
 }
+
+const COMPACTION: Readonly<Record<string, string>> = { auto_compact_started: 'in_progress', auto_compact_completed: 'completed', auto_compact_failed: 'failed', auto_compact_cancelled: 'cancelled' }
+const OwnUpdate = z.object({ sessionId: z.string(), update: z.object({ sessionUpdate: z.string(), usage: z.unknown().optional(), error: z.string().optional().catch(undefined) }) })
+
+export function grokUpdate(params: unknown): ModelAnswer | ReadUpdate {
+  const read = OwnUpdate.safeParse(params).data
+  if (!read) return null
+  const { sessionId, update } = read
+  const status = COMPACTION[update.sessionUpdate]
+  if (status) return { sessionId, update: { sessionUpdate: 'compaction_update', compactionId: '', status, summary: undefined, error: update.error } }
+  const u = asObj(update.usage)
+  const tokens = { inputTokens: tokenCount(u.input_tokens), outputTokens: tokenCount(u.output_tokens), cacheReadTokens: tokenCount(u.cache_read_input_tokens), cacheCreationTokens: tokenCount(u.cache_creation_input_tokens) }
+  return update.sessionUpdate === 'response_completed' ? { sessionId, tokens } : null
+}
+
+const Offered = z.object({ models: z.object({ availableModels: z.array(z.object({ modelId: z.string().catch(''), _meta: z.object({ totalContextTokens: z.number() }).catch({ totalContextTokens: 0 }) })) }) })
+
+export const grokWindows = (opened: OpenedSession): ReadonlyMap<string, number> =>
+  new Map(Offered.safeParse(opened).data?.models.availableModels.map((m) => [m.modelId, m._meta.totalContextTokens]))
 
 export const GROK_STOP = { cancelTrigger: 'stop' }
 

@@ -432,6 +432,21 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'context',
+    tools: ['grok'],
+    async run(d) {
+      await turn(d, 'Reply with exactly: one')
+      d.session().updateSettings!({ model: 'second' })
+      await turn(d, 'Reply with exactly: two')
+      d.session().updateSettings!({ model: 'local' })
+      await turn(d, 'Reply with exactly: a quarter full')
+      await turn(d, 'Reply with exactly: compacted before this')
+      await turn(d, '/compact', { compact: true })
+      await d.reopen()
+      await turn(d, 'Reply with exactly: last')
+    },
+  },
+  {
     name: 'signed-out',
     tools: ['antigravity', 'grok'],
     signedOut: true,

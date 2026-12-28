@@ -16,7 +16,7 @@ import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError
 import { KNOWN_UPDATES } from './known-updates.js'
 import { currentEffortOf, currentModelOf, effortOptionOf } from './models.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
-import { readToolCall, type AcpToolShape, type AgentTurn, type Refusal, type SignInWanted } from './profile.js'
+import { readNotice, readToolCall, type AcpToolShape, type AgentTurn, type ModelAnswer, type Refusal, type SignInWanted } from './profile.js'
 import { KEPT_REPLAY_LINES, ReplayedHistory } from './history.js'
 import type { HistoryMessage } from '../contract.js'
 import { addTokens, NO_TOKENS } from '../token-usage.js'
@@ -28,7 +28,7 @@ import {
   offers,
   OpenedSession,
   PromptResult,
-  readUpdate,
+  type ReadUpdate,
   SessionList,
   RequestPermission,
   type PermissionOption,
@@ -205,6 +205,7 @@ class AcpWire implements ToolWire {
   private opened = false
   private openedSettings: ToolSettings | null = null
   private readonly current: ToolSettings = { model: null, effort: null }
+  private windows: ReadonlyMap<string, number> = new Map()
   private openedWith: OpenedWith | null = null
   private effortConfigId = 'thought_level'
   private settingsQueue = Promise.resolve()
@@ -254,6 +255,11 @@ class AcpWire implements ToolWire {
 
   private emit(e: NormalizedEvent): void {
     this.io.emit(e)
+  }
+
+  private takeModels(opened: OpenedSession): void {
+    this.windows = this.deps.shape?.windows?.(opened) ?? this.windows
+    this.handleConfigOptions(opened.configOptions)
   }
 
   private handleConfigOptions(options: OpenedSession['configOptions']): void {
@@ -390,7 +396,7 @@ class AcpWire implements ToolWire {
           this.deps.replays?.keep(resume.externalId, this.keptReplay)
         }
         this.replay = null
-        this.handleConfigOptions(opened.configOptions)
+        this.takeModels(opened)
         this.costTotal = this.opts.runningCost?.last ?? null
         this.openedWith = this.opts.openedWith?.last ?? null
       } else {
@@ -398,7 +404,7 @@ class AcpWire implements ToolWire {
         if (!opened.sessionId) throw new Error(`${this.label} opened a session without an id`)
         this.conversation = opened.sessionId
         this.lead = this.deps.capabilities.instructionChannel === 'developer' ? null : (agentTextOf(this.opts, !!(this.opts.centraluTools && this.opts.centraluBridge)) ?? null)
-        this.handleConfigOptions(opened.configOptions)
+        this.takeModels(opened)
         const { model, effort } = this.current
         if (model) {
           this.openedWith = { conversation: this.conversation, model, effort }
@@ -602,9 +608,20 @@ class AcpWire implements ToolWire {
       const agentTurn = this.deps.shape?.agentTurn?.(method, params)
       if (agentTurn) this.noteAgentTurn(agentTurn)
       this.unmapped.note(method)
-      return
     }
-    const read = readUpdate(params)
+    const read = readNotice(this.deps.shape, method, params)
+    if (read && 'tokens' in read) this.noteAnswer(read)
+    else this.onUpdate(read)
+  }
+
+  private noteAnswer({ sessionId, tokens }: ModelAnswer): void {
+    const used = tokens.inputTokens + tokens.cacheReadTokens + tokens.cacheCreationTokens + tokens.outputTokens
+    this.onUpdate({ sessionId, update: { sessionUpdate: 'usage_update', used, size: this.windows.get(this.current.model ?? '') ?? 0 } })
+    this.tokensSoFar = addTokens(this.tokensSoFar, tokens)
+    this.emit({ type: 'usage_update', sessionId: this.sessionId, tokens: this.tokensSoFar, request: sessionId === this.conversation ? tokens : { ...tokens, agent: sessionId } })
+  }
+
+  private onUpdate(read: ReadUpdate): void {
     if (!read) return
     if ('update' in read && read.update.sessionUpdate === 'available_commands_update' && (read.sessionId === this.conversation || read.sessionId === this.opening)) {
       this.commands = read.update.availableCommands.map((c) => ({ name: c.name, ...(c.description ? { description: c.description } : {}), ...(c.input?.hint ? { argumentHint: c.input.hint } : {}) }))

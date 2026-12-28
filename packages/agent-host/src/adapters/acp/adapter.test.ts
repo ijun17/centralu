@@ -52,8 +52,12 @@ describe('the ACP adapter', () => {
 })
 
 describe('what the ACP tools keep alike', () => {
+  it('reads the size with each answer for Grok, whose own reading then stands over an estimate, and not for OpenCode', () => {
+    expect([grokProfile(), openCodeProfile()].map((p) => new FakeAdapter(p).contextAtRequest)).toEqual([true, false])
+  })
+
   it('is ACP_CAPABILITIES for each, each overriding only what it measured different', () => {
-    expect(grokProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, contextUsage: 'none', instructionChannel: 'developer' })
+    expect(grokProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'developer' })
     expect(openCodeProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'server' })
     expect(antigravityProfile().capabilities).toStrictEqual({
       ...ACP_CAPABILITIES,

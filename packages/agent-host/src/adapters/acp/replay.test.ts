@@ -2,6 +2,7 @@ import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { toolCallLine, type NormalizedEvent } from '@cc/protocol'
 import { openCodeProfile } from '../opencode/index.js'
 import { grokProfile } from '../grok/index.js'
@@ -221,10 +222,9 @@ for (const dir of readdirSync(RECORDINGS)) {
     }
 
     if (names.includes('compact')) {
-      const infers = !!profile(dir, '').infersCompaction
-      it(`compact: Centralu's /compact answered with ordinary text leaves ${infers ? 'one manual compaction marker' : 'no compaction marker'}`, async () => {
+      it("compact: Centralu's /compact leaves one manual compaction marker", async () => {
         const { events } = await replay(dir, 'compact')
-        expect(of(events, 'compaction')).toEqual(infers ? [{ type: 'compaction', sessionId: 'replay-compact', failed: false, trigger: 'manual' }] : [])
+        expect(of(events, 'compaction')).toEqual([{ type: 'compaction', sessionId: 'replay-compact', failed: false, trigger: 'manual' }])
         expect(of(events, 'turn_complete')).toHaveLength(3)
       })
     }
@@ -247,6 +247,25 @@ for (const dir of readdirSync(RECORDINGS)) {
         } finally {
           folder.remove()
         }
+      })
+    }
+
+    if (names.includes('context')) {
+      it('context: each answer gives the size in the window of the model that gave it, and each compaction has its line, the conversation opened again repeating neither', async () => {
+        const { events } = await replay(dir, 'context')
+        const seen = events.flatMap((e) => (e.type === 'context_update' ? [`${e.used} of ${e.window}`] : e.type === 'compaction' ? [`${e.trigger}, ${e.failed ? 'failed' : 'done'}`] : []))
+        expect(seen).toEqual(['1020 of 100000', '1020 of 200000', '30020 of 100000', 'auto, done', '3020 of 100000', 'manual, done', '3020 of 100000'])
+      })
+    }
+
+    for (const name of names.filter((n) => tool === 'grok' && ['files', 'pictures', 'own-turn-agent', 'own-turn-command'].includes(n))) {
+      it(`${name}: the tokens of its answers add up to what the agent says of the turns`, async () => {
+        const said = z.object({ params: z.object({ sessionId: z.literal('ses-1'), update: z.object({ sessionUpdate: z.literal('turn_completed'), usage: z.object({ totalTokens: z.number() }) }) }) })
+        const turns = loadRecording(join(RECORDINGS, dir, `${name}.jsonl`)).frames.flatMap((f) => said.safeParse(f.msg).data?.params.update.usage.totalTokens ?? [])
+        const answers = of((await replay(dir, name)).events, 'usage_update').flatMap((e) => (e.request && e.request.agent === undefined ? [e.request] : []))
+        expect(turns.length).toBeGreaterThan(0)
+        const sum = (ns: readonly number[]) => ns.reduce((a, b) => a + b, 0)
+        expect(sum(answers.map((r) => r.inputTokens + r.cacheReadTokens + (r.cacheCreationTokens ?? 0) + (r.outputTokens ?? 0)))).toBe(sum(turns))
       })
     }
 

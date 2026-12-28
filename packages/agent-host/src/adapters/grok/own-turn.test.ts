@@ -15,7 +15,7 @@ const REFUSED = { outcome: { outcome: 'cancelled' } }
 async function opened(resumeExternalId?: string, onLoad?: (peer: FakeAcpPeer) => void) {
   const peer = new FakeAcpPeer((method, _params, self) => {
     if (method === 'initialize') return { result: INIT_RESULT }
-    if (method === 'session/new') return { result: { sessionId: 'ses' } }
+    if (method === 'session/new') return { result: { sessionId: 'ses', models: { availableModels: [{}, { modelId: 'other' }, { modelId: 'm', _meta: { totalContextTokens: 200_000 } }] }, configOptions: [{ id: 'model', category: 'model', currentValue: 'm', options: [{ value: 'm', name: 'M' }] }] } }
     if (method === 'session/load') onLoad?.(self)
     return method === 'session/prompt' ? { hold: true } : { result: {} }
   })
@@ -43,6 +43,8 @@ async function opened(resumeExternalId?: string, onLoad?: (peer: FakeAcpPeer) =>
     event,
     runs: (id?: string, sessionId = 'ses') => tell('_x.ai/queue/changed', { sessionId, entries: [], ...(id ? { runningPromptId: id } : {}) }),
     ends: (id: string, how: object = { stop_reason: 'end_turn' }) => tell('_x.ai/session_notification', { update: { sessionUpdate: 'turn_completed', prompt_id: id, ...how } }),
+    answered: (input: number, output: number, cached = 0, sessionId = 'ses', written = 0) => tell('_x.ai/session_notification', { sessionId, update: { sessionUpdate: 'response_completed', usage: { input_tokens: input, output_tokens: output, cache_read_input_tokens: cached, cache_creation_input_tokens: written } } }),
+    compacts: (update: object) => tell('_x.ai/session_notification', { update }),
     says: (text: string) => peer.update('ses', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }),
     answers: (stopReason: string) => peer.release('session/prompt', { result: { stopReason } }),
     asks: () => peer.ask('session/request_permission', { sessionId: 'ses', toolCall: { toolCallId: 'c', kind: 'execute', title: 'ls', rawInput: { command: 'ls' } }, options: [{ optionId: 'once', name: 'Allow', kind: 'allow_once' }] }),
@@ -62,11 +64,12 @@ describe('a turn Grok begins itself', () => {
     await w.event(working)
     expect(await w.asks()).toEqual(ALLOWED)
     w.runs('task-1')
+    w.answered(7, 3)
     w.ends('task-1', { stop_reason: 'end_turn', usage: { inputTokens: 7, outputTokens: 3 } })
     await w.event(over)
     expect(w.turns()).toEqual(['working', 'end'])
     expect(w.session.turnInputs?.()).toEqual([])
-    expect(w.events.find((e) => e.type === 'usage_update')).toMatchObject({ tokens: { inputTokens: 7, outputTokens: 3 } })
+    expect(w.events.filter((e) => e.type === 'usage_update')).toMatchObject([{ tokens: { inputTokens: 7, outputTokens: 3 } }])
     await w.session.dispose()
   })
 
@@ -264,6 +267,42 @@ describe('a turn Grok begins itself', () => {
     w.runs('child-turn', 'child')
     await w.asks()
     expect(w.turns()).toEqual([])
+    await w.session.dispose()
+  })
+})
+
+describe('what Grok says after each answer of a model', () => {
+  it("is the size of the context and adds to the tokens, a sub-agent's answer to the tokens alone", async () => {
+    const w = await opened()
+    w.session.send('one')
+    await w.prompted('one')
+    w.answered(1_000, 20, 500)
+    w.answered(9_000, 100, 0, 'child')
+    w.answered(1_200, 30, 1_500, 'ses', 400)
+    w.answers('end_turn')
+    await w.event(over)
+    expect(w.events.filter((e) => e.type === 'context_update')).toEqual([1_520, 3_130].map((used) => ({ type: 'context_update', sessionId: 's', used, window: 200_000, exactness: 'exact' })))
+    const usage = w.events.flatMap((e) => (e.type === 'usage_update' ? [e] : []))
+    expect(usage.map((e) => e.request?.agent)).toEqual([undefined, 'child', undefined])
+    expect(usage.at(-1)?.tokens).toEqual({ inputTokens: 11_200, outputTokens: 150, cacheReadTokens: 2_000, cacheCreationTokens: 400 })
+    await w.session.dispose()
+  })
+
+  it.each([
+    ['ended in an error', { sessionUpdate: 'auto_compact_failed', error: 'no answer' }, [{ failed: true, reason: 'no answer', trigger: 'auto' }]],
+    ['ended with no reason given', { sessionUpdate: 'auto_compact_failed', error: { code: 1 } }, [{ failed: true, trigger: 'auto' }]],
+    ['was cancelled', { sessionUpdate: 'auto_compact_cancelled' }, []],
+  ])('says a compaction runs until it %s', async (_what, update, lines) => {
+    const w = await opened()
+    w.session.send('one')
+    await w.prompted('one')
+    w.compacts({ sessionUpdate: 'auto_compact_started', reason: 'Context window 85% full' })
+    w.compacts(update)
+    await w.event((e) => e.type === 'activity' && e.activity === null)
+    w.answers('end_turn')
+    await w.event(over)
+    expect(w.events.flatMap((e) => (e.type === 'activity' ? [e.activity] : []))).toEqual(['compacting', null])
+    expect(w.events.filter((e) => e.type === 'compaction')).toEqual(lines.map((l) => ({ type: 'compaction', sessionId: 's', ...l })))
     await w.session.dispose()
   })
 })
