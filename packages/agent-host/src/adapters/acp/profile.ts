@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { AdapterCapabilities, ModelOption, ToolDescriptor } from '@cc/protocol'
+import type { AdapterCapabilities, ModelOption, Question, QuestionAnswer, ToolDescriptor } from '@cc/protocol'
 import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage, NpmCli, ToolSetupControl } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
 import type { RetryLaterReason } from '../overloaded.js'
@@ -68,6 +68,8 @@ export type TurnFailure = { reason: RetryLaterReason } | UsageLimit
 
 export type Refusal = { words: string; limit: UsageLimit; resetLater?: () => Promise<string | undefined> }
 
+export type AcpQuestions = { callId: string; questions: Question[]; reply(answers: QuestionAnswer[] | null): unknown }
+
 export type AcpToolShape = {
   readCall?(call: ToolCallFields): Partial<ToolCallFields>
   readonly mcpCallOf?: (call: ToolCallFields) => McpCall | null
@@ -78,6 +80,8 @@ export type AcpToolShape = {
   readonly ownNotifications?: readonly string[]
   readonly acceptedRequests?: Readonly<Record<string, unknown>>
   readonly ownRequests?: Readonly<Record<string, string>>
+  questionsOf?(method: string, params: unknown): AcpQuestions | null
+  withdrawnCall?(method: string, params: unknown): string | null
   signedOut?(): Error
   stderrLine?(line: string): string | null
   refusalOf?(line: string, conversation: string): Refusal | null

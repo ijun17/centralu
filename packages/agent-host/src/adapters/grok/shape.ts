@@ -5,10 +5,10 @@ import type { RpcError } from '../acp/connection.js'
 import type { ToolCallFields } from '../acp/wire.js'
 import { RATE_LIMITED } from '../overloaded.js'
 import { usageLimit } from '../usage-limit.js'
-import type { TurnFailure } from '../acp/profile.js'
+import type { AcpQuestions, TurnFailure } from '../acp/profile.js'
 import type { McpCall } from '../tool-titles.js'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
-import { centraluToolOfName } from '@cc/protocol'
+import { centraluToolOfName, Question } from '@cc/protocol'
 
 const GrokTool = z.looseObject({ _meta: z.looseObject({ 'x.ai/tool': z.looseObject({ kind: z.string(), name: z.string().optional(), namespace: z.string().optional() }) }) })
 const McpAnswer = z.looseObject({ output: z.union([z.looseObject({ OkayOutput: z.string() }), z.looseObject({ Error: z.string() })]) })
@@ -62,6 +62,39 @@ export const GROK_ACCEPTED_REQUESTS = { '_x.ai/exit_plan_mode': { outcome: 'appr
 export const GROK_OWN_REQUESTS = {
   '_x.ai/ask_user_question': 'asked a question',
   '_x.ai/mcp/elicit': 'asked for input for an MCP server',
+}
+
+const Asked = z.object({
+  toolCallId: z.string(),
+  questions: z.array(Question.extend({ multiSelect: z.boolean().nullish().transform((many) => many === true) })).refine((asked) => asked.length > 0 && new Set(asked.map((q) => q.question)).size === asked.length),
+})
+const Resolved = z.object({ update: z.object({ sessionUpdate: z.literal('interaction_resolved'), tool_call_id: z.string() }) })
+
+export function grokQuestions(method: string, params: unknown): AcpQuestions | null {
+  const asked = method === '_x.ai/ask_user_question' ? Asked.safeParse(params).data : null
+  if (!asked) return null
+  const { toolCallId: callId, questions } = asked
+  return {
+    callId,
+    questions,
+    reply(given) {
+      if (!given) return { outcome: 'cancelled' }
+      const read = given.map(({ question, answers }) => {
+        const offered = questions.find((q) => q.question === question)?.options.map((o) => o.label) ?? []
+        const labels = answers.filter((a) => offered.includes(a))
+        return { question, labels: labels.length ? labels : ['Other'], notes: answers.filter((a) => !offered.includes(a)).join('\n') }
+      })
+      return {
+        outcome: 'accepted',
+        answers: Object.fromEntries(read.map((a) => [a.question, a.labels])),
+        annotations: Object.fromEntries(read.filter((a) => a.notes).map((a) => [a.question, { notes: a.notes }])),
+      }
+    },
+  }
+}
+
+export function grokWithdrawnCall(method: string, params: unknown): string | null {
+  return method === '_x.ai/session_notification' ? (Resolved.safeParse(params).data?.update.tool_call_id ?? null) : null
 }
 
 export const GROK_OWN_NOTIFICATIONS: readonly string[] = [

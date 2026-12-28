@@ -41,6 +41,7 @@ export interface ToolWire {
   startTurn(input: TurnInput, turn: RunningTurn): void
   interrupt?(): void
   turnOver(why?: string): void
+  questionOpen?(): boolean
   releaseCards(): void
   close(opts: { turnRunning: boolean }): Promise<void>
 }
