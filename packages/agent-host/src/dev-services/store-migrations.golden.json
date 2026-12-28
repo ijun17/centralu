@@ -366,12 +366,17 @@
   {
    "to": 90,
    "breaksOlderReaders": false
+  },
+  {
+   "to": 91,
+   "breaksOlderReaders": true,
+   "minReader": 90
   }
  ],
- "version": 90,
- "ran": 89,
+ "version": 91,
+ "ran": 90,
  "store": {
-  "userVersion": 90,
+  "userVersion": 91,
   "master": [
    {
     "type": "index",
@@ -959,7 +964,7 @@
     "type": "table",
     "name": "sessions",
     "tbl_name": "sessions",
-    "sql": "CREATE TABLE \"sessions\" (\n              id            TEXT PRIMARY KEY,\n              project_id    TEXT REFERENCES projects(id) ON DELETE CASCADE,\n              tool          TEXT NOT NULL,\n              external_id   TEXT,\n              name          TEXT NOT NULL,\n              auto_named    INTEGER NOT NULL DEFAULT 1,\n              state         TEXT NOT NULL DEFAULT 'idle',\n              is_orchestrator INTEGER NOT NULL DEFAULT 0,\n              last_read_seq INTEGER NOT NULL DEFAULT 0,\n              waiting_since INTEGER,\n              created_at    INTEGER NOT NULL,\n              touched_paths TEXT NOT NULL DEFAULT '[]',\n              model         TEXT,\n              effort        TEXT,\n              verbosity     TEXT,\n              permission_preset TEXT NOT NULL DEFAULT 'normal',\n              imported_from TEXT,\n              worktree_path TEXT,\n              worktree_branch TEXT,\n              sidebar_order INTEGER NOT NULL DEFAULT 0\n            , cwd TEXT, context_used INTEGER, context_window INTEGER, context_exactness TEXT, service_tier TEXT, parent_session_id TEXT, worktree_base TEXT, scope_session_ids TEXT, role_append TEXT, app_id TEXT, deleted_at INTEGER, trash TEXT, asked_by_session_id TEXT, forked_from_session_id TEXT, interruption TEXT, is_assistant INTEGER NOT NULL DEFAULT 0, level INTEGER, starred INTEGER NOT NULL DEFAULT 0, turn_by TEXT, turn_by_seq INTEGER, miniapp_id TEXT)"
+    "sql": "CREATE TABLE \"sessions\" (\n              id            TEXT PRIMARY KEY,\n              project_id    TEXT REFERENCES projects(id) ON DELETE CASCADE,\n              tool          TEXT NOT NULL,\n              external_id   TEXT,\n              name          TEXT NOT NULL,\n              auto_named    INTEGER NOT NULL DEFAULT 1,\n              state         TEXT NOT NULL DEFAULT 'idle',\n              is_orchestrator INTEGER NOT NULL DEFAULT 0,\n              waiting_since INTEGER,\n              created_at    INTEGER NOT NULL,\n              touched_paths TEXT NOT NULL DEFAULT '[]',\n              model         TEXT,\n              effort        TEXT,\n              verbosity     TEXT,\n              permission_preset TEXT NOT NULL DEFAULT 'normal',\n              imported_from TEXT,\n              worktree_path TEXT,\n              worktree_branch TEXT,\n              sidebar_order INTEGER NOT NULL DEFAULT 0\n            , cwd TEXT, context_used INTEGER, context_window INTEGER, context_exactness TEXT, service_tier TEXT, parent_session_id TEXT, worktree_base TEXT, scope_session_ids TEXT, role_append TEXT, app_id TEXT, deleted_at INTEGER, trash TEXT, asked_by_session_id TEXT, forked_from_session_id TEXT, interruption TEXT, is_assistant INTEGER NOT NULL DEFAULT 0, level INTEGER, starred INTEGER NOT NULL DEFAULT 0, turn_by TEXT, turn_by_seq INTEGER, miniapp_id TEXT)"
    },
    {
     "type": "table",
@@ -1842,7 +1847,7 @@
     "rows": [
      {
       "key": "min_reader_version",
-      "value": "75"
+      "value": "90"
      }
     ]
    },
@@ -2292,7 +2297,6 @@
      "auto_named INTEGER notnull=1 default=1 pk=0",
      "state TEXT notnull=1 default='idle' pk=0",
      "is_orchestrator INTEGER notnull=1 default=0 pk=0",
-     "last_read_seq INTEGER notnull=1 default=0 pk=0",
      "waiting_since INTEGER notnull=0 default=null pk=0",
      "created_at INTEGER notnull=1 default=null pk=0",
      "touched_paths TEXT notnull=1 default='[]' pk=0",
@@ -2336,7 +2340,6 @@
       "auto_named": 0,
       "state": "idle",
       "is_orchestrator": 0,
-      "last_read_seq": 0,
       "waiting_since": null,
       "created_at": 500,
       "touched_paths": "[]",
@@ -2379,7 +2382,6 @@
       "auto_named": 1,
       "state": "idle",
       "is_orchestrator": 0,
-      "last_read_seq": 0,
       "waiting_since": null,
       "created_at": 300,
       "touched_paths": "[]",
@@ -2422,7 +2424,6 @@
       "auto_named": 0,
       "state": "idle",
       "is_orchestrator": 0,
-      "last_read_seq": 0,
       "waiting_since": null,
       "created_at": 400,
       "touched_paths": "[]",

@@ -30,8 +30,11 @@ export abstract class MigrationRange {
   }
 
   protected addColumn(table: string, column: string, type: string): void {
-    const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(${table})`).all()
-    if (cols.length > 0 && !cols.some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    if (this.hasTable(table) && !this.hasColumn(table, column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+  }
+
+  protected hasColumn(table: string, column: string): boolean {
+    return this.db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`).get(table, column) !== undefined
   }
 
   protected hasTable(name: string): boolean {

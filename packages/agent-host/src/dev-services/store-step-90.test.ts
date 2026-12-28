@@ -9,6 +9,7 @@ type Written = { rows?: number; readTo?: number; state?: string; interruption?: 
 function at89(sessions: Record<string, Written>): string {
   const file = storeFile()
   const s = open(89, file)
+  s.raw.exec(`ALTER TABLE sessions ADD COLUMN last_read_seq INTEGER NOT NULL DEFAULT 0`)
   s.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
   for (const [id, { rows = 5, readTo = 0, state = 'waiting_input', interruption = JSON.stringify(QUIT) }] of Object.entries(sessions)) {
     s.sessions.upsertSession(SessionInfo.parse({ id, projectId: 'p1', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle', createdAt: 1 }))

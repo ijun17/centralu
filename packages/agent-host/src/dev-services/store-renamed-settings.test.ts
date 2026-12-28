@@ -69,8 +69,8 @@ describe('the Assistant’s settings under the new key only (#2532)', () => {
     v78.raw.exec(`INSERT INTO mail_recipients (message_id, recipient, via, due_at) VALUES ('m1', 'a', 'orchestrator', 1), ('m1', 'b', NULL, 1)`)
     v78.close()
 
-    const s = open(LATEST, file)
-    expect(s.schemaVersion).toBe(LATEST)
+    const s = open(79, file)
+    expect(s.schemaVersion).toBe(79)
     for (const [key, old] of KEYS) expect([row(s.raw, key), row(s.raw, old)]).toEqual([`"${key}"`, null])
     expect(row(s.raw, 'orchestrator_mcp_servers')).toBe('[]')
     expect(s.raw.prepare(`SELECT recipient, via FROM mail_recipients ORDER BY recipient`).all()).toEqual([

@@ -38,7 +38,6 @@ CREATE TABLE IF NOT EXISTS sessions (
   auto_named    INTEGER NOT NULL DEFAULT 1,
   state         TEXT NOT NULL DEFAULT 'idle',
   is_orchestrator INTEGER NOT NULL DEFAULT 0,
-  last_read_seq INTEGER NOT NULL DEFAULT 0,
   waiting_since INTEGER,
   created_at    INTEGER NOT NULL
 );

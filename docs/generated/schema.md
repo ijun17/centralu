@@ -2,7 +2,7 @@
 
 # Store schema
 
-The tables of the host's store (`store.db`) at schema version 90, as a new store has them once
+The tables of the host's store (`store.db`) at schema version 91, as a new store has them once
 schema.sql and every migration step have run. Generated from a real `Store`
 (`packages/agent-host/src/dev-services/schema-doc.ts`); a test fails when this file and the migrations disagree.
 
@@ -366,7 +366,6 @@ erDiagram
     INTEGER auto_named
     TEXT state
     INTEGER is_orchestrator
-    INTEGER last_read_seq
     INTEGER waiting_since
     INTEGER created_at
     TEXT touched_paths
@@ -1015,7 +1014,6 @@ Added in schema.sql.
 | `auto_named` | INTEGER | no | `1` |  | schema.sql |
 | `state` | TEXT | no | `'idle'` |  | schema.sql |
 | `is_orchestrator` | INTEGER | no | `0` |  | schema.sql |
-| `last_read_seq` | INTEGER | no | `0` |  | schema.sql |
 | `waiting_since` | INTEGER | yes |  |  | schema.sql |
 | `created_at` | INTEGER | no |  |  | schema.sql |
 | `touched_paths` | TEXT | no | `'[]'` |  | v2 |
