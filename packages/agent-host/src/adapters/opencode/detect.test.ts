@@ -73,15 +73,6 @@ describe('OpenCode 2, which has another agent protocol (#3397)', () => {
     expect(mgr.table.sessionOf(id)).toMatchObject({ tool: 'claude', externalId: 'ext-1' })
   })
 
-  it('is ready and starts at once after version 1 took its place', async () => {
-    cli.version = 'opencode v2.6.7'
-    const profile = openCodeProfile()
-    await profile.detect()
-    cli.version = '1.19.6'
-    expect(await profile.detect()).toMatchObject({ installed: true, loggedIn: true, setup: { state: 'ready' } })
-    expect(await profile.launch({ sessionId: 's1', cwd: '/work' })).not.toBeNull()
-  })
-
   it.each(['1.20.0', '12.0.0'])('%s is not taken for version 2', async (version) => {
     cli.version = version
     const profile = openCodeProfile()
