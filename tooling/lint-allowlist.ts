@@ -38,11 +38,11 @@ export const eslintOptions = (cwd: string, totalMemBytes = totalmem(), heapMb = 
 export const ASSERTIONS: Readonly<Record<string, number>> = {
   'apps/desktop': 3,
   'apps/web': 6,
-  'packages/agent-host': 297,
+  'packages/agent-host': 258,
   'packages/core': 1,
   'packages/platform': 3,
   'packages/protocol': 0,
-  'packages/ui': 121,
+  'packages/ui': 113,
 }
 
 export function overAndUnder(actual: Record<string, number>, ceiling: Readonly<Record<string, number>>): { over: string[]; under: string[] } {
