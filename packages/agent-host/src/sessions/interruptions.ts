@@ -1,6 +1,7 @@
 import { failureExcerpt, isLossAlone, lossWithoutStop, unseenLoss, type Interruption, type NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
-import { isNetworkFailure, isPlanLimit, planLimitResetAt } from './error-kind.js'
+import { usageLimitOf } from '../adapters/usage-limit.js'
+import { isNetworkFailure } from './error-kind.js'
 
 export function interruptionAfter(
   e: NormalizedEvent,
@@ -11,19 +12,16 @@ export function interruptionAfter(
   const limit = session.limit ?? undefined
   switch (e.type) {
     case 'error':
-      if (!endedTurn) return raisedAgain(session.interruption, e.error.message, now)
+      if (!endedTurn) return raisedAgain(session.interruption, e.error.data, now)
       if (e.error.code === 'adapter_crashed') return lossWithoutStop(session.interruption, now)
       if (isNetworkFailure(e.error.message)) return { reason: 'network', at: now, detail: failureExcerpt(e.error.message) }
-      return isPlanLimit(e.error.message) ? { reason: 'limit', at: now, detail: failureExcerpt(e.error.message), ...resetOf(e, limit, now) } : lossWithoutStop(session.interruption, now)
+      return usageLimitOf(e.error.data) ? { reason: 'limit', at: now, detail: failureExcerpt(e.error.message), ...resetOf(e, limit) } : lossWithoutStop(session.interruption, now)
     case 'limit_reached': {
-      if (endedTurn) return { reason: 'limit', at: now, ...resetOf(e, limit, now) }
+      if (endedTurn) return { reason: 'limit', at: now, ...resetOf(e, limit) }
       const current = session.interruption
       if (current?.reason !== 'limit') return undefined
-      if (e.credits && current.resetAt !== undefined) {
-        const { resetAt: _, ...stop } = current
-        return stop
-      }
-      const resetAt = limitReset(e, limit, now)
+      if (e.credits) return withoutReset(current)
+      const resetAt = limitReset(e, limit)
       return resetAt !== undefined && resetAt !== current.resetAt ? { ...current, resetAt } : undefined
     }
     case 'notice':
@@ -41,9 +39,11 @@ export function interruptionAfter(
   }
 }
 
-function raisedAgain(standing: Interruption | null | undefined, error: string, now: number): Interruption | null | undefined {
-  const itsOwnError = standing?.reason === 'limit' && isPlanLimit(error)
-  if (!standing || itsOwnError) return undefined
+const withoutReset = ({ resetAt, ...stop }: Interruption): Interruption | undefined => (resetAt === undefined ? undefined : stop)
+
+function raisedAgain(standing: Interruption | null | undefined, error: unknown, now: number): Interruption | null | undefined {
+  const itsOwnError = standing?.reason === 'limit' ? usageLimitOf(error) : null
+  if (!standing || itsOwnError) return standing && itsOwnError?.credits ? withoutReset(standing) : undefined
   return isLossAlone(standing) ? lossWithoutStop(standing, now) : unseenFrom(now, standing)
 }
 
@@ -54,17 +54,22 @@ export function unseenFrom(now: number, { seen, undelivered, ...stop }: Interrup
   return { ...stop, at: now, ...(undelivered && !seen ? { undelivered } : {}) }
 }
 
-function limitReset(e: NormalizedEvent, limit: SessionLimit | undefined, now: number): number | undefined {
-  if (e.type === 'limit_reached' ? e.credits : limit?.credits) return undefined
-  const said = Date.parse((e.type === 'limit_reached' ? e.resumeAt : limit?.resumeAt) ?? '')
-  if (Number.isFinite(said)) return said
-  return e.type === 'error' ? planLimitResetAt(e.error.message, now) : undefined
+export function limitSaid(e: NormalizedEvent, limit: SessionLimit | null | undefined): SessionLimit {
+  if (e.type === 'limit_reached') return e
+  const said = e.type === 'error' ? usageLimitOf(e.error.data) : null
+  return { resumeAt: limit?.resumeAt ?? said?.resumeAt, credits: limit?.credits ?? said?.credits }
 }
 
-type SessionLimit = { resumeAt?: string; credits?: boolean }
+function limitReset(e: NormalizedEvent, limit: SessionLimit | undefined): number | undefined {
+  const { resumeAt, credits } = limitSaid(e, limit)
+  const said = credits ? NaN : Date.parse(resumeAt ?? '')
+  return Number.isFinite(said) ? said : undefined
+}
 
-const resetOf = (e: NormalizedEvent, limit: SessionLimit | undefined, now: number): { resetAt?: number } => {
-  const resetAt = limitReset(e, limit, now)
+type SessionLimit = { resumeAt?: string | undefined; credits?: boolean | undefined }
+
+const resetOf = (e: NormalizedEvent, limit: SessionLimit | undefined): { resetAt?: number } => {
+  const resetAt = limitReset(e, limit)
   return resetAt === undefined ? {} : { resetAt }
 }
 

@@ -265,13 +265,13 @@ describe('what the rebuilds wrote, and what the cache cost (#1492)', () => {
   })
 
   it('weights the cache cost by the price ratios, with a mix of five-minute and one-hour writes', () => {
-    const l = new CacheLedger(NOW - HOUR_MS)
+    const l = new CacheLedger(NOW - HOUR_MS, () => 'anthropic')
     l.record('claude', 'a', { ...req(90_000, 4_000, 0), cacheWrite5mTokens: 3_000, cacheWrite1hTokens: 1_000, cacheTtl: '1h' }, NOW - 1_000)
     const w = l.stats('claude', nameOf, NOW).windows[0]!
     expect(w.cacheReadCost).toBeCloseTo(9_000)
     expect(w.cacheWriteCost).toBeCloseTo(3_000 * 1.25 + 1_000 * 2)
     expect(w.cacheWriteCost! / (w.cacheReadCost! + w.cacheWriteCost!)).toBeCloseTo(5_750 / 14_750)
-    const plain = new CacheLedger(NOW - HOUR_MS)
+    const plain = new CacheLedger(NOW - HOUR_MS, () => 'anthropic')
     plain.record('claude', 'a', req(1_000, 2_000, 0), NOW - 2_000)
     plain.record('claude', 'a', { ...req(0, 1_000, 0), cacheTtl: '1h' }, NOW - 1_000)
     expect(plain.stats('claude', nameOf, NOW).windows[0]).toMatchObject({ cacheReadCost: 100, cacheWriteCost: 2_000 * 1.25 + 1_000 * 2 })
@@ -297,8 +297,18 @@ describe('what the rebuilds wrote, and what the cache cost (#1492)', () => {
     expect(own.stats('codex', nameOf, NOW).windows[0]).toMatchObject({ cacheReadCost: 500, cacheWriteCost: 1_250 })
   })
 
-  it('takes both from the buckets an earlier run stored, and says the tokens are not known for rebuilds stored without them', () => {
+  it('gives no cost for a tool that does not say how its cache is billed, from this run or a stored bucket, and keeps the tokens', () => {
     const l = new CacheLedger(NOW)
+    l.restore([{ hour: NOW - 3 * HOUR_MS, sessionId: 'a', projectId: 'p', tool: 'opencode', model: '', machine: '', requests: 1, input: 0, cacheRead: 9_000, cacheWrite: 0, cacheWrite5m: 0, cacheWrite1h: 0, output: 0, rebuilds: 0, rebuildTokens: 0, causes: {} }])
+    l.record('opencode', 'a', req(1_000, 0, 500), NOW - 1_000)
+    const w = l.stats('opencode', nameOf, NOW).windows[0]!
+    expect(w).toMatchObject({ requests: 2, cacheReadTokens: 10_000, inputTokens: 500 })
+    expect(w).not.toHaveProperty('cacheReadCost')
+    expect(w).not.toHaveProperty('cacheWriteCost')
+  })
+
+  it('takes both from the buckets an earlier run stored, and says the tokens are not known for rebuilds stored without them', () => {
+    const l = new CacheLedger(NOW, () => 'anthropic')
     const bucket = (over: object) => ({ hour: NOW - 3 * HOUR_MS, sessionId: 'a', projectId: 'p', tool: 'claude' as const, model: '', machine: '', requests: 4, input: 40, cacheRead: 9_000, cacheWrite: 41_000, cacheWrite5m: 1_000, cacheWrite1h: 40_000, output: 0, rebuilds: 1, rebuildTokens: 40_000, causes: { expired: 1 }, ...over })
     l.restore([bucket({})])
     l.record('claude', 'a', req(0, 30_000), NOW - 1_000)

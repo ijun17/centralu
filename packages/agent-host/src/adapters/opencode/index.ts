@@ -11,7 +11,7 @@ import { deleteOpenCodeConversation } from './conversation-delete.js'
 import { presetEnv } from './config.js'
 import { openCodeDetection } from './detection.js'
 import { findOpenCode } from './install.js'
-import { openCodeRefusal } from './refusal.js'
+import { openCodeRefusals } from './refusal.js'
 import { OPENCODE_SURFACE } from './surface.js'
 import { openCodeMcpCall, readOpenCodeCall } from './tool-call.js'
 import { openCodeUsageReader } from './usage.js'
@@ -66,7 +66,7 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     capabilities: CAPABILITIES,
     surface: OPENCODE_SURFACE,
     infersCompaction: true,
-    shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall, mcpCallOf: openCodeMcpCall, supportsModelOption: true, onConfigOptions: (options) => offered.onConfigOptions(options) },
+    shape: { refusalOf: openCodeRefusals(listUsage), readCall: readOpenCodeCall, mcpCallOf: openCodeMcpCall, supportsModelOption: true, onConfigOptions: (options) => offered.onConfigOptions(options) },
     listModels: () => offered.list(),
     listUsage,
     localUsage,

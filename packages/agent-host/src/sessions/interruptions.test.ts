@@ -12,6 +12,7 @@ import { PERSON } from '../kernel/address.js'
 import type { UpdateResumeFolder } from '../updates/updates.test-helpers.js'
 import { memoryUpdateFolder } from '../updates/updates.test-helpers.js'
 import { HOST_FAMILY } from '../os/real.js'
+import { usageLimit } from '../adapters/usage-limit.js'
 import { isNetworkFailure } from './error-kind.js'
 import { RECONNECTING_FLAG_MS, interruptionAfter, stopOf } from './interruptions.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -105,6 +106,8 @@ class OpeningHandle extends Handle {
     return this.ledger.dispose()
   }
 }
+
+const planLimit = (sessionId: string, message: string): NormalizedEvent => ({ type: 'error', sessionId, error: { code: 'internal', message, retryable: false, data: usageLimit(message, false) } })
 
 class Adapter implements AgentAdapter {
   opening = false
@@ -454,7 +457,7 @@ describe('a message the process closed on (#3111)', () => {
 
   it.each<[Interruption['reason'], (id: string) => NormalizedEvent]>([
     ['limit', (sessionId) => ({ type: 'limit_reached', sessionId })],
-    ['limit', (sessionId) => failure(sessionId, "You've hit your usage limit")],
+    ['limit', (sessionId) => planLimit(sessionId, "You've hit your usage limit")],
     ['network', (sessionId) => failure(sessionId, ECONNREFUSED)],
     ['interrupted', (sessionId) => ({ type: 'state_change', sessionId, state: 'waiting_input', reason: INTERRUPTED_BY_TOOL })],
   ])('stays under a %s stop of a turn another started, and alone once the next turn begins (#3166)', async (reason, stops) => {
@@ -832,7 +835,7 @@ describe('a message the process closed on (#3111)', () => {
   it('leaves the reset and the error of a limit it joined as they are (#3166)', () => {
     const stop: Interruption = { reason: 'limit', at: 1, resetAt: 5_000, undelivered: true }
     const session = { interruption: stop }
-    expect(interruptionAfter(failure('s1', "You've hit your usage limit"), 1_000, false, session)).toBeUndefined()
+    expect(interruptionAfter(planLimit('s1', "You've hit your usage limit"), 1_000, false, session)).toBeUndefined()
     expect(interruptionAfter({ type: 'limit_reached', sessionId: 's1', resumeAt: new Date(9_000).toISOString() }, 1_000, false, session)).toEqual({ ...stop, resetAt: 9_000 })
     expect(interruptionAfter(failure('s1', 'the model refused the request'), 1_000, false, session)).toEqual({ ...stop, at: 1_000 })
   })
@@ -1587,7 +1590,8 @@ describe('a tool reconnecting for too long (#698)', () => {
 
 describe('a turn a usage limit stopped (#1415)', () => {
   const S = 's1'
-  const limitError = (message: string): NormalizedEvent => ({ type: 'error', sessionId: S, error: { code: 'internal', message, retryable: false } })
+  const limitError = (message: string) => planLimit(S, message)
+  const otherError = (message: string): NormalizedEvent => ({ type: 'error', sessionId: S, error: { code: 'internal', message, retryable: false } })
 
   it("the tool's limit event that ended a turn marks it limit; one at rest marks nothing", () => {
     const e: NormalizedEvent = { type: 'limit_reached', sessionId: S, resumeAt: new Date(5_000).toISOString() }
@@ -1596,20 +1600,20 @@ describe('a turn a usage limit stopped (#1415)', () => {
     expect(stopOf(e, { reason: 'limit', at: 1_000 })).toBe('limit')
   })
 
-  it("an error its words call a usage limit is a limit stop, with the tool's sentence; another error is not", () => {
+  it("an error its tool calls a usage limit is a limit stop, with the tool's sentence; another error is not", () => {
     const limit = limitError("You've hit your limit · resets 1am (Europe/Berlin)")
     expect(interruptionAfter(limit, 1_000, true)).toMatchObject({ reason: 'limit', at: 1_000 })
     expect(stopOf(limit, interruptionAfter(limit, 1_000, true))).toBe('limit')
-    expect(interruptionAfter(limitError('The model refused the request'), 1_000, true)).toBeNull()
+    expect(interruptionAfter(otherError('The model refused the request'), 1_000, true)).toBeNull()
     expect(interruptionAfter(limit, 1_000, false)).toBeUndefined()
   })
 
   it('an error at rest raises the stop that stands again, unseen and at its own time, unless it is the error of that limit', () => {
     const stop: Interruption = { reason: 'limit', at: 1, autoContinue: { tries: 0 } }
     const interruption = { ...stop, seen: true }
-    expect(interruptionAfter(limitError('app-server exited (code 0)'), 1_000, false, { interruption })).toEqual({ ...stop, at: 1_000 })
+    expect(interruptionAfter(otherError('app-server exited (code 0)'), 1_000, false, { interruption })).toEqual({ ...stop, at: 1_000 })
     expect(interruptionAfter(limitError("You've hit your limit"), 1_000, false, { interruption })).toBeUndefined()
-    expect(interruptionAfter(limitError('app-server exited (code 0)'), 1_000, false, {})).toBeUndefined()
+    expect(interruptionAfter(otherError('app-server exited (code 0)'), 1_000, false, {})).toBeUndefined()
   })
 
   it("says the limit's reset: the tool's data first, else the time its words name, else none", () => {

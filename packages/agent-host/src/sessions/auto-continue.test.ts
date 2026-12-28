@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { inInbox, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
-import type { AgentAdapter } from '../adapters/contract.js'
+import { inInbox, type NormalizedEvent, type ProtocolError, type SessionInfo, type ToolName } from '@cc/protocol'
+import { RpcError } from '../adapters/acp/connection.js'
+import { resultEvents } from '../adapters/claude/turn-ending.js'
+import { turnError } from '../adapters/codex/model-rejected.js'
+import { recordedNotifications } from '../adapters/codex/recorded.test-helpers.js'
+import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
+import { grokFailure } from '../adapters/grok/shape.js'
+import { openCodeRefusals } from '../adapters/opencode/refusal.js'
 import { LIMIT_NOTE, NETWORK_NOTE } from '../adapters/input-receipts.js'
+import { usageLimit } from '../adapters/usage-limit.js'
 import { MAIL_ACCEPT_MS } from '../mail/mail.test-helpers.js'
 import { undeliveredNotice } from '../adapters/session-kit.js'
 import { Store } from '../dev-services/store.js'
@@ -11,7 +18,9 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 import { testHost } from '../test-host.js'
 import { Adapter } from './turn-continue.test-helpers.js'
 import { MAX_FAILED_PROBES, MAX_TRIES, PROBE_STEPS_MS, RESET_MARGIN_MS, STAGGER_MS, TICK_MS } from './turn-continue.js'
-import { HOUR_MS } from '../kernel/time-constants.js'
+import { HOUR_MS, MINUTE_MS } from '../kernel/time-constants.js'
+
+const planLimit = (message: string): ProtocolError => ({ code: 'internal', message, retryable: true, data: usageLimit(message, false) })
 
 const NO_DNS = "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)"
 const API = 'https://api.example.test'
@@ -421,7 +430,7 @@ describe('a turn a usage limit stopped (#1415)', () => {
     const { id, handle } = await started(a)
     const resumeAt = resetInMs === null ? undefined : new Date(Date.now() + resetInMs).toISOString()
     handle.emit({ type: 'limit_reached', sessionId: id, resumeAt, windowMins: 300, ...extra })
-    handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: "You've hit your session limit · resets 1:20am", retryable: true } })
+    handle.emit({ type: 'error', sessionId: id, error: planLimit("You've hit your session limit · resets 1:20am") })
     return { a, id, handle }
   }
 
@@ -444,7 +453,7 @@ describe('a turn a usage limit stopped (#1415)', () => {
       await vi.advanceTimersByTimeAsync(HOUR_MS + RESET_MARGIN_MS)
       expect(handle.sent).toHaveLength(i)
       handle.emit({ type: 'limit_reached', sessionId: id, resumeAt: new Date(Date.now() + HOUR_MS).toISOString(), windowMins: 300 })
-      handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: "You've hit your session limit · resets 1:20am", retryable: true } })
+      handle.emit({ type: 'error', sessionId: id, error: planLimit("You've hit your session limit · resets 1:20am") })
     }
     const reset = Date.now() + HOUR_MS
     expect(a.session(id).interruption).toMatchObject({ reason: 'limit', resetAt: reset, gaveUpAfter: MAX_TRIES.limit })
@@ -460,7 +469,7 @@ describe('a turn a usage limit stopped (#1415)', () => {
     vi.setSystemTime(new Date(2026, 10, 13, 17, 30))
     const a = host()
     const { id } = await started(a)
-    a.adapter.last.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: "You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), or try again at 6:17 PM.", retryable: false } })
+    a.adapter.last.emit({ type: 'error', sessionId: id, error: planLimit("You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), or try again at 6:17 PM.") })
     expect(a.session(id).interruption?.autoContinue?.at).toBe(new Date(2026, 10, 13, 18, 17).getTime() + RESET_MARGIN_MS)
   })
 
@@ -468,7 +477,7 @@ describe('a turn a usage limit stopped (#1415)', () => {
     vi.setSystemTime(new Date(2026, 10, 13, 17, 30))
     const a = host()
     const { id, handle } = await started(a)
-    handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: "You've hit your usage limit. Upgrade to Pro or try again later.", retryable: false } })
+    handle.emit({ type: 'error', sessionId: id, error: planLimit("You've hit your usage limit. Upgrade to Pro or try again later.") })
     expect(a.session(id).interruption?.resetAt).toBeUndefined()
     const reset = new Date(2026, 10, 13, 19, 0)
     handle.emit({ type: 'limit_reached', sessionId: id, resumeAt: reset.toISOString(), usedPercent: 100 })
@@ -504,13 +513,26 @@ describe('a turn a usage limit stopped (#1415)', () => {
   it("a Codex credits limit said after the turn's error takes the wait away again", async () => {
     const a = host()
     const { id, handle } = await started(a)
-    handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: "You've hit your usage limit. Upgrade to Pro or try again later.", retryable: false } })
+    handle.emit({ type: 'error', sessionId: id, error: planLimit("You've hit your usage limit. Upgrade to Pro or try again later.") })
     expect(a.session(id).interruption).toMatchObject({ reason: 'limit', autoContinue: { tries: 0 } })
     handle.emit({ type: 'limit_reached', sessionId: id, credits: true, resumeAt: new Date(Date.now() + 60 * 60_000).toISOString() })
     expect(a.session(id).interruption).toMatchObject({ reason: 'limit' })
     expect(a.session(id).interruption?.autoContinue).toBeUndefined()
     expect(a.session(id).interruption?.resetAt).toBeUndefined()
     await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+    expect(handle.sent).toEqual([])
+  })
+
+  it("a Codex error at rest that says money is spent takes away the wait its account report armed", async () => {
+    const a = host()
+    const { id, handle } = await started(a)
+    handle.emit({ type: 'limit_reached', sessionId: id, resumeAt: new Date(Date.now() + HOUR_MS).toISOString() })
+    expect(a.session(id).interruption).toMatchObject({ reason: 'limit', autoContinue: { tries: 0 } })
+    handle.emit({ type: 'error', sessionId: id, error: turnError('You hit your spend cap set in your workspace.', 'usageLimitExceeded') })
+    expect(a.session(id).interruption).toMatchObject({ reason: 'limit' })
+    expect(a.session(id).interruption?.autoContinue).toBeUndefined()
+    expect(a.session(id).interruption?.resetAt).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(24 * HOUR_MS)
     expect(handle.sent).toEqual([])
   })
 
@@ -540,5 +562,81 @@ describe('a turn a usage limit stopped (#1415)', () => {
     handle.emit({ type: 'limit_reached', sessionId: id, resumeAt: new Date(Date.now() + 1000).toISOString() })
     expect(a.session(id).interruption).toMatchObject({ reason: 'limit' })
     expect(a.session(id).interruption?.autoContinue).toBeUndefined()
+  })
+})
+
+const TEN = new Date(2026, 10, 13, 10, 0).getTime()
+const OPENCODE_ID = 'ses_1'
+
+type Failure = Extract<NormalizedEvent, { type: 'error' }>['error']
+
+const claude = (result: string): Failure => {
+  const e = resultEvents({ subtype: 'success', is_error: true, result }, 's').at(-1)
+  if (e?.type !== 'error') throw new Error('not a failed turn')
+  return e.error
+}
+const acp = (message: string, data: unknown): Failure => ({ code: 'internal', message, retryable: true, ...(data ? { data } : {}) })
+const openCode = (words: string): Failure => {
+  const line = `message="stream error" providerID=opencode-go modelID=m session.id=${OPENCODE_ID} small=false agent=build error.error="AI_APICallError: ${words}"`
+  const refusal = openCodeRefusals(async () => NO_LIMITS)(line, OPENCODE_ID)
+  return acp(words, refusal?.limit)
+}
+const grok = (code: number, data?: unknown): Failure => acp('Rate limited', grokFailure(new RpcError(code, 'Rate limited', data)))
+const codexRecorded429 = (): Failure => {
+  const turn = recordedNotifications('rate-limited', 'turn/completed').map((n) => (n.params as { turn: { error?: { message: string; codexErrorInfo: unknown } } }).turn).find((t) => t.error)
+  return turnError(turn!.error!.message, turn!.error!.codexErrorInfo)
+}
+
+const HALF_HOUR = 30 * MINUTE_MS
+const NOT_A_LIMIT = { fact: undefined, stop: null }
+const RETRIED = { fact: { reason: 'rate_limited' }, stop: null }
+const SPENT = { fact: { reason: 'usage_limit', credits: true }, stop: { resetsIn: undefined, continuesIn: undefined } }
+const UNTIMED = { fact: { reason: 'usage_limit' }, stop: { resetsIn: undefined, continuesIn: HALF_HOUR } }
+const resets = (ms: number) => ({ fact: { reason: 'usage_limit', resumeAt: new Date(TEN + ms).toISOString() }, stop: { resetsIn: ms, continuesIn: ms + RESET_MARGIN_MS } })
+
+type Row = [tool: string, what: string, failure: () => Failure, expected: { fact: object | undefined; stop: { resetsIn: number | undefined; continuesIn: number | undefined } | null }]
+
+const ROWS: Row[] = [
+  ['Claude', 'plan limit', () => claude("You've hit your session limit · resets 1pm"), resets(3 * HOUR_MS)],
+  ['Claude', 'plan limit without a time', () => claude('Claude AI usage limit reached'), UNTIMED],
+  ['Claude', 'rate limit', () => claude('429 rate_limit_error: too many requests'), NOT_A_LIMIT],
+  ['Claude', 'spent money', () => claude('Credit balance is too low'), NOT_A_LIMIT],
+  ['Claude', 'other error', () => claude('The model refused the request'), NOT_A_LIMIT],
+  ['Codex', 'plan limit', () => turnError("You've hit your usage limit. Upgrade to Pro, or try again at 1:00 PM.", 'usageLimitExceeded'), resets(3 * HOUR_MS)],
+  ['Codex', 'plan limit without a time', () => turnError("You've hit your usage limit. Upgrade to Pro or try again later.", 'usageLimitExceeded'), UNTIMED],
+  ['Codex', 'plan limit with no kind', () => turnError("You've hit your usage limit."), UNTIMED],
+  ['Codex', 'recorded 429', codexRecorded429, RETRIED],
+  ['Codex', 'credits spent', () => turnError('Your workspace is out of credits. Add credits to continue.', 'usageLimitExceeded'), SPENT],
+  ['Codex', 'spend cap', () => turnError('You hit your spend cap set in your workspace. Increase your spend cap to continue.', 'usageLimitExceeded'), SPENT],
+  ['Codex', 'plan without Codex', () => turnError('To use Codex with your plan, upgrade it.', 'usageLimitExceeded'), SPENT],
+  ['Codex', 'project spend limit', () => turnError("You've hit your project spend limit.", 'projectSpendLimitExceeded'), SPENT],
+  ['Codex', 'API key spend limit', () => turnError('The key reached its limit.', 'apiKeySpendLimitExceeded'), SPENT],
+  ['Codex', 'organization spend limit that names a day', () => turnError('The organization reached its limit. It resets in 3 days.', 'organizationSpendLimitExceeded'), SPENT],
+  ['Codex', 'other error', () => turnError('The model refused the request', 'other'), NOT_A_LIMIT],
+  ['OpenCode', 'plan limit', () => openCode('5-hour usage limit reached. Resets in 3 hours. To continue using this model now, enable usage from your available balance'), resets(3 * HOUR_MS)],
+  ['OpenCode', 'limit it would sit out', () => openCode('Subscription quota exceeded. Retry in 3 hours.'), resets(3 * HOUR_MS)],
+  ['OpenCode', 'plan limit without a time', () => openCode('Free usage limit reached. Subscribe to continue.'), UNTIMED],
+  ['OpenCode', 'rate limit', () => openCode('Quota exceeded for metric: requests, limit: 10. Please retry in 41s.'), NOT_A_LIMIT],
+  ['OpenCode', 'day’s quota that speaks of billing and names its end', () => openCode('You exceeded your current quota, please check your plan and billing details. Please retry in 3h0m5s.'), resets(3 * HOUR_MS)],
+  ['OpenCode', 'spent money', () => openCode('You exceeded your current quota, please check your plan and billing details.'), SPENT],
+  ['OpenCode', 'other error', () => openCode('Cannot connect to the model'), NOT_A_LIMIT],
+  ['Grok Build', 'free plan', () => grok(-32003, 'API error (status 429 Too Many Requests): subscription:free-usage-exhausted: 601362/600000'), UNTIMED],
+  ['Grok Build', 'rate limit', () => grok(-32003, 'Requests per Minute (actual/limit): 22/21'), RETRIED],
+  ['Grok Build', 'spent money', () => grok(-32603, { http_status: 402 }), SPENT],
+  ['Grok Build', 'other error', () => grok(-32603), NOT_A_LIMIT],
+  ['Antigravity', 'plan limit, whose form no recording shows', () => acp("You've hit your usage limit", undefined), NOT_A_LIMIT],
+]
+
+describe('what a tool says about its failed turn is what the session shows and does', () => {
+  it.each(ROWS)('%s, %s', async (_tool, _what, failure, { fact, stop }) => {
+    vi.setSystemTime(TEN)
+    const error = failure()
+    expect(error.data).toEqual(fact)
+    const a = host()
+    const { id, handle } = await started(a)
+    handle.emit({ type: 'error', sessionId: id, error })
+    const { interruption } = a.session(id)
+    const since = (at: number | undefined) => (at === undefined ? undefined : at - TEN)
+    expect(interruption ? { reason: interruption.reason, resetsIn: since(interruption.resetAt), continuesIn: since(interruption.autoContinue?.at) } : null).toEqual(stop && { reason: 'limit', ...stop })
   })
 })

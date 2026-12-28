@@ -66,6 +66,7 @@ export const sessionsResults = {
     controlled: z.boolean(),
     share: z.number(),
     tokens: z.number().nullable(),
+    taken: z.boolean().default(true),
   }),
   'agents.worktreeStatus': z
     .object({

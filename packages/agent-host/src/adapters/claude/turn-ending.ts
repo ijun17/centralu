@@ -1,5 +1,6 @@
 import type { NormalizedEvent } from '@cc/protocol'
 import { tokenCount } from '../token-usage.js'
+import { saysPlanLimit, usageLimit } from '../usage-limit.js'
 import { asObj, finite, type Obj } from '../../kernel/json-value.js'
 import { str, type Json } from './json.js'
 
@@ -43,10 +44,11 @@ export function resultEvents(m: Json, sessionId: string): NormalizedEvent[] {
   }
   if (str(m.subtype) !== 'success' || m.is_error === true) {
     const errors = Array.isArray(m.errors) ? m.errors.filter((x): x is string => typeof x === 'string' && x.length > 0) : []
+    const message = str(m.result) || errors.join('\n') || `Turn failed: ${str(m.subtype)}`
     out.push({
       type: 'error',
       sessionId,
-      error: { code: 'internal', message: str(m.result) || errors.join('\n') || `Turn failed: ${str(m.subtype)}`, retryable: true },
+      error: { code: 'internal', message, retryable: true, ...(saysPlanLimit(message) ? { data: usageLimit(message, false) } : {}) },
     })
   } else {
     out.push(m.structured_output === undefined ? { type: 'turn_complete', sessionId } : { type: 'turn_complete', sessionId, output: m.structured_output })

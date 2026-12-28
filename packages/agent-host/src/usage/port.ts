@@ -9,7 +9,7 @@ export type { CacheLedger } from './cache-ledger.js'
 export type { UsageRecorder } from './usage-recorder.js'
 
 export type UsageDeps = {
-  readonly billingOf: (tool: ToolName) => CacheBilling
+  readonly billingOf: (tool: ToolName) => CacheBilling | undefined
   readonly usage: UsageRecords
   readonly accountOf: (tool: ToolName) => Promise<string>
   readonly names: () => HistoryNames

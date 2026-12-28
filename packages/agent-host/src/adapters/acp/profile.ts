@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto'
 import type { AdapterCapabilities, ModelOption, ToolDescriptor } from '@cc/protocol'
 import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage, NpmCli, ToolSetupControl } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
+import type { RetryLaterReason } from '../overloaded.js'
+import type { UsageLimit } from '../usage-limit.js'
 import type { UpdateRun } from '../self-update.js'
 import type { McpCall } from '../tool-titles.js'
 import type { RpcError } from './connection.js'
@@ -64,18 +66,21 @@ export type SignInWanted = {
 
 export type AcpMcpCall = McpCall & { vouched: boolean }
 
+export type TurnFailure = { reason: RetryLaterReason } | UsageLimit
+
+export type Refusal = { words: string; limit: UsageLimit; resetLater?: () => Promise<string | undefined> }
+
 export type AcpToolShape = {
   readCall?(call: ToolCallFields): Partial<ToolCallFields>
   readonly mcpCallOf?: (call: ToolCallFields) => AcpMcpCall | null
   isQuestion?(req: RequestPermission): boolean
   readonly editRunsAsNewCall?: boolean
   readonly listPartial?: (page: unknown) => boolean
-  readonly rateLimitCode?: number
-  readonly quotaSpent?: (err: RpcError) => boolean
+  failureOf?(err: RpcError): TurnFailure | null
   readonly ownNotifications?: readonly string[]
   signedOut?(): Error
   stderrLine?(line: string): string | null
-  refusalOf?(line: string, conversation: string): string | null
+  refusalOf?(line: string, conversation: string): Refusal | null
   readonly supportsModelOption?: boolean
   readonly interruptForInput?: boolean
   readonly reportsFolder?: string

@@ -69,7 +69,7 @@ export class CacheLedger {
 
   constructor(
     now: number = Date.now(),
-    private readonly billingOf: (tool: ToolName) => CacheBilling = () => 'anthropic',
+    private readonly billingOf: (tool: ToolName) => CacheBilling | undefined = () => undefined,
   ) {
     this.startedAt = now
   }
@@ -151,12 +151,16 @@ export class CacheLedger {
     const list = this.entries.get(tool) ?? []
     const carried = this.carried.get(tool) ?? []
     const writes = this.reportsWrites.has(tool)
+    const window = (id: string, label: string, since: number): CacheWindowStats => {
+      const { cacheReadCost, cacheWriteCost, ...w } = windowOf(list, carried, id, label, since, writes, nameOf)
+      return this.billingOf(tool) ? { ...w, cacheReadCost, cacheWriteCost } : w
+    }
     return {
       writes,
       countingSince: new Date(this.startedAt).toISOString(),
       windows: [
-        windowOf(list, carried, '5h', 'last 5 h', now - FIVE_HOURS_MS, writes, nameOf),
-        windowOf(list, carried, 'today', 'today', midnight.getTime(), writes, nameOf),
+        window('5h', 'last 5 h', now - FIVE_HOURS_MS),
+        window('today', 'today', midnight.getTime()),
       ],
     }
   }

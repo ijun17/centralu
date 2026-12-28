@@ -197,7 +197,7 @@ describe('the ACP session against a scripted agent', () => {
       expect(lists(w)).toBe(20)
     })
 
-    const shaped: AcpProfile = { ...profile, shape: { listPartial: (page) => JSON.stringify(page).includes('"partial":true'), rateLimitCode: -32003 } }
+    const shaped: AcpProfile = { ...profile, shape: { listPartial: (page) => JSON.stringify(page).includes('"partial":true'), failureOf: (err) => (err.code === -32003 ? { reason: 'rate_limited' } : null) } }
 
     it('stays the agent’s own error when a page says the list left conversations out', async () => {
       const partial: PeerScript = (method, params) =>
@@ -438,8 +438,9 @@ describe('the ACP session against a scripted agent', () => {
       expect(await ended(perMinute)).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true, data: { reason: 'rate_limited' } })
     })
 
-    it('is not, as before, when it is the quota spent, another code, or a tool that names no limit code', async () => {
-      expect(await ended(quota)).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true })
+    it('is not when it is the quota spent, another code, words alone, or a tool that reads no failure', async () => {
+      expect(await ended({ code: -32603, message: "You've hit your usage limit" })).not.toHaveProperty('data')
+      expect(await ended(quota)).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true, data: { reason: 'usage_limit' } })
       expect(await ended({ ...perMinute, code: -32603 })).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true })
       expect(await ended(perMinute, profile)).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true })
     })

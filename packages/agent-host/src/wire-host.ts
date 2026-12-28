@@ -65,7 +65,7 @@ export function wireHost(deps: HostDeps): Host {
   const modules: HostModules = {
     projects,
     usage: wireUsage({
-      billingOf: (tool) => adapters.get(tool)?.cacheBilling ?? 'anthropic',
+      billingOf: (tool) => adapters.get(tool)?.cacheBilling,
       usage: store.usage,
       accountOf: async (tool) => (await toolRegistry.accountFor(tool)).fingerprint ?? '',
       names: () => {

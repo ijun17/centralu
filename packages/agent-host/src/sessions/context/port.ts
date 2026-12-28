@@ -14,7 +14,7 @@ export type { CompactOutcome, CompactTexts }
 
 type Planned = Pick<SessionInfo, 'tool' | 'model' | 'projectId'>
 
-export type AutoCompactPlan = { controlled: boolean; share: number; tokens: number | null }
+export type AutoCompactPlan = { controlled: boolean; share: number; tokens: number | null; taken: boolean }
 
 export type SessionContext = {
   compact: SelfCompaction['request']

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { RpcError } from '../acp/connection.js'
 import { ToolCallFields } from '../acp/wire.js'
 import { loadRecording, recordedFolders, recordingAt } from '../frames/replay.test-helpers.js'
-import { GROK_OWN_NOTIFICATIONS, grokListPartial, grokQuotaSpent, readGrokCall } from './shape.js'
+import { GROK_OWN_NOTIFICATIONS, grokFailure, grokListPartial, readGrokCall } from './shape.js'
 
 const first = (ownKind: string, rawInput: Record<string, unknown>, more: Record<string, unknown> = {}) =>
   ToolCallFields.parse({ toolCallId: 'c', title: 'x', rawInput, _meta: { 'x.ai/tool': { version: 1, name: 'x', kind: ownKind } }, ...more })
@@ -78,13 +78,16 @@ describe("Grok's own notifications", () => {
   })
 })
 
-describe("Grok's spent quota", () => {
-  it('is a -32003 whose message or detail carries subscription:free-usage-exhausted, and no other', () => {
+describe("Grok's failed turn", () => {
+  it('is a usage limit on the free plan, spent money at status 402, and otherwise a rate limit only at -32003', () => {
     const code = 'subscription:free-usage-exhausted: 601362/600000'
-    expect(grokQuotaSpent(new RpcError(-32003, 'Rate limited', `API error (status 429 Too Many Requests): ${code}`))).toBe(true)
-    expect(grokQuotaSpent(new RpcError(-32003, 'Rate limited', { message: code }))).toBe(true)
-    expect(grokQuotaSpent(new RpcError(-32003, code))).toBe(true)
-    expect(grokQuotaSpent(new RpcError(-32003, 'Rate limited', 'Requests per Minute (actual/limit): 22/21'))).toBe(false)
-    expect(grokQuotaSpent(new RpcError(-32003, 'Rate limited'))).toBe(false)
+    const free = { reason: 'usage_limit' }
+    expect(grokFailure(new RpcError(-32003, 'Rate limited', `API error (status 429 Too Many Requests): ${code}`))).toEqual(free)
+    expect(grokFailure(new RpcError(-32003, 'Rate limited', { message: code }))).toEqual(free)
+    expect(grokFailure(new RpcError(-32003, code))).toEqual(free)
+    expect(grokFailure(new RpcError(-32603, 'Payment required', { http_status: 402 }))).toEqual({ ...free, credits: true })
+    expect(grokFailure(new RpcError(-32003, 'Rate limited', 'Requests per Minute (actual/limit): 22/21'))).toEqual({ reason: 'rate_limited' })
+    expect(grokFailure(new RpcError(-32003, 'Rate limited'))).toEqual({ reason: 'rate_limited' })
+    expect(grokFailure(new RpcError(-32603, code))).toBeNull()
   })
 })

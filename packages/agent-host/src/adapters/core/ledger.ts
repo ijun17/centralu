@@ -258,7 +258,8 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     if (turn.stopTimer) clearTimeout(turn.stopTimer)
     this.wire.turnOver()
     this.wire.releaseCards()
-    this.lastTurnInputs = namesOf([turn.input])
+    const inputs = namesOf([turn.input])
+    this.lastTurnInputs = inputs
     this.turn = null
     for (const e of events?.() ?? []) this.emit(e)
     const ids = [turn.input.input.id]
@@ -277,6 +278,9 @@ export class CoreSession<W extends ToolWire = ToolWire> {
         this.emit({ type: 'error', sessionId, error: ending.error })
         if (ending.inputError) this.receipts.fail(ids, ending.inputError)
         else this.receipts.complete(ids)
+        void ending.resetLater?.then((resumeAt) => {
+          if (resumeAt && this.lastTurnInputs === inputs && !this.turn && !this.closed) this.emit({ type: 'limit_reached', sessionId, resumeAt })
+        }).catch((err: unknown) => console.error(`[${this.wire.label}] the reset of the limit could not be read:`, err))
     }
     this.drain()
   }

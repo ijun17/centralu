@@ -80,7 +80,7 @@ class ScriptedHandle implements SessionHandle {
     if (/usage limit/i.test(said)) {
       this.open = false
       this.emit({ type: 'limit_reached', sessionId: this.sessionId, resumeAt: new Date(Date.now() + 60 * 60_000).toISOString(), windowMins: 300 })
-      this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'internal', message: "You've hit your session limit · resets 1:20am", retryable: true } })
+      this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'internal', message: "You've hit your session limit · resets 1:20am", retryable: true, data: { reason: 'usage_limit' } } })
       return
     }
     if (/fail the turn/i.test(said)) {

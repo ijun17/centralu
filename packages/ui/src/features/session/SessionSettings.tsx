@@ -300,11 +300,13 @@ export function SessionSettings({
               >
                 {compact.error !== null
                   ? `Could not read where this session compacts (${compact.error}).`
-                  : !compact.data?.controlled
-                    ? "Centralu does not set this on the computer that runs it; the agent's own setting decides."
-                    : compact.data.tokens === null
-                      ? "Centralu has not read this model's window yet. It sets this when the session next starts after its first turn."
-                      : `Compacts at ${Math.round(compact.data.share * 100)}% of the model's window (about ${compact.data.tokens.toLocaleString('en-US')} tokens) from the next start, set in Settings.`}
+                  : compact.data?.taken === false
+                    ? `${toolLabel} decides this by itself.`
+                    : !compact.data?.controlled
+                      ? "Centralu does not set this on the computer that runs it; the agent's own setting decides."
+                      : compact.data.tokens === null
+                        ? "Centralu has not read this model's window yet. It sets this when the session next starts after its first turn."
+                        : `Compacts at ${Math.round(compact.data.share * 100)}% of the model's window (about ${compact.data.tokens.toLocaleString('en-US')} tokens) from the next start, set in Settings.`}
               </p>
             </MenuSection>
           )}
