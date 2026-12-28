@@ -126,20 +126,3 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
     ])
   })
 })
-
-describe('the folder for an inherited note (#142)', () => {
-  it('what is sent to the thread and turn stays the same even when readableDirs is given — neither the writable roots nor the sandbox widens', async () => {
-    const sent = async (extra: Record<string, unknown>) => {
-      state.requests.length = 0
-      const h = await start(true, extra)
-      h.send('please read the notes')
-      await vi.waitFor(() => expect(paramsOf('turn/start')).toBeDefined())
-      await h.dispose()
-      return state.requests.map((r) => ({ method: r.method, params: JSON.stringify(r.params) }))
-    }
-    const plain = await sent({})
-    const heir = await sent({ readableDirs: [join(cwd, 'data', 'handoff', 'p1')] })
-    expect(heir).toEqual(plain)
-    expect(JSON.stringify(heir)).not.toMatch(/writableRoots|sandboxPolicy|handoff/)
-  })
-})

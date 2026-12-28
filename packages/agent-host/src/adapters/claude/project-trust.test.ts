@@ -190,14 +190,3 @@ describe('does a hook planted in the repo run? (#92, stand-in CLI)', () => {
     expect(state.verdicts).toEqual(['hook-allowed'])
   })
 })
-
-describe('the folder for an inherited note (#142)', () => {
-  it('readableDirs becomes additionalDirectories, and without one there is no key at all', async () => {
-    const notes = join(root, 'data', 'handoff', 'p1')
-    await (await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's', cwd: root, readableDirs: [notes] }, () => {})).dispose()
-    await (await new ClaudeAdapter(CLAUDE_CLI).createSession({ sessionId: 's', cwd: root }, () => {})).dispose()
-    const [heir, plain] = state.options
-    expect(heir!.additionalDirectories).toEqual([notes])
-    expect('additionalDirectories' in plain!).toBe(false)
-  })
-})

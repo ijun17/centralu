@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { SessionInfo } from '@cc/protocol'
-import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
@@ -17,18 +16,17 @@ import { ASSISTANT_NOTE_SEAT } from './session-facts.js'
 
 let store: Store
 let adapter: FakeAdapter
-let codexAdapter: FakeAdapter
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 
 beforeEach(() => {
-  ;({ store, adapter, codexAdapter, mgr, rpc } = managerWorld())
+  ;({ store, adapter, mgr, rpc } = managerWorld())
 })
 
 const addProject = () => trustedProject(rpc, tmpdir())
 
 describe('the dead-agent handoff record (#78)', () => {
-  it('falls back to the raw text with no summary; with one, the summary replaces everything before the pivot', async () => {
+  it('keeps the raw text from before a compaction as well as after it', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' })) as SessionInfo
     store.messages.appendMessages([
@@ -38,24 +36,13 @@ describe('the dead-agent handoff record (#78)', () => {
       { sessionId: s.id, seq: 104, role: 'system', kind: 'tool_call', payload: { callId: 'c', summary: { tool: 'Bash', title: 'ls' } }, ts: 4 },
     ])
 
-    let out = await mgr.handoffs.handoffNotes.exportHandoffRecord(s.id, 'claude')
+    const out = await mgr.handoffs.handoffNotes.exportHandoffRecord(s.id, 'claude')
     expect(out.text).toContain('[user] Old question')
     expect(out.text).toContain('[user] Question after compaction')
     expect(out.text).toContain('[104] Bash ls')
     expect(out.path).toBe(join(process.env.CC_DATA_DIR!, 'handoff', p.id, `${s.id}.md`))
     expect(readFileSync(out.path, 'utf8')).toBe(out.text)
     expect(out.text.split('\n')[0]).toBe(`# Handoff · ${JSON.stringify(s.name)} · codex → claude`)
-
-    const asked: string[] = []
-    ;(codexAdapter as AgentAdapter).lastCompactSummary = async (ext: string) => {
-      asked.push(ext)
-      return 'Original compact summary text pulled from the rollout. '.repeat(30)
-    }
-    out = await mgr.handoffs.handoffNotes.exportHandoffRecord(s.id, 'claude')
-    expect(asked).toEqual(['ext-1'])
-    expect(out.text).toContain('Original compact summary text pulled from the rollout')
-    expect(out.text).not.toContain('Old question')
-    expect(out.text).toContain('Question after compaction')
 
     await expect(mgr.handoffs.handoffNotes.exportHandoffRecord('nope', 'claude')).rejects.toThrow(/Session not found/)
   })
@@ -134,7 +121,6 @@ describe('the handoff lineage in a note (#1487)', () => {
     expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orch.id, 'claude')).path).toBe(join(folder, `${orch.id}.md`))
     const heir = await toAssistant(orch.id)
     expect(store.handoffs.predecessorOf(heir.id)).toBe(orch.id)
-    expect(adapter.lastOpts?.readableDirs).toEqual([folder])
 
     const loose = await mgr.starts.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude' })
     await expect(mgr.handoffs.handoffNotes.exportHandoffRecord(loose.id, 'claude')).rejects.toThrow('Only project sessions and the Assistant can hand off')
@@ -230,7 +216,7 @@ describe("a handoff note does not race its reader (#106)", () => {
     placeNote('gone-session', 'nobody owns this')
     await mgr.archive.trash.trashSession(s.id)
 
-    testHost(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
+    testHost(store, new Map([['claude', adapter]]), () => {})
     await vi.waitFor(() => expect(existsSync(note('gone-session'))).toBe(false))
     expect(existsSync(note(s.id))).toBe(true)
 
@@ -244,7 +230,7 @@ describe("a handoff note does not race its reader (#106)", () => {
     placeNote(alive.id, 'the note of the session still alive')
     placeNote('vanished-session', 'a note with no owner')
 
-    const reborn = testHost(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
+    const reborn = testHost(store, new Map([['claude', adapter]]), () => {})
     await vi.waitFor(() => {
       expect(existsSync(note('vanished-session'))).toBe(false)
     })
@@ -289,7 +275,7 @@ describe('a handoff note lives in the data folder (#142)', () => {
     mkdirSync(join(data, 'handoff', p.id), { recursive: true })
     writeFileSync(orphan, 'a note with no owner')
 
-    testHost(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
+    testHost(store, new Map([['claude', adapter]]), () => {})
     await vi.waitFor(() => expect(existsSync(orphan)).toBe(false))
     expect(repoFiles()).toEqual([true, true])
 
@@ -312,21 +298,5 @@ describe('a handoff note lives in the data folder (#142)', () => {
 
     expect(status()).toBe('')
     expect(readdirSync(repo).sort()).toEqual(['.centralu', '.git', 'CHANGELOG.md', 'README.md'])
-  })
-
-  itSymlink('a successor is granted read access to the note folder — at creation and on wake-up, only for a session that inherited one', async () => {
-    const p = (await trustedProject(rpc, repo)) as { id: string }
-    const dying = (await rpc('agents.createSession', { projectId: p.id, cwd: repo, tool: 'claude' })) as SessionInfo
-    expect(adapter.lastOpts?.readableDirs).toBeUndefined()
-    const heir = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: repo, tool: 'claude',
-      handoff: { from: dying.name, note: 'note', fromSessionId: dying.id },
-    })) as SessionInfo
-    expect(adapter.lastOpts?.readableDirs).toEqual([join(data, 'handoff', p.id)])
-
-    const reborn = testHost(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
-    await reborn.processes.resumeSession(heir.id)
-    expect(adapter.lastOpts?.sessionId).toBe(heir.id)
-    expect(adapter.lastOpts?.readableDirs).toEqual([join(data, 'handoff', p.id)])
   })
 })

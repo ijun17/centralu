@@ -15,7 +15,6 @@ import { CODEX_SIGN_IN_WAYS, codexSignIn } from './sign-in.js'
 import { CODEX_DESCRIPTOR } from './descriptor.js'
 import { codexHome } from './home.js'
 import { codexApiUrl } from './api-url.js'
-import { lastCompactSummary as rolloutLastCompactSummary } from './rollout.js'
 import type { Verbosity } from './generated/Verbosity.js'
 import { listCodexThreads, readCodexHistory } from './history.js'
 import { readCodexUsage } from './usage-client.js'
@@ -141,10 +140,6 @@ export class CodexAdapter implements AgentAdapter {
         if (!NO_ROLLOUT.test((e as Error).message)) throw e
       }
     })
-  }
-
-  async lastCompactSummary(externalId: string): Promise<string | null> {
-    return rolloutLastCompactSummary(externalId)
   }
 
   async listUsage() {

@@ -1,14 +1,13 @@
 import type { SessionArchive } from '../sub-modules.js'
 import type { SessionCore, SessionTable } from '../session-core.js'
-import type { CreateSessionOpts } from '../../adapters/contract.js'
-import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } from './handoff-note-files.js'
+import { handoffNotePath, sweepHandoffNotes, writeHandoffNote } from './handoff-note-files.js'
 import { noteSeat } from '../session-facts.js'
 import { asObj } from '../../kernel/json-value.js'
 import { rpcError } from '../../kernel/rpc-error.js'
-import { agentLook, errorMessage, isAssistantKind, liveBackgroundTasks, type SessionInfo } from '@cc/protocol'
+import { agentLook, errorMessage, isAssistantKind, liveBackgroundTasks } from '@cc/protocol'
 import type { RecordChild, SessionTexts } from '../session-texts.js'
 
-export type HandoffNotesHost = Pick<SessionCore, 'adapters' | 'meta' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly sessionTexts: SessionTexts }
+export type HandoffNotesHost = Pick<SessionCore, 'meta' | 'store'> & Pick<SessionTable, 'sessionOf'> & { readonly sessionTexts: SessionTexts }
 
 export type HandoffNotesOwn = {
   readonly archive: Pick<SessionArchive, 'trash'>
@@ -26,16 +25,6 @@ export class HandoffNotes {
     } catch (e) {
       console.error(`[agent-host] no handoff heir read for ${sessionId.slice(0, 8)}: ${errorMessage(e)}`)
       return null
-    }
-  }
-
-  handoffReadDirs(m: Pick<SessionInfo, 'projectId' | 'kind'>, inherits: boolean): Pick<CreateSessionOpts, 'readableDirs'> {
-    const seat = noteSeat(m.projectId, isAssistantKind(m.kind))
-    if (!inherits || !seat) return {}
-    try {
-      return { readableDirs: [handoffNoteDir(seat)] }
-    } catch {
-      return {}
     }
   }
 
@@ -61,15 +50,6 @@ export class HandoffNotes {
     const seat = noteSeat(m.projectId, isAssistantKind(m.kind))
     if (!seat) throw rpcError('Only project sessions and the Assistant can hand off')
     const rows = this.host.store.messages.loadMessages(sessionId, 1_000_000)
-    let pivotSeq: number | null = null
-    for (const r of rows) {
-      const p = r.payload as { type?: string; failed?: boolean }
-      if (r.kind === 'marker' && p.type === 'compaction' && !p.failed) pivotSeq = r.seq
-    }
-    const { externalId } = m
-    const summary = externalId
-      ? ((await this.host.adapters.get(m.tool)?.lastCompactSummary?.(externalId).catch(() => null)) ?? null)
-      : null
     let previousNote: string | null = null
     for (const r of rows) {
       const p = asObj(r.payload)
@@ -87,7 +67,7 @@ export class HandoffNotes {
         return { id: s.id, name: s.name, state: look === 'waiting' ? 'waiting for the person' : look }
       })
     const background = liveBackgroundTasks(m.backgroundTasks ?? []).map((t) => ({ id: t.id, kind: t.kind, description: t.description, ...(t.timer ? { timer: true } : {}) }))
-    const text = this.host.sessionTexts.handoffRecord({ name: m.name, tool: m.tool, toTool, summary, rows, pivotSeq, previousNote, lineage: this.host.sessionTexts.lineage(this.lineageOf(sessionId)), children, background })
+    const text = this.host.sessionTexts.handoffRecord({ name: m.name, tool: m.tool, toTool, rows, previousNote, lineage: this.host.sessionTexts.lineage(this.lineageOf(sessionId)), children, background })
     return { text, path: await writeHandoffNote(seat, sessionId, text) }
   }
 }

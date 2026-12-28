@@ -26,7 +26,6 @@ const READS: [string, (s: Build) => unknown, unknown][] = [
   ['who took over from a session', (s) => s.handoffs.handoffHeirs('old'), [{ sessionId: 'heir', trashed: false }]],
   ['every session that was handed off', (s) => s.handoffs.handoffPredecessors(), new Set(['old'])],
   ['whom a session took over from', (s) => s.handoffs.predecessorOf('heir'), 'old'],
-  ['whether a waking session took over from another', (s) => s.handoffs.inheritsHandoff('heir'), true],
   ['which mail a waking session already shows', (s) => s.messages.shownMail('heir', ['h.m_1', 'h.m_2']), ['h.m_1']],
   ['the row of a mail', (s) => s.messages.mailRow('heir', 'h.m_1'), 6],
   ['whether a notice was said before', (s) => s.handoffs.hasNotice('heir', 'once'), true],
