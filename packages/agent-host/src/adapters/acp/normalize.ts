@@ -19,6 +19,7 @@ const KIND_TOOL: Record<string, string> = {
   search: 'Grep',
   fetch: 'WebFetch',
   think: 'Think',
+  agent: 'Agent',
 }
 
 export const isAcpToolKind = (kind: string): boolean => Object.hasOwn(KIND_TOOL, kind)

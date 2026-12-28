@@ -424,6 +424,25 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'subagents',
+    tools: ['grok'],
+    async run(d) {
+      await turn(d, 'Start two sub-agents at once and wait for both: one runs node -e "setTimeout(() => console.log(1), 1200)", the other node -e "setTimeout(() => console.log(2), 600)". Then say done.')
+    },
+  },
+  {
+    name: 'subagent-stopped',
+    tools: ['grok'],
+    async run(d) {
+      d.session().send('Start one sub-agent, wait for it, and let it run node -e "setTimeout(() => console.log(1), 20000)" . Then say done.')
+      await d.waitFor("the sub-agent's command", (e) => e.type === 'subagent_event')
+      d.session().interrupt()
+      let ends = 0
+      await d.waitFor("the ends of the turn and of the sub-agent's command, in either order", (e) => (ended(e) || (e.type === 'subagent_event' && e.step.type === 'tool_result')) && ++ends === 2)
+      await turn(d, 'Say ok.')
+    },
+  },
+  {
     name: 'pictures',
     tools: ACP_TOOLS,
     async run(d) {

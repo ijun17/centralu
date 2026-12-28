@@ -11,6 +11,7 @@ import { askRefused, CardIds, isCommand, PendingCards } from '../session-kit.js'
 import { followCentraluCalls } from '../tool-titles.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
+import { ChildSessions } from './children.js'
 import { KNOWN_UPDATES } from './known-updates.js'
 import { acpFailure, acpSignedOut, limitEnding, refusedEnding } from './failure.js'
 import { currentEffortOf, currentModelOf, effortOptionOf } from './models.js'
@@ -161,6 +162,7 @@ class AcpWire implements ToolWire {
   private conn!: AcpConnection
   private conversation: string | null = null
   private readonly normalizer: AcpNormalizer
+  private readonly children: ChildSessions
   private readonly unmapped: UnmappedTypes
   private readonly questions = new PendingCards<QuestionCard>()
   readonly questionOpen = () => this.questions.size > 0
@@ -207,6 +209,7 @@ class AcpWire implements ToolWire {
     }
     this.launch = async () => deps.spec
     this.normalizer = new AcpNormalizer(opts.sessionId, deps.shape?.mcpCallOf)
+    this.children = new ChildSessions(opts.sessionId, deps.shape)
     this.unmapped = new UnmappedTypes(deps.label, opts.sessionId, new Set([...KNOWN_UPDATES, ...(deps.shape?.ownNotifications ?? [])]))
     deps.signInWanted?.watch(() => this.signInWanted())
   }
@@ -603,6 +606,7 @@ class AcpWire implements ToolWire {
   }
 
   private noteAgentTurn({ conversation, runs, ended, how }: AgentTurn): void {
+    if (conversation !== this.conversation && ended) this.emitAll(this.children.ended(conversation), null)
     if (conversation !== this.conversation || (ended && ended !== this.agentRuns)) return
     const turn = this.turn
     const over = turn?.input === null && runs !== this.agentRuns
@@ -646,7 +650,11 @@ class AcpWire implements ToolWire {
       return
     }
     if (this.replaying && 'update' in read && read.sessionId === this.opening) this.replay?.add(read.update)
-    if (read.sessionId !== this.conversation || this.replaying) return
+    if (this.replaying) return
+    if (read.sessionId !== this.conversation) {
+      if ('update' in read) this.emitAll(this.children.update(read.sessionId, read.update), null)
+      return
+    }
     const turn = this.turn
     this.resendLostCancel()
     if ('other' in read) {
@@ -664,9 +672,12 @@ class AcpWire implements ToolWire {
         if (turn && u.cost?.currency === 'USD') turn.costTotal = u.cost.amount
         return
       case 'tool_call':
-      case 'tool_call_update':
-        this.emitAll(this.normalizer.update({ ...this.foldEdit(this.readCall(u), u.sessionUpdate), sessionUpdate: u.sessionUpdate }), turn)
+      case 'tool_call_update': {
+        const call = this.readCall(u)
+        this.children.called(call, u.sessionUpdate === 'tool_call')
+        this.emitAll(this.normalizer.update({ ...this.foldEdit(call, u.sessionUpdate), sessionUpdate: u.sessionUpdate }), turn)
         return
+      }
       default:
         this.emitAll(this.normalizer.update(u), turn)
     }
