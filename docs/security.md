@@ -51,8 +51,9 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    own children; only the Assistant starts a session in another project; the agent depth binds every start.
    Left open: the Assistant's task text comes from its model, so text injected into its context can
    reach another project as a task. Guard: `sessions/start-agent.test.ts`, `sessions/levels.test.ts`.
-4. **Agents work without asking.** An ask rule or hook in the person's own settings of a tool refuses the action, with a
-   line in the conversation; Centralu does not raise it as a card. Guard: `adapters/centralu-approvals.test.ts`,
+4. **Agents work without asking.** Where the person's own settings of a tool still ask, Centralu raises no card. Claude Code
+   and Codex are refused, and the conversation says why; the other tools are allowed that one action, and refused with a
+   line where they offer no way to allow it once. Only a deny in those settings holds for every tool. Guard: `adapters/centralu-approvals.test.ts`,
    `adapters/claude/auto-question.test.ts`.
 5. **Claude's own cross-session messaging stays closed.** Sessions reach each other only through
    Centralu's mailbox. Left open: the organization's managed Claude settings outrank Centralu's and can reopen it.
@@ -247,7 +248,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    person's rights is not confined. Left open: an administrator's ssh login on Windows runs a linked machine's host
    and its agents elevated; Centralu says so on the machine's row and does not refuse it. Guard: UNGUARDED.
 2. **A frame says where text came from; it does not make the text safe to obey.** The authorization is the role
-   table, the presets and the cards, never the wording. Guard: UNGUARDED.
+   table and the cards, never the wording. Guard: UNGUARDED.
 3. **A git write the person asks for runs as plain git does, trusted or not.** Its hooks and filters run on the
    person's click; only the host's own reads are locked before trust. Guard: `guard/repo-programs`, whose
    exceptions in `tooling/guard-exceptions.js` name each place that lets a repository's programs run.

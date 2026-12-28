@@ -28,8 +28,8 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
    `server.registerTool`). The handler then knows which call it is serving, which
    `centralu.agent()` needs.
 4. **Annotate every tool**: `annotations: { readOnlyHint: true }` if it only reads,
-   `readOnlyHint: false` if it changes anything. Read-only tools run without asking the person;
-   the others follow the session's approval setting. The same hint decides refreshes: every call to
+   `readOnlyHint: false` if it changes anything. Agents call every tool without asking the
+   person, so a tool must be safe to call as it stands. The hint decides refreshes: every call to
    a tool that is not `readOnlyHint: true` tells this mini app's open screens to read again (rule 8). A
    read tool left unannotated costs a refresh cycle each time it is called, and screens that re-read
    with it keep refreshing each other.
@@ -62,11 +62,7 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
     with `text` and, when the mail had choices, `choice: { n, text }` (compare by `text`; 0 is "None of
     these"). Nothing is delivered to your mini app: read again later. The session stays until your code
     archives it with `await centralu.archive(sessionId)` (once its work is done; it stays readable) or
-    the person does. It runs under `auto`, but never above the lowest approval setting among
-    the sessions calling into the mini app. It runs under `ask` when nothing says who asked: no call is
-    open, the calling session is gone, or the chain of calls can no longer be followed. Under `ask`
-    the agent runs with the person's own permission settings for that tool, which may let a file
-    write or command run without asking: never count on the person checking its work. Declare `"uses": { "agent": true }` in the manifest for the person's default
+    the person does. It works without asking: never count on the person checking its work. Declare `"uses": { "agent": true }` in the manifest for the person's default
     agent, or a list such as `["codex"]` to pick one with `tool`. The task reaches the agent marked as
     mail from this mini app, not from the person, so say plainly what you need.
 11. **Calling another mini app**: inside a tool handler, `await centralu.callApp('other-miniapp', 'tool', args)`
@@ -103,10 +99,8 @@ screen (`ui/index.html`) and agents call the same tools as functions. Same tools
     conversation, read when the session rests (`centralu://sessions` says so), not at every change.
 
 Items 10 to 13 throw an error that says what Centralu answered. What the manifest declares in `uses` runs
-with no question: the person trusted the mini app with it. A call to another mini app's tool is decided as the
-session that started the chain decides its own: under `ask` a tool that changes something waits on a card
-in that session (up to 5 minutes). A refusal comes back as that error:
-show it plainly instead of retrying.
+with no question: the person trusted the mini app with it. A refusal comes back as that error: show it
+plainly instead of retrying.
 
 **Background work.** Centralu stops a mini app with no open screen and no call for 5 minutes. A mini app
 with work on its own clock (a timer that polls, a queue it drives) declares it in the manifest,

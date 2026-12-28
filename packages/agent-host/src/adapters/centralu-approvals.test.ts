@@ -97,6 +97,15 @@ describe('an ask Centralu refuses leaves one line', () => {
   })
 })
 
+describe('an ask of a tool that can be allowed once', () => {
+  it.each(['opencode', 'grok', 'antigravity'] as const)('%s: is allowed that once, with no card', async (agent) => {
+    const seat = await AGENTS[agent](true)
+    expect(await seat.ask(...permission({ title: 'bash', kind: 'execute' }))).toEqual({ outcome: { outcome: 'selected', optionId: 'yes' } })
+    expect(seat.events.filter((e) => e.type === 'notice' || e.type === 'approval_request')).toEqual([])
+    await seat.end()
+  })
+})
+
 describe('a plan is accepted without a card', () => {
   it('in Claude Code, except where a rule or a hook of the person asks', async () => {
     const { ask, events } = await claude(true)
