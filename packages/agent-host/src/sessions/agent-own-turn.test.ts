@@ -80,3 +80,10 @@ it('one the provider limits is tried again, as any other turn', async () => {
   expect(events.flatMap((e) => (e.type === 'notice' && e.sessionId === id ? [e.label] : []))).toEqual(['retry'])
   expect(host.table.sessionOf(id).state).toBe('working')
 })
+
+it('a request to compact in it goes by the size its answers gave', async () => {
+  tools.get(id)!.replies(150_000)
+  await settle()
+  expect(host.table.sessionOf(id).context).toEqual({ used: 150_000, window: 200_000, exactness: 'exact' })
+  expect(host.context.compact(id).state).toBe('asked')
+})

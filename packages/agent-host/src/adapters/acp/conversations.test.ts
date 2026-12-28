@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { AdapterCapabilities } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
 import { recordingAt } from '../frames/replay.test-helpers.js'
+import { grokProfile } from '../grok/index.js'
 import { AcpAdapter } from './adapter.js'
 import { AUTH_REQUIRED } from './connection.js'
 import { FakeAcpPeer, INIT_RESULT, type Answer, type PeerScript } from './fake-peer.test-helpers.js'
@@ -66,6 +67,24 @@ function fake(
 const ended = (p: FakeAcpPeer) => p.exitCode !== null || p.signalCode !== null
 const asked = (p: FakeAcpPeer, method: string) => p.received.find((m) => m.method === method)?.params
 const at = (iso: string) => Date.parse(iso)
+
+describe("Grok's conversation read back", () => {
+  const LOAD = recordingAt(new URL('./recordings/grok-1.0.116/context.jsonl', import.meta.url)).frames
+  const at = LOAD.findIndex((f) => f.dir === 'out' && f.msg?.method === 'session/load')
+
+  it('keeps the line of each compaction, the automatic one and the /compact one', async () => {
+    const { adapter } = fake(
+      (method, _params, peer) => {
+        if (method === 'session/load') for (const f of LOAD.slice(at + 1)) if (f.dir === 'in' && JSON.stringify(f.msg).includes('"isReplay":true')) peer.write(f.msg!)
+        return { result: {} }
+      },
+      INIT_RESULT,
+      { shape: grokProfile().shape! },
+    )
+    const lines = await adapter.readExternalHistory('ses-1', '/work', 200)
+    expect(lines.flatMap((l) => (l.role === 'system' ? [l.event] : []))).toMatchObject(Array(2).fill({ type: 'compaction', failed: false }))
+  })
+})
 
 describe('the past conversations of a folder', () => {
   it('lists the conversations of the folder asked for, newest first, read from the list the tool answers', async () => {

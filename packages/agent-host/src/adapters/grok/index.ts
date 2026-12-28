@@ -13,13 +13,12 @@ import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
 import { deleteGrokConversation } from './conversation-delete.js'
 import { findGrok, GROK_ACP_ARGS, grokPath, grokSignedIn, grokSignInStamp, installedGrok } from './install.js'
-import { GROK_ACCEPTED_REQUESTS, GROK_OWN_NOTIFICATIONS, GROK_OWN_REQUESTS, grokFailure, grokListPartial, grokMcpCall, grokQuestions, GROK_STOP, grokTurn, grokWithdrawnCall, readGrokCall } from './shape.js'
+import { GROK_ACCEPTED_REQUESTS, GROK_OWN_NOTIFICATIONS, GROK_OWN_REQUESTS, grokFailure, grokListPartial, grokMcpCall, grokQuestions, GROK_STOP, grokTurn, grokUpdate, grokWindows, grokWithdrawnCall, readGrokCall } from './shape.js'
 import { GROK_SIGN_IN_WAYS, grokSignIn } from './sign-in.js'
 import { GROK_SURFACE } from './surface.js'
 
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
-  contextUsage: 'none',
   instructionChannel: 'developer',
 }
 
@@ -75,6 +74,8 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
       questionsOf: grokQuestions,
       withdrawnCall: grokWithdrawnCall,
       agentTurn: grokTurn,
+      ownUpdate: grokUpdate,
+      windows: grokWindows,
       stopMeta: GROK_STOP,
       supportsModelOption: true,
       onConfigOptions: (options) => offered.onConfigOptions(options),

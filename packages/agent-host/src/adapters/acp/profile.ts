@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { AdapterCapabilities, ModelOption, Question, QuestionAnswer, ToolDescriptor } from '@cc/protocol'
+import type { AdapterCapabilities, ModelOption, Question, QuestionAnswer, TokenUsage, ToolDescriptor } from '@cc/protocol'
 import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage, NpmCli, ToolSetupControl } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
 import type { RetryLaterReason } from '../overloaded.js'
@@ -7,7 +7,7 @@ import type { UsageLimit } from '../usage-limit.js'
 import type { UpdateRun } from '../self-update.js'
 import type { McpCall } from '../tool-titles.js'
 import type { RpcError } from './connection.js'
-import type { ConfigOption, PromptResult, RequestPermission, ToolCallFields } from './wire.js'
+import { readUpdate, type ConfigOption, type OpenedSession, type PromptResult, type ReadUpdate, type RequestPermission, type ToolCallFields } from './wire.js'
 
 export const ACP_CAPABILITIES: AdapterCapabilities = {
   approvals: true,
@@ -55,6 +55,9 @@ export function readToolCall<T extends ToolCallFields>(shape: Pick<AcpToolShape,
   return { ...call, ...shape.readCall(call), toolCallId: call.toolCallId }
 }
 
+export const readNotice = (shape: Pick<AcpToolShape, 'ownUpdate'> | undefined, method: string, params: unknown): ModelAnswer | ReadUpdate =>
+  method === 'session/update' ? readUpdate(params) : (shape?.ownUpdate?.(params) ?? null)
+
 export function launchedIn(launch: Pick<AgentSpawnSpec, 'command' | 'args'> & { env?: Record<string, string> }, cwd: string): AgentSpawnSpec {
   return { command: launch.command, args: launch.args, cwd, env: { ...process.env, ...launch.env, PWD: cwd } }
 }
@@ -72,6 +75,8 @@ export type AcpQuestions = { callId: string; questions: Question[]; reply(answer
 
 export type AgentTurn = { conversation: string; runs: string | null; ended?: string; how?: PromptResult | RpcError }
 
+export type ModelAnswer = { sessionId: string; tokens: TokenUsage }
+
 export type AcpToolShape = {
   readCall?(call: ToolCallFields): Partial<ToolCallFields>
   readonly mcpCallOf?: (call: ToolCallFields) => McpCall | null
@@ -85,6 +90,8 @@ export type AcpToolShape = {
   questionsOf?(method: string, params: unknown): AcpQuestions | null
   withdrawnCall?(method: string, params: unknown): string | null
   agentTurn?(method: string, params: unknown): AgentTurn | null
+  ownUpdate?(params: unknown): ModelAnswer | ReadUpdate
+  windows?(opened: OpenedSession): ReadonlyMap<string, number>
   readonly stopMeta?: Readonly<Record<string, unknown>>
   signedOut?(): Error
   stderrLine?(line: string): string | null

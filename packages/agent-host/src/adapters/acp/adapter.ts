@@ -103,6 +103,10 @@ export abstract class AcpAdapter implements AgentAdapter {
     return this.profile.descriptor
   }
 
+  get contextAtRequest() {
+    return this.profile.shape?.windows !== undefined
+  }
+
   get capabilities() {
     return this.profile.capabilities
   }

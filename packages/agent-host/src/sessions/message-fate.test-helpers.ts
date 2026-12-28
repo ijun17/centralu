@@ -27,6 +27,7 @@ export abstract class StandInTool {
   limits(): void {}
   starts(): void {}
   begins(): void {}
+  replies(_tokens: number): void {}
 
   protected dies(): void {
     this.own = null
@@ -241,7 +242,7 @@ class AcpAgent extends StandInTool {
   }
   private async answer(method: string, params: Frame): Promise<Answer> {
     if (method === 'initialize') return { result: { ...INIT_RESULT, agentCapabilities: { ...INIT_RESULT.agentCapabilities, sessionCapabilities: { close: {} } } } }
-    if (method === 'session/new') return { result: { sessionId: `ses-${this.sessionId}`, configOptions: [{ id: 'model', category: 'model', type: 'select', currentValue: 'one', options: [{ value: 'one' }, { value: 'two' }] }] } }
+    if (method === 'session/new') return { result: { sessionId: `ses-${this.sessionId}`, models: { availableModels: [{ modelId: 'one', _meta: { totalContextTokens: 200_000 } }] }, configOptions: [{ id: 'model', category: 'model', type: 'select', currentValue: 'one', options: [{ value: 'one' }, { value: 'two' }] }] } }
     if (method === 'session/set_config_option') return this.picking ? { hold: true } : { result: {} }
     if (method === 'session/close') await truth.closing.get(this.sessionId)
     if (method === 'session/cancel') setImmediate(() => this.answers('cancelled'))
@@ -262,6 +263,10 @@ class AcpAgent extends StandInTool {
     if (!this.beginsTurns || this.own || this.running.length > 0) return
     this.own = `task-completed-${++this.owns}`
     this.tell('_x.ai/queue/changed', { runningPromptId: this.own })
+  }
+  override replies(input_tokens: number): void {
+    this.tell('session/update', { update: { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'compact' }] } })
+    this.tell('_x.ai/session_notification', { update: { sessionUpdate: 'response_completed', usage: { input_tokens } } })
   }
   private answers(stop_reason: string, error?: Frame): void {
     if (this.own) {

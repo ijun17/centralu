@@ -3,9 +3,9 @@ import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
 import { startToolProcess, stopToolProcess, toolNotInstalled } from '../core/tool-process.js'
 import { lookupRecording } from '../frames/recorder.js'
 import { AcpConnection, METHOD_NOT_FOUND, RpcError } from './connection.js'
-import { launchedIn, newLookupId, type AcpProfile } from './profile.js'
+import { launchedIn, newLookupId, readNotice, type AcpProfile } from './profile.js'
 import { acpFailure, acpSignedOut } from './session.js'
-import { InitializeResult, INITIALIZE_PARAMS, readUpdate, type SessionUpdate } from './wire.js'
+import { InitializeResult, INITIALIZE_PARAMS, type SessionUpdate } from './wire.js'
 
 export const LOOKUP_MS = 12_000
 
@@ -46,7 +46,7 @@ export async function withAcpLookup<T>(how: LookupStart, fn: (lookup: AcpLookup)
       proc,
       {
         onNotification: (method, params) => {
-          const read = method === 'session/update' ? readUpdate(params) : null
+          const read = readNotice(profile.shape, method, params)
           if (read && 'update' in read) listeners.get(read.sessionId)?.(read.update)
         },
         onRequest: async (_id, method) => {
