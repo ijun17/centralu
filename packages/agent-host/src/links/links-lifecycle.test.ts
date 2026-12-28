@@ -252,6 +252,24 @@ describe('a hub linked to another host (#82)', () => {
     await eventually(async () => JSON.stringify(await u.call('grid.get', { tagged: true })) === JSON.stringify(moved))
   })
 
+  it("counts a start and a handoff over the link as the person's pick there, and not one an agent asked for (#3388)", async () => {
+    const remote = await remoteHost(0, new Store(), { mail: true })
+    const p = await trustedProject(remote.mgr, folder())
+    const hub = await hubHost(() => lineFor(remote.port), new Store(), true, {}, { mail: true })
+    await eventually(() => status(hub) === 'connected')
+    const u = await ui(hub.port)
+    const create = (tool: string, more: object = {}) => u.call('agents.createSession', { projectId: `m1.${p.id}`, cwd: p.path, tool, ...more })
+    const stored = () => [remote.store.projects.listProjects().find((x) => x.id === p.id)!.defaultTool, remote.store.settings.lastPickedTool()]
+    expect((await create('codex', { fromHub: { callerPreset: 'ask' } })).starred).not.toBe(true)
+    expect(stored()).toEqual([null, null])
+    const mine = await create('codex')
+    expect(mine.starred).toBe(true)
+    expect(stored()).toEqual(['codex', 'codex'])
+    await u.call('agents.handoff', { sessionId: mine.id, tool: 'claude', deleteOld: false })
+    expect(stored()).toEqual(['claude', 'claude'])
+    expect([hub.store.settings.lastPickedTool(), (await u.call('projects.list')).find((x: { id: string }) => x.id === `m1.${p.id}`).defaultTool]).toEqual([null, 'claude'])
+  })
+
   it('keeps the links and the mirror in its store: a restarted hub lists an away machine’s sessions at once', async () => {
     const remote = await remoteHost(0, seeded([['w1', 'worker', true]]).store)
     const hubStore = new Store()

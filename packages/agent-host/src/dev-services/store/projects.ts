@@ -28,6 +28,13 @@ export class ProjectRootsSignal {
 
 type PlaceFrom = { hub: { id: string; name: string }; project: { id: string; name: string } }
 
+export function insertProject(db: Database.Database, p: { id: string; path: string; name: string; trusted?: boolean }): void {
+  db.prepare(
+    `INSERT INTO projects (id, path, name, created_at, trusted, default_tool) VALUES (?, ?, ?, ?, ?, '')
+     ON CONFLICT(path) DO UPDATE SET name = excluded.name`,
+  ).run(p.id, p.path, p.name, Date.now(), p.trusted ? 1 : 0)
+}
+
 export class ProjectRecords {
   constructor(
     private readonly db: Database.Database,
@@ -35,17 +42,8 @@ export class ProjectRecords {
   ) {}
 
   addProject(p: { id: string; path: string; name: string; trusted?: boolean }): void {
-    this.insertProject(p)
+    insertProject(this.db, p)
     this.roots.committed()
-  }
-
-  private insertProject(p: { id: string; path: string; name: string; trusted?: boolean }): void {
-    this.db
-      .prepare(
-        `INSERT INTO projects (id, path, name, created_at, trusted) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(path) DO UPDATE SET name = excluded.name`,
-      )
-      .run(p.id, p.path, p.name, Date.now(), p.trusted ? 1 : 0)
   }
 
   setProjectFolder(id: string, from: string, to: { path: string; name: string }): void {
@@ -62,7 +60,7 @@ export class ProjectRecords {
 
   addPlace(p: { id: string; path: string; name: string }, from: PlaceFrom): void {
     this.db.transaction(() => {
-      this.insertProject({ ...p, trusted: true })
+      insertProject(this.db, { ...p, trusted: true })
       writeStoreKey(this.db, placeKey(p.id), JSON.stringify(from))
     })()
     this.roots.committed()
@@ -93,7 +91,7 @@ export class ProjectRecords {
   listProjects(): Omit<ProjectInfo, 'git' | 'commands' | 'defaultModels'>[] {
     const rows = this.db
       .prepare<unknown[], (Omit<ProjectInfo, 'git' | 'commands' | 'defaultModels' | 'trusted'> & { trusted: number })>(
-        `SELECT id, path, name, default_tool as defaultTool, trusted FROM projects ORDER BY sidebar_order, created_at`,
+        `SELECT id, path, name, NULLIF(default_tool, '') as defaultTool, trusted FROM projects ORDER BY sidebar_order, created_at`,
       )
       .all()
     return rows.map((r) => ({ ...r, trusted: r.trusted === 1 }))

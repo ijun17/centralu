@@ -38,6 +38,7 @@ beforeEach(() => {
   vi.stubEnv('CC_DATA_DIR', dataDir)
   captured.options = null
   store = new Store()
+  store.settings.setAssistantTool('claude')
   const adapters = new Map<ToolName, AgentAdapter>([['claude', new ClaudeAdapter(CLAUDE_CLI)]])
   seen = []
   mgr = testHost(store, adapters, (e: NormalizedEvent) => seen.push(e))

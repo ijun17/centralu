@@ -122,6 +122,7 @@ export class CwdFiledAdapter extends FakeAdapter {
 
 export function managerWorld(opts: Parameters<typeof testHost>[4] = {}) {
   const store = new Store()
+  store.settings.setAssistantTool('claude')
   const adapter = new FakeAdapter()
   const events: NormalizedEvent[] = []
   const codexAdapter = new FakeAdapter()

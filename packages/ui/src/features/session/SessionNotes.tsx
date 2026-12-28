@@ -1,8 +1,8 @@
-import { useMemo } from 'react'
-import { toolStuck, type SessionSummary } from '@cc/core'
-import { CONTINUE_WORDS, continuable, turnStop, type CardFacts, type Interruption, type SessionState, type TurnStop } from '@cc/protocol/client'
+import { useMemo, useState } from 'react'
+import type { SessionSummary } from '@cc/core'
+import { CONTINUE_WORDS, continuable, turnStop, type CardFacts, type Interruption, type SessionState, type ToolName, type TurnStop } from '@cc/protocol/client'
 import { lastTurnRefusedModel, useStore, type AppState } from '../../store/store.js'
-import { isFolderMissing, useMachineName, useToolMeta, useTools } from '../../store/selectors.js'
+import { isFolderMissing, useMachineName, useToolMeta } from '../../store/selectors.js'
 import { handoffBarred } from '../../store/sessions/handoff.js'
 import { turnStopLabel } from '../../components/primitives.jsx'
 import { useNowUntil } from '../../app/useLabelNow.js'
@@ -10,7 +10,7 @@ import { useHeld, usePresence } from '../../components/presence.js'
 import { Button } from '../../components/Button.jsx'
 import { Surface } from '../../components/Surface.jsx'
 import { ChooseFolderButton } from '../project/FolderMissing.jsx'
-import { firstHeir } from '../sidebar/dialogs/ConfirmHandoff.jsx'
+import { ConfirmHandoff, useOwnHeir } from '../sidebar/dialogs/ConfirmHandoff.jsx'
 import { AutoContinueWait } from './AutoContinueWait.jsx'
 
 const NOTE = 'mb-2 px-3 py-1.5 text-xs'
@@ -167,11 +167,19 @@ export function DormantNote({ session, note }: { session: SessionSummary; note: 
 }
 
 function HandoffButton({ session }: { session: SessionSummary }) {
-  const heir = firstHeir(useTools(), session.tool, toolStuck(session))
+  const own = useOwnHeir(session)
   const busy = useStore((s) => !!s.replacing[session.id])
+  const [asking, setAsking] = useState(false)
+  const handOff = (tool: ToolName, deleteOld: boolean) => {
+    setAsking(false)
+    void useStore.getState().handoffSession(session.id, { tool, deleteOld })
+  }
   return (
-    <Button size="sm" className="shrink-0" disabled={!heir} busy={busy} busyText="Handing off…" onClick={() => heir && void useStore.getState().handoffSession(session.id, { tool: heir, deleteOld: true })} data-testid="dormant-handoff">
-      Hand off
-    </Button>
+    <>
+      <Button size="sm" className="shrink-0" busy={busy} busyText="Handing off…" onClick={() => (own ? handOff(own, true) : setAsking(true))} data-testid="dormant-handoff">
+        Hand off
+      </Button>
+      {asking && <ConfirmHandoff session={session} onConfirm={handOff} onCancel={() => setAsking(false)} />}
+    </>
   )
 }

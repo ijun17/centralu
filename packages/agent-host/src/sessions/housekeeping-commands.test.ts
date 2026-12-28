@@ -26,6 +26,7 @@ let project: ProjectInfo
 beforeEach(async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-housekeeping-')))
   store = new Store()
+  store.settings.setAssistantTool('claude')
   claude = new CrossAdapter('claude')
   const agents = new Map<ToolName, CrossAdapter>([['claude', claude]]) as unknown as Map<ToolName, AgentAdapter>
   mgr = testHost(store, agents, () => {})

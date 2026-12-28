@@ -821,13 +821,31 @@ describe('the one-click start (#2786)', () => {
     mock.agents.createSession = (params) => new Promise((go) => (create = () => go(real(params))))
 
     const starting = useStore.getState().startSessionNow(p.id)
-    expect(useStore.getState().startingSessions[p.id]?.tool).toBe(useStore.getState().projects[p.id]?.defaultTool ?? useStore.getState().tools[0]?.name)
+    expect(useStore.getState().startingSessions[p.id]?.tool).toBe('claude')
     await vi.waitFor(() => expect(create).not.toBe(undefined))
     await vi.waitFor(() => {
       create()
       expect(Object.values(useStore.getState().sessions).some((x) => x.projectId === p.id)).toBe(true)
     })
     await starting
+    expect(useStore.getState().startingSessions[p.id]).toBeUndefined()
+  })
+
+  it.each<[string, string | null, string[], string | null]>([
+    ['starts the picked agent', 'codex', ['claude', 'codex'], 'codex'],
+    ['starts the only one that can start, where nobody picked', null, ['codex'], 'codex'],
+    ['opens the dialog where the picked one cannot start, also when only one other can', 'claude', ['codex'], null],
+    ['opens the dialog where nobody picked and several can start', null, ['claude', 'codex'], null],
+    ['opens the dialog where none can start', 'claude', [], null],
+  ])('%s (#3388)', async (_what, defaultTool, usable, starts) => {
+    const mock = new MockPlatform()
+    mock.lastPicked = defaultTool
+    mock.detected = mock.detected.map((t) => ({ ...t, loggedIn: usable.includes(t.name) }))
+    await useStore.getState().attach(mock)
+    const p = await trustedProject(useStore, '/tmp/one-click')
+    await useStore.getState().startSessionNow(p.id)
+    expect(mock.lastCreateParams?.tool ?? null).toBe(starts)
+    expect(useStore.getState().newSessionFor).toBe(starts ? null : p.id)
     expect(useStore.getState().startingSessions[p.id]).toBeUndefined()
   })
 

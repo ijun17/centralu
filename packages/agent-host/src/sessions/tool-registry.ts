@@ -2,7 +2,6 @@ import type { HostValues, SessionCore } from './session-core.js'
 import type { LaunchDemands, ToolName } from '@cc/protocol'
 import { launchRefusal } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from '../adapters/contract.js'
-import { registeredTool } from '../adapters/registry.js'
 import type { SessionsModules } from './other-modules.js'
 
 export type ToolRegistryHost = Pick<SessionCore, 'store'> & Pick<HostValues, 'versions'> & { readonly adapters: ReadonlyMap<ToolName, AgentAdapter> }
@@ -10,10 +9,6 @@ export type ToolRegistryHost = Pick<SessionCore, 'store'> & Pick<HostValues, 've
 const READY_KEPT_MS = 60_000
 
 export class ToolRegistry {
-  firstTool(preferred?: ToolName | null): ToolName | null {
-    return registeredTool(this.host.adapters, preferred)
-  }
-
   toolLabel(tool: ToolName): string {
     return this.host.adapters.get(tool)?.descriptor.label ?? tool
   }
@@ -25,11 +20,9 @@ export class ToolRegistry {
   }
 
   defaultToolFor(projectId: string | null): ToolName | null {
-    if (projectId !== null) {
-      const project = this.modules().projects.registry.projectRow(projectId)
-      return this.firstTool(project?.defaultTool)
-    }
-    return this.firstTool(this.host.store.settings.assistantTool())
+    const { settings } = this.host.store
+    const own = projectId === null ? settings.assistantTool() : this.modules().projects.registry.projectRow(projectId)?.defaultTool
+    return [own, settings.lastPickedTool()].find((t) => !!t && this.host.adapters.has(t)) ?? null
   }
 
   heirTool(m: { tool: ToolName; projectId: string | null }): ToolName {

@@ -91,6 +91,7 @@ let rpc: (method: string, params: unknown) => Promise<unknown>
 beforeEach(() => {
   centralu = mkdtempSync(join(root, 'Centralu-'))
   store = new Store()
+  store.settings.setAssistantTool('claude')
   events = []
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
   mgr = testHost(store, agents, (e) => events.push(e))

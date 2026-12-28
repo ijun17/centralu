@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { errorMessage } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { isTextEntry } from '../../app/keys.js'
-import { useSessionsOf, useTools } from '../../store/selectors.js'
+import { useMachineName, useSessionsOf, useTools } from '../../store/selectors.js'
 import { CheckRow } from '../../components/CheckRow.jsx'
 import { Dialog } from '../../components/Dialog.jsx'
+import { Fold } from '../../components/Fold.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { Button } from '../../components/Button.jsx'
 import { Segmented } from '../../components/Segmented.jsx'
@@ -25,8 +26,9 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
 
   const allTools = useTools()
   const machine = project?.machine ?? null
-  const { tool, setTool, toolMeta, tools, info, usable, refusal, blocked, detectError, redetect } = useToolChoice(
-    project?.defaultTool ?? allTools[0]?.name ?? '',
+  const machineName = useMachineName(machine)
+  const { tool, anyReady, setTool, toolMeta, tools, info, usable, refusal, blocked, detectError, redetect } = useToolChoice(
+    project?.defaultTool ?? null,
     machine,
     { projectTrusted: !!project?.trusted },
   )
@@ -110,23 +112,28 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
         label={toolMeta.label}
         login={toolMeta.login}
         machine={machine}
-        shown={blocked}
+        shown={!!tool && blocked}
         refusal={refusal(tool)}
         redetect={redetect}
         testId="tool-blocked"
         className="text-xs leading-body text-ink-muted"
       />
+      <Fold open={!tool && !anyReady}>
+        <p data-testid="no-agent-ready">No agent is ready on {machineName ?? 'this computer'}. Pick one to see how to set it up.</p>
+      </Fold>
       {detectError && <LoadFailed what="which tools are installed" error={detectError} onRetry={() => void redetect()} testId="tool-detect-failed" />}
-      <PastList
-        past={past}
-        resume={resume}
-        onResume={setResume}
-        onJump={(id) => {
-          focusSession(id)
-          askComposerFocus(id)
-          onClose()
-        }}
-      />
+      <Fold open={!!tool}>
+        <PastList
+          past={past}
+          resume={resume}
+          onResume={setResume}
+          onJump={(id) => {
+            focusSession(id)
+            askComposerFocus(id)
+            onClose()
+          }}
+        />
+      </Fold>
 
       {project && !project.trusted && (
         <div data-testid="session-untrusted">

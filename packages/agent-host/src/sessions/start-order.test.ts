@@ -92,7 +92,7 @@ describe('what a session that comes up stores and says, in order', () => {
   it('a new one with a tool the person picked makes that tool the default of the project', async () => {
     const w = await world()
     await w.start({ tool: 'codex', personsPick: true })
-    expect(w.log).toEqual([...NEW_SESSION, 'write default tool', 'projects_changed', 'write session externalId=ext-1'])
+    expect(w.log).toEqual([...NEW_SESSION, 'write default tool', 'write last_picked_tool', 'projects_changed', 'write session externalId=ext-1'])
   })
 
   it('an imported one is stored with its conversation, then its history', async () => {

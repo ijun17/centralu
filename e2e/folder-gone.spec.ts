@@ -102,6 +102,50 @@ test('A conversation that can never be opened again hands off with one press (#3
   expect(made).toMatchObject({ tool: 'claude', handoff: { fromSessionId: id, removesOriginal: true } })
 })
 
+test("Handing off a session whose own agent cannot go on asks which one, marked with the project's pick when that can start (#3388)", async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha', 'fix the login')
+  await cannotOpen(page, id, 'conversation')
+  await page.getByTestId('prompt-input').blur()
+  await page.getByTestId('prompt-input').click()
+  await expect(note(page)).toHaveCount(1)
+  const picked = (tool: string) =>
+    page.evaluate(
+      ({ sid, tool }) => {
+        const { __mock: mock, __store: store } = window as any
+        const more = ['opencode', 'grok'].map((name) => ({ ...mock.detected[1], name, label: name, loggedIn: name === 'opencode' }))
+        mock.detected = [...mock.detected.slice(0, 2), ...more]
+        store.setState((s: any) => ({
+          tools: mock.detected,
+          sessions: { ...s.sessions, [sid]: { ...s.sessions[sid], interruption: { reason: 'limit', at: 1 } } },
+          projects: Object.fromEntries(Object.entries(s.projects).map(([k, p]: any) => [k, { ...p, defaultTool: tool }])),
+        }))
+      },
+      { sid: id, tool },
+    )
+  const dialog = page.getByTestId('confirm-handoff')
+  const marked = dialog.getByRole('radio', { checked: true })
+  const handOff = page.getByTestId('confirm-handoff-yes')
+
+  for (const cannotGoOn of ['claude', 'grok']) {
+    await picked(cannotGoOn)
+    await page.getByTestId('dormant-handoff').click()
+    await expect(dialog).toBeVisible()
+    await expect(marked).toHaveCount(0)
+    await expect(handOff).toBeDisabled()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+
+  await picked('opencode')
+  await page.getByTestId('dormant-handoff').click()
+  await expect(marked).toHaveText('opencode')
+  await page.getByTestId('handoff-tool-codex').click()
+  await handOff.click()
+  await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as MockWindow).__mock.lastCreateParams)).toMatchObject({ tool: 'codex', handoff: { fromSessionId: id } })
+})
+
 test('The note of a session stays with it when another is opened (#3363)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const [one, two] = [await newSession(page, 'alpha', 'one'), await newSession(page, 'alpha', 'two')]

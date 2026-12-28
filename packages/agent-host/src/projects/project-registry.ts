@@ -22,7 +22,7 @@ export type ProjectRegistryHost = {
   refreshLaunchSettings: (projectId: string) => Promise<void>
   appSessionMoved: (sessionId: string, projectId: string) => void
   appNamesMoved: () => void
-  firstTool: (preferred?: ToolName | null) => ToolName | null
+  defaultToolFor: (projectId: string) => ToolName | null
   readonly registryTexts: ProjectRegistryTexts
   readonly worktreeRoot: string
   readonly merges: { checkMergedInBackground(projectId: string): void }
@@ -94,10 +94,9 @@ export class ProjectRegistry {
 
   private infoWithoutGit(id: string, path: string): Omit<ProjectInfo, 'git'> {
     const row = this.projectRow(id)
-    const stored = row?.defaultTool
     const placeOf = this.host.store.projects.placeOf(id)
     return {
-      id, path, name: basename(path), defaultTool: this.host.firstTool(stored),
+      id, path, name: basename(path), defaultTool: this.host.defaultToolFor(id),
       trusted: row?.trusted ?? false,
       defaultModels: this.host.store.projects.projectToolDefaults(id),
       commands: this.host.store.projects.projectCommands(id),

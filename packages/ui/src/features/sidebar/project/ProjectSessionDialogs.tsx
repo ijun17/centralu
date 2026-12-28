@@ -1,4 +1,4 @@
-import { backgroundCount, cardOrTurn, toolStuck, type SessionSummary } from '@cc/core'
+import type { SessionSummary } from '@cc/core'
 import { useStore } from '../../../store/store.js'
 import { ConfirmHandoff } from '../dialogs/ConfirmHandoff.jsx'
 import { ConfirmDelete } from '../dialogs/ConfirmDelete.jsx'
@@ -20,6 +20,7 @@ export function ProjectSessionDialogs({
 }) {
   const deleteSession = useStore((s) => s.deleteSession)
   const handoffSession = useStore((s) => s.handoffSession)
+  const heldOff = sessions.find((s) => s.id === handingOff)
   return (
     <>
       {confirming && (
@@ -36,22 +37,12 @@ export function ProjectSessionDialogs({
         />
       )}
 
-      {handingOff && (
+      {heldOff && (
         <ConfirmHandoff
-          name={sessions.find((s) => s.id === handingOff)?.name ?? 'Session'}
-          tool={sessions.find((s) => s.id === handingOff)?.tool ?? defaultTool}
-          toolStuck={(() => {
-            const s = sessions.find((x) => x.id === handingOff)
-            return s ? toolStuck(s) : false
-          })()}
-          working={(() => {
-            const s = sessions.find((x) => x.id === handingOff)
-            return s ? cardOrTurn(s) !== null : false
-          })()}
-          backgroundTasks={backgroundCount(sessions.find((x) => x.id === handingOff)?.backgroundTasks ?? [])}
+          session={heldOff}
           onCancel={() => setHandingOff(null)}
           onConfirm={(tool, deleteOld) => {
-            void handoffSession(handingOff, { tool, deleteOld })
+            void handoffSession(heldOff.id, { tool, deleteOld })
             setHandingOff(null)
           }}
         />

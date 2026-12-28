@@ -330,7 +330,7 @@ describe('sidebar folding (#205)', () => {
     const p = await trustedProject(useStore,'/tmp/fold-new')
     useStore.getState().toggleProjectFold(p.id)
 
-    await useStore.getState().createSession(p.id)
+    await useStore.getState().createSession(p.id, { tool: 'claude' })
 
     expect(useStore.getState().foldedProjects).toEqual([])
   })

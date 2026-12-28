@@ -336,14 +336,14 @@ describe('centralu.agent', () => {
     expect(asked).toEqual([[ref('asker'), 'm1'], [ref('asker'), 'm9']])
   })
 
-  it('refuses a default-agent request clearly when the host serves apps without adapters', async () => {
+  it('refuses a default-agent request clearly while the person has picked no agent', async () => {
     asker('any', { agent: true })
     const r = runtime()
     const startAgent = vi.fn()
     r.attachBrokerHost(fakeBrokerHost({ defaultAgentTool: () => null, startAgent }))
     const out = await r.call(ref('any'), 'summarize', { text: 'x' }, { kind: 'session', sessionId: 's1' })
     expect(out.status).toBe('error')
-    expect(resultText(out.result!)).toContain('No agent adapter is available. Install and configure an agent CLI')
+    expect(resultText(out.result!)).toContain('No agent is picked yet')
     expect(startAgent).not.toHaveBeenCalled()
   })
 

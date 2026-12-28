@@ -3,13 +3,19 @@ import { createMockPlatform } from './index.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 describe('mock registry defaults', () => {
-  it('defaults projects and the Assistant to the first registered tool even when a later CLI is installed', async () => {
+  it('a project with no choice of its own says the agent picked last in any project, and none before the first pick', async () => {
     const mock = createMockPlatform()
     try {
-      mock.detected[0] = { ...mock.detected[0]!, installed: false, loggedIn: false }
-      expect(mock.detected[1]!.installed).toBe(true)
-      expect((await mock.projects.add({ path: '/tmp/registry-default' })).defaultTool).toBe(mock.detected[0].name)
-      expect((await mock.assistant.get()).tool).toBe(mock.detected[0].name)
+      mock.lastPicked = null
+      const [a, b] = [await trustedProject(mock.projects, '/tmp/first'), await trustedProject(mock.projects, '/tmp/second')]
+      const says = async () => (await mock.projects.list()).map((p) => p.defaultTool)
+      expect(await says()).toEqual([null, null])
+      await expect(mock.assistant.get()).rejects.toThrow('No agent is picked yet')
+      await mock.agents.createSession({ projectId: b.id, cwd: b.path, tool: 'codex' })
+      expect(await says()).toEqual(['codex', 'codex'])
+      await mock.agents.createSession({ projectId: a.id, cwd: a.path, tool: 'claude' })
+      expect(await says()).toEqual(['claude', 'codex'])
+      expect((await mock.assistant.get()).tool).toBe('claude')
     } finally {
       await mock.dispose()
     }

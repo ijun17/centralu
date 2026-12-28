@@ -41,18 +41,6 @@ describe('a sign-in in the browser', () => {
   })
 })
 
-describe('the registry is the only fallback for a tool choice', () => {
-  it('a saved tool this build no longer ships falls back to the first registered adapter, and an empty registry has none', async () => {
-    const { registeredTool } = await import('./registry.js')
-    const adapters = createAdapters({ git: NO_GIT })
-    const first = [...adapters.keys()][0]!
-    expect(registeredTool(adapters, first)).toBe(first)
-    expect(registeredTool(adapters, 'gone-tool')).toBe(first)
-    expect(registeredTool(adapters, null)).toBe(first)
-    expect(registeredTool(new Map(), first)).toBeNull()
-  })
-})
-
 describe('what a running session was started with', () => {
   it('is told apart by every adapter when the trust or the folder changed', () => {
     const started = { cwd: '/work', projectTrusted: true } as const

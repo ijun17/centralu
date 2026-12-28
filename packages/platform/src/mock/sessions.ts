@@ -91,8 +91,9 @@ export class SessionsMock {
       })
       this.store.sessions.set(id, info)
       const owner = this.projectStore.list.find((p) => p.id === params.projectId)
-      if (owner && owner.defaultTool !== params.tool) {
+      if (owner && (owner.defaultTool !== params.tool || this.projectStore.lastPicked !== params.tool)) {
         owner.defaultTool = params.tool
+        this.projectStore.lastPicked = params.tool
         this.emit({ type: 'projects_changed' })
       }
       this.emit({ type: 'session_created', sessionId: id, session: structuredClone(info) })

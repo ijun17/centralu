@@ -5,7 +5,6 @@ import type { MockClock } from './clock.js'
 import type { SessionStore } from './session-store.js'
 import type { ProjectStore } from './project-store.js'
 import type { AppRegistry } from './app-registry.js'
-import type { ToolsMock } from './tools.js'
 import type { GridMock } from './grid.js'
 import type { MachinesMock } from './machines.js'
 import type { TrashMock } from './trash.js'
@@ -82,7 +81,7 @@ export class ProjectsMock {
         ...(machine ? { machine } : {}),
         path,
         name: osPathBaseName(path) || path,
-        defaultTool: this.toolsMock.firstRegisteredTool(),
+        defaultTool: this.projectStore.lastPicked,
       })
       this.projectStore.list.push(info)
       return info
@@ -116,7 +115,7 @@ export class ProjectsMock {
       }
       this.emit({ type: 'external_apps_changed' })
     },
-    list: async (p) => this.projectStore.list.map((x) => (p?.withoutGit ? { ...x, git: null, gitUnread: true } : this.projectStore.withGit(x))),
+    list: async (p) => this.projectStore.list.map((x) => ({ ...this.projectStore.withGit(x), ...(p?.withoutGit ? { git: null, gitUnread: true } : {}) })),
     gitStatus: async ({ projectId }) => {
       this.gitStatusCalls++
       const p = this.projectStore.list.find((x) => x.id === projectId)
@@ -176,7 +175,6 @@ export class ProjectsMock {
     private readonly store: SessionStore,
     private readonly projectStore: ProjectStore,
     private readonly registry: AppRegistry,
-    private readonly toolsMock: ToolsMock,
     private readonly gridMock: GridMock,
     private readonly machinesMock: MachinesMock,
     private readonly trashMock: TrashMock,

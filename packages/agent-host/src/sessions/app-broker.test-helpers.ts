@@ -147,6 +147,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
   mkdirSync(dataRoot)
   execFileSync('git', ['init', '-q', '-b', 'main', repo], { cwd: root })
   const store = new Store()
+  store.settings.setLastPickedTool('claude')
   const timers = new WorldTimers()
   const claude = new FakeAdapter('claude', 'Claude Code', timers)
   const codex = new FakeAdapter('codex', 'Codex', timers)

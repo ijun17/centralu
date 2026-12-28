@@ -63,6 +63,7 @@ let adapters: Map<ToolName, AgentAdapter>
 
 beforeEach(() => {
   store = new Store()
+  store.settings.setAssistantTool('claude')
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-handoff-session-')))
   claude = new Adapter('claude')
   codex = new Adapter('codex')
@@ -129,6 +130,7 @@ describe('handoff_session (#694)', () => {
   it('hands off a session whose tool this build no longer runs, from its record, to the default tool when none is named', async () => {
     const { target, orch } = await world()
     adapters.delete('claude')
+    store.settings.setLastPickedTool('codex')
     const r = await handoff(orch, { sessionId: target })
     expect(r.isError).toBeFalsy()
     const heir = named('Long run').find((s) => s.id !== target)!
