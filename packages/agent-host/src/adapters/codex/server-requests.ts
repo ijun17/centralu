@@ -79,14 +79,14 @@ export class CodexRequests {
       const p = paramsOf(r, 'mcpServer/elicitation/request')
       const leave = asObj(p._meta).codex_approval_kind === 'mcp_tool_call'
       const ours = leave && p.serverName === CENTRALU_MCP_NAME && this.host.ownServer()
-      if (!ours) this.host.emit(askRefused(this.host.sessionId, 'Codex', askedMcpInput(p.serverName), str(p.message)))
+      if (!ours) this.host.emit(askRefused(this.host.sessionId, 'Codex', askedMcpInput(p.serverName), p))
       this.host.respond(r.id, { action: ours ? 'accept' : 'decline', content: null, _meta: null })
       return
     }
 
     const known = REFUSED[r.method]
     if (known || (!r.method.includes('requestApproval') && !r.method.endsWith('Approval'))) {
-      this.host.emit(askRefused(this.host.sessionId, 'Codex', known?.asked ?? `sent ${r.method}`, str(asObj(r.params).reason)))
+      this.host.emit(askRefused(this.host.sessionId, 'Codex', known?.asked ?? `sent ${r.method}`, r.params))
       if (known) this.host.respond(r.id, known.answer)
       else this.host.refuse(r.id, r.method)
       return

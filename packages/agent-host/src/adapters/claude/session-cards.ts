@@ -109,7 +109,7 @@ export class ClaudeCards {
   }
 
   refuseMcpInput(request: { serverName: string; message: string }): { action: 'decline' } {
-    this.host.emit(askRefused(this.host.sessionId, 'Claude Code', askedMcpInput(request.serverName), request.message))
+    this.host.emit(askRefused(this.host.sessionId, 'Claude Code', askedMcpInput(request.serverName), request))
     return { action: 'decline' }
   }
 

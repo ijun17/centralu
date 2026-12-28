@@ -101,11 +101,11 @@ const REFUSED: [agent: keyof typeof AGENTS, ask: string, method: string, params:
   ['codex', 'an MCP link', 'mcpServer/elicitation/request', LINK, FOR_NOTES, 'Which list?', DECLINED],
   ['codex', "a form of Centralu's own server", 'mcpServer/elicitation/request', { ...FORM, serverName: 'centralu' }, 'asked for input for the MCP server "centralu"', 'Which list?', DECLINED],
   ['codex', 'more access', 'item/permissions/requestApproval', { reason: 'To write the build.' }, 'asked for more access', 'To write the build.', { permissions: {}, scope: 'turn' }],
-  ['codex', 'a question', 'item/tool/requestUserInput', { questions: [] }, 'asked a question', '', { answers: {} }],
+  ['codex', 'a question', 'item/tool/requestUserInput', { questions: [{ id: 'q', question: 'Which color?' }] }, 'asked a question', 'Which color?', { answers: {} }],
   ['codex', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
   ['opencode', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
-  ['grok', 'a question', '_x.ai/ask_user_question', { toolCallId: 'c', questions: [] }, 'asked a question', '', NOT_FOUND],
-  ['grok', 'an MCP form', '_x.ai/mcp/elicit', FORM, 'asked for input for an MCP server', '', NOT_FOUND],
+  ['grok', 'a question', '_x.ai/ask_user_question', { toolCallId: 'c', questions: [{ question: 'Which color?' }] }, 'asked a question', 'Which color?', NOT_FOUND],
+  ['grok', 'an MCP form', '_x.ai/mcp/elicit', FORM, 'asked for input for an MCP server', 'Which list?', NOT_FOUND],
   ['grok', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
   ['antigravity', 'an unknown request', 'invented/ask', {}, 'sent invented/ask', '', NOT_FOUND],
 ]
@@ -118,7 +118,7 @@ describe.each(['ask', 'auto'] as const)('an ask Centralu refuses leaves one line
     expect(await seat.ask(method, params)).toEqual(answer)
     await seat.end()
     const shown = seat.events.filter((e) => e.type === 'notice' || e.type === 'approval_request' || e.type === 'question_request')
-    expect(shown).toEqual([{ type: 'notice', sessionId: 's', level: 'warning', from: LABELS[agent], label: `${line}, refused`, text: expect.stringContaining(said) }])
+    expect(shown).toEqual([{ type: 'notice', sessionId: 's', level: 'warning', from: LABELS[agent], label: `${line}, refused`, oncePerSession: !said, text: `${LABELS[agent]} ${line}. Centralu cannot show this request, so it was refused.${said ? ` The request said: "${said}"` : ''}` }])
   })
 })
 
@@ -133,9 +133,9 @@ describe.each(['ask', 'auto'] as const)('a plan is accepted without a card, with
     const seat = await acp(grokProfile())(preset, true)
     const plan = () => seat.ask('_x.ai/exit_plan_mode', { toolCallId: 'c', planContent: '# Plan' })
     expect(await plan()).toEqual({ outcome: 'approved' })
-    expect(seat.events.filter((e) => e.type === 'notice' || e.type === 'approval_request')).toEqual([])
     seat.stop()
     expect(await plan()).toEqual(NOT_FOUND)
+    expect(seat.events.filter((e) => e.type === 'notice' || e.type === 'approval_request')).toEqual([])
     await seat.end()
   })
 })

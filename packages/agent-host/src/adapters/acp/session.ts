@@ -677,7 +677,7 @@ class AcpWire implements ToolWire {
     const accepted = this.deps.shape?.acceptedRequests?.[method]
     if (accepted && this.askable(turn)) return accepted
     if (method !== 'session/request_permission') {
-      this.emit(askRefused(this.sessionId, this.label, this.deps.shape?.ownRequests?.[method] ?? `sent ${method}`))
+      if (!accepted) this.emit(askRefused(this.sessionId, this.label, this.deps.shape?.ownRequests?.[method] ?? `sent ${method}`, params))
       throw new RpcError(METHOD_NOT_FOUND, `Method not found: ${method}`)
     }
     const asked = RequestPermission.parse(params)
