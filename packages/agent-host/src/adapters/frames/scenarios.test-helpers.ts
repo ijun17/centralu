@@ -481,8 +481,7 @@ export const SCENARIOS: readonly Scenario[] = [
       d.session().send('Start one sub-agent, wait for it, and let it run node -e "setTimeout(() => console.log(1), 20000)" . Then say done.')
       await d.waitFor("the sub-agent's command", (e) => e.type === 'subagent_event')
       d.session().interrupt()
-      let ends = 0
-      await d.waitFor("the ends of the turn and of the sub-agent's command, in either order", (e) => (ended(e) || (e.type === 'subagent_event' && e.step.type === 'tool_result')) && ++ends === 2)
+      await d.waitFor('the end of the turn', ended)
       await turn(d, 'Say ok.')
     },
   },

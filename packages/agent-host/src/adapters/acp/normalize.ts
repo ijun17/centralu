@@ -178,8 +178,8 @@ export class AcpNormalizer {
     return events
   }
 
-  endTurn(why = 'the turn ended before this call finished'): NormalizedEvent[] {
-    const events = [...this.releaseHeld(), ...[...this.open.keys()].map((id) => toolResultEvent(this.sessionId, id, false, '', why))]
+  endTurn(): NormalizedEvent[] {
+    const events = this.releaseHeld()
     this.open.clear()
     this.known.clear()
     this.refused.clear()

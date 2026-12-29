@@ -76,13 +76,6 @@ describe("a sub-agent's steps", () => {
     children.turnOver()
     expect(parents(children, [{ ...launch!, ...later }, step])).toEqual([null, ['call-later']])
   })
-
-  it('that are open as the turn ends are closed with it', () => {
-    const children = new ChildSessions('s', shape)
-    parents(children, [launch!, recorded.find((u) => u.toolCallId.startsWith('ses-'))!])
-    expect(children.turnOver()).toMatchObject([{ type: 'subagent_event', parentCallId: 'call-1', step: { type: 'tool_result', ok: false } }])
-    expect(children.turnOver()).toEqual([])
-  })
 })
 
 describe('the pictures the agent keeps of a tool', () => {

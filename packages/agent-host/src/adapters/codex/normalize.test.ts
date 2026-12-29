@@ -372,17 +372,13 @@ describe('a spawnAgent card held open while its child runs (#843)', () => {
     expect(tracker.push('b', ended('b')).filter((e) => e.type === 'tool_result')).toEqual([result])
   })
 
-  it('does not hold for a child that already ended, and closes a held card with the reason when the process goes', () => {
+  it('does not hold for a child that already ended', () => {
     const tracker = new CodexChildTracker(S)
     tracker.push('a', ended('a'))
     expect(tracker.hold(result, ['a'])).toBe(false)
-    expect(tracker.hold(result, ['b'])).toBe(true)
-    expect(tracker.release('Ended with the session process').filter((e) => e.type === 'tool_result')).toEqual([
-      { type: 'tool_result', sessionId: S, callId: 'spawn', ok: false, summary: 'Ended with the session process' },
-    ])
   })
 
-  it('a child whose held card closes with the process leaves no line of its own, as the card says it; a child with no held card does (#2233)', () => {
+  it('a child whose held card the host closes with the process leaves no line of its own, as the card says it; a child with no held card does (#2233)', () => {
     const tracker = new CodexChildTracker(S)
     tracker.link('a', 'spawn', 'review the diff')
     tracker.link('b', 'other', 'run the tests')
@@ -390,7 +386,6 @@ describe('a spawnAgent card held open while its child runs (#843)', () => {
     tracker.push('b', { method: 'turn/started', params: { turn: { id: 'tb' } } })
     expect(tracker.hold(result, ['a'])).toBe(true)
     const out = tracker.release('Ended with the session process')
-    expect(out.filter((e) => e.type === 'tool_result')).toMatchObject([{ callId: 'spawn', ok: false }])
     expect(out.flatMap((e) => (e.type === 'notice' ? [e.text] : []))).toEqual(['Background agent "run the tests" stopped: Ended with the session process'])
   })
 })

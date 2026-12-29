@@ -625,9 +625,8 @@ describe('the whole record of a tool call (#221)', () => {
     }
     const lines = (events: NormalizedEvent[]) => events.flatMap((e) => (e.type === 'notice' ? [e.text] : []))
 
-    it('a process that goes away closes the agent’s card with the reason and says nothing more of it; a shell, which has no card, still has its line', () => {
-      const out = running().release('The session ended')
-      expect(out.filter((e) => e.type === 'tool_result')).toMatchObject([{ callId: 'bg', ok: false, summary: 'The session ended' }])
+    it('a process that goes away says nothing of the agent, whose card the host closes; a shell, which has no card, still has its line', () => {
+      const out = running().release()
       expect(lines(out)).toEqual(['Background shell "npm test" stopped: Ended with the session process'])
       expect(out.find((e) => e.type === 'background_tasks')).toMatchObject({ ended: [{ id: 'a2', status: 'stopped' }, { id: 'sh', status: 'stopped' }] })
     })
@@ -833,7 +832,7 @@ describe('resets, notices, retries and refusals (#304)', () => {
       { type: 'error', sessionId: SID, messageId: 'm1', error: { code: 'internal', message: 'Reached max turns', retryable: true } },
     ])
     n.push(sdk(synthetic))
-    n.release('gone')
+    n.release()
     expect(n.push(sdk({ type: 'result', subtype: 'success', is_error: false, result: '', modelUsage: {} }))).toEqual([{ type: 'turn_complete', sessionId: SID }])
   })
 })
@@ -961,8 +960,8 @@ describe('a model request, for prompt cache accounting', () => {
     expect(requests(stream.push(sdk({ type: 'stream_event', event: { type: 'message_delta', usage: { output_tokens: 70 } } })))).toEqual([])
     stream.push(start('msg_c'))
     stream.push(sdk(block('msg_c', [{ type: 'text', text: 'Cut' }])))
-    expect(requests(stream.release('process lost'))).toEqual([{ inputTokens: 9, cacheReadTokens: 80_412, cacheCreationTokens: 4_213 }])
-    expect(requests(stream.release('again'))).toEqual([])
+    expect(requests(stream.release())).toEqual([{ inputTokens: 9, cacheReadTokens: 80_412, cacheCreationTokens: 4_213 }])
+    expect(requests(stream.release())).toEqual([])
   })
 
   it("is not carried by the turn's result, which is a running total", () => {

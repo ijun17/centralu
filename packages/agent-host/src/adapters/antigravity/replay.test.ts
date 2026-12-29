@@ -133,14 +133,9 @@ describe('Antigravity 1.6.5, replayed', () => {
     expect(of(events, 'tool_call').map((e) => e.summary.tool)).toEqual(['Agent', 'Agent', 'Bash', 'Bash'])
   })
 
-  it("subagent-stopped: a Stop closes the sub-agent's command, also in a changed copy where the agent does not say so", async () => {
+  it("subagent-stopped: the agent ends the sub-agent's command", async () => {
     const { events } = await replay('subagent-stopped')
-    const closed = [[0, 'node -e "setTimeout(() => console.log(1), 20000)"'], [0, false]]
-    expect(stepsOf(events)).toEqual(closed)
-    const recorded = recording('subagent-stopped')
-    const untold = recorded.frames.filter((f) => !/"toolCallId":"ses-2:.*"status":"failed"/.test(JSON.stringify(f.msg)))
-    expect(untold).toHaveLength(recorded.frames.length - 1)
-    expect(stepsOf((await replay('subagent-stopped', { ...recorded, frames: untold })).events)).toEqual(closed)
+    expect(stepsOf(events)).toEqual([[0, 'node -e "setTimeout(() => console.log(1), 20000)"'], [0, false]])
   })
 
   it('question-form: two questions on one card, answered by option, by several and in own words', async () => {

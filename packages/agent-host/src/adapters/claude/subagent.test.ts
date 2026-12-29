@@ -246,14 +246,6 @@ describe('a subagent\'s work attaches to the Agent card that launched it (#98)',
     expect(chunks).toEqual(['msg_parent', 'msg_parent', 'msg_parent'])
   })
 
-  it('does not leave a card open if the session closes before the agent reports back — the agent vanished along with the process', async () => {
-    const events = await run(backgroundRun.slice(0, 7))
-    const results = events.filter((e) => e.type === 'tool_result' && e.callId === AGENT)
-    expect(results).toEqual([
-      { type: 'tool_result', sessionId: 's1', callId: AGENT, ok: false, summary: 'The session closed before this agent reported back' },
-    ])
-  })
-
   it('the card\'s title is the work handed to the agent — "Agent" alone does not say what the card is for', async () => {
     const events = await run(backgroundRun)
     const call = events.find((e) => e.type === 'tool_call')

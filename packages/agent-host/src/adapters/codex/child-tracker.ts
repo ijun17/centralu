@@ -162,11 +162,9 @@ export class CodexChildTracker {
       t.active = false
       t.turnId = null
     }
-    const held: NormalizedEvent[] = [...this.held.keys()].map((callId) => ({ type: 'tool_result', sessionId: this.sessionId, callId, ok: false, summary: why }))
     const carded = new Set(this.held.keys())
     this.held.clear()
-    if (live.length === 0) return [...this.changed(), ...held]
-    return [...this.changed(live.map((task) => ({ ...task, status: 'stopped' as const, summary: why })), carded), ...held]
+    return this.changed(live.map((task) => ({ ...task, status: 'stopped' as const, summary: why })), carded)
   }
 
   private ended(thread: string, status: 'completed' | 'failed' | 'stopped', summary?: string): BackgroundTask | null {

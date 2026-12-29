@@ -262,7 +262,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     const turn = this.turn
     this.turn = null
     if (turn) {
-      this.wire.turnOver('Centralu stopped this session while the call ran')
+      this.wire.turnOver()
       turn.stop?.end()
     }
     try {

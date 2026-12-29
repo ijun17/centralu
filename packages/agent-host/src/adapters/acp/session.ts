@@ -528,8 +528,9 @@ class AcpWire implements ToolWire {
     return events
   }
 
-  turnOver(why?: string): void {
-    for (const e of why === undefined ? this.normalizer.endTurn() : this.normalizer.endTurn(why)) this.emit(e)
+  turnOver(): void {
+    for (const e of this.normalizer.endTurn()) this.emit(e)
+    this.opts.apps?.callEnded()
     this.stopTreeClock()
     this.emitAll(this.children.turnOver(), null)
     this.turn = null
