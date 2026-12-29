@@ -69,7 +69,7 @@ import { answerActions } from './sessions/answers.js'
 export { inFlightKey, stillSending } from './sessions/answers.js'
 import { handoffActions } from './sessions/handoff.js'
 import { sendActions } from './sessions/send.js'
-export { composerTarget, droppedQuestionsText } from './sessions/send.js'
+export { composerTarget, closedQuestionsText } from './sessions/send.js'
 import { focusActions } from './sessions/focus.js'
 
 export type { PanelTab } from './panelLayout.js'

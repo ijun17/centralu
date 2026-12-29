@@ -112,26 +112,22 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     return this.turn?.stopAsked === true
   }
 
-  send(text: string, opts?: { origin?: InputOrigin; byPerson?: true; id?: string; compact?: boolean; attachments?: readonly Attachment[] }): void {
-    void this.enqueue(text, opts?.id ?? null, opts?.compact === true, undefined, opts?.byPerson === true || opts?.origin?.kind === 'human', opts?.attachments)
+  send(text: string, opts?: { id?: string; compact?: boolean; attachments?: readonly Attachment[] }): void {
+    void this.enqueue(text, opts?.id ?? null, opts?.compact === true, undefined, opts?.attachments)
   }
 
   sendTracked(text: string, observer?: InputObserver, opts?: { origin?: InputOrigin; id?: string }): Promise<void> {
     return this.enqueue(text, opts?.id ?? null, false, observer)
   }
 
-  private enqueue(text: string, named: string | null, compact: boolean, observer?: InputObserver, byPerson = false, attachments?: readonly Attachment[]): Promise<void> {
+  private enqueue(text: string, named: string | null, compact: boolean, observer?: InputObserver, attachments?: readonly Attachment[]): Promise<void> {
     const receipt = this.receipts.create(observer)
     if (this.phase === 'closed') {
       this.receipts.fail([receipt.id], new Error(`${this.wire.label} session is closed`))
       return receipt.done
     }
     this.queue.push({ input: { id: receipt.id, text, compact, ...(attachments?.length ? { attachments } : {}) }, named })
-    if (this.turn && byPerson && this.wire.questionOpen?.()) {
-      this.interruptForInput()
-    } else {
-      this.drain()
-    }
+    this.drain()
     return receipt.done
   }
 
@@ -196,21 +192,6 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     turn.stopAsked = true
     this.dropQueue(QUEUED_AT_STOP)
     this.wire.takeBack?.()
-    this.wire.interrupt?.()
-    this.wire.releaseCards()
-    if (!turn.stopTimer) {
-      turn.stopTimer = setTimeout(() => {
-        if (this.turn === turn) this.emit(stopNotEnded(this.sessionId, this.wire.label))
-      }, this.stopConfirmMs)
-      turn.stopTimer.unref?.()
-    }
-  }
-
-  protected interruptForInput(): void {
-    const turn = this.turn
-    if (!turn || this.phase !== 'ready' || turn.stopAsked) return
-    turn.stopAsked = true
-    if (turn.inputs.length > 0 && !turn.inputs.some((q) => q.read)) return
     this.wire.interrupt?.()
     this.wire.releaseCards()
     if (!turn.stopTimer) {

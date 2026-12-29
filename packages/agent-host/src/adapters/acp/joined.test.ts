@@ -317,21 +317,6 @@ describe('a message that waits for a pick of the model as its turn is stopped', 
     expect([w.sent(), w.reports, w.turns()]).toEqual([['first', 'joined', 'second'], ['took 1', 'took 2', 'took 3'], ['working', 'error', 'working']])
     await w.session.dispose()
   })
-
-  it('is sent once, and before the message to a question that stopped it', async () => {
-    const w = await opened(grokProfile, PICKING)
-    await w.say('first', ONE)
-    void w.peer.ask('_x.ai/ask_user_question', { sessionId: 'ses', toolCallId: 'q', questions: [{ question: 'Which?', options: [{ label: 'A', description: 'a' }] }] })
-    await settle()
-    w.session.updateSettings?.({ model: 'other' })
-    await w.say('mail', TWO)
-    await w.say('person', THREE, { byPerson: true })
-    await w.answers('first', 'cancelled')
-    w.peer.release('session/set_config_option', { result: {} })
-    await settle()
-    expect([w.sent(), w.reports]).toEqual([['first', 'mail', 'person'], ['took 1', 'took 2']])
-    await w.session.dispose()
-  })
 })
 
 describe('a message Grok has not read', () => {
@@ -359,20 +344,6 @@ describe('a message Grok has not read', () => {
     await w.runs(w.idOf('second'))
     await w.answers('first', 'cancelled')
     expect([w.reports, w.turns(), w.asked().length]).toEqual([['took 1', 'took 2'], ['working', 'interrupted', 'working'], asked])
-    await w.session.dispose()
-  })
-
-  it('runs next when a message to an open question stops the turn, and is not stopped with it', async () => {
-    const w = await opened(grokProfile)
-    await w.say('first', ONE)
-    await w.say('mail', TWO)
-    void w.peer.ask('_x.ai/ask_user_question', { sessionId: 'ses', toolCallId: 'q', questions: [{ question: 'Which?', options: [{ label: 'A', description: 'a' }] }] })
-    await settle()
-    await w.say('neither', THREE, { byPerson: true })
-    await w.runs(w.idOf('mail'))
-    expect(w.asked()).toEqual(['cancel'])
-    await w.answers('first', 'cancelled')
-    expect([w.turns(), w.reports, w.sent()]).toEqual([['working', 'interrupted', 'working'], ['took 1', 'took 2'], ['first', 'mail', 'neither']])
     await w.session.dispose()
   })
 

@@ -43,7 +43,7 @@ async function card(tool: keyof typeof ADAPTERS, how: How, agent: boolean): Prom
   const from = heard.length
   if (how === 'stop') await tells(() => session.interrupt())
   else if (how === 'close') await tells(() => session.dispose())
-  else if (how === 'message') await tells(() => session.send('and this', { origin: { kind: 'human' } }))
+  else if (how === 'message') await tells(() => session.closeQuestions!())
   else await tells(() => ENDS[how](tools.get(id)!))
   const closed = heard.slice(from).findIndex((e) => e.type === 'question_resolved')
   const over = heard.slice(from).findIndex((e) => e.type === 'turn_complete' || e.type === 'error')
@@ -53,13 +53,13 @@ async function card(tool: keyof typeof ADAPTERS, how: How, agent: boolean): Prom
 }
 
 const HOWS = ['end', 'fail', 'limit', 'message', 'stop', 'dies', 'close'] as const
-const WITHDRAWN = { end: 'withdrawn', fail: 'withdrawn', limit: 'withdrawn', message: 'stays', stop: 'withdrawn', dies: 'withdrawn', close: 'withdrawn' }
+const WITHDRAWN = { end: 'withdrawn', fail: 'withdrawn', limit: 'withdrawn', message: 'withdrawn', stop: 'withdrawn', dies: 'withdrawn', close: 'withdrawn' }
 const LEFT_TO_THE_HOST = { dies: 'stays' }
 
 const TABLE = [
   ['claude', 'its turn', { ...WITHDRAWN, ...LEFT_TO_THE_HOST }],
   ['claude', 'a background agent', { ...WITHDRAWN, ...LEFT_TO_THE_HOST, end: 'stays', fail: 'stays', limit: 'stays' }],
-  ['antigravity', 'its turn', { ...WITHDRAWN, message: 'withdrawn' }],
+  ['antigravity', 'its turn', WITHDRAWN],
 ] as const
 
 it('what ends a question of the turn and of a background agent, for every tool that asks one (#3340)', async () => {

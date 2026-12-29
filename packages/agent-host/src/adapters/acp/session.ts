@@ -122,9 +122,8 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     super.interrupt()
   }
 
-  override interruptForInput(): void {
-    this.opts.apps?.cancelAll()
-    super.interruptForInput()
+  closeQuestions(): void {
+    this.wire.releaseCards()
   }
 
   answerQuestion(requestId: string, answers: QuestionAnswer[]): boolean {
@@ -164,7 +163,6 @@ class AcpWire implements ToolWire {
   private readonly children: ChildSessions
   private readonly unmapped: UnmappedTypes
   private readonly questions = new PendingCards<QuestionCard>()
-  readonly questionOpen = () => this.questions.size > 0
   private readonly cardIds = new CardIds()
   private turn: Turn | null = null
   agentRuns: string | null = null

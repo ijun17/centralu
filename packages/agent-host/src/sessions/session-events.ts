@@ -387,8 +387,9 @@ export class SessionEvents {
       const joined = withHookText(input, added)
       const apart = added !== '' && this.host.adapters.get(m.tool)?.quietInput === true
       this.askedAt.set(sessionId, Date.now())
+      if (fromPerson) h.closeQuestions?.()
       if (fromPerson && !told && (apart || !added)) h.send(input, { origin: { kind: 'human' }, id: inputId, ...(apart ? { ahead: added } : {}), ...toAgent })
-      else h.send(joined, { ...(fromPerson ? { byPerson: true as const } : {}), id: inputId, ...toAgent })
+      else h.send(joined, { id: inputId, ...toAgent })
       this.own().apps.lateTexts.hadInput(sessionId)
     })
   }

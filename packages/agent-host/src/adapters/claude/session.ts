@@ -483,6 +483,10 @@ export class ClaudeSession implements SessionHandle {
     return this.cards.answerQuestion(requestId, answers)
   }
 
+  closeQuestions(): void {
+    this.cards.releaseQuestions('The person sent a message instead of answering')
+  }
+
   async listCommands(): Promise<{ name: string; description?: string; argumentHint?: string }[]> {
     if (!this.query) throw new Error('Session is not ready yet')
     return this.query.supportedCommands()

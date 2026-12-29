@@ -41,9 +41,6 @@ class ScriptedWire implements ToolWire {
   readonly writes: string[] = []
   readonly turnsSeen: RunningTurn[] = []
   readonly ios: CoreIo[] = []
-  readonly questionOpen = () => this.asks
-
-  constructor(private readonly asks = false) {}
 
   async open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }> {
     this.ios.push(io)
@@ -85,9 +82,9 @@ async function settle(): Promise<void> {
 
 const SPEC = { command: 'tool', args: [], env: {} }
 
-function world(opts: { stopConfirmMs?: number; questionOpen?: boolean } = {}) {
+function world(opts: { stopConfirmMs?: number } = {}) {
   const spawned: FakeProc[] = []
-  const wire = new ScriptedWire(opts.questionOpen)
+  const wire = new ScriptedWire()
   const events: NormalizedEvent[] = []
   const host = new InputHost('s1', (e) => events.push(e))
   const session = host.handing(new CoreSession(
@@ -473,47 +470,5 @@ describe('the ledger, case by case', () => {
     await idle.session.ready
     idle.spawned[0]?.exit(0)
     expect(said(idle.events)).toEqual(['live:asleep'])
-  })
-})
-
-describe('a message of the person while a question is open', () => {
-  it('interrupts the running turn, without dropping the queue', async () => {
-    const disabled = world()
-    await disabled.session.ready
-    disabled.session.send('first')
-    disabled.session.send('second', { origin: { kind: 'human' } })
-    expect(disabled.wire.log).toEqual([])
-    await disabled.session.dispose()
-
-    const w = world({ questionOpen: true })
-    await w.session.ready
-    w.session.send('first')
-    expect(w.wire.writes).toEqual(['first@p1'])
-    expect(w.wire.log).toEqual([])
-
-    w.session.send('auto', { origin: { kind: 'channel', server: 'centralu' } })
-    expect(w.wire.log).toEqual([])
-
-    w.session.send('second', { origin: { kind: 'human' } })
-    expect(w.wire.log).toEqual(['interrupt', 'releaseCards'])
-    expect(w.events.some((e) => e.type === 'error' && e.error.message.includes('still queued'))).toBe(false)
-
-    w.wire.end({ how: 'interrupted' })
-    await settle()
-
-    expect(w.wire.writes).toEqual(['first@p1', 'auto@p1'])
-    w.wire.end({ how: 'complete' })
-    await settle()
-    expect(w.wire.writes).toEqual(['first@p1', 'auto@p1', 'second@p1'])
-    await w.session.dispose()
-  })
-
-  it('does so too when it went with a notice (#3141)', async () => {
-    const w = world({ questionOpen: true })
-    await w.session.ready
-    w.session.send('first')
-    w.session.send('a notice\n\nsecond', { words: 'second' })
-    expect(w.wire.log).toEqual(['interrupt', 'releaseCards'])
-    await w.session.dispose()
   })
 })

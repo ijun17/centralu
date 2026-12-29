@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
 import { attachmentKey, images } from './images.js'
-import { composerTarget, droppedQuestionsText, inFlightKey, lastTurnRefusedModel, messagesToChat, useStore, type ChatItem } from './store.js'
+import { composerTarget, closedQuestionsText, inFlightKey, lastTurnRefusedModel, messagesToChat, useStore, type ChatItem } from './store.js'
 import { delta, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
@@ -806,12 +806,12 @@ describe('an open question and the composer (#174)', () => {
     return { mock, sent, answered }
   }
 
-  it('with several questions, the text goes to a new turn, and a line is left before the bubble stating what was dropped', async () => {
+  it('with several questions, the text goes as a message, and a line before its bubble says which were closed', async () => {
     const { sent, answered } = await withQuestions(q('r1', 'Which DB?', 'Which port?'))
     await useStore.getState().send('q174', 'just do it')
     expect(answered).not.toHaveBeenCalled()
     expect(sent).toHaveBeenCalledTimes(1)
-    expect(useStore.getState().chat['q174']!.map(line)).toEqual([droppedQuestionsText(['Which DB?', 'Which port?']), 'just do it'])
+    expect(useStore.getState().chat['q174']!.map(line)).toEqual([closedQuestionsText(['Which DB?', 'Which port?']), 'just do it'])
   })
 
   it('even one question takes the same path once there is an attachment', async () => {
@@ -819,7 +819,7 @@ describe('an open question and the composer (#174)', () => {
     await useStore.getState().send('q174', 'see this', [{ kind: 'file', path: '/tmp/a.txt', name: 'a.txt', mime: 'text/plain', bytes: 1 }])
     expect(answered).not.toHaveBeenCalled()
     expect(sent).toHaveBeenCalledTimes(1)
-    expect(useStore.getState().chat['q174']!.map(line)).toEqual([droppedQuestionsText(['Which DB?']), 'see this'])
+    expect(useStore.getState().chat['q174']!.map(line)).toEqual([closedQuestionsText(['Which DB?']), 'see this'])
   })
 })
 
