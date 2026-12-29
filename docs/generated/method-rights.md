@@ -211,6 +211,9 @@ With the limited credential: refused, never a card: the person's own answers and
 - `mail.inbox`
 - `mail.peek`
 - `mail.read`
+- `programs.allow`
+- `programs.list`
+- `programs.revoke`
 - `projects.setFolder`
 - `requests.answer`
 - `requests.list`

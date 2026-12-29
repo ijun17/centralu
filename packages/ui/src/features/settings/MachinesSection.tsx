@@ -23,6 +23,7 @@ import { AwayNote } from '../machines/AwayNote.jsx'
 import { AddMachineForm, SHELL_LABEL, withCode } from './AddMachineForm.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { Switch } from '../../components/Switch.jsx'
+import { ProgramsGroup } from './ProgramsGroup.jsx'
 import { More, SettingsCard, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 
 export function MachinesSection({ onOpenCategory }: { onOpenCategory: (category: 'background') => void }) {
@@ -63,6 +64,7 @@ export function MachinesSection({ onOpenCategory }: { onOpenCategory: (category:
           Add a machine
         </Button>
       )}
+      <ProgramsGroup />
     </SettingsPage>
   )
 }

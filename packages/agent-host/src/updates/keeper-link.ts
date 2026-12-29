@@ -24,19 +24,20 @@ const ACTIVITY_POLL_MS = 5_000
 export function startActivityReport(
   snapshot: () => ActivitySnapshot,
   write: (line: string) => void,
+  programConnected: () => boolean = () => false,
   intervalMs = ACTIVITY_POLL_MS,
 ): () => void {
-  let last: boolean | null = null
+  let last: string | null = null
   const tick = () => {
-    let busy: boolean
+    let line: string
     try {
-      busy = hostBusy(snapshot())
+      line = JSON.stringify({ activity: { busy: hostBusy(snapshot()), ...(programConnected() ? { programConnected: true } : {}) } })
     } catch {
       return
     }
-    if (busy === last) return
-    last = busy
-    write(JSON.stringify({ activity: { busy } }))
+    if (line === last) return
+    last = line
+    write(line)
   }
   tick()
   const timer = setInterval(tick, intervalMs)

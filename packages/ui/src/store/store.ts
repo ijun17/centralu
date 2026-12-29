@@ -227,6 +227,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     replyingTo: {},
     sleepPolicy: null,
     machines: {} as Record<string, MachineInfo>,
+    programsHeard: 0,
     machineAgentVersions: {} as Record<string, AgentVersions>,
     settingsRequest: null as { category: string; at: number } | null,
     ...preferenceState(),

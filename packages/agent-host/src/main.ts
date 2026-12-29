@@ -314,6 +314,8 @@ try {
   process.exit(1)
 }
 
+ownership.sayPort(port)
+
 start.at('ready')
 hostStdout.line(JSON.stringify({ ready: true, port, token, db: dbPath }))
 warmProcessTable()
@@ -365,7 +367,7 @@ function startPrograms(): void {
 }
 
 if (launch.underKeeper) {
-  stopActivity = hostUpdates.activityReport(activity, hostStdout.line)
+  stopActivity = hostUpdates.activityReport(activity, hostStdout.line, () => server.connectedPrograms().size > 0)
 }
 
 start.at('endings')

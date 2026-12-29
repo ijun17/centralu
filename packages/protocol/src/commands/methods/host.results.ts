@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { HostRequest, UpdateStatus } from '../../entities.js'
+import { AllowedProgram, HostRequest, UpdateStatus } from '../../entities.js'
 import { LinkedAppCallResult, LinkedAppsResult, LinkedApproveResult } from '../../linked-apps.js'
 import {
   HostActivity,
@@ -25,6 +25,9 @@ export const hostResults = {
   'ui.reportMemory': z.object({ on: z.boolean() }),
   'requests.list': z.array(HostRequest),
   'requests.answer': z.object({ ok: z.boolean() }),
+  'programs.list': z.array(AllowedProgram),
+  'programs.allow': z.object({ program: AllowedProgram, key: z.string() }),
+  'programs.revoke': z.object({ ok: z.literal(true) }),
   'machines.list': z.array(MachineInfo),
   'machines.add': MachineInfo,
   'machines.sshHosts': SshHostList,

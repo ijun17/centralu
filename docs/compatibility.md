@@ -61,6 +61,9 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   a build would take that stop as seen (`links/session-mirror.ts`). `sessions.markRead` still carries `seq`, which those
   builds require; only `at` marks a stop. Both go once `MIN_SUPPORTED_VERSION` is a later build.
   Guard: `links/linked-mirror-state.test.ts`, `store-step-90.test.ts`; `seq` UNGUARDED.
+- **What [programs.md](programs.md) names is kept for the person's own programs**, which no release updates: those methods
+  and events, the fields its example uses, the `prove` and `hello` frames with `protocolVersion` 2, `port` in `host.lock` and the key's form.
+  `MIN_SUPPORTED_VERSION` does not end this. Guard: `assembly.test.ts` runs the example and looks for the names.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
   needs: the launcher reading an older `serve.json`, and the hub pairing with a launcher that has no `--pair`. Guard:

@@ -327,10 +327,10 @@ export function isHandoverCredential(full: readonly FullCredential[], given: str
   return found && found.via === 'handover' ? found : null
 }
 
-function matchCredential(full: readonly FullCredential[], given: string): FullCredential | null {
+export function matchCredential<C extends { verifier: string }>(listed: readonly C[], given: string): C | null {
   const mine = Buffer.from(verifierOf(given), 'hex')
-  let found: FullCredential | null = null
-  for (const c of full) {
+  let found: C | null = null
+  for (const c of listed) {
     const theirs = Buffer.from(c.verifier, 'hex')
     if (theirs.length === mine.length && timingSafeEqual(theirs, mine)) found = c
   }

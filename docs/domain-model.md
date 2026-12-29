@@ -94,6 +94,8 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **`centralu serve`**: the npm launcher that runs a host headless, with no window and no keeper.
 - **Stream epoch**: a random id per host life; a client that sees it change resyncs instead of replaying.
 - **Machine**: a computer running its own host, linked to the others host to host (`MachineInfo`; not remote, server).
+- **Program**: one of the person's own that they allowed by name to work with Centralu on this computer
+  (`AllowedProgram`, [programs.md](programs.md)). What it sends is a script's message.
 - **Hub**: the host a window is attached to, which routes the window's calls to the machines it links.
 
 ### 1.6 Words that mean two things

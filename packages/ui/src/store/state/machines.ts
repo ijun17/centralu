@@ -9,6 +9,7 @@ import type {
 
 export type MachinesSlice = {
   machines: Record<string, MachineInfo>
+  programsHeard: number
   machineAgentVersions: Record<string, AgentVersions>
   refreshMachines(): Promise<void>
   recoverMachine(machineId: string): Promise<void>

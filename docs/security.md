@@ -80,7 +80,8 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 ## 4. Credentials
 
 1. **Only a Centralu window gets the token from the keeper.** The keeper judges the peer's executable by its exact
-   path; every other process of the user that asks is told the host's state, never its port or a credential. Left open: a process of the user
+   path; every other process of the user that asks is told the host's state, never its port or a credential.
+   The port itself is no secret: `host.lock` names it for the person's programs. Left open: a process of the user
    can start the app's executable, which opens a window the person sees, or replace the file at a path the keeper
    accepts; and any program of the user can run `centralu serve --window` for a full credential, on every OS
    (security-known-gaps.md §3.6). Guard: keeper tests
@@ -117,6 +118,11 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    (security-known-gaps.md §3.8). A sign-in that runs ends with the host. Guard: `adapters/core/sign-in.test.ts`, `adapters/codex/sign-in.test.ts`,
    `adapters/claude/sign-in.test.ts`, `adapters/grok/sign-in-command.test.ts`, `adapters/opencode/sign-in.test.ts`,
    `lifecycle/shutdown.test.ts`, `links/links-lifecycle.test.ts`, `links/router.test.ts`, `rpc-client.test.ts`.
+8. **A program of the person's has a key of its own, with the limited credential's rights and no more.** Only the person
+   allows or revokes one, in a window of this computer; a linked computer cannot. The host keeps the key's hash and
+   shows the key once, in the answer to the window that asked. Its messages stand under the name the person gave, and
+   Revoke closes its open connections at once. Left open: what it started goes on, and rule 2 of §1. Guard:
+   `assembly.test.ts`, `transport/method-rights.test.ts`, `lifecycle/host-process-start.test.ts`.
 
 ### Local transport
 

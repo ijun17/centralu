@@ -51,8 +51,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/os | base/lifecycle | 7 |
 | base/store | base/kernel | 34 |
 | base/store | base/os | 7 |
-| base/transport | base/kernel | 5 |
-| base/transport | base/lifecycle | 5 |
+| base/transport | base/kernel | 6 |
+| base/transport | base/lifecycle | 6 |
 | machines | base/kernel | 10 |
 | machines | base/lifecycle | 5 |
 | machines | base/link | 39 |
@@ -231,12 +231,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | usage | base/store | 4 |
 | usage | sessions | 1 |
 | window | base/agents | 7 |
-| window | base/kernel | 10 |
+| window | base/kernel | 11 |
 | window | base/lifecycle | 12 |
 | window | base/link | 10 |
 | window | base/os | 2 |
 | window | base/store | 1 |
-| window | base/transport | 7 |
+| window | base/transport | 9 |
 | window | machines | 2 |
 | window | mail | 2 |
 | window | mcp | 1 |
@@ -312,8 +312,8 @@ other's port is no cycle.
 | base/os | base/lifecycle | 7 |
 | base/store | base/kernel | 34 |
 | base/store | base/os | 7 |
-| base/transport | base/kernel | 5 |
-| base/transport | base/lifecycle | 5 |
+| base/transport | base/kernel | 6 |
+| base/transport | base/lifecycle | 6 |
 | machines | machines port | 2 |
 | machines | mail port | 2 |
 | machines | miniapps/main port | 1 |

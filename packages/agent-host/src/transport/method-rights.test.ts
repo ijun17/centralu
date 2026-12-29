@@ -69,6 +69,10 @@ describe('the method classification (#1405)', () => {
     expect(limitedRight(METHOD_RIGHTS, 'projects.setFolder', { projectId: 'p1', path: '/tmp/other' })).toBe('window')
   })
 
+  it('never lets the limited credential allow, list or revoke the programs of the person (#3385)', () => {
+    for (const m of ['programs.list', 'programs.allow', 'programs.revoke']) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('window')
+  })
+
   it("never lets the limited credential read or write the person's mail: every mail.* call is the window's (#1347)", () => {
     const mail = Object.keys(RpcMethods).filter((m) => m.startsWith('mail.'))
     expect(mail.length).toBeGreaterThan(0)
