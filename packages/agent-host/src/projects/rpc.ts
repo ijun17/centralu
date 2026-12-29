@@ -76,7 +76,7 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
     rights: 'window',
     route: project(projectInfo),
     handler: async ({ projectId, path }, { terminals, commands, projects }) => {
-      const { from, to } = await projects.creation.moveToFolder(projectId, path)
+      const { from, to } = projects.creation.moveToFolder(projectId, path)
       terminals?.moveCwd(from, to)
       commands?.moveCwd(from, to)
       return projects.registry.settleInFolder(projectId, from)

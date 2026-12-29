@@ -12,6 +12,7 @@ import { FirstReadFailed, NoProjects } from './NoProjects.jsx'
 import { ReportButton } from './ReportButton.jsx'
 import { SearchField } from '../palette/SearchField.jsx'
 import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
+import { ChooseFolder } from '../project/FolderMissing.jsx'
 import { ProjectBlock } from './project/ProjectBlock.jsx'
 import { OVER_SLIDE, screenChanged, useOver, useSidebarShown } from '../../app/useNarrow.js'
 
@@ -58,6 +59,7 @@ export function Sidebar() {
         testId="sidebar-resize"
       />
       {drawn === null ? <PresentSidebar /> : <DrawnSidebar text={drawn} otherwise={<PresentSidebar />} />}
+      <ChooseFolder />
     </aside>
   )
 }

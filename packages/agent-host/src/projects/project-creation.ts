@@ -13,7 +13,7 @@ import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto, shownRepository } from './project-clone.js'
-import { canonicalPath, folderMissing, insideOneOf } from '../dev-services/path-guard.js'
+import { canonicalPath, insideOneOf } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from './project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
@@ -67,11 +67,8 @@ export class ProjectCreation {
     return { spelled, existing: this.projectAt(spelled) }
   }
 
-  async moveToFolder(projectId: string, path: string): Promise<{ from: string; to: string }> {
+  moveToFolder(projectId: string, path: string): { from: string; to: string } {
     const from = this.registry.requireProject(projectId).path
-    const missing = await folderMissing(from)
-    const project = this.registry.requireProject(projectId)
-    if (!missing || project.path !== from) throw rpcError(`The folder of ${project.name} is there again: ${project.path}`)
     const { spelled, existing } = this.folderAt(path)
     if (existing && existing.id !== projectId) throw rpcError(`${spelled} is already the project ${this.registry.requireProject(existing.id).name}`)
     this.host.store.projects.setProjectFolder(projectId, from, { path: spelled, name: basename(spelled) })

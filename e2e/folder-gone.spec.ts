@@ -204,3 +204,133 @@ test('A sidebar drawn by a layout has the box above it (#3331)', async ({ page }
   await lose(page, 'alpha')
   await expect(page.getByTestId('folder-missing-alpha')).toContainText('Folder not found')
 })
+
+const changeFolder = async (page: Page, name: string) => {
+  await page.getByTestId(`project-${name}`).hover()
+  await page.getByTestId(`project-menu-${name}`).click()
+  await page.getByTestId(`change-folder-${name}`).click()
+}
+
+test('A project gets another folder from its menu while its own is there, and its session goes on (#3383)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha', '/tmp/beta'] })
+  const id = await newSession(page, 'alpha', 'one')
+  await page.getByTestId('project-alpha').hover()
+  await page.getByTestId('project-menu-alpha').click()
+  await screenshots(page, 'project-menu')
+  await pickNext(page, '/tmp/gamma')
+  await page.getByTestId('change-folder-alpha').click()
+  await expect(page.getByTestId('project-gamma').getByTestId(`session-row-${id}`)).toBeVisible()
+  await expect(note(page)).toHaveCount(0)
+  expect(await page.evaluate((sid) => (window as unknown as MockWindow).__store.getState().sessions[sid].live, id)).toBe(true)
+
+  await pickNext(page, '/tmp/beta')
+  await changeFolder(page, 'gamma')
+  await expect(page.getByTestId('toast')).toContainText('/tmp/beta is already the project beta')
+  await expect(page.getByTestId('project-gamma')).toBeVisible()
+})
+
+test('On a linked computer Change folder asks for its path, and the question goes with the project (#3383)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const machine = await link(page, 'Studio')
+  await addOn(page, machine, '/home/me/shop')
+  const dialog = page.getByTestId('add-remote-project-dialog')
+  await changeFolder(page, 'shop')
+  await expect(dialog).toContainText("Choose the project's folder · Studio")
+  await page.getByTestId('add-remote-project-path').fill('/home/me/store')
+  await page.getByTestId('add-remote-project-confirm').click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('project-store')).toHaveAttribute('data-machine', machine)
+
+  await changeFolder(page, 'store')
+  await expect(dialog).toBeVisible()
+  await page.evaluate((id) => {
+    const { __store } = window as unknown as MockWindow
+    const { [id]: _gone, ...projects } = __store.getState().projects
+    __store.setState({ projects })
+  }, await projectIdOf(page, 'store'))
+  await expect(dialog).toHaveCount(0)
+  await pickNext(page, '/tmp/gamma')
+  await changeFolder(page, 'alpha')
+  await expect(page.getByTestId('project-gamma')).toBeVisible()
+})
+
+test('Nothing seen of the old folder can be committed, or checked out, in the new one (#3383)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.evaluate(() => {
+    const { gitState } = (window as unknown as MockWindow).__mock
+    gitState.files = [{ path: 'src/a.ts', staged: true, status: 'M' }]
+    gitState.branches = [{ name: 'main', current: true }, { name: 'old-work', current: false }]
+  })
+  await newSession(page, 'alpha', 'task')
+  const [message, commit] = [page.getByTestId('evidence-commit-message'), page.getByTestId('evidence-commit')]
+  await message.fill('for the old folder')
+  await expect(commit).toBeEnabled()
+  await page.evaluate(() => (window as unknown as MockWindow).__store.getState().openBranches())
+  await expect(page.getByTestId('git-panel')).toContainText('old-work')
+
+  await page.evaluate(() => {
+    const { git } = (window as unknown as MockWindow).__mock
+    const waiting: (() => void)[] = []
+    Object.assign(window, { answerGit: () => waiting.splice(0).forEach((go) => go()) })
+    for (const read of ['status', 'branches']) git[read] = () => new Promise((resolve) => waiting.push(() => resolve([])))
+  })
+  await page.evaluate((projectId) => (window as unknown as MockWindow).__mock.projects.setFolder({ projectId, path: '/tmp/gamma' }), await projectIdOf(page, 'alpha'))
+  await expect(page.getByTestId('project-gamma')).toBeVisible()
+  await expect(commit).toHaveCount(0)
+  await expect(page.getByTestId('git-panel')).not.toContainText('old-work')
+  await page.evaluate(() => (window as unknown as { answerGit: () => void }).answerGit())
+  await expect(message).toHaveValue('')
+  await expect(commit).toBeDisabled()
+})
+
+test('The history of the old folder leaves the panel with it (#3383)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.evaluate(() => {
+    const { gitState } = (window as unknown as MockWindow).__mock
+    gitState.commits = [{ sha: 'aaaa1111', shortSha: 'aaaa111', subject: 'made in the old folder', author: 'me', when: 1, parents: [] }]
+  })
+  await newSession(page, 'alpha', 'task')
+  await page.getByTestId('evidence-tab-history').click()
+  await expect(page.getByText('made in the old folder')).toBeVisible()
+  await page.evaluate((projectId) => {
+    const { __mock } = window as unknown as MockWindow
+    __mock.git.log = () => new Promise(() => {})
+    return __mock.projects.setFolder({ projectId, path: '/tmp/gamma' })
+  }, await projectIdOf(page, 'alpha'))
+  await expect(page.getByTestId('project-gamma')).toBeVisible()
+  await expect(page.getByText('made in the old folder')).toHaveCount(0)
+})
+
+test('An open file is read again in the new folder (#3383)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.evaluate(() => {
+    const { fsState } = (window as unknown as MockWindow).__mock
+    fsState.entries[''] = [{ name: 'a.ts', path: 'a.ts', isDir: false, ignored: false }]
+    fsState.files['a.ts'] = 'text of the old folder'
+  })
+  await newSession(page, 'alpha', 'task')
+  await page.getByTestId('evidence-tab-files').click()
+  await page.getByTestId('file-a.ts').click()
+  const viewer = page.getByTestId('code-viewer')
+  await expect(viewer).toContainText('text of the old folder')
+  await page.evaluate((projectId) => {
+    const { __mock } = window as unknown as MockWindow
+    __mock.fsState.files['a.ts'] = 'text of the new folder'
+    return __mock.projects.setFolder({ projectId, path: '/tmp/gamma' })
+  }, await projectIdOf(page, 'alpha'))
+  await expect(viewer).toContainText('text of the new folder')
+})
+
+test('Change folder works from a sidebar drawn by a layout, where the menu is gone after the press (#3383)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const machine = await link(page, 'Studio')
+  await addOn(page, machine, '/home/me/shop')
+  await page.evaluate((text) => (window as unknown as MockWindow).__store.getState().setPrefs({ sidebarLayout: { now: text, before: null } }), Object.values(LAYOUTS)[0]!.text)
+  const menu = page.getByTestId(`drawn-menu-project-${await projectIdOf(page, 'shop')}`)
+  await menu.click({ force: true })
+  await page.getByTestId('change-folder-shop').click()
+  await page.getByTestId('add-remote-project-path').fill('/home/me/store')
+  await page.getByTestId('add-remote-project-confirm').click()
+  await expect(page.getByTestId('add-remote-project-dialog')).toHaveCount(0)
+  await expect(page.getByTestId('drawn-sidebar')).toContainText('store')
+})

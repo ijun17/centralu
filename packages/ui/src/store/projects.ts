@@ -59,7 +59,7 @@ function applyProjects({ list, began }: { list: ProjectInfo[]; began: number }, 
   for (const { id, path } of Object.values(get().projects)) {
     if (!before[id] || before[id]?.path === path) continue
     get().refreshProjectGit(id)
-    for (const x of Object.values(get().sessions)) if (x.projectId === id && !x.worktree && sessionOnScreen(get(), x.id)) void get().wake(x.id)
+    if (before[id]?.folderMissing) for (const x of Object.values(get().sessions)) if (x.projectId === id && !x.worktree && sessionOnScreen(get(), x.id)) void get().wake(x.id)
   }
   return again
 }

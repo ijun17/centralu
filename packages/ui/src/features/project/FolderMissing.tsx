@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect } from 'react'
 import type { ProjectInfo } from '@cc/protocol/client'
+import type { Platform } from '@cc/platform/ports'
 import { pickFolder } from '../../app/pickFolder.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { Button } from '../../components/Button.jsx'
@@ -24,21 +25,31 @@ export function FolderMissing({ projectId, className }: { projectId: string; cla
   )
 }
 
+const choosing = (projectId: string | null) => useStore.setState({ choosingFolder: projectId })
+
+export async function chooseFolder(platform: Platform, project: ProjectInfo): Promise<void> {
+  choosing(project.id)
+  if (project.machine) return
+  await pickFolder(platform, (path) => useStore.getState().setProjectFolder(project.id, path))
+  choosing(null)
+}
+
+export function ChooseFolder() {
+  const id = useStore((s) => s.choosingFolder)
+  const project = useStore((s) => (id ? s.projects[id] : undefined))
+  const gone = id !== null && !project
+  useEffect(() => {
+    if (gone) choosing(null)
+  }, [gone])
+  return project?.machine ? <RemoteFolderDialog machine={project.machine} project={project} onClose={() => choosing(null)} /> : null
+}
+
 export function ChooseFolderButton({ project }: { project: ProjectInfo }) {
   const platform = usePlatform()
-  const [picking, setPicking] = useState(false)
-  const pick = async () => {
-    setPicking(true)
-    if (project.machine) return
-    await pickFolder(platform, (path) => useStore.getState().setProjectFolder(project.id, path))
-    setPicking(false)
-  }
+  const busy = useStore((s) => s.choosingFolder !== null)
   return (
-    <>
-      <Button size="sm" className="shrink-0" disabled={picking} onClick={() => void pick()} data-testid="choose-folder">
-        Choose folder…
-      </Button>
-      {picking && project.machine && <RemoteFolderDialog machine={project.machine} project={project} onClose={() => setPicking(false)} />}
-    </>
+    <Button size="sm" className="shrink-0" disabled={busy} onClick={() => void chooseFolder(platform, project)} data-testid="choose-folder">
+      Choose folder…
+    </Button>
   )
 }

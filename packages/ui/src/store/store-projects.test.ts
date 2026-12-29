@@ -407,6 +407,16 @@ describe("a project whose folder is gone (#3331)", () => {
     await vi.waitFor(() => expect(mock.resumeCalls).toEqual(['one', 'two']))
   })
 
+  it('wakes no sleeping session when the old folder is still there (#3383)', async () => {
+    const { mock, id, row, shown } = await shop('one')
+    delete row().folderMissing
+    await readProjectGit(id, useStore.setState, useStore.getState)
+    useStore.setState({ view: 'grid', gridPanels: [sessionGridPanel('one')] })
+    await useStore.getState().setProjectFolder(id, '/tmp/store')
+    expect(shown().path).toBe('/tmp/store')
+    expect(mock.resumeCalls).toEqual([])
+  })
+
   it('is not put back into the old folder by a list read before the choice', async () => {
     const { mock, id, shown } = await shop()
     const old = await mock.projects.list()
