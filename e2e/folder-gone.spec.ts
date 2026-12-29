@@ -287,18 +287,18 @@ test('The history of the old folder leaves the panel with it (#3383)', async ({ 
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.evaluate(() => {
     const { gitState } = (window as unknown as MockWindow).__mock
-    gitState.commits = [{ sha: 'aaaa1111', short: 'aaaa111', subject: 'made in the old folder', author: 'me', ts: 1 }]
+    gitState.commits = [{ sha: 'aaaa1111', shortSha: 'aaaa111', subject: 'made in the old folder', author: 'me', when: 1, parents: [] }]
   })
   await newSession(page, 'alpha', 'task')
   await page.getByTestId('evidence-tab-history').click()
-  await expect(page.getByTestId('evidence-panel')).toContainText('made in the old folder')
+  await expect(page.getByText('made in the old folder')).toBeVisible()
   await page.evaluate((projectId) => {
     const { __mock } = window as unknown as MockWindow
     __mock.git.log = () => new Promise(() => {})
     return __mock.projects.setFolder({ projectId, path: '/tmp/gamma' })
   }, await projectIdOf(page, 'alpha'))
   await expect(page.getByTestId('project-gamma')).toBeVisible()
-  await expect(page.getByTestId('evidence-panel')).not.toContainText('made in the old folder')
+  await expect(page.getByText('made in the old folder')).toHaveCount(0)
 })
 
 test('Change folder works from a sidebar drawn by a layout, where the menu is gone after the press (#3383)', async ({ page }) => {
