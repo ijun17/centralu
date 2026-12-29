@@ -104,7 +104,7 @@ export function useProjectMachine(projectId: string | null | undefined): string 
 export function sessionFolderOf(state: Pick<AppState, 'sessions' | 'projects'>, sessionId: string): string | null {
   const s = state.sessions[sessionId]
   if (!s) return null
-  return s.worktree?.path ?? (s.projectId ? state.projects[s.projectId]?.path : undefined) ?? null
+  return s.folder ?? s.worktree?.path ?? (s.projectId ? state.projects[s.projectId]?.path : undefined) ?? null
 }
 
 export function useSessionFolder(sessionId: string): string | null {

@@ -37,6 +37,7 @@ export type SessionSummary = {
   verbosity: string | null
   serviceTier: string | null
   worktree: { path: string; branch: string } | null
+  folder?: string | null
   parentSessionId: string | null
   merged: boolean
   pr: { number: number; state: 'open' | 'merged' | 'closed'; url: string } | null

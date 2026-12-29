@@ -81,7 +81,7 @@ export class LaunchRecords {
   }
 
   private async applyLaunchSettings(session: SessionInfo): Promise<void> {
-    const cwd = this.host.store.sessions.sessionCwd(session.id)
+    const cwd = session.folder
     const next = cwd && this.launchSettingsFingerprint(session, cwd)
     if (!next) return
     const key = this.launchSettingsKey(session.id)

@@ -22,11 +22,6 @@ async function world() {
     log.push(`write session externalId=${s.externalId}`)
     upsert(s)
   })
-  const setCwd = sessions.setSessionCwd.bind(sessions)
-  vi.spyOn(sessions, 'setSessionCwd').mockImplementation((...a) => {
-    log.push('write folder')
-    setCwd(...a)
-  })
   const setSetting = settings.setAppSetting.bind(settings)
   vi.spyOn(settings, 'setAppSetting').mockImplementation((key, value) => {
     const name = key.replace(/:.*/, '')
@@ -63,7 +58,6 @@ async function world() {
 
 const newSession = (externalId: string | null) => [
   `write session externalId=${externalId}`,
-  'write folder',
   'write launch_settings',
   'session_created',
 ]

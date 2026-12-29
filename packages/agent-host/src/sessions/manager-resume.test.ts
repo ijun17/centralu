@@ -1196,7 +1196,7 @@ describe('resuming returns to where it was created', () => {
     rmSync(startedIn, { recursive: true, force: true })
   })
 
-  it('an old session is decided once the first time it is needed, and is a fact from then on', async () => {
+  it('launches an old session that has no folder of its own in the store in its project', async () => {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
     store.sessions.upsertSession({
       id: 'old', projectId: p.id, kind: 'worker', tool: 'claude', externalId: 'ext-1', name: 'Old session',
@@ -1204,11 +1204,13 @@ describe('resuming returns to where it was created', () => {
       createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null, serviceTier: null,
       importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
-    expect(store.sessions.sessionCwd('old')).toBeNull()
+    expect(store.sessions.folders().find((f) => f.id === 'old')?.cwd).toBeNull()
 
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    await testHost(store, adapters, () => {}).processes.resumeSession('old')
+    const restarted = testHost(store, adapters, () => {})
+    expect(restarted.table.sessionOf('old').folder).toBe(p.path)
+    await restarted.processes.resumeSession('old')
 
-    expect(store.sessions.sessionCwd('old')).toBe(p.path)
+    expect(adapter.lastCwd).toBe(p.path)
   })
 })

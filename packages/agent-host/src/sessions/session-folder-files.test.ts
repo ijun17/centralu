@@ -13,6 +13,8 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 let root = ''
 let repo = ''
 let rpc: ReturnType<typeof createRpcHandler>
+let mgr: ReturnType<typeof testHost>
+let restarted: () => ReturnType<typeof testHost>
 let projectId = ''
 
 const git = (cwd: string, args: string[]) =>
@@ -20,6 +22,9 @@ const git = (cwd: string, args: string[]) =>
 
 const create = (worktree: boolean, pid = projectId) =>
   rpc('agents.createSession', { projectId: pid, cwd: repo, tool: 'claude', worktree }) as Promise<SessionInfo>
+
+const search = async (query: string, sessionId?: string) =>
+  ((await rpc('files.search', { projectId, query, limit: 20, ...(sessionId ? { sessionId } : {}) })) as { path: string }[]).map((f) => f.path)
 
 const read = (path: string, sessionId?: string) =>
   rpc('fs.readFile', { projectId, path, ...(sessionId ? { sessionId } : {}) }) as Promise<FsFile>
@@ -35,7 +40,8 @@ beforeEach(async () => {
   git(repo, ['commit', '-qm', 'init'])
 
   const adapters = new Map<ToolName, AgentAdapter>([['claude', world.adapter]])
-  const mgr = testHost(world.store, adapters, (e) => world.events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
+  mgr = testHost(world.store, adapters, (e) => world.events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
+  restarted = () => testHost(world.store, adapters, () => {})
   mgr.merges.prLookup = async () => null
   rpc = createRpcHandler(mgr, adapters)
   projectId = (await trustedProject(rpc, repo)).id
@@ -76,6 +82,32 @@ describe("a session's files (#1209)", () => {
   it('reads a session without a worktree from the project', async () => {
     const s = await create(false)
     expect((await read('a.txt', s.id)).text).toBe('main\n')
+  })
+
+  it("follows a helper into its caller's worktree, which is not a worktree of its own", async () => {
+    const wt = (await create(true)).worktree!.path
+    const helper = await mgr.starts.createSession({ projectId, cwd: wt, tool: 'claude' })
+    writeFileSync(join(wt, 'a.txt'), 'branch\n')
+    writeFileSync(join(wt, 'only-on-branch.txt'), 'new\n')
+
+    expect(helper).toMatchObject({ folder: wt, worktree: null })
+    expect((await read('a.txt', helper.id)).text).toBe('branch\n')
+    expect(await search('only-on', helper.id)).toEqual(['only-on-branch.txt'])
+    expect(await search('only-on')).toEqual([])
+  })
+
+  it('stays in the folder a session worked in when its project gets another one, also after a restart of the host', async () => {
+    const s = await create(false)
+    const clone = join(root, 'clone')
+    git(root, ['clone', '-q', repo, clone])
+    writeFileSync(join(clone, 'a.txt'), 'clone\n')
+    await rpc('projects.setFolder', { projectId, path: clone })
+
+    expect((await read('a.txt', s.id)).text).toBe('main\n')
+    expect((await read('a.txt')).text).toBe('clone\n')
+    const listed = (await rpc('sessions.list', {})) as SessionInfo[]
+    expect(listed.find((x) => x.id === s.id)!.folder).toBe(repo)
+    expect(restarted().table.sessionOf(s.id).folder).toBe(repo)
   })
 
   it("refuses a session that is not the project's, and one the host does not know", async () => {

@@ -53,6 +53,8 @@ const wake = (sessionId: string) => rpc('agents.resumeSession', { sessionId }) a
 const read = (projectId: string) => rpc('projects.gitStatus', { projectId }) as Promise<ProjectInfo>
 const choose = (projectId: string, path: string) => rpc('projects.setFolder', { projectId, path }) as Promise<ProjectInfo>
 
+const storedFolder = (id: string) => store.sessions.folders().find((f) => f.id === id)?.cwd
+
 async function shopMoved() {
   const old = namedFolder(root, 'shop')
   const project = await trustedProject(rpc, old)
@@ -97,7 +99,7 @@ describe("a project whose folder is gone (#3331)", () => {
 
     expect(await choose(project.id, to)).toMatchObject({ id: project.id, path: to, name: 'store', trusted: true, commands })
 
-    for (const s of [stored, unstored]) expect(store.sessions.sessionCwd(s.id)).toBe(old)
+    for (const s of [stored, unstored]) expect(storedFolder(s.id)).toBe(old)
     expect(store.trash.trashedSession(archived.id)!.record.projectPath).toBe(old)
     expect(await rpc('projects.list', {})).toMatchObject([{ id: project.id, path: to, trusted: true, commands }])
     expect(events.map((e) => e.type)).toContain('projects_changed')
@@ -140,15 +142,15 @@ describe("a project whose folder is gone (#3331)", () => {
     const notes = await trustedProject(rpc, namedFolder(root, 'notes'))
     const [other, wt] = [await asleep(notes.id, notes.path), await asleep(project.id, old)]
     store.sessions.setSessionCwd(other.id, null as never)
-    store.sessions.setSessionCwd(wt.id, null as never)
     store.sessions.upsertSession({ ...wt, worktree: { path: join(root, 'wt'), branch: 'b' } })
+    store.sessions.setSessionCwd(wt.id, null as never)
     move()
     let told = 0
     const stop = store.projectRoots.onChanged(() => void told++)
     await choose(project.id, to)
     await eventually(() => told > 0)
     stop()
-    expect([other, wt].map((s) => store.sessions.sessionCwd(s.id) ?? null)).toEqual([null, null])
+    expect([other, wt].map((s) => storedFolder(s.id))).toEqual([null, null])
     expect(store.projects.listProjects().map((p) => p.name).sort()).toEqual(['notes', 'store'])
   })
 

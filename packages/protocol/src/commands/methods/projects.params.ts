@@ -81,5 +81,5 @@ export const projectsParams = {
   'projects.list': z.object({ withoutGit: z.boolean().optional() }),
   'projects.gitStatus': z.object({ projectId: ProjectId }),
   'projects.origin': z.object({ projectId: ProjectId }),
-  'files.search': z.object({ projectId: ProjectId, query: z.string(), limit: z.number().default(20) }),
+  'files.search': z.object({ projectId: ProjectId, query: z.string(), limit: z.number().default(20), sessionId: SessionId.optional() }),
 } as const

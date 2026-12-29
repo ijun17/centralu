@@ -645,7 +645,8 @@ test('Enter while the @ search for the latest keystroke is on its way picks noth
     const real = m.files.search
     const waiting: (() => void)[] = []
     ;(window as any).__answerStat = () => waiting.splice(0).forEach((answer) => answer())
-    m.files.search = ({ projectId, query, limit }: { projectId: string; query: string; limit: number }) => {
+    m.files.search = ({ projectId, query, limit, sessionId }: { projectId: string; query: string; limit: number; sessionId?: string }) => {
+      ;(window as any).__searchedFor = sessionId
       if (!query.startsWith('sta')) return real({ projectId, query, limit })
       return new Promise((done) => waiting.push(() => done(real({ projectId, query, limit }))))
     }
@@ -654,6 +655,7 @@ test('Enter while the @ search for the latest keystroke is on its way picks noth
   const input = page.getByTestId('prompt-input')
   await input.fill('look at @st')
   await expect(page.getByTestId('autocomplete-item-0')).toContainText('store.ts')
+  expect(await page.evaluate(() => (window as any).__searchedFor)).toMatch(/^mock-session-/)
 
   await page.keyboard.type('at')
   await page.keyboard.press('Enter')

@@ -119,10 +119,8 @@ export const DECLARATIONS: readonly Declaration<WorkspaceContext>[] = [
   }),
   declare('files.search', {
     rights: 'everyday',
-    route: project(),
-    handler: async ({ projectId, query, limit }, { projects }) => {
-      return projects.files.workspace(projectId).search(query, limit)
-    },
+    route: project(undefined, (p, q) => ({ ...p, sessionId: q.stripMaybe(p.sessionId, 'The session the files belong to') })),
+    handler: async ({ projectId, query, limit, sessionId }, { projects }) => projects.files.workspace(projectId, projects.files.folderOf(projectId, sessionId)).search(query, limit),
   }),
   declare('projects.gitStatus', {
     rights: 'everyday',

@@ -93,7 +93,12 @@ describe('sessionFolderOf (#1209)', () => {
     plain: { id: 'plain', projectId: 'p1', worktree: null },
     wt: { id: 'wt', projectId: 'p1', worktree: { path: '/wt/s1', branch: 'centralu/s1' } },
     orch: { id: 'orch', projectId: null, worktree: null },
+    helper: { id: 'helper', projectId: 'p1', worktree: null, folder: '/wt/s1' },
   } as never
+
+  it('is the folder the host says the session works in', () => {
+    expect(sessionFolderOf({ sessions, projects }, 'helper')).toBe('/wt/s1')
+  })
 
   it("is a worktree session's worktree, and the project's folder for a session without one", () => {
     expect(sessionFolderOf({ sessions, projects }, 'wt')).toBe('/wt/s1')

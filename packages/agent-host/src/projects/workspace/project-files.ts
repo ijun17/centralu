@@ -32,7 +32,7 @@ import type { Store } from '../../dev-services/store.js'
 export type ProjectFilesHost = {
   rootOf(projectId: string | null): string
   trusted(projectId: string | null): boolean
-  session(sessionId: string): Pick<SessionInfo, 'name' | 'projectId' | 'worktree'> | undefined
+  session(sessionId: string): Pick<SessionInfo, 'name' | 'projectId' | 'folder'> | undefined
   readonly store: Pick<Store, 'sessions' | 'trash'>
   emit(e: NormalizedEvent): void
 }
@@ -148,12 +148,12 @@ export class ProjectFiles {
     return { exists: exists.map((found) => found || (tails[next++] ?? false)) }
   }
 
-  private folderOf(projectId: string, sessionId: string | undefined): string {
+  folderOf(projectId: string, sessionId: string | undefined): string {
     if (sessionId === undefined) return this.host.rootOf(projectId)
     const m = this.host.session(sessionId)
     if (!m) throw sessionNotFound(sessionId)
     if (m.projectId !== projectId) throw rpcError(`Session ${sessionId} is not a session of this project`)
-    return m.worktree?.path ?? this.host.rootOf(projectId)
+    return m.folder ?? this.host.rootOf(projectId)
   }
 
   moveEntry(projectId: string, from: string, toDir: string) {

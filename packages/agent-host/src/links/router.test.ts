@@ -127,6 +127,8 @@ describe('the hub router', () => {
       { projectId: 'p1', path: 'a.ts' },
     ])
     await expect(router.handle('fs.readFile', { projectId: 'm1.p1', path: 'a.ts', sessionId: 's-hub' })).rejects.toThrow(/another machine/)
+    await router.handle('files.search', { projectId: 'm1.p1', query: 'a', sessionId: 'm1.s1' })
+    expect(m1.calls.at(-1)).toEqual({ method: 'files.search', params: { projectId: 'p1', query: 'a', sessionId: 's1' } })
   })
 
   it('qualifies the id of the open session a past conversation is already imported as (#701)', async () => {

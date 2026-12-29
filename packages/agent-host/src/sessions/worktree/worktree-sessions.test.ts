@@ -77,7 +77,7 @@ describe('what a cleanup under way holds still (#647)', () => {
     const tree = join(root, 'trees', 'child')
     mkdirSync(join(tree, 'pkg'), { recursive: true })
     const wt = new WorktreeSessions(hostWith({ store, meta }), noSiblings, noModules)
-    const at = (id: string, path: string) => meta.set(id, { id, worktree: { path, branch: 'b' } } as SessionInfo)
+    const at = (id: string, path: string) => meta.set(id, { id, folder: path } as SessionInfo)
     at('helper', join(tree, 'pkg'))
     at('other', root)
     expect(wt.worktreeCleanupBlocks('helper')).toBe(false)

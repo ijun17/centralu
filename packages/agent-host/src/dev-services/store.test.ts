@@ -766,8 +766,8 @@ describe('v14 migration — remembers the directory a session was created in', (
     const store = new Store(file)
 
     expect(store.schemaVersion).toBe(LATEST_SCHEMA)
-    expect(store.sessions.sessionCwd('plain')).toBe('/tmp/p1')
-    expect(store.sessions.sessionCwd('wt')).toBe('/tmp/wt/feature')
+    expect(store.sessions.readSessions(`s.id = 'plain'`)[0]!.folder).toBe('/tmp/p1')
+    expect(store.sessions.readSessions(`s.id = 'wt'`)[0]!.folder).toBe('/tmp/wt/feature')
     store.close()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -779,7 +779,7 @@ describe('v14 migration — remembers the directory a session was created in', (
 
     const store = new Store(file)
 
-    expect(store.sessions.sessionCwd('orc')).toBeNull()
+    expect(store.sessions.folders().find((f) => f.id === 'orc')?.cwd).toBeNull()
     store.close()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -794,7 +794,7 @@ describe('v14 migration — remembers the directory a session was created in', (
     first.close()
 
     const second = new Store(file)
-    expect(second.sessions.sessionCwd('plain')).toBe('/tmp/where-it-really-started')
+    expect(second.sessions.readSessions(`s.id = 'plain'`)[0]!.folder).toBe('/tmp/where-it-really-started')
     second.close()
     rmSync(dir, { recursive: true, force: true })
   })

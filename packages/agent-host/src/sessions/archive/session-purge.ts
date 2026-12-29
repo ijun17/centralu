@@ -35,7 +35,7 @@ export class SessionPurge {
       const t = this.host.store.trash.trashedSession(sessionId)
       if (!t) throw rpcError(`Not in the session archive: ${sessionId}`, 'session_not_found')
       const { session: s, record } = t
-      const cwd = this.host.store.sessions.sessionCwd(sessionId) ?? s.worktree?.path ?? record.projectPath
+      const cwd = s.folder ?? record.projectPath
       const worktree = record.removeWorktree && record.projectPath ? s.worktree : null
       if (worktree && record.projectPath) await this.removeWorktree(sessionId, record.projectPath, worktree.path)
       await this.removeConversation(s, cwd).catch((e: unknown) => {
