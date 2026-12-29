@@ -45,7 +45,7 @@ async function opened(resumeExternalId?: string, onLoad?: (peer: FakeAcpPeer) =>
     ends: (id: string, how: object = { stop_reason: 'end_turn' }) => tell('_x.ai/session_notification', { update: { sessionUpdate: 'turn_completed', prompt_id: id, ...how } }),
     answered: (input: number, output: number, cached = 0, sessionId = 'ses', written = 0) => tell('_x.ai/session_notification', { sessionId, update: { sessionUpdate: 'response_completed', usage: { input_tokens: input, output_tokens: output, cache_read_input_tokens: cached, cache_creation_input_tokens: written } } }),
     compacts: (update: object) => tell('_x.ai/session_notification', { update }),
-    says: (text: string) => peer.update('ses', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }),
+    says: (text: string, streamStartMs = 1) => tell('session/update', { update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, _meta: { promptId: 'p', streamStartMs } }),
     answers: (stopReason: string) => peer.release('session/prompt', { result: { stopReason } }),
     asks: () => peer.ask('session/request_permission', { sessionId: 'ses', toolCall: { toolCallId: 'c', kind: 'execute', title: 'ls', rawInput: { command: 'ls' } }, options: [{ optionId: 'once', name: 'Allow', kind: 'allow_once' }] }),
     prompted: (text: string) => peer.next((m) => m.method === 'session/prompt' && JSON.stringify(m).includes(text)),
@@ -133,7 +133,7 @@ describe('a turn Grok begins itself', () => {
     w.says('the second build is done')
     w.ends('task-2')
     w.runs('ours')
-    w.says('answer to two')
+    w.says('answer to two', 2)
     await w.event((e) => e.type === 'message_delta', 2)
     w.ends('ours')
     w.answers('end_turn')

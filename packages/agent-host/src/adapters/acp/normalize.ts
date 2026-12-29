@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { NormalizedEvent, RequestInput, TokenUsage, ToolSummary } from '@cc/protocol'
 import { asObj } from '../../kernel/json-value.js'
 import { TouchedFiles } from '../file-changes.js'
@@ -39,9 +38,6 @@ export class AcpNormalizer {
   private readonly known = new Map<string, ToolCallFields>()
   private readonly touched: TouchedFiles
   private readonly compactions = new Map<string, string>()
-  private readonly run = randomUUID()
-  private segment = 0
-  private lastChunk: 'message' | 'thought' | 'other' = 'other'
 
   constructor(
     private readonly sessionId: string,
@@ -63,18 +59,14 @@ export class AcpNormalizer {
         if (u.content.type === 'image' && u.content.data && u.content.mimeType) {
           return [inlineImageEvent(sessionId, u.content.mimeType, u.content.data)]
         }
-        if (this.lastChunk !== 'message') this.segment++
-        this.lastChunk = 'message'
-        return this.messageText(u.messageId ?? `acp-${this.run}-${this.segment}`, text)
+        return this.messageText(u.messageId, text)
       }
       case 'agent_thought_chunk': {
-        this.lastChunk = 'thought'
         const text = blockText(u.content)
         return text ? [{ type: 'reasoning_delta', sessionId, text }] : []
       }
       case 'tool_call':
       case 'tool_call_update':
-        this.lastChunk = 'other'
         return this.toolCall(u)
       case 'plan':
         return [planUpdate(sessionId, u.entries, 'content')]
@@ -92,7 +84,7 @@ export class AcpNormalizer {
     }
   }
 
-  private messageText(messageId: string, text: string): NormalizedEvent[] {
+  private messageText(messageId: string | undefined, text: string): NormalizedEvent[] {
     const before = this.lastMessage === messageId ? [] : this.releaseHeld()
     const m = this.messages.get(messageId) ?? { held: '', settled: false, trim: false }
     this.messages.set(messageId, m)
@@ -129,8 +121,8 @@ export class AcpNormalizer {
     return [{ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text, messageId: this.lastMessage }]
   }
 
-  private readonly messages = new Map<string, { held: string; settled: boolean; trim: boolean }>()
-  private lastMessage: string | null = null
+  private readonly messages = new Map<string | undefined, { held: string; settled: boolean; trim: boolean }>()
+  private lastMessage: string | null | undefined = null
 
   private readonly refused = new Set<string>()
   private readonly ended = new Set<string>()
@@ -193,7 +185,6 @@ export class AcpNormalizer {
     this.refused.clear()
     this.ended.clear()
     this.messages.clear()
-    this.lastChunk = 'other'
     return events
   }
 

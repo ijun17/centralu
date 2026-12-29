@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { RpcError } from '../acp/connection.js'
 import { ToolCallFields } from '../acp/wire.js'
+import { asObj } from '../../kernel/json-value.js'
 import { loadRecording, recordedFolders, recordingAt } from '../frames/replay.test-helpers.js'
-import { GROK_OWN_NOTIFICATIONS, grokFailure, grokListPartial, grokPictures, readGrokCall } from './shape.js'
+import { GROK_OWN_NOTIFICATIONS, grokFailure, grokListPartial, grokPictures, readGrokCall, readGrokChunk } from './shape.js'
 import { settle, turn } from './turn.test-helpers.js'
 
 const first = (ownKind: string, rawInput: Record<string, unknown>, more: Record<string, unknown> = {}) =>
@@ -50,6 +51,38 @@ describe("Grok's calls read in the core's shape", () => {
     expect(readGrokCall(running).content).toBeUndefined()
     const diff = [{ type: 'diff', path: '<cwd>/probe.txt', oldText: '', newText: 'hi' }]
     expect(readGrokCall(ToolCallFields.parse({ toolCallId: 'c', kind: 'edit', content: diff })).content).toBeUndefined()
+  })
+})
+
+describe("Grok's texts", () => {
+  const chunk = (text: string, _meta?: object, content: object = {}) => ({ sessionId: 'ses', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text, ...content } }, ...(_meta ? { _meta } : {}) })
+  const idOf = (params: unknown) => asObj(asObj(readGrokChunk(params)).update).messageId
+
+  it("are told apart by the turn and the model's answer: a goal's rounds (recording `goal`)", () => {
+    const texts = new Map<unknown, string>()
+    for (const { dir, msg } of recordingAt(new URL('../acp/recordings/grok-1.0.116/goal.jsonl', import.meta.url)).frames) {
+      const update = asObj(asObj(msg?.params).update)
+      if (dir === 'in' && update.sessionUpdate === 'agent_message_chunk') texts.set(idOf(msg!.params), String(asObj(update.content).text))
+    }
+    expect([...texts.values()].filter((t) => t.startsWith('work'))).toEqual(['work 2. ', 'work 3. ', 'work 8. ', 'work 8.'])
+  })
+
+  it("keep a line Grok writes itself apart: it carries the last answer's mark into the next turn, or none (#3416)", () => {
+    const ids = [chunk('work 6.', { promptId: 'a', streamStartMs: 1 }), chunk('Goal resumed.', { promptId: 'b', streamStartMs: 1 }), chunk('work 7.', { promptId: 'b', streamStartMs: 2 }), chunk('Goal cleared.', { promptId: 'c' })].map(idOf)
+    expect(new Set(ids).size).toBe(4)
+    expect(ids).not.toContain(undefined)
+    expect(idOf(chunk('no mark'))).toBeUndefined()
+  })
+
+  it('are what the person typed, not the frame Grok put around a message sent during a turn', () => {
+    const framed = chunk('The user sent a message while you were working:\n<user_query>\nalso this\n</user_query>', undefined, { _meta: { displayText: 'also this' } })
+    expect(readGrokChunk(framed)).toMatchObject({ sessionId: 'ses', update: { content: { type: 'text', text: 'also this' } } })
+  })
+
+  it('leave a frame without a text as it is', () => {
+    const call = { sessionId: 'ses', update: { sessionUpdate: 'tool_call', toolCallId: 'c', content: [] }, _meta: { promptId: 'a', streamStartMs: 1 } }
+    expect(readGrokChunk(call)).toBe(call)
+    expect(readGrokChunk(null)).toBeNull()
   })
 })
 

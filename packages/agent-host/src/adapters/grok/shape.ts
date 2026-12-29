@@ -41,6 +41,19 @@ export function grokPictures(call: ToolCallFields): string[] {
   return made ? [made.path] : []
 }
 
+const Chunk = z.looseObject({
+  _meta: z.object({ promptId: z.string().optional(), streamStartMs: z.number().optional() }).optional().catch(undefined),
+  update: z.looseObject({ content: z.looseObject({ _meta: z.object({ displayText: z.string() }).optional().catch(undefined) }) }),
+})
+
+export function readGrokChunk(params: unknown): unknown {
+  const { _meta: turn, update } = Chunk.safeParse(params).data ?? {}
+  if (!update) return params
+  const text = update.content._meta?.displayText
+  const messageId = turn?.promptId || turn?.streamStartMs ? `${turn.promptId ?? ''}/${turn.streamStartMs ?? ''}` : undefined
+  return { ...asObj(params), update: { ...update, messageId, content: text === undefined ? update.content : { ...update.content, text } } }
+}
+
 export const grokChildPrompt = (call: ToolCallFields): unknown => (call.kind === 'agent' ? asObj(call.rawInput).prompt : null)
 
 const UseTool = z.looseObject({ variant: z.string().optional(), tool_name: z.string(), tool_input: z.unknown().optional() })
