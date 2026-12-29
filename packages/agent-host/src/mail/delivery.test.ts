@@ -447,6 +447,17 @@ describe('a reader that stops owing replies', () => {
     expect(notices(w, A).map((x) => x.body)).toContainEqual(`stopped ${n.id} by c: deleted`)
   })
 
+  it('tells nobody who wrote after the stop: that mail is given at once (#3368)', async () => {
+    const w = world()
+    const before = send(w, 'Which branch?', true, A, B)
+    const at = w.clock.t
+    w.clock.t += 1_000
+    send(w, 'And the docs?', true, C, B)
+    w.hooks.stopped?.('b', 'stopped', undefined, undefined, at)
+    expect(notices(w, A).map((n) => n.body)).toEqual([`stopped ${before.id} by b: person`])
+    expect(notices(w, C)).toEqual([])
+  })
+
   it('names the session that stopped it: "you stopped it" to that one, "its parent stopped it" to the others (provisional, owner question Q3)', async () => {
     const w = world()
     const mine = send(w, 'Which branch?', true, A, B)

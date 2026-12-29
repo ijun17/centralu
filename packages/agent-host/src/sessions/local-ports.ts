@@ -123,9 +123,7 @@ async function act(host: LocalPortsHost, own: () => LocalPortsOwn, modules: () =
     return r
   }
   if (!target) return { state: 'refused', text: host.localPortsTexts.notRunningHere }
-  const address = modules().mail.view.addressOf(caller)
-  if (address) modules().mail.view.stoppedBy(sessionId, address)
-  own().inputs.interrupt(sessionId)
+  own().inputs.interrupt(sessionId, modules().mail.view.addressOf(caller))
   return { state: 'done', session: named }
 }
 

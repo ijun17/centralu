@@ -186,7 +186,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const worktree = wireWorktree({ host: core, own, modules })
   const starts = new SessionStarts(core, own, modules)
   const events = new SessionEvents(core, own, modules)
-  const inputs = new TurnInputs(core, own)
+  const inputs = new TurnInputs(core, own, modules)
   const processes = new SessionProcesses(core, own, modules)
   const SLEEP_AFTER_KEY = 'agents.sleepAfterMinutes'
   const sleeper = new SessionSleeper({

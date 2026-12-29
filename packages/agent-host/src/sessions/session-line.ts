@@ -1,9 +1,9 @@
-type Place = { readonly left: Promise<void>; stop(): void }
+type Place = { readonly left: Promise<void>; stop(by?: string): void }
 
 export type Turn<P> = {
   readonly prepared: Promise<P>
   missing(): Promise<unknown> | undefined
-  stopped(): Error
+  stopped(by?: string): Error
 }
 
 export class SessionLine {
@@ -13,9 +13,9 @@ export class SessionLine {
     return this.lines.has(sessionId)
   }
 
-  stop(sessionId: string): boolean {
+  stop(sessionId: string, by?: string): boolean {
     const line = [...(this.lines.get(sessionId) ?? [])]
-    for (const place of line) place.stop()
+    for (const place of line) place.stop(by)
     return line.length > 0
   }
 
@@ -32,9 +32,9 @@ export class SessionLine {
       }
       const place: Place = {
         left: new Promise((r) => (left = r)),
-        stop: () => {
+        stop: (by) => {
           leave()
-          reject(turn.stopped())
+          reject(turn.stopped(by))
         },
       }
       line.push(place)

@@ -62,14 +62,14 @@ export class OwedReplies {
     })
   }
 
-  stopped(session: string, reason: StopReason): void {
+  stopped(session: string, reason: StopReason, at = this.d.now()): void {
     const owed = reason.why === 'person' || reason.why === 'stoppedBy'
     const release = STOP_RELEASES[reason.why]
     this.d.run(() => {
       for (const row of this.d.records.replies.owedBy(session)) {
         const m = this.d.records.messages.message(row.messageId)
         if (!m) continue
-        if (owed && senderKind(m.sender) === 'app') continue
+        if (owed && (senderKind(m.sender) === 'app' || m.createdAt > at)) continue
         if (owed && !this.d.records.delivery.markStopTold(m.id, session, this.d.now())) continue
         if (!owed) {
           if (this.d.records.replies.settle(m.id, session, 'done', this.d.now()) === 0) continue

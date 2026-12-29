@@ -22,7 +22,10 @@ beforeEach(() => {
   read = mailReader(w.store)
   m.delivery.start()
 })
-afterEach(() => m.delivery.stop())
+afterEach(() => {
+  vi.useRealTimers()
+  m.delivery.stop()
+})
 
 const send = (from: string, sessionId: string, text: string, needsReply = false) => m.mailbox.send(from, { to: addressOf(sessionId), text, needsReply })
 const personTask = (sessionId: string, text: string) => m.mailbox.send(PERSON, { to: addressOf(sessionId), text, needsReply: true })
@@ -529,5 +532,37 @@ describe('a session the person stopped', () => {
     handleOf(s.id).emitEvent({ type: 'turn_complete', sessionId: s.id })
     await due(s.id)
     expect(handleOf(s.id).sent.join('\n')).toContain(asked.id)
+  })
+
+  it('gets what was written after the Stop was pressed, also before its tool ended the turn, and what waited with it (#3368)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: clock.t })
+    const giver = await create()
+    const s = await create()
+    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+    const before = send(addressOf(giver.id), s.id, 'Which branch?')
+    w.mgr.inputs.interrupt(s.id)
+    clock.t += 1_000
+    const after = send(addressOf(giver.id), s.id, 'Use main.')
+    clock.t += 1_000
+    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
+    await due(s.id)
+    const [sent = ''] = handleOf(s.id).sent
+    expect([sent.includes(before.id), sent.includes(after.id)]).toEqual([true, true])
+  })
+
+  it('forgets a Stop with the turn it was pressed in, however that turn ended', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: clock.t })
+    const giver = await create()
+    const s = await create()
+    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+    w.mgr.inputs.interrupt(s.id)
+    handleOf(s.id).emitEvent({ type: 'turn_complete', sessionId: s.id })
+    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+    clock.t += 1_000
+    send(addressOf(giver.id), s.id, 'Which branch?')
+    clock.t += 1_000
+    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
+    await due(s.id)
+    expect(handleOf(s.id).sent).toEqual([])
   })
 })

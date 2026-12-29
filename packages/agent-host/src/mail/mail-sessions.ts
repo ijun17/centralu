@@ -1,5 +1,6 @@
 import type { AgentTools, SessionCore, SessionEvents, StopWhy } from '../sessions/port.js'
 import type { SessionInfo } from '@cc/protocol'
+import { inTurn } from '../idle.js'
 import type { RefusedBy } from '../tool-sign-ins.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from './delivery.js'
@@ -15,12 +16,14 @@ import { later } from '../kernel/later.js'
 
 type Mailed = { state: 'mailed'; sessionId: string; sessionName: string; messageId: string; note?: true }
 
+export type StopPress = { by?: string | undefined; at: number }
+
 export type MailHooks = {
   sessionGone(sessionId: string, how: { deleted: boolean; heir: boolean }): void
   address?(sessionId: string): string
   ownIds?(): readonly string[]
   hubs?(): readonly { label: string; name: string }[]
-  stopped?(sessionId: string, why: StopWhy, error?: string, byAddress?: string): void
+  stopped?(sessionId: string, why: StopWhy, error?: string, byAddress?: string, at?: number): void
   runs?(sessionId: string): void
   handOver?(fromSessionId: string, toSessionId: string, which: HandOverScope, children: readonly string[]): HandedOverMessage[]
   handOverPreview?(fromSessionId: string, toSessionId: string): HandedOverMessage[]
@@ -62,10 +65,16 @@ export class MailSessionsView {
     return this.host.linkedChild(sessionId)
   }
 
-  private readonly stoppers = new Map<string, string>()
+  private readonly presses = new Map<string, StopPress>()
 
-  stoppedBy(sessionId: string, by: string): void {
-    this.stoppers.set(sessionId, by)
+  stopPressed(sessionId: string, by?: string): void {
+    if (inTurn(this.host.meta.get(sessionId)?.state ?? 'idle')) this.presses.set(sessionId, { by, at: Date.now() })
+  }
+
+  pressOfEndedTurn(sessionId: string): StopPress | undefined {
+    const press = this.presses.get(sessionId)
+    this.presses.delete(sessionId)
+    return press
   }
 
   asksPerson(): ReadonlySet<string> {
@@ -84,12 +93,10 @@ export class MailSessionsView {
     return this.hooks.peek()?.hubs?.() ?? []
   }
 
-  mailStopped(sessionId: string, why: StopWhy, error?: string): void {
-    const by = this.stoppers.get(sessionId)
-    this.stoppers.delete(sessionId)
+  mailStopped(sessionId: string, why: StopWhy, error?: string, press?: StopPress): void {
     if (this.host.closing) return
     try {
-      this.hooks.peek()?.stopped?.(sessionId, why, error, why === 'stopped' ? by : undefined)
+      this.hooks.peek()?.stopped?.(sessionId, why, error, why === 'stopped' ? press?.by : undefined, press?.at)
     } catch (e) {
       console.error(`[mail] ${sessionId.slice(0, 8)}: its stop could not be told to the senders (${errorMessage(e)})`)
     }

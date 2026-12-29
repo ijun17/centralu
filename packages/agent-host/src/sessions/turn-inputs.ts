@@ -9,6 +9,7 @@ import { inTurn } from '../idle.js'
 import type { TurnWait } from './turn-wait.js'
 import type { AppMessageSource, AppViewPlace } from './session-texts.js'
 import type { SessionCards } from './cards/port.js'
+import type { SessionsModules } from './other-modules.js'
 
 const SCRIPT_ATTACHMENTS = "A script's attachments do not reach the agent. Put the file's path in the text instead."
 
@@ -24,6 +25,7 @@ export class TurnInputs {
   constructor(
     private readonly host: TurnInputsHost,
     private readonly own: () => TurnInputsOwn,
+    private readonly modules: () => Pick<SessionsModules, 'mail'>,
   ) {}
 
   readonly turnObservers = new Map<string, Set<TurnWait>>()
@@ -83,8 +85,9 @@ export class TurnInputs {
     else this.host.emit(e)
   }
 
-  interrupt(sessionId: string): void {
-    const unsent = this.own().events.line.stop(sessionId)
+  interrupt(sessionId: string, by?: string): void {
+    this.modules().mail.view.stopPressed(sessionId, by)
+    const unsent = this.own().events.line.stop(sessionId, by)
     const hadWait = this.own().turnContinue.stopContinue(sessionId)
     const took = this.own().turnContinue.cancel(sessionId)
     const waiting = took === 'waiting' || took === 'sending'

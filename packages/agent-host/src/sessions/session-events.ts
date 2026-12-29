@@ -235,9 +235,10 @@ export class SessionEvents {
   }
 
   private answerTurnEnd(e: NormalizedEvent, id: string, end: TurnEnd, nowInterrupted: Interruption | null): void {
+    const press = this.modules().mail.view.pressOfEndedTurn(id)
     if (end.ownTurn || this.own().context.selfCompaction.compactTurn(id) || this.own().restartPolicy.continuingTurns.has(id)) return
     const stopWhy = stopOf(e, nowInterrupted)
-    if (stopWhy) this.modules().mail.view.mailStopped(id, stopWhy, e.type === 'error' ? e.error.message : undefined)
+    if (stopWhy) this.modules().mail.view.mailStopped(id, stopWhy, e.type === 'error' ? e.error.message : undefined, press)
   }
 
   private afterEvent(e: NormalizedEvent, id: string, endedTurn: boolean): void {
@@ -392,7 +393,7 @@ export class SessionEvents {
     })
   }
 
-  private inLine<T>(sessionId: string, given: HookGiven['turn.start'], stopped: () => Error, handOver: (m: SessionInfo, h: SessionHandle, added: string) => T | Promise<T>, check = () => {}): Promise<T> {
+  private inLine<T>(sessionId: string, given: HookGiven['turn.start'], stopped: (by?: string) => Error, handOver: (m: SessionInfo, h: SessionHandle, added: string) => T | Promise<T>, check = () => {}): Promise<T> {
     const session = this.host.meta.get(sessionId)
     const asked = session && !isCommand(given.text) ? this.host.hook('turn.start', hookSession(session), given) : null
     const prepare = async () => {
@@ -439,9 +440,9 @@ export class SessionEvents {
       const { line, mail } = input.listed ? this.modules().mail.mailLine(this.notShown(sessionId, input.listed)) : { line: input.line, mail: [] }
       if (line) this.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: input.label ?? 'mail', ...(input.audience ? { audience: input.audience } : {}), text: line, ...(mail.length ? { mail } : {}) })
     }
-    const stopped = () => {
+    const stopped = (by?: string) => {
       const { MailNotAtRest, view } = this.modules().mail
-      if (input.by && view.takesTurn(sessionId)) view.mailStopped(sessionId, 'stopped')
+      if (input.by && view.takesTurn(sessionId)) view.mailStopped(sessionId, 'stopped', undefined, { by, at: Date.now() })
       return new MailNotAtRest()
     }
     await this.inLine(sessionId, { source: input.by ? 'mail' : 'centralu', text: input.text }, stopped, (_, handle, added) => {
