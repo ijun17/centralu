@@ -43,7 +43,7 @@ async function opened(of: () => AcpProfile, holds = ['session/prompt']) {
     idOf,
     prompted: (text: string) => peer.next((m) => m.method === 'session/prompt' && JSON.stringify(m).includes(text)),
     say: async (text: string, id?: string, more: object = {}) => (session.send(text, { ...(id ? { id } : {}), ...more }), settle()),
-    speaks: async () => (tell('session/update', { update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'on it' } } }), settle()),
+    speaks: async (sessionUpdate = 'agent_message_chunk') => (tell('session/update', { update: { sessionUpdate, content: { type: 'text', text: 'on it' } } }), settle()),
     begins: async (text: string, id: string) => (await w.say(text, id), w.speaks()),
     answers: async (text: string, answer: string | { code: number; message: string }) => (peer.release('session/prompt', typeof answer === 'string' ? { result: { stopReason: answer, usage: { inputTokens: 10, outputTokens: 2 } } } : { error: answer }, text), settle()),
     reads: async (text: string) => (tell('_x.ai/session/interjection', { interjectionId: idOf(text) }), w.answers(text, 'cancelled')),
@@ -290,6 +290,16 @@ describe('a message into the running turn of Antigravity', () => {
     expect([w.turns(), w.reports]).toEqual([['working', 'error'], ['took 1']])
     await w.session.dispose()
     expect(w.reports).toEqual(['took 1', 'dropped 2: were still queued when the session closed'])
+  })
+
+  it('goes once the model thinks', async () => {
+    const w = await opened(antigravityProfile)
+    await w.say('first', ONE)
+    await w.say('second', TWO)
+    expect(w.sent()).toEqual(['first'])
+    await w.speaks('agent_thought_chunk')
+    expect(w.sent()).toEqual(['first', 'second'])
+    await w.session.dispose()
   })
 
   it('goes on after a first one that is refused before the model says a word', async () => {
