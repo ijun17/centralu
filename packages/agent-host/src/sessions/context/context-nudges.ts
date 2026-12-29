@@ -1,5 +1,5 @@
-import { nudgeShares, type AutoCompact, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
-import { COMPACT_LABELS, type CompactTexts } from './self-compaction.js'
+import { COMPACT_LABELS, nudgeShares, type AutoCompact, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
+import type { CompactTexts } from './self-compaction.js'
 
 
 export type ContextNudgesHost = {

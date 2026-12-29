@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openFolds } from './fixtures/folds.js'
 import { trustProjects } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 
@@ -73,6 +74,7 @@ test('create_project on a linked machine: the card names the machine whose disk 
   await expect(card.getByTestId('approval-machine')).toHaveText('Ubuntu box')
   await expect(card.getByTestId('approval-path')).toHaveText('/home/me/Centralu/projects/api')
   await card.getByTestId('approve-deny').click()
+  await openFolds(page)
   await expect(page.getByText('Make the empty folder /home/me/Centralu/projects/api on Ubuntu box and add it as the project api?')).toBeVisible()
 })
 
@@ -123,6 +125,7 @@ test('add_project: the card shows the folder, its machine and its git facts, and
   await expect(card.getByTestId('approval-git')).toHaveText('A git repository, origin git@github.com:me/site.git')
   await card.getByTestId('approve-deny').click()
   await expect.poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers)).toEqual([{ sessionId: orc, requestId: 'mk-a1', decision: 'deny' }])
+  await openFolds(page)
   await expect(page.getByText(here.text)).toBeVisible()
 
   const linked = {

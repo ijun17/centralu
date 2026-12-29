@@ -79,7 +79,7 @@ test('a run\'s line is a larger press area than its words', async ({ page }) => 
   expect(m.press).toBeGreaterThanOrEqual(m.words + 8 - 0.5)
 })
 
-test('a decided approval, a marker, an image and an app view stay on the page and split the run', async ({ page }) => {
+test('a marker, an image and an app view stay on the page and split the run, and an answered approval is in it', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha')
   await page.evaluate((s) => {
@@ -104,13 +104,40 @@ test('a decided approval, a marker, an image and an app view stay on the page an
     said(10),
   ])
 
-  await expect(page.getByTestId('fold-line')).toHaveCount(4)
-  await expect(page.getByTestId('msg-approval-log')).toBeVisible()
+  await expect(page.getByTestId('fold-line')).toHaveCount(3)
+  await expect(page.getByTestId('fold-summary').first()).toHaveText('2 tools · 1 approval')
+  await expect(page.getByTestId('msg-approval-log')).toHaveCount(0)
   await expect(page.getByTestId('msg-mark')).toContainText('usage limit')
   await expect(page.getByTestId('msg-image-missing')).toBeVisible()
   await expect(page.getByTestId('tool-card')).toHaveCount(1)
   await expect(page.getByTestId('tool-card')).toHaveAttribute('data-call', 'c7')
   await expect(page.getByTestId('msg-reasoning')).toHaveCount(0)
+
+  await page.getByTestId('fold-line').first().click()
+  await expect(page.getByTestId('msg-approval-log')).toHaveText('Denied · Bash: rm -rf build')
+})
+
+test('an approval answered while its turn runs joins the line of the run, which keeps the state and stays open (#3427)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'run it')
+  await emitEvent(page, 0, { type: 'state_change', state: 'working' })
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'b1', summary: { tool: 'Bash', title: 'git push', paths: [] } })
+  await emitEvent(page, 0, { type: 'approval_request', requestId: 'r1', detail: { kind: 'command', command: 'git push', cwd: '/tmp/alpha' } })
+  await emitEvent(page, 0, { type: 'state_change', state: 'waiting_approval' })
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 tool')
+
+  await emitEvent(page, 0, { type: 'approval_resolved', requestId: 'r1', decision: 'allow' })
+  await emitEvent(page, 0, { type: 'state_change', state: 'working' })
+  await expect(page.getByTestId('fold-line')).toHaveCount(1)
+  await expect(page.getByTestId('fold-summary')).toHaveText('1 tool · 1 approval')
+  await expect(page.getByTestId('turn-label')).toHaveText('Bash')
+
+  await page.getByTestId('fold-line').click()
+  await expect(page.getByTestId('msg-approval-log')).toHaveText('Allowed · git push')
+  await emitEvent(page, 0, { type: 'tool_result', callId: 'b1', ok: true, summary: '' })
+  await emitEvent(page, 0, { type: 'tool_call', callId: 'b2', summary: { tool: 'Read', title: 'Read: a.ts', paths: [] } })
+  await expect(page.getByTestId('fold-summary')).toHaveText('2 tools · 1 approval')
+  await expect(page.getByTestId('fold-line')).toHaveAttribute('data-fold-open', 'true')
 })
 
 test('a question waiting on the person is on the page, not in the run before it', async ({ page }) => {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { durationText } from '../../timing.js'
-import { COMPACT_GROWTH_TOKENS, CONTEXT_FILLING_LABEL, type AutoCompact, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { COMPACT_GROWTH_TOKENS, COMPACT_LABELS, type AutoCompact, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../../idle.js'
 import type { NextStep, StoredThen, ThenKeep, ThenStage } from './then-keep.js'
 import { withHookText } from '../hooks.js'
@@ -38,16 +38,6 @@ export type CompactTexts = {
   stepNotTaken(then: string, why: string | null): string
   hostChanged(then: string, how: string): string
 }
-
-export const COMPACT_LABELS = {
-  stepAfter: 'next step after compaction',
-  refused: 'nothing compacted',
-  refusedStepLost: 'nothing compacted, next step not sent',
-  stepNotSent: 'next step not sent',
-  wentOnAfterRestart: 'went on after a restart',
-  restarted: 'restart during a compaction',
-  contextFilling: CONTEXT_FILLING_LABEL,
-} as const
 
 export const COMPACT_FLOOR_TOKENS = 100_000
 export const IDLE_COMPACT_MINUTES = 10

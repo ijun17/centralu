@@ -47,9 +47,20 @@ const persistedSeq = { seq: z.number().optional() }
 export const APP_VIEWS_LIVE_PER_SESSION = 3
 
 export const STOP_NOT_CONFIRMED_LABEL = 'stop not confirmed'
-export const CONTEXT_FILLING_LABEL = 'context filling up'
 export const BACKGROUND_TASK_LABEL = 'background task'
 export const UPDATE_LABEL = 'update'
+export const AGENT_UPDATE_LABEL = 'agent update'
+export const SIGN_IN_REFRESH_LABEL = 'sign-in refresh'
+export const DEPRECATION_LABEL = 'deprecation'
+export const COMPACT_LABELS = {
+  stepAfter: 'next step after compaction',
+  refused: 'nothing compacted',
+  refusedStepLost: 'nothing compacted, next step not sent',
+  stepNotSent: 'next step not sent',
+  wentOnAfterRestart: 'went on after a restart',
+  restarted: 'restart during a compaction',
+  contextFilling: 'context filling up',
+} as const
 
 export const MailDelivered = z.object({ messageId: z.string() })
 export type MailDelivered = z.infer<typeof MailDelivered>

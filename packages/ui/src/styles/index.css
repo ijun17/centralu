@@ -1136,7 +1136,7 @@
 .cc-panel[data-look='working'] {
   border-color: var(--color-line-answering);
   box-shadow:
-    0 0 0 0.5px var(--color-line-answering),
+    0 0 0 1px var(--color-line-answering),
     0 0 8px 0 color-mix(in srgb, var(--color-line-answering) 25%, transparent);
 }
 .cc-panel[data-look='stopped'],
