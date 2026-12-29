@@ -1,9 +1,9 @@
 # Bundled fonts
 
 The app's default body and code fonts (#731), shipped with the UI so the desktop app, the browser
-and every OS show the same type: Pretendard and D2Coding, each cut into two files. Settings →
-Appearance can still put another font in front of them, and the system fonts stay behind them as
-fallbacks (`styles/index.css`, `--font-sans`, `--font-mono`; `@font-face` near the top of the file).
+and every OS show the same type: Centralu Sans and Centralu Code. They are Pretendard and D2Coding,
+each cut into two files. Settings → Appearance can still put another font in front of them, and the
+system fonts stay behind them as fallbacks (`styles/index.css`, `--font-sans`, `--font-mono`; `@font-face` near the top of the file).
 
 ## Two files per font
 
@@ -64,8 +64,8 @@ D2Coding has no bold file here: bold code (rare in this UI) is synthesized by th
 Both are under the **SIL Open Font License 1.1**: [OFL-Pretendard.txt](OFL-Pretendard.txt) and
 [OFL-D2Coding.txt](OFL-D2Coding.txt). The copyright and licence notices are also inside each font file
 (name records 0, 13 and 14), so they travel with the file into the built app. The licence keeps the
-names Pretendard and D2Coding for the unmodified fonts, so the cut files call themselves Centralu Sans
-and Centralu Code; the names in the stylesheet and in Settings say which design it is.
+names Pretendard and D2Coding for the unmodified fonts, so the cut ones are Centralu Sans and Centralu
+Code everywhere: in the files, the stylesheet and Settings.
 
 ## Making the files again
 

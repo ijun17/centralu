@@ -3,14 +3,14 @@ import { expect, test, type Page } from '@playwright/test'
 const FONT_WAIT_MS = 3000
 
 const FACES = {
-  'CentraluSans-Regular-main': '400 Pretendard main',
-  'CentraluSans-Regular-rest': '400 Pretendard rest',
-  'CentraluCode-Regular-main': '400 D2Coding main',
-  'CentraluCode-Regular-rest': '400 D2Coding rest',
-  'CentraluSans-Medium-main': '500 Pretendard main',
-  'CentraluSans-Medium-rest': '500 Pretendard rest',
-  'CentraluSans-SemiBold-main': '600 Pretendard main',
-  'CentraluSans-SemiBold-rest': '600 Pretendard rest',
+  'CentraluSans-Regular-main': '400 Centralu Sans main',
+  'CentraluSans-Regular-rest': '400 Centralu Sans rest',
+  'CentraluCode-Regular-main': '400 Centralu Code main',
+  'CentraluCode-Regular-rest': '400 Centralu Code rest',
+  'CentraluSans-Medium-main': '500 Centralu Sans main',
+  'CentraluSans-Medium-rest': '500 Centralu Sans rest',
+  'CentraluSans-SemiBold-main': '600 Centralu Sans main',
+  'CentraluSans-SemiBold-rest': '600 Centralu Sans rest',
 }
 const EVERY_CHARACTER = 'U+0-10FFFF'
 

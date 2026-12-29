@@ -1,8 +1,8 @@
 import { DEFAULT_UI_PREFERENCES, LineHeight, isRecord, nearestTextSize, type UiPreferences } from '@cc/protocol/client'
 import { readStored, writeStored } from './stored.js'
 
-export const DEFAULT_SANS = "Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif"
-export const DEFAULT_MONO = "D2Coding, ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace"
+export const DEFAULT_SANS = "'Centralu Sans', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif"
+export const DEFAULT_MONO = "'Centralu Code', ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace"
 
 export const LEADING_BODY = 1.65
 export const LEADING_CODE = 1.5
@@ -10,7 +10,7 @@ export const LEADING_CODE = 1.5
 const LINE_HEIGHT_FACTORS: Record<LineHeight, number> = { compact: 0.88, normal: 1, relaxed: 1.12 }
 
 export const BODY_FONTS: readonly { value: string; label: string }[] = [
-  { value: '', label: 'Pretendard (default)' },
+  { value: '', label: 'Centralu Sans (default)' },
   { value: 'system-ui', label: 'System' },
   { value: 'Inter', label: 'Inter' },
   { value: 'Helvetica Neue', label: 'Helvetica Neue' },
@@ -19,7 +19,7 @@ export const BODY_FONTS: readonly { value: string; label: string }[] = [
 ]
 
 export const CODE_FONTS: readonly { value: string; label: string }[] = [
-  { value: '', label: 'D2Coding (default)' },
+  { value: '', label: 'Centralu Code (default)' },
   { value: 'ui-monospace', label: 'System monospace' },
   { value: 'SF Mono', label: 'SF Mono' },
   { value: 'Menlo', label: 'Menlo' },

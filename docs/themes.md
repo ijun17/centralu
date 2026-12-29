@@ -60,7 +60,7 @@ Every preset is checked (`packages/ui/src/app/theme.test.ts`). For a custom them
 
 - Settings → Appearance sets the text size, the body and code fonts and the line height, applied as tokens on `<html>` (`packages/ui/src/app/typography.ts`).
 - The text size is the root's zoom, so the whole screen scales.
-- A picked font goes in front of Centralu's own stack and never replaces it, so a missing font or one with no Hangul falls back glyph by glyph. The bundled defaults are Pretendard and D2Coding.
+- A picked font goes in front of Centralu's own stack and never replaces it, so a missing font or one with no Hangul falls back glyph by glyph. The bundled defaults are Centralu Sans and Centralu Code.
 - A default writes nothing on the root, so the stylesheet's own values show.
 - The terminal follows the code font. The line height leaves views with fixed rows alone.
 

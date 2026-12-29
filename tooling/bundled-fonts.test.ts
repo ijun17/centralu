@@ -19,10 +19,10 @@ it('asks the main file of a font first and its rest only for what the main file 
     range: /unicode-range: (.+);/.exec(rule!)?.[1],
   }))
   expect(faces).toEqual([
-    ...twoFaces('Pretendard', 400, 'CentraluSans-Regular', 'U+1100-11FF, U+AC00-D7A3'),
-    ...twoFaces('Pretendard', 500, 'CentraluSans-Medium', 'U+1100-11FF, U+AC00-D7A3'),
-    ...twoFaces('Pretendard', 600, 'CentraluSans-SemiBold', 'U+1100-11FF, U+AC00-D7A3'),
-    ...twoFaces('D2Coding', 400, 'CentraluCode-Regular', 'U+1100-11FF, U+3000-FFEF'),
+    ...twoFaces('Centralu Sans', 400, 'CentraluSans-Regular', 'U+1100-11FF, U+AC00-D7A3'),
+    ...twoFaces('Centralu Sans', 500, 'CentraluSans-Medium', 'U+1100-11FF, U+AC00-D7A3'),
+    ...twoFaces('Centralu Sans', 600, 'CentraluSans-SemiBold', 'U+1100-11FF, U+AC00-D7A3'),
+    ...twoFaces('Centralu Code', 400, 'CentraluCode-Regular', 'U+1100-11FF, U+3000-FFEF'),
   ])
 })
 
