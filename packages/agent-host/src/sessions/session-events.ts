@@ -345,7 +345,7 @@ export class SessionEvents {
       this.host.store.sessions.recordCommit(projectId, sha, sid)
       return
     }
-    void gitHeadSha(this.modules().projects.registry.cwdOf(projectId))
+    void gitHeadSha(this.own().access.cwdFor(m))
       .then((head) => head && this.host.store.sessions.recordCommit(projectId, head, sid))
       .catch(() => {})
   }

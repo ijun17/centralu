@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { gitSummary } from './git.js'
-import { gitFetchBranch, gitRemoteTips, gitUnpublishedCommits, gitWorktreeAdd, gitWorktreeDirty, gitWorktreeList, gitWorktreeRemove, resolveForkBase } from './git-worktree.js'
+import { gitBranchMerged, gitFetchBranch, gitOwnerOf, gitRemoteTips, gitUnpublishedCommits, gitWorktreeAdd, gitWorktreeDirty, gitWorktreeList, gitWorktreeRemove, resolveForkBase } from './git-worktree.js'
 import { canonicalKey } from './path-guard.js'
 import { boundGit } from './git-exec.js'
 
@@ -80,6 +80,48 @@ describe('worktrees', () => {
 
   it('the list comes back empty, not thrown, when this is not a git repository', async () => {
     expect(await gitWorktreeList(root)).toEqual([])
+  })
+})
+
+describe('the repository a worktree belongs to (#3445)', () => {
+  const path = () => join(root, 'trees', 'one')
+  const added = (from: string) => (fixtureGit(from, ['worktree', 'add', '-q', '-b', 'one', path()]), path())
+  const commitIn = (dir: string) => (writeFileSync(join(dir, 'b.txt'), 'b\n'), fixtureGit(dir, ['add', '.']), fixtureGit(dir, ['commit', '-qm', 'b']))
+
+  const repositories: [string, () => string][] = [
+    ['an ordinary one', () => repo],
+    ['a bare one', () => (fixtureGit(root, ['clone', '-q', '--bare', repo, 'bare.git']), join(root, 'bare.git'))],
+    ['a submodule', () => {
+      fixtureGit(root, ['init', '-q', '-b', 'main', 'super'])
+      fixtureGit(join(root, 'super'), ['-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', repo, 'sub'])
+      return join(root, 'super', 'sub')
+    }],
+  ]
+  it.each(repositories)('is asked through its worktree, tells what is merged, and removes it: %s', async (_kind, made) => {
+    const from = made()
+    const wt = added(from)
+    const base = fixtureGit(wt, ['rev-parse', 'HEAD']).trim()
+    const owner = (await gitOwnerOf(wt))!
+    expect(canonicalKey(owner)).not.toBe(canonicalKey(wt))
+    commitIn(wt)
+    expect(await gitBranchMerged(owner, 'one', base)).toBe(false)
+    fixtureGit(from, ['push', '-q', '.', 'one:release'])
+    expect(await gitBranchMerged(owner, 'one', base, 'release')).toBe(true)
+    await gitWorktreeRemove(owner, wt)
+    expect(existsSync(wt)).toBe(false)
+    expect((await gitWorktreeList(from)).filter((w) => !w.main)).toEqual([])
+  })
+
+  it('is unknown for a worktree without its .git, also inside another repository, and for one whose repository is gone', async () => {
+    const wt = added(repo)
+    rmSync(join(wt, '.git'))
+    fixtureGit(root, ['init', '-q'])
+    expect(await gitOwnerOf(wt)).toBeNull()
+    expect(await gitOwnerOf(join(root, 'nowhere'))).toBeNull()
+    const other = join(root, 'trees', 'two')
+    fixtureGit(repo, ['worktree', 'add', '-q', '-b', 'two', other])
+    await removeTree(repo)
+    expect(await gitOwnerOf(other)).toBeNull()
   })
 })
 
