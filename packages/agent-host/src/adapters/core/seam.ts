@@ -26,8 +26,9 @@ export interface CoreIo {
   readonly process: AgentProcess
   emit(event: NormalizedEvent): void
   inputAccepted(inputId: string): void
+  inputReturned(inputId: string): void
   externalId(id: string): void
-  agentBegan(): void
+  next(): void
 }
 
 export interface ToolWire {
@@ -40,6 +41,9 @@ export interface ToolWire {
   readonly launch: ToolLaunch
   open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }>
   startTurn(input: TurnInput | null, turn: RunningTurn): void
+  join?(input: TurnInput): void
+  holds?(inputId: string): boolean
+  takeBack?(): void
   readonly agentRuns?: string | null
   interrupt?(): void
   turnOver(why?: string): void

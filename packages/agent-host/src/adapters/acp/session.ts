@@ -1,26 +1,27 @@
-import { notSignedIn, type AdapterCapabilities, type NormalizedEvent, type Question, type QuestionAnswer } from '@cc/protocol'
+import type { AdapterCapabilities, NormalizedEvent, Question, QuestionAnswer } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { rpcError } from '../../kernel/rpc-error.js'
-import { realOs } from '../../os/real.js'
-import { asObj, str } from '../../kernel/json-value.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { bridgePath } from '../bridge-path.js'
 import type { AgentSpawnSpec, CreateSessionOpts, EventSink, OpenedWith, SessionHandle } from '../contract.js'
 import { CoreSession } from '../core/ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from '../core/seam.js'
 import { conversationGone, type ToolStart } from '../core/tool-process.js'
-import { askRefused, CardIds, PendingCards } from '../session-kit.js'
+import { askRefused, CardIds, isCommand, PendingCards } from '../session-kit.js'
 import { followCentraluCalls } from '../tool-titles.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
+import { acpFailure, acpSignedOut, limitEnding, refusedEnding } from './failure.js'
 import { currentEffortOf, currentModelOf, effortOptionOf } from './models.js'
+import { editPaths, firstContentText, optionLabel, optionOf, selected } from './permission-options.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
 import { readNotice, readToolCall, type AcpToolShape, type AgentTurn, type ModelAnswer, type Refusal, type SignInWanted } from './profile.js'
 import { KEPT_REPLAY_LINES, ReplayedHistory } from './history.js'
 import type { HistoryMessage } from '../contract.js'
 import { addTokens, NO_TOKENS } from '../token-usage.js'
-import { AcpNormalizer, pathsOf, requestInput, tokenUsage } from './normalize.js'
+import { AcpNormalizer, requestInput, tokenUsage } from './normalize.js'
+import { reportsAccess } from './reports-access.js'
 import {
   InitializeResult,
   INITIALIZE_PARAMS,
@@ -47,16 +48,8 @@ export type AcpSessionDeps = {
   infersCompaction?: boolean
   shape?: AcpToolShape
   signInWanted?: SignInWanted
-  capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool'>
+  capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool' | 'midTurnInput'>
   replays?: { keep(externalId: string, lines: HistoryMessage[]): void; drop(externalId: string, lines: HistoryMessage[]): void }
-}
-
-async function reportsAccess(init: InitializeResult, folder: string | undefined): Promise<{ additionalDirectories?: string[] }> {
-  if (!folder || !offers(init.agentCapabilities?.sessionCapabilities?.additionalDirectories)) return {}
-  return realOs().files.promises.mkdir(folder, { recursive: true }).then(
-    () => ({ additionalDirectories: [folder] }),
-    () => ({}),
-  )
 }
 
 function centraluBridgeOf(opts: CreateSessionOpts): CreateSessionOpts['centraluBridge'] | null {
@@ -80,24 +73,11 @@ export function acpMcpServers(opts: CreateSessionOpts): unknown[] {
   ]
 }
 
-type FailureWords = Pick<AcpSessionDeps, 'label' | 'login' | 'shape'>
-
-export function acpSignedOut(deps: FailureWords): Error {
-  return deps.shape?.signedOut?.() ?? rpcError(notSignedIn({ label: deps.label, login: deps.login }), 'not_logged_in')
-}
-
-export function acpFailure(err: unknown, deps: FailureWords): Error {
-  if (err instanceof RpcError && err.code === AUTH_REQUIRED) return acpSignedOut(deps)
-  if (err instanceof RpcError) return rpcError(`${deps.label}: ${err.message}`, 'internal')
-  return err instanceof Error ? err : new Error(String(err))
-}
-
 type QuestionCard = { callId: string; answer(answers: QuestionAnswer[] | null): void }
 
 type Turn = {
   core: RunningTurn
   input: TurnInput | null
-  sent: boolean
   cancelResentTo?: string | null
   usedBefore: number | null
   used: number | null
@@ -115,6 +95,7 @@ const CANCELLED: PermissionOutcome = { outcome: { outcome: 'cancelled' } }
 
 export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
   readonly updateSettings?: (settings: { model?: string | null; effort?: string | null }) => void
+  readonly tellsReads: () => boolean
 
   constructor(
     private readonly opts: CreateSessionOpts,
@@ -126,6 +107,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
       followCentraluCalls(emit, opts.apps),
       new AcpWire(opts, deps),
     )
+    this.tellsReads = () => deps.shape?.steer !== undefined
     if (deps.shape?.supportsModelOption) {
       this.updateSettings = (s) => this.wire.updateSettings(s)
     }
@@ -187,6 +169,7 @@ class AcpWire implements ToolWire {
   private readonly cardIds = new CardIds()
   private turn: Turn | null = null
   agentRuns: string | null = null
+  private readonly prompts = new Map<string, 'writing' | 'unread' | 'read'>()
   private replaying = false
   private replay: ReplayedHistory | null = null
   private keptReplay: HistoryMessage[] | null = null
@@ -443,9 +426,36 @@ class AcpWire implements ToolWire {
   }
 
   startTurn(input: TurnInput | null, core: RunningTurn): void {
-    const turn: Turn = { core, input, sent: input === null, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
+    const turn: Turn = { core, input, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
     this.turn = turn
-    if (input) void this.prompt(turn, input)
+    if (!input) return
+    if (this.holds(input.id)) this.noteRead(input.id)
+    else if (!this.prompts.has(input.id)) void this.prompt(input)
+  }
+
+  join(input: TurnInput): void {
+    const turn = this.turn
+    if (!this.deps.capabilities.midTurnInput || !turn?.input || this.any('writing')) return
+    if (!isCommand(turn.input.text) && !isCommand(input.text)) void this.prompt(input)
+  }
+
+  holds(id: string | null): boolean {
+    return id !== null && this.prompts.get(id) === 'unread'
+  }
+
+  takeBack(): void {
+    for (const [id, state] of this.prompts) if (state === 'writing' && id !== this.turn?.input?.id) this.prompts.delete(id)
+    const steer = this.deps.shape?.steer
+    for (const id of this.prompts.keys()) if (steer && this.holds(id)) this.conn.notify(...steer.takeBack(this.conversation, id))
+  }
+
+  private any(state: 'writing' | 'unread' | 'read'): boolean {
+    return [...this.prompts.values()].includes(state)
+  }
+
+  private noteRead(id: string): void {
+    this.prompts.set(id, 'read')
+    this.io.inputAccepted(id)
   }
 
   private onStderrLine(line: string): void {
@@ -456,30 +466,36 @@ class AcpWire implements ToolWire {
     this.conn.notify('session/cancel', { sessionId: this.conversation })
   }
 
-  private refusedEnding({ words, limit, resetLater }: Refusal, stopAsked: boolean): TurnEnding {
-    const error = { code: 'internal' as const, message: words, retryable: false }
-    if (stopAsked) return { how: 'failed', error, inputError: new Error(words) }
-    return { how: 'failed', error: { ...error, data: limit }, inputError: new Error(words), ...(resetLater ? { resetLater: resetLater() } : {}) }
-  }
-
-  private async prompt(turn: Turn, { id, text, attachments }: TurnInput): Promise<void> {
+  private async prompt({ id, text, attachments }: TurnInput): Promise<void> {
+    this.prompts.set(id, 'writing')
     while (this.settingsPending > 0) await this.settingsQueue
     const given: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
     const prompt: PromptBlock[] = this.lead ? [{ type: 'text', text: this.lead }, ...given] : given
-    if (this.turn !== turn || this.conn.isClosed) return
-    turn.sent = true
-    this.io.inputAccepted(id)
+    if (!this.prompts.has(id) || this.conn.isClosed) return
+    const opens = this.turn?.input?.id === id
+    if (!opens && !this.askable(this.turn)) return void this.prompts.delete(id)
+    const steer = this.deps.shape?.steer
+    if (opens || !steer) this.noteRead(id)
+    else this.prompts.set(id, 'unread')
     this.lead = null
-    const settle = (answer: unknown) => this.settle(turn, answer)
-    this.conn.ask('session/prompt', { sessionId: this.conversation, prompt }, NO_TIMEOUT_MS, { resolve: settle, reject: settle })
-    if (turn.core.stopAsked) this.interrupt()
+    const answered = (answer: unknown) => this.answered(id, answer)
+    this.conn.ask('session/prompt', { sessionId: this.conversation, prompt, ...(steer ? { _meta: steer.meta(id) } : {}) }, NO_TIMEOUT_MS, { resolve: answered, reject: answered })
+    if (opens && this.turn?.core.stopAsked) this.interrupt()
+    this.io.next()
+  }
+
+  private answered(id: string, answer: unknown): void {
+    const unread = this.holds(id)
+    this.prompts.delete(id)
+    if (unread) this.io.inputReturned(id)
+    else if (this.turn?.input && !this.any('read')) this.settle(this.turn, answer)
   }
 
   private settle(turn: Turn, answer: unknown): void {
     const { refusal, core } = turn
     const { data: result, error: how } = answer instanceof Error ? { error: answer } : PromptResult.safeParse(answer)
-    if (!how) return core.end(refusal ? this.refusedEnding(refusal, core.stopAsked) : this.endingOf(result, turn), () => this.endEvents(result, turn))
-    if (refusal) return core.end(this.refusedEnding(refusal, core.stopAsked))
+    if (!how) return core.end(refusal ? refusedEnding(refusal, core.stopAsked) : this.endingOf(result, turn), () => this.endEvents(result, turn))
+    if (refusal) return core.end(refusedEnding(refusal, core.stopAsked))
     if (Reflect.get(how, 'code') === 'not_logged_in') {
       return core.end({ how: 'failed', error: { code: 'not_logged_in', message: how.message, retryable: false }, inputError: how })
     }
@@ -491,20 +507,16 @@ class AcpWire implements ToolWire {
   private endingOf(result: PromptResult, turn: Turn): TurnEnding {
     switch (result.stopReason) {
       case 'cancelled':
-        return turn.denied && !turn.core.stopAsked ? { how: 'complete' } : { how: 'interrupted' }
+        return (turn.denied || this.any('unread')) && !turn.core.stopAsked ? { how: 'complete' } : { how: 'interrupted' }
       case 'refusal':
         return { how: 'failed', error: { code: 'internal', message: `${this.label} refused to go on with this turn.`, retryable: true }, inputError: null }
       case 'max_tokens':
-        return this.limitEnding('the reply reached its length limit')
+        return limitEnding(this.label, 'the reply reached its length limit')
       case 'max_turn_requests':
-        return this.limitEnding('the turn reached its limit of steps')
+        return limitEnding(this.label, 'the turn reached its limit of steps')
       default:
         return { how: 'complete' }
     }
-  }
-
-  private limitEnding(what: string): TurnEnding {
-    return { how: 'failed', error: { code: 'internal', message: `${this.label} stopped: ${what}.`, retryable: true }, inputError: null }
   }
 
   private endEvents(result: PromptResult, turn: Turn): NormalizedEvent[] {
@@ -578,8 +590,8 @@ class AcpWire implements ToolWire {
 
   interrupt(): void {
     const turn = this.turn
-    if (turn && !turn.sent) {
-      this.turn = null
+    if (turn?.input && this.prompts.get(turn.input.id) === 'writing') {
+      this.prompts.delete(turn.input.id)
       queueMicrotask(() => turn.core.end({ how: 'interrupted' }))
       return
     }
@@ -598,11 +610,13 @@ class AcpWire implements ToolWire {
     if (ended) this.emitAll(this.normalizer.endTurn(), turn)
     if (over) this.settle(turn, how ?? { stopReason: turn.core.stopAsked ? 'cancelled' : 'end_turn', usage: undefined })
     else if (runs && turn) this.resendLostCancel()
-    else if (runs) this.io.agentBegan()
+    else if (runs) this.io.next()
   }
 
   private onNotification(method: string, params: unknown): void {
     if (method !== 'session/update') {
+      const read = this.deps.shape?.steer?.read(method, params) ?? null
+      if (read && this.holds(read)) this.noteRead(read)
       const withdrawn = this.deps.shape?.withdrawnCall?.(method, params)
       if (withdrawn) this.releaseCards((card) => card.callId === withdrawn)
       const agentTurn = this.deps.shape?.agentTurn?.(method, params)
@@ -672,7 +686,7 @@ class AcpWire implements ToolWire {
 
   private resendLostCancel(): void {
     const turn = this.turn
-    if (!turn?.sent || !turn.core.stopAsked || turn.cancelResentTo === this.agentRuns) return
+    if (!turn?.core.stopAsked || this.any('writing') || turn.cancelResentTo === this.agentRuns || this.holds(this.agentRuns)) return
     turn.cancelResentTo = this.agentRuns
     this.cancel()
   }
@@ -703,7 +717,7 @@ class AcpWire implements ToolWire {
     if (!this.askable(turn) || (question && !turn)) return this.refused(req.toolCall.toolCallId)
     if (question) return this.ask(req)
     const call = this.normalizer.call(req.toolCall)
-    const once = pick(req.options, 'allow_once')
+    const once = optionOf(req.options, 'allow_once')
     if (once) {
       if (this.deps.shape?.editRunsAsNewCall && call.kind === 'edit') this.allowedEdit(call.toolCallId, editPaths(call))
       return selected(once)
@@ -711,7 +725,7 @@ class AcpWire implements ToolWire {
     this.emit(askRefused(this.sessionId, this.label, 'asked for permission', { message: call.title }))
     this.normalizer.refuse(call.toolCallId)
     if (turn) turn.denied = true
-    const no = pick(req.options, 'reject_once')
+    const no = optionOf(req.options, 'reject_once')
     return no ? selected(no) : CANCELLED
   }
 
@@ -772,31 +786,11 @@ class AcpWire implements ToolWire {
 
   async close(opts: { turnRunning: boolean }): Promise<void> {
     if (!this.conn) return
+    this.takeBack()
     if (opts.turnRunning && this.conversation) this.conn.notify('session/cancel', { sessionId: this.conversation })
     if (this.canClose && this.conversation && !this.conn.isClosed) {
       await this.conn.request('session/close', { sessionId: this.conversation }, 2000).catch(() => {})
     }
     this.conn.close()
   }
-}
-
-
-const optionLabel = (o: PermissionOption): string => o.name || o.optionId
-
-function firstContentText(call: ToolCallFields): string {
-  for (const c of call.content ?? []) if (c.type === 'content' && c.content?.type === 'text' && c.content.text) return c.content.text
-  return ''
-}
-
-function pick(options: readonly PermissionOption[], kind: string): PermissionOption | undefined {
-  return options.find((o) => o.kind === kind)
-}
-
-function selected(option: PermissionOption): PermissionOutcome {
-  return { outcome: { outcome: 'selected', optionId: option.optionId } }
-}
-
-function editPaths(call: ToolCallFields): string[] {
-  const input = asObj(call.rawInput)
-  return [...new Set([...pathsOf(call), ...[str(input.filePath), str(input.path), str(input.file_path)].filter(Boolean)])]
 }

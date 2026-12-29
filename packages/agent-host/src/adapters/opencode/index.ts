@@ -27,6 +27,7 @@ import { updateItself } from '../self-update.js'
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'server',
+  midTurnInput: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {

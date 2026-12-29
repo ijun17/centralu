@@ -109,22 +109,22 @@ describe("Grok's question, as its source of 2026-09-29 sends and reads it (none 
     await w.session.dispose()
   })
 
-  it('stays, and so does its turn, when what comes is the mail of an agent', async () => {
+  it('stays, and so does its turn, when what comes is the mail of an agent, which Grok is given', async () => {
     const w = await asked([COLOR, SIZES])
     w.session.send('mail', { origin: { kind: 'channel', server: 'centralu' } })
     await w.peer.ask('invented/ask', {})
-    expect([w.resolved(), w.prompts(), w.stops()]).toEqual([0, 1, 0])
+    expect([w.resolved(), w.prompts(), w.stops()]).toEqual([0, 2, 0])
     expect(w.answer([{ question: 'Which color?', answers: ['Red'] }, { question: 'Which sizes?', answers: ['S'] }])).toBe(true)
     await w.session.dispose()
   })
 
-  it('once answered, no longer lets a message of the person stop the turn: it waits', async () => {
+  it('once answered, no longer lets a message of the person stop the turn: it joins it', async () => {
     const w = await asked([COLOR])
     w.answer([{ question: 'Which color?', answers: ['Red'] }])
     await w.reply
     w.session.send('and the docs', { byPerson: true })
     await w.peer.ask('invented/ask', {})
-    expect([w.prompts(), w.stops()]).toEqual([1, 0])
+    expect([w.prompts(), w.stops()]).toEqual([2, 0])
     await w.session.dispose()
   })
 

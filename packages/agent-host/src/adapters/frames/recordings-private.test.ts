@@ -17,6 +17,8 @@ const PRIVATE: readonly [string, RegExp][] = [
   ['a macOS home folder', /(?<![\w<])\/Users\/(?!<|Shared\b)[^/\s"'`]+/],
   ['a macOS temp folder', /\/var\/folders\/[^/\s"'`]+\/[^/\s"'`]+\/T\b/],
   ['a Linux home folder', /(?<![\w<])\/home\/(?!<)[^/\s"'`]+/],
+  ['a home folder, percent-encoded', /%(?:5C|2F)(?:Users|home)%(?:5C|2F)[^%\s"'`]+/i],
+  ['a temp folder, percent-encoded', /AppData%5CLocal%5CTemp|%2Fvar%2Ffolders%2F/i],
   ['a recorder’s temporary folder with its random suffix', /\bframes-(?:data|raw|record-[a-z-]+?)-[A-Za-z0-9]{6}\b/],
   ['a bridge token', /ccb\d+:[\w-]+:[\w-]{16,}/],
   ['the account’s plan in Antigravity’s `tier`', /"tier":\{"name":"(?!<plan>|Antigravity Starter Quota")/],

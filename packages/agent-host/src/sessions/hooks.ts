@@ -23,7 +23,3 @@ export const hookSession = (m: Pick<SessionInfo, 'id' | 'projectId' | 'kind' | '
 export const hookText = (parts: readonly HookPart[]): string => parts.map((p) => p.text).join('\n\n')
 
 export const withHookText = (text: string, added: string): string => (added ? `${text}\n\n${added}` : text)
-
-const COMMAND = /^\/[\w:.-]+(\s|$)/
-
-export const isCommand = (input: string): boolean => COMMAND.test(input)

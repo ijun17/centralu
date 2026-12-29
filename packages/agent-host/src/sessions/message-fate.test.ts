@@ -63,6 +63,17 @@ const FIXED: [string, ToolName, Step[]][] = [
   ["a Stop on a turn of Grok's own with a message behind it", 'grok', ['begins', 'say', 'stop', 'say', 'end', 'update']],
   ["an update in a turn of Grok's own with a message behind it", 'grok', ['begins', 'say', 'update']],
   ["a crash in a turn of Grok's own with a message behind it", 'grok', ['begins', 'say', 'crash']],
+  ['two messages and a mail OpenCode reads in one turn', 'opencode', ['say', 'say', 'mail', 'say', 'end', 'update']],
+  ['a Stop on a turn that OpenCode reads a second message in', 'opencode', ['say', 'say', 'stop', 'say', 'end', 'update']],
+  ['two messages and a mail Grok reads in one turn', 'grok', ['say', 'say', 'mail', 'say', 'take', 'take', 'take', 'end', 'update']],
+  ['a Stop on a turn with one message Grok has read and two it has not', 'grok', ['say', 'say', 'say', 'say', 'take', 'stop', 'say', 'end', 'update']],
+  ['the end of a turn with two messages Grok has not read', 'grok', ['say', 'say', 'say', 'end', 'end', 'end', 'update']],
+  ['a mail Grok has not read as the turn is stopped', 'grok', ['say', 'mail', 'stop', 'update']],
+  ['a crash with a message Grok has not read', 'grok', ['say', 'say', 'crash']],
+  ['a restart with a message Grok has not read', 'grok', ['say', 'say', 'restart', 'let go', 'update']],
+  ['a message Grok reads while a restart closes it', 'grok', ['say', 'say', 'restart', 'take', 'let go', 'update']],
+  ['an update with a message Grok has not read', 'grok', ['say', 'say', 'update']],
+  ['a message on a question of a turn that holds another', 'grok', ['say', 'say', 'card', 'say', 'end', 'end', 'end', 'update']],
 ]
 const SESSIONS = 300
 const PARTS = 4

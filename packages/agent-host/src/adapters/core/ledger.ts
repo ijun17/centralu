@@ -2,7 +2,7 @@ import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { INTERRUPTED_BY_TOOL, type AgentProcess, type EventSink, type InputObserver, type InputOrigin, type InputReports } from '../contract.js'
 import { InputReceipts } from '../input-receipts.js'
-import { QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotEnded } from '../session-kit.js'
+import { noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotEnded } from '../session-kit.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
 import { isMissingProgram, SessionProcess, toolNotInstalled, type ToolStart } from './tool-process.js'
 
@@ -10,11 +10,10 @@ export const STOP_CONFIRM_MS = 10_000
 
 type Phase = 'opening' | 'ready' | 'closed'
 
-type Queued = { input: TurnInput; named: string | null }
+type Queued = { input: TurnInput; named: string | null; read?: true }
 
 type Turn = {
-  inputs: readonly Queued[]
-  sent: boolean
+  inputs: Queued[]
   stopAsked: boolean
   proc: AgentProcess
   stopTimer?: ReturnType<typeof setTimeout>
@@ -81,15 +80,38 @@ export class CoreSession<W extends ToolWire = ToolWire> {
       emit: (e) => this.emit(e),
       inputAccepted: (id) => this.accepted(id),
       externalId: (id) => this.process.noteExternalId(id, proc),
-      agentBegan: () => this.drain(),
+      inputReturned: (id) => this.returned(id),
+      next: () => this.drain(),
     }
   }
 
   private accepted(id: string): void {
     this.receipts.accept(id)
-    if (!this.turn) return
-    this.turn.sent = true
-    this.core.inputs?.took(namesOf(this.turn.inputs))
+    const joined = this.unqueue(id)
+    if (joined) this.turn?.inputs.push(joined)
+    const input = joined ?? this.turn?.inputs.find((q) => q.input.id === id)
+    if (!input) return
+    input.read = true
+    this.core.inputs?.took(namesOf([input]))
+  }
+
+  private returned(id: string): void {
+    if (this.phase === 'closed') return
+    this.dropQueue(this.turn?.stopAsked ? QUEUED_AT_STOP : noTurnFrom(this.wire.label), false, this.queue.filter((q) => q.input.id === id))
+    this.drain()
+  }
+
+  private unqueue(id: string | undefined): Queued | undefined {
+    const at = this.queue.findIndex((q) => q.input.id === id)
+    return at < 0 ? undefined : this.queue.splice(at, 1)[0]
+  }
+
+  private held(q: Queued): boolean {
+    return this.wire.holds?.(q.input.id) === true
+  }
+
+  stopping(): boolean {
+    return this.turn?.stopAsked === true
   }
 
   private watch(proc: AgentProcess): void {
@@ -136,14 +158,18 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   }
 
   private drain(): void {
-    if (this.phase !== 'ready' || this.launching || (this.queue.length === 0 && !this.wire.agentRuns) || this.turn) return
+    if (this.phase !== 'ready' || this.launching) return
+    const waiting = this.queue.find((q) => !this.turn || !this.held(q))
+    if (this.turn) return void (waiting && this.wire.join?.(waiting.input))
+    const { agentRuns } = this.wire
+    if (!agentRuns && (!waiting || this.held(waiting))) return
     if (this.needsProcess()) {
       void this.replaceProcess()
       return
     }
     const proc = this.live
     if (!proc) return
-    const next = this.wire.agentRuns ? undefined : this.queue.shift()
+    const next = this.unqueue(agentRuns ?? waiting?.input.id)
     const handle = this.handleOf(this.begin(next ? [next] : [], proc))
     try {
       this.wire.startTurn(next?.input ?? null, handle)
@@ -151,10 +177,11 @@ export class CoreSession<W extends ToolWire = ToolWire> {
       const failure = err instanceof Error ? err : new Error(String(err))
       handle.end({ how: 'failed', error: { code: 'internal', message: `${this.wire.label}: ${failure.message}`, retryable: true }, inputError: failure })
     }
+    this.drain()
   }
 
-  private begin(inputs: readonly Queued[], proc: AgentProcess): Turn {
-    const turn: Turn = { inputs, sent: inputs.length === 0, stopAsked: false, proc }
+  private begin(inputs: Queued[], proc: AgentProcess): Turn {
+    const turn: Turn = { inputs, stopAsked: false, proc }
     this.turn = turn
     this.startInputs = namesOf(inputs)
     try {
@@ -225,6 +252,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     if (!turn || this.phase !== 'ready') return
     turn.stopAsked = true
     this.dropQueue(QUEUED_AT_STOP)
+    this.wire.takeBack?.()
     this.wire.interrupt?.()
     this.wire.releaseCards()
     if (!turn.stopTimer) {
@@ -243,7 +271,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     const turn = this.turn
     if (!turn || this.phase !== 'ready' || turn.stopAsked) return
     turn.stopAsked = true
-    if (!turn.sent) return
+    if (turn.inputs.length > 0 && !turn.inputs.some((q) => q.read)) return
     this.wire.interrupt?.()
     this.wire.releaseCards()
     if (!turn.stopTimer) {
@@ -320,10 +348,10 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     }
   }
 
-  private dropQueue(when: string, closed = false): void {
-    const dropped = this.queue.splice(0)
+  private dropQueue(when: string, closed = false, dropped = this.queue.filter((q) => !this.held(q))): void {
+    for (const q of dropped) this.unqueue(q.input.id)
     this.receipts.fail(dropped.map((q) => q.input.id), new Error(`${dropped.length} message(s) ${when}`))
-    this.core.inputs?.dropped(namesOf([...(this.turn?.inputs ?? []), ...dropped]), when, closed)
+    this.core.inputs?.dropped(namesOf([...(this.turn?.inputs ?? []).filter((q) => !q.read), ...dropped]), when, closed)
   }
 
   async dispose(): Promise<void> {

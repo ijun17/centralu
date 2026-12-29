@@ -17,7 +17,7 @@ export class FakeAcpPeer extends EventEmitter implements AgentProcess {
   signalCode: NodeJS.Signals | null = null
   killed = false
   readonly received: Record<string, unknown>[] = []
-  private readonly held = new Map<string, (a: Answer) => void>()
+  private held: { method: string; line: string; reply(a: Answer): void }[] = []
   private readonly answers = new Map<string, (v: unknown) => void>()
   private nextId = 0
   private buffer = ''
@@ -72,16 +72,16 @@ export class FakeAcpPeer extends EventEmitter implements AgentProcess {
     const answer = await this.script(m.method, (m.params ?? {}) as Record<string, unknown>, this)
     if (m.id === undefined) return
     if ('hold' in answer) {
-      this.held.set(m.method, (a) => this.reply(m.id, a))
+      this.held.push({ method: m.method, line: JSON.stringify(m), reply: (a) => this.reply(m.id, a) })
       return
     }
     this.reply(m.id, answer)
   }
 
-  release(method: string, answer: Answer): void {
-    const r = this.held.get(method)
-    this.held.delete(method)
-    r?.(answer)
+  release(method: string, answer: Answer, holding = ''): void {
+    const letGo = this.held.filter((h) => h.method === method && h.line.includes(holding))
+    this.held = this.held.filter((h) => !letGo.includes(h))
+    for (const h of letGo) h.reply(answer)
   }
 
   private reply(id: unknown, a: Answer): void {

@@ -1,4 +1,5 @@
-import { hookSession, hookText, isCommand, type HookGiven, type HookPort } from './hooks.js'
+import { isCommand } from '../adapters/session-kit.js'
+import { hookSession, hookText, type HookGiven, type HookPort } from './hooks.js'
 import type { SessionCore } from './session-core.js'
 
 export type TurnHooksHost = Pick<SessionCore, 'meta'> & { readonly hook: HookPort }

@@ -19,6 +19,8 @@ const FOREIGN: readonly [RegExp, string][] = [
   [/\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"'`<>]+/g, '<home>'],
   [/(?<![\w<])(?:\\|\/)?Users[\\/]+(?!Shared\b)[^\\/\s"'`<>]+(?=[\\/])/g, '<home>'],
   [/\/home\/[^/\s"'`<>]+/g, '<home>'],
+  [/(?:[A-Za-z]%3A)?%(?:5C|2F)(?:Users|home)%(?:5C|2F)(?:(?!%5C|%2F)[^/\\\s"'`<>])+/gi, '<home-slug>'],
+  [/(?:%2Fprivate)?%2Fvar%2Ffolders%2F[\w+-]+%2F[\w+-]+%2FT(?![\w-])/gi, '<tmp-slug>'],
 ]
 
 const RECORDER_FOLDER = /\bframes-(?:data|raw|record-[a-z-]+?)-[A-Za-z0-9]{6}\b/g
@@ -48,7 +50,7 @@ function spans(s: string, places: Places): { start: number; end: number; with: s
   for (const v of variants(places.tmp)) literal(v, '<tmp>')
   for (const v of variants(places.home)) literal(v, '<home>')
   for (const [path, replacement] of [[places.cwd, '<cwd-slug>'], [places.tmp, '<tmp-slug>'], [places.home, '<home-slug>']] as const) {
-    if (/[\\/]/.test(path) && path.length > 8) literal(path.replace(/[^A-Za-z0-9]/g, '-'), replacement)
+    if (/[\\/]/.test(path) && path.length > 8) for (const slug of [path.replace(/[^A-Za-z0-9]/g, '-'), encodeURIComponent(path)]) literal(slug, replacement)
   }
   const pattern = (re: RegExp, replacement: string) => {
     for (const m of s.matchAll(re)) found.push({ start: m.index, end: m.index + m[0].length, with: replacement })

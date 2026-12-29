@@ -98,6 +98,6 @@ describe('the Grok Build line', () => {
     const os = memoryOs({ as: 'posix' })
     grokAt(os, '/home/person/.grok/bin/grok')
     const launch = await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', projectTrusted, noSettingFiles })
-    expect(launch?.env).toEqual(env)
+    expect(launch?.env).toEqual({ ...env, GROK_FOLLOW_UP_BEHAVIOR: 'steer' })
   })
 })

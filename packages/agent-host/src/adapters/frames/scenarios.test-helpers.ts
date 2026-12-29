@@ -447,6 +447,29 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'message-joins',
+    tools: ACP_TOOLS,
+    async run(d) {
+      d.session().send('Run this shell command and wait for it: node -e "setTimeout(() => console.log(1), 2000)" . Then say done.')
+      await d.waitFor('the command', (e) => e.type === 'tool_call')
+      d.session().send('Say joined too.')
+      await d.waitFor('the end of the turn', ended)
+      await turn(d, 'Say ok.')
+    },
+  },
+  {
+    name: 'message-stopped',
+    tools: ACP_TOOLS,
+    async run(d) {
+      d.session().send('Run this shell command and wait for it: node -e "setTimeout(() => console.log(1), 20000)" . Then say done.')
+      await d.waitFor('the command', (e) => e.type === 'tool_call')
+      d.session().send('Say joined too.')
+      d.session().interrupt()
+      await d.waitFor('the stop', ended)
+      await turn(d, 'Say ok.')
+    },
+  },
+  {
     name: 'signed-out',
     tools: ['antigravity', 'grok'],
     signedOut: true,
@@ -566,7 +589,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: 'queued',
-    tools: ANY_TOOL,
+    tools: CLI_TOOLS,
     async run(d) {
       const session = d.session()
       if (session.sendTracked) {

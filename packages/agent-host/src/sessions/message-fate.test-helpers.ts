@@ -237,7 +237,7 @@ class AcpAgent extends StandInTool {
   private picking = false
   readonly peer = new FakeAcpPeer((method, params) => this.answer(method, params))
 
-  constructor(private readonly sessionId: string, private readonly beginsTurns: boolean) {
+  constructor(private readonly sessionId: string, private readonly isGrok: boolean) {
     super(truth)
   }
   private async answer(method: string, params: Frame): Promise<Answer> {
@@ -246,21 +246,38 @@ class AcpAgent extends StandInTool {
     if (method === 'session/set_config_option') return this.picking ? { hold: true } : { result: {} }
     if (method === 'session/close') await truth.closing.get(this.sessionId)
     if (method === 'session/cancel') setImmediate(() => this.answers('cancelled'))
+    if (method === '_x.ai/queue/remove') this.removes(params.id)
     if (method !== 'session/prompt') return { result: {} }
-    this.held.push({ id: '', text: (params.prompt as { text: string }[]).at(-1)!.text })
-    this.takes()
+    this.held.push({ id: String((params._meta as Frame | undefined)?.promptId), text: (params.prompt as { text: string }[]).at(-1)!.text })
+    if (!this.isGrok || (!this.own && this.running.length === 0)) this.takes()
     return { hold: true }
   }
   take(): void {
     this.picking = false
     this.peer.release('session/set_config_option', { result: {} })
+    if (this.own || this.running.length === 0) return
+    const read = this.takes()
+    if (!read) return
+    this.running.pop()
+    this.tell('_x.ai/session/interjection', { interjectionId: read.id })
+    this.replied(read.text, { result: { stopReason: 'cancelled' } })
+  }
+  private removes(id: unknown): void {
+    const at = this.held.findIndex((h) => h.id === id)
+    if (at >= 0) this.replied(this.held.splice(at, 1)[0]!.text, { result: { stopReason: 'cancelled' } })
+  }
+  private replied(text: string, answer: Answer): void {
+    this.peer.release('session/prompt', answer, JSON.stringify(text))
+  }
+  private runsHeld(): void {
+    if (this.isGrok) this.tell('_x.ai/queue/changed', { runningPromptId: this.takes()?.id })
   }
   private owns = 0
   private tell(method: string, params: Frame): void {
     this.peer.write({ jsonrpc: '2.0', method, params: { sessionId: `ses-${this.sessionId}`, ...params } })
   }
   override begins(): void {
-    if (!this.beginsTurns || this.own || this.running.length > 0) return
+    if (!this.isGrok || this.own || this.running.length > 0) return
     this.own = `task-completed-${++this.owns}`
     this.tell('_x.ai/queue/changed', { runningPromptId: this.own })
   }
@@ -272,10 +289,11 @@ class AcpAgent extends StandInTool {
     if (this.own) {
       this.tell('_x.ai/session_notification', { update: { sessionUpdate: 'turn_completed', prompt_id: this.own, stop_reason, error } })
       this.own = null
-      return
+      return this.runsHeld()
     }
-    this.running = []
-    this.peer.release('session/prompt', error ? { error: error as { code: number; message: string } } : { result: { stopReason: stop_reason } })
+    const over = this.running.splice(0)
+    this.runsHeld()
+    for (const text of over) this.replied(text, error ? { error: error as { code: number; message: string } } : { result: { stopReason: stop_reason } })
   }
   end(): void {
     this.answers('end_turn')
@@ -296,7 +314,7 @@ class AcpAgent extends StandInTool {
     }))
   }
   crash(): void {
-    this.cards.clear()
+    this.dies()
     this.peer.exit(1)
   }
   override picks(): void {
@@ -304,9 +322,9 @@ class AcpAgent extends StandInTool {
   }
 }
 
-const profile = (name: string, shape: AcpToolShape | undefined): AcpProfile => ({
+const profile = (name: string, midTurnInput: boolean | undefined, shape: AcpToolShape | undefined): AcpProfile => ({
   descriptor: { name, label: name, mark: 'F', install: 'install it', login: 'log in' },
-  capabilities: { approvals: true, contextUsage: 'exact', resume: false, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false } as unknown as AdapterCapabilities,
+  capabilities: { approvals: true, contextUsage: 'exact', resume: false, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false, midTurnInput } as unknown as AdapterCapabilities,
   surface: undefined as never,
   launch: async () => ({ command: name, args: ['acp'] }),
   detect: async () => ({ tool: name, installed: true, loggedIn: true, detail: '' }),
@@ -314,11 +332,11 @@ const profile = (name: string, shape: AcpToolShape | undefined): AcpProfile => (
   shape: { ...shape, onConfigOptions: () => {} },
 })
 
-export function acpAdapter({ descriptor: { name }, shape }: Pick<AcpProfile, 'descriptor' | 'shape'>): AgentAdapter {
+export function acpAdapter({ descriptor: { name }, capabilities, shape }: Pick<AcpProfile, 'descriptor' | 'capabilities' | 'shape'>): AgentAdapter {
   class Acp extends AcpAdapter {
     readonly tool = name
   }
-  return new Acp(profile(name, shape), () => {
+  return new Acp(profile(name, capabilities.midTurnInput, shape), () => {
     const id = opening.getStore()!
     return opened(id, new AcpAgent(id, shape?.agentTurn !== undefined)).peer
   }, 60_000)
