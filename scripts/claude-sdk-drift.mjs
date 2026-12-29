@@ -1,6 +1,6 @@
 import { permissionModeFindings } from './claude-permission-probe.mjs'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,12 +13,10 @@ const PKG = '@anthropic-ai/claude-agent-sdk'
 const EXPORTS = [
   'query',
   'resolveSettings',
-  'filterEscalatingDefaultMode',
   'createSdkMcpServer',
   'tool',
   'listSessions',
   'getSessionMessages',
-  'importSessionToStore',
 ]
 
 const TYPED = [
@@ -50,8 +48,6 @@ const TYPED = [
   'firstPrompt',
   'lastModified',
   'gitBranch',
-  'sessionStore',
-  'includeSubagents',
   'displayName',
   'supportsEffort',
   'supportedEffortLevels',
@@ -74,6 +70,24 @@ const TYPED = [
   'delaySeconds',
   'humanSchedule',
 ]
+
+const HISTORY = [
+  { type: 'user', uuid: 'a', parentUuid: null, message: { role: 'user', content: 'a' }, origin: { kind: 'task-notification' } },
+  { type: 'attachment', uuid: 'b', parentUuid: 'a', attachment: { type: 'queued_command', prompt: 'b', source_uuid: 'c', commandMode: 'prompt' } },
+]
+
+async function historyFindings(getSessionMessages, tmp) {
+  const id = '00000000-0000-4000-8000-000000000001'
+  const folder = join(tmp, 'config', 'projects', '-p')
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, `${id}.jsonl`), HISTORY.map((l) => `${JSON.stringify({ ...l, sessionId: id, cwd: '/p' })}\n`).join(''))
+  process.env.CLAUDE_CONFIG_DIR = join(tmp, 'config')
+  const [byTheCli, midTurn] = await getSessionMessages(id, { dir: '/p' })
+  return [
+    ...(byTheCli?.origin?.kind === 'task-notification' ? [] : ['history: a line no longer says its origin']),
+    ...(midTurn?.isQueuedCommand === true && midTurn.uuid === 'c' ? [] : ['history: a message taken in during a turn is no longer isQueuedCommand under the id it was sent with']),
+  ]
+}
 
 const words = (text) => text.match(/[A-Za-z_$][A-Za-z0-9_$]*/g) ?? []
 
@@ -146,6 +160,8 @@ try {
   }
 
   if (typeof mod.query === 'function') missing.push(...permissionModeFindings(mod.query, tmp))
+
+  if (typeof mod.getSessionMessages === 'function') missing.push(...(await historyFindings(mod.getSessionMessages, tmp)))
 
   if (missing.length > 0) {
     console.error(

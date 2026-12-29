@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { launchRefusal, sessionLiveDefaults, type AdapterCapabilities, type ExternalSession, type LaunchDemands, type SessionInfo } from '@cc/protocol'
+import { launchRefusal, recordedRowKind, sessionLiveDefaults, type AdapterCapabilities, type ExternalSession, type LaunchDemands, type SessionInfo } from '@cc/protocol'
 import { sessionDemands } from './tool-fit.js'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
 import { FakeAcpPeer, type PeerScript } from '../adapters/acp/fake-peer.test-helpers.js'
+import { readClaudeHistory } from '../adapters/claude/history.js'
 import type { AgentAdapter, HistoryMessage } from '../adapters/contract.js'
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { Store } from '../dev-services/store.js'
+import { realOs } from '../os/real.js'
+import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { ExternalConversations, type ExternalConversationsHost, type ExternalConversationsOwn } from './external-conversations.js'
 import { SessionTable } from './session-core.js'
 import { modulesOver, noModules } from './other-modules.test-helpers.js'
@@ -250,6 +253,55 @@ describe('catching up on a turn stored before a line in it was read as a message
     expect(await externals(h).syncImportedHistory(m, h.adapters.get('claude')!)).toBe(3)
     const added = store.messages.loadMessages('a', 10).slice(5).map((r) => r.payload)
     expect(added).toMatchObject([{ text: 'Reading the second file.' }, { callId: 'c2' }, { text: 'All read.' }])
+  })
+})
+
+describe.each([
+  ['a message', 'Only the first one'],
+  ['a message with the words of the ask', 'Fix the test'],
+])('catching up on a turn that was cut after it took in %s (#2792)', (_, words) => {
+  const { files, paths } = realOs()
+  const join = paths.path.join
+  const CONVERSATION = '7a1d2c3e-0000-4000-8000-000000002358'
+  const RECORDED = join(import.meta.dirname, '../adapters/claude/transcripts/claude-code-2.1.358/mid-turn.jsonl')
+  let root = ''
+  beforeEach(async () => {
+    root = tempRoot('cc-claude-mid-turn-')
+    const folder = join(root, 'projects', '-p')
+    files.mkdirSync(folder, { recursive: true })
+    files.writeFileSync(join(folder, `${CONVERSATION}.jsonl`), files.readFileSync(RECORDED, 'utf8').replaceAll('Only the first one', words))
+    vi.stubEnv('CLAUDE_CONFIG_DIR', root)
+    history = await readClaudeHistory(CONVERSATION, '/p', 100)
+    store.projects.addProject({ id: 'p1', path: '/p', name: 'p1' })
+  })
+  afterEach(() => removeTree(root))
+
+  const shown = (): string[] =>
+    store.messages.loadMessages('a', 50).map(({ kind, role, payload }) => (kind === 'text' ? `${role}: ${(payload as { text: string }).text}` : kind))
+  const TURN = ['user: Fix the test', 'assistant: Running it first.', 'tool_call', 'tool_result', `user: ${words}`, 'assistant: Fixed the first one.']
+  const [ask, text, call, result, message, answer] = TURN.keys()
+
+  it.each([
+    ['right after the message', [ask, text, call, result, message]],
+    ['with the message stored before the text and the call it waited for', [ask, message, text, call, result]],
+    ['with the message stored first, before the call had its result', [ask, message, text, call]],
+    ['with the message stored last, before the call had its result', [ask, text, call, message]],
+    ['with only the ask and the message stored', [ask, message]],
+    ['once the message was answered', [ask, text, call, result, message, answer]],
+    ['before anything of it was stored', []],
+  ])('shows the message once, and its answer, when cut %s', async (_cut, held) => {
+    const m = storedSession({ tool: 'claude', externalId: CONVERSATION })
+    store.messages.appendMessages(
+      held.map((line, i) => {
+        const h = history[line!]!
+        const at = { sessionId: 'a', seq: i + 1, ts: 1 }
+        return h.role === 'system' ? { ...at, role: h.role, kind: recordedRowKind(h.event)!, payload: h.event } : { ...at, role: h.role, kind: 'text', payload: { text: h.text, ...(typeof h.sent === 'object' ? { inputId: h.sent.midTurn } : {}) } }
+      }),
+    )
+    listed = [row(CONVERSATION)]
+    const h = host()
+    await externals(h).syncImportedHistory(m, h.adapters.get('claude')!)
+    expect(shown()).toEqual([...new Set([...held, ...TURN.keys()])].map((line) => TURN[line!]))
   })
 })
 

@@ -10,6 +10,7 @@ import { folderBeforeMove } from '../lifecycle/folder-move.js'
 import type { SessionCore } from './session-core.js'
 import type { SessionsModules } from './other-modules.js'
 import { holdsConversation } from './session-facts.js'
+import { isObj } from '../kernel/json-value.js'
 
 const HISTORY_LIMIT = 200
 
@@ -141,7 +142,10 @@ export class ExternalConversations {
       return 0
     }
 
-    const ours = this.host.store.messages.loadMessages(info.id, SYNC_LIMIT)
+    const stored = this.host.store.messages.loadMessages(info.id, SYNC_LIMIT)
+    const midTurn = new Set<unknown>(history.map((h) => h.role === 'user' && typeof h.sent === 'object' && h.sent.midTurn))
+    const ours = stored.filter((r) => !isObj(r.payload) || !midTurn.has(r.payload.inputId))
+    if (stored.length > 0) history = history.filter((h) => h.role !== 'user' || typeof h.sent !== 'object')
     const lastMessageText = (): string | undefined => {
       const parts: string[] = []
       for (let i = ours.length - 1; i >= 0; i--) {

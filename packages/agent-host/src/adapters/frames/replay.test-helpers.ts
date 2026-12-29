@@ -194,6 +194,8 @@ const withoutOwnWords = (response: unknown) => {
 
 const withoutPrompt = (request: unknown) => Object.fromEntries(Object.entries(record(request)).filter(([k]) => k !== 'systemPrompt' && k !== 'appendSystemPrompt'))
 
+const MANIFESTS = 'sdkMcpServerManifests'
+
 export const streamJsonCodec = (cwd: string, opts: { own?: OwnAnswers; hostAnswers?: boolean; noPrompt?: boolean } = {}): FrameCodec => ({
   unordered: (line) => line.type !== 'user',
   optionalAtEnd: (line) => line.type === 'control_request' && record(line.request).subtype === 'get_usage',
@@ -207,7 +209,8 @@ export const streamJsonCodec = (cwd: string, opts: { own?: OwnAnswers; hostAnswe
     if (sent.type !== want.type) return `the adapter sent ${describeLine(sent)} where the recording sends ${describeLine(want)}`
     if (want.type === 'control_request') {
       const prompted = opts.noPrompt && record(want.request).subtype === 'initialize' ? withoutPrompt : (r: unknown) => r
-      const request = differs(`the ${describeLine(want)} request`, prompted(sent.request), prompted(inFolder(want.request, cwd)))
+      const listed = (r: unknown) => (MANIFESTS in record(sent.request) ? without(r, [MANIFESTS]) : r)
+      const request = differs(`the ${describeLine(want)} request`, prompted(listed(sent.request)), prompted(listed(inFolder(want.request, cwd))))
       if (request) return request
       if (typeof want.request_id === 'string' && typeof sent.request_id === 'string') ids.set(want.request_id, sent.request_id)
     } else if (want.type === 'control_response') {

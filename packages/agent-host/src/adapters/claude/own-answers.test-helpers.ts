@@ -10,8 +10,8 @@ export function centraluAnswers(session: Partial<CreateSessionOpts>): OwnAnswers
     server: CENTRALU_MCP_NAME,
     check(method, result) {
       if (method === 'initialize') return differs('the instructions', result.instructions ?? '', '', 'the code')
-      const listed = Array.isArray(result.tools) ? result.tools.map((t: { name: string; description: string; inputSchema?: { properties?: object } }) => ({ name: t.name, description: t.description, parameters: Object.keys(t.inputSchema?.properties ?? {}) })) : result.tools
-      return differs('the tools', listed, servedTools(role).map((t) => ({ name: t.name, description: t.description, parameters: Object.keys(t.shape) })), 'the code')
+      const listed = Array.isArray(result.tools) ? result.tools.map((t: { name: string; description: string; inputSchema?: { $schema?: string; properties?: object } }) => ({ name: t.name, description: t.description, parameters: Object.keys(t.inputSchema?.properties ?? {}), schemaLine: t.inputSchema?.$schema ?? 'left out' })) : result.tools
+      return differs('the tools', listed, servedTools(role).map((t) => ({ name: t.name, description: t.description, parameters: Object.keys(t.shape), schemaLine: 'left out' })), 'the code')
     },
   }
 }

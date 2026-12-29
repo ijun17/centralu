@@ -18,7 +18,7 @@ export const PINS = {
   '@modelcontextprotocol/core': '2.1.0',
   '@modelcontextprotocol/client': '2.1.0',
   '@modelcontextprotocol/ext-apps': '2.0.0',
-  zod: '4.4.3',
+  zod: '4.6.7',
 }
 
 const RUNTIME = 'centralu-app-runtime.mjs'

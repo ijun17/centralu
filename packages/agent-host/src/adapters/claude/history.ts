@@ -1,4 +1,4 @@
-import { errorMessage, launchesSubagent, type NormalizedEvent, isInputId } from '@cc/protocol'
+import { launchesSubagent, type NormalizedEvent, isInputId } from '@cc/protocol'
 import type { ExternalSessionSummary, HistoryMessage } from '../contract.js'
 import { asObj, finite, isObj, trimmed } from '../../kernel/json-value.js'
 import { HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
@@ -22,13 +22,10 @@ type SdkSessionInfo = {
   createdAt?: unknown
   gitBranch?: unknown
 }
-type SdkSessionMessage = { type?: unknown; uuid?: unknown; message?: unknown }
-export type TranscriptEntry = Record<string, unknown>
-type TranscriptStore = { append: (key: unknown, entries: TranscriptEntry[]) => Promise<void>; load: (key: unknown) => Promise<TranscriptEntry[] | null> }
+type SdkSessionMessage = { type?: unknown; uuid?: unknown; message?: unknown; origin?: unknown; isQueuedCommand?: unknown }
 type SessionApi = {
   listSessions?: (o?: Record<string, unknown>) => Promise<SdkSessionInfo[]>
   getSessionMessages?: (id: string, o?: Record<string, unknown>) => Promise<SdkSessionMessage[]>
-  importSessionToStore?: (id: string, store: TranscriptStore, o?: Record<string, unknown>) => Promise<void>
   deleteSession?: (id: string, o?: Record<string, unknown>) => Promise<void>
 }
 
@@ -81,8 +78,8 @@ export async function readClaudeHistory(
   limit: number,
 ): Promise<HistoryMessage[]> {
   const sdk = await sessionApi()
-  if (!sdk) throw new Error(UNSUPPORTED)
-  const { rows, byTheCli } = await readTranscript(sdk, externalId, cwd)
+  if (!sdk?.getSessionMessages) throw new Error(UNSUPPORTED)
+  const rows = await sdk.getSessionMessages(externalId, { dir: cwd })
   if (!Array.isArray(rows)) return []
   const out: HistoryMessage[] = []
   const agents = new Set<string>()
@@ -92,8 +89,8 @@ export async function readClaudeHistory(
       const message = readableMessage(r?.message)
       if (r?.type === 'assistant') out.push(...assistantLines(message, agents, notes))
       else if (r?.type === 'user') {
-        const sent = isInputId(r.uuid)
-        out.push(...userLines(message, agents, sent, !sent && typeof r.uuid === 'string' && byTheCli.has(r.uuid)))
+        const sent = isInputId(r.uuid) && (r.isQueuedCommand === true ? { midTurn: String(r.uuid) } : true)
+        out.push(...userLines(message, agents, sent, !sent && writtenByTheCli(r)))
       }
     } catch (err) {
       console.error(`[claude] a transcript row was skipped on read-back: ${(err as Error).message}`)
@@ -102,34 +99,8 @@ export async function readClaudeHistory(
   return lastLines(out, limit)
 }
 
-async function readTranscript(
-  sdk: SessionApi,
-  externalId: string,
-  cwd: string,
-): Promise<{ rows: SdkSessionMessage[]; byTheCli: ReadonlySet<string> }> {
-  if (!sdk.getSessionMessages) throw new Error(UNSUPPORTED)
-  if (sdk.importSessionToStore) {
-    const kept: TranscriptEntry[] = []
-    const store: TranscriptStore = {
-      append: async (_key, batch) => void kept.push(...batch),
-      load: async (key) => (isObj(key) && key.subpath !== undefined ? null : kept),
-    }
-    try {
-      await sdk.importSessionToStore(externalId, store, { dir: cwd, includeSubagents: false })
-      const rows = await sdk.getSessionMessages(externalId, { dir: cwd, sessionStore: store })
-      const byTheCli = new Set<string>()
-      for (const e of kept) if (isObj(e) && e.type === 'user' && typeof e.uuid === 'string' && writtenByTheCli(e)) byTheCli.add(e.uuid)
-      return { rows, byTheCli }
-    } catch (err) {
-      console.error(`[claude] the transcript's own entries could not be read, so who wrote a line is judged by its text: ${errorMessage(err)}`)
-    }
-  }
-  return { rows: await sdk.getSessionMessages(externalId, { dir: cwd }), byTheCli: new Set() }
-}
-
-export function writtenByTheCli(entry: TranscriptEntry): boolean {
-  if (entry.isMeta === true || entry.promptSource === 'system') return true
-  return isObj(entry.origin) && entry.origin.kind !== 'human'
+function writtenByTheCli(row: SdkSessionMessage): boolean {
+  return isObj(row.origin) && row.origin.kind !== 'human'
 }
 
 function readableMessage(message: unknown): AssistantBody {
@@ -160,13 +131,13 @@ function agentResult(e: Extract<NormalizedEvent, { type: 'tool_result' }>, agent
 
 const INTERRUPT_LINE = /^\[Request interrupted by user( for tool use)?\]$/
 
-function userLines(message: AssistantBody, agents: ReadonlySet<string>, sent: boolean, cli: boolean): HistoryMessage[] {
+function userLines(message: AssistantBody, agents: ReadonlySet<string>, sent: boolean | { midTurn: string }, cli: boolean): HistoryMessage[] {
   const raw = userText(message)
   if (COMPACT_SUMMARY.test(raw)) return [{ role: 'system', event: { type: 'compaction', sessionId: HISTORY_SESSION, failed: false } }]
   const text = cli || INTERRUPT_LINE.test(raw) ? '' : stripInjectedBlocks(raw)
   const note = isCentraluNote(text)
   if (note && !sent) console.error("[claude] Centralu's Continue note is in the transcript without the input id Centralu gave it: this CLI does not keep it. The catch-up recognises the note by its text")
-  const out: HistoryMessage[] = text ? [{ role: 'user', text, ...(sent || note ? { sent: true as const } : {}) }] : []
+  const out: HistoryMessage[] = text ? [{ role: 'user', text, ...(sent || note ? { sent: sent || true } : {}) }] : []
   const events = userEvents({ message }, HISTORY_SESSION)
   out.push(...historyEvents(events.map((e) => (e.type === 'tool_result' ? agentResult(e, agents) : e))))
   return out

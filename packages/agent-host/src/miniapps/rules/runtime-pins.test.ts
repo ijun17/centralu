@@ -47,7 +47,7 @@ describe('the version check reads from the install side, not the hoisted side', 
   const beside = (dir: string) => dir.slice(0, dir.lastIndexOf(`${sep}node_modules${sep}`) + `${sep}node_modules`.length)
 
   function install(coreBesideServer: string | null, coreHoisted?: string): string {
-    const zod = pkg('zod', '4.4.3')
+    const zod = pkg('zod', '4.6.7')
     const core = pkg(PINNED.core, '2.1.0', { zod: '^4.2.0' })
     const server = pkg(PINNED.server, '2.1.0', { zod: '^4.2.0', [PINNED.core]: '2.1.0' })
     const client = pkg(PINNED.client, '2.1.0', { zod: '^4.2.0', [PINNED.core]: '2.1.0' })
@@ -73,7 +73,7 @@ describe('the version check reads from the install side, not the hoisted side', 
     copyFileSync(RELATIVE_INSIDE, join(root, 'scripts', 'relative-inside.mjs'))
     writeFileSync(
       join(host, 'package.json'),
-      JSON.stringify({ name: '@cc/agent-host', dependencies: { [PINNED.server]: '^2.1.0', [PINNED.client]: '^2.1.0', zod: '^4.4.3' }, devDependencies: { [PINNED.ext]: '2.0.0', esbuild: '^0.28.2' } }),
+      JSON.stringify({ name: '@cc/agent-host', dependencies: { [PINNED.server]: '^2.1.0', [PINNED.client]: '^2.1.0', zod: '^4.6.7' }, devDependencies: { [PINNED.ext]: '2.0.0', esbuild: '^0.28.2' } }),
     )
     for (const [name, dir] of [[PINNED.server, server], [PINNED.client, client], [PINNED.ext, ext], ['zod', zod], ['esbuild', ESBUILD]] as const) {
       link(join(host, 'node_modules'), name, dir)

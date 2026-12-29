@@ -1,8 +1,13 @@
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
+import { query } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import type { RoleName } from '../../adapters/contract/tool-contract.js'
 import { hostDrain } from '../../drain.js'
 import { servedTools } from '../../tools/runner.js'
 import type { SessionToolCalls } from '../contract.js'
+import { centraluMcp } from './centralu-mcp.js'
+import { centraluAnswers } from './own-answers.test-helpers.js'
 import { ClaudeServers } from './session-servers.js'
 
 function registered(role: RoleName, run: SessionToolCalls['run'] = async () => ({ text: '' })) {
@@ -47,5 +52,19 @@ describe('the Claude in-process server', () => {
     await handler('miniapp')({ action: 'call', args: { miniapp: 'private-app', tool: 'private_tool' } }, {})
     await handler('centralu')({ action: 'private words', args: {} }, {})
     expect(running).toEqual(['tool centralu/sessions find', 'tool centralu/miniapp call', 'tool centralu/centralu'])
+  })
+
+  it('hands the CLI its tools with the first request, as it would list them when asked: without the $schema line that rides in every request', async () => {
+    for (const role of ['session', 'assistant'] as const) {
+      const centraluTools: SessionToolCalls = { role, served: () => servedTools(role), run: async () => ({ text: '' }) }
+      const stdin = new PassThrough()
+      const cli = Object.assign(new EventEmitter(), { stdin, stdout: new PassThrough(), killed: false, exitCode: null, kill: () => true })
+      const q = query({ prompt: (async function* () {})(), options: { mcpServers: { centralu: centraluMcp(centraluTools) }, spawnClaudeCodeProcess: () => cli } })
+      const [first] = (await EventEmitter.once(stdin, 'data')) as [Buffer]
+      q.close()
+      const { request } = JSON.parse(String(first).split('\n')[0]!) as { request: { subtype: string; sdkMcpServerManifests: { centralu: { toolsListResult: Record<string, unknown> } } } }
+      expect(request.subtype, role).toBe('initialize')
+      expect(centraluAnswers({ centraluTools }).check('tools/list', request.sdkMcpServerManifests.centralu.toolsListResult), role).toBeNull()
+    }
   })
 })
