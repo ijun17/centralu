@@ -235,8 +235,8 @@ describe('what a session is to the delivery', () => {
 describe("the person's own mail stands in the conversation when it is sent (#3361)", () => {
   const words = (id: string) =>
     stored(id).flatMap((row) => {
-      const p = row.payload as { text?: string; mail?: { messageId: string }[]; summary?: { title: string } }
-      return p.mail ? p.mail.map((d) => d.messageId) : [p.summary?.title ?? p.text ?? '']
+      const p = row.payload as { text?: string; mail?: { messageId: string }[]; summary?: string | { title: string } }
+      return p.mail ? p.mail.map((d) => d.messageId) : [typeof p.summary === 'string' ? p.summary : (p.summary?.title ?? p.text ?? '')]
     })
   const inACall = async () => {
     const { id } = await create()
@@ -255,7 +255,7 @@ describe("the person's own mail stands in the conversation when it is sent (#336
     await settle()
     const given = handleOf(id).sent.at(-1)!
     expect([first.id, second.id].every((mailId) => given.includes(mailId))).toBe(true)
-    expect(words(id)).toEqual(['echo:go', 'a long command', first.id, second.id, 'more of the turn', expect.stringContaining('echo:')])
+    expect(words(id)).toEqual(['echo:go', 'a long command', first.id, second.id, 'more of the turn', '(cut off before it finished)', expect.stringContaining('echo:')])
   })
 
   it('as a chat message does: a text being written is closed above it and goes on below', async () => {

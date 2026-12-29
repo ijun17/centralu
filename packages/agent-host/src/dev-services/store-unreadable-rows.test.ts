@@ -37,6 +37,12 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
     expect(page.map((m) => m.seq)).toEqual([1, 2, 3, 4])
     expect(page.map((m) => m.payload)).toEqual([{ text: 'one' }, {}, {}, { text: 'four' }])
     expect(s.messages.loadMessagesFrom('s1', 1).map((m) => m.payload)).toEqual([{}, {}, { text: 'four' }])
+
+    s.messages.appendMessages([
+      { sessionId: 's1', seq: 5, role: 'system', kind: 'tool_call', payload: { name: 'shell' }, ts: 5 },
+      { sessionId: 's1', seq: 6, role: 'system', kind: 'tool_call', payload: { callId: 'open' }, ts: 6 },
+    ])
+    expect(s.messages.openCalls('s1')).toEqual(['open'])
   })
 
   it('a subagent step that is not JSON reads as an empty payload', () => {

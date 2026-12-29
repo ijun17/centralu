@@ -9,11 +9,12 @@ import { relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { SessionRecord } from './session-record.js'
 import type { SessionCards } from './cards/port.js'
-import type { Interruption, NormalizedEvent, SessionInfo, SessionState, TurnBy, TurnWho } from '@cc/protocol'
+import type { BackgroundTask, Interruption, NormalizedEvent, SessionInfo, SessionState, TurnBy, TurnWho } from '@cc/protocol'
 import { TurnStarts, type InputSource } from './turn-starts.js'
-import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, cardOrTurn, closesCard, needsAnswer, nextContext, nextStateFor, opensCard, statesTurn, streamRowKind, type LiveStateFields, newInputId } from '@cc/protocol'
+import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, cardOrTurn, closesCard, needsAnswer, nextContext, nextStateFor, opensCard, statesTurn, streamRowKind, transition, type LiveStateFields, newInputId } from '@cc/protocol'
 import { withAttachmentPaths, type SessionHandle } from '../adapters/contract.js'
 import { isCommand } from '../adapters/session-kit.js'
+import { toolResultEvent } from '../adapters/tool-result.js'
 import { gitHeadSha } from '../dev-services/git.js'
 import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.js'
 import { canonicalPath } from '../dev-services/path-guard.js'
@@ -87,6 +88,7 @@ export class SessionEvents {
     const e = this.admit(raw, from)
     if (e === null) return
     if (this.opensAskedTurn(e)) this.onEvent({ type: 'state_change', sessionId: e.sessionId, state: 'working' })
+    this.endsCalls(e)
     if (e.type === 'state_change' && e.state === 'working') {
       const started = this.host.handles.get(e.sessionId)?.turnStartInputs?.()
       if (Array.isArray(started)) this.turnStarts.opened(e.sessionId, started, this.host.meta.get(e.sessionId)?.turnBy ?? null)
@@ -190,6 +192,7 @@ export class SessionEvents {
   private settleProcess(sessionId: string, handle: SessionHandle): void {
     void handle.dispose().catch(() => {})
     this.turnStarts.closed(sessionId)
+    this.callsOver(sessionId)
   }
 
   private forgetProcess(sessionId: string): void {
@@ -214,6 +217,18 @@ export class SessionEvents {
   async closeHandle(sessionId: string, handle: SessionHandle): Promise<void> {
     await handle.dispose().catch(() => {})
     this.turnStarts.closed(sessionId)
+    this.callsOver(sessionId)
+  }
+
+  private endsCalls(e: NormalizedEvent): void {
+    const m = e.sessionId ? this.host.meta.get(e.sessionId) : undefined
+    if (m && inTurn(m.state) && !inTurn(transition(m.state, e).state)) this.callsOver(m.id, m.backgroundTasks)
+  }
+
+  callsOver(sessionId: string, goOn: readonly BackgroundTask[] = []): void {
+    for (const callId of this.host.store.messages.openCalls(sessionId)) {
+      if (!goOn.some((t) => t.status === 'running' && t.parentCallId === callId)) this.onEvent(toolResultEvent(sessionId, callId, false, '', 'cut off before it finished'))
+    }
   }
 
   private wordsIn(sessionId: string, row: number): string | null {
