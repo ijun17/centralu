@@ -1,7 +1,6 @@
 import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import type { AgentProcess } from '../contract.js'
 import type { InputReceipt } from '../input-receipts.js'
-import type { ToolLaunch } from './tool-process.js'
 
 type ProtocolErrorOf = Extract<NormalizedEvent, { type: 'error' }>['error']
 
@@ -27,17 +26,11 @@ export interface CoreIo {
   emit(event: NormalizedEvent): void
   inputAccepted(inputId: string): void
   inputReturned(inputId: string): void
-  externalId(id: string): void
   next(): void
 }
 
 export interface ToolWire {
   readonly label: string
-  readonly install?: string
-  readonly turns: {
-    readonly interruptEndsProcess: boolean
-  }
-  readonly launch: ToolLaunch
   open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }>
   startTurn(input: TurnInput | null, turn: RunningTurn): void
   join?(input: TurnInput): void

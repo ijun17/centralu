@@ -125,7 +125,6 @@ export abstract class AcpAdapter implements AgentAdapter {
       label,
       spec,
       start: { spawn: opts.spawn ?? this.spawn },
-      install: this.profile.descriptor.install,
       login: this.profile.descriptor.login,
       version: () => this.profile.installedVersion(),
       stopConfirmMs: this.stopConfirmMs,

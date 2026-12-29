@@ -40,7 +40,6 @@ import {
 
 export type AcpSessionDeps = {
   label: string
-  install?: string
   login: string
   spec: AgentSpawnSpec
   start: Omit<ToolStart, 'sessionId'>
@@ -104,7 +103,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     deps: AcpSessionDeps,
   ) {
     super(
-      { sessionId: opts.sessionId, resumeExternalId: opts.resumeExternalId ?? null, start: deps.start, inputs: opts.inputs, stopConfirmMs: deps.stopConfirmMs },
+      { sessionId: opts.sessionId, resumeExternalId: opts.resumeExternalId ?? null, spec: deps.spec, start: deps.start, inputs: opts.inputs, stopConfirmMs: deps.stopConfirmMs },
       followCentraluCalls(emit, opts.apps),
       new AcpWire(opts, deps),
     )
@@ -157,9 +156,6 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
 
 class AcpWire implements ToolWire {
   readonly label: string
-  readonly install?: string
-  readonly turns = { interruptEndsProcess: false }
-  readonly launch: ToolWire['launch']
   commands: { name: string; description?: string; argumentHint?: string }[] = []
   private io!: CoreIo
   private conn!: AcpConnection
@@ -201,8 +197,6 @@ class AcpWire implements ToolWire {
     private readonly deps: AcpSessionDeps,
   ) {
     this.label = deps.label
-    if (deps.install !== undefined) this.install = deps.install
-    this.launch = async () => deps.spec
     this.normalizer = new AcpNormalizer(opts.sessionId, deps.shape?.mcpCallOf)
     this.children = new ChildSessions(opts.sessionId, deps.shape)
     this.unmapped = new UnmappedTypes(deps.label, opts.sessionId, new Set([...KNOWN_UPDATES, ...(deps.shape?.ownNotifications ?? [])]))
