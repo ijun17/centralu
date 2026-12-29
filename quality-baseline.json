@@ -15,7 +15,7 @@
       "classListPairs": 3
     },
     "packages/agent-host": {
-      "files": 767,
+      "files": 768,
       "ftaOver60": 66,
       "clones": 10,
       "duplicatedPercent": 0.2,
@@ -45,7 +45,7 @@
       "classListPairs": 0
     },
     "packages/platform": {
-      "files": 64,
+      "files": 65,
       "ftaOver60": 5,
       "clones": 2,
       "duplicatedPercent": 0.35,
@@ -55,7 +55,7 @@
       "classListPairs": 0
     },
     "packages/protocol": {
-      "files": 106,
+      "files": 107,
       "ftaOver60": 3,
       "clones": 4,
       "duplicatedPercent": 0.85,
@@ -65,7 +65,7 @@
       "classListPairs": 0
     },
     "packages/ui": {
-      "files": 482,
+      "files": 483,
       "ftaOver60": 31,
       "clones": 4,
       "duplicatedPercent": 0.13,
@@ -94,21 +94,21 @@
       "packages/agent-host/src/sessions/session-events.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 732,
-      "packages/protocol/src/client.ts": 275,
+      "packages/protocol/src/index.ts": 734,
+      "packages/protocol/src/client.ts": 277,
       "packages/agent-host/src/adapters/contract.ts": 258,
       "packages/agent-host/src/dev-services/store.ts": 204,
-      "packages/ui/src/store/store.ts": 192,
+      "packages/ui/src/store/store.ts": 193,
+      "packages/agent-host/src/kernel/json-value.ts": 151,
       "packages/agent-host/src/os/real.ts": 151,
-      "packages/agent-host/src/kernel/json-value.ts": 150,
       "packages/agent-host/src/temp-dir.test-helpers.ts": 125,
       "packages/agent-host/src/test-host.ts": 113,
       "packages/core/src/index.ts": 103,
-      "packages/agent-host/src/kernel/rpc-error.ts": 87,
-      "packages/platform/src/ports/index.ts": 84,
+      "packages/agent-host/src/kernel/rpc-error.ts": 88,
+      "packages/platform/src/ports/index.ts": 85,
       "packages/agent-host/src/rpc.ts": 82,
       "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 81,
-      "packages/ui/src/components/Button.tsx": 78
+      "packages/ui/src/components/Button.tsx": 79
     }
   }
 }
