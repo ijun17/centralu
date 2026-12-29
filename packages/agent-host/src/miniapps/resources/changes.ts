@@ -61,6 +61,7 @@ export const TOUCHES: Record<NormalizedEvent['type'], readonly Touches[]> = {
   machine_status: NOTHING,
   plan_update: NOTHING,
   prefs_changed: NOTHING,
+  programs_changed: NOTHING,
   reports_changed: NOTHING,
   session_starred: NOTHING,
   settings_changed: NOTHING,

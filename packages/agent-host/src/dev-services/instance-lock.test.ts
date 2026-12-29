@@ -1,7 +1,7 @@
-import { describe, expect, it, afterEach } from 'vitest'
+import { describe, expect, it, afterEach, vi } from 'vitest'
 import type { StoreWork } from '@cc/protocol'
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -16,6 +16,7 @@ const dbIn = () => {
   return join(d, 'store.db')
 }
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
@@ -34,6 +35,34 @@ describe('single-instance lock for the host', () => {
     expect(readdirSync(join(db, '..')).filter((n) => n.startsWith('host.lock'))).toEqual(['host.lock'])
     r.release()
     expect(existsSync(lock)).toBe(false)
+  })
+
+  it('says the port beside who holds it, and the next host starts without the old one', () => {
+    const db = dbIn()
+    const dir = dirname(db)
+    const read = () => JSON.parse(readFileSync(join(dir, 'host.lock'), 'utf8')) as object
+    const first = acquireInstanceLock(db, () => null, { by: 'serve' }, () => 5)
+    if (!first.ok) throw new Error('refused')
+    expect(read()).toEqual({ pid: process.pid, started: null, at: 5, by: 'serve' })
+    first.sayPort(4711)
+    expect(read()).toEqual({ pid: process.pid, started: null, at: 5, by: 'serve', port: 4711 })
+    expect(readdirSync(dir).filter((f) => f.startsWith('host.lock'))).toEqual(['host.lock'])
+    expect(acquireInstanceLock(db)).toMatchObject({ ok: false, holder: { pid: process.pid, by: 'serve', at: 5 } })
+    first.release()
+    writeFileSync(join(dir, 'host.lock'), JSON.stringify({ pid: 1, started: null, port: 4711 }))
+    const next = acquireInstanceLock(db)
+    expect(read()).not.toHaveProperty('port')
+    if (next.ok) next.release()
+  })
+
+  it('a host.lock that cannot be written stops no host', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const db = dbIn()
+    mkdirSync(join(dirname(db), 'host.lock'))
+    const lock = acquireInstanceLock(db)
+    expect(lock.ok).toBe(true)
+    if (lock.ok) lock.release()
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('host.lock could not name this host'))
   })
 
   it('acquiring it for the first time succeeds and creates a lock file', () => {

@@ -1,0 +1,4 @@
+{
+  "bytes": 4000,
+  "reason": "Settings, Machines gets the group Programs (#3385): the list, the form that allows a program by name, the key shown once with Copy, Revoke, and three host calls. Measured 2,030,021 B, 3,851 B over the ceiling of 2,026,170 B (Windows production build). Plain code of shared components with no dependency; lazy loading would not lower the total, which counts every chunk."
+}

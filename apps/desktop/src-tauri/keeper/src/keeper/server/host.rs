@@ -14,6 +14,7 @@ impl StatusSink for KeeperSink {
             st.status = status.clone();
             if !matches!(status, HostStatus::Ready(_)) {
                 st.busy = false;
+                st.program_connected = false;
                 st.host_stops_for_update = false;
             }
             k.broadcast(&mut st);
@@ -49,9 +50,7 @@ impl StatusSink for KeeperSink {
             return false;
         };
         if let Ok(mut st) = self.0.state.lock() {
-            if busy || st.busy {
-                st.last_busy = Instant::now();
-            }
+            st.program_connected = line.pointer("/activity/programConnected").and_then(Value::as_bool) == Some(true);
             if st.busy != busy {
                 st.busy = busy;
                 self.0.broadcast(&mut st);

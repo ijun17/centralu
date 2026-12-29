@@ -1,7 +1,7 @@
 import { errorMessage } from '@cc/protocol'
 import { isObj, tryParseJson } from '../kernel/json-value.js'
 import { errnoCode } from '../os/errors.js'
-import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { readFileSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { hasPs } from '../os.js'
@@ -10,7 +10,7 @@ import { writeFileWhole } from '../os/write-file-whole.js'
 import type { SayStoreWork } from './store/store-work.js'
 
 export type LockResult =
-  | { ok: true; release: () => void; sayWork: SayStoreWork }
+  | { ok: true; release: () => void; sayWork: SayStoreWork; sayPort: (port: number) => void }
   | { ok: false; heldByPid: number | null; holder: Holder | null; lockPath: string }
 
 export const OWNERSHIP_FILE = 'host-ownership.sqlite'
@@ -58,7 +58,7 @@ export function acquireInstanceLock(
   describe: HolderDescription = {},
   now: () => number = Date.now,
 ): LockResult {
-  if (dbPath === ':memory:') return { ok: true, release: () => {}, sayWork: () => {} }
+  if (dbPath === ':memory:') return { ok: true, release: () => {}, sayWork: () => {}, sayPort: () => {} }
 
   const lockPath = join(dirname(dbPath), 'host.lock')
   const readHolder = (): Holder | null => {
@@ -79,17 +79,19 @@ export function acquireInstanceLock(
   const own: Holder = { pid: process.pid, started: startOf(process.pid), at: now() }
   if (describe.by) own.by = describe.by
   if (describe.from && (describe.from.hub || describe.from.ssh)) own.from = describe.from
-  writeFileSync(lockPath, JSON.stringify(own))
+  const say = (what: object, failed: string) => {
+    try {
+      writeFileWhole(realOs().files, lockPath, JSON.stringify({ ...own, ...what }))
+    } catch (err) {
+      console.error(`[agent-host] host.lock could not ${failed}: ${errorMessage(err)}`)
+    }
+  }
+  say({}, 'name this host')
   let released = false
   return {
     ok: true,
-    sayWork: (work) => {
-      try {
-        writeFileWhole(realOs().files, lockPath, JSON.stringify(work ? { ...own, store: work } : own))
-      } catch (err) {
-        console.error(`[agent-host] host.lock could not ${work ? 'say what the host does to its store' : 'be put back'}: ${errorMessage(err)}`)
-      }
-    },
+    sayWork: (work) => (work ? say({ store: work }, 'say what the host does to its store') : say({}, 'be put back')),
+    sayPort: (port) => say({ port }, 'say the port the host listens on'),
     release: () => {
       if (released) return
       released = true

@@ -21,6 +21,7 @@ import { EventLog, type LoggedEvent } from './event-log.js'
 import { createHttpHandler, sameSecret, type HttpGate } from './http.js'
 import { nextPort, OwnPort, type AskAround } from './own-port.js'
 import { bridgeRefusal, bridgeSessionOf } from './bridge-token.js'
+import type { AllowedPrograms } from './allowed-programs.js'
 import { isLimitedToken } from './limited-token.js'
 import { conditionalRight, limitedRefusal, type MethodRights, type RightsHost } from './method-rights.js'
 import { sessionOfToken } from './session-token.js'
@@ -74,6 +75,8 @@ export type HostServerOptions = {
   fullCredentials?: () => readonly FullCredential[] | CredentialsRead
   credentialSweepMs?: number
   onFullHello?: (credential: FullCredential | KeyCredential) => void
+  programs?: Pick<AllowedPrograms, 'all' | 'holding'>
+  onProgramsConnected?: () => void
   onRpc: RpcHandler
   allowedOrigins?: readonly string[]
   http?: HttpGate
@@ -148,6 +151,7 @@ export class HostServer {
   private showing = new Set<WebSocket>()
   private limitedOnes = new Set<WebSocket>()
   private miniappNamed = new Set<WebSocket>()
+  private programOf = new Map<WebSocket, string>()
   private lastClient = 0
   private handshakeTimers = new Map<WebSocket, ReturnType<typeof setTimeout>>()
   private fullBy = new Map<WebSocket, HeldCredential>()
@@ -319,13 +323,21 @@ export class HostServer {
     return this.clients.size
   }
 
+  connectedPrograms(): ReadonlySet<string> {
+    return new Set(this.programOf.values())
+  }
+
+  closeProgram(id: string): void {
+    for (const [ws, of] of this.programOf) if (of === id) this.refuse(ws, CLOSE_AUTH, 'credential withdrawn')
+  }
+
   showsHostRequests(): boolean {
     return this.showing.size > 0
   }
 
   openTab(client: number): string {
     const ws = this.byClient.get(client)
-    if (!ws || !this.showing.has(ws) || this.hubLinks.has(ws) || this.tabOf.has(ws)) throw rpcError('Only a Centralu window can open the dev tab')
+    if (!ws || !this.showing.has(ws) || this.tabOf.has(ws)) throw rpcError('Only a Centralu window can open the dev tab')
     return `port=${this.port}&code=${this.tabs.code(this.fullBy.get(ws))}`
   }
 
@@ -443,7 +455,7 @@ export class HostServer {
           this.sendTo(ws, JSON.stringify({ kind: 'proof', nonce: ask.nonce, mac: hostProof(this.opts.token, ask.nonce), ...answer.fields }))
           return
         }
-        const named = ask.credential ? read?.open.find((c) => c.id === ask.credential) : undefined
+        const named = ask.credential ? [...(read?.open ?? []), ...(this.opts.programs?.all() ?? [])].find((c) => c.id === ask.credential) : undefined
         if (ask.credential && !named && read?.unreadable) return this.refuse(ws, CLOSE_AUTH, CREDENTIAL_FILE_UNREADABLE)
         const mac = named ? credentialProof(named.verifier, ask.nonce) : hostProof(this.opts.token, ask.nonce)
         this.sendTo(ws, JSON.stringify({ kind: 'proof', nonce: ask.nonce, mac }))
@@ -463,7 +475,9 @@ export class HostServer {
         const full = tab !== null || (byKey ? keyMatch !== null : listed ? match !== null : sameSecret(frame.data.token, this.opts.token))
         if (listed) this.sweepWithdrawn(listed)
         if (byKey && !full) return this.refuse(ws, CLOSE_AUTH, listed?.unreadable ? CREDENTIAL_FILE_UNREADABLE : 'bad token')
-        if (!full) {
+        const program = full ? null : (this.opts.programs?.holding(frame.data.token) ?? null)
+        if (program) limited = true
+        else if (!full) {
           limited = isLimitedToken(this.opts.token, frame.data.token)
           if (!limited && listed) limited = isHandoverCredential(listed.full, frame.data.token) !== null
           if (!limited) {
@@ -519,14 +533,18 @@ export class HostServer {
           this.tabOf.set(ws, tab.code)
           if (tab.credential) this.fullBy.set(ws, tab.credential)
         }
-        label = frame.data.client?.trim().slice(0, 60) || null
-        if (!limited && frame.data.shows?.includes(SHOWS_HOST_REQUESTS)) {
+        label = program?.name ?? (frame.data.client?.trim().slice(0, 60) || null)
+        if (!limited && !this.hubLinks.has(ws) && frame.data.shows?.includes(SHOWS_HOST_REQUESTS)) {
           this.showing.add(ws)
           this.opts.onShowing?.(this.showing.size)
         }
         if (limited) this.limitedOnes.add(ws)
         if (frame.data.shows?.includes(SHOWS_MINIAPP_NAMES)) this.miniappNamed.add(ws)
         this.greet(ws, frame.data.afterSeq ?? 0, frame.data.streamEpoch, limited)
+        if (program) {
+          this.programOf.set(ws, program.id)
+          this.opts.onProgramsConnected?.()
+        }
         return
       }
 
@@ -618,6 +636,7 @@ export class HostServer {
       if (this.showing.delete(ws)) this.opts.onShowing?.(this.showing.size)
       this.limitedOnes.delete(ws)
       this.miniappNamed.delete(ws)
+      if (this.programOf.delete(ws)) this.opts.onProgramsConnected?.()
       leaving.abort()
       if (this.byClient.get(client) === ws) this.byClient.delete(client)
       this.failCalls(ws, 'The connection ended before it answered')

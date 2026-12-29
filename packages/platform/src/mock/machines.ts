@@ -2,9 +2,11 @@ import type { HostCalls } from '../ports/index.js'
 import type { MachineInfo, MachineProbe, SshHostList } from '@cc/protocol/client'
 import type { ProjectStore } from './project-store.js'
 import type { Emit } from './event-bus.js'
+import { ProgramsMock } from './programs.js'
 import { mockError } from './mock-error.js'
 
 export class MachinesMock {
+  readonly programsMock: ProgramsMock
   machinesList: MachineInfo[] = []
   sshConfig: SshHostList = { configFile: '~/.ssh/config', hosts: [], notes: [] }
   probeAnswers: Record<string, Omit<MachineProbe, 'sshTarget'>> = {}
@@ -142,5 +144,7 @@ export class MachinesMock {
   constructor(
     private readonly emit: Emit,
     private readonly projectStore: ProjectStore,
-  ) {}
+  ) {
+    this.programsMock = new ProgramsMock(emit)
+  }
 }
