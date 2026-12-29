@@ -195,7 +195,7 @@ describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`
     const flagged = (spec: AgentSpawnSpec, name: string) => spec.args.find((a) => a === name || a.startsWith(`${name}=`)) ?? null
     expect(flagged(started[0]!, '--resume')).toBeNull()
     expect(flagged(started[1]!, '--resume')).toBe('--resume=00000003-0000-4000-8000-000000000002')
-    expect(started.map((s) => s.args[s.args.indexOf('--model') + 1])).toEqual(['haiku', 'haiku'])
+    expect(started.map((s) => flagged(s, '--model'))).toEqual(['--model=haiku', '--model=haiku'])
     expect(said(events)).toContain('pelican')
     expect(of(events, 'agent_version')).toHaveLength(2)
   })

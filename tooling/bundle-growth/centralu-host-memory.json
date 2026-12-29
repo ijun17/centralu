@@ -1,0 +1,4 @@
+{
+  "bytes": 7500,
+  "reason": "zod 4.4.3 to 4.6.7 (#2792), which takes 30 MB off the host: a schema's functions are shared instead of made for each schema. In the window it adds 21,861 B (2,004,171 to 2,026,032, Windows production build, one zod on each side), 7,462 B over the ceiling of 2,018,570 B. Most of it is in the library's own core: JSON Schema output, the parser for recursive schemas, and its English messages, which 4.4.3 lost to tree-shaking. The schema classes reach all three, so a bundler cannot leave them out; only another import style across every schema could."
+}
