@@ -8,7 +8,7 @@ import type { AcpProfile, AcpToolShape } from '../adapters/acp/profile.js'
 
 type Frame = Record<string, unknown>
 
-export type Truth = { took(text: string, id: string): void; lost(text: string): void; closing: Map<string, Promise<void>> }
+export type Truth = { took(text: string, id: string): void; lost(text: string): void; closing: Map<string, Promise<void>>; starting?: Map<string, Promise<void>> }
 
 export abstract class StandInTool {
   readonly held: { id: string; text: string }[] = []
@@ -350,6 +350,9 @@ export function standing(adapter: AgentAdapter): AgentAdapter {
     detect: async () => ({ tool: adapter.tool, installed: true, loggedIn: true, detail: '' }),
     listExternalSessions: undefined,
     readExternalHistory: undefined,
-    createSession: (opts: CreateSessionOpts, emit: EventSink) => opening.run(opts.sessionId, () => create(opts, emit)),
+    createSession: async (opts: CreateSessionOpts, emit: EventSink) => {
+      await truth.starting?.get(opts.sessionId)
+      return opening.run(opts.sessionId, () => create(opts, emit))
+    },
   })
 }

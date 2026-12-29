@@ -350,7 +350,7 @@ describe('a message the process closed on (#3111)', () => {
   }
 
   it.each<[string, (l: Awaited<ReturnType<typeof lost>>) => unknown]>([
-    ['the mail of another session', ({ a, id }) => a.mgr.events.deliverMail(id, { text: 'how far are you?', quiet: false, line: '1 mail', by: 'agentMail' })],
+    ['the mail of another session', ({ a, id }) => a.mgr.events.deliverMail(id, { text: 'how far are you?', line: '1 mail', by: 'agentMail' })],
     ['a script', ({ a, id }) => a.mgr.inputs.send(id, 'nightly check')],
     ['the tool itself', ({ id, h }) => h.emit({ type: 'state_change', sessionId: id, state: 'working' })],
   ])('stays through a turn started by %s (#3142)', async (_, starts) => {

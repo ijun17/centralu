@@ -48,7 +48,7 @@ export function wire(deps: ContextDeps): SessionContext {
     send: (id, text) => own().events.sendCompact(id, text),
     sendThen: (id, text, line, label, stands, compacted) => {
       const deliver = (whole: string) =>
-        own().events.deliverMail(id, { text: whole, quiet: false, line, label, audience: 'centralu' }, { leaving: () => own().tenure.disposing, atRest: () => stands() && mail().takesTurn(id) })
+        own().events.deliverMail(id, { text: whole, line, label, audience: 'centralu' }, { leaving: () => own().tenure.disposing, atRest: () => stands() && mail().takesTurn(id) })
       const asking = compacted ? askCompact(id, 'done', percentNow(id)) : null
       return asking ? asking.then((a) => deliver(withHookText(text, hookText(a.parts)))) : deliver(text)
     },

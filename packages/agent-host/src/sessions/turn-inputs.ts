@@ -16,7 +16,7 @@ export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'st
 
 export type TurnInputsOwn = {
   readonly cards: Pick<SessionCards, 'hostCards'>
-  readonly events: Pick<SessionEvents, 'deliver' | 'onEvent' | 'turnHooks'>
+  readonly events: Pick<SessionEvents, 'deliver' | 'line' | 'onEvent'>
   readonly turnContinue: Pick<TurnContinue, 'cancel' | 'stopContinue'>
 }
 
@@ -84,7 +84,7 @@ export class TurnInputs {
   }
 
   interrupt(sessionId: string): void {
-    const unsent = this.own().events.turnHooks.stop(sessionId)
+    const unsent = this.own().events.line.stop(sessionId)
     const hadWait = this.own().turnContinue.stopContinue(sessionId)
     const took = this.own().turnContinue.cancel(sessionId)
     const waiting = took === 'waiting' || took === 'sending'

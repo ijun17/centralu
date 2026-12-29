@@ -1,6 +1,6 @@
 import type { HostTenure, RestartPolicy, SessionAppWiring, SessionProcesses, TurnContinue, TurnInputs } from './port.js'
-import { withHookText } from './hooks.js'
-import { TurnHooks, type TurnHooksHost } from './turn-hooks.js'
+import { hookSession, hookText, withHookText, type HookGiven, type HookPort } from './hooks.js'
+import { SessionLine } from './session-line.js'
 import type { SessionAccess } from './session-access.js'
 import type { ToolQueries } from './tool-queries.js'
 import type { SessionCore, SessionTable } from './session-core.js'
@@ -13,6 +13,7 @@ import type { Interruption, NormalizedEvent, SessionInfo, SessionState, TurnBy, 
 import { TurnStarts, type InputSource } from './turn-starts.js'
 import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, cardOrTurn, closesCard, needsAnswer, nextContext, nextStateFor, opensCard, statesTurn, streamRowKind, type LiveStateFields, newInputId } from '@cc/protocol'
 import { withAttachmentPaths, type SessionHandle } from '../adapters/contract.js'
+import { isCommand } from '../adapters/session-kit.js'
 import { gitHeadSha } from '../dev-services/git.js'
 import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.js'
 import { canonicalPath } from '../dev-services/path-guard.js'
@@ -29,12 +30,11 @@ import { notice as noticeHead } from '../kernel/notice.js'
 import type { SessionsModules } from './other-modules.js'
 
 const PersonsRow = z.object({ text: z.string(), byPerson: z.literal(true), attachments: z.array(Attachment).optional() })
-const QUIET = { origin: { kind: 'channel', server: 'centralu' }, quiet: true } as const
 
-export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'saveIfChanged' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts } & TurnHooksHost
+export type SessionEventsHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'saveIfChanged' | 'starting' | 'store' | 'writeSession'> & Pick<SessionTable, 'requireHandle'> & { readonly sessionTexts: SessionTexts; readonly hook: HookPort }
 
 export type SessionEventsOwn = {
-  readonly access: Pick<SessionAccess, 'cwdFor' | 'notBeingRemoved' | 'openSession'>
+  readonly access: Pick<SessionAccess, 'cwdFor' | 'openSession'>
   readonly apps: Pick<SessionAppWiring, 'lateTexts' | 'rootAppsNotice' | 'startTexts'>
   readonly cards: Pick<SessionCards, 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
@@ -79,11 +79,9 @@ export class SessionEvents {
     private readonly host: SessionEventsHost,
     private readonly own: () => SessionEventsOwn,
     private readonly modules: () => Pick<SessionsModules, 'mail' | 'projects' | 'usage'>,
-  ) {
-    this.turnHooks = new TurnHooks(host)
-  }
+  ) {}
 
-  readonly turnHooks: TurnHooks
+  readonly line = new SessionLine()
 
   onEvent(raw: NormalizedEvent, from: SessionHandle | null = null): void {
     const e = this.admit(raw, from)
@@ -362,10 +360,8 @@ export class SessionEvents {
     }
   }
 
-  async deliverNow(sessionId: string, text: string, { attachments, fromApp, fromAppVia = 'inline', fromPerson, fromScript, inputId = newInputId() }: InputGiven = {}): Promise<void> {
-    const asked = this.turnHooks.added(sessionId, fromApp ? 'miniapp' : fromScript ? 'script' : 'person', text, () => rpcError('Stopped before it was sent.'))
-    const added = asked ? await asked : ''
-    await this.awake(sessionId, () => {}, (m, h) => {
+  private deliverNow(sessionId: string, text: string, { attachments, fromApp, fromAppVia = 'inline', fromPerson, fromScript, inputId = newInputId() }: InputGiven = {}): Promise<void> {
+    return this.inLine(sessionId, { source: fromApp ? 'miniapp' : fromScript ? 'script' : 'person', text }, () => rpcError('Stopped before it was sent.'), (m, h, added) => {
       if (m.autoNamed && m.name === 'New session' && !fromApp && !fromScript) {
         this.host.writeSession(m, { name: truncate(text) })
         this.host.emit({ type: 'session_title', sessionId, title: m.name, auto: true })
@@ -396,40 +392,41 @@ export class SessionEvents {
     })
   }
 
-  private async awake<T>(sessionId: string, check: () => void, handOver: (m: SessionInfo, h: SessionHandle) => T | Promise<T>): Promise<T> {
-    this.own().restartPolicy.applyDeferredRestart(sessionId)
-    await this.onceReplaced(sessionId, () => {})
-    const m = this.own().access.openSession(sessionId)
-    if (!this.host.handles.has(sessionId)) {
-      const r = await this.own().processes.resumeSession(sessionId)
-      if (!r.resumed) throw rpcError(`Could not resume the conversation: ${r.reason ?? 'unknown reason'}`, 'session_not_found')
+  private inLine<T>(sessionId: string, given: HookGiven['turn.start'], stopped: () => Error, handOver: (m: SessionInfo, h: SessionHandle, added: string) => T | Promise<T>, check = () => {}): Promise<T> {
+    const session = this.host.meta.get(sessionId)
+    const asked = session && !isCommand(given.text) ? this.host.hook('turn.start', hookSession(session), given) : null
+    const prepare = async () => {
+      const added = asked ? hookText((await asked).parts) : ''
       this.own().restartPolicy.applyDeferredRestart(sessionId)
+      return added
     }
-    return this.onceReplaced(sessionId, () => {
+    return this.line.take(sessionId, { prepared: prepare(), missing: () => this.noProcess(sessionId), stopped }, (added) => {
       check()
       this.own().tenure.refuseWhileLettingGo()
-      this.own().access.notBeingRemoved(sessionId)
+      const m = this.own().access.openSession(sessionId)
       const h = this.host.requireHandle(sessionId)
       this.own().record.closeStream(sessionId)
-      return handOver(m, h)
+      return handOver(m, h, added)
     })
   }
 
-  private async onceReplaced<T>(sessionId: string, next: () => T | Promise<T>): Promise<T> {
-    for (let going = this.replacing(sessionId); going; going = this.replacing(sessionId)) await going
-    return next()
-  }
-
-  private replacing(sessionId: string): Promise<unknown> | undefined {
+  private noProcess(sessionId: string): Promise<unknown> | undefined {
     const restarting = this.own().restartPolicy.deferredRestarts.get(sessionId)
     if (restarting) return restarting
-    const between = this.own().processes.resuming.has(sessionId) || this.own().processes.processesClosing.has(sessionId)
-    return between && this.host.handles.has(sessionId) ? this.own().processes.resumeSession(sessionId) : undefined
+    const { resuming, processesClosing } = this.own().processes
+    if (this.host.handles.has(sessionId) && !resuming.has(sessionId) && !processesClosing.has(sessionId)) return undefined
+    return this.wake(sessionId)
+  }
+
+  private async wake(sessionId: string): Promise<void> {
+    const r = await this.own().processes.resumeSession(sessionId)
+    if (!r.resumed) throw rpcError(`Could not resume the conversation: ${r.reason ?? 'unknown reason'}`, 'session_not_found')
+    this.own().restartPolicy.applyDeferredRestart(sessionId)
   }
 
   async deliverMail(
     sessionId: string,
-    input: { text: string; quiet: boolean; line: string; label?: string; audience?: 'you' | 'centralu'; skipLine?: () => boolean; id?: string; listed?: MailInput['listed']; taken?: MailInput['taken']; unread?: MailInput['unread']; by?: MailInput['by'] },
+    input: { text: string; line: string; label?: string; audience?: 'you' | 'centralu'; skipLine?: () => boolean; id?: string; listed?: MailInput['listed']; taken?: MailInput['taken']; unread?: MailInput['unread']; by?: MailInput['by'] },
     gate: { leaving(): boolean; atRest(): boolean } = { leaving: () => false, atRest: () => true },
     late?: (e: Error) => void,
   ): Promise<void> {
@@ -442,32 +439,19 @@ export class SessionEvents {
       const { line, mail } = input.listed ? this.modules().mail.mailLine(this.notShown(sessionId, input.listed)) : { line: input.line, mail: [] }
       if (line) this.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: input.label ?? 'mail', ...(input.audience ? { audience: input.audience } : {}), text: line, ...(mail.length ? { mail } : {}) })
     }
-    if (input.quiet) {
-      await this.onceReplaced(sessionId, () => {
-        this.own().access.openSession(sessionId)
-        const handle = this.host.handles.get(sessionId)
-        if (!handle) throw rpcError('The session is not running: quiet mail waits for its next wake')
-        clear()
-        handle.send(input.text, QUIET)
-        writeLine()
-      })
-    } else {
-      const stopped = () => {
-        const { MailNotAtRest, view } = this.modules().mail
-        if (input.by && view.takesTurn(sessionId)) view.mailStopped(sessionId, 'stopped')
-        return new MailNotAtRest()
-      }
-      const asked = this.turnHooks.added(sessionId, input.by ? 'mail' : 'centralu', input.text, stopped)
-      const added = asked ? await asked : ''
-      await this.awake(sessionId, clear, (_, handle) => {
-        this.askedAt.set(sessionId, Date.now())
-        const id = input.id ?? newInputId()
-        this.noteInput(sessionId, id, input.by ?? 'centralu')
-        const taken = this.modules().mail.takeInput(handle, this.withNotices(sessionId, withHookText(input.text, added)).input, { ...(late ? { late } : {}), id, ...(input.listed ? { read: writeLine } : {}), ...(input.unread ? { unread: input.unread } : {}), taken: () => (input.taken?.(), writeLine()) })
-        this.own().apps.lateTexts.hadInput(sessionId)
-        return taken
-      })
+    const stopped = () => {
+      const { MailNotAtRest, view } = this.modules().mail
+      if (input.by && view.takesTurn(sessionId)) view.mailStopped(sessionId, 'stopped')
+      return new MailNotAtRest()
     }
+    await this.inLine(sessionId, { source: input.by ? 'mail' : 'centralu', text: input.text }, stopped, (_, handle, added) => {
+      this.askedAt.set(sessionId, Date.now())
+      const id = input.id ?? newInputId()
+      this.noteInput(sessionId, id, input.by ?? 'centralu')
+      const taken = this.modules().mail.takeInput(handle, this.withNotices(sessionId, withHookText(input.text, added)).input, { ...(late ? { late } : {}), id, ...(input.listed ? { read: writeLine } : {}), ...(input.unread ? { unread: input.unread } : {}), taken: () => (input.taken?.(), writeLine()) })
+      this.own().apps.lateTexts.hadInput(sessionId)
+      return taken
+    }, clear)
   }
 
   private notShown(sessionId: string, listed: NonNullable<MailInput['listed']>): NonNullable<MailInput['listed']> {

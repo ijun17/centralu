@@ -200,9 +200,8 @@ describe('what a session is to the delivery', () => {
     const h = handleOf(worker.id)
     const before = h.sent.length
     await w.mgr.tenure.disposeAll()
-    const input = { text: 'mail', quiet: false, line: '✉ 1 message' }
+    const input = { text: 'mail', line: '✉ 1 message' }
     await expect(w.mgr.mail.view.mailSessions().deliver(worker.id, input)).rejects.toThrow()
-    await expect(w.mgr.mail.view.mailSessions().deliver(worker.id, { ...input, quiet: true })).rejects.toThrow()
     expect(h.sent.length).toBe(before)
     expect(w.mgr.mail.view.mailSessions().receiver(worker.id)).toEqual({ kind: 'busy', why: 'turn' })
   })
@@ -219,7 +218,7 @@ describe('what a session is to the delivery', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       const late = vi.fn()
-      const delivered = w.mgr.mail.view.mailSessions().deliver(worker.id, { text: 'mail', quiet: false, line: '✉ 1 message' }, late)
+      const delivered = w.mgr.mail.view.mailSessions().deliver(worker.id, { text: 'mail', line: '✉ 1 message' }, late)
       await vi.advanceTimersByTimeAsync(MAIL_ACCEPT_MS + 1_000)
       await delivered
       observer.fail(new Error('the session closed with it queued'))
@@ -475,7 +474,7 @@ describe('a mail given to a turn that runs, to a tool that tells when it read it
 
   it('of Centralu, whose line names no mail, has its line only once it was taken: one line, also when it is given again', async () => {
     const { id, inputs } = await inTurn()
-    const note = () => w.mgr.events.deliverMail(id, { text: 'go on', quiet: false, line: 'Going on' })
+    const note = () => w.mgr.events.deliverMail(id, { text: 'go on', line: 'Going on' })
     const first = expect(note()).rejects.toThrow('the process ended')
     await settle()
     inputs[0]!.o.read?.()

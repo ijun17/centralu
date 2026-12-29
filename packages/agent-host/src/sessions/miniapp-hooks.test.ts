@@ -405,7 +405,7 @@ describe('what a mini app adds to a turn', () => {
     const { id } = await start()
     answer = () => new Promise(() => {})
     const taken = vi.fn()
-    const given = w.mgr.events.deliverMail(id, { text: 'mail', quiet: false, line: '', taken })
+    const given = w.mgr.events.deliverMail(id, { text: 'mail', line: '', taken })
     await vi.waitFor(() => expect(at('turn.start')).toHaveLength(1))
     w.mgr.inputs.interrupt(id)
     await expect(given).rejects.toMatchObject({ name: 'MailNotAtRest' })

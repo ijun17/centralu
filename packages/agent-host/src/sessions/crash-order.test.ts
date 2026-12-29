@@ -54,7 +54,7 @@ it.each<[string, 'claude' | 'codex', Step[], string[], object]>([
     const cli = tools.get(id)!
     switch (what) {
       case 'say': return void host.inputs.send(id, 'words', undefined, { fromPerson: true })
-      case 'mail': return void host.events.deliverMail(id, { text: 'a mail', quiet: false, line: '', by: 'agentMail' })
+      case 'mail': return void host.events.deliverMail(id, { text: 'a mail', line: '', by: 'agentMail' })
       case 'take': return cli.take()
       case 'end': return cli.end()
       case 'card': return cli.asks()

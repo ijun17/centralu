@@ -1,37 +1,50 @@
-import { isCommand } from '../adapters/session-kit.js'
-import { hookSession, hookText, type HookGiven, type HookPort } from './hooks.js'
-import type { SessionCore } from './session-core.js'
+type Place = { readonly left: Promise<void>; stop(): void }
 
-export type TurnHooksHost = Pick<SessionCore, 'meta'> & { readonly hook: HookPort }
+export type Turn<P> = {
+  readonly prepared: Promise<P>
+  missing(): Promise<unknown> | undefined
+  stopped(): Error
+}
 
-type Asking = { turn: Promise<string>; stop: AbortController }
+export class SessionLine {
+  private readonly lines = new Map<string, Place[]>()
 
-export class TurnHooks {
-  constructor(private readonly host: TurnHooksHost) {}
-
-  private readonly asking = new Map<string, Asking>()
-
-  asks(sessionId: string): boolean {
-    return this.asking.has(sessionId)
+  waits(sessionId: string): boolean {
+    return this.lines.has(sessionId)
   }
 
   stop(sessionId: string): boolean {
-    const asking = this.asking.get(sessionId)
-    asking?.stop.abort()
-    return this.asking.delete(sessionId)
+    const line = [...(this.lines.get(sessionId) ?? [])]
+    for (const place of line) place.stop()
+    return line.length > 0
   }
 
-  added(sessionId: string, source: HookGiven['turn.start']['source'], text: string, stopped: () => Error): Promise<string> | null {
-    const m = this.host.meta.get(sessionId)
-    const answer = m && !isCommand(text) ? this.host.hook('turn.start', hookSession(m), { source, text }) : null
-    const before = this.asking.get(sessionId)
-    if (!answer && !before) return null
-    const stop = before?.stop ?? new AbortController()
-    const stopping = new Promise<never>((_resolve, reject) => stop.signal.addEventListener('abort', () => reject(stopped()), { once: true }))
-    const turn = Promise.race([stopping, Promise.all([answer?.then((a) => hookText(a.parts)) ?? '', before?.turn]).then(([added]) => added)])
-    this.asking.set(sessionId, { turn, stop })
-    return turn.finally(() => {
-      if (this.asking.get(sessionId)?.turn === turn) this.asking.delete(sessionId)
+  take<P, T>(sessionId: string, turn: Turn<P>, handOver: (prepared: P) => T | Promise<T>): Promise<T> {
+    const line = this.lines.get(sessionId) ?? []
+    this.lines.set(sessionId, line)
+    return new Promise<T>((resolve, reject) => {
+      let left = () => {}
+      const leave = () => {
+        if (!line.includes(place)) return
+        line.splice(line.indexOf(place), 1)
+        if (line.length === 0) this.lines.delete(sessionId)
+        left()
+      }
+      const place: Place = {
+        left: new Promise((r) => (left = r)),
+        stop: () => {
+          leave()
+          reject(turn.stopped())
+        },
+      }
+      line.push(place)
+      const waitsFor = () => (line.includes(place) ? turn.missing() ?? line[line.indexOf(place) - 1]?.left : undefined)
+      const go = async () => {
+        const prepared = await turn.prepared
+        for (let going = waitsFor(); going; going = waitsFor()) await going
+        if (line.includes(place)) resolve(handOver(prepared))
+      }
+      go().catch(reject).finally(leave)
     })
   }
 }

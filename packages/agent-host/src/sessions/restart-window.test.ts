@@ -203,8 +203,29 @@ describe('a session whose process is being restarted (#2994)', () => {
       expect(started.map((h) => h.sent)).toEqual([[], ['hello']])
     })
 
+    it('what is written while it wakes arrives behind the message that woke it, in the order written', async () => {
+      const sending = [w.mgr.inputs.send(id, 'one')]
+      await reading
+      sending.push(w.mgr.events.deliverMail(id, { text: 'two', line: '' }), w.mgr.inputs.send(id, 'three'))
+      read()
+      await Promise.all(sending)
+      expect(started.map((h) => h.sent)).toEqual([['one', 'two', 'three']])
+    })
+
+    it('a Stop gives back every message that waits for the process, and the next one is sent', async () => {
+      const sent = ['one', 'two'].map((text) => expect(w.mgr.inputs.send(id, text)).rejects.toThrow('Stopped before it was sent.'))
+      await reading
+      w.mgr.inputs.interrupt(id)
+      await Promise.all(sent)
+      const next = w.mgr.inputs.send(id, 'three')
+      read()
+      await next
+      expect(started.map((h) => h.sent)).toEqual([['three']])
+      expect(w.store.messages.loadMessages(id, 10).map((m) => m.payload)).toEqual([expect.objectContaining({ text: 'three' })])
+    })
+
     const message = () => w.mgr.inputs.send(id, 'hello')
-    const mail = () => w.mgr.events.deliverMail(id, { text: 'hello', quiet: false, line: '' })
+    const mail = () => w.mgr.events.deliverMail(id, { text: 'hello', line: '' })
     const model = () => w.mgr.sessionSettings.updateSettings(id, { model: 'new' })
     it.each([
       ['a message that wakes it, then a model', message, model],

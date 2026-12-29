@@ -99,7 +99,7 @@ export class TurnContinue {
   private send(id: string, note: ContinueNote, gate: RetrySend, late?: (err: Error) => void): Promise<void> {
     const skipLine = () => !note.line || (note.cause === 'update' && this.own().tenure.leavingForUpdate())
     return this.own()
-      .events.deliverMail(id, { text: note.text, quiet: false, line: note.line, label: note.label, skipLine }, {
+      .events.deliverMail(id, { text: note.text, line: note.line, label: note.label, skipLine }, {
         leaving: () => this.own().tenure.disposing,
         atRest: () => {
           const stands = gate.live() && (note.cause === 'update' || inTurn(this.host.meta.get(id)?.state ?? 'idle') === (note.cause === 'overloaded'))

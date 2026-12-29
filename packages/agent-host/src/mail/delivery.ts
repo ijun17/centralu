@@ -20,7 +20,6 @@ export class MailNotAtRest extends Error {
 
 export type MailInput = {
   text: string
-  quiet: boolean
   line: string
   listed?: ListedMail[]
   stillGoes?: () => boolean
@@ -143,7 +142,7 @@ export class MailDelivery {
     const state = this.sessions.receiver(sessionId)
     if (state.kind !== 'ready' || state.joins) return false
     try {
-      await this.sessions.deliver(sessionId, { text, quiet: false, line: 'A reminder from Centralu' })
+      await this.sessions.deliver(sessionId, { text, line: 'A reminder from Centralu' })
       return true
     } catch (e) {
       if (!(e instanceof MailNotAtRest)) console.error(`[mail] a reminder to ${sessionId} failed: ${errorMessage(e)}`)
@@ -211,7 +210,7 @@ export class MailDelivery {
     try {
       await this.sessions.deliver(
         sessionId,
-        { text, quiet: false, line: mailLine(listed).line, listed, stillGoes: () => goes(this.sessions.receiver(sessionId)), by: items.every((i) => senderKind(i.message.sender) === 'session') ? 'agentMail' : 'person', taken, unread },
+        { text, line: mailLine(listed).line, listed, stillGoes: () => goes(this.sessions.receiver(sessionId)), by: items.every((i) => senderKind(i.message.sender) === 'session') ? 'agentMail' : 'person', taken, unread },
         (e) => console.error(`[mail] ${recipient}: the tool failed an input after it was counted as taken (${errorMessage(e)}); not given again`),
       )
     } catch (e) {

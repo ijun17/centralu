@@ -28,7 +28,7 @@ function world(handle: Partial<SessionHandle>, state = 'idle') {
   Object.assign(sessionEvents, { onEvent: (e: unknown) => void events.push(e) })
   return { sessionEvents, events, stops }
 }
-const input = { text: 'mail', quiet: false, line: '✉ 1 message' }
+const input = { text: 'mail', line: '✉ 1 message' }
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
 afterEach(() => vi.useRealTimers())
