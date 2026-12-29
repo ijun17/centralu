@@ -1,6 +1,6 @@
 import type { HostTenure } from './port.js'
 import type { SessionCore } from './session-core.js'
-import { gitBranchMerged } from '../dev-services/git-worktree.js'
+import { gitBranchMerged, gitOwnerOf } from '../dev-services/git-worktree.js'
 import type { BranchPr } from '../projects/workspace/port.js'
 import type { SessionsModules } from './other-modules.js'
 
@@ -48,17 +48,18 @@ export class MergeChecks {
   private ghAvailable = true
 
   async refreshMergedWorktrees(projectId: string): Promise<void> {
-    const cwd = this.modules().projects.registry.cwdOf(projectId)
     const trunk = this.modules().projects.registry.trunkOf(projectId) ?? 'HEAD'
     for (const m of [...this.host.meta.values()]) {
       if (this.own().tenure.disposing) return
       if (m.projectId !== projectId || !m.worktree?.base || m.worktreeMerged) continue
-      let merged = await gitBranchMerged(cwd, m.worktree.branch, m.worktree.base, trunk).catch(() => false)
+      const owner = await gitOwnerOf(m.worktree.path)
+      if (!owner) continue
+      let merged = await gitBranchMerged(owner, m.worktree.branch, m.worktree.base, trunk).catch(() => false)
       if (!merged && this.ghAvailable && !this.own().tenure.disposing) {
         const now = Date.now()
         if (this.host.meta.get(m.id) === m && now - (this.prCheckedAt.get(m.id) ?? 0) >= this.prPollMs) {
           this.prCheckedAt.set(m.id, now)
-          const pr = await (this.prLookup ?? this.modules().projects.branchPr)(cwd, m.worktree.branch, this.mergeChecksStop.signal).catch(() => null)
+          const pr = await (this.prLookup ?? this.modules().projects.branchPr)(owner, m.worktree.branch, this.mergeChecksStop.signal).catch(() => null)
           if (pr === 'unavailable') {
             this.ghAvailable = false
             console.error('[worktree] gh not found — PR detection off for this run (local merge detection unaffected)')

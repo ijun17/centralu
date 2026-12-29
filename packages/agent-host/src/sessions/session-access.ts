@@ -6,7 +6,7 @@ import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionsModules } from './other-modules.js'
 import type { SessionWorktree } from './worktree/port.js'
 
-export type SessionAccessHost = Pick<SessionCore, 'meta' | 'starting' | 'store'> & Pick<SessionTable, 'sessionOf'>
+export type SessionAccessHost = Pick<SessionCore, 'meta' | 'starting'> & Pick<SessionTable, 'sessionOf'>
 
 export type SessionAccessOwn = {
   readonly worktree: Pick<SessionWorktree, 'worktrees'>
@@ -22,17 +22,13 @@ export class SessionAccess {
   ) {}
 
   cwdFor(m: SessionInfo): string {
-    const stored = this.host.store.sessions.sessionCwd(m.id)
-    if (stored) return stored
-    const derived = m.worktree?.path ?? this.modules().projects.registry.cwdOf(m.projectId)
-    this.host.store.sessions.setSessionCwd(m.id, derived)
-    return derived
+    return m.folder ?? this.modules().projects.registry.cwdOf(m.projectId)
   }
 
   sessionsInside(folder: string): string[] {
-    const { meta, starting, store } = this.host
+    const { meta, starting } = this.host
     const root = canonicalPath(folder)
-    const there = [...meta.values()].map((s) => ({ name: s.name, cwd: store.sessions.sessionCwd(s.id) ?? s.worktree?.path }))
+    const there = [...meta.values()].map((s) => ({ name: s.name, cwd: s.folder }))
     const coming = [...starting].filter(([id, s]) => !s.ended && !meta.has(id)).map(([, s]) => ({ name: s.row?.name ?? 'New session', cwd: s.cwd }))
     return [...there, ...coming].filter(({ cwd }) => !!cwd && realOs().paths.inside(root, canonicalPath(cwd))).map((s) => s.name)
   }

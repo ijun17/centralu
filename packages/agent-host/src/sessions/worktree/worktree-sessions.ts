@@ -328,7 +328,7 @@ export class WorktreeSessions {
   worktreeCleanupBlocks(sessionId: string): boolean {
     if (this.worktreeCleanup.size === 0) return false
     if (this.worktreeCleanup.has(sessionId)) return true
-    const cwd = this.host.store.sessions.sessionCwd(sessionId) ?? this.host.meta.get(sessionId)?.worktree?.path
+    const cwd = this.host.meta.get(sessionId)?.folder
     return !!cwd && this.beingRemoved(cwd)
   }
 

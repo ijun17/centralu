@@ -292,3 +292,7 @@ export async function gitWorktreeList(repoCwd: string): Promise<WorktreeEntry[]>
   })
 }
 
+export async function gitOwnerOf(worktree: string): Promise<string | null> {
+  if (!existsSync(join(worktree, '.git'))) return null
+  return (await gitWorktreeList(worktree).catch(() => []))[0]?.path ?? null
+}

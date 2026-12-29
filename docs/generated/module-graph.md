@@ -155,7 +155,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | mail | 2 |
 | sessions | miniapps/main | 4 |
 | sessions | preferences | 1 |
-| sessions | projects | 2 |
+| sessions | projects | 3 |
 | sessions | projects/workspace | 1 |
 | sessions | sessions/archive | 7 |
 | sessions | sessions/assistant | 7 |
@@ -372,7 +372,7 @@ other's port is no cycle.
 | sessions | mcp | 2 |
 | sessions | miniapps/main port | 6 |
 | sessions | preferences port | 1 |
-| sessions | projects port | 4 |
+| sessions | projects port | 5 |
 | sessions | projects/workspace port | 1 |
 | sessions | sessions port | 22 |
 | sessions | sessions/archive port | 6 |

@@ -26,13 +26,13 @@ import {
 import { DirWatchers, type WatchHolder } from '../../dev-services/watch.js'
 import { invalidateFileIndex, filesEndingWith, searchFiles, type FileHit } from '../../dev-services/file-search.js'
 import { attachCommitSessions } from '../../dev-services/git-attrib.js'
-import { pathParts } from '../../dev-services/path-guard.js'
+import { folderMissing, pathParts } from '../../dev-services/path-guard.js'
 import type { Store } from '../../dev-services/store.js'
 
 export type ProjectFilesHost = {
   rootOf(projectId: string | null): string
   trusted(projectId: string | null): boolean
-  session(sessionId: string): Pick<SessionInfo, 'name' | 'projectId' | 'worktree'> | undefined
+  session(sessionId: string): Pick<SessionInfo, 'name' | 'projectId' | 'folder' | 'worktree'> | undefined
   readonly store: Pick<Store, 'sessions' | 'trash'>
   emit(e: NormalizedEvent): void
 }
@@ -133,12 +133,12 @@ export class ProjectFiles {
   forgetWatchHolder(holder: WatchHolder): void {
     this.watchers.forgetHolder(holder)
   }
-  readTextFile(projectId: string, path: string, sessionId?: string) {
-    return readTextFile(this.folderOf(projectId, sessionId), path)
+  async readTextFile(projectId: string, path: string, sessionId?: string) {
+    return readTextFile(await this.folderOf(projectId, sessionId), path)
   }
 
   async filesExist(projectId: string, paths: readonly string[], sessionId?: string): Promise<{ exists: boolean[] }> {
-    const folder = this.folderOf(projectId, sessionId)
+    const folder = await this.folderOf(projectId, sessionId)
     const exists = await Promise.all(paths.map((p) => isFileIn(folder, p)))
     const missing = paths.filter((_, i) => !exists[i])
     if (missing.length === 0) return { exists }
@@ -148,12 +148,12 @@ export class ProjectFiles {
     return { exists: exists.map((found) => found || (tails[next++] ?? false)) }
   }
 
-  private folderOf(projectId: string, sessionId: string | undefined): string {
+  async folderOf(projectId: string, sessionId: string | undefined): Promise<string> {
     if (sessionId === undefined) return this.host.rootOf(projectId)
     const m = this.host.session(sessionId)
     if (!m) throw sessionNotFound(sessionId)
     if (m.projectId !== projectId) throw rpcError(`Session ${sessionId} is not a session of this project`)
-    return m.worktree?.path ?? this.host.rootOf(projectId)
+    return m.folder && (m.worktree || !(await folderMissing(m.folder))) ? m.folder : this.host.rootOf(projectId)
   }
 
   moveEntry(projectId: string, from: string, toDir: string) {
@@ -162,10 +162,10 @@ export class ProjectFiles {
   importFile(projectId: string, toDir: string, name: string, dataBase64: string) {
     return importFile(this.host.rootOf(projectId), toDir, name, Buffer.from(dataBase64, 'base64'))
   }
-  resolveFile(projectId: string, path: string, purpose?: FsResolvePurpose, sessionId?: string) {
+  async resolveFile(projectId: string, path: string, purpose?: FsResolvePurpose, sessionId?: string) {
     if (sessionId !== undefined && (purpose === 'trash' || purpose === 'project'))
       throw rpcError(`A session's folder is not resolved for ${purpose}`)
-    if (sessionId !== undefined) return resolveTarget(this.folderOf(projectId, sessionId), path)
+    if (sessionId !== undefined) return resolveTarget(await this.folderOf(projectId, sessionId), path)
     const root = this.host.rootOf(projectId)
     if (purpose === 'project' || (purpose === undefined && pathParts(root, path).length === 0)) return resolveProjectFolder(root)
     return purpose === 'trash' ? resolveEntry(root, path) : resolveTarget(root, path)

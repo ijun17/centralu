@@ -1,7 +1,7 @@
 import type { SessionHandoff, SessionWorktree } from '../sub-modules.js'
 import { errorMessage, isAssistantKind, type SessionInfo, type TrashedSession } from '@cc/protocol'
 import { clearAttachments } from '../../dev-services/attachments.js'
-import { gitWorktreeRemove } from '../../dev-services/git-worktree.js'
+import { gitOwnerOf, gitWorktreeRemove } from '../../dev-services/git-worktree.js'
 import { realOs } from '../../os/real.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { isAssistantAgentFolder } from '../../data-dir.js'
@@ -35,9 +35,9 @@ export class SessionPurge {
       const t = this.host.store.trash.trashedSession(sessionId)
       if (!t) throw rpcError(`Not in the session archive: ${sessionId}`, 'session_not_found')
       const { session: s, record } = t
-      const cwd = this.host.store.sessions.sessionCwd(sessionId) ?? s.worktree?.path ?? record.projectPath
+      const cwd = s.folder ?? record.projectPath
       const worktree = record.removeWorktree && record.projectPath ? s.worktree : null
-      if (worktree && record.projectPath) await this.removeWorktree(sessionId, record.projectPath, worktree.path)
+      if (worktree && record.projectPath) await this.removeWorktree(sessionId, (await gitOwnerOf(worktree.path)) ?? record.projectPath, worktree.path)
       await this.removeConversation(s, cwd).catch((e: unknown) => {
         if (!worktree) throw e
         throw rpcError(`The worktree at ${worktree.path} is deleted, but the conversation is not: ${errorMessage(e).trim()}. This entry stays in the session archive; delete it again to finish.`)

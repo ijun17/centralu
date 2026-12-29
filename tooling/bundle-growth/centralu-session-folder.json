@@ -1,0 +1,4 @@
+{
+  "bytes": 100,
+  "reason": "A session carries its folder (#3444): one field in the session's summary, its use in the one selector, and the session's id in the @ search. Measured 2,030,180 B, 10 B over the ceiling of 2,030,170 B (Windows production build). No dependency; lazy loading would not lower the total, which counts every chunk."
+}

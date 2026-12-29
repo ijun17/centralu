@@ -107,12 +107,12 @@ export function useAutocomplete({
     () => {
       const { fileKey: key, fileQuery: query } = wanted.current
       if (key === null || query === null) return null
-      return platform.files.search({ projectId, query, limit: 20 }).then(
+      return platform.files.search({ projectId, sessionId, query, limit: 20 }).then(
         (list) => ({ key, projectId, query, list, error: null }),
         (e: unknown) => ({ key, projectId, query, list: [], error: loadErrorText(e) }),
       )
     },
-    [platform, projectId],
+    [platform, projectId, sessionId],
     [fileKey],
   )
   useEffect(() => {

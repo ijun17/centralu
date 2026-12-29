@@ -69,6 +69,7 @@ export const SessionInfo = z.object({
     })
     .nullable()
     .default(null),
+  folder: z.string().nullable().optional(),
   worktreeMerged: z.boolean().default(false),
   worktreePr: z
     .object({ number: z.number(), state: z.enum(['open', 'merged', 'closed']), url: z.string() })

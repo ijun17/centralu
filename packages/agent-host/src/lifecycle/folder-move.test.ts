@@ -84,9 +84,11 @@ const ocRows = () => {
   }
 }
 
+const storedFolder = (id: string) => store.sessions.folders().find((f) => f.id === id)?.cwd
+
 const state = () => ({
   dataFolders: os.files.readdirSync(data).sort(),
-  cwds: ['assistant', 'child', 'other', 'lookalike'].map((id) => store.sessions.sessionCwd(id)),
+  cwds: ['assistant', 'child', 'other', 'lookalike'].map((id) => storedFolder(id)),
   touched: store.sessions.getTouchedPaths('child'),
   claudeOld: read(join(claudeDir(oldHome()), 'assistant-ext.jsonl')),
   claudeNew: read(join(claudeDir(newHome()), 'assistant-ext.jsonl')),
@@ -315,7 +317,7 @@ describe('the folder move (#2532)', () => {
     expect((await moveAssistantFolders(deps())).kind).toBe('moved')
     const rows = new Map(ocRows().map((r) => [r.id, r.directory]))
     for (const [id, , to] of forms()) {
-      expect(store.sessions.sessionCwd(id!), id).toBe(to)
+      expect(storedFolder(id!), id).toBe(to)
       expect(rows.get(`form-${id}`), id).toBe(slash(to!))
     }
   })
@@ -329,7 +331,7 @@ describe('the folder move (#2532)', () => {
     db.prepare(`UPDATE session SET directory = ? WHERE id = 'o1'`).run(slash(through(oldChild())))
     db.close()
     expect((await moveAssistantFolders(deps())).kind).toBe('moved')
-    expect(store.sessions.sessionCwd('child')).toBe(newChild())
+    expect(storedFolder('child')).toBe(newChild())
     expect(ocRows()).toEqual(moved().opencode)
   })
 

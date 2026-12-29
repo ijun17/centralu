@@ -214,6 +214,19 @@ describe('worktree sessions: deletion and recovery', () => {
     expect(readFileSync(join(s.worktree!.path, 'vendor', 'deep', 'blob.bin'), 'utf8')).toBe('payload\n')
   })
 
+  it('an archived worktree is removed from its own repository after its project got a new clone (#3372)', async () => {
+    const s = await create(true)
+    const path = s.worktree!.path
+    const clone = join(root, 'clone')
+    execFileSync('git', ['clone', '-q', repo, clone], { cwd: root })
+    await wtRpc('projects.setFolder', { projectId: project.id, path: clone })
+    await wtRpc('agents.deleteSession', { sessionId: s.id, deleteWorktree: true })
+    await wtMgr.archive.purgeSession(s.id)
+    expect(existsSync(path)).toBe(false)
+    expect(execFileSync('git', ['worktree', 'list'], { cwd: repo, encoding: 'utf8' })).not.toContain(s.worktree!.branch)
+    expect(store.trash.isTrashed(s.id)).toBe(false)
+  })
+
   it('a session with an unmerged worktree child can be deleted, and the child stays with its worktree', async () => {
     const parent = await create(false)
     const worked = await wtMgr.starts.createSession({

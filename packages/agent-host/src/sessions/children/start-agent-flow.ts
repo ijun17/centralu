@@ -117,7 +117,7 @@ export class AgentStartFlow {
 
     const scratch = project.id === ASSISTANT_PLACE ? newAssistantAgentFolder() : null
     const home = project.id === caller.projectId
-    const cwd = scratch ?? (worktree || !home ? project.path : (this.host.store.sessions.sessionCwd(callerId) ?? caller.worktree?.path ?? project.path))
+    const cwd = scratch ?? (worktree || !home ? project.path : (caller.folder ?? project.path))
     let child: SessionInfo
     let setupProblems: string[] = []
     let forkNote: string | undefined

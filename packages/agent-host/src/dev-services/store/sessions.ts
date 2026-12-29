@@ -10,8 +10,8 @@ export class SessionRecords {
   upsertSession(s: SessionInfo): void {
     this.db
       .prepare(
-        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, parent_session_id, scope_session_ids, role_append, miniapp_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred, turn_by, turn_by_seq)
-         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, 'auto', @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred, @turnBy, (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = @id))
+        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, cwd, parent_session_id, scope_session_ids, role_append, miniapp_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred, turn_by, turn_by_seq)
+         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, 'auto', @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @folder, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred, @turnBy, (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = @id))
          ON CONFLICT(id) DO UPDATE SET
            tool = excluded.tool,
            external_id = excluded.external_id, name = excluded.name, auto_named = excluded.auto_named,
@@ -46,6 +46,7 @@ export class SessionRecords {
         worktreePath: s.worktree?.path ?? null,
         worktreeBranch: s.worktree?.branch ?? null,
         worktreeBase: s.worktree?.base ?? null,
+        folder: s.folder ?? null,
         parentSessionId: s.parentSessionId ?? null,
         scopeSessionIds: s.scopeSessionIds ? JSON.stringify(s.scopeSessionIds) : null,
         roleAppend: s.roleAppend ?? null,
@@ -104,6 +105,7 @@ export class SessionRecords {
                 s.model, s.effort, s.verbosity, s.service_tier as serviceTier, s.imported_from as importedFrom,
                 s.worktree_path as worktreePath, s.worktree_branch as worktreeBranch,
                 s.worktree_base as worktreeBase,
+                COALESCE(s.cwd, s.worktree_path, (SELECT path FROM projects p WHERE p.id = s.project_id)) as folder,
                 s.parent_session_id as parentSessionId,
                 s.scope_session_ids as scopeSessionIdsJson, s.role_append as roleAppend, s.miniapp_id as appId,
                 s.asked_by_session_id as askedBy,
@@ -164,11 +166,6 @@ export class SessionRecords {
         turnBy: turnBySeq === r.lastSeq ? (TurnBy.safeParse(turnByValue).data ?? null) : null,
       }),
     )
-  }
-
-  sessionCwd(sessionId: string): string | null {
-    const row = this.db.prepare<unknown[], { cwd: string | null }>(`SELECT cwd FROM sessions WHERE id = ?`).get(sessionId)
-    return row?.cwd ?? null
   }
 
   setSessionCwd(sessionId: string, cwd: string): void {

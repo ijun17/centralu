@@ -48,7 +48,7 @@ test('a window on an older host draws its sessions and a conversation without cr
       if (f.kind === 'event') older = { ...f, event: withoutDefaultedFields(NormalizedEvent, f.event) }
       const method = f.kind === 'res' && f.ok && f.id ? methods.get(f.id) : undefined
       if (method) older = { ...f, result: withoutDefaultedFields(RpcMethods[method].result, f.result) }
-      const after = JSON.stringify(older, (key, value: unknown) => (key === 'lastError' || key === 'chainFirst' ? undefined : value))
+      const after = JSON.stringify(older, (key, value: unknown) => (key === 'lastError' || key === 'chainFirst' || key === 'folder' ? undefined : value))
       if (after !== before) stripped.add(method ?? String(f.kind))
       route.send(after)
     })

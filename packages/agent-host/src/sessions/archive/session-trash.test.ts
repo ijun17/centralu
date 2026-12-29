@@ -122,7 +122,7 @@ describe('purging a session for good', () => {
     const calls: string[] = []
     const deleteExternalConversation = vi.fn(async () => {})
     const session = {
-      id, tool: 'claude', externalId: o.externalId === undefined ? 'ext-1' : o.externalId, importedFrom: null,
+      id, tool: 'claude', externalId: o.externalId === undefined ? 'ext-1' : o.externalId, importedFrom: null, folder: join(data, 'cwd'),
       worktree: o.worktree ? { path: join(data, 'gone-worktree'), branch: 'b' } : null,
     } as unknown as SessionInfo
     const table = new SessionTable()
@@ -137,7 +137,6 @@ describe('purging a session for good', () => {
       adapters: new Map<string, AgentAdapter>(o.adapter === 'gone' ? [] : [['claude', (o.adapter === false ? {} : { deleteExternalConversation }) as unknown as AgentAdapter]]),
       store: {
         trash: { trashedSession: () => ({ session, record }), purgeSession: async () => void calls.push('rows') },
-        sessions: { sessionCwd: () => join(data, 'cwd') },
         settings: { deleteAppSetting: (k: string) => calls.push(`setting:${k}`) },
       },
     }

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SessionInfo } from '@cc/protocol'
 import { itSymlink, linkDir } from '../../link.test-helpers.js'
-import { create, events, project, repo, root, store, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRpc } from './manager-worktree.test-helpers.js'
+import { adapter, create, events, project, repo, root, store, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRpc } from './manager-worktree.test-helpers.js'
 
 useWorktreeWorld()
 
@@ -236,6 +236,48 @@ describe('worktree sessions: provisioning and merges', () => {
     after = wtMgr.table.listSessions().find((x) => x.id === s.id)!
     expect(after.worktreeMerged).toBe(true)
     expect(events.filter((e) => e.type === 'worktree_pr' && e.sessionId === s.id).length).toBe(2)
+  })
+
+  it('asks the repository of the worktree, not the clone its project moved to: no merge that is not one (#3444)', async () => {
+    const s = (await wtRpc('agents.createSession', {
+      projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat/same-name',
+    })) as SessionInfo
+    const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd })
+    const clone = join(root, 'clone')
+    git(root, 'clone', '-q', repo, clone)
+    git(clone, 'commit', '-q', '--allow-empty', '-m', 'next')
+    git(clone, 'branch', 'feat/same-name')
+    await wtRpc('projects.setFolder', { projectId: project.id, path: clone })
+
+    const askedIn: string[] = []
+    wtMgr.merges.prPollMs = 0
+    wtMgr.merges.prLookup = async (cwd) => (askedIn.push(realpathSync.native(cwd)), null)
+    await wtMgr.merges.refreshMergedWorktrees(project.id)
+
+    expect(wtMgr.table.sessionOf(s.id).worktreeMerged).toBe(false)
+    expect(askedIn).toEqual([realpathSync.native(repo)])
+  })
+
+  it('starts no gh for a project whose folder is gone, so pull requests stay on for the others (#3373)', async () => {
+    await create(true)
+    renameSync(repo, `${repo}-away`)
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    wtMgr.merges.prLookup = null
+    await wtMgr.merges.refreshMergedWorktrees(project.id)
+    const lines = said.mock.calls.map(String)
+    said.mockRestore()
+    expect(lines.filter((l) => l.includes('gh not found'))).toEqual([])
+  })
+
+  it("credits a commit whose hash is not shown to the worktree's newest one, not the project's", async () => {
+    const s = await create(true)
+    const wt = s.worktree!.path
+    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'mine'], { cwd: wt })
+    const head = (cwd: string) => execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim()
+    adapter.last!.emitEvent({ type: 'tool_call', sessionId: s.id, callId: 'c1', input: {}, summary: { tool: 'Bash', title: 'git commit -qm mine', paths: [] } })
+    adapter.last!.emitEvent({ type: 'tool_result', sessionId: s.id, callId: 'c1', ok: true, summary: '' })
+    await vi.waitFor(() => expect(store.sessions.commitSessions(project.id)).toEqual([{ sha: head(wt), sessionId: s.id }]))
+    expect(head(wt)).not.toBe(head(repo))
   })
 
   it('a reorder during a merge sweep checks each session once (#1143: the sessions are sorted in place)', async () => {

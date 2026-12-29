@@ -6,6 +6,7 @@ import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 class Handle implements SessionHandle {
@@ -470,7 +471,9 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
   it('a worktree session deleted while checking its PR does not leave behind a row with no id', async () => {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    mgr.table.writeSession(mgr.table.sessionOf(s.id), { worktree: { path: tmpdir(), branch: 'centralu/x', base: 'main' } })
+    const path = tempRoot('cc-lifecycle-wt-')
+    fixtureGit(path, ['init', '-q'])
+    mgr.table.writeSession(mgr.table.sessionOf(s.id), { worktree: { path, branch: 'centralu/x', base: 'main' } })
     mgr.merges.prLookup = async () => {
       await rpc('agents.deleteSession', { sessionId: s.id })
       return { number: 7, state: 'merged', url: 'u', headOid: 'abc' }
@@ -479,6 +482,7 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     await mgr.merges.refreshMergedWorktrees(p.id)
     expect(mgr.table.listSessions().every((x) => typeof x.id === 'string')).toBe(true)
     expect(mgr.table.meta.has(s.id)).toBe(false)
+    await removeTree(path)
   })
 })
 

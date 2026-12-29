@@ -157,6 +157,7 @@ export class SessionStarts {
       serviceTier: params.serviceTier ?? null,
       importedFrom: params.resumeExternalId ?? null,
       worktree: null,
+      folder: params.cwd,
       parentSessionId: null,
       ...(params.fromHub ? { startedFromHub: true } : {}),
       ...sessionLiveDefaults(),
@@ -184,7 +185,7 @@ export class SessionStarts {
     start.cwd = cwd
     if (worktree) {
       const name = params.worktreeBranch ? worktree.branch : (prompted ?? worktree.branch)
-      Object.assign(info, { worktree, parentSessionId: params.askedBy ?? null, name, autoNamed: !params.worktreeBranch })
+      Object.assign(info, { worktree, folder: cwd, parentSessionId: params.askedBy ?? null, name, autoNamed: !params.worktreeBranch })
     }
 
     info.level = from ? (from.level ?? null) : levelAtStart(info, this.host.meta)
@@ -220,7 +221,6 @@ export class SessionStarts {
           if (noCodeIntelligence) this.host.store.settings.setAppSetting(codeIntelligenceKey(id), 'off')
           if (params.fromHub) this.host.store.settings.setAppSetting(startedFromHubKey(id), 'true')
           if (params.fromHub && params.startedByHub) recordStartingHub(this.host.store.settings, id, params.startedByHub)
-          this.host.store.sessions.setSessionCwd(id, cwd)
         },
         lateEnded: async () => {
           await discard().catch((e: unknown) => console.error(`[agent-host] the worktree of ${id.slice(0, 8)}, which did not start, could not be removed: ${errorMessage(e)}`))
