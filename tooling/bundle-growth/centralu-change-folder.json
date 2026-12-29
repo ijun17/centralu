@@ -1,0 +1,4 @@
+{
+  "bytes": 100,
+  "reason": "A project's menu changes its folder while the folder is there (#3383): one menu item, and the picker's state in the store because two places open it. Measured 2,026,151 B against main's 2,025,713 B (f377bb863), +438 B, 81 B over the ceiling of 2,026,070 B (Windows production build). Plain code with no dependency; lazy loading would not lower the total, which counts every chunk."
+}
