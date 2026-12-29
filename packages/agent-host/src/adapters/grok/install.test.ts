@@ -83,9 +83,9 @@ describe('the Grok Build line', () => {
   it('starts its ACP server outside a shared leader, and nothing when it is not installed', async () => {
     const os = memoryOs({ as: 'posix' })
     os.env.set('PATH', '/usr/local/bin')
-    expect(await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work' })).toBeNull()
+    expect(await grokProfile({ os }).launch({ cwd: '/work' })).toBeNull()
     grokAt(os, '/home/person/.grok/bin/grok')
-    expect(await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work' })).toMatchObject({ command: '/home/person/.grok/bin/grok', args: ['agent', '--no-leader', 'stdio'] })
+    expect(await grokProfile({ os }).launch({ cwd: '/work' })).toMatchObject({ command: '/home/person/.grok/bin/grok', args: ['agent', '--no-leader', 'stdio'] })
   })
 
   it.each([
@@ -97,14 +97,14 @@ describe('the Grok Build line', () => {
   ] as const)('a project trusted %s, reading no setting files %s, passes Grok %o', async (projectTrusted, noSettingFiles, env) => {
     const os = memoryOs({ as: 'posix' })
     grokAt(os, '/home/person/.grok/bin/grok')
-    const launch = await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', projectTrusted, noSettingFiles })
+    const launch = await grokProfile({ os }).launch({ cwd: '/work', projectTrusted, noSettingFiles })
     expect(launch?.env).toEqual({ ...env, GROK_FOLLOW_UP_BEHAVIOR: 'steer' })
   })
 
   it('passes the share to compact at as a whole percent, and nothing when Centralu does not set it', async () => {
     const os = memoryOs({ as: 'posix' })
     grokAt(os, '/home/person/.grok/bin/grok')
-    const point = async (more: object) => (await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', ...more }))?.env?.GROK_AUTO_COMPACT_THRESHOLD_PERCENT
+    const point = async (more: object) => (await grokProfile({ os }).launch({ cwd: '/work', ...more }))?.env?.GROK_AUTO_COMPACT_THRESHOLD_PERCENT
     expect(await point({ autoCompactTokens: 145_000, autoCompactShare: 0.29 })).toBe('29')
     expect(await point({})).toBeUndefined()
   })

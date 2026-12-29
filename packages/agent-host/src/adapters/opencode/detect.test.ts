@@ -46,7 +46,7 @@ describe('what OpenCode is started with', () => {
     [true, true, { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }],
     [false, true, { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }],
   ] as const)('a project trusted %s, reading no setting files %s, gets %o', async (projectTrusted, noSettingFiles, env) => {
-    const launch = await openCodeProfile().launch({ sessionId: 's1', cwd: '/work', projectTrusted, noSettingFiles })
+    const launch = await openCodeProfile().launch({ cwd: '/work', projectTrusted, noSettingFiles })
     expect(launch?.env).toEqual(env)
   })
 })
@@ -59,7 +59,7 @@ describe('OpenCode 2, which has another agent protocol (#3397)', () => {
     cli.version = version
     const profile = openCodeProfile()
     expect(await profile.detect()).toEqual({ tool: 'opencode', installed: false, loggedIn: false, detail: NOT_YET, setup: { state: 'not_installed', install: 'terminal', signIn: 'none' } })
-    await expect(profile.launch({ sessionId: 's1', cwd: '/work' })).rejects.toThrow(NOT_YET)
+    await expect(profile.launch({ cwd: '/work' })).rejects.toThrow(NOT_YET)
     expect(await profile.localUsage!()).toEqual({})
     expect(new Set(cli.ran)).toEqual(new Set(['--version']))
   })
@@ -76,7 +76,7 @@ describe('OpenCode 2, which has another agent protocol (#3397)', () => {
   it.each(['1.20.0', '12.0.0'])('%s is not taken for version 2', async (version) => {
     cli.version = version
     const profile = openCodeProfile()
-    expect(await profile.launch({ sessionId: 's1', cwd: '/work' })).not.toBeNull()
+    expect(await profile.launch({ cwd: '/work' })).not.toBeNull()
     await profile.localUsage!()
     expect(cli.ran).toEqual(['--version', 'stats'])
   })

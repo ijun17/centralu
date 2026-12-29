@@ -48,13 +48,12 @@ export class AcpConnection {
     private readonly proc: AgentProcess,
     private readonly handlers: AcpConnectionHandlers,
     private readonly label: string,
-    stderrLine?: (line: string) => string | null,
   ) {
     proc.on('error', (err) => this.finish(null, new Error(`${label} failed to start: ${err.message}`)))
     proc.stdin.on('error', () => {})
     const lines = lineSplitter((line) => this.onLine(line))
     proc.stdout.on('data', (chunk: Buffer | string) => lines.push(chunk))
-    logToolStderr(proc, label, stderrLine)
+    logToolStderr(proc, label)
     if (handlers.onStderrLine) {
       const errors = lineSplitter((line) => handlers.onStderrLine?.(line))
       proc.stderr?.on('data', (chunk: Buffer | string) => errors.push(chunk))
@@ -137,10 +136,6 @@ export class AcpConnection {
     if (this.closed) return
     const line = JSON.stringify(obj)
     this.proc.stdin.write(line + '\n')
-  }
-
-  failPending(error: Error): void {
-    this.pending.rejectAll(error)
   }
 
   close(): void {

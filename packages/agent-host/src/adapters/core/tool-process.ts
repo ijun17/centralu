@@ -48,45 +48,15 @@ const STOP_GRACE_MS = 2_000
 export type ToolStart = {
   sessionId?: string
   spawn?: (spec: LocalSpawnSpec) => AgentProcess
-  stderrLine?: (line: string) => string | null
 }
 
 export function startToolProcess(spec: LocalSpawnSpec, how: ToolStart = {}): AgentProcess {
   const plain: AgentSpawnSpec = { command: spec.command, args: spec.args, env: spec.env, ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }), ...(spec.opensBrowser ? { opensBrowser: true } : {}) }
   const proc = (how.spawn ?? spawnLocalAgent)({ ...plain, ...(spec.signal ? { signal: spec.signal } : {}), endsWithHost: true })
-  if (how.stderrLine) redactStderrTail(proc, how.stderrLine)
   return how.sessionId ? tapSessionProcess(proc, how.sessionId) : proc
 }
 
-function redactStderrTail(proc: AgentProcess, line: (line: string) => string | null): void {
-  const tail = proc.stderrTail?.bind(proc)
-  if (!tail) return
-  Object.defineProperty(proc, 'stderrTail', {
-    configurable: true,
-    writable: true,
-    value: (): string => redactLines(tail(), line),
-  })
-}
-
-export function redactLines(text: string, line: (line: string) => string | null): string {
-  return text
-    .split('\n')
-    .flatMap((l) => {
-      const kept = line(l)
-      return kept === null ? [] : [kept]
-    })
-    .join('\n')
-}
-
-export function logToolStderr(proc: AgentProcess, label: string, line?: (line: string) => string | null): void {
-  if (line) {
-    const lines = lineSplitter((l) => {
-      const kept = line(l)?.trim()
-      if (kept) console.error(`[${label}]`, kept.slice(0, 500))
-    })
-    proc.stderr?.on('data', (d: Buffer | string) => lines.push(d))
-    return
-  }
+export function logToolStderr(proc: AgentProcess, label: string): void {
   proc.stderr?.on('data', (d) => {
     const s = String(d).trim()
     if (s) console.error(`[${label}]`, s.slice(0, 500))

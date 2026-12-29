@@ -7,17 +7,18 @@ import type { AgentSpawnSpec, CreateSessionOpts, EventSink, OpenedWith, SessionH
 import { CoreSession } from '../core/ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from '../core/seam.js'
 import { conversationGone, type ToolStart } from '../core/tool-process.js'
+import { imageEventFromDisk } from '../images.js'
 import { askRefused, CardIds, isCommand, PendingCards } from '../session-kit.js'
 import { followCentraluCalls } from '../tool-titles.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { ChildSessions } from './children.js'
 import { KNOWN_UPDATES } from './known-updates.js'
-import { acpFailure, acpSignedOut, limitEnding, refusedEnding } from './failure.js'
+import { acpFailure, limitEnding, refusedEnding } from './failure.js'
 import { currentEffortOf, currentModelOf, effortOptionOf } from './models.js'
-import { editPaths, firstContentText, optionLabel, optionOf, selected } from './permission-options.js'
+import { optionOf, selected } from './permission-options.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
-import { readNotice, readToolCall, type AcpToolShape, type AgentTurn, type ModelAnswer, type Refusal, type SignInWanted } from './profile.js'
+import { readNotice, readToolCall, type AcpToolShape, type AgentTurn, type ModelAnswer, type Refusal } from './profile.js'
 import { KEPT_REPLAY_LINES, ReplayedHistory } from './history.js'
 import type { HistoryMessage } from '../contract.js'
 import { addTokens, NO_TOKENS } from '../token-usage.js'
@@ -33,7 +34,6 @@ import {
   type ReadUpdate,
   SessionList,
   RequestPermission,
-  type PermissionOption,
   type PermissionOutcome,
   type ToolCallFields,
 } from './wire.js'
@@ -49,7 +49,6 @@ export type AcpSessionDeps = {
   infersCompaction?: boolean
   compactShare?: number
   shape?: AcpToolShape
-  signInWanted?: SignInWanted
   capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool' | 'midTurnInput'>
   replays?: { keep(externalId: string, lines: HistoryMessage[]): void; drop(externalId: string, lines: HistoryMessage[]): void }
 }
@@ -151,7 +150,6 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     } finally {
       this.opts.apps?.close()
       this.wire.dropReplay()
-      await this.wire.removeSignInWatch()
       await this.wire.kept()
     }
   }
@@ -160,7 +158,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
 class AcpWire implements ToolWire {
   readonly label: string
   readonly install?: string
-  readonly turns: ToolWire['turns']
+  readonly turns = { interruptEndsProcess: false }
   readonly launch: ToolWire['launch']
   commands: { name: string; description?: string; argumentHint?: string }[] = []
   private io!: CoreIo
@@ -171,8 +169,6 @@ class AcpWire implements ToolWire {
   private readonly unmapped: UnmappedTypes
   private readonly questions = new PendingCards<QuestionCard>()
   readonly questionOpen = () => this.questions.size > 0
-  private readonly allowedEdits: { callId: string; paths: string[] }[] = []
-  private readonly folded = new Map<string, string>()
   private readonly cardIds = new CardIds()
   private turn: Turn | null = null
   agentRuns: string | null = null
@@ -191,7 +187,6 @@ class AcpWire implements ToolWire {
   private costSoFar: number | null = null
 
   private opening: string | null = null
-  private opened = false
   private openedSettings: ToolSettings | null = null
   private readonly current: ToolSettings = { model: null, effort: null }
   private windows: ReadonlyMap<string, number> = new Map()
@@ -207,23 +202,10 @@ class AcpWire implements ToolWire {
   ) {
     this.label = deps.label
     if (deps.install !== undefined) this.install = deps.install
-    this.turns = {
-      interruptEndsProcess: false,
-      ...(deps.shape?.interruptForInput ? { interruptForInput: true } : {}),
-    }
     this.launch = async () => deps.spec
     this.normalizer = new AcpNormalizer(opts.sessionId, deps.shape?.mcpCallOf)
     this.children = new ChildSessions(opts.sessionId, deps.shape)
     this.unmapped = new UnmappedTypes(deps.label, opts.sessionId, new Set([...KNOWN_UPDATES, ...(deps.shape?.ownNotifications ?? [])]))
-    deps.signInWanted?.watch(() => this.signInWanted())
-  }
-
-  private signInWanted(): void {
-    const conn = this.conn as AcpConnection | undefined
-    if (!conn || conn.isClosed) return
-    const error = this.signedOut()
-    if (this.opened) void conn.dispose(500)
-    conn.failPending(error)
   }
 
   dropReplay(): void {
@@ -233,10 +215,6 @@ class AcpWire implements ToolWire {
 
   kept(): Promise<void> {
     return this.keeping
-  }
-
-  async removeSignInWatch(): Promise<void> {
-    await this.deps.signInWanted?.remove()
   }
 
   private get sessionId(): string {
@@ -341,7 +319,6 @@ class AcpWire implements ToolWire {
 
   async open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }> {
     this.io = io
-    this.opened = false
     this.conn = new AcpConnection(
       io.process,
       {
@@ -351,7 +328,6 @@ class AcpWire implements ToolWire {
         ...(this.deps.shape?.refusalOf ? { onStderrLine: (line: string) => this.onStderrLine(line) } : {}),
       },
       this.label,
-      this.deps.shape?.stderrLine?.bind(this.deps.shape),
     )
     try {
       const init = InitializeResult.parse(await this.conn.request('initialize', { ...INITIALIZE_PARAMS, clientCapabilities: { ...INITIALIZE_PARAMS.clientCapabilities, ...this.deps.shape?.clientCapabilities } }, 60_000))
@@ -404,7 +380,6 @@ class AcpWire implements ToolWire {
         this.opts.runningCost?.keep(0)
       }
       if (this.deps.shape?.supportsModelOption) await this.applySettings(resume ? this.openedWith : null)
-      this.opened = true
       return { externalId: this.conversation }
     } catch (err) {
       throw this.openError(err)
@@ -418,10 +393,6 @@ class AcpWire implements ToolWire {
     const listed = await listAllPages(page, shape?.listPartial).catch(() => null)
     if (!listed?.complete || listed.sessions.some((s) => s.sessionId === id)) return err
     return conversationGone(this.label)
-  }
-
-  private signedOut(): Error {
-    return acpSignedOut(this.deps)
   }
 
   private openError(err: unknown): Error {
@@ -482,7 +453,7 @@ class AcpWire implements ToolWire {
     const opens = this.turn?.input?.id === id
     if (!opens && !this.askable(this.turn)) return void this.prompts.delete(id)
     const steer = this.deps.shape?.steer
-    if (opens || !steer) this.noteRead(id)
+    if (opens || !(steer || this.deps.shape?.joinedPromptTakesOver)) this.noteRead(id)
     else this.prompts.set(id, 'unread')
     this.lead = null
     const answered = (answer: unknown) => this.answered(id, answer)
@@ -492,10 +463,19 @@ class AcpWire implements ToolWire {
   }
 
   private answered(id: string, answer: unknown): void {
+    const takesOver = this.deps.shape?.joinedPromptTakesOver
+    if (takesOver && !(answer instanceof Error && (this.holds(id) || this.conn.isClosed))) this.noteTakenOver(id)
     const unread = this.holds(id)
     this.prompts.delete(id)
-    if (unread) this.io.inputReturned(id)
-    else if (this.turn?.input && !this.any('read')) this.settle(this.turn, answer)
+    if (unread) return void ((!takesOver || this.turn?.core.stopAsked) && this.io.inputReturned(id))
+    if (this.turn?.input && !this.any('read')) return this.settle(this.turn, answer)
+    const { data } = PromptResult.safeParse(takesOver && answer)
+    if (data && this.turn) this.emitAll(this.endEvents(data, this.turn), this.turn)
+  }
+
+  private noteTakenOver(id: string): void {
+    const next = [...this.prompts.keys()].find((joined) => joined !== id && this.holds(joined))
+    for (const taken of [id, next]) if (taken && this.holds(taken)) this.noteRead(taken)
   }
 
   private settle(turn: Turn, answer: unknown): void {
@@ -503,9 +483,6 @@ class AcpWire implements ToolWire {
     const { data: result, error: how } = answer instanceof Error ? { error: answer } : PromptResult.safeParse(answer)
     if (!how) return core.end(refusal ? refusedEnding(refusal, core.stopAsked) : this.endingOf(result, turn), () => this.endEvents(result, turn))
     if (refusal) return core.end(refusedEnding(refusal, core.stopAsked))
-    if (Reflect.get(how, 'code') === 'not_logged_in') {
-      return core.end({ how: 'failed', error: { code: 'not_logged_in', message: how.message, retryable: false }, inputError: how })
-    }
     const data = !core.stopAsked && how instanceof RpcError ? this.deps.shape?.failureOf?.(how) : null
     const error = { code: 'internal' as const, message: `${this.label}: ${how.message}`, retryable: true, ...(data ? { data } : {}) }
     core.end({ how: 'failed', error, inputError: how })
@@ -551,9 +528,7 @@ class AcpWire implements ToolWire {
   turnOver(why?: string): void {
     for (const e of why === undefined ? this.normalizer.endTurn() : this.normalizer.endTurn(why)) this.emit(e)
     this.stopTreeClock()
-    this.children.turnOver()
-    this.allowedEdits.length = 0
-    this.folded.clear()
+    this.emitAll(this.children.turnOver(), null)
     this.turn = null
   }
 
@@ -690,10 +665,13 @@ class AcpWire implements ToolWire {
       case 'tool_call':
       case 'tool_call_update': {
         const call = this.readCall(u)
+        const steps = this.children.step(call, u.sessionUpdate)
+        if (steps) return this.emitAll(steps, null)
         this.children.called(call, u.sessionUpdate === 'tool_call')
-        const events = this.normalizer.update({ ...this.foldEdit(call, u.sessionUpdate), sessionUpdate: u.sessionUpdate })
+        const events = this.normalizer.update({ ...call, sessionUpdate: u.sessionUpdate })
         const goesOn = this.children.goesOn(call)
         this.emitAll(goesOn ? [...events.filter((e) => e.type !== 'tool_result'), ...goesOn] : events, turn)
+        if (events.some((e) => e.type === 'tool_result')) for (const path of this.deps.shape?.picturesOf?.(call) ?? []) void imageEventFromDisk(this.sessionId, path).then((e) => this.emit(e))
         return
       }
       default:
@@ -742,15 +720,10 @@ class AcpWire implements ToolWire {
     }
     const asked = RequestPermission.parse(params)
     const req = { ...asked, toolCall: this.readCall(asked.toolCall) }
-    const question = this.deps.shape?.isQuestion?.(req)
-    if (!this.askable(turn) || (question && !turn)) return this.refused(req.toolCall.toolCallId)
-    if (question) return this.ask(req)
+    if (!this.askable(turn)) return this.refused(req.toolCall.toolCallId)
     const call = this.normalizer.call(req.toolCall)
     const once = optionOf(req.options, 'allow_once')
-    if (once) {
-      if (this.deps.shape?.editRunsAsNewCall && call.kind === 'edit') this.allowedEdit(call.toolCallId, editPaths(call))
-      return selected(once)
-    }
+    if (once) return selected(once)
     this.emit(askRefused(this.sessionId, this.label, 'asked for permission', { message: call.title }))
     this.normalizer.refuse(call.toolCallId)
     if (turn) turn.denied = true
@@ -760,34 +733,6 @@ class AcpWire implements ToolWire {
 
   private readCall<T extends ToolCallFields>(call: T): T {
     return readToolCall(this.deps.shape, call)
-  }
-
-  private allowedEdit(callId: string, paths: string[]): void {
-    if (paths.length) this.allowedEdits.push({ callId, paths })
-  }
-
-  private foldEdit(u: ToolCallFields, kind: 'tool_call' | 'tool_call_update'): ToolCallFields {
-    const into = this.folded.get(u.toolCallId)
-    if (into) return { ...u, toolCallId: into }
-    if (u.status === 'completed' || u.status === 'failed') {
-      const at = this.allowedEdits.findIndex((a) => a.callId === u.toolCallId)
-      if (at >= 0) this.allowedEdits.splice(at, 1)
-    }
-    if (kind !== 'tool_call' || u.kind !== 'edit' || u.status === 'pending' || this.allowedEdits.length === 0) return u
-    const paths = editPaths(u)
-    const at = this.allowedEdits.findIndex((a) => a.paths.some((p) => paths.includes(p)))
-    const allowed = at < 0 ? undefined : this.allowedEdits.splice(at, 1)[0]
-    if (!allowed) return u
-    this.folded.set(u.toolCallId, allowed.callId)
-    return { ...u, toolCallId: allowed.callId }
-  }
-
-  private async ask(req: { toolCall: ToolCallFields; options: PermissionOption[] }): Promise<PermissionOutcome> {
-    const question = firstContentText(req.toolCall) || req.toolCall.title || `${this.label} asks`
-    const options = req.options.map((o) => ({ label: optionLabel(o), description: '' }))
-    const answers = await this.question(req.toolCall.toolCallId, [{ question, header: '', multiSelect: false, options }])
-    const option = req.options.find((o) => optionLabel(o) === answers?.[0]?.answers[0])
-    return option ? selected(option) : CANCELLED
   }
 
   private question(callId: string, questions: Question[]): Promise<QuestionAnswer[] | null> {

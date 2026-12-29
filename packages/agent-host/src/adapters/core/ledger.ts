@@ -145,7 +145,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
       return receipt.done
     }
     this.queue.push({ input: { id: receipt.id, text, compact, ...(attachments?.length ? { attachments } : {}) }, named })
-    if (this.turn && byPerson && (this.wire.turns.interruptForInput || this.wire.questionOpen?.())) {
+    if (this.turn && byPerson && this.wire.questionOpen?.()) {
       this.interruptForInput()
     } else {
       this.drain()

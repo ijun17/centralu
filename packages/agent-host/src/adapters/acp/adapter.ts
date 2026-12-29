@@ -18,7 +18,7 @@ import { withAcpLookup, type AcpLookup } from './lookup.js'
 import { lastLines } from '../history-events.js'
 import type { UpdateRun } from '../self-update.js'
 import { spawnLocalAgent } from '../local-process.js'
-import { launchedIn, newLookupId, type AcpProfile } from './profile.js'
+import { launchedIn, type AcpProfile } from './profile.js'
 import { STOP_CONFIRM_MS } from '../core/ledger.js'
 import { toolNotInstalled } from '../core/tool-process.js'
 import { AcpSession } from './session.js'
@@ -36,8 +36,6 @@ export abstract class AcpAdapter implements AgentAdapter {
     if (profile.usageReadStartsAProcess) this.usageReadStartsAProcess = true
     const localUsage = profile.localUsage?.bind(profile)
     if (localUsage) this.localUsage = localUsage
-    const sweep = profile.sweepSessionFiles?.bind(profile)
-    if (sweep) this.sweepSessionFiles = (kept) => sweep((id) => this.lookupsRunning.has(id) || kept(id))
     const listModels = profile.listModels?.bind(profile)
     if (listModels) this.listModels = listModels
     const update = profile.update?.bind(profile)
@@ -70,16 +68,9 @@ export abstract class AcpAdapter implements AgentAdapter {
   private readonly replays = new Map<string, HistoryMessage[]>()
   private readonly listing = new Map<string, Promise<ExternalSessionSummary[]>>()
   private readonly reading = new Map<string, Promise<HistoryMessage[]>>()
-  private readonly lookupsRunning = new Set<string>()
 
-  private async lookup<T>(cwd: string, fn: (lookup: AcpLookup) => Promise<T>): Promise<T> {
-    const id = newLookupId()
-    this.lookupsRunning.add(id)
-    try {
-      return await withAcpLookup({ profile: this.profile, spawn: this.spawn, cwd, id }, fn)
-    } finally {
-      this.lookupsRunning.delete(id)
-    }
+  private lookup<T>(cwd: string, fn: (lookup: AcpLookup) => Promise<T>): Promise<T> {
+    return withAcpLookup({ profile: this.profile, spawn: this.spawn, cwd }, fn)
   }
 
   readonly listUsage?: () => Promise<LimitsAnswer>
@@ -95,8 +86,6 @@ export abstract class AcpAdapter implements AgentAdapter {
   readonly setup?: ToolSetupControl
 
   readonly takesCompactPoint?: true
-
-  readonly sweepSessionFiles?: (kept: (sessionId: string) => boolean) => Promise<void>
 
   get npm() {
     return this.profile.npm
@@ -135,7 +124,7 @@ export abstract class AcpAdapter implements AgentAdapter {
     const session = new AcpSession(opts, emit, {
       label,
       spec,
-      start: { spawn: opts.spawn ?? this.spawn, ...(shape?.stderrLine ? { stderrLine: (l: string) => shape.stderrLine?.(l) ?? null } : {}) },
+      start: { spawn: opts.spawn ?? this.spawn },
       install: this.profile.descriptor.install,
       login: this.profile.descriptor.login,
       version: () => this.profile.installedVersion(),
@@ -143,7 +132,6 @@ export abstract class AcpAdapter implements AgentAdapter {
       ...(this.profile.infersCompaction ? { infersCompaction: true } : {}),
       ...(this.takesCompactPoint && opts.autoCompactShare ? { compactShare: opts.autoCompactShare } : {}),
       ...(shape ? { shape } : {}),
-      ...(launch.signInWanted ? { signInWanted: launch.signInWanted } : {}),
       capabilities: this.profile.capabilities,
       replays: {
         keep: (externalId, lines) => void this.replays.set(externalId, lines),

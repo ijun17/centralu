@@ -55,13 +55,14 @@ class ScriptedWire implements ToolWire {
   readonly ios: CoreIo[] = []
   private readonly idLate: boolean
   private saidId = new Set<CoreIo>()
+  readonly questionOpen = () => this.asks
 
   constructor(
     kind: Kind,
     readonly spawned: FakeProc[] = [],
-    turns: Partial<ToolWire['turns']> = {},
+    private readonly asks = false,
   ) {
-    this.turns = { ...TURNS[kind], ...turns }
+    this.turns = TURNS[kind]
     this.idLate = kind === 'agy'
   }
 
@@ -120,9 +121,9 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r))
 }
 
-function world(kind: Kind, opts: { stopConfirmMs?: number; resume?: string | null; turns?: Partial<ToolWire['turns']> } = {}) {
+function world(kind: Kind, opts: { stopConfirmMs?: number; resume?: string | null; questionOpen?: boolean } = {}) {
   const spawned: FakeProc[] = []
-  const wire = new ScriptedWire(kind, spawned, opts.turns)
+  const wire = new ScriptedWire(kind, spawned, opts.questionOpen)
   const events: NormalizedEvent[] = []
   const host = new InputHost('s1', (e) => events.push(e))
   const session = host.handing(new CoreSession(
@@ -595,8 +596,8 @@ describe('a tool whose Stop ends its process (agy)', () => {
   })
 })
 
-describe('interruptForInput on human input', () => {
-  it('interrupts running turn on human input when interruptForInput is true, without dropping the queue', async () => {
+describe('a message of the person while a question is open', () => {
+  it('interrupts the running turn, without dropping the queue', async () => {
     const disabled = world('acp')
     await disabled.session.ready
     disabled.session.send('first')
@@ -604,7 +605,7 @@ describe('interruptForInput on human input', () => {
     expect(disabled.wire.log).toEqual([])
     await disabled.session.dispose()
 
-    const w = world('acp', { turns: { interruptForInput: true } })
+    const w = world('acp', { questionOpen: true })
     await w.session.ready
     w.session.send('first')
     expect(w.wire.writes).toEqual(['first@p1'])
@@ -627,8 +628,8 @@ describe('interruptForInput on human input', () => {
     await w.session.dispose()
   })
 
-  it('interrupts for a message of the person that went with a notice (#3141)', async () => {
-    const w = world('acp', { turns: { interruptForInput: true } })
+  it('does so too when it went with a notice (#3141)', async () => {
+    const w = world('acp', { questionOpen: true })
     await w.session.ready
     w.session.send('first')
     w.session.send('a notice\n\nsecond', { words: 'second' })
@@ -636,8 +637,8 @@ describe('interruptForInput on human input', () => {
     await w.session.dispose()
   })
 
-  it('interrupts process on human input when interruptForInput and interruptEndsProcess are true', async () => {
-    const w = world('agy', { turns: { interruptForInput: true } })
+  it('ends the process of a tool whose Stop ends it', async () => {
+    const w = world('agy', { questionOpen: true })
     await w.session.ready
     w.session.send('first')
     expect(w.wire.writes).toEqual(['first@p1'])

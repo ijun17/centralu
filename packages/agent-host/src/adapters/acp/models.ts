@@ -9,7 +9,7 @@ import type { ConfigOption } from './wire.js'
 export const modelOptionOf = (options: readonly ConfigOption[]): ConfigOption | undefined => options.find((c) => c.id === 'model' || c.category === 'model')
 
 export const effortOptionOf = (options: readonly ConfigOption[]): ConfigOption | undefined =>
-  options.find((c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'thinking_level')
+  options.find((c) => c.category === 'thought_level' || c.id === 'thought_level')
 
 function selectValues(options: ConfigOption['options']): { value: string; name?: string }[] {
   if (!Array.isArray(options)) return []

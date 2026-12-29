@@ -9,6 +9,8 @@ import { blockText, type SessionUpdate, type ToolCallFields } from './wire.js'
 type Text = Extract<NormalizedEvent, { type: 'message_delta' | 'reasoning_delta' }>
 type Child = { callId: string; title: string; prompt: string; id: string | null; normalizer: AcpNormalizer; text: Text | null }
 
+const MAIN_CONVERSATION = ''
+
 export class ChildSessions {
   private children: Child[] = []
   private tasks: BackgroundTask[] = []
@@ -24,8 +26,23 @@ export class ChildSessions {
 
   called(call: ToolCallFields, starts: boolean): void {
     const prompt = starts ? this.shape?.childPrompt?.(call) : null
-    if (typeof prompt === 'string') this.children.push({ callId: call.toolCallId, title: call.title ?? '', prompt, id: null, normalizer: new AcpNormalizer(this.sessionId, this.shape?.mcpCallOf), text: null })
+    if (typeof prompt === 'string') this.add({ callId: call.toolCallId, title: call.title ?? '', prompt, id: null })
     if (call.status === 'failed') this.children = this.children.filter((c) => c.callId !== call.toolCallId || c.id !== null)
+  }
+
+  step(call: ToolCallFields, sessionUpdate: 'tool_call' | 'tool_call_update'): NormalizedEvent[] | null {
+    const id = this.shape?.childOfStep?.(call)
+    if (!id) return null
+    const [waiting, ...others] = this.children.filter((c) => c.id === null)
+    const child = this.children.find((c) => c.id === id) ?? (waiting && !others.length ? waiting : this.add({ callId: MAIN_CONVERSATION, title: '', prompt: '', id }))
+    child.id = id
+    return child.callId === MAIN_CONVERSATION ? null : this.steps(child, child.normalizer.update({ ...call, sessionUpdate }))
+  }
+
+  private add(child: Pick<Child, 'callId' | 'title' | 'prompt' | 'id'>): Child {
+    const added = { ...child, normalizer: new AcpNormalizer(this.sessionId, this.shape?.mcpCallOf), text: null }
+    this.children.push(added)
+    return added
   }
 
   task(id: string): BackgroundTask | undefined {
@@ -52,8 +69,11 @@ export class ChildSessions {
     return [...cards, ...this.events.event(this.tasks, ended, false, new Set(ended.flatMap((t) => t.parentCallId ?? [])))]
   }
 
-  turnOver(): void {
+  turnOver(): NormalizedEvent[] {
     this.endedEarly.clear()
+    if (!this.shape?.childOfStep) return []
+    this.children = this.children.filter((c) => c.id !== null)
+    return this.children.flatMap((c) => this.steps(c, c.normalizer.endTurn(), true))
   }
 
   release(text: string): NormalizedEvent[] {

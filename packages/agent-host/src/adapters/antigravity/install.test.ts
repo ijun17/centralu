@@ -30,7 +30,7 @@ function machine(says?: Agy) {
   return { os, asked, profile: antigravityProfile({ os, dataDir: DATA }) }
 }
 
-const launched = (p: ReturnType<typeof machine>['profile']) => p.launch({ sessionId: 's', cwd: '/work' })
+const launched = (p: ReturnType<typeof machine>['profile']) => p.launch({ cwd: '/work' })
 
 describe("finding the person's agy", () => {
   it('takes the one the official install puts in ~/.local/bin before one on PATH', () => {

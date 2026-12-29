@@ -58,7 +58,7 @@ const PIC_SERVER = `import { createInterface } from 'node:readline'
 const results = {
   initialize: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'pic', version: '1' } },
   'tools/list': { tools: [{ name: 'shot', description: 'Says what is in the picture', inputSchema: { type: 'object', properties: {} } }] },
-  'tools/call': { content: [{ type: 'text', text: 'a red kite' }] },
+  'tools/call': { content: [{ type: 'text', text: 'a red kite' }, { type: 'image', mimeType: 'image/png', data: '${PNG_32.toString('base64')}' }] },
 }
 createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, method } = JSON.parse(line)
@@ -461,14 +461,22 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: 'subagents',
-    tools: ['grok'],
+    tools: ['grok', 'antigravity'],
     async run(d) {
       await turn(d, 'Start two sub-agents at once and wait for both: one runs node -e "setTimeout(() => console.log(1), 1200)", the other node -e "setTimeout(() => console.log(2), 600)". Then say done.')
     },
   },
   {
+    name: 'subagent-one',
+    tools: ['antigravity'],
+    async run(d) {
+      await turn(d, 'Start one sub-agent, wait for it, and let it run node -e "console.log(1)" . Then say done.')
+      await turn(d, 'Send that sub-agent a message to run node -e "console.log(2)" too, and wait for it. Then say done.')
+    },
+  },
+  {
     name: 'subagent-stopped',
-    tools: ['grok'],
+    tools: ['grok', 'antigravity'],
     async run(d) {
       d.session().send('Start one sub-agent, wait for it, and let it run node -e "setTimeout(() => console.log(1), 20000)" . Then say done.')
       await d.waitFor("the sub-agent's command", (e) => e.type === 'subagent_event')
@@ -532,8 +540,42 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'message-refused',
+    tools: ['antigravity'],
+    async run(d) {
+      d.session().send('Run this shell command and wait for it: node -e "setTimeout(() => console.log(1), 2000)" . Then say done.')
+      await d.waitFor('the command, whose permission the agent then asks for', (e) => e.type === 'tool_call')
+      d.session().send('Say joined too.')
+      await d.waitFor('the end of the turn', ended)
+      await d.waitFor('the end of the turn of the second message', ended)
+    },
+  },
+  {
+    name: 'message-takes-over',
+    tools: ['antigravity'],
+    async run(d) {
+      d.session().send('Run this shell command and wait for it: node -e "setTimeout(() => console.log(1), 3000)" . Then say done.')
+      await d.waitFor('the title, which comes as the command runs', (e) => e.type === 'session_title')
+      d.session().send('Say joined too.')
+      await d.waitFor('the end of the turn', ended)
+      await turn(d, 'Say ok.')
+    },
+  },
+  {
+    name: 'message-takes-over-stopped',
+    tools: ['antigravity'],
+    async run(d) {
+      d.session().send('Run this shell command and wait for it: node -e "setTimeout(() => console.log(1), 20000)" . Then say done.')
+      await d.waitFor('the title, which comes as the command runs', (e) => e.type === 'session_title')
+      d.session().send('Say joined too.')
+      d.session().interrupt()
+      await d.waitFor('the stop', ended)
+      await turn(d, 'Say ok.')
+    },
+  },
+  {
     name: 'message-stopped',
-    tools: ACP_TOOLS,
+    tools: [...ACP_TOOLS, 'antigravity'],
     async run(d) {
       d.session().send('Run this shell command and wait for it: node -e "setTimeout(() => console.log(1), 20000)" . Then say done.')
       await d.waitFor('the command', (e) => e.type === 'tool_call')

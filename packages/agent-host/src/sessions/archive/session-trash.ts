@@ -23,7 +23,7 @@ import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.j
 import type { SessionCore } from '../session-core.js'
 import type { SessionsModules } from '../other-modules.js'
 
-export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropSession' | 'emit'>
+export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropSession' | 'emit' | 'meta'>
 
 export type SessionTrashOwn = SessionPurgeOwn & {
   readonly apps: Pick<SessionAppWiring, 'appsHub'>
@@ -292,10 +292,6 @@ export class SessionTrash {
 
   purgeSession(sessionId: string): Promise<void> {
     return this.purge.purgeSession(sessionId)
-  }
-
-  sweepSessionFiles(): Promise<void> {
-    return this.purge.sweepSessionFiles()
   }
 
   emptyTrash(): ReturnType<SessionPurge['emptyTrash']> {

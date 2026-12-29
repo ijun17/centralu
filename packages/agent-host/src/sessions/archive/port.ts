@@ -32,7 +32,6 @@ export type SessionArchive = {
     | 'restoreSubagentSteps'
     | 'subagentTrashed'
     | 'subagentUsage'
-    | 'sweepSessionFiles'
     | 'trashSession'
     | 'trashSubagentSteps'
     | 'trashWithProject'

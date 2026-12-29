@@ -8,7 +8,7 @@ import { AcpAdapter } from './adapter.js'
 import { AUTH_REQUIRED } from './connection.js'
 import { FakeAcpPeer, INIT_RESULT, type Answer, type PeerScript } from './fake-peer.test-helpers.js'
 import { withAcpLookup } from './lookup.js'
-import type { AcpProfile, SignInWanted } from './profile.js'
+import type { AcpProfile } from './profile.js'
 import { offers, SessionList } from './wire.js'
 import { realOs } from '../../os/real.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
@@ -250,13 +250,10 @@ describe("a lookup's process", () => {
   }
 
   it('ends after the answer, and nothing it started is left', async () => {
-    const removed: string[] = []
-    const signIn: SignInWanted = { watch: () => {}, remove: async () => void removed.push('folder') }
-    const { adapter, peers, specs } = list({ launch: async () => ({ command: 'fake', args: ['acp'], env: { X: '1' }, signInWanted: signIn }) })
+    const { adapter, peers, specs } = list({ launch: async () => ({ command: 'fake', args: ['acp'], env: { X: '1' } }) })
     await adapter.listExternalSessions('/work', 5)
     expect(peers).toHaveLength(1)
     expect(ended(peers[0]!)).toBe(true)
-    expect(removed).toEqual(['folder'])
     expect(specs[0]).toMatchObject({ command: 'fake', args: ['acp'], cwd: '/work', endsWithHost: true, env: expect.objectContaining({ X: '1', PWD: '/work' }) })
   })
 
@@ -267,30 +264,11 @@ describe("a lookup's process", () => {
     expect(specs[0]?.env.PWD).toBe('/work')
   })
 
-  it("keeps what its launch made from a sweep while it runs, and leaves it to the sweep after", async () => {
-    let lookupId = ''
-    const swept: boolean[] = []
-    const { adapter, first } = list(
-      {
-        launch: async (opts) => ((lookupId = opts.sessionId), { command: 'fake', args: [] }),
-        sweepSessionFiles: async (kept) => void swept.push(kept(lookupId)),
-      },
-      () => ({ hold: true }),
-    )
-    const lookup = adapter.listExternalSessions('/work', 5)
-    const peer = await listing(first)
-    await adapter.sweepSessionFiles!(() => false)
-    peer.release('session/list', { result: { sessions: [] } })
-    await lookup
-    await adapter.sweepSessionFiles!(() => false)
-    expect(swept).toEqual([true, false])
-  })
-
-  it('is launched under a lookup id of its own, never a session’s, in a project taken as not trusted', async () => {
+  it('is launched as no session, in a project taken as not trusted', async () => {
     const opened: unknown[] = []
     const { adapter } = list({ launch: async (opts) => (opened.push(opts), { command: 'fake', args: [] }) })
     await adapter.listExternalSessions('/work', 5)
-    expect(opened).toEqual([{ sessionId: expect.stringMatching(/^lookup-/), cwd: '/work', projectTrusted: false }])
+    expect(opened).toEqual([{ cwd: '/work', projectTrusted: false }])
   })
 
   it('ends when the agent refuses, the refusal in its words; "authenticate first" is not signed in', async () => {
@@ -327,12 +305,10 @@ describe("a lookup's process", () => {
     ;(await listing(failing.first)).emit('error', new Error('spawn fake ENOENT'))
     await expect(lookup).rejects.toThrow('Fake failed to start: spawn fake ENOENT')
     expect(ended(failing.peers[0]!)).toBe(true)
-    const removed: string[] = []
-    const throwing = new FakeAdapter(profile({ launch: async () => ({ command: 'fake', args: [], signInWanted: { watch: () => {}, remove: async () => void removed.push('folder') } }) }), () => {
+    const throwing = new FakeAdapter(profile(), () => {
       throw new Error('spawn EPERM')
     })
     await expect(throwing.listExternalSessions('/work', 5)).rejects.toThrow('spawn EPERM')
-    expect(removed).toEqual(['folder'])
   })
 
   it('starts nothing when the launch refuses or the tool is not installed', async () => {
@@ -342,15 +318,5 @@ describe("a lookup's process", () => {
     const missing = list({ launch: async () => null })
     await expect(missing.adapter.readExternalHistory('ses-1', '/work', 5)).rejects.toMatchObject({ code: 'tool_not_installed' })
     expect(missing.peers).toHaveLength(0)
-  })
-
-  it('fails as not signed in at once when the agent starts a sign-in of its own, and ends', async () => {
-    let wanted: (() => void) | null = null
-    const { adapter, peers, first } = list({ launch: async () => ({ command: 'fake', args: [], signInWanted: { watch: (w) => void (wanted = w), remove: async () => {} } }) }, () => ({ hold: true }))
-    const lookup = adapter.listExternalSessions('/work', 5)
-    await listing(first)
-    wanted!()
-    await expect(lookup).rejects.toMatchObject({ code: 'not_logged_in' })
-    expect(ended(peers[0]!)).toBe(true)
   })
 })

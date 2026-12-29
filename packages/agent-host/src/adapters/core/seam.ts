@@ -36,7 +36,6 @@ export interface ToolWire {
   readonly install?: string
   readonly turns: {
     readonly interruptEndsProcess: boolean
-    readonly interruptForInput?: boolean
   }
   readonly launch: ToolLaunch
   open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }>

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { CreateSessionOpts } from '../contract.js'
 import { SHARED_PROMPT } from '../contract/system-prompt.js'
+import { ChildSessions } from '../acp/children.js'
 import { AcpNormalizer } from '../acp/normalize.js'
 import { SessionUpdate, ToolCallFields } from '../acp/wire.js'
 import { readToolCall } from '../acp/profile.js'
+import { realOs } from '../../os/real.js'
+import { recordingAt } from '../frames/replay.test-helpers.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 import { antigravityProfile } from './index.js'
-import { agyMcpCall, agyQuestions, readAgyCall } from './shape.js'
+import { agyMcpCall, agyPictures, agyQuestions, readAgyCall } from './shape.js'
 
 const FAILED = {
   sessionUpdate: 'tool_call_update',
@@ -37,6 +40,59 @@ describe("the agent's calls", () => {
     expect(agyMcpCall(call('mcp_centralu_mail', { action: 'find' }))).toEqual({ server: 'centralu', tool: 'mail', args: { action: 'find' } })
     expect(agyMcpCall(call('call_mcp_tool', { ServerName: 'pic', ToolName: 'shot', Arguments: { a: 1 } }))).toEqual({ server: 'pic', tool: 'shot', args: { a: 1 } })
     for (const other of ['mcp_other_mail', 'run_command']) expect(agyMcpCall(call(other)), other).toBeNull()
+  })
+})
+
+describe("a sub-agent's steps", () => {
+  const shape = antigravityProfile().shape!
+  const recorded = recordingAt(new URL('./recordings/antigravity-1.6.5/subagents.jsonl', import.meta.url)).frames.flatMap((f) => {
+    const update = SessionUpdate.safeParse((f.msg?.params as { update?: unknown } | undefined)?.update).data
+    return update?.sessionUpdate === 'tool_call' || update?.sessionUpdate === 'tool_call_update' ? [update] : []
+  })
+  const parents = (children: ChildSessions, updates: typeof recorded) =>
+    updates.map((u) => {
+      const call = readToolCall(shape, u)
+      const steps = children.step(call, u.sessionUpdate)
+      if (!steps) children.called(call, u.sessionUpdate === 'tool_call')
+      return steps?.flatMap((e) => (e.type === 'subagent_event' ? [e.parentCallId] : [])) ?? null
+    })
+  const [launch, launched] = recorded.filter((u) => u.toolCallId === 'call-1')
+  const later = { toolCallId: 'call-later' }
+
+  it('of one whose first step could not be placed stay in the conversation, while one new call is open (a changed copy of the recording)', () => {
+    const children = new ChildSessions('s', shape)
+    expect(new Set(parents(children, recorded))).toEqual(new Set([null]))
+    children.turnOver()
+    const step = recorded.find((u) => u.toolCallId.startsWith('ses-'))!
+    const again = { ...step, toolCallId: step.toolCallId.replace(/:.*/, ':again') }
+    const fresh = { ...step, toolCallId: 'ses-9:first' }
+    expect(parents(children, [{ ...launch!, ...later }, { ...launched!, ...later }, again, fresh, again])).toEqual([null, null, null, ['call-later'], null])
+  })
+
+  it('are not placed under a call of an earlier turn whose sub-agent showed none', () => {
+    const children = new ChildSessions('s', shape)
+    const step = recorded.find((u) => u.toolCallId.startsWith('ses-'))!
+    parents(children, [launch!, launched!])
+    children.turnOver()
+    expect(parents(children, [{ ...launch!, ...later }, step])).toEqual([null, ['call-later']])
+  })
+
+  it('that are open as the turn ends are closed with it', () => {
+    const children = new ChildSessions('s', shape)
+    parents(children, [launch!, recorded.find((u) => u.toolCallId.startsWith('ses-'))!])
+    expect(children.turnOver()).toMatchObject([{ type: 'subagent_event', parentCallId: 'call-1', step: { type: 'tool_result', ok: false } }])
+    expect(children.turnOver()).toEqual([])
+  })
+})
+
+describe('the pictures the agent keeps of a tool', () => {
+  const said = (text: string) => agyPictures(ToolCallFields.parse({ toolCallId: 'c', content: [{ type: 'content', content: { type: 'text', text } }] }), realOs().paths)
+  const drive = process.platform === 'win32' ? '/C:' : ''
+  const kept = (path: string) => `[Resource offloaded to file://${path}/.system_generated/steps/4/media_0.png]`
+
+  it('are those files alone, each once, whatever else a tool writes', () => {
+    expect(said(`two\n${kept(`${drive}/a%20b`)}\n${kept(`${drive}/c`).replace('media_0', 'media_1')}`)).toEqual([expect.stringMatching(/a b.*media_0\.png$/), expect.stringMatching(/media_1\.png$/)])
+    for (const other of ['a red kite', kept('//server/share'), kept('server/share'), kept('/a%2Fb'), `see ${kept(`${drive}/a`)}`, `[Resource offloaded to file://${drive}/home/p/photo.png]`]) expect(said(other), other).toEqual([])
   })
 })
 

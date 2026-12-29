@@ -643,13 +643,13 @@ describe('every turn ends (#1829)', () => {
   type World = ReturnType<typeof world>
   type Session = Awaited<ReturnType<World['start']>>
   const stateOf = (events: NormalizedEvent[]) => events.reduce<SessionState>((s, e) => transition(s, e).state, 'idle')
-  const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }]
+  const asking: AcpProfile = { ...profile, shape: { questionsOf: (method) => (method === 'question' ? { callId: 'call-1', questions: [{ question: 'Which?', header: '', multiSelect: false, options: [] }], reply: () => ({}) } : null) } }
   const running: [string, (w: World, s: Session) => Promise<unknown>, boolean][] = [
     ['a message is sent', async (w, s) => (s.send('go'), w.peers[0]!.next(isPrompt)), true],
     ['the agent answers', async (w) => (w.peers[0]!.update(SID, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'on it' } }), w.event((e) => e.type === 'message_delta')), true],
   ]
   const card: (typeof running)[number] = ['a question is asked', async (w) => {
-    void w.peers[0]!.ask('session/request_permission', { sessionId: SID, options, toolCall: { toolCallId: 'call-1', kind: 'execute', title: 'ls', rawInput: { command: 'ls' } } }).catch(() => {})
+    void w.peers[0]!.ask('question', {}).catch(() => {})
     return w.event((e) => e.type === 'question_request')
   }, true]
   const exits: (typeof running)[number] = ['the agent exits', async (w) => (w.peers[0]!.exit(1), w.event((e) => e.type === 'error')), false]
@@ -665,7 +665,7 @@ describe('every turn ends (#1829)', () => {
   }
   for (const [name, steps] of Object.entries(cases)) {
     it(name, async () => {
-      const w = world(base, {}, { ...profile, shape: { isQuestion: () => true } })
+      const w = world(base, {}, asking)
       const s = await w.start()
       for (const [what, act, turnOpen] of steps) {
         await act(w, s)
@@ -673,6 +673,21 @@ describe('every turn ends (#1829)', () => {
       }
     })
   }
+  it('a message to an open question interrupts the turn and what the mini apps do for it, and runs next', async () => {
+    const cancelAll = vi.fn()
+    const w = world(base, { apps: { cancelAll, current: () => [], noteCall: () => {}, callEnded: () => {}, close: () => {} } }, asking)
+    const s = await w.start()
+    s.send('first')
+    await w.peers[0]!.next(isPrompt)
+    await card[1](w, s)
+    s.send('second', { origin: { kind: 'human' } })
+    await w.peers[0]!.next((m) => m.method === 'session/cancel')
+    expect(cancelAll).toHaveBeenCalledTimes(1)
+    w.peers[0]!.release('session/prompt', { result: { stopReason: 'cancelled' } })
+    await w.peers[0]!.next((m) => isPrompt(m) && JSON.stringify(m).includes('second'))
+    await s.dispose()
+  })
+
   it('an update the agent sends after its turn ended is shown, and the session stays at its rest (#1830)', async () => {
     const w = world()
     const s = await w.start()
@@ -990,64 +1005,6 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
-  it('a new message leaves a prompt that waits on a pick its place, and interrupts it once it is sent, under interruptForInput (#3154)', async () => {
-    const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' || method === 'session/prompt' ? { hold: true } : scriptWithModels(method, params, peer))
-    const w = world(holdSet, {}, { ...modelProfile, shape: { ...modelProfile.shape, interruptForInput: true } })
-    const s = await w.start()
-    const peer = w.peers[0]!
-    s.updateSettings!({ model: 'claude-opus-5-5' })
-    s.send('first')
-    await peer.next((m) => m.method === 'session/set_config_option')
-    s.send('second', { origin: { kind: 'human' } })
-    peer.update(SID, { sessionUpdate: 'usage_update', used: 1_000, size: 200_000 })
-    await w.event((e) => e.type === 'context_update')
-    await new Promise((r) => setImmediate(r))
-    peer.release('session/set_config_option', { result: {} })
-    await peer.next((m) => m.method === 'session/cancel')
-    await new Promise((r) => setImmediate(r))
-    peer.release('session/prompt', { result: { stopReason: 'cancelled' } })
-    expect(await w.event((e) => e.type === 'state_change' && e.state === 'waiting_input')).toMatchObject({ reason: 'interrupted' })
-    await peer.next((m) => isPrompt(m) && JSON.stringify(m).includes('second'))
-    expect(peer.received.flatMap((m) => (isPrompt(m) ? [(m.params as { prompt: { text: string }[] }).prompt.at(-1)?.text] : m.method === 'session/cancel' ? ['cancel'] : []))).toEqual(['first', 'cancel', 'second'])
-    expect(w.events.filter((e) => e.type === 'notice')).toEqual([])
-    await s.dispose()
-  })
-
-  it('a message that waits for a pick goes back when the agent asks for a sign-in, which ends its process (#3152)', async () => {
-    let signIn = () => {}
-    const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
-    const w = world(holdSet, {}, {
-      ...modelProfile,
-      launch: async () => ({ command: 'fake', args: ['acp'], signInWanted: { watch: (wanted) => void (signIn = wanted), remove: async () => {} } }),
-    })
-    const s = await w.start()
-    const peer = w.peers[0]!
-    s.updateSettings!({ model: 'claude-opus-5-5' })
-    s.send('a notice\n\ngo', { words: 'go' })
-    s.send('then this', { origin: { kind: 'human' } })
-    await peer.next((m) => m.method === 'session/set_config_option')
-    signIn()
-    await w.event((e) => e.type === 'error')
-    await s.dispose()
-    expect(w.events.filter((e) => e.type === 'notice')).toEqual([expect.objectContaining({ undelivered: ['go', 'then this'], closed: true })])
-    expect(peer.methods()).not.toContain('session/prompt')
-  })
-
-  it('a message that waits for a turn is not sent to an agent whose sign-in is lost, and goes back', async () => {
-    let signIn = () => {}
-    const w = world(base, {}, { ...profile, launch: async () => ({ command: 'fake', args: ['acp'], signInWanted: { watch: (wanted) => void (signIn = wanted), remove: async () => {} } }) })
-    const s = await w.start()
-    s.send('one')
-    const peer = w.peers[0]!
-    await peer.next(isPrompt)
-    s.send('two', { words: 'two', origin: { kind: 'human' } })
-    signIn()
-    expect(await w.event((e) => e.type === 'error')).toMatchObject({ error: { code: 'not_logged_in' } })
-    await s.dispose()
-    expect(peer.methods().filter((m) => m === 'session/prompt')).toHaveLength(1)
-    expect(w.events.filter((e) => e.type === 'notice')).toEqual([expect.objectContaining({ undelivered: ['two'] })])
-  })
-
   it('a pick made while the prompt waits on an earlier one is waited for too', async () => {
     const holdSet: PeerScript = (method, params, peer) => (method === 'session/set_config_option' ? { hold: true } : scriptWithModels(method, params, peer))
     const w = world(holdSet, {}, modelProfile)
@@ -1163,69 +1120,6 @@ describe('model and effort selection in ACP session', () => {
     const w = world(failingScript, { model: 'gemini-3.8-flash' }, modelProfile)
     const s = await w.start()
     expect(s.takeOpenedSettings?.()).toEqual({ model: 'gemini-4-argon', effort: 'medium' })
-    await s.dispose()
-  })
-})
-
-describe('interruptForInput in ACP session', () => {
-  const interruptProfile: AcpProfile = {
-    ...profile,
-    shape: {
-      interruptForInput: true,
-    },
-  }
-
-  it('cancels running prompt and cancels session apps when human input arrives', async () => {
-    const cancelAllDisabled = vi.fn()
-    const mockAppsDisabled: SessionApps = {
-      cancelAll: cancelAllDisabled,
-      current: () => [],
-      noteCall: () => {},
-      callEnded: () => {},
-      close: () => {},
-    }
-    const wDisabled = world(base, { apps: mockAppsDisabled }, profile)
-    const sDisabled = await wDisabled.start()
-    sDisabled.send('first')
-    await wDisabled.peers[0]!.next(isPrompt)
-    sDisabled.send('second', { origin: { kind: 'human' } })
-    expect(wDisabled.peers[0]!.received.some((m) => m.method === 'session/cancel')).toBe(false)
-    expect(cancelAllDisabled).not.toHaveBeenCalled()
-    await sDisabled.dispose()
-
-    const cancelAll = vi.fn()
-    const mockApps: SessionApps = {
-      cancelAll,
-      current: () => [],
-      noteCall: () => {},
-      callEnded: () => {},
-      close: () => {},
-    }
-    const w = world(base, { apps: mockApps }, interruptProfile)
-    const s = await w.start()
-    const peer = w.peers[0]!
-
-    s.send('first')
-    await peer.next(isPrompt)
-
-    s.send('auto', { origin: { kind: 'channel', server: 'centralu' } })
-    expect(peer.received.some((m) => m.method === 'session/cancel')).toBe(false)
-    expect(cancelAll).not.toHaveBeenCalled()
-
-    s.send('second', { origin: { kind: 'human' } })
-    await peer.next((m) => m.method === 'session/cancel')
-    expect(cancelAll).toHaveBeenCalledTimes(1)
-
-    peer.release('session/prompt', { result: { stopReason: 'cancelled' } })
-
-    await peer.next((m) => isPrompt(m) && JSON.stringify(m).includes('auto'))
-    await new Promise((r) => setImmediate(r))
-    peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
-
-    await peer.next((m) => isPrompt(m) && JSON.stringify(m).includes('second'))
-    await new Promise((r) => setImmediate(r))
-    peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
-
     await s.dispose()
   })
 })

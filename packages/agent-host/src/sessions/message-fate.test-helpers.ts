@@ -237,7 +237,7 @@ class AcpAgent extends StandInTool {
   private picking = false
   readonly peer = new FakeAcpPeer((method, params) => this.answer(method, params))
 
-  constructor(private readonly sessionId: string, private readonly isGrok: boolean) {
+  constructor(private readonly sessionId: string, private readonly isGrok: boolean, private readonly takesOver: boolean) {
     super(truth)
   }
   private async answer(method: string, params: Frame): Promise<Answer> {
@@ -249,7 +249,7 @@ class AcpAgent extends StandInTool {
     if (method === '_x.ai/queue/remove') this.removes(params.id)
     if (method !== 'session/prompt') return { result: {} }
     this.held.push({ id: String((params._meta as Frame | undefined)?.promptId), text: (params.prompt as { text: string }[]).at(-1)!.text })
-    if (!this.isGrok || (!this.own && this.running.length === 0)) this.takes()
+    if (this.running.length === 0 ? !this.own : !this.isGrok && !this.takesOver) this.takes()
     return { hold: true }
   }
   take(): void {
@@ -258,6 +258,7 @@ class AcpAgent extends StandInTool {
     if (this.own || this.running.length === 0) return
     const read = this.takes()
     if (!read) return
+    if (this.takesOver) return this.replied(this.running.shift()!, { result: { stopReason: 'end_turn' } })
     this.running.pop()
     this.tell('_x.ai/session/interjection', { interjectionId: read.id })
     this.replied(read.text, { result: { stopReason: 'cancelled' } })
@@ -291,6 +292,7 @@ class AcpAgent extends StandInTool {
       this.own = null
       return this.runsHeld()
     }
+    while (this.takesOver && this.takes());
     const over = this.running.splice(0)
     this.runsHeld()
     for (const text of over) this.replied(text, error ? { error: error as { code: number; message: string } } : { result: { stopReason: stop_reason } })
@@ -338,7 +340,7 @@ export function acpAdapter({ descriptor: { name }, capabilities, shape }: Pick<A
   }
   return new Acp(profile(name, capabilities.midTurnInput, shape), () => {
     const id = opening.getStore()!
-    return opened(id, new AcpAgent(id, shape?.agentTurn !== undefined)).peer
+    return opened(id, new AcpAgent(id, shape?.agentTurn !== undefined, shape?.joinedPromptTakesOver === true)).peer
   }, 60_000)
 }
 

@@ -238,6 +238,13 @@ describe('cutting a bulky text out of a recording', () => {
     expect(settings!.params).toEqual({ subscription_tier_display: '<plan>', tips: ['Free'] })
   })
 
+  it('keeps which sub-agent a call is of, also when it is scrubbed again', () => {
+    const [kid, call] = ['01a2bf2c-190c-4dd2-bb77-ebb591fd3731', '01a2bf2c-0000-4000-8000-ebb591fd0001']
+    const once = run([line('in', { params: { toolCallId: `${kid}:${call}` } }), line('in', { params: { toolCallId: call } })])
+    expect(once.map((f) => f.msg.params)).toEqual([{ toolCallId: 'ses-1:call-1' }, { toolCallId: 'call-1' }])
+    expect(run(once.map((f) => line('in', f.msg))).map((f) => f.msg)).toEqual(once.map((f) => f.msg))
+  })
+
   it('names one session the same under every key and inside a text, though another key names it first', () => {
     const [kid, main] = ['01a2bf2c-190c-7dd2-bb77-ebb591fd3731', '01a2bf2c-0000-7000-8000-ebb591fd0001']
     const [spawned, answer, step] = run([
