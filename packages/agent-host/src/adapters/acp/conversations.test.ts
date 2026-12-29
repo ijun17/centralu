@@ -24,8 +24,7 @@ function recordedInit(url: URL): z.infer<typeof Init> {
   const asked = frames.find((f) => f.dir === 'out' && f.msg?.method === 'initialize')?.msg?.id
   return Init.parse(frames.find((f) => f.dir === 'in' && f.msg?.id === asked && f.msg?.method === undefined)?.msg?.result)
 }
-const AGY_INITS = ['1.4.3', '1.5.2'].map((v) => recordedInit(new URL(`../antigravity/recordings/antigravity-${v}/load.jsonl`, import.meta.url)))
-const AGY_INIT = AGY_INITS[1]!
+const AGY_INIT = recordedInit(new URL('../antigravity/recordings/antigravity-1.6.5/load.jsonl', import.meta.url))
 const without = (init: z.infer<typeof Init>, capability: string) => {
   const caps = init.agentCapabilities
   return { ...init, agentCapabilities: { ...caps, sessionCapabilities: Object.fromEntries(Object.entries(caps.sessionCapabilities).filter(([k]) => k !== capability)) } }
@@ -162,13 +161,11 @@ describe('the past conversations of a folder', () => {
 
   it("is asked only of a tool whose initialize offers the list: Antigravity's does, and without it the list is refused, unasked", async () => {
     const rows = { result: { sessions: [{ sessionId: 'a', cwd: '/work', updatedAt: '2026-11-02T00:00:00.000Z' }] } }
-    for (const init of AGY_INITS) {
-      expect(await fake(() => rows, init).adapter.listExternalSessions('/work', 5)).toHaveLength(1)
-      const refused = fake(() => rows, without(init, 'list'))
-      await expect(refused.adapter.listExternalSessions('/work', 5)).rejects.toThrow('Fake does not list its past conversations')
-      expect(refused.peers[0]!.methods()).toEqual(['initialize'])
-      expect(ended(refused.peers[0]!)).toBe(true)
-    }
+    expect(await fake(() => rows, AGY_INIT).adapter.listExternalSessions('/work', 5)).toHaveLength(1)
+    const refused = fake(() => rows, without(AGY_INIT, 'list'))
+    await expect(refused.adapter.listExternalSessions('/work', 5)).rejects.toThrow('Fake does not list its past conversations')
+    expect(refused.peers[0]!.methods()).toEqual(['initialize'])
+    expect(ended(refused.peers[0]!)).toBe(true)
   })
 })
 

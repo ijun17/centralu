@@ -90,7 +90,13 @@ jobs:
           opencode --version
           grok --version
 
-      - run: pnpm drift:surface --file-issue --skip "antigravity:unwatched by drift until it can be installed on the runner (#2480)"
+      - name: Install the latest Antigravity CLI
+        continue-on-error: true
+        run: |
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          ~/.local/bin/agy --version
+
+      - run: pnpm drift:surface --file-issue
         env:
           GH_TOKEN: ${{ github.token }}
 

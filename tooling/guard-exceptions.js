@@ -24,8 +24,6 @@ export const EXCEPTIONS = {
     'e2e/public-apps.spec.ts': 1,
     'e2e/session-start.spec.ts': 1,
     'e2e/style-snapshot.spec.ts': 1,
-    'packages/agent-host/src/adapters/antigravity/browser.test.ts': 2,
-    'packages/agent-host/src/adapters/antigravity/setup.test.ts': 1,
     'packages/agent-host/src/adapters/claude/background-tasks.test.ts': 1,
     'packages/agent-host/src/adapters/claude/human-origin.test.ts': 1,
     'packages/agent-host/src/adapters/claude/idle-exit.test.ts': 1,

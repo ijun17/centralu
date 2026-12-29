@@ -1,5 +1,5 @@
 import type { ToolName } from '@cc/protocol'
-import { AntigravityAdapter, antigravityProfile } from './antigravity/index.js'
+import { AntigravityAdapter } from './antigravity/index.js'
 import { ClaudeAdapter } from './claude/index.js'
 import { CodexAdapter } from './codex/index.js'
 import { GrokAdapter } from './grok/index.js'
@@ -12,7 +12,7 @@ export function createAdapters(opts: { openUrl?: (url: string) => void; claudeUs
     new ClaudeAdapter({ userSettings: opts.claudeUserSettings ?? true }),
     new CodexAdapter({ git: opts.git, ...(opts.openUrl ? { openUrl: opts.openUrl } : {}) }),
     new OpenCodeAdapter(),
-    new AntigravityAdapter(antigravityProfile(opts.openUrl ? { signIn: { openUrl: opts.openUrl } } : {})),
+    new AntigravityAdapter(),
     new GrokAdapter(),
   ]
   return new Map(all.map((a) => [a.tool, a]))

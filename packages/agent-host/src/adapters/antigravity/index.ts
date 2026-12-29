@@ -1,171 +1,114 @@
-import { notSignedIn, type AdapterCapabilities, type ToolDescriptor, type UsageSnapshot } from '@cc/protocol'
+import { errorMessage, setupOfDetection, type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
 import { dataRoot } from '../../data-dir.js'
-import type { Platform } from '../../os.js'
-import { rpcError } from '../../kernel/rpc-error.js'
+import { execText } from '../../os/exec.js'
+import { realOs } from '../../os/real.js'
+import { AcpAdapter } from '../acp/adapter.js'
+import { acpSignedOut } from '../acp/failure.js'
+import { offeredModels } from '../acp/models.js'
+import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
+import type { AgentProcess, AgentSpawnSpec, DetectResult } from '../contract.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { REPORTS_FOLDER } from '../contract/system-prompt.js'
-import type { AgentProcess, AgentSpawnSpec, DetectResult } from '../contract.js'
-import { AcpAdapter } from '../acp/adapter.js'
-import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
+import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
+import { updateCli } from '../core/installed-cli.js'
+import { ToolSignIn } from '../core/sign-in.js'
 import { toolNotInstalled } from '../core/tool-process.js'
-import { agyAppFinder, agyHome, agyPlatformKey, browserFolder, findInstalledAgy, sweepSessionTemps, type AgyHome, type HelperPlaces } from './agent-files.js'
-import { agyLaunch } from './launch.js'
-import { AGY_RELEASE, KNOWN_AGY_RELEASES, type AgyArchive } from './release.js'
-import { AgySetup, type AgySetupDeps } from './setup.js'
-import { agyMcpCall, agyStderrLine, isAgyQuestion, readAgyCall } from './shape.js'
-import { agentSignInUrl, googleAuthorizeUrl } from './sign-in.js'
+import { keptFor } from '../kept-for.js'
+import { AGY_ACP_ARGS, agySignedIn, findAgy, installedAgy, oldConversations, tooOld, type AgyOs } from './install.js'
+import { agyMcpCall, agyQuestions, readAgyCall } from './shape.js'
+import { AGY_SIGN_IN_WAYS, agySignIn } from './sign-in.js'
 import { AGY_SURFACE } from './surface.js'
-import { agyUsageSnapshot, readAgyUsage, type UsageReadDeps } from './usage.js'
-import { toModelOptions } from '../acp/models.js'
-import { listAgyModels, saveAgyModels } from './models.js'
-
-const AGY_SUBAGENT_TOOL = 'invoke_subagent'
+import { agyUsageSnapshot } from './usage.js'
 
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
-  autoTitle: false,
   instructionChannel: 'developer',
-  subagentTool: AGY_SUBAGENT_TOOL,
+  subagentTool: 'invoke_subagent',
 }
 
 const DESCRIPTOR: ToolDescriptor = {
   name: 'antigravity',
   label: 'Antigravity',
   mark: 'A',
-  install: "Install it from Antigravity's line in Centralu.",
-  login: "Sign in with Google from Antigravity's line in Centralu.",
+  install: 'curl -fsSL https://antigravity.google/cli/install.sh | bash (Windows: irm https://antigravity.google/cli/install.ps1 | iex)',
+  login: 'agy login',
 }
 
-export type AgyProfileDeps = Partial<Pick<AgySetupDeps, 'appFound' | 'autoUpdate' | 'fetchRelease' | 'installIo' | 'signIn' | 'runSignIn' | 'runInstall'>> & {
-  dataDir?: string
-  platform?: Platform
-  arch?: string
-  helperPlaces?: HelperPlaces
-  reportsFolder?: string
-  usage?: Pick<UsageReadDeps, 'spawn' | 'timeoutMs'>
-}
+const INSTALL_FOR_MS = 60_000
 
-export type AgyProfile = AcpProfile & { readonly agySetup: AgySetup; readonly home: AgyHome; readonly archive: AgyArchive | null }
+export type AgyProfileDeps = { os?: AgyOs; dataDir?: string; reportsFolder?: string }
 
-export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
-  const root = deps.dataDir ?? dataRoot()
-  const baseHome = agyHome(root, AGY_RELEASE.version)
-  const key = agyPlatformKey(deps.platform, deps.arch)
-  const existing = key ? findInstalledAgy(baseHome, KNOWN_AGY_RELEASES, key) : null
-  const initialVersion = existing?.version ?? AGY_RELEASE.version
-  const initialArchive = existing?.archive ?? (key ? AGY_RELEASE.archives[key] : null)
-  const initialHome = existing?.home ?? baseHome
-  const setup = new AgySetup({
-    home: initialHome,
-    archive: initialArchive,
-    version: initialVersion,
-    platformKey: key,
-    autoUpdate: true,
-    appFound: agyAppFinder(deps.platform),
-    ...deps,
-  })
-  const signedOut = () => {
-    setup.noteSignedOut()
-    return rpcError(notSignedIn(DESCRIPTOR, 'centralu'), 'not_logged_in')
+export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
+  const os = deps.os ?? realOs()
+  const dataDir = deps.dataDir ?? dataRoot()
+  const { label } = DESCRIPTOR
+  const installed = keptFor(INSTALL_FOR_MS, () => installedAgy(os))
+  const version = async () => (await installed())?.version ?? null
+  const usable = async () => {
+    const install = await installed()
+    const refused = install && tooOld(install.version)
+    if (refused) {
+      installed.forget()
+      throw new Error(refused)
+    }
+    return install
   }
-  let reading: Promise<UsageSnapshot> | null = null
+  const offered = offeredModels(os.paths.path.join(dataDir, 'acp-models', 'antigravity.json'), version)
+  const setup = new ToolSignIn({ label, ways: AGY_SIGN_IN_WAYS, run: agySignIn(label, os) })
   return {
     descriptor: DESCRIPTOR,
+    setup,
     capabilities: CAPABILITIES,
     surface: AGY_SURFACE,
-    agySetup: setup,
-    get home() { return setup.home },
-    get archive() { return setup.archive },
-    async launch(opts) {
-      const archive = setup.archive
-      const home = setup.home
-      if (!archive || !setup.installed()) return null
-      const folder = await browserFolder(home, deps.platform, deps.helperPlaces, opts.sessionId)
-      if (folder.browser === '') {
-        console.error(`[Antigravity] session refused: ${folder.why}`)
-        throw rpcError(`Antigravity cannot start: ${folder.why}`, 'refused', { retryable: false, data: { reason: folder.refusal } })
-      }
-      return {
-        ...agyLaunch(home, archive, folder),
-        signInWanted: {
-          watch: (wanted: () => void) =>
-            folder.watch((text) => {
-              if (agentSignInUrl(text)) return wanted()
-              const other = googleAuthorizeUrl(text)
-              console.error(
-                other
-                  ? "[Antigravity] a session's process asked for a Google sign-in with an OAuth client that is not the agent's; not opened, not taken for its sign-in"
-                  : "[Antigravity] a command in a session asked for a browser; not opened (it is not the agent's sign-in)",
-              )
-            }),
-          remove: () => folder.remove(),
-        },
-      }
+    async launch() {
+      const install = await usable()
+      if (!install) return null
+      return { command: install.launch.command, args: [...install.launch.args, ...AGY_ACP_ARGS], env: oldConversations(dataDir, os) }
     },
-    sweepSessionFiles: (kept) => sweepSessionTemps(setup.home, kept),
-    async installedVersion() {
-      return setup.installed() ? setup.version : null
-    },
-    async detect(): Promise<DetectResult> {
-      const now = setup.current()
-      const installed = setup.installed()
-      const loggedIn = now.state === 'ready'
-      const detail = !setup.archive ? 'Not available on this system' : !installed ? 'Not installed' : loggedIn ? `antigravity-acp ${setup.version}` : `antigravity-acp ${setup.version} · sign-in required`
-      return { tool: DESCRIPTOR.name, installed, loggedIn, detail, setup: now }
-    },
+    installedVersion: version,
+    update: (run) => updateCli(findAgy(os), () => installedAgy(os), run).finally(() => installed.forget()),
     shape: {
       readCall: readAgyCall,
       mcpCallOf: agyMcpCall,
-      isQuestion: isAgyQuestion,
-      editRunsAsNewCall: true,
-      stderrLine: agyStderrLine,
-      signedOut,
+      questionsOf: agyQuestions,
+      clientCapabilities: { elicitation: { form: {} } },
       supportsModelOption: true,
       interruptForInput: true,
       reportsFolder: deps.reportsFolder ?? REPORTS_FOLDER,
-      onConfigOptions: (options) => {
-        const models = toModelOptions(options)
-        return models.length > 0 ? saveAgyModels(setup.home, models).catch(() => {}) : undefined
-      },
+      onConfigOptions: (options) => offered.onConfigOptions(options),
       sessionMeta: (opts) => {
-        const append = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
-        return append ? { antigravity: { systemPrompt: { append } } } : undefined
+        const tools = !!(opts.centraluTools && opts.centraluBridge)
+        const append = agentTextOf(opts, tools)
+        const own = { ...(append ? { systemPrompt: { append } } : {}), ...(tools ? { eagerMcpServers: [CENTRALU_MCP_NAME] } : {}) }
+        return Object.keys(own).length ? { antigravity: own } : undefined
       },
     },
-    listModels() {
-      return listAgyModels(setup.home, setup.archive, setup, signedOut, DESCRIPTOR.label, DESCRIPTOR.install)
-    },
+    listModels: () => offered.list(),
     usageReadStartsAProcess: true,
-    listUsage() {
-      const archive = setup.archive
-      const home = setup.home
-      if (!archive || !setup.installed()) return Promise.reject(toolNotInstalled(DESCRIPTOR.label, DESCRIPTOR.install))
-      if (setup.current().state !== 'ready') return Promise.reject(signedOut())
-      reading ??= readAgyUsage(home, archive, signedOut, { platform: deps.platform, helperPlaces: deps.helperPlaces, ...deps.usage })
-        .then((quota) => agyUsageSnapshot(quota, setup.current().plan?.name ?? null))
-        .catch((err: unknown) => {
-          console.error(`[usage] antigravity: ${err instanceof Error ? err.message : String(err)}`)
-          throw err
-        })
-        .finally(() => {
-          reading = null
-        })
-      return reading
+    async listUsage() {
+      const install = await usable()
+      if (!install) throw toolNotInstalled(label, DESCRIPTOR.install)
+      const said = await execText(install.launch.command, [...install.launch.args, 'usage', '--json'], { timeoutMs: 20_000, name: label }, os).catch(async (e: unknown) => {
+        throw (await agySignedIn(install.launch, os)) === false ? acpSignedOut(DESCRIPTOR) : e
+      })
+      return agyUsageSnapshot(said.stdout)
+    },
+    async detect(): Promise<DetectResult> {
+      const install = await usable().catch(errorMessage)
+      if (!install || typeof install === 'string') {
+        return { tool: DESCRIPTOR.name, installed: false, loggedIn: false, detail: install ?? 'Antigravity not found (install it from https://antigravity.google/cli)', setup: setup.detected(setupOfDetection(false, false)) }
+      }
+      const signedIn = await agySignedIn(install.launch, os)
+      const loggedIn = signedIn !== false
+      return { tool: DESCRIPTOR.name, installed: true, loggedIn, detail: loggedIn ? `agy ${install.version}` : `agy ${install.version} · login required`, setup: setup.detected(setupOfDetection(true, signedIn)) }
     },
   }
 }
 
 export class AntigravityAdapter extends AcpAdapter {
   readonly tool = 'antigravity'
-  override readonly setup: AgySetup
 
-  constructor(profile: AgyProfile = antigravityProfile(), spawn?: (spec: AgentSpawnSpec) => AgentProcess) {
+  constructor(profile: AcpProfile = antigravityProfile(), spawn?: (spec: AgentSpawnSpec) => AgentProcess) {
     super(profile, spawn)
-    this.setup = profile.agySetup
-  }
-
-  override readonly update = async (): Promise<null> => {
-    await this.setup.checkUpdate()
-    return null
   }
 }

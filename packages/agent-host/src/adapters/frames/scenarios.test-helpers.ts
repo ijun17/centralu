@@ -54,6 +54,18 @@ const PNG =Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4
 const PNG_32 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAJ0lEQVR42u3NsQkAAAjAsP7/tF7hIASyp6lTCQQCgUAgEAgEgi/BAjLD/C5w/SM9AAAAAElFTkSuQmCC', 'base64')
 const PNG_OVER_1K = Buffer.concat([PNG_32, Buffer.alloc(800)])
 
+const PIC_SERVER = `import { createInterface } from 'node:readline'
+const results = {
+  initialize: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'pic', version: '1' } },
+  'tools/list': { tools: [{ name: 'shot', description: 'Says what is in the picture', inputSchema: { type: 'object', properties: {} } }] },
+  'tools/call': { content: [{ type: 'text', text: 'a red kite' }] },
+}
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line)
+  if (id !== undefined) console.log(JSON.stringify({ jsonrpc: '2.0', id, result: results[method] ?? {} }))
+})
+`
+
 export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'tools',
@@ -107,7 +119,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: 'interrupt-tool',
-    tools: ['claude', ...ACP_TOOLS],
+    tools: ['claude', ...ACP_TOOLS, 'antigravity'],
     async run(d) {
       d.session().send('Run this shell command and wait for it: node -e "setTimeout(() => {}, 120000)"')
       await d.waitFor('the command call', (e) => e.type === 'tool_call' && (d.tool === 'claude' ? e.summary.tool === 'Bash' || e.summary.tool === 'PowerShell' : e.summary.tool !== 'Read'))
@@ -166,6 +178,21 @@ export const SCENARIOS: readonly Scenario[] = [
       const q = card.questions[0]!
       d.session().answerQuestion!(card.requestId, [{ question: q.question, answers: [q.options[0]!.label] }])
       if (d.session().answerQuestion!(card.requestId, [{ question: q.question, answers: [q.options[1]!.label] }])) throw new Error('the adapter took a second answer to one question')
+      await d.waitFor('the end of the turn', ended)
+    },
+  },
+  {
+    name: 'question-form',
+    tools: ['antigravity'],
+    async run(d) {
+      d.session().send('Ask me with your question tool, in one call: which fruit (Apple or Pear), and which toppings (Nuts, Honey, Cream; several allowed). Then say what I chose.')
+      const card = await d.waitFor('a question card', (e) => e.type === 'question_request')
+      if (card.type !== 'question_request') return
+      const [fruit, toppings] = card.questions
+      d.session().answerQuestion!(card.requestId, [
+        { question: fruit!.question, answers: ['Pear'] },
+        { question: toppings!.question, answers: ['Nuts', 'Cream', 'a little salt'] },
+      ])
       await d.waitFor('the end of the turn', ended)
     },
   },
@@ -291,6 +318,15 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'mcp-other',
+    tools: ['antigravity'],
+    files: { 'pic-server.mjs': PIC_SERVER, '.agents/mcp_config.json': JSON.stringify({ mcpServers: { pic: { command: 'node', args: ['pic-server.mjs'] } } }) },
+    async run(d) {
+      await turn(d, 'Say ok.')
+      await turn(d, 'Use the shot tool of the pic server, and tell me what it says.')
+    },
+  },
+  {
     name: 'permission-denied',
     tools: ['claude'],
     settings: 'dont-ask',
@@ -300,7 +336,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: 'tool-error',
-    tools: ['claude', ...ACP_TOOLS],
+    tools: ['claude', ...ACP_TOOLS, 'antigravity'],
     async run(d) {
       await turn(d, 'Run this shell command and tell me its exit code: node -e "console.error(\'boom\'); process.exit(3)" . Then use the Read tool on missing-file.txt and tell me what happened.')
     },

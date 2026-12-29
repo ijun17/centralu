@@ -1,45 +1,63 @@
+import { z } from 'zod'
 import { asObj, filled, jsonObject } from '../../kernel/json-value.js'
+import type { AcpQuestions } from '../acp/profile.js'
+import type { ToolCallFields } from '../acp/wire.js'
+import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import type { McpCall } from '../tool-titles.js'
-import type { RequestPermission, ToolCallFields } from '../acp/wire.js'
+
+const OWN_TOOL = new RegExp(`^mcp_${CENTRALU_MCP_NAME}_([a-z_]+)$`)
+
+const otherServersCall = (input: Record<string, unknown>) => {
+  const server = filled(input.ServerName)
+  const tool = filled(input.ToolName)
+  return server && tool ? { server, tool, args: jsonObject(input.Arguments) } : null
+}
 
 export function readAgyCall(call: ToolCallFields): Partial<ToolCallFields> {
   const out: Partial<ToolCallFields> = {}
   if (call.rawInput !== undefined) {
     const input = jsonObject(call.rawInput)
-    const command = filled(input.command) ?? filled(input.CommandLine) ?? filled(input.command_line)
-    const cwd = filled(input.cwd) ?? filled(input.Cwd) ?? filled(input.working_dir)
-    const file = filled(input.file_path) ?? filled(input.TargetFile) ?? filled(input.target_file) ?? filled(input.absolute_path)
-    const content = filled(input.content) ?? filled(input.CodeContent) ?? filled(input.code_content)
-    out.rawInput = {
-      ...input,
-      ...(command ? { command } : {}),
-      ...(cwd ? { cwd } : {}),
-      ...(file ? { file_path: file } : {}),
-      ...(content ? { content } : {}),
-    }
+    const named = { command: filled(input.CommandLine), cwd: filled(input.Cwd), file_path: filled(input.Path), content: filled(input.Content) }
+    out.rawInput = { ...input, ...Object.fromEntries(Object.entries(named).filter(([, v]) => v)) }
+    if (otherServersCall(input)) out.kind = 'other'
   }
-  if (call.rawOutput !== undefined && typeof call.rawOutput === 'object' && call.rawOutput !== null) {
-    const o = asObj(call.rawOutput)
-    const output = filled(o.output) ?? (typeof o.combinedOutput === 'string' ? o.combinedOutput : undefined)
-    if (output !== undefined) out.rawOutput = { ...o, output }
-  }
+  const { exit_code: exitCode, ...output } = asObj(call.rawOutput)
+  if (exitCode !== undefined) out.rawOutput = { ...output, exitCode }
   return out
 }
 
-export function isAgyQuestion(req: Pick<RequestPermission, 'toolCall'>): boolean {
-  return req.toolCall.toolCallId.startsWith('interaction_')
-}
-
 export function agyMcpCall(call: ToolCallFields): McpCall | null {
-  const mcp = asObj(asObj(call._meta).mcp)
-  const server = filled(mcp.server)
-  const tool = filled(mcp.tool)
-  return server && tool ? { server, tool, args: jsonObject(asObj(call.rawInput).arguments) } : null
+  const input = jsonObject(call.rawInput)
+  const own = OWN_TOOL.exec(filled(call.name) ?? '')?.[1]
+  return own ? { server: CENTRALU_MCP_NAME, tool: own, args: input } : otherServersCall(input)
 }
 
-export function agyStderrLine(line: string): string | null {
-  if (/https?:\/\//i.test(line)) return null
-  if (/[\w.+-]+@[\w-]+\.[\w.-]+/.test(line)) return null
-  if (/loadCodeAssist|oauth|token/i.test(line)) return null
-  return line
+const Choices = z.array(z.object({ const: z.string(), title: z.string() })).min(1)
+const Asked = z.object({
+  toolCallId: z.string(),
+  requestedSchema: z.object({ properties: z.record(z.string(), z.object({ title: z.string(), oneOf: Choices.optional(), items: z.object({ anyOf: Choices }).optional() })) }),
+})
+
+export function agyQuestions(method: string, params: unknown): AcpQuestions | null {
+  const asked = method === 'elicitation/create' ? Asked.safeParse(params).data : null
+  if (!asked) return null
+  const fields = Object.entries(asked.requestedSchema.properties).flatMap(([id, { title, oneOf, items }]) => {
+    const choices = items?.anyOf ?? oneOf
+    return choices ? [{ id, title, choices, many: items !== undefined }] : []
+  })
+  if (!fields.length) return null
+  return {
+    callId: asked.toolCallId,
+    questions: fields.map((f) => ({ question: f.title, header: '', multiSelect: f.many, options: f.choices.map((c) => ({ label: c.title, description: '' })) })),
+    reply(given) {
+      if (!given) return { action: 'cancel' }
+      const content = fields.flatMap((f, i): [string, unknown][] => {
+        const answers = given[i]?.answers ?? []
+        const picked = f.choices.filter((c) => answers.includes(c.title)).map((c) => c.const)
+        const typed = answers.filter((a) => !f.choices.some((c) => c.title === a)).join('\n')
+        return [...(picked.length ? [[f.id, f.many ? picked : picked[0]] as [string, unknown]] : []), ...(typed ? [[`${f.id}_other`, typed] as [string, unknown]] : [])]
+      })
+      return { action: 'accept', content: Object.fromEntries(content) }
+    },
+  }
 }

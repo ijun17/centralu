@@ -354,7 +354,7 @@ class AcpWire implements ToolWire {
       this.deps.shape?.stderrLine?.bind(this.deps.shape),
     )
     try {
-      const init = InitializeResult.parse(await this.conn.request('initialize', INITIALIZE_PARAMS, 60_000))
+      const init = InitializeResult.parse(await this.conn.request('initialize', { ...INITIALIZE_PARAMS, clientCapabilities: { ...INITIALIZE_PARAMS.clientCapabilities, ...this.deps.shape?.clientCapabilities } }, 60_000))
       const version = init.agentInfo?.version ?? (await this.deps.version())
       if (version) this.emit({ type: 'agent_version', sessionId: this.sessionId, version })
       this.canClose = offers(init.agentCapabilities?.sessionCapabilities?.close)

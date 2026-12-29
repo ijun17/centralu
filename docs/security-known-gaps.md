@@ -23,8 +23,9 @@ an item is added only with the owner's decision.
 
 ## 2. Agents and the Assistant
 
-1. **ACP tools read the Assistant's folder.** OpenCode imports the plugins there and Antigravity reads its instruction
-   files, and other sessions can write to that folder. 2026-12-09, #2712.
+1. **ACP tools read the Assistant's folder.** OpenCode imports the plugins there, and Antigravity reads its instruction
+   files and runs the hooks and the MCP servers its files there name. Other sessions can write to that folder.
+   2026-12-09, #2712; for Antigravity 2026-12-29.
 2. **No approval stands between a planted instruction and a command.** Every agent works without asking, and the
    Assistant reads mail from every session. 2026-11-05, #1988; restated 2026-12-12, #2813; every session, 2026-12-28,
    #3382.
@@ -32,11 +33,11 @@ an item is added only with the owner's decision.
    a rate, not limited. 2026-11-21, #2411.
 4. **Sessions read every session but an Assistant's.** Coordinators', mini app sessions' and those with no project
    included, here and on linked machines. 2026-11-03, #1941.
-5. **Antigravity can read its own sign-in token** where the token is a file (Windows, Linux, a Mac without a usable
-   Keychain). 2026-10-28, #59.
-6. **Antigravity writes one encoder under `~/.gemini`,** outside the home Centralu gives it. 2026-10-27, #59.
-7. **An image anywhere on disk that an agent's reply names is shown in the window.** 2026-10-07, PR #442.
-8. **A folder replaced by a link right after it was checked can lead a file operation outside the project.** Only a
+5. **A sign-in of the Antigravity copy Centralu once installed is left over as a file** where it was one (Windows, Linux,
+   a Mac without a usable Keychain): `tools/antigravity/gemini-home/antigravity-acp/acp_token.json` in the data folder.
+   Nothing uses it any more. 2026-10-28, #59; restated 2026-12-29, #3401.
+6. **An image anywhere on disk that an agent's reply names is shown in the window.** 2026-10-07, PR #442.
+7. **A folder replaced by a link right after it was checked can lead a file operation outside the project.** Only a
    program already running on that machine can do it. 2026-12-23, #2953.
 
 ## 3. Credentials and linked machines

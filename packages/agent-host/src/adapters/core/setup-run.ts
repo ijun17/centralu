@@ -27,7 +27,7 @@ export class SetupRun {
     const done = work.catch((err: unknown) => {
       const said: unknown = signal.aborted ? signal.reason : err
       const why = said instanceof SetupFailure ? said : new SetupFailure('failed', `The ${this.what} failed: ${errorMessage(said)}`)
-      this.failure = { reason: why.reason, message: why.message, ...(why.verifyUri ? { verifyUri: why.verifyUri } : {}) }
+      this.failure = { reason: why.reason, message: why.message }
       this.o.ended?.(why)
     })
     const mine = { abort, done }

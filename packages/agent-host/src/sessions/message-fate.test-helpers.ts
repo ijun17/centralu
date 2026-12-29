@@ -306,11 +306,11 @@ class AcpAgent extends StandInTool {
   }
   private asked = 0
   override asks(): void {
-    const card = `interaction_${++this.asked}`
-    this.opens(card, this.peer.ask('session/request_permission', {
+    const card = `ask-${++this.asked}`
+    this.opens(card, this.peer.ask('elicitation/create', {
       sessionId: `ses-${this.sessionId}`,
-      toolCall: { toolCallId: card, title: 'Which?', rawInput: {} },
-      options: [{ optionId: 'once', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }],
+      toolCallId: card,
+      requestedSchema: { properties: { q1: { title: 'Which?', oneOf: [{ const: '1', title: 'A' }] } } },
     }))
   }
   crash(): void {

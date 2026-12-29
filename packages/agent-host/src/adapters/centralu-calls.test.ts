@@ -34,8 +34,8 @@ const READERS = {
     events: EVENTS_OF.grok,
   },
   antigravity: {
-    recording: 'antigravity/recordings/antigravity-1.5.2/centralu-mail',
-    own: ['mail {"action":"inbox"}', 'mail {"action":"send","text":"use LICENSE","to":"Docs worker"}'],
+    recording: 'antigravity/recordings/antigravity-1.6.5/centralu-mail',
+    own: ['mail {"action":"find","toolSummary":"Centralu"}', 'mail {"action":"send","args":{"kind":"note","text":"use LICENSE","to":"5e550000"},"toolSummary":"Centralu"}'],
     events: EVENTS_OF.antigravity,
   },
 } satisfies Record<string, Reader>
@@ -47,7 +47,7 @@ function rewritten(r: Reader, server: string, tool: string, args: unknown): Fram
   const own = of(events, 'tool_call').find((c) => c.summary.centralu)!
   const change = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(change)
-    if (typeof v === 'string') return v.replace(new RegExp(`^(mcp__)?centralu(_+)${own.summary.centralu!.tool}$`), (_all, prefix = '', gap: string) => `${prefix}${server}${gap}${tool}`)
+    if (typeof v === 'string') return v.replace(new RegExp(`^(mcp_+)?centralu(_+)${own.summary.centralu!.tool}$`), (_all, prefix = '', gap: string) => `${prefix}${server}${gap}${tool}`)
     if (!v || typeof v !== 'object') return v
     if (JSON.stringify(v) === JSON.stringify(own.input)) return args
     const o = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, change(x)]))

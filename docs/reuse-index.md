@@ -303,7 +303,6 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 
 | Where | Helpers |
 |---|---|
-| adapters/antigravity/agent-files.ts | `agyAppFinder`, `agyAppPaths`, `agyHome`, `agyHomeWithVersion`, `agyPlatformKey`, `agyProgram`, `browserFolder`, `decodedLength`, `findInstalledAgy`, `findInstalledAgyVersions`, `hasSignIn`, `installAgy`, `isInstalled`, `notOwnFolder`, `ownerGone`, `ownerTag`, `posixTemp`, `posixTempRoot`, `readCachedAgyModels`, `removeLeftovers`, `removeStale`, `sessionTemp`, `spareFolder`, `sweepSessionTemps`, `usagePlace`, `windowsBrowserCommand`, `writeCachedAgyModels` |
 | adapters/claude/exe-link.ts | `windowsStart` |
 | env-path.ts | `ensureToolPath`, `fallbackDirs`, `probeLoginShell`, `whichTool` |
 | os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `losesWatchedChanges`, `npmMachine`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `startFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty`, `xdgDataFile` |

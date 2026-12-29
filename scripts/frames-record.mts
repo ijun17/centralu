@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AcpAdapter } from '../packages/agent-host/src/adapters/acp/adapter.js'
+import { antigravityProfile } from '../packages/agent-host/src/adapters/antigravity/index.js'
 import { ClaudeAdapter } from '../packages/agent-host/src/adapters/claude/index.js'
 import { CodexAdapter } from '../packages/agent-host/src/adapters/codex/index.js'
 import { runGit } from '../packages/agent-host/src/dev-services/git-exec.js'
@@ -15,7 +16,6 @@ import { realOs } from '../packages/agent-host/src/os/real.js'
 import { spawnLocalAgent } from '../packages/agent-host/src/adapters/local-process.js'
 import { openCodeProfile } from '../packages/agent-host/src/adapters/opencode/index.js'
 import { startBridgeHost, type BridgeHost } from './frames-bridge-host.mts'
-import { AGY_MODEL, signedInAgy, temporaryAgy } from './frames-record-agy.mts'
 import { rateLimitedApi, removeDir, temporaryClaudeConfig, temporaryCodexHome } from './frames-record-kit.mts'
 import { scrub } from './frames-scrub.mts'
 
@@ -39,29 +39,16 @@ async function main(): Promise<number> {
     return value && !value.startsWith('--') ? value : ''
   }
   const keepRaw = takeFlag('--raw')
-  const agyData = takeFlag('--agy-data')
   const [tool, ...names] = args
-  if (!tool || !TOOLS.includes(tool) || keepRaw === '' || agyData === '' || (agyData !== null && tool !== 'antigravity')) {
-    console.error('usage: frames-record.mts <opencode | claude | codex | antigravity | grok> [scenario ...] [--raw <folder>] [--agy-data <folder>]')
+  if (!tool || !TOOLS.includes(tool) || keepRaw === '') {
+    console.error('usage: frames-record.mts <opencode | claude | codex | antigravity | grok> [scenario ...] [--raw <folder>]')
     return 2
   }
-  let signedIn: ReturnType<typeof signedInAgy> | null = null
-  try {
-    signedIn = agyData === null ? null : signedInAgy(agyData)
-  } catch (e) {
-    console.error(`[record] ${(e as Error).message}`)
-    return 2
-  }
-  const agyCli = tool === 'antigravity' && !signedIn
   const wanted = (s: { name: string }) => names.length === 0 || names.includes(s.name)
   const chosen: { name: string; drive: Scenario }[] = scenariosFor(tool).filter(wanted).map((drive) => ({ name: drive.name, drive }))
   const unknown = names.filter((n) => !chosen.some((s) => s.name === n))
   if (unknown.length > 0) {
     console.error(`[record] no scenario for ${tool} named ${unknown.join(', ')}`)
-    return 2
-  }
-  if (signedIn && chosen.some((s) => s.drive.signedOut)) {
-    console.error('[record] a signed-out scenario cannot run on the signed-in install of --agy-data: name the others')
     return 2
   }
   const data = mkdtempSync(join(tmpdir(), 'frames-data-'))
@@ -73,16 +60,13 @@ async function main(): Promise<number> {
     console.error('[record] a scenario on the local API (`provider`) records alone: name it by itself')
     return 2
   }
-  let agy: ReturnType<typeof temporaryAgy> | null = null
   if (tool === 'opencode') for (const [name, folder] of [['XDG_CONFIG_HOME', 'config'], ['XDG_DATA_HOME', 'data'], ['XDG_STATE_HOME', 'state'], ['XDG_CACHE_HOME', 'cache']] as const) process.env[name] = join(data, 'opencode', folder)
   const openCodeConfig = process.env.OPENCODE_CONFIG_CONTENT
   let claudeConfig: { finish(): void; mcpConfig(): string } | null = null
   let failed = 0
-  let cliOut: string | undefined
   const stop = () => {
     codexHome?.finish()
     claudeConfig?.finish()
-    agy?.finish()
     rmSync(data, { recursive: true, force: true })
     process.exit(130)
   }
@@ -97,9 +81,8 @@ async function main(): Promise<number> {
       const raw = keepRaw ? join(keepRaw, scenario.name) : mkdtempSync(join(tmpdir(), 'frames-raw-'))
       process.env.CC_RECORD_FRAMES = raw
       let last: AgentProcess | null = null
-      const spawn = (spec: AgentSpawnSpec) => (last = spawnLocalAgent(tool === 'claude' ? claudeFlags(spec, scenario.drive.settings, claudeConfig) : tool === 'grok' ? grokAway(spec, data, scenario.drive.signedOut === true) : spec))
-      agy = agyCli ? temporaryAgy(data, scenario.name, scenario.drive.signedOut === true) : null
-      const adapter = signedIn?.(spawn) ?? agy?.adapter(spawn) ?? adapterFor(tool, spawn)
+      const spawn = (spec: AgentSpawnSpec) => (last = spawnLocalAgent(tool === 'claude' ? claudeFlags(spec, scenario.drive.settings, claudeConfig) : tool === 'grok' ? grokAway(spec, data, scenario.drive.signedOut === true) : tool === 'antigravity' ? agyAway(spec, data, scenario.drive.signedOut === true) : spec))
+      const adapter = adapterFor(tool, spawn)
       const version = (await adapter.installedVersion?.()) ?? 'unknown'
       const asked = api?.requests() ?? 0
       const sessionId = `record-${scenario.name}`
@@ -116,14 +99,14 @@ async function main(): Promise<number> {
         }
         const given = ACP_TOOLS.includes(tool) ? scenario.drive.session?.() : undefined
         if (given?.centraluTools) bridge = await startBridgeHost(given.centraluTools)
-        const session = { ...sessionFor(tool, spawn).session, ...(signedIn ? { model: AGY_MODEL } : {}), ...(bridge ? { centraluBridge: { url: bridge.url, token: bridge.token } } : {}) }
+        const session = { ...sessionFor(tool, spawn).session, ...(bridge ? { centraluBridge: { url: bridge.url, token: bridge.token } } : {}) }
         const events = await drive(adapter, scenario.drive, cwd, sessionId, 300_000, () => last?.kill('SIGKILL'), { seed: (files: Record<string, string | Buffer>) => (seeded.push(...Object.keys(files)), outside.push(...seedFiles(cwd, files))), tool, session })
         const files = readdirSync(raw)
           .filter((n) => n.startsWith(`${sessionId}.`))
           .sort((a, b) => Number(a.split('.').at(-2)) - Number(b.split('.').at(-2)))
         const frames = files.flatMap((file) => readFileSync(join(raw, file), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)))
         const folder = `${tool === 'claude' ? 'claude-code' : tool}-${version.replace(/^(agent|codex-cli) /, '').split(/[-\s]/)[0]}`
-        const dir = agyCli ? join((cliOut ??= mkdtempSync(join(tmpdir(), 'frames-agy-cli-'))), folder) : join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', folder)
+        const dir = join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', folder)
         mkdirSync(dir, { recursive: true })
         const header = { header: { tool, version, model: toolModel ?? scenario.model ?? modelOf(tool), scenario: scenario.name, protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
         writeFileSync(join(dir, `${scenario.name}.jsonl`), [header, ...bridgeAsPlaceholders(scrub(frames, cwd))].map((l) => JSON.stringify(l)).join('\n') + '\n')
@@ -139,11 +122,6 @@ async function main(): Promise<number> {
         await bridge?.close()
         await removeDir(cwd)
         if (!keepRaw) rmSync(raw, { recursive: true, force: true })
-        try {
-          agy?.finish()
-        } catch (e) {
-          console.error(`[record] could not put the sign-in back: ${(e as Error).message}`)
-        }
       }
     }
   } finally {
@@ -157,7 +135,7 @@ async function main(): Promise<number> {
 }
 
 function modelOf(tool: string): string {
-  return { claude: CLAUDE_MODEL, codex: CODEX_MODEL, antigravity: AGY_MODEL }[tool] ?? 'default'
+  return { claude: CLAUDE_MODEL, codex: CODEX_MODEL }[tool] ?? 'default'
 }
 
 function claudeFlags(spec: AgentSpawnSpec, settings: Scenario['settings'], config: { mcpConfig(): string } | null): AgentSpawnSpec {
@@ -172,6 +150,14 @@ function grokAway(spec: AgentSpawnSpec, data: string, signedOut: boolean): Agent
   mkdirSync(home, { recursive: true })
   const { XAI_API_KEY: _key, ...env } = spec.env
   return { ...spec, env: { ...(signedOut ? env : spec.env), GROK_HOME: signedOut ? join(home, '.grok') : grokHome(realOs()), HOME: home, USERPROFILE: home } }
+}
+
+function agyAway(spec: AgentSpawnSpec, data: string, signedOut: boolean): AgentSpawnSpec {
+  const home = join(data, signedOut ? 'agy-signed-out-home' : 'agy-run-home')
+  const settings = join(home, '.gemini', 'antigravity-cli')
+  mkdirSync(settings, { recursive: true })
+  if (!signedOut) writeFileSync(join(settings, 'settings.json'), JSON.stringify({ modelProvider: 'gemini' }))
+  return { ...spec, env: { ...spec.env, HOME: home, USERPROFILE: home, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } }
 }
 
 const ADAPTER_FOLDER: Record<string, string> = { claude: 'claude', codex: 'codex', antigravity: 'antigravity' }
@@ -214,7 +200,7 @@ function foldersLeft(cwd: string, seeded: string[]): string[] {
 function adapterFor(tool: string, spawn: (spec: AgentSpawnSpec) => AgentProcess): AgentAdapter {
   if (tool === 'claude') return new ClaudeAdapter()
   if (tool === 'codex') return new CodexAdapter({ git: runGit })
-  return new RecordingAdapter(tool === 'grok' ? grokProfile() : openCodeProfile(), spawn)
+  return new RecordingAdapter({ grok: grokProfile, antigravity: antigravityProfile }[tool]?.() ?? openCodeProfile(), spawn)
 }
 
 process.exit(await main())

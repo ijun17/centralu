@@ -45,7 +45,7 @@ describe('a conversation read back from its load replay', () => {
   })
 
   it("Antigravity's: each call a card with its result, read with its own call fields, between the person's line and the answer", () => {
-    const lines = read(replayed(AGY('antigravity-1.5.2/load.jsonl')), 200, { readCall: readAgyCall })
+    const lines = read(replayed(AGY('antigravity-1.6.5/load.jsonl')), 200, { readCall: readAgyCall })
     expect(words(lines)).toEqual(['user: Run the shell command `echo hello-from-shell`. Then say done.', 'tool_call', 'tool_result:true', 'assistant: done'])
     const call = lines[1]
     expect(call?.role === 'system' && call.event.type === 'tool_call' ? call.event.summary : null).toMatchObject({ tool: 'Bash', title: 'echo hello-from-shell' })
@@ -53,19 +53,12 @@ describe('a conversation read back from its load replay', () => {
   })
 
   it("a call to Centralu's own tool is the row it was live", () => {
-    const calls = recordingAt(AGY('antigravity-1.5.2/centralu-mail.jsonl')).frames.flatMap((f) => {
+    const calls = recordingAt(AGY('antigravity-1.6.5/centralu-mail.jsonl')).frames.flatMap((f) => {
       const u = f.dir === 'in' && f.msg?.method === 'session/update' ? readUpdate(f.msg.params) : null
       return u && 'update' in u ? [u.update] : []
     })
     const rows = read(calls, 200, { readCall: readAgyCall, mcpCallOf: agyMcpCall }).flatMap((l) => (l.role === 'system' && l.event.type === 'tool_call' ? [toolCallLine(l.event.summary)] : []))
-    expect(rows).toEqual(['Mail', 'Sent mail'])
-  })
-
-  it("Antigravity 1.4.3's: four calls, each ended once, and the commands of the replay are not part of it", () => {
-    const lines = words(read(replayed(AGY('antigravity-1.4.3/load.jsonl')), 200, { readCall: readAgyCall }))
-    expect(lines[0]).toMatch(/^user: Do these three steps in order/)
-    expect(lines.slice(1, -1)).toEqual(Array.from({ length: 4 }, () => ['tool_call', 'tool_result:true']).flat())
-    expect(lines.at(-1)).toMatch(/^assistant: ### Step 1/)
+    expect(rows).toEqual(['Mail', 'Sent mail: use LICENSE'])
   })
 })
 

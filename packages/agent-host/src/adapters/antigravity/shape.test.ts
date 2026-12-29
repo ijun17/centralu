@@ -1,317 +1,89 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import type { NormalizedEvent } from '@cc/protocol'
-import { FakeAcpPeer, type PeerScript } from '../acp/fake-peer.test-helpers.js'
-import { logToolStderr, redactLines, startToolProcess } from '../core/tool-process.js'
-import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
+import { describe, expect, it } from 'vitest'
+import type { CreateSessionOpts } from '../contract.js'
 import { SHARED_PROMPT } from '../contract/system-prompt.js'
-import { AntigravityAdapter, antigravityProfile } from './index.js'
-import { agyStderrLine, readAgyCall } from './shape.js'
-import { driven, fakeInstall, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, fakeSignIn, pathIn, sessionOpts, tempData, tokenPath } from './agent-files.test-helpers.js'
+import { AcpNormalizer } from '../acp/normalize.js'
+import { SessionUpdate, ToolCallFields } from '../acp/wire.js'
+import { readToolCall } from '../acp/profile.js'
+import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
+import { antigravityProfile } from './index.js'
+import { agyMcpCall, agyQuestions, readAgyCall } from './shape.js'
 
-const data: { done(): void }[] = []
-afterEach(() => {
-  for (const d of data.splice(0)) d.done()
-})
-
-const SID = 'ses-q'
-const INIT = { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } }, agentInfo: { name: 'antigravity-acp', version: '1.4.3' } }
-
-function world(script: PeerScript) {
-  const t = tempData()
-  data.push(t)
-  fakeInstall(t.home, HOST_TEST_ARCHIVE)
-  fakeSignIn(t.home)
-  const peers: FakeAcpPeer[] = []
-  const adapter = new AntigravityAdapter(antigravityProfile({ dataDir: t.dir, platform: HOST_TEST_PLATFORM, arch: 'x64' }), () => {
-    const p = new FakeAcpPeer(script)
-    peers.push(p)
-    return p
-  })
-  const d = driven()
-  return { adapter, peers, home: t.home, ...d }
+const FAILED = {
+  sessionUpdate: 'tool_call_update',
+  toolCallId: 'c1',
+  name: 'run_command',
+  status: 'completed',
+  kind: 'execute',
+  title: 'echo out; exit 3',
+  rawInput: { CommandLine: 'echo out; exit 3', WaitMsBeforeAsync: 3000, toolSummary: 'x' },
+  rawOutput: { output: 'Command exited with code 3.\n\nCommand output:\nout\r\n', exit_code: 3 },
+  content: [{ type: 'content', content: { type: 'text', text: 'Command exited with code 3.\n\nCommand output:\nout\r\n' } }],
 }
 
-const base: PeerScript = (method) => {
-  if (method === 'initialize') return { result: INIT }
-  if (method === 'session/new') return { result: { sessionId: SID } }
-  if (method === 'session/prompt') return { hold: true }
-  return { result: null }
+const results = (frame: object) => {
+  const update = SessionUpdate.parse(frame)
+  if (update.sessionUpdate !== 'tool_call_update') throw new Error('not a call')
+  return new AcpNormalizer('s').update({ ...readToolCall({ readCall: readAgyCall }, update), sessionUpdate: 'tool_call_update' }).flatMap((e) => (e.type === 'tool_result' ? [e.ok] : []))
 }
 
-const QUESTION = {
-  sessionId: SID,
-  toolCall: { toolCallId: 'interaction_0f3a', title: 'Which file should I change?', rawInput: {} },
-  options: [
-    { optionId: 'opt-0', name: 'a.txt', kind: 'allow_once' },
-    { optionId: 'opt-1', name: 'b.txt', kind: 'allow_once' },
-    { optionId: 'deny', name: 'Neither', kind: 'reject_once' },
-  ],
-}
-
-describe("Antigravity's questions", () => {
-  it('an interaction_* request is a question card, never answered by itself, and the answer picks its option', async () => {
-    const w = world(base)
-    const handle = await w.adapter.createSession(sessionOpts('agy-q'), w.emit)
-    handle.send('go')
-    await w.peers[0]!.next((m) => m.method === 'session/prompt')
-    const answered = w.peers[0]!.ask('session/request_permission', QUESTION)
-    const q = (await w.event((e) => e.type === 'question_request')) as Extract<NormalizedEvent, { type: 'question_request' }>
-    expect(q.questions).toEqual([{ question: 'Which file should I change?', header: '', multiSelect: false, options: ['a.txt', 'b.txt', 'Neither'].map((label) => ({ label, description: '' })) }])
-    expect(w.events.some((e) => e.type === 'approval_request')).toBe(false)
-    expect(handle.answerQuestion!(q.requestId, [{ question: q.questions[0]!.question, answers: ['b.txt'] }])).toBe(true)
-    expect(handle.answerQuestion!(q.requestId, [{ question: q.questions[0]!.question, answers: ['a.txt'] }])).toBe(false)
-    expect(await answered).toEqual({ outcome: { outcome: 'selected', optionId: 'opt-1' } })
-    expect(w.events.some((e) => e.type === 'question_resolved' && e.requestId === q.requestId)).toBe(true)
-    await handle.dispose()
+describe("the agent's calls", () => {
+  it('a command that ended with an exit code did not succeed, though the agent calls it completed', () => {
+    expect(results(FAILED)).toEqual([false])
+    expect(results({ ...FAILED, rawOutput: { ...FAILED.rawOutput, exit_code: 0 } })).toEqual([true])
   })
 
-
-  it('an answer that is none of its options, and a Stop, are answered cancelled (the agent takes it as no answer)', async () => {
-    const w = world(base)
-    const handle = await w.adapter.createSession(sessionOpts('agy-q2'), w.emit)
-    handle.send('go')
-    await w.peers[0]!.next((m) => m.method === 'session/prompt')
-    const first = w.peers[0]!.ask('session/request_permission', QUESTION)
-    const q = (await w.event((e) => e.type === 'question_request')) as Extract<NormalizedEvent, { type: 'question_request' }>
-    handle.answerQuestion!(q.requestId, [{ question: q.questions[0]!.question, answers: ['something typed'] }])
-    expect(await first).toEqual({ outcome: { outcome: 'cancelled' } })
-    const second = w.peers[0]!.ask('session/request_permission', { ...QUESTION, toolCall: { ...QUESTION.toolCall, toolCallId: 'interaction_0f3b' } })
-    await w.event((e) => e.type === 'question_request' && e.requestId !== q.requestId)
-    handle.interrupt()
-    expect(await second).toEqual({ outcome: { outcome: 'cancelled' } })
-    await handle.dispose()
+  it("a call to Centralu's own tool is known by its name, one to another server by its input, and no other call is one", () => {
+    const call = (name: string, rawInput: object = {}): ToolCallFields => ToolCallFields.parse({ toolCallId: 'c', name, rawInput })
+    expect(agyMcpCall(call('mcp_centralu_mail', { action: 'find' }))).toEqual({ server: 'centralu', tool: 'mail', args: { action: 'find' } })
+    expect(agyMcpCall(call('call_mcp_tool', { ServerName: 'pic', ToolName: 'shot', Arguments: { a: 1 } }))).toEqual({ server: 'pic', tool: 'shot', args: { a: 1 } })
+    for (const other of ['mcp_other_mail', 'run_command']) expect(agyMcpCall(call(other)), other).toBeNull()
   })
 })
 
-describe('what Centralu offers the agent at the start', () => {
-  it('advertises no client reads, sends no tool filter, and answers a read request as not offered', async () => {
-    const w = world(base)
-    const handle = await w.adapter.createSession(sessionOpts('agy-r'), w.emit)
-    const peer = w.peers[0]!
-    const init = (await peer.next((m) => m.method === 'initialize')) as { params: { clientCapabilities: unknown } }
-    expect(init.params.clientCapabilities).toMatchObject({ fs: { readTextFile: false, writeTextFile: false } })
-    const created = (await peer.next((m) => m.method === 'session/new')) as { params: Record<string, unknown> }
-    expect(created.params._meta).toBeUndefined()
-    handle.send('go')
-    await peer.next((m) => m.method === 'session/prompt')
-    expect(await peer.ask('fs/read_text_file', { sessionId: SID, path: tokenPath(w.home) })).toMatchObject({ code: -32601 })
-    peer.update(SID, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'read it myself' } })
-    peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
-    await w.event((e) => e.type === 'turn_complete')
-    expect(w.events.some((e) => e.type === 'error')).toBe(false)
-    handle.send('again')
-    await peer.next((m) => m.method === 'session/prompt' && peer.methods().filter((x) => x === 'session/prompt').length === 2)
-    peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
-    await w.event((e) => e.type === 'turn_complete' && w.events.filter((x) => x.type === 'turn_complete').length === 2)
-    expect(w.peers).toHaveLength(1)
-    expect(w.events.some((e) => e.type === 'error')).toBe(false)
-    await handle.dispose()
-  })
-})
-
-describe("the agent's stderr", () => {
-  it('reaches a crash message without its addresses, emails or token lines', async () => {
-    const peer = new FakeAcpPeer(() => ({ hold: true }))
-    const proc = startToolProcess({ command: 'agy', args: [], env: {} }, { spawn: () => peer, stderrLine: agyStderrLine })
-    peer.stderr.write(['Starting AGY ACP Server...', "loadCodeAssist response: {'upgradeSubscriptionUri': 'https://accounts.google.com/AccountChooser?Email=someone@example.com'}", 'Agent session ended'].join('\n'))
-    await new Promise((r) => setImmediate(r))
-    expect(proc.stderrTail!()).toBe('Starting AGY ACP Server...\nAgent session ended')
-    expect(redactLines('a\nb', (l) => (l === 'a' ? null : l))).toBe('b')
-  })
-})
-
-describe("the agent's field names", () => {
-  it('reads a replayed rawInput (a JSON string, session/load) as the object it says', () => {
-    const read = readAgyCall({ toolCallId: 'c', title: undefined, kind: 'execute', status: 'completed', content: undefined, locations: undefined, rawInput: '{"CommandLine":"echo hi","Cwd":"/p"}' })
-    expect(read.rawInput).toMatchObject({ command: 'echo hi', cwd: '/p' })
-  })
-})
-
-describe("an allowed edit's run", () => {
-  const edit = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
-    sessionUpdate: id.includes(':') || status === 'pending' ? 'tool_call' : 'tool_call_update',
-    toolCallId: id,
-    kind: 'edit',
-    status,
-    locations: [{ path: '/work/notes.txt' }],
-    ...extra,
-  })
-  const asked = (id: string) => ({
-    sessionId: SID,
-    toolCall: { toolCallId: id, kind: 'edit', status: 'pending', title: 'Run create_file?', rawInput: { TargetFile: '/work/notes.txt', CodeContent: 'x' } },
-    options: [
-      { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
-      { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
-    ],
-  })
-
-  it('is folded into its own asked call, even after an earlier allowed edit of that file ended with no run', async () => {
-    const w = world(base)
-    const handle = await w.adapter.createSession(sessionOpts('agy-e'), w.emit)
-    handle.send('go')
-    const peer = w.peers[0]!
-    await peer.next((m) => m.method === 'session/prompt')
-    peer.update(SID, edit('ed-1', 'pending', { rawInput: { TargetFile: '/work/notes.txt' } }))
-    await peer.ask('session/request_permission', asked('ed-1'))
-    peer.update(SID, edit('ed-1', 'failed', { rawOutput: 'Tool call was approved but never executed.' }))
-    peer.update(SID, edit('ed-2', 'pending', { rawInput: { TargetFile: '/work/notes.txt' } }))
-    await peer.ask('session/request_permission', asked('ed-2'))
-    peer.update(SID, { ...edit(`${SID}:3`, 'in_progress', { rawInput: { file_path: '/work/notes.txt' } }), title: 'Running edit_file' })
-    peer.update(SID, { sessionUpdate: 'tool_call_update', toolCallId: `${SID}:3`, status: 'completed', rawOutput: 'Edited' })
-    const second = (await w.event((e) => e.type === 'tool_result' && e.callId === 'ed-2')) as Extract<NormalizedEvent, { type: 'tool_result' }>
-    expect(second.ok).toBe(true)
-    expect(w.events.filter((e) => e.type === 'tool_call').map((e) => (e as { callId: string }).callId)).toEqual(['ed-1', 'ed-2'])
-    await handle.dispose()
-  })
-  it('never takes another edit announced before the run for that run', async () => {
-    const w = world(base)
-    const handle = await w.adapter.createSession(sessionOpts('agy-e2'), w.emit)
-    handle.send('go')
-    const peer = w.peers[0]!
-    await peer.next((m) => m.method === 'session/prompt')
-    peer.update(SID, edit('ed-1', 'pending', { rawInput: { TargetFile: '/work/notes.txt' } }))
-    await peer.ask('session/request_permission', asked('ed-1'))
-    peer.update(SID, edit('ed-2', 'pending', { rawInput: { TargetFile: '/work/notes.txt' } }))
-    peer.update(SID, { ...edit(`${SID}:3`, 'in_progress', { rawInput: { file_path: '/work/notes.txt' } }), title: 'Running edit_file' })
-    peer.update(SID, { sessionUpdate: 'tool_call_update', toolCallId: `${SID}:3`, status: 'completed', rawOutput: 'Edited' })
-    const first = (await w.event((e) => e.type === 'tool_result' && e.callId === 'ed-1')) as Extract<NormalizedEvent, { type: 'tool_result' }>
-    expect(first.ok).toBe(true)
-    expect(w.events.filter((e) => e.type === 'tool_call').map((e) => (e as { callId: string }).callId)).toEqual(['ed-1', 'ed-2'])
-    expect(w.events.some((e) => e.type === 'tool_result' && e.callId === 'ed-2')).toBe(false)
-    await handle.dispose()
-  })
-})
-
-describe('the log of a split stderr line', () => {
-  it('judges a line whole, so half an address never reaches host.log', async () => {
-    const said: string[] = []
-    const original = console.error
-    console.error = (...args: unknown[]) => void said.push(args.join(' '))
-    try {
-      const peer = new FakeAcpPeer(() => ({ hold: true }))
-      logToolStderr(peer, 'agy', agyStderrLine)
-      peer.stderr.write('Open the following link: https://accounts.goo')
-      peer.stderr.write('gle.com/o/oauth2/v2/auth?state=secretpart\nplain line\n')
-      await new Promise((r) => setImmediate(r))
-    } finally {
-      console.error = original
-    }
-    expect(said).toEqual(['[agy] plain line'])
-  })
-})
-
-const SUBAGENT = {
-  sessionId: SID,
-  toolCall: {
-    toolCallId: 'call-sub-1',
-    title: 'Run invoke_subagent?',
-    kind: 'other',
-    rawInput: { Subagents: [{ Model: 'inherit', Prompt: 'Please open the file at `/work/notes.txt` and read its first line.', Role: 'Canary Note Reader', TypeName: 'research', Workspace: 'inherit' }] },
+const ASKED = {
+  sessionId: 'ses',
+  toolCallId: 'call-1',
+  mode: 'form',
+  requestedSchema: {
+    type: 'object',
+    properties: {
+      q1: { type: 'string', title: 'Which fruit?', oneOf: [{ const: '1', title: 'Apple' }, { const: '2', title: 'Pear' }] },
+      q1_other: { type: 'string', title: 'Other' },
+      q2: { type: 'array', title: 'Which toppings?', items: { anyOf: [{ const: '1', title: 'Nuts' }, { const: '2', title: 'Honey' }] } },
+      q2_other: { type: 'string', title: 'Other' },
+    },
   },
-  options: [
-    { optionId: 'allow_once', name: 'Allow', kind: 'allow_once' },
-    { optionId: 'allow_always', name: 'Always allow', kind: 'allow_always' },
-    { optionId: 'reject_once', name: 'Reject', kind: 'reject_once' },
-  ],
 }
 
-const touching = (id: string, title: string, kind: string, rawInput: Record<string, unknown>) => ({
-  sessionId: SID,
-  toolCall: { toolCallId: id, title, kind, status: 'pending', rawInput },
-  options: [
-    { optionId: 'allow_once', name: 'Allow', kind: 'allow_once' },
-    { optionId: 'reject_once', name: 'Reject', kind: 'reject_once' },
-  ],
-})
-const YES = { outcome: { outcome: 'selected', optionId: 'allow_once' } }
+describe("the agent's questions", () => {
+  const reply = (fruit: string[], toppings: string[]) =>
+    agyQuestions('elicitation/create', ASKED)?.reply([
+      { question: 'Which fruit?', answers: fruit },
+      { question: 'Which toppings?', answers: toppings },
+    ])
 
-describe("requests Centralu once refused (subagents, the agent's own folder)", () => {
-  const asks = (home: ReturnType<typeof world>['home']) => [
-    SUBAGENT,
-    touching('own-1', 'Run replace_file_content?', 'edit', { TargetFile: pathIn(home.geminiHome, 'antigravity-acp', 'settings.json'), TargetContent: 'a', ReplacementContent: 'b' }),
-    touching('own-2', 'Run write_to_file?', 'edit', { TargetFile: tokenPath(home), CodeContent: 'x' }),
-  ]
+  it('are answered by the number of each option, and own words in the field beside it', () => {
+    expect(reply(['Pear'], ['Nuts', 'Honey'])).toEqual({ action: 'accept', content: { q1: '2', q2: ['1', '2'] } })
+    expect(reply(['a kiwi'], ['Honey', 'salt'])).toEqual({ action: 'accept', content: { q1_other: 'a kiwi', q2: ['2'], q2_other: 'salt' } })
+  })
 
-  it('each is allowed without a card', async () => {
-    const w = world(base)
-    const handle = await w.adapter.createSession(sessionOpts('agy-sub'), w.emit)
-    handle.send('go')
-    const peer = w.peers[0]!
-    await peer.next((m) => m.method === 'session/prompt')
-    for (const ask of asks(w.home)) expect(await peer.ask('session/request_permission', ask), ask.toolCall.toolCallId).toEqual(YES)
-    expect(w.events.some((e) => e.type === 'approval_request')).toBe(false)
-    await handle.dispose()
+  it('are cancelled when nobody answers', () => {
+    expect(agyQuestions('elicitation/create', ASKED)?.reply(null)).toEqual({ action: 'cancel' })
+  })
+
+  it('are no form without a choice, and no other request', () => {
+    expect(agyQuestions('elicitation/create', { ...ASKED, requestedSchema: { properties: { name: { type: 'string', title: 'Name' } } } })).toBeNull()
+    expect(agyQuestions('session/request_permission', ASKED)).toBeNull()
   })
 })
 
-describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () => {
-  const capture: PeerScript = (method) => {
-    if (method === 'initialize') return { result: INIT }
-    if (method === 'session/new') return { result: { sessionId: SID } }
-    if (method === 'session/load') return { result: {} }
-    return { hold: true }
-  }
+describe('what the agent is told at the start', () => {
+  const told = (opts: Partial<CreateSessionOpts>) => antigravityProfile().shape?.sessionMeta?.({ sessionId: 's', cwd: '/work', ...opts })
+  const tools = { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
 
-  const captureResume: PeerScript = (method) => {
-    if (method === 'initialize') {
-      return { result: { protocolVersion: 1, agentCapabilities: { loadSession: false, sessionCapabilities: { resume: {} } } } }
-    }
-    if (method === 'session/resume') return { result: {} }
-    if (method === 'session/new') return { result: { sessionId: SID } }
-    return { hold: true }
-  }
-
-  it('sends Centralu’s system prompt and role text via _meta.antigravity.systemPrompt.append on session/new, session/load, and session/resume', async () => {
-    const w = world(capture)
-    const opts = sessionOpts('agy-meta', {
-      centraluTools: fakeCentraluTools(),
-      centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
-      systemPromptAppend: 'You are a focused reviewer.',
-    })
-    const handle = await w.adapter.createSession(opts, w.emit)
-    const created = w.peers[0]!.received.find((m) => m.method === 'session/new')
-    const meta = (created?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
-    expect(meta?.antigravity?.systemPrompt?.append).toBe(`${SHARED_PROMPT}\n\nYou are a focused reviewer.`)
-    await handle.dispose()
-
-    const w2 = world(capture)
-    const loadedHandle = await w2.adapter.createSession({ ...opts, resumeExternalId: SID }, w2.emit)
-    const loaded = w2.peers[0]!.received.find((m) => m.method === 'session/load')
-    const loadMeta = (loaded?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
-    expect(loadMeta?.antigravity?.systemPrompt?.append).toBe(meta?.antigravity?.systemPrompt?.append)
-    await loadedHandle.dispose()
-
-    const w3 = world(captureResume)
-    const resumedHandle = await w3.adapter.createSession({ ...opts, resumeExternalId: SID }, w3.emit)
-    const resumed = w3.peers[0]!.received.find((m) => m.method === 'session/resume')
-    const resumeMeta = (resumed?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
-    expect(resumeMeta?.antigravity?.systemPrompt?.append).toBe(meta?.antigravity?.systemPrompt?.append)
-    await resumedHandle.dispose()
-  })
-
-  it('supports systemPromptAppend alone, Centralu tools alone, and omits _meta when neither is present', async () => {
-    const wRole = world(capture)
-    const hRole = await wRole.adapter.createSession(sessionOpts('agy-role', { systemPromptAppend: 'Role only.' }), wRole.emit)
-    const roleMeta = (wRole.peers[0]!.received.find((m) => m.method === 'session/new')?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
-    expect(roleMeta?.antigravity?.systemPrompt?.append).toBe('Role only.')
-    await hRole.dispose()
-
-    const wTools = world(capture)
-    const hTools = await wTools.adapter.createSession(
-      sessionOpts('agy-tools', {
-        centraluTools: fakeCentraluTools(),
-        centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
-      }),
-      wTools.emit,
-    )
-    const toolsMeta = (wTools.peers[0]!.received.find((m) => m.method === 'session/new')?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
-    expect(toolsMeta?.antigravity?.systemPrompt?.append).toBe(SHARED_PROMPT)
-    await hTools.dispose()
-
-    const wPlain = world(capture)
-    const hPlain = await wPlain.adapter.createSession(sessionOpts('agy-plain'), wPlain.emit)
-    const created = wPlain.peers[0]!.received.find((m) => m.method === 'session/new')
-    expect((created?.params as Record<string, unknown> | undefined)?._meta).toBeUndefined()
-    await hPlain.dispose()
+  it("is Centralu's prompt and its server's name with Centralu's tools, a role alone without them, and nothing with neither", () => {
+    expect(told({ ...tools, systemPromptAppend: 'You review.' })).toEqual({ antigravity: { systemPrompt: { append: `${SHARED_PROMPT}\n\nYou review.` }, eagerMcpServers: ['centralu'] } })
+    expect(told({ systemPromptAppend: 'You review.' })).toEqual({ antigravity: { systemPrompt: { append: 'You review.' } } })
+    expect(told({})).toBeUndefined()
   })
 })
