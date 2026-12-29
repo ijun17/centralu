@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -96,8 +96,10 @@ describe("a session's files (#1209)", () => {
     expect(await search('only-on')).toEqual([])
   })
 
-  it('stays in the folder a session worked in when its project gets another one, also after a restart of the host', async () => {
+  it('stays in the folder a session worked in when its project gets another one, also after a restart of the host, until that folder is gone', async () => {
     const s = await create(false)
+    const inWorktree = await create(true)
+    rmSync(inWorktree.worktree!.path, { recursive: true, force: true })
     const clone = join(root, 'clone')
     git(root, ['clone', '-q', repo, clone])
     writeFileSync(join(clone, 'a.txt'), 'clone\n')
@@ -108,6 +110,11 @@ describe("a session's files (#1209)", () => {
     const listed = (await rpc('sessions.list', {})) as SessionInfo[]
     expect(listed.find((x) => x.id === s.id)!.folder).toBe(repo)
     expect(restarted().table.sessionOf(s.id).folder).toBe(repo)
+
+    renameSync(repo, join(root, 'away'))
+    expect((await read('a.txt', s.id)).text).toBe('clone\n')
+    expect(await search('a.txt', s.id)).toEqual(['a.txt'])
+    await expect(read('a.txt', inWorktree.id)).rejects.toThrow()
   })
 
   it("refuses a session that is not the project's, and one the host does not know", async () => {

@@ -17,7 +17,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Assistant**: the one session of the whole of Centralu, in no project, that sees and directs every session.
 - **Ordinary session**: a `worker` in a project that is not a mini app's agent or an old builder (`isOrdinary`).
 - **Worktree session**: a session working in a git worktree of its own, apart from its project's folder (`SessionInfo.worktree`; not branch session).
-- **Session folder**: the folder a session was started in (`SessionInfo.folder`): its worktree, its caller's folder, or the project's. What a session did is looked up there; new work begins in the project's folder.
+- **Session folder**: the folder a session was started in (`SessionInfo.folder`): its worktree, its caller's folder, or the project's. What a session did is looked up there, or in the project's folder once a folder other than the session's own worktree is gone; new work begins in the project's folder.
 - **Old builder**: a session an earlier build made to build one mini app, read only so it is never taken for a mini app's agent (`wasBuilder`).
 - **Mini app agent session**: a session a mini app started with `run_agent`, a role read off its `appId` and never stored (`isAppAgent`).
 - **Delegated session**: a session another session gave a task by mail with `kind: "ask"`, with no mark of its own (not delegate).
