@@ -3,13 +3,13 @@ import { agyUsageSnapshot } from './usage.js'
 
 const answer = (groups: unknown) => JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups } } })
 const GROUPS = [
-  { name: 'Claude and GPT models', buckets: [{ id: '3p-weekly', name: 'Weekly Limit', window: 'weekly', remaining_fraction: 0.2549999952316284, reset_time: '2027-01-03T03:04:00Z' }] },
+  { name: 'Claude and GPT models', buckets: [{ id: '3p-weekly', name: 'Weekly Limit Remaining', window: 'weekly', remaining_fraction: 0.2549999952316284, reset_time: '2027-01-03T03:04:00Z' }] },
   {
     name: 'Gemini Models',
     description: 'Models within this group: Gemini',
     buckets: [
-      { id: 'gemini-weekly', name: 'Weekly Limit', window: 'weekly', remaining_fraction: 0.800000011920929, reset_time: '2027-01-02T03:04:00Z' },
-      { id: 'gemini-5h', name: 'Five Hour Limit', window: '5h', remaining_fraction: 1 },
+      { id: 'gemini-weekly', name: 'Weekly Limit Remaining', window: 'weekly', remaining_fraction: 0.800000011920929, reset_time: '2027-01-02T03:04:00Z' },
+      { id: 'gemini-5h', name: 'Five Hour Limit Remaining', window: '5h', remaining_fraction: 1 },
     ],
   },
 ]
@@ -25,6 +25,11 @@ describe('what agy usage --json answered (1.6.5)', () => {
         { id: 'claude-and-gpt-models:weekly', label: 'Weekly', percent: 74.5, resetsAt: '2027-01-03T03:04:00Z', scope: 'Claude and GPT models' },
       ],
     })
+  })
+
+  it('has the same names and ids when the agent leaves out "Remaining"', () => {
+    const short = GROUPS.map((g) => ({ ...g, buckets: g.buckets.map((b) => ({ ...b, name: b.name.replace(' Remaining', '') })) }))
+    expect(agyUsageSnapshot(answer(short))).toEqual(agyUsageSnapshot(answer(GROUPS)))
   })
 
   it('is refused in any other form, never read as no use', () => {

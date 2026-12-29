@@ -8,7 +8,7 @@ const Quota = z.object({
       groups: z.array(
         z.object({
           name: z.string().min(1),
-          buckets: z.array(z.object({ name: z.string().min(1), remaining_fraction: z.number().min(0).max(1), reset_time: z.iso.datetime().optional() })),
+          buckets: z.array(z.object({ name: z.string().min(1), window: z.string().optional(), remaining_fraction: z.number().min(0).max(1), reset_time: z.iso.datetime().optional() })),
         }),
       ),
     }),
@@ -26,9 +26,8 @@ export function agyUsageSnapshot(json: string): UsageSnapshot {
     .sort((a, b) => Number(isGemini(b.name)) - Number(isGemini(a.name)))
     .flatMap((g) =>
       g.buckets.map((b) => {
-        const label = b.name.replace(/\s+Limit$/, '')
-        const id = `${slug(g.name)}:${slug(label)}`
-        return { id, label, percent: Math.round((1 - b.remaining_fraction) * 1000) / 10, resetsAt: b.reset_time ?? null, scope: g.name, ...(isGemini(g.name) && id.endsWith(':weekly') ? { primary: true } : {}) }
+        const label = b.name.replace(/\s+Limit(\s+Remaining)?$/, '')
+        return { id: `${slug(g.name)}:${slug(label)}`, label, percent: Math.round((1 - b.remaining_fraction) * 1000) / 10, resetsAt: b.reset_time ?? null, scope: g.name, ...(isGemini(g.name) && b.window === 'weekly' ? { primary: true } : {}) }
       }),
     )
   return { plan: null, windows, daily: [] }

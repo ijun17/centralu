@@ -6,7 +6,7 @@ import { findAgy, oldConversations } from './install.js'
 const OWN = '/home/person/.local/bin/agy'
 const DATA = '/home/person/.centralu'
 const OLD_HOME = `${DATA}/tools/antigravity/gemini-home`
-const USAGE = JSON.stringify({ command: { data: { groups: [{ name: 'Gemini Models', buckets: [{ name: 'Weekly Limit', remaining_fraction: 0.8, reset_time: '2027-01-02T03:04:00Z' }] }] } } })
+const USAGE = JSON.stringify({ command: { data: { groups: [{ name: 'Gemini Models', buckets: [{ name: 'Weekly Limit Remaining', window: 'weekly', remaining_fraction: 0.8, reset_time: '2027-01-02T03:04:00Z' }] }] } } })
 
 type Agy = { version?: string; status?: number; usage?: { out?: string; err?: string; code: number } }
 
