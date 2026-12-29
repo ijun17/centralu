@@ -86,7 +86,7 @@ export function TextComposer({
           onEscape()
         }}
         strip={strip}
-        actions={
+        buttons={
           <>
             {files && <AttachButton take={files.take} onSecret={secret.open} />}
             <SendButton disabled={blocked} testId={sendTestId} />

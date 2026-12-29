@@ -10,14 +10,16 @@ export function ComposerCard({
   onDrop,
   onKeyDown,
   strip,
-  actions,
+  footer,
+  buttons,
   children,
 }: {
   takes: (types: readonly string[]) => boolean
   onDrop: (dt: DataTransfer, on: EventTarget) => void
   onKeyDown?: KeyboardEventHandler
   strip?: ReactNode
-  actions: ReactNode
+  footer?: ReactNode
+  buttons: ReactNode
   children: ReactNode
 }) {
   const [dragging, setDragging] = useState(false)
@@ -45,7 +47,10 @@ export function ComposerCard({
     >
       {strip}
       {children}
-      <div className="@container flex items-center justify-end gap-1.5 pb-2.5 pl-3.5 pr-2.5">{actions}</div>
+      <div className="@container flex items-center justify-end gap-1.5 pb-2.5 pl-3.5 pr-2.5">
+        {footer}
+        <div className="flex shrink-0 gap-px">{buttons}</div>
+      </div>
     </div>
   )
 }
