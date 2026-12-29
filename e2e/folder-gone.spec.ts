@@ -283,6 +283,24 @@ test('Nothing seen of the old folder can be committed, or checked out, in the ne
   await expect(commit).toBeDisabled()
 })
 
+test('The history of the old folder leaves the panel with it (#3383)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.evaluate(() => {
+    const { gitState } = (window as unknown as MockWindow).__mock
+    gitState.commits = [{ sha: 'aaaa1111', short: 'aaaa111', subject: 'made in the old folder', author: 'me', ts: 1 }]
+  })
+  await newSession(page, 'alpha', 'task')
+  await page.getByTestId('evidence-tab-history').click()
+  await expect(page.getByTestId('evidence-panel')).toContainText('made in the old folder')
+  await page.evaluate((projectId) => {
+    const { __mock } = window as unknown as MockWindow
+    __mock.git.log = () => new Promise(() => {})
+    return __mock.projects.setFolder({ projectId, path: '/tmp/gamma' })
+  }, await projectIdOf(page, 'alpha'))
+  await expect(page.getByTestId('project-gamma')).toBeVisible()
+  await expect(page.getByTestId('evidence-panel')).not.toContainText('made in the old folder')
+})
+
 test('Change folder works from a sidebar drawn by a layout, where the menu is gone after the press (#3383)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const machine = await link(page, 'Studio')
