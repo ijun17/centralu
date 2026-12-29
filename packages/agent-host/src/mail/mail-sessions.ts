@@ -1,6 +1,5 @@
 import type { AgentTools, SessionCore, SessionEvents, StopWhy } from '../sessions/port.js'
 import type { SessionInfo } from '@cc/protocol'
-import { inTurn } from '../idle.js'
 import type { RefusedBy } from '../tool-sign-ins.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from './delivery.js'
@@ -69,7 +68,7 @@ export class MailSessionsView {
 
   stopPressed(sessionId: string, by?: string): void {
     const underWay = this.presses.has(sessionId) && this.host.handles.get(sessionId)?.stopping?.() !== false
-    if (!underWay && inTurn(this.host.meta.get(sessionId)?.state ?? 'idle')) this.presses.set(sessionId, { by, at: Date.now() })
+    if (!underWay) this.presses.set(sessionId, { by, at: Date.now() })
   }
 
   pressOfEndedTurn(sessionId: string): StopPress | undefined {

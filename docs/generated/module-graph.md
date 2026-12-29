@@ -66,7 +66,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | sessions/remote | 1 |
 | mail | base/agents | 3 |
 | mail | base/kernel | 41 |
-| mail | base/lifecycle | 1 |
 | mail | base/link | 8 |
 | mail | base/store | 19 |
 | mail | base/transport | 1 |

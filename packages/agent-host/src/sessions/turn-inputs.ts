@@ -86,12 +86,12 @@ export class TurnInputs {
   }
 
   interrupt(sessionId: string, by?: string): void {
-    this.modules().mail.view.stopPressed(sessionId, by)
+    const m = this.host.meta.get(sessionId)
+    if (m && this.turnRunning(m)) this.modules().mail.view.stopPressed(sessionId, by)
     const unsent = this.own().events.line.stop(sessionId, by)
     const hadWait = this.own().turnContinue.stopContinue(sessionId)
     const took = this.own().turnContinue.cancel(sessionId)
     const waiting = took === 'waiting' || took === 'sending'
-    const m = this.host.meta.get(sessionId)
     if (!waiting && cardOrTurn(m ?? { state: 'idle' }) === null && (unsent || hadWait || (m && !this.host.handles.has(sessionId)))) return
     const handle = waiting ? this.host.handles.get(sessionId) : this.host.requireHandle(sessionId)
     for (const observer of this.turnObservers.get(sessionId) ?? []) observer.stoppedByPerson = true
