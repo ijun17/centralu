@@ -24,7 +24,6 @@ import { MailMock } from './mail.js'
 export { mockSessionParty } from './mail.js'
 import { AssistantMock } from './assistant.js'
 import { PreferencesMock } from './preferences.js'
-import { ProgramsMock } from './programs.js'
 import { ProjectStore } from './project-store.js'
 import { ProjectsMock } from './projects.js'
 import { ProposalsMock } from './proposals.js'
@@ -78,7 +77,7 @@ export class MockPlatform implements Platform {
   private readonly hostRequestsMock = new HostRequestsMock(this.clock, this.forward)
   private readonly keeperMock = new KeeperMock(this.updatesMock)
   private readonly machinesMock = new MachinesMock(this.forward, this.projectStore)
-  readonly programsMock = new ProgramsMock(this.forward)
+  readonly programsMock = this.machinesMock.programsMock
   private readonly preferencesMock = new PreferencesMock(this.forward)
   private readonly projectsMock = new ProjectsMock(this.clock, this.forward, this.store, this.projectStore, this.registry, this.gridMock, this.machinesMock, this.trashMock)
   private readonly proposalsMock = new ProposalsMock(this.forward)

@@ -1,11 +1,12 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
-import { PROTOCOL_VERSION } from '@cc/protocol'
+import { PROTOCOL_VERSION, type NormalizedEvent } from '@cc/protocol'
 import { TEST_HOST_ENV } from '../updates/updates.test-helpers.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { endAll, fromSource, startHostProcess, type HostProcess } from '../../../../tooling/host-process.test-helpers.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { fakeTool } from '../fake-exe.test-helpers.js'
@@ -107,3 +108,34 @@ export function hello(port: number, token: string): Promise<string> {
 }
 
 export const exitsSoon = (h: { exited: Promise<number | null> }) => Promise.race([h.exited, settle(30_000 * SLOW).then(() => 'still running')])
+
+export async function enterHost(port: number, token: string, more: object = {}) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`)
+  const frames: { kind: string; id?: string; ok?: boolean; result?: unknown; error?: { message: string }; event?: NormalizedEvent }[] = []
+  const closed = new Promise<string>((resolve) => ws.on('close', (code, why) => resolve(`${code} ${String(why)}`)))
+  ws.on('message', (raw: Buffer) => frames.push(JSON.parse(String(raw))))
+  await new Promise((resolve) => ws.on('open', resolve))
+  ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: PROTOCOL_VERSION, ...more }))
+  let calls = 0
+  const call = async <T,>(method: string, params: unknown = {}): Promise<T> => {
+    const id = `c${++calls}`
+    ws.send(JSON.stringify({ kind: 'rpc', id, method, params }))
+    await eventually(() => frames.some((f) => f.id === id))
+    const answer = frames.find((f) => f.id === id)!
+    if (!answer.ok) throw new Error(answer.error!.message)
+    return answer.result as T
+  }
+  return { ws, frames, call, closed }
+}
+
+export const PROGRAMS_DOC = readFileSync(new URL('../../../../docs/programs.md', import.meta.url), 'utf8')
+
+export function startDocumentedProgram(dir: string, key: string, session: string) {
+  const file = join(dir, 'program.mjs')
+  writeFileSync(file, /```js\n([\s\S]*?)```/.exec(PROGRAMS_DOC)![1]!)
+  const child = spawn(process.execPath, [file, session], { env: { ...process.env, CC_DATA_DIR: dir, CENTRALU_KEY: key }, stdio: 'pipe' })
+  const said: string[] = []
+  for (const out of [child.stdout, child.stderr]) createInterface({ input: out }).on('line', (line) => said.push(line))
+  const ended = new Promise<number | null>((resolve) => child.once('exit', resolve))
+  return { said, ended, type: (text: string) => child.stdin.write(`${text}\n`), end: () => (child.kill(), ended) }
+}

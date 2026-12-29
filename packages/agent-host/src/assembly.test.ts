@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { WebSocket } from 'ws'
-import { PROTOCOL_VERSION, RpcMethods, SHOWS_HOST_REQUESTS, setupOfDetection, type NormalizedEvent } from '@cc/protocol'
+import { RpcMethods, SHOWS_HOST_REQUESTS, setupOfDetection, type NormalizedEvent } from '@cc/protocol'
 import { ToolSignIn } from './adapters/core/sign-in.js'
 import { assemble, link } from './assembly.js'
-import { PROGRAMS_DOC, hostDeps, linkedAs, startDocumentedProgram } from './assembly.test-helpers.js'
+import { hostDeps, linkedAs } from './assembly.test-helpers.js'
 import { acquireInstanceLock } from './dev-services/instance-lock.js'
+import { PROGRAMS_DOC, enterHost, startDocumentedProgram } from './lifecycle/host-process.test-helpers.js'
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { Store } from './dev-services/store.js'
 import type { HostToken } from './elevation.js'
@@ -221,34 +221,17 @@ async function hostForPrograms() {
     await linked.server.close()
     lock.release()
   })
-  const enter = async (token: string, more: object = {}) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}`)
-    const frames: { kind: string; id?: string; ok?: boolean; result?: unknown; error?: { message: string }; event?: NormalizedEvent }[] = []
-    const closed = new Promise<string>((resolve) => ws.on('close', (code, why) => resolve(`${code} ${String(why)}`)))
-    ws.on('message', (raw: Buffer) => frames.push(JSON.parse(String(raw))))
-    await new Promise((resolve) => ws.on('open', resolve))
-    ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: PROTOCOL_VERSION, ...more }))
-    let calls = 0
-    const call = async <T,>(method: string, params: unknown = {}): Promise<T> => {
-      const id = `c${++calls}`
-      ws.send(JSON.stringify({ kind: 'rpc', id, method, params }))
-      await eventually(() => frames.some((f) => f.id === id))
-      const answer = frames.find((f) => f.id === id)!
-      if (!answer.ok) throw new Error(answer.error!.message)
-      return answer.result as T
-    }
-    return { ws, frames, call, closed, heard: () => frames.filter((f) => f.event?.type === 'programs_changed').length }
-  }
   return {
     ...linked,
     hostUpdates,
     adapter,
     events,
     port,
-    enter,
-    window: () => enter('token', { shows: [SHOWS_HOST_REQUESTS] }),
+    enter: (token: string, more: object = {}) => enterHost(port, token, more),
+    window: () => enterHost(port, 'token', { shows: [SHOWS_HOST_REQUESTS] }),
   }
 }
+const heard = ({ frames }: Awaited<ReturnType<typeof enterHost>>) => frames.filter((f) => f.event?.type === 'programs_changed').length
 type Allowed = { program: { id: string; name: string; connected: boolean }; key: string }
 
 it("the document's program finds the host, proves it, sends and hears under the name the person gave, and leaves when it is revoked (#3385)", async () => {
@@ -312,7 +295,7 @@ it('two windows that allow and revoke at once lose nothing, and both hear of it;
   const host = await hostForPrograms()
   const [one, two] = [await host.window(), await host.window()]
   const [a, b] = await Promise.all([one.call<Allowed>('programs.allow', { name: 'A' }), two.call<Allowed>('programs.allow', { name: 'B' })])
-  await eventually(() => one.heard() === 2 && two.heard() === 2)
+  await eventually(() => heard(one) === 2 && heard(two) === 2)
   const ofA = [await host.enter(a.key), await host.enter(a.key)]
   const ofB = await host.enter(b.key)
   await ofB.call('sessions.list')
@@ -323,9 +306,9 @@ it('two windows that allow and revoke at once lose nothing, and both hear of it;
   expect(await one.call('programs.list')).toEqual([{ ...b.program, connected: true }])
   host.hostUpdates.updates.setAutoApply(true)
   expect(host.hostUpdates.updateAtRest(), 'a connected program holds no update back').toBe(true)
-  const before = two.heard()
+  const before = heard(two)
   ofB.ws.close()
-  await eventually(() => two.heard() > before)
+  await eventually(() => heard(two) > before)
   expect(await two.call('programs.list')).toEqual([{ ...b.program, connected: false }])
 })
 

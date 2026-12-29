@@ -4,14 +4,13 @@ import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SHOWS_HOST_REQUESTS } from '@cc/protocol'
-import { startDocumentedProgram } from '../assembly.test-helpers.js'
 import { acquireInstanceLock } from '../dev-services/instance-lock.js'
 import { PROBE_TIMEOUT_MS } from '../env-path.js'
 import { LAUNCH_VARIABLES } from './launch-env.js'
 import { OWNER_MARK, ownerMarkFor } from '../terminal/terminal.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { alive, pidIn } from '../process.test-helpers.js'
-import { refusedHost, posix, setup, startHost, settle, fakeCliOnPath, rpc, hello, endHosts, exitsSoon } from './host-process.test-helpers.js'
+import { refusedHost, posix, setup, startHost, settle, fakeCliOnPath, rpc, hello, endHosts, exitsSoon, startDocumentedProgram } from './host-process.test-helpers.js'
 
 const waitingShells: (() => void)[] = []
 afterEach(() => {
