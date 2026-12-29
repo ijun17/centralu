@@ -46,7 +46,7 @@ export class InputHost {
     return Object.assign(handle, {
       send: (text: string, { words, ...opts }: Given = {}) => {
         const own = words ?? (opts.origin?.kind === 'human' ? text : null)
-        send(text, { ...opts, id: this.given(own === null ? null : withAttachmentPaths(own, opts.attachments), opts.id), ...(words === undefined ? {} : { byPerson: true as const }) })
+        send(text, { ...opts, id: this.given(own === null ? null : withAttachmentPaths(own, opts.attachments), opts.id) })
       },
       dispose: async () => {
         await dispose()

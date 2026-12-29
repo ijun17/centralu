@@ -29,6 +29,7 @@ const RULES = {
   neither: 'a message the tool did not take is given back by the time its process is gone',
   order: 'the words come back in the order written',
   stop: 'a Stop gives back what the tool does not hold',
+  line: 'messages and mails reach the tool, and are stored, in the order written',
   refused: 'a message the tool refuses is given back at once',
   early: 'a close gives back at its start what the tool was never handed',
   before: 'the loss is said before the error that caused it',
@@ -39,7 +40,7 @@ const RULES = {
 } as const
 
 const TOOLS = ['claude', 'codex', 'grok', 'antigravity', 'opencode'] as const
-const STEPS = ['say', 'say', 'say', 'mail', 'take', 'take', 'take', 'end', 'end', 'pick', 'refuse', 'race', 'stop', 'card', 'card', 'agent card', 'own card', 'answer', 'crash', 'restart', 'switch', 'let go', 'let go', 'begins'] as const
+const STEPS = ['say', 'say', 'say', 'mail', 'take', 'take', 'take', 'end', 'end', 'pick', 'refuse', 'race', 'stop', 'card', 'card', 'agent card', 'own card', 'answer', 'crash', 'restart', 'switch', 'sleep', 'let go', 'let go', 'begins'] as const
 const LAST = ['archive', 'archive while it restarts', 'update', 'update', 'update'] as const
 type Step = (typeof STEPS)[number] | (typeof LAST)[number]
 type Run = { seed: number | string; tool: ToolName; steps: Step[] }
@@ -48,6 +49,8 @@ const FIXED: [string, ToolName, Step[]][] = [
   ['a mail Codex takes while a restart closes it', 'codex', ['mail', 'restart', 'take', 'let go', 'update']],
   ['a message Codex takes while a restart closes it', 'codex', ['say', 'restart', 'take', 'let go', 'update']],
   ['a message lost to the sign-in refresh, then an update', 'claude', ['say', 'take', 'race', 'update']],
+  ['a message given back at a Stop, then the sign-in refresh of the next', 'claude', ['say', 'stop', 'say', 'take', 'race', 'take', 'update']],
+  ['a message lost to the sign-in refresh with another behind it', 'claude', ['say', 'say', 'take', 'race', 'take', 'take', 'update']],
   ['an update as a restart closes a tool that waits on a pick', 'grok', ['pick', 'say', 'restart', 'update']],
   ['an archive as a restart closes Codex on an unanswered message', 'codex', ['say', 'archive while it restarts']],
   ['a Stop on a message that waits on a pick', 'grok', ['pick', 'say', 'say', 'stop', 'update']],
@@ -73,6 +76,9 @@ const FIXED: [string, ToolName, Step[]][] = [
   ['a restart with a message Grok has not read', 'grok', ['say', 'say', 'restart', 'let go', 'update']],
   ['a message Grok reads while a restart closes it', 'grok', ['say', 'say', 'restart', 'take', 'let go', 'update']],
   ['an update with a message Grok has not read', 'grok', ['say', 'say', 'update']],
+  ['two messages and a mail written while Codex starts', 'codex', ['sleep', 'say', 'mail', 'say', 'let go', 'take', 'take', 'take', 'end', 'update']],
+  ['two messages and a mail stopped while Claude Code starts, and one after', 'claude', ['sleep', 'say', 'mail', 'say', 'stop', 'say', 'let go', 'take', 'take', 'update']],
+  ['two messages to a tool whose start fails', 'grok', ['sleep', 'say', 'say', 'let go', 'update']],
   ['a message on a question of a turn that holds another', 'grok', ['say', 'say', 'card', 'say', 'end', 'end', 'end', 'update']],
 ]
 const SESSIONS = 300
@@ -117,11 +123,11 @@ class Session {
     const message: Message = { mail, taken: 0, back: 0, sent: null, stopped: false, refreshFailed: false }
     this.messages.set(text, message)
     const { events, inputs } = this.w.host
-    const sent = mail ? events.deliverMail(this.id, { text, quiet: false, line: '' }) : inputs.send(this.id, text, undefined, { fromPerson: true })
+    const sent = mail ? events.deliverMail(this.id, { text, line: '' }) : inputs.send(this.id, text, undefined, { fromPerson: true })
     this.do(sent.then(() => (message.sent = true), () => (message.sent = false)))
   }
   closes(): void {
-    if (!this.w.host.processes.processesClosing.has(this.id)) this.unbegun = tools.get(this.id)?.running.length === 0 && !tools.get(this.id)?.own && ![...this.messages.values()].some((m) => m.mail && m.sent === null)
+    if (!this.w.host.processes.processesClosing.has(this.id)) this.unbegun = tools.get(this.id)?.running.length === 0 && !tools.get(this.id)?.own && ![...this.messages.values()].some((m) => m.mail && (m.sent === null || m.refreshFailed))
     if (this.going) return
     this.w.closing.set(this.id, new Promise((r) => (this.going = r)))
     const waiting = this.open()
@@ -134,16 +140,30 @@ class Session {
     this.going?.()
     this.going = null
     this.w.closing.delete(this.id)
+    this.starts()
+    this.w.starting.delete(this.id)
+  }
+  private starts = () => {}
+  private async sleep(): Promise<void> {
+    if (await this.w.host.processes.sleepSession(this.id)) this.w.starting.set(this.id, new Promise((r) => (this.starts = r)))
   }
   private failsWaitingMail(): void {
     for (const m of this.messages.values()) m.stopped ||= m.mail && m.taken === 0
   }
   private stop(): void {
     const { host } = this.w
-    if (!host.table.handles.has(this.id)) return
     const waiting = this.open()
+    const inLine = [...this.messages].filter(([, m]) => m.sent === null && !m.mail)
     this.failsWaitingMail()
-    host.inputs.interrupt(this.id)
+    try {
+      host.inputs.interrupt(this.id)
+    } catch (e) {
+      const onlyCentralusCardStands = this.own > 0 && !host.table.handles.has(this.id)
+      if (!onlyCentralusCardStands) throw e
+    }
+    this.checks.push(() => {
+      for (const [text, m] of inLine) if (m.sent !== false) this.breaks('stop', text)
+    })
     if (this.going) return
     this.checks.push(() => {
       const holds = tools.get(this.id)?.held.map((h) => h.text) ?? []
@@ -203,6 +223,7 @@ class Session {
       case 'archive':
         this.closes()
         return this.do(host.archive.trash.trashSession(this.id))
+      case 'sleep': return this.do(this.sleep())
       case 'let go': return this.letGo()
       case 'update': return
     }
@@ -218,10 +239,18 @@ class Session {
   }
 
   private lastRow = 0
+  private lastStored = -1
+  private lastTaken = -1
+  private inOrder(text: string, last: number): number {
+    const nth = Number(text.split('-').at(-1))
+    if (nth < last) this.breaks('line', `${text} after number ${last}`)
+    return Math.max(nth, last)
+  }
   hears(e: NormalizedEvent): void {
     const row = 'seq' in e ? (e.seq ?? this.lastRow) : this.lastRow
     if (row < this.lastRow) this.breaks('rows', `${e.type} ${row} after ${this.lastRow}`)
     this.lastRow = row
+    if (e.type === 'user_message') this.lastStored = this.inOrder(e.text, this.lastStored)
     if (e.type === 'error' && e.error.code === 'adapter_crashed') {
       const lost = this.open().filter(([, m]) => m.sent)
       if (lost.length > 0) this.breaks('before', lost.map(([text]) => text).join(', '))
@@ -238,6 +267,7 @@ class Session {
     const m = this.messages.get(text)
     if (!m) return this.breaks('once', `${text} is nobody's`)
     m[how]++
+    if (how === 'taken' && !m.refreshFailed) this.lastTaken = this.inOrder(text, this.lastTaken)
     if (how === 'taken' && this.going) this.unbegun = false
     if (m.taken + m.back > 1) this.breaks('once', `${text}: taken ${m.taken}, given back ${m.back}`)
   }
@@ -257,7 +287,7 @@ class Session {
   }
 }
 
-type World = { host: ReturnType<typeof testHost>; closing: Map<string, Promise<void>> }
+type World = { host: ReturnType<typeof testHost>; closing: Map<string, Promise<void>>; starting: Map<string, Promise<void>> }
 let place: ReturnType<typeof temporaryFolder>
 beforeEach(() => {
   place = temporaryFolder('cc-fate-')
@@ -276,16 +306,17 @@ async function play(all: Run[]): Promise<{ broken: string[]; taken: number; back
   const adapters: AgentAdapter[] = [new ClaudeAdapter({ ...CLAUDE_CLI, retryDelay: () => 0 }), new CodexAdapter({ git: NO_GIT }), ...[grokProfile(), antigravityProfile(), openCodeProfile()].map(acpAdapter)].map(standing)
   const host = testHost(store, new Map(adapters.map((a) => [a.tool, a])), (e) => sessions.get(e.sessionId ?? '')?.hears(e), undefined, { updateResume: folder })
   const closing = new Map<string, Promise<void>>()
+  const starting = new Map<string, Promise<void>>()
   const bySeed = new Map<string, Session>()
   const of = (text: string) => bySeed.get(text.split('-')[1]!)
   tellsTo({ took: (text) => of(text)?.fate(text, 'taken'), lost: (text) => {
       const m = of(text)!.messages.get(text)!
       m.taken--
       m.refreshFailed = true
-    }, closing })
+    }, closing, starting })
   const project = await trustedProject(host, place.path)
   for (const run of all) {
-    const s = new Session(run, { host, closing })
+    const s = new Session(run, { host, closing, starting })
     s.id = (await host.starts.createSession({ projectId: project.id, cwd: place.path, tool: run.tool })).id
     sessions.set(s.id, s)
     bySeed.set(String(run.seed), s)

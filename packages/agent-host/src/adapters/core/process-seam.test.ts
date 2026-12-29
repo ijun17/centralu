@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSpawnSpec } from '../contract.js'
 import type { FrameRecorder } from '../frames/recorder.js'
 import { fakeAgentCli, goneWithin, helperPid, killLeftovers, ownCli } from '../fake-agent-cli.test-helpers.js'
-import { SessionProcess, startToolProcess, stopToolProcess, type ToolLaunch } from './tool-process.js'
+import { startToolProcess, stopToolProcess } from './tool-process.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
 vi.setConfig({ testTimeout: 30_000 * SLOW })
@@ -94,119 +94,6 @@ describe('stopping a tool', () => {
     await stopToolProcess(proc, { graceMs: 60_000, exited: true })
     expect(proc.stdin.writableEnded).toBe(true)
     expect(proc.killed).toBe(false)
-  })
-})
-
-describe("a session's process across its replacements (agy)", () => {
-  function session(resume: string | null = null) {
-    const log: string[] = []
-    const asked: ({ externalId: string } | null)[] = []
-    let n = 0
-    const launch: ToolLaunch = async (r) => {
-      asked.push(r)
-      log.push('launch')
-      return { command: 'agy', args: r ? ['--conversation', r.externalId] : [], env: {} }
-    }
-    const procs: FakeProc[] = []
-    const sp = new SessionProcess('Antigravity', launch, { spawn: () => (procs.push(new FakeProc(log, `p${++n}`)), procs.at(-1)!) }, resume)
-    return { sp, log, asked, procs }
-  }
-
-  it('asks the launch again for each process, on the conversation whose id the tool said after it started', async () => {
-    const { sp, asked } = session()
-    await sp.start()
-    sp.noteExternalId('conv-1')
-    await sp.relaunch()
-    expect(asked).toEqual([null, { externalId: 'conv-1' }])
-    expect(sp.externalId).toBe('conv-1')
-  })
-
-  it('goes on with a resumed conversation from its first process', async () => {
-    const { sp, asked } = session('conv-0')
-    await sp.start()
-    expect(asked).toEqual([{ externalId: 'conv-0' }])
-  })
-
-  it('ends the process before it launches the next', async () => {
-    const { sp, log } = session()
-    await sp.start()
-    await sp.relaunch()
-    expect(log).toEqual(['launch', 'p1:eof', 'launch'])
-  })
-
-  it('starts again after its process ended on its own (agy exits on SIGINT), and not while one runs', async () => {
-    const { sp, procs } = session()
-    await sp.start()
-    await expect(sp.start()).rejects.toThrow(/already running/)
-    procs[0]!.exit(1)
-    const next = await sp.start()
-    expect(next).toBe(procs[1])
-  })
-
-  it('says a tool that is not installed', async () => {
-    const sp = new SessionProcess('Antigravity', async () => null, { spawn: () => new FakeProc([]) }, null)
-    await expect(sp.start()).rejects.toMatchObject({ code: 'tool_not_installed' })
-  })
-
-  function slowSession() {
-    const log: string[] = []
-    const waiting: (() => void)[] = []
-    let n = 0
-    const launch: ToolLaunch = (r) =>
-      new Promise((resolve) => waiting.push(() => resolve({ command: 'agy', args: r ? ['--conversation', r.externalId] : [], env: {} })))
-    const procs: FakeProc[] = []
-    const sp = new SessionProcess('Antigravity', launch, { spawn: () => (procs.push(new FakeProc(log, `p${++n}`)), procs.at(-1)!) }, null)
-    const go = async () => {
-      while (waiting.length === 0) await new Promise((r) => setImmediate(r))
-      waiting.shift()!()
-    }
-    return { sp, log, procs, go }
-  }
-
-  it('stops what a start still waiting for its launch starts, when a Stop comes meanwhile', async () => {
-    const { sp, log, go } = slowSession()
-    const started = sp.start()
-    const stopped = sp.stop()
-    await go()
-    await started
-    await stopped
-    expect(log).toEqual(['p1:eof'])
-    expect(sp.current).toBeNull()
-  })
-
-  it('starts nothing once closed while a launch was asked for', async () => {
-    const { sp, procs, go } = slowSession()
-    const started = sp.start()
-    await new Promise((r) => setImmediate(r))
-    const closed = sp.close()
-    await go()
-    await expect(started).rejects.toThrow(/closed/)
-    await closed
-    expect(procs).toEqual([])
-  })
-
-  it('leaves one process after two relaunches asked at once (a model and an effort change)', async () => {
-    const { sp, procs, go } = slowSession()
-    const first = sp.start()
-    await go()
-    await first
-    const a = sp.relaunch()
-    const b = sp.relaunch()
-    await go()
-    await a
-    await go()
-    await b
-    expect(procs.map((p) => p.exitCode === null)).toEqual([false, false, true])
-    expect(sp.current).toBe(procs[2])
-  })
-
-  it('keeps the id the current process said, not a late one from the process it replaced', async () => {
-    const { sp, procs } = session()
-    await sp.start()
-    await sp.relaunch()
-    sp.noteExternalId('conv-new', procs[1])
-    sp.noteExternalId('conv-old', procs[0])
-    expect(sp.externalId).toBe('conv-new')
   })
 })
 

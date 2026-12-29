@@ -28,7 +28,7 @@ describe('what started a turn (#2816)', () => {
   const mail = async (id: string, byAgents: boolean | 'centralu'): Promise<{ delivered: Promise<void> }> => {
     const before = w.adapters.get('claude')!.handles.get(id)?.sent.length ?? 0
     const by = byAgents === 'centralu' ? {} : { by: byAgents ? ('agentMail' as const) : ('person' as const) }
-    const delivered = w.mgr.events.deliverMail(id, { text: 'a mail', quiet: false, line: 'mail', ...by })
+    const delivered = w.mgr.events.deliverMail(id, { text: 'a mail', line: 'mail', ...by })
     delivered.catch(() => {})
     await vi.waitFor(() => expect(handleOf(id).sent.length).toBeGreaterThan(before))
     return { delivered }

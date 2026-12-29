@@ -562,6 +562,15 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'messages-at-rest',
+    tools: ['antigravity'],
+    async run(d) {
+      d.session().send('Say one.')
+      d.session().send('Say two.')
+      await d.waitFor('the end of the turn', ended)
+    },
+  },
+  {
     name: 'message-takes-over-stopped',
     tools: ['antigravity'],
     async run(d) {

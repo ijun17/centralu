@@ -97,6 +97,45 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
     await handle.dispose()
   })
 
+  it('is sent a third time by no later race before the CLI read it again', async () => {
+    const { handle, events } = await ran('race-unread')
+    const results = (uuid: string, failed: boolean) => ({ type: 'result', subtype: 'success', is_error: failed, result: failed ? RACE : 'done', ...(failed ? {} : { user_message_uuids: [uuid] }), modelUsage: {} })
+    let later: (m: unknown) => void = () => {}
+    cli.answer = (input, say) => {
+      later = say
+      say({ type: 'command_lifecycle', command_uuid: input.uuid, state: 'started' })
+      cli.answer = () => {}
+      say(results(input.uuid, true))
+    }
+    handle.send('fix the build')
+    await vi.waitFor(() => expect(cli.read).toHaveLength(3))
+    later(results('00000000-0000-4000-8000-000000000009', false))
+    later(results('', true))
+    await vi.waitFor(() => expect(events.at(-1)).toMatchObject({ type: 'error' }))
+    expect(cli.read).toHaveLength(3)
+    await handle.dispose()
+  })
+
+  it('goes again without the note that an older CLI answered before it, in a turn it did not name', async () => {
+    cli.version = '2.1.200'
+    const { handle, events } = await session('race-older')
+    const over = { type: 'result', subtype: 'success', is_error: false, result: 'done', modelUsage: {} }
+    cli.answer = (_, say) => {
+      say({ type: 'system', subtype: 'init', claude_code_version: cli.version })
+      say(over)
+    }
+    await handle.sendTracked!('a mail')
+    await vi.waitFor(() => expect(events.at(-1)).toMatchObject({ type: 'turn_complete' }))
+    cli.answer = (_, say) => {
+      cli.answer = (_again, ends) => ends(over)
+      say({ ...over, is_error: true, result: RACE })
+    }
+    handle.send('fix the build')
+    await vi.waitFor(() => expect(events.filter((e) => e.type === 'turn_complete')).toHaveLength(2))
+    expect(cli.read.map((i) => i.message.content[0]!.text)).toEqual(['a mail', 'fix the build', 'fix the build'])
+    await handle.dispose()
+  })
+
   it('a Stop while the resent message waits in the CLI says it was not delivered, and gives the person their words back', async () => {
     const { handle, events } = await ran('race-stop')
     cli.answer = (input, say) => {

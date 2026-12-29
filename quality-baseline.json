@@ -15,13 +15,13 @@
       "classListPairs": 3
     },
     "packages/agent-host": {
-      "files": 766,
+      "files": 768,
       "ftaOver60": 66,
-      "clones": 11,
-      "duplicatedPercent": 0.23,
+      "clones": 10,
+      "duplicatedPercent": 0.2,
       "similarFunctions": 3,
       "sameNameHelpers": 53,
-      "prosePairs": 52,
+      "prosePairs": 51,
       "classListPairs": 0
     },
     "packages/common": {
@@ -45,7 +45,7 @@
       "classListPairs": 0
     },
     "packages/platform": {
-      "files": 64,
+      "files": 65,
       "ftaOver60": 5,
       "clones": 2,
       "duplicatedPercent": 0.35,
@@ -55,7 +55,7 @@
       "classListPairs": 0
     },
     "packages/protocol": {
-      "files": 106,
+      "files": 107,
       "ftaOver60": 3,
       "clones": 4,
       "duplicatedPercent": 0.85,
@@ -65,14 +65,14 @@
       "classListPairs": 0
     },
     "packages/ui": {
-      "files": 481,
+      "files": 483,
       "ftaOver60": 31,
       "clones": 4,
       "duplicatedPercent": 0.13,
       "similarFunctions": 0,
       "sameNameHelpers": 17,
       "prosePairs": 8,
-      "classListPairs": 181
+      "classListPairs": 179
     }
   },
   "hubs": {
@@ -91,24 +91,24 @@
       "packages/agent-host/src/adapters/codex/session.ts": 27,
       "packages/agent-host/src/mail/host-mail.ts": 27,
       "packages/agent-host/src/miniapps/port.ts": 27,
-      "packages/agent-host/src/sessions/rpc.ts": 27
+      "packages/agent-host/src/sessions/session-events.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 730,
-      "packages/protocol/src/client.ts": 274,
-      "packages/agent-host/src/adapters/contract.ts": 259,
-      "packages/agent-host/src/dev-services/store.ts": 201,
-      "packages/ui/src/store/store.ts": 191,
+      "packages/protocol/src/index.ts": 734,
+      "packages/protocol/src/client.ts": 277,
+      "packages/agent-host/src/adapters/contract.ts": 258,
+      "packages/agent-host/src/dev-services/store.ts": 204,
+      "packages/ui/src/store/store.ts": 193,
       "packages/agent-host/src/kernel/json-value.ts": 151,
-      "packages/agent-host/src/os/real.ts": 145,
-      "packages/agent-host/src/temp-dir.test-helpers.ts": 123,
-      "packages/agent-host/src/test-host.ts": 111,
-      "packages/core/src/index.ts": 102,
-      "packages/agent-host/src/kernel/rpc-error.ts": 87,
-      "packages/agent-host/src/rpc.ts": 83,
-      "packages/platform/src/ports/index.ts": 83,
-      "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 80,
-      "packages/ui/src/components/Button.tsx": 78
+      "packages/agent-host/src/os/real.ts": 151,
+      "packages/agent-host/src/temp-dir.test-helpers.ts": 125,
+      "packages/agent-host/src/test-host.ts": 113,
+      "packages/core/src/index.ts": 103,
+      "packages/agent-host/src/kernel/rpc-error.ts": 88,
+      "packages/platform/src/ports/index.ts": 85,
+      "packages/agent-host/src/rpc.ts": 82,
+      "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 81,
+      "packages/ui/src/components/Button.tsx": 79
     }
   }
 }

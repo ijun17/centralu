@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { newInputId } from '@cc/protocol'
 import { TurnInputs, type TurnInputsHost, type TurnInputsOwn } from './turn-inputs.js'
+import { modulesOver } from './other-modules.test-helpers.js'
 
 function sending() {
   const rows: { seq: number; payload: unknown }[] = []
@@ -13,7 +14,7 @@ function sending() {
     },
     fails: reject,
   })))
-  const inputs = new TurnInputs({ store } as unknown as TurnInputsHost, () => ({ events: { deliver } }) as unknown as TurnInputsOwn)
+  const inputs = new TurnInputs({ store } as unknown as TurnInputsHost, () => ({ events: { deliver } }) as unknown as TurnInputsOwn, modulesOver({}))
   return { inputs, under, deliver }
 }
 

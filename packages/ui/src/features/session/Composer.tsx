@@ -41,7 +41,7 @@ function tabbedRecently(): boolean {
 
 const PLACEHOLDER = {
   answer: 'Type your answer to the question',
-  drops: 'Sending starts a new turn and drops the question card — answer on the card instead',
+  drops: 'Sending closes the question card. Answer on the card instead',
   none: 'Type a message',
 }
 

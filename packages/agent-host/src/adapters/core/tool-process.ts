@@ -38,11 +38,6 @@ export function conversationGone(label: string): Error {
   return rpcError(`${label} has no record of this conversation`, 'conversation_gone')
 }
 
-export function isMissingProgram(err: unknown): boolean {
-  const code: unknown = err instanceof Error ? Reflect.get(err, 'code') : undefined
-  return code === 'ENOENT' || code === 'EACCES'
-}
-
 const STOP_GRACE_MS = 2_000
 
 export type ToolStart = {
@@ -68,88 +63,3 @@ export async function stopToolProcess(proc: AgentProcess, opts: { graceMs?: numb
   const gone = opts.exited === true || (await waitForExit(proc, opts.graceMs ?? STOP_GRACE_MS))
   if (!gone) proc.kill('SIGKILL')
 }
-
-export type ToolLaunch = (resume: { externalId: string } | null) => Promise<AgentSpawnSpec | null>
-
-export class SessionProcess {
-  private proc: AgentProcess | null = null
-  private id: string | null
-  private closed = false
-  private chain: Promise<unknown> = Promise.resolve()
-
-  constructor(
-    private readonly label: string,
-    private readonly launch: ToolLaunch,
-    private readonly how: ToolStart & {
-      graceMs?: number
-      install?: string
-      onStart?: (proc: AgentProcess) => void
-    },
-    resumeExternalId: string | null,
-  ) {
-    this.id = resumeExternalId
-  }
-
-  get current(): AgentProcess | null {
-    return this.proc && !ended(this.proc) ? this.proc : null
-  }
-
-  get externalId(): string | null {
-    return this.id
-  }
-
-  noteExternalId(id: string, from?: AgentProcess): void {
-    if (from && from !== this.proc) return
-    this.id = id
-  }
-
-  start(): Promise<AgentProcess> {
-    return this.serial(() => this.startNow())
-  }
-
-  relaunch(): Promise<AgentProcess> {
-    return this.serial(async () => {
-      await this.stopNow()
-      return this.startNow()
-    })
-  }
-
-  interrupt(signal: NodeJS.Signals = 'SIGINT'): boolean {
-    return this.current?.kill(signal) ?? false
-  }
-
-  stop(): Promise<void> {
-    return this.serial(() => this.stopNow())
-  }
-
-  close(): Promise<void> {
-    this.closed = true
-    return this.serial(() => this.stopNow())
-  }
-
-  private serial<T>(step: () => Promise<T>): Promise<T> {
-    const next = this.chain.then(step, step)
-    this.chain = next.catch(() => {})
-    return next
-  }
-
-  private async startNow(): Promise<AgentProcess> {
-    if (this.closed) throw new Error(`${this.label}'s session is closed`)
-    if (this.current) throw new Error(`${this.label} is already running`)
-    const spec = await this.launch(this.id === null ? null : { externalId: this.id })
-    if (!spec) throw toolNotInstalled(this.label, this.how.install)
-    if (this.closed) throw new Error(`${this.label}'s session is closed`)
-    const proc = startToolProcess(spec, this.how)
-    this.proc = proc
-    this.how.onStart?.(proc)
-    return proc
-  }
-
-  private async stopNow(): Promise<void> {
-    const proc = this.proc
-    this.proc = null
-    if (proc) await stopToolProcess(proc, { exited: ended(proc), ...(this.how.graceMs === undefined ? {} : { graceMs: this.how.graceMs }) })
-  }
-}
-
-const ended = (proc: AgentProcess): boolean => proc.exitCode !== null || proc.signalCode != null

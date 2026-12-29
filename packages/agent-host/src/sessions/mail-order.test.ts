@@ -42,7 +42,7 @@ async function played(tool: ToolName, scenario: string): Promise<string> {
 }
 
 const mail = (id: string, text: string, messageId: string, taken?: () => void) =>
-  mgr.events.deliverMail(id, { text, quiet: false, line: LINE, listed: [{ messageId, relation: 'a session' }], ...(taken ? { taken } : {}) })
+  mgr.events.deliverMail(id, { text, line: LINE, listed: [{ messageId, relation: 'a session' }], ...(taken ? { taken } : {}) })
 const heard = (type: NormalizedEvent['type']) => vi.waitFor(() => expect(events.some((e) => e.type === type)).toBe(true), soon)
 
 const wordOf = (p: Record<string, unknown>): string[] => {

@@ -462,9 +462,14 @@ export class SessionStarts {
     settings.setAppSetting(freshStartKey(sessionId), String(messages.loadMessages(sessionId, 1)[0]?.seq ?? 0))
   }
 
+  private agentWrote(m: Readonly<SessionInfo>): boolean {
+    const { settings, messages } = this.host.store
+    return messages.hasAgentRows(m.id, settings.wholeNumberSetting(freshStartKey(m.id)) ?? -1)
+  }
+
   private async startOver(m: Readonly<SessionInfo>): Promise<WakeResult | null> {
-    if (m.importedFrom || this.host.store.messages.hasAgentRows(m.id)) return null
-    console.error(`[agent-host] ${m.id.slice(0, 8)} tool=${m.tool}: conversation ${m.externalId ?? '?'} is gone and the agent wrote nothing here, starting a new one`)
+    if (m.importedFrom || this.agentWrote(m)) return null
+    console.error(`[agent-host] ${m.id.slice(0, 8)} tool=${m.tool}: conversation ${m.externalId ?? '?'} is gone and the agent wrote nothing in it, starting a new one`)
     this.forgetConversation(m)
     return this.doResumeSession(m.id, true)
   }
@@ -483,7 +488,7 @@ export class SessionStarts {
     if (!adapter.capabilities.resume) return this.neverOpens(m, { why: 'noResume', tool: m.tool })
     const resumeId = m.externalId
 
-    if (!resumeId && this.host.store.messages.hasAgentRows(m.id, this.host.store.settings.wholeNumberSetting(freshStartKey(m.id)) ?? -1)) {
+    if (!resumeId && this.agentWrote(m)) {
       return this.neverOpens(m, { why: 'lostId' })
     }
 
@@ -569,6 +574,7 @@ export class SessionStarts {
       `[agent-host] resumed ${sessionId.slice(0, 8)} tool=${m.tool} ` +
         `start=${tStart}ms catchup=${tCatchup}ms added=${added} total=${Date.now() - t0}ms`,
     )
+    if (!this.host.handles.has(sessionId) && !withdrawn()) return { session: m, resumed: false, reason: `${this.own().toolRegistry.toolLabel(m.tool)} ended while it was opening` }
     return { session: m, resumed: true }
   }
 

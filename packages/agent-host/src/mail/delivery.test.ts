@@ -57,7 +57,7 @@ describe('delivery', () => {
 
   it('joins a turn its tool takes input into, as the input of that turn', async () => {
     const w = world()
-    w.states.set('b', { kind: 'ready', live: true, quiet: false, joins: true })
+    w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: true })
     const m = send(w, 'Also the docs.')
     await w.advance(0)
     expect(w.to('b')).toHaveLength(1)
@@ -252,7 +252,7 @@ describe('the files of secrets given in a reply (#3014)', () => {
 })
 
 describe('a stopped session', () => {
-  const stopped = (w: ReturnType<typeof world>, at: number) => w.states.set('b', { kind: 'ready', live: true, quiet: false, stoppedAt: at })
+  const stopped = (w: ReturnType<typeof world>, at: number) => w.states.set('b', { kind: 'ready', live: true, quiet: true, stoppedAt: at })
 
   it('is not woken by the mail that waited at the stop, at a poke or a sweep', async () => {
     const w = world()
@@ -267,7 +267,7 @@ describe('a stopped session', () => {
 
   it('is not woken by the mail that was on its way at the stop', async () => {
     const w = world()
-    w.states.set('b', { kind: 'ready', live: true, quiet: false, joins: true })
+    w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: true })
     send(w, 'Which branch?', true)
     await w.advance(0)
     stopped(w, w.clock.t)
@@ -445,6 +445,17 @@ describe('a reader that stops owing replies', () => {
     w.hooks.sessionGone('c', { deleted: true, heir: true })
     expect(w.row(n.id, C)).toMatchObject({ settled: 'done' })
     expect(notices(w, A).map((x) => x.body)).toContainEqual(`stopped ${n.id} by c: deleted`)
+  })
+
+  it('tells nobody who wrote after the stop: that mail is given at once (#3368)', async () => {
+    const w = world()
+    const before = send(w, 'Which branch?', true, A, B)
+    const at = w.clock.t
+    w.clock.t += 1_000
+    send(w, 'And the docs?', true, C, B)
+    w.hooks.stopped?.('b', 'stopped', undefined, undefined, at)
+    expect(notices(w, A).map((n) => n.body)).toEqual([`stopped ${before.id} by b: person`])
+    expect(notices(w, C)).toEqual([])
   })
 
   it('names the session that stopped it: "you stopped it" to that one, "its parent stopped it" to the others (provisional, owner question Q3)', async () => {

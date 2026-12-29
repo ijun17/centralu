@@ -12,7 +12,7 @@ import type { ClaudeMessage } from './json.js'
 import type { ClaudeCards } from './session-cards.js'
 import type { UsageQuery } from './usage.js'
 
-export type ClaudeInput = { text: string; uuid: ReturnType<typeof randomUUID>; parentNote: boolean; origin?: InputOrigin; quiet?: boolean; ahead?: string; sentAs?: ReturnType<typeof randomUUID> }
+export type ClaudeInput = { text: string; uuid: ReturnType<typeof randomUUID>; parentNote: boolean; origin?: InputOrigin; quiet?: boolean; ahead?: string; sentAs?: ReturnType<typeof randomUUID>; read?: boolean }
 
 export type QueryHandle = AsyncIterable<ClaudeMessage> &
   UsageQuery &

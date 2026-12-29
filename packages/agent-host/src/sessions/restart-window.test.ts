@@ -203,8 +203,55 @@ describe('a session whose process is being restarted (#2994)', () => {
       expect(started.map((h) => h.sent)).toEqual([[], ['hello']])
     })
 
+    it('a Stop gives back every message that waits for the process, and the next one is sent', async () => {
+      const sent = ['one', 'two'].map((text) => expect(w.mgr.inputs.send(id, text)).rejects.toThrow('Stopped before it was sent.'))
+      await reading
+      w.mgr.inputs.interrupt(id)
+      await Promise.all(sent)
+      const next = w.mgr.inputs.send(id, 'three')
+      read()
+      await next
+      expect(started.map((h) => h.sent)).toEqual([['three']])
+      expect(w.store.messages.loadMessages(id, 10).filter((m) => m.role === 'user').map((m) => m.payload)).toEqual([expect.objectContaining({ text: 'three' })])
+    })
+
+    it('a tool that ends as it opens is started once for a message, which comes back, and again for the next one', async () => {
+      const sending = expect(w.mgr.inputs.send(id, 'one')).rejects.toThrow('ended while it was opening')
+      await reading
+      started[0]!.emitEvent({ type: 'error', sessionId: id, error: { code: 'adapter_crashed', message: 'gone', retryable: true } })
+      read()
+      await sending
+      expect(started.map((h) => h.sent)).toEqual([[]])
+      await w.mgr.inputs.send(id, 'two')
+      expect(started.map((h) => h.sent)).toEqual([[], ['two']])
+    })
+
+    it('one start that fails gives back every message that waits for it, in the order written', async () => {
+      const back: string[] = []
+      w.adapter.failCreate = 'no answer'
+      await Promise.all(['one', 'two'].map((text) => w.mgr.inputs.send(id, text).catch((e: Error) => back.push(`${text}: ${e.message}`))))
+      expect(back).toEqual(['one', 'two'].map((text) => `${text}: Could not resume the conversation: no answer`))
+      expect(w.adapter.createSession).toHaveBeenCalledTimes(1)
+      expect(w.store.messages.loadMessages(id, 10)).toEqual([])
+    })
+
+    it.each([
+      ['is archived', () => w.mgr.archive.trash.trashSession(id), /Could not resume the conversation/],
+      ['has its folder removed', () => void vi.spyOn(w.mgr.worktree.worktrees, 'worktreeCleanupBlocks').mockReturnValue(true), /The session worktree is being removed/],
+    ])('a session that %s while messages wait for it gives them back', async (_, goes, words) => {
+      let settle = () => {}
+      launching = new Promise((r) => (settle = r))
+      const sent = ['one', 'two'].map((text) => expect(w.mgr.inputs.send(id, text)).rejects.toThrow(words))
+      await eventually(() => launching === null)
+      const gone = goes()
+      settle()
+      read()
+      await Promise.all([...sent, gone])
+      expect(started.flatMap((h) => h.sent)).toEqual([])
+    })
+
     const message = () => w.mgr.inputs.send(id, 'hello')
-    const mail = () => w.mgr.events.deliverMail(id, { text: 'hello', quiet: false, line: '' })
+    const mail = () => w.mgr.events.deliverMail(id, { text: 'hello', line: '' })
     const model = () => w.mgr.sessionSettings.updateSettings(id, { model: 'new' })
     it.each([
       ['a message that wakes it, then a model', message, model],

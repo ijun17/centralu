@@ -16,6 +16,7 @@ export function undeliveredNotice(sessionId: string, count: number, when: string
   return { type: 'notice', sessionId, level: 'warning', text, ...(back.length > 0 ? { undelivered: back, ...(closed ? { closed } : {}) } : {}) }
 }
 
+export const NOTE_STOPPED = 'The parent note was stopped before it finished'
 export const QUEUED_AT_STOP = 'were still queued when the turn stopped'
 export const QUEUED_AT_CLOSE = 'were still queued when the session closed'
 export const noTurnFrom = (label: string): string => `got no turn from ${label}`

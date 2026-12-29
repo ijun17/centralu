@@ -36,7 +36,6 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/adapters/claude/turn-start.test.ts': 1,
     'packages/agent-host/src/adapters/claude/windows-start.test.ts': 1,
     'packages/agent-host/src/adapters/codex/client.test.ts': 1,
-    'packages/agent-host/src/adapters/core/ledger.test.ts': 2,
     'packages/agent-host/src/adapters/fake-agent-cli.test-helpers.ts': 1,
     'packages/agent-host/src/adapters/local-process-sweep.test.ts': 1,
     'packages/agent-host/src/adapters/local-process.test.ts': 2,

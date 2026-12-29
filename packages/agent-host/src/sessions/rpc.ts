@@ -24,7 +24,6 @@ import type { SessionSettings } from './session-settings.js'
 import type { SessionStarts } from './session-start.js'
 import type { TurnContinue } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
-import type { MailSessionsView } from '../mail/port.js'
 import type { SessionRemote } from './remote/port.js'
 type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly archive: Pick<SessionArchive, 'trash'>
@@ -32,7 +31,6 @@ type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly inputs: Pick<TurnInputs, 'interrupt' | 'send' | 'sent'>
   readonly layout: Pick<SessionLayout, 'reorderSessions'>
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
-  readonly mail: { readonly view: Pick<MailSessionsView, 'stoppedBy'> }
   readonly processes: Pick<SessionProcesses, 'restartSession' | 'resumeSession' | 'switchTool'>
   readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'mailRow' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'saveSecret' | 'searchMessages'>
   readonly sessionSettings: Pick<SessionSettings, 'clearBackgroundTasks' | 'clearError' | 'markRead' | 'rename' | 'stopBackgroundTask' | 'updateSettings'>
@@ -82,10 +80,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.interrupt', {
     rights: 'everyday',
     route: session(),
-    handler: async (p, { inputs, mail }) => {
-      if (p.by) mail.view.stoppedBy(p.sessionId, p.by)
-      return ack(inputs.interrupt(p.sessionId))
-    },
+    handler: async (p, { inputs }) => ack(inputs.interrupt(p.sessionId, p.by)),
   }),
   declare('agents.stopBackgroundTask', {
     rights: 'everyday',

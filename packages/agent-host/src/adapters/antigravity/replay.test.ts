@@ -39,7 +39,7 @@ const rows = (events: Awaited<ReturnType<typeof replay>>['events']) => {
 }
 
 describe('Antigravity 1.6.5, replayed', () => {
-  it.each(['permissions', 'tool-error', 'interrupt-tool', 'mcp-other', 'message-refused', 'message-takes-over', 'message-takes-over-stopped', 'message-stopped', 'subagents', 'subagent-one', 'subagent-stopped', 'load', 'history', 'question-form', 'centralu-mail', 'centralu-miniapp', 'centralu-agents'])('%s: the adapter says what it said when it was recorded, and every call ends', async (name) => {
+  it.each(['permissions', 'tool-error', 'interrupt-tool', 'mcp-other', 'message-refused', 'messages-at-rest', 'message-takes-over', 'message-takes-over-stopped', 'message-stopped', 'subagents', 'subagent-one', 'subagent-stopped', 'load', 'history', 'question-form', 'centralu-mail', 'centralu-miniapp', 'centralu-agents'])('%s: the adapter says what it said when it was recorded, and every call ends', async (name) => {
     const { events, state } = await replay(name)
     expect(state.problems).toEqual([])
     expect(state.left()).toBe(0)
@@ -89,6 +89,21 @@ describe('Antigravity 1.6.5, replayed', () => {
     const { events } = await replay('message-takes-over')
     expect(told(events)).toEqual(['working', 'joined', 'end', 'working', 'ok', 'end'])
     expect(of(events, 'usage_update').map((e) => e.tokens.inputTokens)).toEqual([5_000, 10_000, 15_000])
+  })
+
+  it('messages-at-rest: the second of two is given once the model speaks in the turn of the first, as the agent swaps some it gets at once', async () => {
+    const recorded = recording('messages-at-rest')
+    const speaks = recorded.frames.findIndex((f) => JSON.stringify(f.msg).includes('agent_message_chunk'))
+    for (const [frames, given] of [[recorded.frames.slice(0, speaks), ['Say one.']], [recorded.frames, ['Say one.', 'Say two.']]] as const) {
+      const { adapter, state, peers } = world('messages-at-rest', { ...recorded, frames: [...frames] })
+      const session = await adapter.createSession({ sessionId: 'agy-replay', cwd: '/work', projectTrusted: true }, () => {})
+      session.send('Say one.')
+      session.send('Say two.')
+      await vi.waitFor(() => expect(state.waitingFor()).toBe(frames === recorded.frames ? 'outgoing session/close' : 'nothing more'))
+      await new Promise(setImmediate)
+      expect(peers[0]!.lines.filter((l) => l.method === 'session/prompt').map((l) => /Say \w+\./.exec(JSON.stringify(l))?.[0])).toEqual(given)
+      await session.dispose()
+    }
   })
 
   it('message-refused: a message the agent refuses while it asks for permission is sent again after the turn', async () => {

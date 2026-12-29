@@ -317,12 +317,12 @@ describe('a session put to sleep, on the sessions module', () => {
     ['two restarts at once close', (id: string) => Promise.all([mgr.processes.restartSession(id), mgr.processes.restartSession(id)])],
   ])('a message arriving while %s the process waits for the new one, and only one starts', (_, close) => messageWhileClosing(close))
 
-  it('quiet mail arriving while a restart closes the process goes to the new one', async () => {
+  it('mail arriving while a restart closes the process goes to the new one', async () => {
     const id = await idleSession()
     const before = adapter.last.sent.length
     adapter.holdDispose()
     const restarting = mgr.processes.restartSession(id)
-    const delivered = mgr.events.deliverMail(id, { text: 'for later', quiet: true, line: '' })
+    const delivered = mgr.events.deliverMail(id, { text: 'for later', line: '' })
     adapter.releaseDispose()
     await Promise.all([restarting, delivered])
     expect(adapter.created[0]!.sent).toHaveLength(before)

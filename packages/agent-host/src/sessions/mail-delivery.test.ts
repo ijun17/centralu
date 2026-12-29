@@ -22,7 +22,10 @@ beforeEach(() => {
   read = mailReader(w.store)
   m.delivery.start()
 })
-afterEach(() => m.delivery.stop())
+afterEach(() => {
+  vi.useRealTimers()
+  m.delivery.stop()
+})
 
 const send = (from: string, sessionId: string, text: string, needsReply = false) => m.mailbox.send(from, { to: addressOf(sessionId), text, needsReply })
 const personTask = (sessionId: string, text: string) => m.mailbox.send(PERSON, { to: addressOf(sessionId), text, needsReply: true })
@@ -200,9 +203,8 @@ describe('what a session is to the delivery', () => {
     const h = handleOf(worker.id)
     const before = h.sent.length
     await w.mgr.tenure.disposeAll()
-    const input = { text: 'mail', quiet: false, line: '✉ 1 message' }
+    const input = { text: 'mail', line: '✉ 1 message' }
     await expect(w.mgr.mail.view.mailSessions().deliver(worker.id, input)).rejects.toThrow()
-    await expect(w.mgr.mail.view.mailSessions().deliver(worker.id, { ...input, quiet: true })).rejects.toThrow()
     expect(h.sent.length).toBe(before)
     expect(w.mgr.mail.view.mailSessions().receiver(worker.id)).toEqual({ kind: 'busy', why: 'turn' })
   })
@@ -219,7 +221,7 @@ describe('what a session is to the delivery', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       const late = vi.fn()
-      const delivered = w.mgr.mail.view.mailSessions().deliver(worker.id, { text: 'mail', quiet: false, line: '✉ 1 message' }, late)
+      const delivered = w.mgr.mail.view.mailSessions().deliver(worker.id, { text: 'mail', line: '✉ 1 message' }, late)
       await vi.advanceTimersByTimeAsync(MAIL_ACCEPT_MS + 1_000)
       await delivered
       observer.fail(new Error('the session closed with it queued'))
@@ -475,7 +477,7 @@ describe('a mail given to a turn that runs, to a tool that tells when it read it
 
   it('of Centralu, whose line names no mail, has its line only once it was taken: one line, also when it is given again', async () => {
     const { id, inputs } = await inTurn()
-    const note = () => w.mgr.events.deliverMail(id, { text: 'go on', quiet: false, line: 'Going on' })
+    const note = () => w.mgr.events.deliverMail(id, { text: 'go on', line: 'Going on' })
     const first = expect(note()).rejects.toThrow('the process ended')
     await settle()
     inputs[0]!.o.read?.()
@@ -530,5 +532,57 @@ describe('a session the person stopped', () => {
     handleOf(s.id).emitEvent({ type: 'turn_complete', sessionId: s.id })
     await due(s.id)
     expect(handleOf(s.id).sent.join('\n')).toContain(asked.id)
+  })
+
+  it('gets what was written after the Stop was pressed, also before its tool ended the turn, and what waited with it (#3368)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: clock.t })
+    const giver = await create()
+    const s = await create()
+    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+    const before = send(addressOf(giver.id), s.id, 'Which branch?')
+    w.mgr.inputs.interrupt(s.id)
+    clock.t += 1_000
+    const after = send(addressOf(giver.id), s.id, 'Use main.')
+    clock.t += 1_000
+    vi.setSystemTime(clock.t)
+    w.mgr.inputs.interrupt(s.id)
+    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
+    await due(s.id)
+    const [sent = ''] = handleOf(s.id).sent
+    expect([sent.includes(before.id), sent.includes(after.id)]).toEqual([true, true])
+  })
+
+  it('tells the giver of what joined the turn after a Stop its tool refused, by the Stop that ended it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: clock.t })
+    Object.assign(w.adapter.capabilities, { midTurnInput: true })
+    const [parent, giver, s] = [await create(), await create(), await create()]
+    const h = Object.assign(handleOf(s.id), { stopping: () => false })
+    h.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+    w.mgr.inputs.interrupt(s.id, addressOf(parent.id))
+    clock.t += 1_000
+    const asked = send(addressOf(giver.id), s.id, 'Which branch?', true)
+    await due(s.id)
+    expect(h.sent.join()).toContain(asked.id)
+    vi.setSystemTime(clock.t)
+    w.mgr.inputs.interrupt(s.id)
+    h.emitEvent({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
+    await due(giver.id)
+    expect(handleOf(giver.id).sent.join()).toContain('was stopped (the person stopped it) before answering')
+  })
+
+  it.each(['in a turn that ended', 'at rest'])('forgets a Stop pressed %s', async (when) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: clock.t })
+    const giver = await create()
+    const s = await create()
+    if (when !== 'at rest') handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+    w.mgr.inputs.interrupt(s.id)
+    if (when !== 'at rest') handleOf(s.id).emitEvent({ type: 'turn_complete', sessionId: s.id })
+    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+    clock.t += 1_000
+    send(addressOf(giver.id), s.id, 'Which branch?')
+    clock.t += 1_000
+    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
+    await due(s.id)
+    expect(handleOf(s.id).sent).toEqual([])
   })
 })

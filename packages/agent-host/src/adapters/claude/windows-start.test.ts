@@ -577,6 +577,26 @@ describe('a turn that lost the sign-in refresh race (#353)', () => {
     await handle.dispose()
   })
 
+  const reads = (cli: Started, uuid: string) => cli.push({ type: 'command_lifecycle', command_uuid: uuid, state: 'started' })
+
+  it('sends again what the failed turn read, also when its result names only one of them or none, and not what still waits', async () => {
+    sdk.version = '2.1.288'
+    const { handle, cli } = await session(adapter({ retryDelay: () => 0 }))
+    const written: string[] = []
+    for (const words of ['one', 'two', 'three']) {
+      handle.send(words)
+      written.push((await cli.input.next()).value!.uuid)
+    }
+    for (const id of written.slice(0, 2)) reads(cli, id)
+    cli.push({ type: 'result', subtype: 'success', is_error: true, result: RACE, user_message_uuid: written[0], modelUsage: {} })
+    expect([text(await cli.input.next()), text(await cli.input.next())]).toEqual(['one', 'two'])
+    cli.push({ type: 'result', subtype: 'success', user_message_uuid: written[2], modelUsage: {} })
+    await tick()
+    expect(handle.queuedInputs!()).toBe(2)
+    cli.end()
+    await handle.dispose()
+  })
+
   it('a second loss in a row is reported as the failure it is', async () => {
     const { handle, events, cli } = await session(adapter({ retryDelay: () => 10 }))
     handle.send('fix the build')

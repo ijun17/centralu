@@ -112,7 +112,7 @@ describe('a turn Grok begins itself', () => {
     const w = await opened()
     w.runs('task-1')
     await w.event(working)
-    w.session.send('next', { byPerson: true })
+    w.session.send('next')
     expect(w.session.queuedInputs?.()).toBe(1)
     expect(await w.asks()).toEqual(ALLOWED)
     expect([w.count('session/prompt'), w.count('session/cancel')]).toEqual([0, 0])
@@ -141,19 +141,6 @@ describe('a turn Grok begins itself', () => {
     const texts = w.events.flatMap((e) => (e.type === 'message_delta' ? [e] : []))
     expect(texts.map((e) => e.text)).toEqual(['the second build is done', 'answer to two'])
     expect(new Set(texts.map((e) => e.messageId)).size).toBe(2)
-    await w.session.dispose()
-  })
-
-  it('a message written to its open question stops it and runs next', async () => {
-    const w = await opened()
-    w.runs('task-1')
-    await w.event(working)
-    void w.peer.ask('_x.ai/ask_user_question', { sessionId: 'ses', toolCallId: 'q', questions: [{ question: 'Which?', options: [{ label: 'A', description: 'a' }, { label: 'B', description: 'b' }] }] })
-    await w.event((e) => e.type === 'question_request')
-    w.session.send('neither', { byPerson: true })
-    await w.peer.next((m) => m.method === 'session/cancel')
-    w.ends('task-1', { stop_reason: 'cancelled' })
-    await w.prompted('neither')
     await w.session.dispose()
   })
 

@@ -389,6 +389,33 @@ describe('what a mini app adds to a turn', () => {
     expect(w.adapter.last!.sent).toEqual(['three'])
   })
 
+  it('starts nothing when it is answered after a Stop, and the messages given since keep their order', async () => {
+    const { id } = await start()
+    await putToSleep(id)
+    const wake = vi.spyOn(w.mgr.processes, 'resumeSession')
+    const gives: ((a: HookAnswer) => void)[] = []
+    answer = () => new Promise((r) => void gives.push(r))
+    const say = (text: string) => w.rpc('agents.send', { sessionId: id, text })
+    const stopped = expect(say('one')).rejects.toThrow('Stopped before it was sent.')
+    await w.rpc('agents.interrupt', { sessionId: id })
+    await stopped
+    gives[0]!(says('a'))
+    await new Promise(setImmediate)
+    expect(wake).not.toHaveBeenCalled()
+    const second = expect(say('two')).rejects.toThrow('Stopped before it was sent.')
+    await w.rpc('agents.interrupt', { sessionId: id })
+    await second
+    const sent = [say('three')]
+    gives[1]!(says('b'))
+    await new Promise(setImmediate)
+    sent.push(say('four'))
+    gives[3]!(says('d'))
+    await new Promise(setImmediate)
+    gives[2]!(says('c'))
+    await Promise.all(sent)
+    expect(w.adapter.last!.sent).toEqual(['three\n\nc', 'four\n\nd'])
+  })
+
   it('stops the running turn too when a message to it is still being asked about', async () => {
     const { id } = await start()
     await w.rpc('agents.send', { sessionId: id, text: 'one' })
@@ -405,11 +432,20 @@ describe('what a mini app adds to a turn', () => {
     const { id } = await start()
     answer = () => new Promise(() => {})
     const taken = vi.fn()
-    const given = w.mgr.events.deliverMail(id, { text: 'mail', quiet: false, line: '', taken })
+    const given = w.mgr.events.deliverMail(id, { text: 'mail', line: '', taken })
     await vi.waitFor(() => expect(at('turn.start')).toHaveLength(1))
     w.mgr.inputs.interrupt(id)
     await expect(given).rejects.toMatchObject({ name: 'MailNotAtRest' })
     expect([taken.mock.calls, w.adapter.last!.sent]).toEqual([[], []])
+  })
+
+  it('tells the giver of mail stopped while asked about who stopped it', async () => {
+    const [parent, giver, s] = [await start(), await start(), await start()]
+    answer = () => new Promise(() => {})
+    hostMail.mailbox.send(addressOf(giver.id), { to: addressOf(s.id), text: 'Which branch?', needsReply: true })
+    await vi.waitFor(() => expect(at('turn.start')).toHaveLength(1))
+    w.mgr.inputs.interrupt(s.id, addressOf(parent.id))
+    await vi.waitFor(() => expect(at('turn.start').at(-1)!.given).toMatchObject({ text: expect.stringContaining('was stopped (its parent stopped it)') }))
   })
 
   describe('for mail', () => {

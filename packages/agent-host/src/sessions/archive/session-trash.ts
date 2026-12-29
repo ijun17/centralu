@@ -29,7 +29,7 @@ export type SessionTrashOwn = SessionPurgeOwn & {
   readonly apps: Pick<SessionAppWiring, 'appsHub'>
   readonly cards: Pick<SessionCards, 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
-  readonly events: Pick<SessionEvents, 'forgetCommits' | 'turnHooks'>
+  readonly events: Pick<SessionEvents, 'forgetCommits' | 'line'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'noteBytes'>
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
   readonly interruptions: Pick<InterruptionWatch, 'stopWatchingReconnect'>
@@ -104,7 +104,7 @@ export class SessionTrash {
     const m = this.host.meta.get(sessionId)
     if (!m) return false
     if (!atRest(m)) return false
-    return !(this.own().processes.resuming.has(sessionId) || this.own().restartPolicy.deferredRestarts.has(sessionId) || this.own().events.turnHooks.asks(sessionId))
+    return !(this.own().processes.resuming.has(sessionId) || this.own().restartPolicy.deferredRestarts.has(sessionId) || this.own().events.line.waits(sessionId))
   }
 
   trashIfQuiet(sessionId: string, also: () => boolean = () => true, removeExternal = false): Promise<boolean> {

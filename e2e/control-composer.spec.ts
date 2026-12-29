@@ -596,7 +596,7 @@ test('The composer states first that text cannot answer once any file is attache
     .getByTestId('attach-input')
     .setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') })
   await expect(page.getByTestId('attachment-list')).toContainText('notes.txt')
-  await expect(page.getByTestId('prompt-input')).toHaveAttribute('placeholder', /drops the question card/i)
+  await expect(page.getByTestId('prompt-input')).toHaveAttribute('placeholder', /closes the question card/i)
 })
 
 test('Nothing sends while an attachment is uploading, and it goes out with the text once it finishes (#180)', async ({

@@ -98,14 +98,13 @@ describe("Grok's question, as its source of 2026-09-29 sends and reads it (none 
     await w.session.dispose()
   })
 
-  it('gives way to a message of the person: Grok is told cancelled, the turn stops, and the message starts the next one', async () => {
+  it('gives way to a message of the person: Grok is told cancelled, and the message joins the turn, which goes on (#3396)', async () => {
     const w = await asked([COLOR, SIZES])
-    w.session.send('do it in green', { byPerson: true })
+    w.session.closeQuestions?.()
+    w.session.send('do it in green')
     expect(await w.reply).toEqual({ outcome: 'cancelled' })
-    await w.peer.next((m) => m.method === 'session/cancel')
-    expect([w.resolved(), w.prompts()]).toEqual([1, 1])
-    w.peer.release('session/prompt', { result: { stopReason: 'cancelled' } })
     await w.peer.next((m) => m.method === 'session/prompt' && JSON.stringify(m).includes('do it in green'))
+    expect([w.resolved(), w.prompts(), w.stops()]).toEqual([1, 2, 0])
     await w.session.dispose()
   })
 
@@ -115,16 +114,6 @@ describe("Grok's question, as its source of 2026-09-29 sends and reads it (none 
     await w.peer.ask('invented/ask', {})
     expect([w.resolved(), w.prompts(), w.stops()]).toEqual([0, 2, 0])
     expect(w.answer([{ question: 'Which color?', answers: ['Red'] }, { question: 'Which sizes?', answers: ['S'] }])).toBe(true)
-    await w.session.dispose()
-  })
-
-  it('once answered, no longer lets a message of the person stop the turn: it joins it', async () => {
-    const w = await asked([COLOR])
-    w.answer([{ question: 'Which color?', answers: ['Red'] }])
-    await w.reply
-    w.session.send('and the docs', { byPerson: true })
-    await w.peer.ask('invented/ask', {})
-    expect([w.prompts(), w.stops()]).toEqual([2, 0])
     await w.session.dispose()
   })
 

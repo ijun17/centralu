@@ -39,7 +39,7 @@ function world() {
 }
 
 describe('mail for a session that is being woken', () => {
-  const input = { text: 'mail', quiet: false, line: '✉ 1 message' }
+  const input = { text: 'mail', line: '✉ 1 message' }
 
   it('is not sent into a turn the person started while the session was waking: it waits for that turn’s end', async () => {
     const w = world()
@@ -52,11 +52,11 @@ describe('mail for a session that is being woken', () => {
     expect(w.events).toEqual([])
   })
 
-  it('also quiet mail for a process that is live: the check is right before the send', async () => {
+  it('also for a process that is live: the check is right before the send', async () => {
     const w = world()
     w.handles.set('s1', { send: (text: string) => void w.sent.push(text) })
     w.personTypes()
-    await expect(w.sessionEvents.deliverMail('s1', { ...input, quiet: true }, w.gate)).rejects.toBeInstanceOf(MailNotAtRest)
+    await expect(w.sessionEvents.deliverMail('s1', input, w.gate)).rejects.toBeInstanceOf(MailNotAtRest)
     expect(w.sent).toEqual([])
   })
 })

@@ -1,12 +1,11 @@
 import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import { withStderrTail } from '../../kernel/stream-text.js'
-import { INTERRUPTED_BY_TOOL, type AgentProcess, type EventSink, type InputObserver, type InputOrigin, type InputReports } from '../contract.js'
+import { INTERRUPTED_BY_TOOL, type AgentProcess, type AgentSpawnSpec, type EventSink, type InputObserver, type InputOrigin, type InputReports } from '../contract.js'
 import { InputReceipts } from '../input-receipts.js'
-import { noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotEnded } from '../session-kit.js'
+import { NOTE_STOPPED, noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotEnded } from '../session-kit.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
-import { isMissingProgram, SessionProcess, toolNotInstalled, type ToolStart } from './tool-process.js'
-
-export const STOP_CONFIRM_MS = 10_000
+import { STOP_CONFIRM_MS, StopWait } from './stop-wait.js'
+import { startToolProcess, stopToolProcess, type ToolStart } from './tool-process.js'
 
 type Phase = 'opening' | 'ready' | 'closed'
 
@@ -14,16 +13,17 @@ type Queued = { input: TurnInput; named: string | null; read?: true }
 
 type Turn = {
   inputs: Queued[]
-  stopAsked: boolean
-  proc: AgentProcess
-  stopTimer?: ReturnType<typeof setTimeout>
+  stop?: StopWait
 }
+
+const ended = (proc: AgentProcess): boolean => proc.exitCode !== null || proc.signalCode != null
 
 const namesOf = (inputs: readonly Queued[]): string[] => inputs.flatMap((q) => q.named ?? [])
 
 export type CoreSessionOpts = {
   sessionId: string
   resumeExternalId: string | null
+  spec: AgentSpawnSpec
   start: Omit<ToolStart, 'sessionId'>
   inputs?: InputReports
   stopConfirmMs?: number
@@ -31,14 +31,12 @@ export type CoreSessionOpts = {
 
 export class CoreSession<W extends ToolWire = ToolWire> {
   readonly ready: Promise<void>
+  externalId: string | null
   private phase: Phase = 'opening'
   private turn: Turn | null = null
   private readonly queue: Queued[] = []
   private readonly receipts = new InputReceipts()
-  private readonly process: SessionProcess
-  private live: AgentProcess | null = null
-  private readonly expectedExits = new WeakSet<AgentProcess>()
-  private launching = false
+  private process: AgentProcess | null = null
   private lastTurnInputs: string[] = []
   private readonly stopConfirmMs: number
 
@@ -48,7 +46,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     protected readonly wire: W,
   ) {
     this.stopConfirmMs = core.stopConfirmMs ?? STOP_CONFIRM_MS
-    this.process = new SessionProcess(wire.label, wire.launch, { ...core.start, sessionId: core.sessionId, onStart: (proc) => this.watch(proc), ...(wire.install === undefined ? {} : { install: wire.install }) }, core.resumeExternalId)
+    this.externalId = core.resumeExternalId
     this.ready = this.open()
     this.ready.catch(() => {})
   }
@@ -57,25 +55,20 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     return this.core.sessionId
   }
 
-  get externalId(): string | null {
-    return this.process.externalId
-  }
-
   commandsLeft(): boolean {
-    return this.process.current?.commandsLeft?.() === true
+    return this.process !== null && !ended(this.process) && this.process.commandsLeft?.() === true
   }
 
   private async open(): Promise<void> {
-    await this.openOn(await this.process.start())
-    if (this.phase === 'opening') this.phase = 'ready'
+    const proc = startToolProcess(this.core.spec, { ...this.core.start, sessionId: this.sessionId })
+    this.process = proc
+    proc.once('exit', (code: number | null) => this.exited(proc, code))
+    proc.on('error', () => this.exited(proc, null))
+    const { externalId } = await this.wire.open(this.ioFor(proc), this.externalId === null ? null : { externalId: this.externalId })
+    if (this.closed) throw new Error(`${this.wire.label} ended while it was opening`)
+    this.externalId = externalId ?? this.externalId
+    this.phase = 'ready'
     this.drain()
-  }
-
-  private async openOn(proc: AgentProcess): Promise<void> {
-    const io = this.ioFor(proc)
-    const id = this.process.externalId
-    const opened = await this.wire.open(io, id === null ? null : { externalId: id })
-    if (opened.externalId !== null) io.externalId(opened.externalId)
   }
 
   private ioFor(proc: AgentProcess): CoreIo {
@@ -83,7 +76,6 @@ export class CoreSession<W extends ToolWire = ToolWire> {
       process: proc,
       emit: (e) => this.emit(e),
       inputAccepted: (id) => this.accepted(id),
-      externalId: (id) => this.process.noteExternalId(id, proc),
       inputReturned: (id) => this.returned(id),
       next: () => this.drain(),
     }
@@ -101,7 +93,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
 
   private returned(id: string): void {
     if (this.phase === 'closed') return
-    this.dropQueue(this.turn?.stopAsked ? QUEUED_AT_STOP : noTurnFrom(this.wire.label), false, this.queue.filter((q) => q.input.id === id))
+    this.dropQueue(this.stopping() ? QUEUED_AT_STOP : noTurnFrom(this.wire.label), false, this.queue.filter((q) => q.input.id === id))
     this.drain()
   }
 
@@ -115,41 +107,25 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   }
 
   stopping(): boolean {
-    return this.turn?.stopAsked === true
+    return this.turn?.stop !== undefined
   }
 
-  private watch(proc: AgentProcess): void {
-    this.live = proc
-    let seen = false
-    const gone = (code: number | null, err?: Error) => {
-      if (seen) return
-      seen = true
-      this.exited(proc, code, err)
-    }
-    proc.once('exit', (code: number | null) => gone(code))
-    proc.on('error', (err: Error) => gone(null, err))
-  }
-
-  send(text: string, opts?: { origin?: InputOrigin; byPerson?: true; id?: string; compact?: boolean; attachments?: readonly Attachment[] }): void {
-    void this.enqueue(text, opts?.id ?? null, opts?.compact === true, undefined, opts?.byPerson === true || opts?.origin?.kind === 'human', opts?.attachments)
+  send(text: string, opts?: { id?: string; compact?: boolean; attachments?: readonly Attachment[] }): void {
+    void this.enqueue(text, opts?.id ?? null, opts?.compact === true, undefined, opts?.attachments)
   }
 
   sendTracked(text: string, observer?: InputObserver, opts?: { origin?: InputOrigin; id?: string }): Promise<void> {
     return this.enqueue(text, opts?.id ?? null, false, observer)
   }
 
-  private enqueue(text: string, named: string | null, compact: boolean, observer?: InputObserver, byPerson = false, attachments?: readonly Attachment[]): Promise<void> {
+  private enqueue(text: string, named: string | null, compact: boolean, observer?: InputObserver, attachments?: readonly Attachment[]): Promise<void> {
     const receipt = this.receipts.create(observer)
     if (this.phase === 'closed') {
       this.receipts.fail([receipt.id], new Error(`${this.wire.label} session is closed`))
       return receipt.done
     }
     this.queue.push({ input: { id: receipt.id, text, compact, ...(attachments?.length ? { attachments } : {}) }, named })
-    if (this.turn && byPerson && this.wire.questionOpen?.()) {
-      this.interruptForInput()
-    } else {
-      this.drain()
-    }
+    this.drain()
     return receipt.done
   }
 
@@ -162,19 +138,13 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   }
 
   private drain(): void {
-    if (this.phase !== 'ready' || this.launching) return
+    if (this.phase !== 'ready') return
     const waiting = this.queue.find((q) => !this.turn || !this.held(q))
     if (this.turn) return void (waiting && this.wire.join?.(waiting.input))
     const { agentRuns } = this.wire
     if (!agentRuns && (!waiting || this.held(waiting))) return
-    if (this.needsProcess()) {
-      void this.replaceProcess()
-      return
-    }
-    const proc = this.live
-    if (!proc) return
     const next = this.unqueue(agentRuns ?? waiting?.input.id)
-    const handle = this.handleOf(this.begin(next ? [next] : [], proc))
+    const handle = this.handleOf(this.begin(next ? [next] : []))
     try {
       this.wire.startTurn(next?.input ?? null, handle)
     } catch (err) {
@@ -184,8 +154,8 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     this.drain()
   }
 
-  private begin(inputs: Queued[], proc: AgentProcess): Turn {
-    const turn: Turn = { inputs, stopAsked: false, proc }
+  private begin(inputs: Queued[]): Turn {
+    const turn: Turn = { inputs }
     this.turn = turn
     this.startInputs = namesOf(inputs)
     try {
@@ -204,95 +174,30 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   private handleOf(turn: Turn): RunningTurn {
     return {
       get stopAsked() {
-        return turn.stopAsked
+        return turn.stop !== undefined
       },
       end: (ending, events) => this.endTurn(turn, ending, events),
     }
-  }
-
-  private needsProcess(): boolean {
-    if (!this.wire.turns.interruptEndsProcess) return false
-    return this.live === null || this.expectedExits.has(this.live)
   }
 
   private get closed(): boolean {
     return this.phase === 'closed'
   }
 
-  private async replaceProcess(): Promise<void> {
-    this.launching = true
-    this.phase = 'opening'
-    try {
-      const proc = this.process.current ? await this.process.relaunch() : await this.process.start()
-      await this.openOn(proc)
-    } catch (err) {
-      this.launching = false
-      if (this.closed) return
-      const failure = err instanceof Error ? err : new Error(String(err))
-      if (Reflect.get(failure, 'code') === 'tool_not_installed') return this.goneMissing()
-      const proc = this.live
-      this.phase = 'closed'
-      this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'adapter_crashed', message: withStderrTail(`${this.wire.label} could not start again: ${failure.message}`, proc), retryable: true } })
-      await this.process.close()
-      return
-    }
-    this.launching = false
-    if (this.phase === 'opening') this.phase = 'ready'
-    this.drain()
-  }
-
-  private async goneMissing(): Promise<void> {
-    if (this.closed) return
-    this.phase = 'closed'
-    this.launching = false
-    const answer = toolNotInstalled(this.wire.label, this.wire.install)
-    this.dropQueue('were still queued when the agent could not start again', true)
-    this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'tool_not_installed', message: answer.message, retryable: false } })
-    await this.process.close()
-  }
-
   interrupt(): void {
     const turn = this.turn
     if (!turn || this.phase !== 'ready') return
-    turn.stopAsked = true
+    turn.stop ??= new StopWait(this.stopConfirmMs, () => this.emit(stopNotEnded(this.sessionId, this.wire.label)))
+    turn.stop.arm()
     this.dropQueue(QUEUED_AT_STOP)
     this.wire.takeBack?.()
     this.wire.interrupt?.()
     this.wire.releaseCards()
-    if (!turn.stopTimer) {
-      turn.stopTimer = setTimeout(() => {
-        if (this.turn === turn) this.emit(stopNotEnded(this.sessionId, this.wire.label))
-      }, this.stopConfirmMs)
-      turn.stopTimer.unref?.()
-    }
-    if (this.wire.turns.interruptEndsProcess) {
-      this.expectedExits.add(turn.proc)
-      this.process.interrupt()
-    }
-  }
-
-  protected interruptForInput(): void {
-    const turn = this.turn
-    if (!turn || this.phase !== 'ready' || turn.stopAsked) return
-    turn.stopAsked = true
-    if (turn.inputs.length > 0 && !turn.inputs.some((q) => q.read)) return
-    this.wire.interrupt?.()
-    this.wire.releaseCards()
-    if (!turn.stopTimer) {
-      turn.stopTimer = setTimeout(() => {
-        if (this.turn === turn) this.emit(stopNotEnded(this.sessionId, this.wire.label))
-      }, this.stopConfirmMs)
-      turn.stopTimer.unref?.()
-    }
-    if (this.wire.turns.interruptEndsProcess) {
-      this.expectedExits.add(turn.proc)
-      this.process.interrupt()
-    }
   }
 
   private endTurn(turn: Turn, ending: TurnEnding, events?: () => readonly NormalizedEvent[]): void {
     if (this.turn !== turn || this.phase === 'closed') return
-    if (turn.stopTimer) clearTimeout(turn.stopTimer)
+    turn.stop?.end()
     this.wire.turnOver()
     this.wire.releaseCards()
     const inputs = namesOf(turn.inputs)
@@ -307,8 +212,8 @@ export class CoreSession<W extends ToolWire = ToolWire> {
         this.receipts.complete(ids)
         break
       case 'interrupted':
-        this.emit({ type: 'state_change', sessionId, state: 'waiting_input', reason: turn.stopAsked ? 'interrupted' : INTERRUPTED_BY_TOOL })
-        if (turn.stopAsked) this.receipts.fail(ids, new Error('The parent note was stopped before it finished'))
+        this.emit({ type: 'state_change', sessionId, state: 'waiting_input', reason: turn.stop ? 'interrupted' : INTERRUPTED_BY_TOOL })
+        if (turn.stop) this.receipts.fail(ids, new Error(NOTE_STOPPED))
         else this.receipts.complete(ids)
         break
       case 'failed':
@@ -322,25 +227,15 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     this.drain()
   }
 
-  private exited(proc: AgentProcess, code: number | null, err?: Error): void {
-    if (this.phase === 'closed' || proc !== this.live) return
-    this.live = null
-    if (this.launching && isMissingProgram(err)) {
-      void this.goneMissing()
-      return
-    }
+  private exited(proc: AgentProcess, code: number | null): void {
+    if (this.phase === 'closed') return
     this.wire.connectionEnded?.()
     const turn = this.turn
-    if (this.expectedExits.has(proc)) {
-      if (turn?.proc === proc) this.endTurn(turn, { how: 'interrupted' })
-      else this.drain()
-      return
-    }
     const wasOpen = this.phase === 'ready'
     this.phase = 'closed'
     this.wire.releaseCards()
     this.turn = null
-    if (turn?.stopTimer) clearTimeout(turn.stopTimer)
+    turn?.stop?.end()
     const failure = new Error(`${this.wire.label} exited${code === null ? '' : ` (code ${code})`}`)
     if (turn) {
       this.wire.turnOver()
@@ -368,12 +263,12 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     this.turn = null
     if (turn) {
       this.wire.turnOver('Centralu stopped this session while the call ran')
-      if (turn.stopTimer) clearTimeout(turn.stopTimer)
+      turn.stop?.end()
     }
     try {
       if (open) await this.wire.close({ turnRunning: turn !== null }).catch(() => {})
       this.wire.connectionEnded?.()
-      await this.process.close()
+      if (this.process) await stopToolProcess(this.process, { exited: ended(this.process) })
     } finally {
       this.receipts.failAll(new Error('the session closed'), true)
     }

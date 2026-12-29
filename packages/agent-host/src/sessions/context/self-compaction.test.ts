@@ -1391,7 +1391,7 @@ describe('on the sessions module (#1451)', () => {
     await vi.advanceTimersByTimeAsync(THEN_SETTLE_MS + 500)
     expect(h.sent).toEqual(['hello', '/compact'])
     mailWaiting = false
-    await world.mgr.mail.view.mailSessions().deliver(id, { text: '[mail] from another session: the build is green', quiet: false, line: '✉ mail' })
+    await world.mgr.mail.view.mailSessions().deliver(id, { text: '[mail] from another session: the build is green', line: '✉ mail' })
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
     expect(h.sent).toEqual(['hello', '/compact', '[mail] from another session: the build is green'])
     h.finishTurn()

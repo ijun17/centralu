@@ -190,16 +190,16 @@ test('While a question is open, text typed into the composer becomes its answer 
   await expect(page.getByTestId('question-card')).toHaveCount(0)
 })
 
-test('With multiple questions, sent text becomes a new turn, and a line records what was dropped (#174)', async ({
+test('With multiple questions, sent text closes them, and a line records which (#174)', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'q')
   await emitEvent(page, 0, { type: 'question_request', requestId: 'q2', questions: QUESTIONS })
-  await expect(page.getByTestId('prompt-input')).toHaveAttribute('placeholder', /drops the question card/i)
+  await expect(page.getByTestId('prompt-input')).toHaveAttribute('placeholder', /closes the question card/i)
 
   await page.getByTestId('prompt-input').fill('just handle it')
   await page.getByTestId('prompt-input').press('Enter')
-  await expect(page.getByTestId('chat-stream')).toContainText('Questions dropped')
+  await expect(page.getByTestId('chat-stream')).toContainText('Questions closed')
   await expect(page.getByTestId('chat-stream')).toContainText('"What should we have for lunch?", "What about something to drink?"')
 })

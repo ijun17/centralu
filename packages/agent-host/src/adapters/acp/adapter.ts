@@ -19,7 +19,7 @@ import { lastLines } from '../history-events.js'
 import type { UpdateRun } from '../self-update.js'
 import { spawnLocalAgent } from '../local-process.js'
 import { launchedIn, type AcpProfile } from './profile.js'
-import { STOP_CONFIRM_MS } from '../core/ledger.js'
+import { STOP_CONFIRM_MS } from '../core/stop-wait.js'
 import { toolNotInstalled } from '../core/tool-process.js'
 import { AcpSession } from './session.js'
 
@@ -125,7 +125,6 @@ export abstract class AcpAdapter implements AgentAdapter {
       label,
       spec,
       start: { spawn: opts.spawn ?? this.spawn },
-      install: this.profile.descriptor.install,
       login: this.profile.descriptor.login,
       version: () => this.profile.installedVersion(),
       stopConfirmMs: this.stopConfirmMs,

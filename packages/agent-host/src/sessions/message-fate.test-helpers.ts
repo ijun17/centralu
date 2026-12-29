@@ -8,7 +8,7 @@ import type { AcpProfile, AcpToolShape } from '../adapters/acp/profile.js'
 
 type Frame = Record<string, unknown>
 
-export type Truth = { took(text: string, id: string): void; lost(text: string): void; closing: Map<string, Promise<void>> }
+export type Truth = { took(text: string, id: string): void; lost(text: string): void; closing: Map<string, Promise<void>>; starting?: Map<string, Promise<void>> }
 
 export abstract class StandInTool {
   readonly held: { id: string; text: string }[] = []
@@ -115,7 +115,7 @@ class ClaudeCli extends StandInTool {
   }
   private raced = false
   override race(): void {
-    if (this.ids.length !== 1 || this.held.length > 0 || this.raced) return
+    if (this.ids.length !== 1 || this.raced) return
     this.raced = true
     for (const text of this.running) this.truth.lost(text)
     this.result({ subtype: 'success', is_error: true, result: RACE })
@@ -250,6 +250,7 @@ class AcpAgent extends StandInTool {
     if (method !== 'session/prompt') return { result: {} }
     this.held.push({ id: String((params._meta as Frame | undefined)?.promptId), text: (params.prompt as { text: string }[]).at(-1)!.text })
     if (this.running.length === 0 ? !this.own : !this.isGrok && !this.takesOver) this.takes()
+    if (this.takesOver) this.tell('session/update', { update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'on it' } } })
     return { hold: true }
   }
   take(): void {
@@ -350,6 +351,9 @@ export function standing(adapter: AgentAdapter): AgentAdapter {
     detect: async () => ({ tool: adapter.tool, installed: true, loggedIn: true, detail: '' }),
     listExternalSessions: undefined,
     readExternalHistory: undefined,
-    createSession: (opts: CreateSessionOpts, emit: EventSink) => opening.run(opts.sessionId, () => create(opts, emit)),
+    createSession: async (opts: CreateSessionOpts, emit: EventSink) => {
+      await truth.starting?.get(opts.sessionId)
+      return opening.run(opts.sessionId, () => create(opts, emit))
+    },
   })
 }

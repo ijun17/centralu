@@ -43,6 +43,8 @@ async function opened(of: () => AcpProfile, holds = ['session/prompt']) {
     idOf,
     prompted: (text: string) => peer.next((m) => m.method === 'session/prompt' && JSON.stringify(m).includes(text)),
     say: async (text: string, id?: string, more: object = {}) => (session.send(text, { ...(id ? { id } : {}), ...more }), settle()),
+    speaks: async (sessionUpdate = 'agent_message_chunk') => (tell('session/update', { update: { sessionUpdate, content: { type: 'text', text: 'on it' } } }), settle()),
+    begins: async (text: string, id: string) => (await w.say(text, id), w.speaks()),
     answers: async (text: string, answer: string | { code: number; message: string }) => (peer.release('session/prompt', typeof answer === 'string' ? { result: { stopReason: answer, usage: { inputTokens: 10, outputTokens: 2 } } } : { error: answer }, text), settle()),
     reads: async (text: string) => (tell('_x.ai/session/interjection', { interjectionId: idOf(text) }), w.answers(text, 'cancelled')),
     runs: async (id?: string) => (tell('_x.ai/queue/changed', { entries: [], ...(id ? { runningPromptId: id } : {}) }), settle()),
@@ -229,7 +231,8 @@ describe('a message into the running turn of Antigravity', () => {
 
   it('takes over from the one before, whose prompt is answered then with tokens of its own, and the last answer ends the turn', async () => {
     const w = await opened(antigravityProfile)
-    for (const [text, id] of [['first', ONE], ['second', TWO], ['third', THREE]] as const) await w.say(text, id)
+    await w.begins('first', ONE)
+    for (const [text, id] of [['second', TWO], ['third', THREE]] as const) await w.say(text, id)
     expect([w.sent(), w.reports]).toEqual([['first', 'second', 'third'], ['took 1']])
     await w.answers('first', 'end_turn')
     expect(w.reports).toEqual(['took 1', 'took 2'])
@@ -242,7 +245,8 @@ describe('a message into the running turn of Antigravity', () => {
 
   it('counts as read when its own answer comes before that of the one before it', async () => {
     const w = await opened(antigravityProfile)
-    for (const [text, id] of [['first', ONE], ['second', TWO], ['third', THREE]] as const) await w.say(text, id)
+    await w.begins('first', ONE)
+    for (const [text, id] of [['second', TWO], ['third', THREE]] as const) await w.say(text, id)
     for (const text of ['first', 'third', 'second']) await w.answers(text, 'end_turn')
     expect([w.turns(), w.reports.toSorted(), w.sent()]).toEqual([['working', 'end'], ['took 1', 'took 2', 'took 3'], ['first', 'second', 'third']])
     await w.session.dispose()
@@ -250,7 +254,7 @@ describe('a message into the running turn of Antigravity', () => {
 
   it('that is refused keeps its place and goes with the next message, or after the turn', async () => {
     const w = await opened(antigravityProfile)
-    await w.say('first', ONE)
+    await w.begins('first', ONE)
     await w.say('second', TWO)
     await w.answers('second', REFUSED)
     expect([w.sent(), w.turns(), w.session.queuedInputs?.()]).toEqual([['first', 'second'], ['working'], 1])
@@ -259,13 +263,14 @@ describe('a message into the running turn of Antigravity', () => {
     w.peer.release('session/prompt', { error: REFUSED }, 'second')
     await w.answers('third', REFUSED)
     await w.answers('first', 'end_turn')
+    await w.speaks()
     expect([w.turns(), w.sent(), w.reports]).toEqual([['working', 'end', 'working'], ['first', 'second', 'second', 'third', 'second', 'third'], ['took 1', 'took 2']])
     await w.session.dispose()
   })
 
   it('that is refused goes back at a Stop, and one that took over ends with the turn', async () => {
     const w = await opened(antigravityProfile)
-    await w.say('first', ONE)
+    await w.begins('first', ONE)
     await w.say('second', TWO)
     await w.answers('first', 'end_turn')
     await w.say('third', THREE)
@@ -278,7 +283,7 @@ describe('a message into the running turn of Antigravity', () => {
 
   it('waits for the next session when the program dies before it was taken', async () => {
     const w = await opened(antigravityProfile)
-    await w.say('first', ONE)
+    await w.begins('first', ONE)
     await w.say('second', TWO)
     w.peer.exit(1)
     await settle()
@@ -287,9 +292,28 @@ describe('a message into the running turn of Antigravity', () => {
     expect(w.reports).toEqual(['took 1', 'dropped 2: were still queued when the session closed'])
   })
 
-  it('is not lost when the turn fails before it was taken', async () => {
+  it('goes once the model thinks', async () => {
     const w = await opened(antigravityProfile)
     await w.say('first', ONE)
+    await w.say('second', TWO)
+    expect(w.sent()).toEqual(['first'])
+    await w.speaks('agent_thought_chunk')
+    expect(w.sent()).toEqual(['first', 'second'])
+    await w.session.dispose()
+  })
+
+  it('goes on after a first one that is refused before the model says a word', async () => {
+    const w = await opened(antigravityProfile)
+    await w.say('first', ONE)
+    await w.say('second', TWO)
+    await w.answers('first', { code: -32603, message: 'no' })
+    expect([w.turns(), w.sent()]).toEqual([['working', 'error', 'working'], ['first', 'second']])
+    await w.session.dispose()
+  })
+
+  it('is not lost when the turn fails before it was taken', async () => {
+    const w = await opened(antigravityProfile)
+    await w.begins('first', ONE)
     await w.say('second', TWO)
     await w.answers('first', { code: -32603, message: 'no' })
     await w.answers('second', 'end_turn')
@@ -315,21 +339,6 @@ describe('a message that waits for a pick of the model as its turn is stopped', 
     await settle()
     if (when === 'before') await w.answers('', 'cancelled')
     expect([w.sent(), w.reports, w.turns()]).toEqual([['first', 'joined', 'second'], ['took 1', 'took 2', 'took 3'], ['working', 'error', 'working']])
-    await w.session.dispose()
-  })
-
-  it('is sent once, and before the message to a question that stopped it', async () => {
-    const w = await opened(grokProfile, PICKING)
-    await w.say('first', ONE)
-    void w.peer.ask('_x.ai/ask_user_question', { sessionId: 'ses', toolCallId: 'q', questions: [{ question: 'Which?', options: [{ label: 'A', description: 'a' }] }] })
-    await settle()
-    w.session.updateSettings?.({ model: 'other' })
-    await w.say('mail', TWO)
-    await w.say('person', THREE, { byPerson: true })
-    await w.answers('first', 'cancelled')
-    w.peer.release('session/set_config_option', { result: {} })
-    await settle()
-    expect([w.sent(), w.reports]).toEqual([['first', 'mail', 'person'], ['took 1', 'took 2']])
     await w.session.dispose()
   })
 })
@@ -359,20 +368,6 @@ describe('a message Grok has not read', () => {
     await w.runs(w.idOf('second'))
     await w.answers('first', 'cancelled')
     expect([w.reports, w.turns(), w.asked().length]).toEqual([['took 1', 'took 2'], ['working', 'interrupted', 'working'], asked])
-    await w.session.dispose()
-  })
-
-  it('runs next when a message to an open question stops the turn, and is not stopped with it', async () => {
-    const w = await opened(grokProfile)
-    await w.say('first', ONE)
-    await w.say('mail', TWO)
-    void w.peer.ask('_x.ai/ask_user_question', { sessionId: 'ses', toolCallId: 'q', questions: [{ question: 'Which?', options: [{ label: 'A', description: 'a' }] }] })
-    await settle()
-    await w.say('neither', THREE, { byPerson: true })
-    await w.runs(w.idOf('mail'))
-    expect(w.asked()).toEqual(['cancel'])
-    await w.answers('first', 'cancelled')
-    expect([w.turns(), w.reports, w.sent()]).toEqual([['working', 'interrupted', 'working'], ['took 1', 'took 2'], ['first', 'mail', 'neither']])
     await w.session.dispose()
   })
 

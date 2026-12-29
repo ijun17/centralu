@@ -10,7 +10,7 @@ export class FakeHandle implements SessionHandle {
   externalId: string | null = 'ext-1'
   sent: string[] = []
   origins: (InputOrigin | undefined)[] = []
-  byPerson: boolean[] = []
+  questionsClosed = 0
   aheads: (string | undefined)[] = []
   compacts: boolean[] = []
   nudges: string[] = []
@@ -18,10 +18,9 @@ export class FakeHandle implements SessionHandle {
   disposed = false
   queuedInputs?: () => number
   constructor(readonly sessionId: string, private emit: EventSink, private readonly inputs?: InputReports) {}
-  send(text: string, opts?: { origin?: InputOrigin; byPerson?: true; id?: string; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }) {
+  send(text: string, opts?: { origin?: InputOrigin; id?: string; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }) {
     this.sent.push(withAttachmentPaths(text, opts?.attachments))
     this.origins.push(opts?.origin)
-    this.byPerson.push(opts?.byPerson === true)
     if (opts?.id) this.inputs?.took([opts.id])
     this.aheads.push(opts?.ahead)
     this.compacts.push(!!opts?.compact)
@@ -34,6 +33,9 @@ export class FakeHandle implements SessionHandle {
     return true
   }
   interrupt() {}
+  closeQuestions() {
+    this.questionsClosed++
+  }
   emitTouched(paths: string[]) { this.emit({ type: 'files_touched', sessionId: this.sessionId, paths }) }
   finishTurn() { this.emit({ type: 'turn_complete', sessionId: this.sessionId }) }
   emitDelta(text: string) {

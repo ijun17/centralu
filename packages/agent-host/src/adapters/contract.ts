@@ -125,7 +125,7 @@ export type InputOrigin = { kind: 'human' } | { kind: 'channel'; server: 'centra
 export interface SessionHandle {
   readonly sessionId: string
   readonly externalId: string | null
-  send(text: string, opts?: { origin?: InputOrigin; byPerson?: true; id?: string; quiet?: boolean; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }): void
+  send(text: string, opts?: { origin?: InputOrigin; id?: string; quiet?: boolean; ahead?: string; compact?: boolean; attachments?: readonly Attachment[] }): void
   nudge?(text: string): boolean | Promise<boolean>
   queuedInputs?(): number
   tellsReads?(): boolean
@@ -135,6 +135,7 @@ export interface SessionHandle {
   turnStartInputs?(): readonly string[] | null
   sendTracked?(text: string, observer?: InputObserver, opts?: { origin?: InputOrigin; id?: string }): Promise<void>
   answerQuestion?(requestId: string, answers: QuestionAnswer[]): boolean
+  closeQuestions?(): void
   compactCommand?(focus: string | null): string | null
   takeOpenedSettings?(): { model: string | null; effort: string | null } | null
   updateSettings?(settings: { model?: string | null; effort?: string | null }): void

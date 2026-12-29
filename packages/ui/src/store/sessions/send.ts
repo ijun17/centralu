@@ -29,11 +29,11 @@ export function composerTarget(
   return open.length === 1 && open[0]!.questions.length === 1 && !hasAttachments ? 'answer' : 'drops'
 }
 
-export function droppedQuestionsText(questions: string[]): string {
+export function closedQuestionsText(questions: string[]): string {
   const quoted = questions.map((q) => `"${q}"`).join(', ')
   return questions.length === 1
-    ? `Question dropped — this message started a new turn instead of answering ${quoted}`
-    : `Questions dropped — this message started a new turn instead of answering ${quoted}`
+    ? `Question closed: this message was sent instead of answering ${quoted}`
+    : `Questions closed: this message was sent instead of answering ${quoted}`
 }
 
 const linkSilent = (e: unknown): boolean => isRecord(e) && isRecord(e.data) && (e.data.reason === 'dropped' || e.data.reason === 'no_answer')
@@ -147,7 +147,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
     try {
       await get().platform!.agents.send({ sessionId, text, attachments: attachments?.map(({ data: _, ...a }) => a), id: inputId, after })
       if (dropped.length) {
-        const mark: ChatItem = { kind: 'mark', seq: nextChatKey(), text: droppedQuestionsText(dropped), mark: 'notice' }
+        const mark: ChatItem = { kind: 'mark', seq: nextChatKey(), text: closedQuestionsText(dropped), mark: 'notice' }
         set((s) => {
           const items = s.chat[sessionId] ?? []
           const at = items.findIndex((i) => i.seq === seq)
