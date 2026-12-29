@@ -254,7 +254,7 @@ export class ClaudeSession implements SessionHandle {
       if (opening) {
         this.ledger.turnStarted(CLAUDE_TURN)
         this.cliTurnRan = true
-        this.turnInput = this.tracks || this.namesInputs ? null : (this.unanswered().at(-1) ?? null)
+        this.turnInput = this.tracks || this.namesInputs ? null : ([...this.written.keys()].at(-1) ?? null)
       }
       this.turnNamed = true
       this.startInputs = m.user_message_uuid ? [m.user_message_uuid] : this.tracks || this.namesInputs ? [] : null
@@ -265,6 +265,8 @@ export class ClaudeSession implements SessionHandle {
       this.toldReads = true
       const id = this.raceRetry.ownId(m.command_uuid)
       this.readInputs.push(id)
+      const input = this.written.get(id)
+      if (input) input.read = true
       this.opts.inputs?.took([id])
     }
     if (this.ledger.turnRunning) this.ledger.read(this.readInputs.splice(0))
@@ -290,7 +292,7 @@ export class ClaudeSession implements SessionHandle {
       this.cliTurnRan = false
       this.turnNamed = false
     }
-    const retrying = m.type === 'result' && this.raceRetry.afterResult(msg as RaceMsg, this.inputsOf(named))
+    const retrying = m.type === 'result' && this.raceRetry.afterResult(msg as RaceMsg, this.failedInputs(listed))
     if (retrying) {
       const held = uuidsOf(this.raceRetry.held)
       for (const id of held) this.written.delete(id)
@@ -298,11 +300,9 @@ export class ClaudeSession implements SessionHandle {
     }
     const took = !retrying && this.tracks ? listed : null
     if (m.type === 'result' && !retrying) {
-      const waiting = this.unanswered()
-      for (const id of waiting.slice(0, Math.max(0, waiting.findIndex((of) => named.includes(of))))) this.answered(id)
-      for (const id of named) this.answered(id)
       this.namesInputs ||= named.length > 0
-      if (!this.namesInputs && !this.tracks) for (const id of this.answeredInputs()) this.answered(id)
+      const last = this.namesInputs || this.tracks ? [...this.written.keys()].find((id) => named.includes(id)) : this.turnInput
+      for (const id of [...this.writtenUpTo(last), ...named]) this.answered(id)
     }
     let completedInputs: string[] | undefined
     if (m.type === 'result' && !retrying && this.ledger.tracking && events.some((e) => e.type === 'turn_complete' || e.type === 'error')) {
@@ -411,16 +411,14 @@ export class ClaudeSession implements SessionHandle {
     return uuidsOf([...this.written.values()].filter(ofPerson))
   }
 
-  private inputsOf(named: readonly string[]): ClaudeInput[] {
-    const all = [...this.written.keys()]
-    const turn = all.indexOf(this.turnInput ?? '')
-    const ids = named.length > 0 ? named : turn < 0 ? all : all.slice(0, turn + 1)
-    return ids.flatMap((id) => this.written.get(id) ?? [])
+  private failedInputs(listed: readonly string[]): ClaudeInput[] {
+    if (listed.length > 0) return listed.flatMap((id) => this.written.get(id) ?? [])
+    return [...this.written.values()].filter((input) => input.read || !this.toldReads)
   }
 
-  private answeredInputs(): string[] {
-    const ids = this.unanswered()
-    return ids.slice(0, ids.indexOf(this.turnInput ?? '') + 1)
+  private writtenUpTo(id: string | null | undefined): string[] {
+    const ids = [...this.written.keys()]
+    return ids.slice(0, ids.indexOf(id ?? '') + 1)
   }
 
   private untrackedInputs(): number {
@@ -620,7 +618,7 @@ export class ClaudeSession implements SessionHandle {
     this.notify?.()
     this.settleGoalKnown()
     this.opts.apps?.close()
-    if (!this.turnStart.receipts) this.opts.inputs?.took(this.answeredInputs())
+    if (!this.turnStart.receipts) this.opts.inputs?.took(this.writtenUpTo(this.turnInput))
     this.gated.length = 0
     this.raceRetry.cancel()
     this.cards.releaseQuestions('Session closed')

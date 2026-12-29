@@ -71,7 +71,7 @@ export class ClaudeRaceRetry {
       this.host.resend(sent.map((input) => {
         const sentAs = newInputId()
         this.sentAs.set(sentAs, input.uuid)
-        return { ...input, sentAs }
+        return { ...input, sentAs, read: false }
       }))
     }, delay)
     this.retry = { timer, texts: sent }
