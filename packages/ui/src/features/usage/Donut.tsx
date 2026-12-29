@@ -73,17 +73,17 @@ export function Donut({
           )}
           {!signedOut && known && snap?.readAt !== undefined && <ReadAgo at={snap.readAt} testId={`usage-donut-read-${id}`} />}
           {!signedOut && known && snap?.sameAccount && (
-            <span className="readout block text-ink-faint" data-testid={`usage-donut-same-${id}`}>
+            <span className="block text-ink-faint" data-testid={`usage-donut-same-${id}`}>
               {SAME_ACCOUNT_LABEL}
             </span>
           )}
           {!signedOut && (unsupported || (snap?.reason && !pick?.provider)) && (
-            <span className={`readout ${unsupported ? 'mt-1' : ''} block text-ink-faint`} data-testid={`usage-donut-reason-${id}`}>
+            <span className={`${unsupported ? 'mt-1 ' : ''}block text-ink-faint`} data-testid={`usage-donut-reason-${id}`}>
               {unsupported ? NOT_REPORTED_COPY.title(meta.label) : snap.reason}
             </span>
           )}
           {providerFailures.map((p) => (
-            <span key={p.id} className="readout block text-ink-faint" data-testid={`usage-donut-provider-reason-${id}-${p.id}`}>
+            <span key={p.id} className="block text-ink-faint" data-testid={`usage-donut-provider-reason-${id}-${p.id}`}>
               {p.reason}
             </span>
           ))}

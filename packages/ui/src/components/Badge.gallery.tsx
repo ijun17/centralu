@@ -5,9 +5,8 @@ export default entry({
   name: 'Badge',
   file: 'packages/ui/src/components/Badge.tsx',
   rows: { prop: 'tone', values: BADGE_TONES, default: 'faint' },
-  columns: { prop: 'readout', values: [false, true], default: false },
-  render: ({ row, column }) => (
-    <Badge tone={row} readout={column}>
+  render: ({ row }) => (
+    <Badge tone={row}>
       Runs 12
     </Badge>
   ),
@@ -16,16 +15,7 @@ export default entry({
     { name: 'className', meaning: 'Placement only, as with Button' },
   ],
   rules: ['design-system.md §11', 'design-system.md §4'],
-  do: [
-    {
-      draw: () => (
-        <Badge as="h3" readout>
-          Models
-        </Badge>
-      ),
-      why: '`readout` among values and counts, in the figures’ font (design-system.md §11)',
-    },
-  ],
+  do: [{ draw: () => <Badge as="h3">Models</Badge>, why: 'The label that heads a list, as that section’s heading (design-system.md §11)' }],
   dont: [
     { draw: () => <span className="text-2xs uppercase text-ink-faint">Models</span>, why: 'A small uppercase label drawn by hand (design-system.md §11)' },
   ],

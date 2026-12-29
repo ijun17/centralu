@@ -407,7 +407,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
         <InlineConfirm
           text={
             <>
-              This mini app wants to open <span className="readout block max-h-24 overflow-y-auto break-all text-ink-muted">{linkAsk.url}</span>
+              This mini app wants to open <span className="font-mono block max-h-24 overflow-y-auto break-all text-ink-muted">{linkAsk.url}</span>
             </>
           }
           yesLabel="Open"

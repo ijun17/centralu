@@ -100,7 +100,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
         <h1 className="truncate text-md font-medium text-ink" data-testid="project-view-name">
           {project.name}
         </h1>
-        <span className="readout truncate text-xs text-ink-faint">{project.path}</span>
+        <span className="font-mono truncate text-xs text-ink-faint">{project.path}</span>
       </DragRegion>
       <div
         ref={ref}

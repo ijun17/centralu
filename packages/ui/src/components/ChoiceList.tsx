@@ -52,7 +52,7 @@ export function ChoiceList({
       <ol className="flex flex-col" aria-label={label}>
         {choices.map((c, i) => (
           <li key={c} className={i > 0 ? 'pt-1' : ''}>
-            {row(<span className="min-w-[0.85em] text-xs tabular-nums text-ink-faint">{i + 1}.</span>, <span className="min-w-0 break-words">{c}</span>, picked === i, i + 1, () => onPick(c))}
+            {row(<span className="readout min-w-[0.85em] text-xs text-ink-faint">{i + 1}.</span>, <span className="min-w-0 break-words">{c}</span>, picked === i, i + 1, () => onPick(c))}
           </li>
         ))}
         {ownWords !== null ? (

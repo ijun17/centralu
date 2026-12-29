@@ -65,7 +65,7 @@ export function DiffView({
   return (
     <div className="flex min-w-0 flex-1 flex-col" data-testid="diff-view">
       <header className="flex h-[31px] shrink-0 items-center gap-2 border-b border-line px-3">
-        <span className="readout truncate text-xs text-ink-muted">{path}</span>
+        <span className="font-mono truncate text-xs text-ink-muted">{path}</span>
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {onOpenViewer && (
             <Button variant="ghost" size="sm"
@@ -101,7 +101,7 @@ export function DiffView({
             data-testid="diff-current-file-band"
             aria-hidden="true"
           >
-            <span className="readout text-xs text-ink">{place.label}</span>
+            <span className="font-mono text-xs text-ink">{place.label}</span>
           </div>
         )}
         {failure && <LoadFailed className="p-3" what={failure.what} error={failure.error} onRetry={failure.onRetry} testId="diff-failed" />}
@@ -124,7 +124,7 @@ export function DiffView({
                   className="absolute left-0 top-0 w-max min-w-full border-b border-line bg-surface-raised px-3 py-1"
                   style={{ transform: `translateY(${v.start}px)` }}
                 >
-                  <span data-code className="readout text-xs text-ink">
+                  <span data-code className="font-mono text-xs text-ink">
                     {label}
                   </span>
                 </div>

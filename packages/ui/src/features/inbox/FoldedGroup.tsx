@@ -23,14 +23,10 @@ export function FoldedGroup({
     <>
       <div className="px-4 py-1">
         <Disclosure open={open} onToggle={onToggle} data-testid={`${testId}-toggle`}>
-          {label}
-          <span className="readout">{count}</span>
-          {unread > 0 && (
-            <>
-              {' · '}
-              <span className="readout">{unread}</span> unread
-            </>
-          )}
+          <span className="readout">
+            {label} {count}
+            {unread > 0 && ` · ${unread} unread`}
+          </span>
         </Disclosure>
       </div>
       <Fold open={open} testId={testId}>

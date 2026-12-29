@@ -34,7 +34,7 @@ export const ComposerFooter = memo(function ComposerFooter({
       />
       {session.worktree && (
         <span
-          className="readout min-w-0 shrink-[9999] truncate text-2xs text-ink-faint"
+          className="font-mono min-w-0 shrink-[9999] truncate text-2xs text-ink-faint"
           title={`Runs in a git worktree: ${session.worktree.path}`}
           data-testid="worktree-badge"
         >
@@ -42,7 +42,7 @@ export const ComposerFooter = memo(function ComposerFooter({
         </span>
       )}
       <span
-        className={`ml-auto flex shrink-0 flex-col gap-0.5 text-xs tabular-nums ${
+        className={`readout ml-auto flex shrink-0 flex-col gap-0.5 text-xs ${
           ctxPct === null ? 'text-ink-faint/50' : warn ? 'text-ink' : 'text-ink-faint'
         }`}
         data-testid="context-gauge"

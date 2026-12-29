@@ -30,8 +30,9 @@ Every corner is a step of the radius scale in `@theme`; Tailwind's own radii are
 
 ## 4. Type
 
-- **Centralu Sans** for what a person or a model says, controls, titles, a session's mark letter, and Centralu's own lines in the conversation, which are sentences to the person and not log lines.
-- **Centralu Code** for what a machine wrote (code, paths, commands, logs, terminals) and for numbers that must line up (`.readout`, with tabular digits).
+- **Centralu Sans** for what a person or a model says, controls, titles, a session's mark letter, a tool's name on its card, and Centralu's own words, also in the conversation, where they are sentences to the person and not log lines.
+- **Centralu Code** (`font-mono`, at its place) for what a machine wrote: code, paths, commands, branches, ids, logs, terminals, Git's status letters. A tool card's title counts as a command. Shortcut keys take it too.
+- **Figures** are in Centralu Sans with digits of one width (`.readout`), so counts, times and sizes line up. The class is for figures only: a word or a state takes none.
 - **Only the type scale's sizes and weights.** An arbitrary size fails the lint rule `guard/ui-type-scale`; the whole screen scales by the root zoom ([themes.md](themes.md#text-size-fonts-and-line-height)).
 
 ## 5. Icons
@@ -166,7 +167,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | A name with a fainter text beside it | `NameAndNote`: the name stays whole and the note gives way first, to nothing. With `anyLength`, for a name a person or a mini app wrote, the name is cut first. Two `truncate` texts written side by side in one row fail `guard/name-and-note` |
 | A capsule | `Pill`: `size="bar"` in the top bar, `"label"` for a waiting card's kind, `"line"` for a line of the conversation between two rules (the one size whose words wrap) |
 | A line of the conversation between messages | `MarkLine`: the two rules and the line's capsule, or a dashed box for a failure; with `folded`, the capsule opens what it explains as a `Fold` |
-| A small uppercase label | `Badge` (`readout` among figures) |
+| A small uppercase label | `Badge` |
 | A framed text field | `TextInput`, or `TextField` with its label, hint and problem |
 | A message to write that is not the session's composer (a reply, a first question to the Assistant) | `TextComposer` (`features/session/`): the composer's card, the text and Send; with `files`, the files it takes by paste, drop or the plus button, shown above the text as in the composer (`FileAttach.tsx`, `AttachButton`); with `secrets` (a reply to a session), the plus button opens a menu, `Attach file` and `Secret`, whose row (`SecretEntryRow`) stands above the text and stays one line high whatever its value holds. A secret is shown by its key icon and name alone (`SecretMark`), among the files before sending and under the mail after. A reply in a conversation is a state of the composer, not one of these |
 | Anything that waits on the person, in the Inbox | A row that reads as mail, two lines at most (`WaitingMailRow`): a mail to answer, or a line Centralu writes for a session, a proposal or a new mini app (`inboxLine`). Its pane (`MailView`) shows the whole mail or line with its choices. What can be done with it stands once, at the right of the pane's header (`CompactHeader`), Open last so it never moves; in a narrow window the name gives way to it |

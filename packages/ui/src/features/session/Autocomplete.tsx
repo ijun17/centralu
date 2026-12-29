@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { CommandInfo } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { loadErrorText, useLoad } from '../../app/useLoad.js'
@@ -8,7 +8,7 @@ import { GUI_COMMANDS } from './guiCommands.js'
 import { OptionRow } from '../../components/OptionRow.jsx'
 import { NameAndNote } from '../../components/NameAndNote.jsx'
 
-export type Suggestion = { value: string; label: string; hint: string }
+export type Suggestion = { value: string; label: string; hint: string | ReactElement }
 
 const EMPTY_MAP: Record<string, never> = {}
 
@@ -167,7 +167,7 @@ export function useAutocomplete({
         .slice(0, 20)
         .map((x) => ({ value: `@${x.name} `, label: x.name, hint: projectNames[x.projectId!] ?? '' }))
     }
-    return filesNow.list.map((f) => ({ value: `@${f.path} `, label: f.name, hint: f.path }))
+    return filesNow.list.map((f) => ({ value: `@${f.path} `, label: f.name, hint: <span className="font-mono">{f.path}</span> }))
   }, [trigger, skillsNow.commands, filesNow.list, atSource, sessions, projectNames])
 
   useEffect(() => {
@@ -251,7 +251,7 @@ export function AutocompleteMenu({
               >
                 <NameAndNote note="end">
                   <span className="text-sm">{item.label}</span>
-                  {item.hint && <span className="readout text-2xs text-ink-faint">{item.hint}</span>}
+                  {item.hint && <span className="text-2xs text-ink-faint">{item.hint}</span>}
                 </NameAndNote>
               </OptionRow>
             </li>

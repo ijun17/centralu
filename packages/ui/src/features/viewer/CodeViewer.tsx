@@ -166,7 +166,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
   return (
     <section className="flex min-h-0 flex-1 flex-col" data-testid="code-viewer">
       <header className="flex h-[31px] shrink-0 items-center gap-2 border-b border-line px-3">
-        <span className="readout truncate text-xs text-ink-muted" data-testid="viewer-path">
+        <span className="font-mono truncate text-xs text-ink-muted" data-testid="viewer-path">
           {path}
         </span>
         {isMarkdown && (
@@ -225,7 +225,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
           {candidates.length > 0 && (
             <div className="mt-2" data-testid="viewer-candidates">
               <p className="text-xs text-ink-faint">
-                Files ending in <span className="readout text-ink-muted">{path}</span> — did you mean:
+                Files ending in <span className="font-mono text-ink-muted">{path}</span> — did you mean:
               </p>
               <ul className="mt-1 flex flex-col gap-0.5">
                 {candidates.map((c) => (
@@ -238,7 +238,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
                         if (jumpNow?.path === path) requestViewerJump(c, jumpNow.line)
                         useStore.getState().openFile(c, projectId, sessionId)
                       }}
-                      className="readout rounded-md px-1 py-0.5 text-left text-xs text-ink underline decoration-ink-faint underline-offset-2 hover:decoration-ink"
+                      className="font-mono rounded-md px-1 py-0.5 text-left text-xs text-ink underline decoration-ink-faint underline-offset-2 hover:decoration-ink"
                     >
                       {c}
                     </button>

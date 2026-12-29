@@ -40,10 +40,10 @@ function TokenRow({ sample, name, label, value }: { sample?: ReactNode; name: st
     <li className="flex items-center gap-4 border-b border-line py-2">
       {sample !== undefined && <div className="flex w-40 shrink-0 items-center">{sample}</div>}
       <div className="min-w-0 flex-1">
-        <p className="readout text-xs text-ink">{name}</p>
+        <p className="font-mono text-xs text-ink">{name}</p>
         {label && <p className="text-xs text-ink-faint">{label}</p>}
       </div>
-      <p className="readout max-w-md truncate text-right text-xs text-ink-muted" title={value}>
+      <p className="font-mono max-w-md truncate text-right text-xs text-ink-muted" title={value}>
         {value ?? ''}
       </p>
     </li>

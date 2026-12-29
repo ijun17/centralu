@@ -251,15 +251,15 @@ function ChangeRow({
   return (
     <li className="group/file relative">
       <button
-        className={`flex w-full items-center gap-2 px-3 py-1 pr-14 text-left transition-colors ${
+        className={`flex w-full items-baseline gap-2 px-3 py-1 pr-14 text-left transition-colors ${
           selected ? 'bg-surface-selected text-ink' : 'text-ink-muted hover:bg-surface-hover/20'
         }`}
         onClick={onOpen}
         data-testid={`evidence-file-${file.path}`}
         title={`${file.path} — view diff`}
       >
-        <span className="readout w-3 shrink-0 text-2xs">{statusMark(file.status)}</span>
-        <span className="readout truncate text-xs">{file.path}</span>
+        <span className="font-mono w-3 shrink-0 text-2xs">{statusMark(file.status)}</span>
+        <span className="font-mono truncate text-xs">{file.path}</span>
       </button>
       <span className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/file:opacity-100">
         <Tooltip content={`${actionLabel} ${file.path}`} align="right">

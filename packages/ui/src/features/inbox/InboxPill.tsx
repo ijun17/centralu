@@ -37,7 +37,7 @@ export function InboxPill({ counts, onOpen, title }: { counts: WaitingCounts; on
         }}
       >
         <MailIcon size={TOP_BAR_ICON} />
-        <span className="ml-1.5 shrink-0 text-md leading-none tabular-nums" data-testid="count-waiting">
+        <span className="readout ml-1.5 shrink-0 text-md leading-none" data-testid="count-waiting">
           {total}
         </span>
         <PeekLine text={peek ? oneLineText(peek.line, PEEK_CHARS) + (peek.more > 0 ? ` · ${peek.more} more` : '') : null} />

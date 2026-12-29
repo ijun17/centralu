@@ -74,7 +74,7 @@ export function MiniappPanel({
           {title}
         </span>
         {app && (
-          <span className="readout shrink-0 text-2xs text-ink-faint" data-testid="app-panel-status">
+          <span className="shrink-0 text-2xs text-ink-faint" data-testid="app-panel-status">
             {app.status.label}
           </span>
         )}

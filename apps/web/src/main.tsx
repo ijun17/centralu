@@ -32,7 +32,7 @@ if (started.error) {
   root.render(
     <main className="flex min-h-screen items-center justify-center bg-base p-6 text-ink">
       <section className="max-w-xl rounded-lg border border-line bg-surface-raised p-5" role="alert" data-testid="startup-error">
-        <p className="readout text-xs uppercase tracking-caps text-ink-muted">Centralu startup blocked</p>
+        <p className="text-xs uppercase tracking-caps text-ink-muted">Centralu startup blocked</p>
         <h1 className="mt-2 text-display font-semibold">Host token is required</h1>
         <p className="mt-2 text-md text-ink-faint">{started.error.message}</p>
         <p className="mt-3 text-sm text-ink-faint">With pnpm dev:live, open this page from Centralu: search for “Open the dev tab”. Use ?mock=1 or ?demo for browser-only mock mode, or start your own host and set VITE_HOST_TOKEN.</p>

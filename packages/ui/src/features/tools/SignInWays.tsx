@@ -114,7 +114,7 @@ export function EnterCode({ url, code, actions, row, id, stop }: { url: string |
   const { copied, copy } = useCopied()
   return row(
     <>
-      Enter this code in the browser: <span className="readout select-all whitespace-nowrap text-ink" data-testid={id('code')}>{code}</span>
+      Enter this code in the browser: <span className="font-mono select-all whitespace-nowrap text-ink" data-testid={id('code')}>{code}</span>
     </>,
     <>
       {url && (

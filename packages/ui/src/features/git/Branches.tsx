@@ -50,7 +50,7 @@ export function Branches({ projectId }: { projectId: string }) {
             testId="checkout-warning"
             yesTestId="checkout-proceed"
           >
-            <ul className="readout mt-1.5 max-h-24 overflow-y-auto text-xs text-ink-muted">
+            <ul className="font-mono mt-1.5 max-h-24 overflow-y-auto text-xs text-ink-muted">
               {pending.conflicts.slice(0, 10).map((p) => (
                 <li key={p}>{p}</li>
               ))}
@@ -96,7 +96,7 @@ function BranchList({
               </span>
               <span className={`truncate ${b.current ? 'text-ink' : ''}`}>{b.name}</span>
               {b.upstream && (
-                <span className="readout ml-auto shrink-0 text-2xs text-ink-faint">→ {b.upstream}</span>
+                <span className="font-mono ml-auto shrink-0 text-2xs text-ink-faint">→ {b.upstream}</span>
               )}
             </OptionRow>
           </li>

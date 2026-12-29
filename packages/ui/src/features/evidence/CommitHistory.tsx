@@ -71,7 +71,7 @@ export function CommitHistory({ projectId }: { projectId: string }) {
                   {c.subject}
                 </span>
                 <span className={ROW_HINT}>
-                  {c.shortSha} · <RelativeAge when={c.when} />
+                  <span className="font-mono">{c.shortSha}</span> · <RelativeAge when={c.when} />
                   {[
                     ...(withAuthor ? [c.author] : []),
                     ...(c.parents.length > 1 ? ['merge'] : []),

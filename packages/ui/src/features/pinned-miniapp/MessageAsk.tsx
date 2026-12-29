@@ -75,7 +75,7 @@ function Target({ session, project, onPick }: { session: SessionSummary; project
       onClick={onPick}
       data-testid={`pinned-message-to-${session.id}`}
     >
-      <span className="readout flex size-[14px] shrink-0 items-center justify-center rounded-sm border border-line-strong text-2xs text-ink">
+      <span className="flex size-[14px] shrink-0 items-center justify-center rounded-sm border border-line-strong text-2xs text-ink">
         {meta.mark}
       </span>
       <NameAndNote note="end" anyLength>

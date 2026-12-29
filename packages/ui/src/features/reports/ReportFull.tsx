@@ -78,7 +78,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
           <InlineConfirm
             text={
               <>
-                This report wants to open <span className="readout block max-h-24 overflow-y-auto break-all text-ink-muted">{link}</span>
+                This report wants to open <span className="font-mono block max-h-24 overflow-y-auto break-all text-ink-muted">{link}</span>
               </>
             }
             yesLabel="Open"

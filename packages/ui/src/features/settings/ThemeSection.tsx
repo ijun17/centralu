@@ -352,7 +352,7 @@ function TokenRow({
       )}
       <TextInput
         size="xs"
-        font="readout"
+        font="mono"
         invalid={!valid}
         value={draft}
         placeholder="preset"

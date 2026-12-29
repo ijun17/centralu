@@ -28,7 +28,7 @@ export function AssistantSkills() {
       {skills.map((s) => (
         <div key={s.name} className="px-4 py-3" data-testid={`assistant-skill-${s.name}`}>
           <div className="flex items-center gap-2">
-            <span className="readout min-w-0 truncate text-sm text-ink">{s.name}</span>
+            <span className="min-w-0 truncate text-sm text-ink">{s.name}</span>
             <Button
               variant="danger-quiet"
               size="sm"

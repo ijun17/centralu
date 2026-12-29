@@ -74,7 +74,12 @@ export function PastHint({ session: s }: { session: ExternalSession }) {
   return (
     <>
       last <RelativeAge when={s.updatedAt} />
-      {s.branch && ` · ${s.branch}`}
+      {s.branch && (
+        <>
+          {' · '}
+          <span className="font-mono">{s.branch}</span>
+        </>
+      )}
       {s.importedAs && ' · Already open · click to jump'}
     </>
   )

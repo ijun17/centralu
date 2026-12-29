@@ -18,7 +18,7 @@ export function ProjectDetail({ project, appBlocked }: { project: ProjectInfo; a
           Not connected to {machineName}, so this is what Centralu last heard and may be out of date.
         </span>
       )}
-      <span className="readout block truncate text-ink-faint">{project.path}</span>
+      <span className="font-mono block truncate text-ink-faint">{project.path}</span>
       {project.git?.denied ? (
         <span className="text-ink" data-testid="git-denied">
           Folder access permission required — System Settings → Privacy & Security → Files and Folders
@@ -29,7 +29,7 @@ export function ProjectDetail({ project, appBlocked }: { project: ProjectInfo; a
         <span className={`flex flex-col gap-1 ${away ? 'opacity-60' : ''}`}>
           <span className="flex items-center gap-1.5 text-ink-muted">
             <BranchIcon />
-            <span className="readout truncate text-ink">{project.git.branch}</span>
+            <span className="font-mono truncate text-ink">{project.git.branch}</span>
           </span>
           <span
             className={`flex items-center gap-1.5 ${changed > 0 ? 'text-ink' : 'text-ink-faint'}`}

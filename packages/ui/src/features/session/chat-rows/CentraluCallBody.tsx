@@ -81,10 +81,10 @@ function TranscriptRow({ row }: { row: Row }) {
   const isTool = !row.text && (row.tool || row.title)
   return (
     <li className="flex gap-2.5 text-xs" data-role={role}>
-      <span className="readout w-14 shrink-0 truncate pt-px text-2xs text-ink-faint" title={ts}>
+      <span className="w-14 shrink-0 truncate pt-px text-2xs text-ink-faint" title={ts}>
         {who}
       </span>
-      <span className={`min-w-0 flex-1 whitespace-pre-wrap break-words leading-body ${isTool ? 'readout text-2xs text-ink-faint' : role === 'user' ? 'text-ink' : 'text-ink-muted'}`}>
+      <span className={`min-w-0 flex-1 whitespace-pre-wrap break-words leading-body ${isTool ? 'font-mono text-2xs text-ink-faint' : role === 'user' ? 'text-ink' : 'text-ink-muted'}`}>
         {body.length > 600 ? `${body.slice(0, 600)}…` : body}
       </span>
     </li>
@@ -114,7 +114,7 @@ function Fields({ row }: { row: Row }) {
     <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-xs" data-testid="centralu-call-fields">
       {Object.entries(row).map(([k, v]) => (
         <div key={k} className="contents">
-          <dt className="readout text-2xs text-ink-faint">{k}</dt>
+          <dt className="text-2xs text-ink-faint">{k}</dt>
           <dd className="min-w-0 truncate text-ink-muted" title={str(v)}>
             {str(v)}
           </dd>
