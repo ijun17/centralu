@@ -2,7 +2,7 @@ import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { INTERRUPTED_BY_TOOL, type AgentProcess, type AgentSpawnSpec, type EventSink, type InputObserver, type InputOrigin, type InputReports } from '../contract.js'
 import { InputReceipts } from '../input-receipts.js'
-import { noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotEnded } from '../session-kit.js'
+import { NOTE_STOPPED, noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotEnded } from '../session-kit.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
 import { STOP_CONFIRM_MS, StopWait } from './stop-wait.js'
 import { startToolProcess, stopToolProcess, type ToolStart } from './tool-process.js'
@@ -213,7 +213,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
         break
       case 'interrupted':
         this.emit({ type: 'state_change', sessionId, state: 'waiting_input', reason: turn.stop ? 'interrupted' : INTERRUPTED_BY_TOOL })
-        if (turn.stop) this.receipts.fail(ids, new Error('The parent note was stopped before it finished'))
+        if (turn.stop) this.receipts.fail(ids, new Error(NOTE_STOPPED))
         else this.receipts.complete(ids)
         break
       case 'failed':

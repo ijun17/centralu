@@ -2,7 +2,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL, type EventSink, type InputObserver, type InputReports } from '../contract.js'
 import { InputReceipts, type InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
-import { noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotConfirmed, stopNotEnded } from '../session-kit.js'
+import { NOTE_STOPPED, noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotConfirmed, stopNotEnded } from '../session-kit.js'
 import type { MidTurnInput, MidTurnWire, ToolTurnEnding } from './seam.js'
 import { STOP_CONFIRM_MS, StopWait } from './stop-wait.js'
 
@@ -256,7 +256,7 @@ export class MidTurnLedger {
     if (!this.closed) this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })
   }
 
-  interrupt(reason = new Error('The parent note was stopped before it finished'), tracked = this.receipts.size > 0): void {
+  interrupt(reason = new Error(NOTE_STOPPED), tracked = this.receipts.size > 0): void {
     const waking = this.phase === 'opening' && !this.wire.hasConversation?.() && this.queue.length > 0
     for (const turn of this.receipts.failAll(reason)) {
       if (turn !== this.running && !this.ended.includes(turn)) this.stop(turn, false, tracked)
