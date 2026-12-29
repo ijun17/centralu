@@ -67,8 +67,9 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     proc.once('exit', (code: number | null) => this.exited(proc, code))
     proc.on('error', () => this.exited(proc, null))
     const { externalId } = await this.wire.open(this.ioFor(proc), this.externalId === null ? null : { externalId: this.externalId })
+    if (this.closed) throw new Error(`${this.wire.label} ended while it was opening`)
     this.externalId = externalId ?? this.externalId
-    if (this.phase === 'opening') this.phase = 'ready'
+    this.phase = 'ready'
     this.drain()
   }
 

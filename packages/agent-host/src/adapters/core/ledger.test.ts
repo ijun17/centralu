@@ -364,6 +364,16 @@ describe('the ledger, case by case', () => {
     expect(started?.exitCode).toBe(1)
   })
 
+  it('is not opened by a tool that ended while it was opening, also when the wire did not notice (#3376)', async () => {
+    const wire = new ScriptedWire()
+    wire.open = async (io) => {
+      ;(io.process as unknown as FakeProc).exit(1)
+      return { externalId: 'conv-1' }
+    }
+    const session = new CoreSession({ sessionId: 's1', resumeExternalId: null, spec: SPEC, start: { spawn: () => new FakeProc('p1') } }, () => {}, wire)
+    await expect(session.ready).rejects.toThrow('Tool ended while it was opening')
+  })
+
   it('fails what is sent to a closed session, with no event', async () => {
     const w = world()
     await w.session.ready
