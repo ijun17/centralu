@@ -49,8 +49,8 @@ export function readToolCall<T extends ToolCallFields>(shape: Pick<AcpToolShape,
   return { ...call, ...shape.readCall(call), toolCallId: call.toolCallId }
 }
 
-export const readNotice = (shape: Pick<AcpToolShape, 'ownUpdate'> | undefined, method: string, params: unknown): ModelAnswer | ReadUpdate =>
-  method === 'session/update' ? readUpdate(params) : (shape?.ownUpdate?.(params) ?? null)
+export const readNotice = (shape: Pick<AcpToolShape, 'ownUpdate' | 'readChunk'> | undefined, method: string, params: unknown): ModelAnswer | ReadUpdate =>
+  method === 'session/update' ? readUpdate(shape?.readChunk?.(params) ?? params) : (shape?.ownUpdate?.(params) ?? null)
 
 export function launchedIn(launch: Pick<AgentSpawnSpec, 'command' | 'args'> & { env?: Record<string, string> }, cwd: string): AgentSpawnSpec {
   return { command: launch.command, args: launch.args, cwd, env: { ...process.env, ...launch.env, PWD: cwd } }
@@ -85,6 +85,7 @@ export type AcpToolShape = {
   readonly mcpCallOf?: (call: ToolCallFields) => McpCall | null
   childPrompt?(call: ToolCallFields): unknown
   childOfStep?(call: ToolCallFields): string | null
+  readChunk?(params: unknown): unknown
   picturesOf?(call: ToolCallFields): string[]
   readonly joinedPromptTakesOver?: true
   readonly listPartial?: (page: unknown) => boolean

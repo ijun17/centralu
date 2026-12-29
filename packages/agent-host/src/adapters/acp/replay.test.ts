@@ -224,7 +224,7 @@ for (const dir of readdirSync(RECORDINGS)) {
     if (names.includes('compact')) {
       it("compact: Centralu's /compact leaves one manual compaction marker", async () => {
         const { events } = await replay(dir, 'compact')
-        expect(of(events, 'compaction')).toEqual([{ type: 'compaction', sessionId: 'replay-compact', failed: false, trigger: 'manual' }])
+        expect(of(events, 'compaction')).toMatchObject([{ type: 'compaction', sessionId: 'replay-compact', failed: false, trigger: 'manual' }])
         expect(of(events, 'turn_complete')).toHaveLength(3)
       })
     }

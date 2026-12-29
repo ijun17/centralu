@@ -34,16 +34,16 @@ afterAll(async () => {
 afterEach(() => __setSessionApiForTest(undefined))
 
 const SAY_HI = [
-  { role: 'user', text: 'say hi' },
-  { role: 'assistant', text: 'Hi! What would you like to work on?' },
-  { role: 'user', text: 'hi', sent: true },
+  { role: 'user', text: 'say hi', id: 'a22cef78-3d77-45db-ac78-ce6ef0813641' },
+  { role: 'assistant', text: 'Hi! What would you like to work on?', id: 'msg_011CgNHJwP1X2PvqJbhGmZvy' },
+  { role: 'user', text: 'hi', id: '977fff1a-4bd0-4315-9343-ce47a1ce47a1' },
   { role: 'system', event: { type: 'compaction', sessionId: '', failed: false } },
 ]
 
 describe('claude history — who wrote a user line (#2323)', () => {
   it("drops the CLI's recorded task notifications from the person's words, of 2.1.296 and of 2.1.263", async () => {
     expect(await readClaudeHistory(SESSIONS['2.1.296'], cwd, 100)).toEqual(SAY_HI)
-    expect(await readClaudeHistory(SESSIONS['2.1.263'], cwd, 100)).toEqual([{ role: 'user', text: 'Reply OK. Use no tools.' }])
+    expect(await readClaudeHistory(SESSIONS['2.1.263'], cwd, 100)).toMatchObject([{ role: 'user', text: 'Reply OK. Use no tools.' }])
   })
 
   it("goes by what the SDK says of a line, not by its text: a notification and another session's message in plain words", async () => {
@@ -62,6 +62,6 @@ describe('claude history — who wrote a user line (#2323)', () => {
     __setSessionApiForTest({
       getSessionMessages: async () => [{ type: 'user', uuid: nudge, message: { content: 'Mail arrived for this session' }, origin: { kind: 'channel', server: 'centralu' } }],
     })
-    expect(await readClaudeHistory('s', cwd, 100)).toEqual([{ role: 'user', text: 'Mail arrived for this session', sent: true }])
+    expect(await readClaudeHistory('s', cwd, 100)).toEqual([{ role: 'user', text: 'Mail arrived for this session', id: nudge }])
   })
 })

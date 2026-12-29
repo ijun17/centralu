@@ -2,7 +2,6 @@ import type { NormalizedEvent } from '@cc/protocol'
 import type { HistoryMessage } from '../contract.js'
 import { HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
 import { stripInjectedBlocks } from '../history-text.js'
-import { isCentraluNote } from '../input-receipts.js'
 import { AcpNormalizer } from './normalize.js'
 import { readToolCall, type AcpToolShape } from './profile.js'
 import { blockText, type SessionUpdate } from './wire.js'
@@ -15,7 +14,7 @@ export class ReplayedHistory {
   private readonly lines: HistoryMessage[] = []
   private readonly normalizer: AcpNormalizer
   private user: { text: string; id: string | undefined } | null = null
-  private agent = ''
+  private agent: { text: string; id: string | undefined } = { text: '', id: undefined }
 
   constructor(private readonly shape?: Pick<AcpToolShape, 'readCall' | 'mcpCallOf'>) {
     this.normalizer = new AcpNormalizer(HISTORY_SESSION, shape?.mcpCallOf)
@@ -24,7 +23,7 @@ export class ReplayedHistory {
   add(u: SessionUpdate): void {
     if (u.sessionUpdate === 'user_message_chunk') {
       let user = this.user
-      if (user === null || (u.messageId !== undefined && user.id !== undefined && u.messageId !== user.id)) {
+      if (user === null || u.messageId === undefined || u.messageId !== user.id) {
         this.endUser()
         this.take(this.normalizer.endTurn(NO_END))
         this.endAgent()
@@ -47,7 +46,8 @@ export class ReplayedHistory {
   private take(events: readonly NormalizedEvent[]): void {
     for (const e of events) {
       if (e.type === 'message_delta') {
-        this.agent += e.text
+        if (e.messageId !== this.agent.id) this.endAgent()
+        this.agent = { text: this.agent.text + e.text, id: e.messageId }
         continue
       }
       const kept = historyEvents([e])
@@ -59,14 +59,14 @@ export class ReplayedHistory {
 
   private endUser(): void {
     if (!this.user) return
-    const text = stripInjectedBlocks(this.user.text)
+    const line = { ...this.user, text: stripInjectedBlocks(this.user.text) }
     this.user = null
-    if (text) this.lines.push({ role: 'user', text, ...(isCentraluNote(text) ? { sent: true as const } : {}) })
+    if (line.text) this.lines.push({ role: 'user', ...line })
   }
 
   private endAgent(): void {
-    const text = this.agent.trim()
-    this.agent = ''
-    if (text) this.lines.push({ role: 'assistant', text })
+    const line = { ...this.agent, text: this.agent.text.trim() }
+    this.agent = { text: '', id: undefined }
+    if (line.text) this.lines.push({ role: 'assistant', ...line })
   }
 }

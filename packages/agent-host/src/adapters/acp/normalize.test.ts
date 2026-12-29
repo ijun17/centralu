@@ -53,12 +53,11 @@ describe('a message’s text', () => {
     expect(text(events, 'msg-3')).toBe('heron')
   })
 
-  it('has an id of its own when the agent names none, in each turn and in a process started again (#3065)', () => {
-    const turn = (n: AcpNormalizer) =>
-      [...n.update(frame({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'done' } })), ...n.endTurn()].flatMap((e) => (e.type === 'message_delta' ? [e.messageId] : []))
-    const first = new AcpNormalizer('s')
-    const ids = [...turn(first), ...turn(first), ...turn(new AcpNormalizer('s'))]
-    expect(new Set(ids).size).toBe(3)
+  it('gets no made-up id when the agent names none, so no two pass for one message (#3065), and its held text is not lost', () => {
+    const n = new AcpNormalizer('s')
+    const turn = () => [...n.update(frame({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'done <' } })), ...n.endTurn()]
+    const said = (text: string) => ({ type: 'message_delta', sessionId: 's', role: 'assistant', text, messageId: undefined })
+    expect([...turn(), ...turn()]).toEqual([said('done '), said('<'), said('done '), said('<')])
   })
 
   it('keeps a tag the reply opened, a later one, and a text that only looked like the start of one', () => {

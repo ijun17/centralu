@@ -1,4 +1,4 @@
-import type { StoredMessage } from '@cc/protocol'
+import { withAttachmentPaths, type StoredMessage } from '@cc/protocol'
 import { z } from 'zod'
 import { scriptLabel } from '../transport/script-label.js'
 import { num, textHead } from '../kernel/quoting.js'
@@ -17,12 +17,16 @@ export type ToolEntry = {
   ok: boolean | null
   result: string
 }
-export type TextEntry = { kind: 'text'; seq: number; text: string; report?: string }
+export type TextEntry = { kind: 'text'; seq: number; text: string; report?: string; picture?: true }
 export type Entry = ToolEntry | TextEntry
 
 const text = z.string().optional().catch(undefined)
 const RowPayload = z.object({
   text,
+  path: text,
+  name: text,
+  note: text,
+  attachments: z.array(z.object({ path: z.string() })).optional().catch(undefined),
   callId: text,
   ok: z.boolean().optional().catch(undefined),
   summary: z.unknown().optional(),
@@ -37,7 +41,7 @@ export function toEntries(rows: StoredMessage[]): Entry[] {
   for (const r of rows) {
     const p = RowPayload.parse(r.payload)
     if (r.kind === 'text') {
-      const text = (p.text ?? '').trim()
+      const text = withAttachmentPaths(p.text ?? '', p.attachments).trim()
       if (!text) continue
       out.push({
         kind: 'text',
@@ -46,7 +50,8 @@ export function toEntries(rows: StoredMessage[]): Entry[] {
         ...(r.role === 'assistant' ? { report: text } : {}),
       })
     } else if (r.kind === 'image') {
-      out.push({ kind: 'text', seq: r.seq, text: '[user] (image attached)' })
+      const kept = p.note ? `, not kept: ${escapedLine(p.note)}` : p.path ? `: ${escapedLine(p.name ?? p.path)}` : ', not kept'
+      out.push({ kind: 'text', seq: r.seq, text: `[agent] (a picture from its work${kept})`, picture: true })
     } else if (r.kind === 'tool_call') {
       const s = (p.summary ?? {}) as { tool?: string; title?: string; paths?: string[] }
       const e: ToolEntry = {
@@ -116,6 +121,7 @@ export function endingReplies(entries: Entry[]): { seq: number; text: string }[]
   let last: { seq: number; text: string } | null = null
   for (const e of entries) {
     if (isTool(e)) last = null
+    else if (e.picture) continue
     else if (e.report !== undefined) last = { seq: e.seq, text: e.report }
     else {
       if (last) out.push(last)

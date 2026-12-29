@@ -697,7 +697,8 @@ describe('catching up on a conversation continued outside', () => {
   const rows = async (call: ReturnType<typeof createRpcHandler>, id: string) =>
     ((await call('messages.load', { sessionId: id, limit: 200 })) as { kind: string; payload: { text?: string; type?: string } }[])
       .map((r) => (r.kind === 'marker' ? `[${r.payload.type}]` : r.payload.text))
-  const compaction = { role: 'system', event: { type: 'compaction', sessionId: '', failed: false } } as const
+  const compacted = (id?: string) => ({ role: 'system', event: { type: 'compaction', sessionId: '', ...(id ? { id } : {}), failed: false } }) as const
+  const compaction = compacted('c1')
 
   it('stores a compaction in the tool\'s record as the marker a live compaction leaves (import)', async () => {
     const { a, call } = setup()
@@ -718,9 +719,9 @@ describe('catching up on a conversation continued outside', () => {
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
-    a.last!.emitEvent({ type: 'compaction', sessionId: s.id, failed: false })
+    a.last!.emitEvent({ ...compaction.event, sessionId: s.id })
     await m.processes.sleepSession(s.id)
-    a.toolHistory.push(compaction, { role: 'user', text: 'said in the terminal' }, compaction, { role: 'assistant', text: 'a terminal answer' })
+    a.toolHistory.push(compaction, { role: 'user', text: 'said in the terminal' }, compacted('c2'), { role: 'assistant', text: 'a terminal answer' })
     await m.processes.resumeSession(s.id)
     expect(await rows(call, s.id)).toEqual([
       'First question', 'First answer', '[compaction]', 'said in the terminal', '[compaction]', 'a terminal answer',
@@ -834,18 +835,18 @@ describe('catching up on a conversation continued outside', () => {
     expect(rows).toEqual(['List the files', 'Let me look', 'tool_call:tu9', 'tool_call:tu10', 'tool_result:tu10', 'tool_result:tu9'])
   })
 
-  it('rows an older host stored (a compaction, the interrupted command not kept) get no second compaction marker', async () => {
-    const rows = await catchUp(
-      [{ type: 'compaction', sessionId: '', failed: false }],
-      [recorded(toolCall('tc1', 'sleep 100')), compaction, { role: 'assistant', text: 'after' }],
-    )
-    expect(rows).toEqual(['List the files', 'Let me look', '[compaction]', 'tool_call:tc1', 'after'])
+  it.each([
+    ['this host stored gets no second marker', compaction, ['tool_call:tc1', 'after']],
+    ['an older host stored without its id gets a second marker', compacted(), ['tool_call:tc1', '[compaction]', 'after']],
+  ])('a compaction %s, and the interrupted command it did not keep is added', async (_, live, added) => {
+    const rows = await catchUp([live.event], [recorded(toolCall('tc1', 'sleep 100')), compaction, { role: 'assistant', text: 'after' }])
+    expect(rows).toEqual(['List the files', 'Let me look', '[compaction]', ...added])
   })
 
   const continuedTurn = async (note: HistoryMessage) => {
     const { a, m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
-    a.toolHistory = [{ role: 'user', text: 'Make ten Bash calls', sent: true }]
+    a.toolHistory = [{ role: 'user', text: 'Make ten Bash calls', id: '99999999-0000-4000-8000-ce47a1ce47a1' }]
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
@@ -858,7 +859,6 @@ describe('catching up on a conversation continued outside', () => {
     await m.processes.sleepSession(s.id)
     a.toolHistory.push(
       recorded(toolCall('tc1', 'sleep 6')), recorded(toolResult('tc1', '')),
-      { role: 'assistant', text: 'No response requested.' },
       note,
       recorded(toolCall('tc2', 'sleep 6')), recorded(toolResult('tc2', '')), recorded(toolCall('tc3', 'sleep 6')),
     )
@@ -869,15 +869,15 @@ describe('catching up on a conversation continued outside', () => {
   const held = ['Make ten Bash calls', 'tool_call:tc1', 'tool_result:tc1', '[notice]', 'tool_call:tc2', 'tool_result:tc2', 'tool_call:tc3']
 
   it("does not store Centralu's own note, known by the id it wrote it under, as the person's message, nor what followed it twice", async () => {
-    expect(await continuedTurn({ role: 'user', text: note, sent: true })).toEqual(held)
+    expect(await continuedTurn({ role: 'user', text: note, id: '88888888-0000-4000-8000-ce47a1ce47a1' })).toEqual(held)
   })
 
   it("never stores Centralu's own Continue note as the person's message, also where the tool keeps no id of Centralu's, and no call twice (#1626 review)", async () => {
-    expect(await continuedTurn({ role: 'user', text: UPDATE_CONTINUE_TEXT })).toEqual([...held, 'No response requested.'])
+    expect(await continuedTurn({ role: 'user', text: UPDATE_CONTINUE_TEXT })).toEqual(held)
   })
 
   it("never stores the retry note of a turn the provider ended for capacity as the person's message, nor what followed it twice (#1693)", async () => {
-    expect(await continuedTurn({ role: 'user', text: RETRY_NOTE })).toEqual([...held, 'No response requested.'])
+    expect(await continuedTurn({ role: 'user', text: RETRY_NOTE })).toEqual(held)
   })
 
   it('anchors on the last input Centralu wrote when its record holds no words at all (only mail went in)', async () => {
@@ -887,7 +887,7 @@ describe('catching up on a conversation continued outside', () => {
     a.last!.emitEvent({ type: 'notice', sessionId: s.id, level: 'info', from: 'Centralu', label: 'mail', text: 'Mail went in' })
     a.last!.emitEvent({ ...toolCall('tc1', 'ls'), sessionId: s.id })
     await m.processes.sleepSession(s.id)
-    a.toolHistory = [{ role: 'user', text: '[Centralu] mail', sent: true }, recorded(toolCall('tc1', 'ls')), { role: 'user', text: 'typed in a terminal' }]
+    a.toolHistory = [{ role: 'user', text: '[Centralu] mail', id: '99999999-0000-4000-8000-ce47a1ce47a1' }, recorded(toolCall('tc1', 'ls')), { role: 'user', text: 'typed in a terminal' }]
     await m.processes.resumeSession(s.id)
     const stored = ((await call('messages.load', { sessionId: s.id, limit: 200 })) as StoredMessage[]).map(label)
     expect(stored).toEqual(['[notice]', 'tool_call:tc1', 'typed in a terminal'])

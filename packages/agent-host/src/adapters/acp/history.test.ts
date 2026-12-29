@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toolCallLine } from '@cc/protocol'
 import { agyMcpCall, readAgyCall } from '../antigravity/shape.js'
-import { UPDATE_NOTE_HEAD } from '../input-receipts.js'
 import { recordingAt } from '../frames/replay.test-helpers.js'
 import type { HistoryMessage } from '../contract.js'
 import { ReplayedHistory } from './history.js'
@@ -31,7 +30,7 @@ function read(updates: readonly unknown[], limit = 200, shape?: ConstructorParam
 
 const words = (lines: readonly HistoryMessage[]) => lines.map((l) => (l.role === 'system' ? `${l.event.type}${l.event.type === 'tool_result' ? `:${l.event.ok}` : ''}` : `${l.role}: ${l.text}`))
 const user = (text: string, messageId?: string) => ({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text }, ...(messageId ? { messageId } : {}) })
-const agent = (text: string) => ({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
+const agent = (text: string, messageId?: string) => ({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text }, ...(messageId ? { messageId } : {}) })
 
 describe('a conversation read back from its load replay', () => {
   it.each(['grok-1.0.106', 'opencode-1.19.4'])("%s's: the person's line and the answer, any thinking left out", (dir) => {
@@ -65,8 +64,7 @@ describe('a conversation read back from its load replay', () => {
 describe('the lines a replay makes', () => {
   it("joins a line's chunks, and ends the agent's line where a call comes", () => {
     const lines = read([
-      user('Hello '),
-      user('there'),
+      user('Hello there'),
       agent('Let me '),
       agent('look.'),
       { sessionUpdate: 'tool_call', toolCallId: 'c1', title: 'ls', kind: 'execute', status: 'completed', rawInput: { command: 'ls' } },
@@ -77,6 +75,21 @@ describe('the lines a replay makes', () => {
 
   it('starts a new line of the person at a new message id, and keeps one line across chunks of the same id', () => {
     expect(words(read([user('one', 'm1'), user(' more', 'm1'), user('two', 'm2')]))).toEqual(['user: one more', 'user: two'])
+  })
+
+  it('keeps the id each line has, and ends a text of the agent where the id changes', () => {
+    const lines = read([user('one', 'm1'), agent('two', 'm2'), agent(' more', 'm2'), agent('three', 'm3'), user('four'), agent('five')])
+    expect(lines).toEqual([
+      { role: 'user', text: 'one', id: 'm1' },
+      { role: 'assistant', text: 'two more', id: 'm2' },
+      { role: 'assistant', text: 'three', id: 'm3' },
+      { role: 'user', text: 'four' },
+      { role: 'assistant', text: 'five' },
+    ])
+  })
+
+  it('starts a new line of the person at each chunk without an id: one stopped before its answer is not joined to the next (#3406)', () => {
+    expect(words(read([user('stopped before an answer'), user('/compact'), user('go on'), agent('ok')]))).toEqual(['user: stopped before an answer', 'user: /compact', 'user: go on', 'assistant: ok'])
   })
 
   it('ends a call the record never ended as failed, at the next line of the person and at the end, so no card spins', () => {
@@ -99,12 +112,6 @@ describe('the lines a replay makes', () => {
 
   it("strips the blocks a machine put in the person's line, and drops a line left empty", () => {
     expect(words(read([user('<system-reminder>be brief</system-reminder>Hi'), agent('Hello'), user('<system-reminder>only this</system-reminder>')]))).toEqual(['user: Hi', 'assistant: Hello'])
-  })
-
-  it("marks Centralu's own Continue note as Centralu's, and nothing else", () => {
-    const lines = read([user(`${UPDATE_NOTE_HEAD}. Go on with the turn.`), agent('ok'), user('mine')])
-    expect(lines[0]).toMatchObject({ role: 'user', sent: true })
-    expect(lines[2]).toEqual({ role: 'user', text: 'mine' })
   })
 
   it("keeps the agent's text without the `</think>` a model leaves in it, as live", () => {

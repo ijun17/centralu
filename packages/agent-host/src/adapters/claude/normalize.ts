@@ -120,7 +120,7 @@ export class ClaudeStreamNormalizer {
 
   readonly tasks: ClaudeBackgroundTracker
   private readonly retry: RetryActivity
-  private held: { text: string; label: string; signedOut?: true } | null = null
+  private held: { text: string; label: string; messageId?: string; signedOut?: true } | null = null
 
   constructor(
     private readonly sessionId: string,
@@ -287,15 +287,16 @@ export class ClaudeStreamNormalizer {
     if (msg.type === 'assistant' && msg.error) {
       const text = events.flatMap((e) => (e.type === 'message_delta' ? [e.text] : [])).join('')
       events = events.filter((e) => e.type !== 'message_delta')
-      if (text) this.held = { text, label: 'api-error', ...(msg.error === 'authentication_failed' && NOT_LOGGED_IN.test(text) ? { signedOut: true as const } : {}) }
+      if (text) this.held = { text, label: 'api-error', messageId: str(msg.message.id), ...(msg.error === 'authentication_failed' && NOT_LOGGED_IN.test(text) ? { signedOut: true as const } : {}) }
     }
     if (type === 'result' && this.held !== null) {
-      const { text, label, signedOut } = this.held
+      const { text, label, messageId, signedOut } = this.held
       this.held = null
       const failed = events.some((e) => e.type === 'error')
       if (failed && signedOut) events = events.map((e) => (e.type === 'error' ? { ...e, error: SIGNED_OUT } : e))
       else if (failed && label === 'refusal') events = events.map((e) => (e.type === 'error' ? { ...e, error: { ...e.error, message: text } } : e))
       else if (!failed) events = [{ type: 'notice', sessionId: this.sessionId, level: 'warning', text, from: 'Claude Code', label }, ...events]
+      if (messageId) events = events.map((e) => (e.type === 'error' || e.type === 'notice' ? { ...e, messageId } : e))
     }
     if (msg.type === 'stream_event') {
       const e = msg.event

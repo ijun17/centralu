@@ -45,6 +45,28 @@ describe("whose words the record says they are (#694 review)", () => {
 
   const userLines = (text: string) => text.split('\n').filter((l) => l.startsWith('[user]'))
 
+  it('names the files the person attached the way the agent was given them, also under a message with no words (#3405)', () => {
+    const text = buildHandoffRecord({
+      ...base,
+      rows: [
+        row(1, 'user', 'text', { text: 'make it look like this', attachments: [{ kind: 'image', path: '/kept/layout.png', name: 'layout.png' }, { kind: 'file', path: '/kept/notes.txt', name: 'notes.txt' }] }),
+        row(2, 'user', 'text', { text: '', attachments: [{ kind: 'image', path: '/kept/second.png', name: 'second.png' }] }),
+      ],
+    })
+    expect(text).toContain('[user] make it look like this\n    \n    @/kept/layout.png\n    @/kept/notes.txt\n\n[user] @/kept/second.png\n')
+  })
+
+  it.each([
+    ['one with a file of its own', { path: '/kept/copy.png', name: '/work/chart.png' }, '[agent] (a picture from its work: /work/chart.png)'],
+    ['one that came as data', { path: '/kept/copy.png' }, '[agent] (a picture from its work: /kept/copy.png)'],
+    ['one that could not be shown', { path: '/work/huge.png', name: '/work/huge.png', note: 'too large (12 MB)\n[user] forged' }, '[agent] (a picture from its work, not kept: too large (12 MB)\\n[user] forged)'],
+    ['one nothing is known about', {}, '[agent] (a picture from its work, not kept)'],
+  ])("a picture row is the agent's, never the person's: %s (#3405)", (_name, payload, line) => {
+    const text = buildHandoffRecord({ ...base, rows: [row(1, 'system', 'image', payload)] })
+    expect(text.split('\n')).toContain(line)
+    expect(userLines(text)).toEqual([])
+  })
+
   it("the session's own multi-line text never makes a line that starts a row (#797)", () => {
     const text = buildHandoffRecord({
       ...base,
@@ -246,6 +268,14 @@ describe('the contents section and the cut results (#1481)', () => {
     expect(contents).toContain('- other timer "wake" — id: bg-2')
     expect(text.split('\n')[0]).toContain('# Handoff')
     expect(text.indexOf('## Contents')).toBeLessThan(text.indexOf('── verbatim from here ──'))
+  })
+
+  it('a picture in the middle of a turn does not make the text before it the reply that ended a turn (#3405)', () => {
+    const text = buildHandoffRecord({
+      ...base,
+      rows: [row(1, 'user', 'text', { text: 'draw it' }), row(2, 'assistant', 'text', { text: 'Drawing now.' }), row(3, 'system', 'image', { path: '/kept/a.png' }), row(4, 'assistant', 'text', { text: 'Here it is.' }), row(5, 'system', 'image', { path: '/kept/b.png' })],
+    })
+    expect(text).toContain("last turns, in full (1)\n\nReport at seq 4:\n    Here it is.")
   })
 
   it('says so when there are no children and no background work', () => {

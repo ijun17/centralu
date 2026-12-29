@@ -428,8 +428,8 @@ describe('codex compaction — one marker per compaction', () => {
 
   it('codex-cli 0.160.0 (the item only) leaves one marker per compaction', async () => {
     expect(await markers('none')).toEqual([
-      { type: 'compaction', sessionId: 's1', failed: false, trigger: 'auto' },
-      { type: 'compaction', sessionId: 's1', failed: false, trigger: 'auto' },
+      { type: 'compaction', sessionId: 's1', id: 'item-u1', failed: false, trigger: 'auto' },
+      { type: 'compaction', sessionId: 's1', id: 'item-u2', failed: false, trigger: 'auto' },
     ])
   })
 
@@ -440,7 +440,7 @@ describe('codex compaction — one marker per compaction', () => {
     await session((e) => events.push(e as { type: string; activity?: unknown }))
     for (const n of real.slice(turns[1], turns[2])) state.handlers!.onNotification(JSON.parse(JSON.stringify(n).split('00000002-0000-4000-8000-000000000002').join('t1')))
     await tick()
-    expect(events.filter((e) => e.type === 'compaction')).toEqual([{ type: 'compaction', sessionId: 's1', failed: false, trigger: 'auto' }])
+    expect(events.filter((e) => e.type === 'compaction')).toEqual([{ type: 'compaction', sessionId: 's1', id: '00000006-0000-4000-8000-000000000006', failed: false, trigger: 'auto' }])
     expect(events.filter((e) => e.type === 'activity').map((e) => e.activity)).toEqual(['compacting', null])
   })
 
