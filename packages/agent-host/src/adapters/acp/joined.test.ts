@@ -46,9 +46,11 @@ async function opened(of: () => AcpProfile, holds = ['session/prompt']) {
     reads: async (text: string) => (tell('_x.ai/session/interjection', { interjectionId: idOf(text) }), w.answers(text, 'cancelled')),
     runs: async (id?: string) => (tell('_x.ai/queue/changed', { entries: [], ...(id ? { runningPromptId: id } : {}) }), settle()),
     ends: async (id: string) => (tell('_x.ai/session_notification', { update: { sessionUpdate: 'turn_completed', prompt_id: id, stop_reason: 'end_turn' } }), settle()),
+    goal: async (status: string) => (tell('_x.ai/session_notification', { update: { sessionUpdate: 'goal_updated', objective: 'make it', status, total_worker_rounds: 0, tokens_used: 0 } }), settle()),
     stop: async () => (session.interrupt(), settle()),
     asked: () => peer.received.flatMap((m) => (m.method === '_x.ai/queue/remove' ? [`remove ${JSON.stringify(m.params)}`] : m.method === 'session/cancel' ? ['cancel'] : [])),
     turns: () => events.flatMap((e) => (e.type === 'turn_complete' ? ['end'] : e.type === 'state_change' ? [e.state === 'working' ? 'working' : (e.reason ?? e.state)] : e.type === 'error' ? ['error'] : [])),
+    goals: () => events.flatMap((e) => (e.type === 'goal' ? [e.goal?.status ?? 'gone'] : [])),
     tokens: () => events.flatMap((e) => (e.type === 'usage_update' ? [e.tokens.inputTokens] : [])),
   }
   return w
@@ -377,4 +379,65 @@ it('a turn says it is being stopped from the Stop to its end, so that no mail jo
   await w.answers('first', 'cancelled')
   expect([w.session.stopping?.(), w.sent()]).toEqual([false, ['first', 'second']])
   await w.session.dispose()
+})
+
+describe("a message into the turn of Grok's goal", () => {
+  it('waits while Grok sets the goal, is sent once when the goal begins, and is read in that turn', async () => {
+    const w = await opened(grokProfile)
+    await w.say('/goal make it', ONE)
+    await w.say('second', TWO)
+    expect(w.sent()).toEqual(['/goal make it'])
+    await w.goal('active')
+    await w.goal('active')
+    expect(w.sent()).toEqual(['/goal make it', 'second'])
+    await w.reads('second')
+    await w.say('third', THREE)
+    expect([w.sent(), w.reports, w.turns()]).toEqual([['/goal make it', 'second', 'third'], ['took 1', 'took 2'], ['working']])
+    await w.session.dispose()
+  })
+
+  it('is sent once when the turn ends in the moment the goal begins', async () => {
+    for (const endsFirst of [true, false]) {
+      const w = await opened(grokProfile)
+      await w.say('/goal make it', ONE)
+      await w.say('second', TWO)
+      const both = [() => w.answers('/goal make it', 'end_turn'), () => w.goal('active')]
+      await Promise.all((endsFirst ? both : both.toReversed()).map((step) => step()))
+      await w.goal('active')
+      expect([w.goals(), w.sent()], `ends first: ${endsFirst}`).toEqual([['active', 'active'], ['/goal make it', 'second']])
+      await w.session.dispose()
+    }
+  })
+
+  it('comes back when a Stop is before the goal, which then sends nothing', async () => {
+    const w = await opened(grokProfile)
+    await w.say('/goal make it', ONE)
+    await w.say('second', TWO)
+    await w.stop()
+    await w.goal('active')
+    await w.say('third', THREE)
+    expect([w.sent(), w.reports]).toEqual([['/goal make it'], ['took 1', `dropped 2: ${STOPPED}`]])
+    await w.goal('user_paused')
+    await w.answers('/goal make it', 'cancelled')
+    expect([w.goals(), w.sent()]).toEqual([['active', 'paused'], ['/goal make it', 'third']])
+    await w.session.dispose()
+  })
+
+  it.each([
+    ['is a command', '/goal pause', 'active'],
+    ['comes when the goal is paused', 'third', 'user_paused'],
+    ['comes when the goal is done', 'third', 'complete'],
+  ])('waits for the end of the turn, unlike the one before it, when it %s', async (_what, text, status) => {
+    const w = await opened(grokProfile)
+    await w.say('/goal make it', ONE)
+    await w.goal('active')
+    await w.say('second', TWO)
+    await w.reads('second')
+    await w.goal(status)
+    await w.say(text, THREE)
+    expect(w.sent()).toEqual(['/goal make it', 'second'])
+    await w.answers('/goal make it', 'end_turn')
+    expect(w.sent()).toEqual(['/goal make it', 'second', text])
+    await w.session.dispose()
+  })
 })

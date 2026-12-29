@@ -275,6 +275,33 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
+    if (names.includes('goal')) {
+      const goalsOf = async (name: string) => {
+        const { events, sent } = await replay(dir, name)
+        const seen = events.flatMap((e) => (e.type === 'goal' ? [e.goal ? `${e.goal.status} ${e.goal.iterations ?? 0}` : 'gone'] : e.type === 'turn_complete' ? ['end'] : e.type === 'state_change' ? [e.reason ?? e.state] : e.type === 'background_tasks' ? ['listed'] : []))
+        return { seen: seen.filter((x, i) => x !== seen[i - 1]), prompts: sent.filter((m) => m.method === 'session/prompt').length }
+      }
+
+      it('goal: its rounds count up within one turn, which takes a message, until it is done', async () => {
+        expect(await goalsOf('goal')).toEqual({ seen: ['working', 'active 0', 'active 1', 'active 2', 'gone', 'end'], prompts: 2 })
+      })
+
+      it('goal-stopped: a Stop pauses it, it goes on when resumed, and is gone once cleared', async () => {
+        const round = ['working', 'active 0', 'paused 0', 'interrupted']
+        expect((await goalsOf('goal-stopped')).seen).toEqual([...round, ...round, 'working', 'gone', 'end'])
+      })
+
+      it('goal-reopened: the conversation opened again shows it paused', async () => {
+        const { events } = await replay(dir, 'goal-reopened')
+        const before = events.findLastIndex((e) => e.type === 'state_change' && e.state === 'working')
+        expect(of(events.slice(0, before), 'goal').slice(-2)).toMatchObject([{ goal: { status: 'paused', tokensUsed: 0 } }, { goal: { status: 'paused', tokensUsed: 672 } }])
+      })
+
+      it('goal-circles: a turn Grok ends as going in circles leaves it active', async () => {
+        expect((await goalsOf('goal-circles')).seen.slice(0, 3)).toEqual(['working', 'active 0', 'end'])
+      })
+    }
+
     if (names.includes('pictures')) {
       it("pictures: a file's and a server's pictures are shown under their call, and one printed as text stays text", async () => {
         const folder = temporaryFolder('acp-pictures-')

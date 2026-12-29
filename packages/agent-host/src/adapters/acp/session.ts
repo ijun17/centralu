@@ -86,6 +86,7 @@ type Turn = {
   costTotal: number | null
   refusal: Refusal | null
   denied: boolean
+  goalRuns: boolean
 }
 
 type ToolSettings = { model: string | null; effort: string | null }
@@ -432,7 +433,7 @@ class AcpWire implements ToolWire {
   }
 
   startTurn(input: TurnInput | null, core: RunningTurn): void {
-    const turn: Turn = { core, input, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
+    const turn: Turn = { core, input, used: null, compacted: false, costTotal: null, refusal: null, denied: false, goalRuns: false }
     this.turn = turn
     if (!input) return
     if (this.holds(input.id)) this.noteRead(input.id)
@@ -442,7 +443,7 @@ class AcpWire implements ToolWire {
   join(input: TurnInput): void {
     const turn = this.turn
     if (!this.deps.capabilities.midTurnInput || !turn?.input || this.any('writing')) return
-    if (!isCommand(turn.input.text) && !isCommand(input.text)) void this.prompt(input)
+    if ((!isCommand(turn.input.text) || turn.goalRuns) && !isCommand(input.text)) void this.prompt(input)
   }
 
   holds(id: string | null): boolean {
@@ -635,6 +636,12 @@ class AcpWire implements ToolWire {
       if (agentTurn) this.noteAgentTurn(agentTurn)
       const news = this.deps.shape?.background?.news(method, params)
       if (news && news.conversation === (this.conversation ?? this.opening)) this.emitAll(this.children.told(news.tasks), null)
+      const goal = this.deps.shape?.goalOf?.(method, params)
+      if (goal && goal.conversation === (this.conversation ?? this.opening)) {
+        if (this.turn) this.turn.goalRuns = goal.goal?.status === 'active'
+        this.emit({ type: 'goal', sessionId: this.sessionId, goal: goal.goal })
+        this.io.next()
+      }
       this.unmapped.note(method)
     }
     const read = readNotice(this.deps.shape, method, params)
