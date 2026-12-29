@@ -41,7 +41,10 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
     s.messages.appendMessages([
       { sessionId: 's1', seq: 5, role: 'system', kind: 'tool_call', payload: { name: 'shell' }, ts: 5 },
       { sessionId: 's1', seq: 6, role: 'system', kind: 'tool_call', payload: { callId: 'open' }, ts: 6 },
+      { sessionId: 's1', seq: 7, role: 'system', kind: 'tool_result', payload: { ok: true }, ts: 7 },
+      { sessionId: 's1', seq: 8, role: 'system', kind: 'tool_result', payload: {}, ts: 8 },
     ])
+    dbOf(s).prepare(`UPDATE messages SET payload = 'not json' WHERE session_id = 's1' AND seq = 8`).run()
     expect(s.messages.openCalls('s1')).toEqual(['open'])
   })
 

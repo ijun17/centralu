@@ -205,10 +205,11 @@ export class MessageRecords {
   }
 
   openCalls(sessionId: string): string[] {
-    const recent = `FROM messages WHERE session_id = @sessionId AND seq > (SELECT MAX(seq) FROM messages WHERE session_id = @sessionId) - ${OPEN_CALL_ROWS}`
-    const ended = `SELECT substr(head, 1, instr(head, '"') - 1) FROM (SELECT substr(payload, instr(payload, '"callId":"') + 10, 1000) AS head ${recent} AND kind = 'tool_result')`
+    const ids = (kind: 'tool_call' | 'tool_result') =>
+      `SELECT json_extract(payload, '$.callId') AS id FROM messages
+       WHERE session_id = @sessionId AND seq > (SELECT MAX(seq) FROM messages WHERE session_id = @sessionId) - ${OPEN_CALL_ROWS} AND kind = '${kind}' AND json_valid(payload) AND id IS NOT NULL`
     return this.db
-      .prepare<unknown[], { id: string }>(`SELECT json_extract(payload, '$.callId') AS id ${recent} AND kind = 'tool_call' AND json_valid(payload) AND id IS NOT NULL AND id NOT IN (${ended}) ORDER BY seq`)
+      .prepare<unknown[], { id: string }>(`${ids('tool_call')} AND id NOT IN (${ids('tool_result')}) ORDER BY seq`)
       .all({ sessionId })
       .map((r) => r.id)
   }
