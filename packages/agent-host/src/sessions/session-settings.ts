@@ -4,7 +4,7 @@ import type { ToolRegistry } from './tool-registry.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 import type { NormalizedEvent, SessionInfo, SettingsApplied } from '@cc/protocol'
 import type { SettingsHand } from './ports.js'
-import { FORMAT_CHARS, SESSION_NAME_HIDDEN, applyBackgroundTasks, cardOrTurn, displayName, stopSeen, type StopMark } from '@cc/protocol'
+import { AGENT_UPDATE_LABEL, FORMAT_CHARS, SESSION_NAME_HIDDEN, applyBackgroundTasks, cardOrTurn, displayName, stopSeen, type StopMark } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionsModules } from './other-modules.js'
 
@@ -106,7 +106,7 @@ export class SessionSettings {
       sessionId,
       level: 'info',
       from: 'Centralu',
-      label: 'agent update',
+      label: AGENT_UPDATE_LABEL,
       text: `${label} restarted on ${to} (was ${from}). The conversation continues.`,
     })
   }
@@ -119,7 +119,7 @@ export class SessionSettings {
       sessionId,
       level: 'warning',
       from: 'Centralu',
-      label: 'agent update',
+      label: AGENT_UPDATE_LABEL,
       text: `${this.own().toolRegistry.toolLabel(m.tool)} could not restart on ${to}: ${why}. The session stays on its current version; restart it to try again.`,
     })
   }

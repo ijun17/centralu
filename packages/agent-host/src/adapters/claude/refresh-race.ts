@@ -1,5 +1,5 @@
 import type { EventSink } from '../contract.js'
-import { newInputId } from '@cc/protocol'
+import { newInputId, SIGN_IN_REFRESH_LABEL } from '@cc/protocol'
 import type { ClaudeInput } from './sdk-query.js'
 
 const REFRESH_RACE = /another Claude Code process is refreshing/i
@@ -66,7 +66,7 @@ export class ClaudeRaceRetry {
       sessionId: this.host.sessionId,
       level: 'info',
       from: 'Claude Code',
-      label: 'sign-in refresh',
+      label: SIGN_IN_REFRESH_LABEL,
       audience: 'centralu',
       text: race,
       summary: `Nothing to do: Claude Code's sign-in was being refreshed by another Claude Code process at the same moment. Centralu sends the message again in ${Math.max(1, Math.round(delay / 1000))} s.`,

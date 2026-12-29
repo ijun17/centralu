@@ -18,6 +18,8 @@ const mail = (ids: string[] = ['m_1'], over: { sent?: true; at?: number } = {}) 
 }
 const notice = (over: Partial<NoticeLine> = {}) => row({ kind: 'mark', mark: 'notice', text: '', notice: { head: 'Centralu', from: 'Centralu', body: 'b', ...over } })
 
+const approval = (over: Partial<Extract<ChatItem, { kind: 'approval' }>> = {}) => row({ kind: 'approval', requestId: 'r', summary: 'x', ...over })
+
 describe('foldRuns: which rows fold', () => {
   it('makes one run of the reasoning and tool rows between two bubbles', () => {
     const chat = [user(), said(), thought(), tool(), tool(), said()]
@@ -32,9 +34,19 @@ describe('foldRuns: which rows fold', () => {
     expect(runs.map((r) => [r.first, r.last])).toEqual([[1, 1], [3, 3]])
   })
 
-  it('never folds a decided approval, and a row of them splits the run', () => {
-    const chat = [tool(), row({ kind: 'approval', requestId: 'r', summary: 'x', decision: 'allow' }), tool()]
-    expect(foldRuns(chat, none).runs.map((r) => [r.first, r.last])).toEqual([[0, 0], [2, 2]])
+  it('splits a run at an approval that waits, and takes it in once it is answered, whatever the answer (#3427)', () => {
+    const waiting = [tool(), approval(), tool()]
+    expect(foldRuns(waiting, none).runs.map((r) => [r.first, r.last, r.approvals])).toEqual([[0, 0, 0], [2, 2, 0]])
+    for (const decision of ['allow', 'always', 'deny']) {
+      const answered = [waiting[0]!, approval({ decision }), waiting[2]!]
+      expect(foldRuns(answered, none).runs.map((r) => [r.first, r.last, r.tools, r.approvals])).toEqual([[0, 2, 2, 1]])
+    }
+  })
+
+  it('leaves the wait for the answer to an approval out of the time (#3427)', () => {
+    const hour = 3_600_000
+    const chat = [tool({ at: 0 }), approval({ at: 20_000, decision: 'allow' }), tool({ at: hour }), tool({ at: hour + 30_000 })]
+    expect(foldRuns(chat, none).runs[0]).toMatchObject({ seconds: 50 })
   })
 
   it('never folds a marker: an error line, a usage limit, a stop cut, compaction, a handoff', () => {
@@ -116,6 +128,8 @@ describe('foldRuns: how a run is remembered and drawn', () => {
     expect(foldSummary(run([thought(), thought(), tool()]))).toBe('2 thoughts · 1 tool')
     expect(foldSummary(run([tool(), mail(['m_1', 'm_2']), notice({ folds: 'new turn' })]))).toBe('1 tool · 2 mails · 1 notice')
     expect(foldSummary(run([mail()]))).toBe('1 mail')
+    expect(foldSummary(run([tool(), approval({ decision: 'allow' })]))).toBe('1 tool · 1 approval')
+    expect(foldSummary(run([approval({ decision: 'deny' }), approval({ decision: 'allow' })]))).toBe('2 approvals')
     expect(foldSummary(run([tool({ at: 0 }), tool({ at: 4_000 })]))).toBe('2 tools')
     expect(foldSummary(run([tool({ at: 0 }), tool({ at: 252_000 })]))).toBe('2 tools · 4m 10s')
   })
@@ -219,12 +233,16 @@ describe('runningCall and liveRun', () => {
     expect(step({ tool: 'mcp__app-board__list_items' })).toBe('mcp__app-board__list_items')
   })
 
-  it('is live only while working, for the last run, and through decided approvals after it', () => {
-    const chat = [tool({ result: undefined, ok: undefined }), row({ kind: 'approval', requestId: 'r', summary: 'x', decision: 'allow' })]
-    const { runs } = foldRuns(chat, none)
-    expect(runningCall(chat, [], [], 0, none)).toBe('Bash')
-    expect(liveRun(chat, runs, true)).toBe(runs[0])
-    expect(liveRun(chat, runs, false)).toBeNull()
+  it('is live only while working, for the last run, while an approval after it waits and once it is answered in the turn (#3427)', () => {
+    const running = tool({ result: undefined, ok: undefined })
+    for (const [asked, last] of [[approval(), 0], [approval({ decision: 'allow' }), 1]] as const) {
+      const chat = [running, asked]
+      const { runs } = foldRuns(chat, none)
+      expect(runs.map((r) => [r.first, r.last])).toEqual([[0, last]])
+      expect(runningCall(chat, [], [], 0, none)).toBe('Bash')
+      expect(liveRun(chat, runs, true)).toBe(runs[0])
+      expect(liveRun(chat, runs, false)).toBeNull()
+    }
     const answered = [tool(), said()]
     expect(liveRun(answered, foldRuns(answered, none).runs, true)).toBeNull()
   })

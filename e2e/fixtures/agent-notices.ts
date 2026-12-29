@@ -95,6 +95,9 @@ export function agentNoticesTests(): void {
       await emit(page, id, CONFIG_READABLE)
       await emit(page, id, HYDRATION)
       await emit(page, id, { type: 'notice', level: 'warning', text: 'Exceeded skills context budget.', from: 'Codex', label: 'warning' })
+      const fold = page.getByTestId('fold-line')
+      await expect(fold).toHaveText('1 notice')
+      await fold.click()
 
       const marks = page.getByTestId('msg-mark')
       await expect(marks).toHaveCount(3)
@@ -139,6 +142,8 @@ export function agentNoticesTests(): void {
       expect(await stream.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 
       await reopen(page, id)
+      await expect(fold).toHaveCount(1)
+      if ((await fold.getAttribute('data-fold-open')) !== 'true') await fold.click()
       await expect(marks).toHaveCount(3)
       await expect(marks.nth(0).getByTestId('notice-head')).toHaveText('Codex · config warning')
       await marks.nth(0).getByTestId('mark-toggle').click()

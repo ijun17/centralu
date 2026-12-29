@@ -1,6 +1,9 @@
 import {
+  AGENT_UPDATE_LABEL,
   BACKGROUND_TASK_LABEL,
-  CONTEXT_FILLING_LABEL,
+  COMPACT_LABELS,
+  DEPRECATION_LABEL,
+  SIGN_IN_REFRESH_LABEL,
   subagentStepRow,
   UPDATE_LABEL,
   type Attachment,
@@ -288,6 +291,7 @@ export type FoldFacts = { hasView: (callId: string) => boolean; withPerson: (mai
 
 export function foldable(item: ChatItem, { hasView, withPerson }: FoldFacts): boolean {
   if (item.kind === 'reasoning') return true
+  if (item.kind === 'approval') return item.decision !== undefined
   if (item.kind === 'mark') return item.notice?.mail ? !mailIdsIn([item]).some(withPerson) : !!item.notice?.folds
   if (item.kind !== 'tool') return false
   if (/propose_worktree_session$/.test(item.tool)) return false
@@ -330,12 +334,20 @@ export type NoticeLine = {
   folds?: 'in turn' | 'new turn'
 }
 
-const FOLDS: ReadonlyMap<string | undefined, NoticeLine['folds']> = new Map([[CONTEXT_FILLING_LABEL, 'in turn'], [BACKGROUND_TASK_LABEL, 'in turn'], [UPDATE_LABEL, 'new turn']])
+const FOLD_IN_TURN: ReadonlySet<string | undefined> = new Set([BACKGROUND_TASK_LABEL, COMPACT_LABELS.contextFilling, DEPRECATION_LABEL])
+const FOLD_AT_NEW_TURN: ReadonlySet<string | undefined> = new Set([UPDATE_LABEL, AGENT_UPDATE_LABEL, SIGN_IN_REFRESH_LABEL, COMPACT_LABELS.stepAfter, COMPACT_LABELS.refused, COMPACT_LABELS.wentOnAfterRestart, COMPACT_LABELS.restarted])
+
+function foldOf(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine['folds'] {
+  if (e.from !== 'Centralu' && e.audience !== 'centralu') return undefined
+  if (e.label === AGENT_UPDATE_LABEL && e.level !== 'info') return undefined
+  if (FOLD_IN_TURN.has(e.label)) return 'in turn'
+  return FOLD_AT_NEW_TURN.has(e.label) ? 'new turn' : undefined
+}
 
 function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine | null {
   if (!e.from) return null
   if (e.from === 'Centralu' && e.label === 'mail') return { head: '', from: e.from, body: e.text.replace(/^✉\s*/, ''), mail: true, ...(e.mail?.length ? { delivered: e.mail } : {}), ...(e.sent ? { sent: true } : {}) }
-  const folds = e.from === 'Centralu' && FOLDS.get(e.label)
+  const folds = foldOf(e)
   return {
     head: e.label ? `${e.from} · ${e.label}` : e.from,
     from: e.from,

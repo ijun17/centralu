@@ -10,6 +10,7 @@ export type Fold = {
   tools: number
   mails: number
   notices: number
+  approvals: number
   failed: number
   seconds: number | null
 }
@@ -33,7 +34,7 @@ export function foldRuns(chat: readonly ChatItem[], facts: FoldFacts): { runs: F
   chat.forEach((item, i) => {
     if (!foldable(item, facts)) return close()
     if (!open) {
-      open = { first: i, last: i, keys: [], thoughts: 0, tools: 0, mails: 0, notices: 0, failed: 0, seconds: null }
+      open = { first: i, last: i, keys: [], thoughts: 0, tools: 0, mails: 0, notices: 0, approvals: 0, failed: 0, seconds: null }
       runs.push(open)
     }
     open.last = i
@@ -43,13 +44,14 @@ export function foldRuns(chat: readonly ChatItem[], facts: FoldFacts): { runs: F
     if (item.kind === 'reasoning') open.thoughts++
     else if (mail) open.mails += mailIdsIn([item]).length || 1
     else if (item.kind === 'mark') open.notices++
+    else if (item.kind === 'approval') open.approvals++
     else {
       open.tools++
       if (item.kind === 'tool' && item.ok === false) open.failed++
     }
     if (item.at !== undefined) {
-      const cameIn = mail && !item.notice?.sent
-      if (at !== undefined && !cameIn) worked += item.at - at
+      const waited = (mail && !item.notice?.sent) || chat[i - 1]?.kind === 'approval'
+      if (at !== undefined && !waited) worked += item.at - at
       at = item.at
     }
   })
@@ -97,6 +99,7 @@ export function foldSummary(fold: Fold, live = false): string {
   if (fold.tools > 0) parts.push(plural(fold.tools, 'tool', 'tools'))
   if (fold.mails > 0) parts.push(plural(fold.mails, 'mail', 'mails'))
   if (fold.notices > 0) parts.push(plural(fold.notices, 'notice', 'notices'))
+  if (fold.approvals > 0) parts.push(plural(fold.approvals, 'approval', 'approvals'))
   if (!live && fold.seconds !== null && fold.seconds >= 5) parts.push(formatElapsed(fold.seconds))
   return parts.join(' · ')
 }

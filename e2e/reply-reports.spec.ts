@@ -138,7 +138,7 @@ test('a reply keeps its report card and its time in place while mail or a compac
   await working(page)
   await notice(page, 'next step after compaction', 'Centralu sent the agent its next step after the compaction')
   await emitEvent(page, 0, { type: 'tool_call', callId: 'n1', summary: { tool: 'Bash', title: 'pnpm test', paths: [] } })
-  await expect(page.getByTestId('chat-stream')).toContainText('next step after compaction')
+  await expect(page.getByTestId('fold-summary').last()).toHaveText('1 tool · 1 notice')
   await kept()
   await screenshots(page, 'report-next-turn')
   await emitEvent(page, 0, { type: 'tool_result', callId: 'n1', ok: true, summary: 'passed' })
