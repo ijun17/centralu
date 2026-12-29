@@ -28,8 +28,7 @@ your answer in the window, and is refused while no window is open ([security.md]
    older events come too: skip those whose `seq` is not above `currentSeq` of the `hello_ok`. After a broken connection,
    send the last `seq` as `afterSeq` and the `streamEpoch` of the last `hello_ok` to get what you missed.
    `resyncRequired` in the answer means that not everything came, as after a restart: `messages.load` has it.
-5. When the connection closes, or none comes about, wait a moment and start again at 1. A refused connection may give no
-   `close`. Code 4001 after `hello` means the key is not accepted.
+5. On `close` or `error`, wait a moment and start again at 1: a refused connection may give `error` alone. Code 4001 after `hello` means the key is not accepted.
 
 Centralu has to run: a program does not start it. On macOS, a connected program keeps it running in the background
 after the window closes, when "Keep agents running after Centralu quits" is on.
@@ -141,7 +140,7 @@ async function connection() {
   let limit
   const code = await new Promise((over) => {
     limit = setTimeout(over, 5000)
-    socket.onclose = ({ code }) => over(code)
+    socket.onerror = socket.onclose = ({ code }) => over(code)
   })
   clearTimeout(limit)
   socket.close()

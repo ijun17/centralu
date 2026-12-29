@@ -17,7 +17,7 @@ const REMOTE_NODE_READ = [
   /^tooling\/(free-port|remove-tree)\.ts$/,
   /^tooling\/(pure-calls\.mjs|modules\.js)$/,
   ...HOST_TEST_INPUTS,
-  /^docs\/(generated\/(method-rights|schema)\.md|theme\.schema\.json)$/,
+  /^docs\/(generated\/(method-rights|schema)\.md|programs\.md|theme\.schema\.json)$/,
   /^apps\/desktop\/src-tauri\/keeper\/src\/host_proc\/tests\.rs$/,
   /^LICENSE$/,
 ]
