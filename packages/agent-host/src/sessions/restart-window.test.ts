@@ -221,7 +221,7 @@ describe('a session whose process is being restarted (#2994)', () => {
       read()
       await next
       expect(started.map((h) => h.sent)).toEqual([['three']])
-      expect(w.store.messages.loadMessages(id, 10).map((m) => m.payload)).toEqual([expect.objectContaining({ text: 'three' })])
+      expect(w.store.messages.loadMessages(id, 10).filter((m) => m.role === 'user').map((m) => m.payload)).toEqual([expect.objectContaining({ text: 'three' })])
     })
 
     it('a tool that ends as it opens is started once for a message, which comes back, and again for the next one', async () => {
@@ -248,9 +248,12 @@ describe('a session whose process is being restarted (#2994)', () => {
       ['is archived', () => w.mgr.archive.trash.trashSession(id), /Could not resume the conversation/],
       ['has its folder removed', () => void vi.spyOn(w.mgr.worktree.worktrees, 'worktreeCleanupBlocks').mockReturnValue(true), /The session worktree is being removed/],
     ])('a session that %s while messages wait for it gives them back', async (_, goes, words) => {
+      let settle = () => {}
+      launching = new Promise((r) => (settle = r))
       const sent = ['one', 'two'].map((text) => expect(w.mgr.inputs.send(id, text)).rejects.toThrow(words))
-      await reading
+      await eventually(() => launching === null)
       const gone = goes()
+      settle()
       read()
       await Promise.all([...sent, gone])
       expect(started.flatMap((h) => h.sent)).toEqual([])

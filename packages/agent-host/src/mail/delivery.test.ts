@@ -57,7 +57,7 @@ describe('delivery', () => {
 
   it('joins a turn its tool takes input into, as the input of that turn', async () => {
     const w = world()
-    w.states.set('b', { kind: 'ready', live: true, joins: true })
+    w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: true })
     const m = send(w, 'Also the docs.')
     await w.advance(0)
     expect(w.to('b')).toHaveLength(1)
@@ -252,7 +252,7 @@ describe('the files of secrets given in a reply (#3014)', () => {
 })
 
 describe('a stopped session', () => {
-  const stopped = (w: ReturnType<typeof world>, at: number) => w.states.set('b', { kind: 'ready', live: true, stoppedAt: at })
+  const stopped = (w: ReturnType<typeof world>, at: number) => w.states.set('b', { kind: 'ready', live: true, quiet: true, stoppedAt: at })
 
   it('is not woken by the mail that waited at the stop, at a poke or a sweep', async () => {
     const w = world()
@@ -267,7 +267,7 @@ describe('a stopped session', () => {
 
   it('is not woken by the mail that was on its way at the stop', async () => {
     const w = world()
-    w.states.set('b', { kind: 'ready', live: true, joins: true })
+    w.states.set('b', { kind: 'ready', live: true, quiet: true, joins: true })
     send(w, 'Which branch?', true)
     await w.advance(0)
     stopped(w, w.clock.t)

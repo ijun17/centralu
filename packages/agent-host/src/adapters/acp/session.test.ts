@@ -673,18 +673,19 @@ describe('every turn ends (#1829)', () => {
       }
     })
   }
-  it('a message to an open question interrupts the turn and what the mini apps do for it, and runs next', async () => {
+  it('a message to an open question closes the card and leaves the turn running, and runs next', async () => {
     const cancelAll = vi.fn()
     const w = world(base, { apps: { cancelAll, current: () => [], noteCall: () => {}, callEnded: () => {}, close: () => {} } }, asking)
     const s = await w.start()
     s.send('first')
     await w.peers[0]!.next(isPrompt)
     await card[1](w, s)
+    s.closeQuestions!()
+    await w.event((e) => e.type === 'question_resolved')
     s.send('second', { origin: { kind: 'human' } })
-    await w.peers[0]!.next((m) => m.method === 'session/cancel')
-    expect(cancelAll).toHaveBeenCalledTimes(1)
-    w.peers[0]!.release('session/prompt', { result: { stopReason: 'cancelled' } })
+    w.peers[0]!.release('session/prompt', { result: { stopReason: 'end_turn' } })
     await w.peers[0]!.next((m) => isPrompt(m) && JSON.stringify(m).includes('second'))
+    expect(cancelAll).not.toHaveBeenCalled()
     await s.dispose()
   })
 

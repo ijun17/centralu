@@ -155,7 +155,12 @@ class Session {
     const waiting = this.open()
     const inLine = [...this.messages].filter(([, m]) => m.sent === null && !m.mail)
     this.failsWaitingMail()
-    host.inputs.interrupt(this.id)
+    try {
+      host.inputs.interrupt(this.id)
+    } catch (e) {
+      const onlyCentralusCardStands = this.own > 0 && !host.table.handles.has(this.id)
+      if (!onlyCentralusCardStands) throw e
+    }
     this.checks.push(() => {
       for (const [text, m] of inLine) if (m.sent !== false) this.breaks('stop', text)
     })

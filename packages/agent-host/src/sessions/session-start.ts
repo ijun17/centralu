@@ -574,7 +574,7 @@ export class SessionStarts {
       `[agent-host] resumed ${sessionId.slice(0, 8)} tool=${m.tool} ` +
         `start=${tStart}ms catchup=${tCatchup}ms added=${added} total=${Date.now() - t0}ms`,
     )
-    if (!this.host.handles.has(sessionId)) return { session: m, resumed: false, reason: `${this.own().toolRegistry.toolLabel(m.tool)} ended while it was opening` }
+    if (!this.host.handles.has(sessionId) && !withdrawn()) return { session: m, resumed: false, reason: `${this.own().toolRegistry.toolLabel(m.tool)} ended while it was opening` }
     return { session: m, resumed: true }
   }
 

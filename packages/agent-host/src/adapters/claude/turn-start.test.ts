@@ -97,6 +97,26 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
     await handle.dispose()
   })
 
+  it('goes again without the note that an older CLI answered before it, in a turn it did not name', async () => {
+    cli.version = '2.1.200'
+    const { handle, events } = await session('race-older')
+    const over = { type: 'result', subtype: 'success', is_error: false, result: 'done', modelUsage: {} }
+    cli.answer = (_, say) => {
+      say({ type: 'system', subtype: 'init', claude_code_version: cli.version })
+      say(over)
+    }
+    await handle.sendTracked!('a mail')
+    await vi.waitFor(() => expect(events.at(-1)).toMatchObject({ type: 'turn_complete' }))
+    cli.answer = (_, say) => {
+      cli.answer = (_again, ends) => ends(over)
+      say({ ...over, is_error: true, result: RACE })
+    }
+    handle.send('fix the build')
+    await vi.waitFor(() => expect(events.filter((e) => e.type === 'turn_complete')).toHaveLength(2))
+    expect(cli.read.map((i) => i.message.content[0]!.text)).toEqual(['a mail', 'fix the build', 'fix the build'])
+    await handle.dispose()
+  })
+
   it('a Stop while the resent message waits in the CLI says it was not delivered, and gives the person their words back', async () => {
     const { handle, events } = await ran('race-stop')
     cli.answer = (input, say) => {
