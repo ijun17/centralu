@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { centraluCallTitle, type ToolSummary } from '@cc/protocol/client'
-import { useStore, type ChatItem } from '../../../store/store.js'
+import { isOpenCall, useStore, type ChatItem } from '../../../store/store.js'
 import { Pill } from '../../../components/Pill.jsx'
 import { MiniappIcon } from '../../../components/MiniappIcon.jsx'
 import { CentraluMarkIcon, ChevronIcon } from '../../../components/icons.jsx'
@@ -46,7 +46,7 @@ export function CentraluCallHeader({
   const label = useStore((s) => callName(item, s.externalApps))
   const title = centraluCallTitle(item, call)
   const focus = useStore((s) => s.focusSession)
-  const running = item.result === undefined && item.ok === undefined
+  const running = isOpenCall(item)
   const reason = item.ok === false ? failureReason(item.result) : null
   return (
     <div className="flex w-full items-center gap-2 py-2 pl-2.5 pr-2">

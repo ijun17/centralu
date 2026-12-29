@@ -193,7 +193,7 @@ export function ChatStream({
   const live = useMemo(() => liveRun(chat, runs, working), [chat, runs, working])
   const unconfirmed = useStore((s) => currentStop(s, sessionId)?.failed !== undefined)
   const stated = live && !unconfirmed && !folds.heads.get(live.first)?.open ? live : null
-  const call = useStore((s) => (working ? runningCall(chat, s.externalApps, s.sessions[sessionId]?.backgroundTasks ?? [], s.workingSince[sessionId], facts) : null))
+  const call = useStore((s) => (working ? runningCall(chat, s.externalApps, s.sessions[sessionId]?.backgroundTasks ?? []) : null))
   const turn: Turn = { sessionId, call }
   const dayBreaks = useMemo(
     () => dayBreaksOnPage(dayBreaksOf(chat), runs, chat.length, (f) => !!folds.heads.get(f.first)?.open),

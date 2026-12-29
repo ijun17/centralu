@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { centraluCallOf, centraluCallTitle } from '@cc/protocol/client'
-import { useStore, type ChatItem } from '../../../store/store.js'
+import { isOpenCall, useStore, type ChatItem } from '../../../store/store.js'
 import { ChevronIcon } from '../../../components/icons.jsx'
 import { growFrom } from '../../../components/grow.js'
 import { FileLink } from '../Markdown.jsx'
@@ -46,7 +46,7 @@ export function ToolCard({
   const title = call ? centraluCallTitle(item, call) : ownTitle
   const showInput =
     open && (title.includes('\n') || title.length > 60) && !(call && answerRepeats(output, title))
-  const running = item.result === undefined && item.ok === undefined
+  const running = isOpenCall(item)
   const toggle = () => {
     const target = useStore.getState().searchTargets[sessionId]
     if (hit && target) useStore.getState().clearSearchTarget(sessionId, target.at)
