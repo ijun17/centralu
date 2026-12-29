@@ -30,7 +30,7 @@ describe("Centralu's notices that fold: the context is filling up, a background 
     const standing = ['compaction', 'stopped', 'restart', 'agent update', STOP_NOT_CONFIRMED_LABEL, undefined]
     const notices = [...[...folding, ...standing].map((label) => ['Centralu', label]), ...folding.map((label) => ['Hook', label])].map(([from, label], i) => ({ type: 'notice', level: 'info', from, label, text: 'About 60% full.', seq: i + 1 }))
     const stored = messagesToChat(notices.map((n) => row(n.seq, 'marker', { ...n, sessionId: 's' })))
-    for (const items of [feed(notices), stored]) expect(items.map((i) => (i as { notice: NoticeLine }).notice.folds === true)).toEqual(notices.map((_, i) => i < folding.length))
+    for (const items of [feed(notices), stored]) expect(items.map((i) => (i as { notice: NoticeLine }).notice.folds)).toEqual(notices.map((_, i) => ['in turn', 'in turn', 'new turn'][i]))
   })
 })
 

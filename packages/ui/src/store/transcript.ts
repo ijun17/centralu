@@ -327,14 +327,15 @@ export type NoticeLine = {
   mail?: true
   delivered?: MailDelivered[]
   sent?: true
-  folds?: true
+  folds?: 'in turn' | 'new turn'
 }
 
-const FOLDING_LABELS: ReadonlySet<string | undefined> = new Set([CONTEXT_FILLING_LABEL, BACKGROUND_TASK_LABEL, UPDATE_LABEL])
+const FOLDS: ReadonlyMap<string | undefined, NoticeLine['folds']> = new Map([[CONTEXT_FILLING_LABEL, 'in turn'], [BACKGROUND_TASK_LABEL, 'in turn'], [UPDATE_LABEL, 'new turn']])
 
 function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine | null {
   if (!e.from) return null
   if (e.from === 'Centralu' && e.label === 'mail') return { head: '', from: e.from, body: e.text.replace(/^✉\s*/, ''), mail: true, ...(e.mail?.length ? { delivered: e.mail } : {}), ...(e.sent ? { sent: true } : {}) }
+  const folds = e.from === 'Centralu' && FOLDS.get(e.label)
   return {
     head: e.label ? `${e.from} · ${e.label}` : e.from,
     from: e.from,
@@ -343,7 +344,7 @@ function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine
     ...(e.summary ? { summary: e.summary, original: e.text } : {}),
     ...(e.items?.length ? { items: e.items } : {}),
     ...(e.hint ? { hint: e.hint } : {}),
-    ...(e.from === 'Centralu' && FOLDING_LABELS.has(e.label) ? { folds: true } : {}),
+    ...(folds ? { folds } : {}),
   }
 }
 

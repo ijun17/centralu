@@ -72,8 +72,8 @@ export function runningCall(
   let beforeMessage = false
   for (let i = chat.length - 1; i >= 0; i--) {
     const item = chat[i]
-    const standing = item?.kind === 'mark' && !foldable(item, facts)
-    if (item?.kind === 'user' || (item?.kind === 'mark' && (item.notice?.folds || (standing && item.notice?.mail)))) beforeMessage = true
+    const standing = item?.kind === 'mark' && (item.notice?.folds === 'new turn' || !foldable(item, facts))
+    if (item?.kind === 'user' || (standing && item.notice?.mail)) beforeMessage = true
     else if (!item || item.kind === 'assistant' || item.kind === 'reasoning' || standing) return null
     if (item?.kind !== 'tool' || item.result !== undefined || item.ok !== undefined) continue
     if (beforeMessage && (item.at ?? 0) < (turnBegan ?? Infinity)) return null

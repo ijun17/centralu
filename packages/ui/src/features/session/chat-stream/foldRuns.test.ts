@@ -71,7 +71,7 @@ describe('foldRuns: which rows fold', () => {
   })
 
   it('takes a notice that folds, counts it, and makes a run of one that stands alone; no other notice (#3099, #3424)', () => {
-    const chat = [tool(), notice({ folds: true }), notice({ folds: true }), tool(), notice(), tool(), said(), notice({ folds: true }), said()]
+    const chat = [tool(), notice({ folds: 'in turn' }), notice({ folds: 'new turn' }), tool(), notice(), tool(), said(), notice({ folds: 'new turn' }), said()]
     expect(foldRuns(chat, none).runs.map((r) => [r.first, r.last, r.notices])).toEqual([[0, 3, 2], [5, 5, 0], [7, 7, 1]])
   })
 
@@ -114,7 +114,7 @@ describe('foldRuns: how a run is remembered and drawn', () => {
     const run = (chat: ChatItem[]) => foldRuns(chat, none).runs[0]!
     expect(foldSummary(run([thought(), tool(), tool()]))).toBe('1 thought · 2 tools')
     expect(foldSummary(run([thought(), thought(), tool()]))).toBe('2 thoughts · 1 tool')
-    expect(foldSummary(run([tool(), mail(['m_1', 'm_2']), notice({ folds: true })]))).toBe('1 tool · 2 mails · 1 notice')
+    expect(foldSummary(run([tool(), mail(['m_1', 'm_2']), notice({ folds: 'new turn' })]))).toBe('1 tool · 2 mails · 1 notice')
     expect(foldSummary(run([mail()]))).toBe('1 mail')
     expect(foldSummary(run([tool({ at: 0 }), tool({ at: 4_000 })]))).toBe('2 tools')
     expect(foldSummary(run([tool({ at: 0 }), tool({ at: 252_000 })]))).toBe('2 tools · 4m 10s')
@@ -176,10 +176,16 @@ describe('runningCall and liveRun', () => {
     expect(runningCall([running, notice()], [], [], 1_000, none)).toBeNull()
   })
 
-  it('names a call from before a notice that folds only while its turn goes on: an update cuts the call and begins a turn (#3424)', () => {
-    const chat = [tool({ at: 2_000, result: undefined, ok: undefined }), notice({ folds: true }), notice({ folds: true })]
-    expect(runningCall(chat, [], [], 1_000, none)).toBe('Bash')
-    expect(runningCall(chat, [], [], 3_000, none)).toBeNull()
+  it('names the call that runs on past a notice inside the turn, whenever the count of the turn began, and none that an update cut (#3424)', () => {
+    const running = tool({ at: 2_000, result: undefined, ok: undefined })
+    const ended = notice({ folds: 'in turn' })
+    const updated = notice({ folds: 'new turn' })
+    for (const began of [1_000, 3_000]) {
+      expect(runningCall([running, ended], [], [], began, none)).toBe('Bash')
+      expect(runningCall([running, ended, updated], [], [], began, none)).toBeNull()
+      expect(runningCall([running, updated, ended], [], [], began, none)).toBeNull()
+    }
+    const chat = [running, ended, updated]
     expect(liveRun(chat, foldRuns(chat, none).runs, true)).toMatchObject({ first: 0, last: 2 })
   })
 
