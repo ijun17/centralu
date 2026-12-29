@@ -13,7 +13,7 @@ const FROM: { tool: keyof typeof EVENTS_OF; recording: string; what: string; sai
   { tool: 'codex', recording: 'codex/recordings/codex-0.160.0/compact', what: 'a compacted conversation', said: 'Reply with exactly: one', answered: 'one' },
   { tool: 'opencode', recording: 'acp/recordings/opencode-1.19.4/compact', what: 'a compacted conversation', said: 'Reply with exactly: one', answered: 'one' },
   { tool: 'grok', recording: 'acp/recordings/grok-1.0.106/compact', what: 'a compacted conversation', said: 'Reply with exactly: one', answered: 'one' },
-  { tool: 'antigravity', recording: 'antigravity/recordings/antigravity-1.5.2/history', what: 'a plain conversation (no recording of a compacted one)', said: 'Reply with exactly: noted', answered: 'noted' },
+  { tool: 'antigravity', recording: 'antigravity/recordings/antigravity-1.6.5/history', what: 'a plain conversation (no recording of a compacted one)', said: 'Reply with exactly: noted', answered: 'noted' },
 ]
 const TOOLS: ToolName[] = FROM.map((f) => f.tool)
 

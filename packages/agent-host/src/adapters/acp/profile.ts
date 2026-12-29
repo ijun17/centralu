@@ -47,7 +47,6 @@ export type AcpProfile = {
 }
 
 const LOOKUP_ID_PREFIX = 'lookup-'
-export const isLookupId = (id: string): boolean => id.startsWith(LOOKUP_ID_PREFIX)
 export const newLookupId = (): string => `${LOOKUP_ID_PREFIX}${randomBytes(6).toString('hex')}`
 
 export function readToolCall<T extends ToolCallFields>(shape: Pick<AcpToolShape, 'readCall'> | undefined, call: T): T {
@@ -102,6 +101,7 @@ export type AcpToolShape = {
   readonly ownNotifications?: readonly string[]
   readonly acceptedRequests?: Readonly<Record<string, unknown>>
   readonly ownRequests?: Readonly<Record<string, string>>
+  readonly clientCapabilities?: Readonly<Record<string, unknown>>
   questionsOf?(method: string, params: unknown): AcpQuestions | null
   withdrawnCall?(method: string, params: unknown): string | null
   agentTurn?(method: string, params: unknown): AgentTurn | null

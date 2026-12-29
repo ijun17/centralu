@@ -3,7 +3,7 @@ import { parseCliVersion } from '@cc/protocol'
 import { jsonObject } from '../../kernel/json-value.js'
 import type { Os } from '../../os/port.js'
 import type { ToolLaunch } from '../../os/rules.js'
-import { execText } from '../../os/exec.js'
+import { installedCli } from '../core/installed-cli.js'
 
 export const GROK_ACP_ARGS: readonly string[] = ['agent', '--no-leader', 'stdio']
 
@@ -25,17 +25,8 @@ export function findGrok(os: Pick<Os, 'env' | 'paths' | 'files' | 'tools'>): Too
   return found ? os.tools.resolve(found) : null
 }
 
-function grokVersionOf(stdout: string): string | null {
-  return stdout.trim().startsWith('grok ') ? parseCliVersion(stdout) : null
-}
-
-export async function installedGrok(os: Pick<Os, 'env' | 'paths' | 'files' | 'tools' | 'processes'>): Promise<{ launch: ToolLaunch; version: string } | null> {
-  const launch = findGrok(os)
-  if (!launch) return null
-  const out = await execText(launch.command, [...launch.args, '--version'], { timeoutMs: 20_000 }, os).then((r) => r.stdout, () => '')
-  const version = grokVersionOf(out)
-  return version ? { launch, version } : null
-}
+export const installedGrok = (os: Pick<Os, 'env' | 'paths' | 'files' | 'tools' | 'processes'>) =>
+  installedCli(findGrok(os), (said) => (said.startsWith('grok ') ? parseCliVersion(said) : null), os)
 
 export function grokSignedIn(os: Pick<Os, 'env' | 'paths' | 'files'>): boolean {
   return storedSignIn(os) !== null || Boolean(os.env.get('XAI_API_KEY'))

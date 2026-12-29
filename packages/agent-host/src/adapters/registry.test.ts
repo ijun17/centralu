@@ -1,18 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { NO_GIT } from './codex/no-git.test-helpers.js'
 
-const profiles = vi.hoisted(() => [] as unknown[])
-vi.mock('./antigravity/index.js', async (original) => {
-  const real = await original<typeof import('./antigravity/index.js')>()
-  return {
-    ...real,
-    antigravityProfile: (deps: Parameters<typeof real.antigravityProfile>[0]) => {
-      profiles.push(deps)
-      return real.antigravityProfile(deps)
-    },
-  }
-})
-
 const codexDeps = vi.hoisted(() => [] as { openUrl?: unknown }[])
 vi.mock('./codex/index.js', async (original) => {
   const real = await original<typeof import('./codex/index.js')>()
@@ -30,13 +18,11 @@ vi.mock('./codex/index.js', async (original) => {
 const { createAdapters } = await import('./registry.js')
 
 describe('a sign-in in the browser', () => {
-  it("of Antigravity and Codex gets the host's opener, and none when the host has none", () => {
+  it("of Codex gets the host's opener, and none when the host has none", () => {
     const openUrl = (_url: string) => {}
     createAdapters({ openUrl, git: NO_GIT })
-    expect(profiles.at(-1)).toEqual({ signIn: { openUrl } })
     expect(codexDeps.at(-1)?.openUrl).toBe(openUrl)
     createAdapters({ git: NO_GIT })
-    expect(profiles.at(-1)).toEqual({})
     expect(codexDeps.at(-1)?.openUrl).toBeUndefined()
   })
 })

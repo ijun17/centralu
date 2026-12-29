@@ -1,0 +1,38 @@
+import type { SurfaceBaseline } from '../contract.js'
+
+export const SURFACE_BASELINE: SurfaceBaseline = {
+  recorded: '2026-12-29',
+  version: 'agy 1.6.5',
+  offered: {
+    command: ['GEMINI_HOME', 'acp --process-per-session', 'login --status', 'usage --json'],
+    capability: [
+      '_meta.antigravity.autoReview',
+      '_meta.antigravity.systemPrompt.append',
+      '_meta.antigravity.tier',
+      '_meta.antigravity.turnUsage',
+      'auth.logout',
+      'authMethods.agent-platform',
+      'authMethods.gemini-api-key',
+      'authMethods.oauth-personal',
+      'loadSession',
+      'load_session',
+      'mcpCapabilities.http',
+      'mcp_capabilities.http',
+      'promptCapabilities.audio',
+      'promptCapabilities.embeddedContext',
+      'promptCapabilities.image',
+      'sessionCapabilities.additionalDirectories',
+      'sessionCapabilities.close',
+      'sessionCapabilities.fork',
+      'sessionCapabilities.list',
+      'sessionCapabilities.load',
+      'sessionCapabilities.resume',
+      'session_capabilities.additionalDirectories',
+      'session_capabilities.close',
+      'session_capabilities.fork',
+      'session_capabilities.list',
+      'session_capabilities.load',
+      'session_capabilities.resume',
+    ],
+  },
+}

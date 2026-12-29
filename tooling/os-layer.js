@@ -33,7 +33,6 @@ export const OS_LAYER = [
   'packages/agent-host/src/os/worker-reads.ts',
   'packages/agent-host/src/terminal/terminal.ts',
   'packages/agent-host/src/adapters/claude/exe-link.ts',
-  'packages/agent-host/src/adapters/antigravity/agent-files.ts',
   'packages/agent-host/src/projects/project-folder.ts',
   'tooling/e2e-lock.ts',
   'packaging/npm/centralu/bin/platform.mjs',

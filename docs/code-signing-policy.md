@@ -52,7 +52,6 @@ its packages. What it sends over the network, and when:
 | Linked machines: everything goes through your own `ssh` to the computers you added | Those computers | While a machine is linked | Yes: unlink it |
 | Installing Centralu on a linked machine: that machine downloads Node and Centralu's packages | `nodejs.org`, `registry.npmjs.org` | When you install or update it, or by itself with "Automatic updates" on | Yes |
 | Checking that the network is back: a request with no credentials, only to see that the address answers | The coding agent's API address (`api.anthropic.com`, `chatgpt.com`, or the address in your agent's settings) | Only while a turn waits after the network dropped, at most 80 times | Yes: "Continue when the network is back" in Settings |
-| Installing the Antigravity agent: a fixed, checksum-checked archive | `dl.google.com` | When you ask Centralu to install it | Not applicable |
 | GitHub through your own `gh` and `git`, with your own credentials: a pull request's state, `git fetch` when a worktree starts, a push or clone you ask for | GitHub, or the remote your repository names | A pull request's state after turns end in a worktree session, and for pull requests you or an agent watch; the rest when it happens | Yes: without `gh` nothing is asked; push and clone happen only when asked |
 
 **The coding agents.** Centralu starts the coding agents you choose (Claude Code, Codex and others) as separate

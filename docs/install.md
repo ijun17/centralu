@@ -14,7 +14,7 @@ One is enough. The first screen shows which ones Centralu found and how to insta
 | Codex | `npm i -g @openai/codex` | Run `codex` |
 | OpenCode | `npm i -g opencode-ai` | In OpenCode |
 | Grok Build | macOS and Linux: `curl -fsSL https://x.ai/cli/install.sh \| bash`<br>Windows: `irm https://x.ai/cli/install.ps1 \| iex` | Run `grok login` |
-| Antigravity | Centralu installs it from Antigravity's line on the first screen | With Google, from the same line |
+| Antigravity (CLI 1.6.2 or newer) | macOS and Linux: `curl -fsSL https://antigravity.google/cli/install.sh \| bash`<br>Windows: `irm https://antigravity.google/cli/install.ps1 \| iex` | Run `agy login` |
 
 The Grok Build script also puts its own `grok` and `agent` commands into `~/.local/bin` or `/usr/local/bin`. If you
 already have a command named `agent` there, such as the Cursor CLI's, it is replaced.

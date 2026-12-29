@@ -61,7 +61,6 @@ describe('what the ACP tools keep alike', () => {
     expect(openCodeProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'server', midTurnInput: true, sleep: true })
     expect(antigravityProfile().capabilities).toStrictEqual({
       ...ACP_CAPABILITIES,
-      autoTitle: false,
       instructionChannel: 'developer',
       subagentTool: 'invoke_subagent',
     })

@@ -5,9 +5,9 @@ import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { readsRepoFiles, type AgentProcess, type AgentSpawnSpec, type DetectResult } from '../contract.js'
 import { dataRoot } from '../../data-dir.js'
+import { updateCli } from '../core/installed-cli.js'
 import { ToolSignIn } from '../core/sign-in.js'
 import { keptFor } from '../kept-for.js'
-import { updateItself } from '../self-update.js'
 import type { Os } from '../../os/port.js'
 import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
@@ -63,13 +63,7 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
     },
     installedVersion: version,
     npm: { package: '@xai-official/grok', path: () => grokPath(os) },
-    async update(run) {
-      const l = findGrok(os)
-      if (!l) return null
-      const why = await updateItself({ launch: { command: l.command, args: [...l.args, 'update'] }, run, version: async () => (await installedGrok(os))?.version ?? null })
-      installed.forget()
-      return why
-    },
+    update: (run) => updateCli(findGrok(os), () => installedGrok(os), run).finally(() => installed.forget()),
     shape: {
       readCall: readGrokCall, mcpCallOf: grokMcpCall,
       childPrompt: grokChildPrompt,

@@ -5,8 +5,8 @@ import { AcpConnection } from './connection.js'
 
 const Initialized = z.looseObject({ agentCapabilities: z.unknown().optional(), authMethods: z.array(z.looseObject({ id: z.string() })).optional() })
 
-export async function acpInitialize(spec: Parameters<typeof startToolProcess>[0], label: string, stderrLine?: (line: string) => string | null): Promise<string> {
-  const conn = new AcpConnection(startToolProcess(spec), { onNotification: () => {}, onRequest: async () => null, onExit: () => {} }, label, stderrLine)
+export async function acpInitialize(spec: Parameters<typeof startToolProcess>[0], label: string): Promise<string> {
+  const conn = new AcpConnection(startToolProcess(spec), { onNotification: () => {}, onRequest: async () => null, onExit: () => {} }, label)
   try {
     const init = await conn.request('initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'centralu-surface', version: '1' } }, 60_000)
     return JSON.stringify(init)
