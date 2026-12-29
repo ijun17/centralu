@@ -13,7 +13,7 @@ import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
 import { deleteGrokConversation } from './conversation-delete.js'
 import { findGrok, GROK_ACP_ARGS, grokPath, grokSignedIn, grokSignInStamp, installedGrok } from './install.js'
-import { GROK_ACCEPTED_REQUESTS, GROK_OWN_NOTIFICATIONS, GROK_OWN_REQUESTS, grokChildPrompt, grokFailure, grokListPartial, grokMcpCall, grokQuestions, GROK_STEER, GROK_STOP, grokTurn, grokUpdate, grokWindows, grokWithdrawnCall, readGrokCall } from './shape.js'
+import { GROK_ACCEPTED_REQUESTS, GROK_BACKGROUND, GROK_OWN_NOTIFICATIONS, GROK_OWN_REQUESTS, grokChildPrompt, grokFailure, grokListPartial, grokMcpCall, grokQuestions, GROK_STEER, GROK_STOP, grokTurn, grokUpdate, grokWindows, grokWithdrawnCall, readGrokCall } from './shape.js'
 import { GROK_SIGN_IN_WAYS, grokSignIn } from './sign-in.js'
 import { GROK_SURFACE } from './surface.js'
 
@@ -21,6 +21,7 @@ const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'developer',
   midTurnInput: true,
+  backgroundTasks: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {
@@ -79,6 +80,7 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
       ownUpdate: grokUpdate,
       windows: grokWindows,
       steer: GROK_STEER,
+      background: GROK_BACKGROUND,
       stopMeta: GROK_STOP,
       supportsModelOption: true,
       onConfigOptions: (options) => offered.onConfigOptions(options),
