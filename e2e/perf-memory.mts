@@ -41,7 +41,7 @@ const STREAM_PARTS = ['working', 'text', 'reasoning', 'tools', 'subagent', 'imag
 type StreamPart = (typeof STREAM_PARTS)[number]
 const ENGINES = ['webkit', 'chromium'] as const
 type Engine = (typeof ENGINES)[number]
-const STEPS = ['blank', 'shell', 'long', 'composer', 'scrolled', 'grid', 'composer-grid', 'switched', 'stream', 'background', 'revisit', 'appview', 'mail'] as const
+const STEPS = ['blank', 'shell', 'long', 'composer', 'scrolled', 'grid', 'composer-grid', 'switched', 'stream', 'background', 'revisit', 'appview', 'mail', 'tool-run'] as const
 type Step = (typeof STEPS)[number]
 
 const OPTIONS = {
@@ -59,6 +59,8 @@ const OPTIONS = {
   runs: { type: 'string', default: String(MEMORY_BUDGET.runs) },
   'stream-parts': { type: 'string', default: STREAM_PARTS.join(',') },
   'turn-steps': { type: 'string', default: '12' },
+  'tool-run-calls': { type: 'string', default: '800' },
+  'tool-run-image-mb': { type: 'string', default: '0' },
   dpr: { type: 'string', default: '2' },
   'reduced-motion': { type: 'boolean', default: false },
   'freeze-animations': { type: 'boolean', default: false },
@@ -107,6 +109,9 @@ if (sampleEveryMs !== null && !steps.has('stream')) throw new Error('--sample-mi
 for (const x of parts) if (!STREAM_PARTS.includes(x)) throw new Error(`unknown stream part ${x}`)
 const DPR = Number(values.dpr)
 const TURN_STEPS = Number(values['turn-steps'])
+const TOOL_RUN_CALLS = Number(values['tool-run-calls'])
+const TOOL_RUN_IMAGE_BYTES = Number(values['tool-run-image-mb']) * 1024 * 1024
+const TOOL_RUN_EVENTS_PER_SECOND = 10
 const SETTLE_MS = quick ? 2_000 : 10_000
 const GPU_POOL_RELEASE_MS = 10_000
 const RUNS = Number(values.runs)
@@ -146,6 +151,7 @@ type Sample = {
     allContentFootprintMB: number
     heapUsedMB: number | null
     viewHeapUsedMB: number | null
+    regionsMB: Sample['regionsMB']
   } | null
   painted: boolean | null
 }
@@ -190,6 +196,11 @@ function footprints(table: ProcRow[]): Map<number, number> {
     map.set(Number(m[1]), Number(m[2]) * unit)
   }
   return map
+}
+
+function cpuSeconds(pid: number): number {
+  if (process.platform === 'win32') return Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', `(Get-Process -Id ${pid}).CPU`]).toString())
+  return execFileSync('ps', ['-o', 'time=', '-p', String(pid)]).toString().trim().split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
 }
 
 function descendants(table: ReturnType<typeof psTable>, of: number): Set<number> {
@@ -937,7 +948,8 @@ async function measureEngine(
       if (collected) {
         for (const s of viewCdp) await s.send('HeapProfiler.collectGarbage').catch(() => {})
         await sleep(cdp ? 1_000 : 5_000)
-        const content = engineProcs(engine, before, host!.pid!).procs.filter((p) => p.role === 'content').map((p) => p.footprintMB)
+        const { procs } = engineProcs(engine, before, host!.pid!)
+        const content = procs.filter((p) => p.role === 'content').map((p) => p.footprintMB)
         const after = await heap(cdp)
         const afterView = await heapOf(viewCdp)
         pick.afterGc = {
@@ -945,6 +957,7 @@ async function measureEngine(
           allContentFootprintMB: round(content.reduce((a, b) => a + b, 0)),
           heapUsedMB: after.heapUsedMB === null ? null : round(after.heapUsedMB),
           viewHeapUsedMB: afterView === null ? null : round(afterView),
+          regionsMB: regionsOf(procs),
         }
       }
       const out = {
@@ -1134,7 +1147,7 @@ async function measureEngine(
       await sample('switched')
     }
 
-    if (steps.has('stream')) {
+    const toBottom = async () => {
       await page.getByTestId('chat-stream').hover()
       for (let i = 0; i < 10; i++) {
         await page.evaluate(() => {
@@ -1144,6 +1157,55 @@ async function measureEngine(
         await page.mouse.wheel(0, 4_000)
         await sleep(200)
       }
+    }
+    if (steps.has('tool-run')) {
+      await toBottom()
+      await sleep(SETTLE_MS)
+      await sample('tool-run-before')
+      const sessionId = seed.longSessionId
+      let seq = seed.sessions[0]!.lastSeq
+      const call = (n: number) => wire.inject({ sessionId, type: 'tool_call', seq: ++seq, callId: `run-${n}`, summary: { tool: 'Bash', title: `pnpm exec vitest run --maxWorkers=4 packages/ui/src/store/file-${n}.test.ts`, paths: [] } })
+      const png = screenshotPng(3, 1440, 900)
+      for (let sent = 0; sent < TOOL_RUN_IMAGE_BYTES; sent += png.length) {
+        wire.inject({ sessionId, type: 'message_image', seq: ++seq, mime: 'image/png', data: png.toString('base64') })
+        await sleep(100)
+      }
+      wire.inject({ sessionId, type: 'user_message', seq: ++seq, text: 'Run them all' })
+      wire.inject({ sessionId, type: 'state_change', state: 'working' })
+      for (let n = 0; n < TOOL_RUN_CALLS; n++) {
+        call(n)
+        wire.inject({ sessionId, type: 'tool_result', seq: ++seq, callId: `run-${n}`, ok: true, summary: `✓ file-${n}.test.ts `.repeat(80).slice(0, 1_500) })
+        if (n % 20 === 19) await sleep(100)
+      }
+      call(TOOL_RUN_CALLS)
+      await page.waitForFunction((n) => (document.querySelector('[data-testid="chat-stream"]')?.textContent ?? '').includes(`${n} tool`), TOOL_RUN_CALLS + 1, { timeout: 120_000 })
+      await sleep(SETTLE_MS)
+      await sample('tool-run-quiet')
+      const contentProcs = () => engineProcs(engine, before, host!.pid!).procs.filter((p) => p.role === 'content')
+      const cpu = () => contentProcs().reduce((sum, p) => sum + cpuSeconds(p.pid), 0)
+      let events = 0
+      let spent = 0
+      const footprintsMB: number[] = []
+      for (let minute = 1; minute * 60_000 <= streamMs; minute++) {
+        const from = cpu()
+        const read: number[] = []
+        for (const until = Date.now() + 60_000; Date.now() < until; events++) {
+          if (events % (5 * TOOL_RUN_EVENTS_PER_SECOND) === 0) read.push(round(Math.max(0, ...contentProcs().map((p) => p.footprintMB))))
+          wire.inject({ sessionId, type: 'tool_output_delta', callId: `run-${TOOL_RUN_CALLS}`, text: ` ✓ test ${events}\n` })
+          await sleep(1_000 / TOOL_RUN_EVENTS_PER_SECOND)
+        }
+        spent += cpu() - from
+        footprintsMB.push(...read)
+        console.error(`[${engine}] tool-run minute ${minute}: page between two forced collections, every 5 s: ${read.join(' ')} MB, peak ${Math.max(...read)} MB`)
+        await sample(`tool-run-${minute}m`)
+      }
+      console.error(`[${engine}] tool-run: ${TOOL_RUN_CALLS} calls in the run, ${values['tool-run-image-mb']} MB of images, peak ${Math.max(...footprintsMB)} MB, ${events} events, ${round((spent * 1000) / events)} ms of the page's CPU per event`)
+      await sleep(quick ? 2_000 : 30_000)
+      await sample('tool-run-settled')
+    }
+
+    if (steps.has('stream')) {
+      await toBottom()
       await sleep(SETTLE_MS)
       await sample('stream-0s')
       await stream(wire, seed.longSessionId, seed.sessions[0]!.lastSeq, streamMs, { sample })
@@ -1356,7 +1418,10 @@ for (const r of results) {
     for (const g of rows) console.log(`| \`${g.name.replace(/\|/g, '\\|')}\` | ${g.mb} | ${g.count} |`)
   }
   for (const role of ['gpu', 'content'] as const) {
-    const rows = r.samples.filter((s) => s.regionsMB?.[role])
+    const rows = r.samples.flatMap((s) => [
+      { step: s.step, regionsMB: s.regionsMB },
+      { step: `${s.step}, after GC`, regionsMB: s.afterGc?.regionsMB },
+    ]).filter((s) => s.regionsMB?.[role])
     if (!rows.length) continue
     const names = [...new Set(rows.flatMap((s) => Object.keys(s.regionsMB![role]!.regionsMB)))].sort()
     console.log(`\n### ${role === 'gpu' ? 'GPU' : 'WebContent'} process, dirty MB by footprint, read in the same reading as the steps table (categories of ${REGION_FLOOR_MB} MB or more)\n`)
