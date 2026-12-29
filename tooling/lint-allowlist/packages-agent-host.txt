@@ -116,7 +116,6 @@ packages/agent-host/src/adapters/codex/notices.ts @typescript-eslint/no-non-null
 packages/agent-host/src/adapters/codex/project-trust.test.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/adapters/codex/project-trust.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/adapters/codex/project-trust.test.ts @typescript-eslint/restrict-template-expressions 1
-packages/agent-host/src/adapters/codex/rollout.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/adapters/codex/sandbox.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/adapters/codex/sandbox.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/adapters/codex/session.ts @typescript-eslint/no-unsafe-type-assertion 1
@@ -238,12 +237,10 @@ packages/agent-host/src/sessions/handoff/handoff-children.test.ts @typescript-es
 packages/agent-host/src/sessions/handoff/handoff-children.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/handoff/handoff-flow.test.ts @typescript-eslint/no-unnecessary-type-assertion 2
 packages/agent-host/src/sessions/handoff/handoff-flow.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/sessions/handoff/handoff-notes.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/host-leaving.test.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/sessions/interruption-watch.ts @typescript-eslint/consistent-type-assertions 1
 packages/agent-host/src/sessions/interruption-watch.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/interruptions.test.ts @typescript-eslint/no-floating-promises 1
-packages/agent-host/src/sessions/manager-handoff.test.ts @typescript-eslint/no-unnecessary-type-assertion 4
 packages/agent-host/src/sessions/manager-resume.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/preferences-commands.test.ts @typescript-eslint/no-unnecessary-type-assertion 2
 packages/agent-host/src/sessions/remote/linked-sessions.ts @typescript-eslint/no-base-to-string 1
@@ -271,7 +268,7 @@ packages/agent-host/src/temp-dir.test.ts @typescript-eslint/no-unnecessary-type-
 packages/agent-host/src/timing.ts @typescript-eslint/no-unnecessary-type-assertion 2
 packages/agent-host/src/tool-launch.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/tools/handoff-record.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/tools/handoff-record.ts @typescript-eslint/no-non-null-assertion 4
+packages/agent-host/src/tools/handoff-record.ts @typescript-eslint/no-non-null-assertion 3
 packages/agent-host/src/transport/bridge-token.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/transport/bridge-token.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/transport/event-log.ts @typescript-eslint/no-non-null-assertion 1
