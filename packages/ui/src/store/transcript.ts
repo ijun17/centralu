@@ -1,6 +1,8 @@
 import {
+  BACKGROUND_TASK_LABEL,
   CONTEXT_FILLING_LABEL,
   subagentStepRow,
+  UPDATE_LABEL,
   type Attachment,
   type MailDelivered,
   type NormalizedEvent,
@@ -286,7 +288,7 @@ export type FoldFacts = { hasView: (callId: string) => boolean; withPerson: (mai
 
 export function foldable(item: ChatItem, { hasView, withPerson }: FoldFacts): boolean {
   if (item.kind === 'reasoning') return true
-  if (item.kind === 'mark') return item.notice?.mail ? !mailIdsIn([item]).some(withPerson) : !!item.notice?.contextFilling
+  if (item.kind === 'mark') return item.notice?.mail ? !mailIdsIn([item]).some(withPerson) : !!item.notice?.folds
   if (item.kind !== 'tool') return false
   if (/propose_worktree_session$/.test(item.tool)) return false
   return !(item.callId && hasView(item.callId))
@@ -325,8 +327,10 @@ export type NoticeLine = {
   mail?: true
   delivered?: MailDelivered[]
   sent?: true
-  contextFilling?: true
+  folds?: true
 }
+
+const FOLDING_LABELS: ReadonlySet<string | undefined> = new Set([CONTEXT_FILLING_LABEL, BACKGROUND_TASK_LABEL, UPDATE_LABEL])
 
 function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine | null {
   if (!e.from) return null
@@ -339,7 +343,7 @@ function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine
     ...(e.summary ? { summary: e.summary, original: e.text } : {}),
     ...(e.items?.length ? { items: e.items } : {}),
     ...(e.hint ? { hint: e.hint } : {}),
-    ...(e.from === 'Centralu' && e.label === CONTEXT_FILLING_LABEL ? { contextFilling: true } : {}),
+    ...(e.from === 'Centralu' && FOLDING_LABELS.has(e.label) ? { folds: true } : {}),
   }
 }
 

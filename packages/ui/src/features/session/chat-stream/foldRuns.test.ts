@@ -70,9 +70,9 @@ describe('foldRuns: which rows fold', () => {
     expect(foldRuns(chat, none).runs.map((r) => [r.first, r.last, r.mails])).toEqual([[0, 0, 0], [2, 2, 0], [4, 4, 0]])
   })
 
-  it('takes the notice that the context is filling up, and no other notice (#3099)', () => {
-    const chat = [tool(), notice({ contextFilling: true }), tool(), notice(), tool()]
-    expect(foldRuns(chat, none).runs.map((r) => [r.first, r.last, r.notices])).toEqual([[0, 2, 1], [4, 4, 0]])
+  it('takes a notice that folds, counts it, and makes a run of one that stands alone; no other notice (#3099, #3424)', () => {
+    const chat = [tool(), notice({ folds: true }), notice({ folds: true }), tool(), notice(), tool(), said(), notice({ folds: true }), said()]
+    expect(foldRuns(chat, none).runs.map((r) => [r.first, r.last, r.notices])).toEqual([[0, 3, 2], [5, 5, 0], [7, 7, 1]])
   })
 
   it('leaves the wait before a mail that came in out of the time (#3099)', () => {
@@ -114,7 +114,7 @@ describe('foldRuns: how a run is remembered and drawn', () => {
     const run = (chat: ChatItem[]) => foldRuns(chat, none).runs[0]!
     expect(foldSummary(run([thought(), tool(), tool()]))).toBe('1 thought · 2 tools')
     expect(foldSummary(run([thought(), thought(), tool()]))).toBe('2 thoughts · 1 tool')
-    expect(foldSummary(run([tool(), mail(['m_1', 'm_2']), notice({ contextFilling: true })]))).toBe('1 tool · 2 mails · 1 notice')
+    expect(foldSummary(run([tool(), mail(['m_1', 'm_2']), notice({ folds: true })]))).toBe('1 tool · 2 mails · 1 notice')
     expect(foldSummary(run([mail()]))).toBe('1 mail')
     expect(foldSummary(run([tool({ at: 0 }), tool({ at: 4_000 })]))).toBe('2 tools')
     expect(foldSummary(run([tool({ at: 0 }), tool({ at: 252_000 })]))).toBe('2 tools · 4m 10s')
@@ -174,6 +174,13 @@ describe('runningCall and liveRun', () => {
     expect(runningCall(chat, [], [], 1_000, none)).toBe('Bash')
     expect(runningCall(chat, [], [], 3_000, none)).toBeNull()
     expect(runningCall([running, notice()], [], [], 1_000, none)).toBeNull()
+  })
+
+  it('names a call from before a notice that folds only while its turn goes on: an update cuts the call and begins a turn (#3424)', () => {
+    const chat = [tool({ at: 2_000, result: undefined, ok: undefined }), notice({ folds: true }), notice({ folds: true })]
+    expect(runningCall(chat, [], [], 1_000, none)).toBe('Bash')
+    expect(runningCall(chat, [], [], 3_000, none)).toBeNull()
+    expect(liveRun(chat, foldRuns(chat, none).runs, true)).toMatchObject({ first: 0, last: 2 })
   })
 
   it('does not name a call that goes on in the background', () => {

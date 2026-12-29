@@ -5,6 +5,7 @@ import type {
   SessionInfo,
 } from '@cc/protocol'
 import {
+  BACKGROUND_TASK_LABEL,
   cardOrTurn,
   liveBackgroundTasks,
 } from '@cc/protocol'
@@ -51,7 +52,7 @@ export class RestartPolicy {
   private readonly namedEndings = new Map<string, ReadonlySet<string>>()
 
   endingSaid(e: NormalizedEvent): boolean {
-    if (e.type !== 'notice' || e.label !== 'background task') return false
+    if (e.type !== 'notice' || e.label !== BACKGROUND_TASK_LABEL) return false
     const named = this.namedEndings.get(e.sessionId)
     return !!named && [...named].some((name) => e.text.startsWith(`${name} stopped`))
   }
