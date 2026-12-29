@@ -2,7 +2,6 @@ import type { NormalizedEvent } from '@cc/protocol'
 import type { HistoryMessage } from '../contract.js'
 import { HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
 import { stripInjectedBlocks } from '../history-text.js'
-import { isCentraluNote } from '../input-receipts.js'
 import { AcpNormalizer } from './normalize.js'
 import { readToolCall, type AcpToolShape } from './profile.js'
 import { blockText, type SessionUpdate } from './wire.js'
@@ -60,16 +59,14 @@ export class ReplayedHistory {
 
   private endUser(): void {
     if (!this.user) return
-    const { id } = this.user
-    const text = stripInjectedBlocks(this.user.text)
+    const line = { ...this.user, text: stripInjectedBlocks(this.user.text) }
     this.user = null
-    if (text) this.lines.push({ role: 'user', text, id, ...(isCentraluNote(text) ? { sent: true as const } : {}) })
+    if (line.text) this.lines.push({ role: 'user', ...line })
   }
 
   private endAgent(): void {
-    const { id } = this.agent
-    const text = this.agent.text.trim()
+    const line = { ...this.agent, text: this.agent.text.trim() }
     this.agent = { text: '', id: undefined }
-    if (text) this.lines.push({ role: 'assistant', text, id })
+    if (line.text) this.lines.push({ role: 'assistant', ...line })
   }
 }

@@ -36,7 +36,7 @@ afterEach(() => __setSessionApiForTest(undefined))
 const SAY_HI = [
   { role: 'user', text: 'say hi', id: 'a22cef78-3d77-45db-ac78-ce6ef0813641' },
   { role: 'assistant', text: 'Hi! What would you like to work on?', id: 'msg_011CgNHJwP1X2PvqJbhGmZvy' },
-  { role: 'user', text: 'hi', id: '977fff1a-4bd0-4315-9343-ce47a1ce47a1', sent: true },
+  { role: 'user', text: 'hi', id: '977fff1a-4bd0-4315-9343-ce47a1ce47a1' },
   { role: 'system', event: { type: 'compaction', sessionId: '', failed: false } },
 ]
 
@@ -62,6 +62,6 @@ describe('claude history — who wrote a user line (#2323)', () => {
     __setSessionApiForTest({
       getSessionMessages: async () => [{ type: 'user', uuid: nudge, message: { content: 'Mail arrived for this session' }, origin: { kind: 'channel', server: 'centralu' } }],
     })
-    expect(await readClaudeHistory('s', cwd, 100)).toEqual([{ role: 'user', text: 'Mail arrived for this session', id: nudge, sent: true }])
+    expect(await readClaudeHistory('s', cwd, 100)).toEqual([{ role: 'user', text: 'Mail arrived for this session', id: nudge }])
   })
 })

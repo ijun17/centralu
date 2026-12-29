@@ -1,7 +1,6 @@
-import { describe, expect, it, afterEach, vi } from 'vitest'
+import { describe, expect, it, afterEach } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { isInputId, newInputId } from '@cc/protocol'
-import { RETRY_NOTE, UPDATE_CONTINUE_TEXT } from './input-receipts.js'
 import {
   __setSessionApiForTest,
   AGENT_REPORT_NOT_RECORDED,
@@ -90,7 +89,7 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     ])
   })
 
-  it("gives each line the id its record has, and drops what the CLI wrote where a turn was stopped or a conversation reopened (#1618 review)", async () => {
+  it("gives each line the id its record has, drops what the CLI wrote where a turn was stopped, and marks what it wrote where a conversation was reopened (#1618 review)", async () => {
     const note = '[Centralu] Centralu on this machine was updated while your turn was running. Continue where you stopped.'
     const [first, ours, typed] = [newInputId(), newInputId(), randomUUID()]
     const itself = (text: string, model = '<synthetic>') => ({ type: 'assistant', uuid: randomUUID(), message: { id: `said-${text.length}`, model, content: [{ type: 'text', text }] } })
@@ -108,61 +107,23 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
       ],
     })
     expect(await readClaudeHistory('s', '/p', 100)).toEqual([
-      { role: 'user', text: 'Make ten Bash calls', id: first, sent: true },
+      { role: 'user', text: 'Make ten Bash calls', id: first },
+      { role: 'assistant', text: 'No response requested.', standIn: true },
       { role: 'assistant', text: 'API Error: 529 Overloaded', id: 'said-25' },
       { role: 'assistant', text: 'No response requested.', id: 'said-22' },
-      { role: 'user', text: note, id: ours, sent: true },
+      { role: 'user', text: note, id: ours },
       { role: 'user', text: 'typed in a terminal', id: typed },
     ])
     expect([isInputId(ours), isInputId(randomUUID()), isInputId(undefined)]).toEqual([true, false, false])
   })
 
-  it("knows Centralu's Continue note by its text where the line lacks the id, and says why (#1626 review)", async () => {
-    __setSessionApiForTest({
-      listSessions: async () => [],
-      getSessionMessages: async () => [
-        { type: 'user', uuid: randomUUID(), message: { content: 'Make ten Bash calls' } },
-        { type: 'user', uuid: randomUUID(), message: { content: [{ type: 'text', text: UPDATE_CONTINUE_TEXT }] } },
-        { type: 'user', uuid: randomUUID(), message: { content: 'typed in a terminal' } },
-      ],
-    })
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      expect(await readClaudeHistory('s', '/p', 100)).toMatchObject([
-        { role: 'user', text: 'Make ten Bash calls' },
-        { role: 'user', text: UPDATE_CONTINUE_TEXT, sent: true },
-        { role: 'user', text: 'typed in a terminal' },
-      ])
-      expect(log.mock.calls.flat().join(' ')).toContain('does not keep it')
-      log.mockClear()
-      __setSessionApiForTest({
-        listSessions: async () => [],
-        getSessionMessages: async () => [{ type: 'user', uuid: newInputId(), message: { content: UPDATE_CONTINUE_TEXT } }],
-      })
-      expect(await readClaudeHistory('s', '/p', 100)).toMatchObject([{ role: 'user', text: UPDATE_CONTINUE_TEXT, sent: true }])
-      expect(log).not.toHaveBeenCalled()
-    } finally {
-      log.mockRestore()
-    }
-  })
-
-  it("knows Centralu's Continue note in a Codex thread by its text, as that tool keeps no id of ours (#1626 review)", () => {
-    const out = turnsToHistory([{ items: [{ type: 'userMessage', content: [{ type: 'input_text', text: 'Run the tests' }] }, { type: 'userMessage', content: [{ type: 'input_text', text: UPDATE_CONTINUE_TEXT }] }] }], 10)
-    expect(out).toEqual([{ role: 'user', text: 'Run the tests' }, { role: 'user', text: UPDATE_CONTINUE_TEXT, sent: true }])
-  })
-
-  it("knows the host's retry note after a turn the provider ended for capacity by its text too, in a Codex thread (#1693)", () => {
-    const out = turnsToHistory([{ items: [{ type: 'userMessage', content: [{ type: 'input_text', text: 'Run the tests' }] }, { type: 'userMessage', content: [{ type: 'input_text', text: RETRY_NOTE }] }] }], 10)
-    expect(out).toEqual([{ role: 'user', text: 'Run the tests' }, { role: 'user', text: RETRY_NOTE, sent: true }])
-  })
-
   it("keeps a compaction as a marker, where its summary was, rather than as the person's words (#843)", async () => {
     __setSessionApiForTest({
       listSessions: async () => [],
-      getSessionMessages: async () => [
+      getSessionMessages: async (_id, o) => [
         { type: 'user', message: { role: 'user', content: 'Start the work' } },
         { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'Working on it' }] } },
-        { type: 'system', uuid: 'boundary-1' },
+        ...(o?.includeSystemMessages ? [{ type: 'system', uuid: 'boundary-1' }] : []),
         {
           type: 'user',
           message: {

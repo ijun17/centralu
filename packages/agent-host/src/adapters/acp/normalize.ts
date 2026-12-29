@@ -193,8 +193,8 @@ export class AcpNormalizer {
     const summary = u.summary?.map(blockText).join('') || this.compactions.get(u.compactionId) || ''
     this.compactions.delete(u.compactionId)
     const done: NormalizedEvent = { type: 'activity', sessionId: this.sessionId, activity: null }
-    if (u.status === 'completed') return [done, { type: 'compaction', sessionId: this.sessionId, failed: false, ...(summary ? { reason: firstLine(summary, 300) } : {}) }]
-    if (u.status === 'failed') return [done, { type: 'compaction', sessionId: this.sessionId, failed: true, ...(u.error ? { reason: u.error } : {}) }]
+    if (u.status === 'completed') return [done, { type: 'compaction', sessionId: this.sessionId, id: u.compactionId || undefined, failed: false, ...(summary ? { reason: firstLine(summary, 300) } : {}) }]
+    if (u.status === 'failed') return [done, { type: 'compaction', sessionId: this.sessionId, id: u.compactionId || undefined, failed: true, ...(u.error ? { reason: u.error } : {}) }]
     return [done]
   }
 }

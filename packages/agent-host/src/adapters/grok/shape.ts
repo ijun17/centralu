@@ -41,17 +41,12 @@ export function grokPictures(call: ToolCallFields): string[] {
   return made ? [made.path] : []
 }
 
-const Chunk = z.looseObject({
-  _meta: z.object({ promptId: z.string().optional(), streamStartMs: z.number().optional() }).optional().catch(undefined),
-  update: z.looseObject({ content: z.looseObject({ _meta: z.object({ displayText: z.string() }).optional().catch(undefined) }) }),
-})
-
+const TextId = z.object({ _meta: z.object({ promptId: z.string(), streamStartMs: z.number().default(0) }) }).transform(({ _meta: m }) => `${m.promptId}/${m.streamStartMs}`)
+const Typed = z.looseObject({ _meta: z.object({ displayText: z.string() }) }).transform((c) => ({ ...c, text: c._meta.displayText }))
+const Chunk = z.looseObject({ update: z.looseObject({ content: Typed.or(z.looseObject({})) }) })
 export function readGrokChunk(params: unknown): unknown {
-  const { _meta: turn, update } = Chunk.safeParse(params).data ?? {}
-  if (!update) return params
-  const text = update.content._meta?.displayText
-  const messageId = turn?.promptId || turn?.streamStartMs ? `${turn.promptId ?? ''}/${turn.streamStartMs ?? ''}` : undefined
-  return { ...asObj(params), update: { ...update, messageId, content: text === undefined ? update.content : { ...update.content, text } } }
+  const chunk = Chunk.safeParse(params).data
+  return chunk && { ...chunk, update: { ...chunk.update, messageId: TextId.safeParse(params).data } }
 }
 
 export const grokChildPrompt = (call: ToolCallFields): unknown => (call.kind === 'agent' ? asObj(call.rawInput).prompt : null)
@@ -59,8 +54,7 @@ export const grokChildPrompt = (call: ToolCallFields): unknown => (call.kind ===
 const UseTool = z.looseObject({ variant: z.string().optional(), tool_name: z.string(), tool_input: z.unknown().optional() })
 
 export function grokMcpCall(call: ToolCallFields): McpCall | null {
-  const own = GrokTool.safeParse(call)
-  const tool = own.success ? own.data._meta['x.ai/tool'] : null
+  const tool = GrokTool.safeParse(call).data?._meta['x.ai/tool']
   if (tool?.name !== 'use_tool' || tool.namespace !== 'grok_build') return null
   const used = UseTool.safeParse(call.rawInput)
   const name = used.success ? centraluToolOfName(`mcp__${used.data.tool_name}`) : null
@@ -71,8 +65,7 @@ export function grokMcpCall(call: ToolCallFields): McpCall | null {
 const ListPartial = z.looseObject({ _meta: z.looseObject({ 'x.ai/partial': z.looseObject({ conversations: z.boolean() }) }) })
 
 export function grokListPartial(page: unknown): boolean {
-  const read = ListPartial.safeParse(page)
-  return read.success && read.data._meta['x.ai/partial'].conversations
+  return ListPartial.safeParse(page).data?._meta['x.ai/partial'].conversations === true
 }
 
 const GROK_RATE_LIMITED = -32003
@@ -137,14 +130,14 @@ export function grokTurn(method: string, params: unknown): AgentTurn | null {
 }
 
 const COMPACTION: Readonly<Record<string, string>> = { auto_compact_started: 'in_progress', auto_compact_completed: 'completed', auto_compact_failed: 'failed', auto_compact_cancelled: 'cancelled' }
-const OwnUpdate = z.object({ sessionId: z.string(), update: z.object({ sessionUpdate: z.string(), usage: z.unknown().optional(), error: z.string().optional().catch(undefined) }) })
+const OwnUpdate = z.object({ sessionId: z.string(), _meta: z.object({ eventId: z.string() }).catch({ eventId: '' }), update: z.object({ sessionUpdate: z.string(), usage: z.unknown().optional(), error: z.string().optional().catch(undefined) }) })
 
 export function grokUpdate(params: unknown): ModelAnswer | ReadUpdate {
   const read = OwnUpdate.safeParse(params).data
   if (!read) return null
   const { sessionId, update } = read
   const status = COMPACTION[update.sessionUpdate]
-  if (status) return { sessionId, update: { sessionUpdate: 'compaction_update', compactionId: '', status, summary: undefined, error: update.error } }
+  if (status) return { sessionId, update: { sessionUpdate: 'compaction_update', compactionId: read._meta.eventId, status, summary: undefined, error: update.error } }
   const u = asObj(update.usage)
   const tokens = { inputTokens: tokenCount(u.input_tokens), outputTokens: tokenCount(u.output_tokens), cacheReadTokens: tokenCount(u.cache_read_input_tokens), cacheCreationTokens: tokenCount(u.cache_creation_input_tokens) }
   return update.sessionUpdate === 'response_completed' ? { sessionId, tokens } : null

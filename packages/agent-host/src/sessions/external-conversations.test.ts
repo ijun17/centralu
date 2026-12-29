@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { recordedRowKind, sessionLiveDefaults, type AdapterCapabilities, type ExternalSession, type SessionInfo } from '@cc/protocol'
+import { recordedRowKind, sessionLiveDefaults, type AdapterCapabilities, type ExternalSession, type SessionInfo, type StoredMessage } from '@cc/protocol'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
 import { FakeAcpPeer, type PeerScript } from '../adapters/acp/fake-peer.test-helpers.js'
 import { readClaudeHistory } from '../adapters/claude/history.js'
@@ -227,7 +227,7 @@ it('an imported line is stored under the id the tool gave it, where a live one h
 })
 
 describe('catching up on a turn stored before a line in it was read as a message (#3113)', () => {
-  it('leaves out only a line right before a call it holds, and adds what it missed in between and after', async () => {
+  it('adds what it missed, and once more the short progress lines the rows hold as thinking', async () => {
     store.projects.addProject({ id: 'p1', path: '/p', name: 'p1' })
     const m = storedSession({ tool: 'claude' })
     const call = (callId: string) => ({ type: 'tool_call' as const, sessionId: 'a', callId, summary: { tool: 'Read', title: callId, readOnly: true, paths: [] } })
@@ -251,16 +251,18 @@ describe('catching up on a turn stored before a line in it was read as a message
       { role: 'assistant', text: 'All read.' },
     ]
     const h = host()
-    expect(await externals(h).syncImportedHistory(m, h.adapters.get('claude')!)).toBe(3)
-    const added = store.messages.loadMessages('a', 10).slice(5).map((r) => r.payload)
-    expect(added).toMatchObject([{ text: 'Reading the second file.' }, { callId: 'c2' }, { text: 'All read.' }])
+    expect(await externals(h).syncImportedHistory(m, h.adapters.get('claude')!)).toBe(5)
+    const added = store.messages.loadMessages('a', 20).slice(5).map((r) => r.payload)
+    expect(added).toMatchObject([{ text: 'Reading the first file.' }, { text: 'Reading the second file.' }, { callId: 'c2' }, { text: 'Reading the third file.' }, { text: 'All read.' }])
   })
 })
 
 describe.each([
-  ['a message', 'Only the first one'],
-  ['a message with the words of the ask', 'Fix the test'],
-])('catching up on a turn that was cut after it took in %s (#2792)', (_, words) => {
+  ['a message', 'Only the first one', true],
+  ['a message with the words of the ask', 'Fix the test', true],
+  ['a message, its rows of the agent stored without an id', 'Only the first one', false],
+  ['a message with the words of the ask, its rows of the agent stored without an id', 'Fix the test', false],
+])('catching up on a turn that was cut after it took in %s (#2792)', (_, words, named) => {
   const { files, paths } = realOs()
   const join = paths.path.join
   const CONVERSATION = '7a1d2c3e-0000-4000-8000-000000002358'
@@ -296,13 +298,231 @@ describe.each([
       held.map((line, i) => {
         const h = history[line!]!
         const at = { sessionId: 'a', seq: i + 1, ts: 1 }
-        return h.role === 'system' ? { ...at, role: h.role, kind: recordedRowKind(h.event)!, payload: h.event } : { ...at, role: h.role, kind: 'text', payload: { text: h.text, ...(typeof h.sent === 'object' ? { inputId: h.sent.midTurn } : {}) } }
+        return h.role === 'system' ? { ...at, role: h.role, kind: recordedRowKind(h.event)!, payload: h.event } : { ...at, role: h.role, kind: 'text', payload: { text: h.text, ...(h.role === 'user' ? { inputId: h.id } : named ? { messageId: h.id } : {}) } }
       }),
     )
     listed = [row(CONVERSATION)]
     const h = host()
     await externals(h).syncImportedHistory(m, h.adapters.get('claude')!)
     expect(shown()).toEqual([...new Set([...held, ...TURN.keys()])].map((line) => TURN[line!]))
+  })
+})
+
+describe('catching up by the ids of the lines (#3419)', () => {
+  const mine = (n: number) => `${String(n).repeat(8)}-0000-4000-8000-ce47a1ce47a1`
+  const said = (role: 'user' | 'assistant', text: string, id?: string): HistoryMessage => ({ role, text, id })
+  const text = (role: 'user' | 'assistant', words: string, id?: string) => ({ role, words, id })
+  let sessions = 0
+  const event = (kind: 'marker' | 'tool_call' | 'reasoning', e: object) => ({ role: 'system' as const, kind, e })
+  const caughtUp = async (rows: (ReturnType<typeof text> | ReturnType<typeof event>)[], record: HistoryMessage[]) => {
+    store.projects.addProject({ id: 'p1', path: '/p', name: 'p1' })
+    const id = `s${++sessions}`
+    const m = storedSession({ id, tool: 'claude' })
+    store.messages.appendMessages(rows.map((r, i) => r.role === 'system' ? { sessionId: id, seq: i + 1, ts: 1, role: r.role, kind: r.kind, payload: r.e } : ({ sessionId: id, seq: i + 1, ts: 1, role: r.role, kind: 'text' as const, payload: { text: r.words, ...(r.role === 'user' ? { inputId: r.id } : { messageId: r.id }) } })))
+    listed = [row('x1')]
+    history = record
+    const h = host()
+    await externals(h).syncImportedHistory(m, h.adapters.get('claude')!)
+    return store.messages.loadMessages(id, -1).slice(rows.length).map((r) => (r.payload as { text: string }).text)
+  }
+
+  it('goes on after the text we hold, also when the same words come again later', async () => {
+    const record = [said('user', 'ask', mine(1)), said('assistant', 'done', 'm1'), said('user', 'and the next', 'u2'), said('assistant', 'done', 'm2'), said('user', 'thanks', 'u3')]
+    expect(await caughtUp([text('user', 'ask', mine(1)), text('assistant', 'done', 'm1')], record)).toEqual(['and the next', 'done', 'thanks'])
+  })
+
+  it('adds no second time a message sent during a turn that the record has after the text we hold last', async () => {
+    const record = [said('user', 'ask', mine(1)), said('assistant', 'on it', 'm1'), said('user', 'also this', mine(2)), said('assistant', 'both done', 'm2')]
+    expect(await caughtUp([text('user', 'ask', mine(1)), text('user', 'also this', mine(2)), text('assistant', 'on it', 'm1')], record)).toEqual(['both done'])
+  })
+
+  describe('when the record begins at a compaction that ran outside, as Claude Code’s does', () => {
+    const compacted: HistoryMessage = { role: 'system', event: { type: 'compaction', sessionId: '', id: 'c1', failed: false } }
+    const record = [compacted, said('assistant', 'done', 'm8'), said('user', 'ok', 'u9'), said('assistant', 'done', 'm9')]
+
+    it('adds all of it after a text it no longer holds, whatever words come again', async () => {
+      expect(await caughtUp([text('user', 'ok', mine(1)), text('assistant', 'done', 'm1')], record)).toEqual([undefined, 'done', 'ok', 'done'])
+    })
+
+    it('goes on after a text it still holds, or by words after a row without an id', async () => {
+      expect(await caughtUp([text('user', 'ok', mine(1)), text('assistant', 'done', 'm8')], record)).toEqual(['ok', 'done'])
+      expect(await caughtUp([text('user', 'ask', mine(1)), text('assistant', 'done')], record)).toEqual([])
+    })
+  })
+
+  describe('after a line of ours that the record does not hold', () => {
+    const compaction = (id?: string) => ({ type: 'compaction' as const, sessionId: '', id, failed: false })
+    const compacted: HistoryMessage = { role: 'system', event: compaction('c1') }
+    const outside = [said('user', 'and the next', 'u9'), said('assistant', 'done', 'm9')]
+    const long = Array.from({ length: 350 }, (_, n) => [['user', `ask ${n}`, `u-${n}`], ['assistant', 'done', `m-${n}`]] as const).flat()
+
+    it.each([['a reply that was cut', 'cut-off'], ['a line Centralu wrote', 'centralu-notice-1']])('goes on after the last text both hold, in a long conversation since its compaction: %s', async (_, id) => {
+      const rows = [event('marker', compaction('c1')), ...long.map(([role, words, id]) => text(role, words, id)), text('assistant', 'done', id)]
+      const record = [compacted, ...long.map(([role, words, id]) => said(role, words, id))]
+      expect(await caughtUp(rows, record)).toEqual([])
+      expect(await caughtUp(rows, [...record, ...outside])).toEqual(['and the next', 'done'])
+    })
+
+    it('goes on after the compaction the record begins with when it is the last line we hold', async () => {
+      expect(await caughtUp([text('user', 'ask', mine(1)), text('assistant', 'answer', 'm1'), event('marker', compaction('c1'))], [compacted, ...outside])).toEqual(['and the next', 'done'])
+    })
+
+    it('adds none of the lines again that were stored without an id', async () => {
+      const rows = [event('marker', compaction()), text('user', 'old ask'), text('assistant', 'old answer'), text('user', 'go on', mine(1)), text('assistant', 'I am', 'cut-off')]
+      const record = [compacted, said('user', 'old ask', 'u1'), said('assistant', 'old answer', 'm1'), said('user', 'go on', mine(1)), ...outside]
+      expect(await caughtUp(rows, record)).toEqual([])
+      expect(await caughtUp(rows, record.filter((h) => h.role === 'system' || h.text !== 'go on'))).toEqual([])
+    })
+
+    it('goes by words after a text of Grok that an older Centralu gave an id of its own', async () => {
+      const record = [said('assistant', 'first', 'm1'), said('user', 'go on'), said('assistant', 'second', 'm2'), ...outside]
+      expect(await caughtUp([text('assistant', 'first', 'm1'), text('user', 'go on', mine(1)), text('assistant', 'second', 'acp-1a2b-0')], record)).toEqual(['and the next', 'done'])
+    })
+  })
+
+  it('goes on after a message of the person when no text of the agent is held', async () => {
+    const before = [said('user', 'first', mine(1)), said('assistant', 'said before', 'm1')]
+    const after = [said('user', 'and the next', 'u9'), said('assistant', 'done', 'm9')]
+    expect(await caughtUp([text('user', 'ask', mine(2))], [...before, said('user', 'ask', mine(2)), ...after])).toEqual(['and the next', 'done'])
+    const calls = Array.from({ length: 620 }, (_, n) => event('tool_call', { type: 'tool_call', callId: `c${n}` }))
+    expect(await caughtUp([text('user', 'first', mine(1)), text('assistant', 'said before', 'm1'), text('user', 'ask', mine(2)), ...calls], [...before, said('user', 'ask', mine(2)), ...after])).toEqual(['and the next', 'done'])
+  })
+
+  it('finds a row an older Centralu stored joined by the last of its lines, but only when its words stand nowhere', async () => {
+    const outside = [said('user', 'and the next', 'u9'), said('assistant', 'work 3.', 'm9')]
+    expect(await caughtUp([text('user', 'ask'), text('assistant', 'work 2. work 3.')], [said('user', 'ask'), said('assistant', 'work 2.', 'm1'), said('assistant', 'work 3.', 'm2'), said('user', 'and the next', 'u9'), said('assistant', 'done', 'm9')])).toEqual(['and the next', 'done'])
+    expect(await caughtUp([text('user', 'ask'), text('assistant', 'work 2. work 3.')], [said('user', 'ask'), said('assistant', 'work 2. work 3.', 'm2'), ...outside])).toEqual(['and the next', 'work 3.'])
+  })
+
+  it('adds no error of a turn of ours that is shown as a notice, but one from outside', async () => {
+    const failed = (n: number) => [text('user', `ask ${n}`, mine(n)), event('marker', { type: n === 1 ? 'notice' : 'error', messageId: `e${n}` })]
+    const record = [1, 2, 3].flatMap((n) => [said('user', `ask ${n}`, mine(n)), said('assistant', 'API Error: 529', `e${n}`)])
+    const rows = [text('user', 'hi', mine(4)), text('assistant', 'hello', 'm1'), ...failed(1), ...failed(2), ...failed(3)]
+    const all = [said('user', 'hi', mine(4)), said('assistant', 'hello', 'm1'), ...record]
+    expect(await caughtUp(rows, all)).toEqual([])
+    expect(await caughtUp(rows, [...all, said('user', 'again', 'u9'), said('assistant', 'API Error: 529', 'e9')])).toEqual(['again', 'API Error: 529'])
+  })
+
+  it('adds the answer of which only the thinking is held, though both have one id', async () => {
+    const thinking = event('reasoning', { text: 'hm', messageId: 'm1' })
+    expect(await caughtUp([text('user', 'ask', mine(1)), thinking], [said('user', 'ask', mine(1)), said('assistant', 'the answer', 'm1'), said('user', 'thanks', 'u2')])).toEqual(['the answer', 'thanks'])
+  })
+
+  it('goes on after the line Claude Code wrote itself, which an older Centralu stored, and does not add it again', async () => {
+    const standIn: HistoryMessage = { role: 'assistant', text: 'No response requested.', standIn: true }
+    const record = [said('user', 'ask', 'u1'), said('assistant', 'answer', 'm1'), standIn, said('user', 'and the next', 'u2'), standIn, said('assistant', 'done', 'm2')]
+    expect(await caughtUp([text('user', 'ask'), text('assistant', 'answer'), text('assistant', 'No response requested.')], record.slice(0, 4))).toEqual(['and the next'])
+    expect(await caughtUp([text('user', 'ask', 'u1'), text('assistant', 'answer', 'm1')], record)).toEqual(['and the next', 'done'])
+    expect(await caughtUp([event('marker', { type: 'notice', text: 'mail' })], [said('user', 'mail', mine(1)), ...record.slice(1)])).toEqual(['answer', 'and the next', 'done'])
+  })
+
+  it('goes on after the last text both hold when the words of our last message stand nowhere after it', async () => {
+    const record = [said('user', 'go'), said('user', 'typed'), said('assistant', 'done', 'm1'), said('user', 'outside')]
+    expect(await caughtUp([text('user', 'go', mine(1)), text('user', 'typed'), text('assistant', 'done', 'm1'), text('user', 'go', mine(2))], record)).toEqual(['outside'])
+  })
+
+  it('finds a joined row also when calls follow it, and does not take a compaction for new when only the person is held', async () => {
+    const call: HistoryMessage = { role: 'system', event: { type: 'tool_call', sessionId: '', callId: 'k1', summary: { tool: 'Read', title: 'x', readOnly: true, paths: [] } } }
+    expect(await caughtUp([text('assistant', 'one.two.')], [said('assistant', 'one.', 'm1'), said('assistant', 'two.', 'm2'), said('user', 'outside'), call])).toEqual(['outside', undefined])
+    const compacted: HistoryMessage = { role: 'system', event: { type: 'compaction', sessionId: '', id: 'c1', failed: false } }
+    expect(await caughtUp([text('user', 'ask', mine(1))], [compacted, said('user', 'ask'), said('assistant', 'answer', 'm1')])).toEqual(['answer'])
+  })
+
+  it('goes on after the next line it knows when the record gives the words of the row before otherwise', async () => {
+    const record = [said('user', 'one', 'u1'), said('user', 'two', 'u2'), said('user', 'go on', mine(3)), said('assistant', 'more', 'm3')]
+    expect(await caughtUp([text('user', 'onetwo'), text('user', 'go on', mine(3))], record)).toEqual(['more'])
+  })
+})
+
+describe('catching up on 1,000 conversations cut at any point, half of their texts repeating, a third with a reply that never got into the record', () => {
+  type Line = { who: 'here' | 'typed' | 'agent' | 'event'; h: HistoryMessage; joined?: boolean }
+  const NAMED = { claude: { sent: true, typed: true, compaction: true }, codex: { sent: true, typed: true, compaction: true }, opencode: { sent: false, typed: true, compaction: null }, grok: { sent: false, typed: false, compaction: true }, antigravity: { sent: false, typed: false, compaction: null } }
+  const LOSING = { claude: { byWordsAlone: [25, 25, 25, 26], now: [2, 8, 11, 27] }, codex: { byWordsAlone: [25, 25, 25, 26], now: [0, 7, 4, 23] }, opencode: { byWordsAlone: [32, 32, 32, 33], now: [9, 10, 12, 29] }, grok: { byWordsAlone: [26, 26, 26, 26], now: [3, 3, 8, 23] }, antigravity: { byWordsAlone: [27, 27, 27, 30], now: [5, 6, 9, 25] } }
+  const ROWS = ['all with an id', 'the older ones without', 'some without', 'all without'] as const
+  const REPEATING = ['ok', 'go on', 'done', 'yes']
+
+  const conversation = (seed: number, vendor: (typeof NAMED)[keyof typeof NAMED], rows: (typeof ROWS)[number]) => {
+    let x = seed
+    const below = (n: number): number => {
+      x = (x + 0x6d2b79f5) | 0
+      let t = Math.imul(x ^ (x >>> 15), 1 | x)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) % n
+    }
+    const record: Line[] = []
+    const says = (who: 'here' | 'typed' | 'agent', joined = false) => {
+      const n = record.length
+      const id = who === 'agent' ? `m${n}` : who === 'here' && vendor.sent ? `${String(n).padStart(8, '0')}-0000-4000-8000-ce47a1ce47a1` : vendor.typed ? `u${n}` : undefined
+      record.push({ who, joined, h: { role: who === 'agent' ? 'assistant' : 'user', text: below(2) ? REPEATING[below(4)]! : `${who} ${n}`, id } })
+    }
+    const event = (e: object) => record.push({ who: 'event', h: { role: 'system', event: { sessionId: '', ...e } as Extract<HistoryMessage, { role: 'system' }>['event'] } })
+    const calls = () => {
+      for (let left = below(3); left > 0; left--) {
+        const callId = `c${record.length}`
+        event({ type: 'tool_call', callId, summary: { tool: 'Read', title: 'x', paths: [] } })
+        event({ type: 'tool_result', callId, ok: true, summary: '' })
+      }
+    }
+    const turns = (count: number, here: boolean) => {
+      for (; count > 0; count--) {
+        const who = here && below(3) ? 'here' : 'typed'
+        says(who)
+        if (!below(8)) continue
+        if (below(4)) says('agent')
+        calls()
+        if (!below(4)) says(who, true)
+        if (vendor.compaction !== null && !below(6)) event({ type: 'compaction', id: `k${record.length}`, failed: false })
+        if (below(4)) says('agent')
+      }
+    }
+    turns(1 + below(4), true)
+    const cut = record.length - (below(2) ? below(Math.min(4, record.length)) : 0)
+    turns(1 + below(3), false)
+    const held = record.filter((l, i) => i < cut || l.who === 'here')
+    for (let i = 2; i < held.length; i++) if (held[i]!.who === 'here' && held[i]!.joined && below(2)) held.splice(i - 1, 2, held[i]!, held[i - 1]!)
+    const older = below(held.length + 1)
+    const stored = held.map(({ who, h }, i): StoredMessage => {
+      const bare = rows === 'all without' || (rows === 'the older ones without' && i < older) || (rows === 'some without' && !below(3))
+      const at = { sessionId: 'a', seq: i + 1, ts: 1, role: h.role }
+      if (h.role === 'system') return { ...at, kind: recordedRowKind(h.event)!, payload: bare && h.event.type === 'compaction' ? { ...h.event, id: undefined } : h.event }
+      const named = who === 'agent' ? { messageId: h.id } : { inputId: who === 'here' && !vendor.sent ? `${String(i).padStart(8, '9')}-0000-4000-8000-ce47a1ce47a1` : h.id }
+      return { ...at, kind: 'text', payload: { text: h.text, ...(bare && who !== 'here' ? {} : named) } }
+    })
+    if (seed % 3 === 0) stored.push({ sessionId: 'a', seq: stored.length + 1, ts: 1, role: 'assistant', kind: 'text', payload: { text: seed % 2 && rows !== 'all without' ? 'done' : 'I was', messageId: 'cut-off' } })
+    return { record: record.map((l) => l.h), stored, missing: record.filter((l) => !held.includes(l)).map((l) => l.h) }
+  }
+
+  const eventLabel = (e: { type: string; callId?: string }) => (e.callId === undefined ? e.type : `${e.type} ${e.callId}`)
+  const labelOf = (h: HistoryMessage) => (h.role === 'system' ? eventLabel(h.event) : `${h.role} ${h.text}`)
+  const labelOfRow = (r: StoredMessage) => (r.kind === 'text' ? `${r.role} ${(r.payload as { text: string }).text}` : eventLabel(r.payload as { type: string; callId?: string }))
+
+  it.each(Object.entries(NAMED).map(([tool, vendor], at) => ({ tool, vendor, at, ...LOSING[tool as keyof typeof NAMED] })))('$tool: no line twice, and of 50 the ones that lose a line are $now (by words alone: $byWordsAlone)', async ({ vendor, at, byWordsAlone, now }) => {
+    store.projects.addProject({ id: 'p1', path: '/p', name: 'p1' })
+    const h = host()
+    const losing: number[] = []
+    for (const rows of ROWS) {
+      let losingHere = 0
+      for (let n = 0; n < 50; n++) {
+        const c = conversation(at * 1000 + n, vendor, rows)
+        const id = `${rows} ${n}`
+        const m = storedSession({ id, tool: 'claude' })
+        store.messages.appendMessages(c.stored.map((r) => ({ ...r, sessionId: id })))
+        listed = [row('x1')]
+        history = c.record
+        await externals(h).syncImportedHistory(m, h.adapters.get('claude')!)
+        const missing = c.missing.map(labelOf)
+        const twice = store.messages.loadMessages(id, 500).slice(c.stored.length).map(labelOfRow).filter((l) => {
+          const place = missing.indexOf(l)
+          if (place >= 0) missing.splice(place, 1)
+          return place < 0
+        })
+        expect(twice, id).toEqual(rows === 'all with an id' ? [] : twice.filter((l) => l === 'compaction').slice(0, 1))
+        if (missing.length > 0) losingHere++
+      }
+      losing.push(losingHere)
+    }
+    expect(losing).toEqual(now)
+    for (const kind of [0, 1, 2]) expect(losing[kind]).toBeLessThan(byWordsAlone[kind]!)
   })
 })
 

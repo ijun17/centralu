@@ -1,6 +1,6 @@
 import type { SessionStarts } from './port.js'
 import type { SessionAccess } from './session-access.js'
-import { importedSessionIds, oneLineText, recordedRowKind, errorMessage } from '@cc/protocol'
+import { importedSessionIds, isInputId, oneLineText, recordedRowKind, errorMessage } from '@cc/protocol'
 import { remember } from './folder-cache.js'
 import type { ExternalSession, SessionInfo, StoredMessage, ToolName } from '@cc/protocol'
 import type { AgentAdapter, HistoryMessage } from '../adapters/contract.js'
@@ -10,6 +10,7 @@ import type { SessionCore } from './session-core.js'
 import type { SessionsModules } from './other-modules.js'
 import { holdsConversation } from './session-facts.js'
 import { isObj } from '../kernel/json-value.js'
+import { payloadText } from './transcript-view.js'
 
 const HISTORY_LIMIT = 200
 
@@ -17,7 +18,7 @@ const SYNC_LIMIT = 600
 
 const externalSyncedKey = (sessionId: string) => `external_synced:${sessionId}`
 
-const ownNote = (h: HistoryMessage): boolean => h.role === 'user' && isCentraluNote(h.text)
+const ownNote = (h: HistoryMessage): boolean => h.role !== 'system' && (h.standIn === true || (h.role === 'user' && isCentraluNote(h.text)))
 
 function historyRow(sessionId: string, seq: number, h: HistoryMessage, fallbackTs: number): StoredMessage {
   const ts = h.ts ?? fallbackTs
@@ -28,11 +29,53 @@ function historyRow(sessionId: string, seq: number, h: HistoryMessage, fallbackT
   return { sessionId, seq, role: h.role, kind: 'text', payload: { text: h.text, ...(h.role === 'user' ? { transcript: true, inputId: h.id } : { messageId: h.id }) }, ts }
 }
 
-function eventKey(row: StoredMessage): string | null {
-  const p = row.payload as { type?: string; failed?: boolean; callId?: string } | null
-  if (row.kind === 'marker') return p?.type === 'compaction' && !p.failed ? 'compaction' : null
-  if (row.kind === 'tool_call' || row.kind === 'tool_result') return `${row.kind}:${p?.callId ?? ''}`
-  return null
+function lineId(row: StoredMessage): string | undefined {
+  const p = isObj(row.payload) ? row.payload : {}
+  const id = row.kind === 'text' ? (p.messageId ?? p.inputId) : row.kind === 'marker' ? (p.messageId ?? p.id) : p.callId
+  return typeof id === 'string' && !id.startsWith('acp-') ? `${row.kind === 'marker' && p.messageId ? 'text' : row.kind}:${id}` : undefined
+}
+
+const isSentHere = (h: HistoryMessage): boolean => h.role === 'user' && (isCentraluNote(h.text) || isInputId(h.id))
+
+type Compared = ReturnType<typeof compared>
+function compared(stored: readonly StoredMessage[], history: readonly HistoryMessage[]) {
+  const held = new Set(stored.map(lineId))
+  const ids = history.map((h) => lineId(historyRow('', 0, h, 0)) ?? '')
+  const marksAPlace = (h: HistoryMessage, i: number) => h.role === 'assistant' || (i === 0 && h.role === 'system')
+  return { stored, history, held, ids, afterHeld: history.findLastIndex((h, i) => held.has(ids[i]) && marksAPlace(h, i)) + 1 }
+}
+
+function beginsAtACompactionAfterOurs({ stored, held, ids }: Compared): boolean {
+  const said = stored.filter((r) => r.kind === 'text' && r.role === 'assistant')
+  return ids[0]?.startsWith('marker:') === true && said.length > 0 && said.every(lineId) && !ids.some((id) => held.has(id))
+}
+
+function textToFindByWords({ stored, ids, afterHeld }: Compared): StoredMessage | undefined {
+  const heldAt = stored.findLastIndex((r) => afterHeld > 0 && lineId(r) === ids[afterHeld - 1])
+  const neverRecorded = (r: StoredMessage) => afterHeld > 0 && r.role === 'assistant' && lineId(r) !== undefined
+  return stored.slice(heldAt + 1).findLast((r) => r.kind === 'text' && !ids.includes(lineId(r) ?? 'none') && !neverRecorded(r))
+}
+
+function firstNewById({ history, ids, held, afterHeld }: Compared): number {
+  if (afterHeld > 0) return afterHeld
+  const firstHeld = ids.findIndex((id) => held.has(id))
+  return firstHeld >= 0 ? firstHeld : history.findLastIndex(isSentHere) + 1 || history.length
+}
+
+function firstNewByWords({ history, afterHeld }: Compared, row: StoredMessage): number {
+  const words = payloadText(row.payload).trim()
+  const said = history.map((h, i) => (h.role === 'system' || i < afterHeld ? '' : h.text.trim()))
+  const wasJoined = !lineId(row) && !said.includes(words)
+  const at = said.findLastIndex((text) => text && (wasJoined ? words.endsWith(text) : text === words))
+  return at + 1 || afterHeld || history.length
+}
+
+function linesNotHeld(stored: readonly StoredMessage[], history: readonly HistoryMessage[]): HistoryMessage[] {
+  if (stored.length === 0) return history.filter((h) => !ownNote(h))
+  const c = compared(stored, history)
+  const row = textToFindByWords(c)
+  const from = beginsAtACompactionAfterOurs(c) ? 0 : row ? firstNewByWords(c, row) : firstNewById(c)
+  return history.filter((h, i) => i >= from && !c.held.has(c.ids[i]) && !ownNote(h) && !isSentHere(h))
 }
 
 const OWN_TURN_SLACK_MS = 10_000
@@ -136,57 +179,7 @@ export class ExternalConversations {
       return 0
     }
 
-    const stored = this.host.store.messages.loadMessages(info.id, SYNC_LIMIT)
-    const midTurn = new Set<unknown>(history.map((h) => h.role === 'user' && typeof h.sent === 'object' && h.sent.midTurn))
-    const ours = stored.filter((r) => !isObj(r.payload) || !midTurn.has(r.payload.inputId))
-    if (stored.length > 0) history = history.filter((h) => h.role !== 'user' || typeof h.sent !== 'object')
-    const lastMessageText = (): string | undefined => {
-      const parts: string[] = []
-      for (let i = ours.length - 1; i >= 0; i--) {
-        const r = ours[i]!
-        if (r.kind !== 'text') {
-          if (parts.length > 0) break
-          continue
-        }
-        const t = (r.payload as { text?: string }).text ?? ''
-        if (r.role !== 'assistant') return parts.length > 0 ? parts.join('') : t
-        parts.unshift(t)
-      }
-      return parts.length > 0 ? parts.join('') : undefined
-    }
-    const lastText = lastMessageText()?.trim()
-
-    const said = lastText ? history.findLastIndex((h) => h.role !== 'system' && h.text.trim() === lastText) : -1
-    const wrote = history.findLastIndex((h) => h.role === 'user' && h.sent === true)
-    let start = -1
-    if (ours.length === 0) start = 0
-    else if (said >= 0 || (!lastText && wrote >= 0)) start = Math.max(said, wrote) + 1
-    if (start < 0 || start >= history.length) {
-      mark()
-      return 0
-    }
-
-    const known = new Map<string, number>()
-    let trailing = true
-    for (let i = ours.length - 1; i >= 0; i--) {
-      if (ours[i]!.kind === 'text') trailing = false
-      const key = eventKey(ours[i]!)
-      if (key && (key !== 'compaction' || trailing)) known.set(key, (known.get(key) ?? 0) + 1)
-    }
-    let end = start
-    while (history[end]?.role === 'system') end++
-    const introducesHeldCall = (at: number): boolean => {
-      const next = history[at + 1]
-      return history[at]?.role === 'assistant' && next?.role === 'system' && next.event.type === 'tool_call' && known.has(`tool_call:${next.event.callId}`)
-    }
-    const fresh = history.slice(start).filter((h, i) => {
-      if (ownNote(h) || introducesHeldCall(start + i)) return false
-      const key = eventKey(historyRow(info.id, 0, h, 0))
-      const left = key && (key !== 'compaction' || start + i < end) ? (known.get(key) ?? 0) : 0
-      if (!key || left === 0) return true
-      known.set(key, left - 1)
-      return false
-    })
+    const fresh = linesNotHeld(this.host.store.messages.loadMessages(info.id, SYNC_LIMIT), history)
     if (fresh.length === 0) {
       mark()
       return 0

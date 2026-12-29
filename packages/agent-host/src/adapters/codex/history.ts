@@ -2,7 +2,6 @@ import type { ExternalSessionSummary, HistoryMessage } from '../contract.js'
 import { finite, trimmed } from '../../kernel/json-value.js'
 import { countsAsLine, HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
 import { cleanTitle, stripInjectedBlocks } from '../history-text.js'
-import { isCentraluNote } from '../input-receipts.js'
 import { normalizeNotification } from './normalize.js'
 import { folderForms } from './launch-config.js'
 import { withCodexClient } from './short-lived.js'
@@ -155,7 +154,7 @@ function itemToMessages(item: unknown, ts?: number): HistoryMessage[] {
   }
   if (it.type === 'userMessage') {
     const text = stripInjectedBlocks(userInputText(it.content))
-    return text ? [{ role: 'user', text, ts, id: trimmed(it.clientId) ?? trimmed(it.id), ...(isCentraluNote(text) ? { sent: true as const } : {}) }] : []
+    return text ? [{ role: 'user', text, ts, id: trimmed(it.clientId) ?? trimmed(it.id) }] : []
   }
   const live = (method: string) => normalizeNotification(HISTORY_SESSION, { method, params: { item: it } })
   return historyEvents([...live('item/started'), ...live('item/completed')], ts)
