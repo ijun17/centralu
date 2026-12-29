@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BACKGROUND_TASK_LABEL, CONTEXT_FILLING_LABEL, STOP_NOT_CONFIRMED_LABEL, UPDATE_LABEL, type NormalizedEvent, type StoredMessage } from '@cc/protocol'
+import { AGENT_UPDATE_LABEL, BACKGROUND_TASK_LABEL, COMPACT_LABELS, DEPRECATION_LABEL, SIGN_IN_REFRESH_LABEL, STOP_NOT_CONFIRMED_LABEL, UPDATE_LABEL, type NormalizedEvent, type StoredMessage } from '@cc/protocol'
 import { appendChat, bumpChatKeysAbove, mailIdsIn, messagesToChat, nextChatKey, type ChatItem, type NoticeLine } from './transcript.js'
 import { mergePage } from './historyPages.js'
 
@@ -24,13 +24,39 @@ describe('the line of a mail the session sent (#2985)', () => {
   })
 })
 
-describe("Centralu's notices that fold: the context is filling up, a background task ended, Centralu was updated (#3099, #3424)", () => {
-  it('are known by their label, live and stored, and no other notice is', () => {
-    const folding = [CONTEXT_FILLING_LABEL, BACKGROUND_TASK_LABEL, UPDATE_LABEL]
-    const standing = ['compaction', 'stopped', 'restart', 'agent update', STOP_NOT_CONFIRMED_LABEL, undefined]
-    const notices = [...[...folding, ...standing].map((label) => ['Centralu', label]), ...folding.map((label) => ['Hook', label])].map(([from, label], i) => ({ type: 'notice', level: 'info', from, label, text: 'About 60% full.', seq: i + 1 }))
-    const stored = messagesToChat(notices.map((n) => row(n.seq, 'marker', { ...n, sessionId: 's' })))
-    for (const items of [feed(notices), stored]) expect(items.map((i) => (i as { notice: NoticeLine }).notice.folds)).toEqual(notices.map((_, i) => ['in turn', 'in turn', 'new turn'][i]))
+describe('the notices that fold: over, and nothing asked of the person (#3099, #3424, #3427)', () => {
+  const theirs = 'centralu'
+  const cases: [from: string, label: string | undefined, folds: NoticeLine['folds'], over?: object][] = [
+    ['Centralu', COMPACT_LABELS.contextFilling, 'in turn', { audience: theirs }],
+    ['Centralu', BACKGROUND_TASK_LABEL, 'in turn'],
+    ['Centralu', BACKGROUND_TASK_LABEL, 'in turn', { level: 'warning' }],
+    ['Centralu', UPDATE_LABEL, 'new turn'],
+    ['Centralu', COMPACT_LABELS.stepAfter, 'new turn', { audience: theirs }],
+    ['Centralu', COMPACT_LABELS.refused, 'new turn', { audience: theirs }],
+    ['Centralu', COMPACT_LABELS.wentOnAfterRestart, 'new turn', { audience: theirs }],
+    ['Centralu', COMPACT_LABELS.restarted, 'new turn', { audience: theirs }],
+    ['Centralu', AGENT_UPDATE_LABEL, 'new turn'],
+    ['Codex', DEPRECATION_LABEL, 'in turn', { level: 'warning', audience: theirs }],
+    ['Claude Code', SIGN_IN_REFRESH_LABEL, 'new turn', { audience: theirs }],
+    ['Centralu', COMPACT_LABELS.stepNotSent, undefined, { audience: theirs }],
+    ['Centralu', COMPACT_LABELS.refusedStepLost, undefined, { audience: theirs }],
+    ['Centralu', AGENT_UPDATE_LABEL, undefined, { level: 'warning' }],
+    ['Codex', DEPRECATION_LABEL, undefined, { level: 'warning', audience: 'you' }],
+    ['Codex', DEPRECATION_LABEL, undefined, { level: 'warning' }],
+    ['Codex', 'MCP server', undefined, { level: 'warning', audience: theirs }],
+    ['Codex', 'config warning', undefined, { level: 'warning', audience: 'you' }],
+    ['Claude Code', 'model switch', undefined, { level: 'warning' }],
+    ['Hook', UPDATE_LABEL, undefined, { audience: 'you' }],
+    ['Centralu', STOP_NOT_CONFIRMED_LABEL, undefined, { level: 'warning' }],
+    ['Centralu', 'continue', undefined, { level: 'warning' }],
+    ['Centralu', 'restart', undefined],
+    ['Centralu', 'compaction', undefined],
+    ['Centralu', undefined, undefined],
+  ]
+
+  it.each(cases)('%s · %s: %s %o, live and stored', (from, label, folds, over) => {
+    const notice = { type: 'notice', level: 'info', from, label, text: 'Said once.', seq: 1, ...over }
+    for (const items of [feed([notice]), messagesToChat([row(1, 'marker', { ...notice, sessionId: 's' })])]) expect((items[0] as { notice: NoticeLine }).notice.folds).toBe(folds)
   })
 })
 

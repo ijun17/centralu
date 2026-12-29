@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COMPACT_GROWTH_TOKENS, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
+import { COMPACT_GROWTH_TOKENS, COMPACT_LABELS, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import type { SessionToolCalls } from '../../adapters/contract.js'
 import { managerWorld, projectDirs } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
-import { COMPACT_LABELS, IDLE_COMPACT_MINUTES, type SelfCompaction, THEN_KEEP_MS, THEN_QUEUE_MAX_MS, THEN_SETTLE_MS, WARN_COMPACT_CYCLES_PER_HOUR } from './self-compaction.js'
+import { IDLE_COMPACT_MINUTES, type SelfCompaction, THEN_KEEP_MS, THEN_QUEUE_MAX_MS, THEN_SETTLE_MS, WARN_COMPACT_CYCLES_PER_HOUR } from './self-compaction.js'
 import { compactAnswer, world } from './self-compaction.test-helpers.js'
 import { MINUTE_MS } from '../../kernel/time-constants.js'
 

@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { APP_SERVER_PREFIX, RESERVED_NAME_PREFIX } from '@cc/protocol'
+import { APP_SERVER_PREFIX, DEPRECATION_LABEL, RESERVED_NAME_PREFIX } from '@cc/protocol'
 import { familyOf } from '../../os.js'
 import { tildePath } from '../../os/rules.js'
 
@@ -15,7 +15,7 @@ export type NoticeWords = {
 const LABELS = {
   configWarning: 'config warning',
   warning: 'warning',
-  deprecationNotice: 'deprecation',
+  deprecationNotice: DEPRECATION_LABEL,
   guardianWarning: 'auto-review warning',
   'model/rerouted': 'model rerouted',
   mcpStartup: 'MCP server',

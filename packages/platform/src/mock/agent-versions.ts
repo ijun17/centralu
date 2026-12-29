@@ -1,5 +1,5 @@
 import type { AgentVersions, SleepPolicy } from '@cc/protocol/client'
-import { atRest, runsOlderCli } from '@cc/protocol/client'
+import { AGENT_UPDATE_LABEL, atRest, runsOlderCli } from '@cc/protocol/client'
 import type { HostCalls } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { SessionStore } from './session-store.js'
@@ -41,7 +41,7 @@ export class AgentVersionsMock {
         this.sessionsMock.restarted.push(s.id)
         this.emit({ type: 'agent_version', sessionId: s.id, version: to })
         const label = this.toolsMock.detected.find((t) => t.name === s.tool)?.label ?? s.tool
-        this.emit({ type: 'notice', sessionId: s.id, level: 'info', from: 'Centralu', label: 'agent update', text: `${label} restarted on ${to} (was ${from}). The conversation continues.` })
+        this.emit({ type: 'notice', sessionId: s.id, level: 'info', from: 'Centralu', label: AGENT_UPDATE_LABEL, text: `${label} restarted on ${to} (was ${from}). The conversation continues.` })
         restarted.push(s.id)
       }
       return { restarted, busy }
