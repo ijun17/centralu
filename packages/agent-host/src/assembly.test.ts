@@ -4,7 +4,7 @@ import { ToolSignIn } from './adapters/core/sign-in.js'
 import { assemble, link } from './assembly.js'
 import { hostDeps, linkedAs } from './assembly.test-helpers.js'
 import { acquireInstanceLock } from './dev-services/instance-lock.js'
-import { PROGRAMS_DOC, enterHost, startDocumentedProgram } from './lifecycle/host-process.test-helpers.js'
+import { programsDoc, enterHost, startDocumentedProgram } from './lifecycle/host-process.test-helpers.js'
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { Store } from './dev-services/store.js'
 import type { HostToken } from './elevation.js'
@@ -313,7 +313,7 @@ it('two windows that allow and revoke at once lose nothing, and both hear of it;
 })
 
 it('keeps for programs what their document names', () => {
-  const names = [...PROGRAMS_DOC.matchAll(/^\| `([\w.]+)` \|/gm)].map((m) => m[1]!)
+  const names = [...programsDoc().matchAll(/^\| `([\w.]+)` \|/gm)].map((m) => m[1]!)
   expect(names).toHaveLength(8)
   const events = ['message_delta', 'turn_complete', 'state_change']
   for (const name of names) expect(name in RpcMethods || events.includes(name), name).toBe(true)

@@ -128,11 +128,11 @@ export async function enterHost(port: number, token: string, more: object = {}) 
   return { ws, frames, call, closed }
 }
 
-export const PROGRAMS_DOC = readFileSync(new URL('../../../../docs/programs.md', import.meta.url), 'utf8')
+export const programsDoc = () => readFileSync(new URL('../../../../docs/programs.md', import.meta.url), 'utf8')
 
 export function startDocumentedProgram(dir: string, key: string, session: string) {
   const file = join(dir, 'program.mjs')
-  writeFileSync(file, /```js\n([\s\S]*?)```/.exec(PROGRAMS_DOC)![1]!)
+  writeFileSync(file, /```js\n([\s\S]*?)```/.exec(programsDoc())![1]!)
   const child = spawn(process.execPath, [file, session], { env: { ...process.env, CC_DATA_DIR: dir, CENTRALU_KEY: key }, stdio: 'pipe' })
   const said: string[] = []
   for (const out of [child.stdout, child.stderr]) createInterface({ input: out }).on('line', (line) => said.push(line))
