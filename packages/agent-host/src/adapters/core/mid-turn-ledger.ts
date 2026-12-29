@@ -3,8 +3,8 @@ import { INTERRUPTED_BY_TOOL, type EventSink, type InputObserver, type InputRepo
 import { InputReceipts, type InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
 import { noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotConfirmed, stopNotEnded } from '../session-kit.js'
-import { STOP_CONFIRM_MS } from './ledger.js'
 import type { MidTurnInput, MidTurnWire, ToolTurnEnding } from './seam.js'
+import { STOP_CONFIRM_MS, StopWait } from './stop-wait.js'
 
 const TURNS_KEPT = 8
 
@@ -14,8 +14,6 @@ const keep = (list: string[], id: string): void => {
 }
 
 const trackedOf = (inputs: readonly MidTurnInput[]) => inputs.flatMap((i) => (i.receipt ? [i.receipt] : []))
-
-type StopWait = { bound: ReturnType<typeof setTimeout> | undefined; late: boolean; asks: number }
 
 export const inputIdsOf = (inputs: readonly MidTurnInput[]) => inputs.flatMap((i) => i.receipt?.id ?? i.name ?? [])
 
@@ -241,21 +239,14 @@ export class MidTurnLedger {
   }
 
   private awaitStop(): StopWait {
-    const current = this.stopWait
-    if (current && !current.late) return current
-    const wait: StopWait = current ?? { late: false, asks: 0, bound: undefined }
-    wait.late = false
-    wait.bound = setTimeout(() => {
-      wait.late = true
+    this.stopWait ??= new StopWait(this.wire.stopConfirmMs ?? STOP_CONFIRM_MS, () => {
       if (!this.closed) this.emit(stopNotEnded(this.sessionId, this.wire.label))
-    }, this.wire.stopConfirmMs ?? STOP_CONFIRM_MS)
-    wait.bound.unref?.()
-    this.stopWait = wait
-    return wait
+    })
+    return this.stopWait.arm()
   }
 
   private endStopWait(): void {
-    if (this.stopWait) clearTimeout(this.stopWait.bound)
+    this.stopWait?.end()
     this.stopWait = null
   }
 

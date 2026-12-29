@@ -4,9 +4,8 @@ import { INTERRUPTED_BY_TOOL, type AgentProcess, type AgentSpawnSpec, type Event
 import { InputReceipts } from '../input-receipts.js'
 import { noTurnFrom, QUEUED_AT_CLOSE, QUEUED_AT_STOP, stopNotEnded } from '../session-kit.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
+import { STOP_CONFIRM_MS, StopWait } from './stop-wait.js'
 import { startToolProcess, stopToolProcess, type ToolStart } from './tool-process.js'
-
-export const STOP_CONFIRM_MS = 10_000
 
 type Phase = 'opening' | 'ready' | 'closed'
 
@@ -14,8 +13,7 @@ type Queued = { input: TurnInput; named: string | null; read?: true }
 
 type Turn = {
   inputs: Queued[]
-  stopAsked: boolean
-  stopTimer?: ReturnType<typeof setTimeout>
+  stop?: StopWait
 }
 
 const ended = (proc: AgentProcess): boolean => proc.exitCode !== null || proc.signalCode != null
@@ -95,7 +93,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
 
   private returned(id: string): void {
     if (this.phase === 'closed') return
-    this.dropQueue(this.turn?.stopAsked ? QUEUED_AT_STOP : noTurnFrom(this.wire.label), false, this.queue.filter((q) => q.input.id === id))
+    this.dropQueue(this.stopping() ? QUEUED_AT_STOP : noTurnFrom(this.wire.label), false, this.queue.filter((q) => q.input.id === id))
     this.drain()
   }
 
@@ -109,7 +107,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   }
 
   stopping(): boolean {
-    return this.turn?.stopAsked === true
+    return this.turn?.stop !== undefined
   }
 
   send(text: string, opts?: { id?: string; compact?: boolean; attachments?: readonly Attachment[] }): void {
@@ -157,7 +155,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   }
 
   private begin(inputs: Queued[]): Turn {
-    const turn: Turn = { inputs, stopAsked: false }
+    const turn: Turn = { inputs }
     this.turn = turn
     this.startInputs = namesOf(inputs)
     try {
@@ -176,7 +174,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   private handleOf(turn: Turn): RunningTurn {
     return {
       get stopAsked() {
-        return turn.stopAsked
+        return turn.stop !== undefined
       },
       end: (ending, events) => this.endTurn(turn, ending, events),
     }
@@ -189,22 +187,17 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   interrupt(): void {
     const turn = this.turn
     if (!turn || this.phase !== 'ready') return
-    turn.stopAsked = true
+    turn.stop ??= new StopWait(this.stopConfirmMs, () => this.emit(stopNotEnded(this.sessionId, this.wire.label)))
+    turn.stop.arm()
     this.dropQueue(QUEUED_AT_STOP)
     this.wire.takeBack?.()
     this.wire.interrupt?.()
     this.wire.releaseCards()
-    if (!turn.stopTimer) {
-      turn.stopTimer = setTimeout(() => {
-        if (this.turn === turn) this.emit(stopNotEnded(this.sessionId, this.wire.label))
-      }, this.stopConfirmMs)
-      turn.stopTimer.unref?.()
-    }
   }
 
   private endTurn(turn: Turn, ending: TurnEnding, events?: () => readonly NormalizedEvent[]): void {
     if (this.turn !== turn || this.phase === 'closed') return
-    if (turn.stopTimer) clearTimeout(turn.stopTimer)
+    turn.stop?.end()
     this.wire.turnOver()
     this.wire.releaseCards()
     const inputs = namesOf(turn.inputs)
@@ -219,8 +212,8 @@ export class CoreSession<W extends ToolWire = ToolWire> {
         this.receipts.complete(ids)
         break
       case 'interrupted':
-        this.emit({ type: 'state_change', sessionId, state: 'waiting_input', reason: turn.stopAsked ? 'interrupted' : INTERRUPTED_BY_TOOL })
-        if (turn.stopAsked) this.receipts.fail(ids, new Error('The parent note was stopped before it finished'))
+        this.emit({ type: 'state_change', sessionId, state: 'waiting_input', reason: turn.stop ? 'interrupted' : INTERRUPTED_BY_TOOL })
+        if (turn.stop) this.receipts.fail(ids, new Error('The parent note was stopped before it finished'))
         else this.receipts.complete(ids)
         break
       case 'failed':
@@ -242,7 +235,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     this.phase = 'closed'
     this.wire.releaseCards()
     this.turn = null
-    if (turn?.stopTimer) clearTimeout(turn.stopTimer)
+    turn?.stop?.end()
     const failure = new Error(`${this.wire.label} exited${code === null ? '' : ` (code ${code})`}`)
     if (turn) {
       this.wire.turnOver()
@@ -270,7 +263,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     this.turn = null
     if (turn) {
       this.wire.turnOver('Centralu stopped this session while the call ran')
-      if (turn.stopTimer) clearTimeout(turn.stopTimer)
+      turn.stop?.end()
     }
     try {
       if (open) await this.wire.close({ turnRunning: turn !== null }).catch(() => {})

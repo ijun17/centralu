@@ -254,7 +254,7 @@ describe('the ledger against its model', () => {
 })
 
 describe('the ledger, case by case', () => {
-  it('says a Stop the tool has not acted on, once its bound has passed, and nothing for one it ended in time', async () => {
+  it('says a Stop the tool has not acted on, once its bound has passed, again when it is pressed again, and nothing for one it ended in time', async () => {
     const w = world({ stopConfirmMs: 5 })
     await w.session.ready
     w.session.send('a')
@@ -262,13 +262,16 @@ describe('the ledger, case by case', () => {
     w.session.interrupt()
     await new Promise((r) => setTimeout(r, 40))
     expect(w.events.filter((e) => e.type === 'notice')).toHaveLength(1)
+    w.session.interrupt()
+    await new Promise((r) => setTimeout(r, 40))
+    expect(w.events.filter((e) => e.type === 'notice')).toHaveLength(2)
     w.wire.end({ how: 'interrupted' })
     w.session.send('b')
     w.session.interrupt()
     w.wire.end({ how: 'interrupted' })
     await new Promise((r) => setTimeout(r, 40))
-    expect(w.events.filter((e) => e.type === 'notice')).toHaveLength(1)
-    expect(w.wire.log.filter((l) => l === 'interrupt')).toHaveLength(3)
+    expect(w.events.filter((e) => e.type === 'notice')).toHaveLength(2)
+    expect(w.wire.log.filter((l) => l === 'interrupt')).toHaveLength(4)
     await w.session.dispose()
   })
 
