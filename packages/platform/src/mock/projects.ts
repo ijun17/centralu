@@ -90,7 +90,7 @@ export class ProjectsMock {
       const at = this.projectStore.list.findIndex((x) => x.id === projectId)
       const current = this.projectStore.list[at]
       if (!current) throw projectNotFound(projectId)
-      const other = this.projectStore.list.find((p) => p.path === path && p.machine === current.machine)
+      const other = this.projectStore.list.find((p) => p.id !== projectId && p.path === path && p.machine === current.machine)
       if (other) throw mockError(`${path} is already the project ${other.name}`)
       const { folderMissing: _found, ...kept } = current
       const moved = { ...kept, path, name: osPathBaseName(path) || path }

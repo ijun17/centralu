@@ -21,6 +21,7 @@ import { ReportView } from '../features/reports/ReportView.jsx'
 import { GridView } from '../features/grid/GridView.jsx'
 import { AssistantView } from '../features/assistant/AssistantView.jsx'
 import { PinnedMiniapps } from '../features/pinned-miniapp/PinnedMiniapps.jsx'
+import { ChooseFolder } from '../features/project/FolderMissing.jsx'
 import { ProjectView } from '../features/project/ProjectView.jsx'
 import { Inbox } from '../features/inbox/Inbox.jsx'
 import { Intro } from '../features/onboarding/Intro.jsx'
@@ -122,6 +123,7 @@ export function App({
           <Body />
           <HostRequestCards />
           <CommandPalette />
+          <ChooseFolder />
           <OnceOpened open={settingsOpen}>
             <Settings />
           </OnceOpened>
