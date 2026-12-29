@@ -24,10 +24,10 @@ your answer in the window, and is refused while no window is open ([security.md]
 3. Send `prove` and check the answer before you send the key: it shows that this is the Centralu that made the key.
    A wrong answer means another program has the port, or the key was revoked.
    When no answer comes within a few seconds, give up as well.
-4. Send `hello` with the key. After `hello_ok` you can call methods and events arrive. Events the host still keeps come
-   again: skip those whose `seq` is not above `currentSeq` of the `hello_ok`. To get only what you missed after a broken
-   connection, send the last `seq` as `afterSeq` and the `streamEpoch` of the last `hello_ok`. `resyncRequired` in the
-   answer means that not everything came, as after a restart: `messages.load` has it.
+4. Send `hello` with the key. After `hello_ok` you can call methods and events arrive. The first time,
+   older events come too: skip those whose `seq` is not above `currentSeq` of the `hello_ok`. After a broken connection,
+   send the last `seq` as `afterSeq` and the `streamEpoch` of the last `hello_ok` to get what you missed.
+   `resyncRequired` in the answer means that not everything came, as after a restart: `messages.load` has it.
 5. When the connection closes, or none comes about, wait a moment and start again at 1. A refused connection may give no
    `close`. Code 4001 after `hello` means the key is not accepted.
 
@@ -115,7 +115,7 @@ async function connection() {
       }
     } else if (frame.kind === 'hello_ok') {
       clearTimeout(limit)
-      if (frame.streamEpoch !== epoch) {
+      if (!epoch || frame.resyncRequired) {
         seen = frame.currentSeq
         reply = ''
       }
