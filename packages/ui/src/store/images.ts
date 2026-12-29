@@ -3,7 +3,7 @@ import { errorMessage, isRecord, type MessageImage, type MessageImageRefusal, ty
 import type { Platform } from '@cc/platform/ports'
 import { messagesToChat, type ChatItem } from './transcript.js'
 
-export const IMAGE_CACHE_BYTES = 32 * 1024 * 1024
+export const IMAGE_CACHE_BYTES = 4 * 1024 * 1024
 
 type Refused = MessageImageRefusal | 'gone' | 'failed' | 'undrawable'
 export type ImageMissing = { ok: false; reason: Refused; message: string; file?: string }
