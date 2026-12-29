@@ -1,6 +1,8 @@
 import type { ProjectInfo } from '@cc/protocol/client'
 import { MenuDivider, MenuItem, thenClose } from '../../../components/Menu.jsx'
+import { usePlatform } from '../../../app/PlatformProvider.jsx'
 import { useStore } from '../../../store/store.js'
+import { chooseFolder } from '../../project/FolderMissing.jsx'
 import { RowMenu, type RowMenuAnchor } from './RowMenu.jsx'
 import { ReconnectRow } from './ReconnectRow.jsx'
 
@@ -20,6 +22,8 @@ export function ProjectMenu({
   onDelete: () => void
 }) {
   const pick = thenClose(onClose)
+  const platform = usePlatform()
+  const choosing = useStore((s) => s.choosingFolder !== null)
   const proposalHere = useStore((s) => s.worktreeProposals.some((p) => p.projectId === project.id))
   const act = useStore.getState()
   const trustListsApps = !project.trusted && appCount > 0
@@ -34,6 +38,7 @@ export function ProjectMenu({
         onClick={pick(onToggleTrust)}
         testId={`toggle-trust-${project.name}`}
       />
+      <MenuItem label="Change folder…" onClick={pick(() => void chooseFolder(platform, project))} testId={`change-folder-${project.name}`} disabled={choosing} />
       <MenuDivider />
       <MenuItem
         label="Delete project…"

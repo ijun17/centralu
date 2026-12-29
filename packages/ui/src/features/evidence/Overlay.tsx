@@ -20,6 +20,7 @@ export function Overlay() {
   useFocusReturn(overlay !== null)
   const close = useStore((s) => s.closeOverlay)
   const projectId = useStore(overlayProjectOf)
+  const folder = useStore((s) => s.projects[overlayProjectOf(s) ?? '']?.path)
   const sessionId = useStore((s) => (s.overlay?.kind === 'viewer' && s.viewerProjectId ? s.viewerSessionId : null))
 
   useEffect(() => {
@@ -52,9 +53,10 @@ export function Overlay() {
         </Button>
       </header>
       {overlay.kind === 'viewer' ? (
-        <CodeViewer projectId={projectId} sessionId={sessionId} />
+        <CodeViewer key={folder} projectId={projectId} sessionId={sessionId} />
       ) : (
         <GitPanel
+          key={folder}
           projectId={projectId}
           initialPath={overlay.path}
           initialStaged={overlay.staged}

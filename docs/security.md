@@ -26,10 +26,11 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
    be inside an untrusted project asks first, and so does one in a named parent where that is not known: on
    a network share while any project is untrusted, or on a linked machine that does not say.
    Guard: `sessions/create-project.test.ts`, `sessions/clone-project.test.ts`, `links/links-assistant.test.ts`.
-   **A project whose folder was moved, renamed or deleted keeps its trust in the folder the person chooses for it**
-   (`projects.setFolder`), also when that folder is inside an untrusted project: the choice is the person's word that
-   this is the same code. So only the person in a window makes it (rule 1), it is refused while the project's own folder
-   is there, and no session, mini app or script can. Guard: `rpc/whole-host.test.ts` "a project whose folder is gone",
+   **A project keeps its trust in another folder the person chooses for it** (`projects.setFolder`), whether its old
+   folder is still there or not, and also when the new one is inside an untrusted project: the choice is the person's
+   word that this is the same code. So only the person in a window makes it (rule 1), and no session, mini app or script
+   can. Guard: `rpc/whole-host.test.ts` "a project whose folder is gone" and
+   "a project that gets another folder while its own is there",
    `transport/method-rights.test.ts` "never lets the limited credential choose a project's folder".
 5. **Working without asking never opens a trust gate, the agent depth or the role table.**
    Guard: `sessions/auto-boundaries.test.ts`.

@@ -17,6 +17,7 @@ export type ProjectsSlice = {
   commandRuns: Record<string, Record<string, CommandRun>>
   focusProject(id: string): void
   setWorktreeTrunk(projectId: string, baseBranch: string): Promise<void>
+  choosingFolder: string | null
   setProjectFolder(projectId: string, path: string): Promise<void>
   addProject(path: string, machine?: string | null): Promise<ProjectInfo>
   createProject(name: string, parent?: string, machine?: string | null, source?: GitSource): Promise<ProjectInfo>

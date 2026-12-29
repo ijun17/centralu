@@ -10,7 +10,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { FakeAdapter } from '../sessions/manager.test-helpers.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 
-const { existsSync, mkdirSync, renameSync, writeFileSync } = realOs().files
+const { mkdirSync, renameSync, writeFileSync } = realOs().files
 const { basename, join } = realOs().paths.path
 
 let root: string
@@ -114,10 +114,9 @@ describe("a project whose folder is gone (#3331)", () => {
     expect((await choose(project.id, to)).trusted).toBe(true)
   })
 
-  it("refuses another project's folder by its name, what is no folder, and any folder while its own is there", async () => {
+  it("refuses another project's folder by its name, and what is no folder", async () => {
     const { old, project, to, move } = await shopMoved()
     const other = await trustedProject(rpc, namedFolder(root, 'notes'))
-    await expect(choose(project.id, namedFolder(root, 'free'))).rejects.toThrow(`The folder of shop is there again: ${old}`)
     move()
     await expect(choose(project.id, other.path)).rejects.toThrow('is already the project notes')
     await expect(choose(project.id, join(root, 'nowhere'))).rejects.toThrow('Directory not found')
@@ -129,11 +128,10 @@ describe("a project whose folder is gone (#3331)", () => {
   })
 
   it('takes its own folder under another case', async () => {
-    const { old, project, to, move } = await shopMoved()
+    const { project, to, move } = await shopMoved()
     move()
     const shouted = join(root, 'SHOP')
     renameSync(to, shouted)
-    if (existsSync(old)) return expect(choose(project.id, shouted)).rejects.toThrow('is there again')
     expect(await choose(project.id, shouted)).toMatchObject({ id: project.id, path: shouted, name: 'SHOP' })
   })
 
@@ -154,13 +152,13 @@ describe("a project whose folder is gone (#3331)", () => {
     expect(store.projects.listProjects().map((p) => p.name).sort()).toEqual(['notes', 'store'])
   })
 
-  it('takes one of two choices made at once and refuses the other', async () => {
+  it('ends in the last of two folders chosen at once, with everything that follows it', async () => {
     const { project, to, move } = await shopMoved()
     const second = namedFolder(root, 'second')
     move()
-    const [a, b] = await Promise.allSettled([choose(project.id, to), choose(project.id, second)])
-    expect([a.status, b.status].sort()).toEqual(['fulfilled', 'rejected'])
-    expect(mgr.projects.registry.cwdOf(project.id)).toBe(a.status === 'fulfilled' ? to : second)
+    await Promise.all([choose(project.id, to), choose(project.id, second)])
+    expect(mgr.projects.registry.cwdOf(project.id)).toBe(second)
+    expect(moved).toEqual(['terminals shop -> store', 'commands shop -> store', 'terminals store -> second', 'commands store -> second'])
   })
 
   it('follows changes in the new folder, not in the old one', async () => {
@@ -174,6 +172,52 @@ describe("a project whose folder is gone (#3331)", () => {
     events.length = 0
     writeFileSync(join(to, 'new.txt'), '')
     await eventually(() => events.some((e) => e.type === 'fs_changed' && e.projectId === project.id))
+  })
+})
+
+describe('a project that gets another folder while its own is there (#3383)', () => {
+  const chosen = async () => {
+    const { old, project } = await shopMoved()
+    return { old, project, to: namedFolder(root, 'store') }
+  }
+
+  it('leaves the sessions of the old folder there, running and asleep, and starts the next one in the new', async () => {
+    const { old, project, to } = await chosen()
+    await rpc('projects.setCommands', { projectId: project.id, commands: [{ command: 'pnpm dev' }] })
+    const sleeping = await asleep(project.id, old)
+    const running = await session(project.id, old)
+
+    expect(await choose(project.id, to)).toMatchObject({ path: to, name: 'store', trusted: true, commands: [{ command: 'pnpm dev' }] })
+
+    expect(await rpc('sessions.list', {})).toContainEqual(expect.objectContaining({ id: running.id, live: true }))
+    expect(moved).toEqual(['terminals shop -> store', 'commands shop -> store'])
+    adapter.lastCwd = null
+    expect((await wake(sleeping.id)).resumed).toBe(true)
+    expect(adapter.lastCwd).toBe(old)
+    await session(project.id, to)
+    expect(adapter.lastCwd).toBe(to)
+  })
+
+  it('stays untrusted when it was not trusted', async () => {
+    const project = (await rpc('projects.add', { path: namedFolder(root, 'shop') })) as ProjectInfo
+    expect((await choose(project.id, namedFolder(root, 'store'))).trusted).toBe(false)
+  })
+
+  it('takes a folder inside the old one, one above it, and its first folder again', async () => {
+    const { old, project } = await chosen()
+    const s = await asleep(project.id, old)
+    const inside = join(old, 'web')
+    mkdirSync(inside)
+    for (const next of [inside, root, old]) expect((await choose(project.id, next)).path).toBe(next)
+    expect((await wake(s.id)).resumed).toBe(true)
+    expect(adapter.lastCwd).toBe(old)
+  })
+
+  it('still follows changes when its own folder is chosen again', async () => {
+    const { old, project } = await chosen()
+    mgr.projects.files.watchDirs(project.id, [''])
+    await choose(project.id, old)
+    expect(mgr.projects.files.watchedDirCount(project.id)).toBe(1)
   })
 })
 
@@ -223,6 +267,19 @@ describe('the worktrees of a project that got another folder (#3331)', () => {
     await removeTree(other)
     const plain = namedFolder(root, 'plain')
     expect(await choose(project.id, plain)).toMatchObject({ path: plain, git: null })
+  })
+
+  it('stay with the old folder when the new one is a copy of it', async () => {
+    const { old, project } = await shopMoved()
+    repo(old)
+    const worktree = (await asleep(project.id, old, { worktree: true })).worktree!.path
+    const copy = join(root, 'copy')
+    await realOs().files.promises.cp(old, copy, { recursive: true })
+    await choose(project.id, copy)
+    fixtureGit(worktree, ['commit', '-q', '--allow-empty', '-m', 'second'])
+    const head = fixtureGit(worktree, ['rev-parse', 'HEAD']).trim()
+    expect(fixtureGit(old, ['cat-file', '-t', head]).trim()).toBe('commit')
+    expect(() => fixtureGit(copy, ['cat-file', '-t', head])).toThrow()
   })
 
   it("leave another project's worktrees to it when a copy of its folder is chosen", async () => {

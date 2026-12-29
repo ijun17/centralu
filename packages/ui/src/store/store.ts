@@ -183,6 +183,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     assistantTool: null as ToolName | null,
     introSeen: false,
     trustAsk: null as string | null,
+    choosingFolder: null,
     panelSplit: 0.5,
     panelWidth: PANEL_DEFAULT,
     assistantPanelOpen: true,

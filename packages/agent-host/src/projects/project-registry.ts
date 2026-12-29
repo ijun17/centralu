@@ -73,7 +73,7 @@ export class ProjectRegistry {
 
   async settleInFolder(projectId: string, from: string): Promise<ProjectInfo> {
     const { path } = this.requireProject(projectId)
-    this.files().forgetProject(projectId, from)
+    if (path !== from) this.files().forgetProject(projectId, from)
     await this.joinWorktrees(projectId, path).catch((e: unknown) => {
       console.error(`[projects] worktrees not joined to ${path} again: ${errorMessage(e).trim()}`)
     })

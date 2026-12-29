@@ -37,11 +37,11 @@ export function TabBody({
     )
   }
 
-  if (tab === 'history') return <CommitHistory projectId={projectId} />
+  if (tab === 'history') return <CommitHistory key={project.path} projectId={projectId} />
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <GitChanges projectId={projectId} denied={project.git?.denied} />
+      <GitChanges key={project.path} projectId={projectId} denied={project.git?.denied} />
     </div>
   )
 }
