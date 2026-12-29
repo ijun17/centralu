@@ -243,6 +243,26 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
+    if (names.includes('subagents')) {
+      const stepsOf = (events: readonly NormalizedEvent[]) => {
+        const calls = of(events, 'tool_call').map((e) => e.callId)
+        return of(events, 'subagent_event').map((e) => [calls.indexOf(e.parentCallId), e.step.type === 'tool_call' ? `$ ${e.step.summary.title}` : e.step.type === 'tool_result' ? e.step.ok : e.step.text])
+      }
+
+      it('subagents: each of two at once has its command and its answer under its own call', async () => {
+        const { events } = await replay(dir, 'subagents')
+        const steps = stepsOf(events)
+        expect(of(events, 'tool_call').map((e) => `${e.summary.tool} ${e.summary.title}`)).toEqual(['Agent command 1', 'Agent command 2'])
+        for (const [n, ms] of [1200, 600].entries()) expect(steps.filter(([call]) => call === n)).toEqual([[n, `$ node -e "setTimeout(() => console.log(${n + 1}), ${ms})"`], [n, true], [n, 'done']])
+      })
+
+      it("subagent-stopped: a Stop closes the sub-agent's command, and the next message is a turn of its own", async () => {
+        const { events } = await replay(dir, 'subagent-stopped')
+        expect(stepsOf(events)).toEqual([[0, '$ node -e "setTimeout(() => console.log(1), 20000)"'], [0, false]])
+        expect(events.flatMap((e) => (e.type === 'turn_complete' ? ['end'] : e.type === 'state_change' ? [e.reason ?? e.state] : []))).toEqual(['working', 'interrupted', 'working', 'end'])
+      })
+    }
+
     if (names.includes('pictures')) {
       it("pictures: a file's and a server's pictures are shown under their call, and one printed as text stays text", async () => {
         const folder = temporaryFolder('acp-pictures-')

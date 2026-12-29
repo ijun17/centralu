@@ -86,6 +86,7 @@ export type Steer = {
 export type AcpToolShape = {
   readCall?(call: ToolCallFields): Partial<ToolCallFields>
   readonly mcpCallOf?: (call: ToolCallFields) => McpCall | null
+  childPrompt?(call: ToolCallFields): unknown
   isQuestion?(req: RequestPermission): boolean
   readonly editRunsAsNewCall?: boolean
   readonly listPartial?: (page: unknown) => boolean

@@ -21,6 +21,10 @@ export function readGrokCall(call: ToolCallFields): Partial<ToolCallFields> {
   const kind = own.success ? (own.data._meta['x.ai/tool'].kind === 'write' ? 'edit' : own.data._meta['x.ai/tool'].kind) : null
   if (!call.kind && kind && isAcpToolKind(kind)) out.kind = kind
   const input = asObj(call.rawInput)
+  if (own.success && own.data._meta['x.ai/tool'].name === 'spawn_subagent') {
+    out.kind = 'agent'
+    if (typeof input.description === 'string') out.title = input.description
+  }
   const file = typeof input.file_path === 'string' ? input.file_path : typeof input.target_file === 'string' ? input.target_file : null
   if (!call.locations?.length && file) out.locations = [{ path: file }]
   const output = asObj(call.rawOutput)
@@ -29,6 +33,8 @@ export function readGrokCall(call: ToolCallFields): Partial<ToolCallFields> {
   if (answer.success) out.rawOutput = { ...output, output: 'OkayOutput' in answer.data.output ? answer.data.output.OkayOutput : answer.data.output.Error }
   return out
 }
+
+export const grokChildPrompt = (call: ToolCallFields): unknown => (call.kind === 'agent' ? asObj(call.rawInput).prompt : null)
 
 const UseTool = z.looseObject({ variant: z.string().optional(), tool_name: z.string(), tool_input: z.unknown().optional() })
 
