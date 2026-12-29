@@ -278,17 +278,9 @@ mod working_dir_tests {
 #[cfg(target_os = "macos")]
 mod traffic_lights;
 
-#[cfg(target_os = "macos")]
-fn draw_without_acceleration() {
-    use objc2_foundation::{ns_string, NSDictionary, NSNumber, NSUserDefaults};
-    let off = NSDictionary::from_slices(&[ns_string!("WebKitDebugAcceleratedDrawingEnabled")], &[NSNumber::new_bool(false).as_ref()]);
-    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&off) };
-}
-
 pub fn run() {
     #[cfg(target_os = "windows")]
     leave_app_folder();
-    #[cfg(target_os = "macos")]
     draw_without_acceleration();
     let supervisor = Supervisor::new();
     let quit_approved = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
