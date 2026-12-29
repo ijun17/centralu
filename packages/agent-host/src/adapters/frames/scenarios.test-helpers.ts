@@ -508,6 +508,48 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'goal',
+    tools: ['grok'],
+    async run(d) {
+      d.session().send('/goal make a.txt say b')
+      await d.waitFor('the goal', (e) => e.type === 'goal' && e.goal?.status === 'active')
+      d.session().send('Say joined too.')
+      await d.waitFor('the end of the turn', ended)
+    },
+  },
+  {
+    name: 'goal-stopped',
+    tools: ['grok'],
+    async run(d) {
+      d.session().send('/goal make a.txt say b')
+      await d.waitFor('the goal', (e) => e.type === 'goal' && e.goal?.status === 'active')
+      d.session().interrupt()
+      await d.waitFor('the stop', ended)
+      d.session().send('/goal resume')
+      await d.waitFor('the goal again', (e) => e.type === 'goal' && e.goal?.status === 'active')
+      d.session().interrupt()
+      await d.waitFor('the second stop', ended)
+      await turn(d, '/goal clear')
+    },
+  },
+  {
+    name: 'goal-reopened',
+    tools: ['grok'],
+    async run(d) {
+      d.session().send('/goal make a.txt say b')
+      await d.waitFor('the goal', (e) => e.type === 'goal' && e.goal?.status === 'active')
+      await d.reopen()
+      await turn(d, 'Say ok.')
+    },
+  },
+  {
+    name: 'goal-circles',
+    tools: ['grok'],
+    async run(d) {
+      await turn(d, '/goal make a.txt say b')
+    },
+  },
+  {
     name: 'signed-out',
     tools: ['antigravity', 'grok'],
     signedOut: true,

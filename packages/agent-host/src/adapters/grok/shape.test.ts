@@ -3,6 +3,7 @@ import { RpcError } from '../acp/connection.js'
 import { ToolCallFields } from '../acp/wire.js'
 import { loadRecording, recordedFolders, recordingAt } from '../frames/replay.test-helpers.js'
 import { GROK_OWN_NOTIFICATIONS, grokFailure, grokListPartial, readGrokCall } from './shape.js'
+import { settle, turn } from './turn.test-helpers.js'
 
 const first = (ownKind: string, rawInput: Record<string, unknown>, more: Record<string, unknown> = {}) =>
   ToolCallFields.parse({ toolCallId: 'c', title: 'x', rawInput, _meta: { 'x.ai/tool': { version: 1, name: 'x', kind: ownKind } }, ...more })
@@ -91,5 +92,42 @@ describe("Grok's failed turn", () => {
     expect(grokFailure(new RpcError(-32003, 'Rate limited', 'Requests per Minute (actual/limit): 22/21'))).toEqual({ reason: 'rate_limited' })
     expect(grokFailure(new RpcError(-32003, 'Rate limited'))).toEqual({ reason: 'rate_limited' })
     expect(grokFailure(new RpcError(-32603, code))).toBeNull()
+  })
+})
+
+const goal = (status: string, more: object = {}) => ({ goal_id: 'g', objective: 'make a.txt say b', status, total_worker_rounds: 0, tokens_used: 500, token_budget: null, pause_message: null, ...more })
+
+async function shown(...told: Parameters<Awaited<ReturnType<typeof turn>>['tell']>[]) {
+  const t = await turn()
+  for (const args of told) t.tell(...args)
+  await settle()
+  return t.events.flatMap((e) => (e.type === 'goal' ? [e.goal] : []))
+}
+
+describe("Grok's goal", () => {
+  it.each([
+    ['active', 'active'],
+    ['user_paused', 'paused'],
+    ['back_off_paused', 'paused'],
+    ['no_progress_paused', 'paused'],
+    ['infra_paused', 'paused'],
+    ['blocked', 'blocked'],
+    ['budget_limited', 'budgetLimited'],
+  ])('told as %s is shown as %s', async (told, status) => {
+    expect(await shown(['goal_updated', goal(told)])).toEqual([{ objective: 'make a.txt say b', status, tokensUsed: 500 }])
+  })
+
+  it('has its rounds, its reason and its budget once Grok gives them, and is gone when done or cleared', async () => {
+    const full = goal('blocked', { total_worker_rounds: 3, pause_message: 'no key', token_budget: 9000 })
+    expect(await shown(['goal_updated', full], ['goal_updated', goal('complete')], ['goal_updated', full], ['goal_updated', goal('cleared')])).toEqual([
+      { objective: 'make a.txt say b', status: 'blocked', tokensUsed: 500, iterations: 3, reason: 'no key', tokenBudget: 9000 },
+      null,
+      { objective: 'make a.txt say b', status: 'blocked', tokensUsed: 500, iterations: 3, reason: 'no key', tokenBudget: 9000 },
+      null,
+    ])
+  })
+
+  it('is not taken from another conversation, nor from what Grok repeats when one is opened again', async () => {
+    expect(await shown(['goal_updated', goal('blocked'), 'kid'], ['goal_updated', goal('blocked'), 'ses', '_x.ai/session/update'], ['goal_updated', goal('active')])).toMatchObject([{ status: 'active' }])
   })
 })

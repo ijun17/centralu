@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { AdapterCapabilities, BackgroundTask, ModelOption, Question, QuestionAnswer, TokenUsage, ToolDescriptor } from '@cc/protocol'
+import type { AdapterCapabilities, BackgroundTask, ModelOption, Question, QuestionAnswer, SessionGoal, TokenUsage, ToolDescriptor } from '@cc/protocol'
 import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage, NpmCli, ToolSetupControl } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
 import type { RetryLaterReason } from '../overloaded.js'
@@ -110,6 +110,7 @@ export type AcpToolShape = {
   windows?(opened: OpenedSession): ReadonlyMap<string, number>
   readonly steer?: Steer
   readonly background?: AcpBackground
+  goalOf?(method: string, params: unknown): { conversation: string; goal: SessionGoal | null } | null
   readonly stopMeta?: Readonly<Record<string, unknown>>
   signedOut?(): Error
   stderrLine?(line: string): string | null

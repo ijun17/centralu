@@ -36,6 +36,7 @@ async function rested(tool: 'opencode' | 'grok', profile: AcpProfile, left = () 
       if (method === 'initialize') return { result: INIT_RESULT }
       if (method === 'session/new') return { result: { sessionId: 'ses' } }
       if (method !== 'session/prompt') return { result: {} }
+      if (JSON.stringify(params).includes('/goal')) return { hold: true }
       const compact = JSON.stringify(params).includes('/compact')
       peer.update('ses', { sessionUpdate: 'usage_update', used: compact ? 112_000 : 120_000, size: 200_000 })
       return { result: { stopReason: 'end_turn' } }
@@ -126,4 +127,24 @@ describe("the rows of Grok's background work when its process is gone", () => {
       expect(rows()).toEqual(['npm run dev stopped'])
     })
   }
+})
+
+describe("Grok's goal", () => {
+  it.each([
+    ['going in circles', 'end_turn'],
+    ['at its limit of turns', 'cancelled'],
+  ])('keeps the session busy during its rounds, and not when Grok ended the turn %s and left it active', async (_what, stopReason) => {
+    const w = await rested('grok', grokProfile())
+    await w.host.inputs.send(w.id, '/goal make it')
+    for (const rounds of [0, 1]) w.peers[0]!.write({ jsonrpc: '2.0', method: '_x.ai/session_notification', params: { sessionId: 'ses', update: { sessionUpdate: 'goal_updated', objective: 'make it', status: 'active', total_worker_rounds: rounds, tokens_used: 1 } } })
+    await settle()
+    expect(w.row().goal).toMatchObject({ status: 'active', iterations: 1 })
+    expect(w.host.processes.sessionIdle(w.id)).toEqual({ idle: false, reason: 'turn' })
+    expect(await w.sleeps(16)).toBe(0)
+    w.peers[0]!.release('session/prompt', { result: { stopReason } })
+    await settle()
+    expect(w.row().goal).toMatchObject({ status: 'active' })
+    expect(w.host.processes.sessionIdle(w.id)).toEqual({ idle: true })
+    expect(await w.sleeps(16)).toBe(1)
+  })
 })
