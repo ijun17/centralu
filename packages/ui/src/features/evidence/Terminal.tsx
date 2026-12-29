@@ -145,7 +145,7 @@ function CommandTerminal({ projectId, run }: { projectId: string; run: CommandRu
         <span className="breathe size-1.5 shrink-0 rounded-full bg-ink" role="img" aria-label="A command is running" />
         <NameAndNote>
           {label && <span className="text-2xs text-ink-muted">{label}</span>}
-          <span className="readout text-2xs text-ink-faint" title={run.command}>
+          <span className="font-mono text-2xs text-ink-faint" title={run.command}>
             {run.command}
           </span>
         </NameAndNote>
@@ -258,7 +258,7 @@ function TerminalView({
       data-testid={`terminal-${info.terminalId}`}
     >
       <div className="flex items-center gap-1.5 px-3 py-1">
-        <span className="readout truncate text-2xs text-ink-faint">{info.title}</span>
+        <span className="font-mono truncate text-2xs text-ink-faint">{info.title}</span>
         {dead && (
           <IconButton
             label="Restart the shell"

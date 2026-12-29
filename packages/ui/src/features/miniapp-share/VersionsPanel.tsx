@@ -50,7 +50,7 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
   return (
     <aside className="flex w-[300px] shrink-0 flex-col border-l border-line bg-surface-side" data-testid="versions-panel" aria-label="Versions">
       <header className="flex h-8 shrink-0 items-center border-b border-line px-3">
-        <Badge readout>Versions</Badge>
+        <Badge>Versions</Badge>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {error && (
@@ -88,7 +88,7 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
                     </time>
                     <span className="truncate text-ink-muted">{REASON[s.reason] ?? s.reason}</span>
                     {s.current ? (
-                      <span className="readout ml-auto shrink-0 text-ink" data-testid="version-current">
+                      <span className="ml-auto shrink-0 text-ink" data-testid="version-current">
                         current
                       </span>
                     ) : (
@@ -127,7 +127,7 @@ function GitHistory({ versions }: { versions: Extract<AppVersions, { kind: 'git'
         {versions.commits.map((c) => (
           <li key={c.sha} className="border-b border-line px-3 py-1.5 text-xs" data-testid="version-commit">
             <div className="flex items-baseline gap-2">
-              <span className="readout shrink-0 text-ink-faint">{c.shortSha}</span>
+              <span className="font-mono shrink-0 text-ink-faint">{c.shortSha}</span>
               <span className="min-w-0 truncate text-ink-muted" title={c.subject}>
                 {c.subject}
               </span>

@@ -176,7 +176,6 @@
 
   --tracking-*: initial;
   --tracking-tight: -0.025em;
-  --tracking-readout: 0.02em;
   --tracking-caps: 0.2em;
 }
 
@@ -569,9 +568,7 @@
   }
 
   .readout {
-    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    letter-spacing: var(--tracking-readout);
   }
 
   .signal {
@@ -1109,13 +1106,8 @@
   border: 1px solid var(--color-line-strong);
   background-color: var(--color-surface-floor);
   box-shadow: none;
-  padding-top: 1px;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
-}
-.cc-mark > .cc-chip.cc-chip-letter {
-  font-family: var(--font-sans);
-  padding-top: 0;
   padding-bottom: 1px;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 .cc-mark[data-look='working'] > .cc-chip {
   border: 2px solid var(--color-ink-muted);

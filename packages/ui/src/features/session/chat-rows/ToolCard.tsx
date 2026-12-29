@@ -53,7 +53,7 @@ export function ToolCard({
     keep(!open)
   }
   const name = (
-    <span className="readout max-w-48 min-w-0 truncate rounded-md bg-surface-hover/50 px-1.5 py-0.5 text-2xs text-ink-muted" title={item.tool}>
+    <span className="max-w-48 min-w-0 self-baseline truncate rounded-md bg-surface-hover/50 px-1.5 py-0.5 text-2xs text-ink-muted" title={item.tool}>
       {item.tool}
     </span>
   )
@@ -87,7 +87,7 @@ export function ToolCard({
           onToggle={toggle}
         />
       ) : linked ? (
-        <div className="flex w-full items-center">
+        <div className="flex w-full items-baseline">
           <button
             className="flex min-w-0 shrink items-center py-2 pl-3 pr-2.5 text-left"
             onClick={toggle}
@@ -96,7 +96,7 @@ export function ToolCard({
           >
             {name}
           </button>
-          <span className="readout min-w-0 truncate py-2 text-xs text-ink-muted" data-testid="tool-card-title" title={item.title}>
+          <span className="font-mono min-w-0 truncate py-2 text-xs text-ink-muted" data-testid="tool-card-title" title={item.title}>
             {pieces.map((p, i) =>
               p.ref ? (
                 <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
@@ -124,7 +124,7 @@ export function ToolCard({
           title={item.title}
         >
           {name}
-          <span className="readout min-w-0 flex-1 truncate text-xs text-ink-muted" data-testid="tool-card-title">
+          <span className="font-mono min-w-0 flex-1 self-baseline truncate text-xs text-ink-muted" data-testid="tool-card-title">
             {title}
           </span>
           {marks}
@@ -133,7 +133,7 @@ export function ToolCard({
 
       {showInput && (
         <div className="border-t border-line px-3 py-2" data-testid="tool-card-input">
-          <Badge readout className="mb-1 block tracking-wide">
+          <Badge className="mb-1 block">
             Input
           </Badge>
           <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover/25 px-2.5 py-1.5 font-mono text-xs leading-body text-ink-muted">
@@ -152,7 +152,7 @@ export function ToolCard({
       {!call && open && output && (
         <div className="border-t border-line px-2.5 py-1.5">
           {showInput && (
-            <Badge readout className="mb-1 block px-0.5 tracking-wide">
+            <Badge className="mb-1 block px-0.5">
               Output
             </Badge>
           )}

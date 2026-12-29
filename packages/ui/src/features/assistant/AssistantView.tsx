@@ -95,7 +95,7 @@ function ProposalCard({
   return (
     <WaitingCard testId={`${kind}-proposal-${name}`} subtitle={`The Assistant wants to ${asks}`}>
       <p className="mt-2 px-3 text-md leading-body text-ink">
-        <span className="readout">{name}</span>
+        {name}
         {why && <span className="text-ink-muted"> — {why}</span>}
       </p>
       {children}

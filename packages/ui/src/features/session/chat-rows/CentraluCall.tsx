@@ -72,7 +72,7 @@ export function CentraluCallHeader({
             >
               {label}
             </span>
-            {running && <span className="readout shrink-0 text-2xs text-ink-faint" data-testid="centralu-call-running">running…</span>}
+            {running && <span className="shrink-0 text-2xs text-ink-faint" data-testid="centralu-call-running">running…</span>}
             {item.ok === false && (
               <Pill edge="quiet" size="label" tone="muted" data-testid="centralu-call-failed">
                 Failed

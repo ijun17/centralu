@@ -2,7 +2,7 @@ import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'rea
 
 export const TEXT_INPUT_SIZES = ['xs', 'sm', 'md'] as const
 export const TEXT_INPUT_TEXTS = ['xs', 'sm'] as const
-export const TEXT_INPUT_FONTS = ['body', 'mono', 'readout'] as const
+export const TEXT_INPUT_FONTS = ['body', 'mono'] as const
 export const TEXT_INPUT_SURFACES = ['floor', 'raised', 'side'] as const
 
 export type TextInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & {
@@ -14,7 +14,7 @@ export type TextInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size'>
 }
 
 const PAD = { xs: 'px-1.5 py-0.5', sm: 'px-2 py-1', md: 'px-2 py-1.5' } as const
-const FONT = { body: '', mono: 'font-mono', readout: 'readout' } as const
+const FONT = { body: '', mono: 'font-mono' } as const
 
 export function textInputClass({
   size = 'md',

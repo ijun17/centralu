@@ -82,12 +82,12 @@ type ProjectCardProps<K extends 'project_create' | 'project_add'> = {
 function NameOnMachine({ name, machine }: { name: string; machine: string | null }) {
   return (
     <>
-      <span className="readout">{name}</span>
+      {name}
       {machine ? (
         <>
           {' '}
           on{' '}
-          <span className="readout" data-testid="approval-machine">
+          <span data-testid="approval-machine">
             {machine}
           </span>
         </>

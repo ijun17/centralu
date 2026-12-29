@@ -24,7 +24,7 @@ export function RunsPanel({ appId, projectId }: { appId: string; projectId: stri
   return (
     <aside className="flex w-[300px] shrink-0 flex-col border-l border-line bg-surface-side" data-testid="runs-panel" aria-label="Runs">
       <header className="flex h-8 shrink-0 items-center gap-2 border-b border-line px-3">
-        <Badge readout>Runs</Badge>
+        <Badge>Runs</Badge>
         <Button variant="ghost" size="sm" className="ml-auto"
           onClick={() => void load()}
           data-testid="runs-refresh"
@@ -65,7 +65,7 @@ function AgentUseSection({ appId, projectId, runs }: { appId: string; projectId:
   if (!use || use.month.runs === 0) return null
   return (
     <section className="border-b border-line px-3 py-2" data-testid="runs-agent-use">
-      <Badge as="p" readout>
+      <Badge as="p">
         Agent use
       </Badge>
       <dl className="mt-1 space-y-0.5 text-xs">
@@ -166,7 +166,7 @@ function RunRow({
         <span className="min-w-0 truncate font-mono text-ink" data-testid="run-tool">
           {tool}
         </span>
-        <span className={`readout ml-auto shrink-0 ${failed ? 'text-ink' : 'text-ink-faint'}`} data-testid="run-status">
+        <span className={`ml-auto shrink-0 ${failed ? 'text-ink' : 'text-ink-faint'}`} data-testid="run-status">
           {STATUS[run.status]}
         </span>
       </div>

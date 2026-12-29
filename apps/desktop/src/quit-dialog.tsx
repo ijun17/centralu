@@ -81,7 +81,7 @@ export function QuitDialog({
             </p>
             <ul className="max-h-28 overflow-y-auto px-3 pb-2">
               {strays.slice(0, 6).map((s) => (
-                <li key={s.pid} className="readout truncate py-0.5 text-2xs text-ink-faint" title={s.cwd}>
+                <li key={s.pid} className="font-mono truncate py-0.5 text-2xs text-ink-faint" title={s.cwd}>
                   {s.pid} · {s.command}
                 </li>
               ))}

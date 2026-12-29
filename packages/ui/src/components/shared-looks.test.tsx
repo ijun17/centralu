@@ -310,13 +310,13 @@ describe('Badge', () => {
     expect(classes(renderToStaticMarkup(<Badge>Runs</Badge>), 'span')).toEqual(['text-2xs', 'uppercase', 'text-ink-faint'])
   })
 
-  it('takes the figures font, a brighter ink and the element of its document when asked', () => {
+  it('takes a brighter ink and the element of its document when asked', () => {
     const html = renderToStaticMarkup(
-      <Badge as="h3" readout tone="ink" data-testid="b">
+      <Badge as="h3" tone="ink" data-testid="b">
         Alert
       </Badge>,
     )
-    expect(html).toMatch(/^<h3 class="readout text-2xs uppercase text-ink" data-testid="b">Alert<\/h3>$/)
+    expect(html).toMatch(/^<h3 class="text-2xs uppercase text-ink" data-testid="b">Alert<\/h3>$/)
   })
 })
 

@@ -45,7 +45,7 @@ function AttachmentThumb({
 function AttachmentLabel({ att }: { att: ChatAttachment }) {
   return (
     <>
-      <span className="readout text-2xs text-ink-faint" title={att.kind === 'image' ? 'Image' : 'File'}>
+      <span className="text-2xs text-ink-faint" title={att.kind === 'image' ? 'Image' : 'File'}>
         {att.kind === 'image' ? 'IMG' : 'DOC'}
       </span>
       <span className="max-w-40 truncate">{att.name}</span>

@@ -70,7 +70,7 @@ function ProjectAndBranch({ projectName, branch }: { projectName: string; branch
             data-testid="evidence-branch"
           >
             <BranchIcon size={12} />
-            <span className="readout truncate">{branch}</span>
+            <span className="font-mono truncate">{branch}</span>
           </Button>
         </Tooltip>
       )}

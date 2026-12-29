@@ -59,7 +59,7 @@ function ImageNotShown({
       data-reason={reason}
     >
       <span className="block text-ink-muted">{alt ? `Image not shown: ${alt}` : 'Image not shown'}</span>
-      <span className="readout block truncate text-xs" title={path} data-testid="reply-image-path">
+      <span className="font-mono block truncate text-xs" title={path} data-testid="reply-image-path">
         {path}
       </span>
       {message && (
@@ -70,7 +70,7 @@ function ImageNotShown({
       {reveal && platform && (
         <button
           type="button"
-          className="readout mt-1 text-xs text-ink-faint underline underline-offset-2 hover:text-ink"
+          className="mt-1 text-xs text-ink-faint underline underline-offset-2 hover:text-ink"
           data-testid="reply-image-reveal"
           onClick={() => {
             platform.desktopFiles.revealMessageImage(reveal).then(

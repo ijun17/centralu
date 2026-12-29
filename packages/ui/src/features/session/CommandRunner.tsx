@@ -237,7 +237,7 @@ export function CommandRunnerOverlay({
               ref={addRef}
               size="sm"
               text="sm"
-              font="readout"
+              font="mono"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onFocus={() => setAdding(true)}
@@ -290,7 +290,7 @@ export function CommandRunnerOverlay({
                   aria-label={`Save ${command}`}
                 >
                   <PlusIcon size={12} />
-                  <span className="readout truncate text-xs">{command}</span>
+                  <span className="font-mono truncate text-xs">{command}</span>
                 </OptionRow>
               ))}
             </div>
@@ -410,11 +410,11 @@ function CommandRow({
                   >
                     {c.label}
                   </span>
-                  <span className="readout block truncate text-xs text-ink-faint">{c.command}</span>
+                  <span className="font-mono block truncate text-xs text-ink-faint">{c.command}</span>
                 </>
               ) : (
                 <span
-                  className={`readout block truncate text-sm transition-colors ${
+                  className={`font-mono block truncate text-sm transition-colors ${
                     current || running ? 'text-ink' : 'text-ink-muted group-hover/row:text-ink'
                   }`}
                 >

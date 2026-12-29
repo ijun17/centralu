@@ -13,7 +13,7 @@ export default entry({
   ),
   props: [
     { name: 'text', values: TEXT_INPUT_TEXTS, meaning: '`sm` for the name or command a dialog is for' },
-    { name: 'font', values: TEXT_INPUT_FONTS, meaning: '`mono` for paths and ids, `readout` among figures' },
+    { name: 'font', values: TEXT_INPUT_FONTS, meaning: '`mono` for paths, commands, ids and values a machine reads' },
     { name: 'invalid', meaning: 'The frame in the danger ink' },
     {
       name: 'label, hint, error (TextField)',

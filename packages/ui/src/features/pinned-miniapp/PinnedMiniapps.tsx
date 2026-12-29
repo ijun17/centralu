@@ -174,7 +174,7 @@ function PinnedMiniappView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
               <span className="flex min-w-0 shrink-[9999] items-center gap-2">
                 <NameAndNote>
                   {app && (
-                    <span className="readout text-2xs text-ink-faint" data-testid="pinned-status">
+                    <span className="text-2xs text-ink-faint" data-testid="pinned-status">
                       {app.status.label}
                     </span>
                   )}

@@ -107,7 +107,7 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; machine?:
   return (
     <div className="px-4 py-4" data-testid="usage-panel">
       {plan && (
-        <p className="readout mb-3 text-xs text-ink-faint" data-testid="usage-plan">
+        <p className="mb-3 text-xs text-ink-faint" data-testid="usage-plan">
           {plan} plan
         </p>
       )}

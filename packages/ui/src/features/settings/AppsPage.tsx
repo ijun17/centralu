@@ -1,5 +1,5 @@
 import { TrustProjectButton } from '../project/TrustCard.jsx'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { appKeyOf, explainGridSpan } from '@cc/core'
 import type { MiniappInfo } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
@@ -71,11 +71,11 @@ function UnplacedRow({ app }: { app: MiniappInfo }) {
   )
 }
 
-function RowHead({ title, aside, status }: { title: string; aside: string | null | undefined; status: AppStatusView }) {
+function RowHead({ title, aside, status }: { title: string; aside: ReactNode; status: AppStatusView }) {
   return (
     <div className="flex items-center gap-2 text-sm text-ink">
       <span className="truncate">{title}</span>
-      {aside && <span className="readout text-2xs text-ink-faint">{aside}</span>}
+      {aside && <span className="text-2xs text-ink-faint">{aside}</span>}
       <span
         key={status.label}
         className={`cc-setup-swap ${miniappStateClass(status.tone === 'alert')}`}
@@ -95,7 +95,7 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
   if (status.reason !== null && status.reason !== reason) setReason(status.reason)
   return (
     <li className="px-4 py-3" data-testid={`external-app-${app.key}`} data-status={app.info.status}>
-      <RowHead title={app.title} aside={app.appId} status={status} />
+      <RowHead title={app.title} aside={<span className="font-mono">{app.appId}</span>} status={status} />
       {busy && (
         <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted" data-testid="external-app-busy">
           <span className="min-w-0 truncate">Running: {busy}</span>

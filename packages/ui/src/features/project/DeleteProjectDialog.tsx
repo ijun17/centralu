@@ -55,7 +55,7 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
     >
       {withFiles ? (
         <p className="rounded-md border border-danger bg-danger-bg px-2.5 py-2 text-ink" data-testid="delete-project-warning">
-          The folder itself goes to the Trash{onMachine} — <span className="readout text-ink-muted">{project.path}</span> and
+          The folder itself goes to the Trash{onMachine} — <span className="font-mono text-ink-muted">{project.path}</span> and
           everything inside it, <span className="text-danger">including work the agents have not committed</span>. Its sessions
           go to Centralu’s session archive.
         </p>
@@ -90,7 +90,7 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
 
       <div>
         <label htmlFor="delete-project-name">
-          Type <span className="readout text-ink">{project.name}</span> to confirm
+          Type <span className="font-mono text-ink">{project.name}</span> to confirm
         </label>
         <TextInput
           id="delete-project-name"

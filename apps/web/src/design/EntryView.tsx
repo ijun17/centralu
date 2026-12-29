@@ -50,7 +50,7 @@ function Examples({ title, examples }: { title: string; examples: readonly Examp
   )
 }
 
-const label = (h: string) => <span className="readout text-ink-muted">{h}</span>
+const label = (h: string) => <span className="font-mono text-ink-muted">{h}</span>
 
 export function EntryView({ entry }: { entry: Entry }) {
   const use = useOf(designSystem, entry.name)
@@ -58,7 +58,7 @@ export function EntryView({ entry }: { entry: Entry }) {
   const axisProps = [rows, ...(columns ? [columns] : [])]
   return (
     <>
-      <p className="readout pb-1 text-xs text-ink-faint">{entry.file}</p>
+      <p className="font-mono pb-1 text-xs text-ink-faint">{entry.file}</p>
       {use && (
         <p className="pb-4 text-md">
           {use.need}. <span className="text-ink-muted">{use.use}</span>

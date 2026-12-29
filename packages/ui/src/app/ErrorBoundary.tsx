@@ -48,7 +48,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; platform: Pl
           Your sessions are not affected — they run in the agent host, not in this window. Reloading
           rebuilds the screen from the host.
         </p>
-        <pre className="readout max-h-40 max-w-lg overflow-auto rounded-md border border-line bg-surface-raised p-3 text-2xs leading-body text-ink-faint">
+        <pre className="font-mono max-h-40 max-w-lg overflow-auto rounded-md border border-line bg-surface-raised p-3 text-2xs leading-body text-ink-faint">
           {detail}
         </pre>
         <div className="flex items-center gap-2">

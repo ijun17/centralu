@@ -96,8 +96,9 @@ export const ChatRow = memo(function ChatRow({
   if (item.kind === 'approval') {
     if (!item.decision) return null
     return (
-      <p className="readout text-xs text-ink-faint" data-testid="msg-approval-log">
-        {item.decision === 'deny' ? 'Denied' : 'Allowed'} · {item.summary}
+      <p className="text-xs text-ink-faint" data-testid="msg-approval-log">
+        {item.decision === 'deny' ? 'Denied' : 'Allowed'}
+        <span className="font-mono"> · {item.summary}</span>
       </p>
     )
   }
@@ -188,7 +189,7 @@ export function SubagentSteps({
     <div className="border-t border-line" data-testid="subagent-steps">
       <div className="px-2.5">
         <Disclosure open={open} onToggle={() => toggle(sessionId, callId)} data-testid="subagent-steps-toggle">
-          <span className="readout">Subagent&apos;s steps</span>
+          Subagent&apos;s steps
         </Disclosure>
       </div>
       <Fold open={open}>

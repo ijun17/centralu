@@ -8,17 +8,16 @@ edit an entry, not this file. The gallery itself is `pnpm dev`, then `/design.ht
 
 `packages/ui/src/components/Badge.tsx`
 
-A small uppercase label: `Badge` (`readout` among figures)
+A small uppercase label: `Badge`
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
 | `tone` | faint, muted, ink | faint |  |
-| `readout` | false, true | false |  |
 | `as` |  |  | Keeps the document’s element: a heading where the label heads a section |
 | `className` |  |  | Placement only, as with Button |
 
 Do:
-- `readout` among values and counts, in the figures’ font (design-system.md §11)
+- The label that heads a list, as that section’s heading (design-system.md §11)
 
 Don’t:
 - A small uppercase label drawn by hand (design-system.md §11)
@@ -415,7 +414,7 @@ A framed text field: `TextInput`, or `TextField` with its label, hint and proble
 | `size` | xs, sm, md | md |  |
 | `surface` | floor, raised, side | floor |  |
 | `text` | xs, sm |  | `sm` for the name or command a dialog is for |
-| `font` | body, mono, readout |  | `mono` for paths and ids, `readout` among figures |
+| `font` | body, mono |  | `mono` for paths, commands, ids and values a machine reads |
 | `invalid` |  |  | The frame in the danger ink |
 | `label, hint, error (TextField)` |  |  | The input under its label, a hint after a dot, and the problem below, tied by `aria-describedby`; the frame turns red only with `invalid` |
 | `className` |  |  | Placement only, as with Button |

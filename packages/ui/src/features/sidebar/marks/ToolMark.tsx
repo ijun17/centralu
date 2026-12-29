@@ -54,7 +54,7 @@ export function ToolMark({
         data-asleep={asleep || undefined}
       >
         <span
-          className="cc-chip cc-chip-letter flex size-[14px] items-center justify-center rounded-sm border border-line-strong text-2xs font-semibold leading-none text-ink"
+          className="cc-chip flex size-[14px] items-center justify-center rounded-sm border border-line-strong text-2xs font-semibold leading-none text-ink"
         >
           {meta.mark}
         </span>

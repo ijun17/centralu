@@ -87,7 +87,7 @@ export const MarkdownBlock = memo(function MarkdownBlock({
           if (/^https?:/i.test(src)) return <img {...props} src={src} alt={label} />
           const path = localImagePath(src)
           if (path === null) return label ? <span>{label}</span> : null
-          if (!sessionId) return <span className="readout text-ink-faint">{label || path}</span>
+          if (!sessionId) return <span className={`${label ? '' : 'font-mono '}text-ink-faint`}>{label || path}</span>
           return <ReplyImage key={path} path={path} alt={label} sessionId={sessionId} />
         },
         a: ({ node: _node, href, children, ...props }) => {
@@ -363,7 +363,7 @@ function LinkedImage({
         {!remote && file && platform && (
           <button
             type="button"
-            className="readout text-xs text-ink-faint underline underline-offset-2 hover:text-ink"
+            className="text-xs text-ink-faint underline underline-offset-2 hover:text-ink"
             onClick={() => {
               void platform.desktopFiles.revealMessageImage(file).then(
                 (res) => {

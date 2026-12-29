@@ -21,7 +21,7 @@ export function MachineMenu({ open, machine, anchorEl, onClose }: { open: boolea
           <span className="truncate text-sm font-medium text-ink">{name}</span>
           <MachineStatusMark status={status} testId={`machine-menu-status-${machine}`} />
         </span>
-        {info?.sshTarget && <span className="readout truncate text-2xs text-ink-faint">{info.sshTarget}</span>}
+        {info?.sshTarget && <span className="font-mono truncate text-2xs text-ink-faint">{info.sshTarget}</span>}
         {!connected && info?.error && (
           <span className="text-xs leading-body text-ink-muted" data-testid={`machine-menu-error-${machine}`}>
             {info.error}
