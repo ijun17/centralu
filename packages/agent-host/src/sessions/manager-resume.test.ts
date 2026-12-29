@@ -505,6 +505,17 @@ describe('when the tool cannot find the conversation', () => {
       expect(await next.processes.resumeSession(id)).toMatchObject({ resumed: true, session: { externalId: 'ext-new' } })
     })
 
+    it('asks only for what the agent wrote since the present conversation began: what another tool wrote before a switch does not count (#3367)', async () => {
+      const { a, m, id } = await open()
+      store.messages.appendMessages([{ sessionId: id, seq: 1, role: 'assistant', kind: 'text', payload: { text: 'Done.' }, ts: 1 }])
+      m.starts.forgetConversation(m.table.sessionOf(id))
+      await m.processes.resumeSession(id)
+      await m.processes.sleepSession(id)
+      a.opened = []
+      expect((await m.processes.resumeSession(id)).resumed).toBe(true)
+      expect(a.opened).toEqual(['ext-new', undefined])
+    })
+
     it('starts over once: a new conversation the tool also refuses does not start another', async () => {
       const { a, m, id } = await open()
       a.failCreate = Object.assign(new Error('Fake has no record of this conversation'), { code: 'conversation_gone' })
