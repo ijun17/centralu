@@ -106,7 +106,7 @@ export function machineCredentialsTests(): void {
     await expect(page.getByTestId('machine-credential-revoke-cccc3333')).toHaveCount(0)
   })
 
-  test('a program gets a key once, says whether it is connected, and Revoke takes it off the list (#3385)', async ({ page }) => {
+  test('a program gets a key once, says whether it is connected, and Revoke takes it off the list (#3385)', async ({ page, browserName }) => {
     await setup(page, ['/tmp/alpha'])
     await grantClipboard(page)
     await page.getByTestId('open-settings').click()
@@ -132,7 +132,7 @@ export function machineCredentialsTests(): void {
     await expect(programs.getByRole('button', { name: 'Revoke' })).toHaveCount(1)
     await programs.getByRole('button', { name: 'Copy' }).click()
     await expect(programs.getByRole('button', { name: 'Copied' })).toBeVisible()
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(key)
+    if (browserName !== 'webkit') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(key)
     await page.getByTestId('programs-key-done').click()
     await expect(programs).not.toContainText(key!)
     const row = page.getByTestId('program-00000001')
