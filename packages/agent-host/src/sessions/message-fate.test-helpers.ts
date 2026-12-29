@@ -250,6 +250,7 @@ class AcpAgent extends StandInTool {
     if (method !== 'session/prompt') return { result: {} }
     this.held.push({ id: String((params._meta as Frame | undefined)?.promptId), text: (params.prompt as { text: string }[]).at(-1)!.text })
     if (this.running.length === 0 ? !this.own : !this.isGrok && !this.takesOver) this.takes()
+    if (this.takesOver) this.tell('session/update', { update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'on it' } } })
     return { hold: true }
   }
   take(): void {

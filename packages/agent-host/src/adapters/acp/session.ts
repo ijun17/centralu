@@ -38,6 +38,8 @@ import {
   type ToolCallFields,
 } from './wire.js'
 
+const MODEL_SPEAKS: ReadonlySet<string> = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call'])
+
 export type AcpSessionDeps = {
   label: string
   login: string
@@ -405,7 +407,7 @@ class AcpWire implements ToolWire {
 
   join(input: TurnInput): void {
     const turn = this.turn
-    if (!this.deps.capabilities.midTurnInput || !turn?.input || this.any('writing')) return
+    if (!this.deps.capabilities.midTurnInput || !turn?.input || this.any('writing') || this.holds(turn.input.id)) return
     if ((!isCommand(turn.input.text) || turn.goalRuns) && !isCommand(input.text)) void this.prompt(input)
   }
 
@@ -445,8 +447,9 @@ class AcpWire implements ToolWire {
     const opens = this.turn?.input?.id === id
     if (!opens && !this.askable(this.turn)) return void this.prompts.delete(id)
     const steer = this.deps.shape?.steer
-    if (opens || !(steer || this.deps.shape?.joinedPromptTakesOver)) this.noteRead(id)
-    else this.prompts.set(id, 'unread')
+    const takesOver = this.deps.shape?.joinedPromptTakesOver
+    if (opens || !(steer || takesOver)) this.noteRead(id)
+    if (takesOver || (steer && !opens)) this.prompts.set(id, 'unread')
     this.lead = null
     const answered = (answer: unknown) => this.answered(id, answer)
     this.conn.ask('session/prompt', { sessionId: this.conversation, prompt, ...(steer ? { _meta: steer.meta(id) } : {}) }, NO_TIMEOUT_MS, { resolve: answered, reject: answered })
@@ -454,7 +457,15 @@ class AcpWire implements ToolWire {
     this.io.next()
   }
 
+  private noteBegun(): void {
+    const id = this.turn?.input?.id
+    if (id === undefined || !this.holds(id)) return
+    this.prompts.set(id, 'read')
+    this.io.next()
+  }
+
   private answered(id: string, answer: unknown): void {
+    if (id === this.turn?.input?.id && this.holds(id)) this.prompts.set(id, 'read')
     const takesOver = this.deps.shape?.joinedPromptTakesOver
     if (takesOver && !(answer instanceof Error && (this.holds(id) || this.conn.isClosed))) this.noteTakenOver(id)
     const unread = this.holds(id)
@@ -646,6 +657,7 @@ class AcpWire implements ToolWire {
       return
     }
     const u = read.update
+    if (MODEL_SPEAKS.has(u.sessionUpdate)) this.noteBegun()
     switch (u.sessionUpdate) {
       case 'usage_update':
         if (u.used > 0 && u.size > 0 && u.used <= u.size) {

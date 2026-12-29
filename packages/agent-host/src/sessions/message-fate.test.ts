@@ -127,7 +127,7 @@ class Session {
     this.do(sent.then(() => (message.sent = true), () => (message.sent = false)))
   }
   closes(): void {
-    if (!this.w.host.processes.processesClosing.has(this.id)) this.unbegun = tools.get(this.id)?.running.length === 0 && !tools.get(this.id)?.own && ![...this.messages.values()].some((m) => m.mail && m.sent === null)
+    if (!this.w.host.processes.processesClosing.has(this.id)) this.unbegun = tools.get(this.id)?.running.length === 0 && !tools.get(this.id)?.own && ![...this.messages.values()].some((m) => m.mail && (m.sent === null || m.refreshFailed))
     if (this.going) return
     this.w.closing.set(this.id, new Promise((r) => (this.going = r)))
     const waiting = this.open()
