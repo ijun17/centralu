@@ -68,7 +68,8 @@ export class MailSessionsView {
   private readonly presses = new Map<string, StopPress>()
 
   stopPressed(sessionId: string, by?: string): void {
-    if (!this.presses.has(sessionId) && inTurn(this.host.meta.get(sessionId)?.state ?? 'idle')) this.presses.set(sessionId, { by, at: Date.now() })
+    const underWay = this.presses.has(sessionId) && this.host.handles.get(sessionId)?.stopping?.() !== false
+    if (!underWay && inTurn(this.host.meta.get(sessionId)?.state ?? 'idle')) this.presses.set(sessionId, { by, at: Date.now() })
   }
 
   pressOfEndedTurn(sessionId: string): StopPress | undefined {

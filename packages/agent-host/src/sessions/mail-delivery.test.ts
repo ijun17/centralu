@@ -552,13 +552,31 @@ describe('a session the person stopped', () => {
     expect([sent.includes(before.id), sent.includes(after.id)]).toEqual([true, true])
   })
 
-  it('forgets a Stop with the turn it was pressed in, however that turn ended', async () => {
+  it('tells the giver of what joined the turn after a Stop its tool refused, by the Stop that ended it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: clock.t })
+    Object.assign(w.adapter.capabilities, { midTurnInput: true })
+    const [parent, giver, s] = [await create(), await create(), await create()]
+    const h = Object.assign(handleOf(s.id), { stopping: () => false })
+    h.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+    w.mgr.inputs.interrupt(s.id, addressOf(parent.id))
+    clock.t += 1_000
+    const asked = send(addressOf(giver.id), s.id, 'Which branch?', true)
+    await due(s.id)
+    expect(h.sent.join()).toContain(asked.id)
+    vi.setSystemTime(clock.t)
+    w.mgr.inputs.interrupt(s.id)
+    h.emitEvent({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
+    await due(giver.id)
+    expect(handleOf(giver.id).sent.join()).toContain('was stopped (the person stopped it) before answering')
+  })
+
+  it.each(['in a turn that ended', 'at rest'])('forgets a Stop pressed %s', async (when) => {
     vi.useFakeTimers({ toFake: ['Date'], now: clock.t })
     const giver = await create()
     const s = await create()
-    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+    if (when !== 'at rest') handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
     w.mgr.inputs.interrupt(s.id)
-    handleOf(s.id).emitEvent({ type: 'turn_complete', sessionId: s.id })
+    if (when !== 'at rest') handleOf(s.id).emitEvent({ type: 'turn_complete', sessionId: s.id })
     handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
     clock.t += 1_000
     send(addressOf(giver.id), s.id, 'Which branch?')
