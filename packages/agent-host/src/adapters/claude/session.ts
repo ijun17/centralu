@@ -62,7 +62,7 @@ export class ClaudeSession implements SessionHandle {
   externalId: string | null = null
   private queue: ClaudeInput[] = []
   private readonly ledger: MidTurnLedger
-  private personInputs = new Map<string, ClaudeInput>()
+  private readonly written = new Map<string, ClaudeInput>()
   private turnInput: string | null = null
   private readonly readInputs: string[] = []
   private toldReads = false
@@ -199,11 +199,10 @@ export class ClaudeSession implements SessionHandle {
       if (next !== undefined) {
         const sentAs = next.sentAs ?? next.uuid
         if (!next.quiet) {
-          this.raceRetry.read(next)
+          this.written.set(next.uuid, next)
           this.turnStart.wrote(sentAs)
           this.quiet.readBefore(next.uuid, this.queue)
         }
-        if (ofPerson(next)) this.personInputs.set(next.uuid, next)
         yield {
           type: 'user' as const,
           parent_tool_use_id: null,
@@ -255,7 +254,7 @@ export class ClaudeSession implements SessionHandle {
       if (opening) {
         this.ledger.turnStarted(CLAUDE_TURN)
         this.cliTurnRan = true
-        this.turnInput = this.tracks || this.namesInputs ? null : ([...this.personInputs.keys()].at(-1) ?? null)
+        this.turnInput = this.tracks || this.namesInputs ? null : (this.unanswered().at(-1) ?? null)
       }
       this.turnNamed = true
       this.startInputs = m.user_message_uuid ? [m.user_message_uuid] : this.tracks || this.namesInputs ? [] : null
@@ -291,16 +290,16 @@ export class ClaudeSession implements SessionHandle {
       this.cliTurnRan = false
       this.turnNamed = false
     }
-    const retrying = m.type === 'result' && this.raceRetry.afterResult(msg as RaceMsg)
+    const retrying = m.type === 'result' && this.raceRetry.afterResult(msg as RaceMsg, this.inputsOf(named))
     if (retrying) {
       const held = uuidsOf(this.raceRetry.held)
-      for (const id of held) this.personInputs.delete(id)
+      for (const id of held) this.written.delete(id)
       this.opts.inputs?.lost(held)
     }
     const took = !retrying && this.tracks ? listed : null
     if (m.type === 'result' && !retrying) {
-      const first = [...this.personInputs.keys()].findIndex((id) => named.includes(id))
-      if (first > 0) for (const id of [...this.personInputs.keys()].slice(0, first)) this.answered(id)
+      const waiting = this.unanswered()
+      for (const id of waiting.slice(0, Math.max(0, waiting.findIndex((of) => named.includes(of))))) this.answered(id)
       for (const id of named) this.answered(id)
       this.namesInputs ||= named.length > 0
       if (!this.namesInputs && !this.tracks) for (const id of this.answeredInputs()) this.answered(id)
@@ -404,17 +403,28 @@ export class ClaudeSession implements SessionHandle {
 
   private answered(id: string): void {
     this.opts.inputs?.took([id])
-    this.personInputs.delete(id)
+    this.written.delete(id)
     this.quiet.answeredWith(id)
   }
 
+  private unanswered(): string[] {
+    return uuidsOf([...this.written.values()].filter(ofPerson))
+  }
+
+  private inputsOf(named: readonly string[]): ClaudeInput[] {
+    const all = [...this.written.keys()]
+    const turn = all.indexOf(this.turnInput ?? '')
+    const ids = named.length > 0 ? named : turn < 0 ? all : all.slice(0, turn + 1)
+    return ids.flatMap((id) => this.written.get(id) ?? [])
+  }
+
   private answeredInputs(): string[] {
-    const ids = [...this.personInputs.keys()]
+    const ids = this.unanswered()
     return ids.slice(0, ids.indexOf(this.turnInput ?? '') + 1)
   }
 
   private untrackedInputs(): number {
-    return [...this.queue, ...this.raceRetry.held].filter(ofPerson).length + this.personInputs.size
+    return [...this.queue, ...this.raceRetry.held].filter(ofPerson).length + this.unanswered().length
   }
 
   nudge(text: string): boolean {
@@ -556,7 +566,7 @@ export class ClaudeSession implements SessionHandle {
       const ids = cancelled.filter((id): id is string => typeof id === 'string').map((id) => this.raceRetry.ownId(id))
       for (const id of ids) {
         this.withdrawn(id)
-        this.personInputs.delete(id)
+        this.written.delete(id)
       }
       this.opts.inputs?.dropped(ids, QUEUED_AT_STOP)
       for (const again of this.quiet.cancelled(ids)) this.deliver(again)
@@ -575,10 +585,11 @@ export class ClaudeSession implements SessionHandle {
 
   private cancelParentNotes(reason: Error): void {
     const ids = this.ledger.failTracked(reason)
+    for (const id of ids) this.written.delete(id)
     this.queue = this.queue.filter((input) => !input.parentNote)
     this.raceRetry.dropNotes()
     const query = this.query
-    if (!query?.cancelAsyncMessage || this.personInputs.size || this.queue.length || this.raceRetry.held.length || this.sendGate) return
+    if (!query?.cancelAsyncMessage || this.written.size || this.queue.length || this.raceRetry.held.length || this.sendGate) return
     for (const id of ids) void query.cancelAsyncMessage(id).catch((error: Error) => {
       this.emit({ type: 'error', sessionId: this.sessionId, error: {
         code: 'internal', message: `Could not cancel the parent note: ${error.message}`, retryable: false,
@@ -589,9 +600,9 @@ export class ClaudeSession implements SessionHandle {
   private notStarted(): void {
     if (this.closed || this.untrackedInputs() + this.ledger.untaken === 0) return
     const within = `in ${TURN_START_MS / 1000} s`
-    this.opts.inputs?.dropped([...this.personInputs.keys(), ...uuidsOf(this.queue)], `got no turn from Claude Code ${within}`)
+    this.opts.inputs?.dropped([...this.unanswered(), ...uuidsOf(this.queue)], `got no turn from Claude Code ${within}`)
     this.queue = this.queue.filter((input) => input.quiet)
-    this.personInputs.clear()
+    this.written.clear()
     this.ledger.failTracked(new Error(`Claude Code started no turn for it ${within}`))
     const error = { code: 'internal' as const, message: `Claude Code started no turn for its input ${within}, so it did not run`, retryable: true }
     this.ledger.endSaid([{ type: 'error', sessionId: this.sessionId, error }], undefined, null)

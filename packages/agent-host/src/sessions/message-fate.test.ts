@@ -49,6 +49,8 @@ const FIXED: [string, ToolName, Step[]][] = [
   ['a mail Codex takes while a restart closes it', 'codex', ['mail', 'restart', 'take', 'let go', 'update']],
   ['a message Codex takes while a restart closes it', 'codex', ['say', 'restart', 'take', 'let go', 'update']],
   ['a message lost to the sign-in refresh, then an update', 'claude', ['say', 'take', 'race', 'update']],
+  ['a message given back at a Stop, then the sign-in refresh of the next', 'claude', ['say', 'stop', 'say', 'take', 'race', 'take', 'update']],
+  ['a message lost to the sign-in refresh with another behind it', 'claude', ['say', 'say', 'take', 'race', 'take', 'take', 'update']],
   ['an update as a restart closes a tool that waits on a pick', 'grok', ['pick', 'say', 'restart', 'update']],
   ['an archive as a restart closes Codex on an unanswered message', 'codex', ['say', 'archive while it restarts']],
   ['a Stop on a message that waits on a pick', 'grok', ['pick', 'say', 'say', 'stop', 'update']],

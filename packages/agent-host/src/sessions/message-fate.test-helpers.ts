@@ -115,7 +115,7 @@ class ClaudeCli extends StandInTool {
   }
   private raced = false
   override race(): void {
-    if (this.ids.length !== 1 || this.held.length > 0 || this.raced) return
+    if (this.ids.length !== 1 || this.raced) return
     this.raced = true
     for (const text of this.running) this.truth.lost(text)
     this.result({ subtype: 'success', is_error: true, result: RACE })

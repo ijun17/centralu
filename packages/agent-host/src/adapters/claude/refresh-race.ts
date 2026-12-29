@@ -25,17 +25,12 @@ export type RaceRetryHost = {
 }
 
 export class ClaudeRaceRetry {
-  private inTurn: ClaudeInput[] = []
   private raceRetried = false
   private raceSeen: string | null = null
   private retry: { timer: ReturnType<typeof setTimeout>; texts: ClaudeInput[] } | null = null
   private readonly sentAs = new Map<string, string>()
 
   constructor(private readonly host: RaceRetryHost) {}
-
-  read(input: ClaudeInput): void {
-    this.inTurn.push(input)
-  }
 
   seen(msg: RaceMsg): void {
     this.raceSeen ??= refreshRaceText(msg)
@@ -45,8 +40,7 @@ export class ClaudeRaceRetry {
     return this.retry?.texts ?? []
   }
 
-  afterResult(result: RaceMsg): boolean {
-    const sent = this.inTurn.splice(0)
+  afterResult(result: RaceMsg, sent: ClaudeInput[]): boolean {
     const seen = this.raceSeen
     this.raceSeen = null
     const failed = result.is_error === true || result.subtype !== 'success'
