@@ -90,25 +90,29 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     ])
   })
 
-  it("marks the inputs Centralu wrote by the id it gave them, and drops the CLI's line where a turn was stopped (#1618 review)", async () => {
+  it("gives each line the id its record has, and drops what the CLI wrote where a turn was stopped or a conversation reopened (#1618 review)", async () => {
     const note = '[Centralu] Centralu on this machine was updated while your turn was running. Continue where you stopped.'
-    const ours = newInputId()
+    const [first, ours, typed] = [newInputId(), newInputId(), randomUUID()]
+    const itself = (text: string, model = '<synthetic>') => ({ type: 'assistant', uuid: randomUUID(), message: { id: `said-${text.length}`, model, content: [{ type: 'text', text }] } })
     __setSessionApiForTest({
       listSessions: async () => [],
       getSessionMessages: async () => [
-        { type: 'user', uuid: newInputId(), message: { content: 'Make ten Bash calls' } },
-        { type: 'assistant', uuid: randomUUID(), message: { id: 'synthetic-1', model: '<synthetic>', content: [{ type: 'text', text: 'No response requested.' }] } },
+        { type: 'user', uuid: first, message: { content: 'Make ten Bash calls' } },
+        itself('No response requested.'),
+        itself('API Error: 529 Overloaded'),
+        itself('No response requested.', 'claude-opus-5-6'),
         { type: 'user', uuid: ours, message: { content: [{ type: 'text', text: note }] } },
         { type: 'user', uuid: randomUUID(), message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } },
         { type: 'user', uuid: randomUUID(), message: { content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } },
-        { type: 'user', uuid: randomUUID(), message: { content: 'typed in a terminal' } },
+        { type: 'user', uuid: typed, message: { content: 'typed in a terminal' } },
       ],
     })
     expect(await readClaudeHistory('s', '/p', 100)).toEqual([
-      { role: 'user', text: 'Make ten Bash calls', sent: true },
-      { role: 'assistant', text: 'No response requested.' },
-      { role: 'user', text: note, sent: true },
-      { role: 'user', text: 'typed in a terminal' },
+      { role: 'user', text: 'Make ten Bash calls', id: first, sent: true },
+      { role: 'assistant', text: 'API Error: 529 Overloaded', id: 'said-25' },
+      { role: 'assistant', text: 'No response requested.', id: 'said-22' },
+      { role: 'user', text: note, id: ours, sent: true },
+      { role: 'user', text: 'typed in a terminal', id: typed },
     ])
     expect([isInputId(ours), isInputId(randomUUID()), isInputId(undefined)]).toEqual([true, false, false])
   })
@@ -124,7 +128,7 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     })
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      expect(await readClaudeHistory('s', '/p', 100)).toEqual([
+      expect(await readClaudeHistory('s', '/p', 100)).toMatchObject([
         { role: 'user', text: 'Make ten Bash calls' },
         { role: 'user', text: UPDATE_CONTINUE_TEXT, sent: true },
         { role: 'user', text: 'typed in a terminal' },
@@ -135,7 +139,7 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
         listSessions: async () => [],
         getSessionMessages: async () => [{ type: 'user', uuid: newInputId(), message: { content: UPDATE_CONTINUE_TEXT } }],
       })
-      expect(await readClaudeHistory('s', '/p', 100)).toEqual([{ role: 'user', text: UPDATE_CONTINUE_TEXT, sent: true }])
+      expect(await readClaudeHistory('s', '/p', 100)).toMatchObject([{ role: 'user', text: UPDATE_CONTINUE_TEXT, sent: true }])
       expect(log).not.toHaveBeenCalled()
     } finally {
       log.mockRestore()
@@ -158,6 +162,7 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
       getSessionMessages: async () => [
         { type: 'user', message: { role: 'user', content: 'Start the work' } },
         { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'Working on it' }] } },
+        { type: 'system', uuid: 'boundary-1' },
         {
           type: 'user',
           message: {
@@ -172,9 +177,10 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     expect(await readClaudeHistory('s', '/p', 100)).toEqual([
       { role: 'user', text: 'Start the work' },
       { role: 'assistant', text: 'Working on it' },
-      { role: 'system', event: { type: 'compaction', sessionId: '', failed: false } },
+      { role: 'system', event: { type: 'compaction', sessionId: '', id: 'boundary-1', failed: false } },
       { role: 'assistant', text: 'Continuing' },
     ])
+    expect(normalizeMessage(sdk({ type: 'system', subtype: 'compact_boundary', uuid: 'boundary-1', compact_metadata: { trigger: 'auto' } }), '')).toMatchObject([{ type: 'compaction', id: 'boundary-1' }])
   })
 
   it("does not put the text meant for the model on an agent's card", async () => {
@@ -309,6 +315,13 @@ describe('codex — thread/list · thread/read', () => {
     expect(out[2]).toMatchObject({ event: { type: 'tool_result', callId: 'c1', ok: true, summary: 'ok' } })
   })
 
+  it('gives each line the id it had live: the one Centralu sent a message under, else the item’s own', () => {
+    const said = { type: 'agentMessage', id: 'a1', text: 'done' }
+    const items = [{ type: 'userMessage', id: 'u1', clientId: 'ours', content: [{ type: 'text', text: 'sent here' }] }, said, { type: 'userMessage', id: 'u2', content: [{ type: 'text', text: 'typed in a terminal' }] }]
+    expect(turnsToHistory([{ items }], 10).map((h) => (h.role === 'system' ? null : h.id))).toEqual(['ours', 'a1', 'u2'])
+    expect(normalizeNotification('', { method: 'item/agentMessage/delta', params: { itemId: 'a1', delta: 'done' } })).toMatchObject([{ type: 'message_delta', messageId: 'a1' }])
+  })
+
   it('keeps a compaction as a marker, where it ran (manual and automatic)', () => {
     const out = turnsToHistory(
       [
@@ -328,8 +341,8 @@ describe('codex — thread/list · thread/read', () => {
     expect(out).toEqual([
       { role: 'user', text: 'ready?', ts: 1000 },
       { role: 'assistant', text: 'ready', ts: 1000 },
-      { role: 'system', event: { type: 'compaction', sessionId: '', failed: false }, ts: 2000 },
-      { role: 'system', event: { type: 'compaction', sessionId: '', failed: false }, ts: 3000 },
+      { role: 'system', event: { type: 'compaction', sessionId: '', id: 'c1', failed: false }, ts: 2000 },
+      { role: 'system', event: { type: 'compaction', sessionId: '', id: 'c2', failed: false }, ts: 3000 },
       { role: 'user', text: 'and now?', ts: 3000 },
       { role: 'assistant', text: 'after', ts: 3000 },
     ])
@@ -472,7 +485,7 @@ describe('codex history read in pages (#342)', () => {
     const out = await readThreadHistory(request, 'x', 600)
     expect(out).toEqual(turnsToHistory(turns, 600))
     expect(out.filter((m) => m.role === 'system' && m.event.type === 'compaction')).toEqual([
-      { role: 'system', event: { type: 'compaction', sessionId: '', failed: false }, ts: 5000 },
+      { role: 'system', event: { type: 'compaction', sessionId: '', id: 'c', failed: false }, ts: 5000 },
     ])
     expect(calls).toHaveLength(Math.ceil(23 / HISTORY_PAGE_TURNS))
   })

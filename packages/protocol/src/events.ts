@@ -240,6 +240,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     ...base,
     ...persistedSeq,
     type: z.literal('compaction'),
+    id: z.string().optional(),
     failed: z.boolean().default(false),
     reason: z.string().optional(),
     before: z.number().optional(),
@@ -256,6 +257,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     ...base,
     ...persistedSeq,
     type: z.literal('notice'),
+    messageId: z.string().optional(),
     level: eventEnum(['info', 'warning', 'error'], 'info'),
     text: z.string(),
     oncePerSession: z.boolean().optional(),
@@ -379,7 +381,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   }),
   z.object({ ...appScoped, type: z.literal('machine_resync'), machineId: z.string() }),
   z.object({ ...appScoped, type: z.literal('fs_changed'), projectId: z.string(), dirs: z.array(z.string()) }),
-  z.object({ ...appScoped, ...persistedSeq, ...endsTurn, type: z.literal('error'), error: ProtocolError }),
+  z.object({ ...appScoped, ...persistedSeq, ...endsTurn, type: z.literal('error'), messageId: z.string().optional(), error: ProtocolError }),
 ])
 export type NormalizedEvent = z.infer<typeof NormalizedEvent>
 

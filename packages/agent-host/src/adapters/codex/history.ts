@@ -151,11 +151,11 @@ function itemToMessages(item: unknown, ts?: number): HistoryMessage[] {
   const it = (item ?? {}) as Record<string, unknown>
   if (it.type === 'agentMessage') {
     const text = trimmed(it.text)
-    return text ? [{ role: 'assistant', text, ts }] : []
+    return text ? [{ role: 'assistant', text, ts, id: trimmed(it.id) }] : []
   }
   if (it.type === 'userMessage') {
     const text = stripInjectedBlocks(userInputText(it.content))
-    return text ? [{ role: 'user', text, ts, ...(isCentraluNote(text) ? { sent: true as const } : {}) }] : []
+    return text ? [{ role: 'user', text, ts, id: trimmed(it.clientId) ?? trimmed(it.id), ...(isCentraluNote(text) ? { sent: true as const } : {}) }] : []
   }
   const live = (method: string) => normalizeNotification(HISTORY_SESSION, { method, params: { item: it } })
   return historyEvents([...live('item/started'), ...live('item/completed')], ts)

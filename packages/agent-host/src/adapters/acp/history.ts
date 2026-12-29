@@ -15,7 +15,7 @@ export class ReplayedHistory {
   private readonly lines: HistoryMessage[] = []
   private readonly normalizer: AcpNormalizer
   private user: { text: string; id: string | undefined } | null = null
-  private agent = ''
+  private agent: { text: string; id: string | undefined } = { text: '', id: undefined }
 
   constructor(private readonly shape?: Pick<AcpToolShape, 'readCall' | 'mcpCallOf'>) {
     this.normalizer = new AcpNormalizer(HISTORY_SESSION, shape?.mcpCallOf)
@@ -47,7 +47,8 @@ export class ReplayedHistory {
   private take(events: readonly NormalizedEvent[]): void {
     for (const e of events) {
       if (e.type === 'message_delta') {
-        this.agent += e.text
+        if (e.messageId !== this.agent.id) this.endAgent()
+        this.agent = { text: this.agent.text + e.text, id: e.messageId }
         continue
       }
       const kept = historyEvents([e])
@@ -59,14 +60,16 @@ export class ReplayedHistory {
 
   private endUser(): void {
     if (!this.user) return
+    const { id } = this.user
     const text = stripInjectedBlocks(this.user.text)
     this.user = null
-    if (text) this.lines.push({ role: 'user', text, ...(isCentraluNote(text) ? { sent: true as const } : {}) })
+    if (text) this.lines.push({ role: 'user', text, id, ...(isCentraluNote(text) ? { sent: true as const } : {}) })
   }
 
   private endAgent(): void {
-    const text = this.agent.trim()
-    this.agent = ''
-    if (text) this.lines.push({ role: 'assistant', text })
+    const { id } = this.agent
+    const text = this.agent.text.trim()
+    this.agent = { text: '', id: undefined }
+    if (text) this.lines.push({ role: 'assistant', text, id })
   }
 }

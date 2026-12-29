@@ -499,7 +499,7 @@ describe('a turn of a signed-out Claude Code', () => {
     signedOutTurn(cli)
     await tick()
     expect(events.filter((e) => e.type === 'error')).toEqual([
-      { type: 'error', sessionId: expect.any(String), error: { code: 'not_logged_in', message: 'Claude Code is not signed in. Run claude auth login in a terminal.', retryable: false } },
+      { type: 'error', sessionId: expect.any(String), messageId: 'm1', error: { code: 'not_logged_in', message: 'Claude Code is not signed in. Run claude auth login in a terminal.', retryable: false } },
     ])
     expect(events.filter((e) => e.type === 'notice')).toEqual([])
     handle.send('and the tests')
@@ -508,7 +508,7 @@ describe('a turn of a signed-out Claude Code', () => {
     cli.push({ type: 'assistant', parent_tool_use_id: null, error: 'authentication_failed', message: { id: 'm2', role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text: words }] } })
     cli.push({ type: 'result', subtype: 'success', is_error: true, result: words, modelUsage: {} })
     await tick()
-    expect(events.filter((e) => e.type === 'error').at(-1)).toEqual({ type: 'error', sessionId: expect.any(String), error: { code: 'internal', message: words, retryable: true } })
+    expect(events.filter((e) => e.type === 'error').at(-1)).toEqual({ type: 'error', sessionId: expect.any(String), messageId: 'm2', error: { code: 'internal', message: words, retryable: true } })
     await handle.dispose()
   })
 })

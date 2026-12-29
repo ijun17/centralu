@@ -217,6 +217,15 @@ describe('catching up in a project that is not trusted (#2643)', () => {
   })
 })
 
+it('an imported line is stored under the id the tool gave it, where a live one has it', async () => {
+  store.projects.addProject({ id: 'p1', path: '/p', name: 'p1' })
+  const m = storedSession({ tool: 'claude' })
+  history = [{ role: 'user', text: 'ask', id: 'u1' }, { role: 'assistant', text: 'answer', id: 'm1' }, { role: 'system', event: { type: 'compaction', sessionId: '', id: 'c1', failed: false } }]
+  const h = host()
+  await externals(h).importHistory(m, h.adapters.get('claude')!, 'x1', '/p')
+  expect(store.messages.loadMessages('a', 10).map((r) => r.payload)).toMatchObject([{ text: 'ask', transcript: true, inputId: 'u1' }, { text: 'answer', messageId: 'm1' }, { type: 'compaction', id: 'c1' }])
+})
+
 describe('catching up on a turn stored before a line in it was read as a message (#3113)', () => {
   it('leaves out only a line right before a call it holds, and adds what it missed in between and after', async () => {
     store.projects.addProject({ id: 'p1', path: '/p', name: 'p1' })

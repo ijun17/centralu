@@ -95,7 +95,7 @@ export function normalizeNotification(sessionId: string, n: Notification): Norma
       if (type === 'contextCompaction') {
         return [
           { type: 'activity', sessionId, activity: null },
-          { type: 'compaction', sessionId, failed: false },
+          { type: 'compaction', sessionId, id: str(item.id) || undefined, failed: false },
         ]
       }
       if (type === 'exitedReviewMode') return [{ type: 'activity', sessionId, activity: null }]

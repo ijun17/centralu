@@ -79,18 +79,20 @@ export async function readClaudeHistory(
 ): Promise<HistoryMessage[]> {
   const sdk = await sessionApi()
   if (!sdk?.getSessionMessages) throw new Error(UNSUPPORTED)
-  const rows = await sdk.getSessionMessages(externalId, { dir: cwd })
+  const rows = await sdk.getSessionMessages(externalId, { dir: cwd, includeSystemMessages: true })
   if (!Array.isArray(rows)) return []
   const out: HistoryMessage[] = []
   const agents = new Set<string>()
   const notes = new ProgressNotes()
+  let boundary: string | undefined
   for (const r of rows) {
     try {
       const message = readableMessage(r?.message)
-      if (r?.type === 'assistant') out.push(...assistantLines(message, agents, notes))
+      if (r?.type === 'system') boundary = trimmed(r.uuid)
+      else if (r?.type === 'assistant' && !isStandIn(r.message)) out.push(...assistantLines(message, agents, notes))
       else if (r?.type === 'user') {
         const sent = isInputId(r.uuid) && (r.isQueuedCommand === true ? { midTurn: String(r.uuid) } : true)
-        out.push(...userLines(message, agents, sent, !sent && writtenByTheCli(r)))
+        out.push(...userLines(message, agents, { id: trimmed(r.uuid), boundary, sent, cli: !sent && writtenByTheCli(r) }))
       }
     } catch (err) {
       console.error(`[claude] a transcript row was skipped on read-back: ${(err as Error).message}`)
@@ -103,6 +105,10 @@ function writtenByTheCli(row: SdkSessionMessage): boolean {
   return isObj(row.origin) && row.origin.kind !== 'human'
 }
 
+function isStandIn(message: unknown): boolean {
+  return asObj(message).model === '<synthetic>' && userText(message) === 'No response requested.'
+}
+
 function readableMessage(message: unknown): AssistantBody {
   if (typeof message === 'string') return { content: [{ type: 'text', text: message }] }
   if (!isObj(message)) return { content: [] }
@@ -113,7 +119,7 @@ function assistantLines(message: AssistantBody, agents: Set<string>, notes: Prog
   const out: HistoryMessage[] = []
   const events = assistantEvents({ message }, HISTORY_SESSION, { notes })
   for (const e of events) {
-    if (e.type === 'message_delta' && e.text.trim()) out.push({ role: 'assistant', text: e.text.trim() })
+    if (e.type === 'message_delta' && e.text.trim()) out.push({ role: 'assistant', text: e.text.trim(), id: trimmed(message.id) })
     else out.push(...historyEvents([e]))
     if (e.type === 'tool_call' && launchesSubagent(e.summary.tool)) agents.add(e.callId)
   }
@@ -131,13 +137,15 @@ function agentResult(e: Extract<NormalizedEvent, { type: 'tool_result' }>, agent
 
 const INTERRUPT_LINE = /^\[Request interrupted by user( for tool use)?\]$/
 
-function userLines(message: AssistantBody, agents: ReadonlySet<string>, sent: boolean | { midTurn: string }, cli: boolean): HistoryMessage[] {
+type UserRow = { id: string | undefined; boundary: string | undefined; sent: boolean | { midTurn: string }; cli: boolean }
+
+function userLines(message: AssistantBody, agents: ReadonlySet<string>, { id, boundary, sent, cli }: UserRow): HistoryMessage[] {
   const raw = userText(message)
-  if (COMPACT_SUMMARY.test(raw)) return [{ role: 'system', event: { type: 'compaction', sessionId: HISTORY_SESSION, failed: false } }]
+  if (COMPACT_SUMMARY.test(raw)) return [{ role: 'system', event: { type: 'compaction', sessionId: HISTORY_SESSION, id: boundary, failed: false } }]
   const text = cli || INTERRUPT_LINE.test(raw) ? '' : stripInjectedBlocks(raw)
   const note = isCentraluNote(text)
   if (note && !sent) console.error("[claude] Centralu's Continue note is in the transcript without the input id Centralu gave it: this CLI does not keep it. The catch-up recognises the note by its text")
-  const out: HistoryMessage[] = text ? [{ role: 'user', text, ...(sent || note ? { sent: sent || true } : {}) }] : []
+  const out: HistoryMessage[] = text ? [{ role: 'user', text, id, ...(sent || note ? { sent: sent || true } : {}) }] : []
   const events = userEvents({ message }, HISTORY_SESSION)
   out.push(...historyEvents(events.map((e) => (e.type === 'tool_result' ? agentResult(e, agents) : e))))
   return out

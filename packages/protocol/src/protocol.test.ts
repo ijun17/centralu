@@ -375,6 +375,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'activity', sessionId: 's1', activity: 'compacting' },
   { type: 'activity', sessionId: 's1', activity: 'reviewing' },
   { type: 'compaction', sessionId: 's1' },
+  { type: 'compaction', sessionId: 's1', id: 'c1' },
   { type: 'compaction', sessionId: 's1', failed: true, reason: 'Not enough messages to compact.' },
   { type: 'compaction', sessionId: 's1', before: 25485, after: 3686 },
   { type: 'settings_changed', sessionId: 's1', model: 'gpt-5.3-codex', effort: 'high', verbosity: null },
@@ -413,6 +414,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     sessionId: 's1',
     seq: 22,
     level: 'warning',
+    messageId: 'm1',
     text: 'UserPromptSubmit operation blocked by hook:\n[node block-hook.mjs]: Prompts containing BLOCKME are not allowed here.',
   },
   {

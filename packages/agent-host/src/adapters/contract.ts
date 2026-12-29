@@ -88,6 +88,7 @@ export type HistoryMessage =
       role: 'user' | 'assistant'
       text: string
       ts?: number
+      id?: string | undefined
       sent?: true | { midTurn: string }
     }
   | { role: 'system'; event: HistoryEvent; ts?: number }

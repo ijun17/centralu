@@ -25,7 +25,7 @@ function historyRow(sessionId: string, seq: number, h: HistoryMessage, fallbackT
     const payload = { ...h.event, sessionId }
     return { sessionId, seq, role: 'system', kind: recordedRowKind(payload) ?? 'marker', payload, ts }
   }
-  return { sessionId, seq, role: h.role, kind: 'text', payload: { text: h.text, ...(h.role === 'user' ? { transcript: true } : {}) }, ts }
+  return { sessionId, seq, role: h.role, kind: 'text', payload: { text: h.text, ...(h.role === 'user' ? { transcript: true, inputId: h.id } : { messageId: h.id }) }, ts }
 }
 
 function eventKey(row: StoredMessage): string | null {

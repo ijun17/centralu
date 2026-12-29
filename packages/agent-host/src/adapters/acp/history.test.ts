@@ -31,7 +31,7 @@ function read(updates: readonly unknown[], limit = 200, shape?: ConstructorParam
 
 const words = (lines: readonly HistoryMessage[]) => lines.map((l) => (l.role === 'system' ? `${l.event.type}${l.event.type === 'tool_result' ? `:${l.event.ok}` : ''}` : `${l.role}: ${l.text}`))
 const user = (text: string, messageId?: string) => ({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text }, ...(messageId ? { messageId } : {}) })
-const agent = (text: string) => ({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
+const agent = (text: string, messageId?: string) => ({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text }, ...(messageId ? { messageId } : {}) })
 
 describe('a conversation read back from its load replay', () => {
   it.each(['grok-1.0.106', 'opencode-1.19.4'])("%s's: the person's line and the answer, any thinking left out", (dir) => {
@@ -76,6 +76,17 @@ describe('the lines a replay makes', () => {
 
   it('starts a new line of the person at a new message id, and keeps one line across chunks of the same id', () => {
     expect(words(read([user('one', 'm1'), user(' more', 'm1'), user('two', 'm2')]))).toEqual(['user: one more', 'user: two'])
+  })
+
+  it('keeps the id each line has, and ends a text of the agent where the id changes', () => {
+    const lines = read([user('one', 'm1'), agent('two', 'm2'), agent(' more', 'm2'), agent('three', 'm3'), user('four'), agent('five')])
+    expect(lines).toEqual([
+      { role: 'user', text: 'one', id: 'm1' },
+      { role: 'assistant', text: 'two more', id: 'm2' },
+      { role: 'assistant', text: 'three', id: 'm3' },
+      { role: 'user', text: 'four' },
+      { role: 'assistant', text: 'five' },
+    ])
   })
 
   it('starts a new line of the person at each chunk without an id: one stopped before its answer is not joined to the next (#3406)', () => {

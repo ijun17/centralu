@@ -409,7 +409,7 @@ describe('compaction — saying what is currently happening', () => {
     const boundary = recordedWhere('compact', (m) => m.type === 'system' && m.subtype === 'compact_boundary')
     const meta = (boundary[0] as unknown as { compact_metadata: { pre_tokens: number; post_tokens: number } }).compact_metadata
     expect(meta.pre_tokens).toBeGreaterThan(meta.post_tokens)
-    expect(boundary.flatMap(n)).toEqual([{ type: 'compaction', sessionId: SID, failed: false, before: meta.pre_tokens, after: meta.post_tokens, trigger: 'manual' }])
+    expect(boundary.flatMap(n)).toEqual([{ type: 'compaction', sessionId: SID, id: boundary[0]!.uuid, failed: false, before: meta.pre_tokens, after: meta.post_tokens, trigger: 'manual' }])
     expect(n({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 900000, post_tokens: 20000 } })).toEqual([
       { type: 'compaction', sessionId: SID, failed: false, before: 900000, after: 20000, trigger: 'auto' },
     ])
@@ -825,12 +825,12 @@ describe('resets, notices, retries and refusals (#304)', () => {
     }
     expect(n.push(sdk(synthetic)).filter((e) => e.type === 'message_delta')).toEqual([])
     expect(n.push(sdk({ type: 'result', subtype: 'success', is_error: false, result: '', modelUsage: {} }))).toEqual([
-      { type: 'notice', sessionId: SID, level: 'warning', text: 'Output limit hit', from: 'Claude Code', label: 'api-error' },
+      { type: 'notice', sessionId: SID, level: 'warning', text: 'Output limit hit', from: 'Claude Code', label: 'api-error', messageId: 'm1' },
       { type: 'turn_complete', sessionId: SID },
     ])
     n.push(sdk(synthetic))
     expect(n.push(sdk({ type: 'result', subtype: 'error_max_turns', is_error: true, errors: ['Reached max turns'], modelUsage: {} }))).toEqual([
-      { type: 'error', sessionId: SID, error: { code: 'internal', message: 'Reached max turns', retryable: true } },
+      { type: 'error', sessionId: SID, messageId: 'm1', error: { code: 'internal', message: 'Reached max turns', retryable: true } },
     ])
     n.push(sdk(synthetic))
     n.release('gone')
