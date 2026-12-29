@@ -3,6 +3,8 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
+import { SHOWS_HOST_REQUESTS } from '@cc/protocol'
+import { startDocumentedProgram } from '../assembly.test-helpers.js'
 import { acquireInstanceLock } from '../dev-services/instance-lock.js'
 import { PROBE_TIMEOUT_MS } from '../env-path.js'
 import { LAUNCH_VARIABLES } from './launch-env.js'
@@ -398,4 +400,41 @@ describe('the host process, started for real', () => {
     expect(await exitsSoon(host)).toBe(0)
     expect(s.log()).toContain('parent process exited; shutting down')
   }, 60_000 * SLOW)
+
+  it("the document's program comes back by itself after the host crashed and took another port, and the keeper hears of it (#3385)", async () => {
+    const s = setup()
+    const token = 'token-of-the-window-0123456789'
+    const boot = async () => {
+      const host = startHost(s, ['--token', token], { CC_KEEPER: '1' })
+      let said = ''
+      host.p.stdout.on('data', (d: Buffer) => (said += String(d)))
+      const port = await host.ready
+      const inWindow = (method: string, params: object = {}) => rpc(port, token, method, params, [SHOWS_HOST_REQUESTS])
+      return { ...host, port, inWindow, said: () => said }
+    }
+    const lock = () => JSON.parse(readFileSync(join(s.dir, 'host.lock'), 'utf8')) as { pid: number; port?: number }
+    const first = await boot()
+    expect(lock()).toMatchObject({ pid: first.p.pid, port: first.port, by: 'keeper' })
+    const { program, key } = (await first.inWindow('programs.allow', { name: 'Chat bot' })) as { program: { id: string }; key: string }
+    const bot = startDocumentedProgram(s.dir, key, 'shop')
+    const connections = () => bot.said.filter((line) => line === 'No session is named shop').length
+    try {
+      await eventually(() => connections() === 1)
+      await eventually(() => first.said().includes('"programConnected":true'))
+      first.p.kill('SIGKILL')
+      await first.exited
+      await eventually(() => bot.said.includes('Not connected, trying again'))
+      expect(lock().port, 'the crashed host leaves its port').toBe(first.port)
+      const second = await boot()
+      expect(second.port).not.toBe(first.port)
+      await eventually(() => connections() === 2)
+      expect(await second.inWindow('programs.list')).toEqual([{ ...program, connected: true }])
+      await second.inWindow('programs.revoke', { programId: program.id })
+      expect(await bot.ended).toBe(1)
+      expect(await hello(second.port, key)).toBe('closed 4001')
+      expect(s.log()).not.toContain(key.split(':')[2])
+    } finally {
+      await bot.end()
+    }
+  }, 120_000 * SLOW)
 })

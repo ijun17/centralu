@@ -1,18 +1,23 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { setupOfDetection } from '@cc/protocol'
+import { WebSocket } from 'ws'
+import { PROTOCOL_VERSION, RpcMethods, SHOWS_HOST_REQUESTS, setupOfDetection, type NormalizedEvent } from '@cc/protocol'
 import { ToolSignIn } from './adapters/core/sign-in.js'
 import { assemble, link } from './assembly.js'
-import { hostDeps, linkedAs } from './assembly.test-helpers.js'
+import { PROGRAMS_DOC, hostDeps, linkedAs, startDocumentedProgram } from './assembly.test-helpers.js'
+import { acquireInstanceLock } from './dev-services/instance-lock.js'
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { Store } from './dev-services/store.js'
 import type { HostToken } from './elevation.js'
 import { withMachine } from './links/linked-pair.test-helpers.js'
+import { RemoteClient } from './links/remote-client.js'
 import { seedSession } from './links/links-world.test-helpers.js'
 import { storeMirror } from './links/stored.js'
 import { realOs } from './os/real.js'
+import { limitedToken } from './transport/limited-token.js'
+import { sessionToken } from './transport/session-token.js'
 import { FakeAdapter } from './sessions/manager.test-helpers.js'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
-import { quietFor, SLOW } from '../../../tooling/test-timing.js'
+import { eventually, quietFor, SLOW } from '../../../tooling/test-timing.js'
 
 const started = vi.hoisted(() => [] as string[])
 vi.mock('node:child_process', async (importOriginal) => {
@@ -32,12 +37,14 @@ vi.mock('node:child_process', async (importOriginal) => {
 
 let dir = ''
 let store: Store
+const endings: (() => unknown)[] = []
 beforeEach(() => {
   dir = tempRoot('cc-assembly-')
   store = new Store(':memory:')
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(async () => {
+  for (const end of endings.splice(0).reverse()) await end()
   vi.useRealTimers()
   vi.restoreAllMocks()
   store.close()
@@ -193,4 +200,138 @@ it.each([
   host.known()
   await answer
   expect(answered).toBe(true)
+})
+
+async function hostForPrograms() {
+  const adapter = new FakeAdapter()
+  const events: NormalizedEvent[] = []
+  let send = (e: NormalizedEvent) => void events.push(e)
+  const deps = { ...hostOn(adapter), events: (e: NormalizedEvent) => send(e) }
+  const { hostUpdates, ...rest } = assemble(deps)
+  const linked = link({ hostUpdates, ...rest }, deps, linkedAs())
+  send = (e) => {
+    events.push(e)
+    linked.server.broadcast(e)
+  }
+  const lock = acquireInstanceLock(`${dir}/store.db`)
+  if (!lock.ok) throw new Error('the lock is held')
+  const port = await linked.server.listen()
+  lock.sayPort(port)
+  endings.push(async () => {
+    await linked.server.close()
+    lock.release()
+  })
+  const enter = async (token: string, more: object = {}) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}`)
+    const frames: { kind: string; id?: string; ok?: boolean; result?: unknown; error?: { message: string }; event?: NormalizedEvent }[] = []
+    const closed = new Promise<string>((resolve) => ws.on('close', (code, why) => resolve(`${code} ${String(why)}`)))
+    ws.on('message', (raw: Buffer) => frames.push(JSON.parse(String(raw))))
+    await new Promise((resolve) => ws.on('open', resolve))
+    ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: PROTOCOL_VERSION, ...more }))
+    let calls = 0
+    const call = async <T,>(method: string, params: unknown = {}): Promise<T> => {
+      const id = `c${++calls}`
+      ws.send(JSON.stringify({ kind: 'rpc', id, method, params }))
+      await eventually(() => frames.some((f) => f.id === id))
+      const answer = frames.find((f) => f.id === id)!
+      if (!answer.ok) throw new Error(answer.error!.message)
+      return answer.result as T
+    }
+    return { ws, frames, call, closed, heard: () => frames.filter((f) => f.event?.type === 'programs_changed').length }
+  }
+  return {
+    ...linked,
+    hostUpdates,
+    adapter,
+    events,
+    port,
+    enter,
+    window: () => enter('token', { shows: [SHOWS_HOST_REQUESTS] }),
+  }
+}
+type Allowed = { program: { id: string; name: string; connected: boolean }; key: string }
+
+it("the document's program finds the host, proves it, sends and hears under the name the person gave, and leaves when it is revoked (#3385)", async () => {
+  store.projects.addProject({ id: 'p1', path: dir, name: 'p1', trusted: true })
+  const host = await hostForPrograms()
+  const window = await host.window()
+  const { program, key } = await window.call<Allowed>('programs.allow', { name: 'Chat bot' })
+  const session = await window.call<{ id: string }>('agents.createSession', { projectId: 'p1', cwd: dir, tool: 'claude' })
+  await window.call('sessions.rename', { sessionId: session.id, name: 'shop' })
+  const bot = startDocumentedProgram(dir, key, 'shop')
+  endings.push(bot.end)
+  await eventually(() => bot.said.includes('Connected'))
+  expect(await window.call('programs.list')).toEqual([{ ...program, connected: true }])
+  bot.type('hello there')
+  await eventually(() => host.adapter.last!.sent.length > 0)
+  host.adapter.last!.finishTurn()
+  await eventually(() => bot.said.some((line) => line.includes('hello there')))
+  expect(host.adapter.last!.sent[0]).toContain('The script "Chat bot"')
+  expect(host.events.find((e) => e.type === 'user_message')).toMatchObject({ text: 'hello there', fromScript: { credential: 'Chat bot' } })
+
+  await window.call('programs.revoke', { programId: program.id })
+  expect(await bot.ended).toBe(1)
+  expect(await window.call('programs.list')).toEqual([])
+  const again = startDocumentedProgram(dir, key, 'shop')
+  endings.push(again.end)
+  await eventually(() => again.said.includes('Not connected, trying again'))
+  expect(again.said).toContain('Another program has the port, or the key was revoked')
+  expect(await (await host.enter(key)).closed).toBe('4001 bad token')
+
+  const secret = key.split(':')[2]!
+  const said = [vi.mocked(console.error).mock.calls, host.events, window.frames.filter((f) => f.id !== 'c1'), store.settings.appSetting('allowed_programs')]
+  expect(JSON.stringify(said)).not.toContain(secret)
+  expect(JSON.stringify(window.frames)).toContain(secret)
+}, 60_000 * SLOW)
+
+it('only a window of this computer allows, lists and revokes programs: no program, session, linked computer or mini app does', async () => {
+  store.projects.addProject({ id: 'p1', path: dir, name: 'p1' })
+  seedSession(store, 'p1', 's1')
+  const host = await hostForPrograms()
+  const window = await host.window()
+  const { program, key } = await window.call<Allowed>('programs.allow', { name: 'Chat bot' })
+  const hub = await new Promise<RemoteClient>((resolve) => {
+    const client: RemoteClient = new RemoteClient({ url: `ws://127.0.0.1:${host.port}`, token: 'token' }, { hello: () => resolve(client) })
+    client.connect()
+  })
+  endings.push(() => hub.close())
+  const callers = {
+    program: (await host.enter(key, { shows: [SHOWS_HOST_REQUESTS] })).call,
+    script: (await host.enter(limitedToken('token'), { shows: [SHOWS_HOST_REQUESTS] })).call,
+    session: (await host.enter(sessionToken('token', 's1'), { shows: [SHOWS_HOST_REQUESTS] })).call,
+    'linked computer': (method: string, params: unknown) => hub.call(method, params),
+    'mini app': (method: string, params: unknown) => host.router.handle(method, params),
+  }
+  for (const [who, call] of Object.entries(callers))
+    for (const [method, params] of Object.entries({ 'programs.list': {}, 'programs.allow': { name: 'Mine' }, 'programs.revoke': { programId: program.id } }))
+      await expect(call(method, params), `${who} ${method}`).rejects.toThrow(/only (?:the|in a) Centralu window/i)
+  expect(await window.call('programs.list')).toEqual([{ ...program, connected: true }])
+})
+
+it('two windows that allow and revoke at once lose nothing, and both hear of it; a revoke reaches every connection of that program alone', async () => {
+  const host = await hostForPrograms()
+  const [one, two] = [await host.window(), await host.window()]
+  const [a, b] = await Promise.all([one.call<Allowed>('programs.allow', { name: 'A' }), two.call<Allowed>('programs.allow', { name: 'B' })])
+  await eventually(() => one.heard() === 2 && two.heard() === 2)
+  const ofA = [await host.enter(a.key), await host.enter(a.key)]
+  const ofB = await host.enter(b.key)
+  await ofB.call('sessions.list')
+  const entering = host.enter(a.key)
+  await Promise.all([one.call('programs.revoke', { programId: a.program.id }), two.call('programs.revoke', { programId: a.program.id })])
+  expect(await Promise.all([...ofA, await entering].map((c) => c.closed))).toEqual([expect.stringMatching('4001'), expect.stringMatching('4001'), expect.stringMatching('4001')])
+  await expect(ofB.call('sessions.list')).resolves.toEqual([])
+  expect(await one.call('programs.list')).toEqual([{ ...b.program, connected: true }])
+  host.hostUpdates.updates.setAutoApply(true)
+  expect(host.hostUpdates.updateAtRest(), 'a connected program holds no update back').toBe(true)
+  const before = two.heard()
+  ofB.ws.close()
+  await eventually(() => two.heard() > before)
+  expect(await two.call('programs.list')).toEqual([{ ...b.program, connected: false }])
+})
+
+it('keeps for programs what their document names', () => {
+  const names = [...PROGRAMS_DOC.matchAll(/^\| `([\w.]+)` \|/gm)].map((m) => m[1]!)
+  expect(names).toHaveLength(8)
+  const events = ['message_delta', 'turn_complete', 'state_change']
+  for (const name of names) expect(name in RpcMethods || events.includes(name), name).toBe(true)
 })

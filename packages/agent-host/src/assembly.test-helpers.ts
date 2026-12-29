@@ -1,3 +1,7 @@
+import { spawn } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { assemble, link, type AssembleDeps, type LinkDeps } from './assembly.js'
 import type { Store } from './dev-services/store.js'
 import { Drain } from './drain.js'
@@ -37,4 +41,16 @@ export function linkedHost(store: Store, dir: string, adapter: FakeAdapter, over
   const deps = { ...hostDeps(store, dir, adapter), ...over }
   const host = assemble(deps)
   return { host, ...link(host, deps, linkedAs()) }
+}
+
+export const PROGRAMS_DOC = readFileSync(new URL('../../../docs/programs.md', import.meta.url), 'utf8')
+
+export function startDocumentedProgram(dir: string, key: string, session: string) {
+  const file = join(dir, 'program.mjs')
+  writeFileSync(file, /```js\n([\s\S]*?)```/.exec(PROGRAMS_DOC)![1]!)
+  const child = spawn(process.execPath, [file, session], { env: { ...process.env, CC_DATA_DIR: dir, CENTRALU_KEY: key }, stdio: 'pipe' })
+  const said: string[] = []
+  for (const out of [child.stdout, child.stderr]) createInterface({ input: out }).on('line', (line) => said.push(line))
+  const ended = new Promise<number | null>((resolve) => child.once('exit', resolve))
+  return { said, ended, type: (text: string) => child.stdin.write(`${text}\n`), end: () => (child.kill(), ended) }
 }

@@ -96,4 +96,21 @@ describe('startActivityReport', () => {
       vi.useRealTimers()
     }
   })
+
+  it('says a connected program apart from what an update waits for', () => {
+    vi.useFakeTimers()
+    try {
+      let connected = false
+      const lines: string[] = []
+      const stop = startActivityReport(() => idle, (l) => lines.push(l), () => connected, 1000)
+      connected = true
+      vi.advanceTimersByTime(3000)
+      connected = false
+      vi.advanceTimersByTime(3000)
+      stop()
+      expect(lines).toEqual(['{"activity":{"busy":false}}', '{"activity":{"busy":false,"programConnected":true}}', '{"activity":{"busy":false}}'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
