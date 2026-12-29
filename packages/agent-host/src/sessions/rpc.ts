@@ -14,6 +14,7 @@ import { RpcMethods } from '@cc/protocol'
 import { requireService } from '../kernel/rpc-error.js'
 import { scriptLabel } from '../transport/script-label.js'
 import type { CallContext } from '../transport/server.js'
+import type { SessionProjects } from '../projects/port.js'
 import type { SessionArchive } from './archive/index.js'
 import type { ExternalConversations } from './external-conversations.js'
 import type { SessionTable } from './session-core.js'
@@ -30,6 +31,7 @@ type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly externals: Pick<ExternalConversations, 'listExternalSessions'>
   readonly inputs: Pick<TurnInputs, 'interrupt' | 'send' | 'sent'>
   readonly layout: Pick<SessionLayout, 'reorderSessions'>
+  readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'cwdOf'> }
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
   readonly processes: Pick<SessionProcesses, 'restartSession' | 'resumeSession' | 'switchTool'>
   readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'mailRow' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'saveSecret' | 'searchMessages'>
@@ -52,11 +54,12 @@ const OWN: readonly Declaration<SessionsContext>[] = [
       const { fromSessionId, ...rest } = handoff
       return { ...p, handoff: q.owns(fromSessionId) ? { ...rest, fromSessionId: q.strip(fromSessionId, 'The predecessor') } : rest }
     }),
-    handler: async (p, { hubs, starts }, ctx) => {
+    handler: async (p, { hubs, projects, starts }, ctx) => {
       let worktreeBase: string | undefined
       const startedByHub = p.fromHub && ctx ? hubs?.on?.(ctx.client) : undefined
       const info = await starts.createSession({
         ...p,
+        cwd: projects.registry.cwdOf(p.projectId),
         onWorktreeBase: (note) => (worktreeBase = note),
         fromScript: scriptAuthor('agents.createSession', ctx),
         ...(startedByHub ? { startedByHub } : {}),

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { AdapterCapabilities, NormalizedEvent, SessionInfo, StoredMessage, ToolName } from '@cc/protocol'
+import type { AdapterCapabilities, NormalizedEvent, StoredMessage, ToolName } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { RETRY_NOTE, UPDATE_CONTINUE_TEXT } from '../adapters/input-receipts.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, HistoryEvent, HistoryMessage } from '../adapters/contract.js'
@@ -386,7 +386,7 @@ describe('when the tool cannot find the conversation', () => {
       a.listExternalSessions = async (cwd) => (asked.push(cwd), [])
       Object.assign(a, { readExternalHistory: async () => [] })
       const p = (await trustedProject(call, tmpdir())) as { id: string }
-      const s = (await call('agents.createSession', { projectId: p.id, cwd: now, tool: 'claude' })) as { id: string }
+      const s = await m.starts.createSession({ projectId: p.id, cwd: now, tool: 'claude' })
       await m.processes.sleepSession(s.id)
       const r = await m.processes.resumeSession(s.id)
       expect(r.resumed).toBe(true)
@@ -919,7 +919,7 @@ describe('catches up a session even when its cwd differs from the project path',
     const appDir = mkdtempSync(join(tmpdir(), 'cc-p6-app-'))
     try {
       const p = (await trustedProject(call, projectDir)) as { id: string }
-      const s = (await call('agents.createSession', { projectId: p.id, cwd: appDir, tool: 'claude' })) as { id: string }
+      const s = await m.starts.createSession({ projectId: p.id, cwd: appDir, tool: 'claude' })
       await m.processes.sleepSession(s.id)
 
       a.toolHistory = [
@@ -1172,10 +1172,18 @@ describe('catches up even from history accumulated as deltas', () => {
 })
 
 describe('resuming returns to where it was created', () => {
+  it("starts a new session in its project's folder", async () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), 'cc-cwd-'))
+    const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
+    await rpc('agents.createSession', { projectId: p.id, cwd: elsewhere, tool: 'claude' })
+    expect(adapter.lastCwd).toBe(p.path)
+    rmSync(elsewhere, { recursive: true, force: true })
+  })
+
   it('launches in the directory the session started in, even if the project path changed', async () => {
     const startedIn = mkdtempSync(join(tmpdir(), 'cc-cwd-'))
     const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: startedIn, tool: 'claude' })) as SessionInfo
+    const s = await mgr.starts.createSession({ projectId: p.id, cwd: startedIn, tool: 'claude' })
 
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
     const restarted = testHost(store, adapters, () => {})
