@@ -77,11 +77,17 @@ describe('what a session is launched with', () => {
   it('passes nothing at the first start of a model nobody has read a window from, and the value at the next start', async () => {
     const s = await create()
     expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBeUndefined()
+    expect(world.codexAdapter.lastOpts?.autoCompactShare).toBeUndefined()
 
     handle(s.id).emitContext(10_000, 258_400)
     expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
     await world.mgr.processes.resumeSession(s.id)
-    expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(155_040)
+    expect(world.codexAdapter.lastOpts).toMatchObject({ autoCompactTokens: 155_040, autoCompactShare: 0.6 })
+
+    await world.rpc('prefs.set', { patch: { autoCompact: { controlled: false } } })
+    expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
+    await world.mgr.processes.resumeSession(s.id)
+    expect(world.codexAdapter.lastOpts?.autoCompactShare).toBeUndefined()
   })
 
   it("a Codex session reports the model's own window: a smaller one replaces the known window, and the next start passes the share of it", async () => {

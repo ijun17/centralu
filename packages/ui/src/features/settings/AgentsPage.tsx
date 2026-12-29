@@ -52,8 +52,8 @@ function AutoCompactSetting({ setPrefs }: { setPrefs: (patch: UiPreferencesPatch
         testId="settings-auto-compact"
         hint={
           <>
-            Agents compact their conversation by themselves at a share of the model&apos;s window, for Claude and Codex
-            alike. Off, Centralu passes nothing and each agent&apos;s own settings decide. On, Centralu also turns auto
+            Agents compact their conversation by themselves at a share of the model&apos;s window, for Claude, Codex
+            and Grok alike. Off, Centralu passes nothing and each agent&apos;s own settings decide. On, Centralu also turns auto
             compact on for Claude if you turned it off in your own Claude settings. A running session takes a change when
             its process next starts; a model Centralu has not read a window from yet takes it from its second start.
             Claude never compacts before 67,000 tokens. Separately, Centralu compacts a session that has been at rest for 10

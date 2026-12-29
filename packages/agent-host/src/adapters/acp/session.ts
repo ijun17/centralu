@@ -47,6 +47,7 @@ export type AcpSessionDeps = {
   version: () => Promise<string | null>
   stopConfirmMs: number
   infersCompaction?: boolean
+  compactShare?: number
   shape?: AcpToolShape
   signInWanted?: SignInWanted
   capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool' | 'midTurnInput'>
@@ -80,7 +81,6 @@ type Turn = {
   core: RunningTurn
   input: TurnInput | null
   cancelResentTo?: string | null
-  usedBefore: number | null
   used: number | null
   compacted: boolean
   costTotal: number | null
@@ -185,7 +185,6 @@ class AcpWire implements ToolWire {
   private imagesInPrompt = false
   private readonly commandsRunning = new Set<string>()
   private treeClock: ReturnType<typeof setInterval> | null = null
-  private lastUsed: number | null = null
   private costTotal: number | null = null
   private tokensSoFar = NO_TOKENS
   private costSoFar: number | null = null
@@ -433,7 +432,7 @@ class AcpWire implements ToolWire {
   }
 
   startTurn(input: TurnInput | null, core: RunningTurn): void {
-    const turn: Turn = { core, input, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
+    const turn: Turn = { core, input, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
     this.turn = turn
     if (!input) return
     if (this.holds(input.id)) this.noteRead(input.id)
@@ -542,7 +541,7 @@ class AcpWire implements ToolWire {
         ...(request ? { request } : {}),
       })
     }
-    if (result.stopReason === 'end_turn' && this.inferredCompaction(turn)) {
+    if (result.stopReason === 'end_turn' && !turnTokens && this.inferredCompaction(turn)) {
       events.push({ type: 'compaction', sessionId, failed: false, trigger: 'manual' })
     }
     return events
@@ -592,8 +591,7 @@ class AcpWire implements ToolWire {
   }
 
   private inferredCompaction(turn: Turn): boolean {
-    if (!this.deps.infersCompaction || !turn.input?.compact || turn.compacted) return false
-    return turn.usedBefore !== null && turn.used !== null && turn.used < turn.usedBefore
+    return this.deps.infersCompaction === true && /^\s*\/compact(\s|$)/.test(turn.input?.text ?? '') && !turn.compacted && turn.used !== null
   }
 
   interrupt(): void {
@@ -677,8 +675,7 @@ class AcpWire implements ToolWire {
     switch (u.sessionUpdate) {
       case 'usage_update':
         if (u.used > 0 && u.size > 0 && u.used <= u.size) {
-          this.emit({ type: 'context_update', sessionId: this.sessionId, used: u.used, window: u.size, exactness: 'exact' })
-          this.lastUsed = u.used
+          this.emit({ type: 'context_update', sessionId: this.sessionId, used: u.used, window: u.size, exactness: 'exact', ...(this.deps.compactShare ? { compactAt: Math.round(u.size * this.deps.compactShare) } : {}) })
           if (turn) turn.used = u.used
         }
         if (turn && u.cost?.currency === 'USD') turn.costTotal = u.cost.amount

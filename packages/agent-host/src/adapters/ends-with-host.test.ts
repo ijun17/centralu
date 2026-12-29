@@ -82,6 +82,49 @@ describe('a CLI that must end with its host', () => {
     expect(await goneWithin(helper, KILL_GRACE_MS + 5000)).toBe(true)
   })
 
+  it.skipIf(!unix)('tells a command left behind, whose shell is gone, from a server it still holds, and ends both with it', async () => {
+    const shell = [
+      'let last',
+      "process.stdin.on('data', (d) => {",
+      "  if (String(d) === 'shell') last = spawn('/bin/sh', ['-c', 'sleep 60 & echo $!; read done'], { stdio: ['pipe', 'pipe', 'ignore'], detached: true })",
+      "  else return last.once('exit', () => process.stdout.write('ended')).stdin.end()",
+      "  last.stdout.once('data', (pid) => process.stdout.write(pid))",
+      '})',
+    ].join('\n')
+    const p = spawnLocalAgent({ command: process.execPath, args: ['-e', `${helperCli}\n${shell}`], env: process.env, endsWithHost: true })
+    const ended = new Promise<void>((r) => p.stdout.on('data', (d) => String(d) === 'ended' && r()))
+    started.push(await helperPid(p.stdout), p.pid!)
+    await p.noteTree()
+    expect(p.commandsLeft()).toBe(false)
+    p.stdin.write('shell')
+    const command = await helperPid(p.stdout)
+    started.push(command)
+    await p.noteTree()
+    expect(p.commandsLeft()).toBe(false)
+    p.stdin.write('end')
+    await ended
+    await p.noteTree()
+    expect(p.commandsLeft()).toBe(true)
+    process.kill(command, 'SIGKILL')
+    expect(await goneWithin(command, 10_000)).toBe(true)
+    await p.noteTree()
+    expect(p.commandsLeft()).toBe(false)
+    p.stdin.write('shell')
+    const another = await helperPid(p.stdout)
+    started.push(another)
+    await p.noteTree()
+    p.stdin.write('end')
+    await vi.waitFor(async () => {
+      await p.noteTree()
+      expect(p.commandsLeft()).toBe(true)
+    }, 10_000 * SLOW)
+    const exited = new Promise((r) => p.once('exit', r))
+    p.kill('SIGKILL')
+    await exited
+    expect(await goneWithin(another, KILL_GRACE_MS + 5000)).toBe(true)
+    expect(await goneWithin(started[0]!, KILL_GRACE_MS + 5000)).toBe(true)
+  })
+
   it.skipIf(!unix)('ends, when its host is SIGKILLed, a helper it started in a group of its own, once its tree was noted', async () => {
     dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
     const host = join(dir, 'host.mts')

@@ -44,7 +44,7 @@ export const OPENCODE_SURFACE: AdapterSurface = {
       treatment: 'worked-around',
       measured: `${MEASURED}: /compact ran with the client advertising session.compaction and sent no compaction frame, only text and a smaller usage_update`,
       offeredWhenMeasured: false,
-      note: 'Its compaction is read from the compact turn Centralu started (infersCompaction): ended end_turn with a smaller reading. When this kind appears, the frames can replace the inference.',
+      note: 'Its compaction is read from the turn of a /compact (infersCompaction): ended end_turn without a usage of its own (an ordinary turn has one) and with a reading above 0 (0 when it failed or was stopped). When this kind appears, the frames can replace the inference.',
     },
     {
       kind: 'capability',

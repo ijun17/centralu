@@ -410,14 +410,14 @@ export class SessionStarts {
     }
   }
 
-  private autoCompactFor(m: Readonly<SessionInfo>): Pick<CreateSessionOpts, 'autoCompactTokens'> {
-    const { controlled, tokens: share } = this.own().context.autoCompactPlan(m)
-    const tokens = share ?? (controlled ? this.host.adapters.get(m.tool)?.largestCompactTokens : undefined)
+  private autoCompactFor(m: Readonly<SessionInfo>): Pick<CreateSessionOpts, 'autoCompactTokens' | 'autoCompactShare'> {
+    const { controlled, share, tokens: atShare } = this.own().context.autoCompactPlan(m)
+    const tokens = atShare ?? (controlled ? this.host.adapters.get(m.tool)?.largestCompactTokens : undefined)
     if (m.context?.compactAt !== undefined) {
       const { compactAt: _before, ...rest } = m.context
       this.host.writeSession(m, { context: rest })
     }
-    return tokens === undefined ? {} : { autoCompactTokens: tokens }
+    return tokens === undefined ? {} : { autoCompactTokens: tokens, ...(atShare === null ? {} : { autoCompactShare: share }) }
   }
 
   private launchOptions(m: SessionInfo, launched: RunningConfig, how: BringUp, apps: SessionApps | undefined): CreateSessionOpts {

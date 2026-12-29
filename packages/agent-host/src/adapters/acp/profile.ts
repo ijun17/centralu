@@ -42,6 +42,7 @@ export type AcpProfile = {
   localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
   sweepSessionFiles?(kept: (sessionId: string) => boolean): Promise<void>
   readonly infersCompaction?: boolean
+  readonly takesCompactPoint?: true
   listModels?(): Promise<ModelOption[]>
   readonly shape?: AcpToolShape
 }

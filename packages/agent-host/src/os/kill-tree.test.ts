@@ -796,20 +796,21 @@ describe('notedGroups', () => {
 
   it('adds the helper groups of the tree now, not its own nor the host’s', () => {
     const table = rows('  100  900  100\n  200  100  200\n  900   50  900\n')
-    expect([...notedGroups(table, 100, new Set(), 900)]).toEqual([200])
+    expect(notedGroups(table, 100, new Map(), 900)).toEqual(new Map([[200, { left: false }]]))
   })
 
   it('keeps a noted group while someone is still in it, though no longer under the CLI', () => {
     const table = rows('  100  900  100\n  300    1  200\n  900   50  900\n')
-    expect([...notedGroups(table, 100, new Set([200]), 900)]).toEqual([200])
+    expect(notedGroups(table, 100, new Map([[200, { left: false }]]), 900)).toEqual(new Map([[200, { left: true }]]))
   })
 
   it('drops a noted group no one is left in, so a later sweep cannot reach the number reused', () => {
     const table = rows('  100  900  100\n  900   50  900\n')
-    expect([...notedGroups(table, 100, new Set([200]), 900)]).toEqual([])
+    expect(notedGroups(table, 100, new Map([[200, { left: true }]]), 900).size).toBe(0)
   })
 
   it('keeps what it knew when ps could not be read', () => {
-    expect([...notedGroups([], 100, new Set([200]), 900)]).toEqual([200])
+    const known = new Map([[200, { left: true }]])
+    expect(notedGroups([], 100, known, 900)).toEqual(known)
   })
 })
