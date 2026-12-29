@@ -9,11 +9,11 @@ How a program you wrote, such as a chat bot, works with the sessions of a Centra
 3. Copy the key into the program's own settings. Centralu shows it once and keeps only its hash.
 
 **Revoke** in the same place closes the program's connection and refuses its key from then on. What the program had
-started goes on.
+started goes on. A key stays good until then, also after `centralu serve --rotate-token`.
 
 A program can read all your sessions and run commands on this computer and on linked ones, and so can anyone whose
-messages it passes on. It cannot answer a question a session asks you, nor your mail, and what cannot be undone waits
-for your answer in the window ([security.md](security.md) §1, §3).
+messages it passes on. It cannot answer a question a session asks you, nor your mail. What cannot be undone waits for
+your answer in the window, and is refused while no window is open ([security.md](security.md) §1, §3).
 
 ## Connect
 
@@ -23,11 +23,16 @@ for your answer in the window ([security.md](security.md) §1, §3).
 2. Open a WebSocket to `127.0.0.1` at that port. Every frame is one JSON object.
 3. Send `prove` and check the answer before you send the key: it shows that this is the Centralu that made the key.
    A wrong answer means another program has the port, or the key was revoked.
-4. Send `hello` with the key. After `hello_ok` you can call methods and events arrive.
-5. When the connection closes, wait a moment and start again at 1. Code 4001 means the key is not accepted.
+   When no answer comes within a few seconds, give up as well.
+4. Send `hello` with the key. After `hello_ok` you can call methods and events arrive. Events the host still keeps come
+   again: skip those whose `seq` is not above `currentSeq` of the `hello_ok`. To get only what you missed after a broken
+   connection, send the last `seq` as `afterSeq` and the `streamEpoch` of the last `hello_ok`. `resyncRequired` in the
+   answer means that not everything came, as after a restart: `messages.load` has it.
+5. When the connection closes, or none comes about, wait a moment and start again at 1. A refused connection may give no
+   `close`. Code 4001 after `hello` means the key is not accepted.
 
 Centralu has to run: a program does not start it. On macOS, a connected program keeps it running in the background
-after the window closes, when "Keep agents running" is on.
+after the window closes, when "Keep agents running after Centralu quits" is on.
 
 ## What stays
 
@@ -42,7 +47,8 @@ These names and the fields the example below uses stay from version to version. 
 | `agents.createSession` | A new session in a project |
 | `message_delta` | The next piece of a reply |
 | `turn_complete` | The session finished its turn |
-| `state_change` | The session works, waits for you or rests |
+| `state_change` | The session works, waits for you or rests; a stopped turn ends with it |
+| `error` | A turn failed, with `error.message` |
 
 A session of a linked computer can be read, but takes no message from a program here.
 
@@ -51,8 +57,8 @@ Centralu takes each id once.
 
 ## Example
 
-Node 22 or later, no packages. It sends each line you type to one session and prints the replies:
-`CENTRALU_KEY=<key> node program.mjs "<session name>"`
+Node 22 or later, no packages. It sends each line you type to one session and prints the replies. Put the key in the
+environment variable `CENTRALU_KEY` and start it with `node program.mjs "<session name>"`.
 
 ```js
 import { createHash, createHmac, randomBytes } from 'node:crypto'
@@ -69,14 +75,19 @@ const proofFor = (nonce) => createHmac('sha256', keyHash).update(`centralu host 
 let sessionId
 let reply = ''
 let calls = 0
-let call = async () => {
+let seen = 0
+let epoch
+const offline = async () => {
   throw new Error('not connected')
 }
+let call = offline
 
 function heard(event) {
   if (event.sessionId !== sessionId) return
   if (event.type === 'message_delta') reply += event.text
-  if (event.type !== 'turn_complete') return
+  if (event.type === 'error') console.error(event.error.message)
+  const over = ['turn_complete', 'error'].includes(event.type) || (event.type === 'state_change' && event.state !== 'working')
+  if (!over || !reply) return
   console.log(reply)
   reply = ''
 }
@@ -97,12 +108,18 @@ async function connection() {
   socket.onmessage = ({ data }) => {
     const frame = JSON.parse(data)
     if (frame.kind === 'proof') {
-      if (frame.mac === proofFor(nonce)) send({ kind: 'hello', token: key, protocolVersion: 2 })
+      if (frame.mac === proofFor(nonce)) send({ kind: 'hello', token: key, protocolVersion: 2, afterSeq: seen, streamEpoch: epoch })
       else {
         console.error('Another program has the port, or the key was revoked')
         socket.close()
       }
     } else if (frame.kind === 'hello_ok') {
+      clearTimeout(limit)
+      if (frame.streamEpoch !== epoch) {
+        seen = frame.currentSeq
+        reply = ''
+      }
+      epoch = frame.streamEpoch
       call = callHere
       call('sessions.list', {}).then(
         (sessions) => {
@@ -116,14 +133,21 @@ async function connection() {
       waiting.delete(frame.id)
       if (frame.ok) asked?.resolve(frame.result)
       else asked?.reject(new Error(frame.error.message))
-    } else if (frame.kind === 'event') heard(frame.event)
-  }
-  return new Promise((closed) => {
-    socket.onclose = ({ code }) => {
-      for (const { reject } of waiting.values()) reject(new Error('the connection closed'))
-      closed(code)
+    } else if (frame.kind === 'event' && frame.seq > seen) {
+      seen = frame.seq
+      heard(frame.event)
     }
+  }
+  let limit
+  const code = await new Promise((over) => {
+    limit = setTimeout(over, 5000)
+    socket.onclose = ({ code }) => over(code)
   })
+  clearTimeout(limit)
+  socket.close()
+  call = offline
+  for (const { reject } of waiting.values()) reject(new Error('the connection closed'))
+  return code
 }
 
 createInterface({ input: process.stdin }).on('line', (text) =>

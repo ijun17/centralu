@@ -337,7 +337,7 @@ export class HostServer {
 
   openTab(client: number): string {
     const ws = this.byClient.get(client)
-    if (!ws || !this.showing.has(ws) || this.hubLinks.has(ws) || this.tabOf.has(ws)) throw rpcError('Only a Centralu window can open the dev tab')
+    if (!ws || !this.showing.has(ws) || this.tabOf.has(ws)) throw rpcError('Only a Centralu window can open the dev tab')
     return `port=${this.port}&code=${this.tabs.code(this.fullBy.get(ws))}`
   }
 
@@ -534,7 +534,7 @@ export class HostServer {
           if (tab.credential) this.fullBy.set(ws, tab.credential)
         }
         label = program?.name ?? (frame.data.client?.trim().slice(0, 60) || null)
-        if (!limited && frame.data.shows?.includes(SHOWS_HOST_REQUESTS)) {
+        if (!limited && !this.hubLinks.has(ws) && frame.data.shows?.includes(SHOWS_HOST_REQUESTS)) {
           this.showing.add(ws)
           this.opts.onShowing?.(this.showing.size)
         }

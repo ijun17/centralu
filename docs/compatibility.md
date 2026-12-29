@@ -62,7 +62,7 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   builds require; only `at` marks a stop. Both go once `MIN_SUPPORTED_VERSION` is a later build.
   Guard: `links/linked-mirror-state.test.ts`, `store-step-90.test.ts`; `seq` UNGUARDED.
 - **What [programs.md](programs.md) names is kept for the person's own programs**, which no release updates: those methods
-  and events, the fields its example uses, the `prove` and `hello` frames, `port` in `host.lock` and the key's form.
+  and events, the fields its example uses, the `prove` and `hello` frames with `protocolVersion` 2, `port` in `host.lock` and the key's form.
   `MIN_SUPPORTED_VERSION` does not end this. Guard: `assembly.test.ts` runs the example and looks for the names.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it

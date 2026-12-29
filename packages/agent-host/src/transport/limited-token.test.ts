@@ -535,6 +535,7 @@ async function reportHost(o: { record?: (c: FullCredential | KeyCredential) => v
   const used = new UsedCredentials()
   const written: string[] = []
   const hubs = { told: 0 }
+  const inWindow: boolean[] = []
   const host = new HostServer({ rights: METHOD_RIGHTS,
     port: 0,
     token: REPORT_KEY,
@@ -547,11 +548,11 @@ async function reportHost(o: { record?: (c: FullCredential | KeyCredential) => v
       host.tellHubs(usedEvent(first))
       hubs.told++
     },
-    onRpc: async () => ({ ok: true }),
+    onRpc: async (_method, _params, ctx) => void inWindow.push(ctx!.window === true),
   })
   server = host
   const port = await host.listen()
-  return { port, written, used, hubs, host }
+  return { port, written, used, hubs, host, inWindow }
 }
 
 async function reportConnect(port: number, token: string, extra: Record<string, unknown> = {}) {
@@ -608,12 +609,19 @@ describe('a tab whose window holds a listed credential', () => {
     expect((await reportConnect(port, token, { shows })).closed()).toBe(4001)
   })
 
-  it('is not opened for a linked machine, whatever its hello says it shows', async () => {
+  it('is not opened for a linked machine, which counts as no window whatever its hello says it shows', async () => {
     const h = await reportHost()
-    await reportConnect(h.port, REPORT_HUB, { shows: [SHOWS_HOST_REQUESTS] })
+    const call = async (token: string) => {
+      const { ws, frames } = await reportConnect(h.port, token, { shows: [SHOWS_HOST_REQUESTS] })
+      ws.send(JSON.stringify({ kind: 'rpc', id: '1', method: 'programs.list', params: {} }))
+      await eventually(() => frames.some((f) => f.kind === 'res'))
+    }
+    await call(REPORT_HUB)
     expect(() => h.host.openTab(1)).toThrow('Only a Centralu window')
-    await reportConnect(h.port, REPORT_WINDOW, { shows: [SHOWS_HOST_REQUESTS] })
+    expect(h.host.showsHostRequests()).toBe(false)
+    await call(REPORT_WINDOW)
     expect(h.host.openTab(2)).toContain('code=')
+    expect(h.inWindow).toEqual([false, true])
   })
 })
 

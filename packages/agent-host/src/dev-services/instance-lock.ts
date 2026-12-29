@@ -1,7 +1,7 @@
 import { errorMessage } from '@cc/protocol'
 import { isObj, tryParseJson } from '../kernel/json-value.js'
 import { errnoCode } from '../os/errors.js'
-import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { readFileSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { hasPs } from '../os.js'
@@ -79,7 +79,6 @@ export function acquireInstanceLock(
   const own: Holder = { pid: process.pid, started: startOf(process.pid), at: now() }
   if (describe.by) own.by = describe.by
   if (describe.from && (describe.from.hub || describe.from.ssh)) own.from = describe.from
-  writeFileSync(lockPath, JSON.stringify(own))
   const say = (what: object, failed: string) => {
     try {
       writeFileWhole(realOs().files, lockPath, JSON.stringify({ ...own, ...what }))
@@ -87,6 +86,7 @@ export function acquireInstanceLock(
       console.error(`[agent-host] host.lock could not ${failed}: ${errorMessage(err)}`)
     }
   }
+  say({}, 'name this host')
   let released = false
   return {
     ok: true,

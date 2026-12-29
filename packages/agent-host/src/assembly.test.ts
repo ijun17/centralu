@@ -4,7 +4,7 @@ import { ToolSignIn } from './adapters/core/sign-in.js'
 import { assemble, link } from './assembly.js'
 import { hostDeps, linkedAs } from './assembly.test-helpers.js'
 import { acquireInstanceLock } from './dev-services/instance-lock.js'
-import { programsDoc, enterHost, startDocumentedProgram } from './lifecycle/host-process.test-helpers.js'
+import { cuttableWay, programsDoc, enterHost, startDocumentedProgram } from './lifecycle/host-process.test-helpers.js'
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { Store } from './dev-services/store.js'
 import type { HostToken } from './elevation.js'
@@ -227,6 +227,7 @@ async function hostForPrograms() {
     adapter,
     events,
     port,
+    sayPort: lock.sayPort,
     enter: (token: string, more: object = {}) => enterHost(port, token, more),
     window: () => enterHost(port, 'token', { shows: [SHOWS_HOST_REQUESTS] }),
   }
@@ -241,16 +242,32 @@ it("the document's program finds the host, proves it, sends and hears under the 
   const { program, key } = await window.call<Allowed>('programs.allow', { name: 'Chat bot' })
   const session = await window.call<{ id: string }>('agents.createSession', { projectId: 'p1', cwd: dir, tool: 'claude' })
   await window.call('sessions.rename', { sessionId: session.id, name: 'shop' })
+  const agent = async (sent: number) => {
+    await eventually(() => host.adapter.last?.sent.length === sent)
+    return host.adapter.last!
+  }
+  await window.call('agents.send', { sessionId: session.id, text: 'before the program' })
+  ;(await agent(1)).finishTurn()
+  const way = await cuttableWay(host.port)
+  endings.push(async () => void way.close())
+  host.sayPort(way.port)
   const bot = startDocumentedProgram(dir, key, 'shop')
   endings.push(bot.end)
   await eventually(() => bot.said.includes('Connected'))
   expect(await window.call('programs.list')).toEqual([{ ...program, connected: true }])
   bot.type('hello there')
-  await eventually(() => host.adapter.last!.sent.length > 0)
-  host.adapter.last!.finishTurn()
+  ;(await agent(2)).finishTurn()
   await eventually(() => bot.said.some((line) => line.includes('hello there')))
-  expect(host.adapter.last!.sent[0]).toContain('The script "Chat bot"')
-  expect(host.events.find((e) => e.type === 'user_message')).toMatchObject({ text: 'hello there', fromScript: { credential: 'Chat bot' } })
+  way.cut()
+  await eventually(() => bot.said.filter((line) => line === 'Connected').length === 2)
+  await window.call('agents.send', { sessionId: session.id, text: 'stop here' })
+  ;(await agent(3)).emitEvent({ type: 'state_change', sessionId: session.id, state: 'waiting_input', reason: 'interrupted' })
+  await window.call('agents.send', { sessionId: session.id, text: 'and fail' })
+  ;(await agent(4)).emitError('it failed')
+  await eventually(() => bot.said.includes('it failed') && bot.said.some((line) => line.includes('and fail')))
+  expect(bot.said.filter((line) => line.startsWith('echo:'))).toEqual([expect.stringContaining('Chat bot'), 'echo:stop here', 'echo:and fail'])
+  expect(host.adapter.last!.sent[1]).toContain('The script "Chat bot"')
+  expect(host.events.find((e) => e.type === 'user_message' && e.fromScript)).toMatchObject({ text: 'hello there', fromScript: { credential: 'Chat bot' } })
 
   await window.call('programs.revoke', { programId: program.id })
   expect(await bot.ended).toBe(1)
@@ -314,7 +331,7 @@ it('two windows that allow and revoke at once lose nothing, and both hear of it;
 
 it('keeps for programs what their document names', () => {
   const names = [...programsDoc().matchAll(/^\| `([\w.]+)` \|/gm)].map((m) => m[1]!)
-  expect(names).toHaveLength(8)
-  const events = ['message_delta', 'turn_complete', 'state_change']
+  expect(names).toHaveLength(9)
+  const events = ['message_delta', 'turn_complete', 'state_change', 'error']
   for (const name of names) expect(name in RpcMethods || events.includes(name), name).toBe(true)
 })

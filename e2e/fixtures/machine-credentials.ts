@@ -116,9 +116,20 @@ export function machineCredentialsTests(): void {
     await page.getByTestId('programs-allow-open').click()
     await expect(programs).toContainText('It can read all your sessions and run commands on this computer and on linked ones.')
     await expect(page.getByTestId('programs-allow')).toBeDisabled()
+    await page.evaluate(() => {
+      const { programs } = (window as any).__mock
+      const { allow } = programs
+      const held: (() => void)[] = []
+      programs.allow = (asked: object) => new Promise((answer) => held.push(() => answer(allow(asked))))
+      ;(window as any).__answer = () => held.forEach((go) => go())
+    })
     await page.keyboard.type('Chat bot')
     await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.evaluate(() => (window as any).__answer())
     const key = await page.getByTestId('programs-key-text').textContent()
+    await expect(programs.getByRole('button', { name: 'Copy' })).toBeFocused()
+    await expect(programs.getByRole('button', { name: 'Revoke' })).toHaveCount(1)
     await programs.getByRole('button', { name: 'Copy' }).click()
     await expect(programs.getByRole('button', { name: 'Copied' })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(key)

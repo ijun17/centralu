@@ -1,7 +1,7 @@
-import { describe, expect, it, afterEach } from 'vitest'
+import { describe, expect, it, afterEach, vi } from 'vitest'
 import type { StoreWork } from '@cc/protocol'
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -16,6 +16,7 @@ const dbIn = () => {
   return join(d, 'store.db')
 }
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
@@ -52,6 +53,16 @@ describe('single-instance lock for the host', () => {
     const next = acquireInstanceLock(db)
     expect(read()).not.toHaveProperty('port')
     if (next.ok) next.release()
+  })
+
+  it('a host.lock that cannot be written stops no host', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const db = dbIn()
+    mkdirSync(join(dirname(db), 'host.lock'))
+    const lock = acquireInstanceLock(db)
+    expect(lock.ok).toBe(true)
+    if (lock.ok) lock.release()
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('host.lock could not name this host'))
   })
 
   it('acquiring it for the first time succeeds and creates a lock file', () => {

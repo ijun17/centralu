@@ -422,7 +422,7 @@ describe('the host process, started for real', () => {
       await eventually(() => first.said().includes('"programConnected":true'))
       first.p.kill('SIGKILL')
       await first.exited
-      await eventually(() => bot.said.includes('Not connected, trying again'))
+      await eventually(() => bot.said.filter((line) => line === 'Not connected, trying again').length === 2)
       expect(lock().port, 'the crashed host leaves its port').toBe(first.port)
       const second = await boot()
       expect(second.port).not.toBe(first.port)

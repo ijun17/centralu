@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { connect, createServer, type AddressInfo } from 'node:net'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
@@ -126,6 +127,18 @@ export async function enterHost(port: number, token: string, more: object = {}) 
     return answer.result as T
   }
   return { ws, frames, call, closed }
+}
+
+export async function cuttableWay(port: number) {
+  const ends = new Set<() => void>()
+  const server = createServer((from) => {
+    const to = connect(port, '127.0.0.1')
+    for (const [a, b] of [[from, to], [to, from]] as const) a.on('error', () => {}).on('close', () => b.destroy()).pipe(b)
+    ends.add(() => from.destroy())
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const cut = () => ends.forEach((end) => end())
+  return { port: (server.address() as AddressInfo).port, cut, close: () => (cut(), server.close()) }
 }
 
 export const programsDoc = () => readFileSync(new URL('../../../../docs/programs.md', import.meta.url), 'utf8')

@@ -56,6 +56,7 @@ function AllowProgram({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('')
   const [allowed, setAllowed] = useState<{ program: AllowedProgram; key: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const { copied, copy } = useCopied()
   if (allowed) {
     return (
@@ -69,7 +70,7 @@ function AllowProgram({ onDone }: { onDone: () => void }) {
           <Button variant="ghost" size="sm" onClick={onDone} data-testid="programs-key-done">
             Done
           </Button>
-          <Button variant="primary" size="sm" onClick={() => copy(allowed.key)}>
+          <Button variant="primary" size="sm" autoFocus onClick={() => copy(allowed.key)}>
             {copied ? 'Copied' : 'Copy'}
           </Button>
         </div>
@@ -82,7 +83,11 @@ function AllowProgram({ onDone }: { onDone: () => void }) {
       data-testid="programs-allow-form"
       onSubmit={(e) => {
         e.preventDefault()
-        void platform?.programs.allow({ name }).then(setAllowed, (err: unknown) => setError(`Could not allow it: ${errorMessage(err)}`))
+        setBusy(true)
+        void platform?.programs
+          .allow({ name })
+          .then(setAllowed, (err: unknown) => setError(`Could not allow it: ${errorMessage(err)}`))
+          .finally(() => setBusy(false))
       }}
     >
       <p className="mb-2 text-xs leading-body text-ink">
@@ -93,7 +98,7 @@ function AllowProgram({ onDone }: { onDone: () => void }) {
         <Button variant="ghost" size="sm" onClick={onDone}>
           Cancel
         </Button>
-        <Button variant="primary" size="sm" type="submit" disabled={!name.trim()} data-testid="programs-allow">
+        <Button variant="primary" size="sm" type="submit" busy={busy} disabled={!name.trim()} data-testid="programs-allow">
           Allow
         </Button>
       </div>
