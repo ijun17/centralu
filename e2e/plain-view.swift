@@ -38,7 +38,7 @@ final class Driver: NSObject, WKNavigationDelegate {
     let code = String(data: Data(base64Encoded: line)!, encoding: .utf8)!
     view.callAsyncJavaScript(code, arguments: [:], in: nil, in: .page) { result in
       switch result {
-      case .success: say("done")
+      case .success(let value): say("done \(value)")
       case .failure(let error): say("failed \((error as NSError).userInfo)".replacingOccurrences(of: "\n", with: " "))
       }
     }

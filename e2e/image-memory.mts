@@ -1,17 +1,12 @@
-import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
-import { createInterface } from 'node:readline'
 import { webkit } from '@playwright/test'
 import { screenshotPng } from './fixtures/heavy-store.js'
-import { footprintOf } from './vm-regions.js'
+import { buildPlainView, memoryOf, plainView, type View } from './plain-view.js'
 
 type Way = 'nothing' | 'shown' | 'later' | 'canvas' | 'http'
 type Plan = { name: string; way: Way; count: number; width: number; height: number }
-type View = { run: (code: string) => Promise<unknown>; collect: () => Promise<unknown>; pid: number; close: () => Promise<unknown> }
 const big = { width: 1440, height: 900 }
 const small = { width: 720, height: 450 }
 const PLANS: Plan[] = [
@@ -45,10 +40,7 @@ const pagePids = (): number[] => {
 }
 const read = (pid: number): string => {
   if (!mac) return `${mb(Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', `(Get-Process -Id ${pid}).PrivateMemorySize64`]).toString()) / 1048576)} MB private`
-  const f = footprintOf(execFileSync('sudo', ['-n', 'footprint', '-p', String(pid)], { maxBuffer: 1 << 24 }).toString())
-  if (!f) return 'not read'
-  const regions = Object.entries(f.regionsMB).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name} ${mb(n)}`)
-  return `${mb(f.totalMB)} MB (${regions.join(', ')})`
+  return memoryOf(pid).text
 }
 
 const withInspector = async (): Promise<View> => {
@@ -63,38 +55,6 @@ const withInspector = async (): Promise<View> => {
     close: () => browser.close(),
   }
 }
-const buildPlainView = (): string => {
-  const contents = path.join(mkdtempSync(path.join(tmpdir(), 'plain-view-')), 'PlainView.app', 'Contents')
-  const program = path.join(contents, 'MacOS', 'PlainView')
-  mkdirSync(path.dirname(program), { recursive: true })
-  writeFileSync(
-    path.join(contents, 'Info.plist'),
-    '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>test.plain-view</string><key>CFBundleExecutable</key><string>PlainView</string><key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict></dict></plist>',
-  )
-  execFileSync('swiftc', ['-swift-version', '5', '-o', program, path.join(import.meta.dirname, 'plain-view.swift')], { stdio: 'inherit' })
-  return program
-}
-const plainView = async (program: string): Promise<View> => {
-  const child = spawn(program, [address], { stdio: ['pipe', 'pipe', 'inherit'] })
-  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
-  const answer = async (wanted: string): Promise<string> => {
-    const line = String((await lines.next()).value)
-    if (!line.startsWith(wanted)) throw new Error(`the view said: ${line}`)
-    return line
-  }
-  const pid = Number((await answer('ready ')).slice(6))
-  const send = (line: string) => {
-    child.stdin.write(`${line}\n`)
-    return answer('done')
-  }
-  return {
-    run: (code) => send(Buffer.from(`${code}; return true`).toString('base64')),
-    collect: () => send('gc'),
-    pid,
-    close: () => new Promise((r) => child.once('exit', r) && child.stdin.end()),
-  }
-}
-
 const show = async ({ base64, way, count }: { base64: string; way: Way; count: number }) => {
   const kept: string[] = []
   ;(window as unknown as { kept: string[] }).kept = kept
@@ -146,10 +106,10 @@ const oneMore = async () => {
   })
 }
 const call = (fn: (...args: never[]) => unknown, args?: unknown) =>
-  `globalThis.__name = (f) => f; await (${fn.toString()})(${args === undefined ? '' : JSON.stringify(args)})`
+  `globalThis.__name = (f) => f; await (${fn.toString()})(${args === undefined ? '' : JSON.stringify(args)}); return true`
 
 const program = mac ? buildPlainView() : null
-const ways = [['inspector', withInspector], ...(program ? [['plain view', () => plainView(program)] as const] : [])] as const
+const ways = [['inspector', withInspector], ...(program ? [['plain view', () => plainView(program, address)] as const] : [])] as const
 for (const plan of PLANS) {
   const png = screenshotPng(3, plan.width, plan.height)
   for (const [driver, open] of ways) {
