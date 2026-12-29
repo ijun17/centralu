@@ -1,30 +1,33 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { createInterface } from 'node:readline'
 import { webkit } from '@playwright/test'
 import { screenshotPng } from './fixtures/heavy-store.js'
-import { readFootprint } from './vm-regions.js'
+import { footprintOf } from './vm-regions.js'
 
-type Way = 'shown' | 'revoked' | 'later' | 'canvas' | 'http' | 'http again'
-type Plan = { name: string; way: Way; count: number; width: number; height: number; later?: boolean }
+type Way = 'nothing' | 'shown' | 'later' | 'canvas' | 'http'
+type Plan = { name: string; way: Way; count: number; width: number; height: number }
+type View = { run: (code: string) => Promise<unknown>; collect: () => Promise<unknown>; pid: number; close: () => Promise<unknown> }
 const big = { width: 1440, height: 900 }
 const small = { width: 720, height: 450 }
 const PLANS: Plan[] = [
-  { name: 'URL kept', way: 'shown', count: 240, ...small },
-  { name: 'URL kept, 4 times as many', way: 'shown', count: 960, ...small },
-  { name: 'revoked with the element still there', way: 'revoked', count: 240, ...small },
-  { name: 'revoked after the element was collected', way: 'later', count: 240, ...small },
-  { name: 'revoked after the element was collected, 4 times as many', way: 'later', count: 960, ...small },
-  { name: 'revoked after the element was collected, large', way: 'later', count: 60, ...big },
-  { name: 'canvas, no URL', way: 'canvas', count: 960, ...small },
-  { name: 'http, no-store, each its own URL', way: 'http', count: 960, ...small },
-  { name: 'http, no-store, 10 URLs again and again', way: 'http again', count: 960, ...small },
+  { name: 'nothing', way: 'nothing', count: 0, ...big },
+  { name: 'URL kept', way: 'shown', count: 60, ...big },
+  { name: 'URL kept', way: 'shown', count: 240, ...big },
+  { name: 'URL revoked', way: 'later', count: 60, ...big },
+  { name: 'URL revoked', way: 'later', count: 240, ...big },
+  { name: 'URL revoked, small', way: 'later', count: 240, ...small },
+  { name: 'http, no-store', way: 'http', count: 240, ...big },
+  { name: 'canvas', way: 'canvas', count: 240, ...big },
 ]
-const quick = process.argv.includes('--quick')
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const mb = (n: number) => Math.round(n * 10) / 10
 
-const served = screenshotPng(3, small.width, small.height)
+const served = screenshotPng(3, big.width, big.height)
 const server = createServer((req, res) =>
   req.url === '/'
     ? res.setHeader('content-type', 'text/html').end('<!doctype html><body></body>')
@@ -34,92 +37,138 @@ await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
 const address = `http://localhost:${(server.address() as AddressInfo).port}/`
 
 const mac = process.platform === 'darwin'
-const pids = (): Map<number, string> => {
+const pagePids = (): number[] => {
   const out = mac
     ? execFileSync('ps', ['-Ao', 'pid=,command='], { maxBuffer: 1 << 26 }).toString()
     : execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }'], { maxBuffer: 1 << 26 }).toString()
-  return new Map(out.split(/\r?\n/).flatMap((l) => {
-    const m = /^\s*(\d+)\s+(.*)$/.exec(l)
-    return m && /ms-playwright[\\/]+webkit/.test(m[2]!) ? [[Number(m[1]), m[2]!] as const] : []
-  }))
+  return out.split(/\r?\n/).filter((l) => /ms-playwright[\\/]+webkit.*(WebContent|WebKitWebProcess)/.test(l)).map((l) => parseInt(l, 10))
 }
 const read = (pid: number): string => {
   if (!mac) return `${mb(Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', `(Get-Process -Id ${pid}).PrivateMemorySize64`]).toString()) / 1048576)} MB private`
-  const f = readFootprint(pid)
+  const f = footprintOf(execFileSync('sudo', ['-n', 'footprint', '-p', String(pid)], { maxBuffer: 1 << 24 }).toString())
   if (!f) return 'not read'
   const regions = Object.entries(f.regionsMB).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name} ${mb(n)}`)
   return `${mb(f.totalMB)} MB (${regions.join(', ')})`
 }
 
-for (const plan of PLANS.filter((p) => !quick || p.count <= 240)) {
-  const before = pids()
+const withInspector = async (): Promise<View> => {
+  const before = pagePids()
   const browser = await webkit.launch()
   const page = await browser.newPage({ viewport: big })
-  await page.addInitScript('globalThis.__name = (f) => f')
   await page.goto(address)
-  const png = screenshotPng(3, plan.width, plan.height)
-  await page.evaluate(
-    async ({ base64, way, count }) => {
-      const kept: unknown[] = []
-      ;(window as unknown as { kept: unknown[] }).kept = kept
-      const frames = async () => {
-        for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r))
-      }
-      for (let n = 0; n < count; n++) {
-        const text = atob(base64)
-        const bytes = new Uint8Array(text.length)
-        for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
-        const blob = new Blob([bytes], { type: 'image/png' })
-        if (way === 'canvas') {
-          const bitmap = await createImageBitmap(blob)
-          const canvas = document.createElement('canvas')
-          canvas.width = 720
-          canvas.height = 450
-          canvas.getContext('2d')!.drawImage(bitmap, 0, 0, 720, 450)
-          bitmap.close()
-          document.body.append(canvas)
-          await frames()
-          canvas.remove()
-          canvas.width = 0
-          continue
-        }
-        const url = way === 'http' ? `/image/${n}` : way === 'http again' ? `/image/${n % 10}` : URL.createObjectURL(blob)
-        const img = new Image(720, 450)
-        await new Promise((r) => {
-          img.onload = r
-          img.onerror = r
-          img.src = url
-          document.body.append(img)
-        })
-        await frames()
-        img.remove()
-        if (way === 'revoked') URL.revokeObjectURL(url)
-        else if (way !== 'http' && way !== 'http again') kept.push(url)
-      }
-    },
-    { base64: png.toString('base64'), way: plan.way, count: plan.count },
+  return {
+    run: (code) => page.evaluate(`(async () => { ${code} })()`),
+    collect: () => page.requestGC(),
+    pid: pagePids().find((p) => !before.includes(p))!,
+    close: () => browser.close(),
+  }
+}
+const buildPlainView = (): string => {
+  const contents = path.join(mkdtempSync(path.join(tmpdir(), 'plain-view-')), 'PlainView.app', 'Contents')
+  const program = path.join(contents, 'MacOS', 'PlainView')
+  mkdirSync(path.dirname(program), { recursive: true })
+  writeFileSync(
+    path.join(contents, 'Info.plist'),
+    '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>test.plain-view</string><key>CFBundleExecutable</key><string>PlainView</string><key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict></dict></plist>',
   )
-  if (plan.way === 'later') {
-    await page.requestGC()
-    await wait(1_000)
-    await page.evaluate(() => {
-      for (const url of (window as unknown as { kept: string[] }).kept.splice(0)) URL.revokeObjectURL(url)
-    })
+  execFileSync('swiftc', ['-swift-version', '5', '-o', program, path.join(import.meta.dirname, 'plain-view.swift')], { stdio: 'inherit' })
+  return program
+}
+const plainView = async (program: string): Promise<View> => {
+  const child = spawn(program, [address], { stdio: ['pipe', 'pipe', 'inherit'] })
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+  const answer = async (wanted: string): Promise<string> => {
+    const line = String((await lines.next()).value)
+    if (!line.startsWith(wanted)) throw new Error(`the view said: ${line}`)
+    return line
   }
-  const report = async (when: string) => {
-    await page.requestGC()
-    await wait(5_000)
-    for (const [pid, command] of pids()) {
-      if (before.has(pid)) continue
-      const role = /WebContent|WebKitWebProcess/.test(command) ? 'page' : /Networking|WebKitNetworkProcess/.test(command) ? 'network' : null
-      if (role) console.log(`${plan.name} | ${plan.count} x ${mb(png.length / 1048576)} MB | ${when} | ${role} | ${read(pid)}`)
+  const pid = Number((await answer('ready ')).slice(6))
+  const send = (line: string) => {
+    child.stdin.write(`${line}\n`)
+    return answer('done')
+  }
+  return {
+    run: (code) => send(Buffer.from(`${code}; return true`).toString('base64')),
+    collect: () => send('gc'),
+    pid,
+    close: () => new Promise((r) => child.once('exit', r) && child.stdin.end()),
+  }
+}
+
+const show = async ({ base64, way, count }: { base64: string; way: Way; count: number }) => {
+  const kept: string[] = []
+  ;(window as unknown as { kept: string[] }).kept = kept
+  const frames = async () => {
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r))
+  }
+  for (let n = 0; n < count; n++) {
+    const text = atob(base64)
+    const bytes = new Uint8Array(text.length)
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
+    const blob = new Blob([bytes], { type: 'image/png' })
+    if (way === 'canvas') {
+      const bitmap = await createImageBitmap(blob)
+      const canvas = document.createElement('canvas')
+      canvas.width = 720
+      canvas.height = 450
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0, 720, 450)
+      bitmap.close()
+      document.body.append(canvas)
+      await frames()
+      canvas.remove()
+      canvas.width = 0
+      continue
     }
+    const url = way === 'http' ? `/image/${n}` : URL.createObjectURL(blob)
+    const img = new Image(720, 450)
+    await new Promise((r) => {
+      img.onload = r
+      img.onerror = r
+      img.src = url
+      document.body.append(img)
+    })
+    if (!img.naturalWidth) throw new Error(`image ${n} did not load`)
+    await frames()
+    img.remove()
+    if (way !== 'http') kept.push(url)
   }
-  await report('after 5 s')
-  if (plan.later && !quick) {
-    await wait(75_000)
-    await report('after 80 s')
+}
+const revoke = () => {
+  for (const url of (window as unknown as { kept: string[] }).kept.splice(0)) URL.revokeObjectURL(url)
+}
+const oneMore = async () => {
+  const img = new Image(20, 20)
+  document.body.append(img)
+  await new Promise((r) => {
+    img.onload = r
+    img.onerror = r
+    img.src = `/image/more-${performance.now()}`
+  })
+}
+const call = (fn: (...args: never[]) => unknown, args?: unknown) =>
+  `globalThis.__name = (f) => f; await (${fn.toString()})(${args === undefined ? '' : JSON.stringify(args)})`
+
+const program = mac ? buildPlainView() : null
+const ways = [['inspector', withInspector], ...(program ? [['plain view', () => plainView(program)] as const] : [])] as const
+for (const plan of PLANS) {
+  const png = screenshotPng(3, plan.width, plan.height)
+  for (const [driver, open] of ways) {
+    const view = await open()
+    const report = async (when: string) => {
+      await view.collect()
+      await wait(5_000)
+      console.log(`${driver} | ${plan.name} | ${plan.count} x ${mb(png.length / 1048576)} MB | ${when} | ${read(view.pid)}`)
+    }
+    await view.run(call(show, { base64: png.toString('base64'), way: plan.way, count: plan.count }))
+    if (plan.way === 'later') {
+      await view.collect()
+      await wait(1_000)
+      await view.run(call(revoke))
+    }
+    await report('after 5 s')
+    await view.run(call(oneMore))
+    await report('after one more image')
+    await view.close()
   }
-  await browser.close()
 }
 server.close()
