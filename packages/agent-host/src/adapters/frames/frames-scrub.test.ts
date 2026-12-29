@@ -237,4 +237,14 @@ describe('cutting a bulky text out of a recording', () => {
     expect(init!.result).toEqual({ _meta: { hostname: '<host>', agentVersion: '1.0.106', note: 'desk-7' } })
     expect(settings!.params).toEqual({ subscription_tier_display: '<plan>', tips: ['Free'] })
   })
+
+  it('names one session the same under every key and inside a text, though another key names it first', () => {
+    const [kid, main] = ['01a2bf2c-190c-7dd2-bb77-ebb591fd3731', '01a2bf2c-0000-7000-8000-ebb591fd0001']
+    const [spawned, answer, step] = run([
+      line('in', { method: '_x.ai/session_notification', params: { sessionId: main, update: { child_session_id: kid } } }),
+      line('in', { method: 'session/update', params: { sessionId: main, update: { content: { text: `subagent_id: ${kid}` } } } }),
+      line('in', { method: 'session/update', params: { sessionId: kid, update: {} } }),
+    ]).map((f) => f.msg.params)
+    expect([spawned, answer, step]).toEqual([{ sessionId: 'ses-1', update: { child_session_id: 'ses-2' } }, { sessionId: 'ses-1', update: { content: { text: 'subagent_id: ses-2' } } }, { sessionId: 'ses-2', update: {} }])
+  })
 })

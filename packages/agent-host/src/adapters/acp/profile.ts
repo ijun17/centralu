@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { AdapterCapabilities, ModelOption, Question, QuestionAnswer, TokenUsage, ToolDescriptor } from '@cc/protocol'
+import type { AdapterCapabilities, BackgroundTask, ModelOption, Question, QuestionAnswer, TokenUsage, ToolDescriptor } from '@cc/protocol'
 import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage, NpmCli, ToolSetupControl } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
 import type { RetryLaterReason } from '../overloaded.js'
@@ -83,6 +83,14 @@ export type Steer = {
   takeBack(sessionId: string | null, id: string): [method: string, params: unknown]
 }
 
+export type TaskNews = BackgroundTask & { text?: string }
+
+export type AcpBackground = {
+  news(method: string, params: unknown): { conversation: string; tasks: TaskNews[] } | null
+  childOf(call: ToolCallFields): string | null
+  stop(sessionId: string | null, task: BackgroundTask): [method: string, params: unknown]
+}
+
 export type AcpToolShape = {
   readCall?(call: ToolCallFields): Partial<ToolCallFields>
   readonly mcpCallOf?: (call: ToolCallFields) => McpCall | null
@@ -100,6 +108,7 @@ export type AcpToolShape = {
   ownUpdate?(params: unknown): ModelAnswer | ReadUpdate
   windows?(opened: OpenedSession): ReadonlyMap<string, number>
   readonly steer?: Steer
+  readonly background?: AcpBackground
   readonly stopMeta?: Readonly<Record<string, unknown>>
   signedOut?(): Error
   stderrLine?(line: string): string | null

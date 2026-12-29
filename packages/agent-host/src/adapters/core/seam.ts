@@ -49,6 +49,7 @@ export interface ToolWire {
   turnOver(why?: string): void
   questionOpen?(): boolean
   releaseCards(): void
+  connectionEnded?(): void
   close(opts: { turnRunning: boolean }): Promise<void>
 }
 

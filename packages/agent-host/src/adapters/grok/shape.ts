@@ -2,14 +2,14 @@ import { z } from 'zod'
 import { asObj, jsonObject } from '../../kernel/json-value.js'
 import { isAcpToolKind } from '../acp/normalize.js'
 import { RpcError } from '../acp/connection.js'
-import type { OpenedSession, ReadUpdate, ToolCallFields } from '../acp/wire.js'
+import { blockText, type OpenedSession, type ReadUpdate, type ToolCallFields } from '../acp/wire.js'
 import { RATE_LIMITED } from '../overloaded.js'
 import { tokenCount } from '../token-usage.js'
 import { usageLimit } from '../usage-limit.js'
-import type { AcpQuestions, AgentTurn, ModelAnswer, Steer, TurnFailure } from '../acp/profile.js'
+import type { AcpBackground, AcpQuestions, AgentTurn, ModelAnswer, Steer, TurnFailure } from '../acp/profile.js'
 import type { McpCall } from '../tool-titles.js'
 import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
-import { centraluToolOfName, Question } from '@cc/protocol'
+import { centraluToolOfName, BackgroundTaskStatus, Question } from '@cc/protocol'
 
 const GrokTool = z.looseObject({ _meta: z.looseObject({ 'x.ai/tool': z.looseObject({ kind: z.string(), name: z.string().optional(), namespace: z.string().optional() }) }) })
 const McpAnswer = z.looseObject({ output: z.union([z.looseObject({ OkayOutput: z.string() }), z.looseObject({ Error: z.string() })]) })
@@ -143,6 +143,32 @@ export const GROK_STEER: Steer = {
   takeBack: (sessionId, id) => ['_x.ai/queue/remove', { sessionId, id, expectedVersion: 0 }],
 }
 
+const Status = BackgroundTaskStatus.catch('stopped')
+const Command = z.object({ task_id: z.string(), kind: z.string(), status: Status, ended_at: z.string().nullish(), signal: z.string().nullish(), description: z.string().nullish(), command: z.string() })
+const Work = z.object({
+  sessionId: z.string(),
+  update: z.discriminatedUnion('sessionUpdate', [
+    z.object({ sessionUpdate: z.literal('background_tasks'), tasks: z.array(Command) }),
+    z.object({ sessionUpdate: z.literal('subagent_finished'), subagent_id: z.string(), status: Status, output: z.string().nullish(), error: z.string().nullish() }),
+    z.object({ sessionUpdate: z.enum(['scheduled_task_created', 'scheduled_task_deleted']), task_id: z.string(), human_schedule: z.string().optional() }),
+  ]),
+})
+
+export const GROK_BACKGROUND: AcpBackground = {
+  news(method, params) {
+    const read = method === '_x.ai/session/update' ? null : Work.safeParse(params).data
+    if (!read) return null
+    const { sessionId: conversation, update: u } = read
+    if (u.sessionUpdate === 'background_tasks') {
+      return { conversation, tasks: u.tasks.map((t) => ({ id: t.task_id, kind: t.kind === 'monitor' ? 'mcp' : 'shell', description: t.description || t.command, stopsWithTurn: false, stoppable: true, status: !t.ended_at ? 'running' : t.signal === 'killed' ? 'stopped' : t.status })) }
+    }
+    if (u.sessionUpdate === 'subagent_finished') return { conversation, tasks: [{ id: u.subagent_id, kind: 'agent', description: '', status: u.status, text: u.output || u.error || '' }] }
+    return { conversation, tasks: [{ id: u.task_id, kind: 'other', description: `Scheduled prompt, ${u.human_schedule}`, stoppable: false, timer: true, status: u.sessionUpdate === 'scheduled_task_created' ? 'running' : 'completed' }] }
+  },
+  childOf: (call) => /^subagent_id: (\S+)$/m.exec(call.content?.map((c) => blockText(c.content)).join('') ?? '')?.[1] ?? null,
+  stop: (sessionId, { id, kind }) => (kind === 'agent' ? ['_x.ai/subagent/cancel', { sessionId, subagentId: id }] : ['_x.ai/task/kill', { sessionId, taskId: id }]),
+}
+
 export const GROK_STOP = { cancelTrigger: 'stop' }
 
 export const GROK_OWN_NOTIFICATIONS: readonly string[] = [
@@ -152,7 +178,11 @@ export const GROK_OWN_NOTIFICATIONS: readonly string[] = [
   '_x.ai/mcp/servers_updated',
   '_x.ai/mcp_initialized',
   '_x.ai/models/update',
+  '_x.ai/monitor_event',
   '_x.ai/queue/changed',
+  '_x.ai/scheduled_task_created',
+  '_x.ai/scheduled_task_deleted',
+  '_x.ai/scheduled_task_fired',
   '_x.ai/session/interjection',
   '_x.ai/session/prompt_complete',
   '_x.ai/session/setup',

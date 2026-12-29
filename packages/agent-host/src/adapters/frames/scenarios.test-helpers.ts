@@ -1,4 +1,4 @@
-import type { Attachment, NormalizedEvent } from '@cc/protocol'
+import type { Attachment, BackgroundTask, NormalizedEvent } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../contract.js'
 import { fakeApps, fakeCentraluTools } from './fakes.test-helpers.js'
 import type { ReplayState } from './replay.test-helpers.js'
@@ -440,6 +440,25 @@ export const SCENARIOS: readonly Scenario[] = [
       let ends = 0
       await d.waitFor("the ends of the turn and of the sub-agent's command, in either order", (e) => (ended(e) || (e.type === 'subagent_event' && e.step.type === 'tool_result')) && ++ends === 2)
       await turn(d, 'Say ok.')
+    },
+  },
+  {
+    name: 'background-work',
+    tools: ['grok'],
+    async run(d) {
+      let live: BackgroundTask[] = []
+      const listed = (what: string, there: () => boolean) => d.waitFor(what, (e) => e.type === 'background_tasks' && ((live = e.live), there()))
+      d.session().send(
+        'Start four things in the background and do not wait: the command node -e "setTimeout(() => {}, 20000)" , a monitor that runs node -e "console.log(\'a line\')" , ' +
+          'a sub-agent that runs node -e "setTimeout(() => console.log(1), 1500)" , and a schedule for every hour that says ready and also runs now. Then say done.',
+      )
+      await listed('the four of them', () => ['shell', 'agent', 'other'].every((kind) => live.some((t) => t.kind === kind)))
+      await d.session().stopBackgroundTask!(live.find((t) => t.kind === 'shell')!.id)
+      if (live.length > 1) await listed('the schedule alone', () => live.length === 1)
+      await d.waitFor("the end of the agent's own turn", ended)
+      d.session().send('Take the schedule off again. Then say ok.')
+      await listed('an empty list', () => live.length === 0)
+      await d.waitFor('the end of the turn', ended)
     },
   },
   {

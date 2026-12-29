@@ -263,6 +263,18 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
+    if (names.includes('background-work')) {
+      it('background-work: each stays listed until it ends, a command stopped from its row and the card of a sub-agent open until its report', async () => {
+        const { events } = await replay(dir, 'background-work')
+        const lists = of(events, 'background_tasks')
+        expect(lists.map((e) => e.live.map((t) => t.kind)).filter((l) => l.length === 4)).toHaveLength(1)
+        expect(lists.flatMap((e) => e.ended ?? []).map((t) => `${t.kind} ${t.description}: ${t.status}`).sort()).toEqual(['agent a sub-agent: completed', 'mcp a monitor: completed', 'other Scheduled prompt, every 1 hour: completed', 'shell a long command: stopped'])
+        const agent = of(events, 'tool_call').find((e) => e.summary.tool === 'Agent')?.callId
+        expect(events.slice(0, events.findIndex((e) => e.type === 'tool_result' && e.callId === agent)).filter((e) => e.type === 'turn_complete').length).toBeGreaterThan(0)
+        expect(of(events, 'tool_result').find((e) => e.callId === agent)).toMatchObject({ ok: true, summary: 'done' })
+      })
+    }
+
     if (names.includes('pictures')) {
       it("pictures: a file's and a server's pictures are shown under their call, and one printed as text stays text", async () => {
         const folder = temporaryFolder('acp-pictures-')

@@ -151,7 +151,7 @@ export function scrub(frames: readonly Frame[], cwd: string, home: string = home
     if (!ids.has(key)) ids.set(key, String((counters[kind] = (counters[kind] ?? 0) + 1)))
     return ids.get(key)!
   }
-  const placeholderId = (u: string): string => /^0{4}\d{4}-0000-4000-8000-/.test(u) ? u : `${numbered('uuid', u).padStart(8, '0')}-0000-4000-8000-${u.endsWith(CENTRALU_INPUT_MARK) ? CENTRALU_INPUT_MARK : numbered('tail', u).padStart(12, '0')}`
+  const placeholderId = (u: string): string => ids.get(`ses:${u}`) ?? (/^0{4}\d{4}-0000-4000-8000-/.test(u) ? u : `${numbered('uuid', u).padStart(8, '0')}-0000-4000-8000-${u.endsWith(CENTRALU_INPUT_MARK) ? CENTRALU_INPUT_MARK : numbered('tail', u).padStart(12, '0')}`)
   const places: ScrubPlaces = { cwd, home, ...rest, ...(rest.uuid ? {} : { uuid: placeholderId }) }
   const claudeIds = (s: string): string =>
     s
@@ -161,6 +161,13 @@ export function scrub(frames: readonly Frame[], cwd: string, home: string = home
       .replace(/^(msg|req|rs|call|fc|ws|resp)_\w+$/, (m, kind: string) => `${kind}_${numbered(kind, m).padStart(6, '0')}`)
       .replace(/\bhub-[0-9a-f]{8}\b/g, 'hub-00000001')
       .replace(/\bm_[0-9A-Z]{26}\b/g, (m) => `m_${numbered('mail', m).padStart(26, '0')}`)
+  const sessionIds = (v: unknown): void => {
+    if (!v || typeof v !== 'object') return
+    for (const [k, x] of Object.entries(v)) {
+      if (k === 'sessionId' && typeof x === 'string') stable('ses', x)
+      else sessionIds(x)
+    }
+  }
   const mcpNames = (s: string): string =>
     s.replace(/\bmcp__(.+?)__(\w+)/g, (all, server: string, tool: string) =>
       server === 'centralu' || server === 'probe' || server.startsWith('app-') || /^server-\d+$/.test(server) ? all : `mcp__${stable('server', server)}__${stable('tool', `${server}__${tool}`)}`,
@@ -241,6 +248,7 @@ export function scrub(frames: readonly Frame[], cwd: string, home: string = home
     out.push({ t: f.t, dir: f.dir, msg })
   }
   rejoinChunks(out, places)
+  for (const f of out) sessionIds(f.msg)
   return out.map((f) => (f.dir === 'exit' ? f : { ...f, msg: walk(f.msg) }))
 }
 

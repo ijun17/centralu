@@ -325,6 +325,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
       void this.goneMissing()
       return
     }
+    this.wire.connectionEnded?.()
     const turn = this.turn
     if (this.expectedExits.has(proc)) {
       if (turn?.proc === proc) this.endTurn(turn, { how: 'interrupted' })
@@ -367,6 +368,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     }
     try {
       if (open) await this.wire.close({ turnRunning: turn !== null }).catch(() => {})
+      this.wire.connectionEnded?.()
       await this.process.close()
     } finally {
       this.receipts.failAll(new Error('the session closed'), true)

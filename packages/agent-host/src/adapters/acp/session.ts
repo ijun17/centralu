@@ -132,6 +132,10 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     return this.wire.answerQuestion(requestId, answers)
   }
 
+  stopBackgroundTask(taskId: string): Promise<void> {
+    return this.wire.stopTask(taskId)
+  }
+
   async listCommands(): Promise<{ name: string; description?: string; argumentHint?: string }[]> {
     return this.wire.commands
   }
@@ -547,6 +551,7 @@ class AcpWire implements ToolWire {
   turnOver(why?: string): void {
     for (const e of why === undefined ? this.normalizer.endTurn() : this.normalizer.endTurn(why)) this.emit(e)
     this.stopTreeClock()
+    this.children.turnOver()
     this.allowedEdits.length = 0
     this.folded.clear()
     this.turn = null
@@ -601,12 +606,17 @@ class AcpWire implements ToolWire {
     this.cancel()
   }
 
+  async stopTask(id: string): Promise<void> {
+    const task = this.children.task(id)
+    const stop = task && this.deps.shape?.background?.stop(this.conversation, task)
+    if (stop) await this.conn.request(...stop)
+  }
+
   private cancel(): void {
     this.conn.notify('session/cancel', { sessionId: this.conversation, ...(this.deps.shape?.stopMeta ? { _meta: this.deps.shape.stopMeta } : {}) })
   }
 
   private noteAgentTurn({ conversation, runs, ended, how }: AgentTurn): void {
-    if (conversation !== this.conversation && ended) this.emitAll(this.children.ended(conversation), null)
     if (conversation !== this.conversation || (ended && ended !== this.agentRuns)) return
     const turn = this.turn
     const over = turn?.input === null && runs !== this.agentRuns
@@ -625,6 +635,8 @@ class AcpWire implements ToolWire {
       if (withdrawn) this.releaseCards((card) => card.callId === withdrawn)
       const agentTurn = this.deps.shape?.agentTurn?.(method, params)
       if (agentTurn) this.noteAgentTurn(agentTurn)
+      const news = this.deps.shape?.background?.news(method, params)
+      if (news && news.conversation === (this.conversation ?? this.opening)) this.emitAll(this.children.told(news.tasks), null)
       this.unmapped.note(method)
     }
     const read = readNotice(this.deps.shape, method, params)
@@ -675,7 +687,9 @@ class AcpWire implements ToolWire {
       case 'tool_call_update': {
         const call = this.readCall(u)
         this.children.called(call, u.sessionUpdate === 'tool_call')
-        this.emitAll(this.normalizer.update({ ...this.foldEdit(call, u.sessionUpdate), sessionUpdate: u.sessionUpdate }), turn)
+        const events = this.normalizer.update({ ...this.foldEdit(call, u.sessionUpdate), sessionUpdate: u.sessionUpdate })
+        const goesOn = this.children.goesOn(call)
+        this.emitAll(goesOn ? [...events.filter((e) => e.type !== 'tool_result'), ...goesOn] : events, turn)
         return
       }
       default:
@@ -793,6 +807,10 @@ class AcpWire implements ToolWire {
       card.answer(null)
       this.emit({ type: 'question_resolved', sessionId: this.sessionId, requestId })
     }, match)
+  }
+
+  connectionEnded(): void {
+    this.emitAll(this.children.release('Ended with the session process'), null)
   }
 
   async close(opts: { turnRunning: boolean }): Promise<void> {
