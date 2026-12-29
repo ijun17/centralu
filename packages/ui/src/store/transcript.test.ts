@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CONTEXT_FILLING_LABEL, type NormalizedEvent, type StoredMessage } from '@cc/protocol'
+import { BACKGROUND_TASK_LABEL, CONTEXT_FILLING_LABEL, STOP_NOT_CONFIRMED_LABEL, UPDATE_LABEL, type NormalizedEvent, type StoredMessage } from '@cc/protocol'
 import { appendChat, bumpChatKeysAbove, mailIdsIn, messagesToChat, nextChatKey, type ChatItem, type NoticeLine } from './transcript.js'
 import { mergePage } from './historyPages.js'
 
@@ -24,11 +24,13 @@ describe('the line of a mail the session sent (#2985)', () => {
   })
 })
 
-describe("Centralu's notice that the context is filling up (#3099)", () => {
-  it('is known by its label, live and stored, and no other notice is', () => {
-    const notices = [['Centralu', CONTEXT_FILLING_LABEL], ['Centralu', 'compaction'], ['Hook', CONTEXT_FILLING_LABEL]].map(([from, label], i) => ({ type: 'notice', level: 'info', from, label, text: 'About 60% full.', seq: i + 1 }))
+describe("Centralu's notices that fold: the context is filling up, a background task ended, Centralu was updated (#3099, #3424)", () => {
+  it('are known by their label, live and stored, and no other notice is', () => {
+    const folding = [CONTEXT_FILLING_LABEL, BACKGROUND_TASK_LABEL, UPDATE_LABEL]
+    const standing = ['compaction', 'stopped', 'restart', 'agent update', STOP_NOT_CONFIRMED_LABEL, undefined]
+    const notices = [...[...folding, ...standing].map((label) => ['Centralu', label]), ...folding.map((label) => ['Hook', label])].map(([from, label], i) => ({ type: 'notice', level: 'info', from, label, text: 'About 60% full.', seq: i + 1 }))
     const stored = messagesToChat(notices.map((n) => row(n.seq, 'marker', { ...n, sessionId: 's' })))
-    for (const items of [feed(notices), stored]) expect(items.map((i) => (i as { notice: NoticeLine }).notice.contextFilling)).toEqual([true, undefined, undefined])
+    for (const items of [feed(notices), stored]) expect(items.map((i) => (i as { notice: NoticeLine }).notice.folds)).toEqual(notices.map((_, i) => ['in turn', 'in turn', 'new turn'][i]))
   })
 })
 

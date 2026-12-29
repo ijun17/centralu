@@ -48,6 +48,8 @@ export const APP_VIEWS_LIVE_PER_SESSION = 3
 
 export const STOP_NOT_CONFIRMED_LABEL = 'stop not confirmed'
 export const CONTEXT_FILLING_LABEL = 'context filling up'
+export const BACKGROUND_TASK_LABEL = 'background task'
+export const UPDATE_LABEL = 'update'
 
 export const MailDelivered = z.object({ messageId: z.string() })
 export type MailDelivered = z.infer<typeof MailDelivered>

@@ -1,6 +1,8 @@
 import {
+  BACKGROUND_TASK_LABEL,
   CONTEXT_FILLING_LABEL,
   subagentStepRow,
+  UPDATE_LABEL,
   type Attachment,
   type MailDelivered,
   type NormalizedEvent,
@@ -286,7 +288,7 @@ export type FoldFacts = { hasView: (callId: string) => boolean; withPerson: (mai
 
 export function foldable(item: ChatItem, { hasView, withPerson }: FoldFacts): boolean {
   if (item.kind === 'reasoning') return true
-  if (item.kind === 'mark') return item.notice?.mail ? !mailIdsIn([item]).some(withPerson) : !!item.notice?.contextFilling
+  if (item.kind === 'mark') return item.notice?.mail ? !mailIdsIn([item]).some(withPerson) : !!item.notice?.folds
   if (item.kind !== 'tool') return false
   if (/propose_worktree_session$/.test(item.tool)) return false
   return !(item.callId && hasView(item.callId))
@@ -325,12 +327,15 @@ export type NoticeLine = {
   mail?: true
   delivered?: MailDelivered[]
   sent?: true
-  contextFilling?: true
+  folds?: 'in turn' | 'new turn'
 }
+
+const FOLDS: ReadonlyMap<string | undefined, NoticeLine['folds']> = new Map([[CONTEXT_FILLING_LABEL, 'in turn'], [BACKGROUND_TASK_LABEL, 'in turn'], [UPDATE_LABEL, 'new turn']])
 
 function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine | null {
   if (!e.from) return null
   if (e.from === 'Centralu' && e.label === 'mail') return { head: '', from: e.from, body: e.text.replace(/^✉\s*/, ''), mail: true, ...(e.mail?.length ? { delivered: e.mail } : {}), ...(e.sent ? { sent: true } : {}) }
+  const folds = e.from === 'Centralu' && FOLDS.get(e.label)
   return {
     head: e.label ? `${e.from} · ${e.label}` : e.from,
     from: e.from,
@@ -339,7 +344,7 @@ function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine
     ...(e.summary ? { summary: e.summary, original: e.text } : {}),
     ...(e.items?.length ? { items: e.items } : {}),
     ...(e.hint ? { hint: e.hint } : {}),
-    ...(e.from === 'Centralu' && e.label === CONTEXT_FILLING_LABEL ? { contextFilling: true } : {}),
+    ...(folds ? { folds } : {}),
   }
 }
 

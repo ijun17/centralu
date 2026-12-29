@@ -2,7 +2,7 @@ import { durationText } from '../timing.js'
 import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE } from '../adapters/input-receipts.js'
 import { RATE_LIMITED, retryLaterOf, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
 import { inTurn } from '../idle.js'
-import { autoContinueOf, errorMessage, type Interruption, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { autoContinueOf, errorMessage, UPDATE_LABEL, type Interruption, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { HostTenure, SessionEvents } from './port.js'
 import type { Stopped } from '../updates/port.js'
 import { apiAnswers } from './api-answers.js'
@@ -461,7 +461,7 @@ export class TurnContinue {
     this.own().tenure.updateStep(w, 'going')
     const live = () => this.updates.get(id) === w
     let handed = false
-    const note = { cause: 'update' as const, text: this.modules().updates.updateNote(w.turn, w.stopped), line: w.turn ? UPDATE_CONTINUE_LINE : UPDATE_TASKS_LINE, label: 'update' }
+    const note = { cause: 'update' as const, text: this.modules().updates.updateNote(w.turn, w.stopped), line: w.turn ? UPDATE_CONTINUE_LINE : UPDATE_TASKS_LINE, label: UPDATE_LABEL }
     try {
       await this.send(id, note, {
         live,

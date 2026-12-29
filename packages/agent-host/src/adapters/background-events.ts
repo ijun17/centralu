@@ -1,4 +1,4 @@
-import { oneLineText, type BackgroundTask, type NormalizedEvent } from '@cc/protocol'
+import { BACKGROUND_TASK_LABEL, oneLineText, type BackgroundTask, type NormalizedEvent } from '@cc/protocol'
 
 export const BACKGROUND_SUMMARY_CHARS = 300
 
@@ -24,7 +24,7 @@ function endedNotice(sessionId: string, t: BackgroundTask): NormalizedEvent[] {
       level: t.status === 'failed' ? 'warning' : 'info',
       text: `${endedTaskName(t)} ${t.status}${why}`,
       from: 'Centralu',
-      label: 'background task',
+      label: BACKGROUND_TASK_LABEL,
     },
   ]
 }
