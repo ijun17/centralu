@@ -22,6 +22,7 @@ const CAPABILITIES: AdapterCapabilities = {
   instructionChannel: 'developer',
   midTurnInput: true,
   backgroundTasks: true,
+  sleep: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {
@@ -52,10 +53,12 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
     setup,
     capabilities: CAPABILITIES,
     surface: GROK_SURFACE,
+    takesCompactPoint: true,
     async launch(opts) {
       const install = await installed()
       if (!install) return null
-      return { command: install.launch.command, args: [...install.launch.args, ...GROK_ACP_ARGS], env: { GROK_FOLLOW_UP_BEHAVIOR: 'steer', GROK_FOLDER_TRUST: readsRepoFiles(opts) ? '0' : '1' } }
+      const point: Record<string, string> = opts.autoCompactShare ? { GROK_AUTO_COMPACT_THRESHOLD_PERCENT: String(Math.round(opts.autoCompactShare * 100)) } : {}
+      return { command: install.launch.command, args: [...install.launch.args, ...GROK_ACP_ARGS], env: { GROK_FOLLOW_UP_BEHAVIOR: 'steer', GROK_FOLDER_TRUST: readsRepoFiles(opts) ? '0' : '1', ...point } }
     },
     installedVersion: version,
     npm: { package: '@xai-official/grok', path: () => grokPath(os) },

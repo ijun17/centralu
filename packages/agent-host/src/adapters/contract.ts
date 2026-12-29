@@ -39,6 +39,7 @@ export type CreateSessionOpts = {
   verbosity?: string
   serviceTier?: string
   autoCompactTokens?: number
+  autoCompactShare?: number
   projectTrusted?: boolean
   noSettingFiles?: boolean
   noCodeIntelligence?: boolean
@@ -129,6 +130,7 @@ export interface SessionHandle {
   queuedInputs?(): number
   tellsReads?(): boolean
   stopping?(): boolean
+  commandsLeft?(): boolean
   turnInputs?(): readonly string[] | null
   turnStartInputs?(): readonly string[] | null
   sendTracked?(text: string, observer?: InputObserver, opts?: { origin?: InputOrigin; id?: string }): Promise<void>

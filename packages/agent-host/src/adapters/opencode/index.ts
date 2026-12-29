@@ -28,6 +28,7 @@ const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'server',
   midTurnInput: true,
+  sleep: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {

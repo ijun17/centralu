@@ -23,7 +23,7 @@ function liveOf(events: NormalizedEvent[]) {
 }
 
 const idleWith = (live: unknown[]) =>
-  sessionIdle({ state: 'waiting_input', pendingApproval: null, pendingQuestions: [], backgroundTasks: live as never }, { running: true, reportsBackground: true }).idle
+  sessionIdle({ state: 'waiting_input', pendingApproval: null, pendingQuestions: [], backgroundTasks: live as never }, {}, { backgroundTasks: true }).idle
 
 describe('a /loop wake-up', () => {
   it('keeps the session from being idle until it is due, then lets go', () => {

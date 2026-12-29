@@ -43,6 +43,7 @@ export abstract class AcpAdapter implements AgentAdapter {
     const update = profile.update?.bind(profile)
     if (update) this.update = update
     if (profile.setup) this.setup = profile.setup
+    if (profile.takesCompactPoint) this.takesCompactPoint = true
   }
 
   readonly readCostsAProcess = true
@@ -93,6 +94,8 @@ export abstract class AcpAdapter implements AgentAdapter {
 
   readonly setup?: ToolSetupControl
 
+  readonly takesCompactPoint?: true
+
   readonly sweepSessionFiles?: (kept: (sessionId: string) => boolean) => Promise<void>
 
   get npm() {
@@ -138,6 +141,7 @@ export abstract class AcpAdapter implements AgentAdapter {
       version: () => this.profile.installedVersion(),
       stopConfirmMs: this.stopConfirmMs,
       ...(this.profile.infersCompaction ? { infersCompaction: true } : {}),
+      ...(this.takesCompactPoint && opts.autoCompactShare ? { compactShare: opts.autoCompactShare } : {}),
       ...(shape ? { shape } : {}),
       ...(launch.signInWanted ? { signInWanted: launch.signInWanted } : {}),
       capabilities: this.profile.capabilities,

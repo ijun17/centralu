@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { PassThrough, Readable, type Writable } from 'node:stream'
-import { KILL_GRACE_MS, hasProcessGroups, killTree, noteGroups, stopGroup, stopTree, type KillOs } from '../os/kill-tree.js'
+import { KILL_GRACE_MS, hasProcessGroups, killTree, noteGroups, stopGroup, stopTree, type KillOs, type NotedGroups } from '../os/kill-tree.js'
 import { killHandle, spawnGrouped, sweepLeftovers, tracked, type GroupedChild } from '../dev-services/grouped-child.js'
 import { ExitAfterDrain } from '../exit-after-drain.js'
 import { Tail } from '../kernel/stream-text.js'
@@ -44,7 +44,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
   readonly stderr: Readable | null
   killed = false
   private readonly tail = new Tail(STDERR_TAIL)
-  private groups = new Set<number>()
+  private groups: NotedGroups = new Map()
   private groupClock: ReturnType<typeof setInterval> | null = null
   private noting: Promise<void> | null = null
   private readonly status: Promise<void>
@@ -137,10 +137,14 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     return this.noting
   }
 
-  private tellWatch(before: ReadonlySet<number>, after: ReadonlySet<number>): void {
+  commandsLeft(): boolean {
+    return [...this.groups.values()].some((g) => g.left)
+  }
+
+  private tellWatch(before: NotedGroups, after: NotedGroups): void {
     const watch = this.child.stdio[3]
     if (!watch || !('write' in watch) || watch.destroyed) return
-    const lines = [...[...after].filter((g) => !before.has(g)).map((g) => `+${g}`), ...[...before].filter((g) => !after.has(g)).map((g) => `-${g}`)]
+    const lines = [...[...after.keys()].filter((g) => !before.has(g)).map((g) => `+${g}`), ...[...before.keys()].filter((g) => !after.has(g)).map((g) => `-${g}`)]
     if (lines.length) watch.write(lines.join('\n') + '\n')
   }
 
@@ -192,7 +196,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     const pid = this.child.pid
     if (pid === undefined) return
     this.stopGroupClock()
-    for (const g of this.groups) stopGroup(g, KILL_GRACE_MS)
+    for (const g of this.groups.keys()) stopGroup(g, KILL_GRACE_MS)
     void sweepLeftovers(this.started, this.os?.platform, this.os).then((ended) => {
       if (ended.length > 0) console.error(`[agent] ended ${ended.length} process(es) pid ${pid} left running: ${ended.join(', ')}`)
     })

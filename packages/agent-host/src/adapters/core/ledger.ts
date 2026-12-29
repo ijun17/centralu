@@ -61,6 +61,10 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     return this.process.externalId
   }
 
+  commandsLeft(): boolean {
+    return this.process.current?.commandsLeft?.() === true
+  }
+
   private async open(): Promise<void> {
     await this.openOn(await this.process.start())
     if (this.phase === 'opening') this.phase = 'ready'

@@ -475,11 +475,24 @@ describe('the ACP session against a scripted agent', () => {
     expect(seen).toEqual(['cancelAll', 'close'])
   })
 
+  it('says where the conversation is compacted, when its tool takes the point', async () => {
+    const points = await Promise.all([{ takesCompactPoint: true } as const, {}].map(async (takes) => {
+      const w = world(base, { autoCompactTokens: 65_000, autoCompactShare: 0.65 }, { ...profile, ...takes })
+      const s = await w.start()
+      s.send('go')
+      await w.peers[0]!.next(isPrompt)
+      w.peers[0]!.update(SID, { sessionUpdate: 'usage_update', used: 1_000, size: 200_000 })
+      return w.event((e) => e.type === 'context_update')
+    }))
+    const reading = { type: 'context_update', sessionId: 's1', used: 1_000, window: 200_000, exactness: 'exact' }
+    expect(points).toEqual([{ ...reading, compactAt: 130_000 }, reading])
+  })
+
   describe('a tool whose /compact leaves no protocol frame', () => {
     const inferring: AcpProfile = { ...profile, infersCompaction: true }
     const end = { result: { stopReason: 'end_turn' } }
 
-    async function compactAfter(text: string, sendOpts: { compact?: boolean }, withProfile: AcpProfile, before = 9_889, after = 429) {
+    async function compactAfter(text: string, sendOpts: { compact?: boolean }, withProfile: AcpProfile, before = 9_889, after = 429, answer: typeof end & { result: { usage?: object } } = end) {
       const w = world(base, {}, withProfile)
       const s = await w.start()
       const peer = w.peers[0]!
@@ -491,20 +504,24 @@ describe('the ACP session against a scripted agent', () => {
       s.send(text, sendOpts)
       await peer.next((m) => isPrompt(m) && JSON.stringify(m).includes(text))
       peer.update(SID, { sessionUpdate: 'usage_update', used: after, size: 200_000 })
-      peer.release('session/prompt', end)
+      peer.release('session/prompt', answer)
       await w.event((e) => e.type === 'turn_complete' && w.events.filter((x) => x.type === 'turn_complete').length === 2)
       return w.events
     }
 
-    it('marks a compaction at the end of the compact turn Centralu started, when the reading went down', async () => {
+    it('marks a compaction at the end of the turn of a /compact, whatever its reading was before', async () => {
       const events = await compactAfter('/compact', { compact: true }, inferring)
       expect(events.filter((e) => e.type === 'compaction')).toEqual([{ type: 'compaction', sessionId: 's1', failed: false, trigger: 'manual' }])
       expect(events.findIndex((e) => e.type === 'compaction')).toBeLessThan(events.findLastIndex((e) => e.type === 'turn_complete'))
+      expect((await compactAfter('/compact', { compact: true }, inferring, 9_889, 9_950)).filter((e) => e.type === 'compaction')).toHaveLength(1)
     })
 
-    it('marks none for the person typing /compact, a reading that did not go down, or a tool that does not infer', async () => {
-      expect((await compactAfter('/compact', {}, inferring)).some((e) => e.type === 'compaction')).toBe(false)
-      expect((await compactAfter('/compact', { compact: true }, inferring, 9_889, 9_950)).some((e) => e.type === 'compaction')).toBe(false)
+    it('marks one for a /compact the person typed, and none for another command, one taken as a message (it says its tokens), a reading of 0 (it failed or was stopped), or a tool that does not infer', async () => {
+      for (const typed of ['/compact', ' /compact keep the PR']) expect((await compactAfter(typed, {}, inferring)).filter((e) => e.type === 'compaction')).toEqual([{ type: 'compaction', sessionId: 's1', failed: false, trigger: 'manual' }])
+      const ordinary = { result: { stopReason: 'end_turn', usage: { inputTokens: 429, outputTokens: 2, totalTokens: 431 } } }
+      expect((await compactAfter('/compact', {}, inferring, 9_889, 429, ordinary)).some((e) => e.type === 'compaction')).toBe(false)
+      for (const other of ['/compaction', 'please /compact']) expect((await compactAfter(other, {}, inferring)).some((e) => e.type === 'compaction')).toBe(false)
+      expect((await compactAfter('/compact', { compact: true }, inferring, 9_889, 0)).some((e) => e.type === 'compaction')).toBe(false)
       expect((await compactAfter('/compact', { compact: true }, profile)).some((e) => e.type === 'compaction')).toBe(false)
     })
   })

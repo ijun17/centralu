@@ -100,4 +100,12 @@ describe('the Grok Build line', () => {
     const launch = await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', projectTrusted, noSettingFiles })
     expect(launch?.env).toEqual({ ...env, GROK_FOLLOW_UP_BEHAVIOR: 'steer' })
   })
+
+  it('passes the share to compact at as a whole percent, and nothing when Centralu does not set it', async () => {
+    const os = memoryOs({ as: 'posix' })
+    grokAt(os, '/home/person/.grok/bin/grok')
+    const point = async (more: object) => (await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', ...more }))?.env?.GROK_AUTO_COMPACT_THRESHOLD_PERCENT
+    expect(await point({ autoCompactTokens: 145_000, autoCompactShare: 0.29 })).toBe('29')
+    expect(await point({})).toBeUndefined()
+  })
 })

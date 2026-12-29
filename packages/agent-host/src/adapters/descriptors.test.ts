@@ -53,7 +53,7 @@ describe('what a tool says about itself', () => {
       ['codex', true, 'openai'],
       ['opencode', undefined, undefined],
       ['antigravity', undefined, undefined],
-      ['grok', undefined, undefined],
+      ['grok', true, undefined],
     ])
   })
 })
