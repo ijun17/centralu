@@ -30,8 +30,8 @@ Every corner is a step of the radius scale in `@theme`; Tailwind's own radii are
 
 ## 4. Type
 
-- **Pretendard** for what a person or a model says, controls, titles, a session's mark letter, and Centralu's own lines in the conversation, which are sentences to the person and not log lines.
-- **D2Coding** for what a machine wrote (code, paths, commands, logs, terminals) and for numbers that must line up (`.readout`, with tabular digits).
+- **Centralu Sans** for what a person or a model says, controls, titles, a session's mark letter, and Centralu's own lines in the conversation, which are sentences to the person and not log lines.
+- **Centralu Code** for what a machine wrote (code, paths, commands, logs, terminals) and for numbers that must line up (`.readout`, with tabular digits).
 - **Only the type scale's sizes and weights.** An arbitrary size fails the lint rule `guard/ui-type-scale`; the whole screen scales by the root zoom ([themes.md](themes.md#text-size-fonts-and-line-height)).
 
 ## 5. Icons

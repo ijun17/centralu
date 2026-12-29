@@ -4,29 +4,61 @@
 @source '../../../../apps/*/src/**/*.{ts,tsx}';
 
 @font-face {
-  font-family: 'Pretendard';
-  src: url('../assets/fonts/Pretendard-Regular.woff2') format('woff2');
+  font-family: 'Centralu Sans';
+  src: url('../assets/fonts/CentraluSans-Regular-rest.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+  unicode-range: U+1100-11FF, U+AC00-D7A3;
+}
+@font-face {
+  font-family: 'Centralu Sans';
+  src: url('../assets/fonts/CentraluSans-Regular-main.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: block;
 }
 @font-face {
-  font-family: 'Pretendard';
-  src: url('../assets/fonts/Pretendard-Medium.woff2') format('woff2');
+  font-family: 'Centralu Sans';
+  src: url('../assets/fonts/CentraluSans-Medium-rest.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+  unicode-range: U+1100-11FF, U+AC00-D7A3;
+}
+@font-face {
+  font-family: 'Centralu Sans';
+  src: url('../assets/fonts/CentraluSans-Medium-main.woff2') format('woff2');
   font-weight: 500;
   font-style: normal;
   font-display: block;
 }
 @font-face {
-  font-family: 'Pretendard';
-  src: url('../assets/fonts/Pretendard-SemiBold.woff2') format('woff2');
+  font-family: 'Centralu Sans';
+  src: url('../assets/fonts/CentraluSans-SemiBold-rest.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+  unicode-range: U+1100-11FF, U+AC00-D7A3;
+}
+@font-face {
+  font-family: 'Centralu Sans';
+  src: url('../assets/fonts/CentraluSans-SemiBold-main.woff2') format('woff2');
   font-weight: 600;
   font-style: normal;
   font-display: block;
 }
 @font-face {
-  font-family: 'D2Coding';
-  src: url('../assets/fonts/D2Coding.woff2') format('woff2');
+  font-family: 'Centralu Code';
+  src: url('../assets/fonts/CentraluCode-Regular-rest.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+  unicode-range: U+1100-11FF, U+3000-FFEF;
+}
+@font-face {
+  font-family: 'Centralu Code';
+  src: url('../assets/fonts/CentraluCode-Regular-main.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: block;
@@ -111,9 +143,9 @@
   --shadow-key: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 0 rgb(0 0 0 / 0.7);
   --shadow-chip: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(0 0 0 / 0.5), 0 1px 0 rgb(0 0 0 / 0.6);
 
-  --font-mono: D2Coding, ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+  --font-mono: 'Centralu Code', ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
   --font-sans:
-    Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
+    'Centralu Sans', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
 
   --text-*: initial;
   --text-2xs: 10px;

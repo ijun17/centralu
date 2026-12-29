@@ -197,9 +197,9 @@ export function appThemeTests() {
     await expect.poll(async () => (await entries(v, 'host-context-changed')).length).toBe(1)
     const [changed] = await entries(v, 'host-context-changed')
     const vars = changed.styles.variables
-    expect(vars['--font-sans']).toMatch(/^"Inter", ["']?Pretendard["']?,/)
+    expect(vars['--font-sans']).toMatch(/^"Inter", ["']?Centralu Sans["']?,/)
     expect(vars['--font-sans']).toContain('Apple SD Gothic Neo')
-    expect(vars['--font-mono']).toMatch(/^"JetBrains Mono", D2Coding/)
+    expect(vars['--font-mono']).toMatch(/^"JetBrains Mono", ["']?Centralu Code["']?,/)
     expect(vars['--font-text-md-line-height']).toBe('1.848')
     expect(vars['--font-heading-md-line-height']).toBe('1.3')
     expect(await entries(v, 'connected')).toHaveLength(1)

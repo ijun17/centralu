@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { textRows } from './text-rows.js'
 
-const DEFAULT_SANS_START = `["']?Pretendard["']?,`
-const DEFAULT_MONO_START = `["']?D2Coding["']?,`
+const DEFAULT_SANS_START = `["']?Centralu Sans["']?,`
+const DEFAULT_MONO_START = `["']?Centralu Code["']?,`
 
 const computed = (page: Page, testId: string, prop: 'fontFamily' | 'lineHeight' | 'fontSize') =>
   page.getByTestId(testId).first().evaluate((el, p) => getComputedStyle(el)[p], prop)
@@ -38,14 +38,14 @@ export function typographyTests() {
   test('the bundled fonts load from the app and lead the body and code stacks (#731)', async ({ page }) => {
     await openDemo(page)
     const loaded = await page.evaluate(async () => {
-      await Promise.all([document.fonts.load('13px Pretendard'), document.fonts.load('12px D2Coding')])
+      await Promise.all([document.fonts.load('13px "Centralu Sans"'), document.fonts.load('12px "Centralu Code"')])
       return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, ''))
     })
-    expect(loaded).toEqual(expect.arrayContaining(['Pretendard', 'D2Coding']))
+    expect(loaded).toEqual(expect.arrayContaining(['Centralu Sans', 'Centralu Code']))
     expect(await computed(page, 'markdown', 'fontFamily')).toMatch(new RegExp(`^${DEFAULT_SANS_START}`))
     const widths = await page.evaluate(() => {
       const ctx = document.createElement('canvas').getContext('2d')!
-      ctx.font = '12px D2Coding'
+      ctx.font = '12px "Centralu Code"'
       return { latin: ctx.measureText('a').width, hangul: ctx.measureText('한').width }
     })
     expect(widths.hangul).toBeCloseTo(widths.latin * 2, 1)
@@ -80,7 +80,7 @@ export function typographyTests() {
 
     await openAppearance(page)
     await page.getByTestId('settings-font-body').selectOption('Inter')
-    await expect.poll(() => rootToken(page, '--font-sans')).toMatch(/^"Inter", ["']?Pretendard["']?,/)
+    await expect.poll(() => rootToken(page, '--font-sans')).toMatch(/^"Inter", ["']?Centralu Sans["']?,/)
     expect(await rootToken(page, '--font-sans')).toMatch(/["']Apple SD Gothic Neo["']/)
     expect(await computed(page, 'settings-font-body-sample', 'fontFamily')).toMatch(/^"?Inter"?,/)
 
@@ -88,7 +88,7 @@ export function typographyTests() {
     const other = page.getByTestId('settings-font-code-other')
     await other.fill('Iosevka Term')
     await other.press('Enter')
-    await expect.poll(() => rootToken(page, '--font-mono')).toMatch(/^"Iosevka Term", D2Coding/)
+    await expect.poll(() => rootToken(page, '--font-mono')).toMatch(/^"Iosevka Term", ["']?Centralu Code["']?,/)
 
     await page.getByTestId('settings-line-height-relaxed').click()
     await expect(page.getByTestId('settings-line-height-relaxed')).toHaveAttribute('aria-checked', 'true')
