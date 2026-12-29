@@ -27,10 +27,9 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
   const allTools = useTools()
   const machine = project?.machine ?? null
   const machineName = useMachineName(machine)
-  const { tool, anyReady, setTool, toolMeta, tools, info, usable, refusal, blocked, detectError, redetect } = useToolChoice(
+  const { tool, anyReady, setTool, toolMeta, tools, info, usable, blocked, detectError, redetect } = useToolChoice(
     project?.defaultTool ?? null,
     machine,
-    { projectTrusted: !!project?.trusted },
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -103,7 +102,7 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
           value: t.name,
           label: t.label,
           testId: `tool-option-${t.name}`,
-          title: refusal(t.name) ?? info(t.name)?.detail,
+          title: info(t.name)?.detail,
           dim: !!tools && !usable(t.name),
         }))}
       />
@@ -113,7 +112,6 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
         login={toolMeta.login}
         machine={machine}
         shown={!!tool && blocked}
-        refusal={refusal(tool)}
         redetect={redetect}
         testId="tool-blocked"
         className="text-xs leading-body text-ink-muted"

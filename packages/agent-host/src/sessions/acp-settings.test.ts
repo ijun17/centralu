@@ -272,9 +272,11 @@ describe('a setting changed on a running session of an ACP tool', () => {
     const peer = when === 'in a turn' ? await works() : null
     await host.projects.registry.setProjectTrusted(projectId, false)
     if (peer) ends(peer)
-    await eventually(() => !session().live)
+    const said = () => events.filter((e) => e.type === 'notice' && e.text.startsWith('Stopped the agent: this project is no longer trusted.'))
+    await eventually(() => said().length > 0)
+    expect(session().live).toBe(false)
     expect(peers).toHaveLength(1)
-    expect(events.filter((e) => e.type === 'notice' && e.text.startsWith('Stopped the agent: this project is no longer trusted.'))).toHaveLength(1)
+    expect(said()).toHaveLength(1)
     await expect(host.inputs.send(id, 'hello')).rejects.toThrow(/trust/i)
     expect(peers).toHaveLength(1)
   })

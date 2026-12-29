@@ -27,7 +27,6 @@ export function ToolSetupLine({
   login,
   machine,
   shown,
-  refusal,
   terminal = IN_A_TERMINAL,
   redetect,
   more = false,
@@ -39,7 +38,6 @@ export function ToolSetupLine({
   login: string
   machine?: MachineRef | null
   shown: boolean
-  refusal?: string | null
   terminal?: TerminalHints
   redetect?: () => void | Promise<void>
   more?: boolean
@@ -49,12 +47,12 @@ export function ToolSetupLine({
   const linked = !!machine
   const machineName = useMachineName(machine)
   const live = useStore((s) => s.toolSetups[status?.name ?? ''])
-  const view: SetupView = refusal ? { kind: 'ready' } : status ? setupView(setupOf(status, live, linked), linked, more) : shown ? { kind: 'terminal_install' } : { kind: 'ready' }
+  const view: SetupView = status ? setupView(setupOf(status, live, linked), linked, more) : shown ? { kind: 'terminal_install' } : { kind: 'ready' }
   const actions = useToolSetupActions(status?.name ?? '', machine, view.kind === 'installing' || view.kind === 'signing_in' || view.kind === 'enter_code', redetect)
 
-  const now = { tool: status?.name, view, refusal: refusal ?? null, label, login, detail: status?.detail ?? 'not installed', machineName }
+  const now = { tool: status?.name, view, label, login, detail: status?.detail ?? 'not installed', machineName }
   const last = useRef(now)
-  if (shown && (refusal || view.kind !== 'ready')) last.current = now
+  if (shown && view.kind !== 'ready') last.current = now
   const said = last.current
 
   const id = (s: string) => `${testId}-${s}`
@@ -204,9 +202,9 @@ export function ToolSetupLine({
 
   return (
     <Fold open={shown}>
-      <div className={className} data-testid={testId} data-setup={said.refusal ? 'refused' : said.view.kind} aria-live="polite">
-        <div key={`${said.tool} ${said.refusal ? 'refused' : said.view.kind}`} className="cc-setup-swap">
-          {said.refusal ?? body(said.view)}
+      <div className={className} data-testid={testId} data-setup={said.view.kind} aria-live="polite">
+        <div key={`${said.tool} ${said.view.kind}`} className="cc-setup-swap">
+          {body(said.view)}
         </div>
       </div>
     </Fold>

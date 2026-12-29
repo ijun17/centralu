@@ -3,7 +3,6 @@ import { inTurn } from '../idle.js'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { launchRefusal } from '@cc/protocol'
 import { grokProfile } from '../adapters/grok/index.js'
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { antigravityProfile } from '../adapters/antigravity/index.js'
@@ -652,45 +651,19 @@ describe('starting another agent in the same project', () => {
       expect(w.mgr.tools.roleOf(c.id)).toBe('session')
       expect(w.mgr.tools.roleOf(c.id)).not.toBe('assistant')
       expect(handleOf(c.id)!.opts.projectTrusted).toBeFalsy()
-      const asked = { projectTrusted: !!handleOf(c.id)!.opts.projectTrusted }
-      for (const p of [grokProfile(), openCodeProfile(), antigravityProfile()]) expect(launchRefusal(p.capabilities, p.descriptor.name, asked), p.descriptor.name).toMatch(/runs only in trusted projects/)
     })
 
-    it('refuses a tool that runs only with a trusted project before any card, and names the tools that can run it', async () => {
+    it.each([grokProfile, openCodeProfile, antigravityProfile])('starts one on the agent it names, and without a name on its own, whatever the person picked last (%o)', async (profile) => {
       const acp = new CrossAdapter('acp-like')
-      Object.assign(acp.capabilities, { keepsRepoFilesOut: false })
+      Object.assign(acp.capabilities, profile().capabilities)
       w.adapters.set(acp.tool, acp)
       const { orch } = await theAssistant()
-      expect(await w.mgr.children.start(orch.id, { task: 'Look up the release notes', tool: acp.tool })).toEqual({
-        ok: false, error: `${acp.descriptor.label} cannot run a session outside any project: start it in one with sessions(action="create", args={project: "…", task: "…", tool: "acp-like"}), or here with tool "claude" or "codex".`,
-      })
-      expect(agentCard(orch.id)).toBeUndefined()
-      expect(childrenOf(orch.id)).toEqual([])
-      const s = await session()
-      expect(await w.mgr.children.start(s, { task: 'check', tool: acp.tool })).toMatchObject({ ok: true })
-    })
-
-    it("starts a child it names no tool for on the person's last pick when its own cannot run outside a project, and else names those that can", async () => {
-      const acp = new CrossAdapter('acp-like')
-      Object.assign(acp.capabilities, { keepsRepoFilesOut: false })
-      w.adapters.set(acp.tool, acp)
-      w.mgr.assistantSlot.configureAssistant(acp.tool)
-      const { orch } = await theAssistant()
-      expect(orch.tool).toBe(acp.tool)
-      const start = () => w.mgr.children.start(orch.id, { task: 'Look up the release notes' })
-      const refused = { ok: false, error: expect.stringContaining('or here with tool "claude" or "codex"') }
-      expect(await start()).toMatchObject(refused)
-      w.store.settings.setLastPickedTool(acp.tool)
-      expect(await start()).toMatchObject(refused)
-      expect(childrenOf(orch.id)).toEqual([])
-      w.store.settings.setLastPickedTool('codex')
-      expect(await start()).toMatchObject({ ok: true, tool: 'codex' })
-    })
-
-    it('starts a child on its own tool when that can run there, whatever the person picked last', async () => {
-      const { orch } = await theAssistant()
+      expect(await w.mgr.children.start(orch.id, { task: 'Look up the release notes', tool: acp.tool })).toMatchObject({ ok: true, tool: acp.tool })
       w.store.settings.setLastPickedTool('codex')
       expect(await w.mgr.children.start(orch.id, { task: 'Look it up' })).toMatchObject({ ok: true, tool: orch.tool })
+      expect(orch.tool).not.toBe('codex')
+      const first = childrenOf(orch.id).find((c) => c.tool === acp.tool)!
+      expect(await w.mgr.children.start(first.id, { task: 'Look further' })).toMatchObject({ ok: true, tool: acp.tool })
     })
 
     it("reads its sibling but not the Assistant's conversation, mails its parent, and stops no session it did not start", async () => {

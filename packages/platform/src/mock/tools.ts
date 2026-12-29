@@ -64,7 +64,6 @@ export class ToolsMock {
       ready: true,
       commands: [],
     }
-  capabilityLimits: Record<ToolName, Partial<AdapterCapabilities>> = {}
   commandsError: string | null = null
   private setSetup(tool: ToolName, setup: ToolSetup, machine?: MachineRef): ToolSetup {
     const list = (machine && this.machineDetected[machine]) || this.detected
@@ -120,7 +119,6 @@ export class ToolsMock {
       exclusiveWriter: false,
       backgroundTasks: true,
       ...this.mockToolProfiles.get(tool)?.capabilities,
-      ...this.capabilityLimits[tool],
     }),
     known: async () => this.detected,
     detect: async ({ machine } = {}) => (machine && this.machineDetected[machine]) || this.detected,

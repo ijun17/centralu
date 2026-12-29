@@ -1,6 +1,5 @@
-import type { SessionProcesses } from './port.js'
+import type { SessionStarts } from './port.js'
 import type { SessionAccess } from './session-access.js'
-import type { ToolRegistry } from './tool-registry.js'
 import { importedSessionIds, oneLineText, recordedRowKind, errorMessage } from '@cc/protocol'
 import { remember } from './folder-cache.js'
 import type { ExternalSession, SessionInfo, StoredMessage, ToolName } from '@cc/protocol'
@@ -51,8 +50,7 @@ export type ExternalConversationsHost = Pick<SessionCore, 'adapters' | 'emit' | 
 
 export type ExternalConversationsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor'>
-  readonly processes: Pick<SessionProcesses, 'startRefusal'>
-  readonly toolRegistry: Pick<ToolRegistry, 'refusal'>
+  readonly starts: Pick<SessionStarts, 'untrusted'>
 }
 
 export class ExternalConversations {
@@ -76,7 +74,7 @@ export class ExternalConversations {
     if (!adapter?.listExternalSessions) {
       return { supported: false, reason: `${tool} does not support listing past sessions`, sessions: [] }
     }
-    const refused = this.listRefusal(tool, adapter, projectId)
+    const refused = this.own().starts.untrusted(projectId)
     if (refused) return { supported: false, reason: refused, sessions: [] }
 
     try {
@@ -109,14 +107,10 @@ export class ExternalConversations {
     return turn?.ts ?? Number.NEGATIVE_INFINITY
   }
 
-  private listRefusal(tool: ToolName, adapter: AgentAdapter, projectId: string): string | null {
-    return this.modules().projects.registry.trustGate(null, projectId, 'starting sessions') ?? this.own().toolRegistry.refusal(tool, { projectTrusted: true })
-  }
-
   async syncImportedHistory(info: Readonly<SessionInfo>, adapter: AgentAdapter): Promise<number> {
     const { externalId } = info
     if (!adapter.readExternalHistory || !externalId || !this.worthReading(info, adapter)) return 0
-    if (this.own().processes.startRefusal(info)) return 0
+    if (this.own().starts.untrusted(info.projectId)) return 0
     const cwd = this.own().access.cwdFor(info)
 
     const changedAt = (await this.externalIndexOf(info, cwd))?.get(externalId) ?? null
@@ -257,7 +251,7 @@ export class ExternalConversations {
   ): Promise<ReadonlyMap<string, number> | null> {
     const tool = m.tool
     const adapter = this.host.adapters.get(tool)
-    if (!adapter?.listExternalSessions || this.own().processes.startRefusal(m)) return null
+    if (!adapter?.listExternalSessions || this.own().starts.untrusted(m.projectId)) return null
 
     const key = `${tool}:${cwd}`
     const cached = this.externalIndex.get(key)

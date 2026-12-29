@@ -652,11 +652,8 @@ export function toolSetupTests(): void {
   })
 
   test.describe("the empty session's tool capsule (#59, owner 2026-10-28)", () => {
-    const likeTheRealAdapter = (page: Page) => page.evaluate(() => ((window as unknown as MockWindow).__mock.capabilityLimits.antigravity = { keepsRepoFilesOut: false }))
-
     test('a tool Centralu sets up is shown dimmed before it is ready; picking it takes the fill and shows the line, ready does not switch the session, and one more click does', async ({ page }) => {
       await setup(page, { projects: ['/tmp/alpha'], trusted: true })
-      await likeTheRealAdapter(page)
       await antigravity(page, centralu('not_installed'))
       const id = await startSession(page, 'alpha')
       const radio = page.getByTestId('session-start-tool-antigravity')
@@ -697,7 +694,6 @@ export function toolSetupTests(): void {
 
     test("picking the session's own tool again moves the look back and folds the line; a running install keeps running, and finishing switches nothing", async ({ page }) => {
       await setup(page, { projects: ['/tmp/alpha'], trusted: true })
-      await likeTheRealAdapter(page)
       await antigravity(page, centralu('not_installed'))
       const id = await startSession(page, 'alpha')
       const radio = page.getByTestId('session-start-tool-antigravity')
@@ -736,7 +732,6 @@ export function toolSetupTests(): void {
         await expect(page.getByTestId('intro')).toBeVisible()
         await page.evaluate((t) => {
           const m = (window as unknown as MockWindow).__mock
-          m.capabilityLimits.antigravity = { keepsRepoFilesOut: false }
           const claude = m.detected.find((x: any) => x.name === 'claude')
           m.detected = [claude, { name: 'antigravity', label: 'Antigravity', mark: 'A', install: 'Installed from Centralu', login: 'Sign in with Google', detail: 'agent 1.4.3', ...t }]
         }, tool)
@@ -744,7 +739,6 @@ export function toolSetupTests(): void {
         const card = page.getByTestId('intro-card-antigravity')
         await expect(card).toBeVisible()
         await expect(page.getByTestId('intro-card-antigravity-status')).toHaveCount(0)
-        await expect(card).not.toContainText('runs only in trusted projects')
         if (action) {
           await expect(page.getByTestId(`intro-card-antigravity-setup-${action}`)).toBeVisible()
           await expect(card).not.toHaveAttribute('role', 'button')

@@ -51,8 +51,6 @@ export const START_TEXTS: StartTexts = {
   startProjectGone: (elsewhere) => (elsewhere ? 'That project is not on this computer.' : "This session's project is no longer registered."),
   startNoWorktree: 'a session outside any project has no worktree, so it started without one',
   startNoTool: (tool, installed) => `No agent named "${tool}" here. Installed tools: ${installed.join(', ') || 'none'}.`,
-  startCannotOutside: (label, tool, can) =>
-    `${label} cannot run a session outside any project: start it in one with ${call('sessions', 'create', { project: FILL, task: FILL, tool })}${can.length ? `, or here with tool ${can.map((n) => `"${n}"`).join(' or ')}` : ''}.`,
   startOtherTool: (error, others, assistant) =>
     others.length
       ? `${error} If another tool has it, start again with tool: one of ${others.map((n) => `"${n}"`).join(', ')}${assistant ? ` (each one's models: ${call('centralu', 'agent_models', { tool: FILL })})` : ''}.`

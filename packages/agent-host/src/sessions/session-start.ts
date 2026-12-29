@@ -5,11 +5,10 @@ import { hookSession, type HookAnswer, type MiniappHookPort, type HookPart, type
 import type { LaunchInputs } from './launch-inputs.js'
 import type { ToolRegistry } from './tool-registry.js'
 import type { HostValues, RunningConfig, SessionCore, StartInFlight } from './session-core.js'
-import { unfitError } from './tool-fit.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, RebuildCause, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
-import { launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
-import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
+import { sessionLiveDefaults, isAssistantKind, errorMessage, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
+import type { AgentAdapter, CreateSessionOpts, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
 import { folderMissing } from '../dev-services/path-guard.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -345,14 +344,15 @@ export class SessionStarts {
     try {
       await this.own().toolRegistry.readyToStart(tool)
       how.stillWanted()
+      const missing = await folderMissing(cwd)
       this.refuseUntrusted(m)
-      if (await folderMissing(cwd)) throw new FolderMissing(cwd)
+      if (missing) throw new FolderMissing(cwd)
       const agentVersion = this.own().toolRegistry.versionHint(tool)
       this.host.writeSession(m, { agentVersion })
       apps = this.own().apps.appsFor(m)
       const from = this.own().processes.handleSink()
       const launched: RunningConfig = { model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier }
-      const creating = startFit(adapter, this.launchOptions(m, launched, how, apps), from.sink)
+      const creating = adapter.createSession(this.launchOptions(m, launched, how, apps), from.sink)
       handle = await withTimeout(creating, START_LIMIT_MS, () => {
         const closed = creating.then((h) => (from.own(h), h.dispose())).catch(() => {})
         this.endsLate(m, cwd, closed.then(how.lateEnded))
@@ -586,11 +586,6 @@ export class SessionStarts {
       return this.own().tenure.lettingGo() ? { why: 'quitting' } : null
     }
   }
-}
-
-function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSink): Promise<SessionHandle> {
-  const reason = launchRefusal(adapter.capabilities, adapter.descriptor.label, { projectTrusted: opts.projectTrusted, noSettingFiles: opts.noSettingFiles })
-  return reason ? Promise.reject(unfitError(reason)) : adapter.createSession(opts, sink)
 }
 
 const START_LIMIT_MS = 150_000

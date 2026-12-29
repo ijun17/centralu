@@ -111,31 +111,9 @@ export const AdapterCapabilities = z.object({
   subagentTool: z.string().optional(),
   peerMessaging: z.boolean().optional(),
   sleep: z.boolean().optional(),
-  keepsRepoFilesOut: z.boolean().optional(),
   roleText: z.boolean().optional(),
 })
 export type AdapterCapabilities = z.infer<typeof AdapterCapabilities>
-
-export type LaunchDemands = {
-  projectTrusted?: boolean
-  noSettingFiles?: boolean
-}
-
-export const ASSISTANT_DEMANDS: LaunchDemands = {
-  projectTrusted: false,
-  noSettingFiles: true,
-}
-
-export function launchRefusal(
-  caps: AdapterCapabilities,
-  label: string,
-  demands: LaunchDemands,
-): string | null {
-  if (caps.keepsRepoFilesOut === false && !demands.projectTrusted && !demands.noSettingFiles) {
-    return `${label} cannot be kept from reading a project's own files (such as AGENTS.md and its rules), so it runs only in trusted projects.`
-  }
-  return null
-}
 
 export const ModelOption = z.object({
   id: z.string(),

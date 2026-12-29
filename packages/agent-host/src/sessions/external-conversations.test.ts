@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { launchRefusal, recordedRowKind, sessionLiveDefaults, type AdapterCapabilities, type ExternalSession, type LaunchDemands, type SessionInfo } from '@cc/protocol'
-import { sessionDemands } from './tool-fit.js'
+import { recordedRowKind, sessionLiveDefaults, type AdapterCapabilities, type ExternalSession, type SessionInfo } from '@cc/protocol'
 import { AcpAdapter } from '../adapters/acp/adapter.js'
 import { FakeAcpPeer, type PeerScript } from '../adapters/acp/fake-peer.test-helpers.js'
 import { readClaudeHistory } from '../adapters/claude/history.js'
@@ -31,7 +30,7 @@ function host(): ExternalConversationsHost {
   const adapter = {
     descriptor: { label: 'Claude' },
     get capabilities() {
-      return { exclusiveWriter: exclusive, keepsRepoFilesOut: true } as AdapterCapabilities
+      return { exclusiveWriter: exclusive } as AdapterCapabilities
     },
     listExternalSessions: async () => {
       lists++
@@ -47,16 +46,9 @@ function host(): ExternalConversationsHost {
 }
 
 function externals(h = host(), modules = gate): ExternalConversations {
-  const projectTrusted = (projectId: string | null) => projectId !== null && trusted.has(projectId)
-  const refusal = (tool: string, demands: LaunchDemands) => {
-    const a = h.adapters.get(tool)
-    return a ? launchRefusal(a.capabilities, a.descriptor.label, demands) : null
-  }
-  const untrusted = (m: SessionInfo) => (m.projectId !== null && !projectTrusted(m.projectId) ? 'not trusted' : null)
   const own: ExternalConversationsOwn = {
     access: { cwdFor: () => '/p' },
-    toolRegistry: { refusal },
-    processes: { startRefusal: (m: SessionInfo) => untrusted(m) ?? refusal(m.tool, sessionDemands({ projectTrusted: projectTrusted(m.projectId) })) },
+    starts: { untrusted: (projectId) => (projectId !== null && !trusted.has(projectId) ? 'not trusted' : null) },
   }
   return new ExternalConversations(h, () => own, modules)
 }

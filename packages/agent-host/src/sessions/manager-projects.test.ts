@@ -302,9 +302,9 @@ describe('project trust changes restart live sessions (#663)', () => {
     expect(old.disposed).toBe(false)
 
     old.finishTurn()
-    await vi.waitFor(() => expect(old.disposed).toBe(true))
+    await vi.waitFor(() => expect(trustNotices()).toHaveLength(1))
+    expect(old.disposed).toBe(true)
     expect(adapter.handleOf(session.id)).toBe(old)
-    expect(trustNotices()).toHaveLength(1)
   })
 
   it('stops a live process of an untrusted project whose launch settings did not change', async () => {
