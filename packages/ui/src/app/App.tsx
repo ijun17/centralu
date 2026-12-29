@@ -247,7 +247,6 @@ function SidebarToggle() {
       ref={overToggles.sidebar}
       label={`${shown ? 'Hide' : 'Show'} sidebar (${sc('mod', 'B')})`}
       onClick={() => useStore.getState().toggleSidebar()}
-      lit={shown}
       expanded={shown}
       testId="sidebar-toggle"
     >

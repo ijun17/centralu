@@ -73,7 +73,7 @@ export function BackgroundTasksBadge({
           className={`flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface-hover/30 px-2 text-ink transition-colors hover:bg-surface-hover/60 hover:text-ink ${open ? 'bg-surface-hover/60' : ''}`}
         >
           <BackgroundIcon />
-          <span className="readout translate-y-px text-xs leading-none">{count}</span>
+          <span className="translate-y-px text-xs leading-none tabular-nums">{count}</span>
         </button>
       </Tooltip>
       <Popover

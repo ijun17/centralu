@@ -201,9 +201,9 @@ export const Composer = memo(function Composer({
           close()
         }}
         strip={<ReplyStrip key={sessionId} mail={mail} answered={answered} onClose={close} />}
-        actions={
+        footer={<ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />}
+        buttons={
           <>
-            <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />
             <AttachButton take={takeFiles} onSecret={mail ? secret.open : undefined} />
             <SendOrStop sessionId={sessionId} empty={empty} blocked={blocked} testId={mail ? 'mail-send' : 'send'} />
           </>
