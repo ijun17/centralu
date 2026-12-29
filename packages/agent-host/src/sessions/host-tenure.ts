@@ -187,7 +187,6 @@ export class HostTenure {
 
   async tidy(): Promise<void> {
     void this.own().handoffs.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
-    void this.own().archive.trash.sweepSessionFiles()
     for (const pid of new Set([...this.host.meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
       this.own().merges.checkMergedInBackground(pid)
     }

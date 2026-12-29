@@ -4,6 +4,7 @@ import { quietFor } from '../../../../../tooling/test-timing.js'
 import type { InputReports } from '../contract.js'
 import { grokProfile } from '../grok/index.js'
 import { openCodeProfile } from '../opencode/index.js'
+import { antigravityProfile } from '../antigravity/index.js'
 import { AcpAdapter } from './adapter.js'
 import { FakeAcpPeer, INIT_RESULT } from './fake-peer.test-helpers.js'
 import type { AcpProfile } from './profile.js'
@@ -219,6 +220,80 @@ describe('a message into the running turn', () => {
     await w.answers('', 'cancelled')
     await w.prompted('look')
     expect(w.turns()).toEqual(['working', 'error', 'working'])
+    await w.session.dispose()
+  })
+})
+
+describe('a message into the running turn of Antigravity', () => {
+  const REFUSED = { code: -32603, message: "Can't add this prompt to session ses: the running prompt is waiting for a permission or question answer" }
+
+  it('takes over from the one before, whose prompt is answered then with tokens of its own, and the last answer ends the turn', async () => {
+    const w = await opened(antigravityProfile)
+    for (const [text, id] of [['first', ONE], ['second', TWO], ['third', THREE]] as const) await w.say(text, id)
+    expect([w.sent(), w.reports]).toEqual([['first', 'second', 'third'], ['took 1']])
+    await w.answers('first', 'end_turn')
+    expect(w.reports).toEqual(['took 1', 'took 2'])
+    await w.answers('second', 'end_turn')
+    expect([w.reports, w.turns()]).toEqual([['took 1', 'took 2', 'took 3'], ['working']])
+    await w.answers('third', 'end_turn')
+    expect([w.turns(), w.tokens(), w.session.turnInputs?.()]).toEqual([['working', 'end'], [10, 20, 30], [ONE, TWO, THREE]])
+    await w.session.dispose()
+  })
+
+  it('counts as read when its own answer comes before that of the one before it', async () => {
+    const w = await opened(antigravityProfile)
+    for (const [text, id] of [['first', ONE], ['second', TWO], ['third', THREE]] as const) await w.say(text, id)
+    for (const text of ['first', 'third', 'second']) await w.answers(text, 'end_turn')
+    expect([w.turns(), w.reports.toSorted(), w.sent()]).toEqual([['working', 'end'], ['took 1', 'took 2', 'took 3'], ['first', 'second', 'third']])
+    await w.session.dispose()
+  })
+
+  it('that is refused keeps its place and goes with the next message, or after the turn', async () => {
+    const w = await opened(antigravityProfile)
+    await w.say('first', ONE)
+    await w.say('second', TWO)
+    await w.answers('second', REFUSED)
+    expect([w.sent(), w.turns(), w.session.queuedInputs?.()]).toEqual([['first', 'second'], ['working'], 1])
+    await w.say('third', THREE)
+    expect(w.sent()).toEqual(['first', 'second', 'second', 'third'])
+    w.peer.release('session/prompt', { error: REFUSED }, 'second')
+    await w.answers('third', REFUSED)
+    await w.answers('first', 'end_turn')
+    expect([w.turns(), w.sent(), w.reports]).toEqual([['working', 'end', 'working'], ['first', 'second', 'second', 'third', 'second', 'third'], ['took 1', 'took 2']])
+    await w.session.dispose()
+  })
+
+  it('that is refused goes back at a Stop, and one that took over ends with the turn', async () => {
+    const w = await opened(antigravityProfile)
+    await w.say('first', ONE)
+    await w.say('second', TWO)
+    await w.answers('first', 'end_turn')
+    await w.say('third', THREE)
+    await w.stop()
+    await w.answers('third', REFUSED)
+    await w.answers('second', 'cancelled')
+    expect([w.turns(), w.reports]).toEqual([['working', 'interrupted'], ['took 1', 'took 2', `dropped 3: ${STOPPED}`]])
+    await w.session.dispose()
+  })
+
+  it('waits for the next session when the program dies before it was taken', async () => {
+    const w = await opened(antigravityProfile)
+    await w.say('first', ONE)
+    await w.say('second', TWO)
+    w.peer.exit(1)
+    await settle()
+    expect([w.turns(), w.reports]).toEqual([['working', 'error'], ['took 1']])
+    await w.session.dispose()
+    expect(w.reports).toEqual(['took 1', 'dropped 2: were still queued when the session closed'])
+  })
+
+  it('is not lost when the turn fails before it was taken', async () => {
+    const w = await opened(antigravityProfile)
+    await w.say('first', ONE)
+    await w.say('second', TWO)
+    await w.answers('first', { code: -32603, message: 'no' })
+    await w.answers('second', 'end_turn')
+    expect([w.turns(), w.reports, w.session.queuedInputs?.()]).toEqual([['working', 'end'], ['took 1', 'took 2'], 0])
     await w.session.dispose()
   })
 })

@@ -15,7 +15,7 @@ import { ToolSignIn } from '../core/sign-in.js'
 import { toolNotInstalled } from '../core/tool-process.js'
 import { keptFor } from '../kept-for.js'
 import { AGY_ACP_ARGS, agySignedIn, findAgy, installedAgy, oldConversations, tooOld, type AgyOs } from './install.js'
-import { agyMcpCall, agyQuestions, readAgyCall } from './shape.js'
+import { agyChildOfStep, agyChildPrompt, agyMcpCall, agyPictures, agyQuestions, readAgyCall } from './shape.js'
 import { AGY_SIGN_IN_WAYS, agySignIn } from './sign-in.js'
 import { AGY_SURFACE } from './surface.js'
 import { agyUsageSnapshot } from './usage.js'
@@ -24,6 +24,8 @@ const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'developer',
   subagentTool: 'invoke_subagent',
+  midTurnInput: true,
+  sleep: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {
@@ -71,9 +73,12 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
       readCall: readAgyCall,
       mcpCallOf: agyMcpCall,
       questionsOf: agyQuestions,
+      childPrompt: agyChildPrompt,
+      childOfStep: agyChildOfStep,
+      picturesOf: (call) => agyPictures(call, os.paths),
+      joinedPromptTakesOver: true,
       clientCapabilities: { elicitation: { form: {} } },
       supportsModelOption: true,
-      interruptForInput: true,
       reportsFolder: deps.reportsFolder ?? REPORTS_FOLDER,
       onConfigOptions: (options) => offered.onConfigOptions(options),
       sessionMeta: (opts) => {

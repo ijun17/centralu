@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import type { AdapterCapabilities, BackgroundTask, ModelOption, Question, QuestionAnswer, SessionGoal, TokenUsage, ToolDescriptor } from '@cc/protocol'
 import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage, NpmCli, ToolSetupControl } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
@@ -7,7 +6,7 @@ import type { UsageLimit } from '../usage-limit.js'
 import type { UpdateRun } from '../self-update.js'
 import type { McpCall } from '../tool-titles.js'
 import type { RpcError } from './connection.js'
-import { readUpdate, type ConfigOption, type OpenedSession, type PromptResult, type ReadUpdate, type RequestPermission, type ToolCallFields } from './wire.js'
+import { readUpdate, type ConfigOption, type OpenedSession, type PromptResult, type ReadUpdate, type ToolCallFields } from './wire.js'
 
 export const ACP_CAPABILITIES: AdapterCapabilities = {
   approvals: true,
@@ -30,7 +29,7 @@ export type AcpProfile = {
   readonly descriptor: ToolDescriptor
   readonly capabilities: AdapterCapabilities
   readonly surface: AdapterSurface
-  launch(opts: CreateSessionOpts): Promise<(Pick<AgentSpawnSpec, 'command' | 'args'> & { env?: Record<string, string>; signInWanted?: SignInWanted }) | null>
+  launch(opts: Omit<CreateSessionOpts, 'sessionId'>): Promise<(Pick<AgentSpawnSpec, 'command' | 'args'> & { env?: Record<string, string> }) | null>
   detect(): Promise<DetectResult>
   readonly setup?: ToolSetupControl
   installedVersion(): Promise<string | null>
@@ -39,15 +38,11 @@ export type AcpProfile = {
   listUsage?(): Promise<LimitsAnswer>
   readonly usageReadStartsAProcess?: true
   localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
-  sweepSessionFiles?(kept: (sessionId: string) => boolean): Promise<void>
   readonly infersCompaction?: boolean
   readonly takesCompactPoint?: true
   listModels?(): Promise<ModelOption[]>
   readonly shape?: AcpToolShape
 }
-
-const LOOKUP_ID_PREFIX = 'lookup-'
-export const newLookupId = (): string => `${LOOKUP_ID_PREFIX}${randomBytes(6).toString('hex')}`
 
 export function readToolCall<T extends ToolCallFields>(shape: Pick<AcpToolShape, 'readCall'> | undefined, call: T): T {
   if (!shape?.readCall) return call
@@ -59,11 +54,6 @@ export const readNotice = (shape: Pick<AcpToolShape, 'ownUpdate'> | undefined, m
 
 export function launchedIn(launch: Pick<AgentSpawnSpec, 'command' | 'args'> & { env?: Record<string, string> }, cwd: string): AgentSpawnSpec {
   return { command: launch.command, args: launch.args, cwd, env: { ...process.env, ...launch.env, PWD: cwd } }
-}
-
-export type SignInWanted = {
-  watch(wanted: () => void): void
-  remove(): Promise<void>
 }
 
 export type TurnFailure = { reason: RetryLaterReason } | UsageLimit
@@ -94,8 +84,9 @@ export type AcpToolShape = {
   readCall?(call: ToolCallFields): Partial<ToolCallFields>
   readonly mcpCallOf?: (call: ToolCallFields) => McpCall | null
   childPrompt?(call: ToolCallFields): unknown
-  isQuestion?(req: RequestPermission): boolean
-  readonly editRunsAsNewCall?: boolean
+  childOfStep?(call: ToolCallFields): string | null
+  picturesOf?(call: ToolCallFields): string[]
+  readonly joinedPromptTakesOver?: true
   readonly listPartial?: (page: unknown) => boolean
   failureOf?(err: RpcError): TurnFailure | null
   readonly ownNotifications?: readonly string[]
@@ -111,11 +102,8 @@ export type AcpToolShape = {
   readonly background?: AcpBackground
   goalOf?(method: string, params: unknown): { conversation: string; goal: SessionGoal | null } | null
   readonly stopMeta?: Readonly<Record<string, unknown>>
-  signedOut?(): Error
-  stderrLine?(line: string): string | null
   refusalOf?(line: string, conversation: string): Refusal | null
   readonly supportsModelOption?: boolean
-  readonly interruptForInput?: boolean
   readonly reportsFolder?: string
   onConfigOptions?(options: readonly ConfigOption[]): Promise<void> | void
   sessionMeta?(opts: CreateSessionOpts): Record<string, unknown> | undefined

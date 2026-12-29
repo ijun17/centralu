@@ -29,9 +29,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 68 |
+| base/agents | base/kernel | 67 |
 | base/agents | base/lifecycle | 21 |
-| base/agents | base/os | 63 |
+| base/agents | base/os | 64 |
 | base/agents | base/transport | 3 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
@@ -273,7 +273,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | projects | mcp | 1 |
 | module-front-door | projects | window | 2 |
 | module-front-door | sessions | mcp | 19 |
-| module-front-door | sessions | window | 52 |
+| module-front-door | sessions | window | 51 |
 | module-front-door | sessions/archive | window | 4 |
 | module-front-door | sessions/assistant | mcp | 3 |
 | module-front-door | sessions/assistant | window | 1 |
@@ -294,9 +294,9 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
-| base/agents | base/kernel | 68 |
+| base/agents | base/kernel | 67 |
 | base/agents | base/lifecycle | 21 |
-| base/agents | base/os | 63 |
+| base/agents | base/os | 64 |
 | base/agents | base/transport | 3 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |

@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toolCallLine } from '@cc/protocol'
 import { memoryOs } from '../../os/memory.js'
+import { realOs } from '../../os/real.js'
 import { callOrder, of, recordingAt, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
@@ -10,20 +11,23 @@ afterEach(() => {
   for (const f of folders.splice(0)) f.remove()
 })
 
+const disk = realOs()
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64')
+
 const recording = (name: string) => recordingAt(new URL(`./recordings/antigravity-1.6.5/${name}.jsonl`, import.meta.url))
 
-function world(name: string) {
+function world(name: string, recorded = recording(name)) {
   const os = memoryOs({ as: 'posix' })
   os.programs.add('/home/person/.local/bin/agy', ({ stdout }) => void stdout.write('1.6.5\n'))
   const folder = temporaryFolder('agy-replay-')
   folders.push(folder)
-  const { spawn, state, peers } = replaySpawner(recording(name))
-  const profile = antigravityProfile({ os, dataDir: folder.path, reportsFolder: `${folder.path}/Centralu/reports` })
+  const { spawn, state, peers } = replaySpawner(recorded)
+  const profile = antigravityProfile({ os: { ...os, paths: { ...os.paths, fromFileUrl: disk.paths.fromFileUrl } }, dataDir: folder.path, reportsFolder: `${folder.path}/Centralu/reports` })
   return { adapter: new AntigravityAdapter(profile, spawn), state, peers }
 }
 
-async function replay(name: string) {
-  const { adapter, state, peers } = world(name)
+async function replay(name: string, recorded = recording(name)) {
+  const { adapter, state, peers } = world(name, recorded)
   const scenario = scenariosFor('antigravity').find((s) => s.name === name)!
   const events = await drive(adapter, scenario, name === 'history' ? '<cwd>' : '/work', 'agy-replay', 20_000, () => {}, { tool: 'antigravity', seed: () => {}, session: { centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } }, replay: state })
   return { events, state, peers }
@@ -35,7 +39,7 @@ const rows = (events: Awaited<ReturnType<typeof replay>>['events']) => {
 }
 
 describe('Antigravity 1.6.5, replayed', () => {
-  it.each(['permissions', 'tool-error', 'interrupt-tool', 'mcp-other', 'load', 'history', 'question-form', 'centralu-mail', 'centralu-miniapp', 'centralu-agents'])('%s: the adapter says what it said when it was recorded, and every call ends', async (name) => {
+  it.each(['permissions', 'tool-error', 'interrupt-tool', 'mcp-other', 'message-refused', 'message-takes-over', 'message-takes-over-stopped', 'message-stopped', 'subagents', 'subagent-one', 'subagent-stopped', 'load', 'history', 'question-form', 'centralu-mail', 'centralu-miniapp', 'centralu-agents'])('%s: the adapter says what it said when it was recorded, and every call ends', async (name) => {
     const { events, state } = await replay(name)
     expect(state.problems).toEqual([])
     expect(state.left()).toBe(0)
@@ -64,10 +68,64 @@ describe('Antigravity 1.6.5, replayed', () => {
     expect(of(stopped.events, 'turn_complete')).toHaveLength(1)
   })
 
-  it('a call to a server of the person is no command', async () => {
-    const { events } = await replay('mcp-other')
+  it('a call to a server of the person is no command, and its picture is shown from where the agent keeps it', async () => {
+    const folder = temporaryFolder('agy-picture-')
+    folders.push(folder)
+    const recorded = recording('mcp-other')
+    const text = JSON.stringify(recorded.frames).replaceAll('file://<tmp>', disk.paths.toFileUrl(folder.path).href)
+    const kept = disk.paths.fromFileUrl(/offloaded to (file:[^\]]+)\]/.exec(text)![1]!)
+    disk.files.mkdirSync(disk.paths.path.dirname(kept), { recursive: true })
+    disk.files.writeFileSync(kept, PNG)
+    const { events } = await replay('mcp-other', { ...recorded, frames: JSON.parse(text) })
     expect(of(events, 'tool_call').map((c) => [c.summary.tool, c.summary.title])).toEqual([['MCP Tool shot', 'MCP Tool shot']])
-    expect(of(events, 'tool_result').map((r) => [r.ok, r.output])).toEqual([[true, 'a red kite']])
+    expect(of(events, 'tool_result').map((r) => [r.ok, r.output])).toEqual([[true, expect.stringContaining('a red kite')]])
+    await vi.waitFor(() => expect(of(events, 'message_image')).toEqual([expect.objectContaining({ mime: 'image/png', data: PNG.toString('base64'), path: kept })]))
+  })
+
+  const told = (events: Awaited<ReturnType<typeof replay>>['events']) =>
+    events.flatMap((e) => (e.type === 'message_delta' ? [e.text] : e.type === 'turn_complete' ? ['end'] : e.type === 'state_change' ? [e.reason ?? e.state] : []))
+
+  it('message-takes-over: a message sent while a command runs is answered in that turn, which counts the tokens of both prompts', async () => {
+    const { events } = await replay('message-takes-over')
+    expect(told(events)).toEqual(['working', 'joined', 'end', 'working', 'ok', 'end'])
+    expect(of(events, 'usage_update').map((e) => e.tokens.inputTokens)).toEqual([5_000, 10_000, 15_000])
+  })
+
+  it('message-refused: a message the agent refuses while it asks for permission is sent again after the turn', async () => {
+    const { events, peers } = await replay('message-refused')
+    expect(told(events)).toEqual(['working', 'done', 'end', 'working', 'joined', 'end'])
+    expect(peers[0]!.lines.filter((l) => l.method === 'session/prompt')).toHaveLength(3)
+  })
+
+  it.each(['message-takes-over-stopped', 'message-stopped'])('%s: a Stop right after a message ends the turn once, and the next message is a turn of its own', async (name) => {
+    expect(told((await replay(name)).events)).toEqual(['working', 'interrupted', 'working', 'ok', 'end'])
+  })
+
+  const stepsOf = (events: Awaited<ReturnType<typeof replay>>['events']) => {
+    const calls = of(events, 'tool_call').map((e) => e.callId)
+    return of(events, 'subagent_event').map((e) => [calls.indexOf(e.parentCallId), e.step.type === 'tool_call' ? e.step.summary.title : e.step.type === 'tool_result' ? e.step.ok : ''])
+  }
+
+  it("subagent-one: a sub-agent's commands are under its call, also when it is spoken to again", async () => {
+    const { events } = await replay('subagent-one')
+    expect(of(events, 'tool_call').map((e) => `${e.summary.tool} ${e.summary.title}`)).toEqual(['Agent a command', 'Run send_message Run send_message'])
+    expect(stepsOf(events)).toEqual([[0, 'node -e "console.log(1)"'], [0, true], [0, 'node -e "console.log(2)"'], [0, true]])
+  })
+
+  it('subagents: the commands of two started at once stay in the conversation, as nothing says whose they are', async () => {
+    const { events } = await replay('subagents')
+    expect(stepsOf(events)).toEqual([])
+    expect(of(events, 'tool_call').map((e) => e.summary.tool)).toEqual(['Agent', 'Agent', 'Bash', 'Bash'])
+  })
+
+  it("subagent-stopped: a Stop closes the sub-agent's command, also in a changed copy where the agent does not say so", async () => {
+    const { events } = await replay('subagent-stopped')
+    const closed = [[0, 'node -e "setTimeout(() => console.log(1), 20000)"'], [0, false]]
+    expect(stepsOf(events)).toEqual(closed)
+    const recorded = recording('subagent-stopped')
+    const untold = recorded.frames.filter((f) => !/"toolCallId":"ses-2:.*"status":"failed"/.test(JSON.stringify(f.msg)))
+    expect(untold).toHaveLength(recorded.frames.length - 1)
+    expect(stepsOf((await replay('subagent-stopped', { ...recorded, frames: untold })).events)).toEqual(closed)
   })
 
   it('question-form: two questions on one card, answered by option, by several and in own words', async () => {

@@ -14,7 +14,7 @@ export function conversationRemover(adapters: SessionPurgeHost['adapters'], tool
   return adapter?.deleteExternalConversation?.bind(adapter) ?? null
 }
 
-export type SessionPurgeHost = Pick<SessionCore, 'adapters' | 'meta' | 'onConversation' | 'starting' | 'store'>
+export type SessionPurgeHost = Pick<SessionCore, 'adapters' | 'onConversation' | 'store'>
 
 export type SessionPurgeOwn = {
   readonly handoffs: Pick<SessionHandoff, 'handoffNotes'>
@@ -60,7 +60,6 @@ export class SessionPurge {
       }
       const seat = noteSeat(record.projectId, isAssistantKind(s.kind))
       if (seat) await this.own().handoffs.handoffNotes.sweepOrphanHandoffNotes(seat).catch(() => {})
-      await this.sweepSessionFiles()
     })
   }
 
@@ -98,12 +97,6 @@ export class SessionPurge {
       })
     if (files.existsSync(path)) await worktrees.holdingFolder(sessionId, path, (why, inside) => refused(`it ${why}`, inside), remove)
     else await remove()
-  }
-
-  async sweepSessionFiles(): Promise<void> {
-    let trashed: Set<string> | undefined
-    const kept = (id: string) => this.host.meta.has(id) || this.host.starting.has(id) || (trashed ??= this.host.store.trash.trashedIds()).has(id)
-    await Promise.all([...this.host.adapters.values()].map(async (a) => a.sweepSessionFiles?.(kept))).catch((e: unknown) => console.error(`[archive] the sweep of sessions' tool files stopped: ${errorMessage(e)}`))
   }
 
   async emptyTrash(): Promise<{ purged: number; failed: { sessionId: string; name: string; error: string }[] }> {

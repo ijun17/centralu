@@ -62,7 +62,7 @@ export class CodexClient {
 
     const lines = lineSplitter((line) => this.onLine(line))
     this.proc.stdout.on('data', (chunk: Buffer | string) => lines.push(chunk))
-    logToolStderr(this.proc, 'codex', opts.quiet ? () => null : undefined)
+    if (!opts.quiet) logToolStderr(this.proc, 'codex')
     this.proc.on('exit', (code) => {
       if (this.finished) return
       this.finished = true

@@ -3,8 +3,8 @@ import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
 import { startToolProcess, stopToolProcess, toolNotInstalled } from '../core/tool-process.js'
 import { lookupRecording } from '../frames/recorder.js'
 import { AcpConnection, METHOD_NOT_FOUND, RpcError } from './connection.js'
-import { launchedIn, newLookupId, readNotice, type AcpProfile } from './profile.js'
-import { acpFailure, acpSignedOut } from './failure.js'
+import { launchedIn, readNotice, type AcpProfile } from './profile.js'
+import { acpFailure } from './failure.js'
 import { InitializeResult, INITIALIZE_PARAMS, type SessionUpdate } from './wire.js'
 
 export const LOOKUP_MS = 12_000
@@ -21,26 +21,21 @@ export type LookupStart = {
   profile: AcpProfile
   spawn: (spec: AgentSpawnSpec) => AgentProcess
   cwd: string
-  id?: string
   timeoutMs?: number
 }
 
 export async function withAcpLookup<T>(how: LookupStart, fn: (lookup: AcpLookup) => Promise<T>): Promise<T> {
   const { profile, cwd } = how
-  const words = { label: profile.descriptor.label, login: profile.descriptor.login, ...(profile.shape ? { shape: profile.shape } : {}) }
+  const words = { label: profile.descriptor.label, login: profile.descriptor.login }
   const timeoutMs = how.timeoutMs ?? LOOKUP_MS
-  const launch = await profile.launch({ sessionId: how.id ?? newLookupId(), cwd, projectTrusted: false })
+  const launch = await profile.launch({ cwd, projectTrusted: false })
   if (!launch) throw toolNotInstalled(words.label, profile.descriptor.install)
   let proc: AgentProcess | null = null
   let conn: AcpConnection | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const recordAs = lookupRecording()
-    const stderrLine = profile.shape?.stderrLine?.bind(profile.shape)
-    proc = startToolProcess(
-      launchedIn(launch, cwd),
-      { spawn: how.spawn, ...(recordAs ? { sessionId: recordAs } : {}), ...(stderrLine ? { stderrLine: (l: string) => stderrLine(l) } : {}) },
-    )
+    proc = startToolProcess(launchedIn(launch, cwd), { spawn: how.spawn, ...(recordAs ? { sessionId: recordAs } : {}) })
     const listeners = new Map<string, (update: SessionUpdate) => void>()
     const open = new AcpConnection(
       proc,
@@ -55,10 +50,8 @@ export async function withAcpLookup<T>(how: LookupStart, fn: (lookup: AcpLookup)
         onExit: () => {},
       },
       words.label,
-      stderrLine,
     )
     conn = open
-    launch.signInWanted?.watch(() => open.failPending(acpSignedOut(words)))
     const request = async <S extends z.ZodType>(method: string, params: unknown, schema: S): Promise<z.infer<S>> => {
       const read = schema.safeParse(await open.request(method, params, timeoutMs))
       if (!read.success) throw new Error(`${words.label} answered ${method} in a shape Centralu does not read`)
@@ -77,11 +70,7 @@ export async function withAcpLookup<T>(how: LookupStart, fn: (lookup: AcpLookup)
     throw acpFailure(err, words)
   } finally {
     clearTimeout(timer)
-    try {
-      conn?.close()
-      if (proc) await stopToolProcess(proc, { graceMs: LOOKUP_GRACE_MS, exited: proc.exitCode !== null || proc.signalCode != null })
-    } finally {
-      await launch.signInWanted?.remove()
-    }
+    conn?.close()
+    if (proc) await stopToolProcess(proc, { graceMs: LOOKUP_GRACE_MS, exited: proc.exitCode !== null || proc.signalCode != null })
   }
 }

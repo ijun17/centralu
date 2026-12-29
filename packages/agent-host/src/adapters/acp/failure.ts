@@ -2,12 +2,12 @@ import { notSignedIn } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { AUTH_REQUIRED, RpcError } from './connection.js'
 import type { TurnEnding } from '../core/seam.js'
-import type { AcpToolShape, Refusal } from './profile.js'
+import type { Refusal } from './profile.js'
 
-type FailureWords = { label: string; login: string; shape?: Pick<AcpToolShape, 'signedOut'> }
+type FailureWords = { label: string; login: string }
 
 export function acpSignedOut(deps: FailureWords): Error {
-  return deps.shape?.signedOut?.() ?? rpcError(notSignedIn({ label: deps.label, login: deps.login }), 'not_logged_in')
+  return rpcError(notSignedIn({ label: deps.label, login: deps.login }), 'not_logged_in')
 }
 
 export function acpFailure(err: unknown, deps: FailureWords): Error {

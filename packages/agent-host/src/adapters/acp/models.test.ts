@@ -32,7 +32,7 @@ const SAMPLE_1_5_OPTIONS: ConfigOption[] = [
   },
 ]
 
-const SAMPLE_1_4_OPTIONS: ConfigOption[] = [
+const ANTIGRAVITY_OPTIONS: ConfigOption[] = [
   {
     id: 'model',
     name: 'Model',
@@ -42,7 +42,7 @@ const SAMPLE_1_4_OPTIONS: ConfigOption[] = [
     options: [{ value: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }],
   },
   {
-    id: 'thinking_level',
+    id: 'thought_level',
     name: 'Thinking Level',
     category: 'thought_level',
     type: 'select',
@@ -95,8 +95,8 @@ describe('toModelOptions', () => {
     })
   })
 
-  it('maps Antigravity 1.4.3 configOptions with thinking_level', () => {
-    const models = toModelOptions(SAMPLE_1_4_OPTIONS)
+  it('maps Antigravity’s configOptions', () => {
+    const models = toModelOptions(ANTIGRAVITY_OPTIONS)
     expect(models).toHaveLength(1)
     expect(models[0]).toEqual({
       id: 'gemini-3.8-flash',
@@ -209,7 +209,7 @@ describe('offeredModels', () => {
     const offered = kept().at()
     await offered.onConfigOptions(OPENCODE_OPTIONS)
     expect(await ids(offered)).toEqual(['opencode/beam-free', 'opencode/big-pickle'])
-    await offered.onConfigOptions(SAMPLE_1_4_OPTIONS)
+    await offered.onConfigOptions(ANTIGRAVITY_OPTIONS)
     expect(await ids(offered)).toEqual(['gemini-3.8-flash'])
   })
 
@@ -238,7 +238,7 @@ describe('offeredModels', () => {
       expect(writes).toHaveBeenCalledTimes(1)
       k.cli.version = '1.20.0'
       await offered.onConfigOptions(OPENCODE_OPTIONS)
-      await offered.onConfigOptions(SAMPLE_1_4_OPTIONS)
+      await offered.onConfigOptions(ANTIGRAVITY_OPTIONS)
       expect(writes).toHaveBeenCalledTimes(3)
     } finally {
       writes.mockRestore()

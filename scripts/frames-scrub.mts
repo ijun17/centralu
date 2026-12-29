@@ -6,6 +6,7 @@ import { isMain } from './is-main.mjs'
 type Frame = { t: number; dir: string; msg?: unknown; line?: string; raw?: string }
 
 const UUID_ANYWHERE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
+const SUBAGENT_OF_CALL = /(?<=^(?:[0-9a-f-]{36}|ses-\d+)):/
 const CENTRALU_INPUT_MARK = 'ce47a1ce47a1'
 const BUILTIN_AGENTS = new Set(['general-purpose', 'Explore', 'Plan', 'statusline-setup', 'claude', 'claude-code-guide'])
 const DELTA_FIELDS: Record<string, string> = { text_delta: 'text', thinking_delta: 'thinking', input_json_delta: 'partial_json' }
@@ -185,7 +186,7 @@ export function scrub(frames: readonly Frame[], cwd: string, home: string = home
   const walk = (v: unknown, key?: string): unknown => {
     if (typeof v === 'string') {
       if (key === 'sessionId' || key === 'subagentSessionId') return stable('ses', v)
-      if (key === 'toolCallId') return stable('call', v)
+      if (key === 'toolCallId') return v.split(SUBAGENT_OF_CALL).map((id, i, all) => stable(i < all.length - 1 ? 'ses' : 'call', id)).join(':')
       if (key === 'messageId') return stable('msg', v)
       if (key === 'request_id' && !/^req_/.test(v)) return stable('rid', v)
       if (key === 'serverName') return stable('server', v)
