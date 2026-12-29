@@ -90,6 +90,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/bundle-budget.test.ts',
     'tooling/bundle-out.test.ts',
     'tooling/bundle-stage.test.ts',
+    'tooling/bundled-fonts.test.ts',
     'tooling/ci-same-tree.test.ts',
     'tooling/claude-permission-probe.test.ts',
     'tooling/codex-agent-card.test.ts',

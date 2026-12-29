@@ -3,11 +3,16 @@ import { expect, test, type Page } from '@playwright/test'
 const FONT_WAIT_MS = 3000
 
 const FACES = {
-  'Pretendard-Regular': '400 Pretendard',
-  D2Coding: '400 D2Coding',
-  'Pretendard-Medium': '500 Pretendard',
-  'Pretendard-SemiBold': '600 Pretendard',
+  'CentraluSans-Regular-main': '400 Pretendard main',
+  'CentraluSans-Regular-rest': '400 Pretendard rest',
+  'CentraluCode-Regular-main': '400 D2Coding main',
+  'CentraluCode-Regular-rest': '400 D2Coding rest',
+  'CentraluSans-Medium-main': '500 Pretendard main',
+  'CentraluSans-Medium-rest': '500 Pretendard rest',
+  'CentraluSans-SemiBold-main': '600 Pretendard main',
+  'CentraluSans-SemiBold-rest': '600 Pretendard rest',
 }
+const EVERY_CHARACTER = 'U+0-10FFFF'
 
 const ENTRIES = {
   desktop: {
@@ -37,8 +42,11 @@ const drawnFrames = (page: Page) =>
 
 const faces = (page: Page, are: 'in' | 'missing') =>
   page.evaluate(
-    (loaded) => [...document.fonts].filter((f) => (f.status === 'loaded') === loaded).map((f) => `${f.weight} ${f.family.replace(/["']/g, '')}`),
-    are === 'in',
+    ({ loaded, every }) =>
+      [...document.fonts]
+        .filter((f) => (f.status === 'loaded') === loaded)
+        .map((f) => `${f.weight} ${f.family.replace(/["']/g, '')} ${f.unicodeRange.toUpperCase() === every ? 'main' : 'rest'}`),
+    { loaded: are === 'in', every: EVERY_CHARACTER },
   )
 
 for (const [name, entry] of Object.entries(ENTRIES)) {
