@@ -24,7 +24,7 @@ export class ReplayedHistory {
   add(u: SessionUpdate): void {
     if (u.sessionUpdate === 'user_message_chunk') {
       let user = this.user
-      if (user === null || (u.messageId !== undefined && user.id !== undefined && u.messageId !== user.id)) {
+      if (user === null || u.messageId === undefined || u.messageId !== user.id) {
         this.endUser()
         this.take(this.normalizer.endTurn(NO_END))
         this.endAgent()

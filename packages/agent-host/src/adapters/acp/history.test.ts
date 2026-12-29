@@ -65,8 +65,7 @@ describe('a conversation read back from its load replay', () => {
 describe('the lines a replay makes', () => {
   it("joins a line's chunks, and ends the agent's line where a call comes", () => {
     const lines = read([
-      user('Hello '),
-      user('there'),
+      user('Hello there'),
       agent('Let me '),
       agent('look.'),
       { sessionUpdate: 'tool_call', toolCallId: 'c1', title: 'ls', kind: 'execute', status: 'completed', rawInput: { command: 'ls' } },
@@ -77,6 +76,10 @@ describe('the lines a replay makes', () => {
 
   it('starts a new line of the person at a new message id, and keeps one line across chunks of the same id', () => {
     expect(words(read([user('one', 'm1'), user(' more', 'm1'), user('two', 'm2')]))).toEqual(['user: one more', 'user: two'])
+  })
+
+  it('starts a new line of the person at each chunk without an id: one stopped before its answer is not joined to the next (#3406)', () => {
+    expect(words(read([user('stopped before an answer'), user('/compact'), user('go on'), agent('ok')]))).toEqual(['user: stopped before an answer', 'user: /compact', 'user: go on', 'assistant: ok'])
   })
 
   it('ends a call the record never ended as failed, at the next line of the person and at the end, so no card spins', () => {
