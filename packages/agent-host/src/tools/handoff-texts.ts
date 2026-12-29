@@ -136,7 +136,7 @@ export function handoffRefused(r: HandoffRefused): string {
     case 'notOrdinary':
       return `${trustedJsonText(r.name)} is not a project's ordinary session (a Centralu mini app's agents are not), so it cannot be handed off.`
     case 'worktree':
-      return `${trustedJsonText(r.name)} works in a worktree, and worktree sessions cannot hand off yet: merge or delete it first.`
+      return `${trustedJsonText(r.name)} works in a worktree, and worktree sessions cannot be handed off.`
     case 'background':
       return `${trustedJsonText(r.name)} has background work still running, so nothing was handed off. Wait for it to end, or ask the person to stop it.`
     case 'midTurn':

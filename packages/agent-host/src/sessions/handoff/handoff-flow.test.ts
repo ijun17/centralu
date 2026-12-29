@@ -254,7 +254,7 @@ describe("the window's handoff", () => {
 
   it("refuses what no one may hand off, in the words the Assistant gets, and starts nothing", async () => {
     meta.set('t1', target({ worktree: { path: '/work/p1-wt', branch: 'wt', base: 'main' } }))
-    await expect(flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow('"Long run" works in a worktree, and worktree sessions cannot hand off yet: merge or delete it first.')
+    await expect(flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow('"Long run" works in a worktree, and worktree sessions cannot be handed off.')
     meta.set('t1', target({ appId: 'weather' }))
     await expect(flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow(/is not a project's ordinary session/)
     expect(steps).toEqual([])
