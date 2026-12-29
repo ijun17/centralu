@@ -13,7 +13,7 @@ console.log(run('sw_vers').trim().replace(/\s+/g, ' '))
 console.log(`WebKit ${run('defaults', 'read', '/System/Library/Frameworks/WebKit.framework/Resources/Info', 'CFBundleVersion').trim()}`)
 
 const view = await plainView(buildPlainView(), address)
-const blocks = () => run('sudo', '-n', 'vmmap', '--wide', String(view.pid)).split('\n').filter((l) => /^VM_ALLOCATE\s.*\[\s*512K\s/.test(l))
+const blocks = () => run('sudo', '-n', 'vmmap', '--wide', String(view.pid)).split('\n').filter((l) => /^(?:VM_ALLOCATE|Untagged)\s.*\[\s*512K\s/.test(l))
 const threads = () => run('ps', '-M', '-p', String(view.pid)).trim().split('\n').length - 1
 const read = (when: string) => {
   const now = blocks()
