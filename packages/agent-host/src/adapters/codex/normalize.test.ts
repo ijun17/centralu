@@ -140,6 +140,29 @@ describe('streaming and tool calls', () => {
     expect(dynamic[0]).toMatchObject({ type: 'tool_result', ok: false })
   })
 
+  describe('a picture Codex makes itself', () => {
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    const made = (more: object) => n('item/completed', { item: { type: 'imageGeneration', id: 'g', status: 'completed', revisedPrompt: 'a red square', failure: null, generationId: null, ...more } })
+
+    it('stands under its row, read from where Codex saved it', () => {
+      for (const image of [{ result: PNG }, { fileId: 'file-1' }]) {
+        const out = made({ ...image, savedPath: '/made/g.png' })
+        expect(out).toMatchObject([{ type: 'tool_result', callId: 'g', ok: true }, { type: 'message_image', data: '', path: '/made/g.png' }])
+        expect(JSON.stringify(out)).not.toContain(PNG)
+      }
+    })
+
+    it('comes from the item when Codex saved none, and is left out when the item has none either', () => {
+      expect(made({ result: PNG })[1]).toMatchObject({ type: 'message_image', mime: 'image/png', data: PNG })
+      expect(made({ fileId: 'file-1' })).toHaveLength(1)
+    })
+
+    it('says in its row that the image limit is reached, and shows no picture', () => {
+      const out = made({ status: 'failed', result: '', failure: { type: 'usageLimitExceeded', limitId: 'image_gen', resetsAt: null } })
+      expect(out).toMatchObject([{ type: 'tool_result', ok: false, summary: 'Image usage limit reached' }])
+    })
+  })
+
   it('an MCP call card shows arguments too — the argument is what distinguishes two calls of the same tool', () => {
     const out = n('item/started', {
       item: {

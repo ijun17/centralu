@@ -14,7 +14,7 @@ import { realOs } from '../../os/real.js'
 import { deleteGrokConversation } from './conversation-delete.js'
 import { grokGoal } from './goal.js'
 import { findGrok, GROK_ACP_ARGS, grokPath, grokSignedIn, grokSignInStamp, installedGrok } from './install.js'
-import { GROK_ACCEPTED_REQUESTS, GROK_BACKGROUND, GROK_OWN_NOTIFICATIONS, GROK_OWN_REQUESTS, grokChildPrompt, grokFailure, grokListPartial, grokMcpCall, grokQuestions, GROK_STEER, GROK_STOP, grokTurn, grokUpdate, grokWindows, grokWithdrawnCall, readGrokCall } from './shape.js'
+import { GROK_ACCEPTED_REQUESTS, GROK_BACKGROUND, GROK_OWN_NOTIFICATIONS, GROK_OWN_REQUESTS, grokChildPrompt, grokFailure, grokListPartial, grokMcpCall, grokPictures, grokQuestions, GROK_STEER, GROK_STOP, grokTurn, grokUpdate, grokWindows, grokWithdrawnCall, readGrokCall } from './shape.js'
 import { GROK_SIGN_IN_WAYS, grokSignIn } from './sign-in.js'
 import { GROK_SURFACE } from './surface.js'
 
@@ -65,7 +65,7 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
     npm: { package: '@xai-official/grok', path: () => grokPath(os) },
     update: (run) => updateCli(findGrok(os), () => installedGrok(os), run).finally(() => installed.forget()),
     shape: {
-      readCall: readGrokCall, mcpCallOf: grokMcpCall,
+      readCall: readGrokCall, mcpCallOf: grokMcpCall, picturesOf: grokPictures,
       childPrompt: grokChildPrompt,
       listPartial: grokListPartial,
       failureOf: grokFailure,

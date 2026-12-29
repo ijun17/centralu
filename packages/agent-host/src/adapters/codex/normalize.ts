@@ -1,6 +1,6 @@
 import { asObj, finite, str } from '../../kernel/json-value.js'
 import { type NormalizedEvent, type SessionGoal } from '@cc/protocol'
-import { mcpImageEvents } from '../images.js'
+import { inlineImageEvent, mcpImageEvents } from '../images.js'
 import { planUpdate } from '../plan.js'
 import { toolResultEvent } from '../tool-result.js'
 import { childEnded, codexItemOk, fileChangesOf, itemInput, itemSummary, resultSummary } from './items.js'
@@ -40,6 +40,8 @@ export class CompactionMarks {
 }
 
 export const messageIdOf = (id: unknown): { messageId?: string } => (typeof id === 'string' && id ? { messageId: id } : {})
+
+const pictureAt = (sessionId: string, path: string): NormalizedEvent[] => (path ? [{ type: 'message_image', sessionId, mime: '', data: '', path }] : [])
 
 export function normalizeNotification(sessionId: string, n: Notification): NormalizedEvent[] {
   switch (n.method) {
@@ -98,14 +100,12 @@ export function normalizeNotification(sessionId: string, n: Notification): Norma
       }
       if (type === 'exitedReviewMode') return [{ type: 'activity', sessionId, activity: null }]
       if (type === 'enteredReviewMode') return []
-      if (type === 'imageView') {
-        const path = str(item.path)
-        return path ? [{ type: 'message_image', sessionId, mime: '', data: '', path }] : []
-      }
+      if (type === 'imageView') return pictureAt(sessionId, str(item.path))
       const s = itemSummary(item)
       const ending = str(item.status) === 'declined' ? 'declined' : str(item.status) === 'interrupted' ? 'interrupted' : undefined
       const out: NormalizedEvent[] = [toolResultEvent(sessionId, str(item.id), codexItemOk(item), resultSummary(item), ending)]
       if (type === 'mcpToolCall') out.push(...mcpImageEvents(sessionId, asObj(item.result).content))
+      if (type === 'imageGeneration') out.push(...(str(item.result) && !item.savedPath ? [inlineImageEvent(sessionId, '', str(item.result))] : pictureAt(sessionId, str(item.savedPath))))
       const moved = type === 'fileChange' ? fileChangesOf(item).flatMap((c) => (c.movePath ? [c.movePath] : [])) : []
       const paths = [...s.paths, ...moved]
       if (paths.length > 0 && str(item.status) !== 'declined') out.push({ type: 'files_touched', sessionId, paths })

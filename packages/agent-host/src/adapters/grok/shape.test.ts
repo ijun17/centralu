@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RpcError } from '../acp/connection.js'
 import { ToolCallFields } from '../acp/wire.js'
 import { loadRecording, recordedFolders, recordingAt } from '../frames/replay.test-helpers.js'
-import { GROK_OWN_NOTIFICATIONS, grokFailure, grokListPartial, readGrokCall } from './shape.js'
+import { GROK_OWN_NOTIFICATIONS, grokFailure, grokListPartial, grokPictures, readGrokCall } from './shape.js'
 import { settle, turn } from './turn.test-helpers.js'
 
 const first = (ownKind: string, rawInput: Record<string, unknown>, more: Record<string, unknown> = {}) =>
@@ -50,6 +50,23 @@ describe("Grok's calls read in the core's shape", () => {
     expect(readGrokCall(running).content).toBeUndefined()
     const diff = [{ type: 'diff', path: '<cwd>/probe.txt', oldText: '', newText: 'hi' }]
     expect(readGrokCall(ToolCallFields.parse({ toolCallId: 'c', kind: 'edit', content: diff })).content).toBeUndefined()
+  })
+})
+
+describe('a picture Grok makes itself', () => {
+  it('is read from where Grok saved it, made or edited', async () => {
+    const t = await turn()
+    const ends = (toolCallId: string, type: string, path: string) => t.update('ses', 'tool_call_update', { toolCallId, status: 'completed', rawOutput: { type, path, filename: 'x', session_folder: 'images' } })
+    ends('made', 'ImageGen', '/no-such-folder/1.jpg')
+    ends('edited', 'ImageEdit', '/no-such-folder/2.jpg')
+    const pictures = () => t.events.flatMap((e) => (e.type === 'message_image' ? [e.path] : [])).sort()
+    await vi.waitFor(() => expect(pictures()).toEqual(['/no-such-folder/1.jpg', '/no-such-folder/2.jpg']))
+  })
+
+  it('is no video, and none when Grok saved no file here', () => {
+    const saved = (type: string, path: string) => grokPictures(ToolCallFields.parse({ toolCallId: 'c', rawOutput: { type, path } }))
+    expect([saved('ImageToVideo', '/a/1.mp4'), saved('ImageGen', '')]).toEqual([[], []])
+    expect(saved('ImageGen', '/a/1.jpg')).toEqual(['/a/1.jpg'])
   })
 })
 

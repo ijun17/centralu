@@ -13,6 +13,8 @@ export function resultSummary(item: Record<string, unknown>): string {
   const err = str(asObj(item.error).message)
   if (err) return err
 
+  if (asObj(item.failure).type === 'usageLimitExceeded') return 'Image usage limit reached'
+
   const content = asObj(item.result).content
   if (Array.isArray(content)) {
     const text = content
