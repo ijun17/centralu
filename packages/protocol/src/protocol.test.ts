@@ -490,6 +490,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'external_apps_changed' },
   { type: 'themes_changed' },
   { type: 'reports_changed' },
+  { type: 'programs_changed' },
   { type: 'prefs_changed' },
   { type: 'grid_changed' },
   {

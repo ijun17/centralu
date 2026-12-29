@@ -48,6 +48,7 @@ pub(super) struct State {
     pub(super) ever_attached: bool,
     pub(super) last_detach: Instant,
     pub(super) busy: bool,
+    pub(super) program_connected: bool,
     pub(super) last_busy: Instant,
     pub(super) settings: Settings,
     pub(super) stopping: bool,
@@ -69,6 +70,7 @@ impl State {
             ever_attached: false,
             last_detach: now,
             busy: false,
+            program_connected: false,
             last_busy: now,
             settings,
             stopping: false,
@@ -324,28 +326,32 @@ pub(super) fn stop_for_update_refusal(st: &State, window: bool) -> Option<&'stat
 pub(super) fn spawn_idle_watch(k: Arc<Keeper>) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_secs(1));
-        let reason = {
-            let Ok(st) = k.state.lock() else { return };
-            let now = Instant::now();
-            idle_decision(
-                IdleInput {
-                    background: st.settings.background,
-                    attached: st.attached,
-                    ever_attached: st.ever_attached,
-                    busy: st.busy,
-                    stopping: st.stopping,
-                    since_start: now.duration_since(k.started),
-                    since_detach: now.duration_since(st.last_detach),
-                    since_busy: now.duration_since(st.last_busy),
-                    window_expected: st.reattaching(now),
-                },
-                k.idle,
-            )
-        };
-        if let Some(reason) = reason {
+        if let Some(reason) = idle_reason(&k, Instant::now()) {
             k.shutdown(reason);
         }
     });
+}
+
+pub(super) fn idle_reason(k: &Keeper, now: Instant) -> Option<&'static str> {
+    let mut st = k.state.lock().ok()?;
+    let busy = st.busy || st.program_connected;
+    if busy {
+        st.last_busy = now;
+    }
+    idle_decision(
+        IdleInput {
+            background: st.settings.background,
+            attached: st.attached,
+            ever_attached: st.ever_attached,
+            busy,
+            stopping: st.stopping,
+            since_start: now.duration_since(k.started),
+            since_detach: now.duration_since(st.last_detach),
+            since_busy: now.duration_since(st.last_busy),
+            window_expected: st.reattaching(now),
+        },
+        k.idle,
+    )
 }
 
 pub(in crate::keeper) fn exit_after_stop() -> ! {

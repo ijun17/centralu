@@ -3,15 +3,37 @@ import type { RpcServices } from './whole-host.js'
 import type { UiCrash } from '../ui-crash-log.js'
 import type { UiPreferenceStore } from '../preferences/port.js'
 import type { SessionLayout } from '../sessions/port.js'
+import type { CallContext } from '../transport/server.js'
 import { HUB } from '../links/routes.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
-type WindowContext = Pick<RpcServices, 'requests' | 'memoryProbe'> & {
+type WindowContext = Pick<RpcServices, 'requests' | 'memoryProbe' | 'programs'> & {
   reportUiCrash: (c: UiCrash) => void
   readonly prefs: Pick<UiPreferenceStore, 'saveWorkspace' | 'loadWorkspace'>
   readonly layout: Pick<SessionLayout, 'grid' | 'setGridView'>
 }
 
+const programsOf = ({ programs }: WindowContext, call: CallContext | undefined) => {
+  if (!programs || !call?.window) throw rpcError('Programs are allowed and revoked only in a Centralu window of this computer')
+  return programs
+}
+
 export const DECLARATIONS: readonly Declaration<WindowContext>[] = [
+  declare('programs.list', {
+    rights: 'window',
+    route: HUB,
+    handler: async (_p, host, call) => programsOf(host, call).list(),
+  }),
+  declare('programs.allow', {
+    rights: 'window',
+    route: HUB,
+    handler: async ({ name }, host, call) => programsOf(host, call).allow(name),
+  }),
+  declare('programs.revoke', {
+    rights: 'window',
+    route: HUB,
+    handler: async ({ programId }, host, call) => ack(programsOf(host, call).revoke(programId)),
+  }),
   declare('requests.list', {
     rights: 'window',
     route: HUB,

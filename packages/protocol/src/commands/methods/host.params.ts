@@ -37,6 +37,9 @@ export const hostParams = {
   }),
   'requests.list': z.object({}),
   'requests.answer': z.object({ requestId: z.string().min(1).max(100), decision: z.enum(['allow', 'deny']) }),
+  'programs.list': z.object({}),
+  'programs.allow': z.object({ name: z.string().trim().min(1).max(200) }),
+  'programs.revoke': z.object({ programId: z.string().regex(/^[0-9a-f]{8}$/) }),
   'machines.list': z.object({}),
   'machines.add': z.object({
     name: z.string().min(1).max(64),

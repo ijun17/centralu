@@ -730,3 +730,21 @@ fn a_host_that_does_not_say_it_stops_for_an_update_is_stopped_as_a_quit() {
     assert!(sink.json_line(&json!({ "swap": {} })));
     assert!(!k.state.lock().unwrap().host_stops_for_update, "a host that never said it takes the stop for an update is sent one");
 }
+
+#[test]
+fn a_connected_program_keeps_the_host_and_holds_no_update_back() {
+    let data = crate::keeper::test_support::temp_dir("program");
+    let k = test_keeper(&data.0);
+    let sink = sink(&k);
+    k.state.lock().unwrap().ever_attached = true;
+    let after = |hours: u64| idle_reason(&k, Instant::now() + Duration::from_secs(hours * 3600));
+    assert!(sink.json_line(&json!({ "activity": { "busy": false, "programConnected": true } })));
+    assert_eq!(after(5), None);
+    let st = k.state.lock().unwrap();
+    assert!(!k.view(&st).busy, "the window waits with an update for a quiet moment, and this program may never leave");
+    drop(st);
+    sink.status(&HostStatus::Restarting { attempt: 1 });
+    assert_eq!(after(5), None, "the program comes back to a host that starts again");
+    assert!(sink.json_line(&json!({ "activity": { "busy": false } })));
+    assert!(after(7).is_some());
+}

@@ -15,6 +15,7 @@ import { windowsAround } from '../os/ask-windows.js'
 import { realOs } from '../os/real.js'
 import { createRpcHandler, METHOD_RIGHTS, ROUTES } from '../rpc.js'
 import { raceTimeout } from '../timing.js'
+import { AllowedPrograms, isKeptProgram, type KeptProgram } from '../transport/allowed-programs.js'
 import { HostServer, type HostServerOptions } from '../transport/server.js'
 import { FirstScreen } from './at-once.js'
 import type { HostMembers, RpcServices } from './whole-host.js'
@@ -22,7 +23,7 @@ import type { HostMembers, RpcServices } from './whole-host.js'
 export type WindowHostDeps = {
   members: HostMembers
   adapters: Map<ToolName, AgentAdapter>
-  services: Omit<RpcServices, 'firstScreen' | 'programsMayStart' | 'requests' | 'handover' | 'serveCredentials' | 'devTab'>
+  services: Omit<RpcServices, 'firstScreen' | 'programsMayStart' | 'requests' | 'handover' | 'serveCredentials' | 'devTab' | 'programs'>
   pathKnown: Promise<unknown>
   store: Store
   emit: (e: NormalizedEvent) => void
@@ -70,6 +71,9 @@ export function windowHost(deps: WindowHostDeps) {
   const firstScreen = new FirstScreen(windowComes, elevation, (line) => console.error(line))
   const programsMayStart = Promise.all([deps.pathKnown, firstScreen.over])
   let handover: HostHandover | null = null
+  const programs = new AllowedPrograms(deps.store.settings.list<KeptProgram>('allowed_programs', isKeptProgram))
+  const programsChanged = () => deps.emit({ type: 'programs_changed' })
+  const listed = ({ id, name, created }: KeptProgram) => ({ id, name, created, connected: server.connectedPrograms().has(id) })
   const router: Router = new Router({
     routes: ROUTES,
     local: createRpcHandler(members, deps.adapters, {
@@ -87,6 +91,19 @@ export function windowHost(deps: WindowHostDeps) {
         server.broadcast({ type: 'host_handover', handover: h })
       },
       devTab: (client) => server.openTab(client),
+      programs: {
+        list: () => programs.all().map(listed),
+        allow: (name) => {
+          const { program, key } = programs.allow(name)
+          programsChanged()
+          return { program: listed(program), key }
+        },
+        revoke: (id) => {
+          programs.revoke(id)
+          server.closeProgram(id)
+          programsChanged()
+        },
+      },
       requests,
       memoryProbe,
     }),
@@ -109,6 +126,8 @@ export function windowHost(deps: WindowHostDeps) {
     ...(serveState
       ? { fullCredentials: () => readCredentialFile(serveState, readText), onFullHello: (c: FullCredential | KeyCredential) => onFullHello(c) }
       : {}),
+    programs,
+    onProgramsConnected: programsChanged,
     onRpc: router.handle,
     onAsk: (method, params, from, signal): Promise<unknown> => requests.ask(method, params, from, signal),
     rights: METHOD_RIGHTS,

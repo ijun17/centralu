@@ -104,6 +104,6 @@ export function updatesHost(deps: UpdatesHostDeps) {
     recordEnded: (folder: UpdateResumeFolder, ended: Ended) => recordUpdateEnded(folder, ended),
     copyFollowsHost: (o: { entry: string | undefined; hubInstall: string; swapMayPrompt: boolean }) =>
       copyFollowsHost({ build, startedBy: deps.startedBy, env: deps.env, family: deps.family, ...o }),
-    activityReport: (snapshot: () => ActivitySnapshot, write: (line: string) => void) => startActivityReport(snapshot, write),
+    activityReport: startActivityReport,
   }
 }

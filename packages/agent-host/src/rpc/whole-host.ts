@@ -26,6 +26,7 @@ import type { MailPerson, MailAcross, SessionMail } from '../mail/port.js'
 import type { MachinesPort } from '../machines/port.js'
 import type { CredentialsReport } from '../lifecycle/serve-credentials.js'
 import type {
+  AllowedProgram,
   HostActivity,
   HostHandover,
   HubOffer,
@@ -53,6 +54,7 @@ export type RpcServices = {
   handover?: (h: HostHandover | null) => void
   systemEnding?: (cancelled: boolean) => void
   devTab?: (client: number) => string
+  programs?: { list(): AllowedProgram[]; allow(name: string): { program: AllowedProgram; key: string }; revoke(id: string): void }
   activity?: () => HostActivity
   updateApply?: UpdateApplyBroker
   hubs?: {

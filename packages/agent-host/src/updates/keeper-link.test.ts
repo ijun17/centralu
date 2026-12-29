@@ -81,7 +81,7 @@ describe('startActivityReport', () => {
     try {
       let snap = idle
       const lines: string[] = []
-      const stop = startActivityReport(() => snap, (l) => lines.push(l), 1000)
+      const stop = startActivityReport(() => snap, (l) => lines.push(l), () => false, 1000)
       expect(lines).toEqual(['{"activity":{"busy":false}}'])
       vi.advanceTimersByTime(3000)
       expect(lines).toHaveLength(1)
