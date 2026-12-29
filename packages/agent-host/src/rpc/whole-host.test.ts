@@ -10,7 +10,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { FakeAdapter } from '../sessions/manager.test-helpers.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 
-const { existsSync, mkdirSync, renameSync, writeFileSync } = realOs().files
+const { mkdirSync, renameSync, writeFileSync } = realOs().files
 const { basename, join } = realOs().paths.path
 
 let root: string
