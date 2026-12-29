@@ -34,6 +34,13 @@ export function readGrokCall(call: ToolCallFields): Partial<ToolCallFields> {
   return out
 }
 
+const MadePicture = z.object({ type: z.enum(['ImageGen', 'ImageEdit']), path: z.string().min(1) })
+
+export function grokPictures(call: ToolCallFields): string[] {
+  const made = MadePicture.safeParse(call.rawOutput).data
+  return made ? [made.path] : []
+}
+
 export const grokChildPrompt = (call: ToolCallFields): unknown => (call.kind === 'agent' ? asObj(call.rawInput).prompt : null)
 
 const UseTool = z.looseObject({ variant: z.string().optional(), tool_name: z.string(), tool_input: z.unknown().optional() })
