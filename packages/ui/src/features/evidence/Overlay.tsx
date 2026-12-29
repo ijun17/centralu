@@ -53,7 +53,7 @@ export function Overlay() {
         </Button>
       </header>
       {overlay.kind === 'viewer' ? (
-        <CodeViewer projectId={projectId} sessionId={sessionId} />
+        <CodeViewer key={folder} projectId={projectId} sessionId={sessionId} />
       ) : (
         <GitPanel
           key={folder}

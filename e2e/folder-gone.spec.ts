@@ -301,6 +301,26 @@ test('The history of the old folder leaves the panel with it (#3383)', async ({ 
   await expect(page.getByText('made in the old folder')).toHaveCount(0)
 })
 
+test('An open file is read again in the new folder (#3383)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.evaluate(() => {
+    const { fsState } = (window as unknown as MockWindow).__mock
+    fsState.entries[''] = [{ name: 'a.ts', path: 'a.ts', isDir: false, ignored: false }]
+    fsState.files['a.ts'] = 'text of the old folder'
+  })
+  await newSession(page, 'alpha', 'task')
+  await page.getByTestId('evidence-tab-files').click()
+  await page.getByTestId('file-a.ts').click()
+  const viewer = page.getByTestId('code-viewer')
+  await expect(viewer).toContainText('text of the old folder')
+  await page.evaluate((projectId) => {
+    const { __mock } = window as unknown as MockWindow
+    __mock.fsState.files['a.ts'] = 'text of the new folder'
+    return __mock.projects.setFolder({ projectId, path: '/tmp/gamma' })
+  }, await projectIdOf(page, 'alpha'))
+  await expect(viewer).toContainText('text of the new folder')
+})
+
 test('Change folder works from a sidebar drawn by a layout, where the menu is gone after the press (#3383)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const machine = await link(page, 'Studio')
