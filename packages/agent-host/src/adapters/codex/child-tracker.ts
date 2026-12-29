@@ -1,6 +1,6 @@
 import { asObj, str } from '../../kernel/json-value.js'
 import { type BackgroundTask, type NormalizedEvent, type SessionGoal } from '@cc/protocol'
-import { BackgroundEvents, endedSummary } from '../background-events.js'
+import { BackgroundEvents, endedSummary, GOAL_ID } from '../background-events.js'
 import { subagentSteps } from '../subagent-steps.js'
 import { firstLine } from '../tool-titles.js'
 import { CHILD_AGENT, codexItemOk } from './items.js'
@@ -39,8 +39,6 @@ export function launchedThreads(n: Notification): string[] {
   if (n.method !== 'item/completed' || !codexItemOk(asObj(asObj(n.params).item))) return []
   return launchOf(n)?.threads ?? []
 }
-
-const GOAL_ID = 'goal'
 
 export class CodexChildTracker {
   private readonly threads = new Map<string, { active: boolean; turnId: string | null }>()

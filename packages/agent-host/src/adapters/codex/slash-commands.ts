@@ -1,3 +1,4 @@
+import { goalStatusWords } from '@cc/protocol'
 import type { EventSink } from '../contract.js'
 import { adapterNotice } from '../session-kit.js'
 
@@ -35,7 +36,7 @@ export class CodexSlashCommands {
           })
           .then((r) =>
             say(
-              r.goal ? `Goal (${r.goal.status ?? 'active'}): ${r.goal.objective ?? ''}` : 'No goal set.',
+              r.goal ? `Goal (${goalStatusWords(r.goal.status ?? 'active')}): ${r.goal.objective ?? ''}` : 'No goal set.',
             ),
           )
         return { request }
@@ -56,7 +57,7 @@ export class CodexSlashCommands {
           await this.host.request('thread/goal/clear', { threadId: this.host.threadId() }).catch(() => {})
           status = statusOf(await setGoal())
         }
-        say(status === 'active' ? `Goal set: ${arg}` : `Goal set (${status}): ${arg}`)
+        say(status === 'active' ? `Goal set: ${arg}` : `Goal set (${goalStatusWords(status)}): ${arg}`)
       })
       return { request }
     }

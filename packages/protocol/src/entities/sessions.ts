@@ -43,6 +43,15 @@ export const SessionGoal = z.object({
   tokensUsed: z.number().optional(),
 })
 export type SessionGoal = z.infer<typeof SessionGoal>
+const GOAL_STATUS_WORDS: Record<string, string> = {
+  active: 'active',
+  paused: 'paused',
+  blocked: 'blocked',
+  usageLimited: 'usage limit reached',
+  budgetLimited: 'token budget used up',
+  complete: 'done',
+}
+export const goalStatusWords = (status: string): string => GOAL_STATUS_WORDS[status] ?? 'not running'
 export type SessionActivity = z.infer<typeof SessionActivity>
 
 export const BackgroundTaskKind = z.enum(['agent', 'shell', 'mcp', 'other'])
