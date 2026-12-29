@@ -454,6 +454,21 @@ describe('while-alive facts are carried in the list', () => {
   const listed = async (id: string) =>
     ((await rpc('sessions.list', {})) as SessionInfo[]).find((x) => x.id === id)!
 
+  it('a Stop leaves a card of Centralu standing and says nothing, whether a process runs or not; of a session that is gone it says so (#3450)', async () => {
+    const { mgr, adapter } = managerWorld()
+    const p = await trustedProject(mgr, '/tmp')
+    const s = await mgr.starts.createSession({ projectId: p.id, cwd: '/tmp', tool: 'claude' })
+    void mgr.cards.hostCards.askHost(s.id, { kind: 'other', raw: 'May I?' }, undefined, { requestId: 'stands' })
+    const interrupts = vi.spyOn(adapter.last!, 'interrupt')
+    const card = () => mgr.table.listSessions().find((x) => x.id === s.id)!.pendingApproval?.requestId
+    mgr.inputs.interrupt(s.id)
+    expect([card(), interrupts.mock.calls.length]).toEqual(['stands', 1])
+    await mgr.processes.closeProcess(s.id, () => {})
+    mgr.inputs.interrupt(s.id)
+    expect([card(), interrupts.mock.calls.length]).toEqual(['stands', 1])
+    expect(() => mgr.inputs.interrupt('gone')).toThrow('Session not found')
+  })
+
   it('an approval request is carried as pendingApproval, and cleared once resolved', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }

@@ -92,7 +92,7 @@ export class TurnInputs {
     const hadWait = this.own().turnContinue.stopContinue(sessionId)
     const took = this.own().turnContinue.cancel(sessionId)
     const waiting = took === 'waiting' || took === 'sending'
-    if (!waiting && cardOrTurn(m ?? { state: 'idle' }) === null && (unsent || hadWait || (m && !this.host.handles.has(sessionId)))) return
+    if (!waiting && m && (!this.host.handles.has(sessionId) || (cardOrTurn(m) === null && (unsent || hadWait)))) return
     const handle = waiting ? this.host.handles.get(sessionId) : this.host.requireHandle(sessionId)
     for (const observer of this.turnObservers.get(sessionId) ?? []) observer.stoppedByPerson = true
     if (waiting) this.own().events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
