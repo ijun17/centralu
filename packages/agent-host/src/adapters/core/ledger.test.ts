@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import { eventually, quietFor } from '../../../../../tooling/test-timing.js'
 import { InputHost } from '../../sessions/input-host.test-helpers.js'
 import { CoreSession } from './ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
@@ -256,21 +257,20 @@ describe('the ledger against its model', () => {
 describe('the ledger, case by case', () => {
   it('says a Stop the tool has not acted on, once its bound has passed, again when it is pressed again, and nothing for one it ended in time', async () => {
     const w = world({ stopConfirmMs: 5 })
+    const notices = () => w.events.filter((e) => e.type === 'notice').length
     await w.session.ready
     w.session.send('a')
     w.session.interrupt()
     w.session.interrupt()
-    await new Promise((r) => setTimeout(r, 40))
-    expect(w.events.filter((e) => e.type === 'notice')).toHaveLength(1)
+    await eventually(() => notices() === 1)
     w.session.interrupt()
-    await new Promise((r) => setTimeout(r, 40))
-    expect(w.events.filter((e) => e.type === 'notice')).toHaveLength(2)
+    await eventually(() => notices() === 2)
     w.wire.end({ how: 'interrupted' })
     w.session.send('b')
     w.session.interrupt()
     w.wire.end({ how: 'interrupted' })
-    await new Promise((r) => setTimeout(r, 40))
-    expect(w.events.filter((e) => e.type === 'notice')).toHaveLength(2)
+    await quietFor(40)
+    expect(notices()).toBe(2)
     expect(w.wire.log.filter((l) => l === 'interrupt')).toHaveLength(4)
     await w.session.dispose()
   })
