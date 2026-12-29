@@ -147,6 +147,15 @@ pub(crate) fn window_controls_inset() -> u32 {
     }
 }
 
+pub(crate) fn draw_without_acceleration() {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{ns_string, NSDictionary, NSNumber, NSUserDefaults};
+        let off = NSDictionary::from_slices(&[ns_string!("WebKitDebugAcceleratedDrawingEnabled")], &[NSNumber::new_bool(false).as_ref()]);
+        unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&off) };
+    }
+}
+
 pub(crate) fn own_title_bar(app: &tauri::App) {
     #[cfg(target_os = "windows")]
     {
