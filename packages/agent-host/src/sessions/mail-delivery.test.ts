@@ -544,6 +544,7 @@ describe('a session the person stopped', () => {
     clock.t += 1_000
     const after = send(addressOf(giver.id), s.id, 'Use main.')
     clock.t += 1_000
+    vi.setSystemTime(clock.t)
     w.mgr.inputs.interrupt(s.id)
     handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
     await due(s.id)

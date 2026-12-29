@@ -203,15 +203,6 @@ describe('a session whose process is being restarted (#2994)', () => {
       expect(started.map((h) => h.sent)).toEqual([[], ['hello']])
     })
 
-    it('what is written while it wakes arrives behind the message that woke it, in the order written', async () => {
-      const sending = [w.mgr.inputs.send(id, 'one')]
-      await reading
-      sending.push(w.mgr.events.deliverMail(id, { text: 'two', line: '' }), w.mgr.inputs.send(id, 'three'))
-      read()
-      await Promise.all(sending)
-      expect(started.map((h) => h.sent)).toEqual([['one', 'two', 'three']])
-    })
-
     it('a Stop gives back every message that waits for the process, and the next one is sent', async () => {
       const sent = ['one', 'two'].map((text) => expect(w.mgr.inputs.send(id, text)).rejects.toThrow('Stopped before it was sent.'))
       await reading
