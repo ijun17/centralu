@@ -3,12 +3,11 @@ import type { AgentTools } from '../ports.js'
 import type { HostValues, SessionCore } from '../session-core.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { ToolRegistry } from '../tool-registry.js'
-import { ASSISTANT_DEMANDS, ASSISTANT_KIND, errorMessage } from '@cc/protocol'
+import { ASSISTANT_KIND, errorMessage } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../../adapters/contract.js'
 import { assistantHome } from '../../data-dir.js'
 import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.js'
-import { unfitError } from '../tool-fit.js'
 import { seatTarget, type SeatTarget } from './assistant-seat.js'
 import type { SessionTexts } from '../session-texts.js'
 import type { SessionSettings } from '../session-settings.js'
@@ -21,7 +20,7 @@ export type AssistantSlotOwn = {
   readonly processes: Pick<SessionProcesses, 'restartSession'>
   readonly sessionSettings: Pick<SessionSettings, 'rename'>
   readonly starts: Pick<SessionStarts, 'createSession'>
-  readonly toolRegistry: Pick<ToolRegistry, 'defaultToolFor' | 'refusal'>
+  readonly toolRegistry: Pick<ToolRegistry, 'defaultToolFor'>
   readonly tools: Pick<AgentTools, 'calls'>
 }
 
@@ -95,8 +94,6 @@ export class AssistantSlot {
   }
 
   configureAssistant(tool: ToolName): void {
-    const refused = this.own().toolRegistry.refusal(tool, ASSISTANT_DEMANDS)
-    if (refused) throw unfitError(refused)
     this.host.store.settings.setAssistantTool(tool)
   }
 

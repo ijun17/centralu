@@ -2,7 +2,6 @@ import type { HostTenure, RestartPolicy, SessionEvents, SessionStarts, TurnConti
 import type { WakeResult } from './session-start.js'
 import type { SessionAccess } from './session-access.js'
 import type { ExternalConversations } from './external-conversations.js'
-import type { LaunchInputs } from './launch-inputs.js'
 import type { RunningConfig, SessionCore, SessionTable } from './session-core.js'
 import { cardOrTurn, lossWithoutStop, type RebuildCause, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { SessionRecord } from './session-record.js'
@@ -13,7 +12,6 @@ import type { ToolRegistry } from './tool-registry.js'
 import type { SessionWorktree } from './worktree/port.js'
 import type { SessionContext } from './context/port.js'
 import type { WakeRefused } from './session-texts.js'
-import { sessionDemands, unfitError } from './tool-fit.js'
 import type { SessionsModules } from './other-modules.js'
 
 export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'starting'> & Pick<SessionTable, 'sessionOf'>
@@ -23,12 +21,11 @@ export type SessionProcessesOwn = {
   readonly context: Pick<SessionContext, 'selfCompaction'>
   readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent' | 'settleState'>
   readonly externals: Pick<ExternalConversations, 'stampExternalSynced'>
-  readonly launchInputs: Pick<LaunchInputs, 'settingFilesFor'>
   readonly record: Pick<SessionRecord, 'closeStream'>
   readonly restartPolicy: Pick<RestartPolicy, 'clearBackgroundHold' | 'deferredRestarts' | 'disposeForRestart' | 'launchSettingsRestartAfterTurn' | 'restartAfterTurn' | 'restartReasons' | 'trustRestartNotice'>
   readonly starts: Pick<SessionStarts, 'creating' | 'doResumeSession' | 'forgetConversation' | 'untrusted'>
   readonly tenure: Pick<HostTenure, 'refuseWhileLettingGo'>
-  readonly toolRegistry: Pick<ToolRegistry, 'refusal' | 'usable'>
+  readonly toolRegistry: Pick<ToolRegistry, 'usable'>
   readonly turnContinue: Pick<TurnContinue, 'forget'>
   readonly worktree: Pick<SessionWorktree, 'worktrees'>
 }
@@ -100,14 +97,6 @@ export class SessionProcesses {
     }
   }
 
-  toolRefusal(m: SessionInfo, tool: ToolName = m.tool): string | null {
-    return this.own().toolRegistry.refusal(tool, sessionDemands(this.own().launchInputs.settingFilesFor(m)))
-  }
-
-  startRefusal(m: SessionInfo, tool: ToolName = m.tool): string | null {
-    return this.own().starts.untrusted(m.projectId) ?? this.toolRefusal(m, tool)
-  }
-
   async switchTool(sessionId: string, tool: ToolName): Promise<SessionInfo> {
     this.own().access.notBeingRemoved(sessionId)
     this.own().tenure.refuseWhileLettingGo()
@@ -122,8 +111,8 @@ export class SessionProcesses {
 
     const adapter = this.host.adapters.get(tool)
     if (!adapter) throw rpcError(`Unknown tool: ${tool}`, 'tool_not_installed')
-    const refused = this.startRefusal(m, tool)
-    if (refused) throw unfitError(refused)
+    const refused = this.own().starts.untrusted(m.projectId)
+    if (refused) throw rpcError(refused, 'refused', { retryable: false })
 
     const d = await this.own().toolRegistry.usable(adapter)
     if (!d.installed || !d.loggedIn) {

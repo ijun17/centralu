@@ -1,10 +1,16 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { eventually } from '../../../../tooling/test-timing.js'
+import { folderMissing } from '../dev-services/path-guard.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import type { FakeHandle } from './manager.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { LATE_PROCESSES_MS } from './host-tenure.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+
+vi.mock('../dev-services/path-guard.js', async (original) => {
+  const actual = await original<typeof import('../dev-services/path-guard.js')>()
+  return { ...actual, folderMissing: vi.fn(actual.folderMissing) }
+})
 
 const root = tempRoot('cc-bring-up-')
 afterAll(() => removeTree(root))
@@ -342,6 +348,15 @@ describe('a session comes up only while its project is trusted', () => {
 
   it.each([
     ['before', (w: World) => void vi.spyOn(w.mgr.toolRegistry, 'readyToStart').mockImplementationOnce(() => Promise.resolve().then(() => w.trust(false))), 0],
+    [
+      'just before',
+      (w: World) =>
+        void vi.mocked(folderMissing).mockImplementationOnce(async () => {
+          w.trust(false)
+          return false
+        }),
+      0,
+    ],
     ['once', (w: World) => w.trustAsItStarts(false), 1],
   ])('one restarted has no process when trust is removed %s the new one is up, and the reason is said once', async (_, change, started) => {
     const w = await world()
@@ -354,6 +369,19 @@ describe('a session comes up only while its project is trusted', () => {
     expect(starting).toHaveBeenCalledTimes(started)
     expect([before.disposed, w.adapter.last!.disposed, ...w.live(id)]).toEqual([true, true, false, false])
     expect(w.events.filter((e) => e.type === 'session_live')).toMatchObject([{ live: false, reason: 'restart_failed' }])
+    expect(said(w)).toEqual([STOPPED])
+  })
+
+  it('one whose folder is gone too says that its project is no longer trusted', async () => {
+    const w = await world()
+    const { id } = await w.start()
+    w.events.length = 0
+    vi.mocked(folderMissing).mockImplementationOnce(async () => {
+      w.trust(false)
+      return true
+    })
+    expect(await w.mgr.processes.restartSession(id, 'model_change')).toMatchObject({ resumed: false, reason: NOT_TRUSTED })
+    expect(w.live(id)).toEqual([false, false])
     expect(said(w)).toEqual([STOPPED])
   })
 

@@ -20,7 +20,6 @@ export type StartTexts = {
   startProjectGone(elsewhere: boolean): string
   startNoWorktree: string
   startNoTool(tool: string, installed: readonly string[]): string
-  startCannotOutside(label: string, tool: string, can: readonly string[]): string
   startOtherTool(error: string, others: readonly string[], assistant: boolean): string
   startSettingRemedy(difficulty: string): string
   startSettingRefused(error: string, difficulty: string): string

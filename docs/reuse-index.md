@@ -79,7 +79,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `keepsInstalledCopy` | `(target: string, copyVersion: string \| null \| undefined): boolean` | semver.ts |
 | `keepsSubagentStep` | `(step: SubagentStep): boolean` | transcript-rows.ts |
 | `launchesSubagent` | `(tool: string): boolean` | events.ts |
-| `launchRefusal` | `(caps: AdapterCapabilities, label: string, demands: LaunchDemands): string \| null` | entities/tools.ts |
 | `linkedReportName` | `(path: string): string \| null` | entities/reports.ts |
 | `listedModel` | `(models: readonly ModelOption[], model: string \| null \| undefined): ModelOption \| undefined` | entities/tools.ts |
 | `liveBackgroundTasks` | `(tasks: readonly BackgroundTask[]): BackgroundTask[]` | entities/sessions.ts |

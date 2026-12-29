@@ -1,6 +1,5 @@
 import type { HostValues, SessionCore } from './session-core.js'
-import type { LaunchDemands, ToolName } from '@cc/protocol'
-import { launchRefusal } from '@cc/protocol'
+import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from '../adapters/contract.js'
 import type { SessionsModules } from './other-modules.js'
 
@@ -27,11 +26,6 @@ export class ToolRegistry {
 
   heirTool(m: { tool: ToolName; projectId: string | null }): ToolName {
     return this.host.adapters.has(m.tool) ? m.tool : (this.defaultToolFor(m.projectId) ?? m.tool)
-  }
-
-  refusal(tool: ToolName, demands: LaunchDemands): string | null {
-    const adapter = this.host.adapters.get(tool)
-    return adapter ? launchRefusal(adapter.capabilities, adapter.descriptor.label, demands) : null
   }
 
   private readonly found = new Map<ToolName, { d: DetectResult; at: number }>()

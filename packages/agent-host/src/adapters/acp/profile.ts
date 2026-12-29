@@ -24,7 +24,6 @@ export const ACP_CAPABILITIES: AdapterCapabilities = {
   builtInSubagents: false,
   peerMessaging: false,
   sleep: false,
-  keepsRepoFilesOut: false,
 }
 
 export type AcpProfile = {

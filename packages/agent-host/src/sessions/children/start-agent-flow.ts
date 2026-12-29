@@ -1,8 +1,8 @@
 import type { SessionSettings } from '../session-settings.js'
 import type { StartTexts } from '../start-facts.js'
-import { isAssistantKind, launchRefusal } from '@cc/protocol'
+import { isAssistantKind } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
-import type { SessionInfo, ToolName } from '@cc/protocol'
+import type { SessionInfo } from '@cc/protocol'
 import type { SessionStarts } from '../port.js'
 import type { AskedStart, ChildRunResult } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
@@ -59,18 +59,10 @@ export class AgentStartFlow {
     const noWorktree = outside && (opts.worktree || opts.branch) ? this.host.startTexts.startNoWorktree : undefined
     const gated = agentStartGateError(this.host, this.modules, callerId, project.id)
     if (gated) return done({ ok: false, error: gated })
-    const runsOutside = (t: ToolName) => {
-      const a = this.host.adapters.get(t)
-      return !!a && !launchRefusal(a.capabilities, a.descriptor.label, { projectTrusted: false })
-    }
-    const picked = outside ? this.host.store.settings.lastPickedTool() : this.own().toolRegistry.defaultToolFor(project.id)
-    const fits = picked !== null && picked !== caller.tool && (!outside || (!runsOutside(caller.tool) && runsOutside(picked)))
-    const tool = opts.tool ?? (fits && (await this.own().toolRegistry.toolProblem(picked)) === null ? picked : caller.tool)
+    const picked = outside ? null : this.own().toolRegistry.defaultToolFor(project.id)
+    const tool = opts.tool ?? (picked !== null && picked !== caller.tool && (await this.own().toolRegistry.toolProblem(picked)) === null ? picked : caller.tool)
     const adapter = this.host.adapters.get(tool)
     if (!adapter) return done({ ok: false, error: this.host.startTexts.startNoTool(tool, [...this.host.adapters.keys()]) })
-    if (outside && !runsOutside(tool)) {
-      return done({ ok: false, error: this.host.startTexts.startCannotOutside(adapter.descriptor.label, tool, [...this.host.adapters.keys()].filter(runsOutside)) })
-    }
     const listAsked = Date.now()
     const same = await this.own().toolQueries.sameModelFor(opts, tool)
     const { model, effort, difficulty, fellBack } = agentChoice(

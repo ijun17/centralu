@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ToolName } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { toolMeta, useProjectMachine, useTools } from '../../store/selectors.js'
 import { useLoad } from '../../app/useLoad.js'
-import { useRefusals } from '../project/useToolChoice.js'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
 import { setsUpHere } from '../tools/setupLine.js'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
@@ -41,14 +40,11 @@ function useToolOffer(projectId: string, tool: string) {
   )
   const list = useLiveTools(found.data ?? null, machine)
   useReloadOnReconnect(found.reload)
-  const trusted = useStore((s) => !!s.projects[projectId]?.trusted)
-  const demands = useMemo(() => ({ projectTrusted: trusted }), [trusted])
-  const refusal = useRefusals(list, demands, machine ?? undefined)
 
   const ready = (t: ToolName) => {
     if (found.error) return true
     const d = list?.find((x) => x.name === t)
-    return !!d && d.installed && d.loggedIn && refusal(t) === null
+    return !!d && d.installed && d.loggedIn
   }
   const needsSetup = (t: ToolName) => {
     const d = list?.find((x) => x.name === t)
@@ -56,11 +52,11 @@ function useToolOffer(projectId: string, tool: string) {
   }
   const shown = tools.filter((t) => t.name === tool || ready(t.name) || needsSetup(t.name))
   const asking = found.loading && !found.data && !found.error
-  return { tools, machine, found, list, refusal, ready, needsSetup, shown, asking }
+  return { tools, machine, found, list, ready, needsSetup, shown, asking }
 }
 
 function ToolSwitch({ sessionId, tool, offer }: { sessionId: string; tool: string; offer: ReturnType<typeof useToolOffer> }) {
-  const { tools, machine, found, list, refusal, needsSetup, shown, asking } = offer
+  const { tools, machine, found, list, needsSetup, shown, asking } = offer
   const [setupFor, setSetupFor] = useState<ToolName | null>(null)
   const stillNeeds = setupFor !== null && setupFor !== tool && needsSetup(setupFor)
   useEffect(() => {
@@ -123,7 +119,6 @@ function ToolSwitch({ sessionId, tool, offer }: { sessionId: string; tool: strin
       login={login}
       machine={machine}
       shown={needsSetup(lit)}
-      refusal={refusal(lit)}
       redetect={found.reload}
       testId="session-start-tool-blocked"
       className="mt-2 max-w-[560px] text-center text-xs leading-body text-ink-muted"
