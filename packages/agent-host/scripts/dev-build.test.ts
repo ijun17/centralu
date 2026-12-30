@@ -393,7 +393,7 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('pnpm rem
         env: (over = {}) => windowsRemoteEnv(home, over),
         runtime: windowsRuntime(zip),
         archive: { version: WIN_NODE_V, file: WIN_NODE_FILE, bytes: zip },
-        packages: (v) => windowsPackages(v, { mjs: fakeServe(v, { installInfo: INSTALL_INFO, realServe: REAL }), serve: SERVE_SHIM, switcher: true }, true),
+        packages: (v) => windowsPackages(v, { mjs: fakeServe(v, { installInfo: INSTALL_INFO, realServe: REAL }), serve: SERVE_SHIM, switcher: true }),
       }
     },
   })

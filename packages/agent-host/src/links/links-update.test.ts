@@ -63,7 +63,7 @@ describe('machines.update through the link (#82)', () => {
 
   async function setup(o: { startsVersion: string; busy?: boolean; noActivity?: boolean; unmanaged?: boolean; oldVersion?: string; blind?: () => boolean; followMs?: number }) {
     const OLD_VERSION = o.oldVersion ?? MIN_SUPPORTED_VERSION
-    const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
+    const reg = await fakeRegistry(['centralu', '@centralu/host-linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
     cleanups.push(() => reg.close())
     const activity: HostActivity = { working: o.busy === false ? 0 : 2, approvals: o.busy === false ? 0 : 1, questions: 0, background: 0, terminals: 1, commandRuns: 0 }
     const idle = () => Object.assign(activity, { working: 0, approvals: 0, questions: 0, background: 0 })
@@ -249,7 +249,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     const was = o.old ?? MIN_SUPPORTED_VERSION
     const secret = 'c'.repeat(43)
     const paired = o.credential ? { full: () => [{ id: 'cccc3333', label: 'hub:hub-mac-0123abcd', verifier: verifierOf(secret) }] } : {}
-    const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
+    const reg = await fakeRegistry(['centralu', '@centralu/host-linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
     cleanups.push(() => reg.close())
     const activity: HostActivity = { working: 2, approvals: 1, questions: 0, background: 0, terminals: 1, commandRuns: 0 }
     let reads = 0

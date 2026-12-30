@@ -151,7 +151,7 @@ export const MACHINE_TEXTS: MachineTexts = {
     "Connecting it again takes the person's card (reconnect_machine).",
   rolledBack: (m, version, note) => `Rolled back to Centralu ${shownVersion(version)} on ${nm(m)}.${note ? ` ${plainQuoted(note, 300)}` : ''}`,
   uninstalled: (m, stopped) => `Removed what this computer installed on ${nm(m)}${stopped ? ' and stopped the Centralu running there' : ''}. Its data stays.`,
-  activityUnknown: (m) => `${m.name} cannot say what is running (it is not connected, speaks another protocol, or predates the question).`,
+  activityUnknown: (m) => `${m.name} cannot say what is running (it is not connected, or speaks another protocol).`,
   activity: (m, a) => {
     const parts: string[] = []
     for (const [n, what] of [

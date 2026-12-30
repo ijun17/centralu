@@ -32,7 +32,7 @@ export function updateOverFakeSsh() {
         'bin/serve-switch.mjs': '// the fake centralu.mjs runs the real launcher\'s serve --switch\n',
       },
     },
-    { name: '@centralu/linux-x64', version, files: { 'package.json': '{}', 'host/main.mjs': 'export {}\n' } },
+    { name: '@centralu/host-linux-x64', version, files: { 'package.json': '{}', 'host/main.mjs': 'export {}\n' } },
   ]
 
   beforeAll(async () => {

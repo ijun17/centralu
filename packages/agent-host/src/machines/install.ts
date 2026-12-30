@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
-import { NotPublished, VERSION_WORD, verifiedPackage, type RegistryOptions, type VerifiedPackage } from '../links/registry.js'
+import { VERSION_WORD, verifiedPackage, type RegistryOptions } from '../links/registry.js'
 import { floorOf } from '../links/node-floor.js'
 import { lastLine, remoteScript, type RemoteCommand, type RemoteRun, type RemoteSpec } from '../links/tunnel.js'
 
@@ -216,8 +216,6 @@ function failure(target: string, code: string, detail: string): string {
       return `Another install is running on ${target}`
     case 'no_host':
       return `The package for ${detail} carries no host; this version cannot be installed on ${target}`
-    case 'no_launcher':
-      return `Centralu ${detail} cannot be installed from another computer; install a newer version`
     case 'node_runs':
       return `The Node downloaded on ${target} does not run there`
     case 'missing':
@@ -287,21 +285,12 @@ export type InstallOptions = {
 
 export const hostOnlyPackage = (platform: RemotePlatform) => `@centralu/host-${platform}`
 
-export async function hostPackage(platform: RemotePlatform, version: string, registry?: RegistryOptions): Promise<VerifiedPackage> {
-  try {
-    return await verifiedPackage(hostOnlyPackage(platform), version, registry)
-  } catch (err) {
-    if (err instanceof NotPublished) return verifiedPackage(`@centralu/${platform}`, version, registry)
-    throw err
-  }
-}
-
 export async function installRemote(o: InstallOptions): Promise<InstallResult> {
   o.onStep?.('preflight')
   const pf = preflight(parsePreflight((await o.exec(preflightCommand(o.spec))).stdout), o.runtime)
   if (!pf.ok) throw new Error(`Cannot install on ${o.target}: ${pf.reason}`)
   o.onStep?.('registry')
-  const packages = await Promise.all([verifiedPackage('centralu', o.version, o.registry), hostPackage(pf.platform, o.version, o.registry)])
+  const packages = await Promise.all([verifiedPackage('centralu', o.version, o.registry), verifiedPackage(hostOnlyPackage(pf.platform), o.version, o.registry)])
   const archive = o.runtime.node.archives[pf.platform]!
   const nodeVersion = o.runtime.node.version
   o.onStep?.('node')

@@ -29,18 +29,16 @@ export function windowsRemote() {
     mkdirSync(home, { recursive: true })
     windowsRemoteSsh(root)
     const zip = await windowsNodeZip()
-    const serve = (v: string, switcher = true) => ({ mjs: fakeServe(v, { realServe: pathToFileURL(SERVE_MJS).href }), serve: SERVE_SHIM, switcher })
+    const serve = (v: string) => ({ mjs: fakeServe(v, { realServe: pathToFileURL(SERVE_MJS).href }), serve: SERVE_SHIM, switcher: true })
     reg = await fakeRegistry([
-      ...windowsPackages('9.9.1', serve('9.9.1'), false),
-      ...windowsPackages('9.9.2', serve('9.9.2'), false),
-      ...windowsPackages('9.9.3', serve('9.9.3'), false),
-      ...windowsPackages('9.9.8', serve('9.9.8', false), false),
-      ...windowsPackages('9.9.9', serve('9.9.9', false), false),
-      ...windowsPackages('9.9.6', serve('9.9.6'), false),
-      ...windowsPackages('9.9.7', serve('9.9.7'), false),
-      ...windowsPackages('9.9.4', { mjs: RUN_IT('9.9.4'), serve: SERVE_SHIM }, true),
-      ...windowsPackages('9.9.5', { mjs: RUN_IT('9.9.5'), serve: SERVE_SHIM }, true),
-      ...windowsPackages('9.8.0', { mjs: RUN_IT('9.8.0'), serve: SERVE_SHIM }, false),
+      ...windowsPackages('9.9.1', serve('9.9.1')),
+      ...windowsPackages('9.9.2', serve('9.9.2')),
+      ...windowsPackages('9.9.3', serve('9.9.3')),
+      ...windowsPackages('9.9.6', serve('9.9.6')),
+      ...windowsPackages('9.9.7', serve('9.9.7')),
+      ...windowsPackages('9.9.4', { mjs: RUN_IT('9.9.4'), serve: SERVE_SHIM }),
+      ...windowsPackages('9.9.5', { mjs: RUN_IT('9.9.5'), serve: SERVE_SHIM }),
+      ...windowsPackages('9.8.0', { mjs: RUN_IT('9.8.0'), serve: SERVE_SHIM }),
     ])
     reg.addNodeArchive({ version: WIN_NODE_V, file: WIN_NODE_FILE, bytes: zip })
     runtime = windowsRuntime(zip)

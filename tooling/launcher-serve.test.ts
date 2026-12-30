@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { PassThrough } from 'node:stream'
 import { join } from 'node:path'
 import { errorMessage, PROTOCOL_VERSION } from '@cc/protocol'
-import { HostServer, versionMismatchMessage } from '../packages/agent-host/src/transport/server.js'
+import { HostServer } from '../packages/agent-host/src/transport/server.js'
 import { CREDENTIAL_ID_RE as HOST_ID_RE, CREDENTIAL_LABEL_RE as HOST_LABEL_RE, readCredentialFile } from '../packages/agent-host/src/lifecycle/serve-credentials.js'
 import { createRequire } from 'node:module'
 import { createHmac } from 'node:crypto'
@@ -33,7 +33,6 @@ import {
   keyLine,
   launcherScript,
   ensureLauncher,
-  mismatchServerVersion,
   parseServeArgs,
   readServeState,
   readyPort,
@@ -663,15 +662,6 @@ describe('how the host is started', () => {
     expect(hostDirIn('darwin', '/p/Centralu.app')).toBe('/p/Centralu.app/Contents/Resources/resources/host')
     expect(hostDirIn('linux', '/p/Centralu.AppImage')).toBe('/p/host')
     expect(hostDirIn('win32', 'C:\\p\\Centralu')).toBe('C:\\p\\Centralu\\resources\\host')
-  })
-})
-
-
-describe('the version refusal', () => {
-  it('names the host’s protocol so --connection can report it, in either wording', () => {
-    expect(mismatchServerVersion(versionMismatchMessage(3, 2))).toBe(3)
-    expect(mismatchServerVersion('Protocol version mismatch (server 1, client 2)')).toBe(1)
-    expect(mismatchServerVersion('something else')).toBeNull()
   })
 })
 

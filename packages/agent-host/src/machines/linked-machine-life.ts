@@ -96,7 +96,6 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   protected switchTried = false
   protected switchFailure: string | null = null
   private switchSaid = false
-  protected switchUnread = true
   private switchWatched: string | null = null
   protected switchNote: string | null = null
   private floorUnreadable = false
@@ -489,10 +488,8 @@ export abstract class LinkedMachineLife implements RoutedMachine {
     this.bootStart = autostartOf(endpoint.line.autostart)
     const managed = !!endpoint.line.install?.current && !this.link.held && this.operation === null
     const last = endpoint.line.install?.lastSwitch
-    const news = last === undefined ? this.switchUnread : !!last && (!last.ended || !last.seen)
-    const asked = managed && (!endpoint.line.hostRunning || news)
-    const read = asked ? await this.switchThere() : null
-    if (asked && read !== undefined) this.switchUnread = !!read && !read.outcome
+    const news = last !== null && !(last?.ended && last.seen)
+    const read = managed && (!endpoint.line.hostRunning || news) ? await this.switchThere() : null
     if (read && !read.outcome && read.by !== thisHubName()) this.switchWatched = read.id
     const sw = read ?? null
     if (this.link.stopped) return null

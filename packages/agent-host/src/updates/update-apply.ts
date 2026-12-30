@@ -16,7 +16,7 @@ export const NO_WINDOW =
 export const WINDOW_GONE =
   'The window that was told to relaunch went away before it said it was relaunching, so whether it relaunched is not known. Look at Centralu.'
 export const NO_ANSWER =
-  'No Centralu window answered. A window of an older build cannot apply an update for an agent: ask the person to click Apply now on the update line.'
+  'No Centralu window answered. Ask the person to click Apply now on the update line.'
 
 type Probe = {
   requestId: string

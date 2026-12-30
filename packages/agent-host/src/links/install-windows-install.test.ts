@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { execFile } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { fakeServe, pinnedRuntime, tarGz } from './fake-registry.test-helpers.js'
 import { connectionCommand } from './tunnel.js'
@@ -18,9 +17,7 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
       const r = await install('9.8.0')
       expect(r).toEqual({ current: { version: '9.8.0', node: WIN_NODE_V }, previous: null, removed: [], left: [] })
       expect(readdirSync(remote('node', `v${WIN_NODE_V}`)).sort()).toEqual(['LICENSE', 'node.exe'])
-      const pkg = remote('versions', '9.8.0', 'node_modules', '@centralu', 'win32-x64', 'Centralu')
-      expect(existsSync(join(pkg, 'resources', 'host', 'main.mjs'))).toBe(true)
-      expect(existsSync(join(pkg, 'centralu.exe'))).toBe(false)
+      expect(existsSync(remote('versions', '9.8.0', 'node_modules', '@centralu', 'host-win32-x64', 'host', 'main.mjs'))).toBe(true)
       expect(JSON.parse(readFileSync(remote('versions', '9.8.0', 'install.json'), 'utf8'))).toMatchObject({ version: '9.8.0', node: WIN_NODE_V, platform: 'win32-x64' })
       expect(readFileSync(remote('current'), 'utf8')).toBe(`9.8.0 ${WIN_NODE_V}\n`)
       expect(existsSync(remote('bin', 'centralu.cmd'))).toBe(true)
@@ -57,11 +54,11 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
 
     it('refuses a package whose bytes are not what the signed metadata names, and keeps what runs', async () => {
       await install('9.9.1')
-      w.reg.swapTarball('@centralu/win32-x64@9.9.6', tarGz('package', { 'Centralu/resources/host/main.mjs': 'someone else’s host' }))
+      w.reg.swapTarball('@centralu/host-win32-x64@9.9.6', tarGz('package', { 'host/main.mjs': 'someone else’s host' }))
       try {
-        await expect(install('9.9.6')).rejects.toThrow(/@centralu\/win32-x64 downloaded on box does not match the integrity the npm registry signed/)
+        await expect(install('9.9.6')).rejects.toThrow(/@centralu\/host-win32-x64 downloaded on box does not match the integrity the npm registry signed/)
       } finally {
-        w.reg.swapTarball('@centralu/win32-x64@9.9.6', tarGz('package', windowsPackages('9.9.6', { mjs: fakeServe('9.9.6'), serve: SERVE_SHIM }, false)[1]!.files))
+        w.reg.swapTarball('@centralu/host-win32-x64@9.9.6', tarGz('package', windowsPackages('9.9.6', { mjs: fakeServe('9.9.6'), serve: SERVE_SHIM })[1]!.files))
       }
       expect(existsSync(remote('versions', '9.9.6'))).toBe(false)
       expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.1 ${WIN_NODE_V}\n`)

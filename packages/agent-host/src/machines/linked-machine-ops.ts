@@ -325,7 +325,7 @@ export class LinkedMachine extends LinkedMachineLife {
       const p = HostActivity.safeParse(r)
       return { activity: p.success ? p.data : null, cannot: false }
     }
-    const failed = (err: unknown) => ({ activity: null, cannot: /^Unknown method/.test(errorMessage(err)) })
+    const failed = () => ({ activity: null, cannot: false })
     if (this.link.client?.connected) return this.link.client.call('host.activity', {}).then(read, failed)
     const e = this.link.endpoint
     const otherProtocol = this.versions !== null && this.versions.hub.protocolVersion !== this.versions.remote.protocolVersion
@@ -408,7 +408,6 @@ export class LinkedMachine extends LinkedMachineLife {
       result = await fn(this.control(tunnelExec, installer.script(), step), installer)
     } catch (err) {
       this.deps.log?.(`[links] ${this.name}: ${kind} failed: ${errorMessage(err)}`)
-      this.switchUnread = true
       throw linkError(errorMessage(err))
     } finally {
       const wasHeld = this.link.release()
