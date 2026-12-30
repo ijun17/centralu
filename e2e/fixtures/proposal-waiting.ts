@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { distanceFromBottom, seedLongChat } from './control.js'
+import { distanceFromBottom, nextFrames, seedLongChat } from './control.js'
 import { newSession, setup } from './project-screen.js'
 
 type Mock = {
@@ -38,6 +38,8 @@ async function proposeAfterToolCall(page: Page, orc: string, spec: Record<string
   return reads
 }
 
+const OPENED_FRAMES = 60
+
 export function proposalWaitingTests() {
   test('a proposal saved after its tool_call shows the card without a reload', async ({ page }) => {
     const { orc } = await assistantAndElsewhere(page)
@@ -70,6 +72,7 @@ export function proposalWaitingTests() {
     await seedLongChat(page, orc)
     const stream = page.getByTestId('chat-stream')
     await expect.poll(() => distanceFromBottom(stream)).toBeLessThan(2)
+    await nextFrames(page, OPENED_FRAMES)
     const content = Array.from({ length: 40 }, (_, i) => `${i + 1}. Read the notes of the day.`).join('\n')
     await page.evaluate((text) => ((window as any).__mock as Mock).saveProposal({ skill: { name: 'weekly-report', content: text } }), content)
 
@@ -77,6 +80,17 @@ export function proposalWaitingTests() {
     await expect(card.getByTestId('skill-approve-weekly-report')).toBeInViewport({ ratio: 1 })
     await expect.poll(() => distanceFromBottom(stream)).toBeLessThan(2)
     expect(await card.evaluate((el) => el.clientHeight < el.closest('[data-testid="chat-stream"]')!.clientHeight)).toBe(true)
+  })
+
+  test('one of two proposals answered by key leaves the keyboard in the conversation (#3477)', async ({ page }) => {
+    await assistantAndElsewhere(page)
+    await page.getByTestId('assistant-button').click()
+    for (const name of ['first', 'second']) await page.evaluate((n) => ((window as any).__mock as Mock).saveProposal({ skill: { name: n, content: 'Read the notes.' } }), name)
+    await expect(page.getByTestId('skill-proposal-second')).toBeVisible()
+    await page.getByTestId('skill-dismiss-first').focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('skill-proposal-first')).toHaveCount(0)
+    await expect(page.getByTestId('chat-stream')).toBeFocused()
   })
 
   test('with no conversation of the Assistant yet, a proposal still shows (#3477)', async ({ page }) => {

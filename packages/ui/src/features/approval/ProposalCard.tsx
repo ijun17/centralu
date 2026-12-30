@@ -9,7 +9,7 @@ export function ProposalCards() {
   const skillProposals = useStore((s) => s.skillProposals)
   const mcpProposals = useStore((s) => s.mcpProposals)
   return (
-    <div className="space-y-2">
+    <div className="my-2 space-y-2">
       {pendingProposals({ skillProposals, mcpProposals }).map((p) => (
         <ProposalCard key={`${p.kind}:${p.name}`} proposal={p} bounded />
       ))}
