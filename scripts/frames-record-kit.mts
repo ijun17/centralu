@@ -1,9 +1,12 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { text } from 'node:stream/consumers'
 import { claudeKey } from '../packages/agent-host/src/adapters/claude/folder-records.js'
 import { claudeConfigDir } from '../packages/agent-host/src/adapters/claude/lsp-plugins.js'
+import type { ModelScript } from '../packages/agent-host/src/adapters/frames/host-scenario.test-helpers.js'
+import { isObj } from '../packages/agent-host/src/kernel/json-value.js'
 
 const PROBE_MCP = `let buf = ''
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
@@ -34,6 +37,12 @@ request_max_retries = 2
 stream_max_retries = 0
 `
 
+async function localUrl(server: Server): Promise<string> {
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  return `http://127.0.0.1:${port}/v1`
+}
+
 export async function rateLimitedApi(): Promise<{ url: string; requests(): number; close(): Promise<void> }> {
   let n = 0
   const server = createServer((req, res) => {
@@ -42,9 +51,26 @@ export async function rateLimitedApi(): Promise<{ url: string; requests(): numbe
     res.writeHead(429, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ error: { message: 'Rate limit reached for requests. Please try again in 1s.', type: 'requests', code: 'rate_limit_exceeded' } }))
   })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const { port } = server.address() as AddressInfo
-  return { url: `http://127.0.0.1:${port}/v1`, requests: () => n, close: () => new Promise((resolve) => server.close(() => resolve())) }
+  return { url: await localUrl(server), requests: () => n, close: () => new Promise((resolve) => server.close(() => resolve())) }
+}
+
+export async function scriptedApi({ calls, says }: ModelScript, said: (text: string) => string): Promise<{ url: string; close(): void }> {
+  const server = createServer(async (req, res) => {
+    const body: unknown = JSON.parse((await text(req)) || '{}')
+    const input = isObj(body) && Array.isArray(body.input) ? body.input : []
+    const call = calls[input.filter((i) => isObj(i) && i.type === 'function_call_output').length]
+    const item = call
+      ? { type: 'function_call', id: 'fc_1', call_id: 'call_1', namespace: 'mcp__centralu', name: call.tool, arguments: said(JSON.stringify(call.args)) }
+      : { type: 'message', role: 'assistant', id: 'msg_1', content: [{ type: 'output_text', text: says }] }
+    const events = [
+      { type: 'response.created', response: { id: 'resp_1' } },
+      { type: 'response.output_item.done', output_index: 0, item },
+      { type: 'response.completed', response: { id: 'resp_1', usage: { input_tokens: 1000, input_tokens_details: null, output_tokens: 10, output_tokens_details: null, total_tokens: 1010 } } },
+    ]
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''))
+  })
+  return { url: await localUrl(server), close: () => void server.close() }
 }
 
 export function claudeOnTheRealFolder(): void {
