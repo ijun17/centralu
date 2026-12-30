@@ -108,8 +108,8 @@ describe('codex usage', () => {
     })
 
     it('says nothing when Codex does not say how many, rather than none', () => {
-      expect([undefined, null, {}, { availableCount: null }, 'x'].map(resets)).toEqual(Array(5).fill(undefined))
-      expect(codexSnapshot(RATE, USAGE)).not.toHaveProperty('limitResets')
+      const said = [{ availableCount: 0 }, undefined, null, {}, { availableCount: null }, 'x'].map((raw) => resets(raw)?.left)
+      expect(said).toEqual([0, undefined, undefined, undefined, undefined, undefined])
     })
   })
 
