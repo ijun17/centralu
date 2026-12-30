@@ -149,7 +149,9 @@ export abstract class LinkedMachineLife implements RoutedMachine {
     return this.link.reachable
   }
   get down(): DownReason {
-    return this.link.status === 'versions_differ' && this.versions ? { versions: this.versions } : this.link.down
+    if (this.link.waitsForPerson) return { waitsForPerson: true }
+    if (this.link.status !== 'versions_differ' || !this.versions) return { attempt: this.link.calls.whyDown ?? undefined }
+    return this.operation ? { attempt: `the ${this.operation.kind} there is under way` } : { versions: this.versions }
   }
   get attemptUnderWay(): boolean {
     return this.link.attemptUnderWay

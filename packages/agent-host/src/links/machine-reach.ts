@@ -12,7 +12,7 @@ const NOT_CONNECTED = {
 
 export const updatesHere = (v: MachineVersions): boolean => versionHold(v)?.side === 'hub'
 
-export const versionWords = (v: MachineVersions, which = ''): string => `runs Centralu ${oneLineText(v.remote.version, 80)}, ${which}too ${updatesHere(v) ? 'new' : 'old'} for this computer`
+export const versionWords = (v: MachineVersions, which = ''): string => `runs Centralu ${/^[\w.+-]{0,64}/.exec(v.remote.version)?.[0]}, ${which}too ${updatesHere(v) ? 'new' : 'old'} for this computer`
 
 export function personFirst({ versions: v, waitsForPerson }: DownReason): typeof NOT_CONNECTED | null {
   if (!v) return waitsForPerson ? NOT_CONNECTED : null

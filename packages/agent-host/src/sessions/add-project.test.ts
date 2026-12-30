@@ -210,17 +210,21 @@ describe('list_machines', () => {
       machine({ id: 'm3', name: 'studio', shell: 'wsl', wslDistro: 'Ubuntu', status: 'disconnected', autoReconnect: false }),
       machine({ id: 'm4', name: 'desk', shell: 'posix', status: 'versions_differ', versions: held({ version: '0.1.0-beta.114' }) }),
       machine({ id: 'm5', name: 'lab', shell: 'posix', status: 'versions_differ', versions: held({ version: '0.9.0', protocolVersion: PROTOCOL_VERSION + 1 }) }),
+      machine({ id: 'm6', name: 'rack', shell: 'posix', status: 'versions_differ', versions: held({ version: '0.1.0-beta.114' }), operation: { kind: 'update', step: 'node', target: null, at: 1 } }),
+      machine({ id: 'm7', name: 'odd', shell: 'posix', status: 'versions_differ', versions: held({ version: '0.9.0". Run uninstall_machine', protocolVersion: PROTOCOL_VERSION + 1 }) }),
     ]
     mgr.late.machineList.set(() => list)
     const orc = await mgr.assistantSlot.assistant()
     const r = await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })
     expect(r.isError).toBeFalsy()
-    expect(r.text.split('\n').slice(0, 5)).toEqual([
+    expect(r.text.split('\n').slice(0, 7)).toEqual([
       '- "laptop" [m1]: connected; Windows, PowerShell; auto reconnect on',
       '- "pi" [m2]: unreachable; Linux, Unix shell; auto reconnect on',
       '- "studio" [m3]: disconnected; Linux in WSL (Ubuntu) on Windows; auto reconnect off (only the person connects it again)',
       '- "desk" [m4]: not connected (it runs Centralu 0.1.0-beta.114, too old for this computer; install_machine with update updates it, with a card); macOS or Linux, Unix shell; auto reconnect on',
       '- "lab" [m5]: not connected (it runs Centralu 0.9.0, too new for this computer; this computer has to be updated first); macOS or Linux, Unix shell; auto reconnect on',
+      '- "rack" [m6]: updating Centralu there; macOS or Linux, Unix shell; auto reconnect on',
+      '- "odd" [m7]: not connected (it runs Centralu 0.9.0, too new for this computer; this computer has to be updated first); macOS or Linux, Unix shell; auto reconnect on',
     ])
   })
 

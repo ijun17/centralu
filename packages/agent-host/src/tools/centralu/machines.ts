@@ -120,8 +120,9 @@ const MACHINE_STATUS: Record<string, string> = {
 
 export function machineLine(m: MachineInfo, os: string): string {
   const connect = m.autoReconnect ? 'auto reconnect on' : 'auto reconnect off (only the person connects it again)'
-  const v = m.status === 'versions_differ' ? m.versions : null
-  const status = v ? `not connected (it ${versionWords(v)}; ${updatesHere(v) ? 'this computer has to be updated first' : 'install_machine with update updates it, with a card'})` : (MACHINE_STATUS[m.status] ?? m.status)
+  const held = m.status === 'versions_differ'
+  const v = held && !m.operation ? m.versions : null
+  const status = v ? `not connected (it ${versionWords(v)}; ${updatesHere(v) ? 'this computer has to be updated first' : 'install_machine with update updates it, with a card'})` : (MACHINE_STATUS[held ? 'updating' : m.status] ?? m.status)
   return `- ${trustedJsonText(m.name)} [${m.id}]: ${status}; ${os}; ${connect}`
 }
 

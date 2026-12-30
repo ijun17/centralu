@@ -41,7 +41,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/lifecycle | base/os | 37 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
-| base/link | base/kernel | 27 |
+| base/link | base/kernel | 26 |
 | base/link | base/lifecycle | 4 |
 | base/link | base/os | 6 |
 | base/link | base/store | 4 |

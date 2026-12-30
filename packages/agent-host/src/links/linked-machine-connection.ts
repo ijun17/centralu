@@ -1,4 +1,3 @@
-import type { DownReason } from '../kernel/across-fact.js'
 import { isObj } from '../kernel/json-value.js'
 import { refusedWith, rpcError } from '../kernel/rpc-error.js'
 import { HostHandover, secretCall, type HostLogon, type MachineInfo, type MachineSide, type MachineStatus, type NormalizedEvent, type SecretFlag } from '@cc/protocol'
@@ -51,7 +50,7 @@ export class LinkedMachineConnection {
   readonly sessionMarks: PendingSessionMarks
   readonly mirror: SessionMirror
   private readonly reach: CallReach
-  readonly calls: Pick<CallReach, 'settled' | 'reachForCall' | 'callWindowMs'>
+  readonly calls: Pick<CallReach, 'settled' | 'reachForCall' | 'callWindowMs' | 'whyDown'>
   private state: MachineStatus = 'connecting'
   private error: string | null = null
   private lastConnectedAt: number | null = null
@@ -147,12 +146,6 @@ export class LinkedMachineConnection {
     return this.parked || !this.autoReconnect
   }
 
-  get down(): DownReason {
-    if (this.waitsForPerson) return { waitsForPerson: true }
-    const attempt = this.reach.whyDown
-    return attempt ? { attempt } : {}
-  }
-
   get attemptUnderWay(): boolean {
     if (this.reachable || this.ended) return false
     return this.opening !== null || this.status === 'connecting' || this.status === 'starting'
@@ -200,7 +193,7 @@ export class LinkedMachineConnection {
       logon: this.logon,
       handover: this.handover,
       autoReconnect: this.autoReconnect,
-      reach: this.reachable ? { reachable: true } : { reachable: false, ...this.down },
+      reach: this.reachable ? { reachable: true } : { reachable: false, ...(this.waitsForPerson ? { waitsForPerson: true } : {}) },
     }
   }
 

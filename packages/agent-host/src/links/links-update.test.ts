@@ -239,6 +239,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       deps?: Partial<MachineDeps>
       old?: string
       gate?: Promise<void>
+      installGate?: Promise<void>
       before1618?: boolean
       protocol?: number
       installFails?: boolean
@@ -288,6 +289,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       runs.push(kind)
       const out = (stdout: string) => ({ code: 0, stderr: '', stdout })
       if (kind === 'autostart' && o.gate) await o.gate
+      if (kind === 'install_beside') await o.installGate
       switch (kind) {
         case 'preflight':
           return out('CENTRALU-PREFLIGHT os=Linux arch=x86_64 glibc=2.39 musl=0 freeKb=99999999 tar=1 gzip=1 fetch=curl sha=sha256sum\n')
@@ -548,13 +550,19 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
 
     it('holds a machine just below the minimum while automatic updates are off, and an update the person asks for connects it (#3326)', async () => {
       const a = auto(false)
-      const { hub, u, ran } = await waiting({ deps: a.deps, old: '0.1.0-beta.114' })
+      let install = () => {}
+      const { hub, u, ran } = await waiting({ deps: a.deps, old: '0.1.0-beta.114', installGate: new Promise((r) => (install = r)) })
       await eventually(() => status(hub) === 'versions_differ')
       expect(hub.links.list()[0]!.versions).toMatchObject({ older: 'remote', compatible: false })
       expect(ran()).toEqual([])
       await expect(u.call('agents.interrupt', { sessionId: 'm1.w1' })).rejects.toThrow('Remote box runs Centralu 0.1.0-beta.114, too old for this computer; ask the person to update it (Settings, Machines), then try again')
       await expect(u.call('machines.acceptVersions', { machineId: 'm1' })).rejects.toThrow('Remote box runs a version this computer cannot work with. Update it first.')
-      await u.call('machines.update', { machineId: 'm1', when: 'now' })
+      const update = u.call('machines.update', { machineId: 'm1', when: 'now' })
+      await eventually(() => ran().includes('install_beside'))
+      await expect(u.call('agents.interrupt', { sessionId: 'm1.w1' })).rejects.toThrow('Remote box is not reachable right now; the update there is under way; this works again once its link is back')
+      install()
+      await update
+      expect(u.events().filter((e) => e.type === 'machine_status' && JSON.stringify(e.machine.reach).includes('attempt'))).toEqual([])
       expect(ran()).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'prune'])
       await eventually(() => hub.links.list()[0]!.versions?.remote.version === RELEASE && status(hub) === 'connected')
     })
