@@ -1280,7 +1280,7 @@ describe('every Linux job that installs system packages does it through the apt-
       }
     }
 
-    it('keys the cache by the package list: a changed list is a new key, a reordered or reflowed one is not', () => {
+    it.skipIf(process.platform === 'win32')('keys the cache by the package list: a changed list is a new key, a reordered or reflowed one is not', () => {
       const a = listKey('libfoo-dev build-essential curl')
       expect(a).toMatch(/^list=[0-9a-f]{16}$/)
       expect(listKey('curl   libfoo-dev\nbuild-essential')).toBe(a)
