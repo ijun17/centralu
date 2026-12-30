@@ -92,12 +92,10 @@ describe('the lines a replay makes', () => {
     expect(words(read([user('stopped before an answer'), user('/compact'), user('go on'), agent('ok')]))).toEqual(['user: stopped before an answer', 'user: /compact', 'user: go on', 'assistant: ok'])
   })
 
-  it('ends a call the record never ended as failed, at the next line of the person and at the end, so no card spins', () => {
+  it('leaves a call the record never ended to the host, in its place among the lines', () => {
     const open = (id: string) => ({ sessionUpdate: 'tool_call', toolCallId: id, title: 'run', kind: 'execute', status: 'in_progress', rawInput: { command: 'sleep 9' } })
     const lines = read([user('first'), open('c1'), user('second'), open('c2')])
-    expect(words(lines)).toEqual(['user: first', 'tool_call', 'tool_result:false', 'user: second', 'tool_call', 'tool_result:false'])
-    const result = lines[2]
-    expect(result?.role === 'system' && result.event.type === 'tool_result' ? result.event.summary : null).toMatch(/no end of this call/)
+    expect(words(lines)).toEqual(['user: first', 'tool_call', 'user: second', 'tool_call'])
   })
 
   it('a call ended in the record is not ended twice', () => {

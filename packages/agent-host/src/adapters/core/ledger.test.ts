@@ -60,8 +60,8 @@ class ScriptedWire implements ToolWire {
     this.log.push('interrupt')
   }
 
-  turnOver(why?: string): void {
-    this.log.push(why === undefined ? 'turnOver' : `turnOver:${why}`)
+  turnOver(): void {
+    this.log.push('turnOver')
   }
 
   releaseCards(): void {
@@ -275,7 +275,7 @@ describe('the ledger, case by case', () => {
     await w.session.dispose()
   })
 
-  it('releases the cards on a Stop, at the turn’s end, on an exit and on the close; ends the calls a closed turn left open', async () => {
+  it('releases the cards on a Stop, at the turn’s end, on an exit and on the close', async () => {
     const w = world()
     await w.session.ready
     w.session.send('a')
@@ -289,7 +289,7 @@ describe('the ledger, case by case', () => {
       'turnOver',
       'releaseCards',
       'releaseCards',
-      'turnOver:Centralu stopped this session while the call ran',
+      'turnOver',
       'close:true',
     ])
     const crashed = world()

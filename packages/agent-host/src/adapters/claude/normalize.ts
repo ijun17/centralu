@@ -334,10 +334,9 @@ export class ClaudeStreamNormalizer {
     return this.background.size > 0 || this.tasks.running
   }
 
-  release(why: string): NormalizedEvent[] {
+  release(): NormalizedEvent[] {
     const out: NormalizedEvent[] = [...this.releaseRequest()]
     this.held = null
-    for (const callId of this.background) out.push({ type: 'tool_result', sessionId: this.sessionId, callId, ok: false, summary: why })
     out.push(...this.tasks.release('Ended with the session process', this.background))
     this.background.clear()
     return out

@@ -174,7 +174,7 @@ describe('a streaming message is stored as a single row (#66)', () => {
     await new Promise((r) => setTimeout(r, 0))
 
     const rows = store.messages.loadMessages(s.id, 50)
-    expect(rows.map((r) => r.kind)).toEqual(['text', 'tool_call', 'text'])
+    expect(rows.map((r) => r.kind)).toEqual(['text', 'tool_call', 'text', 'tool_result'])
     expect((await store.messages.searchMessages('먼저 살펴보고')).length).toBe(1)
   })
 
@@ -451,9 +451,9 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     const { a, before, lastSeq } = await setup()
     const rows = storedRows(store, a.id)
     expect(leaks(rows)).toEqual([])
-    expect(rows.map((r) => `${r.role}:${r.kind}`)).toEqual(['user:text', 'assistant:text', 'system:tool_call', 'assistant:text'])
+    expect(rows.map((r) => `${r.role}:${r.kind}`)).toEqual(['user:text', 'assistant:text', 'system:tool_call', 'assistant:text', 'system:tool_result'])
     expect((rows[3]!.payload as { text: string }).text).toBe('While it works, here is what I know.')
-    expect(lastSeq()).toBe(before)
+    expect(rows[3]!.seq).toBe(before)
     expect(lastSeq()).toBe(rows.at(-1)!.seq)
   })
 

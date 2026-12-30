@@ -69,6 +69,8 @@ export function bumpChatKeysAbove(items: { seq: number }[]): void {
   for (const it of items) if (it.seq > chatSeq) chatSeq = it.seq
 }
 
+export const isOpenCall = (item: ChatItem): item is Extract<ChatItem, { kind: 'tool' }> => item.kind === 'tool' && item.result === undefined && item.ok === undefined
+
 function ownerOf(items: ChatItem[], callId: string): number {
   return callId ? items.findIndex((i) => i.kind === 'tool' && i.callId === callId) : -1
 }

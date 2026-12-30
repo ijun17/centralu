@@ -1,0 +1,4 @@
+{
+  "bytes": 100,
+  "reason": "The words for a goal's state (#3417), and the message box taking the keyboard after a note's button (#3456). Measured 2,030,277 B, 7 B over the ceiling of 2,030,270 B (Windows production build). No dependency; lazy loading would not lower the total, which counts every chunk."
+}

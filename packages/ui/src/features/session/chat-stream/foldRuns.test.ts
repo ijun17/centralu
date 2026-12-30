@@ -155,70 +155,54 @@ describe('runningCall and liveRun', () => {
   it('a mail between agents that comes in leaves the live line and the name of the call that runs; one of the person ends the live line alone (#3099, #3361)', () => {
     const running = tool({ result: undefined, ok: undefined })
     const among = [running, mail()]
-    expect(runningCall(among, [], [], 0, none)).toBe('Bash')
+    expect(runningCall(among, [], [])).toBe('Bash')
     expect(liveRun(among, foldRuns(among, none).runs, true)).toMatchObject({ first: 0, last: 1 })
     const persons = [running, mail([PERSONS])]
-    expect(runningCall(persons, [], [], 0, none)).toBe('Bash')
+    expect(runningCall(persons, [], [])).toBe('Bash')
     expect(liveRun(persons, foldRuns(persons, none).runs, true)).toBeNull()
   })
 
   it('is the last call by its name while it runs, and none once it is done', () => {
     const chat = [tool({ title: 'first' }), tool({ tool: 'Read', title: 'Read: /repo/src/a.ts', result: undefined, ok: undefined })]
-    expect(runningCall(chat, [], [], 0, none)).toBe('Read')
-    expect(runningCall([tool()], [], [], 0, none)).toBeNull()
-    expect(runningCall([tool(), thought()], [], [], 0, none)).toBeNull()
+    expect(runningCall(chat, [], [])).toBe('Read')
+    expect(runningCall([tool()], [], [])).toBeNull()
+    expect(runningCall([tool(), thought()], [], [])).toBeNull()
   })
 
   it('names the call that still runs when one sent beside it is done', () => {
     const chat = [tool({ callId: 'b1', result: undefined, ok: undefined }), tool({ tool: 'Read', callId: 'r1' })]
-    expect(runningCall(chat, [], [], 0, none)).toBe('Bash')
-    expect(runningCall([...chat, said()], [], [], 0, none)).toBeNull()
+    expect(runningCall(chat, [], [])).toBe('Bash')
+    expect(runningCall([...chat, said()], [], [])).toBeNull()
   })
 
-  it('names a call the person wrote after while its turn goes on, and none a process left open in an earlier turn', () => {
-    const chat = [tool({ callId: 'b1', at: 2_000, result: undefined, ok: undefined }), row({ kind: 'user', text: 'also the lexer', at: 3_000 })]
-    expect(runningCall(chat, [], [], 1_000, none)).toBe('Bash')
-    expect(runningCall(chat, [], [], 3_000, none)).toBeNull()
-    expect(runningCall([...chat, tool({ tool: 'Read', at: 4_000 })], [], [], 3_000, none)).toBeNull()
-  })
-
-  it("takes the person's mail as it takes their message, and still stops at a line that is no mail (#3361)", () => {
-    const running = tool({ at: 2_000, result: undefined, ok: undefined })
-    const chat = [running, mail([PERSONS], { at: 3_000 })]
-    expect(runningCall(chat, [], [], 1_000, none)).toBe('Bash')
-    expect(runningCall(chat, [], [], 3_000, none)).toBeNull()
-    expect(runningCall([running, notice()], [], [], 1_000, none)).toBeNull()
-  })
-
-  it('names the call that runs on past a notice inside the turn, whenever the count of the turn began, and none that an update cut (#3424)', () => {
-    const running = tool({ at: 2_000, result: undefined, ok: undefined })
-    const ended = notice({ folds: 'in turn' })
-    const updated = notice({ folds: 'new turn' })
-    for (const began of [1_000, 3_000]) {
-      expect(runningCall([running, ended], [], [], began, none)).toBe('Bash')
-      expect(runningCall([running, ended, updated], [], [], began, none)).toBeNull()
-      expect(runningCall([running, updated, ended], [], [], began, none)).toBeNull()
+  it('names the call that has no result behind whatever came in after it, and none once the host closed it (#3361, #3424, #3426)', () => {
+    const after = [row({ kind: 'user', text: 'also the lexer' }), mail([PERSONS]), notice(), notice({ folds: 'in turn' }), notice({ folds: 'new turn' })]
+    const open = tool({ callId: 'b1', result: undefined, ok: undefined })
+    const closed = tool({ callId: 'b1', result: '(cut off before it finished)', ok: false })
+    for (const came of [...after.map((r) => [r]), after]) {
+      expect(runningCall([open, ...came], [], [])).toBe('Bash')
+      expect(runningCall([closed, ...came], [], [])).toBeNull()
     }
-    const chat = [running, ended, updated]
-    expect(liveRun(chat, foldRuns(chat, none).runs, true)).toMatchObject({ first: 0, last: 2 })
+    const updated = [closed, ...after.slice(3)]
+    expect(liveRun(updated, foldRuns(updated, none).runs, true)).toMatchObject({ first: 0, last: 2 })
   })
 
   it('does not name a call that goes on in the background', () => {
     const chat = [tool({ tool: 'Agent', title: 'Research', callId: 'a1', result: undefined, ok: undefined }), tool({ title: 'git status' })]
-    expect(runningCall(chat, [], [{ parentCallId: 'a1' }], 0, none)).toBeNull()
+    expect(runningCall(chat, [], [{ parentCallId: 'a1' }])).toBeNull()
   })
 
   it('names a Centralu call by its own label, and shows neither its words nor a command', () => {
     const call = tool({ title: 'write the parser', centralu: { tool: 'start_agent', label: 'Started an agent' }, result: undefined, ok: undefined })
-    expect(runningCall([call], [], [], 0, none)).toBe('Started an agent')
+    expect(runningCall([call], [], [])).toBe('Started an agent')
     const chat = [tool({ title: 'cd app\nnpm test', result: undefined, ok: undefined })]
-    expect(runningCall(chat, [], [], 0, none)).toBe('Bash')
+    expect(runningCall(chat, [], [])).toBe('Bash')
   })
 
   it("names a mini app's call by the mini app's name, as its card does", () => {
     const step = (over: Parameters<typeof tool>[0]) => {
       const chat = [tool({ title: '{"status":"Ready"}', result: undefined, ok: undefined, ...over })]
-      return runningCall(chat, [{ appId: 'board', name: 'Project board' }], [], 0, none)
+      return runningCall(chat, [{ appId: 'board', name: 'Project board' }], [])
     }
     expect(step({ tool: 'mcp__centralu__app', centralu: { tool: 'list_items', app: 'board' } })).toBe('Project board: list items')
     expect(step({ tool: 'mcp__app-board__list_items' })).toBe('Project board: list items')
@@ -227,7 +211,7 @@ describe('runningCall and liveRun', () => {
   it("names a call of a mini app this window does not know by the mini app's id when it is marked, and by the tool's own name when it is not", () => {
     const step = (over: Parameters<typeof tool>[0]) => {
       const chat = [tool({ title: '{"status":"Ready"}', result: undefined, ok: undefined, ...over })]
-      return runningCall(chat, [], [], 0, none)
+      return runningCall(chat, [], [])
     }
     expect(step({ tool: 'mcp__centralu__app', centralu: { tool: 'list_items', app: 'board' } })).toBe('board: list items')
     expect(step({ tool: 'mcp__app-board__list_items' })).toBe('mcp__app-board__list_items')
@@ -239,7 +223,7 @@ describe('runningCall and liveRun', () => {
       const chat = [running, asked]
       const { runs } = foldRuns(chat, none)
       expect(runs.map((r) => [r.first, r.last])).toEqual([[0, last]])
-      expect(runningCall(chat, [], [], 0, none)).toBe('Bash')
+      expect(runningCall(chat, [], [])).toBe('Bash')
       expect(liveRun(chat, runs, true)).toBe(runs[0])
       expect(liveRun(chat, runs, false)).toBeNull()
     }

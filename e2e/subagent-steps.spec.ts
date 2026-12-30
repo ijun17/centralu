@@ -62,6 +62,11 @@ test('a subagent\'s steps stay out of the conversation and open under its launch
   await toggle.click()
   await expect(list.getByTestId('msg-assistant')).toHaveCount(2)
   expect(await page.evaluate(() => (window as any).__mock.subagentReads)).toBe(1)
+
+  await emit(page, step({ type: 'tool_call', callId: 'toolu_cut', summary: { tool: 'Bash', title: 'sleep 60', paths: [] } }))
+  await expect(card.getByLabel('running')).toHaveCount(2)
+  await emit(page, { type: 'tool_result', callId: AGENT, ok: false, summary: '(cut off before it finished)' })
+  await expect(card.getByLabel('running')).toHaveCount(0)
 })
 
 test("a step's card opens alone: a card of the conversation with the same number stays closed (#3186)", async ({ page }) => {

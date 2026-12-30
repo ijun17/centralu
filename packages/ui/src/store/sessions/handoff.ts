@@ -55,7 +55,8 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
           ...withHeir(st, heir),
           projects: st.projects[project.id] ? { ...st.projects, [project.id]: { ...st.projects[project.id]!, defaultTool: opts.tool } } : st.projects,
         }))
-        get().focusSession(heir.id, gridSessionIds(get().gridPanels).includes(heir.id) ? { preferGrid: true, toReply: true } : undefined)
+        get().focusSession(heir.id, gridSessionIds(get().gridPanels).includes(heir.id) ? { preferGrid: true } : undefined)
+        get().askComposerFocus(heir.id)
       }
       set({ toast: `Handed off: ${session.name}` })
     } catch (e) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BackgroundTask, RebuildCause, SessionInfo } from '@cc/protocol'
+import type { BackgroundTask, NormalizedEvent, RebuildCause, SessionInfo } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import { RestartPolicy, type RestartOwn } from './restart-policy.js'
 
@@ -8,6 +8,7 @@ let running: RestartOwn['processes']['running']
 let restarts: { id: string; cause?: RebuildCause }[]
 let policy: RestartPolicy
 let queued: boolean
+let heard: NormalizedEvent[]
 
 const settings = { model: 'm1', effort: null, verbosity: null, serviceTier: null }
 const shell: BackgroundTask = { id: 't1', kind: 'shell', description: 'dev server', status: 'running' }
@@ -18,8 +19,9 @@ beforeEach(() => {
   running = new Map([['s', { ...settings }]])
   restarts = []
   queued = false
+  heard = []
   const own: RestartOwn = {
-    events: { onEvent: () => {}, closeHandle: async () => {} },
+    events: { onEvent: (e) => void heard.push(e), closeHandle: async () => {} },
     processes: {
       running,
       inputQueued: () => queued,
@@ -94,6 +96,16 @@ describe('a restart deferred to the end of a turn', () => {
 })
 
 describe('background work (#648)', () => {
+  it('the notice of a restart names what stops, and not a goal, which goes on by itself (#3417)', async () => {
+    const goal: BackgroundTask = { id: 'goal', kind: 'other', description: 'Goal: all tests green', status: 'running' }
+    meta.get('s')!.backgroundTasks = [goal]
+    await policy.disposeForRestart('s', {} as SessionHandle, 'model_change')
+    expect(heard).toEqual([])
+    meta.get('s')!.backgroundTasks = [shell, goal]
+    await policy.disposeForRestart('s', {} as SessionHandle, 'model_change')
+    expect(heard).toEqual([expect.objectContaining({ type: 'notice', text: expect.stringContaining('stops with it: dev server. Ask') })])
+  })
+
   it('a model change waits while background work runs, and is applied anyway after an hour', async () => {
     meta.get('s')!.model = 'm2'
     meta.get('s')!.backgroundTasks = [shell]

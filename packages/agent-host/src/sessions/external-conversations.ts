@@ -32,7 +32,7 @@ function historyRow(sessionId: string, seq: number, h: HistoryMessage, fallbackT
 function lineId(row: StoredMessage): string | undefined {
   const p = isObj(row.payload) ? row.payload : {}
   const id = row.kind === 'text' ? (p.messageId ?? p.inputId) : row.kind === 'marker' ? (p.messageId ?? p.id) : p.callId
-  return typeof id === 'string' && !id.startsWith('acp-') ? `${row.kind === 'marker' && p.messageId ? 'text' : row.kind}:${id}` : undefined
+  return typeof id === 'string' && !id.startsWith('acp-') ? `${p.cut ? 'cut:' : ''}${row.kind === 'marker' && p.messageId ? 'text' : row.kind}:${id}` : undefined
 }
 
 const isSentHere = (h: HistoryMessage): boolean => h.role === 'user' && (isCentraluNote(h.text) || isInputId(h.id))
@@ -75,7 +75,7 @@ function linesNotHeld(stored: readonly StoredMessage[], history: readonly Histor
   const c = compared(stored, history)
   const row = textToFindByWords(c)
   const from = beginsAtACompactionAfterOurs(c) ? 0 : row ? firstNewByWords(c, row) : firstNewById(c)
-  return history.filter((h, i) => i >= from && !c.held.has(c.ids[i]) && !ownNote(h) && !isSentHere(h))
+  return history.filter((h, i) => i >= from && !c.held.has(c.ids[i]) && !(h.standIn && c.held.has(`cut:${c.ids[i]}`)) && !ownNote(h) && !isSentHere(h))
 }
 
 const OWN_TURN_SLACK_MS = 10_000

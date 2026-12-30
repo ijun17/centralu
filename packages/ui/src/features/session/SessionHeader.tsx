@@ -1,4 +1,4 @@
-import { isAssistantKind, type TurnStop } from '@cc/protocol/client'
+import { goalStatusWords, isAssistantKind, type TurnStop } from '@cc/protocol/client'
 import type { DragEvent, ReactNode } from 'react'
 import type { SessionSummary } from '@cc/core'
 import { formatWhen } from '../../app/format.js'
@@ -71,7 +71,7 @@ export function SessionHeader({
         >
           GOAL
           {session.goal.iterations != null ? ` · ${session.goal.iterations}` : ''}
-          {session.goal.status !== 'active' ? ` · ${session.goal.status}` : ''}
+          {session.goal.status !== 'active' ? ` · ${goalStatusWords(session.goal.status)}` : ''}
         </span>
       )}
 

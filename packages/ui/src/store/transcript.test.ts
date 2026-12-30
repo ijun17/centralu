@@ -258,6 +258,19 @@ describe('messagesToChat — restoration', () => {
     expect(items.map((i) => (i as { text: string }).text)).toEqual(['Earlier messages were compacted here'])
   })
 
+  const cut = [
+    { type: 'tool_call', callId: 'c1', summary: { tool: 'Agent', title: 'Research', paths: [] } },
+    { type: 'tool_result', callId: 'c1', ok: false, summary: '(cut off before it finished)' },
+    { type: 'tool_result', callId: 'c1', ok: true, summary: 'the report' },
+  ]
+  it.each<[string, (events: Record<string, unknown>[]) => ChatItem[]]>([
+    ['live', (events) => feed(events)],
+    ['read back', (events) => messagesToChat(events.map((e, i) => row(i + 1, String(e.type) as StoredMessage['kind'], e)))],
+  ])('a result that comes after its call was closed as cut takes its place, %s (#3426)', (_, items) => {
+    expect(items(cut.slice(0, 2))).toMatchObject([{ kind: 'tool', ok: false, result: '(cut off before it finished)' }])
+    expect(items(cut)).toMatchObject([{ kind: 'tool', ok: true, result: 'the report' }])
+  })
+
   const sized = { type: 'compaction', failed: false, before: 230_000, after: 51_400 }
   it.each([
     ['live', () => feed([sized])],

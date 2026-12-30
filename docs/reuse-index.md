@@ -54,6 +54,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `freeThemeId` | `(name: string, isTaken: (id: string) => boolean): string` | theme.ts |
 | `gitRemoteKey` | `(url: string): string \| null` | paths.ts |
 | `gitSourceError` | `(url: string): string \| null` | paths.ts |
+| `goalStatusWords` | `(status: string): string` | entities/sessions.ts |
 | `gridWithSuccessor` | `(panels: readonly GridPanel[], from: string, to: string): GridPanel[] \| null` | entities/grid.ts |
 | `handledMethodName` | `(method: string): string` | miniapp-names.ts |
 | `handoffBar` | `(s: Pick<SessionInfo, 'kind' \| 'projectId' \| 'appId' \| 'worktree'>): 'notOrdinary' \| 'worktree' \| null` | handoff.ts |

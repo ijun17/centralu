@@ -122,7 +122,7 @@ export class ClaudeSession implements SessionHandle {
       inFlight: () => this.inFlight(),
       turnOver: () => opts.apps?.callEnded(),
       exitWords: PROCESS_LOST,
-      connectionEnded: () => this.releaseAgents(PROCESS_LOST),
+      connectionEnded: () => this.releaseAgents(),
     })
     this.servers = new ClaudeServers({ sessionId, opts })
     this.cards = new ClaudeCards({ sessionId, emit: (e) => this.emit(e), ownServer: () => this.servers.centraluToolsServer !== null })
@@ -622,7 +622,7 @@ export class ClaudeSession implements SessionHandle {
     this.gated.length = 0
     this.raceRetry.cancel()
     this.cards.releaseQuestions('Session closed')
-    this.releaseAgents('The session closed before this agent reported back')
+    this.releaseAgents()
     if (this.query) {
       liveQueries.delete(this.query)
       this.query.close()
@@ -635,9 +635,9 @@ export class ClaudeSession implements SessionHandle {
     this.ledger.lose(new Error('The session closed before the parent note finished'))
   }
 
-  private releaseAgents(why: string): void {
+  private releaseAgents(): void {
     this.schedules.stop()
-    for (const e of this.stream.release(why)) this.emit(e)
+    for (const e of this.stream.release()) this.emit(e)
   }
 
 }

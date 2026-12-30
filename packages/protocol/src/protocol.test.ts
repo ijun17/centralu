@@ -69,6 +69,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     callId: 'c3',
     summary: { tool: 'Bash', title: 'git push', paths: [] },
   },
+  { type: 'tool_result', sessionId: 's1', callId: 'c3', ok: false, summary: '(cut off before it finished)', cut: true },
   {
     type: 'subagent_event',
     sessionId: 's1',

@@ -49,6 +49,7 @@ const profile = (dir: string, version: string): AcpProfile => {
   return { ...PROFILES[tool]!(installedVersion), launch: async () => ({ command: 'agent', args: ['acp'] }), installedVersion }
 }
 
+const NOT_ENDED_BY_GROK = ['interrupt-tool', 'message-stopped', 'subagent-stopped']
 const LISTS_FOLDERS = new Set(['history'])
 
 async function replay(dir: string, name: string, cwd?: string): Promise<{ events: NormalizedEvent[]; problems: string[]; left: number; sent: Record<string, unknown>[]; adapter: AcpAdapter }> {
@@ -90,7 +91,7 @@ for (const dir of readdirSync(RECORDINGS)) {
         const r = await replay(dir, name)
         expect(r.problems).toEqual([])
         expect(r.left).toBe(0)
-        expect(callOrder(r.events)).toEqual([])
+        expect(callOrder(r.events)).toEqual(tool === 'grok' && NOT_ENDED_BY_GROK.includes(name) ? ['call-1: 0 results'] : [])
       })
     }
 
@@ -256,9 +257,9 @@ for (const dir of readdirSync(RECORDINGS)) {
         for (const [n, ms] of [1200, 600].entries()) expect(steps.filter(([call]) => call === n)).toEqual([[n, `$ node -e "setTimeout(() => console.log(${n + 1}), ${ms})"`], [n, true], [n, 'done']])
       })
 
-      it("subagent-stopped: a Stop closes the sub-agent's command, and the next message is a turn of its own", async () => {
+      it("subagent-stopped: a Stop ends the turn, and the next message is a turn of its own", async () => {
         const { events } = await replay(dir, 'subagent-stopped')
-        expect(stepsOf(events)).toEqual([[0, '$ node -e "setTimeout(() => console.log(1), 20000)"'], [0, false]])
+        expect(stepsOf(events)).toEqual([[0, '$ node -e "setTimeout(() => console.log(1), 20000)"']])
         expect(events.flatMap((e) => (e.type === 'turn_complete' ? ['end'] : e.type === 'state_change' ? [e.reason ?? e.state] : []))).toEqual(['working', 'interrupted', 'working', 'end'])
       })
     }
@@ -393,12 +394,12 @@ for (const dir of readdirSync(RECORDINGS)) {
     }
 
     if (names.includes('interrupt-tool')) {
-      it('interrupt-tool: a Stop while a command runs ends the command’s card and the turn as stopped, and the next turn runs as a new one', async () => {
+      it('interrupt-tool: a Stop while a command runs ends the turn as stopped, the command’s card where the agent says so, and the next turn runs as a new one', async () => {
         const recording = loadRecording(join(RECORDINGS, dir, 'interrupt-tool.jsonl'))
         expect(recording.frames.filter((f) => f.dir === 'out' && f.msg?.method === 'session/cancel')).toHaveLength(2)
         const { events } = await replay(dir, 'interrupt-tool')
         const call = of(events, 'tool_call')[0]!
-        expect(of(events, 'tool_result').filter((r) => r.callId === call.callId)).toMatchObject([{ ok: false }])
+        expect(of(events, 'tool_result').filter((r) => r.callId === call.callId)).toMatchObject(tool === 'grok' ? [] : [{ ok: false }])
         expect(of(events, 'tool_output_delta')).toEqual([])
         expect(of(events, 'state_change').filter((e) => e.state === 'waiting_input').map((e) => e.reason)).toEqual(['interrupted'])
         expect(of(events, 'turn_complete')).toHaveLength(1)
