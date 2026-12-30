@@ -131,6 +131,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | Words that fold or show what is under them | `Disclosure`, with a `Fold` under it |
 | A layer's enter and exit | `usePresence` (`presence.ts`) with the `cc-drop` / `cc-fade` classes |
 | A chip that arrives in or leaves a row | `ChipPresence` |
+| A link to a page on the web | `WebLink`, its words naming the site |
 | A layer hung off a button or a right-click | `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`, which takes the keyboard when it opens and gives it back when it closes; `PopoverSurface` is its look alone. One opened from inside another layer or a dialog stands above it, and Escape closes it first. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one |
 | A menu of actions | `Menu`, `MenuItem`, `MenuDivider`: a `Popover` with the menu role, moved through with the arrow keys. A dangerous item goes below a `MenuDivider`, apart from the everyday ones; a disabled item stays listed and its title says why |
 | A card that rests on the floor (a form, a settings card, a note in the conversation) | `Surface`, `dim` while it is not available; its pressed part is a `SurfaceButton` when it holds another button. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one |
