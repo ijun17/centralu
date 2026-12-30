@@ -33,7 +33,7 @@ describe('the mail a session of this host sends (#3093)', () => {
     const w = world()
     w.mail.send(PERSON, { to: at('a'), text: 'from the person', needsReply: false })
     w.mail.notice(at('a'), { body: 'from Centralu', facts: {} })
-    w.across.fromHub({ id: 'hub-bbbbbbbb', name: 'Box' }, { from: sessionAddress('hub-bbbbbbbb', 'a'), name: 'alpha', to: 'b', text: 'from a hub', needsReply: false })
+    await w.across.fromHub({ id: 'hub-bbbbbbbb', name: 'Box' }, { from: sessionAddress('hub-bbbbbbbb', 'a'), name: 'alpha', to: 'b', text: 'from a hub', needsReply: false })
     await w.across.fromMachine({ id: 'm1', name: 'Laptop' }, { sessionId: 's9', name: 'beta', to: PERSON, text: 'from a machine', needsReply: false })
     expect([at('b'), PERSON].flatMap((to) => w.records.messages.feedOf(to, { limit: 5 }).map((m) => m.body))).toEqual(['from a hub', 'from a machine', 'from the person'])
     expect(w.heard).toEqual([])

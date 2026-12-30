@@ -121,6 +121,10 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   }
   const mailbox = new Mailbox(records, reach, { hostId, texts: opts.texts, ...(opts.now ? { now: opts.now } : {}), heirOf: heirAddress, assistant: assistantAddress })
   records.tellRemovals(() => mailbox.announce())
+  const signedOut = async (address: string): Promise<string | null> => {
+    const id = ownSessionId(address, hostId)
+    return id ? ((await sessions.signedOut?.(id)) ?? null) : null
+  }
   const across = new MailAcross({
     hostId,
     mailbox,
@@ -131,6 +135,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       set: (at) => store.settings.setAppSetting(ACROSS_TOLD_KEY, String(at)),
     },
     settings: store.settings,
+    signedOut,
     ...(opts.now ? { now: opts.now } : {}),
     log: (line) => console.error(line),
     sharedId: (word) => (sessions.sharedId ? sessions.sharedId(word) : word),
@@ -213,10 +218,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     answersLater: (reader, askId) => records.replies.remindOnceMore(askId, reader),
     now,
-    signedOut: async (address) => {
-      const party = parseAddress(address)
-      return party?.kind === 'session' && party.host === hostId && !across.foreign(address) ? ((await sessions.signedOut?.(party.sessionId)) ?? null) : null
-    },
+    signedOut,
   })
   const hooks: MailHooks = {
     address: addressOf,

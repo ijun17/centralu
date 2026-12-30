@@ -122,7 +122,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
   it("the person's answer the machine refuses is refused in the Inbox with the reason, and nothing is written", async () => {
     const { machine, person } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', kind: 'ask' }))
-    machine.mail!.across.fromHub = () => ({ ok: false, why: 'not_allowed', text: 'Hub mac may send mail only from its own side.' })
+    machine.mail!.across.fromHub = async () => ({ ok: false, why: 'not_allowed', text: 'Hub mac may send mail only from its own side.' })
     await expect(person.answer(id, 'main')).rejects.toMatchObject({ code: 'refused', data: { reason: 'across' } })
     expect(machine.store.mailbox.messages.feedOf(at(machine, W1), { limit: 10 }).map((m) => m.id)).toEqual([id])
   })
@@ -149,7 +149,7 @@ describe('two answers of the person to one mail of a linked machine, sent at the
 
   it('a first one that fails leaves the second to go as the answer', async () => {
     const { machine, person, id, reads } = await asked(['main', 'next'])
-    vi.spyOn(machine.mail!.across, 'fromHub').mockReturnValueOnce({ ok: false, why: 'not_allowed', text: 'Not now.' })
+    vi.spyOn(machine.mail!.across, 'fromHub').mockResolvedValueOnce({ ok: false, why: 'not_allowed', text: 'Not now.' })
     const [first, second] = await Promise.allSettled([person.answer(id, 'main', 1), person.answer(id, 'next', 2)])
     expect(first).toMatchObject({ status: 'rejected', reason: { data: { reason: 'across' } } })
     if (second.status !== 'fulfilled') throw new Error('not sent')
@@ -231,7 +231,7 @@ describe('the person marks done a mail of a machine that is not connected (#2226
 
 describe('which hub a machine session’s mail to the person goes to (`MailAcross.personTarget`)', () => {
   const across = (peers: { hubs: string[]; started?: { id: string; name: string }; linked?: string[] }) => {
-    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, settings: NOTHING_KEPT })
+    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, settings: NOTHING_KEPT, signedOut: async () => null })
     const peer = (id: string) => ({ id, name: `Hub ${id}`, label: id, reachable: true, you: 'm1', call: async () => undefined })
     a.linkUp({ selfName: () => 'Remote box', hubs: () => peers.hubs.map(peer), hub: (id) => ((peers.linked ?? peers.hubs).includes(id) ? peer(id) : undefined), startingHub: () => peers.started ?? null })
     return a
@@ -380,7 +380,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     const s = settings(JSON.stringify([{ id: 'hub-a', name: 'Desk', you: 'm1', at: Date.now() }]))
     const h = hubs(s)
     h.offer(2, { hub: { id: 'hub-b', name: 'Laptop' }, mail: true, you: 'm1' })
-    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, settings: NOTHING_KEPT })
+    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, settings: NOTHING_KEPT, signedOut: async () => null })
     a.linkUp({ selfName: () => 'Remote box', hubs: () => h.mailHubs(), hub: (id) => h.peer(id), startingHub: () => null })
     expect(h.mailHubs().map((x) => [x.id, x.reachable])).toEqual([['hub-a', false], ['hub-b', true]])
     expect(a.personTarget('s', false)).toEqual({ several: true })

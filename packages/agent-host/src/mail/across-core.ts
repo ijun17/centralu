@@ -44,6 +44,7 @@ export type MailAcrossDeps = {
   records: MailStore
   reach: Pick<MailReach, 'labelOf' | 'projectOf' | 'untrusted' | 'projectLabel' | 'mayWrite' | 'isAssistant' | 'gone' | 'shownId'>
   sharedId?(word: string): string | null
+  signedOut(address: string): Promise<string | null>
   now?: () => number
   toldAt?: { get(): number | null; set(at: number): void }
   settings: ListSettings

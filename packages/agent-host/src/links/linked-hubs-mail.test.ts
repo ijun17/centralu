@@ -80,6 +80,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
       records: {} as never,
       reach: { labelOf: () => 'child', projectOf: () => null, untrusted: () => false, projectLabel: (p) => p, mayWrite: () => null, isAssistant: () => false, gone: () => false, shownId: (a) => a },
       settings: NOTHING_KEPT,
+      signedOut: async () => null,
       soon: () => {},
     })
     a.linkUp(mailPeers({ selfName: () => 'Box', hubs, settings: { appSetting: () => (started ? JSON.stringify(started) : null) } }))
@@ -148,6 +149,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
       records: { messages: { message: () => undefined } } as never,
       reach: { labelOf: () => 'child', projectOf: () => null, untrusted: () => false, projectLabel: (p) => p, mayWrite: () => null, isAssistant: () => false, gone: () => false, shownId: (a) => a },
       settings: NOTHING_KEPT,
+      signedOut: async () => null,
       soon: () => {},
     })
     a.linkUp(mailPeers({ selfName: () => 'Box', hubs, settings: { appSetting: () => null } }))

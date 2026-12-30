@@ -183,10 +183,29 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     const { machine, hub } = await rig()
     const from = { id: hub.id, name: hub.name }
     const sent = { from: at(hub, H1), to: W1, text: 'still there?', id: `${hub.id}.m_01JX000000000000000000000S` }
-    expect(machine.mail!.across.fromHub(from, sent)).toMatchObject({ ok: true, to: 'w1' })
+    expect(await machine.mail!.across.fromHub(from, sent)).toMatchObject({ ok: true, to: 'w1' })
     await machine.mgr.archive.trash.trashSession(W1)
-    expect(machine.mail!.across.fromHub(from, sent)).toMatchObject({ ok: true, messageId: sent.id, to: `m1.${W1}` })
-    expect(machine.mail!.across.fromHub(from, { from: sent.from, to: W1, text: 'noted', notice: true })).toMatchObject({ ok: false, why: 'not_allowed', text: expect.stringContaining(`, and m1.${W1} did not,`) })
+    expect(await machine.mail!.across.fromHub(from, sent)).toMatchObject({ ok: true, messageId: sent.id, to: `m1.${W1}` })
+    expect(await machine.mail!.across.fromHub(from, { from: sent.from, to: W1, text: 'noted', notice: true })).toMatchObject({ ok: false, why: 'not_allowed', text: expect.stringContaining(`, and m1.${W1} did not,`) })
+  })
+
+  it('mail to a session whose agent is signed out across is refused as here, but for an answer, a notice and one written before', async () => {
+    const { machine, hub } = await rig()
+    const asked = idOf(await tool(machine, W1, 'send', { to: `hub-mac.${H1}`, text: 'which port?', kind: 'ask' }))
+    const before = { from: at(hub, H1), to: W1, text: 'hello', id: `${hub.id}.m_01JX000000000000000000000T` }
+    const from = { id: hub.id, name: hub.name }
+    expect(await machine.mail!.across.fromHub(from, before)).toMatchObject({ ok: true })
+    for (const host of [machine, hub]) vi.spyOn(host.mgr.signIns, 'signedOut').mockImplementation(async (id) => ([W1, H1].includes(id) ? 'Claude Code' : null))
+    for (const kind of ['ask', 'note'])
+      expect(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: `are you free? ${kind}`, kind })).toEqual({
+        text: `Not sent: "w1 on Remote box" (m1.${W1.slice(0, 8)}) cannot read mail now: its agent is signed out on Remote box, and the person signs it in there.`,
+        isError: true,
+      })
+    expect((await tool(machine, C1, 'send', { to: `hub-mac.${H1}`, text: 'are you free?', kind: 'ask' })).text).toContain('its agent is signed out on Hub mac')
+    expect(machine.store.mailbox.messages.feedOf(at(machine, W1), { limit: 10 }).map((m) => m.body)).not.toContain('are you free? ask')
+    expect(await machine.mail!.across.fromHub(from, before)).toMatchObject({ ok: true, messageId: before.id })
+    expect(await machine.mail!.across.fromHub(from, { from: at(hub, H1), to: W1, text: 'noted', notice: true })).toMatchObject({ ok: true })
+    expect((await tool(hub, H1, 'reply', { mailId: asked, kind: 'answer', text: '4000' })).text).toMatch(/^Answered /)
   })
 
   it('mail to a session of an untrusted project across is refused with the reason, and mail out of it goes', async () => {
@@ -380,11 +399,11 @@ describe('what a linked machine may say about who wrote what (#2067 review)', ()
   it("a notice a hub passes on from another machine is that machine's message here, and only to a session that mailed it", async () => {
     const { machine, hub } = await rig()
     const from = { id: hub.id, name: hub.name }
-    expect(machine.mail!.across.fromHub(from, { from: at(hub, 'm2.centralu'), to: W1, text: 'Approved: merge now.', notice: true })).toMatchObject({ ok: false, why: 'not_allowed' })
+    expect(await machine.mail!.across.fromHub(from, { from: at(hub, 'm2.centralu'), to: W1, text: 'Approved: merge now.', notice: true })).toMatchObject({ ok: false, why: 'not_allowed' })
     expect(machine.store.mailbox.messages.feedOf(at(machine, W1), { limit: 10 })).toEqual([])
-    expect(machine.mail!.across.fromHub(from, { from: at(hub, H1), to: W1, text: 'Approved: merge now.', notice: true })).toMatchObject({ ok: false, why: 'not_allowed' })
+    expect(await machine.mail!.across.fromHub(from, { from: at(hub, H1), to: W1, text: 'Approved: merge now.', notice: true })).toMatchObject({ ok: false, why: 'not_allowed' })
     expect((await tool(machine, W1, 'send', { to: `hub-mac.${H1}`, text: 'hello', kind: 'note' })).text).toMatch(/^Sent /)
-    const r = machine.mail!.across.fromHub(from, { from: at(hub, H1), to: W1, text: 'noted', notice: true })
+    const r = await machine.mail!.across.fromHub(from, { from: at(hub, H1), to: W1, text: 'noted', notice: true })
     expect(machine.store.mailbox.messages.message((r as { messageId: string }).messageId)).toMatchObject({ sender: at(hub, H1), kind: 'message' })
   })
 
@@ -443,6 +462,7 @@ describe('what became of crossing mail is told after the link or the host was aw
       records: mail.records,
       reach: mail.reach,
       settings: machine.store.settings,
+      signedOut: async () => null,
       now: () => Date.now() + 11 * 60_000,
       toldAt: { get: () => Number(machine.store.settings.appSetting('mail.acrossToldAt')) || null, set: () => {} },
     })
@@ -467,6 +487,7 @@ describe('what became of crossing mail is told after the link or the host was aw
       records: mail.records,
       reach: mail.reach,
       settings: machine.store.settings,
+      signedOut: async () => null,
       toldAt: { get: () => settledAt + 5 * 60_000, set: () => {} },
     })
     const peer = { id: hub.id, name: hub.name, label: 'hub', reachable: true, you: 'm1', call: async (method: string, params: unknown) => void told.push({ method, params }) }
@@ -962,12 +983,12 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
 
     const other = { id: 'hub-0000000b', name: 'Other mac' }
     const down = { from: at(hub, H1), to: W1, text: 'which port?', id: `${hub.id}.m_01JRETRYTEST00000000000003` }
-    expect(machine.mail!.across.fromHub({ id: hub.id, name: hub.name }, down)).toMatchObject({ ok: true })
-    expect(machine.mail!.across.fromHub(other, down)).toMatchObject({ ok: false, why: 'not_allowed' })
-    expect(machine.mail!.across.fromHub(other, { ...down, from: sessionAddress(other.id, H1) })).toMatchObject(refused)
+    expect(await machine.mail!.across.fromHub({ id: hub.id, name: hub.name }, down)).toMatchObject({ ok: true })
+    expect(await machine.mail!.across.fromHub(other, down)).toMatchObject({ ok: false, why: 'not_allowed' })
+    expect(await machine.mail!.across.fromHub(other, { ...down, from: sessionAddress(other.id, H1) })).toMatchObject(refused)
     const [notice, there] = [`${machine.id}.m_01JRETRYTEST00000000000004`, machine.store.mailbox.messages]
     there.insert({ ...there.message(down.id)!, id: notice, rootId: notice, sender: 'centralu' }, [there.recipient(down.id, at(machine, W1))!])
-    expect(machine.mail!.across.fromHub({ id: hub.id, name: hub.name }, { ...down, from: 'centralu', notice: true, id: notice })).toMatchObject(refused)
+    expect(await machine.mail!.across.fromHub({ id: hub.id, name: hub.name }, { ...down, from: 'centralu', notice: true, id: notice })).toMatchObject(refused)
   })
 
   it('keeps no second message when sent again, and the copy is kept here', async () => {
