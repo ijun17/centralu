@@ -75,7 +75,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions/context | 1 |
 | mail | sessions/remote | 1 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 105 |
+| mcp | base/kernel | 106 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 4 |
 | mcp | base/store | 1 |
@@ -199,7 +199,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/handoff | base/link | 3 |
 | sessions/handoff | mail | 1 |
 | sessions/handoff | sessions | 25 |
-| sessions/remote | base/kernel | 15 |
+| sessions/remote | base/kernel | 14 |
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 4 |
 | sessions/remote | projects | 2 |

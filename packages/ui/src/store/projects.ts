@@ -210,11 +210,12 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
 
   async deleteProject(projectId, deleteFiles) {
     const platform = get().platform
-    const machine = get().projects[projectId]?.machine
-    if (!platform || !get().projects[projectId]) return
+    const project = get().projects[projectId]
+    if (!platform || !project) return
+    const { machine, path } = project
     const removed = await platform.projects.delete({ projectId, ...(deleteFiles ? { deleteFiles: true } : {}) })
     if (removed.folder === 'stayed') {
-      set({ toast: `The project is deleted, but its folder stayed${machine ? ` on ${machineNameOf(get().machines, machine)}` : ''}: ${removed.reason ?? 'it could not be moved'}.` })
+      set({ toast: `The project is deleted, but its folder ${path} stayed${machine ? ` on ${machineNameOf(get().machines, machine)}` : ''}: ${removed.reason ?? 'it could not be moved'}.` })
     }
     set((s) => {
       const projects = omitKey(s.projects, projectId)

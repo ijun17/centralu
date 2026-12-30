@@ -485,7 +485,7 @@ describe('places.make', () => {
     const place = await made()
     const [one, two] = [await sessionIn(place), await sessionIn(place)]
     host.sessionSettings.rename(two, 'second')
-    expect(await archive(one)).toEqual({ ok: true, folder: 'stayed', reason: '“second” works in it' })
+    expect(await archive(one)).toEqual({ ok: true, folder: 'stayed', reason: 'it is in use by “second”' })
     expect(existsSync(place.path)).toBe(true)
     expect((await inArchive(one))?.worktree).toBeNull()
 

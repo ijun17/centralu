@@ -1,6 +1,6 @@
 import { errorMessage, isProjectId, type RpcResult, type WorktreeChoice } from '@cc/protocol'
 import { gitWorkHiddenFromStatus } from '../../dev-services/git-hidden-work.js'
-import { gitCommitsOnlyHere, gitLinkOf, gitOwnerOf, gitWorktreeDirty, gitWorktreeList, gitWorktreeRemove } from '../../dev-services/git-worktree.js'
+import { gitCommitsOnlyHere, gitLinkOf, gitOwnerOf, gitWorktreeDirty, gitWorktreeList, gitWorktreeRemove, worktreeToRemove } from '../../dev-services/git-worktree.js'
 import { lossesText, type Losses } from '../../kernel/tool-answers.js'
 import { canonicalPath } from '../../dev-services/path-guard.js'
 import { runGit } from '../../dev-services/git-exec.js'
@@ -9,7 +9,7 @@ import { realOs } from '../../os/real.js'
 import type { FolderUser } from '../session-access.js'
 import type { WorktreeDeps } from './port.js'
 import { rootAround } from './worktree-folder.js'
-import type { WorktreeSessions } from './worktree-sessions.js'
+import { usedBy, type WorktreeSessions } from './worktree-sessions.js'
 
 export type WorktreeStatus = NonNullable<RpcResult<'agents.worktreeStatus'>>
 
@@ -18,12 +18,6 @@ export type FolderEnd = { folder: 'deleted' } | { folder: 'stayed'; reason: stri
 type Made = { id: string; projectId: string; path: string; checkout: string; place: boolean }
 
 const stayed = (reason: string): FolderEnd => ({ folder: 'stayed', reason })
-
-function usedBy(users: readonly FolderUser[]): string | null {
-  const names = users.filter((u) => !u.project).map(({ name }) => `“${name}”`)
-  if (names.length) return `${names.join(', ')} ${names.length === 1 ? 'works' : 'work'} in it`
-  return users[0] ? `it is the project “${users[0].name}”` : null
-}
 
 export class SessionFolders {
   constructor(
@@ -60,7 +54,7 @@ export class SessionFolders {
     const made = choice === 'keep' ? null : this.madeFor(folder)
     if (!made) return Promise.resolve(null)
     return this.worktrees
-      .holdingFolder(made.id, made.path, (why, inside) => stayed(usedBy(inside) ?? `it ${why}`), () => this.remove(made, choice === 'delete'))
+      .holdingFolder(made.id, made.path, (why) => stayed(`it ${why}`), () => this.remove(made, choice === 'delete'))
       .catch((e: unknown): FolderEnd => {
         console.error(`[worktree] ${made.path} was not removed: ${errorMessage(e)}`)
         return stayed(errorMessage(e).trim())
@@ -78,7 +72,7 @@ export class SessionFolders {
   }
 
   private async remove(made: Made, agreed: boolean): Promise<FolderEnd> {
-    const { registry, deletion } = this.d.modules().projects
+    const { deletion } = this.d.modules().projects
     const withLosses = !(await deletion.putBack(made.id, made.path)) && agreed
     const there = realOs().files.existsSync(made.path)
     const stays = there ? await this.stays(made) : null
@@ -94,12 +88,11 @@ export class SessionFolders {
       if (there) await deletion.moveAside(made.id, made.path, lostAt)
       gone = true
     }
-    const link = gitLinkOf(made.path)
-    const repositoryGone = link === 'broken' || (link === 'none' && !this.d.host.store.projects.listProjects().some((p) => p.id === made.projectId && realOs().files.existsSync(p.path)))
     try {
+      const repository = made.place ? null : await this.repositoryOf(made)
       if (made.place) await deletion.removePlace(made.id, aside)
-      else if (repositoryGone) await aside()
-      else await gitWorktreeRemove((await gitOwnerOf(made.path)) ?? registry.cwdOf(made.projectId), made.path, { worktreeRoot: this.d.host.worktreeRoot, remove: aside })
+      else if (repository === null) await aside()
+      else await gitWorktreeRemove(repository, made.path, { worktreeRoot: this.d.host.worktreeRoot, remove: aside })
     } catch (e) {
       if (!gone) throw e
       console.error(`[worktree] ${made.path} is gone, but git or the project list may still name it: ${errorMessage(e)}`)
@@ -118,10 +111,20 @@ export class SessionFolders {
 
   private async stays(made: Made, except?: string): Promise<string | null> {
     const inUse = this.inUse(made, except)
-    if (inUse || !made.place) return inUse
+    if (inUse) return `it ${inUse}`
+    if (!made.place) {
+      const kept = async (repository: string | null) => void (repository && (await worktreeToRemove(repository, made.path, { worktreeRoot: this.d.host.worktreeRoot })))
+      return this.repositoryOf(made).then(kept).then(() => null, (e: unknown) => errorMessage(e).trim())
+    }
     const tree = (await gitWorktreeList(made.checkout)).find((w) => !w.main && realOs().files.existsSync(w.path))
     const open = tree ? null : this.users().find((u) => u.projectId === made.id && u.id !== except)
     return tree ? `a worktree of it is at ${tree.path}` : open ? `“${open.name}” is a session of it` : null
+  }
+
+  private async repositoryOf(made: Made): Promise<string | null> {
+    const link = gitLinkOf(made.path)
+    if (link === 'broken' || (link === 'none' && !this.d.host.store.projects.listProjects().some((p) => p.id === made.projectId && realOs().files.existsSync(p.path)))) return null
+    return (await gitOwnerOf(made.path)) ?? this.d.modules().projects.registry.cwdOf(made.projectId)
   }
 
   private async losses(made: Made): Promise<Losses> {

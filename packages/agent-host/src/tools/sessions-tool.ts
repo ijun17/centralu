@@ -9,6 +9,7 @@ import { others, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { findSessions } from './sessions-find.js'
 import { FIRST_LEVEL, starterIn, type Standing } from './roles.js'
 import { SINCE_FORMS } from './since.js'
+import { lossesText } from '../kernel/tool-answers.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import { acrossRefused, worktreeUnread } from './remote-texts.js'
 import { START_ACTIONS } from './sessions-start.js'
@@ -69,9 +70,10 @@ async function actOn(action: 'stop' | 'archive', args: { sessionId: string; work
   if (s.archived) return toolDone(`${sessionLabel(s)} is already archived; nothing changed. It can still be read with ${sessionsCall('read', { sessionId: shortId(s.id) })}.`)
   if (action === 'stop' && cardOrTurn(s) === null) return toolDone(`${sessionLabel(s)} is already resting; nothing changed.`)
   if (action === 'stop') return actedText(await ctx.sessions.stop(ctx.sessionId, s.id), verb, s, ctx)
-  const lost = args.worktree ? null : await ctx.sessions.worktreeLosses(s.id)
+  const at = args.worktree ? null : await ctx.sessions.worktreeStatus(s.id)
   const again = (worktree: WorktreeChoice) => sessionsCall('archive', { sessionId: shortId(s.id), worktree })
-  if (lost && typeof lost === 'object') return toolRefusal(verb, 'said' in lost ? worktreeUnread(lost.said, sessionLabel(s)) : lost.text)
+  if (at && 'state' in at) return toolRefusal(verb, 'said' in at ? worktreeUnread(at.said, sessionLabel(s)) : at.text)
+  const lost = at && !at.stays ? lossesText(at) : null
   if (lost) return toolRefusal(verb, `its worktree ${lost}.`, `${again('delete')} deletes them with it, ${again('keep')} leaves the worktree where it is.`)
   return actedText(await ctx.sessions.archive(ctx.sessionId, s.id, args.worktree), verb, s, ctx)
 }

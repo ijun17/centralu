@@ -78,8 +78,8 @@ describe('the worktree of a session that is archived (#3468)', () => {
     mkdirSync(join(path, 'sub'))
     const helper = await helperIn(join(path, 'sub'))
     unsaved(s)
-    expect(await status(s)).toMatchObject({ stays: '“helper” works in it' })
-    expect(await archive(s, { worktree: 'delete' })).toEqual(stayed('“helper” works in it'))
+    expect(await status(s)).toMatchObject({ stays: 'it is in use by “helper”' })
+    expect(await archive(s, { worktree: 'delete' })).toEqual(stayed('it is in use by “helper”'))
     expect(readFileSync(join(path, 'a.txt'), 'utf8')).toBe('not committed\n')
 
     expect(await status(helper)).toEqual({ path, branch: s.worktree!.branch, dirty: true, changedFiles: 1 })
@@ -242,6 +242,47 @@ describe('the worktree of a session that is archived (#3468)', () => {
     expect(existsSync(join(s.worktree!.path, 'a.txt'))).toBe(true)
   })
 
+  it.each<[string, (path: string) => unknown, string]>([
+    ['git has it locked', (path) => git(repo, 'worktree', 'lock', path), 'is a locked worktree; unlock it first'],
+    ['another worktree is in it', (path) => git(repo, 'worktree', 'add', '-q', '-b', 'inner', join(path, 'inner')), 'which git lists as a checkout'],
+    ['it is a repository of its own', (path) => (rmSync(join(path, '.git')), git(path, 'init', '-q')), 'is a repository of its own, not a worktree'],
+  ])('is told to stay before anything is archived when %s, in the words that keep it, and deleting for good names no other way', async (_what, hold, why) => {
+    const s = await create(true)
+    const { path } = s.worktree!
+    hold(path)
+    const told = (await status(s)) as { stays?: string }
+    expect(told.stays).toContain(why)
+    expect(await archive(s, { worktree: 'delete' })).toEqual(stayed(told.stays!))
+    await expect(purge(s)).rejects.toThrow(new RegExp(`was not deleted: .*${why}\\. The session stays in the session archive\\.$`))
+    expect(existsSync(join(path, 'a.txt'))).toBe(true)
+  })
+
+  it('is named with its files set aside by a removal that was cut off, when they cannot be moved back, and no way that does not work', async () => {
+    const s = await create(true)
+    await archive(s, { worktree: 'keep' })
+    const aside = join(wtRoot, 'places', `.aside-${s.id}`)
+    mkdirSync(join(wtRoot, 'places'), { recursive: true })
+    renameSync(s.worktree!.path, aside)
+    rmSync(join(wtRoot, project.id), { recursive: true })
+    await expect(purge(s)).rejects.toThrow(/its files are at .*, as they could not be moved back\. The session stays in the session archive\.$/)
+    expect(existsSync(join(aside, 'a.txt'))).toBe(true)
+  })
+
+  it('archived twice at once, both are told what became of the folder, whichever each asked for; deleting for good meanwhile goes after it', async () => {
+    const [first, second] = [await create(true), await create(true)]
+    expect(await Promise.all([archive(first), archive(first, { worktree: 'keep' })])).toEqual([DELETED, DELETED])
+    unsaved(second)
+    const lost = stayed('it holds 1 uncommitted file')
+    expect(await Promise.all([archive(second), archive(second, { worktree: 'delete' })])).toEqual([lost, lost])
+    expect(existsSync(second.worktree!.path)).toBe(true)
+
+    const third = await create(true)
+    const archiving = archive(third)
+    await vi.waitFor(() => expect(wtMgr.worktree.worktrees.worktreeCleanup.has(third.id)).toBe(true), { interval: 1 })
+    await Promise.all([archiving, purge(third)])
+    expect([existsSync(third.worktree!.path), store.trash.isTrashed(third.id)]).toEqual([false, false])
+  })
+
   it('goes from the archive entry also when its repository is gone, and its changes cannot be counted', async () => {
     const s = await create(true)
     await archive(s, { worktree: 'keep' })
@@ -349,6 +390,15 @@ describe('an agent that archives a session with a worktree (#3468)', () => {
     expect([deleted, kept].map((s) => [wtMgr.table.meta.has(s.id), existsSync(s.worktree!.path)])).toEqual([[false, false], [false, true]])
   })
 
+  it('is not asked about unsaved work in one that git has locked, as it stays', async () => {
+    const parent = await create(false)
+    const child = await childOf(parent)
+    unsaved(child)
+    git(repo, 'worktree', 'lock', child.worktree!.path)
+    expect((await byAgent(parent, child)).text).toContain('is a locked worktree; unlock it first.')
+    expect([wtMgr.table.meta.has(child.id), existsSync(child.worktree!.path)]).toEqual([false, true])
+  })
+
   it('has a clean one deleted with the archive, keeps it when it says so, and is not asked for one another session works in', async () => {
     const parent = await create(false)
     const [clean, kept, shared] = [await childOf(parent), await childOf(parent), await childOf(parent)]
@@ -356,7 +406,7 @@ describe('an agent that archives a session with a worktree (#3468)', () => {
     unsaved(shared)
     expect((await byAgent(parent, clean)).text).toContain('Its worktree is deleted.')
     await byAgent(parent, kept, { worktree: 'keep' })
-    expect((await byAgent(parent, shared)).text).toContain('Its worktree stayed: “helper” works in it.')
+    expect((await byAgent(parent, shared)).text).toContain('Its worktree stayed: it is in use by “helper”.')
     expect([clean, kept, shared].map((s) => existsSync(s.worktree!.path))).toEqual([false, true, true])
   })
 })

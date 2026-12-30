@@ -373,7 +373,7 @@ describe('worktree sessions', () => {
       wtMgr.sessionSettings.rename(helper.id, 'helper')
       await wtRpc('agents.deleteSession', { sessionId: s.id, worktree: 'keep' })
 
-      await expect(start('pr/occupied')).rejects.toThrow(/"helper" working in it/)
+      await expect(start('pr/occupied')).rejects.toThrow(/is in use by “helper”/)
       expect(existsSync(s.worktree!.path)).toBe(true)
     })
 
@@ -435,7 +435,7 @@ describe('worktree sessions', () => {
       const s = await archived('pr/mine')
       store.projects.addProject({ id: 'mine', path: s.worktree!.path, name: 'Mine', trusted: true })
 
-      await expect(start('pr/mine')).rejects.toThrow(/is the project "Mine"/)
+      await expect(start('pr/mine')).rejects.toThrow(/is the project “Mine”/)
       expect(existsSync(s.worktree!.path)).toBe(true)
     })
 
