@@ -64,6 +64,19 @@ describe('OpenCode 2, which has another agent protocol (#3397)', () => {
     expect(new Set(cli.ran)).toEqual(new Set(['--version']))
   })
 
+  it('version 1, installed after the refusal, is taken at the next check and the next start', async () => {
+    cli.version = '2.0.0'
+    const profile = openCodeProfile()
+    expect((await profile.detect()).installed).toBe(false)
+    cli.version = '1.20.0'
+    expect((await profile.detect()).installed).toBe(true)
+    cli.version = '2.0.0'
+    const other = openCodeProfile()
+    await expect(other.launch({ cwd: '/work' })).rejects.toThrow(NOT_YET)
+    cli.version = '1.20.0'
+    expect(await other.launch({ cwd: '/work' })).not.toBeNull()
+  })
+
   it('a session is not switched to it, and keeps its conversation', async () => {
     cli.version = 'opencode v2.6.7'
     const { adapters, mgr } = managerWorld()

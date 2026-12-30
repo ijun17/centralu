@@ -26,7 +26,9 @@ export function openCodeDetection({ name, label }: ToolDescriptor, authFile: str
   setup.detected(READY)
   const signedIn = () => realOs().files.promises.readFile(authFile, 'utf8').then(signedInWays, () => [])
   const refuseVersion2 = async () => {
-    if (isVersion2(await version())) throw new Error(NOT_VERSION_2)
+    if (!isVersion2(await version())) return
+    kept.forget()
+    throw new Error(NOT_VERSION_2)
   }
   const detect = async (): Promise<DetectResult> => {
     const missing = findOpenCode() ? await refuseVersion2().then(() => null, errorMessage) : 'OpenCode not found (npm i -g opencode-ai)'
