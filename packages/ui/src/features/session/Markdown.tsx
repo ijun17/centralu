@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm'
 import { useCapability } from '../../app/PlatformProvider.jsx'
 import { contextMenu } from '../../components/contextMenu.js'
 import { Modal } from '../../components/Modal.jsx'
+import { WebLink } from '../../components/WebLink.jsx'
 import { useStore } from '../../store/store.js'
 import { requestViewerJump } from '../viewer/jump.js'
 import { isImageLinkPath, localLinkPath, parseFileRef, parseMarkdownFileRef, type FileRef } from './filePath.js'
@@ -93,22 +94,9 @@ export const MarkdownBlock = memo(function MarkdownBlock({
         a: ({ node: _node, href, children, ...props }) => {
           if (typeof href === 'string' && /^(https?:|mailto:)/i.test(href)) {
             return (
-              <a
-                {...props}
-                href={href}
-                target="_blank"
-                rel="noreferrer noopener"
-                onClick={(e) => {
-                  const platform = useStore.getState().platform
-                  if (!platform) return
-                  e.preventDefault()
-                  void platform.system.openUrl(href).catch((err: unknown) =>
-                    useStore.getState().setToast(`Could not open the link: ${errorMessage(err)}`),
-                  )
-                }}
-              >
+              <WebLink {...props} href={href}>
                 {children}
-              </a>
+              </WebLink>
             )
           }
           if (typeof href === 'string') {

@@ -451,6 +451,26 @@ Don’t:
 
 Drawn by: design-system.md §8, design-system.md §11.
 
+## WebLink
+
+`packages/ui/src/components/WebLink.tsx`
+
+A link to a page on the web: `WebLink`, its words naming the site
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `children` | See limit resets on example.com, example.com |  |  |
+| `href` |  |  | The page. It opens in the browser, and a toast says why when it cannot |
+| `className` |  |  | The look of the text around it; a reply’s links take theirs from the reply |
+
+Do:
+- The words name the site the person leaves for (design-system.md §11)
+
+Don’t:
+- A plain link with a word that names no site: when the page cannot open, nothing says so (design-system.md §11)
+
+Drawn by: design-system.md §11.
+
 ## InboxPanel, InboxHeader, InboxPane
 
 `packages/ui/src/features/inbox/InboxPanel.tsx`

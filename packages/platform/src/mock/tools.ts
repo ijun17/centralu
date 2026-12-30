@@ -16,6 +16,7 @@ export class ToolsMock {
       mark: 'C',
       install: 'npm i -g @anthropic-ai/claude-code',
       login: 'claude auth login',
+      limitResetsPage: { name: 'claude.ai', url: 'https://claude.ai/settings/usage' },
       installed: true,
       loggedIn: true,
       detail: 'mock 2.1.0',
