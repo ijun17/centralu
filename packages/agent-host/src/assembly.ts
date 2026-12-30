@@ -1,4 +1,4 @@
-import { APP_VERSION, PROTOCOL_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
+import { APP_VERSION, MIN_SUPPORTED_VERSION, PROTOCOL_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
 import { sweepSecrets } from './dev-services/secret-files.js'
 import type { Store } from './dev-services/store.js'
@@ -130,7 +130,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
   const { store, launch } = deps
   const linked = mgr.machines.host({
     store,
-    hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: deps.build === 'dev' },
+    hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: deps.build === 'dev', oldest: MIN_SUPPORTED_VERSION },
     push: deps.events,
     terminal: deps.screens,
     log: (line) => console.error(line),

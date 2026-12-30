@@ -29,6 +29,7 @@ export const MachineSide = z.object({
   version: z.string(),
   protocolVersion: z.number().int(),
   dev: z.boolean().default(false),
+  oldest: z.string().optional().catch(undefined),
 })
 export type MachineSide = z.infer<typeof MachineSide>
 
@@ -40,7 +41,6 @@ export const MachineVersions = z.object({
   remote: MachineSide,
   older: z.enum(['hub', 'remote']).nullable(),
   compatible: z.boolean(),
-  sameChannel: z.boolean().default(true),
   accepted: z.boolean().default(false),
 })
 export type MachineVersions = z.infer<typeof MachineVersions>

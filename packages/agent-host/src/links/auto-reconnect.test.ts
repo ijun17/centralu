@@ -180,8 +180,8 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     await remote.server.close()
     await eventually(() => hub.row().status === 'unreachable')
     expect(hub.row().error).toMatch(/; reconnecting$/)
-    expect(hub.links.get('m1')!.waitsForPerson).toBe(false)
-    await eventually(() => hub.links.get('m1')!.waitsForPerson)
+    expect(hub.links.get('m1')!.down.waitsForPerson).toBeUndefined()
+    await eventually(() => hub.links.get('m1')!.down.waitsForPerson === true)
   })
 
   it('stays down after the redials fail: the link says so, closes the forward and waits for Connect', async () => {
@@ -207,11 +207,11 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     })
     const machine = hub.links.get('m1')!
     expect(hub.row().status).toBe('connecting')
-    expect(machine.waitsForPerson).toBe(false)
+    expect(machine.down.waitsForPerson).toBeUndefined()
     await eventually(() => hub.row().status === 'connected')
-    expect(machine.waitsForPerson).toBe(false)
+    expect(machine.down.waitsForPerson).toBeUndefined()
     hub.tunnel().drop()
-    expect(machine.waitsForPerson).toBe(true)
+    expect(machine.down.waitsForPerson).toBe(true)
   })
 
   it('turned off while connected, it stays connected, and a later drop is not retried', async () => {

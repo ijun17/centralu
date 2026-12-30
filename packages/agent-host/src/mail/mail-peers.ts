@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { NOT_REACHABLE } from '../links/machine-reach.js'
 import { isObj } from '../kernel/json-value.js'
 import { sessionAddress } from '../kernel/address.js'
+import type { DownReason } from '../kernel/across-fact.js'
 import type { AcrossPeers } from './across-core.js'
 import { entryOf, type FoundEntry } from './find.js'
 import { startingHub } from '../links/starting-hub.js'
@@ -14,8 +15,7 @@ type Machine = {
   id: string
   name: string
   reachable: boolean
-  readonly waitsForPerson?: boolean
-  readonly whyDown?: string | null
+  readonly down?: DownReason
   call(method: string, params: unknown): Promise<unknown>
   lastKnown(kind: 'sessions' | 'projects'): unknown[] | null
   takesMail?: boolean | undefined

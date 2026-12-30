@@ -1,3 +1,5 @@
+import type { MachineVersions } from './machines.js'
+
 export function isNewerVersion(a: string, b: string): boolean {
   const [coreA, preA] = split(String(a))
   const [coreB, preB] = split(String(b))
@@ -46,9 +48,18 @@ const LOCAL_BUILD =
 
 export const MIN_SUPPORTED_VERSION = '0.1.0-beta.115'
 
-export function isSupportedVersion(v: string): boolean {
-  if (!/^\d+\.\d+\.\d+/.test(v) || v.startsWith('0.0.0')) return true
-  return !isNewerVersion(MIN_SUPPORTED_VERSION, releaseOf(v))
+export const saysNoRelease = (v: string): boolean => !/^\d+\.\d+\.\d+/.test(v) || v.startsWith('0.0.0')
+
+export function isSupportedVersion(v: string, oldest = MIN_SUPPORTED_VERSION): boolean {
+  if (saysNoRelease(v)) return true
+  return !isNewerVersion(oldest, releaseOf(v))
+}
+
+export function versionHold({ hub, remote }: Pick<MachineVersions, 'hub' | 'remote'>): { side: 'hub' | 'remote'; minimum: string | null } | null {
+  if (hub.protocolVersion !== remote.protocolVersion) return { side: hub.protocolVersion < remote.protocolVersion ? 'hub' : 'remote', minimum: null }
+  const oldest = hub.oldest ?? MIN_SUPPORTED_VERSION
+  if (!isSupportedVersion(remote.version, oldest)) return { side: 'remote', minimum: oldest }
+  return remote.oldest && !isSupportedVersion(hub.version, remote.oldest) ? { side: 'hub', minimum: remote.oldest } : null
 }
 
 export function isLocalBuildVersion(v: string | null | undefined): boolean {

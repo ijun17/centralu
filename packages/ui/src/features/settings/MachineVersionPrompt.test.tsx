@@ -21,7 +21,6 @@ function row(versions: Partial<MachineVersions>, over: Partial<MachineInfo> = {}
     remote: { version: '0.1.0-beta.44', protocolVersion: 1, dev: false },
     older: 'remote',
     compatible: false,
-    sameChannel: true,
     accepted: false,
     ...versions,
   }

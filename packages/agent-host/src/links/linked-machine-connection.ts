@@ -9,7 +9,6 @@ import { Qualifier, type MailTerms } from './qualifier.js'
 import { RemoteClient, linkAuth, type RemoteHello, type RemoteRefusal } from './remote-client.js'
 import { dataDirError, shimNames, type Endpoint, type Tunnel } from './tunnel.js'
 import { isNoAnswer } from './away.js'
-import { reachOf } from './machine-reach.js'
 import { AlreadyLinked, claimComputer } from './same-computer.js'
 import { SessionMirror } from './session-mirror.js'
 
@@ -194,7 +193,7 @@ export class LinkedMachineConnection {
       logon: this.logon,
       handover: this.handover,
       autoReconnect: this.autoReconnect,
-      reach: reachOf(this),
+      reach: this.reachable ? { reachable: true } : { reachable: false, ...(this.waitsForPerson ? { waitsForPerson: true } : {}) },
     }
   }
 
@@ -498,7 +497,7 @@ export class LinkedMachineConnection {
 
   private async onHello(client: RemoteClient, h: RemoteHello): Promise<void> {
     if (this.socket !== client) return
-    if (h.build && !this.steps.admits({ version: h.build.version, protocolVersion: h.build.protocolVersion, dev: h.build.commit === 'dev' })) return
+    if (h.build && !this.steps.admits({ version: h.build.version, protocolVersion: h.build.protocolVersion, oldest: h.build.oldest, dev: h.build.commit === 'dev' })) return
     await this.readLists(client)
     if (this.socket !== client || !client.connected) return
     clearTimeout(this.stableTimer)

@@ -294,7 +294,7 @@ describe('the hub serves a linked machine’s app views (security.md §6.10)', (
   it('a machine the person disconnected: the view tells the person where to connect it', async () => {
     const remote = machine({ 'p1/board ui://board/main': { html: '<p>b</p>' } })
     const id = `m1.${remote.views.open(BOARD, 'ui://board/main').instanceId}`
-    const h = await hub(Object.assign(remote.m, { reachable: false, waitsForPerson: true }))
+    const h = await hub(Object.assign(remote.m, { reachable: false, down: { waitsForPerson: true } }))
     const err = await h.views.frame({ app: HUB_BOARD, instanceId: id, hostOrigin: HOST_ORIGIN }).catch((e: unknown) => e)
     expect(err).toMatchObject({ message: `${remote.m.name} is not connected. Connect it in Settings → Machines, then try again.`, data: { machine: 'm1' } })
   })
