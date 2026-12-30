@@ -29,6 +29,7 @@ const CannotOpen = z.enum(['conversation', 'folder']).optional().catch(undefined
 
 export const sessionsResults = {
   'agents.createSession': SessionInfo.extend({ worktreeBase: z.string().optional() }),
+  'agents.startForHub': SessionInfo.extend({ note: z.string().optional() }),
   'agents.send': z.object({ ok: z.literal(true) }),
   'agents.sent': z.object({ seq: z.number().nullable() }),
   'agents.respondApproval': z.object({ ok: z.literal(true), used: z.boolean().default(true) }),

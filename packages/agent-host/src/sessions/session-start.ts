@@ -49,6 +49,8 @@ export type SessionStartsOwn = {
   readonly worktree: Pick<SessionWorktree, 'worktrees'>
 }
 
+export type StartingHub = Parameters<typeof recordStartingHub>[2]
+
 type NewSession = Omit<CreateSessionParams, 'projectId' | 'tool'> & {
   projectId: string | null
   tool: ToolName | null
@@ -60,9 +62,11 @@ type NewSession = Omit<CreateSessionParams, 'projectId' | 'tool'> & {
   askedBy?: string
   startTexts?: HookPart[]
   lsp?: boolean
+  level?: number
+  setupProblems?: string[]
   onSetupProblems?: (problems: string[]) => void
   onWorktreeBase?: (note: string) => void
-  startedByHub?: Parameters<typeof recordStartingHub>[2]
+  startedByHub?: StartingHub
 }
 
 type BringUp = {
@@ -166,7 +170,7 @@ export class SessionStarts {
     const start: StartInFlight = { projectId: params.projectId, cwd: params.cwd, row: info, early: [] }
     this.host.starting.set(id, start)
     let worktree: Worktree | null = null
-    let setupProblems: string[] = []
+    let setupProblems = params.setupProblems ?? []
     let branchWasThere = false
     let fallbackBase: string | null = null
     if (params.worktree && params.projectId) {
@@ -189,7 +193,7 @@ export class SessionStarts {
       Object.assign(info, { worktree, folder: cwd, parentSessionId: params.askedBy ?? null, name, autoNamed: !params.worktreeBranch })
     }
 
-    info.level = from ? (from.level ?? null) : levelAtStart(info, this.host.meta)
+    info.level = from ? (from.level ?? null) : params.level ?? levelAtStart(info, this.host.meta)
     if ((params.personsPick || from?.starred) && !isAssistantKind(info.kind)) info.starred = true
 
     let handle: SessionHandle
@@ -205,6 +209,7 @@ export class SessionStarts {
         kind: info.kind,
         appId: info.appId ?? null,
         askedBy: info.askedBy ?? null,
+        startedFromHub: info.startedFromHub === true,
         ...(params.lsp !== undefined ? { lsp: params.lsp } : {}),
       })
       handle = await this.bringUp(info, {
@@ -254,7 +259,7 @@ export class SessionStarts {
       }
     }
     for (const e of start.early) this.own().events.onEvent(e)
-    if (worktree && setupProblems.length) {
+    if (setupProblems.length) {
       this.own().events.onEvent({
         type: 'notice',
         sessionId: id,

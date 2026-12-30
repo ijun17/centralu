@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { cloneOfOrigin } from './place-copy.js'
 
 describe('how a place gets its project', () => {
-  it('sends an http(s) origin without its user or token and shows the repository by its key alone, so no answer carries a credential', () => {
+  it('sends an http(s) origin without its user or token', () => {
     const copy = cloneOfOrigin({ isRepo: true, origin: 'https://me:ghp_secret@github.com/me/app.git' })
-    expect(copy).toEqual({ git: 'https://github.com/me/app.git', key: 'github.com/me/app' })
+    expect(copy).toEqual({ git: 'https://github.com/me/app.git' })
     expect(JSON.stringify(copy)).not.toContain('ghp_secret')
   })
 

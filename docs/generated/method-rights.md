@@ -229,6 +229,7 @@ With the limited credential: refused, never a card: the person's own answers and
 
 With the limited credential: refused: a hub linked to this host calls it, with the token.
 
+- `agents.startForHub`
 - `host.appCall`
 - `host.appCancel`
 - `host.appNotice`

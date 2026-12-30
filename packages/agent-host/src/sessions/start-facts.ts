@@ -23,10 +23,13 @@ export type StartTexts = {
   startOtherTool(error: string, others: readonly string[], assistant: boolean): string
   startSettingRemedy(difficulty: string): string
   startSettingRefused(error: string, difficulty: string): string
+  startLastUsedRemedy: string
+  startLastUsedRefused(error: string, on?: 'model' | 'effort'): string
   startCannotTake(label: string, detail: string): string
   noSessionCreated: string
   couldNotStart(fact: StartFailed): string
   worktreeSetup(problems: readonly string[]): string
+  placeNote(fact: { git: string; branch: string; base: string; notPushed?: string }): string
 }
 
 export function taskMailOf(r: { taskMail?: string }): string {
@@ -53,14 +56,7 @@ export type RemoteStartTexts = {
   noLinks: string
   noMachineNamed(machine: string): string
   noMail(machine: string): string
-  notMade(tool: string, machine: string, said: AcrossFact): string
-  notStarted(machine: string, said: AcrossFact): string
-  modelUnchecked(machine: string, model?: string, effort?: string): string
-  lspNotPassed(machine: string): string
-  machinePicks(machine: string): string
+  notStarted(said: AcrossFact): string
   cannotCopy(machine: string, why: CannotCopy): string
-  cloneFailed(machine: string, key: string, cause: string): string
-  placeNote(key: string, branch: string, base: string): string
-  away(machine: string, said: AcrossFact): string
   taskRefused(said: AcrossFact): string
 }

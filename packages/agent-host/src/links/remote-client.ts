@@ -1,5 +1,5 @@
 import WebSocket from 'ws'
-import { CANCEL_CALL_METHOD, HANDSHAKE_TIMEOUT_MS, errorMessage, HostBuild, PROTOCOL_VERSION, ProtocolError, ProtocolErrorCode, SHOWS_MINIAPP_NAMES, secretFlags, type SecretFlag, miniappMethodName, parseServerFrame, type HostHandover, type HostLogon } from '@cc/protocol'
+import { CANCEL_CALL_METHOD, HANDSHAKE_TIMEOUT_MS, callBudgetMs, errorMessage, HostBuild, PROTOCOL_VERSION, ProtocolError, ProtocolErrorCode, SHOWS_MINIAPP_NAMES, secretFlags, type SecretFlag, miniappMethodName, parseServerFrame, type HostHandover, type HostLogon } from '@cc/protocol'
 import { CREDENTIAL_FILE_UNREADABLE, proofNonce, provesCredential, provesToken } from '../transport/host-proof.js'
 import { verifierOf } from '../lifecycle/serve-credentials.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -188,7 +188,7 @@ export class RemoteClient {
         ws.send(JSON.stringify({ kind: 'rpc', id: String(this.nextId++), method: CANCEL_CALL_METHOD, params: { id } }))
       } catch {}
     }
-    const within = this.opts.callTimeoutMs ?? timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS
+    const within = this.opts.callTimeoutMs ?? timeoutMs ?? Math.max(callBudgetMs(method), DEFAULT_CALL_TIMEOUT_MS)
     const answer = this.pending.wait(id, within, () => {
       withdraw()
       return rpcError(`The machine did not answer ${method} in time`, 'internal', { retryable: true, data: { reason: 'no_answer', within } })

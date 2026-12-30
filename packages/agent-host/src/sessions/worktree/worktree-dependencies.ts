@@ -39,6 +39,8 @@ export async function installCommand(worktreeCwd: string): Promise<string | null
   return manager.name === 'yarn' && (await exists(join(worktreeCwd, '.yarnrc.yml'))) ? 'yarn install --immutable' : manager.install
 }
 
+export const NO_TIME_LEFT = "as the worktree's setup had no time left"
+
 export async function prepareWorktreeDependencies(
   projectCwd: string,
   worktreeCwd: string,
@@ -53,7 +55,7 @@ export async function prepareWorktreeDependencies(
   const timeoutMs = Math.min(INSTALL_TIMEOUT_MS, until - COPY_RESERVE_MS - Date.now())
   if (timeoutMs <= 0) {
     const copied = await copyWorktreeDependencies(projectCwd, worktreeCwd)
-    return [`dependencies: not installed, as the worktree's setup had no time left; ${copied ? "copied the project's node_modules instead" : `${install} installs them`}`]
+    return [`dependencies: not installed, ${NO_TIME_LEFT}; ${copied ? "copied the project's node_modules instead" : `${install} installs them`}`]
   }
   const bare = await packagesWithoutModules(worktreeCwd)
   const started = Date.now()

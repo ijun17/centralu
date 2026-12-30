@@ -1,14 +1,11 @@
 import type { RemoteStartTexts, StartTexts } from '../start-facts.js'
-import { randomUUID } from 'node:crypto'
-import { displayName, isAssistantKind } from '@cc/protocol'
-import type { LinkedProject, LinkedSessions } from '../../kernel/linked-sessions.js'
+import { displayName, isAssistantKind, type SessionInfo, type StartForHubParams } from '@cc/protocol'
+import type { LinkedSessions } from '../../kernel/linked-sessions.js'
 import type { OrchestratedSession } from '../../kernel/linked-sessions.js'
 import { readJsonObjects } from '../../kernel/json.js'
 import { agentStartGateError } from '../agent-start-gates.js'
 import type { HostValues, SessionCore } from '../session-core.js'
 import type { AskedStart, ChildRunResult, StartOpts, StartPlace } from '../ports.js'
-import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
-import type { ToolQueries } from '../tool-queries.js'
 import type { ToolRegistry } from '../tool-registry.js'
 import type { SessionsModules } from '../other-modules.js'
 import { cloneOfOrigin, type PlaceCopy } from './place-copy.js'
@@ -21,7 +18,6 @@ export type RemoteAgent = {
   name: string
   tool: string
   project: string
-  worktree?: string
   startedAt: number
 }
 
@@ -30,14 +26,11 @@ const LEGACY = ['owed', 'whose', 'given', 'queued', 'sent', 'turn'] as const
 
 export type LinkedEvent = { type: string; sessionId?: unknown; machineId?: unknown; to?: unknown }
 
-export type RemoteAgentsHost = Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> & Pick<HostValues, 'linkedReader'> & { readonly remoteTexts: RemoteStartTexts; readonly startTexts: StartTexts }
+export type RemoteAgentsHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & Pick<HostValues, 'linkedReader'> & { readonly remoteTexts: RemoteStartTexts; readonly startTexts: StartTexts }
 
 export type RemoteAgentsOwn = {
-  readonly toolQueries: Pick<ToolQueries, 'sameModelFor'>
   readonly toolRegistry: Pick<ToolRegistry, 'defaultToolFor'>
 }
-
-type Target = { project: LinkedProject } | { placeOf: { id: string; name: string }; copy: Extract<PlaceCopy, { git: string }>; branch: string }
 
 type Start = Pick<StartOpts, 'task' | 'tool' | 'model' | 'effort' | 'difficulty' | 'name' | 'lsp'> & AskedStart
 
@@ -47,7 +40,7 @@ export class RemoteAgents {
   constructor(
     private readonly host: RemoteAgentsHost,
     private readonly own: () => RemoteAgentsOwn,
-    private readonly modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects'>,
+    private readonly modules: () => Pick<SessionsModules, 'mail' | 'projects'>,
   ) {}
 
   private get texts(): RemoteStartTexts {
@@ -84,95 +77,52 @@ export class RemoteAgents {
     return moving.map((r) => r.sessionId)
   }
 
-  async start(callerId: string, opts: Start & { machine?: string }, place: StartPlace): Promise<ChildRunResult> {
-    return this.startOn(callerId, { ...opts, machine: opts.machine?.trim() || (place.there?.machine ?? '') }, place)
-  }
-
   archived(sessionId: string): void {
     this.forget(sessionId)
   }
 
-  private async startOn(callerId: string, opts: Start & { machine: string }, place: StartPlace): Promise<ChildRunResult> {
+  async start(callerId: string, opts: Start & { machine?: string }, place: StartPlace): Promise<ChildRunResult> {
+    const refused = (error: string): ChildRunResult => ({ ok: false, error })
     const caller = this.host.meta.get(callerId)
     const reader = this.host.linkedReader()
-    if (!reader) return { ok: false, error: this.texts.noLinks }
-    const machine = reader.machineNamed(opts.machine)
-    if (!machine) return { ok: false, error: this.texts.noMachineNamed(opts.machine) }
-    if (!caller) return { ok: false, error: this.host.startTexts.askerGone }
+    if (!reader) return refused(this.texts.noLinks)
+    const named = opts.machine?.trim() || (place.there?.machine ?? '')
+    const machine = reader.machineNamed(named)
+    if (!machine) return refused(this.texts.noMachineNamed(named))
+    if (!caller) return refused(this.host.startTexts.askerGone)
     const gated = place.here && agentStartGateError(this.host, this.modules, callerId, place.here.id)
-    if (gated) return { ok: false, error: gated }
-    let found: { project: LinkedProject } | { placeOf: { id: string; name: string }; copy: Extract<PlaceCopy, { git: string }> }
-    if (place.there) found = { project: place.there }
-    else if (place.here) {
-      const copy = cloneOfOrigin(await this.modules().projects.files.projectRemote(place.here.id))
-      if ('cannot' in copy) return { ok: false, error: this.texts.cannotCopy(machine.name, copy.cannot) }
-      const away = (await reader.projects({ machineId: machine.id })).away.find((a) => a.machineId === machine.id)
-      if (away) return { ok: false, error: this.texts.away(machine.name, away.said) }
-      found = { placeOf: place.here, copy }
-    } else return { ok: false, error: caller.projectId ? this.host.startTexts.startProjectGone(false) : this.texts.machineNeedsProject(isAssistantKind(caller.kind)) }
-    if (!this.modules().mail.view.linkedMail) return { ok: false, error: this.texts.noMail(machine.name) }
-    const shown = 'project' in found ? found.project : { ...found.placeOf, defaultTool: this.own().toolRegistry.defaultToolFor(found.placeOf.id) }
-    const tool = opts.tool ?? shown.defaultTool ?? caller.tool
-    const label = this.host.adapters.get(tool)?.descriptor.label ?? tool
-    const remembered = opts.model && place.here ? this.host.store.projects.projectToolDefaults(place.here.id)[tool] : undefined
-    const same = await this.own().toolQueries.sameModelFor(opts, tool)
-    const { model, effort, fellBack } = agentChoice(
-      opts, remembered, this.modules().preferences.store.uiPreferences().agentModels?.[tool], label, this.texts.machinePicks(machine.name), same,
-    )
-    const given = givenAgentName(opts.name)
-    const siblings = [...this.records().filter((r) => r.callerId === callerId).map((r) => r.name), ...[...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name)]
-    const basis = given ?? distinguishingText(opts.task, siblings)
-    const target: Target = 'placeOf' in found ? { ...found, branch: agentBranch(basis, randomUUID()) } : found
-    const branch = 'branch' in target ? target.branch : undefined
-    const name = given ?? agentName(basis)
-    return this.makeChild(callerId, opts, { machine, target, tool, ...(name ? { name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fellBack ? { fellBack } : {}), ...(branch ? { branch } : {}) }, reader)
-  }
-
-  private async projectThere(target: Target, machine: { id: string; name: string }, reader: LinkedSessions): Promise<{ project: LinkedProject; placeNote?: string } | { error: string }> {
-    if ('project' in target) return { project: target.project }
-    const { placeOf, copy, branch } = target
-    const made = await reader.makePlace(machine.id, { project: { id: placeOf.id, name: placeOf.name }, git: copy.git, branch })
-    if (!made.ok) return { error: made.said.fact === 'failed' ? this.texts.cloneFailed(machine.name, copy.key, made.said.cause) : this.texts.notStarted(machine.name, made.said) }
-    return { project: made.project, placeNote: this.texts.placeNote(copy.key, branch, made.base) }
-  }
-
-  private async makeChild(
-    callerId: string,
-    opts: Start,
-    c: {
-      machine: { id: string; name: string }; target: Target; tool: string; name?: string; model?: string; effort?: string; branch?: string
-      fellBack?: string
-    },
-    reader: LinkedSessions,
-  ): Promise<ChildRunResult> {
-    const { machine, tool, name, model, effort, fellBack, branch } = c
-    const at = await this.projectThere(c.target, machine, reader)
-    if ('error' in at) return { ok: false, error: at.error }
-    const made = await reader.createSession(at.project, {
-      tool: tool,
-      ...(name ? { name } : {}),
-      ...(opts.startTexts ? { startTexts: opts.startTexts } : {}),
-      ...(model ? { model } : {}),
-      ...(effort ? { effort } : {}),
-    })
-    if (!made.ok) return { ok: false, error: this.texts.notMade(tool, machine.name, made.said) }
-    const rec: RemoteAgent = {
-      sessionId: made.sessionId, callerId, machineId: machine.id, machine: machine.name, name: made.name, tool,
-      project: at.project.name, ...(branch ? { worktree: branch } : {}), startedAt: Date.now(),
-    }
-    this.save([...this.records(), rec])
-    this.owned(rec.sessionId, callerId)
+    if (gated) return refused(gated)
+    const where = place.there ? { projectId: place.there.id } : place.here ? await this.placeOf(place.here, caller) : null
+    if (!where) return refused(caller.projectId ? this.host.startTexts.startProjectGone(false) : this.texts.machineNeedsProject(isAssistantKind(caller.kind)))
+    if ('cannot' in where) return refused(this.texts.cannotCopy(machine.name, where.cannot))
     const mail = this.modules().mail.view.linkedMail
-    if (!mail) return { ok: false, error: this.texts.noMail(machine.name) }
-    const sent = await mail.send(callerId, rec.sessionId, opts.task)
-    if (!sent.ok) return { ok: false, error: this.texts.taskRefused(sent.said) }
-    const notes = [
-      fellBack ?? '',
-      at.placeNote ?? '',
-      model || effort ? this.texts.modelUnchecked(machine.name, model, effort) : '',
-      opts.lsp ? this.texts.lspNotPassed(machine.name) : '',
-    ].filter(Boolean).join('; ')
-    return { ok: true, state: 'working', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, taskMail: sent.messageId, ...(notes ? { notice: notes } : {}) }
+    if (!mail) return refused(this.texts.noMail(machine.name))
+    const { task, tool, model, effort, difficulty, lsp, name } = opts
+    const siblings = [...this.records().filter((r) => r.callerId === callerId), ...[...this.host.meta.values()].filter((s) => s.askedBy === callerId)].map((s) => s.name)
+    const made = await reader.startAgent(machine.id, {
+      where,
+      asked: { task, tool, model, effort, difficulty, lsp, name },
+      caller: { tool: caller.tool, siblings, assistant: isAssistantKind(caller.kind) },
+      ...(place.here && place.here.id === caller.projectId && caller.level ? { level: caller.level + 1 } : {}),
+      startTexts: opts.startTexts ?? [],
+    })
+    if (!made.ok) return refused(this.texts.notStarted(made.said))
+    const { sessionId, note } = made
+    this.save([...this.records(), { sessionId, callerId, machineId: machine.id, machine: machine.name, name: made.name, tool: made.tool, project: (place.there ?? place.here)?.name ?? '', startedAt: Date.now() }])
+    this.owned(sessionId, callerId)
+    const sent = await mail.send(callerId, sessionId, task)
+    if (!sent.ok) return refused(this.texts.taskRefused(sent.said))
+    return { ok: true, state: 'working', sessionId, sessionName: made.name, tool: made.tool, taskMail: sent.messageId, ...(note ? { notice: note } : {}) }
+  }
+
+  private async placeOf(project: { id: string; name: string }, caller: Readonly<SessionInfo>): Promise<StartForHubParams['where'] | Extract<PlaceCopy, { cannot: unknown }>> {
+    const copy = cloneOfOrigin(await this.modules().projects.files.projectRemote(project.id))
+    if ('cannot' in copy) return copy
+    const { projects } = this.host.store
+    const callerBranch = project.id === caller.projectId ? caller.worktree?.branch : undefined
+    const trunk = projects.worktreeTrunk(project.id) ?? undefined
+    const settings = { defaultTool: this.own().toolRegistry.defaultToolFor(project.id), defaultModels: projects.projectToolDefaults(project.id), worktreeSetup: projects.worktreeSetup(project.id) }
+    return { place: { project, git: copy.git, callerBranch, trunk, settings } }
   }
 
   observe(e: LinkedEvent): void {
