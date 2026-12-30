@@ -127,9 +127,9 @@ const FOR_THE_MODEL = /^(Async agent launched successfully|\[Subagent hand-back\
 
 export const AGENT_REPORT_NOT_RECORDED = "the agent's report is not in this record"
 
-function agentResult(e: Extract<NormalizedEvent, { type: 'tool_result' }>, agents: ReadonlySet<string>): NormalizedEvent {
-  if (!agents.has(e.callId) && !FOR_THE_MODEL.test(e.output ?? e.summary)) return e
-  return toolResultEvent(HISTORY_SESSION, e.callId, e.ok, '', AGENT_REPORT_NOT_RECORDED)
+function resultLines(e: NormalizedEvent, agents: ReadonlySet<string>): HistoryMessage[] {
+  if (e.type !== 'tool_result' || (!agents.has(e.callId) && !FOR_THE_MODEL.test(e.output ?? e.summary))) return historyEvents([e])
+  return historyEvents([toolResultEvent(HISTORY_SESSION, e.callId, e.ok, '', AGENT_REPORT_NOT_RECORDED)]).map((h) => ({ ...h, standIn: true }))
 }
 
 const INTERRUPT_LINE = /^\[Request interrupted by user( for tool use)?\]$/
@@ -140,7 +140,7 @@ function userLines(message: AssistantBody, agents: ReadonlySet<string>, { id, bo
   const text = cli || INTERRUPT_LINE.test(raw) ? '' : stripInjectedBlocks(raw)
   const out: HistoryMessage[] = text ? [{ role: 'user', text, id }] : []
   const events = userEvents({ message }, HISTORY_SESSION)
-  out.push(...historyEvents(events.map((e) => (e.type === 'tool_result' ? agentResult(e, agents) : e))))
+  out.push(...events.flatMap((e) => resultLines(e, agents)))
   return out
 }
 

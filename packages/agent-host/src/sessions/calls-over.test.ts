@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackgroundTask, NormalizedEvent, StoredMessage } from '@cc/protocol'
 import type { HistoryMessage } from '../adapters/contract.js'
+import { SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { temporaryFolder } from '../adapters/frames/replay.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { CUT, END, callsIn, callsOf } from './calls-over.test-helpers.js'
@@ -49,6 +50,14 @@ describe('what the host takes for the end of a call (#3426)', () => {
     expect(w.calls()).toEqual(['before runs', 'after runs'])
     w.emits({ type: 'error', sessionId: w.id, error: { code: 'internal', message: 'You reached your limit', retryable: true } })
     expect(w.calls()).toEqual(['before runs', 'after runs', `before ${CUT}`, `after ${CUT}`])
+    await w.mgr.tenure.disposeAll()
+  })
+
+  it('a turn that failed for want of capacity closes its call, though Centralu tries that turn again', async () => {
+    const w = await open()
+    w.emits(call(w.id, 'c1'), { type: 'error', sessionId: w.id, error: { code: 'internal', message: 'at capacity', retryable: true, data: { reason: SERVER_OVERLOADED } } })
+    expect(w.mgr.table.meta.get(w.id)!.state).toBe('working')
+    expect(w.calls()).toEqual(['c1 runs', `c1 ${CUT}`])
     await w.mgr.tenure.disposeAll()
   })
 

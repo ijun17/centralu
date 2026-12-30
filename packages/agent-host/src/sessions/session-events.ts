@@ -87,7 +87,7 @@ export class SessionEvents {
     const e = this.admit(raw, from)
     if (e === null) return
     if (this.opensAskedTurn(e)) this.onEvent({ type: 'state_change', sessionId: e.sessionId, state: 'working' })
-    this.endsCalls(e)
+    this.endsCalls(raw)
     if (e.type === 'state_change' && e.state === 'working') {
       const started = this.host.handles.get(e.sessionId)?.turnStartInputs?.()
       if (Array.isArray(started)) this.turnStarts.opened(e.sessionId, started, this.host.meta.get(e.sessionId)?.turnBy ?? null)

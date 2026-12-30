@@ -830,9 +830,9 @@ describe('catching up on a conversation continued outside', () => {
     const agent: HistoryEvent = { type: 'tool_call', sessionId: '', callId: 'tu9', summary: { tool: 'Agent', title: 'Review', paths: [] } }
     const rows = await catchUp(
       [agent, toolCall('tu10', 'ls'), toolResult('tu10', 'a.txt')],
-      [recorded(agent), recorded(toolResult('tu9', 'launched')), recorded(toolCall('tu10', 'ls')), recorded(toolResult('tu10', 'a.txt'))],
+      [recorded(agent), { ...recorded(toolResult('tu9', 'launched')), standIn: true }, recorded(toolCall('tu10', 'ls')), recorded(toolResult('tu10', 'a.txt'))],
     )
-    expect(rows).toEqual(['List the files', 'Let me look', 'tool_call:tu9', 'tool_call:tu10', 'tool_result:tu10', 'cut:tu9', 'tool_result:tu9'])
+    expect(rows).toEqual(['List the files', 'Let me look', 'tool_call:tu9', 'tool_call:tu10', 'tool_result:tu10', 'cut:tu9'])
   })
 
   it.each([
