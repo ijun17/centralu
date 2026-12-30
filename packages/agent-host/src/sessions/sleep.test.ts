@@ -46,11 +46,6 @@ describe('the rule, as data', () => {
     expect(sleepDecision({ ...base, supported: false })).toEqual({ sleep: false, why: 'unsupported' })
     expect(sleepDecision({ ...base, live: false })).toEqual({ sleep: false, why: 'not_live' })
   })
-
-  it('reads the override a test starts the host with, and none from anything unreadable', () => {
-    expect(sleepOverrideFrom('2000')).toBe(2000)
-    for (const bad of [undefined, '', '0', 'x']) expect(sleepOverrideFrom(bad)).toBeNull()
-  })
 })
 
 function fakeSessions() {
@@ -128,7 +123,9 @@ describe('the sleeper', () => {
     expect(await sleeper.sweep()).toEqual(['parent'])
   })
 
-  it('follows the setting as it changes: off sleeps nothing, and an override replaces it', async () => {
+  it('follows the setting as it changes: off sleeps nothing, and an override replaces it, unless it is unreadable', async () => {
+    expect(sleepOverrideFrom('2000')).toBe(2000)
+    for (const bad of [undefined, '', '0', 'x']) expect(sleepOverrideFrom(bad)).toBeNull()
     now = 0
     const f = fakeSessions()
     f.add('a')
