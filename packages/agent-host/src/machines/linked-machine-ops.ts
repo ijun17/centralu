@@ -3,7 +3,7 @@ import type { InstalledVersion, MachineAutostartResult, MachineInfo, MachineInst
 import { autostartRemote } from './autostart.js'
 import { installRemote, type InstallResult } from './install.js'
 import { LinkedMachineLife, type LinkInstaller } from './linked-machine-life.js'
-import { compareVersions, mayConnect } from '../links/versions.js'
+import { compareVersions } from '../links/versions.js'
 import { belowFloor, NodeTooOld, switchedSentence, updateNodeSentence } from '../links/node-floor.js'
 import { installVersion, type InstallVersion } from '../links/registry.js'
 import { RemoteClient, linkAuth } from '../links/remote-client.js'
@@ -385,7 +385,7 @@ export class LinkedMachine extends LinkedMachineLife {
   private rollbackPair(): { current: InstalledVersion; previous: InstalledVersion } | string {
     const { current, previous } = this.installed ?? {}
     if (!current || !previous) return `There is no earlier version installed on ${this.name} to go back to`
-    if (!mayConnect(compareVersions(this.deps.hub, { ...this.deps.hub, version: previous.version }, false)))
+    if (!compareVersions(this.deps.hub, { ...this.deps.hub, version: previous.version }, false).compatible)
       return `${this.name} cannot go back to Centralu ${previous.version}: it is older than ${MIN_SUPPORTED_VERSION}, the oldest this computer works with, so the two could no longer connect.`
     return { current, previous }
   }

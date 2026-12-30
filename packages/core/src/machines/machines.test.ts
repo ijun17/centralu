@@ -37,7 +37,6 @@ const versions = (patch: Partial<MachineVersions>): MachineVersions => ({
   remote: { version: '0.1.0-beta.11', protocolVersion: 1, dev: false },
   older: 'remote',
   compatible: true,
-  sameChannel: true,
   accepted: false,
   ...patch,
 })

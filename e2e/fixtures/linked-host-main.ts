@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util'
-import { APP_VERSION, PROTOCOL_VERSION } from '@cc/protocol'
+import { APP_VERSION, MIN_SUPPORTED_VERSION, PROTOCOL_VERSION } from '@cc/protocol'
 import { sweepSecrets } from '../../packages/agent-host/src/dev-services/secret-files.js'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 import { testHost } from '../../packages/agent-host/src/test-host.js'
@@ -81,7 +81,7 @@ const links = new Links({
     if (ssh) return new SshTunnel({ target: ssh.target, remote: record.remote, configFile: ssh.configFile, log: (line) => console.error(line) })
     const direct = directEndpoint(record.sshTarget)
     if (direct) {
-      return new DirectTunnel(() => ({ v: 1, port: direct.port, token, version: APP_VERSION, protocolVersion: direct.protocolVersion, dataDir: '', hostRunning: true }))
+      return new DirectTunnel(() => ({ v: 1, port: direct.port, token, version: MIN_SUPPORTED_VERSION, protocolVersion: direct.protocolVersion, dataDir: '', hostRunning: true }))
     }
     if (!link || record.id !== link.id) {
       return new SshTunnel({ target: record.sshTarget, remote: record.remote, configFile: process.env.CC_LINKED_SSH_CONFIG, log: (line) => console.error(line) })

@@ -46,8 +46,10 @@ const LOCAL_BUILD =
 
 export const MIN_SUPPORTED_VERSION = '0.1.0-beta.115'
 
+export const saysNoRelease = (v: string): boolean => !/^\d+\.\d+\.\d+/.test(v) || v.startsWith('0.0.0')
+
 export function isSupportedVersion(v: string): boolean {
-  if (!/^\d+\.\d+\.\d+/.test(v) || v.startsWith('0.0.0')) return true
+  if (saysNoRelease(v)) return true
   return !isNewerVersion(MIN_SUPPORTED_VERSION, releaseOf(v))
 }
 

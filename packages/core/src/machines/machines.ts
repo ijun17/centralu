@@ -177,10 +177,8 @@ export function versionPrompt(m: Pick<MachineInfo, 'name' | 'status' | 'versions
     text = `${m.name} runs Centralu ${remote} (protocol ${v.remote.protocolVersion}) and this computer runs ${hub} (protocol ${v.hub.protocolVersion}). They cannot talk to each other until ${old.side === 'hub' ? 'this computer' : m.name} is updated.`
   } else if (v.older === 'hub') {
     text = `${m.name} runs Centralu ${remote}, newer than this computer's ${hub}. Update this computer, or ${or}.`
-  } else if (v.older === 'remote') {
-    text = `${m.name} runs Centralu ${remote}, older than this computer's ${hub}${hubRelease === hub ? '' : ` (a local build; ${hubRelease} is what gets installed there)`}. Update it${updateHere ? '' : ' there'}, or ${or}.`
   } else {
-    text = `${m.name} runs Centralu ${remote} and this computer runs ${hub}${v.sameChannel ? '' : ', from another release channel'}. Align them, or ${or}.`
+    text = `${m.name} runs Centralu ${remote}, older than this computer's ${hub}${hubRelease === hub ? '' : ` (a local build; ${hubRelease} is what gets installed there)`}. Update it${updateHere ? '' : ' there'}, or ${or}.`
   }
   return { compatible: v.compatible, minimum, older: v.older, target, remoteCommand, updateHere, text, held, centralu: shims(m).centralu }
 }
