@@ -7,25 +7,27 @@ export function openCodeDb(os: Os): string {
   return join(os.env.get('XDG_DATA_HOME') || join(os.env.home, '.local', 'share'), 'opencode', 'opencode.db')
 }
 
+const TABLES = ['session_v2', 'session'] as const
 const FOLDER_COLUMNS = ['directory', 'path'] as const
 
 export function openCodeRecords(os: Os, db: string, running: () => Promise<boolean>): ToolRecords {
   const form = (p: string) => (os.paths.path.sep === '\\' ? p.replaceAll('\\', '/') : p)
-  const moves = ({ moved }: ToolMoveInput): { column: string; from: string; to: string; n: number }[] | 'no column' => {
+  const moves = ({ moved }: ToolMoveInput): { table: string; column: string; from: string; to: string; n: number }[] | 'no column' => {
     if (!os.files.existsSync(db)) return []
     const conn = os.sqlite.open(db, { readonly: true, fileMustExist: true, timeout: 5000 })
     try {
-      const cols = conn.prepare<[], { name: string }>(`SELECT name FROM pragma_table_info('session')`).all()
-      if (cols.length === 0) return []
-      if (!cols.some((c) => c.name === 'directory')) return 'no column'
-      return FOLDER_COLUMNS.filter((column) => cols.some((c) => c.name === column)).flatMap((column) =>
-        conn
-          .prepare<[], { value: unknown; n: number }>(`SELECT ${column} AS value, count(*) AS n FROM session GROUP BY ${column}`)
-          .all()
-          .flatMap(({ value, n }) => {
-            const to = typeof value === 'string' ? moved(value) : null
-            return to === null || typeof value !== 'string' ? [] : [{ column, from: value, to: form(to), n }]
-          }),
+      const tables = TABLES.map((table) => ({ table, cols: conn.prepare<[], { name: string }>(`SELECT name FROM pragma_table_info('${table}')`).all().map((c) => c.name) })).filter(({ cols }) => cols.length > 0)
+      if (tables.some(({ cols }) => !cols.includes('directory'))) return 'no column'
+      return tables.flatMap(({ table, cols }) =>
+        FOLDER_COLUMNS.filter((column) => cols.includes(column)).flatMap((column) =>
+          conn
+            .prepare<[], { value: unknown; n: number }>(`SELECT ${column} AS value, count(*) AS n FROM ${table} GROUP BY ${column}`)
+            .all()
+            .flatMap(({ value, n }) => {
+              const to = typeof value === 'string' ? moved(value) : null
+              return to === null || typeof value !== 'string' ? [] : [{ table, column, from: value, to: form(to), n }]
+            }),
+        ),
       )
     } finally {
       conn.close()
@@ -36,7 +38,7 @@ export function openCodeRecords(os: Os, db: string, running: () => Promise<boole
     plan: async (input) => {
       const found = moves(input)
       if (found === 'no column') return { lines: [], blocked: `its db (${db}) has no session folders where this Centralu looks for them`, waitsAlone: true }
-      const n = found.filter((m) => m.column === 'directory').reduce((sum, m) => sum + m.n, 0)
+      const n = Math.max(...TABLES.map((table) => found.filter((m) => m.table === table && m.column === 'directory').reduce((sum, m) => sum + m.n, 0)))
       if (found.length === 0) return { lines: [], blocked: null }
       const lines = [`${n} conversation(s) in ${db}`]
       const runs = await running().catch((e: unknown) => `could not tell whether OpenCode runs (${errorMessage(e)})`)
@@ -49,7 +51,7 @@ export function openCodeRecords(os: Os, db: string, running: () => Promise<boole
       const conn = os.sqlite.open(db, { fileMustExist: true, timeout: 5000 })
       try {
         conn.transaction(() => {
-          for (const m of found) conn.prepare(`UPDATE session SET ${m.column} = ? WHERE ${m.column} = ?`).run(m.to, m.from)
+          for (const m of found) conn.prepare(`UPDATE ${m.table} SET ${m.column} = ? WHERE ${m.column} = ?`).run(m.to, m.from)
         }).immediate()
       } finally {
         conn.close()
