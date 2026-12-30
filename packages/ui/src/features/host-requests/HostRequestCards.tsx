@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useStore } from '../../store/store.js'
+import { inFlightKey, useStore } from '../../store/store.js'
 import { Button } from '../../components/Button.jsx'
 import { useFocusReturn } from '../../components/focusReturn.js'
 import { BoundedText } from '../session/BoundedText.jsx'
@@ -11,6 +11,7 @@ export function HostRequestCards() {
   const requests = useStore((s) => s.hostRequests)
   const first = requests[0]
   const id = first?.requestId ?? null
+  const busy = useStore((s) => id !== null && !!s.approvalsInFlight[inFlightKey('request', id)])
   const cardRef = useRef<HTMLDivElement>(null)
   useFocusReturn(id !== null, cardRef)
   const [armed, setArmed] = useState<string | null>(null)
@@ -23,11 +24,7 @@ export function HostRequestCards() {
   if (!first) return null
   const more = requests.length - 1
   const live = armed === first.requestId
-  const answer = (decision: 'allow' | 'deny') => {
-    if (!live) return
-    setArmed(null)
-    void useStore.getState().answerHostRequest(first.requestId, decision)
-  }
+  const answer = (decision: 'allow' | 'deny') => void useStore.getState().answerHostRequest(first.requestId, decision)
   return (
     <div
       ref={cardRef}
@@ -52,10 +49,10 @@ export function HostRequestCards() {
           It came from outside this window, so it runs only if you allow it. If you did not ask for this, deny it.
         </p>
         <WaitingFooter>
-          <Button shape="answer" onClick={() => answer('allow')} disabled={!live} data-testid="host-request-allow">
+          <Button shape="answer" onClick={() => answer('allow')} disabled={!live} aria-disabled={busy || undefined} className="aria-disabled:opacity-50" data-testid="host-request-allow">
             Allow
           </Button>
-          <Button shape="answer" onClick={() => answer('deny')} disabled={!live} data-testid="host-request-deny">
+          <Button shape="answer" onClick={() => answer('deny')} disabled={!live} aria-disabled={busy || undefined} className="aria-disabled:opacity-50" data-testid="host-request-deny">
             Deny
           </Button>
           {more > 0 && (

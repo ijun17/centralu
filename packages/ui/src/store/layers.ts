@@ -5,18 +5,20 @@ export type CoveringLayers = {
   usageOpen: boolean
   inboxOpen: boolean
   overlay: unknown
+  hostRequests: readonly unknown[]
 }
 
-export type OwnLayer = 'inbox' | 'overlay'
+export type LayerLeftOut = 'inbox' | 'overlay' | 'request'
 
-export function isCovered(st: CoveringLayers, own?: OwnLayer): boolean {
+export function isCovered(st: CoveringLayers, leftOut?: LayerLeftOut): boolean {
   return (
     st.openLayers > 0 ||
     st.paletteOpen ||
     st.settingsOpen ||
     st.usageOpen ||
-    (own !== 'inbox' && st.inboxOpen) ||
-    (own !== 'overlay' && st.overlay !== null)
+    (leftOut !== 'inbox' && st.inboxOpen) ||
+    (leftOut !== 'overlay' && st.overlay !== null) ||
+    (leftOut !== 'request' && st.hostRequests.length > 0)
   )
 }
 

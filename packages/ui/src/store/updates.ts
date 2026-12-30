@@ -1,6 +1,7 @@
 import { APP_VERSION, applyVerdict, errorMessage, type RelaunchCheck } from '@cc/protocol/client'
 import type { RelaunchPort } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
+import { answerOnce, inFlightKey } from './sessions/answers.js'
 import { typedWithin, TYPING_QUIET_MS } from '../features/settings/typing.js'
 
 const applyTickets = new Map<string, Promise<string | null>>()
@@ -157,13 +158,15 @@ export const updateActions = (set: StoreSet, get: StoreGet, ask = answerSeat(set
   async answerHostRequest(requestId, decision) {
     const platform = get().platform
     if (!platform) return
-    try {
-      const r = await platform.requests.answer({ requestId, decision })
-      if (!r.ok) set({ toast: 'That request no longer waits: it was answered in another window, withdrawn by the program, or it expired' })
-    } catch (e) {
-      set({ toast: errorMessage(e) || 'Could not answer the request' })
-    }
-    await get().refreshHostRequests()
+    await answerOnce(inFlightKey('request', requestId), set, get, async () => {
+      try {
+        const r = await platform.requests.answer({ requestId, decision })
+        if (!r.ok) set({ toast: 'That request no longer waits: it was answered in another window, withdrawn by the program, or it expired' })
+      } catch (e) {
+        set({ toast: errorMessage(e) || 'Could not answer the request' })
+      }
+      await get().refreshHostRequests()
+    })
   },
 
   async checkAgentVersions(force = false) {

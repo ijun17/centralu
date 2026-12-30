@@ -1,0 +1,4 @@
+{
+  "bytes": 1000,
+  "reason": "A program's request counts as covering the window, and its answer uses the shared mark for an answer on its way. About 290 B, estimated from the four changed files minified one by one. No dependency."
+}

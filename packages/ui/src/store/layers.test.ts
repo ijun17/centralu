@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { coveringLayerOpened, dialogOpen, isCovered } from './layers.js'
 
 describe('isCovered (#850 item 11)', () => {
-  const none = { openLayers: 0, paletteOpen: false, settingsOpen: false, usageOpen: false, inboxOpen: false, overlay: null }
+  const none = { openLayers: 0, paletteOpen: false, settingsOpen: false, usageOpen: false, inboxOpen: false, overlay: null, hostRequests: [] }
   const each = [
     { openLayers: 1 },
     { openLayers: 2 },
@@ -11,6 +11,7 @@ describe('isCovered (#850 item 11)', () => {
     { usageOpen: true },
     { inboxOpen: true },
     { overlay: { kind: 'viewer' } },
+    { hostRequests: [{ requestId: 'hr-1' }] },
   ]
 
   it('is false with nothing open, true with any one layer open', () => {
@@ -21,6 +22,7 @@ describe('isCovered (#850 item 11)', () => {
   it('does not count the layer that asks', () => {
     expect(isCovered({ ...none, inboxOpen: true }, 'inbox')).toBe(false)
     expect(isCovered({ ...none, overlay: { kind: 'viewer' } }, 'overlay')).toBe(false)
+    expect(isCovered({ ...none, hostRequests: [{}] }, 'request')).toBe(false)
     for (const layer of each.filter((l) => !('inboxOpen' in l))) expect(isCovered({ ...none, inboxOpen: true, ...layer }, 'inbox')).toBe(true)
     for (const layer of each.filter((l) => !('overlay' in l))) expect(isCovered({ ...none, overlay: {}, ...layer }, 'overlay')).toBe(true)
   })
