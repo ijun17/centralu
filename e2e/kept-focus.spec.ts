@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { QUESTIONS, distanceFromBottom, newSession, seedLongChat, setup } from './fixtures/control.js'
+import { QUESTIONS, distanceFromBottom, newSession, nextFrames, seedLongChat, setup } from './fixtures/control.js'
 import { openGrid } from './fixtures/grid-apps.js'
 
 const mock = (page: Page, what: 'stop' | 'wait' | 'ask' | 'question', id: string) =>
@@ -124,17 +124,23 @@ test('the keys scroll the conversation after a kept focus, and after a click in 
   const id = await newSession(page, 'alpha', 'one')
   await seedLongChat(page, id)
   const stream = page.getByTestId('chat-stream')
-  const top = () => stream.evaluate((el) => el.scrollTop)
+  const toTheEnd = () => distanceFromBottom(stream)
   const scrollsUp = async () => {
-    await expect.poll(() => distanceFromBottom(stream)).toBeLessThan(2)
-    const before = await top()
+    const before = await toTheEnd()
     await page.keyboard.press('PageUp')
-    await expect.poll(top).toBeLessThan(before)
-    await page.keyboard.press('End')
+    await expect.poll(toTheEnd).toBeGreaterThan(before + 2)
+    await expect
+      .poll(async () => {
+        const from = await toTheEnd()
+        await nextFrames(page)
+        return (await toTheEnd()) - from
+      })
+      .toBe(0)
   }
   await mock(page, 'stop', id)
   await pressed(page, page.getByTestId('stop-note-done'))
   await expect(stream).toBeFocused()
+  await expect.poll(toTheEnd).toBeLessThan(2)
   await scrollsUp()
 
   await leave(page)
