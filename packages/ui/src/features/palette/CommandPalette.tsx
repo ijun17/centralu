@@ -24,6 +24,7 @@ import { enterMayOpen, hitsAnswer, NO_HITS, type FoundHits } from './searchHits.
 import { ShortcutTable } from './ShortcutTable.jsx'
 import { SEARCH_ANCHOR } from './SearchField.jsx'
 import { OptionRow } from '../../components/OptionRow.jsx'
+import { Unreached } from '../../components/Unreached.jsx'
 import { NameAndNote } from '../../components/NameAndNote.jsx'
 
 type Item =
@@ -98,6 +99,7 @@ export function CommandPalette() {
   const found = searching && !search.error ? (search.data ?? NO_HITS) : NO_HITS
   const hits = found.list
   const hitsFresh = hitsAnswer(found, query)
+  const notSearched = searching ? Object.values(machines).filter((m) => m.status !== 'connected') : []
 
   const devServer = useLoad(() => (open ? platform.host.devServer() : null), [open, platform]).data?.url ?? null
 
@@ -355,6 +357,7 @@ export function CommandPalette() {
                 ))
               )}
             </ul>
+            <Unreached what="messages" unreached={notSearched} className="px-4 py-2" testId="palette-not-searched" />
             <footer className="flex items-center gap-1 border-t border-line px-3 py-1.5 text-2xs text-ink-faint">
               <Kbd>↑</Kbd>
               <Kbd>↓</Kbd> Move
