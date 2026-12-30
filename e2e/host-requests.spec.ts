@@ -43,6 +43,63 @@ test('a host request is never answered by a key: y in the window allows nothing'
   expect(await answers(page)).toEqual([])
 })
 
+test('keys do not pass a host request, and the message box still takes text', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sessionId = await newSession(page, 'alpha', 'one')
+  const box = page.getByTestId('prompt-input')
+  const approvals = () => page.evaluate(() => (window as any).__mock.approvalAnswers as unknown[])
+  await page.evaluate((id) => (window as any).__mock.requestApproval(id, { kind: 'command', command: 'make', cwd: '/tmp/alpha' }, 'r1'), sessionId)
+  await expect(page.getByTestId('approve-allow')).toBeEnabled()
+  await raise(page, QUESTION)
+  await expect(page.getByTestId('host-request-card')).toBeVisible()
+  await box.click()
+  await page.keyboard.type('yes')
+  await page.keyboard.press('ControlOrMeta+Shift+Y')
+  await page.keyboard.press('ControlOrMeta+Shift+D')
+  await expect(box).toHaveValue('yes')
+  await box.blur()
+  await page.keyboard.press('y')
+  await page.keyboard.press('n')
+  expect(await approvals()).toEqual([])
+  await page.getByTestId('host-request-deny').click()
+  await expect(page.getByTestId('host-request-card')).toBeHidden()
+  await expect(box).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+Shift+Y')
+  await expect.poll(approvals).toEqual([{ sessionId, requestId: 'r1', decision: 'allow' }])
+})
+
+test('a session opened under a host request takes the keyboard into its message box', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await raise(page, QUESTION)
+  await expect(page.getByTestId('host-request-card')).toBeVisible()
+  await newSession(page, 'alpha')
+  await expect(page.getByTestId('prompt-input')).toBeFocused()
+  await expect(page.getByTestId('host-request-card')).toBeVisible()
+})
+
+test('an answer that did not arrive can be given again, with the keyboard still on its button', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await raise(page, QUESTION)
+  await page.evaluate(() => {
+    const { requests } = (window as any).__mock
+    const answer = requests.answer
+    requests.answer = async () => {
+      requests.answer = answer
+      throw new Error('The host did not answer')
+    }
+  })
+  const deny = page.getByTestId('host-request-deny')
+  await expect(deny).toBeEnabled()
+  await deny.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('The host did not answer')).toBeVisible()
+  await expect(deny).toBeEnabled()
+  await expect(deny).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('host-request-card')).toBeHidden()
+  expect(await answers(page)).toEqual([{ requestId: id, decision: 'deny' }])
+})
+
 test('host requests stand one at a time, oldest first; Deny moves to the next, and a withdrawn one goes', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const first = await raise(page, 'Delete "one" for good?')

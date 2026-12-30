@@ -254,6 +254,21 @@ describe('agent CLI versions (#297)', () => {
     expect(useStore.getState()).toMatchObject({ agentVersions: null, sleepPolicy: null, hostRequests: [] })
   })
 
+  it('a second answer to a program’s request while the first is under way sends nothing, and one that failed can be given again', async () => {
+    const platform = new MockPlatform()
+    const requestId = platform.raiseHostRequest('Delete it?')
+    let fail = (_: Error): void => {}
+    const answer = vi.spyOn(platform.requests, 'answer').mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+    useStore.setState({ platform })
+    const first = useStore.getState().answerHostRequest(requestId, 'allow')
+    await useStore.getState().answerHostRequest(requestId, 'deny')
+    expect(answer).toHaveBeenCalledTimes(1)
+    fail(new Error('gone'))
+    await first
+    await useStore.getState().answerHostRequest(requestId, 'deny')
+    expect(platform.hostRequestAnswers).toEqual([{ requestId, decision: 'deny' }])
+  })
+
   it('the header action’s line says how many moved and how many were busy', () => {
     expect(appliedVersionsText(2, 0)).toBe('Restarted 2 sessions on the installed version')
     expect(appliedVersionsText(1, 1)).toBe('Restarted 1 session on the installed version; 1 busy keeps its version for now')

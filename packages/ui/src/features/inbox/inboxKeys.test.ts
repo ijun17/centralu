@@ -47,7 +47,7 @@ describe('inboxKeyAction (#683 review: the list hears the window, so it keeps th
 })
 
 describe('inboxCovered', () => {
-  const base = { openLayers: 0, paletteOpen: false, settingsOpen: false, usageOpen: false, inboxOpen: true, overlay: null }
+  const base = { openLayers: 0, paletteOpen: false, settingsOpen: false, usageOpen: false, inboxOpen: true, overlay: null, hostRequests: [] }
   it('is any layer over the list', () => {
     expect(inboxCovered(base)).toBe(false)
     expect(inboxCovered({ ...base, paletteOpen: true })).toBe(true)
@@ -55,6 +55,7 @@ describe('inboxCovered', () => {
     expect(inboxCovered({ ...base, settingsOpen: true })).toBe(true)
     expect(inboxCovered({ ...base, usageOpen: true })).toBe(true)
     expect(inboxCovered({ ...base, overlay: { kind: 'x' } })).toBe(true)
+    expect(inboxCovered({ ...base, hostRequests: [{}] })).toBe(true)
   })
 })
 
@@ -101,7 +102,7 @@ describe('a session pane inside the open Inbox (B17): its keys while its reply b
   })
 
   it('the pane’s approval card and composer focus wait under the Inbox: y, n and the focus request are the list’s', () => {
-    const layers = { openLayers: 0, paletteOpen: false, settingsOpen: false, usageOpen: false, inboxOpen: true, overlay: null, focusedSessionId: 's1' }
+    const layers = { openLayers: 0, paletteOpen: false, settingsOpen: false, usageOpen: false, inboxOpen: true, overlay: null, hostRequests: [], focusedSessionId: 's1' }
     expect(approvalCardCovered(layers, 's1')).toBe(true)
     expect(approvalKeyAction(key('y'), { typing: false, covered: approvalCardCovered(layers, 's1') })).toBeNull()
     expect(composerFocusAnswer({ asked: true, covered: approvalCardCovered(layers, 's1'), approval: false, holder: null, input: null })).toBe('wait')

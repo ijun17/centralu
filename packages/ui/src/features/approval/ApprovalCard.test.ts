@@ -111,7 +111,7 @@ describe('approvalKeyAction — answering from the composer with mod+⇧Y / mod+
 describe('approvalCardCovered — which card accepts a key press', () => {
   const open = {
     inboxOpen: false, usageOpen: false, settingsOpen: false, paletteOpen: false,
-    overlay: null as unknown, focusedSessionId: 's1', openLayers: 0,
+    overlay: null as unknown, focusedSessionId: 's1', openLayers: 0, hostRequests: [] as unknown[],
   }
 
   it('only the focused session\'s card accepts a key press', () => {
@@ -129,6 +129,7 @@ describe('approvalCardCovered — which card accepts a key press', () => {
     expect(approvalCardCovered({ ...open, settingsOpen: true }, 's1')).toBe(true)
     expect(approvalCardCovered({ ...open, paletteOpen: true }, 's1')).toBe(true)
     expect(approvalCardCovered({ ...open, overlay: { kind: 'viewer' } }, 's1')).toBe(true)
+    expect(approvalCardCovered({ ...open, hostRequests: [{}] }, 's1')).toBe(true)
   })
 
   it('even a single window opened via local state blocks the focused card', () => {
