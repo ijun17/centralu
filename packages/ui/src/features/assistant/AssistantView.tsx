@@ -1,6 +1,6 @@
 import { pendingProposals } from '@cc/core'
 import { errorMessage } from '@cc/protocol/client'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useStore } from '../../store/store.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { SessionPane } from '../session/SessionView.jsx'
@@ -8,6 +8,7 @@ import { TextComposer } from '../session/TextComposer.jsx'
 import { guiCommandFor } from '../session/guiCommands.js'
 import { Surface } from '../../components/Surface.jsx'
 import { Button } from '../../components/Button.jsx'
+import { useKeptFocus } from '../../components/keptFocus.js'
 import { ProposalCards } from '../approval/ProposalCard.jsx'
 
 export function AssistantView() {
@@ -114,8 +115,10 @@ function Suggestions({ ask }: { ask: (text: string) => void }) {
 function AssistantEmpty() {
   const askAssistant = useStore((s) => s.askAssistant)
   const waking = useStore((s) => s.assistantWaking)
-  const proposed = useStore((s) => pendingProposals(s).length > 0)
+  const proposals = useStore((s) => pendingProposals(s).length)
   const [text, setText] = useState('')
+  const paneRef = useRef<HTMLDivElement>(null)
+  useKeptFocus(paneRef)
 
   const submit = (t: string) => {
     setText('')
@@ -127,8 +130,8 @@ function AssistantEmpty() {
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col" data-testid="assistant-empty">
-      {proposed ? (
+    <div ref={paneRef} className="flex min-w-0 flex-1 flex-col focus:outline-none" data-testid="assistant-empty">
+      {proposals > 0 ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-conversation pt-4">
           <ProposalCards />
         </div>

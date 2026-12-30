@@ -11,6 +11,7 @@ import { REPORT_FRAME_SANDBOX } from './PreviewCapture.jsx'
 import { reportPostOf } from './previews.js'
 import { ReportMenu } from './ReportMenu.jsx'
 import { useShownMode } from './useShownMode.js'
+import { BoundedText } from '../session/BoundedText.jsx'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 const OPENABLE = /^(https?:|mailto:)/i
@@ -78,7 +79,7 @@ export function ReportFull({ report }: { report: ReportEntry }) {
           <InlineConfirm
             text={
               <>
-                This report wants to open <span className="font-mono block max-h-24 overflow-y-auto break-all text-ink-muted">{link}</span>
+                This report wants to open <BoundedText text={link} className="max-h-24 font-mono text-ink-muted" />
               </>
             }
             yesLabel="Open"

@@ -10,6 +10,7 @@ import { DragRelay } from './dragRelay.js'
 import { pageZoom } from './frameZoom.js'
 import { activeTheme, readHostStyles } from './hostStyles.js'
 import { settlingHeight } from './settlingHeight.js'
+import { BoundedText } from '../session/BoundedText.jsx'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 
 export type MiniappFrameTeardown = 'answered' | 'timeout' | 'failed' | 'not-connected'
@@ -407,7 +408,7 @@ export const MiniappFrame = forwardRef<MiniappFrameHandle, MiniappFrameProps>(fu
         <InlineConfirm
           text={
             <>
-              This mini app wants to open <span className="font-mono block max-h-24 overflow-y-auto break-all text-ink-muted">{linkAsk.url}</span>
+              This mini app wants to open <BoundedText text={linkAsk.url} className="max-h-24 font-mono text-ink-muted" />
             </>
           }
           yesLabel="Open"

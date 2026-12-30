@@ -6,6 +6,7 @@ import { projectLabelOf } from '../../store/names.js'
 import { useToolMeta } from '../../store/selectors.js'
 import { Button } from '../../components/Button.jsx'
 import { OptionRow } from '../../components/OptionRow.jsx'
+import { BoundedText } from '../session/BoundedText.jsx'
 import { NameAndNote } from '../../components/NameAndNote.jsx'
 
 export type MessageAskState = { text: string; dropped: number; resolve: (sent: boolean) => void }
@@ -32,17 +33,7 @@ export function MessageAsk({
       data-testid="pinned-message-ask"
     >
       <p className="text-sm text-ink">{appTitle} wants to send this to a session:</p>
-      <pre
-        className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-floor px-2.5 py-2 font-sans text-sm text-ink-muted"
-        data-testid="pinned-message-text"
-      >
-        {ask.text}
-      </pre>
-      {ask.dropped > 0 && (
-        <p className="mt-1 text-xs text-ink-faint">
-          {ask.dropped} non-text part{ask.dropped > 1 ? 's' : ''} will not be sent.
-        </p>
-      )}
+      <AskedText ask={ask} className="mt-2 bg-surface-floor" testId="pinned-message-text" />
       <p className="mt-3 text-xs text-ink-faint">Send to</p>
       {targets.length === 0 ? (
         <p className="mt-1 text-sm text-ink-muted">There is no session to send it to.</p>
@@ -64,6 +55,21 @@ export function MessageAsk({
         </Button>
       </div>
     </div>
+  )
+}
+
+export function AskedText({ ask, className, testId }: { ask: MessageAskState; className: string; testId: string }) {
+  return (
+    <>
+      <div className={`overflow-hidden rounded-md border border-line ${className}`}>
+        <BoundedText text={ask.text} className="max-h-40 px-2.5 py-2 font-sans text-sm text-ink-muted" testId={testId} />
+      </div>
+      {ask.dropped > 0 && (
+        <p className="mt-1 text-xs text-ink-faint">
+          {ask.dropped} non-text part{ask.dropped > 1 ? 's' : ''} will not be sent.
+        </p>
+      )}
+    </>
   )
 }
 

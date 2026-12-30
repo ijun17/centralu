@@ -102,6 +102,18 @@ export function proposalWaitingTests() {
     await expect(page.getByTestId('assistant-suggestions')).toBeVisible()
   })
 
+  test('answered by key there, each proposal leaves the keyboard in the Assistant’s pane', async ({ page }) => {
+    await setup(page, ['/tmp/alpha'])
+    for (const name of ['first', 'second']) await page.evaluate((n) => ((window as any).__mock as Mock).saveProposal({ skill: { name: n, content: 'Read the notes.' } }), name)
+    await page.getByTestId('assistant-button').click()
+    for (const name of ['first', 'second']) {
+      await page.getByTestId(`skill-dismiss-${name}`).focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId(`skill-proposal-${name}`)).toHaveCount(0)
+      await expect(page.getByTestId('assistant-empty')).toBeFocused()
+    }
+  })
+
   test('from another session the wait is seen in the count and in the waiting list, and is answered there, on its card', async ({ page }) => {
     const { orc, other } = await assistantAndElsewhere(page)
     await expect(page.getByTestId('count-waiting')).toContainText('0')

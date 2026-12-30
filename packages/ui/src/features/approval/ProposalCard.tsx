@@ -1,8 +1,9 @@
 import { useContext } from 'react'
 import { pendingProposals, type PendingProposal } from '@cc/core'
-import { useStore } from '../../store/store.js'
+import { inFlightKey, useStore } from '../../store/store.js'
 import { Button } from '../../components/Button.jsx'
 import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
+import { BoundedText } from '../session/BoundedText.jsx'
 import { RowsSettled } from './RowApproval.jsx'
 
 export function ProposalCards() {
@@ -20,12 +21,12 @@ export function ProposalCards() {
 export function ProposalCard({ proposal: { kind, name }, bounded = false }: { proposal: PendingProposal; bounded?: boolean }) {
   const skill = kind === 'skill'
   const asked = useStore((s) => (skill ? s.skillProposals : s.mcpProposals).find((p) => p.name === name))
+  const busy = useStore((s) => !!s.approvalsInFlight[inFlightKey(kind, name)])
   const settled = useContext(RowsSettled)
   if (!asked) return null
   const answer = (approve: boolean, label: string) => {
-    const resolve = () => (skill ? useStore.getState().resolveSkillProposal(name, approve) : useStore.getState().resolveMcpProposal(name, approve))
     return (
-      <Button shape="answer" disabled={!settled} onClick={() => void resolve()} data-testid={`${kind}-${approve ? 'approve' : 'dismiss'}-${name}`}>
+      <Button shape="answer" disabled={!settled} aria-disabled={busy || undefined} className="aria-disabled:opacity-50" onClick={() => void useStore.getState().resolveProposal({ kind, name }, approve)} data-testid={`${kind}-${approve ? 'approve' : 'dismiss'}-${name}`}>
         {label}
       </Button>
     )
@@ -36,9 +37,10 @@ export function ProposalCard({ proposal: { kind, name }, bounded = false }: { pr
         {name}
         {asked.why && <span className="text-ink-muted"> — {asked.why}</span>}
       </p>
-      <pre className={`mt-2 whitespace-pre-wrap break-words px-3 text-xs leading-body text-ink-muted ${skill ? 'font-sans' : 'font-mono'} ${bounded ? 'max-h-80 overflow-y-auto' : ''}`}>
-        {'content' in asked ? asked.content : [asked.command, ...asked.args].join(' ')}
-      </pre>
+      <BoundedText
+        text={'content' in asked ? asked.content : [asked.command, ...asked.args].join(' ')}
+        className={`mt-2 px-3 text-xs leading-body text-ink-muted ${skill ? 'font-sans' : 'font-mono'} ${bounded ? 'max-h-80' : ''}`}
+      />
       <WaitingFooter>
         {answer(true, skill ? 'Save & restart' : 'Install')}
         {answer(false, 'Dismiss')}

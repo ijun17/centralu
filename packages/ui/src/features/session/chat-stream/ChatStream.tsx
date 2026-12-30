@@ -224,6 +224,8 @@ export function ChatStream({
         className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 focus-visible:-outline-offset-1 text-md leading-body ${DOCK_ROOM} ${
           settling ? 'invisible' : ''
         }`}
+        role="region"
+        aria-label="Conversation"
         data-testid="chat-stream"
         data-settling={settling || undefined}
       >
