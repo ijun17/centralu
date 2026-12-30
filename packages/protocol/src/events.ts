@@ -109,6 +109,7 @@ const ToolResult = z.object({
   ok: z.boolean(),
   summary: z.string().default(''),
   output: z.string().optional(),
+  cut: z.literal(true).optional(),
 })
 
 export const SubagentStep = z.discriminatedUnion('type', [MessageDelta, ReasoningDelta, ToolCall, ToolResult])

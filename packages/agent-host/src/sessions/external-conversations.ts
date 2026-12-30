@@ -31,6 +31,7 @@ function historyRow(sessionId: string, seq: number, h: HistoryMessage, fallbackT
 
 function lineId(row: StoredMessage): string | undefined {
   const p = isObj(row.payload) ? row.payload : {}
+  if (p.cut) return undefined
   const id = row.kind === 'text' ? (p.messageId ?? p.inputId) : row.kind === 'marker' ? (p.messageId ?? p.id) : p.callId
   return typeof id === 'string' && !id.startsWith('acp-') ? `${row.kind === 'marker' && p.messageId ? 'text' : row.kind}:${id}` : undefined
 }

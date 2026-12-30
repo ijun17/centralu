@@ -7,7 +7,7 @@ import { isNetworkFailure } from './error-kind.js'
 export const cutCalls = (sessionId: string, open: readonly string[], goOn: readonly BackgroundTask[]): NormalizedEvent[] =>
   open
     .filter((callId) => !goOn.some((t) => t.status === 'running' && t.parentCallId === callId))
-    .map((callId) => toolResultEvent(sessionId, callId, false, '', 'cut off before it finished'))
+    .map((callId) => ({ ...toolResultEvent(sessionId, callId, false, '', 'cut off before it finished'), cut: true }))
 
 export function interruptionAfter(
   e: NormalizedEvent,

@@ -84,6 +84,23 @@ describe('what the host takes for the end of a call (#3426)', () => {
     await w.mgr.tenure.disposeAll()
   })
 
+  it('the result a terminal gave after an import closed its call is added on the next opening, once', async () => {
+    const w = await open()
+    const past: HistoryMessage[] = [{ role: 'user', text: 'hi' }, { role: 'assistant', text: 'I run it', id: 'm1' }, line('h1')]
+    Object.assign(w.adapter, { readExternalHistory: reads(past) })
+    const imported = await w.mgr.starts.createSession({ projectId: w.project.id, cwd: place.path, tool: 'claude', resumeExternalId: 'past' })
+    const calls = () => callsIn(w.store.messages.loadMessages(imported.id))
+    expect(calls()).toEqual(['h1 runs', `h1 ${CUT}`])
+    const result: HistoryMessage = { role: 'system', event: { type: 'tool_result', sessionId: '', callId: 'h1', ok: true, summary: 'real' } }
+    Object.assign(w.adapter, { readExternalHistory: reads([...past, result, { role: 'assistant', text: 'It passed', id: 'm2' }]) })
+    for (const _opening of [1, 2]) {
+      await w.mgr.processes.sleepSession(imported.id)
+      await w.mgr.processes.resumeSession(imported.id)
+      expect(calls()).toEqual(['h1 runs', `h1 ${CUT}`, 'h1 done'])
+    }
+    await w.mgr.tenure.disposeAll()
+  })
+
   it.each(['opens again', 'is imported'])('a turn the agent begins by itself while its history is read keeps its call, in a session that %s', async (how) => {
     const w = await open()
     await w.mgr.processes.closeProcess(w.id, () => {})
