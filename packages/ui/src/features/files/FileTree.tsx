@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent as ReactDragEvent } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { errorMessage, wireParent, type FsEntry } from '@cc/protocol/client'
+import { pathText } from '../../app/format.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { CheckRow } from '../../components/CheckRow.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
-import { useStore } from '../../store/store.js'
+import { useStore, type AppState } from '../../store/store.js'
 import { useProjectMachine } from '../../store/selectors.js'
 import { useRemoteIde, type RemoteIde } from '../machines/remoteIde.js'
 import { ChevronIcon } from '../../components/icons.jsx'
@@ -68,9 +70,10 @@ export function FileTree({ projectId }: { projectId: string }) {
     },
     [remote, remoteIde],
   )
+  const touched = useStore(useShallow((s) => touchedIn(s.sessions, projectId)))
   const ctx = useMemo(
-    () => ({ projectId, version, ops, openMenu, hover, setHover, remoteIde }),
-    [projectId, version, ops, openMenu, hover, remoteIde],
+    () => ({ projectId, touched, version, ops, openMenu, hover, setHover, remoteIde }),
+    [projectId, touched, version, ops, openMenu, hover, remoteIde],
   )
 
   return (
@@ -111,6 +114,7 @@ type MenuState = { target: MenuTarget; at: MenuPoint }
 
 type TreeContext = {
   projectId: string
+  touched: ReadonlySet<string>
   version: Record<string, number>
   ops: FileOps
   openMenu: (target: MenuTarget, at: MenuPoint) => void
@@ -300,7 +304,7 @@ function DirRow({
         <span className="flex w-7 shrink-0 justify-center text-ink-faint">
           <ChevronIcon open={open} />
         </span>
-        <span className={`truncate ${entry.ignored ? 'text-ink-faint' : ''}`}>{entry.name}</span>
+        <span className={`truncate ${entry.ignored ? 'text-ink-faint' : ''}`}>{pathText(entry.name)}</span>
       </button>
       {open && <Dir projectId={projectId} path={entry.path} depth={depth + 1} showIgnored={showIgnored} defaultOpen />}
     </li>
@@ -310,8 +314,7 @@ function DirRow({
 function FileRow({ entry, depth }: { entry: FsEntry; depth: number }) {
   const openFile = useStore((s) => s.openFile)
   const current = useStore((s) => s.viewerPath)
-  const { openMenu, projectId } = useTree()
-  const touched = useTouched(projectId)
+  const { openMenu, touched } = useTree()
 
   return (
     <li>
@@ -329,7 +332,7 @@ function FileRow({ entry, depth }: { entry: FsEntry; depth: number }) {
         onDragStart={(e) => setDragPath(e.dataTransfer, entry.path)}
       >
         <FileKind name={entry.name} />
-        <span className="truncate">{entry.name}</span>
+        <span className="truncate">{pathText(entry.name)}</span>
         {touched.has(entry.path) && (
           <span
             className="ml-auto mr-1 size-1.5 shrink-0 rounded-full bg-ink-muted"
@@ -395,13 +398,5 @@ function FileKind({ name }: { name: string }) {
   )
 }
 
-function useTouched(projectId: string): Set<string> {
-  const sessions = useStore((s) => s.sessions)
-  return useMemo(() => {
-    const set = new Set<string>()
-    for (const s of Object.values(sessions)) {
-      if (s.projectId === projectId) for (const p of s.touchedPaths) set.add(p)
-    }
-    return set
-  }, [sessions, projectId])
-}
+const touchedIn = (sessions: AppState['sessions'], projectId: string): ReadonlySet<string> =>
+  new Set(Object.values(sessions).flatMap((s) => (s.projectId === projectId ? s.touchedPaths : [])))

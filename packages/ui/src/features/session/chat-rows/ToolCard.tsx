@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { centraluCallOf, centraluCallTitle } from '@cc/protocol/client'
+import { pathText } from '../../../app/format.js'
 import { isOpenCall, useStore, type ChatItem } from '../../../store/store.js'
 import { ChevronIcon } from '../../../components/icons.jsx'
 import { growFrom } from '../../../components/grow.js'
@@ -100,10 +101,10 @@ export function ToolCard({
             {pieces.map((p, i) =>
               p.ref ? (
                 <FileLink key={i} refInfo={p.ref} projectId={projectId} sessionId={sessionId}>
-                  {p.text}
+                  {pathText(p.text)}
                 </FileLink>
               ) : (
-                <span key={i}>{p.text}</span>
+                <span key={i}>{pathText(p.text)}</span>
               ),
             )}
           </span>
@@ -125,7 +126,7 @@ export function ToolCard({
         >
           {name}
           <span className="font-mono min-w-0 flex-1 self-baseline truncate text-xs text-ink-muted" data-testid="tool-card-title">
-            {title}
+            {pathText(title)}
           </span>
           {marks}
         </button>
@@ -138,7 +139,7 @@ export function ToolCard({
           </Badge>
           <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover/25 px-2.5 py-1.5 font-mono text-xs leading-body text-ink-muted">
             {item.tool === 'Bash' && <span className="select-none text-ink-faint">$ </span>}
-            {title}
+            {pathText(title)}
           </pre>
         </div>
       )}

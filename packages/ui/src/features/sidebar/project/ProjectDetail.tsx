@@ -2,7 +2,7 @@ import type { ProjectInfo } from '@cc/protocol/client'
 import { isAway } from '@cc/core'
 import { useMachineName } from '../../../store/selectors.js'
 import { useStore } from '../../../store/store.js'
-import { formatChangedCount } from '../../../app/format.js'
+import { formatChangedCount, pathText } from '../../../app/format.js'
 import { BranchIcon, ChangesIcon } from '../../../components/icons.jsx'
 import { SkeletonLines } from '../../../components/Skeleton.jsx'
 import { UNTRUSTED_OFF } from '../../project/TrustCard.jsx'
@@ -18,7 +18,7 @@ export function ProjectDetail({ project, appBlocked }: { project: ProjectInfo; a
           Not connected to {machineName}, so this is what Centralu last heard and may be out of date.
         </span>
       )}
-      <span className="font-mono block truncate text-ink-faint">{project.path}</span>
+      <span className="font-mono block truncate text-ink-faint">{pathText(project.path)}</span>
       {project.git?.denied ? (
         <span className="text-ink" data-testid="git-denied">
           Folder access permission required — System Settings → Privacy & Security → Files and Folders

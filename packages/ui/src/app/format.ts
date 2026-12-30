@@ -65,3 +65,5 @@ export function formatReadAt(at: number, now: number): string {
   const day = new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })
   return `${day}, ${time}`
 }
+
+export const pathText = (path: string): string => path.normalize('NFC')

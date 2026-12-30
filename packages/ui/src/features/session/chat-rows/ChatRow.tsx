@@ -7,7 +7,7 @@ import { MarkLine } from '../../../components/MarkLine.jsx'
 import { HeldImage } from '../HeldImage.jsx'
 import { readRowImage, storedImageKey } from '../../../store/images.js'
 import { Markdown } from '../Markdown.jsx'
-import { formatCount, formatSaidAt } from '../../../app/format.js'
+import { formatCount, formatSaidAt, pathText } from '../../../app/format.js'
 import { InlineViewSlot } from '../InlineView.jsx'
 import { NoticeMark } from '../NoticeMark.jsx'
 import { UserAttachment } from '../attachments.jsx'
@@ -162,7 +162,7 @@ function ImageNote({ path, name: viewed, note }: { path?: string; name?: string;
   const reason = note ? ` (${note})` : ''
   return (
     <Surface className="cc-fade px-3 py-2 text-sm text-ink-faint" data-testid="msg-image-missing" title={file}>
-      {name ? `Viewed an image: ${name} — could not be read${reason}` : `An image from the agent — could not be shown${reason}`}
+      {name ? `Viewed an image: ${pathText(name)} — could not be read${reason}` : `An image from the agent — could not be shown${reason}`}
     </Surface>
   )
 }

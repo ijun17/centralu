@@ -23,7 +23,7 @@ export function AutoContinueWait({
     <div
       className={`${leaving ? 'cc-fade-out pointer-events-none' : 'cc-fade'} flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ${className}`.trim()}
       data-testid="auto-continue"
-      aria-hidden={leaving || undefined}
+      inert={leaving}
     >
       <span className="min-w-0 flex-[1_1_auto] break-words text-ink" data-testid="auto-continue-wait">
         {turnStopLabel(wait, now)}

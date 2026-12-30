@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type DragEvent } from 'react'
 import { appKeyOf, appPanelId, arrangePanels, columnsFor, parsePanelId, rowsFor, sessionLook, sessionPanelId, withOrder, withPanel } from '@cc/core'
+import { pathText } from '../../app/format.js'
 import { useStore } from '../../store/store.js'
 import { useSessionsOf } from '../../store/selectors.js'
 import { useProjectApps } from '../../store/app-catalog.js'
@@ -100,7 +101,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
         <h1 className="truncate text-md font-medium text-ink" data-testid="project-view-name">
           {project.name}
         </h1>
-        <span className="font-mono truncate text-xs text-ink-faint">{project.path}</span>
+        <span className="font-mono truncate text-xs text-ink-faint">{pathText(project.path)}</span>
       </DragRegion>
       <div
         ref={ref}
