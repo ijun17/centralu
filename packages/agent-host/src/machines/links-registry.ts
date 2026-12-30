@@ -1,5 +1,4 @@
 import type {
-  HostActivity,
   MachineAutostartResult,
   MachineInfo,
   MachineInstallResult,
@@ -16,6 +15,7 @@ import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { MachineRecord } from '../links/link-deps.js'
 import { nothingMoreLinked, sameAddress } from '../links/same-computer.js'
+import type { ActivityRead } from './machine-flow.js'
 import type { MachineDeps } from './linked-machine-life.js'
 import { LinkedMachine } from './linked-machine-ops.js'
 
@@ -187,7 +187,7 @@ export class Links {
     return this.active(id).autostart(on)
   }
 
-  activity(id: string): Promise<HostActivity | null> {
+  activity(id: string): Promise<ActivityRead> {
     return this.need(id).activity()
   }
 
