@@ -420,7 +420,7 @@ describe('worktree sessions', () => {
         git(s.worktree!.path, 'push', '-q', 'origin', 'pr/again')
         const heir = await handedOff(s, true)
         wtMgr.sessionSettings.rename(heir.id, 'heir')
-        await expect(start('pr/again')).rejects.toThrow(/"heir" working in it/)
+        await expect(start('pr/again')).rejects.toThrow(/is in use by “heir”/)
         expect(existsSync(s.worktree!.path)).toBe(true)
       })
 
