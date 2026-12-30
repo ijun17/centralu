@@ -142,6 +142,17 @@
       "id",
       "status",
       "turns"
+    ],
+    "GetAccountRateLimitsResponse": [
+      "rateLimitResetCredits"
+    ],
+    "RateLimitResetCreditsSummary": [
+      "availableCount",
+      "credits"
+    ],
+    "RateLimitResetCredit": [
+      "status",
+      "expiresAt"
     ]
   },
   "_variantFieldsComment": [
@@ -210,6 +221,9 @@
     ],
     "CollabAgentTool": [
       "spawnAgent"
+    ],
+    "RateLimitResetCreditStatus": [
+      "available"
     ]
   },
   "clientNotifications": [

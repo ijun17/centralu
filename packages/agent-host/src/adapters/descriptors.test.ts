@@ -34,6 +34,10 @@ describe('tool descriptors', () => {
       expect(d.login.trim()).not.toBe('')
     }
   })
+
+  it('names a page for limit resets only where the vendor shows them (#3478)', () => {
+    expect(descriptors.flatMap((d) => (d.limitResetsPage ? [[d.name, d.limitResetsPage.url]] : []))).toEqual([['claude', 'https://claude.ai/settings/usage']])
+  })
 })
 
 describe('tool surfaces', () => {
