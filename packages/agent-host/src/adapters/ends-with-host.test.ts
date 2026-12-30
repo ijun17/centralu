@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { KILL_GRACE_MS } from '../os/kill-tree.js'
+import { KILL_GRACE_MS, groupsChanged } from '../os/kill-tree.js'
 import { alive, goneWithin, helperPid, killLeftovers } from './fake-agent-cli.test-helpers.js'
 import { FIND_CLI, HOST_WATCH, spawnLocalAgent } from './local-process.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
@@ -21,14 +21,6 @@ afterEach(() => {
   if (dir) rmSync(dir, { recursive: true, force: true })
   dir = null
 })
-
-const groupAnswers = (leader: number): boolean => {
-  try {
-    return process.kill(-leader, 0)
-  } catch {
-    return false
-  }
-}
 
 const deafCli = { command: process.execPath, args: ['-e', "process.stdout.write(process.pid + '\\n'); process.stdin.resume(); setInterval(() => {}, 1000)"] }
 
@@ -146,7 +138,7 @@ describe('a CLI that must end with its host', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(reads).not.toHaveBeenCalled()
     process.kill(helper, 'SIGKILL')
-    await eventually(() => !groupAnswers(helper))
+    await eventually(() => groupsChanged(new Map([[helper, { left: false }]])))
     await vi.advanceTimersByTimeAsync(2_000)
     expect(reads).toHaveBeenCalledTimes(1)
     await reads.mock.results[0]!.value
