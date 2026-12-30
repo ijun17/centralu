@@ -1,4 +1,4 @@
-import { releaseOf, versionHold, turnsRunning, type HostActivity, type MachineInfo, type MachineReach, type MachineStatus } from '@cc/protocol/client'
+import { releaseOf, versionHold, turnsRunning, type HostActivity, type MachineInfo, type MachineReach, type MachineStatus, type StoppingChange } from '@cc/protocol/client'
 
 type Placed = { machine?: string | null; unreachable?: boolean }
 
@@ -180,11 +180,17 @@ export function versionPrompt(m: Pick<MachineInfo, 'name' | 'status' | 'versions
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-export function updateStops(name: string, activity: HostActivity | null | undefined): string {
-  const after = 'Sessions resume on the new version; a turn in progress is lost.'
-  if (!activity) {
-    return `Updating stops Centralu on ${name} while it switches: any agent working there stops, and so do its terminals and running commands. ${after}`
-  }
+const STOPPING: Record<StoppingChange, { doing: string; waits: string; next: string | null }> = {
+  update: { doing: 'Updating', waits: 'Update installs beside Centralu there and waits', next: 'the new version' },
+  rollback: { doing: 'Rolling back', waits: 'Roll back waits', next: 'the older version' },
+  uninstall: { doing: 'Uninstalling', waits: 'Uninstall waits', next: null },
+}
+
+export function changeStops(change: StoppingChange, name: string, activity: HostActivity | null | undefined): string {
+  const { doing, next } = STOPPING[change]
+  const stops = `${doing} stops Centralu on ${name}${next ? ' while it switches' : ''}`
+  const after = next ? `Sessions resume on ${next}, and Centralu continues each turn it cut off.` : 'A turn in progress is lost.'
+  if (!activity) return `${stops}: any agent working there stops, and so do its terminals and running commands. ${after}`
   const parts = [
     activity.working ? count(activity.working, 'working session', 'working sessions') : null,
     activity.approvals ? count(activity.approvals, 'session waiting on an approval', 'sessions waiting on an approval') : null,
@@ -193,16 +199,18 @@ export function updateStops(name: string, activity: HostActivity | null | undefi
     activity.terminals ? count(activity.terminals, 'terminal', 'terminals') : null,
     activity.commandRuns ? count(activity.commandRuns, 'running command', 'running commands') : null,
   ].filter((x): x is string => x !== null)
-  if (parts.length === 0) return `Nothing is running on ${name}. Updating stops Centralu there and starts the new version.`
+  if (parts.length === 0) return `Nothing is running on ${name}. ${doing} stops Centralu there${next ? ` and starts ${next}` : ''}.`
   const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
-  return `Updating stops Centralu on ${name} while it switches, and with it ${list}. ${after}`
+  return `${stops}, and with it ${list}. ${after}`
 }
 
-export function updateWaits(name: string, activity: HostActivity | null | undefined): string | null {
+export function changeWaits(change: StoppingChange, name: string, activity: HostActivity | null | undefined): string | null {
   const n = turnsRunning(activity)
   if (!activity || n === 0) return null
+  const { waits, next } = STOPPING[change]
   const them = n === 1 ? 'it is' : 'they are'
-  return `${count(n, 'session', 'sessions')} on ${name} ${n === 1 ? 'is' : 'are'} in a turn. Update installs beside Centralu there and waits until ${them} done; nothing is stopped before that. Then it stops Centralu there while it switches: its terminals and running commands end with it, and sessions resume on the new version.`
+  const after = next ? ` while it switches: its terminals and running commands end with it, and sessions resume on ${next}.` : ': its terminals and running commands end with it.'
+  return `${count(n, 'session', 'sessions')} on ${name} ${n === 1 ? 'is' : 'are'} in a turn. ${waits} until ${them} done; nothing is stopped before that. Then it stops Centralu there${after}`
 }
 
 const STEP_TEXT: Record<string, string> = {

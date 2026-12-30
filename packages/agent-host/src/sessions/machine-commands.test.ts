@@ -71,6 +71,7 @@ function fakeOps() {
   let slowUpdateMs = 0
   let updateFails: string | null = null
   let follows = false
+  const slow = async () => void (slowUpdateMs > 0 && (await new Promise((r) => setTimeout(r, slowUpdateMs))))
   const find = (id: string) => machines.find((m) => m.id === id)!
   const o: MachineOps = {
     list: () => machines.map((m) => ({ ...m })),
@@ -111,7 +112,7 @@ function fakeOps() {
     },
     update: async (id, opts) => {
       calls.push(opts?.when ? ['update', id, opts.when, ...(opts.unasked ? ['unasked'] : [])] : ['update', id])
-      if (slowUpdateMs > 0) await new Promise((r) => setTimeout(r, slowUpdateMs))
+      await slow()
       if (updateFails) throw new Error(updateFails)
       return { machine: find(id), current: { version: '9.9.9-test.1' } }
     },
@@ -131,10 +132,12 @@ function fakeOps() {
     },
     rollback: async (id) => {
       calls.push(['rollback', id])
+      await slow()
       return { machine: find(id), current: { version: '1.1.0' } }
     },
     uninstall: async (id) => {
       calls.push(['uninstall', id])
+      await slow()
       Object.assign(find(id), { install: { managed: false, current: null, previous: null } })
       return { machine: find(id), stopped: true }
     },
@@ -310,7 +313,7 @@ describe('install_machine', () => {
     expect(install.r.text).toContain('Installed Centralu 9.9.9-test.1 on Laptop.')
     const update = await answered(orc.id, 'install_machine', { machine: 'Laptop', action: 'update' }, 'allow')
     expect(update.question).toContain('stops the Centralu there')
-    expect(update.question).toContain('no turn is running there now, and if one starts the update waits for it')
+    expect(update.question).toContain('No turn is running there now, and if one starts the update waits for it.')
     expect(update.r.text).toContain('Updated to Centralu 9.9.9-test.1 on Laptop.')
     expect(ops.changes()).toEqual([
       ['install', 'laptop'],
@@ -322,11 +325,7 @@ describe('install_machine', () => {
     ops.running({ working: 3, approvals: 1, terminals: 2 })
     const orc = await mgr.assistantSlot.assistant()
     const update = await answered(orc.id, 'install_machine', { machine: 'Laptop', action: 'update' }, 'allow')
-    expect(update.question).toContain('when it is idle?')
-    expect(update.question).toContain('4 sessions are in a turn there')
-    expect(update.question).toContain('waits until they are done; it stops nothing before that')
-    expect(update.question).toContain('the call is answered while it waits')
-    expect(update.question).not.toContain('a turn in progress is lost')
+    expect(update.question).toContain('4 sessions are in a turn there: the update waits until they are done and stops nothing before that, and the call is answered while it waits.')
     expect(ops.changes()).toEqual([['update', 'laptop', 'idle']])
   })
 
@@ -347,8 +346,7 @@ describe('install_machine', () => {
     ops.running({ background: 1 })
     const orc = await mgr.assistantSlot.assistant()
     const { question, r } = await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'deny')
-    expect(question).toContain('1 session is in a turn there')
-    expect(question).toContain('waits until it is done;')
+    expect(question).toContain('1 session is in a turn there: the update waits until it is done and')
     expect(r.isError).toBe(true)
     expect(ops.changes()).toEqual([])
   })
@@ -357,12 +355,10 @@ describe('install_machine', () => {
     ops.running(null)
     const orc = await mgr.assistantSlot.assistant()
     const unknown = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).question
-    expect(unknown).not.toContain('when it is idle?')
-    expect(unknown).toContain('what runs there could not be read, so a turn in progress may be lost')
+    expect(unknown).toContain('What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.')
     ops.running({ terminals: 3, commandRuns: 2 })
     const quiet = (await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).question
-    expect(quiet).not.toContain('when it is idle?')
-    expect(quiet).toContain('no turn is running there now')
+    expect(quiet).toContain('No turn is running there now')
   })
 
   it('answers while an update is still under way, since the wait for sessions can last hours and its caller would cut the call', async () => {
@@ -371,7 +367,7 @@ describe('install_machine', () => {
     const orc = await mgr.assistantSlot.assistant()
     const { r } = await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')
     expect(r.isError).toBeFalsy()
-    expect(r.text).toContain('Updating Laptop is still under way (it installs beside, then waits until no session there is in a turn, and stops none).')
+    expect(r.text).toContain('The update of "Laptop" is still under way (it installs beside, then waits until no session there is in a turn, and stops none).')
     expect(r.text).toContain('list_machines shows where it stands')
     expect(ops.changes()).toEqual([['update', 'laptop', 'idle']])
   })
@@ -606,7 +602,7 @@ describe('rollback_machine', () => {
     const orc = await mgr.assistantSlot.assistant()
     const denied = await answered(orc.id, 'rollback_machine', { machine: 'Laptop' }, 'deny')
     expect(denied.question).toContain('Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"?')
-    expect(denied.question).toContain('a turn in progress is lost')
+    expect(denied.question).toContain('What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.')
     expect(denied.question).toContain('puts the newer one back if it does not answer in 30 s')
     expect(denied.r.isError).toBe(true)
     expect(ops.changes()).toEqual([])
@@ -655,6 +651,25 @@ describe('rollback_machine', () => {
     expect(r.text).toBe('Nothing changed: Laptop is busy with update; wait until it is done.')
     expect(card(orc.id)).toBeUndefined()
     expect(ops.changes()).toEqual([])
+  })
+
+  it.each([
+    ['rollback_machine', 'rollback', 'Rolled back to Centralu "1.1.0" on "Laptop".', 'cut off, and Centralu continues it afterwards'],
+    ['uninstall_machine', 'uninstall', 'Removed what this computer installed on "Laptop" and stopped the Centralu running there.', 'lost'],
+  ] as const)('%s names the turns it waits for on the card, answers while it waits and tells the end by mail (#3470)', async (command, change, said, cut) => {
+    wireHostMail(mgr, store)
+    ops.patch({ install: installed })
+    ops.running({ working: 2 })
+    ops.slowUpdate(200, 40)
+    const orc = await mgr.assistantSlot.assistant()
+    const { question, r } = await answered(orc.id, command, { machine: 'laptop' }, 'allow')
+    expect(question).toContain(`2 sessions are in a turn there: the ${change} waits until they are done and stops nothing before that`)
+    expect(r.text).toContain(`The ${change} of "Laptop" is still under way (it waits until no session there is in a turn, and stops none).`)
+    const told = () => store.mailbox.messages.feedOf(addressOf(orc.id), { limit: 50 }).filter((m) => m.body.includes(`The ${change} of "Laptop" you started has finished. ${said}`))
+    await eventually(() => told().length === 1)
+    ops.patch({ install: installed })
+    ops.running(null)
+    expect((await answered(orc.id, command, { machine: 'laptop' }, 'deny')).question).toContain(`What runs there could not be read, so a turn in progress may be ${cut}.`)
   })
 
   it('gives a cause as the window says it, with no frame of the machine\'s name', async () => {

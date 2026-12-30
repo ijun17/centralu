@@ -138,13 +138,13 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
   async changeMachineInstall(machineId, kind, when) {
     const port = get().platform!.machines
     try {
-      const r = kind === 'update' ? await port.update({ machineId, when }) : await port[kind]({ machineId })
+      const r = kind === 'install' ? await port.install({ machineId }) : await port[kind]({ machineId, when })
       set((s) => ({ machines: withAnswered(s.machines, r.machine) }))
-      if (kind === 'update' && 'note' in r && r.note) set({ toast: r.note })
+      if (kind !== 'install' && 'note' in r && r.note) set({ toast: r.note })
       return true
     } catch (e) {
       const what = { install: 'Install', update: 'Update', rollback: 'Rollback', uninstall: 'Uninstall' }[kind]
-      if (kind === 'update' && /timed out/i.test(errorMessage(e))) set({ toast: 'The update is still under way; the machine\'s row shows where it is' })
+      if (kind !== 'install' && /timed out/i.test(errorMessage(e))) set({ toast: `The ${kind} is still under way; the machine's row shows where it is` })
       else set({ toast: `${what} failed: ${errorMessage(e)}` })
       return false
     }
@@ -157,7 +157,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
       const m = await machines.cancelUpdate({ machineId })
       set((s) => ({ machines: withAnswered(s.machines, m) }))
     } catch (e) {
-      set({ toast: `Could not cancel the update: ${errorMessage(e)}` })
+      set({ toast: `Could not cancel it: ${errorMessage(e)}` })
     }
   },
 

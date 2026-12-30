@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useCopied } from '../../app/useCopied.js'
-import { UNLINK_EFFECT, errorMessage, sentenceStart, type HostActivity, type MachineInfo } from '@cc/protocol/client'
+import { UNLINK_EFFECT, errorMessage, sentenceStart, type HostActivity, type MachineInfo, type StoppingChange } from '@cc/protocol/client'
 import {
   autostartRow,
-  updateWaits,
+  changeStops,
+  changeWaits,
   elevatedNote,
   followHubLead,
   followHubNote,
@@ -12,7 +13,6 @@ import {
   logonNote,
   machineProblem,
   operationNote,
-  updateStops,
   versionPrompt,
 } from '@cc/core'
 import { useStore } from '../../store/store.js'
@@ -213,26 +213,35 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
   )
 }
 
-function StopConfirm({ m, action, onCancel, onConfirm }: { m: MachineInfo; action: string; onCancel: () => void; onConfirm: (when?: 'idle' | 'now') => void }) {
+const STOP_LABEL: Record<StoppingChange, string> = { update: 'Update', rollback: 'Roll back', uninstall: 'Uninstall' }
+
+function StopConfirm({ m, change, more, onDone }: { m: MachineInfo; change: StoppingChange; more?: string; onDone: () => void }) {
+  const changeInstall = useStore((s) => s.changeMachineInstall)
   const machineActivity = useStore((s) => s.machineActivity)
   const asked = useLoad(() => machineActivity(m.id), [machineActivity, m.id])
   const activity: HostActivity | null | undefined = asked.error !== null ? null : asked.data
-  const waits = action === 'Update' && activity !== undefined ? updateWaits(m.name, activity) : null
+  const waits = changeWaits(change, m.name, activity)
+  const label = STOP_LABEL[change]
+  const confirm = (when?: 'idle' | 'now') => {
+    onDone()
+    void changeInstall(m.id, change, when)
+  }
   return (
     <div className="space-y-1">
       <InlineConfirm
-        text={activity === undefined ? `Asking ${m.name} what is running…` : (waits ?? updateStops(m.name, activity).replace(/^Updating/, action))}
-        yesLabel={waits ? 'Update when idle' : action}
+        text={activity === undefined ? `Asking ${m.name} what is running…` : [waits ?? changeStops(change, m.name, activity), more].filter(Boolean).join(' ')}
+        yesLabel={waits ? `${label} when idle` : label}
+        tone={change === 'uninstall' ? 'danger' : 'neutral'}
         busy={activity === undefined}
-        onYes={() => onConfirm(waits ? 'idle' : undefined)}
-        onNo={onCancel}
+        onYes={() => confirm(waits ? 'idle' : undefined)}
+        onNo={onDone}
         testId={`machine-stop-confirm-${m.id}`}
         yesTestId={`machine-stop-yes-${m.id}`}
         textTestId={`machine-stop-text-${m.id}`}
       />
       {waits && (
-        <Button variant="ghost" size="sm" onClick={() => onConfirm('now')} data-testid={`machine-stop-now-${m.id}`}>
-          Update now, stopping them
+        <Button variant="ghost" size="sm" onClick={() => confirm('now')} data-testid={`machine-stop-now-${m.id}`}>
+          {label} now, stopping them
         </Button>
       )}
     </div>
@@ -273,31 +282,17 @@ function InstalledRow({ m }: { m: MachineInfo }) {
           </Button>
         </span>
       </div>
-      {asking === 'rollback' && (
+      {asking && (
         <StopConfirm
+          key={asking}
           m={m}
-          action="Roll back"
-          onCancel={() => setAsking(null)}
-          onConfirm={() => {
-            setAsking(null)
-            void change(m.id, 'rollback')
-          }}
-        />
-      )}
-      {asking === 'uninstall' && (
-        <InlineConfirm
-          text={`This stops Centralu on ${m.name}, and anything running there with it, and removes what this computer installed${
-            m.autostart?.on ? ', and its start at boot' : ''
-          }. Its conversations and settings stay, and so does a Centralu installed there with npm. ${m.name} stays linked.`}
-          yesLabel="Uninstall"
-          tone="danger"
-          onYes={() => {
-            setAsking(null)
-            void change(m.id, 'uninstall')
-          }}
-          onNo={() => setAsking(null)}
-          testId={`machine-uninstall-confirm-${m.id}`}
-          yesTestId={`machine-uninstall-yes-${m.id}`}
+          change={asking}
+          more={
+            asking === 'uninstall'
+              ? `It removes what this computer installed there${m.autostart?.on ? ', and its start at boot' : ''}. Its conversations and settings stay, and so does a Centralu installed there with npm. ${m.name} stays linked.`
+              : undefined
+          }
+          onDone={() => setAsking(null)}
         />
       )}
     </div>
@@ -364,7 +359,6 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
   const update = useStore((s) => s.update)
   const applyUpdate = useStore((s) => s.applyUpdate)
   const checkUpdate = useStore((s) => s.checkUpdate)
-  const change = useStore((s) => s.changeMachineInstall)
   const { copied, copy } = useCopied()
   const [confirming, setConfirming] = useState(false)
   const p = versionPrompt(m)
@@ -391,17 +385,7 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
           </Button>
         </div>
       )}
-      {p.updateHere && confirming && (
-        <StopConfirm
-          m={m}
-          action="Update"
-          onCancel={() => setConfirming(false)}
-          onConfirm={(when) => {
-            setConfirming(false)
-            void change(m.id, 'update', when)
-          }}
-        />
-      )}
+      {p.updateHere && confirming && <StopConfirm m={m} change="update" onDone={() => setConfirming(false)} />}
       {p.remoteCommand && !p.updateHere && (
         <div className="mt-2">
           <p className="text-xs leading-body text-ink-muted">

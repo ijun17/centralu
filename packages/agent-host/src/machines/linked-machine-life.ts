@@ -180,9 +180,6 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   reachForCall(): Promise<void> {
     return this.link.calls.reachForCall()
   }
-  continuesCutTurns(): boolean {
-    return this.link.continuesCutTurns()
-  }
 
   start(): void {
     this.link.start()

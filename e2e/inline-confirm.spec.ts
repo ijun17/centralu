@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup } from './fixtures/project-screen.js'
+import { screenshots } from './fixtures/screenshots.js'
 
 const slowAndCountedMachineRemoval = (page: Page) =>
   page.evaluate(() => {
@@ -51,18 +52,19 @@ test('Settings → Machines: uninstalling Centralu asks first and says what stay
   const uninstalled = () => page.evaluate(() => (window as any).__uninstalled as string[])
   await page.getByTestId('open-settings').click()
   await page.getByTestId('settings-tab-machines').click()
-  const confirm = page.getByTestId(`machine-uninstall-confirm-${id}`)
+  const confirm = page.getByTestId(`machine-stop-confirm-${id}`)
 
   await page.getByTestId(`machine-uninstall-${id}`).click()
-  await expect(confirm).toContainText('This stops Centralu on Box')
+  await expect(confirm).toContainText('1 session on Box is in a turn. Uninstall waits until it is done')
   await expect(confirm).toContainText('and its start at boot')
   await expect(confirm).toContainText('Its conversations and settings stay')
+  await screenshots(page, 'uninstall-waits')
   await confirm.getByRole('button', { name: 'Cancel' }).click()
   await expect(confirm).toHaveCount(0)
   expect(await uninstalled()).toEqual([])
 
   await page.getByTestId(`machine-uninstall-${id}`).click()
-  await page.getByTestId(`machine-uninstall-yes-${id}`).dblclick()
+  await page.getByTestId(`machine-stop-yes-${id}`).dblclick()
   await expect(confirm).toHaveCount(0)
   await expect(page.getByTestId(`machine-install-${id}`)).toBeVisible()
   expect(await uninstalled()).toEqual([id])

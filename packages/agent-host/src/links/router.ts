@@ -32,7 +32,6 @@ export interface RoutedMachine {
   reachForCall?(): Promise<void>
   offerAnswered?(): Promise<void>
   readonly callWindowMs?: number
-  continuesCutTurns?(): boolean
   readonly pendingDeletes?: { keep(projectId: string): void }
   readonly sessionMarks?: { keep(sessionId: string, mark: StopMark, clear: boolean): { cleared: boolean; newer: false } }
 }

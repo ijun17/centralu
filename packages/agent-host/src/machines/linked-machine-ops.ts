@@ -1,5 +1,5 @@
 import { errorMessage, HostActivity, isLocalBuildVersion, isNewerVersion, MIN_SUPPORTED_VERSION, releaseOf, turnsRunning } from '@cc/protocol'
-import type { InstalledVersion, MachineAutostartResult, MachineInfo, MachineInstallResult, MachineOperation, MachineUninstallResult } from '@cc/protocol'
+import type { InstalledVersion, MachineAutostartResult, MachineInfo, MachineInstallResult, MachineOperation, MachineUninstallResult, StoppingChange } from '@cc/protocol'
 import { autostartRemote } from './autostart.js'
 import { installRemote, type InstallResult } from './install.js'
 import { LinkedMachineLife, type LinkInstaller } from './linked-machine-life.js'
@@ -15,10 +15,19 @@ import { sleep } from '../timing.js'
 const linkError = (message: string) => rpcError(message)
 
 const ACTIVITY_POLL_MS = 15_000
+const ACTIVITY_READ_MS = 5_000
 const ACTIVITY_SETTLE_MS = 3_000
 const ACTIVITY_UNREAD_RETRIES = 2
 const FOLLOW_RETRY_MS = 10 * 60_000
 const FOLLOW_TRIES = 2
+
+export type StopChoice = { when?: 'idle' | 'now' | undefined; unasked?: boolean }
+
+const STOPPING: Record<StoppingChange, { doing: string; after: string }> = {
+  update: { doing: 'Updating', after: 'Centralu continues each of those turns on the new version' },
+  rollback: { doing: 'Rolling back', after: 'Centralu continues each of those turns on the older version' },
+  uninstall: { doing: 'Uninstalling', after: 'those turns were lost' },
+}
 
 type FollowState = {
   version: string
@@ -58,11 +67,11 @@ export class LinkedMachine extends LinkedMachineLife {
     })
   }
 
-  update(opts: { when?: 'idle' | 'now'; unasked?: boolean } = {}): Promise<MachineInstallResult> {
+  update(opts: StopChoice = {}): Promise<MachineInstallResult> {
     return opts.unasked === true ? this.unaskedRun(() => this.updateNow(opts)) : this.updateNow(opts)
   }
 
-  private async updateNow(opts: { when?: 'idle' | 'now'; unasked?: boolean }): Promise<MachineInstallResult> {
+  private async updateNow(opts: StopChoice): Promise<MachineInstallResult> {
     const pick = await this.versionToInstall()
     const there = this.versions?.remote.version
     if (there && releaseOf(there) !== pick.version && isNewerVersion(there, pick.version)) {
@@ -70,7 +79,6 @@ export class LinkedMachine extends LinkedMachineLife {
     }
     return this.operate('update', pick.version, async (c, installer) => {
       if (pick.note) this.deps.log?.(`[links] ${this.name}: ${pick.note}`)
-      c.beforeStop = () => this.beforeStop(c, opts.when ?? 'idle', opts.unasked === true)
       const r = await updateRemote(c, {
         version: pick.version,
         runtime: installer.runtime(),
@@ -80,7 +88,7 @@ export class LinkedMachine extends LinkedMachineLife {
       this.deps.log?.(`[links] ${this.name}: updated to Centralu ${r.current.version}${r.previous ? `; ${r.previous.version} kept to roll back to` : ''}`)
       const note = [pick.note, r.note].filter(Boolean).join(' ')
       return { ...this.installedNow(r), ...(note ? { note } : {}) }
-    })
+    }, opts)
   }
 
   private idleWait: AbortController | null = null
@@ -88,18 +96,18 @@ export class LinkedMachine extends LinkedMachineLife {
   cancelUpdate(): boolean {
     const wait = this.idleWait
     if (!wait) return false
-    wait.abort(new Error(`The update of ${this.name} was cancelled while it waited for the sessions there to finish; nothing was switched`))
+    wait.abort(new Error(`The ${this.busy} of ${this.name} was cancelled while it waited for the sessions there to finish; nothing was switched`))
     return true
   }
 
   override async stop(): Promise<void> {
     clearTimeout(this.follow?.timer)
-    this.idleWait?.abort(new Error(`The update of ${this.name} ended while it waited for the sessions there to finish, since the machine was removed or the hub stopped; nothing was switched`))
+    this.idleWait?.abort(new Error(`The ${this.busy} of ${this.name} ended while it waited for the sessions there to finish, since the machine was removed or the hub stopped; nothing was switched`))
     await super.stop()
   }
 
-  private async beforeStop(c: HostControl, when: 'idle' | 'now', unasked = false): Promise<string | null> {
-    if (when === 'now' || unasked) return this.stopAtOnce(unasked)
+  private async beforeStop(kind: StoppingChange, step: HostControl['step'], { when, unasked = false }: StopChoice): Promise<string | null> {
+    if (when === 'now' || unasked) return this.stopAtOnce(kind, unasked)
     const wait = new AbortController()
     this.idleWait = wait
     const poll = this.deps.activityPollMs ?? ACTIVITY_POLL_MS
@@ -114,17 +122,17 @@ export class LinkedMachine extends LinkedMachineLife {
       let shown: string | null = null
       let seen = false
       let blind = 0
-      const show = (step: 'wait_idle' | 'wait_unread', why: string, count?: number) => {
-        const key = `${step}:${count ?? ''}`
+      const show = (waits: 'wait_idle' | 'wait_unread', why: string, count?: number) => {
+        const key = `${waits}:${count ?? ''}`
         if (shown === key) return
         shown = key
-        c.step(step, count)
+        step(waits, count)
         this.deps.log?.(`[links] ${this.name}: ${why}`)
       }
-      const unread = () => show('wait_unread', 'what runs there cannot be read now; the update keeps waiting, since the sessions there may be in a turn (Cancel ends it)')
+      const unread = () => show('wait_unread', `what runs there cannot be read now; the ${kind} keeps waiting, since the sessions there may be in a turn (Cancel ends it)`)
       const busy = (a: HostActivity) => {
         const turns = turnsRunning(a)
-        show('wait_idle', `the update waits for ${turns} ${turns === 1 ? 'session' : 'sessions'} in a turn`, turns)
+        show('wait_idle', `the ${kind} waits for ${turns} ${turns === 1 ? 'session' : 'sessions'} in a turn`, turns)
       }
       for (;;) {
         const r = await read()
@@ -135,18 +143,16 @@ export class LinkedMachine extends LinkedMachineLife {
             await sleep(settle, wait.signal, { unref: true })
             const again = await read()
             if (again.activity && turnsRunning(again.activity) === 0) {
-              if (shown) c.step('stop')
+              if (shown) step('stop')
               return null
             }
             if (again.activity) busy(again.activity)
             else unread()
           } else busy(r.activity)
-        } else if (seen) {
-          unread()
-        } else if (r.cannot || ++blind > ACTIVITY_UNREAD_RETRIES) {
-          this.deps.log?.(`[links] ${this.name}: it cannot be told what runs there, so the update does not wait for it`)
+        } else if (!seen && (r.cannot || ++blind > ACTIVITY_UNREAD_RETRIES)) {
+          this.deps.log?.(`[links] ${this.name}: it cannot be told what runs there, so the ${kind} does not wait for it`)
           return null
-        }
+        } else unread()
         await sleep(poll, wait.signal, { unref: true })
       }
     } finally {
@@ -154,16 +160,15 @@ export class LinkedMachine extends LinkedMachineLife {
     }
   }
 
-  private async stopAtOnce(unasked: boolean): Promise<string | null> {
+  private async stopAtOnce(kind: StoppingChange, unasked: boolean): Promise<string | null> {
     const a = await this.activity()
     const running = turnsRunning(a)
     const open = a ? a.terminals + a.commandRuns : 0
-    const goesOn = this.continuesCutTurns()
-    const after = goesOn ? 'Centralu continues each of those turns on the new version' : 'they resume on the new version, and a turn in progress was lost'
+    const { doing, after } = STOPPING[kind]
     if (unasked) this.deps.log?.(`[links] ${this.name}: updating it now, since automatic updates are on${running ? `; ${running} ${running === 1 ? 'session' : 'sessions'} in a turn there: ${after}` : ''}`)
     if (running === 0) return null
     const closed = open ? `, and ${open} open ${open === 1 ? 'terminal or project command' : 'terminals and project commands'} there closed` : ''
-    const note = `Updating stopped Centralu on ${this.name} with ${running} ${running === 1 ? 'session' : 'sessions'} in a turn; ${after}${closed}`
+    const note = `${doing} stopped Centralu on ${this.name} with ${running} ${running === 1 ? 'session' : 'sessions'} in a turn; ${after}${closed}`
     this.deps.log?.(`[links] ${this.name}: ${note}`)
     return note
   }
@@ -257,17 +262,17 @@ export class LinkedMachine extends LinkedMachineLife {
     }
   }
 
-  rollback(): Promise<MachineInstallResult> {
+  rollback(opts: StopChoice = {}): Promise<MachineInstallResult> {
     const pair = this.rollbackPair()
     if (typeof pair === 'string') return Promise.reject(linkError(pair))
     return this.operate('rollback', pair.previous.version, async (c) => {
       const r = await rollbackRemote(c, pair)
       this.deps.log?.(`[links] ${this.name}: rolled back to Centralu ${r.current.version}`)
       return this.installedNow(r)
-    })
+    }, opts)
   }
 
-  uninstall(): Promise<MachineUninstallResult> {
+  uninstall(opts: StopChoice = {}): Promise<MachineUninstallResult> {
     return this.operate('uninstall', null, async (c) => {
       const r = await uninstallRemote(c)
       this.installed = { managed: false, current: null, previous: null }
@@ -275,7 +280,7 @@ export class LinkedMachine extends LinkedMachineLife {
       if (this.bootStart) this.bootStart = { ...this.bootStart, on: false, linger: null }
       this.deps.log?.(`[links] ${this.name}: removed the Centralu this computer installed; its data stays`)
       return { machine: this.info(), stopped: r.stopped }
-    })
+    }, opts)
   }
 
   async revokeCredential(credentialId: string): Promise<MachineInfo> {
@@ -326,7 +331,7 @@ export class LinkedMachine extends LinkedMachineLife {
       return { activity: p.success ? p.data : null, cannot: false }
     }
     const failed = () => ({ activity: null, cannot: false })
-    if (this.link.client?.connected) return this.link.client.call('host.activity', {}).then(read, failed)
+    if (this.link.client?.connected) return this.link.client.call('host.activity', {}, ACTIVITY_READ_MS).then(read, failed)
     const e = this.link.endpoint
     const otherProtocol = this.versions !== null && this.versions.hub.protocolVersion !== this.versions.remote.protocolVersion
     if (!e?.url || otherProtocol || this.link.held) return Promise.resolve({ activity: null, cannot: true })
@@ -340,7 +345,7 @@ export class LinkedMachine extends LinkedMachineLife {
         resolve(v)
       }
       const client = new RemoteClient(
-        { ...this.deps.client, ...linkAuth(e), handshakeTimeoutMs: 5_000, callTimeoutMs: 5_000 },
+        { ...this.deps.client, ...linkAuth(e), handshakeTimeoutMs: ACTIVITY_READ_MS, callTimeoutMs: ACTIVITY_READ_MS },
         { hello: () => void client.call('host.activity', {}).then(read, failed).then(done), refused: () => done({ activity: null, cannot: false }) },
       )
       const timer = setTimeout(() => done({ activity: null, cannot: false }), 8_000)
@@ -390,7 +395,7 @@ export class LinkedMachine extends LinkedMachineLife {
     return { current, previous }
   }
 
-  private async operate<T>(kind: MachineOperation['kind'], target: string | null, fn: (c: HostControl, installer: LinkInstaller) => Promise<T>): Promise<T> {
+  private async operate<T>(kind: StoppingChange | 'install', target: string | null, fn: (c: HostControl, installer: LinkInstaller) => Promise<T>, stop: StopChoice = {}): Promise<T> {
     const refused = this.operationRefusal(kind)
     if (refused) throw linkError(refused)
     const installer = this.deps.installer!
@@ -405,7 +410,7 @@ export class LinkedMachine extends LinkedMachineLife {
     }
     let result: T
     try {
-      result = await fn(this.control(tunnelExec, installer.script(), step), installer)
+      result = await fn({ ...this.control(tunnelExec, installer.script(), step), ...(kind === 'install' ? {} : { beforeStop: () => this.beforeStop(kind, step, stop) }) }, installer)
     } catch (err) {
       this.deps.log?.(`[links] ${this.name}: ${kind} failed: ${errorMessage(err)}`)
       throw linkError(errorMessage(err))
