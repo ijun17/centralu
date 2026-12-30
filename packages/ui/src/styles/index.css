@@ -629,6 +629,11 @@
     opacity: 1;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none;
+  }
+}
 .cc-skeleton {
   animation: cc-skeleton-in 200ms ease-out 150ms both;
 }
@@ -637,7 +642,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .cc-skeleton {
-    animation-duration: 0s;
+    animation-duration: 100ms;
   }
 }
 
