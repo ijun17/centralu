@@ -31,7 +31,7 @@ export class ReplayedHistory {
       return
     }
     this.endUser()
-    this.take(this.normalizer.update(u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update' ? readToolCall(this.shape, u) : u))
+    this.take(this.normalizer.update(u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update' ? readToolCall(this.shape, { ...u, sessionUpdate: 'tool_call' as const }) : u))
   }
 
   read(limit: number): HistoryMessage[] {
