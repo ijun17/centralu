@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { heldFileIndexes, invalidateFileIndex, score, searchFiles } from './file-search.js'
+import { filesEndingWith, heldFileIndexes, invalidateFileIndex, score, searchFiles } from './file-search.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
 describe('file fuzzy score', () => {
@@ -63,11 +63,35 @@ describe('searchFiles — Korean file names', () => {
     expect((await searchFiles(d, '')).map((h) => h.path).sort()).toEqual(['plain.md', '한글파일.md'])
   })
 
-  it('finds a name stored as NFD with an NFC query, in a folder that is not a repository', async () => {
-    const d = tmp()
-    writeFileSync(join(d, '회의록.md'.normalize('NFD')), '')
+  it('finds a name whichever way its letters are stored and typed, and names the file as the disk does (#3467)', async () => {
+    for (const stored of ['NFC', 'NFD']) {
+      const d = tmp()
+      const path = `notes/${'회의록.md'.normalize(stored)}`
+      mkdirSync(join(d, 'notes'))
+      writeFileSync(join(d, path), stored)
+      for (const typed of ['NFC', 'NFD']) {
+        expect(await searchFiles(d, '회의록'.normalize(typed)), `${stored}, typed ${typed}`).toEqual([{ path, name: path.slice('notes/'.length) }])
+        expect(await filesEndingWith(d, ['회의록.md'.normalize(typed)]), `${stored}, asked ${typed}`).toEqual([[path]])
+      }
+    }
+  })
 
-    expect((await searchFiles(d, '회의록'.normalize('NFC'))).map((h) => h.path)).toEqual(['회의록.md'.normalize('NFC')])
+  it('finds a cited file that lies directly in the folder, and no file whose name only ends like it', async () => {
+    const d = tmp()
+    const path = '회의록.md'.normalize('NFD')
+    writeFileSync(join(d, path), '')
+    writeFileSync(join(d, `my-${path}`), '')
+
+    expect(await filesEndingWith(d, ['회의록.md'.normalize('NFC')])).toEqual([[path]])
+  })
+
+  it('finds a name stored as single letters in a repository too, and what it returns opens', async () => {
+    const d = tmp()
+    execFileSync('git', ['init', '-q'], { cwd: d })
+    writeFileSync(join(d, '회의록.md'.normalize('NFD')), 'the minutes')
+
+    const hits = await searchFiles(d, '회의록'.normalize('NFC'))
+    expect(hits.map((h) => readFileSync(join(d, h.path), 'utf8'))).toEqual(['the minutes'])
   })
 
   it('a nested file in a folder that is not a repository comes back with / and its own name', async () => {
