@@ -12,7 +12,6 @@ export const SWITCH_LOCK = 'switch.lock'
 export const SWITCH_RUNNER = 'switch.runner'
 
 const CHECK_MS = 30_000
-const NO_ANSWER = `it did not answer within ${CHECK_MS / 1000} s`
 const HANDOVER_MS = 10_000
 const UNREADABLE_ALIVE_MS = 10 * 60_000
 const QUIET_STEPS = new Set(['stop', 'backup', 'switch', 'restore_store', 'roll_back'])
@@ -252,8 +251,8 @@ function switchWork(dataDir, state, { env, platform, touch = () => {} }) {
       if (storeWork(dataDir, known)) {
         touch()
         until = Date.now() + Math.max(ms, 5_000)
-      } else if (!mayAnswer()) return { ok: false }
-      if (Date.now() >= until) return { ok: false }
+      } else if (!mayAnswer()) return { ok: false, why: 'it was not running when checked' }
+      if (Date.now() >= until) return { ok: false, why: `it did not answer within ${ms / 1000} s` }
       await sleep(1_000)
     }
   }
@@ -268,7 +267,7 @@ function switchWork(dataDir, state, { env, platform, touch = () => {} }) {
       if (checkStep) step(checkStep)
       const heard = await hear(v, v.version, failed ? 5_000 : CHECK_MS)
       if (heard.ok) return { why: null }
-      if (!heard.other) return { why: failed ?? NO_ANSWER }
+      if (!heard.other) return { why: failed ?? heard.why }
       if (stopped === 2) return { why: `Centralu ${heard.other} answered there instead; something started it again during the switch` }
       write({ startedMeanwhile: heard.other })
       await stopWith(from && heard.other === from.version ? from : v)
@@ -284,13 +283,9 @@ function switchWork(dataDir, state, { env, platform, touch = () => {} }) {
       setPointers(dataDir, from, state.was.previous, platform)
       if (state.saveStore && from) storeRestore(dataDir, from.version)
       if (state.wasRunning !== false) {
-        if (from) {
-          const back = await startAndCheck(from, ['restart', null])
-          if (back.why) throw new Error(back.why === NO_ANSWER ? `${NO_ANSWER} either` : back.why)
-        } else {
-          await startNpm(dataDir, env, platform)
-          if (!(await hear(to, null)).ok) throw new Error(`${NO_ANSWER} either`)
-        }
+        if (!from) await startNpm(dataDir, env, platform)
+        const back = from ? await startAndCheck(from, ['restart', null]) : await hear(to, null)
+        if (back.why) throw new Error(back.why)
       }
     } catch (err) {
       return write({ outcome: 'failed', stage: 'put_back', why, putBackWhy: err.message, stopFailed, log, ...extra })
