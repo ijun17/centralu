@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkedSessions } from '../sessions/remote/port.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'
@@ -30,6 +31,7 @@ const CASES: [string, Call, AcrossFact][] = [
   ['updateSettings', (r) => r.updateSettings('m2.s1', { model: 'opus' }), NOT_SESSION],
   ['interrupt', (r) => r.interrupt('m2.s1'), NOT_SESSION],
   ['deleteSession', (r) => r.deleteSession('m2.s1'), NOT_SESSION],
+  ['worktreeStatus', (r) => r.worktreeStatus('m2.s1'), NOT_SESSION],
   ['read', (r) => r.read('m2.s1', 10), NOT_SESSION],
   ['startAgent', (r) => r.startAgent('m2', { where: { projectId: 'm2.p1' }, asked: { task: 'go' }, caller: { tool: 'claude', siblings: [], assistant: false }, startTexts: [] }), NO_MACHINE],
   ['previewProject', (r) => r.previewProject('m2', spec), NO_MACHINE],
@@ -62,6 +64,15 @@ describe('a machine unlinked between its lookup and the act', () => {
     })
     expect(await reader.interrupt('m1.s1')).toEqual({ ok: false, said: expect.objectContaining({ fact: 'away', computer: 'Box' }) })
     expect(routed).toEqual([])
+  })
+})
+
+describe("a worktree's status that could not be read", () => {
+  it('is said as that, never as no worktree', async () => {
+    const asked = (call: () => Promise<unknown>) => linkedReader(() => [m1], call).worktreeStatus('m1.s1')
+    expect(await asked(async () => null)).toEqual({ ok: true, at: null })
+    expect(await asked(async () => ({ path: 7 }))).toEqual({ ok: false, said: { fact: 'unreadable', computer: 'Box' } })
+    expect(await asked(() => Promise.reject(rpcError('late', 'internal', { data: { reason: 'no_answer', within: 4000 } })))).toEqual({ ok: false, said: { fact: 'no_answer', computer: 'Box', within: 4000 } })
   })
 })
 

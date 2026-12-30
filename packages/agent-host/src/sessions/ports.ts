@@ -89,6 +89,8 @@ export type ArchiveOutcome =
 
 export type ActOutcome = Exclude<ArchiveOutcome, { state: 'done' }> | { state: 'done'; session: { id: string; name: string }; worktree?: FolderEnd }
 
+export type ActRefused = Extract<ActOutcome, { state: 'refused' }>
+
 export type StartPlace = { here: { id: string; name: string } | null; there?: LinkedProject }
 
 export type Sidebar = { projects: ProjectRow[]; sessions: ListedSession[] }
@@ -99,7 +101,7 @@ export type AgentHand = 'assistant' | { session: string }
 export type SettingsChanged = { ok: boolean; error?: string; deferred?: boolean; said?: AcrossFact }
 
 export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive' | 'updateSettings'> & {
-  worktreeStatus(sessionId: string): Promise<WorktreeStatus | null>
+  worktreeStatus(sessionId: string): Promise<WorktreeStatus | null | ActRefused>
   sidebar(): Promise<Sidebar>
   recall(caller: string, text: string, limit?: number): Promise<{ lists: RecallMatch[][]; notSearched?: AcrossFact[] }>
   start(caller: string, opts: StartOpts & AskedStart, place: StartPlace): Promise<StartOutcome>
@@ -113,7 +115,7 @@ export type SessionsPort = {
   callerRefusal(caller: string): string | null
   stop(caller: string, sessionId: string): Promise<ActOutcome>
   archive(caller: string, sessionId: string, worktree?: WorktreeChoice): Promise<ActOutcome>
-  worktreeLosses(sessionId: string): Promise<string | null>
+  worktreeLosses(sessionId: string): Promise<string | null | ActRefused>
   compact(caller: string, focus?: string, then?: string): CompactOutcome
   updateSettings(sessionId: string, s: SettingsChange, hand: AgentHand): Promise<SettingsChanged>
 }

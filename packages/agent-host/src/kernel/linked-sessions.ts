@@ -68,7 +68,7 @@ export type LinkedSessions = {
   startAgent(machineId: string, params: StartForHubParams): Promise<Outcome<{ sessionId: string; name: string; tool: string; note?: string }>>
   interrupt(sessionId: string, by?: string): Promise<Outcome>
   deleteSession(sessionId: string, worktree?: WorktreeChoice): Promise<Outcome<{ end: RpcResult<'agents.deleteSession'> | null }> | { ok: false; starred: true }>
-  worktreeStatus(sessionId: string): Promise<RpcResult<'agents.worktreeStatus'>>
+  worktreeStatus(sessionId: string): Promise<Outcome<{ at: RpcResult<'agents.worktreeStatus'> }>>
   machineNamed(ref: string): { id: string; name: string } | null
   machineLinked(machineId: string): boolean
   previewProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ name: string; path: string; insideUntrusted?: boolean }> | { ok: false; error: string }>

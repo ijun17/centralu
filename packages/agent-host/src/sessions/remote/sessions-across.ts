@@ -47,6 +47,7 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, own: () => Acr
     archive: (caller, sessionId, worktree) => of(sessionId).archive(caller, sessionId, worktree),
     worktreeLosses: async (sessionId) => {
       const at = await of(sessionId).worktreeStatus(sessionId)
+      if (at && 'state' in at) return at
       return at && !at.stays ? lossesText(at) : null
     },
     updateSettings: (sessionId, s, hand) => of(sessionId).updateSettings(sessionId, s, hand),

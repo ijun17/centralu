@@ -199,7 +199,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/handoff | base/link | 2 |
 | sessions/handoff | mail | 1 |
 | sessions/handoff | sessions | 23 |
-| sessions/remote | base/kernel | 14 |
+| sessions/remote | base/kernel | 15 |
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 4 |
 | sessions/remote | projects | 2 |

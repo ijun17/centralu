@@ -250,8 +250,10 @@ export function linkedSessions(
     },
 
     async worktreeStatus(sessionId) {
-      const r = await viaSession(sessionId, async () => ({ raw: await port.call('agents.worktreeStatus', { sessionId }) }))
-      return (r.ok && RpcMethods['agents.worktreeStatus'].result.safeParse(r.raw).data) || null
+      const r = await viaSession(sessionId, async (m) => ({ raw: await port.call('agents.worktreeStatus', { sessionId }), m }))
+      if (!r.ok) return r
+      const at = RpcMethods['agents.worktreeStatus'].result.safeParse(r.raw)
+      return at.success ? { ok: true, at: at.data } : refusal({ fact: 'unreadable', computer: r.m.name })
     },
 
     machineLinked(machineId) {

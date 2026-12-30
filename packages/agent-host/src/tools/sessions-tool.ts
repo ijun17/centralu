@@ -10,7 +10,7 @@ import { findSessions } from './sessions-find.js'
 import { FIRST_LEVEL, starterIn, type Standing } from './roles.js'
 import { SINCE_FORMS } from './since.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
-import { acrossRefused } from './remote-texts.js'
+import { acrossRefused, worktreeUnread } from './remote-texts.js'
 import { START_ACTIONS } from './sessions-start.js'
 import { ARCHIVE_TEXTS } from './centralu/archive.js'
 import { compactAnswer } from './compact-texts.js'
@@ -71,6 +71,7 @@ async function actOn(action: 'stop' | 'archive', args: { sessionId: string; work
   if (action === 'stop') return actedText(await ctx.sessions.stop(ctx.sessionId, s.id), verb, s, ctx)
   const lost = args.worktree ? null : await ctx.sessions.worktreeLosses(s.id)
   const again = (worktree: WorktreeChoice) => sessionsCall('archive', { sessionId: shortId(s.id), worktree })
+  if (lost && typeof lost === 'object') return toolRefusal(verb, 'said' in lost ? worktreeUnread(lost.said, sessionLabel(s)) : lost.text)
   if (lost) return toolRefusal(verb, `its worktree ${lost}.`, `${again('delete')} deletes them with it, ${again('keep')} leaves the worktree where it is.`)
   return actedText(await ctx.sessions.archive(ctx.sessionId, s.id, args.worktree), verb, s, ctx)
 }

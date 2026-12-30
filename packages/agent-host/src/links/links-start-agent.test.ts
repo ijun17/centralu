@@ -9,6 +9,7 @@ import { scriptedAdapters } from './scripted-agent.test-helpers.js'
 import { folder, runCleanups, seedSession } from './links-world.test-helpers.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { hubSelfId } from './self-id.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { sessionAddress } from '../kernel/address.js'
 import { remoteHost, hubHost, ui, lineFor, status } from './linked-pair.test-helpers.js'
 
@@ -130,6 +131,22 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect((await agent(r.sessionId)).text).toMatch(/^Archived /)
     expect([remote.mgr.table.listSessions().some((s) => `m1.${s.id}` === r.sessionId), records()]).toEqual([false, []])
     await eventually(async () => !existsSync(path) && !(await remote.mgr.projects.registry.listProjects()).some((p) => p.id === place))
+  })
+
+  it('archives nothing when its computer does not say what its worktree holds, and says why', async () => {
+    const { remote, start, agent, records, hub } = await rig()
+    const r = await start()
+    if (!r.ok) throw new Error(r.error)
+    const there = hub.links.get('m1')!
+    const call = there.call.bind(there)
+    there.call = async (method, ...rest) => {
+      if (method === 'agents.worktreeStatus') throw rpcError('late', 'internal', { data: { reason: 'no_answer', within: 4000 } })
+      return call(method, ...rest)
+    }
+    const refused = await agent(r.sessionId)
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toMatch(/^Not archived: Remote box could not be asked just now \(did not answer within 4 seconds\), so what its worktree holds is not known\. Try again in a moment\.$/)
+    expect([remote.mgr.table.listSessions().some((s) => `m1.${s.id}` === r.sessionId), records().length]).toEqual([true, 1])
   })
 
   it('reads the child it archived there by the id the archive answered with', async () => {
@@ -300,6 +317,15 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect([remote.mgr.table.listSessions(), records()]).toEqual([[], []])
   })
 
+  it('keeps the place of a start that failed when its setup wrote a file git would lose', async () => {
+    const { hub, remote, remoteStore, start, cloned } = await rig()
+    hub.store.projects.setWorktreeSetup('p-hub', { command: 'echo ran > setup.txt', copyFiles: [] })
+    remote.adapters.get('claude')!.createSession = async () => Promise.reject(new Error('the program ended at once'))
+    expect(await start()).toEqual({ ok: false, error: expect.stringContaining('the program ended at once') })
+    expect(readFileSync(join(cloned[0]!, 'setup.txt'), 'utf8').trim()).toBe('ran')
+    expect(remoteStore.projects.listProjects()).toHaveLength(3)
+  })
+
   it("counts the child's level from the caller's, so the level limit holds across computers", async () => {
     const { hub, remote, start, childOf } = await rig()
     Object.assign(hub.mgr.table.meta.get('h1')!, { level: 2 })
@@ -341,7 +367,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(await start()).toEqual({ ok: false, error: expect.stringContaining('the program ended at once') })
     expect(cloned).toHaveLength(1)
     expect([existsSync(cloned[0]!), remoteStore.projects.listProjects().length, records()]).toEqual([false, 2, []])
-    expect(readdirSync(join(cloned[0]!, '..', '..'))).toEqual([])
+    await eventually(() => readdirSync(join(cloned[0]!, '..', '..')).length === 0)
   })
 
   it('is refused in our words by a computer whose Centralu is older, with nothing made there', async () => {

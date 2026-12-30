@@ -4,7 +4,7 @@ import type { RecallMatch } from '../../kernel/linked-sessions.js'
 import { listedSession, shortId, type SessionDirectory, type SessionRow } from '../../kernel/session-ref.js'
 import { startOutcome } from '../local-ports.js'
 import type { RemoteAgents } from './remote-agents.js'
-import type { ActOutcome, SessionsImpl } from '../ports.js'
+import type { ActRefused, SessionsImpl } from '../ports.js'
 import type { SessionTexts } from '../session-texts.js'
 import { readArgsOf } from '../session-lines.js'
 import { qualify, splitQualified } from '../../links/link-port.js'
@@ -27,7 +27,7 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
   }
   const rows = (): ReturnType<LinkedSessions['mirrored']> => (host.reader()?.mirrored() ?? []).map((r) => ({ ...r, startedBy: host.remote().of(r.id)?.callerId ?? r.startedBy }))
   const named = (id: string) => ({ id, name: host.reader()?.mirrored().find((r) => r.id === id)?.name ?? id })
-  const refused = (r: AcrossRefusal): ActOutcome => ({ state: 'refused', said: r.said })
+  const refused = (r: AcrossRefusal): ActRefused => ({ state: 'refused', said: r.said })
   return {
     rows,
     archived: (prefix) => {
@@ -91,7 +91,11 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
       host.remote().archived(sessionId)
       return { state: 'done', session, ...(r.end?.folder ? { worktree: { folder: r.end.folder, reason: r.end.reason ?? '' } } : {}) }
     },
-    worktreeStatus: async (sessionId) => host.reader()?.worktreeStatus(sessionId) ?? null,
+    worktreeStatus: async (sessionId) => {
+      const r = await host.reader()?.worktreeStatus(sessionId)
+      if (!r) return { state: 'refused', text: host.noLinks }
+      return r.ok ? r.at : refused(r)
+    },
     updateSettings: async (sessionId, s, hand) => {
       const reader = host.reader()
       if (!reader) return { ok: false, error: host.noLinks }
