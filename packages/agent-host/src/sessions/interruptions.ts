@@ -1,7 +1,13 @@
-import { failureExcerpt, isLossAlone, lossWithoutStop, unseenLoss, type Interruption, type NormalizedEvent } from '@cc/protocol'
+import { failureExcerpt, isLossAlone, lossWithoutStop, unseenLoss, type BackgroundTask, type Interruption, type NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
+import { toolResultEvent } from '../adapters/tool-result.js'
 import { usageLimitOf } from '../adapters/usage-limit.js'
 import { isNetworkFailure } from './error-kind.js'
+
+export const cutCalls = (sessionId: string, open: readonly string[], goOn: readonly BackgroundTask[]): NormalizedEvent[] =>
+  open
+    .filter((callId) => !goOn.some((t) => t.status === 'running' && t.parentCallId === callId))
+    .map((callId) => toolResultEvent(sessionId, callId, false, '', 'cut off before it finished'))
 
 export function interruptionAfter(
   e: NormalizedEvent,

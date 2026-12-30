@@ -205,13 +205,12 @@ export class MessageRecords {
   }
 
   openCalls(sessionId: string): string[] {
-    const ids = (kind: 'tool_call' | 'tool_result') =>
-      `SELECT json_extract(payload, '$.callId') AS id FROM messages
-       WHERE session_id = @sessionId AND seq > (SELECT MAX(seq) FROM messages WHERE session_id = @sessionId) - ${OPEN_CALL_ROWS} AND kind = '${kind}' AND json_valid(payload) AND id IS NOT NULL`
+    const ids = (kind: string) =>
+      `SELECT json_extract(payload, '$.callId') AS id FROM messages WHERE session_id = @sessionId AND seq > (SELECT MAX(seq) FROM messages WHERE session_id = @sessionId) - ${OPEN_CALL_ROWS} AND kind = '${kind}' AND json_valid(payload) AND id IS NOT NULL`
     return this.db
-      .prepare<unknown[], { id: string }>(`${ids('tool_call')} AND id NOT IN (${ids('tool_result')}) ORDER BY seq`)
+      .prepare<unknown[], string>(`${ids('tool_call')} AND id NOT IN (${ids('tool_result')}) ORDER BY seq`)
+      .pluck()
       .all({ sessionId })
-      .map((r) => r.id)
   }
 
   personWroteSince(sessionId: string, since: number): boolean {

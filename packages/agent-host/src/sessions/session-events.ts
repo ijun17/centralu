@@ -14,7 +14,6 @@ import { TurnStarts, type InputSource } from './turn-starts.js'
 import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, cardOrTurn, closesCard, needsAnswer, nextContext, nextStateFor, opensCard, statesTurn, streamRowKind, transition, type LiveStateFields, newInputId } from '@cc/protocol'
 import { withAttachmentPaths, type SessionHandle } from '../adapters/contract.js'
 import { isCommand } from '../adapters/session-kit.js'
-import { toolResultEvent } from '../adapters/tool-result.js'
 import { gitHeadSha } from '../dev-services/git.js'
 import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.js'
 import { canonicalPath } from '../dev-services/path-guard.js'
@@ -22,7 +21,7 @@ import { realOs } from '../os/real.js'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { MailInput } from '../mail/port.js'
-import { stopOf } from './interruptions.js'
+import { cutCalls, stopOf } from './interruptions.js'
 import type { AppMessageSource, AppViewPlace, SessionTexts } from './session-texts.js'
 import { truncate } from './external-conversations.js'
 import type { InterruptionWatch } from './interruption-watch.js'
@@ -226,9 +225,7 @@ export class SessionEvents {
   }
 
   callsOver(sessionId: string, goOn: readonly BackgroundTask[] = []): void {
-    for (const callId of this.host.store.messages.openCalls(sessionId)) {
-      if (!goOn.some((t) => t.status === 'running' && t.parentCallId === callId)) this.onEvent(toolResultEvent(sessionId, callId, false, '', 'cut off before it finished'))
-    }
+    for (const e of cutCalls(sessionId, this.host.store.messages.openCalls(sessionId), goOn)) this.onEvent(e)
   }
 
   private wordsIn(sessionId: string, row: number): string | null {

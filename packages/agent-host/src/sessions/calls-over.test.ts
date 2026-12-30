@@ -27,7 +27,7 @@ describe('what the host takes for the end of a call (#3426)', () => {
     const { id } = await w.mgr.starts.createSession({ projectId: project.id, cwd: place.path, tool: 'claude' })
     const calls = () => callsIn(w.store.messages.loadMessages(id))
     const emits = (...events: NormalizedEvent[]) => events.forEach((e) => w.adapter.last!.emitEvent(e))
-    w.mgr.inputs.send(id, 'go')
+    void w.mgr.inputs.send(id, 'go')
     return { ...w, id, project, calls, emits }
   }
 
