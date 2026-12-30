@@ -54,7 +54,7 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   answer. Guard: `tooling/message-ids.test.ts`, `unsureSends.test.ts`, `e2e/older-host.spec.ts`.
 - **Each side of a link names its own oldest version.** The hub compares both: the computer with its
   `MIN_SUPPORTED_VERSION`, itself with the computer's, which `hello_ok` carries in `build.oldest` (`versionHold`,
-  `packages/protocol/src/machines.ts`). Channel does not count; a build that names no release is let in, and a computer
+  `packages/protocol/src/semver.ts`). Channel does not count; a build that names no release is let in, and a computer
   without `oldest` (up to 0.1.0-beta.130) asks nothing of the hub. Guard: `links/versions.test.ts`,
   `links/links-lifecycle.test.ts`.
 - **A secret is sent only to a host whose `hello_ok` has `takesSecrets`, an API key for a tool only to one that has

@@ -164,7 +164,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `unsentBudgetMs` | `(method: string): number` | call-budget.ts |
 | `usableDefaults` | `(saved: ToolDefaults \| undefined, models: () => Promise<{ supported: boolean; models: readonly ModelOption[] }>): Promise<ToolDefaults>` | commands/projects.ts |
 | `usesLines` | `(uses: AppUses): string[]` | entities/apps.ts |
-| `versionHold` | `({ hub, remote }: Pick<MachineVersions, 'hub' \| 'remote'>): { side: 'hub' \| 'remote'; minimum: string \| null } \| null` | machines.ts |
+| `versionHold` | `({ hub, remote }: Pick<MachineVersions, 'hub' \| 'remote'>): { side: 'hub' \| 'remote'; minimum: string \| null } \| null` | semver.ts |
 | `waitStands` | `(i: Interruption \| null \| undefined): boolean` | turn-stop.ts |
 | `windowsShortens` | `(name: string): boolean` | paths.ts |
 | `wireBaseName` | `(path: string): string` | paths.ts |
