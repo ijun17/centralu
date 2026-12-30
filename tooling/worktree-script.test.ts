@@ -1,14 +1,17 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { removeTree, tempRoot } from '../packages/agent-host/src/temp-dir.test-helpers.js'
 import { SLOW } from './test-timing.js'
 
 const SCRIPT = join(import.meta.dirname, '..', 'scripts', 'worktree.mts')
 const TSX = pathToFileURL(join(import.meta.dirname, '..', 'node_modules', 'tsx', 'dist', 'loader.mjs')).href
 const dirs: string[] = []
+const PNPM_THAT_INSTALLS_NOTHING = join(tempRoot('cc-worktree-pnpm-'), 'pnpm.cjs')
+beforeAll(() => writeFileSync(PNPM_THAT_INSTALLS_NOTHING, ''))
+afterAll(() => removeTree(dirname(PNPM_THAT_INSTALLS_NOTHING)))
 afterEach(async () => {
   for (const d of dirs.splice(0)) await removeTree(d)
 })
@@ -19,7 +22,7 @@ const run = (cwd: string, ...args: string[]) =>
     cwd,
     encoding: 'utf8',
     timeout: 60_000,
-    env: { ...process.env, INIT_CWD: cwd, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.longpaths', GIT_CONFIG_VALUE_0: 'false' },
+    env: { ...process.env, INIT_CWD: cwd, npm_execpath: PNPM_THAT_INSTALLS_NOTHING, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.longpaths', GIT_CONFIG_VALUE_0: 'false' },
   })
 
 const junction = process.platform === 'win32' ? 'junction' : 'dir'
@@ -43,6 +46,28 @@ function checkout() {
   git(repo, '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '-m', 'init')
   return { root, repo }
 }
+
+describe('pnpm worktree add', () => {
+  it('checks out the commit as the checkout it is called from names it, not as the main one does, and says which (#3377)', () => {
+    const { root, repo } = checkout()
+    const wt = join(root, 'work')
+    git(repo, 'worktree', 'add', '-q', '--detach', wt)
+    const first = git(wt, 'rev-parse', 'HEAD').trim()
+    git(wt, '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '--allow-empty', '-m', 'work')
+    const second = git(wt, 'rev-parse', 'HEAD').trim()
+    for (const [from, commit] of [['HEAD', second], ['HEAD~1', first], [null, second]] as const) {
+      const made = join(root, `made-${from}`)
+      const r = run(wt, 'add', made, ...(from ? [from] : []))
+      expect(r.status, r.stderr).toBe(0)
+      expect([git(made, 'rev-parse', 'HEAD').trim(), r.stdout]).toEqual([commit, expect.stringContaining(commit)])
+    }
+    expect(run(wt, 'add', join(root, 'none'), 'no-such').stderr).toContain('git did not add it')
+    git(repo, 'remote', 'add', 'origin', repo)
+    git(repo, 'fetch', '-q', 'origin')
+    run(wt, 'add', join(root, 'made-branch'), 'origin/main', '--branch', 'mine')
+    expect(git(join(root, 'made-branch'), 'rev-parse', '--abbrev-ref', '@{upstream}').trim()).toBe('origin/main')
+  }, 60_000 * SLOW)
+})
 
 describe('pnpm worktree remove', () => {
   it('takes a worktree away without following its junction into the checkout', () => {
