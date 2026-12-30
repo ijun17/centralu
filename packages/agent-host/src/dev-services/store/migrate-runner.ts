@@ -61,18 +61,20 @@ export abstract class MigrationRunner extends ReaderGate {
           if (deferred.delete(step.to)) this.writeDeferred([...deferred])
         })
       }
-      if (this.vacuumOwed) {
+      this.afterCommit(() => {
+        if (!this.vacuumOwed) return
         work?.say('update', this.schemaVersion)
         this.runOwedVacuum('a host stopped during it left it owed')
-      }
+      })
     } finally {
       work?.done()
     }
-    if (this.migrationsRun > 0 && this.dbPath !== ':memory:') {
+    this.afterCommit(() => {
+      if (this.migrationsRun === 0 || this.dbPath === ':memory:') return
       console.error(
         `[store] migrated v${current} → v${this.schemaVersion} (${this.migrationsRun} steps${owed.length > 0 ? `, ${owed.map((v) => `v${v}`).join(' ')} left by a swap` : ''}, ${Date.now() - t0}ms)`,
       )
-    }
+    })
     if (current > this.latestKnownVersion && this.dbPath !== ':memory:') {
       console.error(
         `[store] v${current} was written by a newer Centralu; this one knows up to v${this.latestKnownVersion} and ` +
@@ -88,32 +90,32 @@ export abstract class MigrationRunner extends ReaderGate {
       step.run()
       record()
     }
-    if (step.ownTransaction) {
-      apply()
-    } else {
-      this.pendingAfterStep = []
-      let later: (() => void)[]
-      try {
-        this.db.transaction(apply)()
-      } finally {
-        later = this.pendingAfterStep
-        this.pendingAfterStep = null
-      }
-      for (const work of later) work()
-    }
+    if (step.ownTransaction) apply()
+    else this.inOneCommit(apply)
     this.migrationsRun += 1
     return raise ? floorOfStep(step) : floor
   }
 
-  private pendingAfterStep: (() => void)[] | null = null
-  private afterStep(work: () => void): void {
-    if (this.pendingAfterStep) this.pendingAfterStep.push(work)
+  protected inOneCommit(write: () => void): void {
+    if (this.pendingCommit) return write()
+    const later: (() => void)[] = (this.pendingCommit = [])
+    try {
+      this.db.transaction(write)()
+    } finally {
+      this.pendingCommit = null
+    }
+    for (const work of later) work()
+  }
+
+  private pendingCommit: (() => void)[] | null = null
+  private afterCommit(work: () => void): void {
+    if (this.pendingCommit) this.pendingCommit.push(work)
     else work()
   }
 
   protected vacuumAfterStep(report?: (done: VacuumDone) => void): void {
     writeStoreKey(this.db, VACUUM_OWED_KEY, '1')
-    this.afterStep(() => {
+    this.afterCommit(() => {
       const done = this.runOwedVacuum()
       if (done) report?.(done)
     })
