@@ -1,3 +1,4 @@
+import type { PendingProposal } from '@cc/core'
 import type {
   ToolName,
 } from '@cc/protocol/client'
@@ -5,10 +6,9 @@ import type {
 export type AssistantSlice = {
   mcpProposals: { name: string; command: string; args: string[]; why?: string; at?: number }[]
   refreshMcpProposals(first?: boolean): Promise<void>
-  resolveMcpProposal(name: string, approve: boolean): Promise<void>
   skillProposals: { name: string; content: string; why?: string; at?: number }[]
   refreshSkillProposals(first?: boolean): Promise<void>
-  resolveSkillProposal(name: string, approve: boolean): Promise<void>
+  resolveProposal(proposal: Pick<PendingProposal, 'kind' | 'name'>, approve: boolean): Promise<void>
   assistantId: string | null
   assistantWaking: boolean
   introSeen: boolean

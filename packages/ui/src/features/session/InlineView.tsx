@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { registerInlineFrame, useStore, type InlineView as InlineViewState } from '../../store/store.js'
 import { useExternalApp } from '../../store/app-catalog.js'
 import { MiniappFrame, type MiniappFrameHandle } from '../miniapp-frame/MiniappFrame.jsx'
+import { AskedText } from '../pinned-miniapp/MessageAsk.jsx'
 import { useMessageAsk } from '../pinned-miniapp/useMessageAsk.js'
 import { UpdatedCue } from '../pinned-miniapp/UpdatedCue.jsx'
 import { MiniappIcon } from '../../components/MiniappIcon.jsx'
@@ -128,17 +129,7 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
             yesTestId="inline-view-ask-send"
             noTestId="inline-view-ask-cancel"
           >
-            <pre
-              className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-raised px-2.5 py-2 font-sans text-sm text-ink-muted"
-              data-testid="inline-view-ask-text"
-            >
-              {ask.text}
-            </pre>
-            {ask.dropped > 0 && (
-              <p className="mt-1 text-xs text-ink-faint">
-                {ask.dropped} non-text part{ask.dropped > 1 ? 's' : ''} will not be sent.
-              </p>
-            )}
+            <AskedText ask={ask} className="mt-1.5 bg-surface-raised [--edge-fade:var(--color-surface-raised)]" testId="inline-view-ask-text" />
             <p className="mt-1.5 text-xs text-ink-faint">The agent will see it as the mini app&apos;s message, not as yours.</p>
           </InlineConfirm>
         )}

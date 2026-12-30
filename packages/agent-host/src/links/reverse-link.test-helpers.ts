@@ -40,15 +40,13 @@ function mailOf(mgr: TestHost, store: Store, kind: true | 'before' | 'delivered'
   return kind === 'delivered' ? withMail(mgr, store) : wireHostMail(mgr, store, { hostId: hubSelfId(store) })
 }
 
-function personOf(mgr: TestHost, mail: HostMail): MailPerson {
-  return new MailPerson(mail.mailbox, mail.records, {
-    session: personSessions((id) => {
-      const s = mgr.table.sessionInfo(id)
-      return s ? { name: s.name, state: s.state } : undefined
-    }, mail),
-    across: mail.across,
-  })
-}
+const partyOf = (mgr: TestHost, mail: HostMail) =>
+  personSessions((id) => {
+    const s = mgr.table.sessionInfo(id)
+    return s ? { name: s.name, state: s.state } : undefined
+  }, mail)
+
+const personOf = (mgr: TestHost, mail: HostMail) => new MailPerson(mail.mailbox, mail.records, { session: partyOf(mgr, mail), across: mail.across })
 
 function projectFolder(name: string, origin?: string): string {
   const dir = namedFolder(folder(), name)
@@ -204,7 +202,7 @@ export async function hubHost(
                 }
               : {}),
           }),
-          ...(across ? { hubMail: true } : {}),
+          ...(across && mail ? { hubMail: true, mailParty: partyOf(mgr, mail) } : {}),
           ...(apps ? { hubApps: true } : {}),
           ...(apps
             ? { onOfferAnswered: miniappsBackOn(apps.linked, across ? { answered: () => across.changed() } : {}) }

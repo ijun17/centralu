@@ -386,11 +386,32 @@ describe('MCP server suggestions', () => {
     mock.mcpProposalList.push({ name: 'playwright', command: 'npx', args: [] })
     await useStore.getState().refreshMcpProposals()
 
-    await useStore.getState().resolveMcpProposal('playwright', true)
+    await useStore.getState().resolveProposal({ kind: 'mcp', name: 'playwright' }, true)
 
     expect(mock.mcpApproved).toContain('playwright')
     expect(useStore.getState().mcpProposals).toEqual([])
     expect(useStore.getState().toast).toBe('Installed playwright')
+  })
+
+  it('a second press while the install runs asks for nothing more, and the card takes a press again once it failed', async () => {
+    const mock = new MockPlatform()
+    await useStore.getState().attach(mock)
+    mock.mcpProposalList.push({ name: 'playwright', command: 'npx', args: [] })
+    await useStore.getState().refreshMcpProposals()
+    let fail = (_: Error) => {}
+    const install = vi.spyOn(mock.agents, 'resolveMcpProposal').mockImplementationOnce(() => new Promise((_, no) => (fail = no)))
+    const playwright = { kind: 'mcp', name: 'playwright' } as const
+
+    const first = useStore.getState().resolveProposal(playwright, true)
+    await useStore.getState().resolveProposal(playwright, false)
+    expect(install).toHaveBeenCalledTimes(1)
+
+    fail(new Error('npx is not there'))
+    await first
+    expect(useStore.getState().toast).toBe('Could not resolve the proposal: npx is not there')
+    await useStore.getState().resolveProposal(playwright, true)
+    expect(mock.mcpApproved).toEqual(['playwright'])
+    expect(useStore.getState().approvalsInFlight).toEqual({})
   })
 })
 
@@ -412,7 +433,7 @@ describe('skill suggestions', () => {
       ])
     })
 
-    await useStore.getState().resolveSkillProposal('weekly-report', true)
+    await useStore.getState().resolveProposal({ kind: 'skill', name: 'weekly-report' }, true)
     expect(mock.skillList).toEqual([{ name: 'weekly-report', content: 'a summary every Friday' }])
     expect(useStore.getState().skillProposals).toEqual([])
     expect(useStore.getState().toast).toMatch(/Skill saved/)
@@ -447,7 +468,7 @@ describe('pending proposals wait on the person', () => {
     mock.saveProposal({ mcp: { name: 'playwright', command: 'npx', args: [] } })
     await vi.waitFor(() => expect(computeInbox(useStore.getState())).toHaveLength(1))
 
-    await useStore.getState().resolveMcpProposal('playwright', false)
+    await useStore.getState().resolveProposal({ kind: 'mcp', name: 'playwright' }, false)
 
     expect(computeInbox(useStore.getState())).toEqual([])
     expect(inboxCounts(useStore.getState()).total).toBe(0)

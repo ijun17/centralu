@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../../store/store.js'
 import { Button } from '../../components/Button.jsx'
+import { useFocusReturn } from '../../components/focusReturn.js'
+import { BoundedText } from '../session/BoundedText.jsx'
 import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 
 const HOST_REQUEST_ARM_MS = 500
@@ -9,6 +11,8 @@ export function HostRequestCards() {
   const requests = useStore((s) => s.hostRequests)
   const first = requests[0]
   const id = first?.requestId ?? null
+  const cardRef = useRef<HTMLDivElement>(null)
+  useFocusReturn(id !== null, cardRef)
   const [armed, setArmed] = useState<string | null>(null)
   useEffect(() => {
     setArmed(null)
@@ -26,6 +30,7 @@ export function HostRequestCards() {
   }
   return (
     <div
+      ref={cardRef}
       className="absolute left-1/2 top-3 z-30 w-[min(40rem,calc(100%-2rem))] -translate-x-1/2 shadow-(--shadow-popover)"
       role="alertdialog"
       aria-label="A program asks for your approval"
@@ -42,12 +47,7 @@ export function HostRequestCards() {
           </>
         }
       >
-        <p
-          className="mt-2 max-h-[50vh] overflow-y-auto whitespace-pre-wrap px-3 text-md leading-body text-ink [overflow-wrap:anywhere]"
-          data-testid="host-request-detail"
-        >
-          {first.question}
-        </p>
+        <BoundedText key={first.requestId} text={first.question} className="mt-2 max-h-[50vh] px-3 font-sans text-md leading-body text-ink" testId="host-request-detail" />
         <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
           It came from outside this window, so it runs only if you allow it. If you did not ask for this, deny it.
         </p>

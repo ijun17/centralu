@@ -34,9 +34,9 @@ export function InlineConfirm({
       className={`cc-fade mt-2 rounded-md border px-2.5 py-2 ${tone === 'danger' ? 'border-danger bg-danger-bg' : 'border-line bg-surface-floor'}`}
       data-testid={testId}
     >
-      <p id={question} className="text-xs leading-body text-ink" data-testid={textTestId}>
+      <div id={question} className="text-xs leading-body text-ink" data-testid={textTestId}>
         {text}
-      </p>
+      </div>
       {children}
       <div className="mt-2 flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onNo} data-testid={noTestId}>

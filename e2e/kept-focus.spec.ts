@@ -66,7 +66,7 @@ test('a button that goes away once it is pressed by key leaves the keyboard in i
   await page.keyboard.press('Enter')
   await page.getByTestId('question-other-input').fill('Bibimbap')
   await pressed(page, page.getByTestId('question-submit'))
-  await expect(page.getByTestId('chat-stream')).toBeFocused()
+  await expect(page.getByRole('region', { name: 'Conversation' })).toBeFocused()
 })
 
 test('a second Enter answers no request the person has not seen, and sends no draft (#3460)', async ({ page }) => {

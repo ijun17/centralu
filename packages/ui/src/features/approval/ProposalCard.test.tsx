@@ -1,8 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+import { inFlightKey } from '../../store/sessions/answers.js'
 import type { AppState } from '../../store/store.js'
 
-const state: Pick<AppState, 'skillProposals' | 'mcpProposals'> = {
+const state: Pick<AppState, 'skillProposals' | 'mcpProposals' | 'approvalsInFlight'> = {
+  approvalsInFlight: {},
   skillProposals: [{ name: 'weekly-report', content: 'Every Friday, write the summary.' }],
   mcpProposals: [{ name: 'browser', command: 'npx', args: ['-y', 'browser-mcp'], why: 'read a page' }],
 }
@@ -33,4 +35,11 @@ it('says it restarts the Assistant for a skill alone: a server is installed with
 it('takes no answer while the Inbox’s rows have just moved (#3477)', () => {
   expect(card('skill', 'weekly-report', false).match(/ disabled=""/g)).toHaveLength(2)
   expect(card('skill', 'weekly-report')).not.toContain(' disabled=""')
+})
+
+it('keeps the keyboard on its buttons while an answer is on its way, and draws them as taking no press', () => {
+  state.approvalsInFlight = { [inFlightKey('mcp', 'browser')]: true }
+  expect(card('mcp', 'browser').match(/ aria-disabled="true"/g)).toHaveLength(2)
+  expect(card('mcp', 'browser')).not.toContain(' disabled=""')
+  expect(card('skill', 'weekly-report')).not.toContain('aria-disabled="true"')
 })
