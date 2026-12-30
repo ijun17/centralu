@@ -76,6 +76,7 @@ async function handle(msg) {
       protocolVersion: params?.protocolVersion ?? '2025-06-18',
       capabilities: { tools: {} },
       serverInfo: { name: 'centralu', version: '1' },
+      ...(process.env.CC_INSTRUCTIONS ? { instructions: process.env.CC_INSTRUCTIONS } : {}),
     })
   }
   if (method === 'notifications/initialized') return

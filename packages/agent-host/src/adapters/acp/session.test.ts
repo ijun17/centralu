@@ -88,55 +88,24 @@ describe('the ACP session against a scripted agent', () => {
     expect(w.peers[0]!.methods()).toEqual(['initialize', 'session/new'])
   })
 
-  it("leads a new conversation's first prompt with Centralu's text, and neither a later prompt nor a reopened conversation's; the bridge carries no instructions", async () => {
-    const bridge = { centraluTools: { role: 'session' as const, served: () => servedTools('session'), run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
-    const prompts = async (resumeExternalId: string | undefined, texts: string[]) => {
-      const w = world(base, { ...bridge, ...(resumeExternalId ? { resumeExternalId } : {}) })
-      const s = await w.start()
-      const peer = w.peers[0]!
-      const opened = peer.received.find((m) => m.method === (resumeExternalId ? 'session/load' : 'session/new')) as { params: { mcpServers: { env: { name: string }[] }[] } }
-      expect(opened.params.mcpServers[0]!.env.map((e) => e.name).sort()).toEqual(['CC_BRIDGE_TOKEN', 'CC_HOST_URL', 'CC_SESSION_ID'])
-      const sent: unknown[] = []
-      for (const [i, text] of texts.entries()) {
-        s.send(text)
-        sent.push(((await peer.next((m) => isPrompt(m) && JSON.stringify(m).includes(text))) as { params: { prompt: unknown } }).params.prompt)
-        peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
-        await w.event((e) => e.type === 'turn_complete' && w.events.filter((x) => x.type === 'turn_complete').length === i + 1)
-      }
-      await s.dispose()
-      return sent
-    }
-    expect(await prompts(undefined, ['first', 'second'])).toEqual([
-      [{ type: 'text', text: SHARED_PROMPT }, { type: 'text', text: 'first' }],
-      [{ type: 'text', text: 'second' }],
-    ])
-    expect(await prompts(SID, ['again'])).toEqual([[{ type: 'text', text: 'again' }]])
-  })
-
-  it('leads with no shared text when the session has Centralu tools but no bridge to serve them', async () => {
-    const w = world(base, { centraluTools: { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) } })
-    const s = await w.start()
-    s.send('first')
-    const prompt = (await w.peers[0]!.next((m) => isPrompt(m))) as { params: { prompt: { text?: string }[] } }
-    expect(prompt.params.prompt.map((b) => b.text)).toEqual(['first'])
-    await s.dispose()
-  })
-
   it.each([
     ['opencode', openCodeProfile(), true],
     ['grok', grokProfile(), false],
     ['antigravity', antigravityProfile(), false],
-  ] as const)("tells the Assistant on %s its role text once: in the first prompt only without a system-prompt channel", async (_tool, real, leads) => {
+  ] as const)('tells the Assistant on %s its text once on every open, a new one and a resumed one, and leaves the prompts to the person', async (_tool, real, onServer) => {
     const centraluTools = { role: 'assistant' as const, served: () => servedTools('assistant'), run: async () => ({ text: '' }) }
     const told = `${SHARED_PROMPT}\n\n${ASSISTANT_PROMPT}`
-    const w = world(base, { centraluTools, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' }, systemPromptAppend: ASSISTANT_PROMPT, noSettingFiles: true }, { ...profile, capabilities: real.capabilities, ...(real.shape ? { shape: real.shape } : {}) })
-    const s = await w.start()
-    s.send('hello')
-    const prompt = (await w.peers[0]!.next((m) => isPrompt(m))) as { params: { prompt: { text?: string }[] } }
-    const opened = JSON.stringify(w.peers[0]!.received.find((m) => m.method === 'session/new'))
-    expect(prompt.params.prompt.map((b) => b.text)).toEqual(leads ? [told, 'hello'] : ['hello'])
-    expect(opened.includes(JSON.stringify(told))).toBe(!leads)
-    await s.dispose()
+    for (const resumeExternalId of [undefined, SID]) {
+      const w = world(base, { centraluTools, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' }, systemPromptAppend: ASSISTANT_PROMPT, noSettingFiles: true, ...(resumeExternalId ? { resumeExternalId } : {}) }, { ...profile, capabilities: real.capabilities, ...(real.shape ? { shape: real.shape } : {}) })
+      const s = await w.start()
+      s.send('hello')
+      const prompt = (await w.peers[0]!.next((m) => isPrompt(m))) as { params: { prompt: unknown } }
+      expect(prompt.params.prompt).toEqual([{ type: 'text', text: 'hello' }])
+      const opened = w.peers[0]!.received.find((m) => m.method === (resumeExternalId ? 'session/load' : 'session/new')) as { params: { mcpServers: unknown } }
+      expect(JSON.stringify(opened).split(JSON.stringify(told))).toHaveLength(2)
+      expect(JSON.stringify(opened.params.mcpServers).includes(JSON.stringify(told))).toBe(onServer)
+      await s.dispose()
+    }
   })
 
   it('reports a conversation it cannot load, and does not start a new one in its place', async () => {

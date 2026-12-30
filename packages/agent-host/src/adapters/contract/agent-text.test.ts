@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ASSISTANT_KIND, type ToolName } from '@cc/protocol'
 import type { CreateSessionOpts, SessionToolCalls } from '../contract.js'
+import { acpMcpServers } from '../acp/session.js'
+import type { AcpProfile } from '../acp/profile.js'
 import { openCodeProfile } from '../opencode/index.js'
 import { antigravityProfile } from '../antigravity/index.js'
 import { grokProfile } from '../grok/index.js'
@@ -12,7 +14,8 @@ import { agentTextOf, sessionRole } from './agent-text.js'
 import { servedTools } from '../../tools/runner.js'
 import { NO_GIT } from '../codex/no-git.test-helpers.js'
 
-const FIRST_PROMPT: readonly ToolName[] = ['opencode']
+const serverText = (profile: AcpProfile, opts: CreateSessionOpts) =>
+  (acpMcpServers(opts, profile.capabilities.instructionChannel) as { env: { name: string; value: string }[] }[])[0]?.env.find((e) => e.name === 'CC_INSTRUCTIONS')?.value
 
 const TOOLS: { name: ToolName; told: (opts: CreateSessionOpts) => string | undefined }[] = [
   {
@@ -40,6 +43,7 @@ const TOOLS: { name: ToolName; told: (opts: CreateSessionOpts) => string | undef
     told: (opts) => (antigravityProfile().shape?.sessionMeta?.(opts) as { antigravity?: { systemPrompt?: { append?: string } } } | undefined)?.antigravity?.systemPrompt?.append,
   },
   { name: 'grok', told: (opts) => (grokProfile().shape?.sessionMeta?.(opts) as { rules?: string } | undefined)?.rules },
+  { name: 'opencode', told: (opts) => serverText(openCodeProfile(), opts) },
 ]
 
 const tools = { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) } satisfies SessionToolCalls
@@ -66,19 +70,26 @@ describe('the text a session is told', () => {
 
 describe('every tool is told the same text', () => {
   it('covers every tool there is', () => {
-    expect([...TOOLS.map((t) => t.name), ...FIRST_PROMPT].sort()).toEqual([...createAdapters({ git: NO_GIT }).keys()].sort())
-    expect(openCodeProfile().capabilities.instructionChannel).not.toBe('developer')
+    expect(TOOLS.map((t) => t.name).sort()).toEqual([...createAdapters({ git: NO_GIT }).keys()].sort())
+  })
+
+  it('gives the text through one channel: only OpenCode has no other than the server’s instructions', () => {
+    for (const profile of [antigravityProfile(), grokProfile()]) expect(serverText(profile, served), profile.descriptor.name).toBeUndefined()
+    expect(openCodeProfile().shape?.sessionMeta?.(served)).toBeUndefined()
   })
 
   const cases: [string, CreateSessionOpts, string | undefined][] = [
     ['the Assistant', { ...served, systemPromptAppend: ASSISTANT_PROMPT }, `${SHARED_PROMPT}\n\n${ASSISTANT_PROMPT}`],
     ['a session', served, SHARED_PROMPT],
-    ['a session without Centralu tools, with a role', { ...bare, systemPromptAppend: 'Only a role.' }, 'Only a role.'],
     ['a session with neither', bare, undefined],
   ]
   describe.each(cases)('%s', (_seat, opts, want) => {
     it.each(TOOLS)('$name', ({ told }) => {
       expect(told(opts)).toBe(want)
     })
+  })
+
+  it.each(TOOLS.filter((t) => t.name !== 'opencode'))('a session without Centralu tools, with a role: $name', ({ told }) => {
+    expect(told({ ...bare, systemPromptAppend: 'Only a role.' })).toBe('Only a role.')
   })
 })
