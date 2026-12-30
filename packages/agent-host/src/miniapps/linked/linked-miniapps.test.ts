@@ -3,6 +3,8 @@ import * as kit from '../runtime/test-helpers.js'
 import { insideProjectRefusal } from '../runtime/runtime.js'
 import { sessionAddress } from '../../kernel/address.js'
 import { LinkedMiniapps, type LinkedTool } from './linked-miniapps.js'
+import { miniappsPeers } from './miniapps-across.js'
+import { compareVersions } from '../../links/versions.js'
 
 import { runCleanups } from '../../links/links-world.test-helpers.js'
 import { hubHost, machineHost, H1 } from '../../links/reverse-link.test-helpers.js'
@@ -177,7 +179,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await eventually(async () => (await lookUp()).structuredContent?.status !== 'running')
     const status = await lookUp()
     expect(status.isError).toBe(true)
-    expect(text(status)).toBe(`Remote box is not reachable right now, so run ${runId} cannot be looked up; it has not been reported finished. Check again once Remote box is back.`)
+    expect(text(status)).toBe(`Remote box is not reachable right now, so run ${runId} cannot be looked up; it has not been reported finished. Try again once its link is back.`)
   })
 
   it('answers every run_status of a run whose call the link lost from the machine once it is back, never from the lost call (#2977)', async () => {
@@ -211,8 +213,27 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     linked.peers.set({ machines: () => [{ id: 'm1', name: 'Remote box', reachable: true, answers: true, gives: true, call }], startedBy: () => null })
     await linked.refresh(H1)
     expect(await linked.runStatus(H1, { projectId: 'm1.p', appId: 'board' }, 'run_1')).toEqual({
-      notLookedUp: 'Remote box is not reachable right now, so run run_1 cannot be looked up; it has not been reported finished. Check again once Remote box is back.',
+      notLookedUp: 'Remote box is not reachable right now, so run run_1 cannot be looked up; it has not been reported finished. Try again once its link is back.',
     })
+  })
+
+  const at = (version: string) => ({ version, protocolVersion: 1, dev: false })
+  it.each([
+    { what: 'too old', down: { versions: compareVersions(at('0.1.0-beta.131'), at('0.1.0-beta.114')) }, why: 'runs Centralu 0.1.0-beta.114, too old for this computer', phrase: 'runs Centralu 0.1.0-beta.114, too old for this computer; ask the person to update it (Settings, Machines)', again: 'Try again once it is updated.' },
+    { what: 'disconnected by the person', down: { waitsForPerson: true as const }, why: 'not connected until the person connects it', phrase: 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect)', again: 'Try again once the person has connected it.' },
+    { what: 'away after a failed attempt', down: { attempt: 'the attempt to connect it just now failed: ssh refused.' }, why: 'not reachable right now; the attempt to connect it just now failed: ssh refused', phrase: 'is not reachable right now; the attempt to connect it just now failed: ssh refused', again: 'Try again once its link is back.' },
+    { what: 'away', down: {}, why: 'not reachable right now', phrase: 'is not reachable right now', again: 'Try again once its link is back.' },
+  ])('says of a computer that is $what what a call, a look-up and the list of its mini apps cannot do, by the one reason its link is down (#3462)', async ({ down, why, phrase, again }) => {
+    const box = { id: 'm1', name: 'Box', reachable: true, down, answersApps: true, call: async () => ({ apps: [{ projectId: 'p', project: 'shop', appId: 'board', name: 'Board', description: '', root: true, tools: null }] }) }
+    const linked = new LinkedMiniapps()
+    linked.peers.set(miniappsPeers({ machines: { get: () => box, all: () => [box] } }))
+    await linked.refresh(H1)
+    box.reachable = false
+    const board = { projectId: 'm1.p', appId: 'board' }
+    expect((await linked.call(H1, board, 'peek', {})).error).toBe(`Box ${phrase}, so Board on Box was not called; nothing ran. ${again}`)
+    expect(await linked.runStatus(H1, board, 'run_1')).toEqual({ notLookedUp: `Box ${phrase}, so run run_1 cannot be looked up; it has not been reported finished. ${again}` })
+    expect(await linked.refresh(H1)).toEqual({ away: [{ name: 'Box', why }] })
+    expect(linked.infos(H1).map((a) => a.error)).toEqual([`Box ${phrase}`])
   })
 
   it('never starts a call whose cancel overtook it', async () => {

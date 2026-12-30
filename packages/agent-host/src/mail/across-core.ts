@@ -4,7 +4,6 @@ import type { Ending } from './port.js'
 import { isPeerAnswer, reasonWord } from '../kernel/rpc-error.js'
 import { withoutStop } from '../kernel/tool-answers.js'
 import { PERSON, PERSON_ID, inHubTerms, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
-import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
 import type { ListSettings } from './untold.js'
@@ -33,7 +32,6 @@ export type AcrossPeers = {
   label?(): string | null
   machineSession?(machineId: string, sessionId: string): string | undefined
   machineState?(machineId: string, sessionId: string): string | undefined
-  machineDirectory?(): { entries: FoundEntry[]; away: { name: string; why: string }[] }
   machineSessionIds?(): string[]
   parentOf?(qualifiedId: string): string | undefined
   selfName(): string
@@ -45,7 +43,6 @@ export type MailAcrossDeps = {
   mailbox: Mailbox
   records: MailStore
   reach: Pick<MailReach, 'labelOf' | 'projectOf' | 'untrusted' | 'projectLabel' | 'mayWrite' | 'isAssistant' | 'gone' | 'shownId'>
-  ownEntries(): FoundEntry[]
   sharedId?(word: string): string | null
   now?: () => number
   toldAt?: { get(): number | null; set(at: number): void }

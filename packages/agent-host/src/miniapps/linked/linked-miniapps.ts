@@ -2,9 +2,8 @@ import { mayCall } from '../rules/reach.js'
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { LinkedAppCallResult, LinkedAppsResult, type MiniappInfo, type LinkedApp, displayName } from '@cc/protocol'
-import { NOT_REACHABLE } from '../../links/machine-reach.js'
 import type { MiniappCallOutcome, MiniappRef } from '../runtime/runtime.js'
-import { LOOKUP_MS, awayRefusal, runNotLookedUp } from '../../links/machine-reach.js'
+import { LOOKUP_MS, NOT_REACHABLE, awayRefusal, downPhrase, downState } from '../../links/machine-reach.js'
 import { qualify, splitQualified } from '../../links/machine-ids.js'
 import type { AppsPeer } from '../../links/linked-hubs.js'
 import { RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../reach/miniapp-call-bounds.js'
@@ -101,7 +100,7 @@ export class LinkedMiniapps {
 
   withheldWhy(hub: AppsPeer, appId: string, sessionId: string): string {
     const copy = `This computer's copy of ${appId} is not used in its place.`
-    if (!hub.reachable) return `${awayRefusal(hub.name, `${appId} there was not called; nothing ran`)} ${copy}`
+    if (!hub.reachable) return `${awayRefusal(hub, `${appId} there was not called; nothing ran`)} ${copy}`
     const missed = this.lists.get(key(hub.id, sessionId))?.missed
     if (missed) {
       const what = missed === NOT_REACHABLE ? 'did not answer in time with the mini apps it offers this session' : miniappsNotAsked(missed)
@@ -159,7 +158,7 @@ export class LinkedMiniapps {
         const k = key(peer.id, sessionId)
         const kept = this.lists.get(k)
         if (kept && Date.now() - kept.at < maxAgeMs) return
-        if (!peer.reachable || !peer.answers) return void away.push({ name: peer.name, why: NOT_REACHABLE })
+        if (!peer.reachable || !peer.answers) return void away.push({ name: peer.name, why: downState(peer.down ?? {}) })
         try {
           const params = { session: sessionId, ...(there && start ? { start: { projectId: there.id, appId: start.appId } } : {}) }
           const r = LinkedAppsResult.safeParse(await peer.call('apps', params, there ? START_LIST_MS : (this.deps.lookupMs ?? LOOKUP_MS)))
@@ -192,7 +191,7 @@ export class LinkedMiniapps {
     const what = `${app.name} on ${peer.name}`
     if (!peer.reachable || !peer.answers) {
       if (!opts.notListed || !app.tools) this.calledAway(peer, sessionId, opts.name ?? ref.appId)
-      return failed('', awayRefusal(peer.name, `${what} was not called; nothing ran`))
+      return failed('', awayRefusal(peer, `${what} was not called; nothing ran`))
     }
     this.refusedAway.get(peer.id)?.sessions.get(sessionId)?.delete(opts.name ?? ref.appId)
     const callId = randomUUID()
@@ -239,7 +238,7 @@ export class LinkedMiniapps {
   async runStatus(sessionId: string, ref: MiniappRef, runId: string): Promise<MiniappCallOutcome | 'running' | { notLookedUp: string }> {
     const hit = this.where(sessionId, ref)
     if (!hit) return { notLookedUp: 'That mini app is not offered to this session from its computer now.' }
-    if (!hit.peer.reachable) return { notLookedUp: runNotLookedUp(hit.peer.name, runId) }
+    if (!hit.peer.reachable) return { notLookedUp: runNotLookedUp(hit.peer, runId) }
     try {
       const raw = await hit.peer.call('appCall', { call: randomUUID(), session: sessionId, projectId: hit.app.projectId, appId: ref.appId, tool: 'run_status', args: { run_id: runId }, waitMs: 1_000 }, this.deps.lookupMs ?? LOOKUP_MS)
       const r = LinkedAppCallResult.safeParse(raw)
@@ -247,7 +246,7 @@ export class LinkedMiniapps {
       if (r.data.status === 'running') return 'running'
       return outcome(r.data, hit.peer.name)
     } catch {
-      return { notLookedUp: runNotLookedUp(hit.peer.name, runId) }
+      return { notLookedUp: runNotLookedUp(hit.peer, runId) }
     }
   }
 
@@ -262,6 +261,8 @@ export class LinkedMiniapps {
 
 const key = (peer: string, sessionId: string) => `${peer}\0${sessionId}`
 
+const runNotLookedUp = (peer: AppsPeer, runId: string): string => awayRefusal(peer, `run ${runId} cannot be looked up; it has not been reported finished`)
+
 function info(peer: AppsPeer, a: LinkedApp): MiniappInfo {
   return {
     appId: a.appId,
@@ -273,7 +274,7 @@ function info(peer: AppsPeer, a: LinkedApp): MiniappInfo {
     home: null,
     trusted: true,
     status: 'stopped',
-    error: peer.reachable ? null : `${peer.name} is ${NOT_REACHABLE}`,
+    error: peer.reachable ? null : `${peer.name} ${downPhrase(peer.down ?? {})}`,
     warnings: [],
     machine: peer.id,
     ...(a.root ? { root: true } : {}),

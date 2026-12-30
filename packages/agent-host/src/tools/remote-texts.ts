@@ -1,12 +1,11 @@
 import { withoutStop, quittingNow } from '../kernel/tool-answers.js'
-import { NOT_REACHABLE, personFirst } from '../links/machine-reach.js'
+import { LINK_BACK, downAgain, downPhrase, downState, personFirst } from '../links/machine-reach.js'
 import { call, FILL } from '../kernel/call-shape.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { shortId } from '../kernel/session-ref.js'
 import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/port.js'
 import { ASK_THE_PERSON } from './start-texts.js'
-import { LINK_BACK, unreachableSentence } from '../links/machine-reach.js'
 
 export const REMOTE_START_TEXTS: RemoteStartTexts = {
   legacy: (lost) =>
@@ -48,7 +47,7 @@ const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
 }
 
 export const notAskedWhy = (said: AcrossFact): string => {
-  if (said.fact === 'away') return personFirst(said)?.state ?? `${NOT_REACHABLE}${said.attempt ? `; ${withoutStop(said.attempt)}` : ''}`
+  if (said.fact === 'away') return downState(said)
   if (said.fact === 'no_answer') return `did not answer ${noAnswerWithin(said.within)}`
   if (said.fact === 'dropped') return 'its link dropped before it answered'
   return said.fact === 'failed' ? said.cause : said.fact === 'refused' ? `refused: ${said.why}` : said.fact
@@ -57,11 +56,11 @@ export const notAskedWhy = (said: AcrossFact): string => {
 const noAnswerWithin = (within: number | null) => (within === null ? 'in time' : `within ${durationText(within)}`)
 
 export function awayPhrase(said: AcrossFact): string {
-  if (said.fact === 'away') return personFirst(said)?.toAgent ?? `is ${notAskedWhy(said)}`
+  if (said.fact === 'away') return downPhrase(said)
   return `could not be asked just now (${notAskedWhy(said)})`
 }
 
-export const tryAgainAfter = (said: AcrossFact): string => (said.fact === 'away' && personFirst(said)?.again) || LINK_BACK
+export const tryAgainAfter = (said: AcrossFact): string => said.fact === 'away' ? downAgain(said) : LINK_BACK
 
 export const machineAwayRefusal = (machine: string, said: AcrossFact, so: string): string => `${machine} ${awayPhrase(said)}, so ${so}. ${tryAgainAfter(said)}`
 
@@ -70,7 +69,7 @@ export const notAsked = (all: readonly AcrossFact[]): string => all.map((said) =
 export function acrossRefused(said: AcrossFact, to = 'that session'): string {
   switch (said.fact) {
     case 'away':
-      return personFirst(said) ? `${said.computer} ${awayPhrase(said)}.` : unreachableSentence(said.computer, said.attempt ? `; ${withoutStop(said.attempt)}` : '')
+      return `${said.computer} ${downPhrase(said)}.${personFirst(said) ? '' : ` ${LINK_BACK}`}`
     case 'unlinked':
       return `${said.computer} is not linked to this computer now.`
     case 'connecting':

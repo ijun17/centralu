@@ -22,7 +22,6 @@ import type { MailPort } from './port.js'
 import { ShownIds } from './shown-ids.js'
 import { readCall, type ReverseCallTable } from '../links/reverse-calls.js'
 import { MailAcross } from './across.js'
-import { entryOf } from './find.js'
 import type { MailStore } from '../dev-services/store/mailbox.js'
 import { MailReminders } from './reminders.js'
 
@@ -135,8 +134,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     ...(opts.now ? { now: opts.now } : {}),
     log: (line) => console.error(line),
     sharedId: (word) => (sessions.sharedId ? sessions.sharedId(word) : word),
-    ownEntries: () =>
-      sessions.listSessions().map((s) => entryOf(s, { address: addressOf(s.id), project: s.projectId ? reach.projectLabel(s.projectId) : null, machine: null })),
   })
   far.across = across
   across.tellUnsent()
