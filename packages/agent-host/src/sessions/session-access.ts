@@ -1,5 +1,6 @@
 import type { SessionInfo } from '@cc/protocol'
-import { canonicalPath } from '../dev-services/path-guard.js'
+import type { Worktree } from '../dev-services/git-worktree.js'
+import { canonicalPath, folderMissing } from '../dev-services/path-guard.js'
 import { realOs } from '../os/real.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { SessionCore, SessionTable } from './session-core.js'
@@ -9,7 +10,7 @@ import type { SessionWorktree } from './worktree/port.js'
 export type SessionAccessHost = Pick<SessionCore, 'meta' | 'starting' | 'store'> & Pick<SessionTable, 'sessionOf'>
 
 export type SessionAccessOwn = {
-  readonly worktree: Pick<SessionWorktree, 'worktrees'>
+  readonly worktree: Pick<SessionWorktree, 'folders' | 'worktrees'>
 }
 
 export type FolderUser = { id: string; name: string; real: string; project: boolean; projectId: string | null }
@@ -25,6 +26,11 @@ export class SessionAccess {
 
   cwdFor(m: SessionInfo): string {
     return m.folder ?? this.modules().projects.registry.cwdOf(m.projectId)
+  }
+
+  async heirFolder({ folder, worktree, projectId }: SessionInfo): Promise<{ cwd: string; inWorktree?: Worktree }> {
+    if (!folder || this.own().worktree.folders.madeFor(folder)?.projectId !== projectId || (await folderMissing(folder))) return { cwd: this.modules().projects.registry.cwdOf(projectId) }
+    return { cwd: folder, ...(worktree ? { inWorktree: worktree } : {}) }
   }
 
   folderUsers(): FolderUser[] {

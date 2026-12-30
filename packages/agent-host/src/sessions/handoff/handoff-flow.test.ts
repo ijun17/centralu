@@ -23,6 +23,7 @@ const target = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
 }) as SessionInfo
 
 const siblings = () => ({
+  access: { heirFolder: async (t: SessionInfo) => ({ cwd: `/work/${t.projectId}` }) },
   toolRegistry: {
     heirTool: (t: SessionInfo): ToolName => (t.tool === 'gone' ? 'codex' : t.tool),
     toolProblem: async (tool: ToolName): Promise<string | null> => {
@@ -82,7 +83,7 @@ const flowOf = () => {
     store: { projects: { projectToolDefaults: () => defaults } } as unknown as Store,
     emit: (e: NormalizedEvent) => void steps.push(e.type === 'session_handed_off' ? `handed off ${e.sessionId} -> ${e.to}` : e.type),
   }
-  return new HandoffFlow(host, () => own as unknown as HandoffFlowOwn, modulesOver({ projects: { registry: { cwdOf: (projectId: string | null) => `/work/${projectId}` } } }), {
+  return new HandoffFlow(host, () => own as unknown as HandoffFlowOwn, modulesOver({}), {
     moveChildren: (from, to, scope) => (steps.push(`move ${from} -> ${to} ${scope}`), []),
   })
 }
@@ -253,8 +254,6 @@ describe("the window's handoff", () => {
   })
 
   it("refuses what no one may hand off, in the words the Assistant gets, and starts nothing", async () => {
-    meta.set('t1', target({ worktree: { path: '/work/p1-wt', branch: 'wt', base: 'main' } }))
-    await expect(flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow('"Long run" works in a worktree, and worktree sessions cannot be handed off.')
     meta.set('t1', target({ appId: 'weather' }))
     await expect(flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow(/is not a project's ordinary session/)
     expect(steps).toEqual([])

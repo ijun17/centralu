@@ -55,7 +55,7 @@ type NewSession = Omit<CreateSessionParams, 'projectId' | 'tool'> & {
   projectId: string | null
   tool: ToolName | null
   kind?: Exclude<SessionInfo['kind'], 'coordinator'>
-  handedOffBy?: { sessionId: string; told: (successorId: string) => HandedOffBy }
+  handedOffBy?: { sessionId: string | null; told: (successorId: string) => HandedOffBy }
   fromScript?: { credential: string }
   personsPick?: true
   appId?: string | null
@@ -67,6 +67,7 @@ type NewSession = Omit<CreateSessionParams, 'projectId' | 'tool'> & {
   onSetupProblems?: (problems: string[]) => void
   onWorktreeBase?: (note: string) => void
   startedByHub?: StartingHub
+  inWorktree?: Worktree
 }
 
 type BringUp = {
@@ -128,6 +129,8 @@ export class SessionStarts {
       throw rpcError(HANDOFF_FROM_ELSEWHERE)
     }
     const askedBy = params.askedBy ?? (from?.askedBy && this.host.meta.get(from.askedBy)?.projectId === params.projectId ? from.askedBy : undefined)
+    const { startedByHub } = params
+    const startedFromHub = !!params.fromHub || !!startedByHub
     const limitedBy = from ?? (askedBy ? this.host.meta.get(askedBy) : undefined)
     if (!params.tool) {
       throw rpcError(NO_AGENT_PICKED, 'tool_not_installed')
@@ -161,10 +164,10 @@ export class SessionStarts {
       verbosity: params.verbosity ?? null,
       serviceTier: params.serviceTier ?? null,
       importedFrom: params.resumeExternalId ?? null,
-      worktree: null,
+      worktree: params.inWorktree ?? null,
       folder: params.cwd,
       parentSessionId: null,
-      ...(params.fromHub ? { startedFromHub: true } : {}),
+      ...(startedFromHub ? { startedFromHub: true } : {}),
       ...sessionLiveDefaults(),
     }
     const start: StartInFlight = { projectId: params.projectId, cwd: params.cwd, row: info, early: [] }
@@ -199,7 +202,7 @@ export class SessionStarts {
     let handle: SessionHandle
     const discard = async () => {
       if (worktree && params.projectId) return this.own().worktree.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere)
-      await this.own().worktree.folders.endUnowned(cwd)
+      await this.own().worktree.folders.endUnowned(cwd, params.fromHub && params.inWorktree ? 'delete' : undefined)
       return []
     }
     this.own().apps.inheritOnly(id, limitedBy)
@@ -229,8 +232,8 @@ export class SessionStarts {
           this.host.putSession(info)
           this.host.store.sessions.upsertSession(info)
           if (noCodeIntelligence) this.host.store.settings.setAppSetting(codeIntelligenceKey(id), 'off')
-          if (params.fromHub) this.host.store.settings.setAppSetting(startedFromHubKey(id), 'true')
-          if (params.fromHub && params.startedByHub) recordStartingHub(this.host.store.settings, id, params.startedByHub)
+          if (startedFromHub) this.host.store.settings.setAppSetting(startedFromHubKey(id), 'true')
+          if (startedByHub) recordStartingHub(this.host.store.settings, id, startedByHub)
         },
         lateEnded: async () => {
           await discard().catch((e: unknown) => console.error(`[agent-host] the worktree of ${id.slice(0, 8)}, which did not start, could not be removed: ${errorMessage(e)}`))
@@ -327,7 +330,7 @@ export class SessionStarts {
         },
       ])
       this.host.writeSession(info, { lastSeq: seq })
-      this.host.emit({ type: 'handoff', sessionId: id, seq, from })
+      this.host.emit({ type: 'handoff', sessionId: id, seq, from, fromSessionId })
     }
     return info
   }
@@ -340,7 +343,7 @@ export class SessionStarts {
 
   private async askedAtStart(info: SessionInfo, params: NewSession): Promise<Pick<HookAnswer, 'parts' | 'late'>> {
     const assistant = params.handedOffBy?.sessionId ?? null
-    const by = params.appId ? 'miniapp' : params.fromHub || assistant ? 'agent' : 'person'
+    const by = params.appId ? 'miniapp' : params.fromHub || params.handedOffBy ? 'agent' : 'person'
     const said = await this.host.hook('session.start', hookSession(info), { by, askedBy: assistant ?? info.askedBy ?? null, worktree: info.worktree != null, machine: null })
     if (said?.refused) throw new Error(said.refused)
     return said ?? { parts: [], late: [] }

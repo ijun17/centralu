@@ -495,8 +495,15 @@ describe('places.make', () => {
     expect(await inArchive(two)).toMatchObject({ project: { name: 'shop', exists: true }, worktree: null })
   })
 
-  it('goes once a start that was given up on has answered, when no session is in it', async () => {
+  const startIn = (place: Made) =>
+    host.starts.createSession({ projectId: place.id, cwd: place.path, tool: 'claude', fromHub: {}, startedByHub: { id: 'hub-1', name: 'Mac' }, inWorktree: { path: place.path, branch: spec.branch, base: 'main' } })
+
+  it.each([
+    ['when no session is in it', false],
+    ['with what its setup wrote, when that start made it', true],
+  ])('goes once a start that was given up on has answered, %s', async (_when, ofPlace) => {
     const place = await made()
+    if (ofPlace) writeFileSync(join(place.path, 'setup.txt'), 'ran\n')
     const create = placeClaude.createSession.bind(placeClaude)
     let answer = () => {}
     const starting = vi.spyOn(placeClaude, 'createSession').mockImplementationOnce(async (...a) => {
@@ -505,7 +512,7 @@ describe('places.make', () => {
     })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      const failed = expect(sessionIn(place)).rejects.toThrow(/did not finish within 150 seconds/)
+      const failed = expect(ofPlace ? startIn(place) : sessionIn(place)).rejects.toThrow(/did not finish within 150 seconds/)
       await vi.waitFor(() => expect(starting).toHaveBeenCalled())
       await vi.advanceTimersByTimeAsync(150_000)
       await failed

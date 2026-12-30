@@ -6,7 +6,8 @@ export const DECLARATIONS: readonly Declaration<{ readonly hubs?: HubsKnown; rea
   declare('agents.handoff', {
     rights: 'asks',
     route: session(fields({ heir: sessionInfo })),
-    handler: async ({ sessionId, tool, deleteOld }, { handoffs, hubs }, ctx) => ({ heir: await handoffs.handoffFlow.forWindow(sessionId, { tool, deleteOld }, personsWindow(ctx, hubs)) }),
+    handler: async ({ sessionId, tool, deleteOld, by }, { handoffs, hubs }, ctx) =>
+      by ? handoffs.handoffFlow.forHubsAssistant(sessionId, tool) : { heir: await handoffs.handoffFlow.forWindow(sessionId, { tool, deleteOld }, personsWindow(ctx, hubs)) },
   }),
   declare('assistant.reset', {
     rights: 'asks',

@@ -63,7 +63,7 @@ export const sessionsResults = {
     skills: z.array(z.object({ name: z.string(), content: z.string() })),
   }),
   'agents.deleteAssistantSkill': z.object({ ok: z.literal(true) }),
-  'agents.handoff': z.object({ heir: SessionInfo }),
+  'agents.handoff': z.object({ heir: SessionInfo, notePath: z.string().optional() }),
   'agents.autoCompact': z.object({
     controlled: z.boolean(),
     share: z.number(),

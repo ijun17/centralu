@@ -1256,7 +1256,6 @@ describe('handoffBar', () => {
     expect(handoffBar({ ...s, appId: 'app-notes' })).toBe('notOrdinary')
     expect(handoffBar({ ...s, projectId: null })).toBe('notOrdinary')
     for (const kind of ['orchestrator', 'coordinator', 'assistant'] as const) expect(handoffBar({ ...s, kind })).toBe('notOrdinary')
-    expect(handoffBar({ ...s, worktree: { path: '/tmp/wt', branch: 'b' } })).toBe('worktree')
   })
 })
 

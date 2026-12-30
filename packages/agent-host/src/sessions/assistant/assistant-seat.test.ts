@@ -93,12 +93,14 @@ describe('the scope of a seat', () => {
     }
   })
 
-  it('acts on a session of this computer in its view: a handoff names one (#694)', () => {
+  it('acts on a session of this computer or of a linked one, and knows none the mirror does not hold (#694, #3469)', () => {
     expect(seatTarget(host, 'orch', 'orch')).toEqual({ ok: false, refused: { why: 'self' } })
     expect(seatTarget(host, 'orch', 'nobody')).toEqual({ ok: false, refused: { why: 'unknown', id: 'nobody', hint: '' } })
-    const far: Pick<LinkedSessions, 'machineOf'> = { machineOf: (id) => (id === 'far' ? 'Far' : null) }
-    linked = far as LinkedSessions
-    expect(seatTarget(host, 'orch', 'far')).toEqual({ ok: false, refused: { why: 'remote' } })
+    const far = session('far', { projectId: 'far-project' })
+    const mirror: Pick<LinkedSessions, 'sessionRow'> = { sessionRow: (id) => (id === far.id ? far : null) }
+    linked = mirror as LinkedSessions
+    expect(seatTarget(host, 'orch', 'far')).toEqual({ ok: true, target: far })
+    expect(seatTarget(host, 'orch', 'gone')).toEqual({ ok: false, refused: { why: 'unknown', id: 'gone', hint: '' } })
     expect(seatTarget(host, 'orch', 'a')).toEqual({ ok: true, target: meta.get('a') })
   })
 })

@@ -3,14 +3,8 @@ import { errorMessage, handoffBar, type SessionInfo } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { sessionFromInfo } from '../sessionList.js'
 
-const BARRED = {
-  worktree: 'Worktree sessions cannot hand off yet.',
-  notOrdinary: "Only a project's own sessions can be handed off.",
-}
-
 export function handoffBarred(s: Pick<AppState, 'assistantId'>, session: SessionSummary): string | null {
-  const why = session.id === s.assistantId ? null : handoffBar(session)
-  return why && BARRED[why]
+  return session.id !== s.assistantId && handoffBar(session) ? "Only a project's own sessions can be handed off." : null
 }
 
 function markReplacing(set: StoreSet, get: StoreGet, sessionId: string, doing: AppState['replacing'][string]): boolean {

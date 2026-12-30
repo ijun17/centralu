@@ -1,4 +1,4 @@
-import { HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, isAssistantKind, displayName, saidState } from '@cc/protocol'
+import { HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, isAssistantKind, displayName, saidState, SessionInfo, unheard } from '@cc/protocol'
 import type { AcrossRefusal, LinkedProject, LinkedSessions, OrchestratedSession, ProjectNeed, RecallHit } from '../../kernel/linked-sessions.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
@@ -225,6 +225,24 @@ export function linkedSessions(
       if (!made.success) return refusal({ fact: 'unreadable', computer: r.m.name })
       const { id, name, tool, note } = made.data
       return { ok: true, sessionId: id, name: displayName(name), tool, ...(note ? { note: oneLineText(note, CAUSE_MAX) } : {}) }
+    },
+
+    async handoff(sessionId, tool) {
+      const r = await viaSession(sessionId, async (m) => ({ raw: await port.call('agents.handoff', { sessionId, tool, by: 'assistant' }), m }))
+      if (!r.ok) return r
+      const made = RpcMethods['agents.handoff'].result.safeParse(r.raw)
+      if (!made.success) return refusal({ fact: 'unreadable', computer: r.m.name })
+      return { ok: true, sessionId: made.data.heir.id, ...(made.data.notePath ? { notePath: onePath(made.data.notePath) } : {}) }
+    },
+
+    sessionRow(sessionId) {
+      const found = at(sessionId)
+      if (!found) return null
+      const raw = listed(found.machine, 'sessions', found.id)
+      if (!isObj(raw)) return null
+      const { q, reachable } = found.machine
+      const row = SessionInfo.safeParse(q.session(reachable ? raw : unheard(raw)))
+      return row.success ? { ...row.data, unreachable: !reachable } : null
     },
 
     interrupt(sessionId, by) {

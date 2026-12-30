@@ -75,6 +75,8 @@ export type LinkedSessions = {
   createProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ projectId: string; name: string; path: string }>>
   inspectFolder(machineId: string, path: string): Promise<Outcome<{ facts: RpcResult<'projects.inspect'> }>>
   addProject(machineId: string, path: string): Promise<Outcome<{ projectId: string; name: string; path: string }>>
+  handoff(sessionId: string, tool: ToolName): Promise<Outcome<{ sessionId: string; notePath?: string }>>
+  sessionRow(sessionId: string): SessionInfo | null
   readerFacts(sessionId: string): { trusted: boolean } | null
   describe(sessionId: string): { name: string; project: string; projectName: string } | null
   list(): Promise<OrchestratedSession[]>

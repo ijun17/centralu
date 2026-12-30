@@ -235,20 +235,31 @@ test('A folder chosen in another window reaches the notes of this one (#3331)', 
   await expect(note(page)).toContainText("This session ran in the project's old folder.")
 })
 
-test('A session in a worktree gets the reason and no button (#3363)', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const id = await newSession(page, 'alpha', 'fix the login')
-  await page.evaluate((sid) => {
+const inWorktree = (page: Page, id: string, path: string) =>
+  page.evaluate(([sid, at]) => {
     const { __store } = window as unknown as MockWindow
     const st = __store.getState()
-    __store.setState({ sessions: { ...st.sessions, [sid]: { ...st.sessions[sid], worktree: { path: '/tmp/wt', branch: 'login' } } } })
-  }, id)
-  await cannotOpen(page, id, 'conversation')
+    __store.setState({ sessions: { ...st.sessions, [sid]: { ...st.sessions[sid], worktree: { path: at, branch: 'login' } } } })
+  }, [id, path] as const)
+
+test('A session whose worktree is gone can go on in a new one (#3363)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha', 'fix the login')
+  await inWorktree(page, id, '/tmp/wt')
+  await cannotOpen(page, id, 'folder')
   await page.getByTestId('prompt-input').blur()
   await page.getByTestId('prompt-input').click()
-  await expect(note(page)).toHaveText('Claude Code can no longer open this conversation. Worktree sessions cannot hand off yet.')
-  await expect(note(page).getByRole('button')).toHaveCount(0)
-  await screenshots(page, 'conversation-gone-worktree')
+  await expect(note(page)).toContainText("This session's worktree was not found. A new session can go on in the project's folder.")
+  await expect(note(page).getByTestId('dormant-handoff')).toBeVisible()
+  await screenshots(page, 'worktree-gone')
+})
+
+test("A session whose worktree is the project's own clone asks for the project's folder when it is gone", async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha', 'fix the login')
+  await inWorktree(page, id, '/tmp/alpha')
+  await lose(page, 'alpha')
+  await expect(note(page)).toContainText("This project's folder was not found. Choose where it is now to go on.")
 })
 
 test('A session of the project that still wakes does so from its message box while the note stands (#3331)', async ({ page }) => {

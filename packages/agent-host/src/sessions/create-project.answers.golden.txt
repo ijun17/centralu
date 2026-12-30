@@ -89,6 +89,8 @@
 
 ## places.make > goes once a start that was given up on has answered, when no session is in it
 
+## places.make > goes once a start that was given up on has answered, with what its setup wrote, when that start made it
+
 ## places.make > goes with a start in it that failed, unless something in it would be lost
 
 ## places.make > goes while a window watches folders in its clone, which on Windows holds the folder too (#2932)

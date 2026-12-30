@@ -19,7 +19,7 @@ export type PlaceHost = Pick<SessionCore, 'emit' | 'store'> & { readonly worktre
 
 export type PlaceSpec = { project: { id: string; name: string }; git: string; branch: string; callerBranch?: string; trunk?: string; settings?: Pick<ProjectInfo, 'defaultTool' | 'defaultModels' | 'worktreeSetup'> }
 
-export type PlaceMade = ProjectInfo & { base: string; fromCaller: boolean }
+export type PlaceMade = ProjectInfo & { base: string; forkedAt: string; fromCaller: boolean }
 
 export async function makePlace(
   host: PlaceHost,
@@ -36,6 +36,7 @@ export async function makePlace(
   host.store.projects.beginPlace(id, { hub, project: spec.project })
   realOs().files.mkdirSync(parent, { recursive: true })
   let base: string
+  let forkedAt: string
   let from: string | null
   let target: ProjectFolderTarget
   try {
@@ -45,9 +46,10 @@ export async function makePlace(
     await clone(spec.git, target.path, parent)
     const cloned = (await runGit(target.path, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()
     from = await startBranch(target.path, spec.branch, [spec.callerBranch, spec.trunk])
+    forkedAt = (await runGit(target.path, ['rev-parse', 'HEAD'])).trim()
     base = `${from ?? cloned} at ${(await runGit(target.path, ['rev-parse', '--short', 'HEAD'])).trim()}`
     host.store.projects.addPlace({ id, path: target.path, name: spec.project.name }, { hub, project: spec.project })
-    keepSettings(host, id, spec)
+    keepSettings(host, id, { ...spec, trunk: spec.trunk ?? cloned })
   } catch (e) {
     await removeData(parent)
     host.store.projects.forgetPlace(id)
@@ -55,7 +57,7 @@ export async function makePlace(
     throw e
   }
   host.emit({ type: 'projects_changed', added: id })
-  return { ...(await registry.projectInfo(id, target.path)), base, fromCaller: from !== null && from === spec.callerBranch }
+  return { ...(await registry.projectInfo(id, target.path)), base, forkedAt, fromCaller: from !== null && from === spec.callerBranch }
 }
 
 function keepSettings({ store }: PlaceHost, id: string, { trunk, settings }: PlaceSpec): void {

@@ -24,7 +24,7 @@ export type RemoteAgent = {
 type StoredRemoteAgent = RemoteAgent & { owed?: unknown; whose?: unknown; given?: unknown; queued?: unknown; sent?: unknown; turn?: unknown }
 const LEGACY = ['owed', 'whose', 'given', 'queued', 'sent', 'turn'] as const
 
-export type LinkedEvent = { type: string; sessionId?: unknown; machineId?: unknown; to?: unknown }
+export type LinkedEvent = { type: string; sessionId?: unknown; machineId?: unknown; to?: unknown; fromSessionId?: unknown }
 
 export type RemoteAgentsHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & Pick<HostValues, 'linkedReader'> & { readonly remoteTexts: RemoteStartTexts; readonly startTexts: StartTexts }
 
@@ -67,6 +67,14 @@ export class RemoteAgents {
   named(sessionId: string): { name: string } | undefined {
     const r = this.of(sessionId)
     return r && { name: displayName(`${r.name} on ${r.machine}`, 120) }
+  }
+
+  childrenOf(callerId: string): SessionInfo[] {
+    const reader = this.host.linkedReader()
+    return this.records().flatMap((r) => {
+      const row = r.callerId === callerId ? reader?.sessionRow(r.sessionId) : null
+      return row ? [{ ...row, name: displayName(`${row.name} on ${r.machine}`, 120) }] : []
+    })
   }
 
   moveCaller(from: string, to: string): string[] {
@@ -127,8 +135,17 @@ export class RemoteAgents {
 
   observe(e: LinkedEvent): void {
     if (e.type === 'machine_resync') return void this.caughtUp(e.machineId)
+    if (e.type === 'handoff') return this.handedOff(e.fromSessionId, e.sessionId)
     if (e.type !== 'session_deleted' || typeof e.sessionId !== 'string' || !this.of(e.sessionId)) return
     this.forget(e.sessionId)
+  }
+
+  private handedOff(from: unknown, to: unknown): void {
+    const rec = typeof from === 'string' ? this.of(from) : undefined
+    const heir = rec && typeof to === 'string' ? this.host.linkedReader()?.sessionRow(to) : null
+    if (!rec || !heir?.startedFromHub) return
+    this.save([...this.records(), { ...rec, sessionId: heir.id, tool: heir.tool, startedAt: Date.now() }])
+    this.owned(heir.id, rec.callerId)
   }
 
   private gone(rec: RemoteAgent, reader: LinkedSessions, listed: readonly OrchestratedSession[]): boolean {

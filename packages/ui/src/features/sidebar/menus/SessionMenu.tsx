@@ -26,13 +26,7 @@ export function SessionMenu({
     <RowMenu open={open} anchorEl={anchorEl} testId={`session-menu-open-${session.id}`} onClose={onClose}>
       <MenuItem label={session.starred ? 'Unstar' : 'Star'} onClick={pick(onStar)} testId={`star-session-${session.id}`} />
       <MenuItem label="Rename" onClick={pick(onRename)} testId={`rename-session-${session.id}`} />
-      {!session.worktree && (
-        <MenuItem
-          label="Hand off to a fresh session…"
-          onClick={pick(onHandoff)}
-          testId={`handoff-session-${session.id}`}
-        />
-      )}
+      <MenuItem label="Hand off to a fresh session…" onClick={pick(onHandoff)} testId={`handoff-session-${session.id}`} />
       <MenuDivider />
       <MenuItem
         label="Archive session…"
