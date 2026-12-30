@@ -89,6 +89,7 @@ Every card that waits on the person is drawn alike, by `WaitingCard`:
 - **The kind as a capsule** at the top left, in the signal ink, and a quiet line beside it that says what is blocked.
 - The body: the command or question. A question's options are `rounded-field` and lit by a white edge when picked.
 - **A plain footer** below a hairline: the answers as buttons with their keys.
+- **One card, two places**: at the end of the conversation of the session that asks, and whole in the Inbox beside its row, where it can be answered as well. A proposal of the Assistant (`ProposalCard`) is one of them.
 
 ## 9. Motion
 

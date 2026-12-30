@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useShallow } from 'zustand/react/shallow'
-import type { SessionSummary } from '@cc/core'
+import { pendingProposals, type SessionSummary } from '@cc/core'
 import { foldFacts, mailUnread } from '../../../store/mailPeeks.js'
 import { GAP_ROW, missingAt, withGapRow } from '../../../store/historyGap.js'
 import { inFlightKey, inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
@@ -11,8 +11,7 @@ import { ChatSkeleton } from '../../../components/Skeleton.jsx'
 import { bubbleLook } from '../../../components/bubble.js'
 import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
 import { useAnswerGuard } from '../../approval/answerGuard.js'
-import { ApprovalCard } from '../../approval/ApprovalCard.jsx'
-import { QuestionCard } from '../../approval/QuestionCard.jsx'
+import { RequestCards } from '../../approval/RequestCards.jsx'
 import { ChatRow, SaidAt } from '../chat-rows/ChatRow.jsx'
 import { FoldLine } from './FoldLine.jsx'
 import { TurnLine, type Turn } from './TurnState.jsx'
@@ -68,6 +67,7 @@ export function ChatStream({
   const gaveUp = useReadGiveUp(reading, sessionId)
   const peekMail = useStore((s) => s.peekMail)
   useEffect(() => void peekMail(mailIdsIn(whole)), [whole, peekMail])
+  const proposals = useStore((s) => (s.assistantId === sessionId ? pendingProposals(s).length : 0))
   const stickToBottom = useRef(true)
   const searchTarget = useStore((s) => s.searchTargets[sessionId] ?? null)
 
@@ -164,6 +164,7 @@ export function ChatStream({
     syncSticky: sticky.syncSticky,
     scheduleStickyOverlap: sticky.scheduleStickyOverlap,
     pending,
+    proposals,
     working,
   })
 
@@ -188,7 +189,7 @@ export function ChatStream({
     return () => cancelAnimationFrame(f)
   }, [sessionId, fadeIn])
 
-  const fade = useEdgeFade(scrollRef, [virtualizer.getTotalSize(), folded, yieldSpace, pending, questions.length, working], stickToBottom)
+  const fade = useEdgeFade(scrollRef, [virtualizer.getTotalSize(), folded, yieldSpace, pending, questions.length, proposals, working], stickToBottom)
 
   const live = useMemo(() => liveRun(chat, runs, working), [chat, runs, working])
   const unconfirmed = useStore((s) => currentStop(s, sessionId)?.failed !== undefined)
@@ -300,18 +301,7 @@ export function ChatStream({
         </div>
         <AroundCommit before={missing.beforeCommit} after={missing.afterCommit} />
 
-        {pending && (
-          <ApprovalCard key={pending.requestId} sessionId={sessionId} requestId={pending.requestId} detail={pending.detail} waits={waits} />
-        )}
-
-        {questions.map((q) => (
-          <QuestionCard
-            key={q.requestId}
-            sessionId={sessionId}
-            requestId={q.requestId}
-            questions={q.questions}
-          />
-        ))}
+        <RequestCards sessionId={sessionId} approval={pending} questions={questions} proposals={proposals > 0} waits={waits} />
 
         {working && !stated && <TurnLine {...turn} planned={!live} />}
       </div>

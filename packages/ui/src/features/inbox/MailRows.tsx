@@ -62,7 +62,7 @@ export function WaitingMailRow({ row: { mail: m, about }, active, leaving, onSho
     const from = about ?? (m.sender.sessionId === null ? undefined : s.sessions[m.sender.sessionId])
     return from ? projectLabelOf(s.projects, from.projectId) : ''
   })
-  const buttons = !about ? null : about.pendingApproval ? (
+  const buttons = !about || about.proposal ? null : about.pendingApproval ? (
     <RowApproval sessionId={about.id} onOpen={onShow} />
   ) : about.pendingQuestions?.length ? (
     <Button shape="pill" className="mb-2 ml-3" onClick={onShow} aria-label={`Answer: ${about.name}`} data-testid={`inbox-answer-${about.id}`}>

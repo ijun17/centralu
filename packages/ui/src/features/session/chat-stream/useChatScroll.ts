@@ -43,6 +43,7 @@ export function useChatScroll({
   syncSticky,
   scheduleStickyOverlap,
   pending,
+  proposals,
   working,
 }: {
   sessionId: string
@@ -54,6 +55,7 @@ export function useChatScroll({
   syncSticky: StickyUserState['syncSticky']
   scheduleStickyOverlap: StickyUserState['scheduleStickyOverlap']
   pending: SessionSummary['pendingApproval']
+  proposals: number
   working: boolean
 }) {
   const setStickToBottom = useStore((s) => s.setStickToBottom)
@@ -365,7 +367,7 @@ export function useChatScroll({
       if (later && shouldFollowAgain(later)) toEndUnlessPressed(later)
     })
     return () => cancelAnimationFrame(id)
-  }, [totalSize, pending, working, scrollRef, stickToBottom, sessionId, setStickToBottom, setAnchoring, toEndUnlessPressed])
+  }, [totalSize, pending, proposals, working, scrollRef, stickToBottom, sessionId, setStickToBottom, setAnchoring, toEndUnlessPressed])
 
   return { onScroll, endLanding, noteInput, press, held, settling, letGo, followOnceFolded }
 }

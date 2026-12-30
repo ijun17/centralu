@@ -82,18 +82,23 @@ test('a failed turn’s row shows its line and its last answer only, and one tha
   await expect(right(page).getByTestId('last-answer-none')).toContainText('No answer in words')
 })
 
-test('a proposal’s row shows its line, and Review goes to its card', async ({ page }) => {
-  await wide(page)
-  await page.evaluate(() => (window as any).__mock.saveProposal({ mcp: { name: 'github', command: 'npx', args: ['github-mcp'] } }))
-  await page.getByTestId('counter').click()
-  const id = 'proposal:mcp:github'
-  await page.getByTestId(`mail-waiting-${id}`).click()
-  await expect(page.getByTestId('inbox')).toBeVisible()
-  await expect(right(page).getByTestId(`mail-bubble-${id}`)).toContainText('The assistant wants to install the MCP server github')
-  await right(page).getByTestId(`pane-open-${id}`).click()
-  await expect(page.getByTestId('inbox')).toBeHidden()
-  expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('assistant')
-})
+for (const width of [1400, 700])
+  test(`a proposal’s row leads to its whole card, and Open session to the Assistant, in a window ${width} px wide (#3477)`, async ({ page }) => {
+    await wide(page)
+    await page.setViewportSize({ width, height: 860 })
+    const content = Array.from({ length: 40 }, (_, i) => `${i + 1}. Read the notes of the day.`).join('\n')
+    await page.evaluate((text) => (window as any).__mock.saveProposal({ skill: { name: 'weekly-report', content: text } }), content)
+    await page.getByTestId('counter').click()
+    const id = 'proposal:skill:weekly-report'
+    await page.getByTestId(`mail-waiting-${id}`).click()
+    await expect(right(page).getByTestId(`mail-bubble-${id}`)).toContainText('The assistant wants to save the skill weekly-report')
+    const card = right(page).getByTestId('skill-proposal-weekly-report')
+    await expect(card.getByTestId('skill-approve-weekly-report')).toBeEnabled()
+    expect(await card.locator('pre').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+    await right(page).getByTestId(`pane-open-${id}`).click()
+    await expect(page.getByTestId('inbox')).toBeHidden()
+    expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('assistant')
+  })
 
 test('the cursor on a mail reads it and shows its direct replies; moving on shows the next, with its own', async ({ page }) => {
   await wide(page)

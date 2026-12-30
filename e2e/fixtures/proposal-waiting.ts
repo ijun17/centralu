@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { distanceFromBottom, seedLongChat } from './control.js'
 import { newSession, setup } from './project-screen.js'
 
 type Mock = {
@@ -62,9 +63,33 @@ export function proposalWaitingTests() {
     await expect(page.getByTestId('skill-proposal-weekly-report')).toBeVisible()
   })
 
-  test('from another session the wait is seen in the count and in the waiting list, and the list leads to the card', async ({ page }) => {
+  test('a proposal comes as the last item of the Assistant’s conversation, and the view goes to it (#3477)', async ({ page }) => {
+    const { orc } = await assistantAndElsewhere(page)
+    await page.getByTestId('assistant-button').click()
+    await page.evaluate((sid) => ((window as any).__mock as Mock).emit({ type: 'turn_complete', sessionId: sid }), orc)
+    await seedLongChat(page, orc)
+    const stream = page.getByTestId('chat-stream')
+    await expect.poll(() => distanceFromBottom(stream)).toBeLessThan(2)
+    const content = Array.from({ length: 40 }, (_, i) => `${i + 1}. Read the notes of the day.`).join('\n')
+    await page.evaluate((text) => ((window as any).__mock as Mock).saveProposal({ skill: { name: 'weekly-report', content: text } }), content)
+
+    const card = stream.getByTestId('skill-proposal-weekly-report')
+    await expect(card.getByTestId('skill-approve-weekly-report')).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => distanceFromBottom(stream)).toBeLessThan(2)
+    expect(await card.evaluate((el) => el.clientHeight < el.closest('[data-testid="chat-stream"]')!.clientHeight)).toBe(true)
+  })
+
+  test('with no conversation of the Assistant yet, a proposal still shows (#3477)', async ({ page }) => {
+    await setup(page, ['/tmp/alpha'])
+    await page.evaluate(() => ((window as any).__mock as Mock).saveProposal({ mcp: { name: 'playwright', command: 'npx', args: [] } }))
+    await page.getByTestId('assistant-button').click()
+    await expect(page.getByTestId('assistant-empty').getByTestId('mcp-proposal-playwright')).toBeVisible()
+    await page.getByTestId('mcp-dismiss-playwright').click()
+    await expect(page.getByTestId('assistant-suggestions')).toBeVisible()
+  })
+
+  test('from another session the wait is seen in the count and in the waiting list, and is answered there, on its card', async ({ page }) => {
     const { orc, other } = await assistantAndElsewhere(page)
-    await expect(page.getByTestId('assistant-proposal-waiting')).toHaveCount(0)
     await expect(page.getByTestId('count-waiting')).toContainText('0')
 
     await proposeAfterToolCall(
@@ -73,7 +98,6 @@ export function proposalWaitingTests() {
     )
 
     expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(other)
-    await expect(page.getByTestId('assistant-proposal-waiting')).toHaveCount(0)
     await expect(page.getByTestId('count-waiting')).toContainText('1')
 
     await page.getByTestId('counter').click()
@@ -81,11 +105,13 @@ export function proposalWaitingTests() {
     await expect(row).toBeVisible()
     await expect(row).toContainText('The assistant wants to install the MCP server playwright')
     await expect(page.getByTestId('inbox-to-answer')).toContainText('Needs your answer')
-    await page.getByTestId('inbox-open-proposal:mcp:playwright').click()
+    await row.click()
+    await page.getByTestId('inbox-right').getByTestId('mcp-approve-playwright').click()
 
-    await expect(page.getByTestId('inbox')).toBeHidden()
-    await expect(page.getByTestId('mcp-proposal-playwright')).toBeVisible()
-    await expect(page.getByTestId('assistant-button')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('inbox-empty')).toBeVisible()
+    await expect(page.getByTestId('count-waiting')).toContainText('0')
+    expect(await page.evaluate(() => (window as any).__mock.mcpApproved)).toEqual(['playwright'])
+    expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(other)
   })
 
   test('answering the card takes the wait off the count and the list', async ({ page }) => {
@@ -100,7 +126,6 @@ export function proposalWaitingTests() {
     await page.getByTestId('skill-dismiss-weekly-report').click()
 
     await expect(page.getByTestId('skill-proposal-weekly-report')).toHaveCount(0)
-    await expect(page.getByTestId('assistant-proposal-waiting')).toHaveCount(0)
     await expect(page.getByTestId('count-waiting')).toContainText('0')
     await page.getByTestId('counter').click()
     await expect(page.getByTestId('inbox-empty')).toBeVisible()
