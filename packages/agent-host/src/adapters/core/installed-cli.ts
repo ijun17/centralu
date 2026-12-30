@@ -1,3 +1,4 @@
+import { isNewerVersion } from '@cc/protocol'
 import type { Os } from '../../os/port.js'
 import type { ToolLaunch } from '../../os/rules.js'
 import { execText } from '../../os/exec.js'
@@ -11,6 +12,9 @@ export async function installedCli(launch: ToolLaunch | null, versionOf: (said: 
   const version = versionOf(said)
   return version ? { launch, version } : null
 }
+
+export const needsNewer = (name: string, oldest: string, version: string, step: string): string | null =>
+  isNewerVersion(oldest, version) ? `Centralu needs ${name} ${oldest} or newer. This is ${version}. ${step}` : null
 
 export async function updateCli(launch: ToolLaunch | null, installed: () => Promise<InstalledCli | null>, run: UpdateRun): Promise<string | null> {
   if (!launch) return null

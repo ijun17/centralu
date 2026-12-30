@@ -115,15 +115,14 @@ test('Intro screen: the card doubles as the tool-detection display — "not inst
     const m = (window as any).__mock
     const as = (name: string, s: object) => ({ ...m.detected.find((t: any) => t.name === name), ...s })
     const list = [
-      as('claude', { installed: false, loggedIn: false, detail: 'not installed' }),
+      as('claude', { installed: false, loggedIn: false, detail: 'Claude Code is not installed. Run in a terminal:\nnpm i -g @anthropic-ai/claude-code' }),
       as('codex', { installed: true, loggedIn: false, detail: 'codex-cli 0.147' }),
     ]
     m.agents.detect = async () => list
   })
   await page.getByTestId('redetect').click()
-  await expect(page.getByTestId('intro-card-claude-status')).toContainText('Not connected')
-  await expect(page.getByTestId('intro-card-claude')).toBeDisabled()
-  await expect(page.getByTestId('intro-card-claude')).toContainText('npm i -g @anthropic-ai/claude-code')
+  await expect(page.getByTestId('intro-card-claude-setup')).toHaveText('Claude Code is not installed. Run in a terminal: npm i -g @anthropic-ai/claude-code')
+  await expect(page.getByTestId('intro-card-claude')).toHaveJSProperty('tagName', 'DIV')
   await expect(page.getByTestId('intro-card-codex')).toContainText('codex login')
   await expect(page.getByTestId('intro-card-codex')).not.toContainText('npm i -g')
   await expect(page.getByTestId('intro-blocked')).toBeVisible()
@@ -145,7 +144,7 @@ test('Intro screen: does not block when only one tool is ready — proceed throu
   await page.getByTestId('redetect').click()
   await expect(page.getByTestId('intro-card-claude')).toContainText('claude auth login')
   await expect(page.getByTestId('intro-card-claude')).not.toContainText('npm i -g')
-  await expect(page.getByTestId('intro-card-claude')).toBeDisabled()
+  await expect(page.getByTestId('intro-card-claude')).toHaveJSProperty('tagName', 'DIV')
   await expect(page.getByTestId('intro-blocked')).toHaveCount(0)
   await page.getByTestId('intro-card-codex').click()
   await expect(page.getByTestId('assistant-suggestions')).toBeVisible()
@@ -169,7 +168,7 @@ test('When a tool cannot be used, the reason is shown (M2.5: the start button us
   await expect(page.getByTestId('tool-blocked')).toHaveCount(0)
 
   await page.getByTestId('tool-option-claude').click()
-  await expect(page.getByTestId('tool-blocked')).toContainText('not found')
+  await expect(page.getByTestId('tool-blocked')).toHaveText('claude CLI not found')
   await expect(page.getByTestId('create-session-confirm')).toBeDisabled()
   await page.getByTestId('tool-option-codex').click()
   await expect(page.getByTestId('create-session-confirm')).toBeEnabled()

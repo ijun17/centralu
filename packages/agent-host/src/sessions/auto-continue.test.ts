@@ -4,9 +4,9 @@ import { RpcError } from '../adapters/acp/connection.js'
 import { resultEvents } from '../adapters/claude/turn-ending.js'
 import { turnError } from '../adapters/codex/model-rejected.js'
 import { recordedNotifications } from '../adapters/codex/recorded.test-helpers.js'
-import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
+import type { AgentAdapter } from '../adapters/contract.js'
 import { grokFailure } from '../adapters/grok/shape.js'
-import { openCodeRefusals } from '../adapters/opencode/refusal.js'
+import { openCodeFailure } from '../adapters/opencode/shape.js'
 import { LIMIT_NOTE, NETWORK_NOTE, SIGN_IN_NOTE } from '../adapters/input-receipts.js'
 import { usageLimit } from '../adapters/usage-limit.js'
 import { MAIL_ACCEPT_MS } from '../mail/mail.test-helpers.js'
@@ -658,7 +658,6 @@ describe('a turn a usage limit stopped (#1415)', () => {
 })
 
 const TEN = new Date(2026, 10, 13, 10, 0).getTime()
-const OPENCODE_ID = 'ses_1'
 
 type Failure = Extract<NormalizedEvent, { type: 'error' }>['error']
 
@@ -668,11 +667,7 @@ const claude = (result: string): Failure => {
   return e.error
 }
 const acp = (message: string, data: unknown): Failure => ({ code: 'internal', message, retryable: true, ...(data ? { data } : {}) })
-const openCode = (words: string): Failure => {
-  const line = `message="stream error" providerID=opencode-go modelID=m session.id=${OPENCODE_ID} small=false agent=build error.error="AI_APICallError: ${words}"`
-  const refusal = openCodeRefusals(async () => NO_LIMITS)(line, OPENCODE_ID)
-  return acp(words, refusal?.limit)
-}
+const openCode = (errorName: string, words: string, status = 429, retryAfterMs?: number): Failure => acp(words, openCodeFailure(new RpcError(-32603, words, { errorName, status, retryAfterMs })))
 const grok = (code: number, data?: unknown): Failure => acp('Rate limited', grokFailure(new RpcError(code, 'Rate limited', data)))
 const codexRecorded429 = (): Failure => {
   const turn = recordedNotifications('rate-limited', 'turn/completed').map((n) => (n.params as { turn: { error?: { message: string; codexErrorInfo: unknown } } }).turn).find((t) => t.error)
@@ -705,13 +700,12 @@ const ROWS: Row[] = [
   ['Codex', 'API key spend limit', () => turnError('The key reached its limit.', 'apiKeySpendLimitExceeded'), SPENT],
   ['Codex', 'organization spend limit that names a day', () => turnError('The organization reached its limit. It resets in 3 days.', 'organizationSpendLimitExceeded'), SPENT],
   ['Codex', 'other error', () => turnError('The model refused the request', 'other'), NOT_A_LIMIT],
-  ['OpenCode', 'plan limit', () => openCode('5-hour usage limit reached. Resets in 3 hours. To continue using this model now, enable usage from your available balance'), resets(3 * HOUR_MS)],
-  ['OpenCode', 'limit it would sit out', () => openCode('Subscription quota exceeded. Retry in 3 hours.'), resets(3 * HOUR_MS)],
-  ['OpenCode', 'plan limit without a time', () => openCode('Free usage limit reached. Subscribe to continue.'), UNTIMED],
-  ['OpenCode', 'rate limit', () => openCode('Quota exceeded for metric: requests, limit: 10. Please retry in 41s.'), NOT_A_LIMIT],
-  ['OpenCode', 'day’s quota that speaks of billing and names its end', () => openCode('You exceeded your current quota, please check your plan and billing details. Please retry in 3h0m5s.'), resets(3 * HOUR_MS)],
-  ['OpenCode', 'spent money', () => openCode('You exceeded your current quota, please check your plan and billing details.'), SPENT],
-  ['OpenCode', 'other error', () => openCode('Cannot connect to the model'), NOT_A_LIMIT],
+  ['OpenCode', 'plan limit', () => openCode('provider.go-limit', '5-hour usage limit reached.', undefined, 3 * HOUR_MS), resets(3 * HOUR_MS)],
+  ['OpenCode', 'plan limit of ChatGPT without a time', () => openCode('provider.chatgpt-limit', 'The usage limit has been reached'), UNTIMED],
+  ['OpenCode', 'rate limit', () => openCode('provider.rate-limit', 'Quota exceeded for metric: requests, limit: 10. Please retry in 41s.'), RETRIED],
+  ['OpenCode', 'day’s quota that speaks of billing and names its end', () => openCode('provider.quota', 'You exceeded your current quota, please check your plan and billing details. Please retry in 3h0m5s.'), resets(3 * HOUR_MS)],
+  ['OpenCode', 'spent money', () => openCode('provider.quota', 'Insufficient balance', 402), SPENT],
+  ['OpenCode', 'other error', () => openCode('provider.unknown', 'Cannot connect to the model'), NOT_A_LIMIT],
   ['Grok Build', 'free plan', () => grok(-32003, 'API error (status 429 Too Many Requests): subscription:free-usage-exhausted: 601362/600000'), UNTIMED],
   ['Grok Build', 'rate limit', () => grok(-32003, 'Requests per Minute (actual/limit): 22/21'), RETRIED],
   ['Grok Build', 'spent money', () => grok(-32603, { http_status: 402 }), SPENT],

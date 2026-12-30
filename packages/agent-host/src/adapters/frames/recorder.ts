@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { errorMessage } from '@cc/protocol'
-type FrameDirection = 'in' | 'out'
+type FrameDirection = 'in' | 'out' | 'stderr'
 
 export type FrameRecorder = {
   frame: (direction: FrameDirection, line: string) => void

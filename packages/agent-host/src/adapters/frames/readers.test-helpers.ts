@@ -6,7 +6,7 @@ import { agyMcpCall, readAgyCall } from '../antigravity/shape.js'
 import { ClaudeStreamNormalizer } from '../claude/normalize.js'
 import { normalizeNotification } from '../codex/normalize.js'
 import { grokMcpCall, readGrokCall } from '../grok/shape.js'
-import { openCodeMcpCall, readOpenCodeCall } from '../opencode/tool-call.js'
+import { openCodeMcpCall, readOpenCodeCall } from '../opencode/shape.js'
 import { recordingAt } from './replay.test-helpers.js'
 
 export type Frame = Record<string, unknown>

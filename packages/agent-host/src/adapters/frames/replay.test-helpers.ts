@@ -9,7 +9,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
 import { REPORTS_FOLDER } from '../contract/system-prompt.js'
 
-type Rec = { t: number; dir: 'in' | 'out' | 'exit'; msg?: Record<string, unknown>; code?: number | null; signal?: string | null; line?: number }
+type Rec = { t: number; dir: 'in' | 'out' | 'log' | 'exit'; msg?: Record<string, unknown>; code?: number | null; signal?: string | null; line?: number }
 
 export type Recording = { name?: string; header: Record<string, unknown>; frames: Rec[] }
 
@@ -417,6 +417,10 @@ export class ReplayPeer extends EventEmitter implements AgentProcess {
       if (f.dir === 'exit') {
         this.finish(f.code ?? null, (f.signal as NodeJS.Signals | null) ?? null)
         return
+      }
+      if (f.dir === 'log') {
+        queueMicrotask(() => this.stderr.write(`${String(f.msg?.line)}\n`))
+        continue
       }
       const msg = this.codec.rewrite(f.msg ?? {}, this.ids)
       this.say(`${JSON.stringify(msg)}\n`)

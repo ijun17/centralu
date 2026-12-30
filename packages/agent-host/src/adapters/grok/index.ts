@@ -1,4 +1,4 @@
-import { setupOfDetection, type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
+import { type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
 import { AcpAdapter } from '../acp/adapter.js'
 import { offeredModels } from '../acp/models.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
@@ -91,7 +91,7 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
     listModels: () => offered.list(),
     async detect(): Promise<DetectResult> {
       const install = await installed()
-      if (!install) return { tool: DESCRIPTOR.name, installed: false, loggedIn: false, detail: 'Grok Build not found (install it from https://x.ai/cli)', setup: setup.detected(setupOfDetection(false, false)) }
+      if (!install) return setup.missing(DESCRIPTOR)
       return setup.installed(DESCRIPTOR.name, `grok ${install.version}`, grokSignedIn(os), grokSignInStamp(os))
     },
   }

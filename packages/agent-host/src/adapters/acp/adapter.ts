@@ -118,7 +118,7 @@ export abstract class AcpAdapter implements AgentAdapter {
   async createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle> {
     const label = this.profile.descriptor.label
     const launch = await this.profile.launch(opts)
-    if (!launch) throw toolNotInstalled(label, this.profile.descriptor.install)
+    if (!launch) throw toolNotInstalled(this.profile.descriptor)
     const spec = launchedIn(launch, opts.cwd)
     const shape = this.profile.shape
     const session = new AcpSession(opts, emit, {
@@ -128,7 +128,6 @@ export abstract class AcpAdapter implements AgentAdapter {
       login: this.profile.descriptor.login,
       version: () => this.profile.installedVersion(),
       stopConfirmMs: this.stopConfirmMs,
-      ...(this.profile.infersCompaction ? { infersCompaction: true } : {}),
       ...(this.takesCompactPoint && opts.autoCompactShare ? { compactShare: opts.autoCompactShare } : {}),
       ...(shape ? { shape } : {}),
       capabilities: this.profile.capabilities,

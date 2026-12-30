@@ -23,9 +23,9 @@ an item is added only with the owner's decision.
 
 ## 2. Agents and the Assistant
 
-1. **ACP tools read the Assistant's folder.** OpenCode imports the plugins there, and Antigravity reads its instruction
-   files and runs the hooks and the MCP servers its files there name. Other sessions can write to that folder.
-   2026-12-09, #2712; for Antigravity 2026-12-29.
+1. **Antigravity reads the Assistant's folder.** It reads its instruction files there, and runs the hooks and the MCP
+   servers its files there name. Other sessions can write to that folder. 2026-12-09, #2712; 2026-12-29; OpenCode 2 no
+   longer does, 2026-12-31, #3397.
 2. **No approval stands between a planted instruction and a command.** Every agent works without asking, and the
    Assistant reads mail from every session. 2026-11-05, #1988; restated 2026-12-12, #2813; every session, 2026-12-28,
    #3382.

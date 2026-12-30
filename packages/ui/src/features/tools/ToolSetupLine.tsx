@@ -11,15 +11,7 @@ import { setupOf, setupView, signInFailureText, type SetupView } from './setupLi
 import { ChooseWay, EnterCode } from './SignInWays.jsx'
 import { useToolSetupActions } from './useToolSetup.js'
 
-export type TerminalHints = {
-  login: (label: string, command: string) => string
-  missing: (label: string, detail: string) => string
-}
-
-const IN_A_TERMINAL: TerminalHints = {
-  login: (label, command) => `${label} needs a login — run ${command} in a terminal`,
-  missing: (label, detail) => `${label} not found (${detail})`,
-}
+const loginInTerminal = (label: string, command: string) => `${label} needs a login — run ${command} in a terminal`
 
 export function ToolSetupLine({
   status,
@@ -27,7 +19,7 @@ export function ToolSetupLine({
   login,
   machine,
   shown,
-  terminal = IN_A_TERMINAL,
+  terminalLogin = loginInTerminal,
   redetect,
   more = false,
   testId,
@@ -38,7 +30,7 @@ export function ToolSetupLine({
   login: string
   machine?: MachineRef | null
   shown: boolean
-  terminal?: TerminalHints
+  terminalLogin?: typeof loginInTerminal
   redetect?: () => void | Promise<void>
   more?: boolean
   testId: string
@@ -50,7 +42,7 @@ export function ToolSetupLine({
   const view: SetupView = status ? setupView(setupOf(status, live, linked), linked, more) : shown ? { kind: 'terminal_install' } : { kind: 'ready' }
   const actions = useToolSetupActions(status?.name ?? '', machine, view.kind === 'installing' || view.kind === 'signing_in' || view.kind === 'enter_code', redetect)
 
-  const now = { tool: status?.name, view, label, login, detail: status?.detail ?? 'not installed', machineName }
+  const now = { tool: status?.name, view, label, login, detail: status?.detail ?? `${label} is not installed.`, machineName }
   const last = useRef(now)
   if (shown && view.kind !== 'ready') last.current = now
   const said = last.current
@@ -79,9 +71,9 @@ export function ToolSetupLine({
       case 'ready':
         return null
       case 'terminal_login':
-        return terminal.login(said.label, said.login)
+        return terminalLogin(said.label, said.login)
       case 'terminal_install':
-        return terminal.missing(said.label, said.detail)
+        return <span className="whitespace-pre-line break-words">{said.detail}</span>
       case 'unsupported':
         return `${said.label} is not available on this system. ${v.message}`
       case 'install':

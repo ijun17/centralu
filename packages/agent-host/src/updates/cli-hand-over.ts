@@ -1,3 +1,4 @@
+import { isNewerVersion } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { UpdateRun } from '../adapters/self-update.js'
 import { newerOnNpm } from '../kernel/cli-version.js'
@@ -45,6 +46,10 @@ export function cliUpdate(
   let ran = false
   return {
     async update() {
+      if (npm?.since) {
+        const installed = await adapter.installedVersion?.()
+        if (!installed || isNewerVersion(npm.since, installed)) return null
+      }
       path = npm?.path() ?? null
       withPnpm = !!npm?.notWithPnpm && path !== null && (await installedWithPnpm(path, o.os))
       if (!npm || !withPnpm) {

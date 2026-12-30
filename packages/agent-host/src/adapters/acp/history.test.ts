@@ -33,7 +33,7 @@ const user = (text: string, messageId?: string) => ({ sessionUpdate: 'user_messa
 const agent = (text: string, messageId?: string) => ({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text }, ...(messageId ? { messageId } : {}) })
 
 describe('a conversation read back from its load replay', () => {
-  it.each(['grok-1.0.106', 'opencode-1.19.4'])("%s's: the person's line and the answer, any thinking left out", (dir) => {
+  it.each(['grok-1.0.106', 'opencode-2.7.0'])("%s's: the person's line and the answer, any thinking left out", (dir) => {
     expect(words(read(replayed(ACP(`${dir}/resume.jsonl`))))).toEqual(['user: Remember the code word: pelican. Reply with exactly: noted', 'assistant: noted'])
   })
 
@@ -43,7 +43,7 @@ describe('a conversation read back from its load replay', () => {
   })
 
   it("the history recordings' (Grok and OpenCode): the line of a new process's load is the one the session sent", () => {
-    for (const path of ['grok-1.0.106/history.jsonl', 'opencode-1.19.4/history.jsonl']) {
+    for (const path of ['grok-1.0.106/history.jsonl', 'opencode-2.7.0/history.jsonl']) {
       expect(words(read(replayed(ACP(path)))), path).toEqual(['user: Reply with exactly: noted', 'assistant: noted'])
     }
   })

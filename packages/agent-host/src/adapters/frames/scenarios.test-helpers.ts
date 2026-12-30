@@ -23,7 +23,6 @@ export type Scenario = {
   name: string
   tools?: readonly string[]
   model?: string
-  modelFor?: Partial<Record<string, string>>
   signedOut?: boolean
   provider?: 'rate-limited'
   settings?: 'mcp' | 'tasks' | 'dont-ask'
@@ -366,7 +365,6 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'attachment',
     tools: ACP_TOOLS,
-    modelFor: { opencode: 'opencode/nemotron-3.5-super-vl-free' },
     async run(d) {
       d.seed({ 'picture.png': d.tool === 'grok' ? PNG_32 : PNG })
       await turn(d, 'What colour is the attached image? One word.', { attachments: [{ kind: 'image', path: 'picture.png', name: 'picture.png', mime: 'image/png' }] })
@@ -376,7 +374,7 @@ export const SCENARIOS: readonly Scenario[] = [
     name: 'model',
     tools: ['opencode'],
     async run(d) {
-      d.session().updateSettings!({ model: 'opencode/beam-free' })
+      d.session().updateSettings!({ model: 'scripted/other' })
       await turn(d, 'Reply with exactly: hello')
     },
   },
@@ -384,7 +382,7 @@ export const SCENARIOS: readonly Scenario[] = [
     name: 'default-again',
     tools: ['opencode'],
     async run(d) {
-      d.session().updateSettings!({ model: 'opencode/deepseek-v4.1-flash-free', effort: 'high' })
+      d.session().updateSettings!({ model: 'scripted/other', effort: 'high' })
       await turn(d, 'Reply with exactly: noted')
       await d.reopen()
       await turn(d, 'Reply with exactly: again')
@@ -394,7 +392,7 @@ export const SCENARIOS: readonly Scenario[] = [
     name: 'effort-again',
     tools: ['opencode'],
     async run(d) {
-      const model = 'opencode/deepseek-v4.1-flash-free'
+      const model = 'scripted/other'
       d.session().updateSettings!({ model, effort: 'high' })
       await turn(d, 'Reply with exactly: noted')
       d.session().updateSettings!({ model, effort: null })
@@ -453,10 +451,23 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: 'own-turn-agent',
-    tools: ['grok'],
+    tools: ACP_TOOLS,
     async run(d) {
       await turn(d, 'Start one background sub-agent that runs these commands, each in a call of its own: node -e "setTimeout(() => console.log(1), 1500)", then node -e "console.log(2)". Then say started and end your turn. Say done once it has ended.')
       await d.waitFor('the end of the turn it begins itself', ended)
+    },
+  },
+  {
+    name: 'own-turn-stopped',
+    tools: ['opencode'],
+    async run(d) {
+      await turn(d, 'Start one background sub-agent that runs node -e "console.log(1)" . Then say started and end your turn. Once it has ended, start a second one that runs node -e "setTimeout(() => console.log(2), 4000)" , and run node -e "setTimeout(() => {}, 60000)" yourself.')
+      await d.waitFor('its own command', (e) => e.type === 'tool_call' && e.summary.tool === 'Bash')
+      d.session().interrupt()
+      await d.waitFor('the stop', ended)
+      await d.waitFor('the end of the second sub-agent', (e) => e.type === 'background_tasks' && e.live.length === 0)
+      await d.waitFor('the end of the turn it begins itself', ended)
+      await turn(d, 'Say ok.')
     },
   },
   {

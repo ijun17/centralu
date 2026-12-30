@@ -38,7 +38,6 @@ export type AcpProfile = {
   listUsage?(): Promise<LimitsAnswer>
   readonly usageReadStartsAProcess?: true
   localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
-  readonly infersCompaction?: boolean
   readonly takesCompactPoint?: true
   listModels?(): Promise<ModelOption[]>
   readonly shape?: AcpToolShape
@@ -58,11 +57,11 @@ export function launchedIn(launch: Pick<AgentSpawnSpec, 'command' | 'args'> & { 
 
 export type TurnFailure = { reason: RetryLaterReason } | UsageLimit
 
-export type Refusal = { words: string; limit: UsageLimit; resetLater?: () => Promise<string | undefined> }
-
 export type AcpQuestions = { callId: string; questions: Question[]; reply(answers: QuestionAnswer[] | null): unknown }
 
-export type AgentTurn = { conversation: string; runs: string | null; ended?: string; how?: PromptResult | RpcError }
+export type TurnLine = { conversation: string; how: 'started' | 'delivered' | 'ended'; at: number }
+
+export type AgentTurn = { conversation: string | null; runs: string | null; ended?: string | null; how?: PromptResult | RpcError }
 
 export type ModelAnswer = { sessionId: string; tokens: TokenUsage }
 
@@ -75,6 +74,7 @@ export type Steer = {
 export type TaskNews = BackgroundTask & { text?: string }
 
 export type AcpBackground = {
+  readonly agentsOutliveTurn?: true
   news(method: string, params: unknown): { conversation: string; tasks: TaskNews[] } | null
   childOf(call: ToolCallFields): string | null
   stop(sessionId: string | null, task: BackgroundTask): [method: string, params: unknown]
@@ -97,13 +97,15 @@ export type AcpToolShape = {
   questionsOf?(method: string, params: unknown): AcpQuestions | null
   withdrawnCall?(method: string, params: unknown): string | null
   agentTurn?(method: string, params: unknown): AgentTurn | null
+  turnInLog?(line: string): TurnLine | null
+  readonly ownTurnStop?: string
   ownUpdate?(params: unknown): ModelAnswer | ReadUpdate
   windows?(opened: OpenedSession): ReadonlyMap<string, number>
   readonly steer?: Steer
+  readonly joinBy?: { method: string; took(answer: unknown): boolean }
   readonly background?: AcpBackground
   goalOf?(method: string, params: unknown): { conversation: string; goal: SessionGoal | null } | null
   readonly stopMeta?: Readonly<Record<string, unknown>>
-  refusalOf?(line: string, conversation: string): Refusal | null
   readonly supportsModelOption?: boolean
   readonly reportsFolder?: string
   onConfigOptions?(options: readonly ConfigOption[]): Promise<void> | void

@@ -1,4 +1,3 @@
-import { setupOfDetection } from '@cc/protocol'
 import { whichTool } from '../../env-path.js'
 import { asObj, jsonObject, str } from '../../kernel/json-value.js'
 import { execText } from '../../os/exec.js'
@@ -44,19 +43,15 @@ export class ClaudeAccount {
         launch = await this.launch()
       } catch (err) {
         if (!(err instanceof ClaudePlaceholderError)) throw err
-        return this.notInstalled(err.message)
+        return this.setup.missing(CLAUDE_DESCRIPTOR, err.message)
       }
       const { stdout } = await execText(launch.command, [...launch.args, '--version'], { timeoutMs: 5000 })
       const version = `${stdout.trim()} · ${path ?? 'PATH'}`
       const { loggedIn, expiresAt } = await readAccount(launch)
       return this.setup.installed('claude', version, loggedIn ?? true, expiresAt)
     } catch {
-      return this.notInstalled('claude CLI not found (check with `which claude` in a terminal)')
+      return this.setup.missing(CLAUDE_DESCRIPTOR)
     }
-  }
-
-  private notInstalled(detail: string): DetectResult {
-    return { tool: 'claude', installed: false, loggedIn: false, detail, setup: this.setup.detected(setupOfDetection(false, false)) }
   }
 
   async read(): Promise<AccountRead> {

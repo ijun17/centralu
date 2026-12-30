@@ -24,7 +24,7 @@ const READERS = {
     events: EVENTS_OF.codex,
   },
   opencode: {
-    recording: 'acp/recordings/opencode-1.19.6/centralu-miniapp',
+    recording: 'acp/recordings/opencode-2.7.0/centralu-miniapp',
     own: ['mail {"action":"find"}', 'sessions {"action":"find","args":{"words":"Docs"}}', 'forecast {"action":"call","args":{"miniapp":"weather","tool":"forecast","input":{"city":"Paris"}}}', 'tides {"action":"call","args":{"miniapp":"weather","tool":"tides","input":{"city":"Paris"}}}'],
     events: EVENTS_OF.opencode,
   },

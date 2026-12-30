@@ -8,25 +8,21 @@ import { openCodeDb, openCodeRecords, openCodeRunning } from './folder-records.j
 import { readsRepoFiles } from '../contract.js'
 import { deleteOpenCodeConversation } from './conversation-delete.js'
 import { openCodeDetection } from './detection.js'
-import { findOpenCode } from './install.js'
-import { openCodeRefusals } from './refusal.js'
+import { findOpenCode, installedOpenCode } from './install.js'
+import { configWithPlugin } from './plugin.js'
+import { OPENCODE_BACKGROUND, OPENCODE_JOIN, OPENCODE_CLIENT, OPENCODE_OWN_NOTIFICATIONS, openCodeChildPrompt, openCodeFailure, openCodeMcpCall, openCodeTurn, openCodeUpdate, readOpenCodeCall } from './shape.js'
 import { OPENCODE_SURFACE } from './surface.js'
-import { openCodeMcpCall, readOpenCodeCall } from './tool-call.js'
 import { openCodeUsageReader } from './usage.js'
-import { readChatGptLimits } from './chatgpt-limits.js'
-import { readCopilotLimits } from './copilot-limits.js'
-import { openCodeProviderLimits } from './provider-limits.js'
-import { readOpenCodeSignIns } from './sign-ins.js'
 import { whichTool } from '../../env-path.js'
 import { execText } from '../../os/exec.js'
-import { xdgDataFile } from '../../os.js'
-import { OPENCODE_AUTH_FILE } from './usage-contract.js'
 import { dataRoot } from '../../data-dir.js'
+import { toolNotInstalled } from '../core/tool-process.js'
 import { updateItself } from '../self-update.js'
 
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   instructionChannel: 'server',
+  backgroundTasks: true,
   midTurnInput: true,
   sleep: true,
 }
@@ -35,56 +31,61 @@ const DESCRIPTOR: ToolDescriptor = {
   name: 'opencode',
   label: 'OpenCode',
   mark: 'O',
-  install: 'npm i -g opencode-ai (or: curl -fsSL https://opencode.ai/install | bash)',
+  install: 'npm i -g @opencode/cli (or: curl -fsSL https://opencode.ai/v2/install | bash)',
   login: 'opencode auth login',
 }
 
 export type OpenCodeProfileDeps = {
   version?: () => Promise<string | null>
+  detection?: ReturnType<typeof openCodeDetection>
 }
 
 export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
+  const { setup, detect, ready, forget, version: found } = deps.detection ?? openCodeDetection(DESCRIPTOR)
+  const version = deps.version ?? found
   const localUsage = openCodeUsageReader(async (timeout) => {
-    await refuseVersion2()
-    const l = findOpenCode()
-    if (!l) throw new Error('OpenCode not found')
-    const r = await execText(l.command, [...l.args, 'stats'], { timeoutMs: timeout, maxBuffer: 1024 * 1024 })
-    return r.stdout
+    const launch = await ready()
+    if (!launch) throw toolNotInstalled(DESCRIPTOR)
+    const { command, args } = launch
+    return (await execText(command, [...args, 'stats', '--all', '--json', '--standalone'], { timeoutMs: timeout, maxBuffer: 4 * 1024 * 1024 })).stdout
   })
-  const authFile = xdgDataFile(OPENCODE_AUTH_FILE)
-  const listUsage = openCodeProviderLimits({
-    signIns: () => readOpenCodeSignIns(authFile, (path) => realOs().files.promises.readFile(path, 'utf8')),
-    chatGpt: (now, signIn) => readChatGptLimits(now, signIn),
-    copilot: (now, signIn) => readCopilotLimits(now, signIn),
-    now: Date.now,
-    log: (line) => console.error(line),
-  })
-  const { setup, detect, refuseVersion2, version, readVersion, forgetVersion } = openCodeDetection(DESCRIPTOR, authFile, deps.version)
   const offered = offeredModels(realOs().paths.path.join(dataRoot(), 'acp-models', 'opencode.json'), version)
   return {
     descriptor: DESCRIPTOR,
     setup,
     capabilities: CAPABILITIES,
     surface: OPENCODE_SURFACE,
-    infersCompaction: true,
-    shape: { refusalOf: openCodeRefusals(listUsage), readCall: readOpenCodeCall, mcpCallOf: openCodeMcpCall, supportsModelOption: true, onConfigOptions: (options) => offered.onConfigOptions(options) },
+    shape: {
+      readCall: readOpenCodeCall,
+      mcpCallOf: openCodeMcpCall,
+      childPrompt: openCodeChildPrompt,
+      failureOf: openCodeFailure,
+      clientCapabilities: OPENCODE_CLIENT,
+      ownNotifications: OPENCODE_OWN_NOTIFICATIONS,
+      ownUpdate: openCodeUpdate,
+      background: OPENCODE_BACKGROUND,
+      turnInLog: openCodeTurn,
+      ownTurnStop: 'centralu-stop',
+      joinBy: OPENCODE_JOIN,
+      supportsModelOption: true,
+      onConfigOptions: (options) => offered.onConfigOptions(options),
+    },
     listModels: () => offered.list(),
-    listUsage,
     localUsage,
     async launch(opts) {
-      await refuseVersion2()
-      const l = findOpenCode()
+      const l = await ready()
       if (!l) return null
       const own: Record<string, string> = readsRepoFiles(opts) ? {} : { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }
-      return { command: l.command, args: [...l.args, 'acp', '--print-logs', '--log-level', 'ERROR'], env: own }
+      return { command: l.command, args: [...l.args, 'acp', '--print-logs'], env: { OPENCODE_LOG_LEVEL: 'ERROR', ...own, ...configWithPlugin(realOs().env) } }
     },
     installedVersion: version,
-    npm: { package: 'opencode-ai', path: () => whichTool('opencode'), notWithPnpm: 'it leaves a copy installed with pnpm unable to start' },
+    npm: { package: '@opencode/cli', path: () => whichTool('opencode'), since: '2.0.0' },
     async update(run) {
-      const l = findOpenCode()
-      if (!l) return null
-      const why = await updateItself({ launch: { command: l.command, args: [...l.args, 'upgrade'] }, run, version: readVersion, failedAnyway: /Upgrade failed.*|Couldn't check for updates.*/ })
-      forgetVersion()
+      const install = await installedOpenCode()
+      if (!install) return null
+      const { command, args } = install.launch
+      const why = await updateItself({ launch: { command, args: [...args, 'upgrade'] }, run, version: async () => (await installedOpenCode())?.version ?? null, failedAnyway: /Upgrade failed.*|Couldn't check for updates.*/ })
+      forget()
       return why
     },
     detect,
@@ -94,8 +95,8 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
 export class OpenCodeAdapter extends AcpAdapter {
   readonly tool = 'opencode'
 
-  constructor() {
-    super(openCodeProfile())
+  constructor(private readonly detection = openCodeDetection(DESCRIPTOR)) {
+    super(openCodeProfile({ detection }))
   }
 
   folderRecords(): ToolRecords {
@@ -107,8 +108,8 @@ export class OpenCodeAdapter extends AcpAdapter {
 
   deleteExternalConversation(externalId: string): Promise<void> {
     return deleteOpenCodeConversation(externalId, async (args) => {
-      const l = findOpenCode()
-      if (!l) throw new Error('OpenCode not found')
+      const l = await this.detection.ready()
+      if (!l) throw toolNotInstalled(DESCRIPTOR)
       return execText(l.command, [...l.args, ...args], { timeoutMs: 30_000, env: { ...process.env, OPENCODE_DISABLE_PROJECT_CONFIG: '1' }, name: 'OpenCode' })
     })
   }

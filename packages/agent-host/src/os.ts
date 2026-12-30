@@ -56,11 +56,6 @@ export function usesShippedConpty(platform: Platform = HOST_PLATFORM): boolean {
   return platform === 'win32'
 }
 
-export function xdgDataFile(segments: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env, home: string = homedir(), platform: Platform = HOST_PLATFORM): string {
-  const path = pathRules(familyOf(platform))
-  return path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), ...segments)
-}
-
 export function programFile(name: string, platform: Platform = HOST_PLATFORM): string {
   return platform === 'win32' ? `${name}.exe` : name
 }

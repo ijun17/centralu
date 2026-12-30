@@ -161,6 +161,7 @@ export function scrub(frames: readonly Frame[], cwd: string, home: string = home
       .replace(/\btoolu_\w+/g, (t) => `toolu_${numbered('toolu', t).padStart(6, '0')}`)
       .replace(/^(msg|req|rs|call|fc|ws|resp)_\w+$/, (m, kind: string) => (/ids?$/i.test(key) ? `${kind}_${numbered(kind, m).padStart(6, '0')}` : m))
       .replace(/\bhub-[0-9a-f]{8}\b/g, 'hub-00000001')
+      .replace(/\bses_\w{20,}\b/g, (id) => stable('ses', id))
       .replace(/\bm_[0-9A-Z]{26}\b/g, (m) => `m_${numbered('mail', m).padStart(26, '0')}`)
   const sessionIds = (v: unknown): void => {
     if (!v || typeof v !== 'object') return

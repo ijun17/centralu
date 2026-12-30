@@ -58,7 +58,7 @@ describe('what the ACP tools keep alike', () => {
 
   it('is ACP_CAPABILITIES for each, each overriding only what it measured different', () => {
     expect(grokProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'developer', midTurnInput: true, backgroundTasks: true, sleep: true })
-    expect(openCodeProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'server', midTurnInput: true, sleep: true })
+    expect(openCodeProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'server', midTurnInput: true, sleep: true, backgroundTasks: true })
     expect(antigravityProfile().capabilities).toStrictEqual({
       ...ACP_CAPABILITIES,
       instructionChannel: 'developer',
@@ -83,12 +83,12 @@ describe('what an ACP tool says about its usage (#1623, #2459)', () => {
     await expect(given.localUsage?.()).resolves.toBe(local)
   })
 
-  it("is OpenCode's providers' limits and its local totals; Antigravity's agent says its limits; Grok reports none", () => {
+  it("is OpenCode's local totals alone; Antigravity's agent says its limits; Grok reports none", () => {
     const grok = new FakeAdapter(grokProfile())
     expect(grok.listUsage).toBeUndefined()
     expect(grok.localUsage).toBeUndefined()
     const openCode = new FakeAdapter(openCodeProfile())
-    expect(openCode.listUsage).toBeTypeOf('function')
+    expect(openCode.listUsage).toBeUndefined()
     expect(openCode.localUsage).toBeTypeOf('function')
     const agy = new FakeAdapter(antigravityProfile())
     expect(agy.listUsage).toBeTypeOf('function')

@@ -54,7 +54,7 @@ describe("finding the person's agy", () => {
 
 describe('the Antigravity line', () => {
   it('says not installed, the version, and whether a sign-in is needed, as agy login --status answers', async () => {
-    expect(await machine().profile.detect()).toMatchObject({ installed: false, detail: 'Antigravity not found (install it from https://antigravity.google/cli)', setup: { state: 'not_installed', install: 'terminal' } })
+    expect(await machine().profile.detect()).toMatchObject({ installed: false, detail: expect.stringMatching(/^Antigravity is not installed\. Run in a terminal:\ncurl -fsSL https:\/\/antigravity\.google\/cli\/install\.sh/), setup: { state: 'not_installed', install: 'terminal' } })
     expect(await machine({ version: 'Usage: agy <file>' }).profile.detect()).toMatchObject({ installed: false })
     const { profile, asked } = machine({ status: 0 })
     expect(await profile.detect()).toMatchObject({ installed: true, loggedIn: true, detail: 'agy 1.6.5', setup: { state: 'ready' } })

@@ -356,6 +356,22 @@ describe('the folder move (#2532)', () => {
     }
   })
 
+  it.each([
+    ['alone', 'ALTER TABLE session RENAME TO session_v2'],
+    ['beside those version 1 left', 'CREATE TABLE session_v2 AS SELECT * FROM session'],
+  ])('moves the conversations of OpenCode 2, %s (#3397)', async (_how, sql) => {
+    const db = os.sqlite.open(ocDb())
+    try {
+      db.exec(sql)
+      const rows = (table: string) => db.prepare<[], { id: string; directory: string }>(`SELECT id, directory FROM ${table} ORDER BY id`).all()
+      expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+      const tables = db.prepare<[], { name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table'`).all()
+      expect(tables.map(({ name }) => rows(name))).toEqual(tables.map(() => moved().opencode))
+    } finally {
+      db.close()
+    }
+  })
+
   it('a block’s notice and a stop’s are taken back once a move finishes', async () => {
     write(join(newHome(), 'stray.txt'), 'x')
     const out = await moveAssistantFolders(deps())

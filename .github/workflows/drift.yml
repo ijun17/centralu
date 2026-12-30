@@ -84,7 +84,7 @@ jobs:
 
       - name: Install the latest CLIs
         run: |
-          npm install -g @anthropic-ai/claude-code@latest @openai/codex@latest opencode-ai@latest @xai-official/grok@latest
+          npm install -g @anthropic-ai/claude-code@latest @openai/codex@latest @opencode/cli@latest @xai-official/grok@latest
           claude --version
           codex --version
           opencode --version
@@ -99,9 +99,6 @@ jobs:
       - run: pnpm drift:surface --file-issue
         env:
           GH_TOKEN: ${{ github.token }}
-
-      - if: ${{ !cancelled() }}
-        run: pnpm drift:opencode-usage
 
       - if: ${{ !cancelled() }}
         run: pnpm drift:acp-schema

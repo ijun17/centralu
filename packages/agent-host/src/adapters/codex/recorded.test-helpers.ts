@@ -18,7 +18,7 @@ const fileOf = (scenario: string): string => recordedFolders(CODEX_RECORDINGS).f
 export type Frame = { dir: 'in' | 'out'; msg: Record<string, unknown> }
 
 export function recordedFrames(scenario: string): Frame[] {
-  return loadRecording(fileOf(scenario)).frames.flatMap((f) => (f.dir !== 'exit' && f.msg ? [{ dir: f.dir, msg: f.msg }] : []))
+  return loadRecording(fileOf(scenario)).frames.flatMap((f) => ((f.dir === 'in' || f.dir === 'out') && f.msg ? [{ dir: f.dir, msg: f.msg }] : []))
 }
 
 export function recordedSkillsList(): Record<string, unknown> {

@@ -53,7 +53,7 @@ describe("a sub-agent's steps", () => {
     updates.map((u) => {
       const call = readToolCall(shape, u)
       const steps = children.step(call, u.sessionUpdate)
-      if (!steps) children.called(call, u.sessionUpdate === 'tool_call')
+      if (!steps) children.called(call)
       return steps?.flatMap((e) => (e.type === 'subagent_event' ? [e.parentCallId] : [])) ?? null
     })
   const [launch, launched] = recorded.filter((u) => u.toolCallId === 'call-1')

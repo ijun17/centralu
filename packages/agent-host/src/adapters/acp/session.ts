@@ -14,11 +14,11 @@ import { UnmappedTypes } from '../unmapped.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { ChildSessions } from './children.js'
 import { KNOWN_UPDATES } from './known-updates.js'
-import { acpFailure, limitEnding, refusedEnding } from './failure.js'
+import { acpFailure, limitEnding } from './failure.js'
 import { currentEffortOf, currentModelOf, effortOptionOf } from './models.js'
 import { optionOf, selected } from './permission-options.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
-import { readNotice, readToolCall, type AcpToolShape, type AgentTurn, type ModelAnswer, type Refusal } from './profile.js'
+import { readNotice, readToolCall, type AcpToolShape, type AgentTurn, type ModelAnswer } from './profile.js'
 import { KEPT_REPLAY_LINES, ReplayedHistory } from './history.js'
 import type { HistoryMessage } from '../contract.js'
 import { addTokens, NO_TOKENS } from '../token-usage.js'
@@ -47,7 +47,6 @@ export type AcpSessionDeps = {
   start: Omit<ToolStart, 'sessionId'>
   version: () => Promise<string | null>
   stopConfirmMs: number
-  infersCompaction?: boolean
   compactShare?: number
   shape?: AcpToolShape
   capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool' | 'midTurnInput'>
@@ -83,12 +82,10 @@ type Turn = {
   core: RunningTurn
   input: TurnInput | null
   cancelResentTo?: string | null
-  used: number | null
-  compacted: boolean
   costTotal: number | null
-  refusal: Refusal | null
   denied: boolean
   goalRuns: boolean
+  run?: string | null
 }
 
 type ToolSettings = { model: string | null; effort: string | null }
@@ -111,7 +108,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
       followCentraluCalls(emit, opts.apps),
       new AcpWire(opts, deps),
     )
-    this.tellsReads = () => deps.shape?.steer !== undefined
+    this.tellsReads = () => (deps.shape?.steer ?? deps.shape?.joinBy) !== undefined
     if (deps.shape?.supportsModelOption) {
       this.updateSettings = (s) => this.wire.updateSettings(s)
     }
@@ -170,7 +167,7 @@ class AcpWire implements ToolWire {
   private readonly cardIds = new CardIds()
   private turn: Turn | null = null
   agentRuns: string | null = null
-  private readonly prompts = new Map<string, 'writing' | 'unread' | 'read'>()
+  private readonly prompts = new Map<string, 'writing' | 'unread' | 'taken' | 'read'>()
   private replaying = false
   private replay: ReplayedHistory | null = null
   private keptReplay: HistoryMessage[] | null = null
@@ -320,7 +317,7 @@ class AcpWire implements ToolWire {
         onNotification: (method, params) => this.onNotification(method, params),
         onRequest: (id, method, params) => this.onRequest(id, method, params),
         onExit: () => {},
-        ...(this.deps.shape?.refusalOf ? { onStderrLine: (line: string) => this.onStderrLine(line) } : {}),
+        ...(this.deps.shape?.turnInLog ? { onStderrLine: (line: string) => this.onStderrLine(line) } : {}),
       },
       this.label,
     )
@@ -398,11 +395,13 @@ class AcpWire implements ToolWire {
   }
 
   startTurn(input: TurnInput | null, core: RunningTurn): void {
-    const turn: Turn = { core, input, used: null, compacted: false, costTotal: null, refusal: null, denied: false, goalRuns: false }
+    const turn: Turn = { core, input, costTotal: null, denied: false, goalRuns: false }
     this.turn = turn
     if (!input) return
-    if (this.holds(input.id)) this.noteRead(input.id)
-    else if (!this.prompts.has(input.id)) void this.prompt(input)
+    const asked = this.prompts.get(input.id)
+    if (asked === 'unread') this.noteRead(input.id)
+    else if (asked === 'taken') void this.prompt({ id: input.id, text: '', compact: false })
+    else if (!asked) void this.prompt(input)
   }
 
   join(input: TurnInput): void {
@@ -412,16 +411,18 @@ class AcpWire implements ToolWire {
   }
 
   holds(id: string | null): boolean {
-    return id !== null && this.prompts.get(id) === 'unread'
+    const asked = id !== null && this.prompts.get(id)
+    return asked === 'unread' || (asked === 'taken' && this.turn !== null)
   }
 
   takeBack(): void {
     for (const [id, state] of this.prompts) if (state === 'writing' && id !== this.turn?.input?.id) this.prompts.delete(id)
+    this.noteTaken()
     const steer = this.deps.shape?.steer
     for (const id of this.prompts.keys()) if (steer && this.holds(id)) this.conn.notify(...steer.takeBack(this.conversation, id))
   }
 
-  private any(state: 'writing' | 'unread' | 'read'): boolean {
+  private any(state: 'writing' | 'unread' | 'taken' | 'read'): boolean {
     return [...this.prompts.values()].includes(state)
   }
 
@@ -430,12 +431,32 @@ class AcpWire implements ToolWire {
     this.io.inputAccepted(id)
   }
 
+  private noteJoined(id: string): void {
+    this.noteRead(id)
+    this.prompts.delete(id)
+  }
+
+  private noteTaken(): void {
+    for (const [id, state] of this.prompts) if (state === 'taken') this.noteJoined(id)
+  }
+
   private onStderrLine(line: string): void {
-    const turn = this.turn
-    const refusal = turn && !turn.refusal && !turn.core.stopAsked ? this.deps.shape?.refusalOf?.(line, this.conversation ?? '') : null
-    if (!turn || !refusal) return
-    turn.refusal = { ...refusal, words: `${this.label}'s model refused the turn: ${refusal.words}` }
-    this.conn.notify('session/cancel', { sessionId: this.conversation })
+    const told = this.deps.shape?.turnInLog?.(line)
+    if (told?.conversation !== this.conversation) return
+    if (told.how === 'started') {
+      const runs = String(told.at)
+      if (this.turn?.input) this.turn.run ??= runs
+      return this.noteAgentTurn({ conversation: told.conversation, runs })
+    }
+    const ended = told.how === 'ended' ? this.agentRuns : null
+    const waits = ended ? ended !== this.turn?.run && told.at > Number(ended) : told.how === 'delivered' && (this.any('unread') || this.any('taken'))
+    if (!waits) return
+    const all = () => {
+      if (ended) return this.noteAgentTurn({ conversation: told.conversation, runs: null, ended })
+      const [id] = [...this.prompts].find(([, state]) => state === 'taken') ?? []
+      if (id) this.noteJoined(id)
+    }
+    this.conn.ask('session/list', { cwd: this.opts.cwd }, 20_000, { resolve: all, reject: all })
   }
 
   private async prompt({ id, text, attachments }: TurnInput): Promise<void> {
@@ -447,12 +468,21 @@ class AcpWire implements ToolWire {
     if (!opens && !this.askable(this.turn)) return void this.prompts.delete(id)
     const steer = this.deps.shape?.steer
     const takesOver = this.deps.shape?.joinedPromptTakesOver
-    if (opens || !(steer || takesOver)) this.noteRead(id)
-    if (takesOver || (steer && !opens)) this.prompts.set(id, 'unread')
-    const answered = (answer: unknown) => this.answered(id, answer)
-    this.conn.ask('session/prompt', { sessionId: this.conversation, prompt, ...(steer ? { _meta: steer.meta(id) } : {}) }, NO_TIMEOUT_MS, { resolve: answered, reject: answered })
+    const joinBy = opens ? undefined : this.deps.shape?.joinBy
+    if (opens || !(steer || takesOver || joinBy)) this.noteRead(id)
+    if (takesOver || ((steer || joinBy) && !opens)) this.prompts.set(id, 'unread')
+    const answered = (answer: unknown) => (joinBy ? this.joined(id, joinBy.took(answer)) : this.answered(id, answer))
+    this.conn.ask(joinBy?.method ?? 'session/prompt', { sessionId: this.conversation, prompt, ...(steer ? { _meta: steer.meta(id) } : {}) }, NO_TIMEOUT_MS, { resolve: answered, reject: answered })
     if (opens && this.turn?.core.stopAsked) this.interrupt()
     this.io.next()
+  }
+
+  private joined(id: string, took: boolean): void {
+    const { turn } = this
+    if (!took) this.prompts.delete(id)
+    else if (turn && (!turn.run || turn.core.stopAsked)) this.noteJoined(id)
+    else this.prompts.set(id, 'taken')
+    if (!turn) this.io.next()
   }
 
   private noteBegun(): void {
@@ -480,10 +510,10 @@ class AcpWire implements ToolWire {
   }
 
   private settle(turn: Turn, answer: unknown): void {
-    const { refusal, core } = turn
+    if (turn.run && turn.run === this.agentRuns) this.agentRuns = null
+    const { core } = turn
     const { data: result, error: how } = answer instanceof Error ? { error: answer } : PromptResult.safeParse(answer)
-    if (!how) return core.end(refusal ? refusedEnding(refusal, core.stopAsked) : this.endingOf(result, turn), () => this.endEvents(result, turn))
-    if (refusal) return core.end(refusedEnding(refusal, core.stopAsked))
+    if (!how) return core.end(this.endingOf(result, turn), () => this.endEvents(result, turn))
     const data = !core.stopAsked && how instanceof RpcError ? this.deps.shape?.failureOf?.(how) : null
     const error = { code: 'internal' as const, message: `${this.label}: ${how.message}`, retryable: true, ...(data ? { data } : {}) }
     const signedOut = !core.stopAsked && how instanceof RpcError && how.code === AUTH_REQUIRED
@@ -520,9 +550,6 @@ class AcpWire implements ToolWire {
         tokens: this.costSoFar === null ? this.tokensSoFar : { ...this.tokensSoFar, costUsd: this.costSoFar },
         ...(request ? { request } : {}),
       })
-    }
-    if (result.stopReason === 'end_turn' && !turnTokens && this.inferredCompaction(turn)) {
-      events.push({ type: 'compaction', sessionId, failed: false, trigger: 'manual' })
     }
     return events
   }
@@ -566,11 +593,7 @@ class AcpWire implements ToolWire {
   }
 
   compacts(): boolean {
-    return this.deps.infersCompaction === true || this.commands.some((c) => c.name.replace(/^\//, '') === 'compact')
-  }
-
-  private inferredCompaction(turn: Turn): boolean {
-    return this.deps.infersCompaction === true && /^\s*\/compact(\s|$)/.test(turn.input?.text ?? '') && !turn.compacted && turn.used !== null
+    return this.commands.some((c) => c.name.replace(/^\//, '') === 'compact')
   }
 
   interrupt(): void {
@@ -590,7 +613,14 @@ class AcpWire implements ToolWire {
   }
 
   private cancel(): void {
-    this.conn.notify('session/cancel', { sessionId: this.conversation, ...(this.deps.shape?.stopMeta ? { _meta: this.deps.shape.stopMeta } : {}) })
+    const { turn, conversation, deps: { shape } } = this
+    if (turn?.input === null && shape?.ownTurnStop) {
+      const ended = this.agentRuns
+      turn.cancelResentTo = ended
+      const stopped = () => this.noteAgentTurn({ conversation, runs: null, ended })
+      return void this.conn.request('session/prompt', { sessionId: conversation, prompt: [{ type: 'text', text: `/${shape.ownTurnStop}` }] }).then(stopped, () => {})
+    }
+    this.conn.notify('session/cancel', { sessionId: conversation, ...(shape?.stopMeta ? { _meta: shape.stopMeta } : {}) })
   }
 
   private noteAgentTurn({ conversation, runs, ended, how }: AgentTurn): void {
@@ -637,7 +667,7 @@ class AcpWire implements ToolWire {
   private onUpdate(read: ReadUpdate): void {
     if (!read) return
     if ('update' in read && read.update.sessionUpdate === 'available_commands_update' && (read.sessionId === this.conversation || read.sessionId === this.opening)) {
-      this.commands = read.update.availableCommands.map((c) => ({ name: c.name, ...(c.description ? { description: c.description } : {}), ...(c.input?.hint ? { argumentHint: c.input.hint } : {}) }))
+      this.commands = read.update.availableCommands.filter((c) => c.name !== this.deps.shape?.ownTurnStop).map((c) => ({ name: c.name, ...(c.description ? { description: c.description } : {}), ...(c.input?.hint ? { argumentHint: c.input.hint } : {}) }))
       return
     }
     if ('update' in read && read.update.sessionUpdate === 'config_option_update' && (read.sessionId === this.conversation || read.sessionId === this.opening)) {
@@ -662,7 +692,6 @@ class AcpWire implements ToolWire {
       case 'usage_update':
         if (u.used > 0 && u.size > 0 && u.used <= u.size) {
           this.emit({ type: 'context_update', sessionId: this.sessionId, used: u.used, window: u.size, exactness: 'exact', ...(this.deps.compactShare ? { compactAt: Math.round(u.size * this.deps.compactShare) } : {}) })
-          if (turn) turn.used = u.used
         }
         if (turn && u.cost?.currency === 'USD') turn.costTotal = u.cost.amount
         return
@@ -671,7 +700,7 @@ class AcpWire implements ToolWire {
         const call = this.readCall(u)
         const steps = this.children.step(call, u.sessionUpdate)
         if (steps) return this.emitAll(steps, null)
-        this.children.called(call, u.sessionUpdate === 'tool_call')
+        this.children.called(call)
         const events = this.normalizer.update({ ...call, sessionUpdate: u.sessionUpdate })
         const goesOn = this.children.goesOn(call)
         this.emitAll(goesOn ? [...events.filter((e) => e.type !== 'tool_result'), ...goesOn] : events, turn)
@@ -686,12 +715,7 @@ class AcpWire implements ToolWire {
   private emitAll(events: readonly NormalizedEvent[], turn: Turn | null): void {
     for (const e of events) {
       this.watchCommands(e)
-      if (e.type !== 'compaction') {
-        this.emit(e)
-        continue
-      }
-      if (turn) turn.compacted = true
-      this.emit({ ...e, trigger: turn?.input?.compact ? 'manual' : 'auto' })
+      this.emit(e.type === 'compaction' ? { ...e, trigger: turn?.input?.compact ? 'manual' : 'auto' } : e)
     }
   }
 
@@ -708,7 +732,7 @@ class AcpWire implements ToolWire {
   }
 
   private askable(turn: Turn | null): boolean {
-    return !turn?.core.stopAsked && !turn?.refusal
+    return !turn?.core.stopAsked
   }
 
   private async onRequest(_id: RpcId, method: string, params: unknown): Promise<unknown> {
@@ -763,6 +787,7 @@ class AcpWire implements ToolWire {
   }
 
   connectionEnded(): void {
+    this.noteTaken()
     this.emitAll(this.children.release('Ended with the session process'), null)
   }
 

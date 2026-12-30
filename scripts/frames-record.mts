@@ -15,6 +15,7 @@ import { grokHome } from '../packages/agent-host/src/adapters/grok/install.js'
 import { realOs } from '../packages/agent-host/src/os/real.js'
 import { spawnLocalAgent } from '../packages/agent-host/src/adapters/local-process.js'
 import { openCodeProfile } from '../packages/agent-host/src/adapters/opencode/index.js'
+import { openCodeTurn } from '../packages/agent-host/src/adapters/opencode/shape.js'
 import { startBridgeHost, type BridgeHost } from './frames-bridge-host.mts'
 import { claudeMcpConfig, claudeOnTheRealFolder, rateLimitedApi, removeClaudeConversations, removeDir, temporaryCodexHome } from './frames-record-kit.mts'
 import { scrub } from './frames-scrub.mts'
@@ -60,7 +61,6 @@ async function main(): Promise<number> {
     return 2
   }
   if (tool === 'opencode') for (const [name, folder] of [['XDG_CONFIG_HOME', 'config'], ['XDG_DATA_HOME', 'data'], ['XDG_STATE_HOME', 'state'], ['XDG_CACHE_HOME', 'cache']] as const) process.env[name] = join(data, 'opencode', folder)
-  const openCodeConfig = process.env.OPENCODE_CONFIG_CONTENT
   let running: string | null = null
   let failed = 0
   let last: AgentProcess | null = null
@@ -90,12 +90,6 @@ async function main(): Promise<number> {
       const outside: string[] = []
       const seeded: string[] = []
       try {
-        const toolModel = tool === 'opencode' ? scenario.drive.modelFor?.[tool] : undefined
-        if (tool === 'opencode') {
-          const config = toolModel ? JSON.stringify({ model: toolModel }) : openCodeConfig
-          if (config === undefined) delete process.env.OPENCODE_CONFIG_CONTENT
-          else process.env.OPENCODE_CONFIG_CONTENT = config
-        }
         const given = ACP_TOOLS.includes(tool) ? scenario.drive.session?.() : undefined
         if (given?.centraluTools) bridge = await startBridgeHost(given.centraluTools)
         const session = { ...sessionFor(tool, spawn).session, ...(bridge ? { centraluBridge: { url: bridge.url, token: bridge.token } } : {}) }
@@ -103,11 +97,11 @@ async function main(): Promise<number> {
         const files = readdirSync(raw)
           .filter((n) => n.startsWith(`${sessionId}.`))
           .sort((a, b) => Number(a.split('.').at(-2)) - Number(b.split('.').at(-2)))
-        const frames = files.flatMap((file) => readFileSync(join(raw, file), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)))
+        const frames = files.flatMap((file) => readFileSync(join(raw, file), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))).map((f) => (f.dir === 'stderr' && openCodeTurn(f.line) ? { t: f.t, dir: 'log', msg: { line: f.line } } : f))
         const folder = `${tool === 'claude' ? 'claude-code' : tool}-${version.replace(/^(agent|codex-cli) /, '').split(/[-\s]/)[0]}`
         const dir = join(ADAPTERS, ADAPTER_FOLDER[tool] ?? 'acp', 'recordings', folder)
         mkdirSync(dir, { recursive: true })
-        const header = { header: { tool, version, model: toolModel ?? scenario.model ?? modelOf(tool), scenario: scenario.name, protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
+        const header = { header: { tool, version, model: scenario.model ?? modelOf(tool), scenario: scenario.name, protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10) } }
         writeFileSync(join(dir, `${scenario.name}.jsonl`), [header, ...bridgeAsPlaceholders(scrub(frames, cwd))].map((l) => JSON.stringify(l)).join('\n') + '\n')
         console.log(`[record] ${tool} ${scenario.name}: ${frames.length} frames, ${events.length} events -> ${dir}`)
         if (scenario.drive.provider && api?.requests() === asked) throw new Error('the tool never asked the local API: the recording is not of it (kept to read)')
@@ -133,7 +127,7 @@ async function main(): Promise<number> {
 }
 
 function modelOf(tool: string): string {
-  return { claude: CLAUDE_MODEL, codex: CODEX_MODEL }[tool] ?? 'default'
+  return { claude: CLAUDE_MODEL, codex: CODEX_MODEL, opencode: process.env.OPENCODE_CONFIG_CONTENT && 'scripted' }[tool] ?? 'default'
 }
 
 function claudeFlags(spec: AgentSpawnSpec, settings: Scenario['settings'], data: string): AgentSpawnSpec {

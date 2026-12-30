@@ -24,7 +24,8 @@ export class ChildSessions {
     this.events = new BackgroundEvents(sessionId)
   }
 
-  called(call: ToolCallFields, starts: boolean): void {
+  called(call: ToolCallFields): void {
+    const starts = call.status !== 'completed' && call.status !== 'failed' && !this.children.some((c) => c.callId === call.toolCallId)
     const prompt = starts ? this.shape?.childPrompt?.(call) : null
     if (typeof prompt === 'string') this.add({ callId: call.toolCallId, title: call.title ?? '', prompt, id: null })
     if (call.status === 'failed') this.children = this.children.filter((c) => c.callId !== call.toolCallId || c.id !== null)
@@ -57,7 +58,7 @@ export class ChildSessions {
     const early = this.endedEarly.get(id)
     return [
       { type: 'tool_output_delta', sessionId: this.sessionId, callId: child.callId, text: 'Running in the background\n' },
-      ...this.told([{ id, kind: 'agent', description: child.title, parentCallId: child.callId, stopsWithTurn: true, stoppable: true, status: 'running' }]),
+      ...this.told([{ id, kind: 'agent', description: child.title, parentCallId: child.callId, stopsWithTurn: !this.shape?.background?.agentsOutliveTurn, stoppable: true, status: 'running' }]),
       ...(early ? this.told([early]) : []),
     ]
   }
