@@ -447,7 +447,7 @@ describe('a turn a lost sign-in stopped (#3484)', () => {
     expect(sent(id)).toEqual([])
     found.signInStamp = 'new'
     await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[4] + TICK_MS)
-    expect(sent(id)).toEqual([SIGN_IN_NOTE])
+    await vi.waitFor(() => expect(sent(id)).toEqual([SIGN_IN_NOTE]))
     expect(a.adapter.created).toHaveLength(2)
     expect(a.session(id)).toMatchObject({ state: 'working', interruption: null })
     expect(probes).toBe(0)
@@ -473,7 +473,7 @@ describe('a turn a lost sign-in stopped (#3484)', () => {
     refuse(id)
     for (let n = 1; n <= MAX_TRIES.sign_in; n++) {
       await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[4] + TICK_MS)
-      expect(sent(id)).toHaveLength(n)
+      await vi.waitFor(() => expect(sent(id)).toHaveLength(n))
       refuse(id)
     }
     expect(a.session(id).interruption).toMatchObject({ reason: 'sign_in', gaveUpAfter: MAX_TRIES.sign_in })
