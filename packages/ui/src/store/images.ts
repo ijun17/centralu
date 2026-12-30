@@ -14,7 +14,7 @@ export type ImageSize = { width: number; height: number }
 export const UNDRAWABLE: ImageMissing = { ok: false, reason: 'undrawable', message: 'The window could not draw this image' }
 const ASKED_AGAIN: ReadonlySet<Refused> = new Set(['not_found', 'failed'])
 
-type Entry = { shown: ImageShown; blob: Blob | null; file?: string; reading: Promise<ImageMissing | null> | null; holders: Set<() => void> }
+type Entry = { shown: ImageShown; bytes: number; reading: Promise<ImageMissing | null> | null; holders: Set<() => void> }
 
 function blobOf(mime: string, base64: string): Blob | null {
   if (!mime.startsWith('image/')) return null
@@ -36,9 +36,7 @@ export class ImageCache {
   constructor(private readonly limit = IMAGE_CACHE_BYTES) {}
 
   shown(key: string): ImageShown {
-    const e = this.entries.get(key)
-    if (e?.blob && !e.shown) e.shown = { ok: true, url: URL.createObjectURL(e.blob), file: e.file }
-    return e?.shown ?? null
+    return this.entries.get(key)?.shown ?? null
   }
 
   hold(key: string, changed: () => void): () => void {
@@ -57,11 +55,11 @@ export class ImageCache {
 
   put(key: string, answer: ImageAnswer): void {
     const e = this.newest(key)
-    if (e.blob) return
-    e.blob = answer.ok ? blobOf(answer.mime, answer.data) : null
-    e.file = answer.file
-    e.shown = e.blob ? null : answer.ok ? UNDRAWABLE : answer
-    this.bytes += e.blob?.size ?? 0
+    if (e.shown?.ok) return
+    const blob = answer.ok ? blobOf(answer.mime, answer.data) : null
+    e.shown = blob ? { ok: true, url: URL.createObjectURL(blob), file: answer.file } : answer.ok ? UNDRAWABLE : answer
+    e.bytes = blob?.size ?? 0
+    this.bytes += e.bytes
     for (const changed of e.holders) changed()
     this.dropUnneeded(key, e)
     this.evict(key)
@@ -69,8 +67,8 @@ export class ImageCache {
 
   want(key: string, read: () => Promise<ImageAnswer>): Promise<ImageMissing | null> {
     const e = this.newest(key)
-    if (e.blob) return Promise.resolve(null)
-    if (e.shown && !e.shown.ok && !ASKED_AGAIN.has(e.shown.reason)) return Promise.resolve(e.shown)
+    if (e.shown?.ok) return Promise.resolve(null)
+    if (e.shown && !ASKED_AGAIN.has(e.shown.reason)) return Promise.resolve(e.shown)
     e.reading ??= read()
       .catch((err: unknown): ImageMissing => ({ ok: false, reason: 'failed', message: errorMessage(err) }))
       .then((answer) => {
@@ -90,35 +88,29 @@ export class ImageCache {
   }
 
   counts(): Record<'entries' | 'kb' | 'shownKb', number> {
-    const shown = [...this.entries.values()].reduce((n, e) => n + (e.holders.size > 0 ? (e.blob?.size ?? 0) : 0), 0)
+    const shown = [...this.entries.values()].reduce((n, e) => n + (e.holders.size > 0 ? e.bytes : 0), 0)
     return { entries: this.entries.size, kb: Math.round(this.bytes / 1024), shownKb: Math.round(shown / 1024) }
   }
 
   private newest(key: string): Entry {
-    const e: Entry = this.entries.get(key) ?? { shown: null, blob: null, reading: null, holders: new Set() }
+    const e: Entry = this.entries.get(key) ?? { shown: null, bytes: 0, reading: null, holders: new Set() }
     this.entries.delete(key)
     this.entries.set(key, e)
     return e
   }
 
-  private revoke(e: Entry): void {
-    if (!e.shown?.ok) return
-    URL.revokeObjectURL(e.shown.url)
-    e.shown = null
-  }
-
   private dropUnneeded(key: string, e: Entry): void {
-    if (e.holders.size > 0 || e.blob || e.reading) return
-    if (!e.shown || e.shown.ok || ASKED_AGAIN.has(e.shown.reason)) this.entries.delete(key)
+    if (e.holders.size > 0 || e.shown?.ok || e.reading) return
+    if (!e.shown || ASKED_AGAIN.has(e.shown.reason)) this.entries.delete(key)
   }
 
   private evict(arrived?: string): void {
     for (const [key, e] of this.entries) {
       if (this.bytes <= this.limit) return
-      if (e.holders.size > 0 || !e.blob || key === arrived) continue
-      this.revoke(e)
+      if (e.holders.size > 0 || !e.shown?.ok || key === arrived) continue
+      URL.revokeObjectURL(e.shown.url)
       this.entries.delete(key)
-      this.bytes -= e.blob.size
+      this.bytes -= e.bytes
     }
   }
 }

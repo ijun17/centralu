@@ -213,7 +213,7 @@ function TopBar() {
   const counts = useCounts()
   const { system } = usePlatform()
   useEffect(() => void system.setBadge(counts.total), [system, counts.total])
-  const autoApplyWaiting = useAutoApplyUpdate()
+  const installed = useAutoApplyUpdate()
   const toggleInbox = useStore((s) => s.toggleInbox)
 
   const controlsInset = useCapability('windowControlsInset')
@@ -234,7 +234,7 @@ function TopBar() {
         <Inbox />
       </span>
 
-      <TopBarEnd autoApplyWaiting={autoApplyWaiting} />
+      <TopBarEnd installed={installed} />
     </DragRegion>
   )
 }

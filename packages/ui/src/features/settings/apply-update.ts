@@ -111,7 +111,9 @@ function useUpdateCheckOnFocus(): void {
 
 const RECHECK_MS = 5_000
 
-export function useAutoApplyUpdate(): string | null {
+export type InstalledUpdate = { update: UpdateStatus | null; relaunch: RelaunchCheck | null | undefined; waiting: string | null }
+
+export function useAutoApplyUpdate(): InstalledUpdate {
   useUpdateCheckOnFocus()
   const reportedUpdate = useStore((s) => s.update)
   const relaunchPort = useStore((s) => s.platform?.relaunch)
@@ -147,7 +149,7 @@ export function useAutoApplyUpdate(): string | null {
     setTried(true)
     void applyUpdateNow()
   }, [decision.apply, applyUpdateNow])
-  return pending ? (decision.waitingFor ?? null) : null
+  return { update, relaunch, waiting: pending ? (decision.waitingFor ?? null) : null }
 }
 
 export function updateStateText(u: UpdateStatus | null, offer: ApplyOffer | null): string {

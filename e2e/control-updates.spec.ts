@@ -50,6 +50,15 @@ test('Once installed, the update line offers "Apply now" where the window can re
   await line.click()
   await expect(page.getByTestId('update-apply-now')).toBeVisible()
   await expect(await tipOf(page, line)).toContainText('9.9.9 is installed')
+  const asked = await page.evaluate(() => {
+    const port = (window as any).__mock.relaunch
+    const check = port.check
+    let calls = 0
+    port.check = () => (calls++, check())
+    window.dispatchEvent(new Event('focus'))
+    return calls
+  })
+  expect(asked).toBe(1)
   expect(await page.evaluate(() => (window as any).__mock.relaunches)).toBe(0)
   await page.getByTestId('update-apply-now').click()
   await expect.poll(() => page.evaluate(() => (window as any).__mock.relaunches)).toBe(1)
