@@ -49,26 +49,31 @@ describe('the version check before a link connects', () => {
   const updateThere = { compatible: true, older: 'remote' }
   const updateHere = { compatible: true, older: 'hub' }
   const heldFor = (older: 'remote' | null) => ({ compatible: false, older })
-  it.each([
-    ['0.1.0-beta.117', '0.1.0-beta.114', heldFor('remote')],
-    ['0.1.0-beta.117', '0.1.0-beta.115', updateThere],
-    ['0.1.0-beta.117', '0.1.0-beta.200', updateHere],
-    ['0.1.0-beta.117', '1.0.0', updateHere],
-    ['0.1.0-beta.117', '0.0.0-dev', upOnly],
-    ['1.0.0', '0.1.0-beta.114', heldFor('remote')],
-    ['1.0.0', '0.1.0-beta.114.local.2', heldFor('remote')],
-    ['1.0.0', '0.1.0-beta.115', updateThere],
-    ['1.0.0', '1.1.0-beta.1', updateHere],
-    ['1.0.0', '0.0.0-dev', upOnly],
-    ['1.0.0', 'unknown', upOnly],
-    ['1.1.0-beta.1', '1.0.0', updateThere],
-    ['0.0.0-dev', '0.1.0-beta.114', heldFor(null)],
-    ['0.0.0-dev', '0.1.0-beta.114.local.2', heldFor(null)],
-    ['0.0.0-dev', '0.1.0-beta.115', upOnly],
-    ['0.0.0-dev', '1.0.0', upOnly],
-  ])('a hub on %s and a computer on %s: one minimum and plain version order, whatever the channel (#3337)', (hub, remote, said) => {
-    expect(compareVersions(side(hub), side(remote), false)).toMatchObject(said)
-    expect(compareVersions(side(hub, 1, hub === '0.0.0-dev'), side(remote), false)).toMatchObject(said)
+  it('one minimum and plain version order for a hub and a computer, whatever the channel (#3337)', () => {
+    const pairs = [
+      ['0.1.0-beta.117', '0.1.0-beta.114', heldFor('remote')],
+      ['0.1.0-beta.117', '0.1.0-beta.115', updateThere],
+      ['0.1.0-beta.117', '0.1.0-beta.200', updateHere],
+      ['0.1.0-beta.117', '1.0.0', updateHere],
+      ['0.1.0-beta.117', '0.0.0-dev', upOnly],
+      ['1.0.0', '0.1.0-beta.114', heldFor('remote')],
+      ['1.0.0', '0.1.0-beta.114.local.2', heldFor('remote')],
+      ['1.0.0', '0.1.0-beta.115', updateThere],
+      ['1.0.0', '1.1.0-beta.1', updateHere],
+      ['1.0.0', '0.0.0-dev', upOnly],
+      ['1.0.0', 'unknown', upOnly],
+      ['1.1.0-beta.1', '1.0.0', updateThere],
+      ['0.0.0-dev', '0.1.0-beta.114', heldFor(null)],
+      ['0.0.0-dev', '0.1.0-beta.114.local.2', heldFor(null)],
+      ['0.0.0-dev', '0.1.0-beta.115', upOnly],
+      ['0.0.0-dev', '1.0.0', upOnly],
+    ] as const
+    const said = (dev: boolean) => pairs.map(([hub, remote]) => {
+      const { compatible, older } = compareVersions(side(hub, 1, dev && hub === '0.0.0-dev'), side(remote), false)
+      return [hub, remote, { compatible, older }]
+    })
+    expect(said(true)).toEqual(pairs)
+    expect(said(false)).toEqual(pairs)
   })
 
   it('does not connect a remote older than the minimum supported version, and names it as the side to update (#1143)', () => {
