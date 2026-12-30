@@ -96,6 +96,7 @@ export function assemble(deps: AssembleDeps) {
   const activity = activityOf({ sessions: mgr.table, terminals, commandRuns, signIns })
   const hostUpdates = mgr.updates.host({
     store,
+    preferences: mgr.preferences.store,
     adapters,
     push: deps.events,
     env,

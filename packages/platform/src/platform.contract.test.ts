@@ -152,7 +152,9 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
     processes: mgr.processes,
     notes: mgr.sessionSettings,
     publish: (status) => server.broadcast({ type: 'agent_versions', status }),
+    readAutoApply: () => store.settings.appSetting('agents.autoApplyVersions') !== 'false',
   })
+  mgr.hear((e) => agentVersions.observe(e))
   const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: 'hub-contract', texts: MAIL_TEXTS })
   const mail = new MailPerson(hostMailbox.mailbox, store.mailbox, { session: () => undefined })
   const server = new HostServer({

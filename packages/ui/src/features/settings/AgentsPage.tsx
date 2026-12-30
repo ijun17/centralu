@@ -13,7 +13,7 @@ export function AgentsPage() {
   return (
     <SettingsPage
       title="Agents"
-      lead="How the agents a session starts behave, for every session, the Assistant's included."
+      lead="How the agents a session starts behave, for every session, the Assistant's included. Linked computers follow these settings."
     >
       <SettingsGroup title="Limits">
         <SettingSlider
@@ -58,8 +58,7 @@ function AutoCompactSetting({ setPrefs }: { setPrefs: (patch: UiPreferencesPatch
             its process next starts; a model Centralu has not read a window from yet takes it from its second start.
             Claude never compacts before 67,000 tokens. Separately, Centralu compacts a session that has been at rest for 10
             minutes once it is over the resting share below and has grown by {COMPACT_GROWTH} since its last compaction
-            (never one waiting for you or running background work), so the next turn starts small. Linked computers are
-            told this setting when they connect and when it changes; one from before it applies nothing.
+            (never one waiting for you or running background work), so the next turn starts small.
           </>
         }
       />

@@ -75,9 +75,11 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
   let projectId: string
   let adapter: AgentAdapter
   let messages = 0
+  let updatesClis: boolean
 
   beforeEach(async () => {
     cli.version = '2.1.282'
+    updatesClis = true
     cli.runs.length = 0
     cli.used = 150_000
     cli.receipts = true
@@ -92,6 +94,7 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
       notes: host.sessionSettings,
       publish: () => {},
       quietMs: 0,
+      readAutoApply: () => updatesClis,
     })
     place = temporaryFolder('cc-queued-')
     askersPlace = temporaryFolder('cc-asker-')
@@ -221,7 +224,8 @@ describe('a restart Centralu makes by itself while something is queued (#2986)',
   })
 
   it('a move to a newer CLI waits for a compaction that is asked for and not sent yet', async () => {
-    versions.setAutoApply(false)
+    updatesClis = false
+    versions.observe({ type: 'prefs_changed' })
     await compactionWaitsForASize()
     ends()
     await eventually(() => session().state === 'waiting_input')

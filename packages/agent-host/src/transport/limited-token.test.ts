@@ -86,6 +86,8 @@ const ORCHESTRATION: [string, unknown][] = [
   ['sessions.list', {}],
   ['agents.listExternalSessions', { projectId: 'p1', tool: 'claude' }],
   ['agents.setSleepPolicy', { policy: { idleMinutes: 30 } }],
+  ['prefs.set', { patch: { textSize: 1.1, sleepAfterMinutes: 30, updateAgentClis: false } }],
+  ['agents.setAutoApplyVersions', { enabled: false }],
   ['trash.list', {}],
 ]
 
@@ -96,6 +98,8 @@ const REFUSED: [string, unknown, string][] = [
   ['trash.purgeSubagentSteps', { sessionId: 's1' }, 'asks'],
   ['agents.deleteSession', { sessionId: 's1' }, 'asks'],
   ['projects.setTrusted', { projectId: 'p1', trusted: true }, 'asks'],
+  ['prefs.set', { patch: { textSize: 1.1, sleepAfterMinutes: 30, updateAgentClis: true } }, 'asks'],
+  ['agents.setAutoApplyVersions', { enabled: true }, 'asks'],
   ['agents.updateSettings', { sessionId: 's1', by: 'assistant' }, 'asks'],
   ['agents.createSession', { projectId: 'p1', tool: 'claude', fromHub: { callerPreset: 'auto' } }, 'asks'],
   ['updates.reportApply', { requestId: 'r', ticket: 't', state: 'failed' }, 'window'],

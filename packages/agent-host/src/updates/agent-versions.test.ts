@@ -79,6 +79,10 @@ describe('the agent version service (#297)', () => {
   let sessions: FakeSessions
   let published: AgentVersions[]
   let autoApply = true
+  const turn = (svc: AgentVersionService, on: boolean) => {
+    autoApply = on
+    svc.observe({ type: 'prefs_changed' })
+  }
 
   const make = () =>
     new AgentVersionService({
@@ -88,7 +92,6 @@ describe('the agent version service (#297)', () => {
       notes: sessions,
       publish: (s) => published.push(s),
       readAutoApply: () => autoApply,
-      writeAutoApply: (v) => (autoApply = v),
       now: () => now,
       quietMs: 60_000,
     })
@@ -220,8 +223,8 @@ describe('the agent version service (#297)', () => {
     sessions.sessions.set('a', session('a'))
     const svc = make()
     await svc.check(true)
-    svc.setAutoApply(false)
-    expect(autoApply).toBe(false)
+    turn(svc, false)
+    expect(svc.current().autoApply).toBe(false)
     await advance(120_000)
     expect(sessions.restarted).toEqual([])
   })
@@ -239,8 +242,7 @@ describe('the agent version service (#297)', () => {
         sessions, processes: sessions, notes: sessions, updateEnded,
         publish: (s) => published.push(s),
         readAutoApply: () => autoApply,
-        writeAutoApply: (v) => (autoApply = v),
-        now: () => now,
+          now: () => now,
         quietMs: 60_000,
       })
 
@@ -368,7 +370,7 @@ describe('the agent version service (#297)', () => {
       answer.claude = async () => null
       await advance(HOURS_6)
       expect(published.at(-1)?.notUpdated).toEqual({ codex: 'the terminal service ended (1)' })
-      svc.setAutoApply(false)
+      turn(svc, false)
       expect(published.at(-1)?.notUpdated).toEqual({})
       svc.stop()
     })
@@ -401,16 +403,17 @@ describe('the agent version service (#297)', () => {
       const svcOf = (update: () => Promise<string | null>) =>
         new AgentVersionService({
           tools: () => [{ tool: 'claude', installedVersion: async () => installed, update, failed }],
-          sessions, processes: sessions, notes: sessions, publish: () => {}, readAutoApply: () => true, now: () => now,
+          sessions, processes: sessions, notes: sessions, publish: () => {}, readAutoApply: () => autoApply, now: () => now,
         })
       const run = async (why: string | null, meanwhile: (svc: AgentVersionService) => void = () => {}) => {
+        autoApply = true
         const svc: AgentVersionService = svcOf(async () => (meanwhile(svc), why))
         svc.start()
         await advance(0)
         svc.stop()
       }
       await run(null)
-      await run('Upgrade failed', (svc) => void svc.setAutoApply(false))
+      await run('Upgrade failed', (svc) => turn(svc, false))
       await run('Upgrade failed', (svc) => svc.stop())
       expect(failed).not.toHaveBeenCalled()
       await run('Upgrade failed', () => void (installed = null))
@@ -423,7 +426,7 @@ describe('the agent version service (#297)', () => {
       svc.start()
       await advance(HOURS_6)
       expect(updates).toEqual([])
-      svc.setAutoApply(true)
+      turn(svc, true)
       await advance(0)
       expect(updates).toEqual(['claude', 'codex'])
       svc.stop()
@@ -431,7 +434,7 @@ describe('the agent version service (#297)', () => {
 
     it.each([
       ['the host stops', (svc: AgentVersionService) => svc.stop()],
-      ['the switch goes off', (svc: AgentVersionService) => void svc.setAutoApply(false)],
+      ['the switch goes off', (svc: AgentVersionService) => turn(svc, false)],
     ])('starts no further update once %s, and lets the running one end', async (_, act) => {
       let done = (_why: string | null) => {}
       answer.claude = () => new Promise((resolve) => (done = resolve))

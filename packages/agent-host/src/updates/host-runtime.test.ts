@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolName } from '@cc/protocol'
+import { testHost } from '../test-host.js'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { CODEX_DESCRIPTOR } from '../adapters/codex/descriptor.js'
 import { Store } from '../dev-services/store.js'
@@ -22,6 +23,7 @@ function hostUpdates(o: { build?: string; rows?: Record<string, string>; env?: R
   const drain = { draining: false }
   const made = updatesHost({
     store,
+    preferences: testHost(store, new Map(), () => {}).preferences.store,
     adapters: o.adapters ?? new Map(),
     push: () => {},
     env: o.env ?? {},

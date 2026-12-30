@@ -113,7 +113,7 @@ export function AgentCliUpdates() {
         disabled={versions === null}
         onChange={setAutoApply}
         label={UPDATE_AGENT_CLIS}
-        hint="Each CLI updates itself. Idle sessions then restart on the new version, and their conversations continue."
+        hint="Each CLI updates itself. Idle sessions then restart on the new version, and their conversations continue. Linked computers follow this setting."
         more={
           <>
             Centralu runs each CLI&apos;s own update command at startup and every six hours. A session restarts once it is not

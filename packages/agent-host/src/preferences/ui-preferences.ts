@@ -8,6 +8,8 @@ import { rpcError, type RpcError } from '../kernel/rpc-error.js'
 
 const UI_PREFS_KEY = 'ui_preferences'
 const HUB_STAMP = 'hubSettingsStamp'
+const OWN_ROWS = { sleepAfterMinutes: 'agents.sleepAfterMinutes', updateAgentClis: 'agents.autoApplyVersions' } as const satisfies Partial<Record<keyof UiPreferences, string>>
+const OWN_ROW_FIELDS = ['sleepAfterMinutes', 'updateAgentClis'] as const satisfies readonly (keyof typeof OWN_ROWS)[]
 const COMPACT_BESIDE = {
   idleShare: 'autoCompactIdleShare',
   nudge: 'autoCompactNudge',
@@ -32,7 +34,7 @@ export class UiPreferenceStore {
 
   uiPreferences(): UiPreferences {
     const stored = this.storedUiPreferences()
-    const prefs = parseUiPreferences(stored)
+    const prefs = parseUiPreferences({ ...stored, ...this.ownRows() })
     if (!('notifyPolicy' in stored) && !this.brokenRow()) {
       const carried = readNotifyPolicy(this.loadWorkspace()?.notifyPolicy)
       prefs.notifyPolicy = carried
@@ -80,12 +82,15 @@ export class UiPreferenceStore {
       ...besides,
     }
     const stored = this.storedUiPreferences()
+    const { sleepAfterMinutes: _sleep, updateAgentClis: _clis, ...inRow } = written
+    const ownRows = OWN_ROW_FIELDS.filter((f) => patch[f] !== undefined && patch[f] !== current[f])
     const { autoCompact: _two, ...shown } = written
     for (const key of Object.values(COMPACT_BESIDE)) delete (shown as Record<string, unknown>)[key]
     const saved = { ...current, ...shown, ...(merged ? { autoCompact: merged } : {}) }
-    const record = JSON.stringify({ ...stored, ...written, ...(stamp !== undefined ? { [HUB_STAMP]: stamp } : {}) })
-    if (record === this.host.store.settings.appSetting(UI_PREFS_KEY)) return { saved, changed: false }
+    const record = JSON.stringify({ ...stored, ...inRow, ...(stamp !== undefined ? { [HUB_STAMP]: stamp } : {}) })
+    if (ownRows.length === 0 && record === this.host.store.settings.appSetting(UI_PREFS_KEY)) return { saved, changed: false }
     this.host.store.settings.setAppSetting(UI_PREFS_KEY, record)
+    for (const f of ownRows) this.host.store.settings.setAppSetting(OWN_ROWS[f], String(patch[f] ?? 'off'))
     this.host.emit({ type: 'prefs_changed' })
     if ('continueAfterLimit' in written || 'continueOnNetwork' in written) this.host.turnContinue.settingsChanged()
     return { saved, changed: true }
@@ -98,6 +103,15 @@ export class UiPreferenceStore {
 
   hostId(): string {
     return hubSelfId(this.host.store)
+  }
+
+  private ownRows(): Record<string, unknown> {
+    return Object.fromEntries(
+      OWN_ROW_FIELDS.map((f) => {
+        const raw = this.host.store.settings.appSetting(OWN_ROWS[f])
+        return [f, raw === 'off' ? null : (parseJson(raw) ?? undefined)]
+      }),
+    )
   }
 
   private storedUiPreferences(): Record<string, unknown> {

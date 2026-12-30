@@ -10,7 +10,6 @@ import type { RpcServices } from '../rpc/whole-host.js'
 import { createAbove, settingsAbove, SETTINGS_NOT_BELOW, SWITCH_TOOL_RIGHTS } from '../transport/method-rights.js'
 import { session, project, MERGE, sessionInfo, sessionResult, messages, type ScriptTextCall } from '../links/routes.js'
 import { isObj } from '../kernel/json-value.js'
-import { RpcMethods } from '@cc/protocol'
 import { requireService } from '../kernel/rpc-error.js'
 import { scriptLabel } from '../transport/script-label.js'
 import type { CallContext } from '../transport/server.js'
@@ -138,12 +137,6 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     route: { kind: 'machine' },
     raw: true,
     handler: async (_p: unknown, { sleeper }) => requireService(sleeper, NO_SLEEPER).policy(),
-  }),
-  declare('agents.setSleepPolicy', {
-    rights: 'everyday',
-    route: { kind: 'machine' },
-    raw: true,
-    handler: async (p: unknown, { sleeper }) => requireService(sleeper, NO_SLEEPER).setAfterMinutes(RpcMethods['agents.setSleepPolicy'].params.parse(p).afterMinutes),
   }),
   declare('messages.image', {
     rights: 'everyday',

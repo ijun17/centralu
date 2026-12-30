@@ -21,7 +21,7 @@ export function SleepSection(_props: { first: boolean }) {
     <section data-testid="settings-sleep">
       <SettingsRow
         label={<label htmlFor="settings-sleep-after">Put idle sessions to sleep after</label>}
-        hint="Frees the memory of a session nobody is using; it wakes, as it was, when you use it."
+        hint="Frees the memory of a session nobody is using; it wakes, as it was, when you use it. Linked computers follow this setting."
         more={
           <>
             A session that has not been used for this long, and is not working, waiting for you or running background

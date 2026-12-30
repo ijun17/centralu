@@ -118,7 +118,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | base/link | 3 |
 | preferences | base/os | 3 |
 | preferences | base/store | 1 |
-| preferences | base/transport | 1 |
+| preferences | base/transport | 2 |
 | preferences | machines | 1 |
 | preferences | sessions | 1 |
 | preferences | window | 1 |
@@ -319,7 +319,7 @@ other's port is no cycle.
 | machines | preferences port | 2 |
 | machines | sessions | 1 |
 | machines | sessions port | 2 |
-| machines port | machines | 4 |
+| machines port | machines | 5 |
 | mail | mail port | 19 |
 | mail | miniapps/main port | 2 |
 | mail | projects port | 1 |

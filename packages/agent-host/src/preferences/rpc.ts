@@ -1,8 +1,9 @@
 import { declare, type Declaration } from '../rpc/declare.js'
+import type { CallContext } from '../transport/server.js'
 import type { MachinesPort } from '../machines/port.js'
-import { prefsWiden } from '../transport/method-rights.js'
+import { prefsWiden, switchedOn } from '../transport/method-rights.js'
 import { HUB } from '../links/routes.js'
-import { RpcMethods } from '@cc/protocol'
+import { RpcMethods, sleepAfterOf, type AgentVersions, type RpcParams, type UiPreferences } from '@cc/protocol'
 import { requireService } from '../kernel/rpc-error.js'
 import { setPreferences } from './hub-settings.js'
 import type { ThemeFiles } from './themes.js'
@@ -13,6 +14,14 @@ type PreferencesContext = {
   themes?: ThemeFiles
   hubs?: { on?(client: number): { id: string; name: string } | undefined }
   machines?: Pick<MachinesPort, 'linksMachines' | 'offerHubSettings'>
+  agentVersions?: { current(): AgentVersions }
+}
+
+function changePreferences({ hubs, machines, prefs }: PreferencesContext, { patch, stamp }: RpcParams<'prefs.set'>, ctx: CallContext | undefined): UiPreferences {
+  const fromHub = ctx !== undefined && hubs?.on?.(ctx.client) !== undefined
+  const { saved, handOn } = setPreferences(prefs, patch, { stamp, fromHub, linksMachines: machines?.linksMachines?.() ?? false })
+  if (handOn) void machines?.offerHubSettings?.()
+  return saved
 }
 
 const NO_THEMES = 'Theme files are unavailable'
@@ -25,13 +34,22 @@ export const DECLARATIONS: readonly Declaration<PreferencesContext>[] = [
     handler: async (_p: unknown, { prefs }) => prefs.uiPreferences(),
   }),
   declare('prefs.set', {
-    rights: { asks: prefsWiden, when: 'it sets the agent depth, or turns approval notifications or their sound off' },
+    rights: { asks: prefsWiden, when: 'it sets the agent depth, turns updating the agent CLIs on, or turns approval notifications or their sound off' },
     route: HUB,
-    handler: async (p, { hubs, machines, prefs }, ctx) => {
-      const fromHub = ctx !== undefined && hubs?.on?.(ctx.client) !== undefined
-      const { saved, handOn } = setPreferences(prefs, p.patch, { stamp: p.stamp, fromHub, linksMachines: machines?.linksMachines?.() ?? false })
-      if (handOn) void machines?.offerHubSettings?.()
-      return saved
+    handler: async (p, host, ctx) => changePreferences(host, p, ctx),
+  }),
+  declare('agents.setSleepPolicy', {
+    rights: 'everyday',
+    route: { kind: 'machine' },
+    handler: async ({ afterMinutes }, host, ctx) => ({ afterMinutes: sleepAfterOf(changePreferences(host, { patch: { sleepAfterMinutes: afterMinutes } }, ctx)) }),
+  }),
+  declare('agents.setAutoApplyVersions', {
+    rights: { asks: switchedOn('enabled'), when: 'it turns updating the agent CLIs on' },
+    route: { kind: 'machine' },
+    handler: async ({ enabled }, host, ctx) => {
+      const versions = requireService(host.agentVersions, 'Agent version checks are unavailable')
+      changePreferences(host, { patch: { updateAgentClis: enabled } }, ctx)
+      return versions.current()
     },
   }),
   declare('themes.list', {

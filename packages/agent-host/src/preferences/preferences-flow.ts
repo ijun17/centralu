@@ -117,7 +117,7 @@ const UPDATE_CARD =
   'and the desktop window relaunches into it when nothing is busy, without asking again. You can turn it off in Settings, Updates.'
 
 const UPDATE_CLIS_CARD =
-  `Turn on "${UPDATE_AGENT_CLIS}"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, ` +
+  `Turn on "${UPDATE_AGENT_CLIS}"? From then on this computer and those linked to it update the agent CLIs by themselves, at startup and every six hours, ` +
   'and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.'
 
 const THEME_FILE_MAX_BYTES = 256 * 1024

@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
+import { updatesAgentClisOf, type AdapterCapabilities, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { AgentVersionService } from '../updates/updates.test-helpers.js'
 import { Store } from '../dev-services/store.js'
@@ -84,6 +84,7 @@ function host(adapter: Adapter, updateEnded = async () => false) {
     publish: () => {},
     updateEnded,
     quietMs: 0,
+    readAutoApply: () => updatesAgentClisOf(mgr.preferences.store.uiPreferences()),
   })
   ref.svc = svc
   mgr.late.versions.set(svc)
@@ -116,7 +117,7 @@ describe('moving a session to a newly installed CLI (#297)', () => {
       const adapter = new Adapter()
       adapter.reportsOnOpen = reports
       const a = host(adapter)
-      a.svc.setAutoApply(false)
+      await a.rpc('agents.setAutoApplyVersions', { enabled: false })
       await a.svc.check(true)
       const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
       const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
@@ -141,7 +142,7 @@ describe('a session start while its CLI is being updated (#2985)', () => {
       waiting++
       return running
     })
-    a.svc.setAutoApply(false)
+    await a.rpc('agents.setAutoApplyVersions', { enabled: false })
     await a.svc.check(true)
     const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
     const create = () => a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' }) as Promise<{ id: string }>

@@ -20,6 +20,8 @@ export const PREFERENCE_COVERAGE: Record<keyof UiPreferences, PreferenceReach> =
   agentModels: { tool: 'set_preferences', field: 'agentModels' },
   continueAfterLimit: { tool: 'set_preferences', field: 'continueAfterLimit' },
   continueOnNetwork: { tool: 'set_preferences', field: 'continueOnNetwork' },
+  sleepAfterMinutes: { tool: 'set_preferences', field: 'idleSleepMinutes' },
+  updateAgentClis: { tool: 'set_preferences', field: 'updateAgentClis' },
   foldedGroups: { tool: 'set_preferences', field: 'foldedGroups' },
   sidebarLayout: { tool: 'set_preferences', field: 'sidebarLayout' },
   notifyPolicy: { tool: 'set_preferences', field: 'notifications' },

@@ -1,15 +1,42 @@
-import { HUB_PATH_MAX, agentDepthOf, autoCompactOf, type AutoCompact, type HubSettingsStamp, type UiPreferences, type UiPreferencesPatch } from '@cc/protocol'
+import {
+  HUB_PATH_MAX, agentDepthOf, autoCompactOf, autoContinueOf, sleepAfterOf, updatesAgentClisOf,
+  type HubSettingsStamp, type UiPreferences, type UiPreferencesPatch,
+} from '@cc/protocol'
 import type { UiPreferenceStore } from './ui-preferences.js'
 
-export const HUB_SETTINGS = ['autoCompact', 'agentDepth'] as const
+const FOLLOWS_HUB = {
+  sendWithModifierEnter: false,
+  themeMode: false,
+  themeDark: false,
+  themeLight: false,
+  accent: false,
+  bodyFont: false,
+  codeFont: false,
+  lineHeight: false,
+  textSize: false,
+  sessionTools: false,
+  agentCeiling: false,
+  agentDepth: agentDepthOf,
+  agentModels: (prefs) => prefs.agentModels ?? {},
+  continueAfterLimit: (prefs) => autoContinueOf(prefs).limit,
+  continueOnNetwork: (prefs) => autoContinueOf(prefs).network,
+  sleepAfterMinutes: sleepAfterOf,
+  updateAgentClis: updatesAgentClisOf,
+  foldedGroups: false,
+  sidebarLayout: false,
+  notifyPolicy: false,
+  autoCompact: autoCompactOf,
+} as const satisfies { [K in keyof Required<UiPreferences>]: false | ((prefs: UiPreferences) => UiPreferences[K]) }
 
-export type HubSettings = { autoCompact: AutoCompact; agentDepth: number }
+const HUB_SETTINGS = Object.entries(FOLLOWS_HUB).flatMap(([key, valueOf]) => (valueOf ? [{ key, valueOf }] : []))
+
+export type HubSettings = UiPreferencesPatch
 
 export function hubSettingsOf(prefs: UiPreferences): HubSettings {
-  return { autoCompact: autoCompactOf(prefs), agentDepth: agentDepthOf(prefs) }
+  return Object.fromEntries(HUB_SETTINGS.map(({ key, valueOf }) => [key, valueOf(prefs)]))
 }
 
-const changesHubSettings = (patch: UiPreferencesPatch): boolean => HUB_SETTINGS.some((k) => patch[k] !== undefined)
+const changesHubSettings = (patch: UiPreferencesPatch): boolean => Object.entries(patch).some(([k, v]) => v !== undefined && HUB_SETTINGS.some(({ key }) => key === k))
 
 type HubPrefs = Pick<UiPreferenceStore, 'uiPreferences' | 'setUiPreferences' | 'hubStamp' | 'hostId'>
 
@@ -20,8 +47,7 @@ function order(offered: HubSettingsStamp, held: HubSettingsStamp | null): 'newer
 
 function refusesOffer(offered: HubSettingsStamp, held: HubSettingsStamp | null, self: string): boolean {
   const via = offered.via ?? []
-  if (via.length >= HUB_PATH_MAX) return true
-  return via.includes(self) ? order(offered, held) !== 'newer' : order(offered, held) === 'same'
+  return via.length >= HUB_PATH_MAX || (via.includes(self) && order(offered, held) !== 'newer')
 }
 
 export function hubOffer(prefs: HubPrefs): { patch: HubSettings; stamp: HubSettingsStamp } {
@@ -40,7 +66,8 @@ export function setPreferences(
   const held = prefs.hubStamp()
   if (by.stamp) {
     if (refusesOffer(by.stamp, held, prefs.hostId())) return { saved: prefs.uiPreferences(), handOn: false }
-    return { saved: prefs.setUiPreferences(patch, by.stamp).saved, handOn: by.linksMachines }
+    const { saved, changed } = prefs.setUiPreferences(patch, order(by.stamp, held) === 'same' ? undefined : by.stamp)
+    return { saved, handOn: changed && by.linksMachines }
   }
   if (by.fromHub) return { saved: prefs.setUiPreferences(patch, null).saved, handOn: false }
   const stamp = by.linksMachines ? { at: Math.max(now, (held?.at ?? 0) + 1), host: prefs.hostId() } : null

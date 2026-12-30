@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES, agentDepthOf, nudgeShares, type UiPreferencesPatch } from '@cc/protocol'
+import { DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES, agentDepthOf, nudgeShares, sleepAfterOf, updatesAgentClisOf, type UiPreferencesPatch } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { testHost } from '../test-host.js'
 
@@ -39,6 +39,25 @@ describe('screen preferences across builds', () => {
     for (const bad of [0, 4, 2.5, '2', null]) {
       store.settings.setAppSetting(KEY, JSON.stringify({ agentDepth: bad }))
       expect(agentDepthOf(testHost(store, new Map(), () => {}).preferences.store.uiPreferences())).toBe(1)
+    }
+  })
+
+  it('idle sleep and agent CLI updates stay in the rows an older build reads: 15 minutes and on by default, anything unreadable the default', () => {
+    const { mgr, row, store: { settings } } = setup()
+    const read = () => [sleepAfterOf(mgr.preferences.store.uiPreferences()), updatesAgentClisOf(mgr.preferences.store.uiPreferences())]
+    expect(read()).toEqual([15, true])
+    for (const [minutes, clis] of [[30, false], [null, true]] as const) {
+      expect(mgr.preferences.store.setUiPreferences({ sleepAfterMinutes: minutes, updateAgentClis: clis })).toMatchObject({ changed: true, saved: { sleepAfterMinutes: minutes, updateAgentClis: clis } })
+      expect(read()).toEqual([minutes, clis])
+      expect([settings.appSetting('agents.sleepAfterMinutes'), settings.appSetting('agents.autoApplyVersions')]).toEqual([minutes === null ? 'off' : String(minutes), String(clis)])
+      expect(row()).not.toHaveProperty('sleepAfterMinutes')
+      expect(row()).not.toHaveProperty('updateAgentClis')
+      expect(mgr.preferences.store.setUiPreferences({ sleepAfterMinutes: minutes, updateAgentClis: clis }).changed).toBe(false)
+    }
+    for (const bad of ['', '0', '-5', '1.5', 'soon', 'null']) {
+      settings.setAppSetting('agents.sleepAfterMinutes', bad)
+      settings.setAppSetting('agents.autoApplyVersions', bad)
+      expect(read(), bad).toEqual([15, true])
     }
   })
 

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { setup, newSession, pickSetting } from './fixtures/control.js'
 import { columnsThrough } from './fixtures/columns.js'
+import { screenshots } from './fixtures/screenshots.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 
 test('Send key: with the default setting, Enter sends', async ({ page }) => {
@@ -65,6 +66,7 @@ test("Settings: when agents compact starts on at 65%, moves in steps of 5, and t
   const saved = () => page.evaluate(() => (window as any).__store.getState().prefs.autoCompact ?? null)
   await open()
   await expect(page.getByTestId('settings-auto-compact')).toBeChecked()
+  await screenshots(page, 'agents-page')
   const share = page.getByTestId('settings-auto-compact-share')
   await expect(share).toHaveValue('65')
   await expect(page.getByTestId('settings-auto-compact-share-value')).toHaveText('65% of the window')

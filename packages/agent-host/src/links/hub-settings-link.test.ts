@@ -141,6 +141,46 @@ describe("the hub's agent limits on a linked machine (#2621)", () => {
   })
 })
 
+describe("the hub's other settings on a linked machine (#3470)", () => {
+  const held = (m: { mgr: TestHost }) => hubSettingsOf(m.mgr.preferences.store.uiPreferences())
+  const CHANGED = { continueAfterLimit: false, continueOnNetwork: false, sleepAfterMinutes: null, updateAgentClis: false, agentModels: { claude: { heavy: { model: 'theirs' } } } }
+
+  it('each one replaces what the machine had at connect, also where the hub never chose, and is what runs there', async () => {
+    const machine = await machineHost()
+    machine.mgr.preferences.store.setUiPreferences(CHANGED)
+    expect(machine.mgr.sleeper.policy()).toEqual({ afterMinutes: null })
+    const hub = await hubHost(machine.port)
+    await eventually(() => machine.mgr.sleeper.policy().afterMinutes === 15)
+    expect(held(machine)).toEqual(held(hub))
+    expect(held(machine)).toMatchObject({ continueAfterLimit: true, continueOnNetwork: true, sleepAfterMinutes: 15, updateAgentClis: true, agentModels: {} })
+  })
+
+  it('each one reaches the machine when the hub changes it, also through the calls of their own', async () => {
+    const machine = await machineHost()
+    const hub = await hubHost(machine.port)
+    await eventually(() => machine.mgr.preferences.store.hubStamp() !== null)
+    for (const patch of [{ continueAfterLimit: false }, { continueOnNetwork: false }, { sleepAfterMinutes: 60 }, { updateAgentClis: false }, { agentModels: { claude: { heavy: { model: 'ours' } } } }]) {
+      await hub.router.handle('prefs.set', { patch })
+      await eventually(() => JSON.stringify(held(machine)) === JSON.stringify(held(hub)))
+      expect(held(machine)).toMatchObject(patch)
+    }
+    await hub.router.handle('agents.setSleepPolicy', { afterMinutes: null })
+    await eventually(() => machine.mgr.sleeper.policy().afterMinutes === null)
+  })
+
+  it("a hub's update adds settings to an offer the machine already took: the same stamp again brings them, once", async () => {
+    const machine = await machineHost()
+    const { store } = machine.mgr.preferences
+    const stamp = { at: 5, host: 'hub-1', via: ['hub-1'] }
+    const offer = (patch: UiPreferencesPatch, via = stamp.via) => setPreferences(store, patch, { stamp: { ...stamp, via }, fromHub: true, linksMachines: true }).handOn
+    expect(offer({ agentDepth: 2 })).toBe(true)
+    expect(offer({ agentDepth: 2, ...CHANGED })).toBe(true)
+    expect(held(machine)).toMatchObject({ agentDepth: 2, ...CHANGED })
+    expect(offer({ agentDepth: 2, ...CHANGED })).toBe(false)
+    expect(offer({ agentDepth: 2, ...CHANGED }, ['hub-1', 'hub-2'])).toBe(false)
+  })
+})
+
 async function meshHost() {
   const { store, mgr, link: linkUp } = hubSide(new Store())
   const ports = new Map<string, number>()
@@ -266,6 +306,49 @@ describe('a chain of linked hosts (#2632)', () => {
     await hub.links.disconnect('m1')
     hub.links.reconnect('m1')
     await eventually(() => middle.depth() === 2 && leaf.depth() === 2)
+  })
+})
+
+describe('the same offer again (#3470)', () => {
+  const quiet = async (hosts: Awaited<ReturnType<typeof meshHost>>[]) => {
+    const sets = () => hosts.reduce((n, h) => n + h.handed.sets, 0)
+    const trips = async (n: number) => {
+      for (let i = 0; i < n; i++) await Promise.all(hosts.flatMap((h) => h.links.list().map((m) => h.links.get(m.id)!.call('prefs.get', {}))))
+    }
+    await trips(5)
+    const seen = sets()
+    await trips(20)
+    expect(sets()).toBe(seen)
+    return seen
+  }
+
+  it('from one end of a chain that links back round to it settles after one round', async () => {
+    const { hub, middle, leaf } = await chain({ sleepAfterMinutes: 30 })
+    const hosts = [hub, middle, leaf]
+    await eventually(() => hosts.every((h) => h.mgr.sleeper.policy().afterMinutes === 30))
+    leaf.link(hub.port)
+    leaf.links.start()
+    await eventually(() => leaf.other().info().status === 'connected')
+    const before = await quiet(hosts)
+    await hub.links.disconnect('m1')
+    hub.links.reconnect('m1')
+    await eventually(() => hub.other().info().status === 'connected')
+    expect((await quiet(hosts)) - before).toBeLessThanOrEqual(1)
+    await hub.router.handle('prefs.set', { patch: { sleepAfterMinutes: 60 } })
+    await eventually(() => hosts.every((h) => h.mgr.sleeper.policy().afterMinutes === 60))
+    expect((await quiet(hosts)) - before).toBeLessThanOrEqual(1 + hosts.length)
+  })
+
+  it('from two hubs of one machine goes no further than that machine and its own', async () => {
+    const { hub, middle, leaf } = await chain({ sleepAfterMinutes: 30 })
+    await eventually(() => leaf.mgr.sleeper.policy().afterMinutes === 30)
+    const second = await meshHost()
+    second.mgr.preferences.store.setUiPreferences({ sleepAfterMinutes: 60 })
+    second.link(middle.port)
+    second.links.start()
+    await eventually(() => leaf.mgr.sleeper.policy().afterMinutes === 60)
+    await quiet([hub, second, middle, leaf])
+    expect([hub, second].map((h) => h.mgr.sleeper.policy().afterMinutes)).toEqual([30, 60])
   })
 })
 

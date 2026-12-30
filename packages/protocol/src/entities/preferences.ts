@@ -133,6 +133,8 @@ export const UiPreferences = z.object({
   agentModels: AgentModels.optional(),
   continueAfterLimit: z.boolean().optional(),
   continueOnNetwork: z.boolean().optional(),
+  sleepAfterMinutes: z.number().int().positive().nullable().optional(),
+  updateAgentClis: z.boolean().optional(),
   foldedGroups: z.array(z.string().max(300)).max(500),
   sidebarLayout: z.object({ now: LayoutText, before: LayoutText }).optional(),
   notifyPolicy: z
@@ -186,6 +188,16 @@ export const MAX_AGENT_DEPTH = 3
 
 export function autoContinueOf(prefs: Pick<UiPreferences, 'continueAfterLimit' | 'continueOnNetwork'>): { limit: boolean; network: boolean } {
   return { limit: prefs.continueAfterLimit !== false, network: prefs.continueOnNetwork !== false }
+}
+
+export const DEFAULT_SLEEP_AFTER_MINUTES = 15
+
+export function sleepAfterOf(prefs: Pick<UiPreferences, 'sleepAfterMinutes'>): number | null {
+  return prefs.sleepAfterMinutes === undefined ? DEFAULT_SLEEP_AFTER_MINUTES : prefs.sleepAfterMinutes
+}
+
+export function updatesAgentClisOf(prefs: Pick<UiPreferences, 'updateAgentClis'>): boolean {
+  return prefs.updateAgentClis !== false
 }
 
 export function autoCompactOf(prefs: Pick<UiPreferences, 'autoCompact'>): AutoCompact {

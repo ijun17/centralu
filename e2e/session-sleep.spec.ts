@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './fixtures/project-screen.js'
 import { openMock } from './fixtures/mock-page.js'
+import { screenshots } from './fixtures/screenshots.js'
 
 const asleep = (page: Page, sessionId: string) =>
   page.evaluate((id) => (window as any).__mock.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' }), sessionId)
@@ -131,6 +132,7 @@ test('"Put idle sessions to sleep after" is 15 minutes by default, and saves thr
   const select = page.getByTestId('settings-sleep-after')
   await expect(select).toHaveValue('15')
   await expect(page.getByTestId('settings-sleep')).toContainText('wakes when you type to it')
+  await screenshots(page, 'background-page')
   await select.selectOption('60')
   await expect.poll(() => page.evaluate(() => (window as any).__mock.sleepPolicy.afterMinutes)).toBe(60)
   await select.selectOption('never')

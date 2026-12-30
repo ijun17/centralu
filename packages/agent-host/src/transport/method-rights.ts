@@ -42,9 +42,11 @@ export const switchedOn = (key: string) => (params: unknown): boolean => asObj(p
 
 export const notSwitchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== true
 
+const turnsClisOn = switchedOn('updateAgentClis')
+
 export const prefsWiden = (params: unknown): boolean => {
   const patch = asObj(asObj(params).patch)
-  if ('agentDepth' in patch) return true
+  if ('agentDepth' in patch || ('updateAgentClis' in patch && turnsClisOn(patch))) return true
   const notify = asObj(patch.notifyPolicy)
   return notify.approval === false || notify.sound === false
 }
