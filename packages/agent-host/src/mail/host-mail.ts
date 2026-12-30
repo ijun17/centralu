@@ -22,7 +22,7 @@ import type { MailPort } from './port.js'
 import { ShownIds } from './shown-ids.js'
 import { readCall, type ReverseCallTable } from '../links/reverse-calls.js'
 import { MailAcross } from './across.js'
-import type { MailStore } from '../dev-services/store/mailbox.js'
+import type { MailFacts, MailStore } from '../dev-services/store/mailbox.js'
 import { MailReminders } from './reminders.js'
 
 export type HostMailSessions = {
@@ -141,6 +141,11 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     sharedId: (word) => (sessions.sharedId ? sessions.sharedId(word) : word),
   })
   far.across = across
+  const warnHere = (text: (computer: string) => string, dedupeKey: string, facts: MailFacts = {}) => mailbox.notice(PERSON, { body: text('this computer'), facts, dedupeKey })
+  const warn = (text: (computer: string) => string, dedupeKey: string, facts: MailFacts = {}): void => {
+    warnHere(text, dedupeKey, facts)
+    across.tellHubs(text, dedupeKey)
+  }
   across.tellUnsent()
   mailbox.onChange((c) => {
     if (c.recipients.some((r) => across.foreign(r))) across.passOn(c.messageId)
@@ -169,7 +174,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
         }),
       address: addressOf,
       sweepStore: () => void mailbox.sweep().catch((e: unknown) => console.error(`[mail] removing old mail failed; the next sweep goes on with it: ${errorMessage(e)}`)),
-      warn: (body, dedupeKey) => void mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
+      warn: (text, dedupeKey, pair = []) => void (pair.some((address) => across.foreign(address)) ? warnHere : warn)(text, dedupeKey),
     },
     {
       ...(opts.now ? { now: opts.now } : {}),
@@ -253,8 +258,8 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       new Set(
         waitingForPerson(records).flatMap((m) => ownSessionId(m.sender, hostId) ?? []),
       ),
-    compactCycles: (id, count) => mailbox.notice(PERSON, { body: WARNING_TEXT.compactCycles(mailbox.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
-    signInLost: (tool, words, since) => void mailbox.notice(PERSON, { body: WARNING_TEXT.signInLost(words), facts: {}, dedupeKey: `signinlost:${tool}:${since}` }),
+    compactCycles: (id, count) => warn(() => WARNING_TEXT.compactCycles(mailbox.labelOf(addressOf(id)), count), hourlyKey(`compactcycles:${addressOf(id)}`, now()), { compactCycles: { session: addressOf(id), count } }),
+    signInLost: (tool, words, since) => warn((computer) => WARNING_TEXT.signInLost(words, computer), `signinlost:${tool}:${since}`),
     tellAssistant: (text, dedupeKey) => {
       const assistant = assistantAddress()
       if (assistant) void mailbox.notice(assistant, { body: notice(text), facts: {}, dedupeKey })
@@ -294,7 +299,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
         const skipped = store.copySkipped
         if (skipped) {
           const short = skipped.reason === 'low_disk' ? { free: bytesText(skipped.free), needed: bytesText(skipped.needed) } : null
-          mailbox.notice(PERSON, { body: WARNING_TEXT.noStoreCopy(short), facts: { storeCopySkipped: { step: skipped.step, reason: skipped.reason } }, dedupeKey: `storecopy:${skipped.step}` })
+          warn((computer) => WARNING_TEXT.noStoreCopy(short, computer), `storecopy:${skipped.step}`, { storeCopySkipped: { step: skipped.step, reason: skipped.reason } })
         }
       } catch (e) {
         console.error(`[mail] telling the person that the store was changed without a copy failed: ${errorMessage(e)}`)

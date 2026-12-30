@@ -1,7 +1,7 @@
 import { closingFiles, plainLine, plainLines, type MailItem as WindowMail, type MailOpened, type MailParty, type NormalizedEvent } from '@cc/protocol'
 import type { MailStore, MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { PERSON, isPerson, ownSessionId, parseAddress } from '../kernel/address.js'
+import { PERSON, isCentraluElsewhere, isPerson, ownSessionId, parseAddress } from '../kernel/address.js'
 import type { Mailbox } from './mailbox.js'
 import type { MailChange } from './mail-changes.js'
 import { mailLine, relationOf, type NotedLine } from './frame.js'
@@ -211,6 +211,7 @@ export class MailPerson {
 
   private party(address: string): MailParty {
     const p = parseAddress(address)
+    if (isCentraluElsewhere(address)) return { address, kind: 'centralu_elsewhere', sessionId: null, name: this.host.session(address)?.name ?? null, state: null }
     if (p?.kind === 'session') {
       const s = this.host.session(address)
       return { address, kind: 'session', sessionId: p.sessionId, name: s?.name ?? null, state: s?.state ?? null }

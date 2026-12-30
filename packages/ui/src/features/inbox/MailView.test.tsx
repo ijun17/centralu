@@ -35,6 +35,7 @@ describe('what a mail’s pane holds (B17)', () => {
 
   it('Centralu’s notice: no session header, and no reply', () => {
     expect(mailPane(mail('m1', { sender: CENTRALU, needsReply: false }))).toEqual({ sessionId: null, reply: false, waits: false })
+    expect(mailPane(mail('m1', { sender: { ...CENTRALU, kind: 'centralu_elsewhere', name: 'Centralu on Box' }, needsReply: false }))).toEqual({ sessionId: null, reply: false, waits: false })
   })
 })
 

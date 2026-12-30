@@ -69,7 +69,7 @@ export class MailDelivery {
       onChange(listener: (recipients: readonly string[]) => void): () => void
       address(sessionId: string): string
       sweepStore(): void
-      warn(body: string, dedupeKey: string): void
+      warn(text: (computer: string) => string, dedupeKey: string, pair?: readonly string[]): void
     },
     private readonly opts: MailDeliveryOptions = {},
   ) {
@@ -226,13 +226,13 @@ export class MailDelivery {
 
   private counted(recipient: string, senders: readonly string[], at: number): void {
     this.wakes = [...this.wakes.filter((w) => at - w.at < HOUR_MS), { at, recipient, senders: [...new Set(senders)] }]
-    if (this.wakes.length > this.o.warnHostTurns) this.hooks.warn(WARNING_TEXT.host(this.wakes.length), hourlyKey('hostturns', at))
+    if (this.wakes.length > this.o.warnHostTurns) this.hooks.warn((computer) => WARNING_TEXT.host(this.wakes.length, computer), hourlyKey('hostturns', at))
     for (const sender of senders) {
       if (parseAddress(sender)?.kind !== 'session' || isPerson(sender)) continue
       const pair = this.wakes.filter((w) => (w.recipient === recipient && w.senders.includes(sender)) || (w.recipient === sender && w.senders.includes(recipient))).length
       if (pair > this.o.warnPairTurns) {
         const [a, b] = [this.mailbox.reads.view(PERSON).party(sender)?.name ?? sender, this.mailbox.reads.view(PERSON).party(recipient)?.name ?? recipient]
-        this.hooks.warn(WARNING_TEXT.pair(a, b, pair), hourlyKey(`pairturns:${[sender, recipient].sort().join('|')}`, at))
+        this.hooks.warn(() => WARNING_TEXT.pair(a, b, pair), hourlyKey(`pairturns:${[sender, recipient].sort().join('|')}`, at), [sender, recipient])
       }
     }
   }

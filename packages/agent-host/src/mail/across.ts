@@ -37,6 +37,10 @@ export class MailAcross extends AcrossReceipts {
     }
   }
 
+  tellHubs(text: (computer: string) => string, dedupeKey: string): void {
+    for (const h of this.peers?.hubs?.() ?? []) this.d.mailbox.notice(sessionAddress(h.id, PERSON_ID), { body: text(this.selfName()), facts: {}, dedupeKey: `${dedupeKey}@${h.id}` })
+  }
+
   personTarget(sessionId: string, fromHub: boolean): { address: string } | { several: true } | { refused: AcrossSent & { ok: false } } | null {
     const started = this.peers?.startingHub?.(sessionId) ?? null
     if (started) {
@@ -170,7 +174,6 @@ export class MailAcross extends AcrossReceipts {
     this.computers.set(machine.id, machine.name)
     const sender = this.d.mailbox.sessionAddress(`${machine.id}.${p.sessionId}`)
     if (p.name) this.names.set(sender, `${displayName(p.name, 120)} on ${machine.name}`)
-    else if (p.notice && p.sessionId === CENTRALU) this.names.set(sender, `Centralu on ${machine.name}`)
     const repeated = this.repeated(sender, p)
     if (repeated) return repeated
     let to: string
@@ -194,7 +197,7 @@ export class MailAcross extends AcrossReceipts {
       if (route.machineId === machine.id) return { ok: false, why: 'bad_address', text: `That is a session on your own computer: write to it by its id, ${route.sessionId}.` }
       const m = this.peers?.machine?.(route.machineId)
       if (!m) return noSession(this.selfName(), `${route.machineId}.${route.sessionId}`)
-      const r = await this.ask(m, 'host.mail', { from: sender, name: this.names.get(sender) ?? p.name, to: route.sessionId, text: p.text, ...pick(p) } satisfies HostMailParams)
+      const r = await this.ask(m, 'host.mail', { from: sender, name: this.heardName(sender) ?? p.name, to: route.sessionId, text: p.text, ...pick(p) } satisfies HostMailParams)
       return r.ok
         ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: this.completed(to, r.address, { machineId: route.machineId }), ...endedOf(r) }
         : { ok: false, why: r.why, text: r.text ?? `${m.name} did not take it (${r.why}).` }
@@ -213,7 +216,7 @@ export class MailAcross extends AcrossReceipts {
   }
 
   private async take(from: string, to: string, p: Incoming): Promise<HubMailResult> {
-    const signedOut = p.notice || p.ends ? null : await this.d.signedOut(to)
+    const signedOut = p.notice || p.ends || isPerson(from) ? null : await this.d.signedOut(to)
     const repeated = this.repeated(from, p)
     if (repeated || !signedOut) return repeated ?? this.write(from, to, p)
     return { ok: false, why: 'signed_out', text: `${signedOut} is signed out on ${this.selfName()}, so ${this.label(to, from)} cannot read mail now, and nothing was written.` }
@@ -245,7 +248,7 @@ export class MailAcross extends AcrossReceipts {
         const m = this.d.mailbox.notice(to, { body: p.text, facts: {}, dedupeKey: p.id ? `across:${p.id}` : `across:${this.now()}:${Math.random().toString(36).slice(2, 10)}` })
         return { ok: true, messageId: m?.id ?? 'notice', to: this.d.reach.labelOf(to), address: to }
       }
-      if (p.notice && !this.d.records.moves.sentToward(to, sideOf(from))) {
+      if (p.notice && to !== PERSON && !this.d.records.moves.sentToward(to, sideOf(from))) {
         return { ok: false, why: 'not_allowed', text: `${displayName(this.nameOf(from), 200)} may send a notice only to a session that mailed it, and ${this.label(to, from)} did not, so nothing was written.` }
       }
       const id = p.id ? { id: p.id } : {}

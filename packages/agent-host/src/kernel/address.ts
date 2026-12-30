@@ -21,6 +21,11 @@ export function isPerson(address: string): boolean {
   return p?.kind === 'session' && p.sessionId === PERSON_ID
 }
 
+export function isCentraluElsewhere(address: string): boolean {
+  const p = parseAddress(address)
+  return p?.kind === 'session' && p.sessionId.endsWith(`.${CENTRALU}`)
+}
+
 export function senderKind(address: string): Party['kind'] | undefined {
   return isPerson(address) ? 'person' : parseAddress(address)?.kind
 }
