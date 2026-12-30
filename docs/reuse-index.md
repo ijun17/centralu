@@ -315,7 +315,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 | os/errors.ts | `abortReason`, `asError`, `asOsError`, `errnoCode`, `isMissing` |
 | os/exec.ts | `execText`, `execTextSync`, `isExecFailure` |
 | os/held.ts | `isHeld`, `retryHeld`, `retryHeldSync` |
-| os/kill-tree.ts | `collectAllOrphansWindows`, `collectOrphansWindows`, `hasProcessGroups`, `killTargets`, `killTree`, `leftoverOs`, `notedGroups`, `noteGroups`, `orphansOf`, `ownGroupPids`, `parsePs`, `parseWinProcs`, `pidAlive`, `stopGroup`, `stopProcessTable`, `stopsSettled`, `stopTree`, `stopTreesWindows`, `stopTreeWindows`, `survivorTargets`, `taskkillTree`, `warmProcessTable` |
+| os/kill-tree.ts | `collectAllOrphansWindows`, `collectOrphansWindows`, `groupsChanged`, `hasProcessGroups`, `killTargets`, `killTree`, `leftoverOs`, `notedGroups`, `noteGroups`, `orphansOf`, `ownGroupPids`, `parsePs`, `parseWinProcs`, `pidAlive`, `stopGroup`, `stopProcessTable`, `stopsSettled`, `stopTree`, `stopTreesWindows`, `stopTreeWindows`, `survivorTargets`, `taskkillTree`, `warmProcessTable` |
 | os/memory.ts | `memoryOs` |
 | os/open-browser.ts | `openInBrowser` |
 | os/process-env.ts | `environmentValues`, `environValue`, `psEnvironmentValues` |
