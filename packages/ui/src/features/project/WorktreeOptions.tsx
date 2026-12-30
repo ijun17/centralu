@@ -1,4 +1,4 @@
-import { formatBytes } from '../../app/format.js'
+import { formatBytes, pathText } from '../../app/format.js'
 import { Button } from '../../components/Button.jsx'
 import { TextField } from '../../components/TextField.jsx'
 import type { useWorktreeSetup } from './useWorktreeSetup.js'
@@ -108,7 +108,7 @@ export function WorktreeOptions({ setup }: { setup: ReturnType<typeof useWorktre
                           setCopyFiles(next.join(', '))
                         }}
                       >
-                        {e.path}
+                        {pathText(e.path)}
                         {e.bytes !== null && (
                           <span className="ml-1 text-ink-faint">{formatBytes(e.bytes)}</span>
                         )}

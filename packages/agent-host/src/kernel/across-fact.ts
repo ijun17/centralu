@@ -4,8 +4,7 @@ export type DownReason = { waitsForPerson?: true; attempt?: string; versions?: M
 
 export type AcrossFact =
   | ({ fact: 'away'; computer: string } & DownReason)
-  | { fact: 'unlinked' | 'connecting' | 'parent_gone' | 'unreadable' | 'no_tool'; computer: string }
-  | { fact: 'no_project' }
+  | { fact: 'unlinked' | 'connecting' | 'parent_gone' | 'unreadable' | 'older'; computer: string }
   | { fact: 'unsure'; computer: string; error: string | null }
   | { fact: 'no_answer'; computer: string; within: number | null }
   | { fact: 'dropped'; computer: string }

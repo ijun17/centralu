@@ -66,7 +66,7 @@ test('a search narrows the cards by report and project name, outlives an opened 
     { id: '2026-12-14-korean', title: '하늘 보고서'.normalize('NFD'), ago: 30 * HOUR },
   ])
   await page.evaluate(() =>
-    (window as any).__store.setState((s: any) => ({ projects: { ...s.projects, atlas: { id: 'atlas', name: 'Atlas' }, shop: { id: 'shop', name: 'Corner Shop' } } })),
+    (window as any).__store.setState((s: any) => ({ projects: { ...s.projects, atlas: { id: 'atlas', name: 'Atlas', path: '/tmp/atlas' }, shop: { id: 'shop', name: 'Corner Shop', path: '/tmp/shop' } } })),
   )
   const cards = page.getByTestId('report-card')
   const field = page.getByTestId('report-search')

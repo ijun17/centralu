@@ -57,6 +57,11 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   `packages/protocol/src/semver.ts`). Channel does not count; a build that names no release is let in, and a computer
   without `oldest` (up to 0.1.0-beta.131) asks nothing of the hub. Guard: `links/versions.test.ts`,
   `links/links-lifecycle.test.ts`.
+- **A hub starts a session on a linked computer with one call, `agents.startForHub`**: it sends the facts of the caller
+  and its project, and that computer chooses and checks as for a start of its own. A computer without the method is asked
+  nothing else, and the start is refused with the way to update it. `places.make`, and `fromHub` on
+  `agents.createSession`, serve hubs from before it and go once `MIN_SUPPORTED_VERSION` is a later build. Guard:
+  `links/links-start-agent.test.ts`.
 - **A secret is sent only to a host whose `hello_ok` has `takesSecrets`, an API key for a tool only to one that has
   `takesSignInKey`**, from the window and from a hub on its link to
   a machine: the value never reaches a host that would refuse the call. Guard: `rpc-client.test.ts`,
@@ -115,6 +120,8 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
    build cannot read or would lose, lands one release after the code stopped reading and writing it, and declares
    `breaksOlderReaders: true`. Dropping something an older `schema.sql` creates counts. Its issue is filed when the
    expand step merges, and that pull request names it under **Planned, not built**. Guard: the same pinned list.
+   Between the last use and the drop lies a step, if only an empty one: its number is the `minReader` of the drop, and
+   tells the builds that still use the thing from those that do not. UNGUARDED.
 3. **A rename is both.** The expand build writes both forms and reads the old one. Only a build whose floor keeps out
    every build that writes the old form alone may read the new form first. UNGUARDED.
    The mini app names of step 86 are the exception: the triggers of step 87 copy a write under either name to the other,

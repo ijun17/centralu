@@ -85,6 +85,7 @@ export const rpcMembers = (mgr: HostMembers) => ({
   archive: mgr.archive,
   assistantSlot: mgr.assistantSlot,
   cards: mgr.cards,
+  children: mgr.children,
   context: mgr.context,
   externals: mgr.externals,
   handoffs: mgr.handoffs,

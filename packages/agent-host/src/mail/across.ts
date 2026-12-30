@@ -23,20 +23,6 @@ export class MailAcross extends AcrossReceipts {
     return this.sendFrom(this.d.mailbox.sessionAddress(sessionId), input)
   }
 
-  tellUnsent(): void {
-    const rows = this.d.records.delivery.linkHeldUntold()
-    const unsent = new Map<string, { id: string; name: string }[]>()
-    for (const row of rows) {
-      const m = this.d.records.messages.message(row.messageId)
-      if (m) unsent.set(m.sender, [...(unsent.get(m.sender) ?? []), { id: m.id, name: displayName(this.nameOf(row.recipient), 200) }])
-    }
-    this.d.records.delivery.markLinkHeldTold(rows, this.now())
-    for (const [sender, mail] of unsent) {
-      const ids = mail.map((t) => t.id)
-      this.d.mailbox.notice(sender, { body: this.d.mailbox.texts.notArrived(mail), facts: { notArrived: { messages: ids } }, dedupeKey: `not-arrived:${ids[0]}` })
-    }
-  }
-
   tellHubs(text: (computer: string) => string, dedupeKey: string): void {
     for (const h of this.peers?.hubs?.() ?? []) this.d.mailbox.notice(sessionAddress(h.id, PERSON_ID), { body: text(this.selfName()), facts: {}, dedupeKey: `${dedupeKey}@${h.id}` })
   }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { ProjectInfo } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
+import { pathText } from '../../app/format.js'
 import { pickFolder } from '../../app/pickFolder.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { Button } from '../../components/Button.jsx'
@@ -18,7 +19,7 @@ export function FolderMissing({ projectId, className }: { projectId: string; cla
     <Fold open={missing} className={className}>
       <div className="rounded-md border border-line px-2.5 py-2 text-xs leading-body text-ink-muted" role="group" aria-label={`${project.name}: folder not found`} data-testid={`folder-missing-${project.name}`}>
         <p className="text-sm text-ink">Folder not found</p>
-        <p className="mt-1 mb-2 break-words">{path} was moved, renamed or deleted.</p>
+        <p className="mt-1 mb-2 break-words">{path && pathText(path)} was moved, renamed or deleted.</p>
         <ChooseFolderButton project={project} />
       </div>
     </Fold>
@@ -44,11 +45,11 @@ export function ChooseFolder() {
   return project?.machine ? <RemoteFolderDialog machine={project.machine} project={project} onClose={() => choosing(null)} /> : null
 }
 
-export function ChooseFolderButton({ project, onDone }: { project: ProjectInfo; onDone?: () => void }) {
+export function ChooseFolderButton({ project }: { project: ProjectInfo }) {
   const platform = usePlatform()
   const busy = useStore((s) => s.choosingFolder !== null)
   return (
-    <Button size="sm" className="shrink-0" disabled={busy} onClick={() => void chooseFolder(platform, project).then(onDone)} data-testid="choose-folder">
+    <Button size="sm" className="shrink-0 aria-disabled:opacity-50" aria-disabled={busy || undefined} onClick={() => void (busy || chooseFolder(platform, project))} data-testid="choose-folder">
       Choose folder…
     </Button>
   )

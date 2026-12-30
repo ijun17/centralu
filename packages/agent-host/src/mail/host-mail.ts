@@ -146,7 +146,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     warnHere(text, dedupeKey, facts)
     across.tellHubs(text, dedupeKey)
   }
-  across.tellUnsent()
   mailbox.onChange((c) => {
     if (c.recipients.some((r) => across.foreign(r))) across.passOn(c.messageId)
   })

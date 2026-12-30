@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type DragEvent } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { GridPanel, GridSpan } from '@cc/protocol/client'
 import {
   ONE_CELL,
@@ -36,7 +37,7 @@ export const emptyBoardWords = (whose: string) => ({
 
 export function GridView() {
   const panels = useStore((s) => s.gridPanels)
-  const sessions = useStore((s) => s.sessions)
+  const looks = useStore(useShallow((s) => Object.fromEntries(Object.values(s.sessions).map((x) => [x.id, sessionLook(x)]))))
   const externalApps = useStore((s) => s.externalApps)
   const appsByKey = useMemo(() => catalogByKey(externalApps), [externalApps])
   const ensureGridAppView = useStore((s) => s.ensureGridAppView)
@@ -51,7 +52,7 @@ export function GridView() {
   const { place, snapshotScroll, liftPanel, dragging, setDragging, previewOf, dropMark, aim, clearDrag, endDrag } =
     usePanelDrag()
 
-  const known = new Set(Object.keys(sessions))
+  const known = new Set(Object.keys(looks))
   const shown = visibleGridPanels(panels, known, new Set(appsByKey.keys()))
   const byKey = new Map(shown.map((p) => [gridPanelKey(p), p] as const))
   const visible = shown.map(gridPanelKey)
@@ -145,8 +146,7 @@ export function GridView() {
         >
           {visible.map((id) => {
             const panel = byKey.get(id)!
-            const session = panel.kind === 'session' ? sessions[id] : undefined
-            const look = session ? sessionLook(session) : 'finished'
+            const look = (panel.kind === 'session' && looks[id]) || 'finished'
             const cell = cellOf.get(id)
             if (!cell) return null
             const asked = askedOf(id)

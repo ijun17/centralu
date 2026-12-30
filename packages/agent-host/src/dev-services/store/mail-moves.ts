@@ -1,4 +1,4 @@
-import { RECIPIENT_HOLDS, ROLE_VIA, WAITING, WATCHED, idList, isReminder, likePrefix, linkHoldEnds, pastPrefix, toRecipient, type RecipientSql, type MailTable } from './mail-table.js'
+import { RECIPIENT_HOLDS, ROLE_VIA, WAITING, WATCHED, idList, isReminder, likePrefix, pastPrefix, toRecipient, type RecipientSql, type MailTable } from './mail-table.js'
 import { type HandOverScope, type RecipientRow } from './mail-shapes.js'
 import { oldSettled } from './old-mail-words.js'
 import type { MailReplies } from './mail-replies.js'
@@ -48,7 +48,7 @@ export class MailMoves {
           `UPDATE mail_recipients SET
              delivered_at = COALESCE(@deliveredAt, delivered_at),
              read_at = COALESCE(read_at, @readAt),
-             settled = COALESCE(settled, @settled), ${linkHoldEnds('COALESCE(settled, @settled)')},
+             settled = COALESCE(settled, @settled),
              settled_at = CASE WHEN settled IS NULL THEN @settledAt ELSE settled_at END,
              answer_id = COALESCE(answer_id, @answerId),
              released_at = COALESCE(released_at, @releasedAt),

@@ -5,7 +5,6 @@ import type { AcrossFact } from '../kernel/across-fact.js'
 import { shortId } from '../kernel/session-ref.js'
 import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/port.js'
-import { ASK_THE_PERSON } from './start-texts.js'
 
 export const REMOTE_START_TEXTS: RemoteStartTexts = {
   legacy: (lost) =>
@@ -21,18 +20,11 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   noLinks: 'No machine is linked to this computer, so no session can be started on one. Start it here, without machine.',
   noMachineNamed: (machine) => `No linked machine is called "${machine}". ${call('sessions', 'find')} lists the linked machines' sessions, each with its machine.`,
   noMail: (machine) => `Nothing was made on ${machine}: this computer gives work to another machine only by mail, and its mail is not running.`,
-  notMade: (tool, machine, said) => `Could not start ${tool} on ${machine}: ${withoutStop(acrossRefused(said))}. ${ASK_THE_PERSON}`,
-  notStarted: (machine, said) => `Nothing was started on ${machine}: ${acrossRefused(said)}`,
-  modelUnchecked: (machine, model, effort) => `${[model && `model "${model}"`, effort && `effort "${effort}"`].filter(Boolean).join(' and ')} not checked against ${machine}'s list`,
-  lspNotPassed: (machine) => `lsp is not passed to another machine: it starts as ${machine} starts a session`,
-  machinePicks: (machine) => `the model ${machine} picks for it`,
+  notStarted: (said) => acrossRefused(said),
   cannotCopy: (machine, why) =>
     why === 'not_git'
       ? `This project is not a git repository, so ${machine} has nothing to clone it from and nothing was started there. Start the agent here, without machine.`
       : `This project has ${why === 'local_origin' ? 'a local folder as its origin remote' : 'no origin remote'}, so ${machine} has nothing to clone it from and nothing was started there. Push it to a remote first, or start the agent here, without machine.`,
-  cloneFailed: (machine, key, cause) => `${machine} could not clone ${key}, so nothing was started there: ${withoutStop(cause)}.`,
-  placeNote: (key, branch, base) => `its worktree is a new clone of ${key}, branch ${branch} from ${base}: commits not pushed from this computer are not in it`,
-  away: (machine, said) => machineAwayRefusal(machine, said, 'nothing was started there'),
   taskRefused: (said) => `its task did not go: ${acrossRefused(said)}`,
 }
 
@@ -91,12 +83,10 @@ export function acrossRefused(said: AcrossFact, to = 'that session'): string {
       return 'your parent is on another computer that this one did not record.'
     case 'no_session':
       return 'that is not a session on another computer.'
-    case 'no_project':
-      return 'that is not a project on another computer.'
+    case 'older':
+      return `${said.computer} runs an older Centralu that cannot do this. The person can update it in Settings → Machines.`
     case 'unreadable':
       return `${said.computer} answered in a shape this Centralu does not read. Update Centralu on both computers.`
-    case 'no_tool':
-      return `no agent tool is installed on ${said.computer}. The person can install one there.`
     case 'not_kept':
       return `this computer could not keep its copy: ${said.error}`
     case 'empty':

@@ -3,6 +3,7 @@ import type { MachineRef } from './common.js'
 
 type NeverCalledByScreens =
   | 'agents.account'
+  | 'agents.startForHub'
   | 'apps.check'
   | 'apps.errors'
   | 'apps.remove'

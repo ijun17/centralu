@@ -45,6 +45,8 @@ const linesRead = async (p: ReturnType<LinkedSessions['read']>) => {
 
 const find = async (reader: LinkedSessions, ref: string) => (await reader.projects({ ref })).projects.filter((p) => p.id === ref || p.name === ref)
 
+const STARTED: Parameters<LinkedSessions['startAgent']>[1] = { where: { projectId: 'm1.p9' }, asked: { task: 'Fix login' }, caller: { tool: 'claude', siblings: [], assistant: false }, startTexts: [] }
+
 const row = (over: Record<string, unknown> = {}) => ({ sessionId: 'w1', name: 'Worker', project: 'api', state: 'idle', tool: 'claude', preview: 'ok', ...over })
 
 function listText(m: RoutedMachine): string {
@@ -76,14 +78,6 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(calls).toEqual([['agents.updateSettings', expect.objectContaining({ model: 'opus', by: 'assistant' })]])
   })
 
-  it('keeps a linked project with no default agent and refuses creation with that fact', async () => {
-    const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: null }] })
-    const reader = linkedReader(() => [m])
-    const projects = await find(reader, 'apps')
-    expect(projects).toEqual([expect.objectContaining({ id: 'm1.p1', defaultTool: null })])
-    expect(await reader.createSession(projects[0]!, {})).toEqual({ ok: false, said: { fact: 'no_tool', computer: 'Box' } })
-  })
-
   it("names the project here a place of it was made of, for this hub's project only (#2677)", async () => {
     const listed = { id: 'p9', name: 'apps', path: '/w/places/9/apps', trusted: true }
     const ours = { ...listed, placeOf: { hubId: 'hub-1', projectId: 'p-hub' } }
@@ -93,17 +87,17 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(projects.map((p) => [p.id, p.placeOf])).toEqual([['m1.p9', 'p-hub'], ['m1.p8', undefined]])
   })
 
-  it('makes a place there (#2677); a failure is named by its code, or carries its own cause when it has none', async () => {
+  it('starts an agent there with the facts it is given; a failure is named by its code, or carries its own cause when it has none', async () => {
     const m = machine({})
-    const spec = { project: { id: 'p-hub', name: 'apps' }, git: 'git@github.com:me/apps.git', branch: 'centralu/fix-login-1a2b' }
-    const place = (answer: (method: string, params: unknown) => Promise<unknown>) => linkedReader(() => [m], answer).makePlace('m1', spec)
+    const place = (answer: (method: string, params: unknown) => Promise<unknown>) => linkedReader(() => [m], answer).startAgent('m1', STARTED)
     const sentTo: unknown[] = []
     const made = await place(async (method, params) => {
       sentTo.push([method, params])
-      return { id: 'm1.p9', name: 'apps', path: '/w/places/9/apps', trusted: true, placeOf: { hubId: 'hub-1', projectId: 'p-hub' }, base: 'main at 1a2b3c4' }
+      return { ...sessionLiveDefaults(), id: 'm1.s1', projectId: 'm1.p9', tool: 'claude', kind: 'worker', name: 'Fix\nlogin', externalId: null, autoNamed: false, state: 'idle', lastSeq: 0, createdAt: 1, waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, importedFrom: null, note: `its worktree\n${'x'.repeat(3000)}` }
     })
-    expect(sentTo).toEqual([['places.make', { ...spec, machine: 'm1' }]])
-    expect(made).toEqual({ ok: true, base: 'main at 1a2b3c4', project: { id: 'm1.p9', name: 'apps', path: '/w/places/9/apps', defaultTool: null, trusted: true, machine: 'Box', machineId: 'm1' } })
+    expect(sentTo).toEqual([['agents.startForHub', { ...STARTED, where: { projectId: 'p9' }, machine: 'm1' }]])
+    expect(made).toEqual({ ok: true, sessionId: 'm1.s1', name: 'Fix login', tool: 'claude', note: expect.stringMatching(/^its worktree x+/) })
+    expect((made as { note: string }).note).toHaveLength(2001)
     expect(await place(async () => {
       throw rpcError('git said no', 'internal')
     })).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'git said no' } })
@@ -114,6 +108,10 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(await place(async () => {
       throw rpcError(long, 'internal')
     })).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: long } })
+    const endless = await place(async () => {
+      throw rpcError('no '.repeat(50_000), 'internal')
+    })
+    expect(endless.ok || ('cause' in endless.said && endless.said.cause.length)).toBe(2001)
     const linkFailing = (data: object) =>
       place(async () => {
         throw rpcError('the link said so', 'internal', { data })
@@ -124,28 +122,18 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(await place(async () => {
       throw rpcError('Session not found: x', 'session_not_found')
     })).toEqual({ ok: false, said: { fact: 'refused', computer: 'Box', why: 'session_not_found' } })
+    expect(await place(async () => {
+      throw rpcError('Unknown method: agents.startForHub. This Centralu host does not have it; the window may be from another build.')
+    })).toEqual({ ok: false, said: { fact: 'older', computer: 'Box' } })
     expect(await place(async () => ({ id: 'm1.p9' }))).toEqual({ ok: false, said: { fact: 'unreadable', computer: 'Box' } })
   })
 
-  it('tells an older machine to start a session under auto, from a session under auto (#3382)', async () => {
-    const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
-    const calls: [string, unknown][] = []
-    const reader = linkedReader(() => [m], async (method, params) => {
-      calls.push([method, params])
-      return method === 'agents.createSession' ? { id: 'm1.s1', name: 's1' } : {}
-    })
-    const [project] = await find(reader, 'apps')
-    await reader.createSession(project!, {})
-    expect(calls).toContainEqual(['agents.createSession', expect.objectContaining({ permissionPreset: 'auto', fromHub: { callerPreset: 'auto' } })])
-  })
-
   it("reads a machine's answer to a start, a new project and a preview with their schemas: one that does not parse is unreadable", async () => {
-    const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
+    const m = machine({})
     const half = { id: 'm1.s1', name: 's1' }
     const reader = linkedReader(() => [m], async (method) => (method === 'projects.createPreview' ? { parent: '/srv', path: 7, error: null } : half))
-    const [project] = await find(reader, 'apps')
     const unreadable = { ok: false, said: { fact: 'unreadable', computer: m.name } }
-    expect(await reader.createSession(project!, {})).toEqual(unreadable)
+    expect(await reader.startAgent('m1', STARTED)).toEqual(unreadable)
     expect(await reader.createProject('m1', { name: 'x' })).toEqual(unreadable)
     expect(await reader.addProject('m1', '/srv/x')).toEqual(unreadable)
     expect(await reader.previewProject('m1', { name: 'x' })).toEqual(unreadable)

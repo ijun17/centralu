@@ -3,13 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
-import type { AgentAdapter, CreateSessionOpts, SessionToolCalls } from '../adapters/contract.js'
+import type { AgentAdapter, SessionToolCalls } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { COMMANDS } from '../tools/centralu-tool.js'
 import { servedTools } from '../tools/runner.js'
 import { shortId } from '../kernel/session-ref.js'
-import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -789,70 +788,6 @@ describe('after the control app was removed (#372)', () => {
     store.settings.setAppSetting('app:control:doc', doc)
     testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {})
     expect(store.settings.appSetting('app:control:doc')).toBe(doc)
-  })
-})
-
-describe('coordinator sessions an older build left — an ordinary session now (#80/#81, #372)', () => {
-  async function oldCoordinator(o: { name: string; memberSessionIds: string[]; roleAppend: string; appId?: string }): Promise<SessionInfo> {
-    const id = plantOldCoordinator(store, { ...o, tool: 'claude', externalId: 'ext-old-coordinator' })
-    const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
-    mgr = testHost(store, adapters, (e) => events.push(e))
-    rpc = createRpcHandler(mgr, adapters)
-    await rpc('agents.resumeSession', { sessionId: id })
-    return mgr.table.listSessions().find((s) => s.id === id)!
-  }
-
-  it('wakes with the session role, and no Centralu commands', async () => {
-    const p = await addProject()
-    const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-    const b = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-
-    const c = await oldCoordinator({ name: 'Coordinator', memberSessionIds: [a.id, b.id], roleAppend: 'Role text: filter what comes in' })
-    expect(c.kind).toBe('coordinator')
-    expect(c.scopeSessionIds).toEqual([a.id, b.id])
-    expect(adapter.lastOpts?.centraluTools?.role).toBe('session')
-    expect(mgr.tools.roleOf(c.id)).toBe('session')
-    expect((await mgr.assistantSlot.runCentraluTool(c.id, 'centralu', { action: 'list_projects' })).text).toMatch(/^No tool "centralu" in Centralu/)
-  })
-
-  it('survives a restart — kind is derived from sight relationships, and it wakes with the session role', async () => {
-    const p = await addProject()
-    const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-    const c = await oldCoordinator({ name: 'Surviving coordinator', memberSessionIds: [a.id], roleAppend: 'Pinned role' })
-
-    const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    const restarted = testHost(store, adapters, () => {})
-    const row = restarted.table.listSessions().find((x) => x.id === c.id)!
-    expect(row.kind).toBe('coordinator')
-    expect(row.scopeSessionIds).toEqual([a.id])
-    expect(row.name).toBe('Surviving coordinator')
-
-    adapter.lastOpts = null as CreateSessionOpts | null
-    await createRpcHandler(restarted, adapters)('agents.resumeSession', { sessionId: c.id })
-    expect(adapter.lastOpts?.centraluTools?.role).toBe('session')
-  })
-
-  it('a foreman the removed control app stood up loads as an ordinary coordinator (#372)', async () => {
-    const p = await addProject()
-    const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-    const c = await oldCoordinator({
-      name: 'Old task', memberSessionIds: [a.id], roleAppend: 'You are the foreman of the task', appId: 'control',
-    })
-
-    expect(c).toMatchObject({ kind: 'coordinator', appId: 'control', scopeSessionIds: [a.id], projectId: null })
-    expect(mgr.tools.roleOf(c.id)).toBe('session')
-    const list = await mgr.assistantSlot.runCentraluTool(c.id, 'sessions', { action: 'find' })
-    expect(list.text).toContain(shortId(a.id))
-  })
-
-  it('goes to the session archive like any other session', async () => {
-    const p = await addProject()
-    const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-    const c = await oldCoordinator({ name: 'Old task', memberSessionIds: [a.id], roleAppend: 'Role text', appId: 'control' })
-
-    await rpc('agents.deleteSession', { sessionId: c.id })
-    expect(mgr.table.listSessions().some((s) => s.id === c.id)).toBe(false)
-    expect(store.trash.trashedSession(c.id)?.session).toMatchObject({ kind: 'coordinator', scopeSessionIds: [a.id] })
   })
 })
 

@@ -5,7 +5,7 @@ import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
 import { useOpenInIde } from '../machines/remoteIde.js'
 import { useShortcut } from '../../app/shortcut.js'
-import { formatBytes } from '../../app/format.js'
+import { formatBytes, pathText } from '../../app/format.js'
 import { isPlainEnter } from '../../app/keys.js'
 import { Kbd } from '../../components/primitives.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
@@ -167,7 +167,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
     <section className="flex min-h-0 flex-1 flex-col" data-testid="code-viewer">
       <header className="flex h-[31px] shrink-0 items-center gap-2 border-b border-line px-3">
         <span className="font-mono truncate text-xs text-ink-muted" data-testid="viewer-path">
-          {path}
+          {pathText(path)}
         </span>
         {isMarkdown && (
           <ShowAs
@@ -225,7 +225,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
           {candidates.length > 0 && (
             <div className="mt-2" data-testid="viewer-candidates">
               <p className="text-xs text-ink-faint">
-                Files ending in <span className="font-mono text-ink-muted">{path}</span> — did you mean:
+                Files ending in <span className="font-mono text-ink-muted">{pathText(path)}</span> — did you mean:
               </p>
               <ul className="mt-1 flex flex-col gap-0.5">
                 {candidates.map((c) => (
@@ -240,7 +240,7 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
                       }}
                       className="font-mono rounded-md px-1 py-0.5 text-left text-xs text-ink underline decoration-ink-faint underline-offset-2 hover:decoration-ink"
                     >
-                      {c}
+                      {pathText(c)}
                     </button>
                   </li>
                 ))}

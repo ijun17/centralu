@@ -148,7 +148,7 @@ function SessionAsk({ session: { id, pendingApproval: approval, pendingQuestions
   const settled = useContext(RowsSettled)
   return (
     <>
-      {approval && <ApprovalCard sessionId={id} requestId={approval.requestId} detail={approval.detail} settled={settled} />}
+      {approval && <ApprovalCard key={approval.requestId} sessionId={id} requestId={approval.requestId} detail={approval.detail} settled={settled} />}
       {questions.map((q) => (
         <QuestionCard key={q.requestId} sessionId={id} requestId={q.requestId} questions={q.questions} />
       ))}

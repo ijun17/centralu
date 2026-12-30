@@ -1,4 +1,5 @@
 import { closingFiles, osPathBaseName, type MailItem } from '@cc/protocol/client'
+import { pathText } from '../../app/format.js'
 import { ChoiceList, type OwnRow } from '../../components/ChoiceList.js'
 import { choicesLabel } from './mailLabels.js'
 import { useMailPick } from './useMailPick.js'
@@ -8,7 +9,7 @@ export const answerIn = (mails: readonly MailItem[], askId: string): MailItem | 
 
 function ownWordsIn(answer: MailItem): string {
   const { text, attachments, secrets } = closingFiles(answer)
-  return text || [...secrets.map((s) => s.name), ...attachments.map((a) => osPathBaseName(a.path))].join(', ')
+  return text || [...secrets.map((s) => s.name), ...attachments.map((a) => pathText(osPathBaseName(a.path)))].join(', ')
 }
 
 export function MailChoices({ mail: m, open, answer, ownRow, className }: { mail: MailItem; open: boolean; answer: MailItem | null; ownRow?: OwnRow | undefined; className: string }) {
