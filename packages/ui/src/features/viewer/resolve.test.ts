@@ -31,6 +31,11 @@ describe('suffixMatches', () => {
     expect(suffixMatches(['deep/nest/x.ts', 'x.ts'], 'x.ts')[0]).toBe('x.ts')
   })
 
+  it('finds a file whichever way the letters of its name are stored and typed, and names it as stored (#3467)', () => {
+    const stored = ['deep/nest/회의록.md', '회의록.md'].map((path) => path.normalize('NFD'))
+    for (const form of ['NFC', 'NFD']) expect(suffixMatches(stored, '회의록.md'.normalize(form)), form).toEqual([stored[1], stored[0]])
+  })
+
   it('an empty value or an absolute path matches nothing — an empty tail would match every path', () => {
     expect(suffixMatches(files, '')).toEqual([])
     expect(suffixMatches(files, '/etc/passwd')).toEqual([])
