@@ -424,6 +424,29 @@ describe('worktree sessions', () => {
         expect(existsSync(s.worktree!.path)).toBe(true)
       })
 
+      it('starts in the new folder of the project, also while the old one is still there, for a session and its helper from before', async () => {
+        const s = (await wtRpc('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude' })) as SessionInfo
+        const helper = await wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', askedBy: s.id })
+        const inTree = await start('pr/stays')
+        const clone = join(root, 'clone')
+        git(root, 'clone', '-q', repo, clone)
+        const { path } = (await wtRpc('projects.setFolder', { projectId: project.id, path: clone })) as { path: string }
+        expect(path).not.toBe(repo)
+        expect([(await handedOff(s)).folder, (await handedOff(helper)).folder, (await handedOff(inTree)).folder]).toEqual([path, path, inTree.worktree!.path])
+        expect(existsSync(repo)).toBe(true)
+      })
+
+      it('starts in the new folder of a project that was itself a worktree of another one, where only the session of that worktree goes on', async () => {
+        const s = await start('pr/project')
+        const own = (await wtRpc('projects.add', { path: s.worktree!.path })) as { id: string; path: string }
+        await wtRpc('projects.setTrusted', { projectId: own.id, trusted: true })
+        const inIt = (await wtRpc('agents.createSession', { projectId: own.id, cwd: own.path, tool: 'claude' })) as SessionInfo
+        const clone = join(root, 'clone')
+        git(root, 'clone', '-q', repo, clone)
+        const { path } = (await wtRpc('projects.setFolder', { projectId: own.id, path: clone })) as { path: string }
+        expect([(await handedOff(inIt)).folder, (await handedOff(s)).folder]).toEqual([path, s.worktree!.path])
+      })
+
       it('starts in the folder of the project when the worktree is gone', async () => {
         const s = await start('pr/gone')
         rmSync(s.worktree!.path, { recursive: true, force: true })

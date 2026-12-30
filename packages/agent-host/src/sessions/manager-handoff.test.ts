@@ -8,6 +8,7 @@ import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
+import { wireHostMail } from './host-mail.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { SESSION_TEXTS } from './session-texts.test-helpers.js'
 import { canSymlink, itSymlink, linkDir } from '../link.test-helpers.js'
@@ -105,6 +106,18 @@ describe('the handoff lineage in a note (#1487)', () => {
     await store.trash.trashSession(mid.id, { projectId: p.id, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
     await store.trash.purgeSession(mid.id)
     expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orig.id, 'claude')).text).toContain(SESSION_TEXTS.lineage([orig.id]))
+  })
+
+  it('starts a session handed off by a window like one the person starts', async () => {
+    wireHostMail(mgr, store)
+    const p = await addProject()
+    const at = { projectId: p.id, cwd: p.path, tool: 'claude' as const }
+    const original = await mgr.starts.createSession({ ...at, fromHub: {}, startedByHub: { id: 'hub-1', name: 'Desk' }, level: 2 })
+    expect(mgr.table.sessionOf(original.id)).toMatchObject({ startedFromHub: true, level: 2 })
+    const started = (await rpc('agents.createSession', { ...at, handoff: { from: 'x', note: 'n', fromSessionId: original.id } })) as SessionInfo
+    expect(mgr.table.sessionOf(started.id).startedFromHub).toBeFalsy()
+    const { heir } = (await rpc('agents.handoff', { sessionId: original.id, tool: 'claude' })) as { heir: SessionInfo }
+    expect(mgr.table.sessionOf(heir.id).startedFromHub).toBe(true)
   })
 
   it('lets the Assistant hand to an Assistant only, from its own note folder, and nothing else with no project hand off', async () => {

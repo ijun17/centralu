@@ -10,7 +10,7 @@ import type { SessionWorktree } from './worktree/port.js'
 export type SessionAccessHost = Pick<SessionCore, 'meta' | 'starting' | 'store'> & Pick<SessionTable, 'sessionOf'>
 
 export type SessionAccessOwn = {
-  readonly worktree: Pick<SessionWorktree, 'worktrees'>
+  readonly worktree: Pick<SessionWorktree, 'folders' | 'worktrees'>
 }
 
 export type FolderUser = { id: string; name: string; real: string; project: boolean; projectId: string | null }
@@ -29,7 +29,7 @@ export class SessionAccess {
   }
 
   async heirFolder({ folder, worktree, projectId }: SessionInfo): Promise<{ cwd: string; inWorktree?: Worktree }> {
-    if (!folder || (await folderMissing(folder))) return { cwd: this.modules().projects.registry.cwdOf(projectId) }
+    if (!folder || this.own().worktree.folders.madeFor(folder)?.projectId !== projectId || (await folderMissing(folder))) return { cwd: this.modules().projects.registry.cwdOf(projectId) }
     return { cwd: folder, ...(worktree ? { inWorktree: worktree } : {}) }
   }
 

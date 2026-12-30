@@ -74,7 +74,6 @@ afterEach(() => {
 const flowOf = () => {
   const host = {
     meta,
-    linkedReader: () => null,
     sessionTexts: SESSION_TEXTS,
     sessionOf: (id: string) => {
       const m = meta.get(id)
