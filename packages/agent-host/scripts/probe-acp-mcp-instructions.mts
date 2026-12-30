@@ -97,4 +97,5 @@ async function probe(tool: string): Promise<void> {
   }
 }
 
+process.env.CC_DATA_DIR = mkdtempSync(join(tmpdir(), 'cc-acp-instructions-data-'))
 for (const tool of process.argv.slice(2).length ? process.argv.slice(2) : ['opencode']) await probe(tool)

@@ -2,15 +2,14 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execSync } from 'node:child_process'
-import { openHost, removeTemp } from './host-client.mjs'
+import { openHost } from './host-client.mjs'
 import { RpcMethods, type RpcMethodName } from '@cc/protocol'
 
 const cwd = mkdtempSync(join(tmpdir(), 'cc-schema-'))
 execSync('git init -q && git commit -q --allow-empty -m init', { cwd })
 writeFileSync(join(cwd, 'a.txt'), 'hello\n')
 
-const data = mkdtempSync(join(tmpdir(), 'cc-schema-data-'))
-const client = await openHost({ timeoutMs: 30000, env: { CC_DATA_DIR: data } })
+const client = await openHost({ timeoutMs: 30000 })
 const { call: rpc } = client
 
 const project = (await rpc('projects.add', { path: cwd })) as { id: string }
@@ -244,5 +243,4 @@ console.log('\n── Not checked, and why ──')
 for (const [m, why] of Object.entries(SKIP)) console.log(`  ${m}: ${why}`)
 
 await client.stop()
-removeTemp(data)
 process.exit(bad.length || failed.length ? 1 : 0)
