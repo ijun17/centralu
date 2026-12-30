@@ -154,12 +154,12 @@ export function scrub(frames: readonly Frame[], cwd: string, home: string = home
   }
   const placeholderId = (u: string): string => ids.get(`ses:${u}`) ?? (/^0{4}\d{4}-0000-4000-8000-/.test(u) ? u : `${numbered('uuid', u).padStart(8, '0')}-0000-4000-8000-${u.endsWith(CENTRALU_INPUT_MARK) ? CENTRALU_INPUT_MARK : numbered('tail', u).padStart(12, '0')}`)
   const places: ScrubPlaces = { cwd, home, ...rest, ...(rest.uuid ? {} : { uuid: placeholderId }) }
-  const claudeIds = (s: string): string =>
+  const claudeIds = (s: string, key = ''): string =>
     s
       .replace(UUID_ANYWHERE, (u) => placeholderId(u.toLowerCase()))
       .replace(/\btool_[A-Za-z0-9]{16,}/g, (t) => `tool_${numbered('tool', t).padStart(6, '0')}`)
       .replace(/\btoolu_\w+/g, (t) => `toolu_${numbered('toolu', t).padStart(6, '0')}`)
-      .replace(/^(msg|req|rs|call|fc|ws|resp)_\w+$/, (m, kind: string) => `${kind}_${numbered(kind, m).padStart(6, '0')}`)
+      .replace(/^(msg|req|rs|call|fc|ws|resp)_\w+$/, (m, kind: string) => (/ids?$/i.test(key) ? `${kind}_${numbered(kind, m).padStart(6, '0')}` : m))
       .replace(/\bhub-[0-9a-f]{8}\b/g, 'hub-00000001')
       .replace(/\bm_[0-9A-Z]{26}\b/g, (m) => `m_${numbered('mail', m).padStart(26, '0')}`)
   const sessionIds = (v: unknown): void => {
@@ -199,7 +199,7 @@ export function scrub(frames: readonly Frame[], cwd: string, home: string = home
       if (key === 'userAgent') return v.replace(/\([^)]*\d+\.\d+[^)]*; [\w-]+\)/, '(<os>; <arch>)')
       if (key === 'hostname') return '<host>'
       if (key === 'signature' && v.length > 40) return '<signature>'
-      const scrubbed = mcpNames(claudeIds(scrubPieces([v], places, key === 'partial_json')[0]!))
+      const scrubbed = mcpNames(claudeIds(scrubPieces([v], places, key === 'partial_json')[0]!, key))
       return cutText !== undefined && scrubbed.length > cutText ? `${scrubbed.slice(0, 200)}…<cut ${scrubbed.length - 200} characters>` : scrubbed
     }
     if (Array.isArray(v)) {
@@ -213,7 +213,7 @@ export function scrub(frames: readonly Frame[], cwd: string, home: string = home
           return i.scope === 'system' || typeof i.name !== 'string' ? walk(item) : { name: stable('skill', i.name), description: '', path: '<skill>', scope: i.scope, enabled: i.enabled, pluginId: null }
         })
       }
-      return v.map((x) => walk(x, key === 'user_message_uuids' ? key : undefined))
+      return v.map((x) => walk(x, /ids$/i.test(key ?? '') ? key : undefined))
     }
     if (v && typeof v === 'object') {
       const o = v as Record<string, unknown>

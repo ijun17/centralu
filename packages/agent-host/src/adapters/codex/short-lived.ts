@@ -1,5 +1,6 @@
 import { CLIENT_INFO } from '@cc/protocol'
 import { CodexClient, type CodexClientHandlers } from './client.js'
+import { answerCodexRequest } from './server-requests.js'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
 
 export type ShortLived = {
@@ -17,7 +18,7 @@ export async function withCodexClient<T>(opts: ShortLived, fn: (client: CodexCli
   let gone = () => {}
   const processGone = new Promise<void>((resolve) => (gone = resolve))
   const client = new CodexClient(
-    { onNotification: opts.onNotification ?? (() => {}), onServerRequest: (r) => client.respond(r.id, {}), onExit: () => gone() },
+    { onNotification: opts.onNotification ?? (() => {}), onServerRequest: (r) => answerCodexRequest(r, { sessionId: '', emit: () => {}, client, ownServer: false }), onExit: () => gone() },
     {
       cwd: opts.cwd,
       command: opts.command,

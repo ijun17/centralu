@@ -37,6 +37,11 @@ describe('a conversation read back from its load replay', () => {
     expect(words(read(replayed(ACP(`${dir}/resume.jsonl`))))).toEqual(['user: Remember the code word: pelican. Reply with exactly: noted', 'assistant: noted'])
   })
 
+  it('keeps a call that only its end reports, as OpenCode 1.2.10 replays a finished one', () => {
+    const end = { sessionUpdate: 'tool_call_update', toolCallId: 'c', status: 'completed', kind: 'execute', title: 'echo hi', rawInput: { command: 'echo hi' }, content: [{ type: 'content', content: { type: 'text', text: 'hi' } }] }
+    expect(words(read([user('go', 'u'), end, agent('done', 'a')]))).toEqual(['user: go', 'tool_call', 'tool_result:true', 'assistant: done'])
+  })
+
   it("the history recordings' (Grok and OpenCode): the line of a new process's load is the one the session sent", () => {
     for (const path of ['grok-1.0.106/history.jsonl', 'opencode-1.19.4/history.jsonl']) {
       expect(words(read(replayed(ACP(path)))), path).toEqual(['user: Reply with exactly: noted', 'assistant: noted'])

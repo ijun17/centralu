@@ -28,9 +28,11 @@ that a message's sender is not the person (one word before the sender's name, `a
 - **At most four tools, each `{action, args}`**: a tool's envelope costs more than its words, so a new operation is an
   action, never a new tool. A description names each action and its required arguments; the rest is read through
   `help`. Guard: `RESIDENT_BUDGET_CHARS` in `tools/runner.test.ts`.
-- **One system prompt, and the MCP server's instructions are empty**: one channel, said once, since some CLIs show a
-  server's instructions to no model. How to use a tool is in its description and answers, never in the prompt. Guard:
-  the Claude replay (`adapters/claude/replay.test.ts`) checks the instructions are empty.
+- **One text, once, in the agent's system channel**: the system prompt or developer instructions where the CLI takes
+  them, and the MCP server's instructions stay empty there. OpenCode takes a text only as a server's instructions, so for
+  it they hold the text; no agent gets it in a message. How to use a tool is in its description and answers, never in
+  this text. Guard: `adapters/contract/agent-text.test.ts`, `adapters/acp/session.test.ts`, and the Claude replay
+  (`adapters/claude/replay.test.ts`), which checks the instructions are empty.
 - **No listed aliases**: an old name fails as an unknown tool, with the tools the role has; a listed alias would ride in
   every request. The old names still taken, unlisted, are those that said "app" for a mini app: the tool `app`, the
   `centralu` commands such as `restart_app`, and the argument `app` with an old or a new name, which old conversations
@@ -38,8 +40,9 @@ that a message's sender is not the person (one word before the sender's name, `a
   the argument are taken.
   Guard: `tools/runner.test.ts`, `tools/centralu-tool.test.ts`.
 - **A resumed launch never passes less prompt**: a resumed Claude conversation
-  sends the prompt it recorded on its first request until it compacts, then the one its current launch passed.
-  UNGUARDED.
+  sends the prompt it recorded on its first request until it compacts, then the one its current launch passed, and a
+  resumed Codex thread keeps after a compaction only what its resume passed. Guard: `codex/thread-open.test.ts`,
+  `adapters/acp/session.test.ts`; Claude Code UNGUARDED.
 
 ## Writing rules
 

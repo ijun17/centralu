@@ -33,6 +33,30 @@ describe('a call that ended', () => {
   })
 })
 
+describe('a report on a call after its turn', () => {
+  const late = (fields: Record<string, unknown>) => {
+    const n = new AcpNormalizer('s')
+    const told = [
+      ...n.update(frame({ sessionUpdate: 'tool_call', toolCallId: 'c', title: 'Run', kind: 'execute', status: 'pending', rawInput: { command: 'ls' } })),
+      ...n.endTurn(),
+      ...n.update(frame({ sessionUpdate: 'tool_call_update', toolCallId: 'c', title: 'Run', kind: 'execute', rawInput: { command: 'ls' }, ...fields })),
+    ]
+    return told.filter((e) => e.type === 'tool_call' || e.type === 'tool_result' || e.type === 'tool_output_delta')
+  }
+  const content = [{ type: 'content', content: { type: 'text', text: 'a.ts' } }]
+
+  it.each([['completed', true], ['failed', false]])('that says %s gives the call’s card its result, and draws no second card (#3459)', (status, ok) => {
+    expect(late({ status, content })).toEqual([
+      expect.objectContaining({ type: 'tool_call', callId: 'c' }),
+      expect.objectContaining({ type: 'tool_result', callId: 'c', ok, output: 'a.ts' }),
+    ])
+  })
+
+  it('that says it still runs draws nothing', () => {
+    expect(late({ status: 'in_progress', content })).toEqual([expect.objectContaining({ type: 'tool_call', callId: 'c' })])
+  })
+})
+
 const LEAKED: Array<[string, string]> = [
   ['msg-1', 'The user wants me to remember a code word, run a command, then say done. Simple.</th'],
   ['msg-1', 'ink>'],

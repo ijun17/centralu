@@ -58,9 +58,10 @@ function centraluBridgeOf(opts: CreateSessionOpts): CreateSessionOpts['centraluB
   return opts.centraluTools ? (opts.centraluBridge ?? null) : null
 }
 
-export function acpMcpServers(opts: CreateSessionOpts): unknown[] {
+export function acpMcpServers(opts: CreateSessionOpts, channel?: AdapterCapabilities['instructionChannel']): unknown[] {
   const bridge = centraluBridgeOf(opts)
   if (!bridge) return []
+  const text = channel === 'server' ? agentTextOf(opts) : undefined
   return [
     {
       name: CENTRALU_MCP_NAME,
@@ -70,6 +71,7 @@ export function acpMcpServers(opts: CreateSessionOpts): unknown[] {
         { name: 'CC_HOST_URL', value: bridge.url },
         { name: 'CC_BRIDGE_TOKEN', value: bridge.token },
         { name: 'CC_SESSION_ID', value: opts.sessionId },
+        ...(text ? [{ name: 'CC_INSTRUCTIONS', value: text }] : []),
       ],
     },
   ]
@@ -173,7 +175,6 @@ class AcpWire implements ToolWire {
   private replay: ReplayedHistory | null = null
   private keptReplay: HistoryMessage[] | null = null
   private keeping: Promise<void> = Promise.resolve()
-  private lead: string | null = null
   private canClose = false
   private imagesInPrompt = false
   private readonly commandsRunning = new Set<string>()
@@ -363,7 +364,6 @@ class AcpWire implements ToolWire {
         const opened = OpenedSession.parse(await this.conn.request('session/new', base, 120_000))
         if (!opened.sessionId) throw new Error(`${this.label} opened a session without an id`)
         this.conversation = opened.sessionId
-        this.lead = this.deps.capabilities.instructionChannel === 'developer' ? null : (agentTextOf(this.opts, !!(this.opts.centraluTools && this.opts.centraluBridge)) ?? null)
         this.takeModels(opened)
         const { model, effort } = this.current
         if (model) {
@@ -394,7 +394,7 @@ class AcpWire implements ToolWire {
   }
 
   private mcpServers(): unknown[] {
-    return acpMcpServers(this.opts)
+    return acpMcpServers(this.opts, this.deps.capabilities.instructionChannel)
   }
 
   startTurn(input: TurnInput | null, core: RunningTurn): void {
@@ -441,8 +441,7 @@ class AcpWire implements ToolWire {
   private async prompt({ id, text, attachments }: TurnInput): Promise<void> {
     this.prompts.set(id, 'writing')
     while (this.settingsPending > 0) await this.settingsQueue
-    const given: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
-    const prompt: PromptBlock[] = this.lead ? [{ type: 'text', text: this.lead }, ...given] : given
+    const prompt: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
     if (!this.prompts.has(id) || this.conn.isClosed) return
     const opens = this.turn?.input?.id === id
     if (!opens && !this.askable(this.turn)) return void this.prompts.delete(id)
@@ -450,7 +449,6 @@ class AcpWire implements ToolWire {
     const takesOver = this.deps.shape?.joinedPromptTakesOver
     if (opens || !(steer || takesOver)) this.noteRead(id)
     if (takesOver || (steer && !opens)) this.prompts.set(id, 'unread')
-    this.lead = null
     const answered = (answer: unknown) => this.answered(id, answer)
     this.conn.ask('session/prompt', { sessionId: this.conversation, prompt, ...(steer ? { _meta: steer.meta(id) } : {}) }, NO_TIMEOUT_MS, { resolve: answered, reject: answered })
     if (opens && this.turn?.core.stopAsked) this.interrupt()

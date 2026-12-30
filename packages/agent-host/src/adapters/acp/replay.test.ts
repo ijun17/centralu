@@ -425,11 +425,11 @@ for (const dir of readdirSync(RECORDINGS)) {
         const { events, sent } = await replay(dir, name)
         const created = sent.find((f) => f.method === 'session/new') as { params: { mcpServers: { name: string; env: { name: string; value: string }[] }[]; _meta?: { rules?: string } } }
         expect(created.params.mcpServers.map((m) => m.name)).toEqual(['centralu'])
-        expect(created.params.mcpServers[0]!.env.map((e) => e.name).sort()).toEqual(['CC_BRIDGE_TOKEN', 'CC_HOST_URL', 'CC_SESSION_ID'])
+        const { CC_INSTRUCTIONS: onServer, ...env } = Object.fromEntries(created.params.mcpServers[0]!.env.map((e) => [e.name, e.value]))
+        expect(Object.keys(env).sort()).toEqual(['CC_BRIDGE_TOKEN', 'CC_HOST_URL', 'CC_SESSION_ID'])
         const [prompt] = sent.filter((f) => f.method === 'session/prompt') as { params: { prompt: { text?: string }[] } }[]
-        const texts = prompt!.params.prompt.map((p) => p.text)
-        if (recorded.textInRules) expect([created.params._meta?.rules, texts.includes(SHARED_PROMPT)]).toEqual([SHARED_PROMPT, false])
-        else expect(texts[0]).toBe(SHARED_PROMPT)
+        expect([created.params._meta?.rules, onServer]).toEqual(recorded.textInRules ? [SHARED_PROMPT, undefined] : [undefined, SHARED_PROMPT])
+        expect(prompt!.params.prompt.map((p) => p.text)).not.toContain(SHARED_PROMPT)
         expect(of(events, 'approval_request')).toEqual([])
         const calls = of(events, 'tool_call')
         expect(calls.map((c) => c.summary.tool.replace(/^centralu[_-]/, ''))).toEqual(

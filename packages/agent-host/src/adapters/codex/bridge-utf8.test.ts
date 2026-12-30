@@ -63,8 +63,8 @@ describe('the Codex bridge reading its stdin', () => {
   }, 20_000 * SLOW)
 })
 
-async function initializeResult(instructions: string): Promise<Record<string, unknown>> {
-  const env: NodeJS.ProcessEnv = { ...process.env, CC_HOST_URL: 'ws://127.0.0.1:9', CC_BRIDGE_TOKEN: 't', CC_SESSION_ID: 's1', CC_BRIDGE_INSTRUCTIONS: instructions }
+async function initializeResult(instructions?: string): Promise<Record<string, unknown>> {
+  const env: NodeJS.ProcessEnv = { ...process.env, CC_HOST_URL: 'ws://127.0.0.1:9', CC_BRIDGE_TOKEN: 't', CC_SESSION_ID: 's1', CC_INSTRUCTIONS: instructions }
   child = spawn(process.execPath, [bridgePath()], { env })
   const stdout = child.stdout
   const answer = new Promise<Record<string, unknown>>((resolve) => {
@@ -82,9 +82,9 @@ async function initializeResult(instructions: string): Promise<Record<string, un
 }
 
 describe("the bridge's initialize answer", () => {
-  it('carries no instructions, even when the environment holds the variable that once carried them', async () => {
-    const result = await initializeResult('Use mail to reach the parent.')
-    expect(result).toMatchObject({ serverInfo: { name: 'centralu' }, capabilities: { tools: {} } })
-    expect(result).not.toHaveProperty('instructions')
+  it('carries the instructions it was started with, and none when it was started with none', async () => {
+    const told = await initializeResult('Use mail to reach the parent.')
+    expect(told).toMatchObject({ serverInfo: { name: 'centralu' }, capabilities: { tools: {} }, instructions: 'Use mail to reach the parent.' })
+    expect(await initializeResult()).not.toHaveProperty('instructions')
   }, 10_000 * SLOW)
 })

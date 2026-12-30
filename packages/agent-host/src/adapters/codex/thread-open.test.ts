@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resumeThreadParams } from './thread-open.js'
+import { resumeThreadParams, startThreadParams } from './thread-open.js'
 
 const opts = { sessionId: 's1', cwd: '/work/moved-here', resumeExternalId: 'ext-1' }
 
@@ -15,6 +15,12 @@ describe('thread/resume params', () => {
   it('carry the model shown, so an imported thread does not run on the model it was created with, and none when none is recorded (#1369)', () => {
     expect(resumeThreadParams({ ...opts, model: 'gpt-x' }, {}, {}).model).toBe('gpt-x')
     expect(resumeThreadParams(opts, {}, {})).not.toHaveProperty('model')
+  })
+
+  it('carry the text a new thread is told, as Codex drops it at a compaction of a resumed thread that was given none (#2949)', () => {
+    const told = { ...opts, systemPromptAppend: 'A role.' }
+    expect(resumeThreadParams(told, {}, {}).developerInstructions).toBe('A role.')
+    expect(resumeThreadParams(told, {}, {}).developerInstructions).toBe(startThreadParams(told, {}, {}).developerInstructions)
   })
 
   it('carry the reasoning-summary switch and the verbosity, which turn/start has no place for, so a wake does not reset them (#54)', () => {
