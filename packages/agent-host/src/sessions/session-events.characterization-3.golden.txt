@@ -283,6 +283,7 @@ turnContinue.hold({"error":{"code":"adapter_crashed","message":"gone","retryable
 turnContinue.observe({"error":{"code":"adapter_crashed","message":"gone","retryable":false},"sessionId":"id3","type":"error"})
 hostCards.queued({"error":{"code":"adapter_crashed","message":"gone","retryable":false},"sessionId":"id3","type":"error"})
 restartPolicy.endingSaid({"error":{"code":"adapter_crashed","message":"gone","retryable":false},"sessionId":"id3","type":"error"})
+store.messages.openCalls("id3")
 interruptions.trackInterruption({"error":{"code":"adapter_crashed","message":"gone","retryable":false},"sessionId":"id3","type":"error"}, "<session id3 error {\"context\":null,\"externalId\":\"ext-3\",\"interruption\":null}>", false)
 turnContinue.armAfter({"error":{"code":"adapter_crashed","message":"gone","retryable":false},"sessionId":"id3","type":"error"}, "<session id3 error {\"context\":null,\"externalId\":\"ext-3\",\"interruption\":null}>", false)
 store.messages.openCalls("id3")

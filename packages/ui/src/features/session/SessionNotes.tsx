@@ -161,7 +161,7 @@ export function DormantNote({ session, note }: { session: SessionSummary; note: 
             Retry
           </Button>
         )}
-        {kind === 'project' && project && <ChooseFolderButton project={project} onChosen={toMessageBox} />}
+        {kind === 'project' && project && <ChooseFolderButton project={project} onDone={toMessageBox} />}
         {(kind === 'folder' || kind === 'conversation') && !barred && <HandoffButton session={session} />}
       </div>
     </Surface>

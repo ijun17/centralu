@@ -174,7 +174,7 @@ describe('a streaming message is stored as a single row (#66)', () => {
     await new Promise((r) => setTimeout(r, 0))
 
     const rows = store.messages.loadMessages(s.id, 50)
-    expect(rows.map((r) => r.kind)).toEqual(['text', 'tool_call', 'text'])
+    expect(rows.map((r) => r.kind)).toEqual(['text', 'tool_call', 'text', 'tool_result'])
     expect((await store.messages.searchMessages('먼저 살펴보고')).length).toBe(1)
   })
 

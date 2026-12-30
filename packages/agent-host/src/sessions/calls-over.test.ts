@@ -33,7 +33,6 @@ describe('what the host takes for the end of a call (#3426)', () => {
 
   it.each<[string, (id: string) => NormalizedEvent]>([
     ['is complete', (sessionId) => ({ type: 'turn_complete', sessionId })],
-    ['reached a limit', (sessionId) => ({ type: 'limit_reached', sessionId, resumeAt: null }) as unknown as NormalizedEvent],
     ['failed', (sessionId) => ({ type: 'error', sessionId, error: { code: 'internal', message: 'no', retryable: true } })],
   ])('a turn that %s closes the call it leaves, and not one that a running background task names', async (_how, end) => {
     const w = await open()
@@ -41,6 +40,15 @@ describe('what the host takes for the end of a call (#3426)', () => {
     expect(callsOf(w.events)).toEqual(['kept runs', 'left runs', `left ${CUT}`, END])
     w.emits({ type: 'tool_result', sessionId: w.id, callId: 'kept', ok: true, summary: 'report' })
     expect(w.calls().filter((c) => c.startsWith('kept'))).toEqual(['kept runs', 'kept done'])
+    await w.mgr.tenure.disposeAll()
+  })
+
+  it('a limit told in the middle of a turn closes nothing, and the end of that turn closes what began after it too', async () => {
+    const w = await open()
+    w.emits(call(w.id, 'before'), { type: 'limit_reached', sessionId: w.id }, call(w.id, 'after'))
+    expect(w.calls()).toEqual(['before runs', 'after runs'])
+    w.emits({ type: 'error', sessionId: w.id, error: { code: 'internal', message: 'You reached your limit', retryable: true } })
+    expect(w.calls()).toEqual(['before runs', 'after runs', `before ${CUT}`, `after ${CUT}`])
     await w.mgr.tenure.disposeAll()
   })
 

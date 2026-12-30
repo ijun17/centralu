@@ -11,7 +11,7 @@ import type { SessionRecord } from './session-record.js'
 import type { SessionCards } from './cards/port.js'
 import type { BackgroundTask, Interruption, NormalizedEvent, SessionInfo, SessionState, TurnBy, TurnWho } from '@cc/protocol'
 import { TurnStarts, type InputSource } from './turn-starts.js'
-import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, cardOrTurn, closesCard, needsAnswer, nextContext, nextStateFor, opensCard, statesTurn, streamRowKind, transition, type LiveStateFields, newInputId } from '@cc/protocol'
+import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, cardOrTurn, closesCard, needsAnswer, nextContext, nextStateFor, opensCard, statesTurn, streamRowKind, type LiveStateFields, newInputId } from '@cc/protocol'
 import { withAttachmentPaths, type SessionHandle } from '../adapters/contract.js'
 import { isCommand } from '../adapters/session-kit.js'
 import { gitHeadSha } from '../dev-services/git.js'
@@ -220,8 +220,8 @@ export class SessionEvents {
   }
 
   private endsCalls(e: NormalizedEvent): void {
-    const m = e.sessionId ? this.host.meta.get(e.sessionId) : undefined
-    if (m && inTurn(m.state) && !inTurn(transition(m.state, e).state)) this.callsOver(m.id, m.backgroundTasks)
+    const next = nextStateFor(e)
+    if (e.sessionId && next && next !== 'limited' && !inTurn(next)) this.callsOver(e.sessionId, this.host.meta.get(e.sessionId)?.backgroundTasks)
   }
 
   callsOver(sessionId: string, goOn: readonly BackgroundTask[] = []): void {
