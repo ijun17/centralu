@@ -6,11 +6,13 @@ import type { SessionCore, SessionTable } from './session-core.js'
 import type { SessionsModules } from './other-modules.js'
 import type { SessionWorktree } from './worktree/port.js'
 
-export type SessionAccessHost = Pick<SessionCore, 'meta' | 'starting'> & Pick<SessionTable, 'sessionOf'>
+export type SessionAccessHost = Pick<SessionCore, 'meta' | 'starting' | 'store'> & Pick<SessionTable, 'sessionOf'>
 
 export type SessionAccessOwn = {
   readonly worktree: Pick<SessionWorktree, 'worktrees'>
 }
+
+export type FolderUser = { id: string; name: string; real: string; project: boolean; projectId: string | null }
 
 const worktreeGoing = () => rpcError('The session worktree is being removed')
 
@@ -25,12 +27,19 @@ export class SessionAccess {
     return m.folder ?? this.modules().projects.registry.cwdOf(m.projectId)
   }
 
-  sessionsInside(folder: string): string[] {
-    const { meta, starting } = this.host
+  folderUsers(): FolderUser[] {
+    const { meta, starting, store } = this.host
+    const there = [...meta.values()].map((s) => ({ id: s.id, name: s.name, cwd: s.folder, project: false, projectId: s.projectId }))
+    const coming = [...starting].filter(([id, s]) => !s.ended && !meta.has(id)).map(([id, s]) => ({ id, name: s.row?.name ?? 'New session', cwd: s.cwd, project: false, projectId: s.projectId ?? null }))
+    const projects = store.projects.listProjects().map((p) => ({ id: p.id, name: p.name, cwd: p.path, project: true, projectId: null }))
+    return [...there, ...coming, ...projects].flatMap(({ cwd, ...user }) => (cwd ? [{ ...user, real: canonicalPath(cwd) }] : []))
+  }
+
+  usersInside(folder: string, except?: string, users: readonly FolderUser[] = this.folderUsers()): FolderUser[] {
+    const { paths } = realOs()
     const root = canonicalPath(folder)
-    const there = [...meta.values()].map((s) => ({ name: s.name, cwd: s.folder }))
-    const coming = [...starting].filter(([id, s]) => !s.ended && !meta.has(id)).map(([, s]) => ({ name: s.row?.name ?? 'New session', cwd: s.cwd }))
-    return [...there, ...coming].filter(({ cwd }) => !!cwd && realOs().paths.inside(root, canonicalPath(cwd))).map((s) => s.name)
+    const own = paths.path.basename(folder)
+    return users.filter((u) => u.id !== except && !(u.project && u.id === own) && paths.inside(root, u.real))
   }
 
   notBeingRemoved(sessionId: string): void {

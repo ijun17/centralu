@@ -346,7 +346,6 @@ export class Router {
   }
 
   private partOf(m: RoutedMachine, method: RpcMethodName, params: unknown, ctx?: CallContext): Promise<unknown> {
-    if (method === 'trash.empty') return callOn(m, method, params, ctx)
     const read = readForMerge(m, method, params, ctx)
     return method === 'reports.list' && ctx?.window ? this.reportsSoon(m, read) : read
   }
@@ -397,10 +396,6 @@ export class Router {
     }
     if (method === 'trash.list' && isObj(out) && Array.isArray(out.sessions)) out = { ...out, sessions: newestBy(out.sessions, 'deletedAt') }
     if (method === 'reports.list' && Array.isArray(out)) out = newestBy(out, 'modifiedAt')
-    if (method === 'trash.empty' && missed.length && isObj(out)) {
-      const failed = Array.isArray(out.failed) ? out.failed : []
-      out = { ...out, failed: [...failed, ...missed.map((m) => ({ sessionId: m.id, name: m.name, error: 'this machine could not be reached, so its archived sessions were not deleted' }))] }
-    }
     if ((method === 'trash.list' || method === 'subagents.usage') && missed.length && isObj(out)) {
       out = { ...out, unreached: missed.map((m) => ({ machineId: m.id, name: m.name })) }
     }
@@ -442,15 +437,6 @@ function combine(method: RpcMethodName, acc: unknown, r: unknown, q: Qualifier):
       const a = isObj(acc) ? acc : { sessions: [] }
       const b = isObj(r) ? r : { sessions: [] }
       return { ...a, sessions: [...list(a.sessions), ...list(b.sessions).map((t) => q.subagentSteps(t))] }
-    }
-    case 'trash.empty': {
-      const a = isObj(acc) ? acc : { purged: 0, failed: [] }
-      const b = isObj(r) ? r : { purged: 0, failed: [] }
-      return {
-        ...a,
-        purged: (typeof a.purged === 'number' ? a.purged : 0) + (typeof b.purged === 'number' ? b.purged : 0),
-        failed: [...list(a.failed), ...list(b.failed).map((f) => (isObj(f) ? { ...f, sessionId: q.maybeId(f.sessionId) } : f))],
-      }
     }
     default:
       return acc

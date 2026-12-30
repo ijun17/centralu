@@ -23,6 +23,7 @@ import {
   TrashedSession,
   TrashedSubagentSteps,
   UpdateSettingsResult,
+  WorktreeEnd,
 } from '../sessions.js'
 
 const CannotOpen = z.enum(['conversation', 'folder']).optional().catch(undefined)
@@ -37,7 +38,7 @@ export const sessionsResults = {
   'agents.interrupt': z.object({ ok: z.literal(true) }),
   'agents.stopBackgroundTask': z.object({ ok: z.literal(true) }),
   'agents.clearBackgroundTasks': z.object({ ok: z.literal(true) }),
-  'agents.deleteSession': z.object({ ok: z.literal(true) }),
+  'agents.deleteSession': WorktreeEnd,
   'agents.archiveIfAtRest': z.union([
     z.object({ archived: z.literal(true) }),
     z.object({ archived: z.literal(false), asks: z.array(z.string()) }),
@@ -77,6 +78,8 @@ export const sessionsResults = {
       changedFiles: z.number(),
       more: z.boolean().optional(),
       unknown: z.boolean().optional(),
+      commits: z.object({ count: z.number(), on: z.enum(['no_remote', 'no_branch']) }).optional().catch(undefined),
+      stays: z.string().max(1000).optional().catch(undefined),
     })
     .nullable(),
   'agents.restartSession': z.object({
@@ -175,8 +178,5 @@ export const sessionsResults = {
   'subagents.trash': z.object({ steps: z.number(), bytes: z.number() }),
   'trash.restoreSubagentSteps': z.object({ ok: z.literal(true) }),
   'trash.purgeSubagentSteps': z.object({ ok: z.literal(true) }),
-  'trash.empty': z.object({
-    purged: z.number(),
-    failed: z.array(z.object({ sessionId: z.string(), name: z.string(), error: z.string() })),
-  }),
+  'trash.deleteWorktree': WorktreeEnd,
 } as const

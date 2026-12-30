@@ -3,6 +3,7 @@ import type {
   ToolName,
   RpcResult,
   SessionInfo,
+  WorktreeChoice,
 } from '@cc/protocol/client'
 import type {
   SessionSummary,
@@ -41,8 +42,8 @@ export type SessionsSlice = {
     },
   ): Promise<SessionInfo>
   restartSession(sessionId: string): Promise<boolean>
-  deleteSession(sessionId: string, deleteWorktree?: boolean, deleteExternal?: boolean): Promise<void>
-  archiveSession(sessionId: string, deleteWorktree: boolean, deleteExternal: boolean): Promise<string[] | null>
+  deleteSession(sessionId: string, worktree: WorktreeChoice | undefined, deleteExternal: boolean): Promise<void>
+  archiveSession(sessionId: string, worktree: WorktreeChoice | undefined, deleteExternal: boolean): Promise<string[] | null>
   handoffSession(
     sessionId: string,
     opts: { tool: ToolName; deleteOld: boolean },

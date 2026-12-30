@@ -876,12 +876,11 @@ describe('the hub router', () => {
         })
       })
 
-      it('ends every other merged read of a window before the window’s own limit, and leaves an agent’s reads and a write their time', async () => {
+      it('ends every other merged read of a window before the window’s own limit, and leaves an agent’s reads their time', async () => {
         const reads = ['messages.search', 'trash.list', 'subagents.usage', 'reports.list']
         const { router, m1 } = rig()
-        for (const method of [...reads, 'trash.empty']) await router.handle(method, {}, window)
+        for (const method of reads) await router.handle(method, {}, window)
         for (const method of reads) expect(m1.timeouts[method], method).toBeLessThan(DEFAULT_CALL_BUDGET_MS)
-        expect(m1.timeouts['trash.empty']).toBe(DEFAULT_CALL_BUDGET_MS)
         const agent = rig()
         const lists = ['sessions.list', 'projects.list', 'apps.list']
         for (const method of lists) agent.localAnswers[method] = []
@@ -911,19 +910,6 @@ describe('the hub router', () => {
       m1.answers['trash.list'] = { sessions: [], bytes: 5 }
       m2.answers['trash.list'] = { sessions: [], bytes: 7 }
       expect(await router.handle('trash.list', {})).toEqual({ sessions: [], bytes: 12 })
-    })
-
-    it('names each machine it could not empty the trash of among what failed', async () => {
-      const { router, localAnswers, m1, m2 } = rig()
-      localAnswers['trash.empty'] = { purged: 1, failed: [] }
-      m1.reachable = false
-      m2.answers['trash.empty'] = new Error('dropped')
-      const r = (await router.handle('trash.empty', {})) as { purged: number; failed: { sessionId: string; name: string; error: string }[] }
-      expect(r.purged).toBe(1)
-      expect(r.failed).toEqual([
-        { sessionId: 'm1', name: 'Machine m1', error: expect.stringContaining('could not be reached') },
-        { sessionId: 'm2', name: 'Machine m2', error: expect.stringContaining('could not be reached') },
-      ])
     })
 
     it('splits the project order per machine', async () => {

@@ -574,7 +574,7 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
 
   it('archives it, its file kept, when the adapter has no delete for it: the dialog never offered it (decision 43)', async () => {
     const { m, s } = await setupWith(new FakeAdapter())
-    await m.archive.trash.trashSession(s.id, false, true)
+    await m.archive.trash.trashSession(s.id, undefined, true)
     expect(m.table.listSessions().some((x) => x.id === s.id)).toBe(false)
     expect(store.trash.trashedSession(s.id)?.record.removeExternal).toBe(false)
   })
@@ -582,7 +582,7 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
   it('is listed as going with the archived copy only while a tool here can delete it (decision 43)', async () => {
     const a = new ExternallyDeletableAdapter()
     const { m, r, s } = await setupWith(a)
-    await m.archive.trash.trashSession(s.id, false, true)
+    await m.archive.trash.trashSession(s.id, undefined, true)
     const listed = async () => ((await r('trash.list', {})) as { sessions: { id: string; conversationFile: string }[] }).sessions.find((x) => x.id === s.id)?.conversationFile
     expect(await listed()).toBe('remove')
     Object.assign(a, { deleteExternalConversation: undefined })

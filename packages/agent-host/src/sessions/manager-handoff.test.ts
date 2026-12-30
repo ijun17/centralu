@@ -175,7 +175,7 @@ describe("a handoff note does not race its reader (#106)", () => {
     await mgr.archive.trash.trashSession(other.id)
 
     const claimed = store.handoffs.handoffPredecessors.bind(store.handoffs)
-    let trashing: Promise<void> | undefined
+    let trashing: Promise<unknown> | undefined
     const spy = vi.spyOn(store.handoffs, 'handoffPredecessors').mockImplementation(() => {
       trashing ??= mgr.archive.trash.trashSession(handing.id)
       return claimed()

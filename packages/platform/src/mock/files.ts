@@ -10,7 +10,6 @@ export class FilesMock {
   readonly memoryFs = new MemoryFs()
   watchedDirs = new Map<string, string[]>()
   readonly trashed: string[] = []
-  readonly trashedProjects: string[] = []
   readonly revealed: string[] = []
   readonly revealedImages: string[] = []
   readonly revealedMessageFiles: { sessionId: string; path: string }[] = []
@@ -47,15 +46,10 @@ export class FilesMock {
     importFile: async ({ toDir, name, dataBase64 }) => this.memoryFs.importFile(toDir, name, dataBase64),
   }
 
-  readonly desktopFiles: Pick<DesktopFilesPort, 'trash' | 'trashProjectFolder' | 'revealMessageImage' | 'revealMessageFile' | 'reveal'> = {
+  readonly desktopFiles: Pick<DesktopFilesPort, 'trash' | 'revealMessageImage' | 'revealMessageFile' | 'reveal'> = {
     trash: async (_projectId: string, path: string) => {
       this.memoryFs.trash(path)
       this.trashed.push(path)
-      return { supported: true }
-    },
-    trashProjectFolder: async (projectId: string) => {
-      this.memoryFs.trash('.')
-      this.trashedProjects.push(projectId)
       return { supported: true }
     },
     revealMessageImage: async (file: string) => {

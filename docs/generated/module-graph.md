@@ -123,7 +123,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | sessions | 1 |
 | preferences | window | 1 |
 | projects | base/kernel | 18 |
-| projects | base/lifecycle | 5 |
+| projects | base/lifecycle | 6 |
 | projects | base/link | 2 |
 | projects | base/os | 22 |
 | projects | base/store | 1 |
@@ -164,14 +164,14 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | sessions/context | 9 |
 | sessions | sessions/handoff | 6 |
 | sessions | sessions/remote | 6 |
-| sessions | sessions/worktree | 7 |
+| sessions | sessions/worktree | 9 |
 | sessions | updates | 4 |
 | sessions | usage | 1 |
 | sessions | window | 2 |
 | sessions/archive | base/kernel | 11 |
 | sessions/archive | base/lifecycle | 1 |
 | sessions/archive | base/link | 2 |
-| sessions/archive | base/os | 5 |
+| sessions/archive | base/os | 4 |
 | sessions/archive | base/store | 1 |
 | sessions/archive | miniapps/main | 1 |
 | sessions/archive | sessions | 19 |
@@ -199,16 +199,16 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/handoff | base/link | 2 |
 | sessions/handoff | mail | 1 |
 | sessions/handoff | sessions | 23 |
-| sessions/remote | base/kernel | 14 |
+| sessions/remote | base/kernel | 15 |
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 4 |
 | sessions/remote | projects | 2 |
 | sessions/remote | sessions | 33 |
-| sessions/worktree | base/kernel | 4 |
+| sessions/worktree | base/kernel | 8 |
 | sessions/worktree | base/lifecycle | 5 |
 | sessions/worktree | base/link | 2 |
-| sessions/worktree | base/os | 19 |
-| sessions/worktree | sessions | 16 |
+| sessions/worktree | base/os | 26 |
+| sessions/worktree | sessions | 17 |
 | terminal | base/kernel | 4 |
 | terminal | base/lifecycle | 1 |
 | terminal | base/link | 2 |
@@ -382,7 +382,7 @@ other's port is no cycle.
 | sessions | sessions/context port | 9 |
 | sessions | sessions/handoff port | 7 |
 | sessions | sessions/remote port | 6 |
-| sessions | sessions/worktree port | 6 |
+| sessions | sessions/worktree port | 9 |
 | sessions | updates port | 4 |
 | sessions | usage port | 1 |
 | sessions | window | 5 |
@@ -395,7 +395,7 @@ other's port is no cycle.
 | sessions/context port | sessions | 10 |
 | sessions/handoff port | sessions | 6 |
 | sessions/remote port | sessions | 8 |
-| sessions/worktree port | sessions | 3 |
+| sessions/worktree port | sessions | 4 |
 | terminal | projects port | 1 |
 | terminal | terminal port | 1 |
 | terminal | updates port | 2 |

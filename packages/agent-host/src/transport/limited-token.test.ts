@@ -93,7 +93,7 @@ const ORCHESTRATION: [string, unknown][] = [
 
 const REFUSED: [string, unknown, string][] = [
   ['trash.purge', { sessionId: 'm1.s1' }, 'asks'],
-  ['trash.empty', {}, 'asks'],
+  ['trash.deleteWorktree', { sessionId: 's1' }, 'asks'],
   ['trash.purgeRuns', { runIds: ['r1'] }, 'asks'],
   ['trash.purgeSubagentSteps', { sessionId: 's1' }, 'asks'],
   ['agents.deleteSession', { sessionId: 's1' }, 'asks'],

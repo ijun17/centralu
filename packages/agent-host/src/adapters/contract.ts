@@ -193,6 +193,7 @@ export interface AgentAdapter {
   folderRecords?(): ToolRecords
 
   deleteExternalConversation?(externalId: string, cwd: string): Promise<void>
+  canDeleteConversations?(): boolean
   readExternalHistory?(externalId: string, cwd: string, limit: number): Promise<HistoryMessage[]>
 
   listUsage?(): Promise<LimitsAnswer>

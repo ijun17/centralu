@@ -28,6 +28,7 @@ export function putInOrder<T extends { id: string }>(items: readonly T[], ordere
 
 export class ProjectsMock {
   folderTrash: { folder: 'trashed' } | { folder: 'stayed'; reason: string } = { folder: 'trashed' }
+  readonly trashedProjects: string[] = []
   takenPaths = new Set<string>()
   readonly createProjectCalls: { name: string; parent?: string; machine?: string | null; source?: GitSource }[] = []
   nextCloneError: string | null = null
@@ -130,6 +131,7 @@ export class ProjectsMock {
       }
       this.projectStore.list.splice(at, 1)
       this.gridMock.gridPanels = this.gridMock.gridPanels.filter((p) => !(p.kind === 'app' && p.projectId === projectId))
+      if (deleteFiles && this.folderTrash.folder === 'trashed') this.trashedProjects.push(projectId)
       return deleteFiles ? { ok: true as const, ...this.folderTrash } : { ok: true as const }
     },
     deleteOutlook: async () => ({ folder: 'stays' as const }),

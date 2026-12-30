@@ -12,7 +12,7 @@ import {
 import { MAIL_SECRET_FILE, MAIL_SECRET_MAX_CHARS, SIGN_IN_KEY_MAX_CHARS } from '../files.js'
 import { machineParam } from '../machine-fields.js'
 import { CreateSessionParams, StartForHubParams, UpdateSettingsParams } from '../session-params.js'
-import { StoredMessage, SUBAGENT_STEPS_PAGE } from '../sessions.js'
+import { StoredMessage, SUBAGENT_STEPS_PAGE, WorktreeChoice } from '../sessions.js'
 
 export const sessionsParams = {
   'agents.createSession': CreateSessionParams,
@@ -40,7 +40,8 @@ export const sessionsParams = {
   'agents.clearBackgroundTasks': z.object({ sessionId: SessionId }),
   'agents.deleteSession': z.object({
     sessionId: SessionId,
-    deleteWorktree: z.boolean().default(false),
+    worktree: WorktreeChoice.optional(),
+    deleteWorktree: z.boolean().optional(),
     deleteExternal: z.boolean().default(false),
   }),
   'agents.archiveIfAtRest': z.object({
@@ -147,5 +148,5 @@ export const sessionsParams = {
   'subagents.trash': z.object({ sessionId: SessionId }),
   'trash.restoreSubagentSteps': z.object({ sessionId: SessionId }),
   'trash.purgeSubagentSteps': z.object({ sessionId: SessionId, upTo: z.number() }),
-  'trash.empty': z.object({}),
+  'trash.deleteWorktree': z.object({ sessionId: SessionId }),
 } as const

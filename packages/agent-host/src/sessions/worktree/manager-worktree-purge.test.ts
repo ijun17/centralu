@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { SessionInfo, ToolName, TrashedSession } from '@cc/protocol'
+import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { worktreeRecoveryDir } from './worktree-recovery.js'
 import { testHost } from '../../test-host.js'
@@ -77,13 +77,12 @@ describe('worktree sessions: deletion and recovery', () => {
       const dir = await archivedWithSnapshot(s)
       const recoveryModule = await import('./worktree-recovery.js')
       const cleanup = vi.spyOn(recoveryModule, 'stageWorktreeRecoveryRemoval').mockRejectedValueOnce(new Error('cannot remove recovery files'))
-      const result = await wtMgr.archive.trash.emptyTrash()
-      expect(result.purged).toBe(0)
-      expect(result.failed[0]!.error).toContain('cannot remove recovery files')
+      await expect(wtMgr.archive.purgeSession(s.id)).rejects.toThrow('cannot remove recovery files')
       expect(store.trash.isTrashed(s.id)).toBe(true)
       expect(existsSync(dir)).toBe(true)
       cleanup.mockRestore()
-      expect(await wtMgr.archive.trash.emptyTrash()).toEqual({ purged: 1, failed: [] })
+      await wtMgr.archive.purgeSession(s.id)
+      expect(store.trash.isTrashed(s.id)).toBe(false)
     })
 
     it('keeps the recovery files and the session archive entry when the database step of a purge fails (#647)', async () => {
@@ -95,7 +94,7 @@ describe('worktree sessions: deletion and recovery', () => {
       expect(store.trash.isTrashed(s.id)).toBe(true)
       expect(existsSync(dir)).toBe(true)
       expect((await wtMgr.archive.archived()).sessions.find((t) => t.id === s.id)!.bytes).toBeGreaterThan(100)
-      expect(await wtMgr.archive.trash.emptyTrash()).toEqual({ purged: 1, failed: [] })
+      await wtMgr.archive.purgeSession(s.id)
       expect(existsSync(worktreeRecoveryDir(s.id))).toBe(false)
     })
 
@@ -220,11 +219,10 @@ describe('worktree sessions: deletion and recovery', () => {
     const clone = join(root, 'clone')
     execFileSync('git', ['clone', '-q', repo, clone], { cwd: root })
     await wtRpc('projects.setFolder', { projectId: project.id, path: clone })
-    await wtRpc('agents.deleteSession', { sessionId: s.id, deleteWorktree: true })
-    await wtMgr.archive.purgeSession(s.id)
+    expect(await wtRpc('agents.deleteSession', { sessionId: s.id, worktree: 'delete' })).toEqual({ ok: true, folder: 'deleted' })
     expect(existsSync(path)).toBe(false)
     expect(execFileSync('git', ['worktree', 'list'], { cwd: repo, encoding: 'utf8' })).not.toContain(s.worktree!.branch)
-    expect(store.trash.isTrashed(s.id)).toBe(false)
+    expect(store.trash.isTrashed(s.id)).toBe(true)
   })
 
   it('a session with an unmerged worktree child can be deleted, and the child stays with its worktree', async () => {
@@ -233,19 +231,10 @@ describe('worktree sessions: deletion and recovery', () => {
       projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat/pin', askedBy: parent.id,
     })
     writeFileSync(join(worked.worktree!.path, 'w.txt'), 'x\n')
-    await expect(wtMgr.archive.trash.trashSession(parent.id)).resolves.toBeUndefined()
+    await expect(wtMgr.archive.trash.trashSession(parent.id)).resolves.toBeNull()
     const left = wtMgr.table.listSessions().find((x) => x.id === worked.id)!
     expect(left.askedBy).toBe(parent.id)
     expect(existsSync(join(worked.worktree!.path, 'w.txt'))).toBe(true)
-  })
-
-  it('the default when deleting is to leave the worktree', async () => {
-    const s = await create(true)
-    const path = s.worktree!.path
-
-    await wtRpc('agents.deleteSession', { sessionId: s.id })
-
-    expect(existsSync(path)).toBe(true)
   })
 
   it('a manager given no worktree root makes its worktrees in the data folder, not the home folder (#2344)', async () => {
@@ -266,7 +255,7 @@ describe('worktree sessions: deletion and recovery', () => {
   it('the sweep removes the session folders a worktree removal left part way, and keeps every other (#2344)', async () => {
     const live = await create(true)
     const archived = await create(true)
-    await wtRpc('agents.deleteSession', { sessionId: archived.id })
+    await wtRpc('agents.deleteSession', { sessionId: archived.id, worktree: 'keep' })
     const dir = join(wtRoot, project.id)
     const partWay = join(dir, randomUUID())
     let deep = join(partWay, 'node_modules')
@@ -303,68 +292,6 @@ describe('worktree sessions: deletion and recovery', () => {
     expect(existsSync(partWay)).toBe(false)
     const kept = [live.worktree!.path, archived.worktree!.path, listed, listedNoGit, other, workedIn, movedInto, ownGit, unknownProject]
     expect(kept.filter((p) => !existsSync(p))).toEqual([])
-  })
-
-  it('a worktree chosen for deletion stays registered while in the session archive and goes, changes and all, when purged', async () => {
-    const s = await create(true)
-    const path = s.worktree!.path
-    writeFileSync(join(path, 'a.txt'), 'not committed yet\n')
-
-    await wtRpc('agents.deleteSession', { sessionId: s.id, deleteWorktree: true })
-    expect(readFileSync(join(path, 'a.txt'), 'utf8')).toBe('not committed yet\n')
-    expect(execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf8' })).not.toMatch(/prunable/)
-    const listedWorktree = async () => ((await wtRpc('trash.list', {})) as { sessions: TrashedSession[] }).sessions.find((x) => x.id === s.id)!.worktree
-    expect(await listedWorktree()).toEqual({ path, branch: s.worktree!.branch, remove: true })
-    renameSync(path, `${path}-elsewhere`)
-    expect(await listedWorktree()).toBeNull()
-    renameSync(`${path}-elsewhere`, path)
-
-    await wtRpc('trash.purge', { sessionId: s.id })
-    expect(existsSync(path)).toBe(false)
-  })
-
-  it('a worktree that cannot be removed keeps its session archive entry, named in what failed, and goes on a later try', async () => {
-    const s = await create(true)
-    const path = s.worktree!.path
-    await wtRpc('agents.deleteSession', { sessionId: s.id, deleteWorktree: true })
-    execFileSync('git', ['worktree', 'lock', path], { cwd: repo })
-
-    const r = (await wtRpc('trash.empty', {})) as { purged: number; failed: { sessionId: string; error: string }[] }
-    expect(r.purged).toBe(0)
-    expect(r.failed).toEqual([{ sessionId: s.id, name: expect.any(String), error: expect.stringContaining(`Could not remove the worktree at ${path}`) }])
-    expect(existsSync(path)).toBe(true)
-    expect(store.trash.trashedSession(s.id)).not.toBeNull()
-    await expect(wtRpc('trash.purge', { sessionId: s.id })).rejects.toThrow(/Could not remove the worktree at .*locked/)
-
-    execFileSync('git', ['worktree', 'unlock', path], { cwd: repo })
-    await wtRpc('trash.purge', { sessionId: s.id })
-    expect(existsSync(path)).toBe(false)
-    expect(store.trash.trashedSession(s.id)).toBeNull()
-  })
-
-  it('a worktree whose project folder moved says to delete it by hand, and goes once that is done', async () => {
-    const s = await create(true)
-    const path = s.worktree!.path
-    await wtRpc('agents.deleteSession', { sessionId: s.id, deleteWorktree: true })
-    const moved = `${repo}-moved`
-    renameSync(repo, moved)
-    try {
-      const refused = wtRpc('trash.purge', { sessionId: s.id })
-      await expect(refused).rejects.toThrow(`The project folder ${repo} is not there any more (moved or deleted), so git cannot remove its worktree at ${path}. It stays in the session archive: delete that folder yourself, then delete this entry again.`)
-      rmSync(path, { recursive: true, force: true })
-      await wtRpc('trash.purge', { sessionId: s.id })
-      expect(store.trash.trashedSession(s.id)).toBeNull()
-    } finally {
-      renameSync(moved, repo)
-    }
-  })
-
-  it('a worktree folder already gone does not hold the purge', async () => {
-    const s = await create(true)
-    await wtRpc('agents.deleteSession', { sessionId: s.id, deleteWorktree: true })
-    rmSync(s.worktree!.path, { recursive: true, force: true })
-    await wtRpc('trash.purge', { sessionId: s.id })
-    expect(store.trash.trashedSession(s.id)).toBeNull()
   })
 
   it('asking for status gives what is needed to decide whether deleting is safe', async () => {
@@ -418,7 +345,7 @@ describe('after the worktree manager (#561 part 3)', () => {
     expect(await m2.assistantSlot.runCentraluTool(OLD_MGR, 'propose_worktree_session', { branch: 'feat/x' })).toMatchObject({ isError: true, text: expect.stringMatching(/^No tool "propose_worktree_session"/) })
     expect((await m2.projects.registry.listProjects()).find((x) => x.id === p.id)?.worktreeManager?.baseBranch).toBe('main')
 
-    await expect(m2.archive.trash.trashSession(OLD_MGR)).resolves.toBeUndefined()
+    await expect(m2.archive.trash.trashSession(OLD_MGR)).resolves.toBeNull()
     expect(m2.table.listSessions().some((s) => s.id === WT_A)).toBe(true)
   })
 

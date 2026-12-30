@@ -104,6 +104,8 @@ export class GrokAdapter extends AcpAdapter {
     super(profile, spawn)
   }
 
+  canDeleteConversations = () => findGrok(realOs()) !== null
+
   deleteExternalConversation(externalId: string): Promise<void> {
     return deleteGrokConversation(externalId, async (args) => {
       const l = findGrok(realOs())

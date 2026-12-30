@@ -55,11 +55,9 @@ export class HostRequests {
     const p = asObj(params)
     switch (method) {
       case 'trash.purge':
-        return this.viaTrash(method, from, signal, { action: 'delete', sessionId: str(p.sessionId), what: 'session' }, () => ({ ok: true }))
+        return this.viaTrash(method, from, signal, str(p.sessionId), 'session')
       case 'trash.purgeSubagentSteps':
-        return this.viaTrash(method, from, signal, { action: 'delete', sessionId: str(p.sessionId), what: 'steps' }, () => ({ ok: true }))
-      case 'trash.empty':
-        return this.viaTrash(method, from, signal, { action: 'empty' }, (purged, text, failed) => ({ purged, failed, text }))
+        return this.viaTrash(method, from, signal, str(p.sessionId), 'steps')
       default:
         return this.generic(method, params, from, signal)
     }
@@ -122,43 +120,20 @@ export class HostRequests {
     return null
   }
 
-  private async viaTrash(
-    method: string,
-    from: RequestFrom,
-    signal: AbortSignal,
-    req: { action: 'delete'; sessionId: string; what: 'session' | 'steps' } | { action: 'empty' },
-    result: (purged: number, text: string, failed: { sessionId: string; name: string; error: string }[]) => unknown,
-  ): Promise<unknown> {
+  private async viaTrash(method: string, from: RequestFrom, signal: AbortSignal, sessionId: string, what: 'session' | 'steps'): Promise<{ ok: true }> {
     const asked: Ended[] = []
-    let purged = 0
-    const failed: { sessionId: string; name: string; error: string }[] = []
-    const names = new Map<string, string>()
     const asker = async (_caller: string, detail: { raw: string }, cardSignal?: AbortSignal): Promise<HostAskAnswer> => {
       const answer = await this.card(method, detail.raw, from, cardSignal ?? signal)
       asked.push(answer)
       return answer.decision
     }
-    const flow = this.deps.trashFlow(asker, async (m, p) => {
-      try {
-        const r = await this.deps.rpc(m, p)
-        if (m === 'trash.list') for (const row of listed(r)) names.set(row.id, row.name)
-        if (m === 'trash.purge') purged++
-        return r
-      } catch (e) {
-        if (m === 'trash.purge') {
-          const sessionId = str(asObj(p).sessionId)
-          failed.push({ sessionId, name: names.get(sessionId) ?? sessionId, error: e instanceof Error ? e.message : String(e) })
-        }
-        throw e
-      }
-    })
-    const answer = await (req.action === 'delete' ? flow.deleteArchived('', req.sessionId, req.what, signal) : flow.emptyArchive('', signal))
+    const answer = await this.deps.trashFlow(asker, (m, p) => this.deps.rpc(m, p)).deleteArchived('', sessionId, what, signal)
     if (!answer.ok) {
       const ended = asked.at(-1)
       if (ended && (ended.outcome === 'too_many_requests' || ended.outcome === 'no_window')) throw unanswered(method, ended.outcome)
       throw rpcError(answer.error, 'internal', { data: { refused: ended && ended.decision !== 'allow' ? refusalOf(ended.outcome) : 'not_done' } })
     }
-    return result(purged, answer.text, failed)
+    return { ok: true }
   }
 
   private card(method: string, question: string, from: RequestFrom, signal: AbortSignal): Promise<Ended> {
@@ -196,15 +171,6 @@ export class HostRequests {
 function refusalOf(outcome: Ended['outcome']): RequestRefusal {
   if (outcome === 'too_many_requests' || outcome === 'no_window') return outcome
   return outcome === 'denied' ? 'denied' : outcome === 'expired' ? 'expired' : 'withdrawn'
-}
-
-function listed(r: unknown): { id: string; name: string }[] {
-  const sessions = asObj(r).sessions
-  if (!Array.isArray(sessions)) return []
-  return sessions.flatMap((row: unknown) => {
-    const f = asObj(row)
-    return typeof f.id === 'string' && typeof f.name === 'string' ? [{ id: f.id, name: f.name }] : []
-  })
 }
 
 function refused(why: RequestRefusal, message: string): Error {

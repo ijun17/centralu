@@ -350,7 +350,7 @@ describe('sidebar folding (#205)', () => {
     expect([...(folds(mock) ?? [])].sort()).toEqual([a.id, c.id].sort())
   })
 
-  it('deleting a project with its folder trashes the folder through its own door, then removes the project', async () => {
+  it('deleting a project with its folder removes the project and has the host move its folder', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/trash-whole')
     await useStore.getState().attach(mock)
@@ -1206,7 +1206,7 @@ describe('back and forward between screens (#374)', () => {
     st().focusSession('nav-a')
     st().focusSession('nav-b')
     st().focusSession('nav-c')
-    await st().deleteSession('nav-b')
+    await st().deleteSession('nav-b', 'keep', false)
     st().focusSession('nav-c')
     st().goBack()
     expect(st().focusedSessionId).toBe('nav-a')

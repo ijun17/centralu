@@ -3,9 +3,9 @@ import type { ProjectInfo } from '@cc/protocol'
 import { errorMessage, gitSourceError } from '@cc/protocol'
 import type { SessionCore } from '../sessions/port.js'
 import { removeData } from '../dev-services/data-folder.js'
-import { gitValidBranchName, gitWorktreeDirty, gitWorktreeList, uncommittedWork, UNPUBLISHED_UNKNOWN } from '../dev-services/git-worktree.js'
+import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { runGit } from '../dev-services/git-exec.js'
-import { canonicalPath, canonicalPathLater } from '../dev-services/path-guard.js'
+import { canonicalPath } from '../dev-services/path-guard.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { isUuid } from '../kernel/uuid.js'
 import { realOs } from '../os/real.js'
@@ -66,12 +66,12 @@ function keepSettings({ store }: PlaceHost, id: string, { trunk, settings }: Pla
   store.projects.setWorktreeSetup(id, settings.worktreeSetup)
 }
 
-export async function sweepUnfinishedPlaces(host: Pick<PlaceHost, 'store' | 'worktreeRoot'>, stopping: AbortSignal): Promise<void> {
+export async function sweepUnfinishedPlaces(host: Pick<PlaceHost, 'store' | 'worktreeRoot'>, deletePlace: (id: string) => Promise<void>, stopping: AbortSignal): Promise<void> {
   const unfinished = host.store.projects.unfinishedPlaces().filter(isUuid)
-  const sweep = async (folder: string, why: string, removed: () => void) => {
+  const sweep = async (folder: string, why: string, removed: () => void | Promise<void>) => {
     try {
       if (!(await removedBeforeStop(folder, stopping))) return
-      removed()
+      await removed()
       console.error(`[projects] removed ${folder}: ${why}`)
     } catch (e) {
       console.error(`[projects] ${folder} stays for now, ${why}: ${errorMessage(e)}`)
@@ -84,7 +84,8 @@ export async function sweepUnfinishedPlaces(host: Pick<PlaceHost, 'store' | 'wor
     throw e
   })
   for (const name of names) {
-    if (name.startsWith('.gone-') && isUuid(name.slice('.gone-'.length))) await sweep(realOs().paths.path.join(places, name), 'a place left part way through its removal', () => {})
+    const id = name.startsWith('.gone-') ? name.slice('.gone-'.length) : ''
+    if (isUuid(id)) await sweep(realOs().paths.path.join(places, name), 'its removal was cut off part way', async () => (host.store.projects.placeOf(id) ? deletePlace(id) : undefined))
   }
 }
 
@@ -102,72 +103,14 @@ async function removedBeforeStop(folder: string, stopping: AbortSignal): Promise
   }
 }
 
-export type SettleHost = Pick<SessionCore, 'emit' | 'meta' | 'starting' | 'store'> & { readonly worktreeRoot: string }
-
-export type Settled = 'gone' | 'kept' | 'left'
-
-type Release = <T>(projectId: string, during: () => Promise<T>) => Promise<T>
-
-type SettleOps = { deleteProject: (id: string) => Promise<void>; release: Release; stopping: AbortSignal }
-
-function foldersInUse(host: SettleHost): string[] {
-  const stored = host.store.sessions.folders().flatMap((s) => (s.cwd && host.meta.has(s.id) ? [s.cwd] : []))
-  return [...new Set([...stored, ...[...host.starting.values()].map((s) => s.cwd)])]
-}
-
-export const realFoldersInUse = (host: SettleHost): Promise<string[]> => Promise.all(foldersInUse(host).map(canonicalPathLater))
-
-export async function settlePlace(host: SettleHost, ops: SettleOps, id: string, inUse?: readonly string[]): Promise<Settled> {
-  const inProject = () => [...host.meta.values(), ...host.starting.values()].some((s) => s.projectId === id)
-  if (inProject()) return 'left'
-  const path = host.store.projects.listProjects().find((p) => p.id === id)?.path
-  if (!path || !inPlaceFolder(host, id, path)) return 'left'
-  const folder = canonicalPath(path)
-  const holds = (real: readonly string[]) => real.some((used) => realOs().paths.inside(folder, used))
-  const held = () => holds(foldersInUse(host).map(canonicalPath))
-  const occupied = () => inProject() || held()
-  if ((!inUse || holds(inUse)) && held()) return 'left'
-  if (!host.store.projects.placeOf(id)) console.error(`[projects] settling ${path} as the place it was made as: an earlier build kept it as a project of this machine`)
-  const work = realOs().files.existsSync(path) ? await workIn(path) : null
-  if (work ? inProject() : occupied()) return 'left'
-  if (work) {
-    console.error(`[projects] kept the place ${path} for now: no session is in it any more, but it ${work}; it is settled again at the next start`)
-    return 'kept'
-  }
-  const aside = goneFolder(host, id)
-  return ops.release(id, async () => {
-    if (realOs().files.existsSync(placeFolder(host, id))) {
-      const move = await moveAside(placeFolder(host, id), aside, () => !occupied() && !ops.stopping.aborted, ops.stopping)
-      if (!move) return 'left'
-      if (!move.moved) {
-        console.error(`[projects] the place ${placeFolder(host, id)} stays for now: it could not be moved (${errorMessage(move.error)})`)
-        return 'kept'
-      }
-      if (occupied()) {
-        const back = await moveAside(aside, placeFolder(host, id), () => true)
-        if (back && !back.moved) console.error(`[projects] the place ${placeFolder(host, id)} is at ${aside} and could not be moved back (${errorMessage(back.error)})`)
-        return 'left'
-      }
-    } else if (occupied()) return 'left'
-    await ops.deleteProject(id)
-    const removed = await removedBeforeStop(aside, ops.stopping)
-    console.error(`[projects] removed the place ${placeFolder(host, id)}: no session is in it any more, and nothing in it was unsaved${removed ? '' : `; the rest of ${aside} goes at the next start`}`)
-    return 'gone'
-  })
-}
-
 const PLACE_MOVE_WAITS_MS: readonly number[] = [0, 2000, 4000]
 
 export type MoveAside = { moved: true } | { moved: false; error: unknown }
 
-export const moveAside = (from: string, to: string, mayTry: () => boolean, stopping?: AbortSignal, waits?: readonly number[]): Promise<MoveAside | null> =>
-  whileHeld(() => realOs().files.promises.rename(from, to), mayTry, stopping, waits)
-
-export async function whileHeld(op: () => Promise<void>, mayTry: () => boolean, stopping?: AbortSignal, waits: readonly number[] = PLACE_MOVE_WAITS_MS): Promise<MoveAside | null> {
+export async function whileHeld(op: () => Promise<void>, stopping?: AbortSignal, waits: readonly number[] = PLACE_MOVE_WAITS_MS): Promise<MoveAside | null> {
   let error: unknown = null
   for (const ms of waits) {
     if (ms && !(await sleep(ms, stopping).then(() => true, () => false))) return null
-    if (!mayTry()) return null
     try {
       await op()
       return { moved: true }
@@ -179,19 +122,9 @@ export async function whileHeld(op: () => Promise<void>, mayTry: () => boolean, 
   return { moved: false, error }
 }
 
-const goneFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string): string => realOs().paths.path.join(host.worktreeRoot, 'places', `.gone-${id}`)
+export const asideFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string): string => realOs().paths.path.join(host.worktreeRoot, 'places', `.aside-${id}`)
 
-async function workIn(path: string): Promise<string | null> {
-  const uncommitted = uncommittedWork(await gitWorktreeDirty(path))
-  if (uncommitted) return uncommitted
-  const worktrees = await gitWorktreeList(path).catch(() => null)
-  if (!worktrees) return 'may hold a worktree (it could not be told)'
-  const other = worktrees.find((w) => !w.main && realOs().files.existsSync(w.path))
-  if (other) return `has a worktree at ${other.path}`
-  const unpublished = Number((await runGit(path, ['rev-list', '--count', '--all', '--not', '--remotes']).catch(() => '')).trim() || NaN)
-  if (!Number.isFinite(unpublished)) return UNPUBLISHED_UNKNOWN
-  return unpublished > 0 ? `has ${unpublished} commit${unpublished === 1 ? '' : 's'} that no remote has` : null
-}
+export const goneFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string): string => realOs().paths.path.join(host.worktreeRoot, 'places', `.gone-${id}`)
 
 const placeFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string): string => realOs().paths.path.join(host.worktreeRoot, 'places', id)
 

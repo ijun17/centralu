@@ -212,13 +212,9 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
     const platform = get().platform
     const machine = get().projects[projectId]?.machine
     if (!platform || !get().projects[projectId]) return
-    if (deleteFiles && !machine) {
-      const r = await platform.desktopFiles.trashProjectFolder(projectId)
-      if (!r.supported) throw new Error(r.reason ?? 'This build cannot delete files')
-    }
-    const removed = await platform.projects.delete({ projectId, ...(machine && deleteFiles ? { deleteFiles: true } : {}) })
-    if (machine && removed.folder === 'stayed') {
-      set({ toast: `The project is deleted, but its folder stayed on ${machineNameOf(get().machines, machine)}: ${removed.reason ?? 'it could not be moved'}.` })
+    const removed = await platform.projects.delete({ projectId, ...(deleteFiles ? { deleteFiles: true } : {}) })
+    if (removed.folder === 'stayed') {
+      set({ toast: `The project is deleted, but its folder stayed${machine ? ` on ${machineNameOf(get().machines, machine)}` : ''}: ${removed.reason ?? 'it could not be moved'}.` })
     }
     set((s) => {
       const projects = omitKey(s.projects, projectId)

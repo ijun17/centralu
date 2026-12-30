@@ -1,3 +1,4 @@
+import type { WorktreeChoice } from '@cc/protocol'
 import type { ChangeAsker } from '../change-card.js'
 import type { ArchiveHere } from '../ports.js'
 import type { WindowRpc } from '../window-rpc.js'
@@ -12,7 +13,7 @@ export type { ArchiveTexts, EmptyFailure, HousekeepingFlow, HousekeepingMethod, 
 export type ArchiveCommands = Pick<TrashFlow, 'list' | 'restoreSteps' | 'archiveSteps' | 'deleteArchived' | 'emptyArchive'>
 
 export type SessionArchive = {
-  archive(sessionId: string): Promise<ArchiveHere>
+  archive(sessionId: string, worktree?: WorktreeChoice): Promise<ArchiveHere>
   purgeSession(sessionId: string): Promise<void>
   archived(): ReturnType<SessionTrash['listTrash']>
   star(sessionId: string, on: boolean): void
@@ -22,8 +23,8 @@ export type SessionArchive = {
     | 'archiveBusy'
     | 'archiveIfAtRest'
     | 'archiveLosses'
+    | 'deleteWorktree'
     | 'deletingConversation'
-    | 'emptyTrash'
     | 'keptByStar'
     | 'purgeSubagentSteps'
     | 'purgeTrashedRuns'

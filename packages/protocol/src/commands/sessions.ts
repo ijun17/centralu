@@ -170,6 +170,15 @@ export type StoredMessage = z.infer<typeof StoredMessage>
 
 export const SUBAGENT_STEPS_PAGE = 500
 
+export const WorktreeChoice = z.enum(['delete', 'keep'])
+export type WorktreeChoice = z.infer<typeof WorktreeChoice>
+
+export const WorktreeEnd = z.object({
+  ok: z.literal(true),
+  folder: z.enum(['deleted', 'stayed']).optional().catch(undefined),
+  reason: z.string().max(1000).optional().catch(undefined),
+})
+
 export const TrashedSession = z.object({
   id: SessionId,
   name: z.string(),

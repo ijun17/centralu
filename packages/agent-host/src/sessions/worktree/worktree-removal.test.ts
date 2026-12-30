@@ -23,6 +23,12 @@ async function withConversation(remove: () => Promise<void>): Promise<SessionInf
   return s
 }
 const archive = (s: SessionInfo, chosen = {}) => wtRpc('agents.deleteSession', { sessionId: s.id, ...chosen })
+const markedByAnEarlierBuild = async (s: SessionInfo, chosen = {}) => {
+  const move = store.trash.moveToTrash.bind(store.trash)
+  const marking = vi.spyOn(store.trash, 'moveToTrash').mockImplementationOnce((id, record) => move(id, { ...record, removeWorktree: true }))
+  await archive(s, { worktree: 'keep', ...chosen })
+  marking.mockRestore()
+}
 const purge = (s: SessionInfo) => wtRpc('trash.purge', { sessionId: s.id })
 const madeFolder = () => join(wtRoot, project.id, readdirSync(join(wtRoot, project.id))[0]!)
 
@@ -44,15 +50,16 @@ async function hanging(begin: () => Promise<unknown>): Promise<() => Promise<unk
 }
 
 function atFirstDeletion(folder: () => string, run: (folder: string) => Promise<unknown>): () => number {
-  const rm = realOs().files.promises.rm
+  const files = realOs().files.promises
+  const { rm, rename } = files
   let ran = 0
-  vi.spyOn(realOs().files.promises, 'rm').mockImplementation(async (target, o) => {
-    if (ran === 0 && [folder(), realpathNativeSync(folder())].some((at) => realOs().paths.inside(at, String(target)))) {
-      ran++
-      await run(folder())
-    }
-    return rm(target, o)
-  })
+  const first = async (target: unknown) => {
+    if (ran > 0 || ![folder(), realpathNativeSync(folder())].some((at) => realOs().paths.inside(at, String(target)))) return
+    ran++
+    await run(folder())
+  }
+  vi.spyOn(files, 'rm').mockImplementation(async (target, o) => (await first(target), rm(target, o)))
+  vi.spyOn(files, 'rename').mockImplementation(async (from, to) => (await first(from), rename(from, to)))
   return () => ran
 }
 
@@ -69,33 +76,31 @@ describe('a removal of a worktree folder (#3206)', () => {
     ['in it', (path) => path],
     ['in a folder below it', (path) => join(path, 'packages', 'one')],
     ['in it through a link', linked],
-  ])('is refused for good and all while another session works %s: nothing is deleted, and it goes once that session is archived', async (_where, folderOf) => {
+  ])('leaves the folder while another session works %s, and it goes with that session', async (_where, folderOf) => {
     const forgotten = vi.fn(async () => {})
     const s = await withConversation(forgotten)
     const path = s.worktree!.path
     const at = folderOf(path)
     const helper = await helperIn(at)
-    await archive(s, { deleteWorktree: true, deleteExternal: true })
+    await markedByAnEarlierBuild(s, { deleteExternal: true })
 
-    await expect(purge(s)).rejects.toThrow(`Could not remove the worktree at ${path}: it has "helper" working in it. It stays in the session archive. Once that session is archived too, you can delete this entry again; that also deletes any uncommitted files in the folder.`)
+    await purge(s)
 
     expect(readFileSync(join(at, 'unsaved.txt'), 'utf8')).toBe('only here\n')
     expect(readFileSync(join(path, 'a.txt'), 'utf8')).toBe('hello\n')
-    expect(store.trash.isTrashed(s.id)).toBe(true)
-    expect(forgotten).not.toHaveBeenCalled()
+    expect([store.trash.isTrashed(s.id), forgotten.mock.calls.length]).toEqual([false, 1])
 
-    await archive(helper)
-    await purge(s)
-    expect([existsSync(path), store.trash.isTrashed(s.id), forgotten.mock.calls.length]).toEqual([false, false, 1])
+    expect(await archive(helper, { worktree: 'delete' })).toEqual({ ok: true, folder: 'deleted' })
+    expect(existsSync(path)).toBe(false)
   })
 
-  it('is refused while a session is still starting in it', async () => {
+  it('leaves the folder while a session is still starting in it', async () => {
     const s = await create(true)
     const path = s.worktree!.path
     const answer = await hanging(() => startIn(path))
-    await archive(s, { deleteWorktree: true })
+    await markedByAnEarlierBuild(s)
 
-    await expect(purge(s)).rejects.toThrow('it has "New session" working in it')
+    await purge(s)
     expect(existsSync(join(path, 'a.txt'))).toBe(true)
     await answer()
   })
@@ -103,42 +108,25 @@ describe('a removal of a worktree folder (#3206)', () => {
   it('to free its branch is refused while a session is still starting in it', async () => {
     const s = await onBranch('taken')
     const answer = await hanging(() => startIn(s.worktree!.path))
-    await archive(s)
+    await archive(s, { worktree: 'keep' })
 
     await expect(onBranch('taken')).rejects.toThrow('which has "New session" working in it. Nothing was removed: start on another branch.')
     expect(existsSync(join(s.worktree!.path, 'a.txt'))).toBe(true)
     await answer()
   })
 
-  it('does not stop the archive from being emptied: the refused one is listed, the next one goes', async () => {
-    const [kept, goes] = [await create(true), await create(true)]
-    await helperIn(kept.worktree!.path)
-    for (const s of [kept, goes]) await archive(s, { deleteWorktree: true })
-
-    expect(await wtRpc('trash.empty', {})).toEqual({
-      purged: 1,
-      failed: [{ sessionId: kept.id, name: kept.name, error: expect.stringContaining('it has "helper" working in it') }],
-    })
-    expect([kept, goes].map((s) => existsSync(join(s.worktree!.path, 'a.txt')))).toEqual([true, false])
-  })
-
   it('names every session in it', async () => {
     const s = await create(true)
     for (const name of ['one', 'two']) wtMgr.sessionSettings.rename((await startIn(s.worktree!.path)).id, name)
-    await archive(s, { deleteWorktree: true })
+    await markedByAnEarlierBuild(s)
 
-    await expect(purge(s)).rejects.toThrow('it has "one", "two" working in it. It stays in the session archive. Once those sessions are archived too, you can delete this entry again; that also deletes any uncommitted files in the folder.')
+    expect(await wtRpc('trash.deleteWorktree', { sessionId: s.id })).toEqual({ ok: true, folder: 'stayed', reason: '“one”, “two” work in it' })
   })
 
   const removals: [string, () => Promise<{ folder: () => string; remove: () => Promise<unknown>; host?: TestHost }>][] = [
-    ['of an archived session', async () => {
-      const s = await create(true)
-      await archive(s, { deleteWorktree: true })
-      return { folder: () => s.worktree!.path, remove: () => purge(s) }
-    }],
     ['to free its branch', async () => {
       const s = await onBranch('taken')
-      await archive(s)
+      await archive(s, { worktree: 'keep' })
       return { folder: () => s.worktree!.path, remove: () => onBranch('taken') }
     }],
     ['of a session that never started', async () => {
@@ -168,7 +156,7 @@ describe('a removal of a worktree folder (#3206)', () => {
 
   it('that fails lets the folder go again', async () => {
     const s = await create(true)
-    await archive(s, { deleteWorktree: true })
+    await markedByAnEarlierBuild(s)
     git(repo, 'worktree', 'lock', s.worktree!.path)
 
     await expect(purge(s)).rejects.toThrow(/locked/)
@@ -179,7 +167,7 @@ describe('a removal of a worktree folder (#3206)', () => {
   it('that fails leaves the conversation too, and both go once the cause is fixed (#3276)', async () => {
     const forgotten = vi.fn(async () => {})
     const s = await withConversation(forgotten)
-    await archive(s, { deleteWorktree: true, deleteExternal: true })
+    await markedByAnEarlierBuild(s, { deleteExternal: true })
     git(repo, 'worktree', 'lock', s.worktree!.path)
 
     await expect(purge(s)).rejects.toThrow(/locked/)
@@ -193,9 +181,9 @@ describe('a removal of a worktree folder (#3206)', () => {
   it('is not in the way of the entry when only the conversation could not go: a second try finishes it (#3276)', async () => {
     const forgotten = vi.fn(async () => {}).mockRejectedValueOnce(new Error('the tool does not answer'))
     const s = await withConversation(forgotten)
-    await archive(s, { deleteWorktree: true, deleteExternal: true })
+    await markedByAnEarlierBuild(s, { deleteExternal: true })
 
-    await expect(purge(s)).rejects.toThrow(`The worktree at ${s.worktree!.path} is deleted, but the conversation is not: the tool does not answer. This entry stays in the session archive; delete it again to finish.`)
+    await expect(purge(s)).rejects.toThrow('the tool does not answer')
     expect([existsSync(s.worktree!.path), await wtRpc('trash.list', {})]).toMatchObject([false, { sessions: [{ id: s.id, worktree: null, conversationFile: 'remove' }] }])
 
     await purge(s)
@@ -205,7 +193,7 @@ describe('a removal of a worktree folder (#3206)', () => {
   it('leaves the conversation to a session that is starting on it (#3276)', async () => {
     const forgotten = vi.fn(async () => {})
     const s = await withConversation(forgotten)
-    await archive(s, { deleteWorktree: true, deleteExternal: true })
+    await markedByAnEarlierBuild(s, { deleteExternal: true })
     const answer = await hanging(() => wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', resumeExternalId: 'conversation' }))
 
     await purge(s)
@@ -217,7 +205,7 @@ describe('a removal of a worktree folder (#3206)', () => {
   it('leaves the conversation to a session archived to keep it while the folder is being removed (#3284)', async () => {
     const forgotten = vi.fn(async () => {})
     const s = await withConversation(forgotten)
-    await archive(s, { deleteWorktree: true, deleteExternal: true })
+    await markedByAnEarlierBuild(s, { deleteExternal: true })
     const pulledBack = await wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', resumeExternalId: 'conversation' })
     const ran = atFirstDeletion(() => s.worktree!.path, () => archive(pulledBack))
 
@@ -228,11 +216,11 @@ describe('a removal of a worktree folder (#3206)', () => {
 
   it('is refused while another removal holds the folder, and says so', async () => {
     const s = await create(true)
-    await archive(s, { deleteWorktree: true })
+    await markedByAnEarlierBuild(s)
     const held = wtMgr.worktree.worktrees.worktreeCleanup
     held.set('another', realpathNativeSync(s.worktree!.path))
 
-    await expect(purge(s)).rejects.toThrow(`Could not remove the worktree at ${s.worktree!.path}: it is being removed right now. It stays in the session archive; remove the folder or fix the cause, then delete it again.`)
+    await expect(purge(s)).rejects.toThrow(`The worktree at ${s.worktree!.path} was not deleted: it is being removed right now. The session stays in the session archive, where “Delete worktree…” deletes the worktree with everything in it.`)
 
     expect([...held.keys()]).toEqual(['another'])
     expect(existsSync(join(s.worktree!.path, 'a.txt'))).toBe(true)
@@ -241,7 +229,7 @@ describe('a removal of a worktree folder (#3206)', () => {
   it('asks nobody when the folder is already gone', async () => {
     const s = await create(true)
     await helperIn(s.worktree!.path)
-    await archive(s, { deleteWorktree: true })
+    await markedByAnEarlierBuild(s)
     rmSync(s.worktree!.path, { recursive: true, force: true })
 
     await purge(s)

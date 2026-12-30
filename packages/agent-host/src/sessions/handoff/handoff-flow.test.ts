@@ -50,7 +50,7 @@ const siblings = () => ({
   layout: { handedOff: (from: string, to: string) => void steps.push(`grid ${from} -> ${to}`) },
   archive: {
     star: (id: string, starred: boolean) => void steps.push(`star ${id} ${starred}`),
-    trash: { trashSession: async (id: string, worktree?: boolean, external?: boolean) => void steps.push(`archive ${id} worktree:${worktree} external:${external}`) },
+    trash: { trashSession: async (id: string, worktree?: string, external?: boolean) => void steps.push(`archive ${id} worktree:${worktree} external:${external}`) },
   },
   assistantSlot: {
     assistantPeek: () => meta.get('orch') ?? null,
@@ -212,7 +212,7 @@ describe("the window's handoff", () => {
     const heir = await flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)
     expect(heir.id).toBe('heir')
     expect(steps).toEqual([
-      'record t1 claude', 'create', 'rename heir Long run', 'grid t1 -> heir', 'handed off t1 -> heir', 'star t1 false', 'archive t1 worktree:false external:true',
+      'record t1 claude', 'create', 'rename heir Long run', 'grid t1 -> heir', 'handed off t1 -> heir', 'star t1 false', 'archive t1 worktree:undefined external:true',
     ])
     expect(created[0]).toMatchObject({
       projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority',
@@ -302,7 +302,7 @@ describe("the Assistant's handoff and reset", () => {
     expect(steps).toEqual([])
     await flowOf().forWindow('orch', { tool: 'claude', deleteOld: false }, true)
     expect(steps).toEqual([
-      'record orch claude', 'create', 'rename heir Assistant', 'grid orch -> heir', 'handed off orch -> heir', 'archive orch worktree:false external:true', 'role heir',
+      'record orch claude', 'create', 'rename heir Assistant', 'grid orch -> heir', 'handed off orch -> heir', 'archive orch worktree:undefined external:true', 'role heir',
     ])
     expect(created[0]).toMatchObject({ ...assistantSeat, handoff: { from: 'Assistant', note: 'the record', fromSessionId: 'orch', removesOriginal: true } })
   })
@@ -311,7 +311,7 @@ describe("the Assistant's handoff and reset", () => {
     const heir = await flowOf().resetAssistant()
     expect(heir.id).toBe('heir')
     expect(steps).toEqual([
-      'create', 'rename heir Assistant', 'move orch -> heir reset', 'grid orch -> heir', 'handed off orch -> heir', 'archive orch worktree:false external:true', 'role heir',
+      'create', 'rename heir Assistant', 'move orch -> heir reset', 'grid orch -> heir', 'handed off orch -> heir', 'archive orch worktree:undefined external:true', 'role heir',
     ])
     expect(created[0]).toMatchObject(assistantSeat)
     expect(created[0]).not.toHaveProperty('handoff')
@@ -352,7 +352,7 @@ describe("the end of an Assistant's replace a host left part way", () => {
     release()
     await finishing
     expect(steps).toEqual([
-      'move orch-old -> orch reset', 'grid orch-old -> orch', 'handed off orch-old -> orch', 'star orch-old false', 'archive orch-old worktree:false external:true', 'role orch',
+      'move orch-old -> orch reset', 'grid orch-old -> orch', 'handed off orch-old -> orch', 'star orch-old false', 'archive orch-old worktree:undefined external:true', 'role orch',
     ])
   })
 })

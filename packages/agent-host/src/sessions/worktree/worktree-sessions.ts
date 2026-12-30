@@ -1,5 +1,6 @@
 import type { SessionArchive } from '../sub-modules.js'
-import type { SessionAccess } from '../session-access.js'
+import { gitWorkHiddenFromStatus } from '../../dev-services/git-hidden-work.js'
+import type { FolderUser, SessionAccess } from '../session-access.js'
 import { branchWasThereKey } from '../session-facts.js'
 import { basename, join } from 'node:path'
 import type { ForkNote, SessionTexts } from '../session-texts.js'
@@ -26,9 +27,9 @@ import {
   gitBranchRemote,
   gitFetchBranch,
   gitRemoteTips,
-  uncommittedWork,
   UNPUBLISHED_UNKNOWN,
 } from '../../dev-services/git-worktree.js'
+import { uncommittedWork } from '../../kernel/tool-answers.js'
 import {
   copyTree,
   dropEscapingLinks,
@@ -61,12 +62,10 @@ type Found = Omit<ForkFound, 'fact'> & { fact: ForkNote }
 
 type TakenBranch = Found & { sha: string; existing: boolean }
 
-export type WorktreeStatus = { path: string; branch: string; dirty: boolean; changedFiles: number; more?: true; unknown?: true }
-
 export type WorktreeHost = Pick<SessionCore, 'meta' | 'starting' | 'store'> & { readonly sessionTexts: Pick<SessionTexts, 'forkNote'>; readonly worktreeRoot: string }
 
 export type WorktreeOwn = {
-  readonly access: Pick<SessionAccess, 'sessionsInside'>
+  readonly access: Pick<SessionAccess, 'folderUsers' | 'usersInside'>
   readonly archive: Pick<SessionArchive, 'trash'>
 }
 
@@ -193,11 +192,12 @@ export class WorktreeSessions {
     }
     if (this.own().archive.trash.archiveBusy(sid)) return refused(REMOVED_NOW)
     await this.holdingFolder(sid, holder.path, refused, async () => {
+      await this.modules().projects.deletion.putBack(sid, holder.path).catch((e: unknown) => refused(`could not be read: ${errorMessage(e)}`))
       const folder = worktreeFolderState(holder.path)
       if (typeof folder === 'object') throw kept(`cannot be read (${folder.unreachable})`)
       if (folder === 'present') {
-        const state = await gitWorktreeDirty(this.modules().projects.files.workspace(projectId, holder.path).git)
-        const uncommitted = uncommittedWork(state)
+        const { git } = this.modules().projects.files.workspace(projectId, holder.path)
+        const uncommitted = uncommittedWork(await gitWorktreeDirty(git)) || (await gitWorkHiddenFromStatus(git))
         if (uncommitted) throw kept(uncommitted)
         const head = await gitRevParse(holder.path, 'HEAD')
         const unpublished = head ? await gitUnpublishedCommits(cwd, head, branch, trunk, pushed) : null
@@ -209,10 +209,11 @@ export class WorktreeSessions {
     console.error(`[worktree] removed the archived session ${sid.slice(0, 8)}'s worktree at ${holder.path} to start a new one on ${branch}`)
   }
 
-  async holdingFolder<T>(id: string, path: string, refused: (why: string, inside: readonly string[]) => T, remove: () => Promise<T>): Promise<T> {
+  async holdingFolder<T>(id: string, path: string, refused: (why: string, inside: readonly FolderUser[]) => T, remove: () => Promise<T>): Promise<T> {
     if (this.worktreeCleanup.has(id) || this.beingRemoved(path)) return refused(REMOVED_NOW, [])
-    const inside = this.own().access.sessionsInside(path)
-    if (inside.length) return refused(`has ${inside.map((name) => `"${name}"`).join(', ')} working in it`, inside)
+    const inside = this.own().access.usersInside(path)
+    const sessions = inside.filter((u) => !u.project)
+    if (inside.length) return refused(sessions.length ? `has ${sessions.map(({ name }) => `"${name}"`).join(', ')} working in it` : `is the project "${inside[0]?.name}"`, inside)
     this.worktreeCleanup.set(id, canonicalPath(path))
     try {
       return await remove()
@@ -316,17 +317,6 @@ export class WorktreeSessions {
       problems.push(`setup command failed: ${setup.command} — ${why}${tail ? ` (${tail})` : ''}`)
     }
     return problems
-  }
-
-  async worktreeStatus(sessionId: string): Promise<WorktreeStatus | null> {
-    const m = this.host.meta.get(sessionId)
-    if (!m?.worktree) return null
-    const state = await gitWorktreeDirty(this.modules().projects.files.workspace(m.projectId, m.worktree.path).git).catch(() => ({
-      dirty: true,
-      changedFiles: 0,
-      unknown: true as const,
-    }))
-    return { ...m.worktree, ...state }
   }
 
   worktreeCleanupBlocks(sessionId: string): boolean {

@@ -23,7 +23,7 @@ describe('the method classification (#1405)', () => {
       'trash.purge',
       'trash.purgeRuns',
       'trash.purgeSubagentSteps',
-      'trash.empty',
+      'trash.deleteWorktree',
       'agents.deleteSession',
       'agents.deleteAssistantSkill',
       'projects.delete',

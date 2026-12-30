@@ -159,7 +159,7 @@ describe('handoff_session (#694)', () => {
 
     it('is archived when its file was asked to go too, the file kept', async () => {
       const target = await gone()
-      await mgr.archive.trash.trashSession(target, false, true)
+      await mgr.archive.trash.trashSession(target, undefined, true)
       expect(store.trash.trashedSession(target)?.record.removeExternal).toBe(false)
     })
   })

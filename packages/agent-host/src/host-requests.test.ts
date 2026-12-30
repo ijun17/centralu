@@ -168,25 +168,13 @@ describe('a host request (#1405)', () => {
     await Promise.allSettled([first, second])
   })
 
-  it('empties only what its card listed: a session that reached the trash meanwhile stays', async () => {
-    const h = harness()
-    const asked = h.requests.ask('trash.empty', {}, { client: null }, new AbortController().signal)
-    const card = await h.nextCard()
-    expect(card.question).toContain('2 sessions')
-    h.setTrash([row('s1', 'Fix the parser'), row('m1.s2', 'Remote work', { machine: 'Laptop' }), row('s9', 'Arrived later')])
-    h.requests.answer(card.requestId, 'allow')
-    await expect(asked).resolves.toMatchObject({ purged: 2, failed: [] })
-    expect(h.purged().sort()).toEqual(['m1.s2', 's1'])
-    expect(h.calls.map(([m]) => m)).not.toContain('trash.empty')
-  })
-
   it('shows any other method as its schema runs it, naming what it acts on and loses, and runs exactly that once allowed', async () => {
     const h = harness()
     const params = { projectId: 'p1', note: 'the person asked for this' }
     const asked = h.requests.ask('projects.delete', params, { client: 'tool\nname' }, new AbortController().signal)
     const card = await h.nextCard()
     expect(card.question).toContain('Allow projects.delete for the project "alpha" ("/tmp/alpha")?')
-    expect(card.question).toContain("Centralu's records of the project are erased")
+    expect(card.question).toContain('Its sessions go to the session archive, and their worktrees are deleted if nothing in them is unsaved.')
     expect(card.question).toContain('called it with "{\\"projectId\\":\\"p1\\"}"')
     expect(card.question).not.toContain('the person asked for this')
     expect(card.client).toBe('"tool\\nname"')
@@ -200,7 +188,7 @@ describe('a host request (#1405)', () => {
     const asked = h.requests.ask('agents.deleteSession', { sessionId: 'm1.s2', deleteWorktree: true }, { client: null }, new AbortController().signal)
     const card = await h.nextCard()
     expect(card.question).toContain('Allow agents.deleteSession for the session "Remote work" on the linked machine "Laptop"?')
-    expect(card.question).toContain('The session moves to the session archive, and its worktree is marked to be deleted when the session is deleted from the archive for good.')
+    expect(card.question).toContain('The session moves to the session archive, and its worktree is deleted if nothing in it is unsaved.')
     expect(card.question).toContain('\\"deleteExternal\\":false')
     h.requests.answer(card.requestId, 'deny')
     await caught(asked)
@@ -311,13 +299,6 @@ describe('a host request (#1405)', () => {
     const messages = (await settled).flatMap((r) => (r.status === 'rejected' && (r.reason as { data?: { refused?: string } }).data?.refused === 'too_many_requests' ? [(r.reason as Error).message] : []))
     for (const m of messages) expect(m).toContain('Too many requests already wait')
     expect(h.purged()).toEqual([])
-  })
-
-  it('says which sessions an allowed empty could not delete, as trash.empty answers them', async () => {
-    const h = harness({ failPurge: 'm1.s2' })
-    const asked = h.requests.ask('trash.empty', {}, { client: null }, new AbortController().signal)
-    h.requests.answer((await h.nextCard()).requestId, 'allow')
-    await expect(asked).resolves.toMatchObject({ purged: 1, failed: [{ sessionId: 'm1.s2', name: 'Remote work', error: 'the machine went away' }] })
   })
 
   it('withdraws what waits once no window shows requests for a while, and keeps it for one that comes back in time', async () => {

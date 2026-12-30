@@ -53,7 +53,6 @@ describe('archived sessions on one conversation (#3284)', () => {
       ['the first is deleted first', async ([first, second]) => { await purge(first!); await purge(second!) }],
       ['the second is deleted first', async ([first, second]) => { await purge(second!); await purge(first!) }],
       ['both are deleted at once', (ids) => Promise.all(ids.map(purge))],
-      ['the archive is emptied', () => world.mgr.archive.trash.emptyTrash()],
     ])('leave the conversation, and say so, when %s', async (_how, remove) => {
       const ids = await both()
       expect(await says(...ids)).toEqual(['keep', 'keep'])

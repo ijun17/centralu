@@ -48,7 +48,7 @@ class Machine {
       },
       deleteSession: async (id: string) => {
         this.deleted.push(id)
-        return { ok: true }
+        return { ok: true, end: null }
       },
     }
   }

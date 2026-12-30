@@ -112,14 +112,14 @@ describe("a session's subagent steps, to the session archive and back without th
       message: `No subagent steps of “${a.name}” are in the session archive`,
     })
 
-    expect(await rpc('trash.empty', {})).toEqual({ purged: 1, failed: [] })
+    await rpc('trash.purge', { sessionId: c.id })
     expect((await trash()).subagentSteps.map((x) => x.sessionId)).toEqual([b.id])
     await rpc('trash.purgeSubagentSteps', { sessionId: b.id, upTo: upTo(b.id) })
     expect(await trash()).toEqual({ sessions: [], runs: [], bytes: 0, subagentSteps: [] })
     expect(((await rpc('sessions.list', {})) as SessionInfo[]).map((x) => x.id).sort()).toEqual([a.id, b.id].sort())
   })
 
-  it('steps moved after the window read the session archive survive deleting the entry it listed, and deleting all archived sessions', async () => {
+  it('steps moved after the window read the session archive survive deleting the entry it listed', async () => {
     const p = await project()
     const s = await newSession(p)
     steps(s.id, 2)
@@ -128,7 +128,6 @@ describe("a session's subagent steps, to the session archive and back without th
     store.messages.appendSubagentMessage(s.id, 'toolu_later', { role: 'assistant', kind: 'text', payload: { type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'later' }, ts: 9 })
     await rpc('subagents.trash', { sessionId: s.id })
 
-    await rpc('trash.empty', {})
     expect((await trash()).subagentSteps).toEqual([expect.objectContaining({ sessionId: s.id, runs: 2, steps: 3 })])
     await rpc('trash.purgeSubagentSteps', { sessionId: s.id, upTo: seen!.deletedAt })
     expect((await trash()).subagentSteps).toEqual([expect.objectContaining({ sessionId: s.id, runs: 1, steps: 1 })])

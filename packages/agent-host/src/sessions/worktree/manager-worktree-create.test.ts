@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, closeSync, constants as fsConstants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, constants as fsConstants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
@@ -282,7 +282,7 @@ describe('worktree sessions', () => {
       const s = await start(branch)
       commit(s.worktree!.path, `${branch.replace('/', '-')}.txt`)
       git(s.worktree!.path, 'push', '-q', 'origin', branch)
-      await wtRpc('agents.deleteSession', { sessionId: s.id })
+      await wtRpc('agents.deleteSession', { sessionId: s.id, worktree: 'keep' })
       expect(existsSync(s.worktree!.path)).toBe(true)
       return s
     }
@@ -330,6 +330,25 @@ describe('worktree sessions', () => {
       expect(existsSync(old.worktree!.path)).toBe(false)
     })
 
+    it("leaves an archived session's worktree with an edit git was told not to show", async () => {
+      const old = await archived('pr/hidden')
+      git(old.worktree!.path, 'update-index', '--skip-worktree', 'pr-hidden.txt')
+      writeFileSync(join(old.worktree!.path, 'pr-hidden.txt'), 'edited')
+      await expect(start('pr/hidden')).rejects.toThrow('holds files git was told not to compare (pr-hidden.txt)')
+      expect(readFileSync(join(old.worktree!.path, 'pr-hidden.txt'), 'utf8')).toBe('edited')
+    })
+
+    it("puts an archived session's worktree back that a removal cut off part way left aside, before it judges it", async () => {
+      const old = await archived('pr/aside')
+      const { path } = old.worktree!
+      writeFileSync(join(path, 'staged.txt'), 'only here')
+      git(path, 'add', 'staged.txt')
+      mkdirSync(join(wtRoot, 'places'), { recursive: true })
+      renameSync(path, join(wtRoot, 'places', `.aside-${old.id}`))
+      await expect(start('pr/aside')).rejects.toThrow('holds 1 uncommitted file')
+      expect(git(path, 'status', '--porcelain')).toBe('A  staged.txt')
+    })
+
     it("takes over an archived session's worktree made under another root, by the path the session recorded", async () => {
       const old = await archived('pr/moved-root')
       await wtMgr.tenure.disposeAll()
@@ -351,9 +370,17 @@ describe('worktree sessions', () => {
       git(s.worktree!.path, 'push', '-q', 'origin', 'pr/occupied')
       const helper = await wtMgr.starts.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', askedBy: s.id })
       wtMgr.sessionSettings.rename(helper.id, 'helper')
-      await wtRpc('agents.deleteSession', { sessionId: s.id })
+      await wtRpc('agents.deleteSession', { sessionId: s.id, worktree: 'keep' })
 
       await expect(start('pr/occupied')).rejects.toThrow(/"helper" working in it/)
+      expect(existsSync(s.worktree!.path)).toBe(true)
+    })
+
+    it("keeps an archived session's worktree that the person added as a project (#3277)", async () => {
+      const s = await archived('pr/mine')
+      store.projects.addProject({ id: 'mine', path: s.worktree!.path, name: 'Mine', trusted: true })
+
+      await expect(start('pr/mine')).rejects.toThrow(/is the project "Mine"/)
       expect(existsSync(s.worktree!.path)).toBe(true)
     })
 
@@ -411,7 +438,7 @@ describe('worktree sessions', () => {
       git(repo, 'remote', 'remove', 'origin')
       const old = await start('local/only')
       const mine = commit(old.worktree!.path, 'only-here.txt')
-      await wtRpc('agents.deleteSession', { sessionId: old.id })
+      await wtRpc('agents.deleteSession', { sessionId: old.id, worktree: 'keep' })
 
       await expect(start('local/only')).rejects.toThrow(new RegExp(`archived session "${old.name}".*1 commit that no remote and not the trunk has`))
       expect(git(old.worktree!.path, 'rev-parse', 'HEAD')).toBe(mine)

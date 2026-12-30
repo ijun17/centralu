@@ -1,4 +1,4 @@
-import { existsSync, lstatSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { rpcError } from '../kernel/rpc-error.js'
 import { execFailure } from './exec-error.js'
@@ -204,7 +204,7 @@ export async function gitValidBranchName(name: string): Promise<boolean> {
 export async function gitWorktreeRemove(
   repoCwd: string,
   path: string,
-  { unlocked = false, worktreeRoot, leftoverOnly = false, resumable = false, recheck }: { unlocked?: boolean; worktreeRoot?: string; leftoverOnly?: boolean; resumable?: boolean; recheck?: () => Promise<unknown> } = {},
+  { unlocked = false, worktreeRoot, leftoverOnly = false, resumable = false, recheck, remove }: { unlocked?: boolean; worktreeRoot?: string; leftoverOnly?: boolean; resumable?: boolean; recheck?: () => Promise<unknown>; remove?: () => Promise<void> } = {},
 ): Promise<void> {
   if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${path} is a link, not a worktree; nothing was removed`)
   const { paths } = realOs()
@@ -222,9 +222,12 @@ export async function gitWorktreeRemove(
   if (!entry && (list.length === 0 || !leftover || existsSync(join(path, '.git')) || list.some((w) => below(w.real, real)))) {
     throw new Error(`${path} is not a worktree of ${repoCwd}`)
   }
-  await (resumable ? removeWhileGitCanTell(path, recheck) : removeData(path)).catch((e: Error) => {
-    throw new Error(`${path} was removed only in part, and what is left stays there: ${e.message}`)
-  })
+  if (remove) await remove()
+  else {
+    await (resumable ? removeWhileGitCanTell(path, recheck) : removeData(path)).catch((e: Error) => {
+      throw new Error(`${path} was removed only in part, and what is left stays there: ${e.message}`)
+    })
+  }
   if (entry) await git(repoCwd, ['worktree', 'remove', '--force', '--force', entry.path])
 }
 
@@ -249,6 +252,11 @@ export async function gitUnpublishedCommits(repoCwd: string, head: string, branc
   }
 }
 
+export async function gitCommitsOnlyHere(checkout: string, clone: boolean): Promise<number | null> {
+  const n = (await git(checkout, ['rev-list', '--count', ...(clone ? ['--all', '--not', '--remotes'] : ['HEAD', '--not', '--branches', '--tags', '--remotes'])]).catch(() => '')).trim()
+  return n ? Number(n) : null
+}
+
 export async function gitBranchDelete(repo: GitAt, branch: string): Promise<void> {
   await git(repo, ['branch', '-D', branch])
 }
@@ -266,11 +274,6 @@ export async function gitWorktreeDirty(
     changedFiles += staged.split('\0').filter((line) => line.startsWith('160000 ')).length
   }
   return { dirty: changedFiles > 0, changedFiles, ...(summary.more ? { more: true as const } : {}) }
-}
-
-export function uncommittedWork(state: Awaited<ReturnType<typeof gitWorktreeDirty>>): string | null {
-  if (state.unknown) return 'may hold uncommitted changes (they could not be read)'
-  return state.dirty ? `holds ${state.changedFiles}${state.more ? '+' : ''} uncommitted file${state.changedFiles === 1 ? '' : 's'}` : null
 }
 
 export const UNPUBLISHED_UNKNOWN = 'may hold commits no remote has (it could not be told)'
@@ -295,4 +298,11 @@ export async function gitWorktreeList(repoCwd: string): Promise<WorktreeEntry[]>
 export async function gitOwnerOf(worktree: string): Promise<string | null> {
   if (!existsSync(join(worktree, '.git'))) return null
   return (await gitWorktreeList(worktree).catch(() => []))[0]?.path ?? null
+}
+
+export function gitLinkOf(worktree: string): 'none' | 'broken' | 'there' {
+  const at = join(worktree, '.git')
+  if (!existsSync(at)) return 'none'
+  const repository = lstatSync(at).isFile() ? /^gitdir: (.+)$/m.exec(readFileSync(at, 'utf8'))?.[1] : undefined
+  return repository && !existsSync(resolve(worktree, repository.trim())) ? 'broken' : 'there'
 }

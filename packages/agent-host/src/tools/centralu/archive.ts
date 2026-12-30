@@ -52,7 +52,7 @@ export const ARCHIVE = [
 function goesWith(s: TrashedSession): string[] {
   const parts: string[] = []
   if (s.conversationFile === 'remove') parts.push("the tool's own conversation file")
-  if (s.worktree?.remove) parts.push(`the worktree at ${shownPath(s.worktree.path)}`)
+  if (s.worktree) parts.push(`the worktree at ${shownPath(s.worktree.path)}`)
   return parts
 }
 

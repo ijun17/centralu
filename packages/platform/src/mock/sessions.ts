@@ -1,4 +1,4 @@
-import type { Attachment, SessionInfo, MessageImage, RpcParams } from '@cc/protocol/client'
+import type { Attachment, SessionInfo, MessageImage, RpcParams, RpcResult } from '@cc/protocol/client'
 import { DEFAULT_AUTO_COMPACT, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN, lossWithoutStop, stopSeen } from '@cc/protocol/client'
 import type { HostCalls } from '../ports/index.js'
 import { mockSessionInfo } from './session-info.js'
@@ -40,6 +40,7 @@ export class SessionsMock {
   lastCreateParams: RpcParams<'agents.createSession'> | null = null
   readonly createParamsLog: RpcParams<'agents.createSession'>[] = []
   mockWorktreeDirty = false
+  mockWorktree: Pick<NonNullable<RpcResult<'agents.worktreeStatus'>>, 'commits' | 'stays'> = {}
   readonly messageImages = new Map<string, MessageImage>()
   readonly messageImageCalls: { sessionId: string; path: string }[] = []
   resumeCalls: string[] = []
@@ -194,14 +195,20 @@ export class SessionsMock {
       return { controlled: c.controlled, share: c.share, tokens: c.controlled && window ? Math.round(window * c.share) : null, taken: true }
     },
     worktreeStatus: async ({ sessionId }) => {
-      const s = this.store.sessions.get(sessionId)
+      const s = this.store.sessions.get(sessionId) ?? this.trashMock.trashBin.get(sessionId)?.session
       if (!s?.worktree) return null
-      return { ...s.worktree, dirty: this.mockWorktreeDirty, changedFiles: this.mockWorktreeDirty ? 2 : 0 }
+      return { ...s.worktree, dirty: this.mockWorktreeDirty, changedFiles: this.mockWorktreeDirty ? 2 : 0, ...this.mockWorktree }
     },
-    deleteSession: async ({ sessionId, deleteWorktree = false, deleteExternal = false }) => {
-      if (!this.store.sessions.has(sessionId)) return this.emit({ type: 'session_deleted', sessionId })
-      if (this.store.sessions.get(sessionId)?.starred) throw mockError(STARRED_REFUSAL)
-      this.trashMock.moveToTrash(sessionId, deleteWorktree, deleteExternal)
+    deleteSession: async ({ sessionId, worktree, deleteExternal = false }) => {
+      const s = this.store.sessions.get(sessionId)
+      if (!s) {
+        this.emit({ type: 'session_deleted', sessionId })
+        return { ok: true }
+      }
+      if (s.starred) throw mockError(STARRED_REFUSAL)
+      const goes = !!s.worktree && worktree !== 'keep' && (worktree === 'delete' || !this.mockWorktreeDirty)
+      this.trashMock.moveToTrash(sessionId, goes, deleteExternal)
+      return { ok: true, ...(goes ? { folder: 'deleted' as const } : {}) }
     },
     archiveIfAtRest: async ({ sessionId, deleteExternal = false }) => {
       const s = this.store.sessions.get(sessionId)

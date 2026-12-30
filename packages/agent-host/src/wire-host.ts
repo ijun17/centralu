@@ -36,7 +36,6 @@ export function wireHost(deps: HostDeps): Host {
     host: {
       store,
       meta,
-      starting: table.starting,
       writeSession: table.writeSession,
       emit,
       onEvent: (...a) => events.onEvent(...a),

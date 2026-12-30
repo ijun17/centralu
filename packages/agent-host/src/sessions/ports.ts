@@ -1,10 +1,11 @@
 import type { AttachRefused } from '../miniapps/port.js'
-import type { AgentDifficulty, Interruption, MachineInfo, SessionInfo } from '@cc/protocol'
+import type { AgentDifficulty, Interruption, MachineInfo, SessionInfo, WorktreeChoice } from '@cc/protocol'
 import type { SessionAppTools, SessionToolCalls } from '../adapters/contract.js'
 import type { SessionArchive } from './archive/port.js'
 import type { SessionAssistant } from './assistant/port.js'
 import type { HookPart } from './hooks.js'
 export type { MiniappHookPort, HookPort } from './hooks.js'
+import type { FolderEnd, WorktreeStatus } from './worktree/port.js'
 import type { SessionCards } from './cards/port.js'
 import type { SessionHandoff } from './handoff/port.js'
 import type { LevelsAllowed } from './levels.js'
@@ -81,12 +82,14 @@ export type StartOutcome =
   | ({ state: 'started' } & Started)
   | { state: 'refused'; text: string; like?: string[] }
 
-export type ArchiveHere = { state: 'done' } | { state: 'refused'; text: string } | { state: 'starred' }
+export type ArchiveHere = { state: 'done'; worktree?: FolderEnd } | { state: 'refused'; text: string } | { state: 'starred' }
 export type ArchiveOutcome =
   | ArchiveHere
   | { state: 'refused'; said: AcrossFact }
 
-export type ActOutcome = Exclude<ArchiveOutcome, { state: 'done' }> | { state: 'done'; session: { id: string; name: string }; note?: string }
+export type ActOutcome = Exclude<ArchiveOutcome, { state: 'done' }> | { state: 'done'; session: { id: string; name: string }; worktree?: FolderEnd }
+
+export type ActRefused = Extract<ActOutcome, { state: 'refused' }>
 
 export type StartPlace = { here: { id: string; name: string } | null; there?: LinkedProject }
 
@@ -98,6 +101,7 @@ export type AgentHand = 'assistant' | { session: string }
 export type SettingsChanged = { ok: boolean; error?: string; deferred?: boolean; said?: AcrossFact }
 
 export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive' | 'updateSettings'> & {
+  worktreeStatus(sessionId: string): Promise<WorktreeStatus | null | ActRefused>
   sidebar(): Promise<Sidebar>
   recall(caller: string, text: string, limit?: number): Promise<{ lists: RecallMatch[][]; notSearched?: AcrossFact[] }>
   start(caller: string, opts: StartOpts & AskedStart, place: StartPlace): Promise<StartOutcome>
@@ -110,7 +114,8 @@ export type SessionsPort = {
   start(caller: string, opts: StartOpts): Promise<StartOutcome>
   callerRefusal(caller: string): string | null
   stop(caller: string, sessionId: string): Promise<ActOutcome>
-  archive(caller: string, sessionId: string): Promise<ActOutcome>
+  archive(caller: string, sessionId: string, worktree?: WorktreeChoice): Promise<ActOutcome>
+  worktreeLosses(sessionId: string): Promise<string | null | ActRefused>
   compact(caller: string, focus?: string, then?: string): CompactOutcome
   updateSettings(sessionId: string, s: SettingsChange, hand: AgentHand): Promise<SettingsChanged>
 }

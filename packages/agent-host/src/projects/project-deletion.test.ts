@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { realOs } from '../os/real.js'
-import { runGit } from '../dev-services/git-exec.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { ProjectDeletion, type ProjectDeletionHost } from './project-deletion.js'
 import { TrashRefused } from '../os/trash.js'
@@ -50,64 +49,26 @@ describe('deleting a project', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe('keep me')
   })
 
-  it('a place backs off when a session starts in it while its clone is read, or is being started in it (#2920)', async () => {
-    const root = tempRoot('cc-settle-place-')
-    roots.push(root)
-    const { files: fs, paths: { path } } = realOs()
-    const id = randomUUID()
-    const clone = path.join(root, 'worktrees', 'places', id, 'shop')
-    fs.mkdirSync(clone, { recursive: true })
-    await runGit(clone, ['init', '-q'])
-    let reads = 0
-    const arrived = [{ id: 's1', projectId: id }]
-    const host = {
-      emit: vi.fn(),
-      meta: { values: () => (++reads === 1 ? [] : arrived).values() },
-      store: {
-        projects: { listProjects: () => [{ id, path: clone }], placeOf: () => ({ hubId: 'hub', projectId: 'p' }) },
-        sessions: { folders: () => [] },
-      },
-      worktreeRoot: path.join(root, 'worktrees'),
-      starting: new Map(),
-    } as unknown as ProjectDeletionHost
-    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn(), releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
-
-    expect(await deletion.settlePlace(id)).toBe('left')
-    expect([reads, fs.existsSync(clone)]).toEqual([2, true])
-    arrived.length = 0
-    host.starting.set('s2', { projectId: null, cwd: clone, row: null, early: [] })
-    expect(await deletion.settlePlace(id)).toBe('left')
-    expect(fs.existsSync(clone)).toBe(true)
-  })
-
   async function removalHeld() {
     const root = tempRoot('cc-sweep-places-')
     roots.push(root)
     const { files: fs, paths: { path } } = realOs()
     const [id, unfinished] = [randomUUID(), randomUUID()]
     const places = path.join(root, 'worktrees', 'places')
-    const clone = path.join(places, id, 'shop')
-    fs.mkdirSync(clone, { recursive: true })
-    await runGit(clone, ['init', '-q'])
     for (const name of [unfinished, `.gone-${id}`]) fs.mkdirSync(path.join(places, name, 'shop'), { recursive: true })
-    const listProjects = vi.fn(() => [{ id, path: clone }])
     const forgetPlace = vi.fn()
-    const folders = vi.fn(() => [{ id: 's1', cwd: clone }])
-    const meta = new Map<string, { id: string; projectId: string }>()
+    const deleteProject = vi.fn()
     const host = {
       emit: vi.fn(),
       forgetProjectApps: vi.fn(),
-      meta,
+      meta: new Map(),
       store: {
-        projects: { listProjects, placeOf: () => ({ hubId: 'hub', projectId: 'p' }), unfinishedPlaces: () => [unfinished], forgetPlace },
-        sessions: { folders },
-        trash: { deleteProject: vi.fn() },
+        projects: { placeOf: (of: string) => (of === id ? { hubId: 'hub', projectId: 'p' } : undefined), unfinishedPlaces: () => [unfinished], forgetPlace },
+        trash: { deleteProject },
       },
       worktreeRoot: path.join(root, 'worktrees'),
-      starting: new Map(),
     } as unknown as ProjectDeletionHost
-    const watchersLetGo = vi.fn()
-    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn(), releaseWatchers: <T,>(of: string, during: () => Promise<T>) => (watchersLetGo(of), during()) } })
+    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn(), releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
     let release = () => {}
     const released = new Promise<void>((resolve) => (release = resolve))
     const rm = fs.promises.rm
@@ -120,123 +81,28 @@ describe('deleting a project', () => {
       await Promise.allSettled(spy.mock.results.map((r) => r.value))
       spy.mockRestore()
     }
-    return { deletion, id, clone, meta, release, watchersLetGo, listProjects, folders, forgetPlace, left: () => fs.readdirSync(places).sort(), unfinished }
+    return { deletion, id, release, forgetPlace, deleteProject, left: () => fs.readdirSync(places).sort(), unfinished }
   }
 
-  it('what a stopped host left is removed while the host goes on, and no place is settled before it is gone (#3164)', async () => {
-    const { deletion, id, release, listProjects, forgetPlace, left, unfinished } = await removalHeld()
+  it('what a stopped host left is removed while the host goes on, with the record of a place whose removal was cut off (#3164)', async () => {
+    const { deletion, id, release, forgetPlace, deleteProject, left, unfinished } = await removalHeld()
 
     deletion.sweepUnfinishedPlaces()
-    const settled = deletion.settlePlace(id)
     await new Promise((resolve) => setImmediate(resolve))
-    expect([listProjects.mock.calls.length, forgetPlace.mock.calls.length, left()]).toEqual([0, 0, [`.gone-${id}`, id, unfinished].sort()])
+    expect([forgetPlace.mock.calls.length, deleteProject.mock.calls.length, left()]).toEqual([0, 0, [`.gone-${id}`, unfinished].sort()])
 
     release()
-    expect(await settled).toBe('gone')
-    expect([forgetPlace.mock.calls, left()]).toEqual([[[unfinished]], []])
-  })
-
-  it('a session that ends while what a stopped host left is removed does not keep its place', async () => {
-    const { deletion, id, meta, release, left } = await removalHeld()
-    meta.set('s1', { id: 's1', projectId: 'other' })
-
-    deletion.sweepUnfinishedPlaces()
-    const settled = deletion.settlePlaces([id])
-    await new Promise((resolve) => setImmediate(resolve))
-    meta.clear()
-
-    release()
-    await settled
-    expect(left()).toEqual([])
-  })
-
-  it('a session that ends while an earlier place is settled does not keep its place', async () => {
-    const { deletion, id, meta, release, listProjects, left } = await removalHeld()
-    release()
-    meta.set('s1', { id: 's1', projectId: 'other' })
-    listProjects.mockImplementationOnce(() => (meta.clear(), []))
-
-    deletion.sweepUnfinishedPlaces()
-    await deletion.settlePlaces(['earlier', id])
-    expect(left()).toEqual([])
-  })
-
-  it('a place with unsaved work that a session of another project still uses is left, not kept as unused', async () => {
-    const { deletion, id, clone, meta } = await removalHeld()
-    realOs().files.writeFileSync(realOs().paths.path.join(clone, 'draft.txt'), 'unsaved')
-    meta.set('s1', { id: 's1', projectId: 'other' })
-
-    expect(await deletion.settlePlace(id, [clone])).toBe('left')
-  })
-
-  it('a place that a session came into after the folders in use were read is left without letting go of its watchers', async () => {
-    const { deletion, id, meta, watchersLetGo } = await removalHeld()
-    meta.set('s1', { id: 's1', projectId: 'other' })
-
-    expect([await deletion.settlePlace(id, []), watchersLetGo.mock.calls.length]).toEqual(['left', 0])
+    await vi.waitFor(() => expect(left()).toEqual([]), 10_000 * SLOW)
+    await vi.waitFor(() => expect([forgetPlace.mock.calls, deleteProject.mock.calls]).toEqual([[[unfinished]], [[id]]]))
   })
 
   it('a quit does not wait for a folder that takes long to remove, and leaves its record for the next start (#3164)', async () => {
-    const { deletion, folders, forgetPlace, listProjects, left, id, unfinished } = await removalHeld()
+    const { deletion, forgetPlace, deleteProject, left, id, unfinished } = await removalHeld()
 
     deletion.sweepUnfinishedPlaces()
-    const settled = deletion.settlePlace(id)
-    void deletion.settlePlaces([id])
     await deletion.stop()
 
-    expect([await settled, folders.mock.calls.length, listProjects.mock.calls.length, forgetPlace.mock.calls.length, left()]).toEqual(['left', 0, 0, 0, [`.gone-${id}`, id, unfinished].sort()])
-  })
-
-  it('a place is not moved once the host is stopping, and stays where it is (#2932)', async () => {
-    const root = tempRoot('cc-settle-place-')
-    roots.push(root)
-    const { files: fs, paths: { path } } = realOs()
-    const id = randomUUID()
-    const clone = path.join(root, 'worktrees', 'places', id, 'shop')
-    fs.mkdirSync(clone, { recursive: true })
-    await runGit(clone, ['init', '-q'])
-    let reads = 0
-    const host = {
-      emit: vi.fn(),
-      meta: { values: () => (++reads === 2 && void deletion.stop(), [].values()) },
-      store: {
-        projects: { listProjects: () => [{ id, path: clone }], placeOf: () => ({ hubId: 'hub', projectId: 'p' }) },
-        sessions: { folders: () => [] },
-      },
-      worktreeRoot: path.join(root, 'worktrees'),
-      starting: new Map(),
-    } as unknown as ProjectDeletionHost
-    const forgetProject = vi.fn()
-    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject, releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
-
-    expect(await deletion.settlePlace(id)).toBe('left')
-    expect([reads, fs.existsSync(clone), forgetProject.mock.calls.length]).toEqual([3, true, 0])
-  })
-
-  it('a place moved aside while a session came into it is moved back and left (#2932)', async () => {
-    const root = tempRoot('cc-settle-place-')
-    roots.push(root)
-    const { files: fs, paths: { path } } = realOs()
-    const id = randomUUID()
-    const clone = path.join(root, 'worktrees', 'places', id, 'shop')
-    fs.mkdirSync(clone, { recursive: true })
-    await runGit(clone, ['init', '-q'])
-    let reads = 0
-    const host = {
-      emit: vi.fn(),
-      meta: { values: () => (++reads < 4 ? [] : [{ id: 's1', projectId: id }]).values() },
-      store: {
-        projects: { listProjects: () => [{ id, path: clone }], placeOf: () => ({ hubId: 'hub', projectId: 'p' }) },
-        sessions: { folders: () => [] },
-      },
-      worktreeRoot: path.join(root, 'worktrees'),
-      starting: new Map(),
-    } as unknown as ProjectDeletionHost
-    const deleteProject = vi.fn()
-    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: deleteProject, releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
-
-    expect(await deletion.settlePlace(id)).toBe('left')
-    expect([reads, fs.existsSync(clone), fs.existsSync(path.join(root, 'worktrees', 'places', '.gone-' + id)), deleteProject.mock.calls.length]).toEqual([4, true, false, 0])
+    expect([forgetPlace.mock.calls.length, deleteProject.mock.calls.length, left()]).toEqual([0, 0, [`.gone-${id}`, unfinished].sort()])
   })
 })
 

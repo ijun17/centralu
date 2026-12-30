@@ -10,7 +10,7 @@ import type { AgentSeat, AgentStarted, AgentStartFlow } from './start-agent-flow
 export type StartForHubDeps = {
   readonly flow: AgentStartFlow
   readonly startTexts: StartTexts
-  readonly own: () => { readonly worktree: Pick<SessionWorktree, 'worktrees'> }
+  readonly own: () => { readonly worktree: Pick<SessionWorktree, 'folders' | 'worktrees'> }
   readonly modules: () => Pick<SessionsModules, 'projects'>
 }
 
@@ -31,13 +31,13 @@ export async function startForHub(deps: StartForHubDeps, hub: StartingHub, p: St
 }
 
 function placeSeat(deps: StartForHubDeps, hub: StartingHub, place: Place, by: object, wanted: AbortSignal | undefined): AgentSeat {
-  const { creation, deletion } = deps.modules().projects
-  let id: string | null = null
+  const { creation } = deps.modules().projects
+  let path: string | null = null
   return {
     branch: async (basis) => ({ branch: agentBranch(basis, randomUUID()) }),
     ready: async (branch = '') => {
       const made = await creation.makePlace(hub, { ...place, branch })
-      id = made.id
+      path = made.path
       const setupProblems = await deps.own().worktree.worktrees.setUp(null, { path: made.path, branch }, made.id, true)
       wanted?.throwIfAborted()
       return {
@@ -45,6 +45,6 @@ function placeSeat(deps: StartForHubDeps, hub: StartingHub, place: Place, by: ob
         note: deps.startTexts.placeNote({ git: place.git, branch, base: made.base, ...(place.callerBranch && !made.fromCaller ? { notPushed: place.callerBranch } : {}) }),
       }
     },
-    undo: async () => id && deletion.settlePlaces([id]),
+    undo: async () => path && deps.own().worktree.folders.endUnowned(path),
   }
 }

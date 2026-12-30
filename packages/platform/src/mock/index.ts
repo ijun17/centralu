@@ -366,7 +366,9 @@ export class MockPlatform implements Platform {
   get watchedDirs() { return this.filesMock.watchedDirs }
   set watchedDirs(value: FilesMock['watchedDirs']) { this.filesMock.watchedDirs = value }
   get trashed() { return this.filesMock.trashed }
-  get trashedProjects() { return this.filesMock.trashedProjects }
+  get mockWorktree() { return this.sessionsMock.mockWorktree }
+  set mockWorktree(value: SessionsMock['mockWorktree']) { this.sessionsMock.mockWorktree = value }
+  get trashedProjects() { return this.projectsMock.trashedProjects }
   get revealed() { return this.filesMock.revealed }
   get revealedImages() { return this.filesMock.revealedImages }
   get revealedMessageFiles() { return this.filesMock.revealedMessageFiles }

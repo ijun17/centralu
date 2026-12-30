@@ -118,6 +118,8 @@ export class CodexAdapter implements AgentAdapter {
     return listCodexThreads(cwd, limit, toolCommand('codex'))
   }
 
+  canDeleteConversations = () => whichTool('codex') !== null
+
   async deleteExternalConversation(externalId: string): Promise<void> {
     await withCodexClient({ cwd: realOs().env.home, command: toolCommand('codex') }, async (client) => {
       try {

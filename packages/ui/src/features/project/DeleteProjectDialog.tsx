@@ -9,6 +9,8 @@ import { Button } from '../../components/Button.jsx'
 import { TextInput } from '../../components/TextField.jsx'
 import { awayNote } from './deleteNote.js'
 
+const SESSIONS_LEAVE = 'Their worktrees are deleted if nothing in them is unsaved. The tools keep their conversation files.'
+
 export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo; onClose: () => void }) {
   const deleteProject = useStore((s) => s.deleteProject)
   const [typed, setTyped] = useState('')
@@ -57,12 +59,12 @@ export function DeleteProjectDialog({ project, onClose }: { project: ProjectInfo
         <p className="rounded-md border border-danger bg-danger-bg px-2.5 py-2 text-ink" data-testid="delete-project-warning">
           The folder itself goes to the Trash{onMachine} — <span className="font-mono text-ink-muted">{project.path}</span> and
           everything inside it, <span className="text-danger">including work the agents have not committed</span>. Its sessions
-          go to Centralu’s session archive.
+          go to Centralu’s session archive. {SESSIONS_LEAVE}
         </p>
       ) : (
         <p data-testid="delete-project-note">
           The project leaves Centralu with its usage. Its sessions go to Centralu’s
-          session archive — Settings → Archive deletes them for good.{' '}
+          session archive — Settings → Archive deletes them for good. {SESSIONS_LEAVE}{' '}
           <span className="text-ink" data-testid="delete-project-folder-note">
             The folder on disk is left alone.
           </span>

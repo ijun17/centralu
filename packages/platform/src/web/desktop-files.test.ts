@@ -22,7 +22,7 @@ const NO_OPEN = 'A browser cannot open a file from this computer — use the des
 
 const ACTIONS: Action[] = [
   { name: 'trashing a project file, asked for as the entry itself so a link is trashed and not what it points at (#838)', run: (p) => p.desktopFiles.trash('p1', 'link'), asks: ['fs.resolve', { projectId: 'p1', path: 'link', purpose: 'trash' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
-  { name: "trashing a project's folder", run: (p) => p.desktopFiles.trashProjectFolder('p1'), asks: ['fs.resolve', { projectId: 'p1', path: '.', purpose: 'project' }], does: 'trash', path: '/abs/it', refusal: NO_TRASH },
+
   { name: 'revealing a project file', run: (p) => p.desktopFiles.reveal('p1', 'a.txt'), asks: ['fs.resolve', { projectId: 'p1', path: 'a.txt', purpose: 'reveal' }], does: 'reveal', path: '/abs/it', refusal: NO_REVEAL },
   { name: "revealing a file of a session's worktree", run: (p) => p.desktopFiles.reveal('p1', 'a.txt', 's1'), asks: ['fs.resolve', { projectId: 'p1', path: 'a.txt', purpose: 'reveal', sessionId: 's1' }], does: 'reveal', path: '/abs/it', refusal: NO_REVEAL },
   { name: 'revealing an image of a message, whose path is known already', run: (p) => p.desktopFiles.revealMessageImage('/img/a.png'), asks: null, does: 'reveal', path: '/img/a.png', refusal: NO_REVEAL },

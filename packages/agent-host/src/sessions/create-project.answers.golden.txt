@@ -77,7 +77,7 @@
 
 ## places.make > one begun while the clean-up at a start runs is not taken for one the last host left
 
-## places.make > one made while the clean-up at a start runs is not settled before its session comes
+## places.make > one made while the clean-up at a start runs is left to its session
 
 ## places.make > one left part way that cannot be removed keeps none of the others
 
@@ -85,22 +85,64 @@
 
 ## places.make > keeps its record only for a place, and deletes it with the project
 
-## places.make > goes, folder, project and record, when its last session is archived and nothing in it is unsaved (#2677 D2)
+## places.make > goes, folder, project and record, as its last session is archived, and the archive entry still says the person's project (#3468)
 
-## places.make > stays while the process of a start that was given up on may still come up in it
+## places.make > goes once a start that was given up on has answered, when no session is in it
 
-## places.make > stays when a session came into its folder after the round had read which folders are in use
+## places.make > goes with a start in it that failed, unless something in it would be lost
 
 ## places.make > goes while a window watches folders in its clone, which on Windows holds the folder too (#2932)
 
 ## places.make > goes whole when its paths are longer than Windows allows by default (#2915)
 
-## places.make > stays whole when it cannot be moved aside, as with a process still running in it, for the next start to try again
+## places.make > stays whole when it cannot be moved aside, and the answer says so
 
-## places.make > is kept as a place, its record and trust as they were, when its clone holds uncommitted files, commits on any branch no remote has, a stash or a worktree (#2920)
+## places.make > with uncommitted files: the dialog is told, it stays when nobody was asked, with its trust, and goes when the box was ticked (#3468)
 
-## places.make > goes once the reason to keep it has gone: as any later session is archived, or at the next start (#2920)
+## places.make > with commits on another branch: the dialog is told, it stays when nobody was asked, with its trust, and goes when the box was ticked (#3468)
 
-## places.make > takes back as a place, and settles, one an earlier build let go of, inside this machine's own places folder only (#2920)
+## places.make > with a stash: the dialog is told, it stays when nobody was asked, with its trust, and goes when the box was ticked (#3468)
 
-## places.make > settles at the next start a place no session is in, and leaves alone a project that is not a place or whose folder is not its own
+## places.make > with commits on no branch and files: the dialog is told, it stays when nobody was asked, with its trust, and goes when the box was ticked (#3468)
+
+## places.make > stays, ticked or not, while a worktree of its clone is still there, and says where
+
+## places.make > with a file saved late that cannot be moved back: the answer says where it is now, the next start leaves it, and the next try puts it back
+
+## places.make > refuses to delete an entry for good while its clone holds unsaved work and a session is open in a worktree of its own
+
+## places.make > kept by an unticked box stays, clean, also at the next start (#3468)
+
+## places.make > stays when nobody was asked and a file lies beside its clone
+
+## places.make > goes at the next start when its session never came, unless something in it would be lost or an archived session kept it
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone whose session list could not be read, and goes on to the next
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone whose project list could not be read, and goes on to the next
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone whose open session works in a worktree of its own that was moved away, and the session
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone kept by an archived session that worked elsewhere: a worktree of its own, or a way to it that is gone
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone with a file saved after its losses were counted
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone being made while it runs, and one finished since the host started
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone whose session is just starting
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone with uncommitted files
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone with commits on another branch
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone with a stash
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone with commits on no branch and files
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone with a file beside its clone
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone with a git folder that cannot be read
+
+## places.make > the clean-up at the start of the host, for clones no session has > leaves a clone with a change git was told not to show
+
+## places.make > leaves alone a project that is not a place, or whose folder is not in this machine's own places folder

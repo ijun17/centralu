@@ -3,6 +3,7 @@ import { gitWorktreeRemove } from '../../dev-services/git-worktree.js'
 import { canonicalPath, canonicalPathLater } from '../../dev-services/path-guard.js'
 import { isUuid } from '../../kernel/uuid.js'
 import { realOs } from '../../os/real.js'
+import { rootAround } from './worktree-folder.js'
 import type { SessionsModules } from '../other-modules.js'
 import type { SessionCore } from '../session-core.js'
 
@@ -104,8 +105,7 @@ export class LeftoverWorktrees {
     const { paths } = realOs()
     const { path: p } = paths
     const { host } = this.d
-    const roots = [host.worktreeRoot, canonicalPath(host.worktreeRoot)]
-    const rootOf = (path: string) => roots.find((r) => paths.inside(r, path))
+    const rootOf = (path: string) => rootAround(host.worktreeRoot, path)
     const stored = host.store.sessions.folders()
     const live = [...host.meta.values()].map((s) => s.worktree?.path)
     const starting = [...host.starting.values()].map((s) => s.cwd)

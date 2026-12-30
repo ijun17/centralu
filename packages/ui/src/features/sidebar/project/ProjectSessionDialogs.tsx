@@ -30,8 +30,8 @@ export function ProjectSessionDialogs({
           tool={sessions.find((s) => s.id === confirming)?.tool ?? defaultTool}
           onCancel={() => setConfirming(null)}
           onDone={() => setConfirming(null)}
-          onConfirm={(deleteWorktree, deleteExternal) => {
-            void deleteSession(confirming, deleteWorktree, deleteExternal)
+          onConfirm={(worktree, deleteExternal) => {
+            void deleteSession(confirming, worktree, deleteExternal)
             setConfirming(null)
           }}
         />

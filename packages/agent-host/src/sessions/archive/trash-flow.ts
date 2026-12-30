@@ -1,4 +1,4 @@
-import { ASSISTANT_CHANGE, errorMessage, SessionId, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, type SessionInfo } from '@cc/protocol'
+import { ASSISTANT_CHANGE, errorMessage, SessionId, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, type SessionInfo, type WorktreeChoice } from '@cc/protocol'
 import { askChange, type ChangeAsker } from '../change-card.js'
 import { bytesText } from '../../kernel/bytes-text.js'
 import { type FlowAnswer, counted } from '../../kernel/tool-answers.js'
@@ -94,20 +94,20 @@ export class TrashFlow {
     })
   }
 
-  async archive(id: string): Promise<ArchiveHere> {
+  async archive(id: string, worktree?: WorktreeChoice): Promise<ArchiveHere> {
     const here = this.host.meta.get(id)
     if (!here) return { state: 'refused', text: this.texts.notListed(id) }
     const trash = this.trash
     if (!trash) return { state: 'refused', text: this.texts.cannotArchive }
     try {
-      await trash.trashSession(id)
+      const end = await trash.trashSession(id, worktree)
+      return { state: 'done', ...(end ? { worktree: end } : {}) }
     } catch (e) {
       if (isStarred(e)) return { state: 'starred' }
       const reason = refusedReason(e)
       if (!reason) throw e
       return { state: 'refused', text: this.texts.notArchived({ id, name: here.name }, reason) }
     }
-    return { state: 'done' }
   }
 
   deleteArchived(caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<FlowAnswer> {
@@ -153,7 +153,7 @@ export class TrashFlow {
       return { ok: true, text: this.texts.alreadyEmpty(named.unreached) }
     }
     const files = named.sessions.filter((s) => s.conversationFile === 'remove').length
-    const trees = named.sessions.filter((s) => s.worktree?.remove).length
+    const trees = named.sessions.filter((s) => s.worktree).length
     const listed = named.sessions.map((s) => `${shown(s.name)}${this.texts.where(s)}`)
     const refused = await this.ask(
       caller,

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
-import type { NormalizedEvent, ToolName } from '@cc/protocol'
+import type { NormalizedEvent, ToolName, TrashedSession } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -80,7 +80,6 @@ describe('projects.create', () => {
 
   it('a quit waits for the folder of a project that could not be filled to be gone (#3164)', async () => {
     const quitting = testHost(store, new Map(), () => {})
-    expect(await quitting.projects.deletion.settlePlace('none')).toBe('left')
     const folder = join(root, 'half')
     const files = realOs().files.promises
     const rm = files.rm
@@ -339,6 +338,13 @@ describe('places.make', () => {
     placeStore.close()
   })
 
+  const nextHost = (adapters = new Map<ToolName, AgentAdapter>()) => {
+    const mark = join(worktrees, 'places', `.gone-${randomUUID()}`)
+    mkdirSync(mark, { recursive: true })
+    const next = testHost(placeStore, adapters, () => {}, undefined, { worktreeRoot: worktrees })
+    return { next, swept: () => eventually(() => !existsSync(mark)) }
+  }
+
   it("makes a clone on a new branch in the worktrees folder, named as the hub's project, trusted, recorded as made from it", async () => {
     const info = (await call('places.make', spec, { client: LINK })) as Made
     expect(info.name).toBe('shop')
@@ -388,11 +394,11 @@ describe('places.make', () => {
     const older = randomUUID()
     placeStore.settings.setAppSetting(`place_of:${older}`, JSON.stringify({ hub: HUB, project: spec.project }))
     mkdirSync(join(worktrees, 'places', older, 'shop'), { recursive: true })
-    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    const { next, swept } = nextHost()
     try {
       expect(existsSync(join(worktrees, 'places', stopped))).toBe(true)
       await eventually(() => !existsSync(join(worktrees, 'places', stopped)) && placeStore.projects.unfinishedPlaces().length === 0)
-      await next.tenure.tidy()
+      await swept()
       expect(existsSync(kept.path)).toBe(true)
       expect(existsSync(deleted.path)).toBe(true)
       expect(existsSync(join(worktrees, 'places', older, 'shop'))).toBe(true)
@@ -402,12 +408,12 @@ describe('places.make', () => {
   })
 
   it('one begun while the clean-up at a start runs is not taken for one the last host left', async () => {
-    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    const { next, swept } = nextHost()
     const begun = randomUUID()
     try {
       placeStore.projects.beginPlace(begun, { hub: HUB, project: spec.project })
       mkdirSync(join(worktrees, 'places', begun, 'shop'), { recursive: true })
-      await next.tenure.tidy()
+      await swept()
       expect(existsSync(join(worktrees, 'places', begun, 'shop'))).toBe(true)
       expect(placeStore.projects.unfinishedPlaces()).toEqual([begun])
     } finally {
@@ -415,11 +421,11 @@ describe('places.make', () => {
     }
   })
 
-  it('one made while the clean-up at a start runs is not settled before its session comes', async () => {
-    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+  it('one made while the clean-up at a start runs is left to its session', async () => {
+    const { next, swept } = nextHost()
     try {
       const made = (await call('places.make', spec, { client: LINK })) as Made
-      await next.tenure.tidy()
+      await swept()
       expect(existsSync(join(made.path, 'README.md'))).toBe(true)
       expect(placeStore.projects.listProjects().map((p) => p.id)).toEqual([made.id])
     } finally {
@@ -439,9 +445,9 @@ describe('places.make', () => {
       if (String(path).includes(held)) throw new Error('EBUSY')
       return rm(path, opts)
     })
-    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    const { next, swept } = nextHost()
     try {
-      await next.tenure.tidy()
+      await swept()
       expect(placeStore.projects.unfinishedPlaces()).toEqual([held])
     } finally {
       await next.tenure.disposeAll()
@@ -466,23 +472,31 @@ describe('places.make', () => {
   })
 
   const sessionIn = async (place: Made) => ((await call('agents.createSession', { projectId: place.id, cwd: place.path, tool: 'claude' })) as { id: string }).id
-  const archive = (sessionId: string) => call('agents.deleteSession', { sessionId })
-  const settled = (place: Made) => host.projects.deletion.settlePlace(place.id)
+  const treeSession = async (place: Made) => (await call('agents.createSession', { projectId: place.id, cwd: place.path, tool: 'claude', worktree: true })) as { id: string; worktree: { path: string } }
+  const archive = (sessionId: string, chosen = {}) => call('agents.deleteSession', { sessionId, ...chosen })
+  const made = async () => (await call('places.make', spec, { client: LINK })) as Made
+  const gone = async (place: Made) => {
+    await eventually(() => !readdirSync(join(worktrees, 'places')).some((name) => name.endsWith(place.id)) && !placeStore.projects.listProjects().some((p) => p.id === place.id))
+    return true
+  }
+  const inArchive = async (sessionId: string) => ((await call('trash.list', {})) as { sessions: TrashedSession[] }).sessions.find((s) => s.id === sessionId)
 
-  it('goes, folder, project and record, when its last session is archived and nothing in it is unsaved (#2677 D2)', async () => {
-    const place = (await call('places.make', spec, { client: LINK })) as Made
+  it("goes, folder, project and record, as its last session is archived, and the archive entry still says the person's project (#3468)", async () => {
+    const place = await made()
     const [one, two] = [await sessionIn(place), await sessionIn(place)]
-    await archive(one)
-    await settled(place)
+    host.sessionSettings.rename(two, 'second')
+    expect(await archive(one)).toEqual({ ok: true, folder: 'stayed', reason: '“second” works in it' })
     expect(existsSync(place.path)).toBe(true)
-    await archive(two)
-    await eventually(() => readdirSync(join(worktrees, 'places')).length === 0 && placeStore.projects.listProjects().length === 0)
+    expect((await inArchive(one))?.worktree).toBeNull()
+
+    expect(await archive(two)).toEqual({ ok: true, folder: 'deleted' })
+    expect(await gone(place)).toBe(true)
     expect(placeStore.settings.appSetting(`place_of:${place.id}`)).toBeNull()
+    expect(await inArchive(two)).toMatchObject({ project: { name: 'shop', exists: true }, worktree: null })
   })
 
-  it('stays while the process of a start that was given up on may still come up in it', async () => {
-    const place = (await call('places.make', spec, { client: LINK })) as Made
-    const before = await sessionIn(place)
+  it('goes once a start that was given up on has answered, when no session is in it', async () => {
+    const place = await made()
     const create = placeClaude.createSession.bind(placeClaude)
     let answer = () => {}
     const starting = vi.spyOn(placeClaude, 'createSession').mockImplementationOnce(async (...a) => {
@@ -498,28 +512,27 @@ describe('places.make', () => {
     } finally {
       vi.useRealTimers()
     }
-    await archive(before)
-    expect(await settled(place)).toBe('left')
     expect(existsSync(place.path)).toBe(true)
     answer()
-    await eventually(() => host.table.starting.size === 0)
-    expect(await settled(place)).toBe('gone')
+    await eventually(() => !existsSync(place.path))
+    expect(await gone(place)).toBe(true)
   })
 
-  it('stays when a session came into its folder after the round had read which folders are in use', async () => {
-    const place = (await call('places.make', spec, { client: LINK })) as Made
-    host.table.starting.set('came', { projectId: 'other', cwd: place.path } as never)
-    expect(await host.projects.deletion.settlePlace(place.id, [])).toBe('left')
-    expect(existsSync(place.path)).toBe(true)
-    host.table.starting.delete('came')
-    expect(await settled(place)).toBe('gone')
+  it('goes with a start in it that failed, unless something in it would be lost', async () => {
+    const [clean, dirty] = [await made(), await made()]
+    writeFileSync(join(dirty.path, 'notes.md'), 'not committed\n')
+    for (const place of [clean, dirty]) {
+      vi.spyOn(placeClaude, 'createSession').mockRejectedValueOnce(new Error('no login'))
+      await expect(sessionIn(place)).rejects.toThrow('no login')
+    }
+    expect([await gone(clean), existsSync(join(dirty.path, 'notes.md'))]).toEqual([true, true])
   })
 
   it('goes while a window watches folders in its clone, which on Windows holds the folder too (#2932)', async () => {
     const place = (await call('places.make', spec, { client: LINK })) as Made
     expect(await call('fs.watch', { projectId: place.id, paths: [''] }, { client: 9 })).toEqual({ watched: 1 })
     await archive(await sessionIn(place))
-    await eventually(() => readdirSync(join(worktrees, 'places')).length === 0 && placeStore.projects.listProjects().length === 0)
+    expect(await gone(place)).toBe(true)
   }, 30_000 * SLOW)
 
   it('goes whole when its paths are longer than Windows allows by default (#2915)', async () => {
@@ -530,107 +543,251 @@ describe('places.make', () => {
     writeFileSync(join(deep, 'index.js'), '')
     expect(deep.length).toBeGreaterThan(300)
     await archive(await sessionIn(place))
-    await eventually(() => readdirSync(join(worktrees, 'places')).length === 0 && placeStore.projects.listProjects().length === 0)
+    expect(await gone(place)).toBe(true)
   })
 
-  it('stays whole when it cannot be moved aside, as with a process still running in it, for the next start to try again', async () => {
-    const place = (await call('places.make', spec, { client: LINK })) as Made
+  it('stays whole when it cannot be moved aside, and the answer says so', async () => {
+    const place = await made()
     mkdirSync(join(worktrees, 'places', `.gone-${place.id}`, 'left'), { recursive: true })
-    await archive(await sessionIn(place))
-    await settled(place)
+    expect(await archive(await sessionIn(place))).toEqual({ ok: true, folder: 'stayed', reason: 'a program or an open file there still holds it' })
     expect([existsSync(join(place.path, 'README.md')), placeStore.projects.placeOf(place.id)]).toEqual([true, { hubId: HUB.id, projectId: 'p-hub', hubName: HUB.name }])
     expect(placeStore.projects.listProjects().map((p) => p.id)).toEqual([place.id])
   }, 30_000 * SLOW)
 
-  it('is kept as a place, its record and trust as they were, when its clone holds uncommitted files, commits on any branch no remote has, a stash or a worktree (#2920)', async () => {
-    const made = async () => (await call('places.make', spec, { client: LINK })) as Made
-    const [dirty, committed, stashed, detached, worktreed] = [await made(), await made(), await made(), await made(), await made()]
-    git(detached.path, ['switch', '-q', '--detach'])
-    writeFileSync(join(detached.path, 'fix.md'), 'committed, on no branch\n')
-    git(detached.path, ['add', 'fix.md'])
-    git(detached.path, ['commit', '-q', '-m', 'fix'])
-    git(worktreed.path, ['worktree', 'add', '-q', '-b', 'wt', join(root, 'wt')])
-    writeFileSync(join(dirty.path, 'notes.md'), 'not committed\n')
-    git(committed.path, ['switch', '-q', '-c', 'other'])
-    writeFileSync(join(committed.path, 'fix.md'), 'committed, not pushed\n')
-    git(committed.path, ['add', 'fix.md'])
-    git(committed.path, ['commit', '-q', '-m', 'fix'])
-    git(committed.path, ['switch', '-q', spec.branch])
-    writeFileSync(join(stashed.path, 'README.md'), 'changed\n')
-    git(stashed.path, ['stash', '-q'])
-    for (const place of [dirty, committed, stashed, detached, worktreed]) {
-      await archive(await sessionIn(place))
-      expect(await settled(place)).toBe('kept')
+  const commit = (cwd: string, name: string) => {
+    writeFileSync(join(cwd, name), 'committed, not pushed\n')
+    git(cwd, ['add', name])
+    git(cwd, ['commit', '-q', '-m', name])
+  }
+  const LOSSES: [string, (path: string) => void, object, string][] = [
+    ['uncommitted files', (path) => writeFileSync(join(path, 'notes.md'), 'not committed\n'), { dirty: true, changedFiles: 1 }, 'it holds 1 uncommitted file'],
+    ['commits on another branch', (path) => (git(path, ['switch', '-q', '-c', 'other']), commit(path, 'fix.md'), git(path, ['switch', '-q', spec.branch])), { dirty: false, commits: { count: 1, on: 'no_remote' } }, 'it has 1 commit that no remote has'],
+    ['a stash', (path) => (writeFileSync(join(path, 'README.md'), 'changed\n'), git(path, ['stash', '-q'])), { dirty: false, commits: { on: 'no_remote' } }, 'that no remote has'],
+    ['commits on no branch and files', (path) => (git(path, ['switch', '-q', '--detach']), commit(path, 'a.md'), commit(path, 'b.md'), writeFileSync(join(path, 'c.md'), '')), { dirty: true, changedFiles: 1, commits: { count: 2, on: 'no_remote' } }, 'it holds 1 uncommitted file and has 2 commits that no remote has'],
+  ]
+  it.each(LOSSES)('with %s: the dialog is told, it stays when nobody was asked, with its trust, and goes when the box was ticked (#3468)', async (_what, change, told, reason) => {
+    const place = await made()
+    const [one, two] = [await sessionIn(place), await sessionIn(place)]
+    await archive(one, { worktree: 'keep' })
+    change(place.path)
+    expect(await call('agents.worktreeStatus', { sessionId: two })).toMatchObject({ path: place.path, ...told })
+
+    expect(await archive(two)).toEqual({ ok: true, folder: 'stayed', reason: expect.stringContaining(reason) })
+    expect(existsSync(place.path)).toBe(true)
+    expect(placeStore.projects.listProjects()).toContainEqual(expect.objectContaining({ id: place.id, trusted: true }))
+    expect((await inArchive(two))?.worktree).toEqual({ path: place.path, branch: '', remove: false })
+
+    expect(await call('trash.deleteWorktree', { sessionId: two })).toEqual({ ok: true, folder: 'deleted' })
+    expect(await gone(place)).toBe(true)
+    expect((await inArchive(two))?.worktree).toBeNull()
+  }, 30_000 * SLOW)
+
+  it('stays, ticked or not, while a worktree of its clone is still there, and says where', async () => {
+    const place = await made()
+    const wt = join(root, 'wt')
+    git(place.path, ['worktree', 'add', '-q', '-b', 'wt', wt])
+    const s = await sessionIn(place)
+    expect(await archive(s, { worktree: 'delete' })).toEqual({ ok: true, folder: 'stayed', reason: expect.stringMatching(/^a worktree of it is at .*wt$/) })
+    git(place.path, ['worktree', 'remove', wt])
+    await call('trash.purge', { sessionId: s })
+    expect(await gone(place)).toBe(true)
+  })
+
+  it('with a file saved late that cannot be moved back: the answer says where it is now, the next start leaves it, and the next try puts it back', async () => {
+    const place = await made()
+    const s = await sessionIn(place)
+    const { deletion } = host.projects
+    const move = deletion.moveAside.bind(deletion)
+    vi.spyOn(deletion, 'moveAside').mockImplementationOnce((id, path, lost) => {
+      writeFileSync(join(path, 'shop', 'late.txt'), 'only here')
+      return move(id, path, async (at) => {
+        const why = await lost(at)
+        vi.spyOn(realOs().files.promises, 'rename').mockRejectedValueOnce(Object.assign(new Error('held'), { code: 'EPERM' }))
+        return why
+      })
+    })
+    const aside = join(worktrees, 'places', `.aside-${place.id}`)
+    expect(await archive(s)).toEqual({ ok: true, folder: 'stayed', reason: `it holds 1 uncommitted file; its files are at ${aside}, as they could not be moved back` })
+    const { next, swept } = nextHost()
+    try {
+      await swept()
+      await next.worktree.removeUnstarted()
+      expect(readFileSync(join(aside, 'shop', 'late.txt'), 'utf8')).toBe('only here')
+    } finally {
+      await next.tenure.disposeAll()
+    }
+    mkdirSync(place.path, { recursive: true })
+    writeFileSync(join(place.path, 'made-again.txt'), '')
+    await expect(call('trash.purge', { sessionId: s })).rejects.toThrow(`its files are at ${aside}, as they could not be moved back`)
+    rmSync(join(worktrees, 'places', place.id), { recursive: true })
+    await expect(call('trash.purge', { sessionId: s })).rejects.toThrow('it holds 1 uncommitted file')
+    expect(readFileSync(join(place.path, 'late.txt'), 'utf8')).toBe('only here')
+    expect((await inArchive(s))?.worktree).toMatchObject({ path: place.path })
+  })
+
+  it('refuses to delete an entry for good while its clone holds unsaved work and a session is open in a worktree of its own', async () => {
+    const place = await made()
+    const one = await sessionIn(place)
+    const tree = await treeSession(place)
+    writeFileSync(join(place.path, 'notes.md'), 'not committed\n')
+    expect(await archive(one)).toEqual({ ok: true, folder: 'stayed', reason: expect.stringContaining('a worktree of it is at') })
+    expect((await inArchive(one))?.worktree).toMatchObject({ path: place.path })
+    await expect(call('trash.purge', { sessionId: one })).rejects.toThrow('a worktree of it is at')
+    renameSync(tree.worktree.path, join(root, 'moved'))
+    host.sessionSettings.rename(tree.id, 'tree')
+    await expect(call('trash.purge', { sessionId: one })).rejects.toThrow('“tree” is a session of it')
+  })
+
+  it('kept by an unticked box stays, clean, also at the next start (#3468)', async () => {
+    const place = await made()
+    expect(await archive(await sessionIn(place), { worktree: 'keep' })).toEqual({ ok: true })
+    const { next, swept } = nextHost()
+    try {
+      await swept()
       expect(existsSync(place.path)).toBe(true)
-      expect(placeStore.projects.listProjects()).toContainEqual(expect.objectContaining({ id: place.id, trusted: true }))
+    } finally {
+      await next.tenure.disposeAll()
     }
-    expect(await call('projects.list', {})).toEqual(Array.from({ length: 5 }, () => expect.objectContaining({ placeOf: { hubId: HUB.id, projectId: 'p-hub', hubName: HUB.name } })))
-  }, 30_000 * SLOW)
+  })
 
-  it('goes once the reason to keep it has gone: as any later session is archived, or at the next start (#2920)', async () => {
-    const worktreed = (await call('places.make', spec, { client: LINK })) as Made
-    const dirty = (await call('places.make', spec, { client: LINK })) as Made
-    const other = (await call('places.make', spec, { client: LINK })) as Made
-    git(worktreed.path, ['worktree', 'add', '-q', '-b', 'wt', join(root, 'wt')])
+  it('stays when nobody was asked and a file lies beside its clone', async () => {
+    const place = await made()
+    writeFileSync(join(place.path, '..', 'notes.txt'), 'only here')
+    expect(await archive(await sessionIn(place))).toEqual({ ok: true, folder: 'stayed', reason: 'it may hold uncommitted changes (they could not be read)' })
+    expect(existsSync(join(place.path, '..', 'notes.txt'))).toBe(true)
+  })
+
+  it('goes at the next start when its session never came, unless something in it would be lost or an archived session kept it', async () => {
+    const [never, dirty, kept] = [await made(), await made(), await made()]
     writeFileSync(join(dirty.path, 'notes.md'), 'not committed\n')
-    await archive(await sessionIn(worktreed))
-    await archive(await sessionIn(dirty))
-    expect([await settled(worktreed), await settled(dirty)]).toEqual(['kept', 'kept'])
-    git(worktreed.path, ['worktree', 'remove', join(root, 'wt')])
-    await archive(await sessionIn(other))
-    await eventually(() => !placeStore.projects.listProjects().some((p) => p.id === worktreed.id || p.id === other.id))
-    expect(existsSync(join(worktrees, 'places', worktreed.id))).toBe(false)
-    rmSync(join(dirty.path, 'notes.md'))
-    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    await archive(await sessionIn(kept), { worktree: 'keep' })
+    const { next } = nextHost()
     try {
-      await eventually(() => readdirSync(join(worktrees, 'places')).length === 0 && placeStore.projects.listProjects().length === 0)
+      await next.worktree.removeUnstarted()
+      expect([await gone(never), existsSync(dirty.path), existsSync(kept.path)]).toEqual([true, true, true])
     } finally {
       await next.tenure.disposeAll()
     }
   }, 30_000 * SLOW)
 
-  it("takes back as a place, and settles, one an earlier build let go of, inside this machine's own places folder only (#2920)", async () => {
-    const forgotten = (await call('places.make', spec, { client: LINK })) as Made
-    const kept = (await call('places.make', spec, { client: LINK })) as Made
-    writeFileSync(join(kept.path, 'notes.md'), 'not committed\n')
-    placeStore.projects.forgetPlace(forgotten.id)
-    placeStore.projects.forgetPlace(kept.id)
-    const elsewhere = { id: randomUUID(), path: '' }
-    elsewhere.path = join(root, 'places', elsewhere.id, 'shop')
-    git(root, ['clone', '-q', '--', forgotten.path, elsewhere.path])
-    placeStore.projects.addProject({ ...elsewhere, name: 'shop', trusted: true })
-    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
-    try {
-      await eventually(() => !existsSync(join(worktrees, 'places', forgotten.id)) && !placeStore.projects.listProjects().some((p) => p.id === forgotten.id))
-      await next.tenure.tidy()
-      expect(placeStore.projects.listProjects().map((p) => p.id).sort()).toEqual([kept.id, elsewhere.id].sort())
-      expect([existsSync(kept.path), existsSync(elsewhere.path)]).toEqual([true, true])
-    } finally {
-      await next.tenure.disposeAll()
+  describe('the clean-up at the start of the host, for clones no session has', () => {
+    const cleanUp = async (meanwhile: (next: TestHost) => void | Promise<void> = () => {}) => {
+      const { next } = nextHost()
+      try {
+        await meanwhile(next)
+        await next.worktree.removeUnstarted()
+      } finally {
+        await next.tenure.disposeAll()
+      }
     }
-  }, 30_000 * SLOW)
+    const stands = (place: Made) => existsSync(join(place.path, 'README.md')) && placeStore.projects.listProjects().some((p) => p.id === place.id)
 
-  it('settles at the next start a place no session is in, and leaves alone a project that is not a place or whose folder is not its own', async () => {
-    const place = (await call('places.make', spec, { client: LINK })) as Made
+    it.each([
+      ['session', () => vi.spyOn(placeStore.sessions, 'folders')],
+      ['project', () => vi.spyOn(placeStore.projects, 'listProjects')],
+    ] as const)('leaves a clone whose %s list could not be read, and goes on to the next', async (_which, list) => {
+      const [unread, next] = [await made(), await made()]
+      await cleanUp(() => void list().mockImplementationOnce(() => { throw new Error('database is locked') }))
+      expect([stands(unread), await gone(next)]).toEqual([true, true])
+    })
+
+    it('leaves a clone whose open session works in a worktree of its own that was moved away, and the session', async () => {
+      const [place, never] = [await made(), await made()]
+      const s = await treeSession(place)
+      renameSync(s.worktree.path, join(root, 'moved'))
+      await cleanUp()
+      expect([stands(place), placeStore.trash.isTrashed(s.id), await gone(never)]).toEqual([true, false, true])
+    })
+
+    it('leaves a clone kept by an archived session that worked elsewhere: a worktree of its own, or a way to it that is gone', async () => {
+      const [tree, linked, never] = [await made(), await made(), await made()]
+      const s = await treeSession(tree)
+      await archive(s.id, { worktree: 'keep' })
+      renameSync(s.worktree.path, join(root, 'moved'))
+      const way = join(root, 'way')
+      symlinkSync(linked.path, way, 'junction')
+      await archive((await host.starts.createSession({ projectId: linked.id, cwd: way, tool: 'claude' })).id, { worktree: 'keep' })
+      unlinkSync(way)
+      await cleanUp()
+      expect([stands(tree), stands(linked), await gone(never)]).toEqual([true, true, true])
+    })
+
+    it('leaves a clone with a file saved after its losses were counted', async () => {
+      const [place, never] = [await made(), await made()]
+      await cleanUp((next) => {
+        const { deletion } = next.projects
+        const move = deletion.moveAside.bind(deletion)
+        vi.spyOn(deletion, 'moveAside').mockImplementationOnce(async (...a) => (writeFileSync(join(place.path, 'late.txt'), ''), move(...a)))
+      })
+      expect([stands(place), existsSync(join(place.path, 'late.txt')), await gone(never)]).toEqual([true, true, true])
+    })
+
+    it('leaves a clone being made while it runs, and one finished since the host started', async () => {
+      const never = await made()
+      const clone = host.projects.creation.clonePlace
+      let goOn = () => {}
+      const cloning = new Promise<void>((started) => {
+        host.projects.creation.clonePlace = async (...a) => {
+          await clone(...a)
+          started()
+          await new Promise<void>((r) => (goOn = r))
+        }
+      })
+      let half: Promise<Made> | undefined
+      let finished: Made | undefined
+      await cleanUp(async () => {
+        half = made()
+        await cloning
+        host.projects.creation.clonePlace = clone
+        finished = await made()
+      })
+      goOn()
+      expect([stands((await half) as Made), stands(finished as Made), await gone(never)]).toEqual([true, true, true])
+    })
+
+    it('leaves a clone whose session is just starting', async () => {
+      const place = await made()
+      let answer = () => {}
+      const create = placeClaude.createSession.bind(placeClaude)
+      const starting = vi.spyOn(placeClaude, 'createSession').mockImplementationOnce(async (...a) => {
+        await new Promise<void>((r) => (answer = r))
+        return create(...a)
+      })
+      const next = nextHost(new Map([['claude', placeClaude]])).next
+      try {
+        const session = next.starts.createSession({ projectId: place.id, cwd: place.path, tool: 'claude' })
+        await vi.waitFor(() => expect(starting).toHaveBeenCalled())
+        await next.worktree.removeUnstarted()
+        expect(stands(place)).toBe(true)
+        answer()
+        await session
+      } finally {
+        await next.tenure.disposeAll()
+      }
+    })
+
+    it.each([
+      ...LOSSES.map(([what, change]) => [what, change] as const),
+      ['a file beside its clone', (path: string) => writeFileSync(join(path, '..', 'notes.txt'), 'only here')] as const,
+      ['a git folder that cannot be read', (path: string) => writeFileSync(join(path, '.git', 'HEAD'), 'broken\n')] as const,
+      ['a change git was told not to show', (path: string) => (git(path, ['update-index', '--skip-worktree', 'README.md']), writeFileSync(join(path, 'README.md'), 'changed\n'))] as const,
+    ])('leaves a clone with %s', async (_what, change) => {
+      const [place, never] = [await made(), await made()]
+      change(place.path)
+      await cleanUp()
+      expect([stands(place), await gone(never)]).toEqual([true, true])
+    })
+  })
+
+  it("leaves alone a project that is not a place, or whose folder is not in this machine's own places folder", async () => {
+    const place = await made()
     const own = join(root, 'own')
-    git(root, ['clone', '-q', '--', place.path, own])
-    placeStore.projects.addProject({ id: 'own', path: own, name: 'own', trusted: true })
-    await archive(await sessionIn({ ...place, id: 'own', path: own }))
-    await host.projects.deletion.settlePlace('own')
-    expect(placeStore.projects.listProjects().map((p) => p.id)).toContain('own')
-    const moved = { id: randomUUID(), path: join(root, 'moved') }
-    git(root, ['clone', '-q', '--', place.path, moved.path])
-    placeStore.projects.addPlace({ ...moved, name: 'shop' }, { hub: HUB, project: spec.project })
-    const aside = join(worktrees, 'places', `.gone-${randomUUID()}`)
-    mkdirSync(join(aside, 'shop'), { recursive: true })
-    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
-    try {
-      await eventually(() => !existsSync(place.path) && !placeStore.projects.listProjects().some((p) => p.id === place.id))
-      expect(existsSync(aside)).toBe(false)
-      expect(placeStore.projects.listProjects().map((p) => p.id).sort()).toEqual(['own', moved.id].sort())
-      expect([existsSync(own), existsSync(moved.path), placeStore.projects.placeOf(moved.id)]).toEqual([true, true, { hubId: HUB.id, projectId: 'p-hub', hubName: HUB.name }])
-    } finally {
-      await next.tenure.disposeAll()
+    const elsewhere = join(root, 'places', randomUUID(), 'shop')
+    for (const [id, path] of [['own', own], [randomUUID(), elsewhere]] as const) {
+      git(root, ['clone', '-q', '--', place.path, path])
+      placeStore.projects.addProject({ id, path, name: 'own', trusted: true })
+      expect(await archive(await sessionIn({ ...place, id, path }), { worktree: 'delete' })).toEqual({ ok: true })
+      expect(existsSync(path)).toBe(true)
     }
   })
 })

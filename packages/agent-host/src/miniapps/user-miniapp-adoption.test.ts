@@ -275,7 +275,7 @@ describe('a project made from the user folder is deleted like any project', () =
     const door = createRpcHandler(mgr, new Map(), { externalApps: rt })
     expect(await door('projects.deleteOutlook', { projectId: pid })).toEqual({ folder: 'stays' })
     await door('projects.delete', { projectId: pid })
-    await door('trash.empty', {})
+    for (const s of (await door('trash.list', {}) as { sessions: { id: string }[] }).sessions) await door('trash.purge', { sessionId: s.id })
     rt.refresh()
     expect(files.existsSync(join(miniappDir(), OLD_MANIFEST_FILE))).toBe(true)
     expect(files.readFileSync(join(dataRoot, 'app-data', pid, 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
