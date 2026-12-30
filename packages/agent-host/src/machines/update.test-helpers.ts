@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,6 +14,12 @@ export const SERVE_MJS = resolve(dirname(fileURLToPath(import.meta.url)), '../..
 export const NODE_V = '24.21.0'
 
 export const handOverAnswered = (stdout: string): boolean => stdout.includes('"switch":{')
+
+function startedBelow(pid: number): string[] {
+  const rows = String(spawnSync('ps', ['-Ao', 'pid=,ppid=,stat=,etime=,args=']).stdout).split('\n').map((row) => row.trim().slice(0, 200))
+  const below = (parent: string): string[] => rows.filter((row) => row.split(/\s+/)[1] === parent).flatMap((row) => [row, ...below(row.split(/\s+/)[0]!)])
+  return below(String(pid))
+}
 
 export function updateOverFakeSsh() {
   let root: string
@@ -51,7 +58,8 @@ export function updateOverFakeSsh() {
     home = mkdtempSync(join(root, 'home-'))
     unanswered = new Map()
   })
-  afterEach(() => eventually(() => expect([...unanswered.values()]).toEqual([]), 9_000))
+  const whereItHangs = () => [...unanswered.values(), `last asked of the registry: ${reg.hits.at(-1)}`, ...startedBelow(process.pid)]
+  afterEach(() => eventually(() => unanswered.size === 0, 9_000).catch(() => expect(whereItHangs()).toEqual([])))
 
   const data = (...p: string[]) => join(home, '.centralu', ...p)
   const remote = (...p: string[]) => data('remote', ...p)
