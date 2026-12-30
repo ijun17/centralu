@@ -113,6 +113,11 @@ describe('scrubbing Claude Code’s frames', () => {
     expect(JSON.parse(streamed.join(''))).toEqual({ command: 'Get-Content "<home>/Docs/a.txt"', content: 'one\ntwo' })
   })
 
+  it('knows an id by its field: a name of the same form stays as the agent wrote it', () => {
+    const [made] = run([line('in', { id: 'call_AbC', name: 'call_mcp_tool', capabilities: ['msg_lifecycle'], item_ids: ['msg_XyZ', 'msg_XyZ'], call_id: 'call_AbC' })]).map((f) => f.msg)
+    expect(made).toEqual({ id: 'call_000001', name: 'call_mcp_tool', capabilities: ['msg_lifecycle'], item_ids: ['msg_000001', 'msg_000001'], call_id: 'call_000001' })
+  })
+
   it('numbers the id OpenCode gives a tool output’s file the same wherever it is named, in a path and in the output’s own words', () => {
     const name = 'tool_1aff99a540016nieUyWEeXJ0u2'
     const frames = run([line('in', { jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's', update: { sessionUpdate: 'tool_call_update', toolCallId: 'c', rawOutput: { output: `Full output saved to: ${CWD}/${name}\n`, metadata: { outputPath: `${CWD}/${name}` } } } } })])
