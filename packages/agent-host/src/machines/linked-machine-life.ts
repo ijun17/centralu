@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { errorMessage, storeWorkWords, type HubSettingsStamp, type MachineInfo, type MachineOperation, type MachineSide, type MachineVersions, type StoreWork } from '@cc/protocol'
+import type { DownReason } from '../kernel/across-fact.js'
 import { asObj, isObj } from '../kernel/json-value.js'
 import { credentialCheck, verifierOf } from '../lifecycle/serve-credentials.js'
 import { durationText, timeOfDay } from '../timing.js'
@@ -7,6 +8,7 @@ import type { HubSettings } from '../preferences/port.js'
 import { nodeFloor, type RemoteRuntime } from './install.js'
 import type { LinkDeps, MachineRecord } from '../links/link-deps.js'
 import { LinkedMachineConnection, WAITS_FOR_PERSON } from '../links/linked-machine-connection.js'
+import { updatesHere } from '../links/machine-reach.js'
 import type { PendingProjectDeletes } from '../links/pending-project-deletes.js'
 import type { PendingSessionMarks } from '../links/pending-session-marks.js'
 import type { Qualifier } from '../links/qualifier.js'
@@ -146,17 +148,14 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   get reachable(): boolean {
     return this.link.reachable
   }
-  get waitsForPerson(): boolean {
-    return this.link.waitsForPerson
+  get down(): DownReason {
+    return this.link.status === 'versions_differ' && this.versions ? { versions: this.versions } : this.link.down
   }
   get attemptUnderWay(): boolean {
     return this.link.attemptUnderWay
   }
   get callWindowMs(): number {
     return this.link.calls.callWindowMs
-  }
-  get whyDown(): string | null {
-    return this.link.calls.whyDown
   }
   call(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> {
     return this.link.call(method, params, timeoutMs, signal)
@@ -633,9 +632,8 @@ export abstract class LinkedMachineLife implements RoutedMachine {
     const v = compareVersions(this.deps.hub, remote, accepted)
     this.versions = v
     if (!mayConnect(v)) {
-      const which = v.older === 'hub' ? 'this computer' : v.older === 'remote' ? this.name : null
       this.link.holdAtVersions(
-        `${this.name} runs Centralu ${v.remote.version} (protocol ${v.remote.protocolVersion}); this computer runs ${v.hub.version} (protocol ${v.hub.protocolVersion}). Update ${which ?? 'one side'} to connect`,
+        `${this.name} runs Centralu ${v.remote.version} (protocol ${v.remote.protocolVersion}); this computer runs ${v.hub.version} (protocol ${v.hub.protocolVersion}). Update ${updatesHere(v) ? 'this computer' : this.name} to connect`,
         this.deps.versionsRetryMs ?? 60_000,
       )
       this.heldNow()

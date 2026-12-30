@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { HostHandover, HostLogon } from './host-logon.js'
+import { isSupportedVersion, MIN_SUPPORTED_VERSION } from './semver.js'
 
 export const MACHINE_ID_RE = /^[a-z][a-z0-9-]{0,31}$/
 export const MachineId = z.string().regex(MACHINE_ID_RE, 'Not a machine id')
@@ -44,6 +45,11 @@ export const MachineVersions = z.object({
   accepted: z.boolean().default(false),
 })
 export type MachineVersions = z.infer<typeof MachineVersions>
+
+export function tooOld({ hub, remote }: Pick<MachineVersions, 'hub' | 'remote'>): { side: 'hub' | 'remote'; minimum: string | null } | null {
+  if (hub.protocolVersion !== remote.protocolVersion) return { side: hub.protocolVersion < remote.protocolVersion ? 'hub' : 'remote', minimum: null }
+  return isSupportedVersion(remote.version) ? null : { side: 'remote', minimum: MIN_SUPPORTED_VERSION }
+}
 
 export const InstallSource = z.object({
   kind: z.literal('dev'),

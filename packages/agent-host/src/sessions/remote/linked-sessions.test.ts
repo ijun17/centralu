@@ -24,7 +24,7 @@ function machine(answers: Record<string, unknown>, o: { reachable?: boolean; wai
     name: 'Box',
     q: new Qualifier('m1'),
     reachable: o.reachable ?? true,
-    ...(o.waitsForPerson ? { waitsForPerson: true } : {}),
+    ...(o.waitsForPerson ? { down: { waitsForPerson: true } } : {}),
     call: async (method) => {
       const a = answers[method]
       if (a instanceof Error) throw a
@@ -490,8 +490,8 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
         await sleep(ms)
         up = o.comesBack !== false
       },
-      get whyDown() {
-        return up ? null : (o.attempt ?? null)
+      get down() {
+        return up || !o.attempt ? {} : { attempt: o.attempt }
       },
     }
     return { m, tried }

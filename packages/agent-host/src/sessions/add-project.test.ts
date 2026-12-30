@@ -3,9 +3,10 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { MachineInfo, NormalizedEvent, ToolName } from '@cc/protocol'
+import { PROTOCOL_VERSION, type MachineInfo, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
+import { compareVersions } from '../links/versions.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
@@ -199,20 +200,27 @@ describe('list_machines', () => {
       ...over,
     }) as MachineInfo
 
+  const held = (remote: { version: string; protocolVersion?: number }) =>
+    compareVersions({ version: '0.1.0-beta.129', protocolVersion: PROTOCOL_VERSION, dev: false }, { protocolVersion: PROTOCOL_VERSION, dev: false, ...remote }, false)
+
   it('lists each machine machines.list answers: name, status, OS and shell, and whether it reconnects by itself', async () => {
     const list = [
       machine({ id: 'm1', name: 'laptop', shell: 'powershell', status: 'connected' }),
       machine({ id: 'm2', name: 'pi', shell: 'posix', status: 'unreachable', autostart: { on: true, how: 'systemd', linger: true } }),
       machine({ id: 'm3', name: 'studio', shell: 'wsl', wslDistro: 'Ubuntu', status: 'disconnected', autoReconnect: false }),
+      machine({ id: 'm4', name: 'desk', shell: 'posix', status: 'versions_differ', versions: held({ version: '0.1.0-beta.114' }) }),
+      machine({ id: 'm5', name: 'lab', shell: 'posix', status: 'versions_differ', versions: held({ version: '0.9.0', protocolVersion: PROTOCOL_VERSION + 1 }) }),
     ]
     mgr.late.machineList.set(() => list)
     const orc = await mgr.assistantSlot.assistant()
     const r = await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })
     expect(r.isError).toBeFalsy()
-    expect(r.text.split('\n').slice(0, 3)).toEqual([
+    expect(r.text.split('\n').slice(0, 5)).toEqual([
       '- "laptop" [m1]: connected; Windows, PowerShell; auto reconnect on',
       '- "pi" [m2]: unreachable; Linux, Unix shell; auto reconnect on',
       '- "studio" [m3]: disconnected; Linux in WSL (Ubuntu) on Windows; auto reconnect off (only the person connects it again)',
+      '- "desk" [m4]: not connected (it runs Centralu 0.1.0-beta.114, too old for this computer; install_machine with update updates it, with a card); macOS or Linux, Unix shell; auto reconnect on',
+      '- "lab" [m5]: not connected (it runs Centralu 0.9.0, too new for this computer; this computer has to be updated first); macOS or Linux, Unix shell; auto reconnect on',
     ])
   })
 

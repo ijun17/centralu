@@ -1,6 +1,8 @@
+import { PROTOCOL_VERSION } from '@cc/protocol'
 import { describe, expect, it } from 'vitest'
-import { acrossRefused, awayPhrase, notAsked } from './remote-texts.js'
-import { awayFact, NOT_CONNECTED_PHRASE, NOT_REACHABLE, reachOf } from '../links/machine-reach.js'
+import { acrossRefused, awayPhrase, machineAwayRefusal, notAsked } from './remote-texts.js'
+import { awayFact, awaySentence, NOT_REACHABLE } from '../links/machine-reach.js'
+import { compareVersions } from '../links/versions.js'
 
 describe('a call to another computer that did not go', () => {
   it('carries the cause of a failure that has no word for why', () => {
@@ -36,16 +38,28 @@ describe('a call to another computer that did not go', () => {
 
 describe("a machine's state, worded for the agent from the fact the window reads", () => {
   const states = [
-    { what: 'connected', reachable: true, waitsForPerson: false, whyDown: null },
-    { what: 'an attempt under way', reachable: false, waitsForPerson: false, whyDown: 'an attempt to connect it is still under way' },
-    { what: 'away, Auto reconnect on', reachable: false, waitsForPerson: false, whyDown: null },
-    { what: 'nothing here connects it', reachable: false, waitsForPerson: true, whyDown: null },
+    { what: 'an attempt under way', down: { attempt: 'an attempt to connect it is still under way' }, phrase: `is ${NOT_REACHABLE}; an attempt to connect it is still under way` },
+    { what: 'away, Auto reconnect on', down: {}, phrase: `is ${NOT_REACHABLE}` },
+    { what: 'nothing here connects it', down: { waitsForPerson: true as const }, phrase: 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect)' },
   ]
-  it.each(states)('$what', (m) => {
-    const reach = reachOf(m)
-    if (reach.reachable) return expect(m.reachable).toBe(true)
-    const said = awayFact({ name: 'Box', ...m })
-    expect(said).toEqual({ fact: 'away', computer: 'Box', ...(reach.waitsForPerson ? { waitsForPerson: true } : {}), ...(reach.attempt ? { attempt: reach.attempt } : {}) })
-    expect(awayPhrase(said)).toBe(reach.waitsForPerson ? NOT_CONNECTED_PHRASE : `is ${NOT_REACHABLE}${reach.attempt ? `; ${reach.attempt}` : ''}`)
+  it.each(states)('$what', ({ down, phrase }) => {
+    const said = awayFact({ name: 'Box', down })
+    expect(said).toEqual({ fact: 'away', computer: 'Box', ...down })
+    expect(awayPhrase(said)).toBe(phrase)
+  })
+
+  it.each([
+    { protocolVersion: PROTOCOL_VERSION, too: 'too old', ask: 'it (Settings, Machines)', again: 'it is', where: 'it in Settings → Machines' },
+    { protocolVersion: PROTOCOL_VERSION + 1, too: 'too new', ask: 'this computer', again: 'this computer is', where: 'this computer' },
+  ])('a link held at its versions names the version there and who is to be updated, never a link that comes back: $too (#3336)', ({ protocolVersion, too, ask, again, where }) => {
+    const versions = compareVersions({ version: '0.1.0-beta.129', protocolVersion: PROTOCOL_VERSION, dev: false }, { version: '0.1.0-beta.114', protocolVersion, dev: false }, false)
+    const m = { name: 'Box', down: { versions } }
+    const said = awayFact(m)
+    const phrase = `runs Centralu 0.1.0-beta.114, ${too} for this computer; ask the person to update ${ask}`
+    expect(acrossRefused(said)).toBe(`Box ${phrase}.`)
+    expect(machineAwayRefusal('Box', said, 'nothing was started there')).toBe(`Box ${phrase}, so nothing was started there. Try again once ${again} updated.`)
+    expect(notAsked([said])).toBe(`Box (runs Centralu 0.1.0-beta.114, ${too} for this computer)`)
+    expect(awaySentence(m, false)).toBe(`Box ${phrase}, then try again`)
+    expect(awaySentence(m, true)).toBe(`Box runs Centralu 0.1.0-beta.114, which is ${too} for this computer. Update ${where}, then try again.`)
   })
 })

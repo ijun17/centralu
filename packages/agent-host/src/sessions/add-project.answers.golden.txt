@@ -47,6 +47,8 @@
 < - "laptop" [m1]: connected; Windows, PowerShell; auto reconnect on
 - "pi" [m2]: unreachable; Linux, Unix shell; auto reconnect on
 - "studio" [m3]: disconnected; Linux in WSL (Ubuntu) on Windows; auto reconnect off (only the person connects it again)
+- "desk" [m4]: not connected (it runs Centralu 0.1.0-beta.114, too old for this computer; install_machine with update updates it, with a card); macOS or Linux, Unix shell; auto reconnect on
+- "lab" [m5]: not connected (it runs Centralu 0.9.0, too new for this computer; this computer has to be updated first); macOS or Linux, Unix shell; auto reconnect on
 Pass a machine's name as machine to create_project or add_project.
 
 ## list_machines > says when no machine is linked

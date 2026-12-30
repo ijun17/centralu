@@ -299,8 +299,8 @@ describe('a hub linked to another host (#82)', () => {
     await u.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.links.list()[0]!.versions?.compatible === false)
     expect(status(hub)).toBe('versions_differ')
-    expect(hub.links.list()[0]!.error).toMatch(/protocol/)
-    await expect(u.call('machines.acceptVersions', { machineId: 'm1' })).rejects.toThrow(/different protocols/)
+    expect(hub.links.list()[0]!.error).toMatch(/protocol .* Update this computer to connect$/)
+    await expect(u.call('machines.acceptVersions', { machineId: 'm1' })).rejects.toThrow('Remote box runs a version this computer cannot work with. Update this computer first.')
   })
 
   it('says on the row when the machine’s host runs with administrator rights, as its hello said, and stops saying it once it does not (#702)', async () => {

@@ -1,26 +1,36 @@
-import { oneLineText, type MachineReach } from '@cc/protocol'
-import type { AcrossFact } from '../kernel/across-fact.js'
+import { oneLineText, tooOld, type MachineVersions } from '@cc/protocol'
+import type { AcrossFact, DownReason } from '../kernel/across-fact.js'
 
 export const NOT_REACHABLE = 'not reachable right now'
 
-export const NOT_CONNECTED = 'not connected until the person connects it'
+const NOT_CONNECTED = {
+  state: 'not connected until the person connects it',
+  toAgent: 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect)',
+  toPerson: 'is not connected. Connect it in Settings → Machines',
+  again: 'Try again once the person has connected it.',
+}
 
-export const NOT_CONNECTED_PHRASE = 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect)'
+export const updatesHere = (v: MachineVersions): boolean => tooOld(v)?.side === 'hub'
+
+export const versionWords = (v: MachineVersions, which = ''): string => `runs Centralu ${oneLineText(v.remote.version, 80)}, ${which}too ${updatesHere(v) ? 'new' : 'old'} for this computer`
+
+export function personFirst({ versions: v, waitsForPerson }: DownReason): typeof NOT_CONNECTED | null {
+  if (!v) return waitsForPerson ? NOT_CONNECTED : null
+  const [it, inSettings, onScreen] = updatesHere(v) ? ['this computer', '', ''] : ['it', ' (Settings, Machines)', ' in Settings → Machines']
+  return { state: versionWords(v), toAgent: `${versionWords(v)}; ask the person to update ${it}${inSettings}`, toPerson: `${versionWords(v, 'which is ')}. Update ${it}${onScreen}`, again: `Try again once ${it} is updated.` }
+}
 
 export const LOOKUP_MS = 4000
 
-type Away = { readonly name: string; readonly whyDown?: string | null; readonly waitsForPerson?: boolean }
+type Away = { readonly name: string; readonly down?: DownReason }
 
-const awayOf = (m: Omit<Away, 'name'>) => (m.waitsForPerson ? { waitsForPerson: true as const } : m.whyDown ? { attempt: m.whyDown } : {})
+export const awayFact = (m: Away): AcrossFact => ({ fact: 'away', computer: m.name, ...m.down })
 
-export const awayFact = (m: Away): AcrossFact => ({ fact: 'away', computer: m.name, ...awayOf(m) })
-
-export const reachOf = (m: Omit<Away, 'name'> & { readonly reachable: boolean }): MachineReach => (m.reachable ? { reachable: true } : { reachable: false, ...awayOf(m) })
-
-export const notReachable = (m: Pick<Away, 'whyDown'>): string => (m.whyDown ? `${NOT_REACHABLE}; ${oneLineText(m.whyDown, 300)}` : NOT_REACHABLE)
-
-export const awaySentence = (m: Away, tail: string): string =>
-  m.waitsForPerson ? `${m.name} ${NOT_CONNECTED_PHRASE}, then try again` : `${m.name} is ${notReachable(m)}; ${tail}`
+export function awaySentence({ name, down = {} }: Away, forPerson: boolean): string {
+  const first = personFirst(down)
+  if (first) return forPerson ? `${name} ${first.toPerson}, then try again.` : `${name} ${first.toAgent}, then try again`
+  return `${name} is ${NOT_REACHABLE}${down.attempt ? `; ${oneLineText(down.attempt, 300)}` : ''}; this works again once its link is back`
+}
 
 type Reachable = { readonly reachable: boolean; readonly attemptUnderWay?: boolean; settled?(): Promise<void>; reachForCall?(): Promise<void>; offerAnswered?(): Promise<void> }
 
@@ -31,9 +41,6 @@ export const settleForCall = async (m: Reachable): Promise<void> => {
   }
   if (m.reachable) await m.offerAnswered?.()
 }
-
-export const windowAwaySentence = (m: Away, tail: string): string =>
-  m.waitsForPerson ? `${m.name} is not connected. Connect it in Settings → Machines, then try again.` : awaySentence(m, tail)
 
 export const awayRefusal = (machine: string, so: string): string => unreachableSentence(machine, `, so ${so}`)
 

@@ -534,6 +534,8 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       await eventually(() => status(hub) === 'versions_differ')
       expect(hub.links.list()[0]!.versions).toMatchObject({ older: 'remote', compatible: false })
       expect(ran()).toEqual([])
+      await expect(u.call('agents.interrupt', { sessionId: 'm1.w1' })).rejects.toThrow('Remote box runs Centralu 0.1.0-beta.114, too old for this computer; ask the person to update it (Settings, Machines), then try again')
+      await expect(u.call('machines.acceptVersions', { machineId: 'm1' })).rejects.toThrow('Remote box runs a version this computer cannot work with. Update it first.')
       await u.call('machines.update', { machineId: 'm1', when: 'now' })
       expect(ran()).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'prune'])
       await eventually(() => hub.links.list()[0]!.versions?.remote.version === RELEASE && status(hub) === 'connected')

@@ -6,7 +6,7 @@ import { ROUTES } from '../rpc.js'
 export class FakeMachine implements RoutedMachine {
   readonly q: Qualifier
   reachable = true
-  waitsForPerson = false
+  down: NonNullable<RoutedMachine['down']> = {}
   calls: { method: string; params: unknown }[] = []
   timeouts: Record<string, number | undefined> = {}
   answers: Record<string, unknown> = {}

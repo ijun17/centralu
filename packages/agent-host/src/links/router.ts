@@ -2,9 +2,10 @@ import { isDeepStrictEqual } from 'node:util'
 import { RpcMethods, callBudgetMs, unheard, type RpcMethodName, type StopMark } from '@cc/protocol'
 import type { CallContext } from '../transport/server.js'
 import { findMachine, qualifiedMachine } from './machine-ids.js'
-import { awaySentence, windowAwaySentence } from './machine-reach.js'
+import { awaySentence } from './machine-reach.js'
 import type { Qualifier } from './qualifier.js'
 import { SCRIPT_TEXT, type Route } from './routes.js'
+import type { DownReason } from '../kernel/across-fact.js'
 import { isObj, type Obj } from '../kernel/json-value.js'
 import { refusedWith, rpcError } from '../kernel/rpc-error.js'
 import { parseMailId } from '../kernel/ids.js'
@@ -25,14 +26,13 @@ export interface RoutedMachine {
   hides(session: unknown): boolean
   unshown?(sessionId: string): unknown
   allUnshown?(): unknown[]
-  readonly waitsForPerson?: boolean
+  readonly down?: DownReason
   readonly attemptUnderWay?: boolean
   settled?(): Promise<void>
   reachForCall?(): Promise<void>
   offerAnswered?(): Promise<void>
   readonly callWindowMs?: number
   continuesCutTurns?(): boolean
-  readonly whyDown?: string | null
   readonly pendingDeletes?: { keep(projectId: string): void }
   readonly sessionMarks?: { keep(sessionId: string, mark: StopMark, clear: boolean): { cleared: boolean; newer: false } }
 }
@@ -69,7 +69,7 @@ export class MachineUnreachableError extends Error {
   readonly retryable = true
   readonly data: { machine: string; reason: 'unreachable' }
   constructor(readonly machine: RoutedMachine, forPerson: boolean) {
-    super((forPerson ? windowAwaySentence : awaySentence)(machine, 'this works again once its link is back'))
+    super(awaySentence(machine, forPerson))
     this.data = { machine: machine.id, reason: 'unreachable' }
   }
 }
