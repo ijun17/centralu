@@ -1,8 +1,9 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { claudeKey } from '../packages/agent-host/src/adapters/claude/folder-records.js'
+import { claudeConfigDir } from '../packages/agent-host/src/adapters/claude/lsp-plugins.js'
 
 const PROBE_MCP = `let buf = ''
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
@@ -23,7 +24,7 @@ process.stdin.on('end', () => process.exit(0))
 `
 
 
-const RATE_LIMITED_PROVIDER = (url: string) => `model_provider = "recording"
+const LOCAL_PROVIDER = (url: string) => `model_provider = "recording"
 [model_providers.recording]
 name = "recording"
 base_url = "${url}"
@@ -46,80 +47,30 @@ export async function rateLimitedApi(): Promise<{ url: string; requests(): numbe
   return { url: `http://127.0.0.1:${port}/v1`, requests: () => n, close: () => new Promise((resolve) => server.close(() => resolve())) }
 }
 
-export function temporaryClaudeConfig(parent: string): { finish(): void; mcpConfig(): string } {
-  const real = join(process.env.CLAUDE_CONFIG_DIR?.trim() || join(homedir(), '.claude'), '.credentials.json')
-  const home = join(parent, 'claude-config')
-  mkdirSync(home, { recursive: true })
-  const copy = join(home, '.credentials.json')
-  if (!existsSync(real)) throw new Error('claude is not signed in through a credentials file: run `claude` and sign in first')
-  copyFileSync(real, copy)
-  const before = readFileSync(copy, 'utf8')
-  process.env.CLAUDE_CONFIG_DIR = home
+export function claudeOnTheRealFolder(): void {
+  process.env.DISABLE_AUTOUPDATER = '1'
   process.env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false'
-  let done = false
-  return {
-    mcpConfig() {
-      const server = join(home, 'probe-mcp.mjs')
-      writeFileSync(server, PROBE_MCP)
-      const file = join(home, 'probe-mcp.json')
-      writeFileSync(file, JSON.stringify({ mcpServers: { probe: { command: 'node', args: [server] } } }))
-      return file
-    },
-    finish() {
-      if (done) return
-      done = true
-      try {
-        const now = readFileSync(copy, 'utf8')
-        if (now === before) return
-        if (readFileSync(real, 'utf8') !== before) return console.error('[record] the sign-in was refreshed during the run, and the person\'s own file was too: left as it is')
-        const next = `${real}.${process.pid}.tmp`
-        writeFileSync(next, now, { mode: 0o600 })
-        renameSync(next, real)
-        console.log('[record] the sign-in was refreshed during the run: kept in the person\'s credentials file')
-      } catch (e) {
-        console.error(`[record] could not put the refreshed sign-in back into the person's credentials file: ${(e as Error).message}`)
-      }
-    },
-  }
 }
 
-export function temporaryCodexHome(parent: string, signIn = true): { finish(): void; settings(which: 'mcp' | undefined, provider?: string): void } {
-  const real = join(process.env.CODEX_HOME?.trim() || join(homedir(), '.codex'), 'auth.json')
+export function removeClaudeConversations(cwd: string): void {
+  rmSync(join(claudeConfigDir(), 'projects', claudeKey(cwd)), { recursive: true, force: true })
+}
+
+export function claudeMcpConfig(parent: string): string {
+  const server = join(parent, 'probe-mcp.mjs')
+  writeFileSync(server, PROBE_MCP)
+  const file = join(parent, 'probe-mcp.json')
+  writeFileSync(file, JSON.stringify({ mcpServers: { probe: { command: 'node', args: [server] } } }))
+  return file
+}
+
+export function temporaryCodexHome(parent: string, provider: string): void {
   const home = join(parent, 'codex-home')
   mkdirSync(home, { recursive: true })
-  const copy = join(home, 'auth.json')
-  if (signIn && !existsSync(real)) throw new Error('codex is not signed in: run `codex login` first')
-  if (signIn) copyFileSync(real, copy)
-  const before = signIn ? readFileSync(copy, 'utf8') : ''
+  writeFileSync(join(home, 'config.toml'), LOCAL_PROVIDER(provider))
   process.env.CODEX_HOME = home
-  let done = !signIn
-  return {
-    settings(which, provider) {
-      const config = join(home, 'config.toml')
-      if (provider) {
-        process.env.CC_RECORD_PROVIDER_KEY = 'not-a-key'
-        return writeFileSync(config, RATE_LIMITED_PROVIDER(provider))
-      }
-      delete process.env.CC_RECORD_PROVIDER_KEY
-      if (which !== 'mcp') return rmSync(config, { force: true })
-      const server = join(home, 'probe-mcp.mjs')
-      writeFileSync(server, PROBE_MCP)
-      writeFileSync(config, `[mcp_servers.probe]\ncommand = "node"\nargs = [${JSON.stringify(server)}]\n`)
-    },
-    finish() {
-      if (done) return
-      done = true
-      const now = readFileSync(copy, 'utf8')
-      if (now === before) return
-      if (readFileSync(real, 'utf8') !== before) return console.error('[record] the sign-in was refreshed during the run, and the person\'s own file was too: left as it is')
-      const next = `${real}.${process.pid}.tmp`
-      writeFileSync(next, now, { mode: 0o600 })
-      renameSync(next, real)
-      console.log('[record] the sign-in was refreshed during the run: kept in the person\'s auth file')
-    },
-  }
+  process.env.CC_RECORD_PROVIDER_KEY = 'not-a-key'
 }
-
 
 export async function removeDir(dir: string): Promise<void> {
   for (let tries = 0; ; tries++) {

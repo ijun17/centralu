@@ -5,20 +5,19 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { removeDir, temporaryClaudeConfig, temporaryCodexHome } from './frames-record-kit.mts'
+import { claudeOnTheRealFolder, removeClaudeConversations, removeDir } from './frames-record-kit.mts'
 import { scrub } from './frames-scrub.mts'
 import { PROTOCOL_VERSION } from '../packages/protocol/src/envelope.js'
-import { CENTRALU_SCENARIOS } from '../packages/agent-host/src/adapters/codex/centralu-scenarios.test-helpers.js'
 import { CLAUDE_CENTRALU_SCENARIOS } from '../packages/agent-host/src/adapters/claude/centralu-scenarios.test-helpers.js'
 import type { HostScenario } from '../packages/agent-host/src/adapters/frames/host-scenario.test-helpers.js'
 import { keepingPowerShellCacheAtHome } from '../tooling/host-process.test-helpers.js'
-import { SCRIPT_HOST_ENV } from '../packages/agent-host/scripts/host-client.mjs'
+import { SCRIPT_HOST_ARGS, SCRIPT_HOST_ENV } from '../packages/agent-host/scripts/host-client.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const ADAPTERS = join(ROOT, 'packages/agent-host/src/adapters')
 
 const TOOLS = {
-  codex: { prefix: 'codex', model: 'gpt-5.6-luna', effort: 'low' as string | undefined, scenarios: CENTRALU_SCENARIOS as readonly HostScenario[] },
+  codex: { prefix: 'codex', model: 'gpt-5.6-luna', effort: 'low' as string | undefined, scenarios: [] as readonly HostScenario[] },
   claude: { prefix: 'claude-code', model: 'haiku', effort: undefined as string | undefined, scenarios: CLAUDE_CENTRALU_SCENARIOS },
 }
 
@@ -91,10 +90,10 @@ class Window {
   }
 }
 
-function startHost(data: string, home: string, raw: string, token: string, started: (child: ChildProcess) => void): Promise<{ child: ChildProcess; port: number }> {
-  const child = spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'packages/agent-host/src/main.ts'), '--port', '0', '--db', join(data, 'store.db'), '--watch-parent'], {
+function startHost(data: string, home: Record<string, string>, raw: string, token: string, started: (child: ChildProcess) => void): Promise<{ child: ChildProcess; port: number }> {
+  const child = spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'packages/agent-host/src/main.ts'), ...SCRIPT_HOST_ARGS, '--port', '0', '--db', join(data, 'store.db'), '--watch-parent'], {
     cwd: ROOT,
-    env: keepingPowerShellCacheAtHome({ ...process.env, ...SCRIPT_HOST_ENV, CC_DATA_DIR: data, CC_RECORD_FRAMES: raw, HOME: home, USERPROFILE: home, CC_HOST_TOKEN_ON_STDIN: '1' }),
+    env: keepingPowerShellCacheAtHome({ ...process.env, ...SCRIPT_HOST_ENV, CC_DATA_DIR: data, CC_RECORD_FRAMES: raw, ...home, CC_HOST_TOKEN_ON_STDIN: '1' }),
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   started(child)
@@ -125,21 +124,28 @@ async function main(): Promise<number> {
   const toolName = args[0] === 'claude' || args[0] === 'codex' ? (args.shift() as 'claude' | 'codex') : 'codex'
   const tool = TOOLS[toolName]
   const chosen = tool.scenarios.filter((s) => args.length === 0 || args.includes(s.name))
+  const unknown = args.filter((n) => !chosen.some((s) => s.name === n))
+  if (unknown.length > 0) {
+    console.error(`[record] no scenario for ${toolName} named ${unknown.join(', ')}`)
+    return 2
+  }
   let failed = 0
   const data = mkdtempSync(join(tmpdir(), 'frames-data-'))
-  let config: { finish(): void } = { finish() {} }
   let host: ChildProcess | null = null
   const open_: string[] = []
+  const forget = () => {
+    if (toolName === 'claude') for (const dir of open_) removeClaudeConversations(dir)
+  }
   const stop = () => {
     host?.kill('SIGKILL')
-    config.finish()
+    forget()
     for (const dir of [...open_, data]) rmSync(dir, { recursive: true, force: true })
     process.exit(130)
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
-    config = toolName === 'claude' ? temporaryClaudeConfig(data) : temporaryCodexHome(data)
+    if (toolName === 'claude') claudeOnTheRealFolder()
     for (const scenario of chosen) {
       const folder = realpathSync(mkdtempSync(join(tmpdir(), `frames-record-${scenario.name}-`)))
       const raw = keepRaw ? join(keepRaw, scenario.name) : mkdtempSync(join(tmpdir(), 'frames-raw-'))
@@ -150,7 +156,7 @@ async function main(): Promise<number> {
         const token = randomBytes(24).toString('hex')
         const home = join(data, 'home')
         mkdirSync(home, { recursive: true })
-        const started = await startHost(data, home, raw, token, (child) => (host = child))
+        const started = await startHost(data, toolName === 'claude' ? {} : { HOME: home, USERPROFILE: home }, raw, token, (child) => (host = child))
         await window.open(started.port, token)
         const project = await window.rpc<{ id: string }>('projects.add', { path: folder })
         window.expected = scenario.cards ?? []
@@ -198,6 +204,7 @@ async function main(): Promise<number> {
         host?.kill('SIGTERM')
         await new Promise((r) => setTimeout(r, 1500))
         host?.kill('SIGKILL')
+        forget()
         await removeDir(folder)
         for (const dir of open_.splice(2)) await removeDir(dir)
         open_.length = 0
@@ -205,7 +212,6 @@ async function main(): Promise<number> {
       }
     }
   } finally {
-    config.finish()
     await removeDir(data)
   }
   return failed ? 1 : 0
