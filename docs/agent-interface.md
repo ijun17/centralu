@@ -38,8 +38,9 @@ that a message's sender is not the person (one word before the sender's name, `a
   the argument are taken.
   Guard: `tools/runner.test.ts`, `tools/centralu-tool.test.ts`.
 - **A resumed launch never passes less prompt**: a resumed Claude conversation
-  sends the prompt it recorded on its first request until it compacts, then the one its current launch passed.
-  UNGUARDED.
+  sends the prompt it recorded on its first request until it compacts, then the one its current launch passed, and a
+  resumed Codex thread keeps after a compaction only what its resume passed. Guard: `codex/thread-open.test.ts`,
+  `adapters/acp/session.test.ts`; Claude Code UNGUARDED.
 
 ## Writing rules
 

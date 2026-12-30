@@ -40,6 +40,7 @@ export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<stri
     cwd: opts.cwd,
     ...WORKS_WITHOUT_ASKING,
     ...(opts.model ? { model: opts.model } : {}),
+    ...developerInstructions(opts),
     excludeTurns: true,
     config: threadConfig(opts, servers, workspaceConfig),
   }
