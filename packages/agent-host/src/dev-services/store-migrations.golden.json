@@ -371,12 +371,16 @@
    "to": 91,
    "breaksOlderReaders": true,
    "minReader": 90
+  },
+  {
+   "to": 92,
+   "breaksOlderReaders": false
   }
  ],
- "version": 91,
- "ran": 90,
+ "version": 92,
+ "ran": 91,
  "store": {
-  "userVersion": 91,
+  "userVersion": 92,
   "master": [
    {
     "type": "index",

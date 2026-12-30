@@ -1,4 +1,4 @@
-import { HIDDEN_SQL, LINK_HOLD, ROLE_VIA, WAITING, idList, isReminder, type MailTable } from './mail-table.js'
+import { HIDDEN_SQL, ROLE_VIA, WAITING, idList, isReminder, type MailTable } from './mail-table.js'
 import { type PendingRow, type RecipientRow } from './mail-shapes.js'
 
 export class MailDeliveryRows {
@@ -89,14 +89,6 @@ export class MailDeliveryRows {
 
   interrupted(): RecipientRow[] {
     return this.t.rows(`r.attempt_at IS NOT NULL AND r.delivered_at IS NULL AND ${WAITING}`)
-  }
-
-  linkHeldUntold(): RecipientRow[] {
-    return this.t.rows(`r.held = '${LINK_HOLD}' AND r.told_at IS NULL ORDER BY m.created_at, m.id, r.recipient`)
-  }
-
-  markLinkHeldTold(rows: readonly Pick<RecipientRow, 'messageId' | 'recipient'>[], at: number): void {
-    for (const r of rows) this.t.update('told_at = ?', [at], r.recipient, [r.messageId], `held = '${LINK_HOLD}'`)
   }
 
   markStopTold(messageId: string, recipient: string, at: number): boolean {
