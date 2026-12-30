@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { UNLINK_EFFECT, type MachineInfo } from '@cc/protocol'
+import { updatesHere, versionWords } from '../../links/machine-reach.js'
 import type { MachineTexts } from '../../machines/port.js'
 import { cardWithdrawn, plainQuoted, cardDenied, withoutStop } from '../../kernel/tool-answers.js'
 import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
@@ -113,14 +114,16 @@ const MACHINE_STATUS: Record<string, string> = {
   away: 'away (asleep, off or off the network)',
   disconnected: 'disconnected',
   not_running: 'unreachable (Centralu is not running there)',
-  versions_differ: 'not connected (waiting for the person to align versions)',
   refused: 'not connected (it refused the link)',
   stopped: 'not connected (Centralu is stopped there; reconnecting starts it, with a card)',
 }
 
 export function machineLine(m: MachineInfo, os: string): string {
   const connect = m.autoReconnect ? 'auto reconnect on' : 'auto reconnect off (only the person connects it again)'
-  return `- ${trustedJsonText(m.name)} [${m.id}]: ${MACHINE_STATUS[m.status] ?? m.status}; ${os}; ${connect}`
+  const held = m.status === 'versions_differ'
+  const v = held && !m.operation ? m.versions : null
+  const status = v ? `not connected (it ${versionWords(v)}; ${updatesHere(v) ? 'this computer has to be updated first' : 'install_machine with update updates it, with a card'})` : (MACHINE_STATUS[held ? 'updating' : m.status] ?? m.status)
+  return `- ${trustedJsonText(m.name)} [${m.id}]: ${status}; ${os}; ${connect}`
 }
 
 const nm = (m: { name: string }) => plainQuoted(m.name)

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { errorMessage, storeWorkWords, type HubSettingsStamp, type MachineInfo, type MachineOperation, type MachineSide, type MachineVersions, type StoreWork } from '@cc/protocol'
+import type { DownReason } from '../kernel/across-fact.js'
 import { asObj, isObj } from '../kernel/json-value.js'
 import { credentialCheck, verifierOf } from '../lifecycle/serve-credentials.js'
 import { durationText, timeOfDay } from '../timing.js'
@@ -7,6 +8,7 @@ import type { HubSettings } from '../preferences/port.js'
 import { nodeFloor, type RemoteRuntime } from './install.js'
 import type { LinkDeps, MachineRecord } from '../links/link-deps.js'
 import { LinkedMachineConnection, WAITS_FOR_PERSON } from '../links/linked-machine-connection.js'
+import { updatesHere } from '../links/machine-reach.js'
 import type { PendingProjectDeletes } from '../links/pending-project-deletes.js'
 import type { PendingSessionMarks } from '../links/pending-session-marks.js'
 import type { Qualifier } from '../links/qualifier.js'
@@ -18,7 +20,7 @@ import type { RemoteClient, RemoteRefusal } from '../links/remote-client.js'
 import { CREDENTIAL_FILE_UNREADABLE } from '../transport/host-proof.js'
 import { credentialsOf, HostWorksOnStore, shimNames, StartedNotServing, SwitchUnderWay, thisHubName, type ConnectionLine, type Endpoint, type HostStart, type RemoteAutostart, type RemoteCredential, type RemoteInstall, type Tunnel } from '../links/tunnel.js'
 import { readSwitchStatus, switchResult, type SwitchState } from './update.js'
-import { acceptanceKey, compareVersions, mayConnect } from '../links/versions.js'
+import { acceptanceKey, compareVersions } from '../links/versions.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 
 function installOf(i: RemoteInstall | undefined): MachineInfo['install'] {
@@ -146,17 +148,16 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   get reachable(): boolean {
     return this.link.reachable
   }
-  get waitsForPerson(): boolean {
-    return this.link.waitsForPerson
+  get down(): DownReason {
+    if (this.link.waitsForPerson) return { waitsForPerson: true }
+    if (this.link.status !== 'versions_differ' || !this.versions) return { attempt: this.link.calls.whyDown ?? undefined }
+    return this.operation ? { attempt: `the ${this.operation.kind} there is under way` } : { versions: this.versions }
   }
   get attemptUnderWay(): boolean {
     return this.link.attemptUnderWay
   }
   get callWindowMs(): number {
     return this.link.calls.callWindowMs
-  }
-  get whyDown(): string | null {
-    return this.link.calls.whyDown
   }
   call(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> {
     return this.link.call(method, params, timeoutMs, signal)
@@ -583,7 +584,8 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   }
 
   private admits(remote: Omit<MachineSide, 'version'> & { version?: string }): boolean {
-    return mayConnect(this.check({ ...remote, version: remote.version ?? this.versions?.remote.version ?? 'unknown' }))
+    const known = this.versions?.remote
+    return this.check({ oldest: remote.version === known?.version ? known?.oldest : undefined, ...remote, version: remote.version ?? known?.version ?? 'unknown' }).compatible
   }
 
   private notReached(): void {
@@ -632,10 +634,9 @@ export abstract class LinkedMachineLife implements RoutedMachine {
     const accepted = this.acceptedVersions === acceptanceKey(pending.hub, pending.remote)
     const v = compareVersions(this.deps.hub, remote, accepted)
     this.versions = v
-    if (!mayConnect(v)) {
-      const which = v.older === 'hub' ? 'this computer' : v.older === 'remote' ? this.name : null
+    if (!v.compatible) {
       this.link.holdAtVersions(
-        `${this.name} runs Centralu ${v.remote.version} (protocol ${v.remote.protocolVersion}); this computer runs ${v.hub.version} (protocol ${v.hub.protocolVersion}). Update ${which ?? 'one side'} to connect`,
+        `${this.name} runs Centralu ${v.remote.version} (protocol ${v.remote.protocolVersion}); this computer runs ${v.hub.version} (protocol ${v.hub.protocolVersion}). Update ${updatesHere(v) ? 'this computer' : this.name} to connect`,
         this.deps.versionsRetryMs ?? 60_000,
       )
       this.heldNow()

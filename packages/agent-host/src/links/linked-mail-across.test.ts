@@ -408,7 +408,7 @@ describe('what became of crossing mail is told after the link or the host was aw
   it('refuses a send to a machine the person disconnected by naming the person, who connects it', async () => {
     const { machine, hub } = await rig()
     await hub.router.handle('machines.disconnect', { machineId: 'm1' })
-    await eventually(() => hub.links.get('m1')!.waitsForPerson)
+    await eventually(() => hub.links.get('m1')!.down.waitsForPerson === true)
     const r = await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'are you there?', kind: 'ask' })
     expect(r).toMatchObject({ isError: true, text: expect.stringContaining('is not connected, and nothing here connects it by itself; ask the person to connect it') })
     expect(machine.store.mailbox.messages.feedOf(at(machine, W1), { limit: 5 }).map((m) => m.body)).not.toContain('are you there?')

@@ -1,5 +1,9 @@
+import type { MachineVersions } from '@cc/protocol'
+
+export type DownReason = { waitsForPerson?: true; attempt?: string; versions?: MachineVersions }
+
 export type AcrossFact =
-  | { fact: 'away'; computer: string; waitsForPerson?: true; attempt?: string }
+  | ({ fact: 'away'; computer: string } & DownReason)
   | { fact: 'unlinked' | 'connecting' | 'parent_gone' | 'unreadable' | 'no_tool'; computer: string }
   | { fact: 'no_project' }
   | { fact: 'unsure'; computer: string; error: string | null }

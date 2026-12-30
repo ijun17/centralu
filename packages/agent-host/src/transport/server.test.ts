@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { request, type IncomingHttpHeaders } from 'node:http'
 import { connect as tcpConnect, type Socket } from 'node:net'
-import { ATTACHMENT_MAX_BASE64, PROTOCOL_VERSION, SHOWS_MINIAPP_NAMES, SHOWS_HOST_REQUESTS, parseServerFrame, type NormalizedEvent } from '@cc/protocol'
+import { ATTACHMENT_MAX_BASE64, MIN_SUPPORTED_VERSION, PROTOCOL_VERSION, SHOWS_MINIAPP_NAMES, SHOWS_HOST_REQUESTS, parseServerFrame, type NormalizedEvent } from '@cc/protocol'
 import { HostServer, parseAllowedOrigins, versionMismatchMessage, type HostServerOptions, type RpcHandler } from './server.js'
 import { sameSecret, type HttpGate } from './http.js'
 import { bridgeToken } from './bridge-token.js'
@@ -226,7 +226,7 @@ describe('handshake', () => {
     const build = { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, bundlePath: '/Applications/Centralu.app' }
     const { port } = await start(undefined, { build })
     const said = await hello(port)
-    expect(said).toMatchObject({ kind: 'hello_ok', build })
+    expect(said).toMatchObject({ kind: 'hello_ok', build: { ...build, oldest: MIN_SUPPORTED_VERSION } })
     expect(parseServerFrame(said).success).toBe(true)
   })
 

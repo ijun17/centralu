@@ -1147,7 +1147,7 @@ describe('the hub router', () => {
     const refusal = (ctx?: Parameters<Router['handle']>[2]) => {
       const { router, m1 } = rig()
       m1.reachable = false
-      m1.waitsForPerson = true
+      m1.down = { waitsForPerson: true }
       return router.handle('agents.interrupt', { sessionId: 'm1.s' }, ctx).catch((e: Error) => e.message)
     }
     const toAgent = 'Machine m1 is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect), then try again'
@@ -1169,7 +1169,7 @@ describe('the hub router', () => {
         let tried = 0
         r.localAnswers['projects.reorder'] = []
         r.m1.reachable = false
-        r.m1.waitsForPerson = waits
+        if (waits) r.m1.down = { waitsForPerson: true }
         Object.assign(r.m1, { reachForCall: async () => void tried++ })
         return { ...r, tried: () => tried }
       }

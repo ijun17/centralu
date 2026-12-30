@@ -21,7 +21,7 @@
       "duplicatedPercent": 0.2,
       "similarFunctions": 3,
       "sameNameHelpers": 53,
-      "prosePairs": 51,
+      "prosePairs": 50,
       "classListPairs": 0
     },
     "packages/common": {
@@ -51,14 +51,14 @@
       "duplicatedPercent": 0.35,
       "similarFunctions": 0,
       "sameNameHelpers": 6,
-      "prosePairs": 14,
+      "prosePairs": 13,
       "classListPairs": 0
     },
     "packages/protocol": {
       "files": 107,
       "ftaOver60": 3,
       "clones": 4,
-      "duplicatedPercent": 0.85,
+      "duplicatedPercent": 0.84,
       "similarFunctions": 0,
       "sameNameHelpers": 5,
       "prosePairs": 0,
@@ -94,7 +94,7 @@
       "packages/agent-host/src/sessions/rpc.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 738,
+      "packages/protocol/src/index.ts": 740,
       "packages/protocol/src/client.ts": 277,
       "packages/agent-host/src/adapters/contract.ts": 260,
       "packages/agent-host/src/dev-services/store.ts": 206,

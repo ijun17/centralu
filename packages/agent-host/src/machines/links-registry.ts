@@ -12,6 +12,7 @@ import { probeTarget } from '../links/probe.js'
 import { listSshHosts, resolveAlias, type ResolvedHost } from './ssh-config.js'
 import { ownHubLabel, qualifiedMachine, newMachineId } from '../links/machine-ids.js'
 import { dataDirError, wslDistroError, type RemoteSpec } from '../links/tunnel.js'
+import { updatesHere } from '../links/machine-reach.js'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { MachineRecord } from '../links/link-deps.js'
@@ -151,9 +152,8 @@ export class Links {
 
   acceptVersions(id: string): MachineInfo {
     const m = this.need(id)
-    if (m.info().versions?.compatible === false) {
-      throw rpcError('The two sides speak different protocols; one of them has to be updated first')
-    }
+    const { versions } = m.info()
+    if (versions?.compatible === false) throw rpcError(`${m.name} runs a version this computer cannot work with. Update ${updatesHere(versions) ? 'this computer' : 'it'} first.`)
     m.acceptVersions()
     return m.info()
   }

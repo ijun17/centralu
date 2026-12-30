@@ -916,7 +916,7 @@ describe('linked machines (#82)', () => {
 
   it('an update from here replaces the row with the host’s answer, and a failure is a toast in the host’s words', async () => {
     const mock = new MockPlatform()
-    const versions = { hub: { version: '2.0.0', protocolVersion: 1, dev: false }, remote: { version: '1.0.0', protocolVersion: 1, dev: false }, older: 'remote' as const, compatible: true, sameChannel: true, accepted: false }
+    const versions = { hub: { version: '2.0.0', protocolVersion: 1, dev: false }, remote: { version: '1.0.0', protocolVersion: 1, dev: false }, older: 'remote' as const, compatible: true, accepted: false }
     mock.machinesList = [box({ status: 'versions_differ', versions, install: { managed: true, current: { version: '1.0.0', node: '24' }, previous: null } })]
     await useStore.getState().attach(mock)
     expect(await useStore.getState().changeMachineInstall('box', 'update')).toBe(true)

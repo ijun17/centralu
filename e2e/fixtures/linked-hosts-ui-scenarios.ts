@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { APP_VERSION } from '../../packages/protocol/src/brand.js'
 import { handledMethodName } from '../../packages/protocol/src/miniapp-names.js'
 import { Relay } from './real-host.js'
 import { LINKED_RELAY_PORT, MACHINE, restartRemote, startLinkedHost, startPair, type LinkedPair } from './linked-hosts.js'
@@ -561,7 +560,7 @@ export function linkedHostsUiTests(): void {
 
   test('versions that differ on one protocol: the machine connects, and the prompt offers to update the older one from here', async ({ page }) => {
     test.setTimeout(120_000)
-    const newer = `99.0.0-${APP_VERSION.split('-')[1]?.split('.')[0] ?? 'beta'}.1`
+    const newer = '99.0.0'
     await withPair({ link: false, hubVersion: newer }, async (pair) => {
       await page.goto('/')
       await expect(page.getByTestId('project-hub-project')).toBeVisible()

@@ -9,7 +9,7 @@ export { findMachine, qualifiedMachine, qualify, splitQualified } from './machin
 
 export type MachineRead = 'host.sessions' | 'host.readSession' | 'host.recall' | 'projects.list'
 
-export type MirroredMachine = Pick<RoutedMachine, 'id' | 'name' | 'q' | 'reachable' | 'whyDown' | 'waitsForPerson' | 'lastKnown' | 'hides'> & {
+export type MirroredMachine = Pick<RoutedMachine, 'id' | 'name' | 'q' | 'reachable' | 'down' | 'lastKnown' | 'hides'> & {
   readonly attemptUnderWay: boolean
   readonly callWindowMs: number
   unshown(sessionId: string): unknown
@@ -40,11 +40,8 @@ export function linkPort(machines: () => Iterable<RoutedMachine>, route: RpcHand
     get reachable() {
       return m.reachable
     },
-    get whyDown() {
-      return m.whyDown
-    },
-    get waitsForPerson() {
-      return m.waitsForPerson
+    get down() {
+      return m.down
     },
     get attemptUnderWay() {
       return m.attemptUnderWay ?? false

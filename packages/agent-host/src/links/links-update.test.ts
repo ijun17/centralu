@@ -62,7 +62,7 @@ describe('machines.update through the link (#82)', () => {
   }
 
   async function setup(o: { startsVersion: string; busy?: boolean; noActivity?: boolean; unmanaged?: boolean; oldVersion?: string; blind?: () => boolean; followMs?: number }) {
-    const OLD_VERSION = o.oldVersion ?? '0.0.1'
+    const OLD_VERSION = o.oldVersion ?? MIN_SUPPORTED_VERSION
     const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
     cleanups.push(() => reg.close())
     const activity: HostActivity = { working: o.busy === false ? 0 : 2, approvals: o.busy === false ? 0 : 1, questions: 0, background: 0, terminals: 1, commandRuns: 0 }
@@ -179,7 +179,7 @@ describe('machines.update through the link (#82)', () => {
     expect(hub.links.list()[0]!.install).toBeNull()
     idle()
     const r = await u.call('machines.update', { machineId: 'm1' })
-    expect(r).toMatchObject({ current: { version: RELEASE }, previous: { version: '0.0.1' }, machine: { install: { managed: true, current: { version: RELEASE } } } })
+    expect(r).toMatchObject({ current: { version: RELEASE }, previous: { version: MIN_SUPPORTED_VERSION }, machine: { install: { managed: true, current: { version: RELEASE } } } })
     expect(r.machine.status).not.toBe('updating')
     expect(r.machine.operation).toBeNull()
     const between = runs.slice(runs.indexOf('stop'), runs.indexOf('start'))
@@ -196,16 +196,16 @@ describe('machines.update through the link (#82)', () => {
   })
 
   it('puts the old version back when the host that answers is not the new one, and says so', async () => {
-    const { hub, u, runs } = await setup({ startsVersion: '0.0.9', busy: false })
+    const { hub, u, runs } = await setup({ startsVersion: '0.1.0-beta.150', busy: false })
     await expect(u.call('machines.update', { machineId: 'm1' })).rejects.toThrow(
-      /Centralu .* did not start on Remote box \(it did not answer within 30 s\); it runs Centralu 0\.0\.1 again\. The end of its host\.log: host: the store was written by a newer Centralu/,
+      /Centralu .* did not start on Remote box \(it did not answer within 30 s\); it runs Centralu 0\.1\.0-beta\.115 again\. The end of its host\.log: host: the store was written by a newer Centralu/,
     )
     expect(runs.filter((k) => k !== 'open')).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'tail', 'stop', 'pointers', 'start'])
-    await eventually(() => hub.links.list()[0]!.versions?.remote.version === '0.0.1' && status(hub) === 'connected')
+    await eventually(() => hub.links.list()[0]!.versions?.remote.version === MIN_SUPPORTED_VERSION && status(hub) === 'connected')
   })
 
   it('counts the Centralu the hub did not install as back once any host answers, not before', async () => {
-    const { u, runs } = await setup({ startsVersion: '0.0.9', busy: false, unmanaged: true })
+    const { u, runs } = await setup({ startsVersion: '0.1.0-beta.150', busy: false, unmanaged: true })
     await expect(u.call('machines.update', { machineId: 'm1' })).rejects.toThrow(/did not start on Remote box \(it did not answer within 30 s\); it runs the Centralu that was there again\./)
     expect(runs.filter((k) => k !== 'open').slice(-3)).toEqual(['stop', 'pointers', 'start'])
   })
@@ -239,13 +239,14 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       deps?: Partial<MachineDeps>
       old?: string
       gate?: Promise<void>
+      installGate?: Promise<void>
       before1618?: boolean
       protocol?: number
       installFails?: boolean
       credential?: true
     } = {},
   ) {
-    const was = o.old ?? '0.0.1'
+    const was = o.old ?? MIN_SUPPORTED_VERSION
     const secret = 'c'.repeat(43)
     const paired = o.credential ? { full: () => [{ id: 'cccc3333', label: 'hub:hub-mac-0123abcd', verifier: verifierOf(secret) }] } : {}
     const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
@@ -288,6 +289,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       runs.push(kind)
       const out = (stdout: string) => ({ code: 0, stderr: '', stdout })
       if (kind === 'autostart' && o.gate) await o.gate
+      if (kind === 'install_beside') await o.installGate
       switch (kind) {
         case 'preflight':
           return out('CENTRALU-PREFLIGHT os=Linux arch=x86_64 glibc=2.39 musl=0 freeKb=99999999 tar=1 gzip=1 fetch=curl sha=sha256sum\n')
@@ -512,6 +514,24 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       expect(ran().filter((k) => k === 'install_beside')).toHaveLength(1)
     })
 
+    it.each([
+      { hub: '1.0.0', computer: RELEASE, follows: true },
+      { hub: '1.1.0-beta.1', computer: '1.0.0', follows: true },
+      { hub: '1.0.0', computer: '1.1.0-beta.1', follows: false },
+      { hub: RELEASE, computer: '1.0.0', follows: false },
+    ])('a computer on $computer follows a hub on $hub: $follows, by plain version order (#3337)', async ({ hub: version, computer, follows }) => {
+      let on = false
+      const remote = await remoteHost(0, new Store(), { version: computer })
+      const line = lineFor(remote.port, { version: computer })
+      const tunnel = Object.assign(new DirectTunnel(() => line), { exec: async () => ({ code: 0, stdout: '', stderr: '' }) })
+      const installer = { runtime: () => ({ node: { version: NODE, archives: {} } }), script: () => '' }
+      const hub = await hubHost(() => line, new Store(), true, { hub: { version, protocolVersion: PROTOCOL_VERSION, dev: false }, tunnelFor: () => tunnel, installer, autoUpdate: () => on })
+      await eventually(() => status(hub) === 'connected')
+      on = true
+      expect(hub.links.followsHub('m1')).toBe(follows)
+      expect(hub.links.list()[0]!.versions?.older).toBe(follows ? 'remote' : 'hub')
+    })
+
     it('starts nothing while automatic updates are off, and an update then needs the person', async () => {
       const a = auto(false)
       const { hub, ran } = await waiting({ deps: a.deps, old: a.old })
@@ -530,11 +550,19 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
 
     it('holds a machine just below the minimum while automatic updates are off, and an update the person asks for connects it (#3326)', async () => {
       const a = auto(false)
-      const { hub, u, ran } = await waiting({ deps: a.deps, old: '0.1.0-beta.114' })
+      let install = () => {}
+      const { hub, u, ran } = await waiting({ deps: a.deps, old: '0.1.0-beta.114', installGate: new Promise((r) => (install = r)) })
       await eventually(() => status(hub) === 'versions_differ')
       expect(hub.links.list()[0]!.versions).toMatchObject({ older: 'remote', compatible: false })
       expect(ran()).toEqual([])
-      await u.call('machines.update', { machineId: 'm1', when: 'now' })
+      await expect(u.call('agents.interrupt', { sessionId: 'm1.w1' })).rejects.toThrow('Remote box runs Centralu 0.1.0-beta.114, too old for this computer; ask the person to update it (Settings, Machines), then try again')
+      await expect(u.call('machines.acceptVersions', { machineId: 'm1' })).rejects.toThrow('Remote box runs a version this computer cannot work with. Update it first.')
+      const update = u.call('machines.update', { machineId: 'm1', when: 'now' })
+      await eventually(() => ran().includes('install_beside'))
+      await expect(u.call('agents.interrupt', { sessionId: 'm1.w1' })).rejects.toThrow('Remote box is not reachable right now; the update there is under way; this works again once its link is back')
+      install()
+      await update
+      expect(u.events().filter((e) => e.type === 'machine_status' && JSON.stringify(e.machine.reach).includes('attempt'))).toEqual([])
       expect(ran()).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'prune'])
       await eventually(() => hub.links.list()[0]!.versions?.remote.version === RELEASE && status(hub) === 'connected')
     })

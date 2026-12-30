@@ -31,6 +31,7 @@ import {
   PROTOCOL_VERSION,
   parseClientFrame,
   parseEventLenient,
+  HelloServer,
   parseServerFrame,
   RESERVED_APP_IDS,
   RpcMethods,
@@ -1036,6 +1037,9 @@ describe('envelope', () => {
       parseServerFrame({ kind: 'hello_ok', protocolVersion: 1, resyncRequired: false, currentSeq: 0 })
         .success,
     ).toBe(true)
+    const oldestRead = (oldest: unknown) => HelloServer.parse({ kind: 'hello_ok', protocolVersion: 1, currentSeq: 0, build: { commit: 'a', protocolVersion: 1, oldest } }).build?.oldest
+    expect(['0.1.0-beta.140', '1.0.0', '0.1.0-beta.7.local.2'].map(oldestRead)).toEqual(['0.1.0-beta.140', '1.0.0', '0.1.0-beta.7.local.2'])
+    expect(['99.0.0 - see http://x', '2026-12-30', 7, undefined].map(oldestRead)).toEqual([undefined, undefined, undefined, undefined])
     expect(parseServerFrame({ kind: 'event', seq: 1, event: GOLDEN_EVENTS_V1[0] }).success).toBe(true)
     expect(parseServerFrame({ kind: 'res', id: '1', ok: true, result: {} }).success).toBe(true)
     expect(
