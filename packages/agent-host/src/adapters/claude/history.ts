@@ -123,13 +123,17 @@ function assistantLines(message: AssistantBody, agents: Set<string>, notes: Prog
   return out
 }
 
-const FOR_THE_MODEL = /^(Async agent launched successfully|\[Subagent hand-back\])/
+const LAUNCHED = /^Async agent launched successfully/
+const HAND_BACK = /^\[Subagent hand-back\]/
 
 export const AGENT_REPORT_NOT_RECORDED = "the agent's report is not in this record"
 
 function resultLines(e: NormalizedEvent, agents: ReadonlySet<string>): HistoryMessage[] {
-  if (e.type !== 'tool_result' || (!agents.has(e.callId) && !FOR_THE_MODEL.test(e.output ?? e.summary))) return historyEvents([e])
-  return historyEvents([toolResultEvent(HISTORY_SESSION, e.callId, e.ok, '', AGENT_REPORT_NOT_RECORDED)]).map((h) => ({ ...h, standIn: true }))
+  if (e.type !== 'tool_result') return historyEvents([e])
+  const launched = LAUNCHED.test(e.output ?? e.summary)
+  if (!launched && !agents.has(e.callId) && !HAND_BACK.test(e.output ?? e.summary)) return historyEvents([e])
+  const lines = historyEvents([toolResultEvent(HISTORY_SESSION, e.callId, e.ok, '', AGENT_REPORT_NOT_RECORDED)])
+  return launched ? lines.map((h) => ({ ...h, standIn: true })) : lines
 }
 
 const INTERRUPT_LINE = /^\[Request interrupted by user( for tool use)?\]$/

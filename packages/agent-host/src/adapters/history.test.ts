@@ -163,7 +163,7 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     const results = (await readClaudeHistory('s', '/p', 100)).flatMap((h) => (h.role === 'system' && h.event.type === 'tool_result' ? [{ ...h.event, standIn: h.standIn }] : []))
     expect(results.map((e) => [e.callId, e.summary, e.output, e.standIn])).toEqual([
       ['bg', `(${AGENT_REPORT_NOT_RECORDED})`, undefined, true],
-      ['fg', `(${AGENT_REPORT_NOT_RECORDED})`, undefined, true],
+      ['fg', `(${AGENT_REPORT_NOT_RECORDED})`, undefined, undefined],
       ['early', `(${AGENT_REPORT_NOT_RECORDED})`, undefined, true],
       ['sh', 'a.txt', 'a.txt', undefined],
     ])
