@@ -1,18 +1,15 @@
-import { APP_VERSION, applyOffer, installedUpdate } from '@cc/protocol/client'
+import { APP_VERSION, applyOffer } from '@cc/protocol/client'
 import type { ReactNode, Ref } from 'react'
 import { useStore } from '../../store/store.js'
 import { Tooltip } from '../../components/primitives.jsx'
 import { Pill } from '../../components/Pill.jsx'
-import { useRelaunchCheck } from './apply-update.js'
+import type { InstalledUpdate } from './apply-update.js'
 
 type Words = { ref: Ref<HTMLSpanElement>; away: boolean }
 
-export function UpdateLine({ waiting, words }: { waiting: string | null; words: Words }) {
-  const reportedUpdate = useStore((s) => s.update)
+export function UpdateLine({ installed: { update, relaunch, waiting }, words }: { installed: InstalledUpdate; words: Words }) {
   const applyUpdate = useStore((s) => s.applyUpdate)
   const applyUpdateNow = useStore((s) => s.applyUpdateNow)
-  const relaunch = useRelaunchCheck()
-  const update = installedUpdate(reportedUpdate, APP_VERSION, relaunch)
   if (!update) return null
 
   if (update.phase === 'updating') {

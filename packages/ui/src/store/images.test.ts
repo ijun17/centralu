@@ -29,6 +29,7 @@ describe('the image cache', () => {
     cache.hold('a', nothing)()
     await settled()
     cache.put('d', png(10))
+    expect([...live]).toEqual(['blob:1', 'blob:3', 'blob:4'])
     expect(['a', 'b', 'c', 'd'].map((k) => cache.shown(k)?.ok)).toEqual([true, undefined, true, true])
   })
 
@@ -61,7 +62,7 @@ describe('the image cache', () => {
     expect(cache.shown('a')).toBe(first)
     expect(live.size).toBe(1)
     cache.put('b', png(10))
-    expect(live.size).toBe(0)
+    expect(live).not.toContain((first as { url: string }).url)
     expect(cache.shown('a')).toBeNull()
   })
 
