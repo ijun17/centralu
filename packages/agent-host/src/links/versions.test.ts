@@ -84,6 +84,17 @@ describe('the version check before a link connects', () => {
     expect(compareVersions(side('0.1.0-beta.70'), side('0.0.0-dev'), false).compatible).toBe(true)
   })
 
+  it('holds this hub at the oldest version the computer names, by the same rule; a computer that names none is as before (#3355)', () => {
+    const at = (hub: string, oldest?: string) => compareVersions(side(hub), { ...side('0.1.0-beta.300'), oldest }, false)
+    expect(at('0.1.0-beta.200', '0.1.0-beta.201')).toMatchObject({ compatible: false, older: 'hub' })
+    expect(at('0.1.0-beta.200.local.3', '0.1.0-beta.201').compatible).toBe(false)
+    expect(at('0.1.0-beta.201', '0.1.0-beta.201')).toMatchObject({ compatible: true, older: 'hub' })
+    expect(at('1.0.0', '0.1.0-beta.201')).toMatchObject({ compatible: true, older: 'remote' })
+    expect(at('0.0.0-dev', '0.1.0-beta.201').compatible).toBe(true)
+    expect(at('0.1.0-beta.200', 'not a version').compatible).toBe(true)
+    expect(at('0.1.0-beta.200').compatible).toBe(true)
+  })
+
   it('keeps what the person accepted per pair: either side moving asks again', () => {
     expect(acceptanceKey(side('0.1.0-beta.70'), side('0.1.0-beta.71'))).not.toBe(acceptanceKey(side('0.1.0-beta.70'), side('0.1.0-beta.72')))
   })

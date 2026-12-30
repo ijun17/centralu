@@ -303,6 +303,30 @@ describe('a hub linked to another host (#82)', () => {
     await expect(u.call('machines.acceptVersions', { machineId: 'm1' })).rejects.toThrow('Remote box runs a version this computer cannot work with. Update this computer first.')
   })
 
+  it('is held by a computer whose own oldest version is newer than this one, also when it only reads, until either side changes (#3355)', async () => {
+    const newer = '0.1.0-beta.300'
+    const remote = await remoteHost(0, new Store(), { version: newer, oldest: newer })
+    let line = lineFor(remote.port, { version: newer })
+    let reads = 0
+    const hub = await hubHost(() => (reads++, line), new Store(), true, { versionsRetryMs: 30 })
+    await eventually(() => status(hub) === 'versions_differ')
+    expect(hub.links.list()[0]!.versions).toMatchObject({ older: 'hub', compatible: false, remote: { version: newer, oldest: newer } })
+    hub.links.setAutoReconnect('m1', false)
+    const read = reads
+    await eventually(() => reads > read + 2)
+    await eventually(() => status(hub) === 'versions_differ')
+    expect(hub.links.list()[0]!.error).toMatch(/Update this computer to connect$/)
+    const u = await ui(hub.port)
+    await expect(u.call('machines.acceptVersions', { machineId: 'm1' })).rejects.toThrow('Update this computer first.')
+
+    const back = await remoteHost(0, new Store(), { version: RELEASE })
+    line = lineFor(back.port)
+    hub.links.setAutoReconnect('m1', true)
+    await u.call('machines.reconnect', { machineId: 'm1' })
+    await eventually(() => status(hub) === 'connected')
+    expect(hub.links.list()[0]!.versions?.remote.oldest).toBe(MIN_SUPPORTED_VERSION)
+  })
+
   it('says on the row when the machine’s host runs with administrator rights, as its hello said, and stops saying it once it does not (#702)', async () => {
     let elevated: boolean | null = true
     const remote = await remoteHost(0, new Store(), { elevated: () => elevated })

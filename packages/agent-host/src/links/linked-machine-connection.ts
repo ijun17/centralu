@@ -504,7 +504,7 @@ export class LinkedMachineConnection {
 
   private async onHello(client: RemoteClient, h: RemoteHello): Promise<void> {
     if (this.socket !== client) return
-    if (h.build && !this.steps.admits({ version: h.build.version, protocolVersion: h.build.protocolVersion, dev: h.build.commit === 'dev' })) return
+    if (h.build && !this.steps.admits({ version: h.build.version, protocolVersion: h.build.protocolVersion, oldest: h.build.oldest, dev: h.build.commit === 'dev' })) return
     await this.readLists(client)
     if (this.socket !== client || !client.connected) return
     clearTimeout(this.stableTimer)

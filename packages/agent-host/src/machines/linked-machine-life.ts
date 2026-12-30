@@ -582,7 +582,8 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   }
 
   private admits(remote: Omit<MachineSide, 'version'> & { version?: string }): boolean {
-    return this.check({ ...remote, version: remote.version ?? this.versions?.remote.version ?? 'unknown' }).compatible
+    const known = this.versions?.remote
+    return this.check({ oldest: remote.version === known?.version ? known?.oldest : undefined, ...remote, version: remote.version ?? known?.version ?? 'unknown' }).compatible
   }
 
   private notReached(): void {

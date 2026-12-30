@@ -15,6 +15,7 @@ export const HostBuild = z.object({
   version: z.string().optional(),
   bundlePath: z.string().optional(),
   copyDir: z.string().optional(),
+  oldest: z.string().optional().catch(undefined),
 })
 export type HostBuild = z.infer<typeof HostBuild>
 

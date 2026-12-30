@@ -172,7 +172,8 @@ export function versionPrompt(m: Pick<MachineInfo, 'name' | 'status' | 'versions
   const minimum = old?.minimum ?? null
   let text: string
   if (minimum) {
-    text = `${m.name} runs Centralu ${remote}, older than ${minimum}, the oldest this computer works with. They cannot connect until ${m.name} is updated.`
+    const [behind, runs, other] = old?.side === 'hub' ? ['This computer', hub, m.name] : [m.name, remote, 'this computer']
+    text = `${behind} runs Centralu ${runs}, older than ${minimum}, the oldest ${other} works with. They cannot connect until ${other === m.name ? 'this computer' : m.name} is updated.`
   } else if (old) {
     text = `${m.name} runs Centralu ${remote} (protocol ${v.remote.protocolVersion}) and this computer runs ${hub} (protocol ${v.hub.protocolVersion}). They cannot talk to each other until ${old.side === 'hub' ? 'this computer' : m.name} is updated.`
   } else if (v.older === 'hub') {

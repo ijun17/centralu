@@ -3,6 +3,7 @@ import { isObj } from '../kernel/json-value.js'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import {
   CANCEL_CALL_METHOD,
+  MIN_SUPPORTED_VERSION,
   PROTOCOL_VERSION,
   ProtocolErrorCode,
   type HostBuild,
@@ -716,7 +717,7 @@ export class HostServer {
       resyncRequired,
       currentSeq: this.log.currentSeq,
       streamEpoch: this.log.streamEpoch,
-      ...(this.opts.build ? { build: this.opts.build } : {}),
+      ...(this.opts.build ? { build: { oldest: MIN_SUPPORTED_VERSION, ...this.opts.build } } : {}),
       ...elevatedField(this.opts.elevated?.()),
       ...(this.opts.logon?.() ? { logon: this.opts.logon() } : {}),
       ...(this.opts.handover?.() ? { handover: this.opts.handover() } : {}),

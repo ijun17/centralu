@@ -117,6 +117,7 @@ export async function remoteHost(
   store = new Store(),
   o: {
     version?: string
+    oldest?: string
     activity?: () => HostActivity
     immediate?: boolean
     queueBehind?: boolean
@@ -145,6 +146,7 @@ export async function remoteHost(
   const server: HostServer = machineServer(onRpc, {
     port,
     version: o.version ?? RELEASE,
+    ...(o.oldest ? { build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: o.version ?? RELEASE, oldest: o.oldest } } : {}),
     ...(hubs ? { onClientGone: (client: number) => hubs.gone(client) } : {}),
     ...(o.elevated ? { elevated: o.elevated } : {}),
     ...(o.logon ? { logon: o.logon } : {}),
