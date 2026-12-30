@@ -140,7 +140,7 @@ function fakeOps() {
     },
     activity: async (id) => {
       calls.push(['activity', id])
-      return activity
+      return activity ? { activity } : { activity: null, said: { fact: 'no_answer', computer: 'Laptop', within: null } }
     },
     sshHosts: async () => {
       calls.push(['sshHosts'])
@@ -729,7 +729,7 @@ describe('machine_activity and list_ssh_hosts', () => {
   it('read what an update would stop, and the ssh config hosts, with no card and no change', async () => {
     const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'machine_activity', { machine: 'laptop' })).text).toBe(
-      'Laptop cannot say what is running (it is not connected, or speaks another protocol).',
+      'Laptop could not be asked just now (did not answer in time), so what is running there is not known. Try again in a moment.',
     )
     ops.setActivity({ working: 2, approvals: 1, questions: 0, background: 0, terminals: 1, commandRuns: 0 })
     expect((await run(orc.id, 'machine_activity', { machine: 'laptop' })).text).toBe(

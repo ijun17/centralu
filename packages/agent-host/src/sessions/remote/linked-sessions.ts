@@ -1,18 +1,17 @@
-import { HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, isAssistantKind, errorMessage, displayName, saidState } from '@cc/protocol'
+import { HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, isAssistantKind, displayName, saidState } from '@cc/protocol'
 import type { AcrossRefusal, LinkedProject, LinkedSessions, OrchestratedSession, ProjectNeed, RecallHit } from '../../kernel/linked-sessions.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
 import type { SessionTexts } from '../session-texts.js'
 import type { SessionProjects } from '../../projects/port.js'
-import { LOOKUP_MS, awayFact, findMachine, qualifiedMachine, type LinkPort, type MachineRead, type MirroredMachine } from '../../links/link-port.js'
-import { asObj, isObj, tryParseJson, trustedJsonText } from '../../kernel/json-value.js'
+import { CAUSE_MAX, LOOKUP_MS, acrossFailure, awayFact, findMachine, qualifiedMachine, type LinkPort, type MachineRead, type MirroredMachine } from '../../links/link-port.js'
+import { isObj, tryParseJson, trustedJsonText } from '../../kernel/json-value.js'
 import { durationText, withTimeout } from '../../timing.js'
-import { isStarred, reasonWord, refusedReason, rpcError } from '../../kernel/rpc-error.js'
+import { isStarred, rpcError } from '../../kernel/rpc-error.js'
 
 const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.projectId === 'string' ? s.projectId : null)
 
 const PATH_MAX = 4096
-const NOTE_MAX = 2000
 
 function onePath(value: unknown): string {
   const text = oneLinePath(String(value ?? ''))
@@ -29,23 +28,6 @@ function fencedLine(line: string): string {
 }
 
 const notWithin = (ms: number) => rpcError(`did not answer within ${durationText(ms)}`, 'internal', { data: { reason: 'no_answer', within: ms } })
-
-function cause(err: unknown): string {
-  return oneLineText(errorMessage(err), NOTE_MAX)
-}
-
-function acrossFailure(m: MirroredMachine, err: unknown): AcrossFact {
-  const e = asObj(err)
-  const data = asObj(e.data)
-  const reason = refusedReason(err)
-  if (reason === 'unreachable' || reason === 'closed') return awayFact(m)
-  if (reason === 'no_answer') return { fact: 'no_answer', computer: m.name, within: typeof data.within === 'number' ? data.within : null }
-  if (reason === 'dropped') return { fact: 'dropped', computer: m.name }
-  if (errorMessage(err).startsWith('Unknown method: ')) return { fact: 'older', computer: m.name }
-  const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : reasonWord(e.code)
-  if (why) return { fact: 'refused', computer: m.name, why }
-  return { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLineText(data.cause, NOTE_MAX) : cause(err) }
-}
 
 export function linkedSessions(
   port: LinkPort,
@@ -242,7 +224,7 @@ export function linkedSessions(
       const made = RpcMethods['agents.startForHub'].result.safeParse(r.raw)
       if (!made.success) return refusal({ fact: 'unreadable', computer: r.m.name })
       const { id, name, tool, note } = made.data
-      return { ok: true, sessionId: id, name: displayName(name), tool, ...(note ? { note: oneLineText(note, NOTE_MAX) } : {}) }
+      return { ok: true, sessionId: id, name: displayName(name), tool, ...(note ? { note: oneLineText(note, CAUSE_MAX) } : {}) }
     },
 
     interrupt(sessionId, by) {

@@ -3,7 +3,7 @@ import { trustedJsonText } from '../kernel/json-value.js'
 import { find } from '../kernel/find.js'
 import { sessionLabel, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../kernel/session-ref.js'
 import { noProjectNamed } from './project-texts.js'
-import { notAskedWhy } from './remote-texts.js'
+import { notAskedWhy } from '../links/machine-reach.js'
 
 export const LIST_LINES = 40
 

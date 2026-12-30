@@ -1,9 +1,8 @@
 import { withoutStop, quittingNow } from '../kernel/tool-answers.js'
-import { LINK_BACK, downAgain, downPhrase, downState, personFirst } from '../links/machine-reach.js'
+import { LINK_BACK, downPhrase, noAnswerWithin, notAskedWhy, personFirst } from '../links/machine-reach.js'
 import { call, FILL } from '../kernel/call-shape.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { shortId } from '../kernel/session-ref.js'
-import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/port.js'
 
 export const REMOTE_START_TEXTS: RemoteStartTexts = {
@@ -37,24 +36,6 @@ const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
   quitting: (c) => `${quittingNow(`Centralu on ${c}`)}.`,
   not_on_remote: (c) => `that is not available for a project on ${c} yet: only for one on this computer.`,
 }
-
-export const notAskedWhy = (said: AcrossFact): string => {
-  if (said.fact === 'away') return downState(said)
-  if (said.fact === 'no_answer') return `did not answer ${noAnswerWithin(said.within)}`
-  if (said.fact === 'dropped') return 'its link dropped before it answered'
-  return said.fact === 'failed' ? said.cause : said.fact === 'refused' ? `refused: ${said.why}` : said.fact
-}
-
-const noAnswerWithin = (within: number | null) => (within === null ? 'in time' : `within ${durationText(within)}`)
-
-export function awayPhrase(said: AcrossFact): string {
-  if (said.fact === 'away') return downPhrase(said)
-  return `could not be asked just now (${notAskedWhy(said)})`
-}
-
-export const tryAgainAfter = (said: AcrossFact): string => said.fact === 'away' ? downAgain(said) : LINK_BACK
-
-export const machineAwayRefusal = (machine: string, said: AcrossFact, so: string): string => `${machine} ${awayPhrase(said)}, so ${so}. ${tryAgainAfter(said)}`
 
 export const notAsked = (all: readonly AcrossFact[]): string => all.map((said) => `${'computer' in said ? said.computer : 'a machine'} (${notAskedWhy(said)})`).join(', ')
 

@@ -1,5 +1,6 @@
 import { trustedJsonText } from '../kernel/json-value.js'
-import { awayPhrase, machineAwayRefusal, notAsked, tryAgainAfter } from './remote-texts.js'
+import { awayPhrase, awayRefusal, tryAgainAfter } from '../links/machine-reach.js'
+import { notAsked } from './remote-texts.js'
 import type { FolderRefused, ProjectChoice, ProjectCreationTexts, ProjectLookupTexts, ProjectRegistryTexts } from '../projects/port.js'
 import { ASK_THE_PERSON } from './start-texts.js'
 import { NO_MACHINE_LINKED, noMachineCalled } from './centralu/words.js'
@@ -14,7 +15,7 @@ export const PROJECT_LOOKUP_TEXTS: ProjectLookupTexts = {
   noProjectGiven: 'Specify a project (name or id)',
   noProjectNamed,
   projectsMissing: (ref, missing) => `${noProjectNamed(ref, [])} Not asked, and its projects may be missing: ${notAsked(missing.map((a) => a.said))}.`,
-  projectMachineDown: (ref, machine, said) => machineAwayRefusal(machine, said, `"${ref}" cannot be created there`),
+  projectMachineDown: (ref, machine, said) => awayRefusal(machine, said, `"${ref}" cannot be created there`),
   projectAmbiguous: (choices) => `More than one project is called that; give its id: ${choices.map(projectChoice).join('; ')}`,
   projectAway: (one) => `${one.name} [${one.id}] is on ${one.machine}, which ${awayPhrase(one.away)}. ${tryAgainAfter(one.away)}`,
 }

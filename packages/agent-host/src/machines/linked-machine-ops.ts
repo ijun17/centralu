@@ -3,6 +3,8 @@ import type { InstalledVersion, MachineAutostartResult, MachineInfo, MachineInst
 import { autostartRemote } from './autostart.js'
 import { installRemote, type InstallResult } from './install.js'
 import { LinkedMachineLife, type LinkInstaller } from './linked-machine-life.js'
+import { acrossFailure, awayFact } from '../links/machine-reach.js'
+import type { ActivityRead } from './machine-flow.js'
 import { compareVersions } from '../links/versions.js'
 import { belowFloor, NodeTooOld, switchedSentence, updateNodeSentence } from '../links/node-floor.js'
 import { installVersion, type InstallVersion } from '../links/registry.js'
@@ -106,7 +108,7 @@ export class LinkedMachine extends LinkedMachineLife {
     const settle = Math.min(poll, ACTIVITY_SETTLE_MS)
     const read = async () => {
       wait.signal.throwIfAborted()
-      const r = await this.readActivity()
+      const r = await this.activity()
       wait.signal.throwIfAborted()
       return r
     }
@@ -155,7 +157,7 @@ export class LinkedMachine extends LinkedMachineLife {
   }
 
   private async stopAtOnce(unasked: boolean): Promise<string | null> {
-    const a = await this.activity()
+    const { activity: a } = await this.activity()
     const running = turnsRunning(a)
     const open = a ? a.terminals + a.commandRuns : 0
     const goesOn = this.continuesCutTurns()
@@ -316,23 +318,19 @@ export class LinkedMachine extends LinkedMachineLife {
     return { machine: this.info(), autostart: state }
   }
 
-  activity(): Promise<HostActivity | null> {
-    return this.readActivity().then((r) => r.activity)
-  }
-
-  private readActivity(): Promise<{ activity: HostActivity | null; cannot: boolean }> {
-    const read = (r: unknown): { activity: HostActivity | null; cannot: boolean } => {
+  activity(): Promise<ActivityRead> {
+    const read = (r: unknown): ActivityRead => {
       const p = HostActivity.safeParse(r)
-      return { activity: p.success ? p.data : null, cannot: false }
+      return p.success ? { activity: p.data } : { activity: null, said: { fact: 'failed', computer: this.name, cause: 'its answer could not be read' } }
     }
-    const failed = () => ({ activity: null, cannot: false })
-    if (this.link.client?.connected) return this.link.client.call('host.activity', {}).then(read, failed)
+    const away = (): ActivityRead => ({ activity: null, said: awayFact(this) })
+    if (this.link.client?.connected) return this.link.client.call('host.activity', {}).then(read, (err: unknown) => ({ activity: null, said: acrossFailure(this, err) }))
     const e = this.link.endpoint
     const otherProtocol = this.versions !== null && this.versions.hub.protocolVersion !== this.versions.remote.protocolVersion
-    if (!e?.url || otherProtocol || this.link.held) return Promise.resolve({ activity: null, cannot: true })
+    if (!e?.url || otherProtocol || this.link.held) return Promise.resolve({ ...away(), cannot: true })
     return new Promise((resolve) => {
       let settled = false
-      const done = (v: { activity: HostActivity | null; cannot: boolean }) => {
+      const done = (v: ActivityRead) => {
         if (settled) return
         settled = true
         clearTimeout(timer)
@@ -341,9 +339,9 @@ export class LinkedMachine extends LinkedMachineLife {
       }
       const client = new RemoteClient(
         { ...this.deps.client, ...linkAuth(e), handshakeTimeoutMs: 5_000, callTimeoutMs: 5_000 },
-        { hello: () => void client.call('host.activity', {}).then(read, failed).then(done), refused: () => done({ activity: null, cannot: false }) },
+        { hello: () => void client.call('host.activity', {}).then(read, away).then(done), refused: () => done(away()) },
       )
-      const timer = setTimeout(() => done({ activity: null, cannot: false }), 8_000)
+      const timer = setTimeout(() => done(away()), 8_000)
       client.connect()
     })
   }

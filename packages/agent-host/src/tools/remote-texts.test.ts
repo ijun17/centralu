@@ -1,7 +1,7 @@
 import { PROTOCOL_VERSION } from '@cc/protocol'
 import { describe, expect, it } from 'vitest'
-import { acrossRefused, awayPhrase, machineAwayRefusal, notAsked } from './remote-texts.js'
-import { awayFact, awaySentence, NOT_REACHABLE } from '../links/machine-reach.js'
+import { acrossRefused, notAsked } from './remote-texts.js'
+import { awayFact, awayPhrase, awayRefusal, awaySentence, NOT_REACHABLE } from '../links/machine-reach.js'
 import { compareVersions } from '../links/versions.js'
 
 describe('a call to another computer that did not go', () => {
@@ -30,6 +30,8 @@ describe('a call to another computer that did not go', () => {
     expect(awayPhrase({ fact: 'away', computer: 'Box', attempt: 'an attempt to connect it is still under way' })).toBe('is not reachable right now; an attempt to connect it is still under way')
     expect(awayPhrase({ fact: 'no_answer', computer: 'Box', within: 4000 })).toBe('could not be asked just now (did not answer within 4 seconds)')
     expect(awayPhrase({ fact: 'dropped', computer: 'Box' })).toBe('could not be asked just now (its link dropped before it answered)')
+    expect(awayRefusal('Box', { fact: 'no_answer', computer: 'Box', within: 4000 }, 'nothing was started there')).toMatch(/, so nothing was started there\. Try again in a moment\.$/)
+    expect(awayRefusal('Box', { fact: 'dropped', computer: 'Box' }, 'nothing was started there')).toMatch(/, so nothing was started there\. Try again once its link is back\.$/)
     expect(notAsked([{ fact: 'away', computer: 'Desk', waitsForPerson: true }, { fact: 'failed', computer: 'Box', cause: 'EACCES' }])).toBe(
       'Desk (not connected until the person connects it), Box (EACCES)',
     )
@@ -57,7 +59,7 @@ describe("a machine's state, worded for the agent from the fact the window reads
     const said = awayFact(m)
     const phrase = `runs Centralu 0.1.0-beta.114, ${too} for this computer; ask the person to update ${ask}`
     expect(acrossRefused(said)).toBe(`Box ${phrase}.`)
-    expect(machineAwayRefusal('Box', said, 'nothing was started there')).toBe(`Box ${phrase}, so nothing was started there. Try again once ${again} updated.`)
+    expect(awayRefusal('Box', said, 'nothing was started there')).toBe(`Box ${phrase}, so nothing was started there. Try again once ${again} updated.`)
     expect(notAsked([said])).toBe(`Box (runs Centralu 0.1.0-beta.114, ${too} for this computer)`)
     expect(awaySentence(m, false)).toBe(`Box ${phrase}, then try again`)
     expect(awaySentence(m, true)).toBe(`Box runs Centralu 0.1.0-beta.114, which is ${too} for this computer. Update ${where}, then try again.`)
