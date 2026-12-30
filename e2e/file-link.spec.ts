@@ -343,14 +343,14 @@ test("a worktree session's link opens the worktree's file, not the main checkout
   const wt = `/mock/worktrees/${sid}`
   await page.evaluate(
     ({ id }: { id: string }) => {
-      ;(window as any).__mock.sessionFiles.set(id, { 'src/a.ts': 'worktree copy', 'src/new.ts': 'only on the branch' })
+      ;(window as any).__mock.sessionFiles.set(id, { 'src/a.ts': 'worktree copy', 'src/new.ts': 'only on the branch', 'packages/ui/src/short.ts': 'cited by its end' })
     },
     { id: sid },
   )
-  await agentSays(page, `Changed \`src/a.ts\`, added \`${wt}/src/new.ts\`, did not touch \`/tmp/alpha/src/a.ts\`.`)
+  await agentSays(page, `Changed \`src/a.ts\`, added \`${wt}/src/new.ts\`, did not touch \`/tmp/alpha/src/a.ts\`. See \`src/short.ts\`.`)
 
   const links = page.getByTestId('file-link')
-  await expect(links).toHaveText(['src/a.ts', `${wt}/src/new.ts`])
+  await expect(links).toHaveText(['src/a.ts', `${wt}/src/new.ts`, 'src/short.ts'])
 
   await links.nth(0).click()
   await expect(page.getByTestId('viewer-path')).toHaveText('src/a.ts')
@@ -360,6 +360,20 @@ test("a worktree session's link opens the worktree's file, not the main checkout
   await links.nth(1).click()
   await expect(page.getByTestId('viewer-path')).toHaveText('src/new.ts')
   await expect(page.getByTestId('code-viewer')).toContainText('only on the branch')
+  await page.keyboard.press('Escape')
+
+  await page.evaluate((id) => {
+    const m = (window as any).__mock
+    const { readFile } = m.fs
+    m.fs.readFile = async (asked: { path: string }) => {
+      if (asked.path === 'src/short.ts') throw new Error('ENOENT: no such file or directory')
+      return readFile(asked)
+    }
+    m.files.search = async ({ sessionId }: { sessionId?: string }) => (sessionId === id ? [{ path: 'packages/ui/src/short.ts', name: 'short.ts' }] : [])
+  }, sid)
+  await links.nth(2).click()
+  await expect(page.getByTestId('viewer-path')).toHaveText('packages/ui/src/short.ts')
+  await expect(page.getByTestId('code-viewer')).toContainText('cited by its end')
   await page.keyboard.press('Escape')
 
   await links.nth(0).dispatchEvent('contextmenu')

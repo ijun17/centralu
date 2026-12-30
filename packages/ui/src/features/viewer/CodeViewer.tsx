@@ -50,13 +50,14 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
     setLineAsked(false)
     if (!path) return
     let alive = true
+    const folder = { projectId, sessionId: sessionId ?? undefined }
     void platform.fs
-      .readFile({ projectId, path, sessionId: sessionId ?? undefined })
+      .readFile({ ...folder, path })
       .then((f) => alive && setFile(f))
       .catch((e: unknown) => {
         if (!alive) return
         void platform.files
-          .search({ projectId, query: path, limit: 20 })
+          .search({ ...folder, query: path, limit: 20 })
           .catch(() => [] as { path: string; name: string }[])
           .then((hits) => {
             if (!alive) return
