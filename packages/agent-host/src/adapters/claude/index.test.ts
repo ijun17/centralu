@@ -67,7 +67,7 @@ describe('a claude session on a machine without the CLI (#3003)', () => {
     const adapter = new ClaudeAdapter({ ...CLAUDE_CLI, executable: () => null })
     await expect(adapter.createSession({ sessionId: 'gone', cwd: '/tmp', ...how }, () => {})).rejects.toMatchObject({
       code: 'tool_not_installed',
-      message: 'Claude Code is not installed. npm i -g @anthropic-ai/claude-code',
+      message: 'Claude Code is not installed. Run in a terminal:\nnpm i -g @anthropic-ai/claude-code',
     })
     expect(ClaudeAdapter.liveQueries.size).toBe(before)
   })

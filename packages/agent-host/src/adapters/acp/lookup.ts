@@ -29,7 +29,7 @@ export async function withAcpLookup<T>(how: LookupStart, fn: (lookup: AcpLookup)
   const words = { label: profile.descriptor.label, login: profile.descriptor.login }
   const timeoutMs = how.timeoutMs ?? LOOKUP_MS
   const launch = await profile.launch({ cwd, projectTrusted: false })
-  if (!launch) throw toolNotInstalled(words.label, profile.descriptor.install)
+  if (!launch) throw toolNotInstalled(profile.descriptor)
   let proc: AgentProcess | null = null
   let conn: AcpConnection | null = null
   let timer: ReturnType<typeof setTimeout> | undefined

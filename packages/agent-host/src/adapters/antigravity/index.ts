@@ -92,7 +92,7 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
     usageReadStartsAProcess: true,
     async listUsage() {
       const install = await usable()
-      if (!install) throw toolNotInstalled(label, DESCRIPTOR.install)
+      if (!install) throw toolNotInstalled(DESCRIPTOR)
       const said = await execText(install.launch.command, [...install.launch.args, 'usage', '--json'], { timeoutMs: 20_000, name: label }, os).catch(async (e: unknown) => {
         throw (await agySignedIn(install.launch, os)) === false ? acpSignedOut(DESCRIPTOR) : e
       })
@@ -101,7 +101,7 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AcpProfile {
     async detect(): Promise<DetectResult> {
       const install = await usable().catch(errorMessage)
       if (!install || typeof install === 'string') {
-        return { tool: DESCRIPTOR.name, installed: false, loggedIn: false, detail: install ?? 'Antigravity not found (install it from https://antigravity.google/cli)', setup: setup.detected(setupOfDetection(false, false)) }
+        return setup.missing(DESCRIPTOR, install ?? undefined)
       }
       const signedIn = await agySignedIn(install.launch, os)
       const loggedIn = signedIn !== false

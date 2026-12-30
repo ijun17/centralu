@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { setupOfDetection, type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
+import { type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
 import { whichTool } from '../../env-path.js'
 import { toolCommand, toolLaunch } from '../../tool-launch.js'
 import { execTool } from '../../tool-run.js'
@@ -104,13 +104,7 @@ export class CodexAdapter implements AgentAdapter {
       const signInStamp = signInFileStamp(join(codexHome(), 'auth.json'))
       return this.setup.installed('codex', version, signInStamp !== undefined, signInStamp)
     } catch {
-      return {
-        tool: 'codex',
-        installed: false,
-        loggedIn: false,
-        detail: 'codex CLI not found (check with `which codex` in a terminal)',
-        setup: this.setup.detected(setupOfDetection(false, false)),
-      }
+      return this.setup.missing(CODEX_DESCRIPTOR)
     }
   }
 

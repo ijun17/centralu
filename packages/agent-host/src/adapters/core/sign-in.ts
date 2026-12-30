@@ -1,10 +1,11 @@
 import { createListeners } from '@cc/common'
-import { errorMessage, setupOfDetection, type ToolName, type ToolSetup, type ToolSignInWay } from '@cc/protocol'
+import { errorMessage, setupOfDetection, type ToolDescriptor, type ToolName, type ToolSetup, type ToolSignInWay } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { realOs } from '../../os/real.js'
 import type { DetectResult, ToolSetupControl } from '../contract.js'
 import { SetupFailure } from './setup-failure.js'
 import { SETUP_STOP_MS, SetupRun } from './setup-run.js'
+import { howToInstall } from './tool-process.js'
 
 export type SignInHow = { signal: AbortSignal; show: (waiting: NonNullable<ToolSetup['waiting']>) => void; key?: string }
 
@@ -52,6 +53,10 @@ export class ToolSignIn implements ToolSetupControl {
   installed(tool: ToolName, version: string, loggedIn: boolean, signInStamp?: string): DetectResult {
     const setup = this.detected(setupOfDetection(true, loggedIn), signInStamp)
     return { tool, installed: true, loggedIn, detail: loggedIn ? version : `${version} · login required`, setup, ...(signInStamp === undefined ? {} : { signInStamp }) }
+  }
+
+  missing(tool: ToolDescriptor, why = howToInstall(tool)): DetectResult {
+    return { tool: tool.name, installed: false, loggedIn: false, detail: why, setup: this.detected(setupOfDetection(false, false)) }
   }
 
   current(): ToolSetup {

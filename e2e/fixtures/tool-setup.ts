@@ -372,7 +372,7 @@ export function signInWaysTests(): void {
   test("OpenCode's first-run card adds a provider with a code without picking the tool, says it once it is signed in, and stays pickable (#3104)", async ({ page }) => {
     await openMock(page)
     await expect(page.getByTestId('intro')).toBeVisible()
-    const detail = (signedIn: string) => `opencode 1.19.6${signedIn} · run opencode auth login in a terminal to add other providers`
+    const detail = (signedIn: string) => `opencode 2.7.0${signedIn} · run opencode auth login in a terminal to add other providers`
     const openCode = (over: Record<string, unknown> = {}): Setup => ({ state: 'ready', install: 'terminal', signIn: 'none', ways: OPENCODE_WAYS, ...over })
     const detects = (said: string) =>
       page.evaluate(
@@ -588,7 +588,7 @@ export function toolSetupTests(): void {
       await expect(page.getByTestId('add-remote-project-dialog')).toHaveCount(0)
       await openSessionDialog(page, 'beta')
       await page.getByTestId('tool-option-antigravity').click()
-      await expect(page.getByTestId('tool-blocked')).toHaveText('Antigravity not found (not installed)')
+      await expect(page.getByTestId('tool-blocked')).toHaveText('Antigravity is not installed.')
     })
 
     test('a sign-in running on a linked machine has no Cancel here', async ({ page }) => {

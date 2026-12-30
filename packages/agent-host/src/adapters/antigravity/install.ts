@@ -1,8 +1,7 @@
-import { isNewerVersion } from '@cc/protocol'
 import type { Os } from '../../os/port.js'
 import type { ToolLaunch } from '../../os/rules.js'
 import { execText, isExecFailure } from '../../os/exec.js'
-import { installedCli } from '../core/installed-cli.js'
+import { installedCli, needsNewer } from '../core/installed-cli.js'
 
 export const AGY_ACP_ARGS: readonly string[] = ['acp', '--process-per-session']
 export const AGY_OLD_HOME = 'GEMINI_HOME'
@@ -22,9 +21,7 @@ export function findAgy(os: Omit<AgyOs, 'processes'>): ToolLaunch | null {
 
 export const installedAgy = (os: AgyOs) => installedCli(findAgy(os), (said) => (/^\d+\.\d+\.\d+\S*$/.test(said) ? said : null), os)
 
-export function tooOld(version: string): string | null {
-  return isNewerVersion(OLDEST, version) ? `Centralu needs Antigravity CLI ${OLDEST} or newer. This is ${version}. Run agy update.` : null
-}
+export const tooOld = (version: string) => needsNewer('Antigravity CLI', OLDEST, version, 'Run agy update.')
 
 export function agySignedIn(launch: ToolLaunch, os: AgyOs): Promise<boolean | null> {
   return execText(launch.command, [...launch.args, 'login', '--status'], { timeoutMs: 20_000 }, os).then(

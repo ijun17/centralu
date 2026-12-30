@@ -152,7 +152,7 @@ export class ClaudeSession implements SessionHandle {
 
   async start(): Promise<void> {
     const exe = this.launch.executable()
-    if (!exe) throw toolNotInstalled(CLAUDE_DESCRIPTOR.label, CLAUDE_DESCRIPTOR.install)
+    if (!exe) throw toolNotInstalled(CLAUDE_DESCRIPTOR)
     const run = await this.launch.links.ensure(exe)
 
     this.servers.load()

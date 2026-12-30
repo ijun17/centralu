@@ -43,7 +43,7 @@ export function Intro() {
         <div className="mt-2 grid grid-cols-2 gap-3">
           {cards.map((t) => {
             const ok = ready(t)
-            const managed = setsUpHere(t.setup, false)
+            const withSetup = !ok || setsUpHere(t.setup, false)
             const pick = () => void completeIntro(t.name)
             const setupLine = (shown: boolean, className: string, more = false) => (
               <ToolSetupLine
@@ -52,7 +52,7 @@ export function Intro() {
                 login={t.login}
                 shown={shown}
                 more={more}
-                terminal={{ login: (label, command) => `${label}: run ${command} in a terminal`, missing: (label) => `${label} is not installed` }}
+                terminalLogin={(label, command) => `${label}: run ${command} in a terminal`}
                 redetect={detect}
                 testId={`intro-card-${t.name}-setup`}
                 className={`${className} text-xs leading-body text-ink-muted`}
@@ -71,10 +71,10 @@ export function Intro() {
             }
             return (
               <Surface
-                as={managed ? 'div' : 'button'}
+                as={withSetup ? 'div' : 'button'}
                 key={t.name}
                 data-testid={`intro-card-${t.name}`}
-                {...(managed
+                {...(withSetup
                   ? ok
                     ? { role: 'button', tabIndex: 0, onClick: pick, onKeyDown: (e: React.KeyboardEvent) => {
                         if (e.target !== e.currentTarget) return
@@ -83,29 +83,20 @@ export function Intro() {
                       },
                       onKeyUp: (e: React.KeyboardEvent) => e.target === e.currentTarget && e.key === ' ' && pick() }
                     : {}
-                  : { disabled: !ok, onClick: pick })}
-                dim={!ok && !(managed && t.installed)}
+                  : { onClick: pick })}
+                dim={!ok && !t.installed}
                 className={`px-4 py-4 text-left transition-colors ${
-                  ok ? 'hover:border-line-strong' : managed ? 'cursor-default' : 'cursor-not-allowed opacity-40'
+                  ok ? 'hover:border-line-strong' : 'cursor-default'
                 }`}
               >
-                <span className={`block text-md font-medium text-ink ${managed ? `transition-opacity duration-150 ${t.installed ? '' : 'opacity-40'}` : ''}`}>{t.label}</span>
-                {managed ? (
+                <span className={`block text-md font-medium text-ink ${withSetup ? `transition-opacity duration-150 ${t.installed ? '' : 'opacity-40'}` : ''}`}>{t.label}</span>
+                {withSetup ? (
                   <>
                     {ok && <span className="readout cc-setup-swap mt-1 block text-xs text-ink-faint">{t.detail}</span>}
                     {setupLine(!ok, 'mt-1.5')}
                   </>
-                ) : ok ? (
-                  <span className="readout mt-1 block text-xs text-ink-faint">{t.detail}</span>
                 ) : (
-                  <>
-                    <span className="mt-1 block text-sm text-ink-muted" data-testid={`intro-card-${t.name}-status`}>
-                      Not connected
-                    </span>
-                    <code className="mt-1.5 block truncate rounded-md bg-surface-side px-1.5 py-1 font-mono text-2xs text-ink-faint">
-                      {t.installed ? t.login : t.install}
-                    </code>
-                  </>
+                  <span className="readout mt-1 block text-xs text-ink-faint">{t.detail}</span>
                 )}
               </Surface>
             )

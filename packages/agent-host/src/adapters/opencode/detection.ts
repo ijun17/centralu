@@ -18,7 +18,8 @@ const readVersion = async (): Promise<string | null> => {
   return l ? await execText(l.command, [...l.args, '--version'], { timeoutMs: 20_000 }).then((r) => r.stdout.trim() || null, () => null) : null
 }
 
-export function openCodeDetection({ name, label }: ToolDescriptor, authFile: string, givenVersion?: () => Promise<string | null>) {
+export function openCodeDetection(descriptor: ToolDescriptor, authFile: string, givenVersion?: () => Promise<string | null>) {
+  const { name, label } = descriptor
   const kept = keptFor(VERSION_FOR_MS, readVersion)
   const version = givenVersion ?? kept
   const signIn = openCodeSignIn(label, () => findOpenCode())
@@ -31,8 +32,9 @@ export function openCodeDetection({ name, label }: ToolDescriptor, authFile: str
     throw new Error(NOT_VERSION_2)
   }
   const detect = async (): Promise<DetectResult> => {
-    const missing = findOpenCode() ? await refuseVersion2().then(() => null, errorMessage) : 'OpenCode not found (npm i -g opencode-ai)'
-    if (missing) return { tool: name, installed: false, loggedIn: false, detail: missing, setup: setup.detected({ ...READY, state: 'not_installed' }) }
+    if (!findOpenCode()) return setup.missing(descriptor)
+    const refused = await refuseVersion2().then(() => null, errorMessage)
+    if (refused) return setup.missing(descriptor, refused)
     const [v, to] = await Promise.all([version(), signedIn()])
     const detail = [v ? `opencode ${v}` : 'opencode', ...(to.length > 0 ? [`signed in to ${to.join(', ')}`] : []), 'run opencode auth login in a terminal to add other providers'].join(' · ')
     const signInStamp = signInFileStamp(authFile)

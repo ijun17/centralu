@@ -1,3 +1,4 @@
+import type { ToolDescriptor } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { waitForExit } from '../../timing.js'
 import { lineSplitter } from '../../transport/json-lines.js'
@@ -30,9 +31,9 @@ function tapSessionProcess<P extends AgentProcess>(proc: P, sessionId: string): 
   return tapProcess(proc, frameRecorder(sessionId))
 }
 
-export function toolNotInstalled(label: string, install?: string): Error {
-  return rpcError(install ? `${label} is not installed. ${install}` : `${label} is not installed.`, 'tool_not_installed')
-}
+export const howToInstall = ({ label, install }: Pick<ToolDescriptor, 'label' | 'install'>): string => `${label} is not installed. Run in a terminal:\n${install}`
+
+export const toolNotInstalled = (tool: Pick<ToolDescriptor, 'label' | 'install'>): Error => rpcError(howToInstall(tool), 'tool_not_installed')
 
 export function conversationGone(label: string): Error {
   return rpcError(`${label} has no record of this conversation`, 'conversation_gone')

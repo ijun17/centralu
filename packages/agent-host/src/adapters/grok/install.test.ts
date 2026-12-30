@@ -73,7 +73,7 @@ describe('the Grok Build line', () => {
     const os = memoryOs({ as: 'posix' })
     os.env.set('PATH', '/usr/local/bin')
     const line = grokProfile({ os })
-    expect(await line.detect()).toMatchObject({ tool: 'grok', installed: false, loggedIn: false, detail: 'Grok Build not found (install it from https://x.ai/cli)' })
+    expect(await line.detect()).toMatchObject({ tool: 'grok', installed: false, loggedIn: false, detail: expect.stringMatching(/^Grok Build is not installed\. Run in a terminal:\ncurl -fsSL https:\/\/x\.ai\/cli\/install\.sh/) })
     grokAt(os, '/home/person/.grok/bin/grok')
     expect(await line.detect()).toMatchObject({ installed: true, loggedIn: false, detail: 'grok 1.0.106 · login required' })
     os.files.writeFileSync('/home/person/.grok/auth.json', SIGNED_IN)

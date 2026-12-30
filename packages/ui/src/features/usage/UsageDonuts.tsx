@@ -212,7 +212,7 @@ function SignedOutPanel({ tool, machine, group, redetect }: { tool: ToolName; ma
         login={meta.login}
         machine={machine}
         shown
-        terminal={{ login: (label, command) => notSignedIn({ label, login: command }), missing: (label) => `${label} is not installed` }}
+        terminalLogin={(label, command) => notSignedIn({ label, login: command })}
         redetect={redetect}
         testId="usage-signed-out-line"
         className="text-sm leading-body text-ink-muted"
