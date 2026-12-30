@@ -11,7 +11,7 @@ import { LinkedMachineConnection, WAITS_FOR_PERSON } from '../links/linked-machi
 import { updatesHere } from '../links/machine-reach.js'
 import type { PendingProjectDeletes } from '../links/pending-project-deletes.js'
 import type { PendingSessionMarks } from '../links/pending-session-marks.js'
-import type { Qualifier } from '../links/qualifier.js'
+import type { MailTerms, Qualifier } from '../links/qualifier.js'
 import type { RoutedMachine } from '../links/router.js'
 import { ownHubLabel } from '../links/machine-ids.js'
 import { belowFloor, NodeTooOld } from '../links/node-floor.js'
@@ -44,6 +44,7 @@ const OFFER_WAIT_MS = 10_000
 export type MachineDeps = LinkDeps & {
   hub: MachineSide
   hubMail?: boolean
+  mailParty?: MailTerms['party']
   hubApps?: boolean
   onOfferAnswered?: (machineId: string) => void
   hubSettings?: () => { patch: HubSettings; stamp: HubSettingsStamp }
@@ -402,7 +403,7 @@ export abstract class LinkedMachineLife implements RoutedMachine {
       if (this.link.client === client) this.mailBack = isObj(answer) && answer.mail === true
       if (this.link.client === client) this.appsBack = isObj(answer) && answer.apps === true
       if (this.link.client === client) this.trashBack(isObj(answer) && answer.trash === true)
-      this.link.mailTermsAnswered(client, { hub: self.id, own: isObj(answer) && typeof answer.host === 'string' ? answer.host : null, computer: () => this.name })
+      this.link.mailTermsAnswered(client, { hub: self.id, own: isObj(answer) && typeof answer.host === 'string' ? answer.host : null, computer: () => this.name, party: this.deps.mailParty })
     } catch {
       if (this.link.client === client) this.appsBack = false
       if (this.link.client === client) this.trashBack(false)

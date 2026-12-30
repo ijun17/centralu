@@ -1,4 +1,4 @@
-import { isAssistantKind, saidState } from '@cc/protocol'
+import { displayName, isAssistantKind, saidState } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import type { DownReason } from '../kernel/across-fact.js'
 import type { AcrossPeers } from './across-core.js'
@@ -52,7 +52,7 @@ export function mailPeers(o: {
           machineSession: (machineId: string, sessionId: string) => {
             const m = machines.get(machineId)
             const row = mirrored(machineId, sessionId)
-            return m && row && typeof row.name === 'string' ? onMachine(row.name, m.name) : undefined
+            return m && row && typeof row.name === 'string' ? onMachine(displayName(row.name, 120), m.name) : undefined
           },
           machineState: (machineId: string, sessionId: string) => {
             const row = mirrored(machineId, sessionId)

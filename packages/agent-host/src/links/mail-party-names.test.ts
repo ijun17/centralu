@@ -4,7 +4,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 import { MailPerson, personSessions } from '../mail/mail.test-helpers.js'
 import { runCleanups } from './links-world.test-helpers.js'
-import { H1, W1, W2, hubHost, machineHost } from './reverse-link.test-helpers.js'
+import { H1, W1, W2, hubHost, machineHost, sid } from './reverse-link.test-helpers.js'
 
 afterEach(async () => {
   vi.useRealTimers()
@@ -38,15 +38,29 @@ async function three() {
   return { studio, garden, hub, down, up, asked, answered, over }
 }
 
-it('names both parties of a mail in the window of either computer, and leaves the hub to name its own (#3021)', async () => {
+it('names both parties of a mail in the window of either computer, the hub its own and those of a third one (#3021)', async () => {
   const { studio, garden, hub, down, up, asked, answered, over } = await three()
   const seen = async (id: string) => [at(hub, id), await openedOnHub(hub, `m1.${id}`), at(studio, id)]
-  expect(await seen(down)).toEqual([['h1', 'w1 on Remote box'], [null, 'w1 on Remote box'], ['h1 on Hub mac', 'w1']])
+  expect(await seen(down)).toEqual([['h1', 'w1 on Remote box'], ['h1', 'w1 on Remote box'], ['h1 on Hub mac', 'w1']])
   expect(personAt(hub).peek(down).mail.sender.state).toBe(hub.mgr.table.sessionInfo(H1)!.state)
-  expect(await seen(up)).toEqual([['w1 on Remote box', 'h1'], ['w1 on Remote box', null], ['w1', 'h1 on Hub mac']])
+  expect(await seen(up)).toEqual([['w1 on Remote box', 'h1'], ['w1 on Remote box', 'h1'], ['w1', 'h1 on Hub mac']])
   expect(await seen(asked)).toEqual([['w1 on Remote box', 'You'], ['w1 on Remote box', 'You'], ['w1', 'The person on Hub mac']])
   expect(await seen(answered)).toEqual([['You', 'w1 on Remote box'], ['You', 'w1 on Remote box'], ['The person on Hub mac', 'w1']])
-  expect([at(studio, over), await openedOnHub(hub, `m2.${over}`), at(garden, over)]).toEqual([['w1', 'w2 on Second box on Hub mac'], [null, 'w2 on Second box'], ['w1 on Remote box', 'w2']])
+  expect([at(studio, over), await openedOnHub(hub, `m2.${over}`), at(garden, over)]).toEqual([['w1', 'w2 on Second box on Hub mac'], ['w1 on Remote box', 'w2 on Second box'], ['w1 on Remote box', 'w2']])
+})
+
+it('names the Assistant of a third computer, which no list has, in a mail read on the computer it went to (#3357)', async () => {
+  const { studio, hub } = await three()
+  const sent = await hub.mail!.across.fromMachine({ id: 'm2', name: 'Second box' }, { sessionId: sid('assistant'), to: `session:${hub.id}/m1.${W1}`, name: 'Assistant', text: 'All done.', needsReply: false })
+  if (!sent.ok) throw new Error(sent.text)
+  expect(at(studio, sent.messageId)).toEqual(['Assistant on Second box', 'w1'])
+  expect(await openedOnHub(hub, `m1.${sent.messageId}`)).toEqual(['Assistant on Second box', 'w1 on Remote box'])
+})
+
+it('on the hub a session has the name it has now, not the one its last mail came with (#3357)', async () => {
+  const { studio, hub, up } = await three()
+  studio.mgr.sessionSettings.rename(W1, 'renamed')
+  await eventually(() => at(hub, up)[0] === 'renamed on Remote box')
 })
 
 it('a session named like a sentence keeps its own name (#3021)', async () => {

@@ -141,6 +141,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     onOfferAnswered: (hubs) => apps.backOn({ hubs, answered: () => hostMailbox.across.changed() }),
     tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
     hubSettings: () => mgr.preferences.hubOffer(mgr.preferences.store),
+    mailParty: hostMailbox.party,
     autoUpdate: () => hostUpdates.machinesFollow(),
   })
   const { hubs, reverseCalls, links } = linked

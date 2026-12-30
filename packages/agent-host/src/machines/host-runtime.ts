@@ -30,6 +30,7 @@ export type MachinesHostDeps = {
     listedProject: Parameters<SessionRemote['reader']>[1]['listedProject']
   }
   tellPerson: MachineDeps['tellPerson']
+  mailParty: MachineDeps['mailParty']
   onOfferAnswered: (hubs: LinkedHubs) => NonNullable<MachineDeps['onOfferAnswered']>
   hubSettings: NonNullable<MachineDeps['hubSettings']>
   autoUpdate: NonNullable<MachineDeps['autoUpdate']>
@@ -60,6 +61,7 @@ export function machinesHost(flow: MachineFlow, deps: MachinesHostDeps) {
       ownerOf: (sessionId) => linkedHost.remoteAgentParent(sessionId),
       hubSelf: () => ({ id: hubSelfId(store), name: deps.selfName() }),
       hubMail: true,
+      mailParty: deps.mailParty,
       hubApps: true,
       onOfferAnswered: deps.onOfferAnswered(hubs),
       tellPerson: deps.tellPerson,
