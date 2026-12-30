@@ -308,7 +308,8 @@ describe('agents.usage: limits and prompt cache figures', () => {
   })
 
   it('tells the screen an old answer is being read again, and a settle brings the new totals with their new time, after a restart or not (#1623)', async () => {
-    const table = (sessions: number) => ['│Sessions' + String(sessions).padStart(40) + ' │', '│Messages' + '9'.padStart(40) + ' │'].join(String.fromCharCode(10))
+    const stats = (sessions: number) => JSON.stringify({ sessions, prompts: 9, tokens: { input: 1, output: 1, cache: { read: 0, write: 0 } }, cost: 0 })
+    const inRows = (sessions: number) => expect.arrayContaining([expect.objectContaining({ id: 'sessions', value: sessions }), expect.objectContaining({ id: 'prompts', value: 9 })])
     let clock = 1_000_000
     let release: (out: string) => void = () => {}
     const runs: string[] = []
@@ -324,8 +325,8 @@ describe('agents.usage: limits and prompt cache figures', () => {
     const first = world(openCodeUsageReader(run, () => clock))
     const firstRead = first.ask('agents.usage', { tool: 'claude', settle: true })
     await vi.waitFor(() => expect(runs).toHaveLength(1))
-    release(table(28))
-    expect(sessionsOf(await firstRead)).toMatchObject({ asOf: clock, rows: [{ id: 'sessions', value: 28 }, { id: 'messages' }] })
+    release(stats(28))
+    expect(sessionsOf(await firstRead)).toMatchObject({ asOf: clock, rows: inRows(28) })
 
     clock += 10 * 60_000
     const oldAt = sessionsOf(await first.ask('agents.usage', { tool: 'claude' })).asOf
@@ -334,10 +335,10 @@ describe('agents.usage: limits and prompt cache figures', () => {
     await vi.waitFor(() => expect(runs).toHaveLength(2))
     const settled = first.ask('agents.usage', { tool: 'claude', settle: true })
     clock += 12_000
-    release(table(30))
+    release(stats(30))
     const fresh = (await settled) as { provisional?: boolean }
     expect(fresh.provisional).toBeUndefined()
-    expect(sessionsOf(fresh)).toMatchObject({ asOf: clock, rows: [{ id: 'sessions', value: 30 }, { id: 'messages' }] })
+    expect(sessionsOf(fresh)).toMatchObject({ asOf: clock, rows: inRows(30) })
     expect(sessionsOf(fresh).asOf).toBeGreaterThan(oldAt)
     expect(store.usage.localTotals('claude')?.asOf).toBe(clock)
     await first.m.tenure.disposeAll()
@@ -346,11 +347,11 @@ describe('agents.usage: limits and prompt cache figures', () => {
     const second = world(openCodeUsageReader(run, () => clock))
     const kept = (await second.ask('agents.usage', { tool: 'claude' })) as { provisional?: boolean }
     expect(kept.provisional).toBe(true)
-    expect(sessionsOf(kept)).toMatchObject({ asOf: clock - 86_400_000, rows: [{ id: 'sessions', value: 30 }, { id: 'messages' }] })
+    expect(sessionsOf(kept)).toMatchObject({ asOf: clock - 86_400_000, rows: inRows(30) })
     await vi.waitFor(() => expect(runs).toHaveLength(3))
     const settledAgain = second.ask('agents.usage', { tool: 'claude', settle: true })
-    release(table(31))
-    expect(sessionsOf(await settledAgain)).toMatchObject({ asOf: clock, rows: [{ id: 'sessions', value: 31 }, { id: 'messages' }] })
+    release(stats(31))
+    expect(sessionsOf(await settledAgain)).toMatchObject({ asOf: clock, rows: inRows(31) })
     await second.m.tenure.disposeAll()
   })
 

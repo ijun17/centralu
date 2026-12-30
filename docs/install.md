@@ -12,9 +12,12 @@ One is enough. The first screen shows which ones Centralu found and how to insta
 |---|---|---|
 | Claude Code | `npm i -g @anthropic-ai/claude-code` | Run `claude` |
 | Codex | `npm i -g @openai/codex` | Run `codex` |
-| OpenCode | `npm i -g opencode-ai` | In OpenCode |
+| OpenCode (2.6.7 or newer) | `npm i -g @opencode/cli` | In OpenCode |
 | Grok Build | macOS and Linux: `curl -fsSL https://x.ai/cli/install.sh \| bash`<br>Windows: `irm https://x.ai/cli/install.ps1 \| iex` | Run `grok login` |
 | Antigravity (CLI 1.6.2 or newer) | macOS and Linux: `curl -fsSL https://antigravity.google/cli/install.sh \| bash`<br>Windows: `irm https://antigravity.google/cli/install.ps1 \| iex` | Run `agy login` |
+
+If you have OpenCode 1, remove it before you install OpenCode 2: `npm uninstall -g opencode-ai`. Your conversations come
+along. What you do in OpenCode 2 does not come back to version 1.
 
 The Grok Build script also puts its own `grok` and `agent` commands into `~/.local/bin` or `/usr/local/bin`. If you
 already have a command named `agent` there, such as the Cursor CLI's, it is replaced.

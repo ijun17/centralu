@@ -49,8 +49,7 @@ const textOf = (events, sessionId) => events.filter((e) => e.sessionId === sessi
 function openCodeError() {
   if (!existsSync(OPENCODE_LOG)) return ''
   const last = readFileSync(OPENCODE_LOG, 'utf8').split('\n').filter((l) => /level=ERROR/.test(l)).at(-1)
-  const said = last?.match(/error\.error="([^"]*)"/)?.[1] ?? last
-  return said ? `; OpenCode logged: ${said.slice(0, 200)}` : ''
+  return last ? `; OpenCode logged: ${last.slice(0, 200)}` : ''
 }
 
 const acpPidsOf = ownAgents((cmd) => /opencode/i.test(cmd) && /\bacp\b/.test(cmd))

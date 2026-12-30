@@ -1,51 +1,114 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eventually, SLOW } from '../../../../../tooling/test-timing.js'
+import { alive } from '../../process.test-helpers.js'
 import { FakeAdapter, managerWorld } from '../../sessions/manager.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
+import { killLeftovers } from '../fake-agent-cli.test-helpers.js'
+import { fakeOpenCode, type FakeOpenCode } from './fake-opencode.test-helpers.js'
 
-vi.mock('./install.js', () => ({ findOpenCode: () => ({ command: 'opencode', args: [] }) }))
-const cli = vi.hoisted(() => ({ version: '', ran: [] as string[] }))
-vi.mock('../../os/exec.js', () => ({
-  execText: async (_command: string, args: string[]) => {
-    cli.ran.push(args.join(' '))
-    return { stdout: args[0] === '--version' ? `${cli.version}\n` : '', stderr: '' }
-  },
-}))
+vi.setConfig({ testTimeout: 30_000 * SLOW })
 
-const { openCodeProfile } = await import('./index.js')
-const { realOs } = await import('../../os/real.js')
+const cli = vi.hoisted(() => ({ launch: { command: '', args: [] as string[] } }))
+vi.mock('../../env-path.js', async (original) => ({ ...(await original<object>()), whichTool: () => 'opencode' }))
+vi.mock('../../tool-launch.js', async (original) => ({ ...(await original<object>()), launchFor: () => cli.launch }))
 
-let data = ''
+const { OpenCodeAdapter, openCodeProfile } = await import('./index.js')
+
+const COPILOT = { id: 'cred_1', integrationID: 'github-copilot', value: { type: 'oauth', access: 'secret-value' } }
+const XAI_KEY = { id: 'cred_2', integrationID: 'xai', value: { type: 'key', key: 'secret-value' } }
+const LEAVE_1 = 'Centralu needs OpenCode 2.6.7 or newer. This is 1.19.6. Run in a terminal:\nnpm uninstall -g opencode-ai\nnpm i -g @opencode/cli\nYour conversations come along. What you do in OpenCode 2 does not come back to version 1.'
+const UPGRADE = 'Centralu needs OpenCode 2.6.7 or newer. This is 2.6.6. Run in a terminal:\nopencode upgrade'
+
+let dir = ''
+let fake: FakeOpenCode
 beforeEach(() => {
-  Object.assign(cli, { version: '1.19.4', ran: [] })
-  data = tempRoot('opencode-data-')
-  vi.stubEnv('XDG_DATA_HOME', data)
+  dir = tempRoot('opencode-detect-')
+  fake = fakeOpenCode(dir)
+  fake.say('version', '2.7.0')
+  cli.launch = fake.launch
+  vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(async () => {
-  vi.unstubAllEnvs()
-  await removeTree(data)
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  killLeftovers(fake.servers())
+  await removeTree(dir)
 })
 
+const starts = () => fake.ran().filter((args) => args.startsWith('serve')).length
+
 describe("OpenCode's line in the tool list (#2572)", () => {
-  it('tells one sign-in from the next by the time of its auth file (#3484)', async () => {
-    expect(await openCodeProfile().detect()).not.toHaveProperty('signInStamp')
-    const { files, paths } = realOs()
-    const file = paths.path.join(data, 'opencode', 'auth.json')
-    files.mkdirSync(paths.path.dirname(file), { recursive: true })
-    files.writeFileSync(file, '{}')
-    expect((await openCodeProfile().detect()).signInStamp).toBe(String(files.statSync(file).mtimeMs))
-  })
-
   it('is ready with no sign-in, offers its own with a code, and says how to add another provider', async () => {
-    const r = await openCodeProfile().detect()
-    expect(r).toMatchObject({ installed: true, loggedIn: true, setup: { state: 'ready', signIn: 'none', ways: [{ id: 'openai', label: 'ChatGPT', needs: 'code' }, { id: 'github-copilot', label: 'GitHub Copilot', needs: 'code' }, { id: 'xai', label: 'SuperGrok', needs: 'code' }] } })
-    expect(r.detail).toBe('opencode 1.19.4 · run opencode auth login in a terminal to add other providers')
+    const line = await openCodeProfile().detect()
+    expect(line).toMatchObject({ installed: true, loggedIn: true, setup: { state: 'ready', signIn: 'none', ways: [{ id: 'openai', label: 'ChatGPT', needs: 'code' }, { id: 'github-copilot', label: 'GitHub Copilot', needs: 'code' }, { id: 'xai', label: 'SuperGrok', needs: 'code' }] } })
+    expect(line.detail).toBe('opencode 2.7.0 · run opencode auth login in a terminal to add other providers')
+    expect(line).not.toHaveProperty('signInStamp')
   })
 
-  it('says which of them it is signed in to; an API key is not a sign-in', async () => {
-    const { files } = realOs()
-    files.mkdirSync(`${data}/opencode`)
-    files.writeFileSync(`${data}/opencode/auth.json`, JSON.stringify({ openai: { type: 'oauth' }, 'github-copilot': { type: 'oauth' }, xai: { type: 'api', key: 'k' } }))
-    expect((await openCodeProfile().detect()).detail).toBe('opencode 1.19.4 · signed in to ChatGPT, GitHub Copilot · run opencode auth login in a terminal to add other providers')
+  it('says which of them it is signed in to, tells one sign-in from the next (#3484), and passes on none of their values', async () => {
+    fake.say('credentials', JSON.stringify([COPILOT, XAI_KEY]))
+    const line = await openCodeProfile().detect()
+    expect(line).toMatchObject({ detail: 'opencode 2.7.0 · signed in to GitHub Copilot · run opencode auth login in a terminal to add other providers', signInStamp: 'cred_1 cred_2' })
+    expect(JSON.stringify(line)).not.toContain('secret-value')
+  })
+
+  it('is there without its sign-ins when its server does not start', async () => {
+    fake.say('broken', '')
+    const profile = openCodeProfile()
+    expect(await profile.detect()).toMatchObject({ installed: true, detail: 'opencode 2.7.0 · run opencode auth login in a terminal to add other providers' })
+    await expect(profile.launch({ cwd: '/work' })).rejects.toThrow('OpenCode reported an error')
+  })
+})
+
+describe('the conversations of version 1, which OpenCode brings over at its first start (#3397)', () => {
+  it('hold back a session, not the list, and the server ends with them', async () => {
+    fake.say('import', 'running')
+    const profile = openCodeProfile()
+    expect((await profile.detect()).installed).toBe(true)
+    let opened = false
+    const launch = profile.launch({ cwd: '/work' }).then((l) => ((opened = true), l))
+    expect((await profile.detect()).installed).toBe(true)
+    expect({ opened, running: fake.servers().map(alive) }).toEqual({ opened: false, running: [true] })
+    fake.say('import', 'completed')
+    expect(await launch).not.toBeNull()
+    expect({ running: fake.servers().map(alive), starts: starts() }).toEqual({ running: [false], starts: 1 })
+  })
+
+  it('that another start waits for are read as ended by the next one', async () => {
+    fake.say('import', 'required')
+    const profile = openCodeProfile()
+    const first = profile.launch({ cwd: '/work' })
+    await eventually(() => starts() === 1)
+    fake.say('import', 'completed')
+    expect(await first).not.toBeNull()
+  })
+
+  it('end a waiting start with the error when the server dies, and the next start begins again', async () => {
+    fake.say('import', 'dies')
+    const profile = openCodeProfile()
+    expect((await profile.detect()).installed).toBe(true)
+    await expect(profile.launch({ cwd: '/work' })).rejects.toThrow(/^OpenCode (?:reported an error|did not answer)$/)
+    fake.say('import', 'completed')
+    expect(await profile.launch({ cwd: '/work' })).not.toBeNull()
+    expect(starts()).toBe(2)
+  })
+
+  it('hold nothing back in a version that no longer knows where to ask for them', async () => {
+    fake.say('import', 'running')
+    fake.say('gone', '/api/experimental/migration/v1 /api/credential')
+    const profile = openCodeProfile()
+    expect(await profile.detect()).toMatchObject({ installed: true })
+    expect(await profile.launch({ cwd: '/work' })).not.toBeNull()
+  })
+
+  it('are there before one is deleted, so that a deleted one does not come back', async () => {
+    fake.say('import', 'running')
+    const deleted = new OpenCodeAdapter().deleteExternalConversation('ses_1').catch(() => 'answered')
+    await eventually(() => starts() === 1)
+    expect(fake.ran().filter((args) => args.startsWith('session'))).toEqual([])
+    fake.say('import', 'completed')
+    expect(await deleted).toBe('answered')
+    expect(fake.ran().at(-1)).toBe('session delete --standalone ses_1')
   })
 })
 
@@ -54,52 +117,40 @@ describe('what OpenCode is started with', () => {
     [true, false, {}],
     [true, true, { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }],
     [false, true, { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }],
-  ] as const)('a project trusted %s, reading no setting files %s, gets %o', async (projectTrusted, noSettingFiles, env) => {
+  ] as const)('a project trusted %s, reading no setting files %s, gets %o', async (projectTrusted, noSettingFiles, own) => {
     const launch = await openCodeProfile().launch({ cwd: '/work', projectTrusted, noSettingFiles })
-    expect(launch?.env).toEqual(env)
+    const { OPENCODE_CONFIG_CONTENT: _config, OPENCODE_LOG_LEVEL: _level, ...env } = launch!.env!
+    expect(env).toEqual(own)
   })
 })
 
-describe('OpenCode 2, which has another agent protocol (#3397)', () => {
-  const NOT_YET = 'Centralu does not support OpenCode 2 yet. It needs version 1 (npm package opencode-ai).'
-
-  it.each(['opencode v2.6.7', '2.0.0'])('%s: the setup line and the refused start say so, and reading the usage starts nothing of it', async (version) => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    cli.version = version
+describe('an OpenCode that Centralu cannot use (#3397)', () => {
+  it.each([
+    ['1.19.6', LEAVE_1],
+    ['2.6.6', UPGRADE],
+  ])('%s: the setup line and the refused start say what to do, and nothing of it is started', async (version, words) => {
+    fake.say('version', version)
     const profile = openCodeProfile()
-    expect(await profile.detect()).toEqual({ tool: 'opencode', installed: false, loggedIn: false, detail: NOT_YET, setup: { state: 'not_installed', install: 'terminal', signIn: 'none' } })
-    await expect(profile.launch({ cwd: '/work' })).rejects.toThrow(NOT_YET)
+    expect(await profile.detect()).toEqual({ tool: 'opencode', installed: false, loggedIn: false, detail: words, setup: { state: 'not_installed', install: 'terminal', signIn: 'terminal' } })
+    await expect(profile.launch({ cwd: '/work' })).rejects.toThrow(words)
     expect(await profile.localUsage!()).toEqual({})
-    expect(new Set(cli.ran)).toEqual(new Set(['--version']))
+    expect(new Set(fake.ran())).toEqual(new Set(['--version']))
   })
 
-  it('version 1, installed after the refusal, is taken at the next check and the next start', async () => {
-    cli.version = '2.0.0'
+  it('is taken at the next check once it is replaced', async () => {
+    fake.say('version', '1.19.6')
     const profile = openCodeProfile()
     expect((await profile.detect()).installed).toBe(false)
-    cli.version = '1.20.0'
+    fake.say('version', '2.7.0')
     expect((await profile.detect()).installed).toBe(true)
-    cli.version = '2.0.0'
-    const other = openCodeProfile()
-    await expect(other.launch({ cwd: '/work' })).rejects.toThrow(NOT_YET)
-    cli.version = '1.20.0'
-    expect(await other.launch({ cwd: '/work' })).not.toBeNull()
   })
 
   it('a session is not switched to it, and keeps its conversation', async () => {
-    cli.version = 'opencode v2.6.7'
+    fake.say('version', '1.19.6')
     const { adapters, mgr } = managerWorld()
     adapters.set('opencode', Object.assign(new FakeAdapter(), { tool: 'opencode', detect: () => openCodeProfile().detect() }))
-    const { id } = await mgr.starts.createSession({ projectId: null, cwd: data, tool: 'claude' })
-    await expect(mgr.processes.switchTool(id, 'opencode')).rejects.toThrow(NOT_YET)
+    const { id } = await mgr.starts.createSession({ projectId: null, cwd: dir, tool: 'claude' })
+    await expect(mgr.processes.switchTool(id, 'opencode')).rejects.toThrow(LEAVE_1)
     expect(mgr.table.sessionOf(id)).toMatchObject({ tool: 'claude', externalId: 'ext-1' })
-  })
-
-  it.each(['1.20.0', '12.0.0'])('%s is not taken for version 2', async (version) => {
-    cli.version = version
-    const profile = openCodeProfile()
-    expect(await profile.launch({ cwd: '/work' })).not.toBeNull()
-    await profile.localUsage!()
-    expect(cli.ran).toEqual(['--version', 'stats'])
   })
 })

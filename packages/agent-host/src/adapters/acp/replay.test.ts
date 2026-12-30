@@ -22,15 +22,13 @@ const PROFILES: Record<string, (version: () => Promise<string>) => AcpProfile> =
 
 type Recorded = {
   streamedLines?: [number, number]
-  oneFailingCommand?: true
   textInRules?: true
   centraluMailCalls?: string[]
 }
 const RECORDED: Record<string, Recorded> = {
-  opencode: { streamedLines: [1, 2977] },
+  opencode: {},
   grok: {
     streamedLines: [5001, 6000],
-    oneFailingCommand: true,
     textInRules: true,
     centraluMailCalls: ['search_tool', 'mail', 'sessions', 'mail'],
   },
@@ -103,7 +101,6 @@ for (const dir of readdirSync(RECORDINGS)) {
         const { adapter } = await replay(dir, 'basic')
         const models = await adapter.listModels!()
         expect(models.map((m) => [m.id, m.label])).toEqual(select.options.map((o) => [o.value, o.name]))
-        expect(models.every((m) => m.efforts.length === 0)).toBe(true)
       })
     }
 
@@ -127,10 +124,9 @@ for (const dir of readdirSync(RECORDINGS)) {
       it('effort-again: the effort of the running model goes back to what the agent gave that model first', async () => {
         const efforts = loadRecording(join(RECORDINGS, dir, 'effort-again.jsonl')).frames.flatMap((f) => {
           const options = (f.dir === 'in' ? (f.msg?.result as { configOptions?: { id: string; currentValue: string }[] } | undefined)?.configOptions : undefined) ?? []
-          return options.flatMap((o) => (o.id === 'effort' ? [o.currentValue] : []))
+          return options.some((o) => o.id === 'model' && o.currentValue === 'scripted/other') ? options.flatMap((o) => (o.id === 'effort' ? [o.currentValue] : [])) : []
         })
-        const [first, pick, sameModel, again] = efforts
-        expect([pick, sameModel, again]).toEqual(['high', 'high', first])
+        expect(efforts).toEqual(['default', 'high', 'high', 'default'])
         const { sent, problems, left } = await replay(dir, 'effort-again')
         expect({ problems, left }).toEqual({ problems: [], left: 0 })
         const models = sent.flatMap((m) => (m.method === 'session/set_config_option' && (m.params as { configId: string }).configId === 'model' ? [(m.params as { value: string }).value] : []))
@@ -188,8 +184,8 @@ for (const dir of readdirSync(RECORDINGS)) {
       it('history: the list and the read are each a process of their own after the session ended, the list asked for its folder alone', async () => {
         const { sent } = await replay(dir, 'history')
         const methods = sent.flatMap((m) => (typeof m.method === 'string' ? [m.method] : []))
-        const lookups = methods.slice(methods.lastIndexOf('initialize') - 2)
-        expect(lookups).toEqual(['initialize', 'session/list', 'initialize', 'session/load'])
+        const lookups = methods.slice(methods.indexOf('session/close') + 1)
+        expect(lookups).toEqual(['initialize', ...Array<string>(tool === 'opencode' ? 2 : 1).fill('session/list'), 'initialize', 'session/load'])
         expect(sent.find((m) => m.method === 'session/list')?.params).toEqual({ cwd: '<cwd>' })
         expect(sent.filter((m) => m.method === 'session/load').map((m) => m.params)).toEqual([{ cwd: '<cwd>', mcpServers: [], sessionId: 'ses-1' }])
       })
@@ -233,9 +229,9 @@ for (const dir of readdirSync(RECORDINGS)) {
     if (names.includes('message-joins')) {
       it('message-joins: a message sent while a command runs is answered in that turn, whose tokens count once', async () => {
         const { events, sent } = await replay(dir, 'message-joins')
-        expect(sent.filter((m) => m.method === 'session/prompt')).toHaveLength(3)
+        expect(sent.filter((m) => m.method === 'session/prompt' || m.method === '_session/steering')).toHaveLength(3)
         expect(events.flatMap((e) => (e.type === 'message_delta' ? [e.text] : e.type === 'turn_complete' ? ['end'] : e.type === 'error' ? ['error'] : []))).toEqual(['joined', 'end', 'ok', 'end'])
-        expect(of(events, 'usage_update').at(-1)?.tokens.inputTokens).toBe(tool === 'grok' ? 3_000 : 2_000)
+        expect(of(events, 'usage_update').at(-1)?.tokens.inputTokens).toBe(3_000)
       })
 
       it('message-stopped: a Stop right after such a message ends the turn once, and the next message is a turn of its own', async () => {
@@ -309,7 +305,7 @@ for (const dir of readdirSync(RECORDINGS)) {
         try {
           const { events } = await replay(dir, 'pictures', folder.path)
           const shown = events.flatMap((e) => (e.type === 'tool_result' ? [e.output?.split('\n')[0] ?? ''] : e.type === 'message_image' ? [`${e.mime} ${Buffer.from(e.data, 'base64').length}${e.note ?? ''}`] : []))
-          expect(shown).toEqual([tool === 'grok' ? '' : 'Image read successfully', 'image/png 896', 'two pictures', 'image/png 899', 'image/png 902', 'the file says'])
+          expect(shown).toEqual([tool === 'grok' ? '' : 'Image read successfully: picture.png [image/png]', 'image/png 896', 'two pictures', 'image/png 899', 'image/png 902', 'the file says'])
         } finally {
           folder.remove()
         }
@@ -335,7 +331,7 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
-    for (const name of names.filter((n) => n.startsWith('own-turn-'))) {
+    for (const name of names.filter((n) => n === 'own-turn-agent' || n === 'own-turn-command')) {
       it(`${name}: what the agent begins itself is a turn of its own, with its own message, and every command it asks for runs`, async () => {
         const { events, sent } = await replay(dir, name)
         const turns = events.flatMap((e) => (e.type === 'turn_complete' ? ['end'] : e.type === 'state_change' ? [e.state] : []))
@@ -344,7 +340,20 @@ for (const dir of readdirSync(RECORDINGS)) {
         expect(said.map((e) => e.text)).toEqual(['started', 'done'])
         expect(new Set(said.map((e) => e.messageId)).size).toBe(2)
         const answers = sent.flatMap((m) => (m.method === undefined ? [m.result] : []))
-        expect(answers).toEqual(Array(name === 'own-turn-agent' ? 3 : 2).fill({ outcome: { outcome: 'selected', optionId: 'allow-once' } }))
+        expect(answers).toEqual(Array(tool === 'opencode' ? 0 : name === 'own-turn-agent' ? 3 : 2).fill({ outcome: { outcome: 'selected', optionId: 'allow-once' } }))
+      })
+    }
+
+    if (names.includes('own-turn-stopped')) {
+      it('own-turn-stopped: a Stop ends the turn the agent began itself and its command, not the sub-agent beside it, and the next message is a turn of its own', async () => {
+        const { events, sent } = await replay(dir, 'own-turn-stopped')
+        const seen = events.flatMap((e) =>
+          e.type === 'turn_complete' ? ['end'] : e.type === 'state_change' ? [e.reason ?? e.state] : e.type === 'message_delta' ? [e.text] : e.type === 'background_tasks' ? (e.ended ?? []).map((t) => `${t.description}: ${t.status}`) : [],
+        )
+        expect(seen).toEqual(['working', 'started', 'end', 'working', 'the first: completed', 'interrupted', 'working', 'the second: completed', 'done', 'end', 'working', 'ok', 'end'])
+        expect(sent.filter((m) => JSON.stringify(m).includes('/centralu-stop'))).toHaveLength(1)
+        const stopped = of(events, 'tool_call').find((c) => c.summary.tool === 'Bash')!
+        expect(of(events, 'tool_result').find((r) => r.callId === stopped.callId)?.ok).toBe(false)
       })
     }
 
@@ -357,8 +366,8 @@ for (const dir of readdirSync(RECORDINGS)) {
         expect(streamedOf(events, reads[0]!.callId)).toBe('')
         const commands = of(events, 'tool_call').filter((c) => c.summary.tool === 'Bash')
         const okOf = (i: number) => of(events, 'tool_result').find((r) => r.callId === commands[i]!.callId)?.ok
-        expect(commands.map((_c, i) => okOf(i))).toEqual(recorded.oneFailingCommand ? [false] : [false, true])
-        expect(commands.map((c) => streamedOf(events, c.callId))).toEqual(recorded.oneFailingCommand ? ['boom\n'] : ['boom\n', 'boom\nEXIT=3\n'])
+        expect(commands.map((_c, i) => okOf(i))).toEqual([false])
+        expect(commands.map((c) => (tool === 'opencode' ? of(events, 'tool_result').find((r) => r.callId === c.callId)?.output?.split('\n')[0] : streamedOf(events, c.callId).trimEnd()))).toEqual(['boom'])
         expect(of(events, 'turn_complete')).toHaveLength(1)
         expect(of(events, 'error')).toEqual([])
       })
@@ -369,12 +378,12 @@ for (const dir of readdirSync(RECORDINGS)) {
         const { events } = await replay(dir, 'long-output')
         const calls = of(events, 'tool_call')
         expect(calls).toHaveLength(1)
-        const [first, last] = recorded.streamedLines ?? [1, 6000]
+        const [first, last] = recorded.streamedLines ?? [1, 0]
         const lines = Array.from({ length: last - first + 1 }, (_l, i) => `line ${first + i}\n`).join('')
         expect(streamedOf(events, calls[0]!.callId)).toBe(lines)
         const result = of(events, 'tool_result')[0]!
         expect(result).toMatchObject({ callId: calls[0]!.callId, ok: true })
-        expect(result.output).toContain('output truncated')
+        expect(result.output).toMatch(/output truncated|lines 1001-5000 of 6000 cut/)
         expect(result.output).toContain('line 6000')
         expect(of(events, 'turn_complete')).toHaveLength(1)
       })

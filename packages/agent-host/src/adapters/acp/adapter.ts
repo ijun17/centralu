@@ -128,7 +128,6 @@ export abstract class AcpAdapter implements AgentAdapter {
       login: this.profile.descriptor.login,
       version: () => this.profile.installedVersion(),
       stopConfirmMs: this.stopConfirmMs,
-      ...(this.profile.infersCompaction ? { infersCompaction: true } : {}),
       ...(this.takesCompactPoint && opts.autoCompactShare ? { compactShare: opts.autoCompactShare } : {}),
       ...(shape ? { shape } : {}),
       capabilities: this.profile.capabilities,

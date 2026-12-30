@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentAdapter } from '../adapters/contract.js'
+import { OpenCodeAdapter } from '../adapters/opencode/index.js'
 import { realOs } from '../os/real.js'
 import { cliUpdate, type CliNotUpdated } from './cli-hand-over.js'
 
 const { files, paths, env } = realOs()
 const { join, delimiter } = paths.path
 
-const NOT_WITH_PNPM = 'it leaves a copy installed with pnpm unable to start'
+const NOT_WITH_PNPM = 'it leaves the copy installed with pnpm old'
 const OUTPUT = { out: '/data/cli-updates/opencode.out', err: '/data/cli-updates/opencode.err' }
 
 describe('a CLI update that failed is handed to the Assistant (#2985)', () => {
@@ -21,10 +22,10 @@ describe('a CLI update that failed is handed to the Assistant (#2985)', () => {
     dir = files.mkdtempSync(join(env.temp, 'cc-hand-over-'))
     for (const folder of ['bin', 'global', 'elsewhere']) files.mkdirSync(join(dir, folder))
     vi.stubEnv('PATH', `${join(dir, 'bin')}${delimiter}${env.get('PATH')}`)
-    installed = '1.19.2'
+    installed = '2.6.7'
     ran = 0
     told = []
-    newest = async () => Response.json({ version: '1.19.6' })
+    newest = async () => Response.json({ version: '2.7.0' })
     vi.stubGlobal('fetch', async () => newest())
     pnpmPrints(join(dir, 'elsewhere'))
   })
@@ -46,7 +47,7 @@ describe('a CLI update that failed is handed to the Assistant (#2985)', () => {
     const u = cliUpdate(
       {
         descriptor: { name: 'opencode', label: 'OpenCode', mark: 'O', install: '', login: '' },
-        ...(o.npm === null ? {} : { npm: { package: 'opencode-ai', path: () => cli(), notWithPnpm: NOT_WITH_PNPM, ...o.npm } }),
+        ...(o.npm === null ? {} : { npm: { ...new OpenCodeAdapter().npm!, path: () => cli(), notWithPnpm: NOT_WITH_PNPM, ...o.npm } }),
         installedVersion: async () => installed,
         update: async (run) => {
           await run({ command: cli(), args: ['upgrade'] })
@@ -63,7 +64,7 @@ describe('a CLI update that failed is handed to the Assistant (#2985)', () => {
   it('with what is installed, what is newest, why, and where its output is', async () => {
     expect(await round()).toBe('Upgrade failed')
     expect(ran).toBe(1)
-    expect(told).toEqual([{ label: 'OpenCode', installed: '1.19.2', newest: '1.19.6', path: cli(), why: 'Upgrade failed', pnpmPackage: null, output: OUTPUT }])
+    expect(told).toEqual([{ label: 'OpenCode', installed: '2.6.7', newest: '2.7.0', path: cli(), why: 'Upgrade failed', pnpmPackage: null, output: OUTPUT }])
   })
 
   it('a copy installed with pnpm goes there without running the update that would break it', async () => {
@@ -71,18 +72,27 @@ describe('a CLI update that failed is handed to the Assistant (#2985)', () => {
     const why = `Centralu did not run OpenCode's own update, because ${NOT_WITH_PNPM}`
     expect(await round()).toBe(why)
     expect(ran).toBe(0)
-    expect(told).toEqual([{ label: 'OpenCode', installed: '1.19.2', newest: '1.19.6', path: cli(), why, pnpmPackage: 'opencode-ai', output: null }])
+    expect(told).toEqual([{ label: 'OpenCode', installed: '2.6.7', newest: '2.7.0', path: cli(), why, pnpmPackage: '@opencode/cli', output: null }])
   })
 
   it('a copy installed with pnpm that is already the newest is left alone, one that does not start is handed over', async () => {
     pnpmPrints(join(dir, 'global'))
-    installed = '1.19.6'
+    installed = '2.7.0'
     expect(await round()).toBeNull()
     expect(told).toEqual([])
     installed = null
-    await round()
+    await round({ npm: { since: undefined } })
     expect(told.map((n) => n.installed)).toEqual([null])
     expect(ran).toBe(0)
+  })
+
+  it.each(['1.19.6', null])('a copy from before the package that is updated (%s) is left alone, however it was installed (#3397)', async (before) => {
+    installed = before
+    expect(await round()).toBeNull()
+    pnpmPrints(join(dir, 'global'))
+    expect(await round()).toBeNull()
+    expect(ran).toBe(0)
+    expect(told).toEqual([])
   })
 
   it('a CLI whose own update works with pnpm runs it, and so does any while pnpm cannot say where its copies are', async () => {
@@ -99,10 +109,10 @@ describe('a CLI update that failed is handed to the Assistant (#2985)', () => {
     await round()
     pnpmPrints(join(dir, 'global'))
     expect(await round()).toBe('Could not reach the registry — check the network')
-    newest = async () => Response.json({ version: '1.19.2' })
+    newest = async () => Response.json({ version: '2.6.7' })
     pnpmPrints(join(dir, 'elsewhere'))
     await round()
-    newest = async () => Response.json({ version: '1.19.6' })
+    newest = async () => Response.json({ version: '2.7.0' })
     await round({ npm: null })
     expect(ran).toBe(3)
     expect(told).toEqual([])

@@ -1,89 +1,47 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolSetup } from '@cc/protocol'
 import { eventually, SLOW } from '../../../../../tooling/test-timing.js'
-import { alive, pidIn } from '../../process.test-helpers.js'
+import { alive } from '../../process.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { stopSignIns } from '../../tool-sign-ins.js'
-import { killLeftovers, ownPid } from '../fake-agent-cli.test-helpers.js'
+import { killLeftovers } from '../fake-agent-cli.test-helpers.js'
+import { fakeOpenCode, type FakeOpenCode } from './fake-opencode.test-helpers.js'
 
 vi.setConfig({ testTimeout: 30_000 * SLOW })
 
 const cli = vi.hoisted(() => ({ launch: { command: '', args: [] as string[] } }))
-vi.mock('./install.js', () => ({ findOpenCode: () => cli.launch }))
+const offeredWithin = vi.hoisted(() => ({ ms: 0 }))
+vi.mock('../../env-path.js', async (original) => ({ ...(await original<object>()), whichTool: () => 'opencode' }))
+vi.mock('../../tool-launch.js', async (original) => ({ ...(await original<object>()), launchFor: () => cli.launch }))
+
+vi.mock('./server.js', async (original) => ({
+  ...(await original<object>()),
+  get START_MS() {
+    return offeredWithin.ms
+  },
+}))
 
 const { openCodeProfile } = await import('./index.js')
-const { realOs } = await import('../../os/real.js')
-const { files, env } = realOs()
-
-const OFFERED = {
-  openai: [
-    { type: 'oauth', label: 'ChatGPT Pro/Plus (browser)' },
-    { type: 'oauth', label: 'ChatGPT Pro/Plus (headless)' },
-    { type: 'api', label: 'Manually enter API Key' },
-  ],
-  'github-copilot': [{ type: 'oauth', label: 'Login with GitHub Copilot' }],
-  xai: [
-    { type: 'oauth', label: 'SuperGrok Subscription' },
-    { type: 'api', label: 'Manually enter API Key' },
-  ],
-}
-
-const ANSWERS: Record<string, { url: string; instructions: string }> = {
-  openai: { url: 'https://auth.openai.com/codex/device', instructions: 'Enter code: KFOO-XFHE9' },
-  'github-copilot': { url: 'https://github.com/login/device', instructions: 'Enter code: 1BCB-B18C' },
-  xai: { url: 'https://accounts.x.ai/oauth2/device?user_code=K7XV-H399', instructions: 'Open https://accounts.x.ai/oauth2/device on any device and enter code: K7XV-H399' },
-}
-
-const fakeOpenCode = (dir: string, offered: object, answers: object) => `
-const fs = require('node:fs')
-const at = (name) => ${JSON.stringify(`${dir}/`)} + name
-const offered = ${JSON.stringify(offered)}
-const answers = ${JSON.stringify(answers)}
-const allowed = 'Basic ' + Buffer.from(process.env.OPENCODE_SERVER_USERNAME + ':' + process.env.OPENCODE_SERVER_PASSWORD).toString('base64')
-const asked = []
-const server = require('node:http').createServer(async (req, res) => {
-  let body = ''
-  for await (const part of req) body += part
-  const say = (status, value) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)) }
-  if (req.headers.authorization !== allowed || !process.env.OPENCODE_SERVER_PASSWORD) return say(401, {})
-  asked.push([req.method, req.url, body ? JSON.parse(body) : null])
-  fs.writeFileSync(at('asked'), JSON.stringify(asked))
-  if (req.url === '/provider/auth') return say(200, offered)
-  const [, , id, , step] = req.url.split('/')
-  if (step === 'authorize') return say(200, { ...answers[id], method: 'auto' })
-  const wait = setInterval(() => {
-    if (!fs.existsSync(at('end'))) return
-    const end = fs.readFileSync(at('end'), 'utf8')
-    if (!end) return
-    clearInterval(wait)
-    end === 'approved' ? say(200, true) : say(400, { name: 'ProviderAuthOauthCallbackFailed', data: {} })
-  }, 20)
-})
-process.on('SIGTERM', () => {})
-server.listen(0, '127.0.0.1', () => {
-  fs.writeFileSync(at('args'), JSON.stringify(process.argv.slice(1)))
-  fs.writeFileSync(at('pid'), String(process.pid))
-  console.log('opencode server listening on http://127.0.0.1:' + server.address().port)
-})
-`
 
 let dir = ''
-const pids: number[] = []
+let fake: FakeOpenCode
 beforeEach(() => {
   dir = tempRoot('opencode-sign-in-')
-  vi.stubEnv('XDG_DATA_HOME', dir)
+  offeredWithin.ms = 30_000
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
+
 afterEach(async () => {
-  vi.unstubAllEnvs()
   vi.restoreAllMocks()
-  killLeftovers(pids)
+  killLeftovers(fake.servers())
   await removeTree(dir)
 })
 
-function openCode(offered: object = OFFERED, answers: object = ANSWERS) {
-  cli.launch = { command: env.execPath, args: ['-e', fakeOpenCode(dir, offered, answers), '--'] }
-  const { setup } = openCodeProfile({ version: async () => '1.19.6' })
+function openCode(how?: Parameters<typeof fakeOpenCode>[1]) {
+  fake = fakeOpenCode(dir, how)
+  fake.say('version', '2.7.0')
+  cli.launch = fake.launch
+  const { setup, detect } = openCodeProfile()
   if (!setup) throw new Error('OpenCode has no sign-in')
   const told: ToolSetup[] = []
   const ended = new Promise<ToolSetup>((resolve) =>
@@ -92,80 +50,78 @@ function openCode(offered: object = OFFERED, answers: object = ANSWERS) {
       if (now.state !== 'signing_in') resolve(now)
     }),
   )
-  return {
-    setup,
-    told,
-    ended,
-    async started() {
-      const pid = ownPid(await pidIn(`${dir}/pid`))
-      pids.push(pid)
-      return pid
-    },
-    end: (how: 'approved' | 'denied') => files.writeFileSync(`${dir}/end`, how),
-    read: (name: 'args' | 'asked'): unknown => JSON.parse(files.readFileSync(`${dir}/${name}`, 'utf8')),
-  }
+  return { setup, detect, told, ended }
 }
 
 describe('signing in to a provider of OpenCode over its own server', () => {
   it.each([
-    ['openai', { method: 1 }, { url: 'https://auth.openai.com/codex/device', code: 'KFOO-XFHE9' }],
-    ['github-copilot', { method: 0, inputs: { deploymentType: 'github.com' } }, { url: 'https://github.com/login/device', code: '1BCB-B18C' }],
-    ['xai', { method: 0 }, { url: 'https://accounts.x.ai/oauth2/device?user_code=K7XV-H399', code: 'K7XV-H399' }],
+    ['openai', { methodID: 'chatgpt-headless' }, { url: 'https://auth.openai.com/codex/device', code: 'KFOO-XFHE9' }],
+    ['github-copilot', { methodID: 'device', answer: { deploymentType: 'github.com' } }, { url: 'https://github.com/login/device', code: '1BCB-B18C' }],
+    ['xai', { methodID: 'device' }, { url: 'https://accounts.x.ai/oauth2/device?user_code=K7XV-H399', code: 'K7XV-H399' }],
   ])('%s: shows its page and code, waits for the approval, and leaves no server', async (way, sent, waiting) => {
-    const { setup, ended, started, end, read } = openCode()
+    const { setup, ended } = openCode()
     setup.signIn(way)
-    const pid = await started()
     await eventually(() => setup.current().waiting !== undefined)
     expect(setup.current()).toMatchObject({ state: 'signing_in', signIn: 'none', waiting })
-    end('approved')
+    fake.say('end', '{"status":"complete"}')
     expect(await ended).toMatchObject({ state: 'ready', signIn: 'none' })
     expect(setup.current()).not.toHaveProperty('failure')
-    expect(alive(pid)).toBe(false)
-    expect(read('args')).toEqual(['serve', '--hostname', '127.0.0.1', '--port', '0'])
-    expect(read('asked')).toEqual([
-      ['GET', '/provider/auth', null],
-      ['POST', `/provider/${way}/oauth/authorize`, sent],
-      ['POST', `/provider/${way}/oauth/callback`, { method: sent.method }],
-    ])
+    expect({ running: fake.servers().map(alive), ran: fake.ran(), asked: fake.asked() }).toEqual({ running: [false], ran: ['serve --stdio --port 0'], asked: [way, sent] })
   })
 
-  it.each([
-    ['openai', 'ChatGPT Pro/Plus (browser)'],
-    ['github-copilot', 'GitHub Copilot (browser)'],
-    ['xai', 'SuperGrok Subscription (browser)'],
-  ])('%s: starts no way it does not know to give a code, also when a version offers no other', async (way, label) => {
-    const { setup, ended, started, read } = openCode({ [way]: [{ type: 'oauth', label }] })
-    setup.signIn(way)
-    await started()
+  it('is in the list as soon as it ended, not only after the minute the list is kept for', async () => {
+    const { setup, ended, detect } = openCode()
+    expect((await detect()).detail).not.toContain('signed in')
+    setup.signIn('xai')
+    await eventually(() => setup.current().waiting !== undefined)
+    fake.say('credentials', JSON.stringify([{ id: 'cred_1', integrationID: 'xai', value: { type: 'oauth' } }]))
+    fake.say('end', '{"status":"complete"}')
+    await ended
+    expect((await detect()).detail).toContain('signed in to SuperGrok')
+  })
+
+  it.each(['openai', 'github-copilot', 'xai'])('%s: starts no way it does not know to give a code, also when a version offers no other', async (id) => {
+    const { setup, ended } = openCode({ offered: [{ id, methods: [{ id: 'chatgpt-browser' }, {}] }] })
+    offeredWithin.ms = 500
+    setup.signIn(id)
     expect((await ended).failure).toEqual({ reason: 'failed', message: 'this version of OpenCode does not offer it with a code' })
-    expect(read('asked')).toEqual([['GET', '/provider/auth', null]])
+    expect(() => fake.asked()).toThrow('ENOENT')
+  })
+
+  it('says so of a version that no longer knows where to ask for its ways', async () => {
+    const { setup, ended } = openCode()
+    fake.say('gone', '/api/integration')
+    offeredWithin.ms = 500
+    setup.signIn('xai')
+    expect((await ended).failure).toEqual({ reason: 'failed', message: 'this version of OpenCode does not offer it with a code' })
   })
 
   it.each([
     ['a page of another host', { url: 'https://auth.openai.com.example.com/device', instructions: 'Enter code: KFOO-XFHE9' }],
     ['no code', { url: 'https://auth.openai.com/oauth/authorize', instructions: 'Complete authorization in your browser.' }],
-  ])('shows nothing for %s', async (_what, answer) => {
-    const { setup, told, ended, started } = openCode(OFFERED, { openai: answer })
+  ])('shows nothing for %s', async (_what, openai) => {
+    const { setup, told, ended } = openCode({ pages: { openai } })
     setup.signIn('openai')
-    await started()
     expect((await ended).failure).toEqual({ reason: 'failed', message: 'OpenCode gave no code to sign in with' })
     expect(told.some((s) => s.waiting)).toBe(false)
   })
 
-  it('a sign-in that is refused says it did not finish, and OpenCode stays usable', async () => {
-    const { setup, ended, started, end } = openCode()
+  it.each([
+    ['its reason', '{"status":"failed","message":"The code was not approved"}', 'The code was not approved'],
+    ['that it did not finish', '{"status":"expired"}', 'OpenCode did not finish the sign-in'],
+  ])('a sign-in that is refused says %s, and OpenCode stays usable', async (_what, end, message) => {
+    const { setup, ended } = openCode()
+    fake.say('end', end)
     setup.signIn('xai')
-    await started()
-    end('denied')
-    expect(await ended).toMatchObject({ state: 'ready', failure: { reason: 'failed', message: 'OpenCode did not finish the sign-in' } })
+    expect(await ended).toMatchObject({ state: 'ready', failure: { reason: 'failed', message } })
   })
 
   it('leaves no server once the host has stopped its sign-ins', async () => {
-    const { setup, started } = openCode()
+    const { setup } = openCode()
     setup.signIn('openai')
-    const pid = await started()
-    expect(alive(pid)).toBe(true)
+    await eventually(() => setup.current().waiting !== undefined)
+    expect(fake.servers().map(alive)).toEqual([true])
     await stopSignIns(new Map([['opencode', { setup }]]))
-    expect(alive(pid)).toBe(false)
+    expect(fake.servers().map(alive)).toEqual([false])
   })
 })

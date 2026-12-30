@@ -97,8 +97,7 @@ around a rule here is a bug. A change to these rules is reviewed at the deep tie
 4. **A pairing that cannot be prevented is listed.** Every full credential a remote host holds shows on the hub's
    machine row with Revoke. Guard: `lifecycle/serve-credentials.test.ts`, `tooling/launcher-keys.test.ts`.
 5. **Another program's credential goes only where its program sends it.** It is sent to one fixed address, never
-   logged, kept or moved into another program. Guard: `adapters/opencode/copilot-limits.test.ts`,
-   `adapters/opencode/chatgpt-limits.test.ts`.
+   logged, kept or moved into another program. UNGUARDED.
 6. **A secret the person puts in a mail reply is in one file, on the computer its session runs on.** Only a full
    credential can write it, and only the person asks for its field. The value is in no mail, conversation, log or event;
    the mail holds its name and the file's place. The agent is told to have a command read the file, and never gets it as

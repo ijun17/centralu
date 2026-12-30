@@ -6,17 +6,17 @@ const ID = 'ses_da4b70112ffeBHbka5Judi8MU3'
 const failed = (code: number, stderr: string) => Object.assign(new Error(`opencode exited ${code}`), { stdout: '', stderr, code })
 
 describe("OpenCode's conversation delete", () => {
-  it('asks its CLI for the session by id, its plugins kept out, and is done when it says it deleted that session', async () => {
+  it('asks its CLI for the session by id, in a server of its own, and is done when it says it deleted that session', async () => {
     const asked: (readonly string[])[] = []
     await deleteOpenCodeConversation(ID, async (args) => {
       asked.push(args)
-      return { stdout: '', stderr: `\u001b[92m\u001b[1mSession ${ID} deleted\u001b[0m\n` }
+      return { stdout: `Session ${ID} deleted\n` }
     })
-    expect(asked).toEqual([['session', 'delete', '--pure', ID]])
+    expect(asked).toEqual([['session', 'delete', '--standalone', ID]])
   })
 
   it('takes a session already gone as deleted', async () => {
-    await expect(deleteOpenCodeConversation(ID, () => Promise.reject(failed(1, `\u001b[91m\u001b[1mError: \u001b[0mSession not found: ${ID}\n`)))).resolves.toBeUndefined()
+    await expect(deleteOpenCodeConversation(ID, () => Promise.reject(failed(1, `Session not found: ${ID}\n`)))).resolves.toBeUndefined()
   })
 
   it.each([
@@ -32,7 +32,7 @@ describe("OpenCode's conversation delete", () => {
     await expect(
       deleteOpenCodeConversation(id, async (args) => {
         asked.push(args)
-        return { stdout: '', stderr: '' }
+        return { stdout: '' }
       }),
     ).rejects.toThrow('as an option, so nothing was deleted')
     expect(asked).toEqual([])
@@ -42,21 +42,21 @@ describe("OpenCode's conversation delete", () => {
     const asked: (readonly string[])[] = []
     await deleteOpenCodeConversation(id, async (args) => {
       asked.push(args)
-      return { stdout: '', stderr: `Session ${id} deleted\n` }
+      return { stdout: `Session ${id} deleted\n` }
     })
-    expect(asked).toEqual([['session', 'delete', '--pure', id]])
+    expect(asked).toEqual([['session', 'delete', '--standalone', id]])
   })
 
   it.each([
-    ['its usage', 'opencode session delete <sessionID>\n\ndelete a session\n', ''],
-    ['nothing', '', ''],
-    ['another session deleted', '', '\u001b[92m\u001b[1mSession ses_da4b738fcffet6n91s6Ax3VCor deleted\u001b[0m\n'],
-  ])('throws an exit 0 with %s, so nothing says the file went', async (_case, stdout, stderr) => {
-    await expect(deleteOpenCodeConversation(ID, async () => ({ stdout, stderr }))).rejects.toThrow(`OpenCode did not say it deleted the conversation ${ID}`)
+    ['its usage', 'USAGE\n  opencode session delete [flags] <sessionID>\n'],
+    ['nothing', ''],
+    ['another session deleted', 'Session ses_da4b738fcffet6n91s6Ax3VCor deleted\n'],
+  ])('throws an exit 0 with %s, so nothing says the file went', async (_case, stdout) => {
+    await expect(deleteOpenCodeConversation(ID, async () => ({ stdout }))).rejects.toThrow(`OpenCode did not say it deleted the conversation ${ID}`)
   })
 
   it("throws a 'not found' of another session's id", async () => {
-    const error = failed(1, 'Error: Session not found: ses_da4b738fcffet6n91s6Ax3VCor\n')
+    const error = failed(1, 'Session not found: ses_da4b738fcffet6n91s6Ax3VCor\n')
     await expect(deleteOpenCodeConversation(ID, () => Promise.reject(error))).rejects.toBe(error)
   })
 

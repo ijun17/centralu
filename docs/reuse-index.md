@@ -310,7 +310,7 @@ By name: what each file of the layer (`tooling/os-layer.js`, and the rest of `os
 |---|---|
 | adapters/claude/exe-link.ts | `windowsStart` |
 | env-path.ts | `ensureToolPath`, `fallbackDirs`, `probeLoginShell`, `whichTool` |
-| os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `losesWatchedChanges`, `npmMachine`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `startFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty`, `xdgDataFile` |
+| os.ts | `clonesFiles`, `commandInterpreter`, `copySwapMayPrompt`, `elevatedFromGroups`, `elevationSource`, `endsWorkWithJob`, `familyOf`, `hasPs`, `installedCopyPath`, `installedCopyVersionSource`, `logonFromGroups`, `losesWatchedChanges`, `npmMachine`, `pathsOf`, `powershell`, `programFile`, `rustTarget`, `shippedPath`, `startFolder`, `systemStoppingQueries`, `systemTool`, `traitsFor`, `trashKind`, `usesShippedConpty` |
 | os/ask-http.ts | `askHttpUntilAnswered` |
 | os/ask-windows.ts | `windowsAround` |
 | os/copy.ts | `copiedLinkKind`, `copySteps`, `copyTreeAsync`, `folderOverOther` |

@@ -34,10 +34,14 @@ async function rested(tool: 'opencode' | 'grok', profile: AcpProfile, left = () 
   const spawn = () => {
     const peer = new FakeAcpPeer((method, params) => {
       if (method === 'initialize') return { result: INIT_RESULT }
-      if (method === 'session/new') return { result: { sessionId: 'ses' } }
+      if (method === 'session/new' || method === 'session/load') {
+        if (tool === 'opencode') setImmediate(() => peer.update('ses', { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'compact', description: '' }] }))
+        return { result: { sessionId: 'ses' } }
+      }
       if (method !== 'session/prompt') return { result: {} }
       if (JSON.stringify(params).includes('/goal')) return { hold: true }
       const compact = JSON.stringify(params).includes('/compact')
+      if (compact && tool === 'opencode') for (const status of ['in_progress', 'completed']) peer.update('ses', { sessionUpdate: 'compaction_update', compactionId: 'c', status })
       peer.update('ses', { sessionUpdate: 'usage_update', used: compact ? 112_000 : 120_000, size: 200_000 })
       return { result: { stopReason: 'end_turn' } }
     })
@@ -94,8 +98,8 @@ describe.each([['opencode', openCodeProfile], ['grok', grokProfile]] as const)('
   })
 })
 
-describe('OpenCode, whose compaction leaves no frame', () => {
-  it('is compacted once at rest, also right after a start without a turn, and shows the number OpenCode gave', async () => {
+describe('OpenCode', () => {
+  it('is compacted once at rest, also right after a start without a turn, and shows the number it gave', async () => {
     const w = await rested('opencode', openCodeProfile())
     await w.host.processes.restartSession(w.id)
     expect(await w.compacts(9)).toBe(0)

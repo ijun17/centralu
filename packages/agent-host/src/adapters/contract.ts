@@ -23,7 +23,7 @@ export * from './contract/process.js'
 export * from './contract/surface.js'
 export * from './contract/tool-contract.js'
 
-export type NpmCli = { package: string; path(): string | null; notWithPnpm?: string }
+export type NpmCli = { package: string; path(): string | null; since?: string; notWithPnpm?: string }
 
 export const INTERRUPTED_BY_TOOL = 'interrupted_by_tool'
 

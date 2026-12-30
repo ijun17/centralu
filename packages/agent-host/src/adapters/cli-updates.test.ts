@@ -89,12 +89,12 @@ describe("each CLI's own update command (#2985)", () => {
   })
 
   it('OpenCode’s failure ends with exit code 0, and its new version is read at once', async () => {
-    const install = npmInstalled('opencode', 'opencode-ai', '1.19.4')
+    const install = npmInstalled('opencode', '@opencode/cli', '2.6.7')
     const p = openCodeProfile()
-    expect(await p.installedVersion()).toBe('1.19.4')
+    expect(await p.installedVersion()).toBe('2.6.7')
     expect(await p.update!(run({ out: "■  Couldn't check for updates\n" }))).toBe("Couldn't check for updates")
-    expect(await p.update!(run({ does: () => install('1.19.6') }))).toBeNull()
-    expect(await p.installedVersion()).toBe('1.19.6')
+    expect(await p.update!(run({ does: () => install('2.7.0') }))).toBeNull()
+    expect(await p.installedVersion()).toBe('2.7.0')
     expect(ran).toEqual([['upgrade'], ['upgrade']])
   })
 

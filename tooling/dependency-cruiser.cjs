@@ -116,6 +116,7 @@ module.exports = {
           'index\\.ts$',
           'main\\.tsx?$',
           'adapters/codex/centralu-bridge\\.mjs$',
+          'adapters/opencode/plugin/index\\.mjs$',
           'agent-host/app-runtime/src/view\\.mjs$',
           'agent-host/app-template/',
           '\\.test-helpers\\.ts$',

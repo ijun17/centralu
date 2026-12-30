@@ -10,7 +10,7 @@ class ReplayAdapter extends AcpAdapter {
   readonly tool = 'replay'
 }
 
-type Entry = { dir: 'in' | 'out' | 'exit'; line: string }
+type Entry = { dir: 'in' | 'out' | 'stderr' | 'exit'; line: string }
 let recording = false
 const recorded: Entry[] = []
 let exited = () => {}
@@ -23,7 +23,7 @@ const recorder: FrameRecorder = {
 }
 vi.mock('../frames/recorder.js', () => ({ frameRecorder: () => (recording ? recorder : undefined) }))
 
-const TOOL = 'opencode-1.19.4'
+const TOOL = 'opencode-2.7.0'
 
 async function play(name: string, record: boolean) {
   recording = record
@@ -51,8 +51,9 @@ describe('a recorded replay through the tap', () => {
       expect(recorded).toEqual([])
       const taped = await play(name, true)
       expect(taped.problems).toEqual([])
-      const frames = recorded.filter((e) => e.dir !== 'exit')
-      const want = taped.rec.frames.filter((f) => f.dir !== 'exit')
+      const frames = recorded.filter((e) => e.dir === 'in' || e.dir === 'out')
+      const want = taped.rec.frames.filter((f) => f.dir === 'in' || f.dir === 'out')
+      expect(recorded.flatMap((e) => (e.dir === 'stderr' ? [e.line] : []))).toEqual(taped.rec.frames.flatMap((f) => (f.dir === 'log' ? [f.msg?.line] : [])))
       expect(frames.map((e) => e.dir)).toEqual(want.map((f) => f.dir))
       expect(frames.map((e) => kind(JSON.parse(e.line)))).toEqual(want.map((f) => kind(f.msg)))
       expect(frames.filter((e) => e.dir === 'in').map((e) => withoutId(JSON.parse(e.line)))).toEqual(want.filter((f) => f.dir === 'in').map((f) => withoutId(f.msg)))

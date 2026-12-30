@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import { quietFor } from '../../../../../tooling/test-timing.js'
 import type { InputReports } from '../contract.js'
 import { grokProfile } from '../grok/index.js'
 import { openCodeProfile } from '../opencode/index.js'
@@ -17,13 +16,15 @@ const [ONE, TWO, THREE] = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000
 const settle = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r))
 }
+const STEERING = '_session/steering'
+const PROMPTS = ['session/prompt', STEERING]
 const PICTURE = { attachments: [{ name: 'p.png', path: `${import.meta.dirname}/../../../../../apps/desktop/src-tauri/icons/32x32.png`, kind: 'image' as const }] }
 
 async function opened(of: () => AcpProfile, holds = ['session/prompt']) {
   const peer = new FakeAcpPeer((method) => {
     if (method === 'initialize') return { result: { ...INIT_RESULT, agentCapabilities: { ...INIT_RESULT.agentCapabilities, promptCapabilities: { image: true }, sessionCapabilities: { close: {} } } } }
     if (method === 'session/new') return { result: { sessionId: 'ses' } }
-    return holds.includes(method) ? { hold: true } : { result: {} }
+    return holds.includes(method) ? { hold: true } : { result: method === STEERING ? { outcome: 'injected' } : {} }
   })
   const events: NormalizedEvent[] = []
   const reports: string[] = []
@@ -32,8 +33,8 @@ async function opened(of: () => AcpProfile, holds = ['session/prompt']) {
   const profile = { ...of(), launch: async () => ({ command: 'fake', args: [] }), installedVersion: async () => '0' }
   const session = await new FakeAdapter(profile, () => peer, 60_000).createSession({ sessionId: 's', cwd: '/work', projectTrusted: true, inputs }, (e) => void events.push(e))
   const tell = (method: string, params: object) => peer.write({ jsonrpc: '2.0', method, params: { sessionId: 'ses', ...params } })
-  const sentPrompts = () => peer.received.filter((m) => m.method === 'session/prompt').map((m) => m.params as { prompt: { text?: string }[]; _meta?: { promptId: string } })
-  const sent = () => sentPrompts().map((p) => p.prompt.find((b) => b.text)?.text?.split('\n').at(0))
+  const sentPrompts = () => peer.received.filter((m) => PROMPTS.includes(String(m.method))).map((m) => m.params as { prompt: { text?: string }[]; _meta?: { promptId: string } })
+  const sent = () => sentPrompts().map((p) => p.prompt.find((b) => b.text !== undefined)?.text?.split('\n').at(0))
   const idOf = (text: string) => sentPrompts().find((p) => JSON.stringify(p.prompt).includes(text))?._meta?.promptId
   const w = {
     peer,
@@ -41,11 +42,12 @@ async function opened(of: () => AcpProfile, holds = ['session/prompt']) {
     reports,
     sent,
     idOf,
-    prompted: (text: string) => peer.next((m) => m.method === 'session/prompt' && JSON.stringify(m).includes(text)),
+    prompted: (text: string) => peer.next((m) => PROMPTS.includes(String(m.method)) && JSON.stringify(m).includes(text)),
     say: async (text: string, id?: string, more: object = {}) => (session.send(text, { ...(id ? { id } : {}), ...more }), settle()),
     speaks: async (sessionUpdate = 'agent_message_chunk') => (tell('session/update', { update: { sessionUpdate, content: { type: 'text', text: 'on it' } } }), settle()),
     begins: async (text: string, id: string) => (await w.say(text, id), w.speaks()),
     answers: async (text: string, answer: string | { code: number; message: string }) => (peer.release('session/prompt', typeof answer === 'string' ? { result: { stopReason: answer, usage: { inputTokens: 10, outputTokens: 2 } } } : { error: answer }, text), settle()),
+    joins: async (outcome: string) => (peer.release(STEERING, { result: { outcome } }), settle()),
     reads: async (text: string) => (tell('_x.ai/session/interjection', { interjectionId: idOf(text) }), w.answers(text, 'cancelled')),
     runs: async (id?: string) => (tell('_x.ai/queue/changed', { entries: [], ...(id ? { runningPromptId: id } : {}) }), settle()),
     ends: async (id: string) => (tell('_x.ai/session_notification', { update: { sessionUpdate: 'turn_completed', prompt_id: id, stop_reason: 'end_turn' } }), settle()),
@@ -62,30 +64,29 @@ async function opened(of: () => AcpProfile, holds = ['session/prompt']) {
 const STOPPED = 'were still queued when the turn stopped'
 
 describe('a message into the running turn', () => {
-  it('is read by OpenCode in that turn, whose tokens count once and whose end is the last answer', async () => {
-    const w = await opened(openCodeProfile)
+  it('is taken once OpenCode says it is in that turn, which ends with the answer to its first prompt', async () => {
+    const w = await opened(openCodeProfile, PROMPTS)
     await w.say('first', ONE)
     await w.say('second', TWO)
-    expect(w.sent()).toEqual(['first', 'second'])
-    expect(w.reports).toEqual(['took 1', 'took 2'])
+    expect([w.sent(), w.reports, w.session.queuedInputs?.()]).toEqual([['first', 'second'], ['took 1'], 1])
+    await w.joins('injected')
+    expect([w.reports, w.turns(), w.session.queuedInputs?.()]).toEqual([['took 1', 'took 2'], ['working'], 0])
     await w.answers('first', 'end_turn')
-    expect(w.turns()).toEqual(['working'])
-    await w.answers('second', 'end_turn')
     expect([w.turns(), w.tokens(), w.session.turnInputs?.()]).toEqual([['working', 'end'], [10], [ONE, TWO]])
     await w.session.dispose()
   })
 
   it.each([
-    ['the joined one first', ['second', 'first']],
-    ['the first one first', ['first', 'second']],
-  ])('that OpenCode answers with an error, %s, leaves one end', async (_what, order) => {
-    const w = await opened(openCodeProfile)
-    await w.say('first')
-    await w.say('second')
-    for (const text of order) await w.answers(text, text === 'second' ? { code: -32603, message: 'no' } : 'end_turn')
-    expect(w.turns()).toEqual(['working', order.at(-1) === 'first' ? 'end' : 'error'])
-    await w.say('third')
-    expect(w.sent()).toEqual(['first', 'second', 'third'])
+    ['promptRequired', 'second'],
+    ['injected', ''],
+  ])('that OpenCode answers with %s, too late for that turn, opens the next one, and is with it once', async (outcome, again) => {
+    const w = await opened(openCodeProfile, PROMPTS)
+    await w.say('first', ONE)
+    await w.say('second', TWO)
+    if (outcome === 'promptRequired') await w.joins(outcome)
+    await w.answers('first', 'end_turn')
+    if (outcome === 'injected') await w.joins(outcome)
+    expect([w.turns(), w.sent(), w.reports]).toEqual([['working', 'end', 'working'], ['first', 'second', again], ['took 1', 'took 2']])
     await w.session.dispose()
   })
 
@@ -208,22 +209,6 @@ describe('a message into the running turn', () => {
     expect([w.sent(), w.reports]).toEqual([['first', 'last look'], ['took 1', `dropped 2: ${STOPPED}`]])
     await w.session.dispose()
   })
-
-  it('whose picture is still being read as the model refuses the turn runs after it', async () => {
-    const refusalOf = () => ({ words: 'no money', limit: { reason: 'usage_limit' as const } })
-    const w = await opened(() => ({ ...openCodeProfile(), shape: { ...openCodeProfile().shape, refusalOf } }))
-    await w.say('first')
-    await w.say('joined')
-    w.session.send('look', PICTURE)
-    w.peer.stderr.write('refused\n')
-    await w.peer.next((m) => m.method === 'session/cancel')
-    await quietFor(50)
-    expect(w.sent()).toEqual(['first', 'joined'])
-    await w.answers('', 'cancelled')
-    await w.prompted('look')
-    expect(w.turns()).toEqual(['working', 'error', 'working'])
-    await w.session.dispose()
-  })
 })
 
 describe('a message into the running turn of Antigravity', () => {
@@ -322,27 +307,6 @@ describe('a message into the running turn of Antigravity', () => {
   })
 })
 
-describe('a message that waits for a pick of the model as its turn is stopped', () => {
-  const PICKING = ['session/prompt', 'session/set_config_option']
-
-  it.each(['before', 'after'])('is sent once, the pick answered %s the refused turn has ended', async (when) => {
-    const refusalOf = () => ({ words: 'no money', limit: { reason: 'usage_limit' as const } })
-    const w = await opened(() => ({ ...openCodeProfile(), shape: { ...openCodeProfile().shape, refusalOf } }), PICKING)
-    await w.say('first', ONE)
-    await w.say('joined', TWO)
-    w.session.updateSettings?.({ model: 'other' })
-    await w.say('second', THREE)
-    w.peer.stderr.write('refused\n')
-    await w.peer.next((m) => m.method === 'session/cancel')
-    if (when === 'after') await w.answers('', 'cancelled')
-    w.peer.release('session/set_config_option', { result: {} })
-    await settle()
-    if (when === 'before') await w.answers('', 'cancelled')
-    expect([w.sent(), w.reports, w.turns()]).toEqual([['first', 'joined', 'second'], ['took 1', 'took 2', 'took 3'], ['working', 'error', 'working']])
-    await w.session.dispose()
-  })
-})
-
 describe('a message Grok has not read', () => {
   it('goes back at a Stop, each asked for before the cancel, and one it has read does not', async () => {
     const w = await opened(grokProfile)
@@ -404,9 +368,9 @@ describe('a message Grok has not read', () => {
     await w.session.dispose()
   })
 
-  it('is one the host can tell from a read one, as it cannot for OpenCode', async () => {
+  it('is one the host can tell from a read one, as for OpenCode', async () => {
     const [grok, openCode] = [await opened(grokProfile), await opened(openCodeProfile)]
-    expect([grok, openCode].map((w) => w.session.tellsReads?.())).toEqual([true, false])
+    expect([grok, openCode].map((w) => w.session.tellsReads?.())).toEqual([true, true])
     await Promise.all([grok.session.dispose(), openCode.session.dispose()])
   })
 

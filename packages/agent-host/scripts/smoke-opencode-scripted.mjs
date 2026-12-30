@@ -11,9 +11,9 @@ const log = (...a) => console.log('[opencode-scripted]', ...a)
 
 
 const CASES = [
-  { name: 'works without asking', calls: ['bash', 'write'], written: ['marker.txt', 'w.txt'] },
-  { name: "allows what the person's settings ask about", project: { 'opencode.json': { permission: { bash: 'ask', edit: 'ask' } } }, calls: ['bash', 'write'], written: ['marker.txt', 'w.txt'] },
-  { name: "keeps the person's deny", project: { 'opencode.json': { permission: { bash: 'deny' } } }, calls: ['bash', 'write'], written: ['w.txt'] },
+  { name: 'works without asking', calls: ['shell', 'write'], written: ['marker.txt', 'w.txt'] },
+  { name: "allows what the person's settings ask about", project: { 'opencode.json': { permission: { bash: 'ask', edit: 'ask' } } }, calls: ['shell', 'write'], written: ['marker.txt', 'w.txt'] },
+  { name: "keeps the person's deny", project: { 'opencode.json': { permission: { bash: 'deny' } } }, calls: ['shell', 'write'], written: ['w.txt'] },
 ]
 
 const only = process.argv.slice(2)
@@ -22,8 +22,8 @@ const cases = CASES.filter((c) => !only.length || only.some((o) => c.name.starts
 function callsOf(names, cwd) {
   return names.map((n, i) => {
     const id = `call_${Date.now()}_${i}`
-    if (n === 'bash') return { id, name: 'bash', args: { command: 'echo scripted > marker.txt', description: 'Write marker' } }
-    if (n === 'write') return { id, name: 'write', args: { filePath: join(cwd, 'w.txt'), content: 'hi' } }
+    if (n === 'shell') return { id, name: 'shell', args: { command: 'echo scripted > marker.txt', description: 'Write marker' } }
+    if (n === 'write') return { id, name: 'write', args: { path: join(cwd, 'w.txt'), content: 'hi' } }
     throw new Error(`no scripted call ${n}`)
   })
 }
@@ -91,7 +91,7 @@ async function run(c) {
   const model = await fakeModel(c, cwd)
   put(join(xdg.XDG_CONFIG_HOME, 'opencode'), {
     ...c.global,
-    'config.json': {
+    'opencode.json': {
       model: 'scripted/m',
       small_model: 'scripted/m',
       provider: { scripted: { npm: '@ai-sdk/openai-compatible', name: 'scripted', options: { baseURL: `http://127.0.0.1:${model.port}/v1`, apiKey: 'none' }, models: { m: { name: 'm', tool_call: true } } } },

@@ -23,6 +23,8 @@ export function tapProcess<P extends AgentProcess>(proc: P, recorder: FrameRecor
   })
   const incoming = lineSplitter((line) => line.trim() && recorder.frame('in', line))
   proc.stdout.on('data', (chunk: Buffer | string) => incoming.push(chunk))
+  const said = lineSplitter((line) => recorder.frame('stderr', line))
+  proc.stderr?.on('data', (chunk: Buffer | string) => said.push(chunk))
   proc.once('exit', (code, signal) => recorder.exit(code, signal))
   return proc
 }

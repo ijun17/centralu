@@ -106,7 +106,7 @@ Guard: `boundaries/element-types` in `eslint.config.js` and dependency-cruiser (
 ## 3. Rules across the host
 
 - **A tool is read only through its official API** (SDK, app-server, ACP): its conversations and usage, never its
-  transcript or state files. The one exception is OpenCode's `auth.json`, read for its providers' limits. UNGUARDED.
+  transcript or state files. UNGUARDED.
 - **A check is keyed on a rule, never on a name.** Permissions read the role table (`tools/roles.ts`); no check is keyed
   on a tool's, a profile's or a session kind's name. UNGUARDED.
 - **A capability is declared from a recording of a real run.** An adapter's flags and the frames its tests replay come
