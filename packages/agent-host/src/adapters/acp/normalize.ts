@@ -138,11 +138,12 @@ export class AcpNormalizer {
   private toolCall(u: ToolCallFields): NormalizedEvent[] {
     const id = u.toolCallId
     if (this.ended.has(id)) return []
+    const opened = this.known.has(id) || u.sessionUpdate === 'tool_call'
     const seen = this.call(u)
-    this.known.set(id, seen)
+    if (opened) this.known.set(id, seen)
     const events: NormalizedEvent[] = []
     let call = this.open.get(id)
-    if (!call) {
+    if (!call && opened) {
       const ready = hasInput(seen.rawInput) || (seen.status !== undefined && seen.status !== 'pending')
       if (!ready) return []
       call = { output: '' }
@@ -158,7 +159,7 @@ export class AcpNormalizer {
       }
     }
     const output = outputOf(u)
-    if (output !== null && output.startsWith(call.output) && output.length > call.output.length && u.status !== 'completed' && u.status !== 'failed') {
+    if (call && output !== null && output.startsWith(call.output) && output.length > call.output.length && u.status !== 'completed' && u.status !== 'failed') {
       events.push({ type: 'tool_output_delta', sessionId: this.sessionId, callId: id, text: output.slice(call.output.length) })
       call.output = output
     }
@@ -168,7 +169,7 @@ export class AcpNormalizer {
       this.known.set(id, { ...seen, content: undefined, rawOutput: undefined, locations: pathsOf(seen).map((path) => ({ path })) })
       const refused = this.refused.delete(id)
       const ok = u.status === 'completed' && !refused && rawOutputOk(seen.rawOutput)
-      const text = output ?? rawOutputText(seen.rawOutput) ?? call.output
+      const text = output ?? rawOutputText(seen.rawOutput) ?? call?.output
       events.push(
         toolResultEvent(this.sessionId, id, ok, text || (refused ? 'Not run: the request was refused.' : '')),
         ...mcpImageEvents(this.sessionId, u.content?.map((c) => c.content)),
