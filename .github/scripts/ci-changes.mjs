@@ -9,7 +9,7 @@ const REMOTE_NODE_READ = [
   /^packages\/(agent-host|protocol|common)\//,
   /^tooling\/(launcher-|key-pairing-vector)/,
   /^packaging\/remote-runtime\.json$/,
-  /^tooling\/(test-shards\.ts|test-durations\.json|host-process\.test-helpers\.ts)$/,
+  /^tooling\/host-process\.test-helpers\.ts$/,
   /^vitest\.config\.ts$/,
   /^tooling\/(aliases|vitest-data-dir|vitest-stall-setup|vitest-stall-watch|vitest-tmp-root|test-timing)\.ts$/,
   /^packaging\/npm\/centralu\/(bin\/[\w-]+\.mjs|package\.json)$/,

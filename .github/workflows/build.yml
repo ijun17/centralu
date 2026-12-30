@@ -285,25 +285,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Pick this shard's tests
-        run: pnpm exec tsx tooling/os-tests.ts --linux --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/linux-tests.txt"
+      - name: Pick the tests
+        run: pnpm exec tsx tooling/os-tests.ts --linux --out "$RUNNER_TEMP/linux-tests.txt"
 
       - name: pnpm test (shard ${{ matrix.shard }}/${{ matrix.shards }})
         env:
           CC_LINT_BASE: origin/main
           CC_TEST_FILES: ${{ runner.temp }}/linux-tests.txt
           CC_BUNDLE_COMPARED_BY: verify
-        run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json"
-
-      - name: Upload the test times
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        continue-on-error: true
-        with:
-          name: linux-test-times-${{ matrix.shard }}
-          path: ${{ runner.temp }}/vitest-times.json
-          retention-days: 30
-          if-no-files-found: warn
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default
 
   fail-fast:
     name: fail fast
@@ -393,24 +383,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Pick the tests that touch the OS
-        run: pnpm exec tsx tooling/os-tests.ts --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "${{ runner.temp }}\os-tests.txt"
+        run: pnpm exec tsx tooling/os-tests.ts --out "${{ runner.temp }}\os-tests.txt"
 
       - name: pnpm test (shard ${{ matrix.shard }}/${{ matrix.shards }})
         env:
           CC_DATA_DIR: ${{ runner.temp }}\centralu-data
           CC_TEST_FILES: ${{ runner.temp }}\os-tests.txt
           CC_BUNDLE_COMPARED_BY: verify
-        run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="${{ runner.temp }}\vitest-times.json"
-
-      - name: Upload the test times
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        continue-on-error: true
-        with:
-          name: windows-test-times-${{ matrix.shard }}
-          path: ${{ runner.temp }}\vitest-times.json
-          retention-days: 30
-          if-no-files-found: warn
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default
 
   macos-tests:
     name: macos tests (vitest ${{ matrix.shard }}/${{ matrix.shards }})
@@ -492,7 +472,7 @@ jobs:
 
       - name: Pick the tests that touch the OS
         if: needs.changes.outputs.host_tests == 'true'
-        run: pnpm exec tsx tooling/os-tests.ts --macos --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/os-tests.txt"
+        run: pnpm exec tsx tooling/os-tests.ts --macos --out "$RUNNER_TEMP/os-tests.txt"
 
       - name: 'pnpm test (host, protocol, launcher: the tests that touch the OS)'
         id: full
@@ -501,7 +481,7 @@ jobs:
           CC_DATA_DIR: ${{ runner.temp }}/centralu-data
           CC_TEST_FILES: ${{ runner.temp }}/os-tests.txt
           CC_BUNDLE_COMPARED_BY: verify
-        run: pnpm exec vitest run --maxWorkers=3 --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json"
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} --maxWorkers=3 --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json"
 
       - name: Say which test files took longest
         if: ${{ !cancelled() }}
@@ -515,16 +495,6 @@ jobs:
             console.log(`${files.length} files, ${total.toFixed(0)} s of file time in all`)
             for (const x of files.slice(0, 25)) console.log(`${x.s.toFixed(1).padStart(7)} s  ${x.f}`)
           ' "$RUNNER_TEMP/vitest-times.json"
-
-      - name: Upload the test times
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        continue-on-error: true
-        with:
-          name: macos-test-times-${{ matrix.shard }}
-          path: ${{ runner.temp }}/vitest-times.json
-          retention-days: 30
-          if-no-files-found: warn
 
   macos-tests-result:
     name: macos tests
@@ -919,27 +889,11 @@ jobs:
           echo "node $have (pinned ${{ steps.pin.outputs.node }})"
           [ "$have" = "${{ steps.pin.outputs.node }}" ] || { echo "::error::the tests would run on Node $have, not the pinned ${{ steps.pin.outputs.node }}"; exit 1; }
 
-      - name: Pick this shard's tests
-        if: matrix.shards > 1
-        shell: bash
-        run: pnpm exec tsx tooling/test-shards.ts --remote-node --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"
-
       - name: pnpm test (host, protocol, launcher)
         shell: bash
         env:
           CC_DATA_DIR: ${{ runner.temp }}/centralu-data
-          CC_TEST_FILES: ${{ matrix.shards > 1 && format('{0}/remote-node-tests.txt', runner.temp) || '' }}
-        run: pnpm exec vitest run packages/agent-host packages/protocol packages/common tooling/launcher- tooling/key-pairing-vector --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json"
-
-      - name: Upload the test times
-        if: ${{ !cancelled() && matrix.shards > 1 }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        continue-on-error: true
-        with:
-          name: windows-test-times-remote-node-${{ matrix.shard }}
-          path: ${{ runner.temp }}/vitest-times.json
-          retention-days: 30
-          if-no-files-found: warn
+        run: pnpm exec vitest run packages/agent-host packages/protocol packages/common tooling/launcher- tooling/key-pairing-vector --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default
 
   host-tests-remote-node-skipped:
     name: host tests, remote Node (${{ matrix.label }})

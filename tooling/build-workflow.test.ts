@@ -8,8 +8,7 @@ import { parseDocument } from 'yaml'
 import { workflowCheckNames } from '../.centralu/apps/project-board/ci.mjs'
 import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf } from '../.centralu/apps/project-board/run-failure.mjs'
 import { dispatchInputs, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
-import { LINUX_LEFT_OUT, MAC_TESTS, timedTests } from './os-tests.js'
-import { REMOTE_NODE_TESTS, balance, remoteNodeTests } from './test-shards.js'
+import { LINUX_LEFT_OUT, MAC_TESTS } from './os-tests.js'
 import { CHANGED_MAX, JOB_GROUPS, changedFiles, classify, draftOf, failFastOf, jobGroup, outputs, reaches, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
 
 const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')
@@ -30,22 +29,6 @@ describe('the workflow is YAML', () => {
     const step = (name: string) => parseDocument(['steps:', `  - name: ${name}`, ''].join(String.fromCharCode(10)))
     expect(step('pnpm test (host, launcher: the tests)').errors).not.toEqual([])
     expect(step("'pnpm test (host, launcher: the tests)'").errors).toEqual([])
-  })
-})
-
-describe('the weekly test-times refresh opens no pull request itself (#1983)', () => {
-  const refresh = parseDocument(readFileSync(new URL('../.github/workflows/test-durations.yml', import.meta.url), 'utf8')).toJS() as {
-    jobs: Record<string, { permissions: Record<string, string>; steps: { name?: string; run?: string }[] }>
-  }
-
-  it('pushes the branch and names it in the summary, with no step that creates the pull request and no token to', () => {
-    const open = refresh.jobs.open!
-    expect(open.permissions).toEqual({ contents: 'write' })
-    const lines = open.steps.flatMap((s) => (s.run ?? '').split(/\r?\n/))
-    expect(lines.filter((l) => /\bgh pr create\b/.test(l) && !/^\s*echo /.test(l))).toEqual([])
-    expect(lines.some((l) => l.includes('GITHUB_STEP_SUMMARY'))).toBe(true)
-    expect(lines.some((l) => l.includes('::notice::Pushed'))).toBe(true)
-    expect(lines.some((l) => l.includes('echo "gh pr create --base main --head $branch '))).toBe(true)
   })
 })
 
@@ -143,14 +126,11 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(shards).toBeGreaterThan(1)
     expect(/^ {8}shard: \[([\d, ]+)\]$/m.exec(tests)?.[1]).toBe(Array.from({ length: shards }, (_, i) => i + 1).join(', '))
     expect(names(tests)).toEqual(Array.from({ length: shards }, (_, i) => `verify (vitest ${i + 1}/${shards})`))
-    const pick = tests.indexOf('run: pnpm exec tsx tooling/os-tests.ts --linux --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/linux-tests.txt"\n')
-    const run = tests.indexOf('run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json"\n')
+    const pick = tests.indexOf('run: pnpm exec tsx tooling/os-tests.ts --linux --out "$RUNNER_TEMP/linux-tests.txt"\n')
+    const run = tests.indexOf('run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default\n')
     expect(pick).toBeGreaterThan(-1)
     expect(run).toBeGreaterThan(pick)
     expect(tests.slice(pick, run)).toContain('CC_TEST_FILES: ${{ runner.temp }}/linux-tests.txt\n')
-    expect(tests).not.toMatch(/vitest run[^\n]*--shard/)
-    expect(tests.slice(run)).toMatch(/- name: Upload the test times\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}uses: actions\/upload-artifact@/)
-    expect(tests.slice(run)).toContain('name: linux-test-times-${{ matrix.shard }}\n')
     expect(LINUX_LEFT_OUT).toBe('tooling/styles.test.ts')
     expect(checks).toContain('run: pnpm exec vitest run tooling/styles.test.ts\n')
     expect(checks).toContain('run: pnpm quality\n')
@@ -172,32 +152,19 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(shards).toBeGreaterThan(1)
     expect(/^ {8}shard: \[([\d, ]+)\]$/m.exec(unit)?.[1]).toBe(Array.from({ length: shards }, (_, i) => i + 1).join(', '))
     expect(names(unit)).toEqual(Array.from({ length: shards }, (_, i) => `windows tests (vitest ${i + 1}/${shards})`))
-    const weekly = parseDocument(readFileSync(new URL('../.github/workflows/test-durations.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, { steps: { env?: Record<string, string> }[] }> }
-    const listOf = (name: string) => weekly.jobs.refresh!.steps.flatMap((s) => (s.env?.[name] === undefined ? [] : [String(s.env[name])]))
-    const matrixOf = (id: string) => /^ {8}shard: \[([\d, ]+)\]$/m.exec(job(id).body)?.[1]?.replace(/,/g, '')
-    const lists = listOf('UNIT_SHARDS')
-    expect(lists.length).toBe(2)
-    for (const l of lists) expect(l).toBe(Array.from({ length: shards }, (_, i) => i + 1).join(' '))
-    expect(listOf('MAC_SHARDS')).toEqual([matrixOf('macos-tests')])
-    expect(listOf('LINUX_SHARDS')).toEqual([matrixOf('verify-tests')])
     expect(unit).toMatch(/^ {4}runs-on: windows-2022$/m)
     expect(unit).toContain('CC_DATA_DIR: ${{ runner.temp }}')
   })
 
-  it('runs on Windows the tests the OS layer picks, each shard its time-balanced half, and every test on Linux', () => {
+  it('runs on Windows the tests the OS layer picks, each shard its part of them, and every test on Linux', () => {
     const unit = job('windows-tests-unit').body
-    const pick = unit.indexOf('run: pnpm exec tsx tooling/os-tests.ts --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "${{ runner.temp }}\\os-tests.txt"\n')
-    const test = unit.indexOf('run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="${{ runner.temp }}\\vitest-times.json"\n')
+    const pick = unit.indexOf('run: pnpm exec tsx tooling/os-tests.ts --out "${{ runner.temp }}\\os-tests.txt"\n')
+    const test = unit.indexOf('run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default\n')
     expect(pick).toBeGreaterThan(-1)
     expect(test).toBeGreaterThan(pick)
     expect(unit.slice(pick, test)).toContain('CC_TEST_FILES: ${{ runner.temp }}\\os-tests.txt\n')
-    expect(unit).not.toMatch(/vitest run[^\n]*--shard/)
-    const keep = unit.slice(test)
-    expect(keep).toMatch(/- name: Upload the test times\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}uses: actions\/upload-artifact@/)
-    expect(keep).toContain('name: windows-test-times-${{ matrix.shard }}\n')
-    expect(keep).toContain('path: ${{ runner.temp }}\\vitest-times.json\n')
     expect(job('verify').body).not.toMatch(/CC_TEST_FILES|os-tests/)
-    expect(workflow.match(/CC_TEST_FILES/g)).toHaveLength(4)
+    expect(workflow.match(/CC_TEST_FILES/g)).toHaveLength(3)
   })
 
   it("runs the host's tests on the release's own Mac and Node, a small set in the quick tier and the whole host when the host's tests changed, and lands nothing without it", () => {
@@ -220,12 +187,10 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(full).toContain("if: needs.changes.outputs.host_tests == 'true'")
     expect([...MAC_TESTS]).toEqual(['packages/agent-host', 'packages/protocol', 'packages/common', 'tooling/'])
     expect(full).toContain('CC_TEST_FILES: ${{ runner.temp }}/os-tests.txt\n')
-    expect(mac).toContain('run: pnpm exec tsx tooling/os-tests.ts --macos --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/os-tests.txt"\n')
+    expect(mac).toContain('run: pnpm exec tsx tooling/os-tests.ts --macos --out "$RUNNER_TEMP/os-tests.txt"\n')
     expect(mac.indexOf('os-tests.ts --macos')).toBeLessThan(mac.indexOf('id: full'))
-    expect(full).not.toMatch(/vitest run[^\n]*--shard/)
+    expect(full).toContain('pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} ')
     expect(quick).toContain('pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} ')
-    expect(mac).toMatch(/- name: Upload the test times\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}uses: actions\/upload-artifact@/)
-    expect(mac).toContain('name: macos-test-times-${{ matrix.shard }}\n')
     expect(full).toContain('CC_BUNDLE_COMPARED_BY: verify')
     const filters = quick.split('\n').map((l) => l.trim()).filter((l) => /^(packages|tooling)\//.test(l))
     expect(filters.length).toBeGreaterThan(5)
@@ -925,10 +890,10 @@ const named = (file: string, src: string): { files: string[]; dirs: string[] } =
 
 describe("every file the host's tests on the remote's Node read is a change to them (#2794)", () => {
   const OWN = /^packages\/(agent-host|protocol|common)\//
+  const REMOTE_NODE_TESTS = /vitest run (packages\/agent-host [\w/ -]+?) --shard=/.exec(workflow)![1]!.split(' ')
   const STEPS: Record<string, string> = { 'packaging/remote-runtime.json': 'the Node the job pins' }
   const CWD = 'the working folder of the processes it starts, which are named by their own paths'
   const COMPUTED: Record<string, { why: string; reads?: string[] }> = {
-    'tooling/test-shards.ts': { why: 'reads the times file and vitest.config.ts under the root', reads: ['tooling/test-durations.json'] },
     'vitest.config.ts': { why: "checks that each file `CC_TEST_FILES` lists is a file: the list is this job's own tests" },
     'tooling/aliases.ts': { why: 'maps package names to entry files: a test reads only what it imports, which the walk follows by package name' },
     'packages/agent-host/scripts/build-app-runtime.mjs': { why: "bundles the app runtime: under the root it reads what it imports (esbuild's inputs), the LICENSE it names, and its cache in node_modules" },
@@ -1013,7 +978,7 @@ describe("every file the host's tests on the remote's Node read is a change to t
     return { files, computed }
   }
 
-  const roots = [...tracked].filter((f) => (REMOTE_NODE_TESTS.some((p) => f.startsWith(p)) && /\.test\.(ts|tsx|mts|mjs)$/.test(f)) || f === 'vitest.config.ts' || f === 'tooling/test-shards.ts')
+  const roots = [...tracked].filter((f) => (REMOTE_NODE_TESTS.some((p) => f.startsWith(p)) && /\.test\.(ts|tsx|mts|mjs)$/.test(f)) || f === 'vitest.config.ts')
   const reached = new Map<string, string>(Object.entries(STEPS))
   const computed = new Map<string, string[]>()
   const visit = (f: string, why: string) => {
@@ -1030,7 +995,7 @@ describe("every file the host's tests on the remote's Node read is a change to t
   for (const r of roots) visit(r, 'what the job runs')
 
   it('finds what is known to be read, so a walk that finds nothing cannot pass for coverage', () => {
-    for (const f of ['packages/agent-host/src/rpc.ts', 'docs/generated/method-rights.md', 'docs/generated/schema.md', 'tooling/fixtures/node-floor.json', 'packaging/npm/centralu/bin/serve.mjs', 'tooling/vitest-stall-setup.ts', 'tooling/test-durations.json']) {
+    for (const f of ['packages/agent-host/src/rpc.ts', 'docs/generated/method-rights.md', 'docs/generated/schema.md', 'tooling/fixtures/node-floor.json', 'packaging/npm/centralu/bin/serve.mjs', 'tooling/vitest-stall-setup.ts']) {
       expect(reached.has(f), f).toBe(true)
     }
     expect(reached.size).toBeGreaterThan(1000)
@@ -1185,14 +1150,6 @@ type Step = { name?: string; uses?: string; run?: string; if?: string; id?: stri
 type WorkflowJob = { steps: Step[]; 'timeout-minutes'?: number; strategy?: { matrix: Record<string, unknown>; 'fail-fast'?: boolean }; name?: string; 'runs-on'?: string; env?: Record<string, string> }
 const fullWorkflow = parseDocument(readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, WorkflowJob> }
 
-describe('the test times are kept when they can be, and never decide a job', () => {
-  it('lets every job go on when their upload fails', () => {
-    const uploads = Object.entries(fullWorkflow.jobs).flatMap(([job, { steps }]) => steps.filter((s) => s.name === 'Upload the test times' || s.with?.name?.includes('test-times')).map((step) => ({ job, step })))
-    expect(uploads).toHaveLength(4)
-    for (const { job, step } of uploads) expect(step['continue-on-error'], job).toBe(true)
-  })
-})
-
 describe('every Linux job that installs system packages does it through the apt-packages action (#1603)', () => {
   const installers = ['bundle', 'keeper-linux']
   const installStep = (id: string) => fullWorkflow.jobs[id]!.steps.find((s) => s.name === 'Install Linux system dependencies')!
@@ -1322,53 +1279,12 @@ describe('the host tests on the remote Node, on Windows, run in shards (2026-11-
     expect([...new Set(names)].sort()).toEqual(['host tests, remote Node (ubuntu-24.04)', 'host tests, remote Node (windows-2022 1/3)', 'host tests, remote Node (windows-2022 2/3)', 'host tests, remote Node (windows-2022 3/3)'])
   })
 
-  it("picks a shard's tests with test-shards.ts, and runs the whole set when not sharded", () => {
-    const pick = remote.steps.find((s) => s.name === "Pick this shard's tests")!
-    expect(pick.if).toBe('matrix.shards > 1')
-    expect(pick.run).toBe('pnpm exec tsx tooling/test-shards.ts --remote-node --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"')
+  it("runs each shard's share of the host's tests, which are the whole set where there is one shard", () => {
     const tests = remote.steps.find((s) => s.name === 'pnpm test (host, protocol, launcher)')!
-    expect(tests.env!.CC_TEST_FILES).toBe("${{ matrix.shards > 1 && format('{0}/remote-node-tests.txt', runner.temp) || '' }}")
-    expect(tests.run!.replace(/^pnpm exec vitest run /, '').split(' --reporter')[0]!.split(' ')).toEqual([...REMOTE_NODE_TESTS])
-    expect(remote.steps.indexOf(pick)).toBeLessThan(remote.steps.indexOf(tests))
+    expect(tests.run).toBe('pnpm exec vitest run packages/agent-host packages/protocol packages/common tooling/launcher- tooling/key-pairing-vector --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default')
     expect(remote['timeout-minutes']).toBe(20)
   })
 
-  it("keeps the Windows shards' own file times, which the weekly refresh reads beside the unit shards'", () => {
-    const tests = remote.steps.find((s) => s.name === 'pnpm test (host, protocol, launcher)')!
-    expect(tests.run).toContain('--reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json"')
-    const keep = remote.steps.find((s) => s.name === 'Upload the test times')!
-    expect(remote.steps.indexOf(keep)).toBeGreaterThan(remote.steps.indexOf(tests))
-    expect(keep.if).toBe('${{ !cancelled() && matrix.shards > 1 }}')
-    expect(keep.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}/)
-    expect(keep.with).toMatchObject({ name: 'windows-test-times-remote-node-${{ matrix.shard }}', path: '${{ runner.temp }}/vitest-times.json' })
-    const weekly = parseDocument(readFileSync(new URL('../.github/workflows/test-durations.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, { steps: { name?: string; run?: string; env?: Record<string, string> }[] }> }
-    const run = weekly.jobs.refresh!.steps.map((s) => s.run ?? '').join('\n')
-    const listed = weekly.jobs.refresh!.steps.flatMap((s) => (s.env?.REMOTE_NODE_SHARDS === undefined ? [] : [String(s.env.REMOTE_NODE_SHARDS)]))
-    expect(listed).toEqual([rows.filter((r) => r.shards > 1).map((r) => r.shard).join(' ')])
-    expect(run).toContain('for shard in $REMOTE_NODE_SHARDS; do')
-    expect(run).toContain('windows-test-times-remote-node-$shard')
-    expect(run).toMatch(/windows-test-times-remote-node-\$shard" -D [^\n]*\|\| echo "::notice::/)
-    expect(run).toContain('"$RUNNER_TEMP"/times/remote-node-*')
-    expect(run).toContain('*/remote-node-*) os=windows')
-    expect(run).toContain('--refresh-durations "${reports[@]}"')
-  })
-
-  it("times the files of both jobs in the one durations file: the unit shards' tests and the remote Node's, once each", () => {
-    const all = ['packages/agent-host/src/a.test.ts', 'packages/core/src/b.test.ts', 'packages/ui/src/c.test.tsx', 'tooling/launcher-serve.test.ts', 'tooling/os-layer.test.ts']
-    expect(timedTests(['packages/agent-host/src/a.test.ts', 'tooling/os-layer.test.ts'], all)).toEqual(['packages/agent-host/src/a.test.ts', 'tooling/launcher-serve.test.ts', 'tooling/os-layer.test.ts'])
-  })
-
-  it('splits the set into disjoint halves that are together every test of it, by measured time', () => {
-    const all = ['packages/agent-host/src/a.test.ts', 'packages/agent-host/src/b.test.ts', 'packages/agent-host/src/c.test.ts', 'packages/protocol/src/d.test.ts', 'packages/core/src/e.test.ts', 'tooling/launcher-serve.test.ts', 'tooling/key-pairing-vector.test.ts', 'tooling/os-layer.test.ts']
-    const set = remoteNodeTests(all)
-    expect(set).toEqual(['packages/agent-host/src/a.test.ts', 'packages/agent-host/src/b.test.ts', 'packages/agent-host/src/c.test.ts', 'packages/protocol/src/d.test.ts', 'tooling/launcher-serve.test.ts', 'tooling/key-pairing-vector.test.ts'])
-    const durations: Record<string, number> = { 'packages/agent-host/src/a.test.ts': 100, 'packages/agent-host/src/b.test.ts': 60, 'packages/agent-host/src/c.test.ts': 50, 'packages/protocol/src/d.test.ts': 40, 'tooling/launcher-serve.test.ts': 30, 'tooling/key-pairing-vector.test.ts': 20 }
-    const [one = [], two = []] = balance(set, durations, 2, 0)
-    expect([...one, ...two].sort()).toEqual([...set].sort())
-    expect(one.filter((t) => two.includes(t))).toEqual([])
-    const secs = (l: string[]) => l.reduce((n, t) => n + durations[t]!, 0)
-    expect(Math.abs(secs(one) - secs(two))).toBeLessThanOrEqual(20)
-  })
 })
 
 describe('the bundles start on the oldest systems they promise, and one failing hides no other', () => {
@@ -1476,13 +1392,5 @@ describe('a workflow that holds a secret or a write token runs no code it was ha
     const checkout = steps.find((s) => s.uses?.startsWith('actions/checkout@'))!
     expect(checkout.with).toEqual({ ref: '${{ github.event.repository.default_branch }}', 'sparse-checkout': '.github/scripts', 'persist-credentials': false })
     expect(steps.map((s) => s.run ?? '').join('\n')).not.toMatch(/\b(?:pnpm|npm|yarn|npx)\b/)
-  })
-
-  it('pushes the weekly test times from a job that installs nothing and runs no repository code, after a job that installs and keeps no token', () => {
-    const jobs = workflowOf('test-durations.yml').jobs!
-    expect(jobs.refresh!.steps.find((s) => s.uses?.startsWith('actions/checkout@'))!.with).toMatchObject({ 'persist-credentials': false })
-    const open = jobs.open!.steps
-    expect(open.map((s) => s.uses?.split('@')[0]).filter(Boolean)).toEqual(['actions/checkout', 'actions/download-artifact'])
-    expect(open.map((s) => s.run ?? '').join('\n')).not.toMatch(/\b(?:pnpm|npm|npx|node|tsx)\b|bash \./)
   })
 })
