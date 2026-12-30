@@ -44,6 +44,8 @@ describe('turnStopLabel: one wording for the note and the tooltip (#1415)', () =
   it('says Centralu gave up continuing a stop, after its reset (#2360)', () => {
     const today = new Date(2026, 10, 20, 17, 2).getTime()
     expect(label({ state: 'error', interruption: { reason: 'limit', at: 1, resetAt: today, gaveUpAfter: 3 } })).toBe('Stopped: usage limit · resets at 17:02 · Centralu gave up after 3 tries')
+    expect(label({ state: 'error', interruption: { reason: 'sign_in', at: 1, autoContinue: { tries: 0 } } })).toBe('Sign-in lost · continues when you sign in again')
+    expect(label({ state: 'error', interruption: { reason: 'sign_in', at: 1 } })).toBe('Stopped: sign-in lost')
     expect(label({ state: 'error', interruption: { reason: 'network', at: 1, gaveUpAfter: 1 } })).toBe('Stopped: network · Centralu gave up after 1 try')
   })
 })

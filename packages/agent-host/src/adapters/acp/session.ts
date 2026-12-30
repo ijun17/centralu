@@ -486,7 +486,8 @@ class AcpWire implements ToolWire {
     if (refusal) return core.end(refusedEnding(refusal, core.stopAsked))
     const data = !core.stopAsked && how instanceof RpcError ? this.deps.shape?.failureOf?.(how) : null
     const error = { code: 'internal' as const, message: `${this.label}: ${how.message}`, retryable: true, ...(data ? { data } : {}) }
-    core.end({ how: 'failed', error, inputError: how })
+    const signedOut = !core.stopAsked && how instanceof RpcError && how.code === AUTH_REQUIRED
+    core.end({ how: 'failed', error: signedOut ? { code: 'not_logged_in', message: acpFailure(how, this.deps).message, retryable: false } : error, inputError: how })
   }
 
   private endingOf(result: PromptResult, turn: Turn): TurnEnding {

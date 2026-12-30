@@ -279,7 +279,7 @@ Arguments:
   - updateAgentClis (boolean)
   - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
-  - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
+  - continueOnNetwork (boolean): Continue a turn the network or a lost sign-in stopped once it is back.
   - foldedGroups (object): Which sidebar groups of children are folded; the rest stay as they are.
   - agentModels (object): The model (and effort) sessions(action="create_sub", args={difficulty: "…"}) runs, per tool then light, standard or heavy; null clears one. The rest stay.
   - themeFile (object): Writes a theme file as Settings does; pick it afterwards with theme (its id or name).
@@ -305,7 +305,7 @@ Background
 Updates
 - Updates: not available on this host
 - Agent CLI versions: not available on this host
-- Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
+- Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network or a lost sign-in is back: on (continueOnNetwork)
 Interface
 - Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
 - Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)

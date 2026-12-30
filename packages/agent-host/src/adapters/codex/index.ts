@@ -1,4 +1,3 @@
-import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { setupOfDetection, type AdapterCapabilities, type ToolDescriptor } from '@cc/protocol'
 import { whichTool } from '../../env-path.js'
@@ -9,7 +8,7 @@ import { stillOld, updateItself, type UpdateRun } from '../self-update.js'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
 import { openInBrowser } from '../../os/open-browser.js'
 import { realOs } from '../../os/real.js'
-import { ToolSignIn } from '../core/sign-in.js'
+import { signInFileStamp, ToolSignIn } from '../core/sign-in.js'
 import { withCodexClient } from './short-lived.js'
 import { CODEX_SIGN_IN_WAYS, codexSignIn } from './sign-in.js'
 import { CODEX_DESCRIPTOR } from './descriptor.js'
@@ -35,11 +34,6 @@ const CODEX_VERBOSITIES = ['low', 'medium', 'high'] as const satisfies readonly 
 type MissingVerbosity = Exclude<Verbosity, (typeof CODEX_VERBOSITIES)[number]>
 const _allVerbositiesListed: MissingVerbosity extends never ? true : never = true
 void _allVerbositiesListed
-
-function signInFileStamp(path: string): string | undefined {
-  const stat = statSync(path, { throwIfNoEntry: false })
-  return stat ? String(stat.mtimeMs) : undefined
-}
 
 export class CodexAdapter implements AgentAdapter {
   readonly tool = 'codex' as const
@@ -108,15 +102,7 @@ export class CodexAdapter implements AgentAdapter {
       const { stdout } = await execTool('codex', ['--version'], { timeoutMs: 5000 })
       const version = `${stdout.trim()} · ${path ?? 'PATH'}`
       const signInStamp = signInFileStamp(join(codexHome(), 'auth.json'))
-      const loggedIn = signInStamp !== undefined
-      return {
-        tool: 'codex',
-        installed: true,
-        loggedIn,
-        detail: loggedIn ? version : `${version} · login required`,
-        setup: this.setup.detected(setupOfDetection(true, loggedIn), signInStamp),
-        ...(signInStamp === undefined ? {} : { signInStamp }),
-      }
+      return this.setup.installed('codex', version, signInStamp !== undefined, signInStamp)
     } catch {
       return {
         tool: 'codex',

@@ -1,0 +1,4 @@
+{
+  "bytes": 1000,
+  "reason": "A lost sign-in as a reason why a turn stopped (#3484): its session line, its Inbox line, two sentences in the hint of the network setting and one value in the protocol's enum. Plain text, no new dependency. Not measured before the CI run; main sat 39 B under the ceiling."
+}

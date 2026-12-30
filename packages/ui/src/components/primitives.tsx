@@ -23,6 +23,8 @@ export function interruptionLabel({ reason }: Pick<Interruption, 'reason'>): str
       return 'Stopped: network'
     case 'limit':
       return 'Stopped: usage limit'
+    case 'sign_in':
+      return 'Stopped: sign-in lost'
     case 'quit':
       return 'Stopped: Centralu quit or restarted'
     case 'shutdown':
@@ -44,7 +46,7 @@ export function turnStopLabel(stop: TurnStop, now: number): string {
   switch (stop.kind) {
     case 'wait': {
       const at = stop.interruption.autoContinue?.at
-      const wait = at === undefined ? 'Network lost · continues when the network is back' : `Usage limit · continues ${waitedFor(at, now)}`
+      const wait = stop.interruption.reason === 'sign_in' ? 'Sign-in lost · continues when you sign in again' : at === undefined ? 'Network lost · continues when the network is back' : `Usage limit · continues ${waitedFor(at, now)}`
       return `${wait}${stop.interruption.undelivered ? NOT_DELIVERED : ''}`
     }
     case 'stopped': {

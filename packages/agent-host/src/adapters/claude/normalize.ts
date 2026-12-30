@@ -9,7 +9,7 @@ import { ClaudeBackgroundTracker } from './background-tracker.js'
 import { CLAUDE_DESCRIPTOR } from './descriptor.js'
 import { activeGoalEvents, conversationResetEvents, systemEvents } from './cli-messages.js'
 import { ClaudeGoalTracker } from './goal-tracker.js'
-import type { SDKAssistantMessage, SDKModelRefusalFallbackMessage, SDKModelRefusalNoFallbackMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { ApiKeySource, SDKAssistantMessage, SDKModelRefusalFallbackMessage, SDKModelRefusalNoFallbackMessage } from '@anthropic-ai/claude-agent-sdk'
 import { asObj } from '../../kernel/json-value.js'
 import { messageBlocks, str, type ClaudeMessage, type UsageRead, type UserRead } from './json.js'
 import { assistantEvents, backgroundLaunch, requestInputTokens, streamEventEvents, userEvents } from './model-messages.js'
@@ -21,11 +21,7 @@ import { rateLimitEvents, resultEvents } from './turn-ending.js'
 export { ClaudeBackgroundTracker, ClaudeGoalTracker, toolSummary }
 
 const NOT_LOGGED_IN = /^Not logged in\b/
-const SIGNED_OUT = {
-  code: 'not_logged_in' as const,
-  message: notSignedIn(CLAUDE_DESCRIPTOR),
-  retryable: false,
-}
+const OWN_KEYS: readonly unknown[] = ['ANTHROPIC_API_KEY', 'apiKeyHelper'] satisfies ApiKeySource[]
 
 export type ClaudeLaunchedSettings = { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null }
 
@@ -106,6 +102,7 @@ export class ClaudeStreamNormalizer {
   private reasoningStreamed = false
   private readonly notes = new ProgressNotes()
   private stopping = false
+  private ownKey = false
   private readonly background = new Set<string>()
   private streamMessageId: string | undefined
   private readonly requestsSeen: string[] = []
@@ -243,6 +240,7 @@ export class ClaudeStreamNormalizer {
     const subagent = 'parent_tool_use_id' in msg && str(msg.parent_tool_use_id) !== ''
     this.unmapped.note(msg.type === 'system' ? `system/${str(msg.subtype)}` : type)
     const tasks = this.tasks.push(msg, this.background)
+    if (msg.type === 'system' && msg.subtype === 'init') this.ownKey = OWN_KEYS.includes(msg.apiKeySource)
 
     if (msg.type === 'system' && msg.subtype === 'task_notification') {
       const callId = str(msg.tool_use_id)
@@ -287,13 +285,13 @@ export class ClaudeStreamNormalizer {
     if (msg.type === 'assistant' && msg.error) {
       const text = events.flatMap((e) => (e.type === 'message_delta' ? [e.text] : [])).join('')
       events = events.filter((e) => e.type !== 'message_delta')
-      if (text) this.held = { text, label: 'api-error', messageId: str(msg.message.id), ...(msg.error === 'authentication_failed' && NOT_LOGGED_IN.test(text) ? { signedOut: true as const } : {}) }
+      if (text) this.held = { text, label: 'api-error', messageId: str(msg.message.id), ...(msg.error === 'authentication_failed' && !this.ownKey ? { signedOut: true as const } : {}) }
     }
     if (type === 'result' && this.held !== null) {
       const { text, label, messageId, signedOut } = this.held
       this.held = null
       const failed = events.some((e) => e.type === 'error')
-      if (failed && signedOut) events = events.map((e) => (e.type === 'error' ? { ...e, error: SIGNED_OUT } : e))
+      if (failed && signedOut) events = events.map((e) => (e.type === 'error' ? { ...e, error: { code: 'not_logged_in', message: NOT_LOGGED_IN.test(text) ? notSignedIn(CLAUDE_DESCRIPTOR) : text, retryable: false } } : e))
       else if (failed && label === 'refusal') events = events.map((e) => (e.type === 'error' ? { ...e, error: { ...e.error, message: text } } : e))
       else if (!failed) events = [{ type: 'notice', sessionId: this.sessionId, level: 'warning', text, from: 'Claude Code', label }, ...events]
       if (messageId) events = events.map((e) => (e.type === 'error' || e.type === 'notice' ? { ...e, messageId } : e))

@@ -88,7 +88,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
         ? `- Automatic updates (check, install, and apply when idle): ${automatic(updates)} (autoUpdate, asks the person to turn on); running ${updates.current}${updates.latest ? `, latest known ${updates.latest}${updates.newer ? ' (newer)' : ''}` : ''}`
         : '- Updates: not available on this host',
       versions ? `- ${UPDATE_AGENT_CLIS}: ${onOff(versions.autoApply)} (updateAgentClis, asks the person to turn on)` : '- Agent CLI versions: not available on this host',
-      `- Continue a turn by itself after a usage limit resets: ${onOff(autoContinueOf(p).limit)} (continueAfterLimit); when the network is back: ${onOff(autoContinueOf(p).network)} (continueOnNetwork)`,
+      `- Continue a turn by itself after a usage limit resets: ${onOff(autoContinueOf(p).limit)} (continueAfterLimit); when the network or a lost sign-in is back: ${onOff(autoContinueOf(p).network)} (continueOnNetwork)`,
       'Interface',
       `- Send with Ctrl+Enter instead of Enter: ${onOff(p.sendWithModifierEnter)} (set_preferences sendWithModifierEnter)`,
       `- Sidebar groups folded: ${p.foldedGroups.length} (set_preferences foldedGroups folds or unfolds a session's children)`,

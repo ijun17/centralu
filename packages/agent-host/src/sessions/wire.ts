@@ -165,7 +165,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const externals = new ExternalConversations(core, own, modules)
   const record = new SessionRecord(core, own, modules)
   const signIns = new ToolSignIns(
-    deps.emit,
+    emit,
     (sessionId) => table.sessionInfo(sessionId)?.tool,
     async (tool) => {
       const adapter = adapters.get(tool)
@@ -200,6 +200,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   out.hear(sleeper.observe)
   out.hear(signIns.observe)
   const turnContinue = new TurnContinue(core, own, modules)
+  out.hear(turnContinue.heard)
   const assistantSlot = wireAssistant({ host: core, own, modules })
 
   const module: SessionsModule<T> = {

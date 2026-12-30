@@ -22,7 +22,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `appViewRecord` | `(e: Extract<NormalizedEvent, { type: 'app_view' }>): Record<string, unknown>` | transcript-rows.ts |
 | `atRest` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): boolean` | session-state.ts |
 | `autoCompactOf` | `(prefs: Pick<UiPreferences, 'autoCompact'>): AutoCompact` | entities/preferences.ts |
-| `autoContinueOf` | `(prefs: Pick<UiPreferences, 'continueAfterLimit' \| 'continueOnNetwork'>): { limit: boolean; network: boolean }` | entities/preferences.ts |
+| `autoContinueOf` | `(prefs: Pick<UiPreferences, 'continueAfterLimit' \| 'continueOnNetwork'>): { limit: boolean; network: boolean; sign_in: boolean }` | entities/preferences.ts |
 | `base64urlLength` | `(bytes: number): number` | link-wire.ts |
 | `base64urlShape` | `(bytes: number): RegExp` | link-wire.ts |
 | `blockedOnQuestion` | `(s: Omit<CardFacts, 'state'>): boolean` | session-state.ts |

@@ -14,7 +14,7 @@ export class ToolSignIns {
   private readonly told = new Map<ToolName, ToolSetupState>()
   private readonly out = new Set<ToolName>()
   private readonly stamps = new Map<ToolName, string | undefined>()
-  private readonly refused = new Map<ToolName, { stamp: string | undefined }>()
+  private readonly refused = new Map<ToolName, { stamp: string | undefined; ofOneProvider?: boolean }>()
   private readonly checking = new Map<ToolName, number>()
   private readonly noticed = new Map<ToolName, string | undefined>()
   private closed = false
@@ -80,6 +80,10 @@ export class ToolSignIns {
     return now && this.detected(tool, now.setup, now.signInStamp)
   }
 
+  async signedInAgain(tool: ToolName): Promise<boolean> {
+    return (await this.settled(tool))?.state === 'ready' && !this.refused.has(tool)
+  }
+
   async signedOut(sessionId: string): Promise<string | null> {
     const tool = this.toolOf(sessionId)
     if (!tool || !this.out.has(tool)) return null
@@ -96,10 +100,11 @@ export class ToolSignIns {
       this.refused.delete(tool)
       return found
     }
-    return { ...found, state: 'signed_out' }
+    return found.signIn === 'none' ? found : { ...found, state: 'signed_out' }
   }
 
   private worked(tool: ToolName): void {
+    if (this.refused.get(tool)?.ofOneProvider) return
     this.out.delete(tool)
     this.checking.delete(tool)
     this.noticed.delete(tool)
@@ -110,7 +115,7 @@ export class ToolSignIns {
   private refusedBy(tool: ToolName, by: RefusedBy): void {
     const first = !this.out.has(tool) && !this.refused.has(tool)
     this.out.add(tool)
-    this.refused.set(tool, { stamp: this.stamps.get(tool) })
+    this.refused.set(tool, { ...this.refused.get(tool), stamp: this.stamps.get(tool) })
     this.tellTerminal(tool, 'signed_out')
     if (first) void this.confirmLost(tool, by, this.now())
   }
@@ -122,7 +127,7 @@ export class ToolSignIns {
     this.checking.delete(tool)
     if (!now) return
     this.stamps.set(tool, now.signInStamp)
-    this.refused.set(tool, { stamp: now.signInStamp })
+    this.refused.set(tool, { stamp: now.signInStamp, ofOneProvider: now.setup.signIn === 'none' })
     if (now.setup.state !== 'ready') return
     if (this.noticed.has(tool) && this.noticed.get(tool) === now.signInStamp) return
     this.noticed.set(tool, now.signInStamp)

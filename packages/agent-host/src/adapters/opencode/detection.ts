@@ -2,7 +2,7 @@ import { errorMessage, type ToolDescriptor, type ToolSetup } from '@cc/protocol'
 import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
 import type { DetectResult } from '../contract.js'
-import { ToolSignIn } from '../core/sign-in.js'
+import { signInFileStamp, ToolSignIn } from '../core/sign-in.js'
 import { keptFor } from '../kept-for.js'
 import { findOpenCode } from './install.js'
 import { OPENCODE_SIGN_IN_WAYS, openCodeSignIn, signedInWays } from './sign-in.js'
@@ -35,7 +35,8 @@ export function openCodeDetection({ name, label }: ToolDescriptor, authFile: str
     if (missing) return { tool: name, installed: false, loggedIn: false, detail: missing, setup: setup.detected({ ...READY, state: 'not_installed' }) }
     const [v, to] = await Promise.all([version(), signedIn()])
     const detail = [v ? `opencode ${v}` : 'opencode', ...(to.length > 0 ? [`signed in to ${to.join(', ')}`] : []), 'run opencode auth login in a terminal to add other providers'].join(' · ')
-    return { tool: name, installed: true, loggedIn: true, detail, setup: setup.detected(READY) }
+    const signInStamp = signInFileStamp(authFile)
+    return { tool: name, installed: true, loggedIn: true, detail, setup: setup.detected(READY), ...(signInStamp === undefined ? {} : { signInStamp }) }
   }
   return { setup, detect, refuseVersion2, version, readVersion, forgetVersion: () => kept.forget() }
 }

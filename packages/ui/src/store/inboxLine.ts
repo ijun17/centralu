@@ -25,12 +25,14 @@ function stopWords(stop: TurnStop, error: string | null | undefined, now: number
 function reasonWords(stop: TurnStop, error: string | null | undefined, now: number): string {
   if (stop.kind === 'error') return `stopped with an error${error ? `: ${error}` : ''}`
   if (stop.kind === 'wait') {
+    if (stop.interruption.reason === 'sign_in') return 'lost its sign-in. It continues when you sign in again'
     const at = stop.interruption.autoContinue?.at
     return at === undefined ? 'lost the network. It continues when the network is back' : `reached its usage limit. It continues ${waitedFor(at, now)}`
   }
   const why = {
     network: 'stopped: the network was lost',
     limit: `stopped at its usage limit${stop.resetAt === undefined ? '' : `, which resets ${waitedFor(stop.resetAt, now)}`}`,
+    sign_in: 'stopped: its sign-in was lost',
     quit: 'stopped because Centralu quit or restarted',
     shutdown: `stopped because ${SHUTDOWN_WORDS}`,
     interrupted: 'was interrupted before it finished',

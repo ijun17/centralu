@@ -14,7 +14,7 @@ export type SessionState = z.infer<typeof SessionState>
 export const SessionActivity = z.enum(['compacting', 'reviewing', 'retrying'])
 
 export const InterruptionReason = z
-  .enum(['network', 'limit', 'quit', 'shutdown', 'interrupted', 'reconnecting'])
+  .enum(['network', 'limit', 'sign_in', 'quit', 'shutdown', 'interrupted', 'reconnecting'])
   .catch('interrupted')
 export type InterruptionReason = z.infer<typeof InterruptionReason>
 

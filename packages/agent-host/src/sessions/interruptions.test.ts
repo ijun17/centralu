@@ -199,6 +199,21 @@ describe('a turn the network stopped (#698)', () => {
     expect(a.claude.handles.get(parent)!.sent).toEqual([])
   })
 
+  it("a child's lost sign-in keeps the reply it owes open too, with no notice (#3484)", async () => {
+    const a = host()
+    wireHostMail(a.mgr, store)
+    const { parent, child } = await parentAndChild(a)
+    const kid = a.claude.handles.get(child)!
+    kid.answer('done')
+    await eventually(() => info(a, child).state !== 'working')
+    a.mgr.events.onEvent({ type: 'state_change', sessionId: child, state: 'working' })
+    a.mgr.events.onEvent({ type: 'error', sessionId: child, error: { code: 'not_logged_in', message: 'Login expired', retryable: false } })
+    expect(info(a, child)).toMatchObject({ state: 'error', interruption: { reason: 'sign_in', detail: 'Login expired' } })
+    await startNoticesRan()
+    expect(taskTo(parent, child).row.settled).toBeNull()
+    expect(noticesTo(parent)).toEqual([])
+  })
+
   it('is kept across a restart, and cleared when the session works again', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
