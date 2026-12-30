@@ -32,12 +32,12 @@ describe('what a recording run does with the person\'s sign-in', () => {
     expect(readdirSync(persons)).toEqual(['auth.json'])
   })
 
-  it('leaves Claude Code on the person\'s own folder, and removes from it only the conversations of the folder the run worked in', () => {
+  it('leaves Claude Code on the person\'s own folder, and removes from it only the conversations of the folder the run worked in', async () => {
     writeFileSync(join(persons, '.credentials.json'), 'token-1')
     const [ran, other] = [join(root, 'ran'), join(root, 'other')]
     for (const cwd of [ran, other]) mkdirSync(join(persons, 'projects', claudeKey(cwd)), { recursive: true })
     claudeOnTheRealFolder()
-    removeClaudeConversations(ran)
+    await removeClaudeConversations(ran)
     expect(process.env.CLAUDE_CONFIG_DIR).toBe(persons)
     expect(process.env.DISABLE_AUTOUPDATER).toBe('1')
     expect(readdirSync(join(persons, 'projects'))).toEqual([claudeKey(other)])

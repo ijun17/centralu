@@ -63,9 +63,11 @@ async function main(): Promise<number> {
   const openCodeConfig = process.env.OPENCODE_CONFIG_CONTENT
   let running: string | null = null
   let failed = 0
-  const stop = () => {
-    if (tool === 'claude' && running) removeClaudeConversations(running)
-    rmSync(data, { recursive: true, force: true })
+  let last: AgentProcess | null = null
+  const stop = async () => {
+    last?.kill('SIGKILL')
+    if (tool === 'claude' && running) await removeClaudeConversations(running)
+    await removeDir(data)
     process.exit(130)
   }
   process.once('SIGINT', stop)
@@ -78,7 +80,6 @@ async function main(): Promise<number> {
       running = cwd
       const raw = keepRaw ? join(keepRaw, scenario.name) : mkdtempSync(join(tmpdir(), 'frames-raw-'))
       process.env.CC_RECORD_FRAMES = raw
-      let last: AgentProcess | null = null
       const spawn = (spec: AgentSpawnSpec) => (last = spawnLocalAgent(tool === 'claude' ? claudeFlags(spec, scenario.drive.settings, data) : tool === 'grok' ? grokAway(spec, data, scenario.drive.signedOut === true) : tool === 'antigravity' ? agyAway(spec, data, scenario.drive.signedOut === true) : spec))
       const adapter = adapterFor(tool, spawn)
       const version = (await adapter.installedVersion?.()) ?? 'unknown'
@@ -118,7 +119,7 @@ async function main(): Promise<number> {
       } finally {
         for (const path of outside) rmSync(path, { recursive: true, force: true })
         await bridge?.close()
-        if (tool === 'claude') removeClaudeConversations(cwd)
+        if (tool === 'claude') await removeClaudeConversations(cwd)
         await removeDir(cwd)
         if (!keepRaw) rmSync(raw, { recursive: true, force: true })
       }
@@ -195,7 +196,7 @@ function foldersLeft(cwd: string, seeded: string[]): string[] {
 }
 
 function adapterFor(tool: string, spawn: (spec: AgentSpawnSpec) => AgentProcess): AgentAdapter {
-  if (tool === 'claude') return new ClaudeAdapter()
+  if (tool === 'claude') return new ClaudeAdapter({ userSettings: false })
   if (tool === 'codex') return new CodexAdapter({ git: runGit })
   return new RecordingAdapter({ grok: grokProfile, antigravity: antigravityProfile }[tool]?.() ?? openCodeProfile(), spawn)
 }

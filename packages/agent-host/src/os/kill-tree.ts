@@ -194,7 +194,7 @@ export function notedGroups(rows: readonly ProcRow[], root: number, known: Noted
 }
 
 export function groupsChanged(known: NotedGroups): boolean {
-  return [...known].some(([g, { left }]) => !answersSignalZero(left ? -g : g))
+  return [...known].some(([g, { left }]) => !answersSignalZero(-g) || (!left && !answersSignalZero(g)))
 }
 
 export async function noteGroups(root: number, known: NotedGroups, platform: NodeJS.Platform = process.platform): Promise<NotedGroups> {

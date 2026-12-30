@@ -78,8 +78,8 @@ export function claudeOnTheRealFolder(): void {
   process.env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false'
 }
 
-export function removeClaudeConversations(cwd: string): void {
-  rmSync(join(claudeConfigDir(), 'projects', claudeKey(cwd)), { recursive: true, force: true })
+export function removeClaudeConversations(cwd: string): Promise<void> {
+  return removeDir(join(claudeConfigDir(), 'projects', claudeKey(cwd)))
 }
 
 export function claudeMcpConfig(parent: string): string {

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S npx tsx
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -136,13 +136,16 @@ async function main(): Promise<number> {
   const data = mkdtempSync(join(tmpdir(), 'frames-data-'))
   let host: ChildProcess | null = null
   const open_: string[] = []
-  const forget = () => {
-    if (toolName === 'claude') for (const dir of open_) removeClaudeConversations(dir)
+  const clear = async () => {
+    for (const dir of open_.splice(0)) {
+      if (toolName === 'claude') await removeClaudeConversations(dir)
+      await removeDir(dir)
+    }
   }
-  const stop = () => {
+  const stop = async () => {
     host?.kill('SIGKILL')
-    forget()
-    for (const dir of [...open_, data]) rmSync(dir, { recursive: true, force: true })
+    await clear()
+    await removeDir(data)
     process.exit(130)
   }
   process.once('SIGINT', stop)
@@ -153,7 +156,7 @@ async function main(): Promise<number> {
       const folder = realpathSync(mkdtempSync(join(tmpdir(), `frames-record-${scenario.name}-`)))
       const raw = keepRaw ? join(keepRaw, scenario.name) : mkdtempSync(join(tmpdir(), 'frames-raw-'))
       mkdirSync(raw, { recursive: true })
-      open_.push(folder, raw)
+      open_.push(folder, ...(keepRaw ? [] : [raw]))
       const other = scenario.otherProject ? realpathSync(mkdtempSync(join(tmpdir(), 'frames-record-other-'))) : null
       if (other) open_.push(other)
       const said = (text: string) => (other ? text.replaceAll('{other}', basename(other)) : text)
@@ -210,11 +213,7 @@ async function main(): Promise<number> {
         host?.kill('SIGTERM')
         await new Promise((r) => setTimeout(r, 1500))
         host?.kill('SIGKILL')
-        forget()
-        await removeDir(folder)
-        for (const dir of open_.splice(2)) await removeDir(dir)
-        open_.length = 0
-        if (!keepRaw) await removeDir(raw)
+        await clear()
       }
     }
   } finally {
