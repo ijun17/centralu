@@ -44,11 +44,11 @@ export function ChooseFolder() {
   return project?.machine ? <RemoteFolderDialog machine={project.machine} project={project} onClose={() => choosing(null)} /> : null
 }
 
-export function ChooseFolderButton({ project }: { project: ProjectInfo }) {
+export function ChooseFolderButton({ project, onChosen }: { project: ProjectInfo; onChosen?: () => void }) {
   const platform = usePlatform()
   const busy = useStore((s) => s.choosingFolder !== null)
   return (
-    <Button size="sm" className="shrink-0" disabled={busy} onClick={() => void chooseFolder(platform, project)} data-testid="choose-folder">
+    <Button size="sm" className="shrink-0" disabled={busy} onClick={() => void chooseFolder(platform, project).then(onChosen)} data-testid="choose-folder">
       Choose folder…
     </Button>
   )
