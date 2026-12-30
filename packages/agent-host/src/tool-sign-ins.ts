@@ -115,7 +115,7 @@ export class ToolSignIns {
   private refusedBy(tool: ToolName, by: RefusedBy): void {
     const first = !this.out.has(tool) && !this.refused.has(tool)
     this.out.add(tool)
-    this.refused.set(tool, { stamp: this.stamps.get(tool) })
+    this.refused.set(tool, { ...this.refused.get(tool), stamp: this.stamps.get(tool) })
     this.tellTerminal(tool, 'signed_out')
     if (first) void this.confirmLost(tool, by, this.now())
   }

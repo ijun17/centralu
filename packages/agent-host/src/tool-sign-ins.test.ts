@@ -146,6 +146,7 @@ describe('a sign-in that stops working (#2903)', () => {
     expect(await s.signedInAgain('opencode')).toBe(false)
     expect(s.detected('opencode', disk.setup, 'one')).toEqual(disk.setup)
     expect(await s.signedOut('o1')).toBeNull()
+    s.observe(signedOut('o3'))
     s.observe({ type: 'turn_complete', sessionId: 'o2' })
     s.usageRead('opencode', 'read')
     expect(await s.signedInAgain('opencode')).toBe(false)
