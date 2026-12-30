@@ -80,7 +80,7 @@ export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: Sessi
     start: s.start ?? missing('start'),
     callerRefusal: s.callerRefusal ?? (() => null),
     stop: s.stop ?? missing('stop'),
-    worktreeLosses: s.worktreeLosses ?? (async () => null),
+    worktreeStatus: s.worktreeStatus ?? (async () => null),
     archive: s.archive ?? missing('archive'),
     updateSettings: s.updateSettings ?? missing('updateSettings'),
     compact: s.compact ?? missing('compact'),

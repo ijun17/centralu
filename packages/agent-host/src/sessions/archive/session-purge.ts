@@ -39,7 +39,9 @@ export class SessionPurge {
       const end = await folders.end(cwd, record.removeWorktree ? 'delete' : undefined)
       const made = folders.madeFor(cwd)
       if (end?.folder === 'stayed' && made && !folders.inUse(made)) {
-        throw rpcError(`The worktree at ${made.checkout} was not deleted: ${end.reason}. The session stays in the session archive, where “Delete worktree…” deletes the worktree with everything in it.`)
+        const at = await folders.status(sessionId).catch(() => null)
+        const way = at && !at.stays ? ', where “Delete worktree…” deletes the worktree with everything in it' : ''
+        throw rpcError(`The worktree at ${made.checkout} was not deleted: ${end.reason}. The session stays in the session archive${way}.`)
       }
       await this.removeConversation(s, cwd)
       const recoveryRemoval = await this.own().worktree.stageWorktreeRecoveryRemoval(sessionId)

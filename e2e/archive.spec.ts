@@ -305,9 +305,9 @@ test('a ticked box whose dialog showed nothing to lose asks for no more than tha
 
 test('a worktree somebody else works in has no box, only who', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
-  const id = await worktreeSession(page, 'shared', { mockWorktree: { stays: '“helper” works in it' } })
+  const id = await worktreeSession(page, 'shared', { mockWorktree: { stays: 'it is in use by “helper”' } })
   await openArchiveDialog(page, id)
-  await expect(page.getByTestId('worktree-stays')).toHaveText('The worktree stays: “helper” works in it.')
+  await expect(page.getByTestId('worktree-stays')).toHaveText('The worktree stays: it is in use by “helper”.')
   await expect(page.getByTestId('delete-worktree-toggle')).toHaveCount(0)
 })
 

@@ -110,7 +110,7 @@ describe('a removal of a worktree folder (#3206)', () => {
     const answer = await hanging(() => startIn(s.worktree!.path))
     await archive(s, { worktree: 'keep' })
 
-    await expect(onBranch('taken')).rejects.toThrow('which has "New session" working in it. Nothing was removed: start on another branch.')
+    await expect(onBranch('taken')).rejects.toThrow('which is in use by “New session”. Nothing was removed: start on another branch.')
     expect(existsSync(join(s.worktree!.path, 'a.txt'))).toBe(true)
     await answer()
   })
@@ -120,7 +120,7 @@ describe('a removal of a worktree folder (#3206)', () => {
     for (const name of ['one', 'two']) wtMgr.sessionSettings.rename((await startIn(s.worktree!.path)).id, name)
     await markedByAnEarlierBuild(s)
 
-    expect(await wtRpc('trash.deleteWorktree', { sessionId: s.id })).toEqual({ ok: true, folder: 'stayed', reason: '“one”, “two” work in it' })
+    expect(await wtRpc('trash.deleteWorktree', { sessionId: s.id })).toEqual({ ok: true, folder: 'stayed', reason: 'it is in use by “one”, “two”' })
   })
 
   const removals: [string, () => Promise<{ folder: () => string; remove: () => Promise<unknown>; host?: TestHost }>][] = [
@@ -246,7 +246,7 @@ describe('a removal of a worktree folder (#3206)', () => {
     await helperIn(path)
     fail(new Error('no login'))
 
-    expect(await starting).toMatchObject({ data: { step: 'start', cause: 'no login', left: [{ what: 'worktree', name: path, cause: 'it has "helper" working in it' }] } })
+    expect(await starting).toMatchObject({ data: { step: 'start', cause: 'no login', left: [{ what: 'worktree', name: path, cause: 'it is in use by “helper”' }] } })
     expect(readFileSync(join(path, 'unsaved.txt'), 'utf8')).toBe('only here\n')
     expect(git(path, 'status', '--porcelain')).toBe('?? unsaved.txt')
   })

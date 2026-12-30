@@ -1,0 +1,4 @@
+{
+  "bytes": 1000,
+  "reason": "The viewer's search names the session's folder, and the message for a project folder that stayed names its path (#3487, #3494). Some tens of bytes by reading the diff. No dependency."
+}

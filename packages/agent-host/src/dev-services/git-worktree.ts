@@ -201,27 +201,34 @@ export async function gitValidBranchName(name: string): Promise<boolean> {
   }
 }
 
-export async function gitWorktreeRemove(
-  repoCwd: string,
-  path: string,
-  { unlocked = false, worktreeRoot, leftoverOnly = false, resumable = false, recheck, remove }: { unlocked?: boolean; worktreeRoot?: string; leftoverOnly?: boolean; resumable?: boolean; recheck?: () => Promise<unknown>; remove?: () => Promise<void> } = {},
-): Promise<void> {
+type Removable = { unlocked?: boolean; worktreeRoot?: string; leftoverOnly?: boolean }
+
+export async function worktreeToRemove(repoCwd: string, path: string, { unlocked = false, worktreeRoot, leftoverOnly = false }: Removable = {}): Promise<WorktreeEntry | undefined> {
   if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${path} is a link, not a worktree; nothing was removed`)
   const { paths } = realOs()
   const list = await Promise.all((await gitWorktreeList(repoCwd)).map(async (w) => ({ ...w, real: await canonicalPathLater(w.path) })))
   const real = await canonicalPathLater(path)
   const root = worktreeRoot === undefined ? null : await canonicalPathLater(worktreeRoot)
   const entry = list.find((w) => paths.key(w.real) === paths.key(real))
-  if (entry?.main) throw new Error(`${path} is the project's own folder, not a worktree`)
+  if (entry?.main) throw new Error(`${path} is a repository of its own, not a worktree`)
   if (entry && leftoverOnly) throw new Error(`git still lists ${path} as a worktree of ${repoCwd}; nothing was removed (git worktree remove takes it if it is not wanted)`)
   if (entry?.locked && !unlocked) throw new Error(`${path} is a locked worktree; unlock it first`)
   const below = (top: string, p: string) => paths.key(top) !== paths.key(p) && paths.inside(top, p)
   const held = list.find((w) => w !== entry && below(real, w.real))
-  if (held) throw new Error(`${path} holds ${held.path}, which git lists as a checkout; nothing was removed`)
+  if (held) throw new Error(`${path} holds ${held.path}, which git lists as a checkout`)
   const leftover = root !== null && below(root, real) && relative(root, real).split(sep).length === 2
   if (!entry && (list.length === 0 || !leftover || existsSync(join(path, '.git')) || list.some((w) => below(w.real, real)))) {
     throw new Error(`${path} is not a worktree of ${repoCwd}`)
   }
+  return entry
+}
+
+export async function gitWorktreeRemove(
+  repoCwd: string,
+  path: string,
+  { resumable = false, recheck, remove, ...removable }: Removable & { resumable?: boolean; recheck?: () => Promise<unknown>; remove?: () => Promise<void> } = {},
+): Promise<void> {
+  const entry = await worktreeToRemove(repoCwd, path, removable)
   if (remove) await remove()
   else {
     await (resumable ? removeWhileGitCanTell(path, recheck) : removeData(path)).catch((e: Error) => {
