@@ -5,7 +5,7 @@ import { forgetSessions } from './sessionList.js'
 import { coalescedRead } from './single-flight.js'
 import { machinesHoldingMirror } from './machines.js'
 import { inOrder, omitKey, stillInOrder } from './patch.js'
-import { machineNameOf } from './names.js'
+import { machineNameOf, worksInProjectFolder } from './names.js'
 import { sessionOnScreen } from './screens.js'
 
 const PROJECT_SETTING_KEYS = ['path', 'name', 'trusted', 'commands', 'worktreeSetup', 'worktreeManager', 'defaultTool', 'defaultModels'] as const satisfies readonly (keyof ProjectInfo)[]
@@ -59,7 +59,7 @@ function applyProjects({ list, began }: { list: ProjectInfo[]; began: number }, 
   for (const { id, path } of Object.values(get().projects)) {
     if (!before[id] || before[id]?.path === path) continue
     get().refreshProjectGit(id)
-    if (before[id]?.folderMissing) for (const x of Object.values(get().sessions)) if (x.projectId === id && !x.worktree && sessionOnScreen(get(), x.id)) void get().wake(x.id)
+    if (before[id]?.folderMissing) for (const x of Object.values(get().sessions)) if (x.projectId === id && worksInProjectFolder(x, before[id]) && sessionOnScreen(get(), x.id)) void get().wake(x.id)
   }
   return again
 }

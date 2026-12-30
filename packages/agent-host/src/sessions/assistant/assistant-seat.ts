@@ -6,12 +6,11 @@ import type { HostValues, SessionCore } from '../session-core.js'
 
 export type AssistantSeatHost = Pick<SessionCore, 'meta' | 'store'> & Pick<HostValues, 'linkedReader'> & { readonly sessionTexts: SessionTexts }
 
-export type SeatTarget = { ok: true; target: SessionInfo } | { ok: false; refused: { why: 'self' | 'remote' } | { why: 'unknown'; id: string; hint: string } }
+export type SeatTarget = { ok: true; target: SessionInfo } | { ok: false; refused: { why: 'self' } | { why: 'unknown'; id: string; hint: string } }
 
 export function seatTarget(host: AssistantSeatHost, assistantId: string, id: string): SeatTarget {
   if (id === assistantId) return { ok: false, refused: { why: 'self' } }
-  if (host.linkedReader()?.machineOf(id)) return { ok: false, refused: { why: 'remote' } }
-  const target = host.meta.get(id)
+  const target = host.meta.get(id) ?? host.linkedReader()?.sessionRow(id)
   if (!target || !readable(target)) return { ok: false, refused: { why: 'unknown', id, hint: staleSessionHint(host, id, readable, () => true, 'act') } }
   return { ok: true, target }
 }

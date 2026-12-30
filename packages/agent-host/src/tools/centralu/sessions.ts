@@ -8,6 +8,7 @@ import { call } from '../../kernel/call-shape.js'
 import { sessionLabel, shortId } from '../../kernel/session-ref.js'
 import { flowAnswer, command } from './command.js'
 import { handoffRefused } from '../handoff-texts.js'
+import { acrossRefused } from '../remote-texts.js'
 import { NO_WINDOW, notListed, notPlain, unreachableNow } from './words.js'
 
 const SESSION_ID = z.string().describe(`The session's id, as ${call('sessions', 'find')} gives it.`)
@@ -55,8 +56,9 @@ export const SESSIONS = [
       return {
         text:
           `Handed off ${sessionLabel({ id: r.from, name: r.sessionName })} to a fresh ${r.tool} session ${shortId(r.sessionId)} of the same name, ` +
-          `starting from a note built from the record (${trustedJsonText(r.path)}). ` +
-          "The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.",
+          `starting from a note built from the record${r.path ? ` (${trustedJsonText(r.path)})` : ''}. ` +
+          "The sessions the original started are now the new session's children, and the Centralu mini apps it reached go with it (one it was allowed only once does not: the note says so). The original stays." +
+          (r.unsent ? ` Your instructions did not reach it: ${acrossRefused(r.unsent)}` : ''),
       }
     },
   }),

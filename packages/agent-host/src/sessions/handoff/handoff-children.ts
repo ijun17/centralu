@@ -33,7 +33,9 @@ export class HandoffChildren {
       const text = this.host.sessionTexts.originalTold({ handedOffBy: handedOffBy ?? null, heir: { name: heir.name, id: to }, moved })
       if (text) this.own().events.onEvent({ type: 'notice', sessionId: from, level: 'info', from: 'Centralu', label: 'handoff', text })
     }
-    const remote = this.own().remote.remoteAgents.moveCaller(from, to)
+    const { remoteAgents } = this.own().remote
+    const linked = remoteAgents.childrenOf(from)
+    const remote = remoteAgents.moveCaller(from, to)
     const removed = scope === 'removed' || scope === 'reset'
     const stateOf = (s: SessionInfo): MovedState => {
       const card = busyWith(s)
@@ -55,6 +57,10 @@ export class HandoffChildren {
       const folded = state === 'finished' && can === 'stop'
       moved.push({ handle: id, name: this.nameOf(id), state, can, ...(project !== undefined ? { project } : {}), ...(folded ? { folded: true } : {}) })
     }
+    for (const s of linked) {
+      const state = stateOf(s)
+      moved.push({ handle: s.id, name: s.name, state, can: 'stop', ...(state === 'finished' ? { folded: true } : {}) })
+    }
     const mailChildren = [...sessions, ...remote]
     const mailWhich = scope === 'kept' ? (mailChildren.length ? { senders: mailChildren } : null) : 'all'
     let threads: HandedOverMessage[] = []
@@ -72,7 +78,6 @@ export class HandoffChildren {
       tellOriginal()
       return []
     }
-    const childCount = moved.length
     moved.push(...threads.map(movedMessage))
     if (!moved.length) {
       tellOriginal()
@@ -86,7 +91,7 @@ export class HandoffChildren {
       this.host.writeSession(s, { ...(s.askedBy === from ? { askedBy: to } : {}), ...(s.parentSessionId === from ? { parentSessionId: to } : {}) })
       this.host.emit({ type: 'session_owner', sessionId: id, askedBy: s.askedBy ?? null, parentSessionId: s.parentSessionId ?? null })
     }
-    if (childCount) this.own().children.children.moveOwner(from, to, sessions)
+    if (sessions.length) this.own().children.children.moveOwner(from, to, sessions)
     if (removed) {
       const fact = { original: { name: original.name, id: from }, moved }
       this.own().events.onEvent({

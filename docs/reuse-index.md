@@ -57,7 +57,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `goalStatusWords` | `(status: string): string` | entities/sessions.ts |
 | `gridWithSuccessor` | `(panels: readonly GridPanel[], from: string, to: string): GridPanel[] \| null` | entities/grid.ts |
 | `handledMethodName` | `(method: string): string` | miniapp-names.ts |
-| `handoffBar` | `(s: Pick<SessionInfo, 'kind' \| 'projectId' \| 'appId' \| 'worktree'>): 'notOrdinary' \| 'worktree' \| null` | handoff.ts |
+| `handoffBar` | `(s: Pick<SessionInfo, 'kind' \| 'projectId' \| 'appId'>): 'notOrdinary' \| null` | handoff.ts |
 | `handoffOpening` | `(predecessor: string, note: string, path: string, extra?: { from: string; text: string }): string` | handoff.ts |
 | `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string }` | handoff.ts |
 | `importedSessionIds` | `(sessions: Iterable<{ id: string; tool: string; importedFrom?: string \| null; externalId?: string \| null }>, tool: string): Map<string, string>` | commands/sessions.ts |

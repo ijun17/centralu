@@ -1,4 +1,4 @@
-import type { SessionArchive } from '../sub-modules.js'
+import type { SessionArchive, SessionRemote } from '../sub-modules.js'
 import type { SessionCore, SessionTable } from '../session-core.js'
 import { handoffNotePath, sweepHandoffNotes, writeHandoffNote } from './handoff-note-files.js'
 import { noteSeat } from '../session-facts.js'
@@ -11,6 +11,7 @@ export type HandoffNotesHost = Pick<SessionCore, 'meta' | 'store'> & Pick<Sessio
 
 export type HandoffNotesOwn = {
   readonly archive: Pick<SessionArchive, 'trash'>
+  readonly remote: Pick<SessionRemote, 'remoteAgents'>
 }
 
 export class HandoffNotes {
@@ -60,8 +61,8 @@ export class HandoffNotes {
         previousNote = null
       }
     }
-    const children: RecordChild[] = [...this.host.meta.values()]
-      .filter((s) => s.id !== sessionId && (s.askedBy === sessionId || s.parentSessionId === sessionId))
+    const here = [...this.host.meta.values()].filter((s) => s.id !== sessionId && (s.askedBy === sessionId || s.parentSessionId === sessionId))
+    const children: RecordChild[] = [...here, ...this.own().remote.remoteAgents.childrenOf(sessionId)]
       .map((s) => {
         const look = agentLook(s)
         return { id: s.id, name: s.name, state: look === 'waiting' ? 'waiting for the person' : look }

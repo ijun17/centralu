@@ -209,22 +209,16 @@ describe('handing off and starting fresh', () => {
     expect(mock.handoffNotes.get(pathB)).toContain('mock record for ho-b')
   })
 
-  it('filters out worktree sessions — a worktree\'s lifetime is bound to its session', async () => {
+  it('hands off a session in a worktree too', async () => {
     const mock = new MockPlatform()
-    const proj = await trustedProject(mock,'/tmp/ho3')
-    mock.heldSessions.set(
-      'ho-s3',
-      sessionInfo('ho-s3', { projectId: proj.id, worktree: { path: '/tmp/wt', branch: 'centralu/x' } }),
-    )
+    const proj = await trustedProject(mock, '/tmp/ho3')
+    mock.heldSessions.set('ho-s3', sessionInfo('ho-s3', { projectId: proj.id, worktree: { path: '/tmp/wt', branch: 'centralu/x' } }))
     await useStore.getState().attach(mock)
     const asked = vi.spyOn(mock.agents, 'handoff')
 
     await useStore.getState().handoffSession('ho-s3', { tool: 'claude', deleteOld: false })
 
-    expect(asked).not.toHaveBeenCalled()
-    expect(mock.heldSessions.has('ho-s3')).toBe(true)
-    expect((useStore.getState().chat['ho-s3'] ?? []).length).toBe(0)
-    expect(useStore.getState().toast).toMatch(/Worktree sessions/)
+    expect(asked).toHaveBeenCalledWith({ sessionId: 'ho-s3', tool: 'claude', deleteOld: false })
   })
 })
 

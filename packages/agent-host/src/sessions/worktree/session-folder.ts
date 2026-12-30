@@ -67,11 +67,11 @@ export class SessionFolders {
       })
   }
 
-  async endUnowned(folder: string): Promise<void> {
+  async endUnowned(folder: string, choice?: WorktreeChoice): Promise<void> {
     try {
       const made = this.madeFor(folder)
       const owned = made && this.d.host.store.sessions.folders().some((s) => s.id === made.id || s.projectId === made.id || realOs().paths.inside(made.path, s.cwd ?? s.worktree ?? ''))
-      if (!owned) await this.end(folder, undefined)
+      if (!owned) await this.end(folder, choice)
     } catch (e) {
       console.error(`[worktree] ${folder} stays, whether a session has it could not be read: ${errorMessage(e)}`)
     }

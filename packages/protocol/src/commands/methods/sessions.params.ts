@@ -59,6 +59,7 @@ export const sessionsParams = {
     sessionId: SessionId,
     tool: ToolName,
     deleteOld: z.boolean().default(false),
+    by: z.enum(['assistant']).optional(),
   }),
   'agents.autoCompact': z.object({ sessionId: SessionId }),
   'agents.worktreeStatus': z.object({ sessionId: SessionId }),

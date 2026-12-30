@@ -50,7 +50,7 @@ One session = one agent process (Claude Code, Codex or another coding agent).
   conversation, and the new session starts from
   that note. You can choose the receiving tool. The dialog archives the original session after the
   handoff by default; a checkbox keeps it instead. The Assistant can hand a session off too
-  (its handoff_session command); the original stays. A worktree session cannot be handed off yet.
+  (its handoff_session command); the original stays.
 - Archiving: session's ⋯ → Archive session…. The session leaves the sidebar and goes to the session
   archive (Settings → Archive), where the person can read it or delete it for good.
   A dialog asks first, for every session, and also asks whether deleting it for good should delete the

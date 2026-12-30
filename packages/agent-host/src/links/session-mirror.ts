@@ -1,4 +1,4 @@
-import { applySessionState, HostSessionRow, isAssistantOrCoordinator, LiveStateFields, nextStateFor, NormalizedEvent, SessionInfo } from '@cc/protocol'
+import { applyBackgroundTasks, applySessionState, HostSessionRow, isAssistantOrCoordinator, LiveStateFields, nextStateFor, NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
 import type { HeadersMirror, SessionPatch } from './link-deps.js'
 
@@ -91,7 +91,12 @@ export class SessionMirror {
 
   private followState(sid: string, raw: Record<string, unknown>): void {
     const e = NormalizedEvent.safeParse(raw)
-    if (!e.success || (nextStateFor(e.data) === null && e.data.type !== 'activity')) return
+    if (!e.success) return
+    if (e.data.type === 'background_tasks') {
+      const row = SessionInfo.pick({ backgroundTasks: true }).safeParse(this.mirror.session(this.id, sid))
+      return this.mirror.patchSession(this.id, sid, { backgroundTasks: applyBackgroundTasks(row.data?.backgroundTasks ?? [], e.data) })
+    }
+    if (nextStateFor(e.data) === null && e.data.type !== 'activity') return
     const live = FollowedFields.safeParse(this.mirror.session(this.id, sid))
     if (!live.success) return
     const now = Date.now()

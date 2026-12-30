@@ -5,10 +5,9 @@ import type { ToolName } from './entities.js'
 
 export const HANDOFF_FROM_ELSEWHERE = 'A handoff comes from a live session of the same project'
 
-export function handoffBar(s: Pick<SessionInfo, 'kind' | 'projectId' | 'appId' | 'worktree'>): 'notOrdinary' | 'worktree' | null {
+export function handoffBar(s: Pick<SessionInfo, 'kind' | 'projectId' | 'appId'>): 'notOrdinary' | null {
   const appOwned = !!s.appId && !RESERVED_APP_IDS.includes(s.appId)
-  if (s.kind !== 'worker' || !s.projectId || appOwned) return 'notOrdinary'
-  return s.worktree ? 'worktree' : null
+  return s.kind !== 'worker' || !s.projectId || appOwned ? 'notOrdinary' : null
 }
 
 export const SUMMARY_FIRST = 'Reply first with a short summary of your understanding of the current state'

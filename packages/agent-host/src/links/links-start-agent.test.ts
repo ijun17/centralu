@@ -118,7 +118,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const head = execFileSync('git', ['-C', path, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim()
     expect(r.notice).toContain(`branch ${branch} from `)
     expect(r.notice).toContain(` at ${head}`)
-    expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)?.worktree).toBeFalsy()
+    expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ name: 'say hello', worktree: { path, branch } })
   })
 
   it('archives it on its machine as a local archive does, and its place goes there once nothing in it is unsaved', async () => {
@@ -317,13 +317,13 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect([remote.mgr.table.listSessions(), records()]).toEqual([[], []])
   })
 
-  it('keeps the place of a start that failed when its setup wrote a file git would lose', async () => {
+  it('leaves no place of a start that failed after its setup wrote files, as a worktree here', async () => {
     const { hub, remote, remoteStore, start, cloned } = await rig()
     hub.store.projects.setWorktreeSetup('p-hub', { command: 'echo ran > setup.txt', copyFiles: [] })
     remote.adapters.get('claude')!.createSession = async () => Promise.reject(new Error('the program ended at once'))
     expect(await start()).toEqual({ ok: false, error: expect.stringContaining('the program ended at once') })
-    expect(readFileSync(join(cloned[0]!, 'setup.txt'), 'utf8').trim()).toBe('ran')
-    expect(remoteStore.projects.listProjects()).toHaveLength(3)
+    expect(cloned).toHaveLength(1)
+    expect([existsSync(cloned[0]!), remoteStore.projects.listProjects().length]).toEqual([false, 2])
   })
 
   it("counts the child's level from the caller's, so the level limit holds across computers", async () => {
@@ -419,5 +419,172 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(taskOf(child.id)).toMatchObject({ kind: 'message', needsReply: true, body: 'say hello' })
     expect(await start({ task: 'once more' })).toMatchObject({ ok: true })
     expect(card()).toBeFalsy()
+  })
+
+  const gitIn = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' }).trim()
+
+  it("tells the pull request and the merge of a place's branch, and does not take its first commit for a merge", async () => {
+    const { remote, hub, start, childOf } = await rig()
+    const r = await start()
+    const child = childOf(r)
+    const place = child.worktree!.path
+    expect(child.worktree!.base).toBe(gitIn(place, 'rev-parse', 'HEAD'))
+    gitIn(place, 'commit', '-q', '--allow-empty', '-m', 'work')
+    let pr: { number: number; state: 'open' | 'merged'; url: string } | null = null
+    remote.mgr.merges.prLookup = async () => pr
+    remote.mgr.merges.prPollMs = 0
+    const shown = async () => {
+      await remote.mgr.merges.refreshMergedWorktrees(child.projectId!)
+      const { worktreeMerged, worktreePr } = childOf(r)
+      return [worktreeMerged, worktreePr?.state]
+    }
+    expect(await shown()).toEqual([false, undefined])
+    pr = { number: 7, state: 'open', url: 'https://github.com/me/app/pull/7' }
+    expect(await shown()).toEqual([false, 'open'])
+    pr = { ...pr, state: 'merged' }
+    expect(await shown()).toEqual([true, 'merged'])
+    const u = await ui(hub.port)
+    const row = (await u.call('sessions.list')).find((s: { id: string }) => s.id === `m1.${child.id}`)
+    expect(row).toMatchObject({ worktreeMerged: true, worktreePr: { number: 7, state: 'merged' } })
+  })
+
+  it("starts a place's own child with a worktree from the branch of its parent, as a child here", async () => {
+    const { remote, start, childOf } = await rig()
+    remote.mgr.preferences.store.setUiPreferences({ agentDepth: 2 })
+    const parent = childOf(await start())
+    gitIn(parent.worktree!.path, 'commit', '-q', '--allow-empty', '-m', 'only in the place')
+    const r = await remote.mgr.sessions.start(parent.id, { task: 'go deeper', worktree: true })
+    if (r.state !== 'started') throw new Error(JSON.stringify(r))
+    const { worktree } = remote.mgr.table.listSessions().find((s) => s.id === r.session.id)!
+    expect(gitIn(worktree!.path, 'log', '-1', '--format=%s')).toBe('only in the place')
+  })
+
+  it('keeps an idle parent awake while its child there is in a turn, and not for one that cannot be reached', async () => {
+    const { remote, hub, start, childOf } = await rig()
+    const r = await start({ task: 'a long job' })
+    if (!r.ok) throw new Error(r.error)
+    const waits = () => hub.mgr.processes.waitsOn('h1')
+    await eventually(() => waits().includes(r.sessionId))
+    remote.mgr.inputs.interrupt(childOf(r).id)
+    await eventually(() => waits().length === 0)
+    await start({ task: 'a question about this' })
+    await eventually(() => waits().length === 1)
+    await hub.links.disconnect('m1')
+    await eventually(() => waits().length === 0)
+  })
+
+  it('lists its children there with their state when it is handed off, and they follow the new session', async () => {
+    const { hub, start, records } = await rig()
+    const working = await start({ task: 'a long job' })
+    const asking = await start({ task: 'a question about this' })
+    const done = await start()
+    if (!working.ok || !asking.ok || !done.ok) throw new Error('not started')
+    const row = (id: string) => hub.mgr.late.reader.peek()!.sessionRow(id)
+    await eventually(() => row(working.sessionId)?.state === 'working' && !!row(asking.sessionId)?.pendingQuestions.length && row(done.sessionId)?.state === 'waiting_input')
+    const heir = await hub.mgr.handoffs.handoffFlow.forWindow('h1', { tool: 'claude', deleteOld: false }, false)
+    const { note } = hub.store.messages.loadMessages(heir.id, 50).map((m) => m.payload as { type?: string; note?: string }).find((p) => p.type === 'handoff')!
+    expect(note).toContain(`- "a long job on Remote box" — working — handle: ${working.sessionId}.`)
+    expect(note).toContain(`- "a question about this on Remote box" — waiting on a question — handle: ${asking.sessionId}.`)
+    expect(note).toContain('- 1 finished session — finished.')
+    expect(note).toContain(`- "a long job on Remote box" — working — id: ${working.sessionId}`)
+    expect(records().map((x) => x.callerId)).toEqual([heir.id, heir.id, heir.id])
+  })
+
+  it('hands a child there off in its own clone, and the new session keeps the parent here, which one this computer did not start never gets', async () => {
+    const { remote, hub, start, childOf, records } = await rig()
+    const u = await ui(hub.port)
+    const r = await start()
+    const child = childOf(r)
+    const { heir } = await u.call('agents.handoff', { sessionId: `m1.${child.id}`, tool: 'claude' })
+    const there = remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === heir.id)!
+    expect(there).toMatchObject({ projectId: child.projectId, folder: child.folder, worktree: child.worktree, startedFromHub: true, level: 2 })
+    await eventually(() => records().length === 2)
+    expect(records()).toMatchObject([{ sessionId: `m1.${child.id}`, callerId: 'h1' }, { sessionId: heir.id, callerId: 'h1' }])
+    hub.mgr.remote.linkedHost.observeLinked({ type: 'handoff', sessionId: heir.id, fromSessionId: 'm1.own' })
+    expect(records()).toHaveLength(2)
+    expect((await u.call('sessions.list')).find((s: { id: string }) => s.id === heir.id)).toMatchObject({ askedBy: 'h1' })
+    expect(hub.mgr.remote.linkedHost.remoteAgentParent(heir.id)).toBe('h1')
+    const toParent = (id: string) => remote.mail!.across.send(id, { to: 'parent', text: 'The parser is done.', needsReply: false })
+    expect(await toParent(there.id)).toEqual(await toParent(child.id))
+  })
+
+  it('leaves the new session of a child in another project there without a parent, as here', async () => {
+    const { hub, start, childOf, records } = await rig()
+    const u = await ui(hub.port)
+    const child = childOf(await start({ machine: undefined, project: 'm1.p-app' }))
+    expect(child).toMatchObject({ projectId: 'p-app', startedFromHub: true })
+    const { heir } = await u.call('agents.handoff', { sessionId: `m1.${child.id}`, tool: 'claude' })
+    await eventually(() => hub.mgr.late.reader.peek()!.sessionRow(heir.id) !== null)
+    expect(records()).toMatchObject([{ sessionId: `m1.${child.id}` }])
+  })
+
+  describe('handed off by the Assistant here', () => {
+    async function assistantRig() {
+      const at = await rig()
+      const orch = (await at.hub.mgr.assistantSlot.assistant()).id
+      const handoff = (sessionId: string, more: Record<string, unknown> = {}) => at.hub.mgr.assistantSlot.runCentraluTool(orch, 'centralu', { action: 'handoff_session', args: { sessionId, ...more } })
+      const r = await at.start()
+      if (!r.ok) throw new Error(r.error)
+      const row = () => at.hub.mgr.late.reader.peek()!.sessionRow(r.sessionId)
+      await eventually(() => row()?.state === 'waiting_input')
+      return { ...at, handoff, child: at.childOf(r), linkedId: r.sessionId, row }
+    }
+
+    it('goes as one here: the original is told and stays, and nothing counts as the choice of the person', async () => {
+      const { remote, remoteStore, handoff, child, linkedId, noticesOf } = await assistantRig()
+      const said = await handoff(linkedId, { tool: 'codex', instructions: 'Finish the parser, then stop.' })
+      expect(said.isError, said.text).toBeFalsy()
+      expect(said.text).toMatch(/^Handed off "say hello" \(m1\.[0-9a-f]{8}\) to a fresh codex session m1\.[0-9a-f]{8} of the same name, starting from a note built from the record \(".*handoff.*"\)\./)
+      const [original, heir] = remote.mgr.table.listSessions().filter((s) => s.projectId === child.projectId).sort((a) => (a.id === child.id ? -1 : 1))
+      expect(original!.id).toBe(child.id)
+      expect(heir).toMatchObject({ tool: 'codex', name: 'say hello', folder: child.folder })
+      expect(heir!.starred).toBeFalsy()
+      expect(remoteStore.projects.listProjects().find((p) => p.id === child.projectId)!.defaultTool).not.toBe('codex')
+      expect(JSON.stringify(remoteStore.messages.loadMessages(child.id, 50))).toContain(`handed this session off to a fresh codex session [${heir!.id}]`)
+      expect(noticesOf(heir!.id)).toContain('Finish the parser, then stop.')
+    })
+
+    it('is refused for a session in a turn or with background work, as here, and starts nothing', async () => {
+      const { remote, handoff, child, linkedId, row } = await assistantRig()
+      const count = () => remote.mgr.table.listSessions().length
+      remote.mgr.events.onEvent({ type: 'background_tasks', sessionId: child.id, live: [{ id: 'b1', kind: 'shell', description: 'build', status: 'running' }] })
+      await eventually(() => row()?.backgroundTasks.length === 1)
+      expect(await handoff(linkedId)).toMatchObject({ isError: true, text: expect.stringContaining('"say hello" has background work still running, so nothing was handed off.') })
+      remote.mgr.events.onEvent({ type: 'background_tasks', sessionId: child.id, live: [] })
+      await eventually(() => row()?.backgroundTasks.length === 0)
+      await remote.mgr.inputs.send(child.id, 'a long job')
+      await eventually(() => row()?.state === 'working')
+      expect(await handoff(linkedId)).toMatchObject({ isError: true, text: expect.stringContaining('"say hello" is mid-turn (working), so nothing was handed off.') })
+      expect(count()).toBe(1)
+    })
+
+    it('says that its computer cannot be reached', async () => {
+      const { remote, handoff, linkedId, hub } = await assistantRig()
+      await remote.close()
+      await eventually(() => status(hub) !== 'connected')
+      expect(await handoff(linkedId)).toMatchObject({ isError: true, text: expect.stringMatching(/^Remote box /) })
+    })
+
+    it('gives the reason its computer refused with', async () => {
+      const { remote, handoff, linkedId } = await assistantRig()
+      remote.adapters.get('codex')!.detect = async () => ({ tool: 'codex', installed: true, loggedIn: false, detail: 'Not signed in' })
+      const said = await handoff(linkedId, { tool: 'codex' })
+      expect(said).toMatchObject({ isError: true, text: expect.stringContaining('codex cannot start a session here: Not signed in') })
+      expect(remote.mgr.table.listSessions()).toHaveLength(1)
+    })
+
+    it('does not say that nothing was done when the link dropped before the answer', async () => {
+      const { remote, hub, handoff, linkedId } = await assistantRig()
+      const flow = remote.mgr.handoffs.handoffFlow
+      let asked = false
+      flow.forHubsAssistant = () => ((asked = true), new Promise(() => {}))
+      const said = handoff(linkedId)
+      await eventually(() => asked)
+      await hub.links.disconnect('m1')
+      const { text, isError } = await said
+      expect(isError).toBe(true)
+      expect(text).toContain('whether it was done there is not known')
+      expect(text).not.toContain('Nothing was handed off')
+    })
   })
 })

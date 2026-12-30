@@ -3,6 +3,7 @@ import type { SessionSummary } from '@cc/core'
 import { CONTINUE_WORDS, continuable, turnStop, type CardFacts, type Interruption, type SessionState, type ToolName, type TurnStop } from '@cc/protocol/client'
 import { lastTurnRefusedModel, useStore, type AppState } from '../../store/store.js'
 import { isFolderMissing, useMachineName, useToolMeta } from '../../store/selectors.js'
+import { worksInProjectFolder } from '../../store/names.js'
 import { handoffBarred } from '../../store/sessions/handoff.js'
 import { turnStopLabel } from '../../components/primitives.jsx'
 import { useNowUntil } from '../../app/useLabelNow.js'
@@ -21,7 +22,7 @@ export type AsleepNote = 'waking' | 'project' | 'folder' | 'conversation' | 'fai
 
 function asleepNote(s: AppState, session: NotedSession): AsleepNote | null {
   if (s.resuming[session.id]) return 'waking'
-  if (!session.worktree && isFolderMissing(s, session.projectId)) return 'project'
+  if (worksInProjectFolder(session, s.projects[session.projectId ?? '']) && isFolderMissing(s, session.projectId)) return 'project'
   const error = s.wakeError[session.id]
   return error?.reason ? (error.cannotOpen ?? 'failed') : null
 }
@@ -125,7 +126,9 @@ function asleepWords(kind: AsleepNote, session: SessionSummary, tool: string, ba
     case 'project':
       return ["This project's folder was not found.", 'Choose where it is now to go on.']
     case 'folder':
-      return [session.worktree ? "This session's worktree was not found." : "This session ran in the project's old folder.", barred ?? 'A new session can go on in the new one.']
+      return session.worktree
+        ? ["This session's worktree was not found.", barred ?? "A new session can go on in the project's folder."]
+        : ["This session ran in the project's old folder.", barred ?? 'A new session can go on in the new one.']
     case 'conversation':
       return [`${tool} can no longer open this conversation.`, barred ?? 'A new session can go on from what is kept here.']
   }

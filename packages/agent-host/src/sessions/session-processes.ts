@@ -11,6 +11,7 @@ import { rpcError } from '../kernel/rpc-error.js'
 import type { ToolRegistry } from './tool-registry.js'
 import type { SessionWorktree } from './worktree/port.js'
 import type { SessionContext } from './context/port.js'
+import type { SessionRemote } from './remote/port.js'
 import type { WakeRefused } from './session-texts.js'
 import type { SessionsModules } from './other-modules.js'
 
@@ -22,6 +23,7 @@ export type SessionProcessesOwn = {
   readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent' | 'settleState'>
   readonly externals: Pick<ExternalConversations, 'stampExternalSynced'>
   readonly record: Pick<SessionRecord, 'closeStream'>
+  readonly remote: Pick<SessionRemote, 'remoteAgents'>
   readonly restartPolicy: Pick<RestartPolicy, 'clearBackgroundHold' | 'deferredRestarts' | 'disposeForRestart' | 'launchSettingsRestartAfterTurn' | 'restartAfterTurn' | 'restartReasons' | 'trustRestartNotice'>
   readonly starts: Pick<SessionStarts, 'creating' | 'doResumeSession' | 'forgetConversation' | 'untrusted'>
   readonly tenure: Pick<HostTenure, 'refuseWhileLettingGo'>
@@ -153,7 +155,8 @@ export class SessionProcesses {
   }
 
   waitsOn(sessionId: string): string[] {
-    return [...this.host.meta.values()].filter((s) => s.askedBy === sessionId && cardOrTurn(s) !== null).map((s) => s.id)
+    const linked = this.own().remote.remoteAgents.childrenOf(sessionId).filter((s) => !s.unreachable)
+    return [...[...this.host.meta.values()].filter((s) => s.askedBy === sessionId), ...linked].filter((s) => cardOrTurn(s) !== null).map((s) => s.id)
   }
 
   async sleepSession(sessionId: string): Promise<boolean> {

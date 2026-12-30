@@ -149,7 +149,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | base/kernel | 43 |
 | sessions | base/lifecycle | 17 |
 | sessions | base/link | 5 |
-| sessions | base/os | 15 |
+| sessions | base/os | 16 |
 | sessions | base/store | 4 |
 | sessions | base/transport | 4 |
 | sessions | mail | 2 |
@@ -163,7 +163,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | sessions/children | 5 |
 | sessions | sessions/context | 9 |
 | sessions | sessions/handoff | 6 |
-| sessions | sessions/remote | 6 |
+| sessions | sessions/remote | 7 |
 | sessions | sessions/worktree | 9 |
 | sessions | updates | 4 |
 | sessions | usage | 1 |
@@ -194,11 +194,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/context | base/link | 2 |
 | sessions/context | base/store | 1 |
 | sessions/context | sessions | 10 |
-| sessions/handoff | base/kernel | 4 |
+| sessions/handoff | base/kernel | 6 |
 | sessions/handoff | base/lifecycle | 3 |
-| sessions/handoff | base/link | 2 |
+| sessions/handoff | base/link | 3 |
 | sessions/handoff | mail | 1 |
-| sessions/handoff | sessions | 23 |
+| sessions/handoff | sessions | 25 |
 | sessions/remote | base/kernel | 15 |
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 4 |
@@ -381,7 +381,7 @@ other's port is no cycle.
 | sessions | sessions/children port | 5 |
 | sessions | sessions/context port | 9 |
 | sessions | sessions/handoff port | 7 |
-| sessions | sessions/remote port | 6 |
+| sessions | sessions/remote port | 7 |
 | sessions | sessions/worktree port | 9 |
 | sessions | updates port | 4 |
 | sessions | usage port | 1 |
@@ -393,7 +393,7 @@ other's port is no cycle.
 | sessions/cards port | sessions | 2 |
 | sessions/children port | sessions | 7 |
 | sessions/context port | sessions | 10 |
-| sessions/handoff port | sessions | 6 |
+| sessions/handoff port | sessions | 7 |
 | sessions/remote port | sessions | 8 |
 | sessions/worktree port | sessions | 4 |
 | terminal | projects port | 1 |

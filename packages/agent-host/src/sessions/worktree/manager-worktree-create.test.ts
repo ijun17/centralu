@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, closeSync, constants as fsConstants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, constants as fsConstants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { wireHostMail } from '../host-mail.test-helpers.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { testHost } from '../../test-host.js'
@@ -374,6 +375,60 @@ describe('worktree sessions', () => {
 
       await expect(start('pr/occupied')).rejects.toThrow(/"helper" working in it/)
       expect(existsSync(s.worktree!.path)).toBe(true)
+    })
+
+    describe('handed off in its worktree', () => {
+      beforeEach(() => void wireHostMail(wtMgr, store))
+      const handedOff = async (s: SessionInfo, deleteOld = false) =>
+        ((await wtRpc('agents.handoff', { sessionId: s.id, tool: 'claude', deleteOld })) as { heir: SessionInfo }).heir
+
+      it('the new session works in it, on its branch and from its base', async () => {
+        const s = await start('pr/handed')
+        commit(s.worktree!.path, 'handed.txt')
+        const heir = await handedOff(s)
+        expect(heir).toMatchObject({ folder: s.worktree!.path, worktree: { path: s.worktree!.path, branch: 'pr/handed', base: s.worktree!.base } })
+        git(repo, 'merge', '-q', '--no-ff', 'pr/handed')
+        await wtMgr.merges.refreshMergedWorktrees(project.id)
+        expect(wtMgr.table.listSessions().find((x) => x.id === heir.id)?.worktreeMerged).toBe(true)
+      })
+
+      it('a session that works in the worktree of its parent is handed off there too, not in the main checkout', async () => {
+        const s = await start('pr/parent')
+        const helper = await wtMgr.starts.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', askedBy: s.id })
+        expect(await handedOff(helper)).toMatchObject({ folder: s.worktree!.path, worktree: null, askedBy: s.id })
+      })
+
+      it('the worktree stays with the new session when the original is archived with it, over a restart, and goes with the new one', async () => {
+        const s = await start('pr/kept')
+        const { path } = s.worktree!
+        const heir = await handedOff(s)
+        expect(await wtRpc('agents.deleteSession', { sessionId: s.id, worktree: 'delete' })).toMatchObject({ folder: 'stayed' })
+        const restarted = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {}, undefined, { worktreeRoot: wtRoot })
+        wireHostMail(restarted, store)
+        await restarted.worktree.removeUnstarted()
+        await restarted.worktree.sweepLeftovers()
+        expect(existsSync(join(path, 'a.txt'))).toBe(true)
+        expect(restarted.table.listSessions().find((x) => x.id === heir.id)?.worktree).toEqual(s.worktree)
+        await restarted.tenure.disposeAll()
+        expect(await wtRpc('agents.deleteSession', { sessionId: heir.id, worktree: 'delete' })).toMatchObject({ folder: 'deleted' })
+        expect(existsSync(path)).toBe(false)
+      })
+
+      it('a new start on its branch does not take it from the new session once the original is archived', async () => {
+        const s = await start('pr/again')
+        commit(s.worktree!.path, 'again.txt')
+        git(s.worktree!.path, 'push', '-q', 'origin', 'pr/again')
+        const heir = await handedOff(s, true)
+        wtMgr.sessionSettings.rename(heir.id, 'heir')
+        await expect(start('pr/again')).rejects.toThrow(/"heir" working in it/)
+        expect(existsSync(s.worktree!.path)).toBe(true)
+      })
+
+      it('starts in the folder of the project when the worktree is gone', async () => {
+        const s = await start('pr/gone')
+        rmSync(s.worktree!.path, { recursive: true, force: true })
+        expect(await handedOff(s)).toMatchObject({ folder: repo, worktree: null })
+      })
     })
 
     it("keeps an archived session's worktree that the person added as a project (#3277)", async () => {

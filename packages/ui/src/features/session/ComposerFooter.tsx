@@ -35,7 +35,7 @@ export const ComposerFooter = memo(function ComposerFooter({
       {session.worktree && (
         <span
           className="font-mono min-w-0 shrink-[9999] truncate text-2xs text-ink-faint"
-          title={`Runs in a git worktree: ${session.worktree.path}`}
+          title={`Works in its own folder: ${session.worktree.path}`}
           data-testid="worktree-badge"
         >
           ⑂ {session.worktree.branch}

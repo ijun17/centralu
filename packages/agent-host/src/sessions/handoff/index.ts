@@ -20,7 +20,9 @@ export function wire(deps: HandoffDeps): SessionHandoff {
     handoffSession: async (callerId, spec) => {
       const t = deps.own().assistantSlot.target(callerId, spec.sessionId)
       if (!t.ok) return loggedHandoffRefusal(callerId, spec.sessionId, t.refused)
-      return handoffFlow.handoff(callerId, t.target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) })
+      const linked = t.target.machine ? deps.host.linkedReader() : null
+      const opts = { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) }
+      return linked ? handoffFlow.across(linked, callerId, t.target, opts) : handoffFlow.handoff(callerId, t.target, opts)
     },
   }
 }

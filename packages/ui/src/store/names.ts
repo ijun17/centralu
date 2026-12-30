@@ -8,6 +8,8 @@ export function projectLabelOf(projects: Readonly<Record<string, { name: string 
   return (projectId ? projects[projectId]?.name : 'Assistant') ?? ''
 }
 
+export const worksInProjectFolder = (session: { worktree?: { path: string } | null }, project: { path: string } | undefined): boolean => !session.worktree || session.worktree.path === project?.path
+
 export function machineNameOf(machines: Readonly<Record<string, { name: string }>>, machine: string): string {
   return machines[machine]?.name ?? machine
 }

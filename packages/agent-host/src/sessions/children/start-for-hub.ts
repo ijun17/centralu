@@ -40,11 +40,12 @@ function placeSeat(deps: StartForHubDeps, hub: StartingHub, place: Place, by: ob
       path = made.path
       const setupProblems = await deps.own().worktree.worktrees.setUp(null, { path: made.path, branch }, made.id, true)
       wanted?.throwIfAborted()
+      path = null
       return {
-        session: { ...by, projectId: made.id, cwd: made.path, setupProblems },
+        session: { ...by, projectId: made.id, cwd: made.path, inWorktree: { path: made.path, branch, base: made.forkedAt }, setupProblems },
         note: deps.startTexts.placeNote({ git: place.git, branch, base: made.base, ...(place.callerBranch && !made.fromCaller ? { notPushed: place.callerBranch } : {}) }),
       }
     },
-    undo: async () => path && deps.own().worktree.folders.endUnowned(path),
+    undo: async () => path && deps.own().worktree.folders.endUnowned(path, 'delete'),
   }
 }
