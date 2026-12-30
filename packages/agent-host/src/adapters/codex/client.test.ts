@@ -3,6 +3,7 @@ import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentProcess } from '../contract.js'
 import { CodexClient } from './client.js'
+import { withCodexClient } from './short-lived.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
 const exitOf = (args: string[]) =>
@@ -184,6 +185,22 @@ function fakeProcess(init: { exitCode?: number | null; signalCode?: NodeJS.Signa
 }
 
 const quiet = { onNotification: () => {}, onServerRequest: () => {}, onExit: () => {} }
+
+describe('a request Codex sends to a short-lived process', () => {
+  it('gets the answer a session gives: one it does not know is refused as such, an approval is declined', async () => {
+    const { proc, emitter, sent, reply } = fakeProcess()
+    emitter.stdin.on('finish', () => emitter.emit('exit', 0, null))
+    void vi.waitFor(() => expect(sent).toHaveLength(1)).then(() => reply({ id: sent[0]!.id, result: {} }))
+    await withCodexClient({ cwd: '/work', command: 'codex', spawn: () => proc }, async () => {
+      reply({ id: 7, method: 'invented/ask' })
+      reply({ id: 8, method: 'item/fileChange/requestApproval', params: {} })
+      await vi.waitFor(() => expect(sent.slice(2)).toEqual([
+        { id: 7, error: { code: -32601, message: 'Method not found: invented/ask' } },
+        { id: 8, result: { decision: 'decline' } },
+      ]))
+    })
+  })
+})
 
 describe('a request timer', () => {
   afterEach(() => {
