@@ -1,5 +1,6 @@
 import type { Platform } from '@cc/platform/ports'
 import { errorMessage } from '@cc/protocol/client'
+import { pathText } from '../../app/format.js'
 import { usePresence } from '../../components/presence.js'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { assistantPanelShown } from '../../store/assistant-sessions.js'
@@ -159,7 +160,7 @@ export function CommandPalette() {
       ...Object.values(projects)
         .filter((p) => match(p.name))
         .slice(0, 5)
-        .map<Item>((p) => ({ kind: 'project', id: p.id, label: p.name, sub: p.path })),
+        .map<Item>((p) => ({ kind: 'project', id: p.id, label: p.name, sub: pathText(p.path) })),
       ...(q
         ? catalog.external
             .filter((a) => match(a.title))

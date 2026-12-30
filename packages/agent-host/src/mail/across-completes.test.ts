@@ -37,7 +37,6 @@ describe('an answer a peer crafted never fails the send nor moves the copy (#270
       mailbox: { sessionAddress: (id: string) => sessionAddress(HERE, id), mintId: () => `${HERE}.m_01JX0000000000000000000000`, sentAcross: (_from: string, m: { to: string }) => kept.push(m.to) } as never,
       records: { messages: { message: () => undefined } } as never,
       reach: { labelOf: () => 'w1', projectOf: () => null, untrusted: () => false, projectLabel: (p) => p, mayWrite: () => null, isAssistant: () => false, gone: () => false, shownId: (x) => x },
-      ownEntries: () => [],
       settings: NOTHING_KEPT,
       soon: () => {},
     })

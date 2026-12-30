@@ -1,13 +1,12 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openHost, removeTemp, type Json } from './host-client.mjs'
+import { openHost, type Json } from './host-client.mjs'
 
 const cwd = mkdtempSync(join(tmpdir(), 'cc-q-'))
 writeFileSync(join(cwd, 'README.md'), '# Target\n')
 
-const data = mkdtempSync(join(tmpdir(), 'cc-q-data-'))
-const client = await openHost({ env: { CC_DATA_DIR: data } })
+const client = await openHost()
 const { events, call: rpc, next } = client
 const waitFor = (pred: (e: Json) => boolean, ms: number, from?: number) => next(pred, 'event', ms, from).then(() => true, () => false)
 
@@ -22,7 +21,7 @@ await rpc('agents.send', {
 const got = await waitFor((e) => e.sessionId === s.id && e.type === 'question_request', 150000)
 const req = events.find((e) => e.sessionId === s.id && e.type === 'question_request')
 console.log(`\n  did the options make it to the screen ${got ? '✅' : '❌'}`)
-if (!got || !req) { await client.stop(); removeTemp(data); process.exit(1) }
+if (!got || !req) { await client.stop(); process.exit(1) }
 
 const q = req.questions[0]
 console.log(`  question: ${q.question}`)
@@ -55,7 +54,6 @@ try {
 console.log(`  does it tell us when we answer a question that has disappeared ${toldUs ? '✅' : '❌'}`)
 
 await client.stop()
-removeTemp(data)
 const ok = got && intact && knew && cleared && toldUs
 console.log(ok ? '\n✅ PASS — the options were rendered and the answer made it back to the model' : '\n❌ check failed')
 process.exit(ok ? 0 : 1)

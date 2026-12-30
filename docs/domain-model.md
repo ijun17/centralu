@@ -104,6 +104,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Handoff**: a session handing its work to a successor; open views passed to the next host are the **view handover**.
 - **Capability**: what an agent tool supports (`AdapterCapabilities`), or what a mini app may ask the broker for.
 - **Commands**: the slash commands a tool offers, or a project's saved commands, run as **command runs**.
+- **Reset**: a usage window that starts again by itself at its time. A **limit reset** is one the vendor gave the account to use when the person wants, until it expires (`LimitResets`). Centralu shows how many are left and never uses one.
 - **Sidecar**: only a host the Tauri shell started directly; under a keeper the host is the keeper's child.
 - **`@cc`, `CC_*`**: the package scope and environment prefix, from the project's earlier name.
 

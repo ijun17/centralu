@@ -26,8 +26,8 @@ async function replay(dir: string, name: string): Promise<Replayed> {
   return { events, problems: state.problems, left: state.left(), spawned: state.spawned, started }
 }
 
-for (const { dir, names: recorded } of recordedFolders(CODEX_RECORDINGS)) {
-  const names = recorded.filter((n) => scenariosFor('codex').some((s) => s.name === n))
+const played = recordedFolders(CODEX_RECORDINGS).map(({ dir, names }) => ({ dir, names: names.filter((n) => scenariosFor('codex').some((s) => s.name === n)) }))
+for (const { dir, names } of played.filter((f) => f.names.length > 0)) {
   describe(`replaying ${dir}`, () => {
     for (const name of names) {
       it(`${name}: sends what it sent to the real app-server, and uses every recorded line`, async () => {

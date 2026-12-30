@@ -56,18 +56,9 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
     expect(s.messages.loadSubagentMessages('s1', 'call-1').map((m) => m.payload)).toEqual([{}, { text: 'b' }])
   })
 
-  it('the session list keeps every session when one scope list is not JSON', () => {
-    const s = seeded()
-    s.sessions.upsertSession(session('c1', { kind: 'coordinator', scopeSessionIds: ['s1'] }))
-    dbOf(s).prepare(`UPDATE sessions SET scope_session_ids = '["s1"' WHERE id = 'c1'`).run()
-    const listed = s.sessions.listSessions()
-    expect(listed.map((x) => x.id).sort()).toEqual(['c1', 's1'])
-    expect(listed.find((x) => x.id === 'c1')).toMatchObject({ kind: 'coordinator', scopeSessionIds: [] })
-  })
-
   it("a linked machine's mirrored list skips the one header that is not JSON", () => {
     const s = seeded()
-    s.machines.addLinkedMachine({ id: 'm1', name: 'm', sshTarget: 'h', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+    s.machines.addLinkedMachine({ id: 'm1', name: 'm', sshTarget: 'h', remote: { shell: 'posix' }, addedAt: 1 })
     s.machines.replaceMachineHeaders('m1', 'session', [{ id: 'a' }, { id: 'b' }, { id: 'c' }])
     dbOf(s).prepare(`UPDATE machine_headers SET info = '{"id":' WHERE item_id = 'b'`).run()
     expect(s.machines.machineHeaders('m1', 'session')).toEqual([{ id: 'a' }, { id: 'c' }])
@@ -92,12 +83,12 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
 describe('a value a newer build wrote that this build cannot read (#384)', () => {
   it('a high-water mark for linked machines that is not a number still adds the machine, past every slot in use, and says so', () => {
     const s = seeded()
-    s.machines.addLinkedMachine({ id: 'm1', name: 'm1', sshTarget: 'h1', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
-    s.machines.addLinkedMachine({ id: 'm2', name: 'm2', sshTarget: 'h2', remote: { shell: 'posix' }, addedAt: 2, acceptedVersions: null })
+    s.machines.addLinkedMachine({ id: 'm1', name: 'm1', sshTarget: 'h1', remote: { shell: 'posix' }, addedAt: 1 })
+    s.machines.addLinkedMachine({ id: 'm2', name: 'm2', sshTarget: 'h2', remote: { shell: 'posix' }, addedAt: 2 })
     s.settings.setAppSetting('links.slotHighWater', 'many')
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    const m3 = s.machines.addLinkedMachine({ id: 'm3', name: 'm3', sshTarget: 'h3', remote: { shell: 'posix' }, addedAt: 3, acceptedVersions: null })
+    const m3 = s.machines.addLinkedMachine({ id: 'm3', name: 'm3', sshTarget: 'h3', remote: { shell: 'posix' }, addedAt: 3 })
     expect(m3.slot).toBe(3)
     expect(s.settings.appSetting('links.slotHighWater')).toBe('3')
     expect(said.mock.calls.map((c) => String(c[0])).join(' | ')).toMatch(/app_settings\.links\.slotHighWater .*"many"/)

@@ -520,7 +520,6 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
   const g = new Gen(rng(seed))
   const m = new Material(g)
   const store = new Store(db)
-  let summary: SeedSummary
   const rowsByKind: Record<string, number> = {}
   const toolsByName: Record<string, number> = {}
   let toolOutputBytes = 0
@@ -530,7 +529,7 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
   let images = 0
   let imageBytes = 0
 
-  try {
+  const seedAll = (): SeedSummary => {
     const projectNames = [
       'centralu',
       'game-client',
@@ -636,7 +635,7 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
 
     const mailRoots = opts.mailAt === undefined ? [] : seedMail(store, new Gen(rng(seed)), sessions, spec.mail, opts.mailAt)
 
-    summary = {
+    return {
       profile,
       seed,
       dataDir,
@@ -658,6 +657,10 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
       imageBytes,
       dbBytes: 0,
     }
+  }
+  let summary: SeedSummary
+  try {
+    summary = store.together(seedAll)
   } finally {
     store.close()
   }

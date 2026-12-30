@@ -88,8 +88,13 @@ export class Store extends MigrationRunner {
       this.db.pragma('synchronous = FULL')
       this.db.pragma('busy_timeout = 5000')
       this.db.pragma(`journal_size_limit = ${WAL_SIZE_LIMIT}`)
-      this.db.exec(readFileSync(SCHEMA_PATH, 'utf8'))
-      this.migrate()
+      const isNew = this.db.prepare(`SELECT 1 FROM sqlite_master`).get() === undefined
+      const build = () => {
+        this.db.exec(readFileSync(SCHEMA_PATH, 'utf8'))
+        this.migrate()
+      }
+      if (isNew) this.inOneCommit(build)
+      else build()
       if (this.schemaVersion >= OLD_MAIL_WORDS_STEP && this.schemaVersion <= this.latestKnownVersion) rewriteOldMailWords(this.db)
     } catch (e) {
       this.db.close()
@@ -98,8 +103,8 @@ export class Store extends MigrationRunner {
     this.checkpoint()
   }
 
-  together(write: () => void): void {
-    this.db.transaction(write)()
+  together<T>(write: () => T): T {
+    return this.db.transaction(write)()
   }
 
   checkpoint(): boolean {

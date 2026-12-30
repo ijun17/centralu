@@ -1,4 +1,5 @@
 import type { RestartPolicy, SessionEvents, SessionProcesses } from './port.js'
+import type { SessionChildren } from './sub-modules.js'
 import type { SessionAccess } from './session-access.js'
 import type { ToolRegistry } from './tool-registry.js'
 import type { SessionCore, SessionTable } from './session-core.js'
@@ -12,6 +13,7 @@ export type SessionSettingsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' 
 
 export type SessionSettingsOwn = {
   readonly access: Pick<SessionAccess, 'openSession'>
+  readonly children: Pick<SessionChildren, 'choiceError'>
   readonly events: Pick<SessionEvents, 'onEvent' | 'settleState'>
   readonly processes: Pick<SessionProcesses, 'restartSession' | 'resuming' | 'running'>
   readonly restartPolicy: Pick<RestartPolicy, 'restartAfterTurn' | 'restartCause' | 'rightsChanged' | 'settingsDrifted' | 'waitsForInput'>
@@ -30,6 +32,7 @@ export class SessionSettings {
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null },
     by: SettingsHand = 'person',
   ): Promise<SessionInfo & { applied: SettingsApplied }> {
+    if (by !== 'person') await this.checkChoice(this.own().access.openSession(sessionId), s)
     const m = this.own().access.openSession(sessionId)
     if (s.model !== undefined && s.model !== m.model) this.modules().usage.ledger.note(sessionId, 'model_change')
     this.host.writeSession(m, {
@@ -78,6 +81,12 @@ export class SessionSettings {
     }
 
     return { ...m, live: this.host.handles.has(sessionId), applied }
+  }
+
+  private async checkChoice(m: SessionInfo, s: { model?: string | null; effort?: string | null }): Promise<void> {
+    const effort = s.effort ?? (s.model ? m.effort : undefined)
+    const wrong = await this.own().children.choiceError(m.tool, s.model ?? undefined, effort ?? undefined, s.model ?? m.model ?? undefined)
+    if (wrong) throw rpcError(wrong)
   }
 
   async stopBackgroundTask(sessionId: string, taskId: string): Promise<void> {

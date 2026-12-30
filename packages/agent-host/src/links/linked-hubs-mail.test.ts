@@ -79,11 +79,10 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
       mailbox: { sessionAddress: (id: string) => `session:hub-0000000f/${id}`, mintId: () => 'hub-0000000f.m_01JX0000000000000000000000' } as never,
       records: {} as never,
       reach: { labelOf: () => 'child', projectOf: () => null, untrusted: () => false, projectLabel: (p) => p, mayWrite: () => null, isAssistant: () => false, gone: () => false, shownId: (a) => a },
-      ownEntries: () => [],
       settings: NOTHING_KEPT,
       soon: () => {},
     })
-    a.linkUp(mailPeers({ hostId: 'hub-0000000f', selfName: () => 'Box', hubs, settings: { appSetting: () => (started ? JSON.stringify(started) : null) } }))
+    a.linkUp(mailPeers({ selfName: () => 'Box', hubs, settings: { appSetting: () => (started ? JSON.stringify(started) : null) } }))
     return (text: string) => a.send('c1', { to: 'parent', text, needsReply: false })
   }
 
@@ -148,11 +147,10 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
       mailbox: { sessionAddress: (id: string) => `session:hub-0000000f/${id}`, mintId: () => 'hub-0000000f.m_01JX0000000000000000000000', sentAcross: (_from: string, m: { to: string }) => kept.push(m.to) } as never,
       records: { messages: { message: () => undefined } } as never,
       reach: { labelOf: () => 'child', projectOf: () => null, untrusted: () => false, projectLabel: (p) => p, mayWrite: () => null, isAssistant: () => false, gone: () => false, shownId: (a) => a },
-      ownEntries: () => [],
       settings: NOTHING_KEPT,
       soon: () => {},
     })
-    a.linkUp(mailPeers({ hostId: 'hub-0000000f', selfName: () => 'Box', hubs, settings: { appSetting: () => null } }))
+    a.linkUp(mailPeers({ selfName: () => 'Box', hubs, settings: { appSetting: () => null } }))
     const short = `session:${MAC.id}/68310000`
     answer.address = FULL('68310000')
     expect(await a.send('c1', { to: short, text: 'which branch?', needsReply: true })).toMatchObject({ ok: true, address: FULL('68310000') })

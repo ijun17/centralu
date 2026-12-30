@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DragEvent, ReactNode, RefObject } from 'react'
+import { pendingProposals } from '@cc/core'
 import { unseenStop } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { useFocusedSession } from '../../store/selectors.js'
 import { Kbd } from '../../components/primitives.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
+import { useKeptFocus } from '../../components/keptFocus.js'
 import { useSessionAway, useSessionFolder } from '../../store/selectors.js'
 import { lazyComponent } from '../../components/lazy.jsx'
 import { usePresence } from '../../components/presence.js'
@@ -69,6 +71,7 @@ export function SessionPane({
 }) {
   const session = useStore((s) => s.sessions[sessionId])
   const chat = useStore((s) => s.chat[sessionId] ?? EMPTY_CHAT)
+  const proposals = useStore((s) => (s.assistantId === sessionId ? pendingProposals(s).length : 0))
   const projectRoot = useSessionFolder(sessionId)
 
   const [runOpen, setRunOpen] = useState(false)
@@ -127,6 +130,8 @@ export function SessionPane({
   useEffect(() => {
     if (seesStop) void markSeen(sessionId)
   }, [seesStop, sessionId, markSeen])
+
+  useKeptFocus(paneRef, scrollRef)
 
   if (!session) return null
 
@@ -213,6 +218,7 @@ export function SessionPane({
         chat={chat}
         pending={session.pendingApproval}
         questions={session.pendingQuestions}
+        proposals={proposals}
         sessionId={session.id}
         projectRoot={projectRoot}
         working={session.state === 'working'}

@@ -11,6 +11,11 @@ export class StepsV91 extends MigrationRange {
           if (this.hasColumn('sessions', 'last_read_seq')) this.db.exec(`ALTER TABLE sessions DROP COLUMN last_read_seq`)
         },
       },
+      {
+        to: 92,
+        breaksOlderReaders: false,
+        run: () => {},
+      },
     ]
   }
 }

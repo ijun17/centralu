@@ -148,7 +148,7 @@ fn the_members_a_reaped_host_left_behind_still_get_term() {
 #[cfg(unix)]
 #[test]
 fn a_group_member_that_ignores_term_is_gone_after_the_host_stop() {
-    let (mut host, member) = group_with_a_member("(trap '' TERM; exec sleep 60) & m=$!; echo $m; wait");
+    let (mut host, member) = group_with_a_member("sh -c 'trap \"\" TERM; echo $$; exec sleep 60' & wait");
     stop_child(&mut host);
     let member_gone = gone_within(member, Duration::from_secs(5));
     if !member_gone {
@@ -505,7 +505,6 @@ fn fake_node(version: &str, name: &str) -> String {
     }
 }
 
-#[cfg(not(windows))]
 pub(crate) fn write_script_through_a_child_so_no_forking_test_thread_holds_it_open(body: &str, path: &str) {
     let written = Command::new("/bin/sh")
         .args(["-c", "rm -f \"$2\" && printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", body, path])
@@ -795,7 +794,7 @@ fn host_that_ignores_the_polite_stop() -> HostLaunch {
     }
     #[cfg(not(windows))]
     {
-        let script = "trap '' TERM; while kill -0 $PPID 2>/dev/null; do sleep 0.05; done";
+        let script = "trap '' TERM; echo '{\"ready\":true,\"port\":1,\"token\":\"t\"}'; while kill -0 $PPID 2>/dev/null; do sleep 0.05; done";
         HostLaunch { program: "/bin/sh".into(), args: vec!["-c".into(), script.into()], env: vec![], token: None, node: None }
     }
 }
@@ -810,10 +809,11 @@ fn the_supervisor_answers_while_a_host_is_given_its_stop_grace() {
     let sup = Supervisor::new();
     assert!(sup.start(Arc::new(Quiet), Arc::new(move || Ok(launch.clone()))));
     let end = Instant::now() + Duration::from_secs(10);
-    while sup.pid().is_none() && Instant::now() < end {
+    let started = || if cfg!(windows) { sup.pid().is_some() } else { sup.info().is_some() };
+    while !started() && Instant::now() < end {
         thread::sleep(Duration::from_millis(10));
     }
-    assert!(sup.pid().is_some(), "the host did not start");
+    assert!(started(), "the host did not start");
     let began = Instant::now();
     let stopping = {
         let sup = sup.clone();

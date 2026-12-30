@@ -27,7 +27,7 @@ const LONG_CALLS: ReadonlySet<string> = new Set([
 ])
 
 const GIT_WRITE_BUDGET_MS = GIT_WRITE_TIMEOUT_MS + 60_000
-const GIT_WRITE_CALLS: ReadonlySet<string> = new Set(['git.stage', 'git.commit', 'git.checkout', 'git.push'])
+const GIT_WRITE_CALLS: ReadonlySet<string> = new Set(['git.stage', 'git.commit', 'git.checkout', 'git.push', 'agents.startForHub'])
 
 const APP_CALL_BUDGET_MS = APP_CALL_TIMEOUT_MS + 60_000
 

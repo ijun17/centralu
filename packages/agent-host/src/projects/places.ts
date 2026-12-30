@@ -12,12 +12,14 @@ import { realOs } from '../os/real.js'
 import { isMissing } from '../os/errors.js'
 import { isHeld } from '../os/held.js'
 import { sleep } from '../timing.js'
-import { shownRepository } from './project-clone.js'
+import { shownRepository, startBranch } from './project-clone.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from './project-folder.js'
 
 export type PlaceHost = Pick<SessionCore, 'emit' | 'store'> & { readonly worktreeRoot: string }
 
-export type PlaceSpec = { project: { id: string; name: string }; git: string; branch: string }
+export type PlaceSpec = { project: { id: string; name: string }; git: string; branch: string; callerBranch?: string; trunk?: string; settings?: Pick<ProjectInfo, 'defaultTool' | 'defaultModels' | 'worktreeSetup'> }
+
+export type PlaceMade = ProjectInfo & { base: string; fromCaller: boolean }
 
 export async function makePlace(
   host: PlaceHost,
@@ -25,7 +27,7 @@ export async function makePlace(
   clone: (git: string, into: string, cwd: string) => Promise<void>,
   hub: { id: string; name: string },
   spec: PlaceSpec,
-): Promise<ProjectInfo & { base: string }> {
+): Promise<PlaceMade> {
   const urlError = gitSourceError(spec.git)
   if (urlError) throw rpcError(urlError)
   if (!(await gitValidBranchName(spec.branch))) throw rpcError(`"${spec.branch}" is not a branch name.`)
@@ -34,15 +36,18 @@ export async function makePlace(
   host.store.projects.beginPlace(id, { hub, project: spec.project })
   realOs().files.mkdirSync(parent, { recursive: true })
   let base: string
+  let from: string | null
   let target: ProjectFolderTarget
   try {
     target = projectFolderTarget({ name: spec.project.name, parent }, null)
     makeProjectFolder(target)
     console.error(`[projects] cloning ${shownRepository(spec.git)} into ${target.path} as a place of ${spec.project.name} on ${hub.name}`)
     await clone(spec.git, target.path, parent)
-    base = `${(await runGit(target.path, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()} at ${(await runGit(target.path, ['rev-parse', '--short', 'HEAD'])).trim()}`
-    await runGit(target.path, ['switch', '--create', spec.branch])
+    const cloned = (await runGit(target.path, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()
+    from = await startBranch(target.path, spec.branch, [spec.callerBranch, spec.trunk])
+    base = `${from ?? cloned} at ${(await runGit(target.path, ['rev-parse', '--short', 'HEAD'])).trim()}`
     host.store.projects.addPlace({ id, path: target.path, name: spec.project.name }, { hub, project: spec.project })
+    keepSettings(host, id, spec)
   } catch (e) {
     await removeData(parent)
     host.store.projects.forgetPlace(id)
@@ -50,7 +55,15 @@ export async function makePlace(
     throw e
   }
   host.emit({ type: 'projects_changed', added: id })
-  return { ...(await registry.projectInfo(id, target.path)), base }
+  return { ...(await registry.projectInfo(id, target.path)), base, fromCaller: from !== null && from === spec.callerBranch }
+}
+
+function keepSettings({ store }: PlaceHost, id: string, { trunk, settings }: PlaceSpec): void {
+  if (trunk) store.projects.setWorktreeTrunk(id, trunk)
+  if (!settings) return
+  if (settings.defaultTool) store.projects.setProjectDefaultTool(id, settings.defaultTool)
+  for (const [tool, picked] of Object.entries(settings.defaultModels)) store.projects.setProjectToolDefaults(id, tool, picked)
+  store.projects.setWorktreeSetup(id, settings.worktreeSetup)
 }
 
 export async function sweepUnfinishedPlaces(host: Pick<PlaceHost, 'store' | 'worktreeRoot'>, deletePlace: (id: string) => Promise<void>, stopping: AbortSignal): Promise<void> {

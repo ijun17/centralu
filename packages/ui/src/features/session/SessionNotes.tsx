@@ -62,14 +62,14 @@ export function StopNote({ sessionId, stop: current }: { sessionId: string; stop
   return (
     <Surface
       className={`${note.leaving ? 'cc-fade-out' : 'cc-fade pointer-events-auto'} grid grid-cols-1 leading-body text-ink-muted ${NOTE}`}
-      aria-hidden={note.leaving || undefined}
+      inert={note.leaving}
       data-testid="stop-note"
       data-kind={stop.kind}
     >
       {plain.shown && said && (
         <div
           className={`${plain.leaving ? 'cc-fade-out pointer-events-none' : 'cc-fade'} col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1`}
-          aria-hidden={plain.leaving || undefined}
+          inert={plain.leaving}
         >
           <span className="min-w-0 flex-[1_1_auto] break-words text-ink" data-testid="stop-note-words">
             {turnStopLabel(said, now)}
@@ -140,12 +140,11 @@ export function DormantNote({ session, note }: { session: SessionSummary; note: 
   const barred = useStore((s) => handoffBarred(s, session))
   const tool = useToolMeta(session.tool).label
   if (!shown || !kind) return null
-  const toMessageBox = () => useStore.getState().askComposerFocus(session.id)
   const [what, then] = asleepWords(kind, session, tool, barred)
   return (
     <Surface
       className={`${leaving ? 'cc-fade-out' : 'cc-fade pointer-events-auto'} leading-body text-ink-muted ${NOTE}`}
-      aria-hidden={leaving || undefined}
+      inert={leaving}
       role="status"
       data-testid="dormant-note"
       data-kind={kind}
@@ -157,11 +156,11 @@ export function DormantNote({ session, note }: { session: SessionSummary; note: 
           {kind === 'failed' && error && !error.saidByLine && ` — ${error.reason}`}
         </span>
         {kind === 'failed' && !locked && (
-          <Button size="sm" className="shrink-0" onClick={() => void useStore.getState().wake(session.id).then(toMessageBox)} data-testid="dormant-retry">
+          <Button size="sm" className="shrink-0" onClick={() => void useStore.getState().wake(session.id)} data-testid="dormant-retry">
             Retry
           </Button>
         )}
-        {kind === 'project' && project && <ChooseFolderButton project={project} onDone={toMessageBox} />}
+        {kind === 'project' && project && <ChooseFolderButton project={project} />}
         {(kind === 'folder' || kind === 'conversation') && !barred && <HandoffButton session={session} />}
       </div>
     </Surface>

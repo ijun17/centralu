@@ -38,11 +38,12 @@ export function noteSeat(projectId: string | null, assistant: boolean): string |
 
 export type CodeIntelligenceFacts = Pick<SessionFacts, 'kind' | 'appId'> & {
   askedBy: string | null
+  startedFromHub?: boolean
   lsp?: boolean
 }
 
 function isChildSession(f: CodeIntelligenceFacts): boolean {
-  return !!f.askedBy || isAppAgent({ ...f, builder: false })
+  return !!f.askedBy || !!f.startedFromHub || isAppAgent({ ...f, builder: false })
 }
 
 export function codeIntelligenceOff(f: CodeIntelligenceFacts): boolean {

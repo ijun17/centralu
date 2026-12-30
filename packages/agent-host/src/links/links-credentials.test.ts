@@ -129,7 +129,7 @@ describe('machines.revokeCredential (#1405)', () => {
   it('keeps the withdrawals per machine in the registry, forgets them with the machine, and ignores what is not a withdrawal', () => {
     const store = new Store()
     const registry = storeRegistry(store)
-    registry.add({ id: 'm1', name: 'Box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+    registry.add({ id: 'm1', name: 'Box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1 })
     expect(registry.list()[0]!.revoked).toBeUndefined()
     registry.setRevoked?.('m1', { aaaa1111: 5, bbbb2222: 6 })
     expect(registry.list()[0]!.revoked).toEqual({ aaaa1111: 5, bbbb2222: 6 })

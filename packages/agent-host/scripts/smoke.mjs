@@ -13,11 +13,10 @@ const client = await openHost({
     if (e.type === 'turn_complete') log('turn complete')
   },
 })
-const { events, ws, host, call: rpc } = client
+const { events, call: rpc } = client
 log('host started, port =', client.port)
 
-const fail = (m) => { console.error('❌', m); cleanup(1) }
-const cleanup = (code) => { try { ws.close() } catch {} ; host.kill(); process.exit(code) }
+const fail = (m) => { throw new Error(m) }
 
 try {
   const project = await rpc('projects.add', { path: cwd })
@@ -54,7 +53,9 @@ try {
   log('session state:', sessions[0].state, '| name:', sessions[0].name)
 
   console.log('\n✅ G3 smoke passed — a real SDK session wrote a file without asking')
-  cleanup(0)
+  await client.stop()
 } catch (e) {
-  fail(e.message)
+  console.error('❌', e.message)
+  await client.stop()
+  process.exit(1)
 }

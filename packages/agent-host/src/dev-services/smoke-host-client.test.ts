@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { openHost, type HostClient, type Json } from '../../scripts/host-client.mjs'
+import { realOs } from '../os/real.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
 let data = ''
@@ -19,11 +20,18 @@ afterAll(async () => {
 })
 
 describe("the smokes' host client", () => {
-  it('stops the host and returns only once it is gone', async () => {
-    const dir = tempRoot('cc-host-client-stop-')
-    dirs.push(dir)
-    const own = await openHost({ env: { CC_DATA_DIR: dir } })
+  it('gives a host a data folder of its own when none is named, and stops it and returns only once both are gone', async () => {
+    const persons = tempRoot('cc-host-client-stop-')
+    dirs.push(persons)
+    vi.stubEnv('CC_DATA_DIR', `${persons}/data`)
+    vi.stubEnv('TMPDIR', persons)
+    vi.stubEnv('TEMP', persons)
+    const own = await openHost()
+    vi.unstubAllEnvs()
+    const dataFolders = () => realOs().files.readdirSync(persons).filter((n) => n === 'data' || n.startsWith('cc-script-host-'))
+    expect(dataFolders()).toEqual([expect.stringMatching(/^cc-script-host-/)])
     await own.stop()
+    expect(dataFolders()).toEqual([])
     expect(own.host.exitCode !== null || own.host.signalCode !== null).toBe(true)
   }, 60_000 * SLOW)
 

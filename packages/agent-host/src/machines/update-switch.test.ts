@@ -61,6 +61,13 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     expect(readdirSync(remote('versions')).sort()).toEqual(['9.9.1', '9.9.2'])
   }, 60_000 * SLOW)
 
+  it('says of a new version that ended after it started that it was not running, not that 30 s went by (#2722)', async () => {
+    await installedAndRunning()
+    const { done } = update('9.9.2', { FAKE_SILENT: '9.9.2' })
+    await expect(done).rejects.toThrow(/Centralu 9\.9\.2 did not start on box \(it was not running when checked\); it runs Centralu 9\.9\.1 again\./)
+    expect(running()).toBe('9.9.1')
+  }, 60_000 * SLOW)
+
   it('ends a new version that took the lock and hung, by the pid its lock names, and the old one runs again', async () => {
     await installedAndRunning()
     const { done } = update('9.9.2', { FAKE_HANGS: '9.9.2' })
@@ -100,7 +107,7 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     await installedAndRunning()
     const { done } = update('9.9.2', { FAKE_BROKEN: '9.9.2', FAKE_STOP_FAILS: '-', FAKE_SILENT: '9.9.1' })
     await expect(done).rejects.toThrow(
-      /Centralu 9\.9\.2 did not start on box \(the host exited before it answered\), and putting back Centralu 9\.9\.1 failed too: it did not answer within 30 s either \(after Centralu on box could not be stopped: the host on 127\.0\.0\.1:4141 is still running\)\./,
+      /Centralu 9\.9\.2 did not start on box \(the host exited before it answered\), and putting back Centralu 9\.9\.1 failed too: it was not running when checked \(after Centralu on box could not be stopped: the host on 127\.0\.0\.1:4141 is still running\)\./,
     )
     expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.1 ${NODE_V}\n`)
   }, 90_000 * SLOW)

@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { KILL_GRACE_MS } from '../os/kill-tree.js'
+import { KILL_GRACE_MS, groupsChanged } from '../os/kill-tree.js'
 import { alive, goneWithin, helperPid, killLeftovers } from './fake-agent-cli.test-helpers.js'
 import { FIND_CLI, HOST_WATCH, spawnLocalAgent } from './local-process.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { pidIn } from '../process.test-helpers.js'
 
 const unix = process.platform !== 'win32'
@@ -15,6 +15,8 @@ vi.setConfig({ testTimeout: 30_000 * SLOW })
 const started: number[] = []
 let dir: string | null = null
 afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   killLeftovers(started)
   if (dir) rmSync(dir, { recursive: true, force: true })
   dir = null
@@ -123,6 +125,24 @@ describe('a CLI that must end with its host', () => {
     await exited
     expect(await goneWithin(another, KILL_GRACE_MS + 5000)).toBe(true)
     expect(await goneWithin(started[0]!, KILL_GRACE_MS + 5000)).toBe(true)
+  })
+
+  it.skipIf(!unix)('reads the process table again only once a noted group has ended, and forgets it then, so its number given to another program is not ended with the CLI', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const p = spawnLocalAgent({ command: process.execPath, args: ['-e', helperCli], env: process.env, endsWithHost: true })
+    const helper = await helperPid(p.stdout)
+    started.push(helper, p.pid!)
+    await p.noteTree()
+    expect(vi.getTimerCount()).toBe(1)
+    const reads = vi.spyOn(p, 'noteTree')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(reads).not.toHaveBeenCalled()
+    process.kill(helper, 'SIGKILL')
+    await eventually(() => groupsChanged(new Map([[helper, { left: false }]])))
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(reads).toHaveBeenCalledTimes(1)
+    await reads.mock.results[0]!.value
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it.skipIf(!unix)('ends, when its host is SIGKILLed, a helper it started in a group of its own, once its tree was noted', async () => {

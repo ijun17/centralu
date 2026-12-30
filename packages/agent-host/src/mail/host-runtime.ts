@@ -16,7 +16,7 @@ export type MailHostDeps = {
   sweepSecrets: () => Promise<void>
 }
 
-export type MailAcrossDeps = Omit<Parameters<typeof mailPeers>[0], 'hostId'> & { reverse: Pick<ReverseCallTable, 'onReverse'> }
+export type MailAcrossDeps = Parameters<typeof mailPeers>[0] & { reverse: Pick<ReverseCallTable, 'onReverse'> }
 
 export function mailHost(deps: MailHostDeps) {
   const { store, sessions } = deps
@@ -39,7 +39,7 @@ export function mailHost(deps: MailHostDeps) {
     person,
     linked({ reverse, ...peers }: MailAcrossDeps): void {
       mailReverse(reverse, mail.across)
-      mail.across.linkUp(mailPeers({ ...peers, hostId: deps.hostId }))
+      mail.across.linkUp(mailPeers(peers))
     },
   }
 }

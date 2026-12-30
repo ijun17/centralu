@@ -1,6 +1,7 @@
 import { errorMessage, type HubOffer, displayName } from '@cc/protocol'
 import { z } from 'zod'
 import type { SettingAccess } from '../dev-services/store/settings.js'
+import type { DownReason } from '../kernel/across-fact.js'
 import { NOT_REACHABLE } from './machine-reach.js'
 import { labelHere } from './machine-ids.js'
 import { DAY_MS } from '../kernel/time-constants.js'
@@ -9,6 +10,7 @@ export type AppsPeer = {
   id: string
   name: string
   reachable: boolean
+  down?: DownReason
   answers: boolean
   gives: boolean
   call(method: 'apps' | 'appCall' | 'appCancel' | 'appNotice', params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown>

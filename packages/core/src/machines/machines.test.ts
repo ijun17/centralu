@@ -37,7 +37,6 @@ const versions = (patch: Partial<MachineVersions>): MachineVersions => ({
   remote: { version: '0.1.0-beta.11', protocolVersion: 1, dev: false },
   older: 'remote',
   compatible: true,
-  accepted: false,
   ...patch,
 })
 
@@ -126,26 +125,29 @@ describe('a link error in plain words (#82)', () => {
 })
 
 describe('the version prompt (#82)', () => {
-  it('an older remote: the exact command to run there, and connect anyway', () => {
-    const p = versionPrompt(machine({ status: 'versions_differ', versions: versions({}) }))
-    expect(p).toMatchObject({ compatible: true, older: 'remote', target: '0.1.0-beta.12', remoteCommand: 'npm i -g centralu@0.1.0-beta.12' })
+  it('an older remote: the exact command to run there, and nothing about connecting anyway (#3463)', () => {
+    const p = versionPrompt(machine({ status: 'connected', versions: versions({}) }))
+    expect(p).toEqual({
+      older: 'remote', target: '0.1.0-beta.12', remoteCommand: 'npm i -g centralu@0.1.0-beta.12', updateHere: true, centralu: 'centralu',
+      text: "Box runs Centralu 0.1.0-beta.11, older than this computer's 0.1.0-beta.12. Update it, or keep it as it is.",
+    })
   })
 
   it('an older remote is updated from here, unless this computer runs a development build or the machine a command of its own', () => {
-    const p = versionPrompt(machine({ status: 'versions_differ', versions: versions({}) }))!
+    const p = versionPrompt(machine({ status: 'connected', versions: versions({}) }))!
     expect(p.updateHere).toBe(true)
-    expect(p.text).toMatch(/Update it, or connect anyway\.$/)
+    expect(p.text).toMatch(/Update it, or keep it as it is\.$/)
     const dev = versions({})
-    expect(versionPrompt(machine({ status: 'versions_differ', versions: { ...dev, hub: { ...dev.hub, dev: true } } }))!.updateHere).toBe(false)
-    const own = versionPrompt(machine({ status: 'versions_differ', versions: versions({}), command: '~/bin/centralu' }))!
+    expect(versionPrompt(machine({ status: 'connected', versions: { ...dev, hub: { ...dev.hub, dev: true } } }))!.updateHere).toBe(false)
+    const own = versionPrompt(machine({ status: 'connected', versions: versions({}), command: '~/bin/centralu' }))!
     expect(own.updateHere).toBe(false)
-    expect(own.text).toMatch(/Update it there, or connect anyway\.$/)
+    expect(own.text).toMatch(/Update it there, or keep it as it is\.$/)
   })
 
   it('an older hub: update this computer, no remote command', () => {
     const p = versionPrompt(
       machine({
-        status: 'versions_differ',
+        status: 'connected',
         versions: versions({ hub: { version: '0.1.0-beta.10', protocolVersion: 1, dev: false }, older: 'hub' }),
       }),
     )
@@ -160,7 +162,6 @@ describe('the version prompt (#82)', () => {
         versions: versions({ remote: { version: '0.2.0-beta.1', protocolVersion: 2, dev: false }, older: 'hub', compatible: false }),
       }),
     )
-    expect(p?.compatible).toBe(false)
     expect(p?.text).toMatch(/cannot talk to each other until this computer is updated/)
   })
 
@@ -171,23 +172,16 @@ describe('the version prompt (#82)', () => {
         versions: versions({ remote: { version: '0.1.0-beta.44', protocolVersion: 1, dev: false }, older: 'remote', compatible: false }),
       }),
     )!
-    expect(p).toMatchObject({ compatible: false, minimum: MIN_SUPPORTED_VERSION, held: true, updateHere: true })
+    expect(p).toMatchObject({ updateHere: true })
     expect(p.text).toBe(
       `Box runs Centralu 0.1.0-beta.44, older than ${MIN_SUPPORTED_VERSION}, the oldest this computer works with. They cannot connect until Box is updated.`,
     )
-    const other = versionPrompt(
-      machine({
-        status: 'versions_differ',
-        versions: versions({ remote: { version: '0.2.0-beta.1', protocolVersion: 2, dev: false }, older: 'hub', compatible: false }),
-      }),
-    )!
-    expect(other.minimum).toBeNull()
   })
 
   it('held below the oldest version the computer names: says it of this computer, and offers its update (#3355)', () => {
     const remote = { version: '0.1.0-beta.300', protocolVersion: 1, dev: false, oldest: '0.1.0-beta.250' }
     const p = versionPrompt(machine({ status: 'versions_differ', versions: versions({ remote, older: 'hub', compatible: false }) }))!
-    expect(p).toMatchObject({ compatible: false, minimum: '0.1.0-beta.250', older: 'hub', updateHere: false, remoteCommand: null })
+    expect(p).toMatchObject({ older: 'hub', updateHere: false, remoteCommand: null })
     expect(p.text).toBe('This computer runs Centralu 0.1.0-beta.12, older than 0.1.0-beta.250, the oldest Box works with. They cannot connect until this computer is updated.')
   })
 
@@ -199,9 +193,8 @@ describe('the version prompt (#82)', () => {
 
   it('a connected link on one protocol is offered the update, not held for it (#689)', () => {
     const p = versionPrompt(machine({ status: 'connected', versions: versions({}) }))!
-    expect(p).toMatchObject({ held: false, older: 'remote', updateHere: true })
+    expect(p).toMatchObject({ older: 'remote', updateHere: true })
     expect(p.text).toMatch(/Update it, or keep it as it is\.$/)
-    expect(versionPrompt(machine({ status: 'versions_differ', versions: versions({}) }))!.held).toBe(true)
   })
 
   it('a local build brings the remote to the release it was cut from', () => {

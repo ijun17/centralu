@@ -1,4 +1,4 @@
-import type { CardFacts, GitSource, Interruption, RpcResult, SessionInfo, ToolName, WorktreeChoice } from '@cc/protocol'
+import type { CardFacts, GitSource, Interruption, RpcResult, SessionInfo, StartForHubParams, ToolName, WorktreeChoice } from '@cc/protocol'
 import type { AcrossFact } from './across-fact.js'
 
 export type OrchestratedSession = {
@@ -46,7 +46,6 @@ export type LinkedProject = {
   id: string
   name: string
   path: string
-  defaultTool: ToolName | null
   machine: string
   machineId: string
   trusted?: boolean
@@ -66,14 +65,7 @@ export type LinkedSessions = {
     bySession?: string,
   ): Promise<Outcome<{ info: SessionInfo & { applied?: string } }>>
   projects(need?: ProjectNeed): Promise<ProjectLookup>
-  createSession(
-    project: LinkedProject,
-    opts: { tool?: ToolName; name?: string; model?: string; effort?: string; agentDepth?: number; startTexts?: { miniapp: string; name: string; text: string }[] },
-  ): Promise<Outcome<{ sessionId: string; name: string }>>
-  makePlace(
-    machineId: string,
-    spec: { project: { id: string; name: string }; git: string; branch: string },
-  ): Promise<Outcome<{ project: LinkedProject; base: string }>>
+  startAgent(machineId: string, params: StartForHubParams): Promise<Outcome<{ sessionId: string; name: string; tool: string; note?: string }>>
   interrupt(sessionId: string, by?: string): Promise<Outcome>
   deleteSession(sessionId: string, worktree?: WorktreeChoice): Promise<Outcome<{ end: RpcResult<'agents.deleteSession'> | null }> | { ok: false; starred: true }>
   worktreeStatus(sessionId: string): Promise<RpcResult<'agents.worktreeStatus'>>

@@ -1,3 +1,5 @@
+export type ModelScript = { calls: readonly { tool: string; args: object }[]; says: string }
+
 export type HostScenario = {
   name: string
   helpers: readonly string[]
@@ -9,4 +11,5 @@ export type HostScenario = {
   cutText?: number
   then?: readonly { type: string; label: string }[]
   after?: string
+  script?: ModelScript
 }

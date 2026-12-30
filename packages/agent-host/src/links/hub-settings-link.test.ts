@@ -141,6 +141,20 @@ describe("the hub's agent limits on a linked machine (#2621)", () => {
   })
 })
 
+describe('the models for the agents a session starts, on a linked machine (#3469)', () => {
+  const heavy = (model: string) => ({ claude: { heavy: { model } } })
+  const models = (m: { mgr: TestHost }) => m.mgr.preferences.store.uiPreferences().agentModels
+
+  it("are the hub's, in place of the machine's own, at connect and again when the hub changes them", async () => {
+    const machine = await machineHost()
+    machine.mgr.preferences.store.setUiPreferences({ agentModels: heavy('theirs') })
+    const hub = await hubHost(machine.port, { agentModels: heavy('ours') })
+    await eventually(() => JSON.stringify(models(machine)) === JSON.stringify(heavy('ours')))
+    await hub.router.handle('prefs.set', { patch: { agentModels: heavy('newer') } })
+    await eventually(() => JSON.stringify(models(machine)) === JSON.stringify(heavy('newer')))
+  })
+})
+
 async function meshHost() {
   const { store, mgr, link: linkUp } = hubSide(new Store())
   const ports = new Map<string, number>()
@@ -294,6 +308,15 @@ describe('an offer and the hosts it passed through (#2632)', () => {
     expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, ['hub-1'])).handOn).toBe(true)
     expect(prefs.uiPreferences().agentDepth).toBe(3)
     expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, ['hub-1'])).handOn).toBe(false)
+  })
+
+  it('the same stamp is taken again when it brings a setting an older build did not take or send, once', () => {
+    const prefs = prefsHere()
+    const agentModels = { claude: { heavy: { model: 'opus' } } }
+    setPreferences(prefs, { agentDepth: 3 }, offered(5, ['hub-1']))
+    expect(setPreferences(prefs, { agentDepth: 3, agentModels }, offered(5, ['hub-1'])).handOn).toBe(true)
+    expect(prefs.uiPreferences().agentModels).toEqual(agentModels)
+    expect(setPreferences(prefs, { agentDepth: 3, agentModels }, offered(5, ['hub-1', 'hub-2'])).handOn).toBe(false)
   })
 
   it('one that came round a loop at the same time as the change held here is taken only for a higher host id', () => {

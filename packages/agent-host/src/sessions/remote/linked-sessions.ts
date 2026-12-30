@@ -1,4 +1,4 @@
-import { AUTO_FOR_OLDER_BUILDS, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, ToolName, isAssistantKind, errorMessage, displayName, saidState } from '@cc/protocol'
+import { HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, isAssistantKind, errorMessage, displayName, saidState } from '@cc/protocol'
 import type { AcrossRefusal, LinkedProject, LinkedSessions, OrchestratedSession, ProjectNeed, RecallHit } from '../../kernel/linked-sessions.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
@@ -12,6 +12,7 @@ import { isStarred, reasonWord, refusedReason, rpcError } from '../../kernel/rpc
 const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.projectId === 'string' ? s.projectId : null)
 
 const PATH_MAX = 4096
+const NOTE_MAX = 2000
 
 function onePath(value: unknown): string {
   const text = oneLinePath(String(value ?? ''))
@@ -30,7 +31,7 @@ function fencedLine(line: string): string {
 const notWithin = (ms: number) => rpcError(`did not answer within ${durationText(ms)}`, 'internal', { data: { reason: 'no_answer', within: ms } })
 
 function cause(err: unknown): string {
-  return oneLineText(errorMessage(err))
+  return oneLineText(errorMessage(err), NOTE_MAX)
 }
 
 function acrossFailure(m: MirroredMachine, err: unknown): AcrossFact {
@@ -40,9 +41,10 @@ function acrossFailure(m: MirroredMachine, err: unknown): AcrossFact {
   if (reason === 'unreachable' || reason === 'closed') return awayFact(m)
   if (reason === 'no_answer') return { fact: 'no_answer', computer: m.name, within: typeof data.within === 'number' ? data.within : null }
   if (reason === 'dropped') return { fact: 'dropped', computer: m.name }
+  if (errorMessage(err).startsWith('Unknown method: ')) return { fact: 'older', computer: m.name }
   const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : reasonWord(e.code)
   if (why) return { fact: 'refused', computer: m.name, why }
-  return { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLineText(data.cause) : cause(err) }
+  return { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLineText(data.cause, NOTE_MAX) : cause(err) }
 }
 
 export function linkedSessions(
@@ -78,7 +80,6 @@ export function linkedSessions(
     return [found, via] as const
   }
   const [, viaSession] = reaching(owner, () => ({ fact: 'no_session' }))
-  const [findProject] = reaching(owner, () => ({ fact: 'no_project' }))
   const [findMachineRef, viaMachine] = reaching(machineById, (id) => ({ fact: 'unlinked', computer: id }))
   const projectMade = (method: 'projects.create' | 'projects.add', r: ({ ok: true; raw: unknown; m: MirroredMachine }) | AcrossRefusal) => {
     if (!r.ok) return r
@@ -90,13 +91,10 @@ export function linkedSessions(
   const projectOf = (m: MirroredMachine, raw: unknown): LinkedProject | null => {
     const p = m.q.project(raw)
     if (!isObj(p) || typeof p.id !== 'string' || typeof p.path !== 'string' || !SessionId.safeParse(p.id).success) return null
-    const tool = ToolName.nullable().safeParse(p.defaultTool ?? null)
-    if (!tool.success) return null
     return {
       id: p.id,
       name: displayName(p.name),
       path: onePath(p.path),
-      defaultTool: tool.data,
       machine: m.name,
       machineId: m.id,
       ...(typeof p.trusted === 'boolean' ? { trusted: p.trusted } : {}),
@@ -235,40 +233,16 @@ export function linkedSessions(
 
     projects: everyProject,
 
-    async createSession(project, opts) {
-      const [m, refused] = findProject(project.id)
-      if (!m) return refused
-      const tool = opts.tool ?? project.defaultTool
-      if (!tool) return refusal({ fact: 'no_tool', computer: m.name })
-      const made = await attempt(m, async () => ({
-        raw: await port.call('agents.createSession', {
-          projectId: project.id,
-          cwd: project.path,
-          tool,
-          ...AUTO_FOR_OLDER_BUILDS,
-          ...(opts.model ? { model: opts.model } : {}),
-          ...(opts.effort ? { effort: opts.effort } : {}),
-          ...(opts.agentDepth ? { agentDepth: opts.agentDepth } : {}),
-          fromHub: { callerPreset: AUTO_FOR_OLDER_BUILDS.permissionPreset, ...(opts.startTexts ? { startTexts: opts.startTexts } : {}) },
-        }),
-      }))
-      if (!made.ok) return made
-      const info = RpcMethods['agents.createSession'].result.safeParse(made.raw)
-      if (!info.success) return refusal({ fact: 'unreadable', computer: m.name })
-      const { id, name } = info.data
-      return attempt(m, async () => {
-        if (opts.name) await port.call('sessions.rename', { sessionId: id, name: opts.name })
-        return { sessionId: id, name: opts.name ?? name }
+    async startAgent(machineId, params) {
+      const r = await viaMachine(machineId, async (m) => {
+        const where = 'projectId' in params.where ? { projectId: m.q.strip(params.where.projectId, 'The project') } : params.where
+        return { raw: await port.call('agents.startForHub', { ...params, where, machine: m.id }), m }
       })
-    },
-
-    async makePlace(machineId, spec) {
-      const r = await viaMachine(machineId, async (m) => ({ raw: await port.call('places.make', { ...spec, machine: m.id }), m }))
       if (!r.ok) return r
-      const p = RpcMethods['places.make'].result.safeParse(r.raw)
-      if (!p.success) return refusal({ fact: 'unreadable', computer: r.m.name })
-      const { id, name, path, defaultTool, trusted, base } = p.data
-      return { ok: true, base: oneLineText(base, 300), project: { id, name: displayName(name), path: onePath(path), defaultTool, trusted, machine: r.m.name, machineId: r.m.id } }
+      const made = RpcMethods['agents.startForHub'].result.safeParse(r.raw)
+      if (!made.success) return refusal({ fact: 'unreadable', computer: r.m.name })
+      const { id, name, tool, note } = made.data
+      return { ok: true, sessionId: id, name: displayName(name), tool, ...(note ? { note: oneLineText(note, NOTE_MAX) } : {}) }
     },
 
     interrupt(sessionId, by) {

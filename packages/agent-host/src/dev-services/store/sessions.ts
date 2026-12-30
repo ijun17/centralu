@@ -12,8 +12,8 @@ export class SessionRecords {
   upsertSession(s: SessionInfo): void {
     this.db
       .prepare(
-        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, cwd, parent_session_id, scope_session_ids, role_append, miniapp_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred, turn_by, turn_by_seq)
-         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, 'auto', @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @folder, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred, @turnBy, (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = @id))
+        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, cwd, parent_session_id, miniapp_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred, turn_by, turn_by_seq)
+         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, 'auto', @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @folder, @parentSessionId, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred, @turnBy, (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = @id))
          ON CONFLICT(id) DO UPDATE SET
            tool = excluded.tool,
            external_id = excluded.external_id, name = excluded.name, auto_named = excluded.auto_named,
@@ -26,8 +26,6 @@ export class SessionRecords {
            worktree_path = excluded.worktree_path, worktree_branch = excluded.worktree_branch,
            worktree_base = excluded.worktree_base,
            parent_session_id = excluded.parent_session_id,
-           scope_session_ids = excluded.scope_session_ids,
-           role_append = excluded.role_append,
            miniapp_id = excluded.miniapp_id,
            asked_by_session_id = excluded.asked_by_session_id,
            forked_from_session_id = excluded.forked_from_session_id,
@@ -50,8 +48,6 @@ export class SessionRecords {
         worktreeBase: s.worktree?.base ?? null,
         folder: s.folder ?? null,
         parentSessionId: s.parentSessionId ?? null,
-        scopeSessionIds: s.scopeSessionIds ? JSON.stringify(s.scopeSessionIds) : null,
-        roleAppend: s.roleAppend ?? null,
         appId: s.appId ?? null,
         askedBy: s.askedBy ?? null,
         forkedFrom: s.forkedFrom ?? null,
@@ -94,7 +90,6 @@ export class SessionRecords {
       contextUsed: number | null
       contextWindow: number | null
       contextExactness: string | null
-      scopeSessionIdsJson: string | null
       interruptionJson: string | null
       levelValue: unknown
       starredValue: number
@@ -109,7 +104,7 @@ export class SessionRecords {
                 s.worktree_base as worktreeBase,
                 COALESCE(s.cwd, s.worktree_path, (SELECT path FROM projects p WHERE p.id = s.project_id)) as folder,
                 s.parent_session_id as parentSessionId,
-                s.scope_session_ids as scopeSessionIdsJson, s.role_append as roleAppend, s.miniapp_id as appId,
+                s.miniapp_id as appId,
                 s.asked_by_session_id as askedBy,
                 s.forked_from_session_id as forkedFrom,
                 s.context_used as contextUsed, s.context_window as contextWindow,
@@ -129,7 +124,6 @@ export class SessionRecords {
         contextWindow,
         contextExactness,
         isAssistant,
-        scopeSessionIdsJson,
         interruptionJson,
         levelValue,
         starredValue,
@@ -141,12 +135,9 @@ export class SessionRecords {
         level: typeof levelValue === 'number' && Number.isSafeInteger(levelValue) && levelValue >= 1 ? levelValue : null,
         starred: starredValue === 1,
         autoNamed: !!r.autoNamed,
-        kind: isAssistant
-          ? ASSISTANT_KIND
-          : scopeSessionIdsJson
-            ? ('coordinator' as const)
-            : ('worker' as const),
-        scopeSessionIds: scopeSessionIdsJson ? readJsonList(scopeSessionIdsJson, z.string()) : null,
+        kind: isAssistant ? ASSISTANT_KIND : ('worker' as const),
+        scopeSessionIds: null,
+        roleAppend: null,
         live: false,
         worktree: worktreePath
           ? {

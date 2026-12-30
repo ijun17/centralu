@@ -361,7 +361,6 @@ function AutostartSwitch({ m }: { m: MachineInfo }) {
 
 
 function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: (category: 'background') => void }) {
-  const accept = useStore((s) => s.acceptMachineVersions)
   const update = useStore((s) => s.update)
   const applyUpdate = useStore((s) => s.applyUpdate)
   const checkUpdate = useStore((s) => s.checkUpdate)
@@ -421,23 +420,6 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
             </Button>
           </div>
         </div>
-      )}
-      {!p.held ? null : p.compatible ? (
-        <Button
-          size="sm"
-          className="mt-2"
-          onClick={() => void accept(m.id)}
-          data-testid={`machine-accept-versions-${m.id}`}
-          title="Connect without aligning. Asked again when either side changes version."
-        >
-          Connect anyway
-        </Button>
-      ) : (
-        <p className="mt-2 text-xs leading-body text-ink-muted" data-testid={`machine-versions-refused-${m.id}`}>
-          {p.minimum
-            ? `Machines older than Centralu ${p.minimum} cannot connect, even anyway.`
-            : 'Machines on different protocol versions cannot connect, even anyway.'}
-        </p>
       )}
     </div>
   )

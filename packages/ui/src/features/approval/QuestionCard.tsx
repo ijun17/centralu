@@ -181,7 +181,7 @@ export function QuestionCard({
       </div>
 
       <WaitingFooter question>
-        <Button shape="pill" variant="choice" data-testid="question-submit" disabled={!ready || sending} onClick={() => void submit()}>
+        <Button shape="pill" variant="choice" data-testid="question-submit" disabled={!ready} aria-disabled={sending || undefined} onClick={() => void submit()}>
           {sending ? 'Sending…' : 'Answer'}
         </Button>
         <span className="text-xs text-ink-faint">

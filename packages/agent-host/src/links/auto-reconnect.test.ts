@@ -10,6 +10,7 @@ import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import type { RoutedMachine } from './router.js'
 import { Qualifier } from './qualifier.js'
 import type { ConnectionLine, Endpoint, Tunnel } from './tunnel.js'
+import { hubSelfId } from './self-id.js'
 import { storeRegistry } from './stored.js'
 import { hubSide, machineServer, remoteHost as pairRemoteHost, withMachine } from './linked-pair.test-helpers.js'
 import { cleanups, folder, lineFor, runCleanups, seedSession } from './links-world.test-helpers.js'
@@ -90,7 +91,7 @@ function checkout(url: string): string {
 describe('a data folder kept with the machine that this build does not take (#1903)', () => {
   it('is said once on the row, with no ssh and no retry', async () => {
     const store = new Store()
-    storeRegistry(store).add({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix', dataDir: '/tmp/cc\\' }, addedAt: 1, acceptedVersions: null })
+    storeRegistry(store).add({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix', dataDir: '/tmp/cc\\' }, addedAt: 1 })
     const hub = await hubHost(() => lineFor(1), { store })
     await eventually(() => hub.row().status === 'unreachable')
     expect(hub.row().error).toMatch(/^Not a data folder Centralu can name there: \/tmp\/cc\\ .*; remove Laptop and add it again with another$/)
@@ -628,9 +629,9 @@ describe('the setting across builds (#1341)', () => {
 
   it('reads a machine an older host stored as connecting when needed with the switch off, and one with no value as on', () => {
     const store = new Store()
-    store.machines.addLinkedMachine({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+    store.machines.addLinkedMachine({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix' }, addedAt: 1 })
     expect(store.machines.listLinkedMachines()[0]!.autoReconnect).toBe(true)
-    store.machines.addLinkedMachine({ id: 'm2', name: 'Server', sshTarget: 'server', remote: { shell: 'posix' }, addedAt: 2, acceptedVersions: null })
+    store.machines.addLinkedMachine({ id: 'm2', name: 'Server', sshTarget: 'server', remote: { shell: 'posix' }, addedAt: 2 })
     ;(store as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db
       .prepare(`UPDATE linked_machines SET connect = 'when_needed' WHERE id = 'm2'`)
       .run()
@@ -654,6 +655,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), { store: hubStore, ...(o.deps ? { deps: o.deps } : {}) })
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
+    wireHostMail(hub.mgr, hubStore)
     await eventually(() => hub.row().status === 'connected')
     if (o.off !== false) {
       await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: false })
@@ -707,7 +709,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     await eventually(() => hub.row().status === 'connected')
     expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' })).toEqual({
       state: 'refused',
-      text: 'Nothing was made on Laptop: this computer gives work to another machine only by mail, and its mail is not running.',
+      text: 'Laptop could not do it: Only a linked computer starts a session here, once it has offered itself on this connection.',
     })
   })
 })
@@ -917,6 +919,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), { store: hubStore, deps: { retryMs: [60_000, 300_000] } })
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
+    wireHostMail(hub.mgr, hubStore)
     await eventually(() => hub.row().status === 'connected')
     hub.tunnel().unreachable = true
     hub.tunnel().drop()
@@ -962,7 +965,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
     const opens = hub.tunnel().opens
     const at = Date.now()
     const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Desk' })
-    expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Nothing was made on Desk') })
+    expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Desk could not do it') })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })
@@ -978,7 +981,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     }
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-new', path: named('newproj'), name: 'newproj', trusted: true })
-    const remote = await remoteHost(remoteStore)
+    const remote = await pairRemoteHost(0, remoteStore, { version: APP_VERSION, mail: true })
     const hubStore = new Store()
     hubStore.projects.addProject({ id: 'p-hub', path: named('hubapp'), name: 'hubapp' })
     hubStore.projects.addProject({ id: 'p-site', path: named('site'), name: 'site', trusted: true })
@@ -987,7 +990,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     const hub = await hubHost(() => lineFor(remote.port), {
       store: hubStore,
       tunnel: (line) => Object.assign(new ControlledTunnel(line), { unreachable: true }),
-      deps: { retryMs: [60_000, 300_000] },
+      deps: { retryMs: [60_000, 300_000], hubSelf: () => ({ id: hubSelfId(hubStore), name: 'Hub mac' }), hubMail: true },
     })
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     wireHostMail(hub.mgr, hubStore)

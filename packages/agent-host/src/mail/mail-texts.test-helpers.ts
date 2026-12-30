@@ -8,6 +8,5 @@ export const FAKE_MAIL_TEXTS: MailTexts = {
   stoppedWithout: (m, by, reason) => `stopped ${m.id} by ${by.id}: ${reason.why === 'stoppedBy' ? (reason.you ? 'you' : 'parent') : reason.why}`,
   senderArchived: (m, by) => `sender-archived ${m.id} by ${by.id}`,
   refused: (r) => `refused ${r.why}`,
-  notArrived: (tasks) => `not-arrived ${tasks.map((t) => `${t.id} to ${t.name}`).join(', ')}`,
   unknownMessage: (id) => `unknown ${id}`,
 }

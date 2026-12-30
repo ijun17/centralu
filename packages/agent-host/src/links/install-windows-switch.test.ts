@@ -89,13 +89,6 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
       expect(await first.done).toMatchObject({ current: { version: '9.9.2' } })
       expect(running()).toBe('9.9.2')
     }, 240_000 * SLOW)
-    it('refuses to switch between two versions from before the machine ran its own switch, and leaves both as they were', async () => {
-      await installedAndRunning('9.9.8')
-      await expect(update('9.9.9').done).rejects.toThrow('Update box first: both versions there predate updates the machine runs itself')
-      expect(running()).toBe('9.9.8')
-      expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.8 ${WIN_NODE_V}\n`)
-      expect(events()).toEqual([])
-    }, 180_000 * SLOW)
 
     it('installs, starts and updates in the data folder the link names, not the one its ssh session has (#1903)', async () => {
       const other = join(w.root, 'OTHER~1 $data (1)')

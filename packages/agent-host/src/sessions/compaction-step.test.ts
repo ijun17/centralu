@@ -29,6 +29,7 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
     if (!r.ok || r.state !== 'working') throw new Error(JSON.stringify(r))
     const child = r.sessionId
     const h = w.adapters.get('claude')!.handles.get(child)!
+    await w.until(() => h.sent.length > 0 && w.mgr.table.sessionInfo(child)?.state === 'working')
     h.event({ type: 'context_update', sessionId: child, used: 150_000, window: 200_000, exactness: 'exact' })
     await h.opts.centraluTools!.run('sessions', { action: 'compact', args: { then: 'Go on with step 3' } })
     h.answer('Compacting first.')

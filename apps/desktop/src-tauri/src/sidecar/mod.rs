@@ -440,12 +440,10 @@ mod tests {
             p
         } else {
             let p = dir.join("centralu");
-            std::fs::write(&p, format!("#!/bin/sh\necho \"$@\" > '{}'\necho '{answer}'\n", marker.display())).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-            }
+            let body = format!("#!/bin/sh\necho \"$@\" > '{}'\necho '{answer}'\n", marker.display());
+            let written_by_a_child_so_no_forking_test_thread_holds_it_open =
+                std::process::Command::new("/bin/sh").args(["-c", "printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", &body]).arg(&p).status();
+            assert!(written_by_a_child_so_no_forking_test_thread_holds_it_open.unwrap().success());
             p
         };
         (launcher, marker)

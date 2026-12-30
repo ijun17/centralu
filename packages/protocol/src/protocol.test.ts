@@ -1332,6 +1332,21 @@ describe("a usage answer's providers (#2462)", () => {
   })
 })
 
+describe("a usage answer's limit resets (#3478)", () => {
+  const read = (limitResets?: unknown) =>
+    parseRpcResult('agents.usage', { supported: true, usage: { plan: 'Pro', windows: [], daily: [], limitResets }, cache: { writes: false, countingSince: '2026-12-30T00:00:00.000Z', windows: [] } }).usage?.limitResets
+
+  it('are absent, never none left, from an older host; a missing expiry reads as not known', () => {
+    expect(read()).toBeUndefined()
+    expect(read({ left: 0 })).toEqual({ left: 0, nextExpiresAt: null })
+  })
+
+  it('are dropped by an older build, which keeps the rest of the snapshot', () => {
+    const before = UsageSnapshot.omit({ limitResets: true })
+    expect(before.parse({ plan: 'Pro', windows: [], daily: [], limitResets: { left: 2 } })).toEqual({ plan: 'Pro', windows: [], daily: [] })
+  })
+})
+
 describe('an app row from an older host', () => {
   const row = { appId: 'board', projectId: null, dir: '/apps/board', name: null, version: null, description: null, home: null, trusted: false, error: null, warnings: [] }
 

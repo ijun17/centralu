@@ -36,8 +36,8 @@ describe('the model a child starts on (#107, #729)', () => {
   })
   it('matches the named model to the setting and the remembered choice by the comparison it is given (an alias and its id)', () => {
     const same = (a: string, b: string) => [a, b].every((n) => ['opus', 'claude-opus-5-5'].includes(n)) || a === b
-    expect(agentChoice({ model: 'opus' }, undefined, { heavy: { model: 'claude-opus-5-5', effort: 'max' } }, 'Tool', undefined, same)).toEqual({ model: 'opus', effort: 'max' })
-    expect(agentChoice({ model: 'opus' }, { model: 'claude-opus-5-5', effort: 'low' }, undefined, 'Tool', undefined, same)).toEqual({ model: 'opus', effort: 'low' })
+    expect(agentChoice({ model: 'opus' }, undefined, { heavy: { model: 'claude-opus-5-5', effort: 'max' } }, 'Tool', same)).toEqual({ model: 'opus', effort: 'max' })
+    expect(agentChoice({ model: 'opus' }, { model: 'claude-opus-5-5', effort: 'low' }, undefined, 'Tool', same)).toEqual({ model: 'opus', effort: 'low' })
     expect(agentChoice({ model: 'opus' }, undefined, { heavy: { model: 'claude-opus-5-5', effort: 'max' } }, 'Tool')).toEqual({ model: 'opus' })
   })
   it("compares names by the tool's list: an alias and the id it resolves to are one model, in any case", () => {
@@ -385,6 +385,18 @@ describe('starting another agent in the same project', () => {
       await w.until(() => childrenOf(s).length === 2)
       const second = childrenOf(s).find((c) => c.id !== childrenOf(s)[0]!.id)!
       expect(handleOf(second.id)!.opts).toMatchObject({ model: 'opus', effort: 'max' })
+    })
+
+    it('refuses a start on the model the project last used once its tool no longer lists it, and says whose choice that was', async () => {
+      const s = await session()
+      const wrong = async (picked: { model: string; effort: string | null }) => {
+        w.store.projects.setProjectToolDefaults(w.caller.id, 'codex', picked)
+        return startTool(s, { task: 'one', tool: 'codex' })
+      }
+      expect(await wrong({ model: 'gpt-gone', effort: null })).toMatchObject({ isError: true, text: expect.stringContaining('codex has no model "gpt-gone". Its models: gpt-big, gpt-small. That is the model this project last used: start again with model: another one.') })
+      expect(await wrong({ model: 'gpt-small', effort: 'xhigh' })).toMatchObject({ isError: true, text: expect.stringContaining('That is the effort this project last used: start again with effort: another one.') })
+      expect(childrenOf(s)).toEqual([])
+      expect((await wrong({ model: 'gpt-small', effort: null })).isError).not.toBe(true)
     })
 
     it("refuses a child's change to a model or effort its tool does not list, and makes a listed one", async () => {

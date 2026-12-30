@@ -8,7 +8,7 @@ import type { SshTunnel } from './tunnel.js'
 import { hubSelfId } from './self-id.js'
 import { linkDepsFor, storeMirror, storeProjectDeletes, storeProjectOrder, storeRegistry, tunnelsFor } from './stored.js'
 
-const machine = (id: string) => ({ id, name: id, sshTarget: `${id}.lan`, remote: { shell: 'wsl' as const, wslDistro: 'Ubuntu-24.04', command: null }, addedAt: 1, acceptedVersions: null })
+const machine = (id: string) => ({ id, name: id, sshTarget: `${id}.lan`, remote: { shell: 'wsl' as const, wslDistro: 'Ubuntu-24.04', command: null }, addedAt: 1 })
 
 describe('linked machines in the store (#82)', () => {
   it('keeps a machine with its remote shell, and never hands a slot out twice', () => {
@@ -22,8 +22,6 @@ describe('linked machines in the store (#82)', () => {
       expect.objectContaining({ id: 'a', slot: 1, remote: { shell: 'wsl', wslDistro: 'Ubuntu-24.04', command: null, dataDir: null } }),
       expect.objectContaining({ id: 'c', slot: 3 }),
     ])
-    reg.setAcceptedVersions('a', '1|2')
-    expect(reg.list()[0]!.acceptedVersions).toBe('1|2')
   })
 
   it('removes a machine without naming the ask table of a build that had one', () => {
@@ -246,7 +244,7 @@ describe('this host’s id (#550, and the host id in every mail address)', () =>
   })
 
   it('is what the tunnel a link opens pairs under: two stores at one path pair as two hubs', () => {
-    const record = { id: 'm1', name: 'box', sshTarget: 'box', remote: { shell: 'posix' as const }, slot: 1, addedAt: 0, acceptedVersions: null }
+    const record = { id: 'm1', name: 'box', sshTarget: 'box', remote: { shell: 'posix' as const }, slot: 1, addedAt: 0 }
     const labels = [new Store(), new Store()].map((store) => {
       try {
         const label = tunnelsFor(store, () => {})(record).pairsAs
@@ -260,13 +258,13 @@ describe('this host’s id (#550, and the host id in every mail address)', () =>
   })
 
   it("makes the tunnel main.ts links with from the store: it pairs as the store's hub id, and main.ts has no tunnel of its own to give", () => {
-    const record = { id: 'm1', name: 'box', sshTarget: 'box', remote: { shell: 'posix' as const }, slot: 1, addedAt: 0, acceptedVersions: null }
+    const record = { id: 'm1', name: 'box', sshTarget: 'box', remote: { shell: 'posix' as const }, slot: 1, addedAt: 0 }
     const rest = { hub: { version: '0', protocolVersion: 1, dev: true }, broadcast: () => {}, terminal: () => {}, installer: {} as never, hubSelf: () => ({ id: 'x', name: 'x' }), tellPerson: () => {} }
     const store = new Store()
     try {
       const deps = linkDepsFor(store, rest)
       expect((deps.tunnelFor(record) as SshTunnel).pairsAs.endsWith(`-${hubSelfId(store).slice('hub-'.length)}`)).toBe(true)
-      deps.registry.add({ id: 'm1', name: 'box', sshTarget: 'box', remote: { shell: 'posix' as const }, addedAt: 0, acceptedVersions: null })
+      deps.registry.add({ id: 'm1', name: 'box', sshTarget: 'box', remote: { shell: 'posix' as const }, addedAt: 0 })
       expect(storeRegistry(store).list().map((m) => m.id)).toEqual(['m1'])
       const own = linkDepsFor(store, { ...rest, tunnelFor: () => { throw new Error('not taken') } } as typeof rest)
       expect((own.tunnelFor(record) as SshTunnel).pairsAs).toBe((deps.tunnelFor(record) as SshTunnel).pairsAs)

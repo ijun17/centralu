@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession, emitEvent } from './fixtures/control.js'
+import { link } from './fixtures/sidebar-machines.js'
 
 test('Context gauge and limit display', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -329,6 +330,36 @@ test.describe('in a time zone that is not UTC', () => {
     await page.clock.fastForward('11:00')
     await expect(page.getByTestId('usage-daily')).toContainText('Daily tokens08-16 9M')
   })
+})
+
+test('The panel says how many limit resets are left, or links the page that does, for a linked machine too (#3478)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.evaluate(() => {
+    const w = window as any
+    const usage = (limitResets?: object) => ({ supported: true, usage: { plan: 'pro', windows: [{ id: 'weekly_all', label: 'Weekly', percent: 40, resetsAt: null, scope: null }], daily: [], limitResets } })
+    w.__mock.usageState = usage()
+    w.__mock.toolUsage = { codex: usage({ left: 0, nextExpiresAt: null }), 'box.codex': usage({ left: 2, nextExpiresAt: null }) }
+  })
+  await link(page, 'Box')
+  const line = page.getByTestId('usage-limit-resets')
+  const shows = async (donut: string, text: string) => {
+    await page.getByTestId(`usage-donut-${donut}`).click()
+    await expect(line).toHaveText(text)
+  }
+
+  await shows('codex', 'No limit resets left')
+  await page.keyboard.press('Escape')
+  await shows('box.codex', '2 limit resets left')
+  await page.keyboard.press('Escape')
+  await shows('claude', 'See limit resets on claude.ai')
+  await line.getByRole('link').click()
+  expect(await page.evaluate(() => (window as any).__mock.openedUrls)).toEqual(['https://claude.ai/settings/usage'])
+
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => void ((window as any).__mock.toolUsage = {}))
+  await page.getByTestId('usage-donut-codex').click()
+  await expect(page.getByTestId('usage-window-weekly_all')).toBeVisible()
+  await expect(line).toHaveCount(0)
 })
 
 test('When usage cannot be read, the reason is stated (never left as a blank screen)', async ({ page }) => {

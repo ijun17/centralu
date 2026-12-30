@@ -1,6 +1,7 @@
 import { createContext, useLayoutEffect, useState } from 'react'
 import { wireJoin, wireSegments, type ApprovalDetail } from '@cc/protocol/client'
 import type { SessionSummary } from '@cc/core'
+import { pathText } from '../../app/format.js'
 import { drawnWait, SETTLE_MS } from '../../app/drawnWait.js'
 import { useStore } from '../../store/store.js'
 import { useSessionFolder } from '../../store/selectors.js'
@@ -83,8 +84,8 @@ export function rowView(d: ApprovalDetail, root: string | null): RowView {
             : d.change === 'move'
               ? 'Move'
               : 'Edit',
-      line: p.name,
-      dir: p.dir,
+      line: pathText(p.name),
+      dir: pathText(p.dir),
     }
   }
   const verb =
@@ -101,7 +102,7 @@ export function rowView(d: ApprovalDetail, root: string | null): RowView {
               : d.kind === 'centralu_update'
                 ? 'Update'
                 : 'Approve'
-  return { verb, line: first(d.kind === 'file_edit' ? d.path : detailText(d)) }
+  return { verb, line: first(d.kind === 'file_edit' ? pathText(d.path) : detailText(d)) }
 }
 
 export function pathParts(path: string, root: string | null): { name: string; dir: string } {

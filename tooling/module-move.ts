@@ -6,8 +6,6 @@ import { join, posix, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { RULES_FILE, globMatches, tierChanges } from './module-move-tier.mjs'
 import { MAP_RULES } from './module-graph.js'
-import { formatDurations } from './os-tests.js'
-import { DURATIONS, parseDurations } from './test-shards.js'
 import type { ModuleMap } from './modules.js'
 
 const git = (root: string, ...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 })
@@ -122,11 +120,6 @@ export function shardFilters(workflow: string): { filters: string[]; last: numbe
 const picked = (tests: readonly string[], filters: readonly string[]) => tests.filter((t) => filters.some((f) => t.includes(f)))
 const isTestFile = (f: string) => /\.test\.[cm]?tsx?$/.test(f)
 
-function durationsText(text: string): string {
-  const source = fields(JSON.parse(text)).source
-  return formatDurations(parseDurations(text), typeof source === 'string' ? source : '')
-}
-
 export async function planMove(root: string, ids: readonly string[]): Promise<MovePlan> {
   const { map, host } = await moduleMapAt(root)
   const tracked = git(root, 'ls-files', '-z').split('\0').filter(Boolean)
@@ -152,7 +145,6 @@ export async function planMove(root: string, ids: readonly string[]): Promise<Mo
       const lines = next.replace(/\n$/, '').split('\n')
       next = [...lines.filter((l) => l.startsWith('#')), ...lines.filter((l) => !l.startsWith('#')).sort()].join('\n') + '\n'
     }
-    if (f === DURATIONS && next !== text) next = durationsText(next)
     if (f === 'tooling/modules.js') for (const id of ids) next = next.replace(new RegExp(`(\\{ id: '${id}',[^\\n]*?), files: \\[[^\\]]*\\]`), '$1')
     if (next !== text || renames.has(f)) writes.set(moved(f), next)
   }

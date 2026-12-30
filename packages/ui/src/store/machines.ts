@@ -54,7 +54,6 @@ type MachineActions = Pick<
   | 'cancelMachineUpdate'
   | 'setMachineAutostart'
   | 'machineActivity'
-  | 'acceptMachineVersions'
   | 'checkMachineAgentVersions'
   | 'recoverMachine'
 >
@@ -178,15 +177,6 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
       return (await get().platform!.machines.activity({ machineId })).activity
     } catch {
       return null
-    }
-  },
-
-  async acceptMachineVersions(machineId) {
-    try {
-      const m = await get().platform!.machines.acceptVersions({ machineId })
-      set((s) => ({ machines: withAnswered(s.machines, m) }))
-    } catch (e) {
-      set({ toast: `Could not connect: ${errorMessage(e)}` })
     }
   },
 

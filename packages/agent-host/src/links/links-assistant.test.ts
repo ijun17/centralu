@@ -60,6 +60,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
       talk(remoteStore, LOOSE, [['scratch', 'zebracrossing with no project']])
     }
     const remote = await remoteHost(0, remoteStore, { mail: true })
+    remote.mgr.table.writeSession(remote.mgr.table.sessionOf(COORD), { kind: 'coordinator' })
 
     const hubStore = new Store()
     const hubProject = 'p-hub'

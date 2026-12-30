@@ -77,7 +77,7 @@ packages (`@centralu/host-<platform>`) are for remotes ([Host-only packages](#ho
 - **Fail fast.** On a batch's run or a manual run whose files are known, a failed `verify` job cancels the rest through
   the `fail fast` job; the failed check stays `failure`, which is how the queue tells it from a run cancelled for
   nothing. A pull request's run and main's runs keep every job to its end.
-- **Scheduled workflows** (`drift.yml`, `lint-tighten.yml`, `test-durations.yml`): GitHub sends a failed scheduled run's
+- **Scheduled workflows** (`drift.yml`, `lint-tighten.yml`): GitHub sends a failed scheduled run's
   notice to whoever last edited its cron line, so after editing one check your own Actions notification settings. In a
   public repository GitHub turns scheduled workflows off after 60 days with no activity, silently: re-enable them in the
   Actions tab after a quiet spell.
@@ -300,7 +300,7 @@ the platforms `packaging/remote-runtime.json` pins a Node for. macOS has none, s
 - The shim job will not publish until every host-only package is on the registry, though the shim does not pin them (an
   npm install already gets the host inside its platform package).
 - The hub's installer (`machines/install.ts`) asks for `@centralu/host-<platform>` at exactly its own version and checks
-  its signature; only a 404 sends it to the platform package instead.
+  its signature. A version without that package cannot be installed from a hub.
 - `tooling/host-package.test.ts` holds the package folders, the Node pin's platforms, the shim's table and the
   installer's name to one list; `tooling/release-workflow.test.ts` holds that each has a platform job.
 

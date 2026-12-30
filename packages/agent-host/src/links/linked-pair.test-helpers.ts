@@ -33,7 +33,7 @@ export function machineServer(onRpc: OnRpc, o: { port?: number; version?: string
 }
 
 export function withMachine(store: Store, over: Partial<Omit<MachineRecord, 'slot'>> = {}): Store {
-  storeRegistry(store).add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null, ...over })
+  storeRegistry(store).add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, ...over })
   return store
 }
 
@@ -141,7 +141,7 @@ export async function remoteHost(
     ? new LinkedHubs({ call: (client, method, params, opts) => server.call(client, method, params, opts), record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub), settings: store.settings })
     : null
   const mail = hubs ? withMail(mgr, store) : null
-  mail?.across.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Remote box', hubs: hubs!, settings: store.settings }))
+  mail?.across.linkUp(mailPeers({ selfName: () => 'Remote box', hubs: hubs!, settings: store.settings }))
   const onRpc = without(createRpcHandler(mgr, adapters, { ...(o.activity ? { activity: o.activity } : {}), ...(o.credentials ? { serveCredentials: (nonce?: string) => reportOf(() => o.credentials!(nonce))() } : {}), ...(hubs && mail ? { hubs, mailAcross: mail.across } : {}) }), o.without ?? [], o.onCall)
   const server: HostServer = machineServer(onRpc, {
     port,
@@ -218,7 +218,7 @@ export async function hubHost(line: () => ConnectionLine, store = new Store(), a
       }
     : {}
   const { links, port } = await link({ tunnelFor: () => new DirectTunnel(line), ...reverse, ...extra }, { version: RELEASE })
-  across?.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Hub mac', machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
+  across?.linkUp(mailPeers({ selfName: () => 'Hub mac', machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
   links.start()
   return { server, mgr, links, store, port, mail, adapters }
 }

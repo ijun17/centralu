@@ -21,7 +21,6 @@ function row(versions: Partial<MachineVersions>, over: Partial<MachineInfo> = {}
     remote: { version: '0.1.0-beta.44', protocolVersion: 1, dev: false },
     older: 'remote',
     compatible: false,
-    accepted: false,
     ...versions,
   }
   const m = { id: 'box', name: 'Box', sshTarget: 'me@box', status: 'versions_differ', error: null, operation: null, versions: v, ...over } as unknown as MachineInfo
@@ -38,14 +37,12 @@ describe('the prompt of a link held on its versions', () => {
     expect(html).toContain(
       `Box runs Centralu 0.1.0-beta.44, older than ${MIN_SUPPORTED_VERSION}, the oldest this computer works with. They cannot connect until Box is updated.`,
     )
-    expect(html).toContain(`Machines older than Centralu ${MIN_SUPPORTED_VERSION} cannot connect, even anyway.`)
     expect(html).not.toContain('protocol 1')
   })
 
   it('keeps the protocol sentences for two protocols', () => {
     const html = row({ remote: { version: '0.2.0-beta.1', protocolVersion: 2, dev: false }, older: 'hub' })
     expect(html).toContain('They cannot talk to each other until this computer is updated.')
-    expect(html).toContain('Machines on different protocol versions cannot connect, even anyway.')
   })
 })
 

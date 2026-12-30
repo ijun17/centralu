@@ -1,4 +1,4 @@
-import { AWAITING, WATCHED, linkHoldEnds, owedRow, type MailTable } from './mail-table.js'
+import { AWAITING, WATCHED, owedRow, type MailTable } from './mail-table.js'
 import { type RecipientRow, type Settled } from './mail-shapes.js'
 import type { ReleaseWhy } from './mail-facts.js'
 
@@ -8,7 +8,7 @@ export class MailReplies {
   settle(messageId: string, recipient: string, how: Settled, at: number, answerId?: string): number {
     return this.t.db
       .prepare(
-        `UPDATE mail_recipients SET settled = @how, settled_at = @at, answer_id = COALESCE(@answerId, answer_id), ${linkHoldEnds('@how')}
+        `UPDATE mail_recipients SET settled = @how, settled_at = @at, answer_id = COALESCE(@answerId, answer_id)
           WHERE message_id = @messageId AND (@recipient = 'all' OR recipient = @recipient)
             AND settled IS NULL
             AND EXISTS (SELECT 1 FROM mail m WHERE m.id = @messageId AND ${WATCHED})`,
@@ -20,7 +20,7 @@ export class MailReplies {
     return (
       this.t.db
         .prepare(
-          `UPDATE mail_recipients SET settled = 'answered', settled_at = @at, answer_id = @answerId, ${linkHoldEnds(`'answered'`)}
+          `UPDATE mail_recipients SET settled = 'answered', settled_at = @at, answer_id = @answerId
             WHERE message_id = @messageId AND recipient = @recipient
               AND ((${owedRow()}) OR settled = 'done')
               AND EXISTS (SELECT 1 FROM mail m WHERE m.id = @messageId AND ${WATCHED})`,

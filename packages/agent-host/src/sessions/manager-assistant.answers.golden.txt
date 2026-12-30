@@ -414,11 +414,3 @@ Next: centralu(action="set_project_trust", args={project: "…"}); its arguments
 ## after the control app was removed (#372) > an older window calling the retired agents.createCoordinator gets an unknown-method error and changes nothing
 
 ## after the control app was removed (#372) > its stored rows are left in place across a restart, for an older build that may still read them
-
-## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > wakes with the session role, and no Centralu commands
-
-## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > survives a restart — kind is derived from sight relationships, and it wakes with the session role
-
-## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > a foreman the removed control app stood up loads as an ordinary coordinator (#372)
-
-## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > goes to the session archive like any other session

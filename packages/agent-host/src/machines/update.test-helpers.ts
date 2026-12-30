@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, expect } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -20,6 +20,7 @@ export function updateOverFakeSsh() {
   let reg: FakeRegistry
   let runtime: RemoteRuntime
   let machine: ReturnType<typeof linuxRemote>
+  let unanswered: Map<Promise<unknown>, string>
 
   const pkgs = (version: string): FakePackage[] => [
     {
@@ -32,13 +33,11 @@ export function updateOverFakeSsh() {
         'bin/serve-switch.mjs': '// the fake centralu.mjs runs the real launcher\'s serve --switch\n',
       },
     },
-    { name: '@centralu/linux-x64', version, files: { 'package.json': '{}', 'host/main.mjs': 'export {}\n' } },
+    { name: '@centralu/host-linux-x64', version, files: { 'package.json': '{}', 'host/main.mjs': 'export {}\n' } },
   ]
 
   beforeAll(async () => {
     root = mkdtempSync(join(tmpdir(), 'cc-update-'))
-    home = join(root, 'home')
-    mkdirSync(home, { recursive: true })
     machine = linuxRemote(root, NODE_V)
     reg = await fakeRegistry([...pkgs('9.9.1'), ...pkgs('9.9.2'), ...pkgs('9.9.3')])
     reg.addNodeArchive(machine.archive)
@@ -48,11 +47,11 @@ export function updateOverFakeSsh() {
     await reg.close()
     rmSync(root, { recursive: true, force: true })
   })
-  const sent = new Set<Promise<unknown>>()
-  afterEach(async () => {
-    await Promise.allSettled(sent)
-    rmSync(join(home, '.centralu'), { recursive: true, force: true })
+  beforeEach(() => {
+    home = mkdtempSync(join(root, 'home-'))
+    unanswered = new Map()
   })
+  afterEach(() => eventually(() => expect([...unanswered.values()]).toEqual([]), 9_000))
 
   const data = (...p: string[]) => join(home, '.centralu', ...p)
   const remote = (...p: string[]) => data('remote', ...p)
@@ -62,11 +61,11 @@ export function updateOverFakeSsh() {
 
   type Overrides = Pick<Partial<HostControl>, 'exec' | 'followMs' | 'beforeStop'>
   const control = (env: Record<string, string> = {}, o: Overrides = {}) => {
-    const t = new SshTunnel({ target: 'box', ssh: machine.ssh, env: machine.env(env) })
+    const t = new SshTunnel({ target: 'box', ssh: machine.ssh, env: machine.env({ HOME: home, ...env }) })
     const send: HostControl['exec'] = (cmd) => {
       const r = t.exec(cmd)
-      sent.add(r)
-      const settled = () => void sent.delete(r)
+      const open = unanswered.set(r, JSON.stringify(cmd).replace(/\S{200,}/g, '…'))
+      const settled = () => void open.delete(r)
       r.then(settled, settled)
       return r
     }

@@ -89,6 +89,7 @@ Every card that waits on the person is drawn alike, by `WaitingCard`:
 - **The kind as a capsule** at the top left, in the signal ink, and a quiet line beside it that says what is blocked.
 - The body: the command or question. A question's options are `rounded-field` and lit by a white edge when picked.
 - **A plain footer** below a hairline: the answers as buttons with their keys.
+- **One card, two places**: at the end of the conversation of the session that asks, and whole in the Inbox beside its row, where it can be answered as well. A proposal of the Assistant (`ProposalCard`) is one of them.
 
 ## 9. Motion
 
@@ -124,6 +125,8 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | An icon with no words | `IconButton` (its label is the tooltip and the accessible name) |
 | A tooltip, a key hint | `Tooltip`, `Kbd` (`primitives.tsx`; key names come from the platform port, never ⌘ written out) |
 | Focus put back on what had it, when a layer closes | `useFocusReturn`, or `giveFocusBack` for one element (`focusReturn.ts`), never `focus()` by hand: a tooltip opens under the pointer or when the person moves the focus there, not for focus the app gives back. A button gets it back only if it held it as the layer opened, or opened the layer; otherwise the last text field does, but not on a touch screen, where it would open the keyboard |
+| Where the keyboard goes when a pressed button goes away with what its pane shows (a note, an approval) | To the pane's scroller, or the pane: `useKeptFocus` (`keptFocus.ts`), once in the pane, never per button, and never into a text box, where a second Enter would send. The button stays focusable while its press is on its way (`aria-disabled`, not `disabled`) |
+| A path or a file name | `pathText` (`format.ts`) for what is drawn: WebKit draws a Korean name stored as single letters in another font. The path that goes to the host stays as it came |
 | A session's state as a dot | `StateDot` (`primitives.tsx`) |
 | A dialog that asks | `Dialog`: one width, the title, the body and the buttons with no lines between them, Cancel then the action; its title is its accessible name, and a failure stands in the body. What is not a question (the image lightbox) is on `Modal`, which counts itself as an open layer so global keys know |
 | A choice to tick | `CheckRow`; `danger` when ticking it destroys something: red only while ticked |
@@ -131,6 +134,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | Words that fold or show what is under them | `Disclosure`, with a `Fold` under it |
 | A layer's enter and exit | `usePresence` (`presence.ts`) with the `cc-drop` / `cc-fade` classes |
 | A chip that arrives in or leaves a row | `ChipPresence` |
+| A link to a page on the web | `WebLink`, its words naming the site |
 | A layer hung off a button or a right-click | `Popover`: placed inside the window, on the side of the button with more room, and it enters and leaves from that side; one of controls or figures is a `dialog` with a `label`, which takes the keyboard when it opens and gives it back when it closes; `PopoverSurface` is its look alone. One opened from inside another layer or a dialog stands above it, and Escape closes it first. A layer placed in the window rather than off a button (a toast, a notice over the composer) is not one |
 | A menu of actions | `Menu`, `MenuItem`, `MenuDivider`: a `Popover` with the menu role, moved through with the arrow keys. A dangerous item goes below a `MenuDivider`, apart from the everyday ones; a disabled item stays listed and its title says why |
 | A card that rests on the floor (a form, a settings card, a note in the conversation) | `Surface`, `dim` while it is not available; its pressed part is a `SurfaceButton` when it holds another button. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one |

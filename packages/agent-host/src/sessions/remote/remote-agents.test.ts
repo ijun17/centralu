@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { randomUUID } from 'node:crypto'
 import { START_TEXTS, startedText } from '../../tools/start-texts.js'
 import { REMOTE_START_TEXTS } from '../../tools/remote-texts.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
-import { DEFAULT_UI_PREFERENCES, sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
+import { DEFAULT_UI_PREFERENCES, sessionLiveDefaults, type SessionInfo, type StartForHubParams } from '@cc/protocol'
 import type { ChildRunResult } from '../port.js'
 import type { LinkedSessions } from '../../kernel/linked-sessions.js'
 import type { OrchestratedSession } from '../../kernel/linked-sessions.js'
@@ -17,11 +16,6 @@ import type { ProjectRegistryHost } from '../../projects/port.js'
 import { registryOver } from '../../projects/projects.test-helpers.js'
 import { modulesOver } from '../other-modules.test-helpers.js'
 
-vi.mock('node:crypto', async (importOriginal) => {
-  const real = await importOriginal<typeof import('node:crypto')>()
-  return { ...real, randomUUID: vi.fn(real.randomUUID) }
-})
-
 const DROPPED: AcrossFact = { fact: 'away', computer: 'Box' }
 
 const CHILD = 'm1.c1'
@@ -29,28 +23,25 @@ const caller = { id: 'h1', name: 'Parent', projectId: 'p1', kind: 'worker', tool
 
 class Machine {
   state = 'idle'
-  made = 0
   deleted: string[] = []
   interrupted = 0
   cut: OrchestratedSession['interruption']
-  places: { machineId: string; spec: { project: { id: string; name: string }; git: string; branch: string } }[] = []
-  placeAnswer: Awaited<ReturnType<LinkedSessions['makePlace']>> | null = null
-  reader(): Pick<LinkedSessions, 'read' | 'list' | 'machineLinked' | 'machineNamed' | 'createSession' | 'projects' | 'makePlace' | 'interrupt' | 'deleteSession'> {
+  starts: { machineId: string; params: StartForHubParams }[] = []
+  answer: Awaited<ReturnType<LinkedSessions['startAgent']>> | null = null
+  get places() {
+    return this.starts.flatMap(({ params }) => ('place' in params.where ? [params.where.place] : []))
+  }
+  reader(): Pick<LinkedSessions, 'read' | 'list' | 'machineLinked' | 'machineNamed' | 'startAgent' | 'projects' | 'interrupt' | 'deleteSession'> {
     return {
       read: async () => ({ ok: true, state: this.state, lines: [] }),
-      list: async () => (this.made || this.listed ? [{ sessionId: CHILD, name: 'Child', project: 'app', state: this.state, tool: 'claude', preview: '', machine: 'Box', ...(this.cut ? { interruption: this.cut } : {}) }] : []),
+      list: async () => (this.starts.length || this.listed ? [{ sessionId: CHILD, name: 'Child', project: 'app', state: this.state, tool: 'claude', preview: '', machine: 'Box', ...(this.cut ? { interruption: this.cut } : {}) }] : []),
       machineLinked: () => true,
       machineNamed: (n: string) => (n === 'Box' ? { id: 'm1', name: 'Box' } : n === 'Far' ? { id: 'm2', name: 'Far' } : null),
-      createSession: async () => {
-        this.made++
-        return { ok: true, sessionId: CHILD, name: 'Child' }
+      startAgent: async (machineId, params) => {
+        this.starts.push({ machineId, params })
+        return this.answer ?? { ok: true, sessionId: CHILD, name: 'Child', tool: 'claude', note: 'its worktree is a new clone' }
       },
       projects: async () => ({ projects: [{ id: 'm1.p', machineId: 'm1', machine: 'Box', name: 'app', path: '/app', defaultTool: null }], away: [], machines: [{ machine: 'Box', machineId: 'm1' }] }),
-      makePlace: async (machineId, spec) => {
-        this.places.push({ machineId, spec })
-        const n = this.places.length
-        return this.placeAnswer ?? { ok: true, base: 'main at 1a2b3c4', project: { id: `m1.place${n}`, name: spec.project.name, path: `/w/places/${n}/${spec.project.name}`, defaultTool: null, trusted: true, machine: 'Box', machineId } }
-      },
       interrupt: async () => {
         this.interrupted++
         return { ok: true }
@@ -105,7 +96,7 @@ function agents(): RemoteAgents {
   const registry = registryOver(host as unknown as ProjectRegistryHost)
   const ra = new RemoteAgents(
     host,
-    () => ({ toolQueries: { sameModelFor: async () => undefined }, toolRegistry: { defaultToolFor: (id) => store.projects.listProjects().find((p) => p.id === id)?.defaultTool ?? null } }),
+    () => ({ toolRegistry: { defaultToolFor: (id) => store.projects.listProjects().find((p) => p.id === id)?.defaultTool ?? null } }),
     modulesOver({
       mail: { view: { linkedMail, notice: (_to: string, text: string) => told.push(text) > 0 } },
       preferences: { store: { uiPreferences: () => DEFAULT_UI_PREFERENCES } },
@@ -167,18 +158,29 @@ describe("a start in a linked machine's project", () => {
 })
 
 describe('a place a start makes on a machine', () => {
-  it("asks the machine for a new place of the caller's project, then makes the child in it with no worktree of its own", async () => {
-    const seen: unknown[] = []
-    more = { linkedReader: () => ({ ...machine.reader(), createSession: async (p: unknown, o: unknown) => (seen.push([p, o]), { ok: true, sessionId: CHILD, name: 'Child' }) }) }
+  it("sends the facts of the caller and its project, and leaves every choice to the machine", async () => {
+    store.projects.setProjectToolDefaults('p1', 'claude', { model: 'opus', effort: 'high' })
+    store.projects.setWorktreeSetup('p1', { command: 'make setup', copyFiles: ['.env'] })
+    meta.set('h1', { ...caller, worktree: { path: '/w', branch: 'work' } })
+    meta.set('h2', { ...caller, id: 'h2', name: 'Helper here', askedBy: 'h1' })
     const ra = agents()
-    const r = await start(ra)
-    expect(machine.places).toEqual([{ machineId: 'm1', spec: { project: { id: 'p1', name: 'p' }, git: 'https://github.com/me/app.git', branch: expect.stringMatching(/^centralu\/task-text-/) } }])
-    expect(seen).toEqual([[expect.objectContaining({ id: 'm1.place1', name: 'p' }), { tool: 'claude', name: 'TASK-TEXT' }]])
-    const branch = machine.places[0]!.spec.branch
-    expect(r).toEqual({ ok: true, text: expect.stringContaining(`in p on Box, in a new worktree, as your child.`) })
-    expect(r).toEqual({ ok: true, text: expect.stringContaining(REMOTE_START_TEXTS.placeNote('github.com/me/app', branch, 'main at 1a2b3c4')) })
-    expect(JSON.stringify(r)).not.toContain('secret')
-    expect(ra.of(CHILD)).toMatchObject({ callerId: 'h1', project: 'p', worktree: branch })
+    const r = await start(ra, { difficulty: 'heavy', lsp: false })
+    await start(ra)
+    expect(machine.starts[0]).toEqual({
+      machineId: 'm1',
+      params: {
+        where: { place: { project: { id: 'p1', name: 'p' }, git: 'https://github.com/me/app.git', callerBranch: 'work', trunk: undefined, settings: { defaultTool: null, defaultModels: { claude: { model: 'opus', effort: 'high' } }, worktreeSetup: { command: 'make setup', copyFiles: ['.env'] } } } },
+        asked: { task: 'TASK-TEXT', tool: undefined, model: undefined, effort: undefined, difficulty: 'heavy', lsp: false, name: undefined },
+        caller: { tool: 'claude', siblings: ['Helper here'], assistant: false },
+        level: 2,
+        startTexts: [],
+      },
+    })
+    expect(machine.starts[1]!.params.caller.siblings).toEqual(['Child', 'Helper here'])
+    expect(r).toEqual({ ok: true, text: expect.stringContaining('in p on Box, in a new worktree, as your child.') })
+    expect(r).toEqual({ ok: true, text: expect.stringContaining('its worktree is a new clone') })
+    expect(JSON.stringify([r, machine.starts])).not.toContain('secret')
+    expect(ra.of(CHILD)).toMatchObject({ callerId: 'h1', project: 'p' })
   })
 
   it.each([
@@ -190,16 +192,7 @@ describe('a place a start makes on a machine', () => {
   ])('sends %s as the machine is to clone it', async (_what, origin, sent) => {
     remote = { isRepo: true, origin }
     await start(agents())
-    expect(machine.places.map((p) => p.spec.git)).toEqual([sent])
-  })
-
-  it('makes a new place for every start, never one made before (owner 2026-12-12)', async () => {
-    vi.mocked(randomUUID).mockReturnValueOnce('aaaa1111-0000-4000-8000-000000000000').mockReturnValueOnce('bbbb2222-0000-4000-8000-000000000000')
-    const ra = agents()
-    await start(ra)
-    await start(ra)
-    expect(machine.places).toHaveLength(2)
-    expect(machine.places.map((p) => p.spec.branch.slice(-5))).toEqual(['-aaaa', '-bbbb'])
+    expect(machine.places.map((p) => p.git)).toEqual([sent])
   })
 
   it.each([
@@ -210,16 +203,17 @@ describe('a place a start makes on a machine', () => {
     remote = given
     expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.cannotCopy('Box', why) })
     expect(machine.places).toEqual([])
-    expect(machine.made).toBe(0)
+    expect(machine.starts).toEqual([])
   })
 
   it.each([
-    ['a clone that failed there', { ok: false, said: { fact: 'failed', computer: 'Box', cause: 'There is no repository at the address.' } } as const, REMOTE_START_TEXTS.cloneFailed('Box', 'github.com/me/app', 'There is no repository at the address.')],
-    ['a machine that went away', { ok: false, said: DROPPED } as const, REMOTE_START_TEXTS.notStarted('Box', DROPPED)],
-  ])('says so for %s, and starts no session', async (_what, answer, said) => {
-    machine.placeAnswer = answer
-    expect(await start(agents())).toEqual({ ok: false, error: said })
-    expect(machine.made).toBe(0)
+    ['a start that failed there', { ok: false, said: { fact: 'failed', computer: 'Box', cause: 'There is no repository at the address.' } } as const, 'Box could not do it: There is no repository at the address.'],
+    ['a machine that went away', { ok: false, said: DROPPED } as const, REMOTE_START_TEXTS.notStarted(DROPPED)],
+  ])('says so for %s, and keeps no record', async (_what, answer, said) => {
+    machine.answer = answer
+    const ra = agents()
+    expect(await start(ra)).toEqual({ ok: false, error: said })
+    expect(ra.of(CHILD)).toBeUndefined()
   })
 
   it('makes no place for an untrusted project: the start is refused as any start in it is', async () => {
@@ -256,7 +250,7 @@ describe('the project a start on a machine goes to', () => {
     expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' } })).toMatchObject({ ok: false, error: expect.stringContaining('"other" is not trusted') })
     store.projects.setProjectTrusted('p2', true)
     expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' } })).toMatchObject({ ok: true, text: expect.stringContaining('in other on Box') })
-    expect(machine.places.map((p) => p.spec.project)).toEqual([{ id: 'p2', name: 'other' }])
+    expect(machine.places.map((p) => p.project)).toEqual([{ id: 'p2', name: 'other' }])
     expect(await start(agents(), {}, { here: null })).toEqual({ ok: false, error: START_TEXTS.startProjectGone(false) })
     expect(machine.places).toHaveLength(1)
   })
@@ -265,14 +259,14 @@ describe('the project a start on a machine goes to', () => {
     meta.set('h1', { ...caller, projectId: null, kind: 'assistant' })
     expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.machineNeedsProject(true) })
     expect(REMOTE_START_TEXTS.machineNeedsProject(true)).toContain('sessions(action="create"')
-    expect(machine.made).toBe(0)
+    expect(machine.starts).toEqual([])
   })
 
   it('is refused for another session with no project, without the way to create, which only the Assistant has', async () => {
     meta.set('h1', { ...caller, projectId: null })
     expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.machineNeedsProject(false) })
     expect(REMOTE_START_TEXTS.machineNeedsProject(false)).not.toContain('create')
-    expect(machine.made).toBe(0)
+    expect(machine.starts).toEqual([])
   })
 
   it('is the linked project named when it is on that machine, made there for the Assistant with no place made', async () => {

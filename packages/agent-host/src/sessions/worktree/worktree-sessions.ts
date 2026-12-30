@@ -37,7 +37,7 @@ import {
   resolveExisting,
 } from '../../dev-services/fs.js'
 import { canonicalKey, canonicalPath, isMissingPathError } from '../../dev-services/path-guard.js'
-import { prepareWorktreeDependencies } from './worktree-dependencies.js'
+import { NO_TIME_LEFT, prepareWorktreeDependencies } from './worktree-dependencies.js'
 import { worktreeFolderState } from './worktree-folder.js'
 import { LeftoverWorktrees } from './worktree-sweep.js'
 import { ownBranch, UnstartedWorktrees } from './worktree-unstarted.js'
@@ -143,7 +143,7 @@ export class WorktreeSessions {
     }
     let setupProblems: string[]
     try {
-      setupProblems = await this.provisionWorktree(params.cwd, worktree, params.projectId, repo.trusted)
+      setupProblems = await this.setUp(params.cwd, worktree, params.projectId, repo.trusted)
     } catch (err) {
       const left = await this.discardNewWorktree(params.cwd, worktree, params.projectId, taken?.existing)
       const cause = errorMessage(err)
@@ -245,7 +245,7 @@ export class WorktreeSessions {
     return join(this.host.worktreeRoot, projectId, sessionId)
   }
 
-  private async provisionWorktree(projectCwd: string, worktree: Worktree, projectId: string, trusted: boolean): Promise<string[]> {
+  async setUp(projectCwd: string | null, worktree: Pick<Worktree, 'path' | 'branch'>, projectId: string, trusted: boolean): Promise<string[]> {
     const until = Date.now() + PROVISION_MS
     const setup = this.host.store.projects.worktreeSetup(projectId) ?? { copyFiles: [], command: '' }
     const problems: string[] = []
@@ -255,6 +255,10 @@ export class WorktreeSessions {
     }
 
     for (const f of setup.copyFiles) {
+      if (projectCwd === null) {
+        if (!realOs().files.existsSync(join(worktree.path, f))) problem(`copy skipped (it is on another computer): ${f}`)
+        continue
+      }
       let src: string
       try {
         src = await resolveExisting(projectCwd, f)
@@ -285,7 +289,7 @@ export class WorktreeSessions {
       }
     }
 
-    const deps = await prepareWorktreeDependencies(projectCwd, worktree.path, { trusted, until }).catch((err: Error) => [
+    const deps = await prepareWorktreeDependencies(projectCwd ?? worktree.path, worktree.path, { trusted, until }).catch((err: Error) => [
       `dependencies skipped (${worktree.branch}): ${err.message}`,
     ])
     for (const line of deps) problem(line)
@@ -293,7 +297,7 @@ export class WorktreeSessions {
     if (!setup.command) return problems
     const timeoutMs = Math.min(SETUP_TIMEOUT_MS, until - Date.now())
     if (timeoutMs <= 0) {
-      problem(`setup command not run, as the worktree's setup had no time left: ${setup.command}`)
+      problems.push(`setup command not run, ${NO_TIME_LEFT}: ${setup.command}`)
       return problems
     }
     const index = [...this.host.meta.values()].filter((s) => s.projectId === projectId && s.worktree).length + 1
@@ -304,7 +308,7 @@ export class WorktreeSessions {
       env: { ...process.env, CENTRALU_WORKTREE: worktree.branch, CENTRALU_WORKTREE_INDEX: String(index) },
     })
     if (ran.code === 0 && !ran.ended) {
-      console.error(`[worktree] setup ok (${worktree.branch}): ${setup.command}`)
+      console.error(`[worktree] setup ok (${worktree.branch})`)
     } else {
       const why = ran.ended ? `it did not finish within ${durationText(timeoutMs)}` : `exit ${String(ran.code ?? ran.signal)}`
       const stderr = ran.stderr.toString('utf8')

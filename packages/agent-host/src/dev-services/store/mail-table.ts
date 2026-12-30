@@ -71,10 +71,6 @@ export const isRoleVia = (via: unknown): boolean => via === ROLE_VIA
 const RECIPIENT_HOLD_WORDS = ['uncertain', 'failed', 'loop', 'policy'] as const
 export const RECIPIENT_HOLDS = `(${RECIPIENT_HOLD_WORDS.map((w) => `'${w}'`).join(', ')})`
 
-export const LINK_HOLD = 'link' as const
-
-export const linkHoldEnds = (after: string): string => `held = CASE WHEN held = '${LINK_HOLD}' AND ${after} IS NOT NULL THEN NULL ELSE held END`
-
 export const HIDDEN_HOLDS = ['policy', 'loop'] as const
 export const HIDDEN_SQL = HIDDEN_HOLDS.map((w) => `'${w}'`).join(', ')
 

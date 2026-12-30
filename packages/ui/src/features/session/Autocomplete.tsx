@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { CommandInfo } from '@cc/protocol/client'
+import { pathText } from '../../app/format.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { loadErrorText, useLoad } from '../../app/useLoad.js'
 import { useStore } from '../../store/store.js'
@@ -167,7 +168,7 @@ export function useAutocomplete({
         .slice(0, 20)
         .map((x) => ({ value: `@${x.name} `, label: x.name, hint: projectNames[x.projectId!] ?? '' }))
     }
-    return filesNow.list.map((f) => ({ value: `@${f.path} `, label: f.name, hint: <span className="font-mono">{f.path}</span> }))
+    return filesNow.list.map((f) => ({ value: `@${f.path} `, label: pathText(f.name), hint: <span className="font-mono">{pathText(f.path)}</span> }))
   }, [trigger, skillsNow.commands, filesNow.list, atSource, sessions, projectNames])
 
   useEffect(() => {

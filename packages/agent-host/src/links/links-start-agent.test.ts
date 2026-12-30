@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Store } from '../dev-services/store.js'
 import { testHost } from '../test-host.js'
 import type { StartOpts } from '../sessions/port.js'
@@ -31,7 +32,11 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const hubStore = new Store()
     const hubFolder = checkout('https://github.com/me/app')
     hubStore.projects.addProject({ id: 'p-hub', path: hubFolder, name: 'app' })
-    remote.mgr.projects.creation.clonePlace = async (_git, into) => void execFileSync('git', ['clone', '-q', '--', hubFolder, into], { stdio: 'ignore' })
+    const cloned: string[] = []
+    remote.mgr.projects.creation.clonePlace = async (_git, into) => {
+      cloned.push(into)
+      execFileSync('git', ['clone', '-q', '--', hubFolder, into], { stdio: 'ignore' })
+    }
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), hubStore, true, {}, { mail: true })
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
@@ -46,7 +51,13 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const agent = (sessionId: string) => hub.mgr.assistantSlot.runCentraluTool('h1', 'sessions', { action: 'archive', args: { sessionId } })
     const taskOf = (id: string) => remoteStore.mailbox.messages.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).find((m) => m.needsReply)
     const projectOf = (sessionId: string) => remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === sessionId)?.projectId
-    return { remote, remoteStore, hub, hubFolder, card, start, agent, records, taskOf, projectOf }
+    const childOf = (r: Awaited<ReturnType<typeof start>>) => {
+      if (!r.ok) throw new Error(r.error)
+      return remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
+    }
+    const noticesOf = (id: string) => remoteStore.mailbox.messages.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).map((m) => m.body)
+    const nothingMade = () => expect([cloned, remoteStore.projects.listProjects().length, remote.mgr.table.listSessions(), records()]).toEqual([[], 2, [], []])
+    return { cloned, childOf, noticesOf, nothingMade, remote, remoteStore, hub, hubFolder, card, start, agent, records, taskOf, projectOf }
   }
 
   it('makes a new place there of the project here, never the checkout with the same origin, and sends it no token', async () => {
@@ -60,7 +71,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(sent).toEqual(['https://github.com/me/app.git'])
     expect(JSON.stringify(r)).not.toMatch(/ghp_secret123|someone/)
     expect(r.notice).toContain('its worktree is a new clone of github.com/me/app, branch centralu/say-hello-')
-    expect(r.notice).toContain('commits not pushed from this computer are not in it')
+    expect(r.notice).toContain('; commits not pushed and files git ignores are not in it')
     const place = projectOf(r.sessionId)
     expect(['p-app', 'p-other']).not.toContain(place)
     expect((await remote.mgr.projects.registry.listProjects()).find((p) => p.id === place)).toMatchObject({ name: 'app', trusted: true, placeOf: { hubId: hubSelfId(hub.store), projectId: 'p-hub' } })
@@ -87,10 +98,9 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
 
   it('starts it without a card, and both machines show it as started from there', async () => {
     const { remote, hub, card, start } = await rig()
-    const r = await start({ lsp: true })
+    const r = await start()
     if (!r.ok) throw new Error(r.error)
     expect(card()).toBeFalsy()
-    expect(r.notice).toContain('lsp is not passed to another machine')
     expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ startedFromHub: true })
     const u = await ui(hub.port)
     expect((await u.call('sessions.list')).find((s: { id: string }) => s.id === r.sessionId)).toMatchObject({ startedFromHub: true })
@@ -181,26 +191,173 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(await row()).toMatchObject({ askedBy: 'h1' })
   })
 
-  it("gives a named model the person's effort for it, else the project's remembered one; with no model named, the machine's own", async () => {
-    const { remote, hub, start } = await rig()
-    const tool = hub.mgr.table.listSessions().find((s) => s.id === 'h1')!.tool
-    const child = async (opts: Partial<StartOpts>) => {
-      const r = await start({ tool, ...opts })
-      if (!r.ok) throw new Error(r.error)
-      return remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
-    }
+  it("gives a child there the project's remembered model, or a named one with the person's effort for it, as a child here", async () => {
+    const { remote, remoteStore, hub, start, childOf } = await rig()
+    const tool = 'claude'
     const listed = (id: string) => ({ id, label: id, efforts: ['low', 'medium', 'high'], defaultEffort: 'low', tiers: [] })
-    let reads = 0
-    hub.adapters.get(tool)!.listModels = async () => (reads++, [listed('scripted-1'), listed('scripted-2'), { ...listed('scripted'), resolved: 'scripted-1' }])
-    await child({ task: 'none named' })
-    await child({ model: 'scripted-1', effort: 'low', task: 'both named' })
-    expect(reads).toBe(0)
-    hub.mgr.preferences.store.setUiPreferences({ agentModels: { [tool]: { light: { model: 'scripted-1', effort: 'low' }, heavy: { model: 'SCRIPTED-1', effort: 'high' } } } })
+    remote.adapters.get(tool)!.listModels = async () => [listed('scripted-1'), listed('scripted-2'), { ...listed('scripted'), resolved: 'scripted-1' }]
+    remote.mgr.preferences.store.setUiPreferences({ agentModels: { [tool]: { light: { model: 'scripted-1', effort: 'low' }, heavy: { model: 'SCRIPTED-1', effort: 'high' } } } })
     hub.store.projects.setProjectToolDefaults('p-hub', tool, { model: 'scripted-2', effort: 'medium' })
+    const child = async (opts: Partial<StartOpts>) => childOf(await start(opts))
+    const first = await child({ task: 'nothing named' })
+    expect(first).toMatchObject({ model: 'scripted-2', effort: 'medium' })
+    expect(remoteStore.projects.projectToolDefaults(first.projectId!)[tool]).toEqual({ model: 'scripted-2', effort: 'medium' })
     expect(await child({ model: 'scripted-1' })).toMatchObject({ model: 'scripted-1', effort: 'high' })
-    expect(await child({ model: 'scripted-2', task: 'remembered' })).toMatchObject({ model: 'scripted-2', effort: 'medium' })
-    expect((await child({ task: 'nothing named' })).model).not.toBe('scripted-2')
     expect(await child({ model: 'scripted', task: 'alias' })).toMatchObject({ model: 'scripted', effort: 'high' })
+    expect(await child({ difficulty: 'light', task: 'by difficulty' })).toMatchObject({ model: 'scripted-1', effort: 'low' })
+  })
+
+  it('refuses a model or an effort its computer does not list before anything is cloned', async () => {
+    const { remote, start, nothingMade } = await rig()
+    remote.adapters.get('claude')!.listModels = async () => [{ id: 'scripted-1', label: 'Scripted 1', efforts: ['low'], defaultEffort: 'low', tiers: [] }]
+    expect(await start({ model: 'gone-9' })).toEqual({ ok: false, error: expect.stringMatching(/^Remote box could not do it: claude has no model "gone-9". Its models: scripted-1. If another tool has it, start again with tool: one of "codex"/) })
+    expect(await start({ model: 'scripted-1', effort: 'huge' })).toEqual({ ok: false, error: 'Remote box could not do it: scripted-1 has no effort "huge". Its efforts: low.' })
+    nothingMade()
+  })
+
+  it('refuses the model the project last used here when its computer does not list it, before anything is cloned', async () => {
+    const { hub, start, nothingMade } = await rig()
+    hub.store.projects.setProjectToolDefaults('p-hub', 'claude', { model: 'only-here', effort: 'high' })
+    expect(await start()).toEqual({ ok: false, error: 'Remote box could not do it: claude has no model "only-here". Its models: scripted-1. That is the model this project last used: start again with model: another one.' })
+    nothingMade()
+  })
+
+  it('refuses a tool that is not there or not signed in on its computer before anything is cloned', async () => {
+    const { remote, start, nothingMade } = await rig()
+    remote.adapters.get('codex')!.detect = async () => ({ tool: 'codex', installed: true, loggedIn: false, detail: 'Not signed in' })
+    expect(await start({ tool: 'codex' })).toEqual({ ok: false, error: expect.stringContaining('Remote box could not do it: Scripted codex cannot take the task: Not signed in.') })
+    expect(await start({ tool: 'nothing' })).toEqual({ ok: false, error: 'Remote box could not do it: No agent named "nothing" here. Installed tools: claude, codex.' })
+    nothingMade()
+  })
+
+  it("takes the project's default tool here, and the caller's when that one cannot start there", async () => {
+    const { remote, hub, start, childOf } = await rig()
+    hub.store.projects.setProjectDefaultTool('p-hub', 'codex')
+    expect(childOf(await start()).tool).toBe('codex')
+    remote.adapters.get('codex')!.detect = async () => ({ tool: 'codex', installed: true, loggedIn: false, detail: 'Not signed in' })
+    expect(childOf(await start({ task: 'again' })).tool).toBe('claude')
+  })
+
+  it("starts from the caller's own branch when it is on the remote, else from the project's trunk, and says so", async () => {
+    const { hub, hubFolder, remote, start, childOf } = await rig()
+    const git = (...args: string[]) => execFileSync('git', ['-C', hubFolder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' }).trim()
+    const main = git('rev-parse', '--abbrev-ref', 'HEAD')
+    const commitOn = (branch: string) => {
+      git('switch', '-q', '-c', branch, main)
+      git('commit', '-q', '--allow-empty', '-m', branch)
+      return git('rev-parse', '--short', 'HEAD')
+    }
+    const pushed = commitOn('work/pushed')
+    const trunk = commitOn('develop')
+    git('switch', '-q', main)
+    hub.store.projects.setWorktreeTrunk('p-hub', 'develop')
+    const on = (branch: string) => Object.assign(hub.mgr.table.meta.get('h1')!, { worktree: { path: hubFolder, branch } })
+    const headOf = async (r: Awaited<ReturnType<typeof start>>) => {
+      const { projectId } = childOf(r)
+      const { path } = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === projectId)!
+      return execFileSync('git', ['-C', path, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim()
+    }
+    on('work/pushed')
+    const own = await start()
+    expect(own).toMatchObject({ notice: expect.stringMatching(new RegExp(` from work/pushed at ${pushed}; commits not pushed and files git ignores are not in it$`)) })
+    expect(await headOf(own)).toBe(pushed)
+    on('work/only-here')
+    const other = await start({ task: 'another' })
+    expect(other).toMatchObject({ notice: expect.stringMatching(new RegExp(` from develop at ${trunk}; commits not pushed and files git ignores are not in it; your branch work/only-here is not on the remote, so it starts from develop at ${trunk}$`)) })
+    expect(await headOf(other)).toBe(trunk)
+  })
+
+  it("checks out the caller's branch with the filters of its repository, as a worktree here", async () => {
+    const { hub, hubFolder, remote, start, childOf } = await rig()
+    const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' })
+    git(hubFolder, 'switch', '-q', '-c', 'work/filtered')
+    writeFileSync(join(hubFolder, '.gitattributes'), '*.txt filter=up\n')
+    writeFileSync(join(hubFolder, 'b.txt'), 'stored\n')
+    git(hubFolder, 'add', '.')
+    git(hubFolder, 'commit', '-q', '-m', 'filtered')
+    git(hubFolder, 'switch', '-q', '-')
+    Object.assign(hub.mgr.table.meta.get('h1')!, { worktree: { path: hubFolder, branch: 'work/filtered' } })
+    const clone = remote.mgr.projects.creation.clonePlace
+    remote.mgr.projects.creation.clonePlace = async (from, into, cwd) => {
+      await clone(from, into, cwd)
+      git(into, 'config', 'filter.up.smudge', 'tr a-z A-Z')
+    }
+    const { projectId } = childOf(await start())
+    const { path } = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === projectId)!
+    expect(readFileSync(join(path, 'b.txt'), 'utf8').trim()).toBe('STORED')
+  })
+
+  it('starts nothing there, and leaves no place, when the link drops while it clones', async () => {
+    const { hub, remote, remoteStore, start, cloned, records } = await rig()
+    const clone = remote.mgr.projects.creation.clonePlace
+    remote.mgr.projects.creation.clonePlace = async (from, into, cwd) => {
+      await clone(from, into, cwd)
+      await hub.links.disconnect('m1')
+      await eventually(() => remote.server.clientCount === 0)
+    }
+    expect(await start()).toMatchObject({ ok: false })
+    await eventually(() => !existsSync(cloned[0]!) && remoteStore.projects.listProjects().length === 2)
+    expect([remote.mgr.table.listSessions(), records()]).toEqual([[], []])
+  })
+
+  it("counts the child's level from the caller's, so the level limit holds across computers", async () => {
+    const { hub, remote, start, childOf } = await rig()
+    Object.assign(hub.mgr.table.meta.get('h1')!, { level: 2 })
+    hub.mgr.preferences.store.setUiPreferences({ agentDepth: 2 })
+    remote.mgr.preferences.store.setUiPreferences({ agentDepth: 2 })
+    const child = childOf(await start())
+    expect(child.level).toBe(3)
+    expect(await remote.mgr.sessions.start(child.id, { task: 'go deeper' })).toEqual({ state: 'refused', text: expect.stringContaining('you are at level 3 of your project, the deepest the person allows') })
+  })
+
+  it('has its language servers off unless they are asked for, as a child here', async () => {
+    const { remote, start } = await rig()
+    const claude = remote.adapters.get('claude')!
+    const create = claude.createSession.bind(claude)
+    const off: boolean[] = []
+    claude.createSession = (opts, emit) => (off.push(opts.noCodeIntelligence === true), create(opts, emit))
+    expect(await start()).toMatchObject({ ok: true })
+    expect(await start({ lsp: true, task: 'with servers' })).toMatchObject({ ok: true })
+    expect(off).toEqual([true, false])
+  })
+
+  it("runs the project's setup command in the place, and tells the child what failed and what was not copied", async () => {
+    const { hub, remote, start, childOf, noticesOf } = await rig()
+    const pathOf = (projectId: string | null) => remote.mgr.table.listSessions().find((s) => s.projectId === projectId)!.folder!
+    hub.store.projects.setWorktreeSetup('p-hub', { command: 'echo ran > setup.txt', copyFiles: [] })
+    const done = childOf(await start())
+    expect(readFileSync(join(pathOf(done.projectId), 'setup.txt'), 'utf8').trim()).toBe('ran')
+    expect(noticesOf(done.id).join()).not.toContain('set up only in part')
+    hub.store.projects.setWorktreeSetup('p-hub', { command: 'exit 3', copyFiles: ['.env'] })
+    const told = noticesOf(childOf(await start({ task: 'once more' })).id).join('\n')
+    expect(told).toContain('This worktree was set up only in part')
+    expect(told).toContain('copy skipped (it is on another computer): .env')
+    expect(told).toContain('setup command failed: exit 3')
+  })
+
+  it('leaves no place behind when the session does not start after the clone', async () => {
+    const { remote, remoteStore, cloned, start, records } = await rig()
+    remote.adapters.get('claude')!.createSession = async () => Promise.reject(new Error('the program ended at once'))
+    expect(await start()).toEqual({ ok: false, error: expect.stringContaining('the program ended at once') })
+    expect(cloned).toHaveLength(1)
+    expect([existsSync(cloned[0]!), remoteStore.projects.listProjects().length, records()]).toEqual([false, 2, []])
+    expect(readdirSync(join(cloned[0]!, '..', '..'))).toEqual([])
+  })
+
+  it('is refused in our words by a computer whose Centralu is older, with nothing made there', async () => {
+    const { start, nothingMade } = await rig({ remote: { without: ['agents.startForHub'] } })
+    expect(await start()).toEqual({ ok: false, error: 'Remote box runs an older Centralu that cannot do this. The person can update it in Settings → Machines.' })
+    nothingMade()
+  })
+
+  it('still serves an older hub, which makes the place and the session with two calls', async () => {
+    const { hub, remote, remoteStore } = await rig()
+    const there = hub.links.get('m1')!
+    const place = (await there.call('places.make', { project: { id: 'p-hub', name: 'app' }, git: 'https://github.com/me/app.git', branch: 'centralu/old-1a2b' })) as { id: string; path: string; base: string }
+    expect(place.base).toMatch(/ at [0-9a-f]+$/)
+    const made = (await there.call('agents.createSession', { projectId: place.id, cwd: place.path, tool: 'claude', fromHub: {} })) as { id: string }
+    expect(remote.mgr.table.listSessions().find((s) => s.id === made.id)).toMatchObject({ projectId: place.id, startedFromHub: true, level: 1 })
+    expect(remoteStore.projects.placeOf(place.id)).toBeTruthy()
   })
 
   it("lets the session that started it change its model there, naming that session to the hub's windows, and not as the project's choice there", async () => {
@@ -232,7 +389,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     if (!r.ok) throw new Error(r.error)
     expect(card()).toBeFalsy()
     const child = remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
-    expect(child).toMatchObject({ projectId: projectOf(r.sessionId), level: 1 })
+    expect(child).toMatchObject({ projectId: projectOf(r.sessionId), level: 2 })
     expect(taskOf(child.id)).toMatchObject({ kind: 'message', needsReply: true, body: 'say hello' })
     expect(await start({ task: 'once more' })).toMatchObject({ ok: true })
     expect(card()).toBeFalsy()

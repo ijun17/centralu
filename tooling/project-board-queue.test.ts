@@ -1091,7 +1091,6 @@ describe('which conflicts the merge queue regenerates itself (#1182)', () => {
       'pnpm quality --reuse-index',
       'pnpm quality --tighten',
     ])
-    expect(conflictPlan(['tooling/test-durations.json'], LISTS)).toMatchObject({ handoff: true, other: ['tooling/test-durations.json'] })
     expect(conflictPlan(['pnpm-lock.yaml'], LISTS).commands).toEqual([['pnpm', 'install', '--lockfile-only', '--ignore-scripts']])
     expect(conflictPlan(['tooling/lint-allowlist/packages-ui.txt', 'tooling/lint-allowlist/e2e.txt'], LISTS)).toMatchObject({ handoff: false })
     expect(conflictPlan(['tooling/lint-allowlist/packages-ui.txt'], LISTS).commands.map((c: string[]) => c.join(' '))).toEqual([
