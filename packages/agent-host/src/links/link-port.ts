@@ -4,7 +4,7 @@ import { findMachine, qualifiedMachine, splitQualified } from './machine-ids.js'
 import { awayFact, settleForCall } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
 
-export { LOOKUP_MS, awayFact } from './machine-reach.js'
+export { CAUSE_MAX, LOOKUP_MS, acrossFailure, awayFact } from './machine-reach.js'
 export { findMachine, qualifiedMachine, qualify, splitQualified } from './machine-ids.js'
 
 export type MachineRead = 'host.sessions' | 'host.readSession' | 'host.recall' | 'projects.list'

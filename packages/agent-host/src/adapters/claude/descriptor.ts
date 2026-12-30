@@ -6,4 +6,5 @@ export const CLAUDE_DESCRIPTOR: ToolDescriptor = {
   mark: 'C',
   install: 'npm i -g @anthropic-ai/claude-code',
   login: 'claude auth login',
+  limitResetsPage: { name: 'claude.ai', url: 'https://claude.ai/settings/usage' },
 }

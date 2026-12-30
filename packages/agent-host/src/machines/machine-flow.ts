@@ -2,11 +2,13 @@ import type { MailSessionsView } from '../mail/port.js'
 import { HIDDEN_CHARS, errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList, type StoppingChange } from '@cc/protocol'
 import { raceTimeout } from '../timing.js'
 import type { AskChange } from '../sessions/port.js'
+import type { AcrossFact } from '../kernel/across-fact.js'
 import { later } from '../kernel/later.js'
 import { type FlowAnswer, plainQuoted, withoutStop } from '../kernel/tool-answers.js'
-import type { StopChoice } from './linked-machine-ops.js'
 
 export type MachineChange = 'install' | StoppingChange
+
+export type StopChoice = { when?: 'idle' | 'now' | undefined; unasked?: boolean }
 
 export type MachineOps = {
   list(): MachineInfo[]
@@ -26,7 +28,7 @@ export type MachineOps = {
   disconnect(id: string): Promise<MachineInfo>
   rollback(id: string): Promise<{ machine: MachineInfo; current: { version: string }; note?: string }>
   uninstall(id: string): Promise<{ machine: MachineInfo; stopped: boolean }>
-  activity(id: string): Promise<HostActivity | null>
+  activity(id: string): Promise<ActivityRead>
   sshHosts(): Promise<SshHostList>
 }
 
@@ -36,7 +38,8 @@ const notDone = (error: string): FlowAnswer => ({ ok: false, error: `${withoutSt
 
 export type Activity = HostActivity
 
-function turnsThere(change: StoppingChange, seen: HostActivity | null): string {
+function turnsThere(change: StoppingChange, read: ActivityRead | null): string {
+  const seen = read?.activity ?? null
   const n = turnsRunning(seen)
   const cut = change === 'uninstall' ? 'lost' : 'cut off, and Centralu continues it afterwards'
   if (!seen) return `What runs there could not be read, so a turn in progress may be ${cut}.`
@@ -61,7 +64,7 @@ export type MachineTexts = {
   disconnected(m: MachineInfo): string
   rolledBack(m: MachineInfo, version: string, note: string | undefined): string
   uninstalled(m: MachineInfo, stopped: boolean): string
-  activityUnknown(m: MachineInfo): string
+  activityUnknown(m: MachineInfo, said: AcrossFact): string
   activity(m: MachineInfo, a: Activity): string
   autostart(m: MachineInfo, r: { on: boolean; how: string | null; linger: boolean | null }): string
   sshHosts(list: SshHostList): string
@@ -81,6 +84,8 @@ export type MachineTexts = {
 export type MachineFlowHost = { readonly askChange: AskChange; readonly machineTexts: MachineTexts }
 
 export type MachineNotices = () => { readonly view: Pick<MailSessionsView, 'notice'> }
+
+export type ActivityRead = { activity: HostActivity } | { activity: null; said: AcrossFact; cannot?: true }
 
 const UPDATE_ANSWER_MS = 200_000
 
@@ -212,8 +217,8 @@ export class MachineFlow {
 
   activity(machine: string): Promise<FlowAnswer> {
     return this.onMachine(machine, async (ops, m) => {
-      const a = await ops.activity(m.id)
-      return { ok: true, text: a ? this.texts.activity(m, a) : this.texts.activityUnknown(m) }
+      const read = await ops.activity(m.id)
+      return { ok: true, text: read.activity ? this.texts.activity(m, read.activity) : this.texts.activityUnknown(m, read.said) }
     })
   }
 

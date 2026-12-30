@@ -411,7 +411,7 @@ Now:
 
 ## machine_activity and list_ssh_hosts > read what an update would stop, and the ssh config hosts, with no card and no change
 > centralu {"action":"machine_activity","args":{"machine":"laptop"}}
-< Laptop cannot say what is running (it is not connected, or speaks another protocol).
+< Laptop could not be asked just now (did not answer in time), so what is running there is not known. Try again in a moment.
 > centralu {"action":"machine_activity","args":{"machine":"laptop"}}
 < On Laptop, an update or a restart would stop: 2 sessions working, 1 waiting on an approval, 1 terminals open.
 > centralu {"action":"machine_activity","args":{"machine":"laptop"}}

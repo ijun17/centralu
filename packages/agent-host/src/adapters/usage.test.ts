@@ -91,6 +91,28 @@ describe('codex usage', () => {
     expect(s.daily).toEqual([])
   })
 
+  describe('limit resets (#3478)', () => {
+    const MAR_8 = 1804464000
+    const credit = (expiresAt: number | null, status = 'available') => ({ id: 'c', resetType: 'codexRateLimits', status, grantedAt: 1, expiresAt, title: null, description: null })
+    const resets = (rateLimitResetCredits: unknown) => codexSnapshot({ ...RATE, rateLimitResetCredits }, USAGE).limitResets
+
+    it('carries the number left and the nearest expiry of those still available', () => {
+      const credits = [credit(MAR_8 + 86_400), credit(null), credit(MAR_8), credit(MAR_8 - 86_400, 'redeemed')]
+      expect(resets({ availableCount: 3, credits })).toEqual({ left: 3, nextExpiresAt: '2027-03-08T00:00:00.000Z' })
+    })
+
+    it('says none left, and no expiry when Codex gives no details or none expires', () => {
+      expect(resets({ availableCount: 0, credits: [] })).toEqual({ left: 0, nextExpiresAt: null })
+      expect(resets({ availableCount: 2, credits: null })).toEqual({ left: 2, nextExpiresAt: null })
+      expect(resets({ availableCount: 1, credits: [credit(null)] })).toEqual({ left: 1, nextExpiresAt: null })
+    })
+
+    it('says nothing when Codex does not say how many, rather than none', () => {
+      const said = [{ availableCount: 0 }, undefined, null, {}, { availableCount: null }, 'x'].map((raw) => resets(raw)?.left)
+      expect(said).toEqual([0, undefined, undefined, undefined, undefined, undefined])
+    })
+  })
+
   it('does not break even when the response is empty', () => {
     expect(codexSnapshot(undefined, undefined)).toEqual({ plan: null, windows: [], daily: [] })
   })

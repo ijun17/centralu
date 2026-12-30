@@ -7,6 +7,7 @@ import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, W2, W3, H1, remoteChild } from './reverse-link.test-helpers.js'
 import { miniappsPeers, linkedNotices } from '../miniapps/miniapps.test-helpers.js'
 import type { AppsPeer } from './linked-hubs.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { recordStartingHub } from './starting-hub.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 
@@ -191,11 +192,11 @@ describe("a started agent uses its parent project's apps on the hub (#1938)", ()
   it("answers that the hub did not answer in time when it is linked but its list does not come, and never runs the copy", async () => {
     const { machine, hub, attach } = await world()
     machine.apps!.linked.forget(W1)
-    const link = { id: hub.id, name: hub.name, reachable: true, answers: true, gives: true, call: () => Promise.reject(new Error('timed out after 2000 ms')) }
+    const link = { id: hub.id, name: hub.name, reachable: true, answers: true, gives: true, call: () => Promise.reject(rpcError('timed out', 'internal', { data: { reason: 'no_answer', within: 4000 } })) }
     machine.apps!.linked.peers.set({ machines: () => [], startedBy: () => ({ hub: { id: hub.id, name: hub.name, apps: true }, link }) })
     const r = await attach(W1).call('app-board', 'peek', {})
     expect(r.isError).toBe(true)
-    expect(text(r)).toMatch(/Hub mac did not answer in time.*nothing ran.*copy of board is not used/)
+    expect(text(r)).toMatch(/Hub mac could not be asked for its mini apps \(did not answer within 4 seconds\).*nothing ran.*copy of board is not used/)
     expect(text(r)).not.toMatch(/does not offer|not be trusted|may be gone/)
     expect(boardRuns(machine, 'p-remote')).toEqual([])
     expect(boardRuns(hub, 'p-hub')).toEqual([])

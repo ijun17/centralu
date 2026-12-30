@@ -131,7 +131,7 @@ export const assistantActions = (set: StoreSet, get: StoreGet): AssistantActions
       await platform.agents.resolveMcpProposal({ name, approve })
       set({
         toast: approve
-          ? `Installing ${name} — restarting the Assistant so it can use the new tools`
+          ? `Installed ${name}`
           : `Dismissed MCP proposal: ${name}`,
       })
     } catch (e) {

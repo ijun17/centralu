@@ -1,7 +1,6 @@
-import type { HostActivity, MachineAutostartResult, MachineInfo, MachineInstallResult, MachineProbe, MachineUninstallResult, RemoteShell, SshHostList } from '@cc/protocol'
+import type { MachineAutostartResult, MachineInfo, MachineInstallResult, MachineProbe, MachineUninstallResult, RemoteShell, SshHostList } from '@cc/protocol'
 import type { MachinesHost, MachinesHostDeps } from './host-runtime.js'
-import type { StopChoice } from './linked-machine-ops.js'
-import type { MachineFlow, MachineFlowHost, MachineNotices, osOf } from './machine-flow.js'
+import type { ActivityRead, MachineFlow, MachineFlowHost, MachineNotices, StopChoice, osOf } from './machine-flow.js'
 
 export type { MachineDeps } from './linked-machine-life.js'
 export type { Links } from './links-registry.js'
@@ -26,7 +25,7 @@ export type MachinesPort = {
   offerHubSettings?(): Promise<void>
   linksMachines?(): boolean
   autostart(id: string, on?: boolean): Promise<MachineAutostartResult>
-  activity(id: string): Promise<HostActivity | null>
+  activity(id: string): Promise<ActivityRead>
   followHub?(): void
 }
 

@@ -129,6 +129,12 @@ export const UsageProvider = z.object({
 })
 export type UsageProvider = z.infer<typeof UsageProvider>
 
+export const LimitResets = z.object({
+  left: z.number(),
+  nextExpiresAt: z.string().nullable().default(null),
+})
+export type LimitResets = z.infer<typeof LimitResets>
+
 export const UsageSnapshot = z.object({
   plan: z.string().nullable().default(null),
   windows: z.array(UsageWindow).default([]),
@@ -148,5 +154,6 @@ export const UsageSnapshot = z.object({
     })
     .optional(),
   providers: z.array(UsageProvider).optional(),
+  limitResets: LimitResets.optional(),
 })
 export type UsageSnapshot = z.infer<typeof UsageSnapshot>

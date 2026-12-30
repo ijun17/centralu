@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { UNLINK_EFFECT, type MachineInfo } from '@cc/protocol'
-import { updatesHere, versionWords } from '../../links/machine-reach.js'
+import { awayRefusal, updatesHere, versionWords } from '../../links/machine-reach.js'
 import type { MachineTexts } from '../../machines/port.js'
 import { cardWithdrawn, plainQuoted, cardDenied, withoutStop } from '../../kernel/tool-answers.js'
 import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
@@ -151,7 +151,7 @@ export const MACHINE_TEXTS: MachineTexts = {
     "Connecting it again takes the person's card (reconnect_machine).",
   rolledBack: (m, version, note) => `Rolled back to Centralu ${shownVersion(version)} on ${nm(m)}.${note ? ` ${plainQuoted(note, 300)}` : ''}`,
   uninstalled: (m, stopped) => `Removed what this computer installed on ${nm(m)}${stopped ? ' and stopped the Centralu running there' : ''}. Its data stays.`,
-  activityUnknown: (m) => `${m.name} cannot say what is running (it is not connected, or speaks another protocol).`,
+  activityUnknown: (m, said) => awayRefusal(m.name, said, 'what is running there is not known'),
   activity: (m, a) => {
     const parts: string[] = []
     for (const [n, what] of [

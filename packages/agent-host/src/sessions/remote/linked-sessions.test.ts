@@ -434,7 +434,7 @@ describe('the projects and sessions of linked machines', () => {
     it('names the machine that did not answer for a project only there, and sends it no create', async () => {
       const { mgr, asked } = await seat()
       const r = await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'create', args: { project: 'far', task: 'say hello' } })
-      expect(r).toMatchObject({ isError: true, text: expect.stringContaining('Not started: far [m1.p-only] is on Slow box, which could not be asked just now (did not answer within 30 milliseconds). Try again once its link is back.') })
+      expect(r).toMatchObject({ isError: true, text: expect.stringContaining('Not started: far [m1.p-only] is on Slow box, which could not be asked just now (did not answer within 30 milliseconds). Try again in a moment.') })
       expect(asked).toEqual(['projects.list'])
     })
   })

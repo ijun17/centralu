@@ -16,12 +16,13 @@ import segmented from '../../../../packages/ui/src/components/Segmented.gallery.
 import surface from '../../../../packages/ui/src/components/Surface.gallery.js'
 import textInput from '../../../../packages/ui/src/components/TextInput.gallery.js'
 import waitingCard from '../../../../packages/ui/src/components/WaitingCard.gallery.js'
+import webLink from '../../../../packages/ui/src/components/WebLink.gallery.js'
 import icons from '../../../../packages/ui/src/components/icons.gallery.js'
 import inboxPanel from '../../../../packages/ui/src/features/inbox/InboxPanel.gallery.js'
 import sessionPane from '../../../../packages/ui/src/features/session/SessionPane.gallery.js'
 import type { Entry } from './entry.js'
 
-export const ENTRIES: readonly Entry[] = [badge, button, checkRow, chipPresence, dialog, disclosure, emptyState, icons, listRow, menu, miniappIcon, nameAndNote, optionRow, pill, popover, segmented, surface, textInput, waitingCard, inboxPanel, sessionPane]
+export const ENTRIES: readonly Entry[] = [badge, button, checkRow, chipPresence, dialog, disclosure, emptyState, icons, listRow, menu, miniappIcon, nameAndNote, optionRow, pill, popover, segmented, surface, textInput, waitingCard, webLink, inboxPanel, sessionPane]
 
 export const NO_ENTRY_YET: readonly string[] = [
   'ChoiceList',

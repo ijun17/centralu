@@ -3,7 +3,7 @@ import { CONTINUE_WORDS, continuable, turnStop } from '@cc/protocol/client'
 import { Button, type ButtonProps } from '../../components/Button.js'
 import { useStore } from '../../store/store.js'
 
-export const opensAs = (it: InboxItem): string => (it.arrival ? 'Open mini app' : it.proposal ? 'Review' : 'Open session')
+export const opensAs = (it: InboxItem): string => (it.arrival ? 'Open mini app' : 'Open session')
 
 export function ContinueButton({ it, at, ...look }: { it: InboxItem; at: 'inbox' | 'pane' } & Pick<ButtonProps, 'shape' | 'size'>) {
   const stop = turnStop(it)

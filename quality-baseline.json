@@ -87,7 +87,6 @@
       "packages/agent-host/src/adapters/claude/session.ts": 29,
       "packages/ui/src/store/store.ts": 29,
       "packages/agent-host/src/main.ts": 28,
-      "packages/ui/src/features/session/chat-stream/ChatStream.tsx": 28,
       "packages/agent-host/src/adapters/codex/session.ts": 27,
       "packages/agent-host/src/miniapps/port.ts": 27,
       "packages/agent-host/src/sessions/session-events.ts": 27

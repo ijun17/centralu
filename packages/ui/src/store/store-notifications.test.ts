@@ -390,7 +390,7 @@ describe('MCP server suggestions', () => {
 
     expect(mock.mcpApproved).toContain('playwright')
     expect(useStore.getState().mcpProposals).toEqual([])
-    expect(useStore.getState().toast).toMatch(/Installing playwright/)
+    expect(useStore.getState().toast).toBe('Installed playwright')
   })
 })
 

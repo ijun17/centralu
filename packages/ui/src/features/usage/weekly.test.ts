@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { UsageHistoryReadings, UsageProvider, UsageWindow } from '@cc/protocol'
-import { barWindow, usageTone, barSeries, weeklyWindow, snapshotBarWindow, providerReasons } from './weekly.js'
+import { barWindow, limitResetsText, usageTone, barSeries, weeklyWindow, snapshotBarWindow, providerReasons } from './weekly.js'
 
 const w = (over: Partial<UsageWindow>): UsageWindow => ({
   id: 'x', label: 'x', percent: 0, resetsAt: null, scope: null, ...over,
@@ -175,5 +175,20 @@ describe("a snapshot's providers (#2462)", () => {
     expect(providerReasons(usage, true)).toEqual([])
     expect(providerReasons({})).toEqual([])
     expect(providerReasons(null)).toEqual([])
+  })
+})
+
+describe('limitResetsText (#3478)', () => {
+  const now = new Date(2026, 11, 30, 12).getTime()
+  const text = (left: number, expires?: Date) => limitResetsText({ left, nextExpiresAt: expires?.toISOString() ?? null }, now)
+
+  it('says how many are left and when the next one expires', () => {
+    expect(text(2, new Date(2026, 11, 31, 9))).toBe('2 limit resets left · next expires Dec 31')
+    expect(text(1, new Date(2027, 2, 8, 9))).toBe('1 limit reset left · expires Mar 8, 2027')
+    expect(text(3)).toBe('3 limit resets left')
+  })
+
+  it('says so when none is left', () => {
+    expect(text(0)).toBe('No limit resets left')
   })
 })

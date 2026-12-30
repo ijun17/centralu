@@ -5,6 +5,7 @@ import { createRpcHandler } from '../rpc.js'
 import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { fakeRegistry } from './fake-registry.test-helpers.js'
 import { RemoteClient } from './remote-client.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { DirectTunnel, type HostStart } from './tunnel.js'
 import { verifierOf } from '../lifecycle/serve-credentials.js'
 import { memoryUpdateFolder } from '../updates/updates.test-helpers.js'
@@ -172,6 +173,22 @@ describe('machines.update through the link (#82)', () => {
     )
     expect(runs.slice(ran).filter((k) => k !== 'open')).toEqual([])
     expect(hub.links.list()[0]!.versions?.remote.version).toBe(RELEASE)
+  })
+
+  it('says why it cannot tell what runs there as the read saw it, not as the computer was before (#3474)', async () => {
+    const { hub } = await setup({ startsVersion: RELEASE })
+    const link = hub.links.get('m1')!
+    const asked = RemoteClient.prototype.call
+    let fails: Error = rpcError('late', 'internal', { data: { reason: 'no_answer', within: 5000 } })
+    const spy = vi.spyOn(RemoteClient.prototype, 'call').mockImplementation(function (this: RemoteClient, method, ...rest) {
+      return method === 'host.activity' ? Promise.reject(fails) : asked.call(this, method, ...rest)
+    })
+    cleanups.push(() => spy.mockRestore())
+    expect(await link.activity()).toEqual({ activity: null, said: { fact: 'no_answer', computer: 'Remote box', within: 5000 } })
+    fails = rpcError('gone', 'internal', { data: { reason: 'dropped' } })
+    expect(await link.activity()).toEqual({ activity: null, said: { fact: 'dropped', computer: 'Remote box' } })
+    await hub.links.disconnect('m1')
+    expect(await link.activity()).toMatchObject({ activity: null, said: { fact: 'away', computer: 'Remote box', waitsForPerson: true } })
   })
 
   it('says what would stop, holds the link while the host is down, reports each step, and answers once the new version said hello', async () => {

@@ -117,7 +117,7 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { machines }) => ({ activity: await requireService(machines, NO_MACHINES).activity(RpcMethods['machines.activity'].params.parse(p).machineId) }),
+    handler: async (p: unknown, { machines }) => ({ activity: (await requireService(machines, NO_MACHINES).activity(RpcMethods['machines.activity'].params.parse(p).machineId)).activity }),
   }),
   declare('machines.cancelUpdate', {
     rights: 'everyday',

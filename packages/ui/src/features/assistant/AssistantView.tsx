@@ -1,5 +1,6 @@
+import { pendingProposals } from '@cc/core'
 import { errorMessage } from '@cc/protocol/client'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useStore } from '../../store/store.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { SessionPane } from '../session/SessionView.jsx'
@@ -7,15 +8,12 @@ import { TextComposer } from '../session/TextComposer.jsx'
 import { guiCommandFor } from '../session/guiCommands.js'
 import { Surface } from '../../components/Surface.jsx'
 import { Button } from '../../components/Button.jsx'
-import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
+import { ProposalCards } from '../approval/ProposalCard.jsx'
 
 export function AssistantView() {
   const id = useStore((s) => s.assistantId)
   const chatEmpty = useStore((s) => (id ? s.chat[id] !== undefined && s.chat[id].length === 0 : false))
-  const mcpProposals = useStore((s) => s.mcpProposals)
-  const resolveMcpProposal = useStore((s) => s.resolveMcpProposal)
-  const skillProposals = useStore((s) => s.skillProposals)
-  const resolveSkillProposal = useStore((s) => s.resolveSkillProposal)
+  const proposed = useStore((s) => pendingProposals(s).length > 0)
 
   if (!id)
     return (
@@ -25,44 +23,10 @@ export function AssistantView() {
     )
   return (
     <div className="relative flex min-w-0 flex-1 flex-col">
-      {(skillProposals.length > 0 || mcpProposals.length > 0) && (
-        <div className="shrink-0 space-y-2 px-conversation pt-3">
-          {skillProposals.map((p) => (
-            <ProposalCard
-              key={p.name}
-              kind="skill"
-              name={p.name}
-              asks="save the skill"
-              why={p.why}
-              approveLabel="Save & restart"
-              onAnswer={(ok) => void resolveSkillProposal(p.name, ok)}
-            >
-              <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap break-words px-3 font-sans text-xs leading-body text-ink-muted">
-                {p.content}
-              </pre>
-            </ProposalCard>
-          ))}
-          {mcpProposals.map((p) => (
-            <ProposalCard
-              key={p.name}
-              kind="mcp"
-              name={p.name}
-              asks="install the MCP server"
-              why={p.why}
-              approveLabel="Install & restart"
-              onAnswer={(ok) => void resolveMcpProposal(p.name, ok)}
-            >
-              <p className="mt-1 max-h-40 overflow-y-auto break-all px-3 font-mono text-xs leading-body text-ink-muted">
-                {p.command} {p.args.join(' ')}
-              </p>
-            </ProposalCard>
-          ))}
-        </div>
-      )}
       <div className="flex min-h-0 min-w-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col">
           <SessionPane sessionId={id} />
-          {chatEmpty && (
+          {chatEmpty && !proposed && (
             <div className="pointer-events-none absolute inset-x-0 bottom-24 top-0 flex items-center justify-center">
               <div className="pointer-events-auto">
                 <Suggestions ask={(t) => void useStore.getState().send(id, t)} />
@@ -72,42 +36,6 @@ export function AssistantView() {
         </div>
       </div>
     </div>
-  )
-}
-
-function ProposalCard({
-  kind,
-  name,
-  asks,
-  why,
-  approveLabel,
-  onAnswer,
-  children,
-}: {
-  kind: 'skill' | 'mcp'
-  name: string
-  asks: string
-  why?: string
-  approveLabel: string
-  onAnswer: (approve: boolean) => void
-  children: ReactNode
-}) {
-  return (
-    <WaitingCard testId={`${kind}-proposal-${name}`} subtitle={`The Assistant wants to ${asks}`}>
-      <p className="mt-2 px-3 text-md leading-body text-ink">
-        {name}
-        {why && <span className="text-ink-muted"> — {why}</span>}
-      </p>
-      {children}
-      <WaitingFooter>
-        <Button shape="answer" onClick={() => onAnswer(true)} data-testid={`${kind}-approve-${name}`}>
-          {approveLabel}
-        </Button>
-        <Button shape="answer" onClick={() => onAnswer(false)} data-testid={`${kind}-dismiss-${name}`}>
-          Dismiss
-        </Button>
-      </WaitingFooter>
-    </WaitingCard>
   )
 }
 
@@ -186,6 +114,7 @@ function Suggestions({ ask }: { ask: (text: string) => void }) {
 function AssistantEmpty() {
   const askAssistant = useStore((s) => s.askAssistant)
   const waking = useStore((s) => s.assistantWaking)
+  const proposed = useStore((s) => pendingProposals(s).length > 0)
   const [text, setText] = useState('')
 
   const submit = (t: string) => {
@@ -199,9 +128,15 @@ function AssistantEmpty() {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col" data-testid="assistant-empty">
-      <div className="flex min-h-0 flex-1 items-center justify-center">
-        <Suggestions ask={(t) => void askAssistant(t)} />
-      </div>
+      {proposed ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-conversation pt-4">
+          <ProposalCards />
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 items-center justify-center">
+          <Suggestions ask={(t) => void askAssistant(t)} />
+        </div>
+      )}
       <TextComposer
         text={text}
         setText={setText}

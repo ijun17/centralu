@@ -1,6 +1,6 @@
 import { DAY } from '../../app/labelClock.js'
 import { useNowUntil } from '../../app/useLabelNow.js'
-import type { CacheStats, ToolName, UsageSnapshot, UsageWindow } from '@cc/protocol/client'
+import type { CacheStats, LimitResets, ToolDescriptor, ToolName, UsageSnapshot, UsageWindow } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { Tooltip } from '../../components/primitives.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
@@ -8,11 +8,12 @@ import { useStore } from '../../store/store.js'
 import { useMachineName, useToolMeta } from '../../store/selectors.js'
 import { CacheSection } from './CacheSection.jsx'
 import { formatCount, formatReadAt } from '../../app/format.js'
-import { barWindow, resetText, snapshotBarWindow } from './weekly.js'
+import { barWindow, limitResetsText, resetText, snapshotBarWindow } from './weekly.js'
 import { HistorySection } from './HistorySection.jsx'
 import { SAME_ACCOUNT_LABEL } from './sameAccount.js'
 import { useLoad } from '../../app/useLoad.js'
 import { Badge } from '../../components/Badge.jsx'
+import { WebLink } from '../../components/WebLink.jsx'
 
 function groupWindows(windows: UsageWindow[]): UsageWindow[][] {
   const scopes = windows.map((w) => w.scope).filter((s): s is string => typeof s === 'string' && s !== '')
@@ -101,7 +102,7 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; machine?:
     )
   }
 
-  const { plan, windows, daily } = state.usage
+  const { plan, windows, daily, limitResets } = state.usage
   const groups = groupWindows(windows)
 
   return (
@@ -132,6 +133,7 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; machine?:
         ))}
       </div>
 
+      <LimitResetsLine resets={limitResets} page={meta.limitResetsPage} />
       {daily.length > 0 && <DailyTokens daily={daily} />}
       {cache}
       {history}
@@ -257,6 +259,21 @@ function Donut({ window: w }: { window: UsageWindow }) {
         </span>
       </span>
     </Tooltip>
+  )
+}
+
+function LimitResetsLine({ resets, page }: { resets: LimitResets | undefined; page: ToolDescriptor['limitResetsPage'] }) {
+  if (!resets && !page) return null
+  return (
+    <p className="readout mt-4 text-center text-xs text-ink-faint" data-testid="usage-limit-resets">
+      {resets
+        ? limitResetsText(resets, Date.now())
+        : page && (
+            <WebLink href={page.url} className="underline underline-offset-2 hover:text-ink">
+              See limit resets on {page.name}
+            </WebLink>
+          )}
+    </p>
   )
 }
 
