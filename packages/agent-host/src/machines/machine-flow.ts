@@ -1,10 +1,14 @@
 import type { MailSessionsView } from '../mail/port.js'
-import { HIDDEN_CHARS, errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList } from '@cc/protocol'
+import { HIDDEN_CHARS, errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList, type StoppingChange } from '@cc/protocol'
 import { raceTimeout } from '../timing.js'
 import type { AskChange } from '../sessions/port.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { later } from '../kernel/later.js'
 import { type FlowAnswer, plainQuoted, withoutStop } from '../kernel/tool-answers.js'
+
+export type MachineChange = 'install' | StoppingChange
+
+export type StopChoice = { when?: 'idle' | 'now' | undefined; unasked?: boolean }
 
 export type MachineOps = {
   list(): MachineInfo[]
@@ -16,10 +20,10 @@ export type MachineOps = {
   startHeldBack(id: string): string | null
   setAutoReconnect(id: string, autoReconnect: boolean): MachineInfo
   install(id: string): Promise<{ machine: MachineInfo; current: { version: string }; note?: string }>
-  update(id: string, opts?: { when?: 'idle' | 'now'; unasked?: boolean }): Promise<{ machine: MachineInfo; current: { version: string }; note?: string }>
+  update(id: string, opts?: StopChoice): Promise<{ machine: MachineInfo; current: { version: string }; note?: string }>
   updateAnswerMs?: number
   autostart(id: string, on?: boolean): Promise<{ machine: MachineInfo; autostart: { on: boolean; how: string | null; linger: boolean | null } }>
-  installRefusal(id: string, kind: 'install' | 'update' | 'rollback' | 'uninstall'): string | null
+  installRefusal(id: string, kind: MachineChange): string | null
   followsHub?(id: string): boolean
   disconnect(id: string): Promise<MachineInfo>
   rollback(id: string): Promise<{ machine: MachineInfo; current: { version: string }; note?: string }>
@@ -34,6 +38,15 @@ const notDone = (error: string): FlowAnswer => ({ ok: false, error: `${withoutSt
 
 export type Activity = HostActivity
 
+function turnsThere(change: StoppingChange, read: ActivityRead | null): string {
+  const seen = read?.activity ?? null
+  const n = turnsRunning(seen)
+  const cut = change === 'uninstall' ? 'lost' : 'cut off, and Centralu continues it afterwards'
+  if (!seen) return `What runs there could not be read, so a turn in progress may be ${cut}.`
+  if (n === 0) return `No turn is running there now, and if one starts the ${change} waits for it.`
+  return `${n} ${n === 1 ? 'session is' : 'sessions are'} in a turn there: the ${change} waits until ${n === 1 ? 'it is' : 'they are'} done and stops nothing before that, and the call is answered while it waits.`
+}
+
 export type MachineTexts = {
   done(text: string, m: MachineInfo, os: string): string
   noLinks: string
@@ -43,10 +56,10 @@ export type MachineTexts = {
   reconnecting(m: MachineInfo): string
   autoReconnect(m: MachineInfo, on: boolean): string
   removed(m: MachineInfo): string
-  stillUnderway(action: 'install' | 'update', m: MachineInfo): string
+  stillUnderway(action: MachineChange, m: MachineInfo): string
   installed(action: 'install' | 'update', version: string, m: MachineInfo, note: string | undefined): string
-  ended(action: 'install' | 'update', m: MachineInfo, version: string, note: string | undefined): string
-  failed(action: 'install' | 'update', m: MachineInfo, error: string): string
+  ended(action: MachineChange, m: MachineInfo, said: string): string
+  failed(action: MachineChange, m: MachineInfo, error: string): string
   alreadyDisconnected(m: MachineInfo): string
   disconnected(m: MachineInfo): string
   rolledBack(m: MachineInfo, version: string, note: string | undefined): string
@@ -169,37 +182,30 @@ export class MachineFlow {
       if (why) return notDone(why)
       const version = m.versions?.hub.version ? `Centralu ${m.versions.hub.version}` : "this computer's Centralu"
       const unasked = action === 'update' && ops.followsHub?.(m.id) === true
-      const seen = action === 'update' && !unasked ? (await ops.activity(m.id).catch(() => null))?.activity : null
-      const running = turnsRunning(seen)
+      const seen = action === 'update' && !unasked ? await ops.activity(m.id).catch(() => null) : null
       const refused = unasked ? null : await this.ask(
         sessionId,
         action === 'install'
           ? `Install ${version} on ${m.name} (${m.sshTarget}, ${osOf(m)})? Over ssh it downloads Node and the npm packages there, checked against the ` +
               "release's pins, beside what is installed. A Centralu running there keeps running until it next starts."
-          : running > 0
-            ? `Update ${m.name} (${m.sshTarget}, ${osOf(m)}) to ${version} when it is idle? ${running} ${running === 1 ? 'session is' : 'sessions are'} in a turn there, so the update ` +
-              `installs beside the running Centralu and waits until ${running === 1 ? 'it is' : 'they are'} done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there ` +
-              '(its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.'
-            : seen
-              ? `Update ${m.name} (${m.sshTarget}, ${osOf(m)}) to ${version}? It installs beside the running one, stops the Centralu there (its agents end ` +
-                'and resume on the new one; no turn is running there now, and if one starts the update waits for it), starts the new one, and puts the old one back if it does not answer in 30 s.'
-              : `Update ${m.name} (${m.sshTarget}, ${osOf(m)}) to ${version}? It installs beside the running one, stops the Centralu there (its agents end ` +
-                'and resume on the new one; what runs there could not be read, so a turn in progress may be lost), starts the new one, and puts the old one back if it does not answer in 30 s.',
+          : `Update ${m.name} (${m.sshTarget}, ${osOf(m)}) to ${version}? It installs beside the running one, stops the Centralu there (its agents end ` +
+              `and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s. ${turnsThere(action, seen)}`,
         signal,
       )
       if (refused) return { ok: false, error: refused }
       const run = action === 'install' ? ops.install(m.id) : ops.update(m.id, { when: 'idle', ...(unasked ? { unasked } : {}) })
-      const waited = ops.updateAnswerMs ?? UPDATE_ANSWER_MS
-      const r = await raceTimeout(run, waited, null)
-      if (!r) {
-        void run.then(
-          (result) => this.tellEnd(sessionId, this.texts.ended(action, m, result.current.version, result.note)),
-          (e: unknown) => this.tellEnd(sessionId, this.texts.failed(action, m, errorMessage(e))),
-        )
-        return this.done(this.texts.stillUnderway(action, m), ops.list().find((x) => x.id === m.id) ?? m)
-      }
-      return this.done(this.texts.installed(action, r.current.version, m, r.note), r.machine)
+      return this.answered(sessionId, action, ops, m, run, (r) => this.texts.installed(action, r.current.version, m, r.note))
     })
+  }
+
+  private async answered<R extends { machine: MachineInfo }>(sessionId: string, action: MachineChange, ops: MachineOps, m: MachineInfo, run: Promise<R>, said: (r: R) => string): Promise<FlowAnswer> {
+    const r = await raceTimeout(run, ops.updateAnswerMs ?? UPDATE_ANSWER_MS, null)
+    if (r) return this.done(said(r), r.machine)
+    void run.then(
+      (result) => this.tellEnd(sessionId, this.texts.ended(action, m, said(result))),
+      (e: unknown) => this.tellEnd(sessionId, this.texts.failed(action, m, errorMessage(e))),
+    )
+    return this.done(this.texts.stillUnderway(action, m), ops.list().find((x) => x.id === m.id) ?? m)
   }
 
   disconnect(machine: string): Promise<FlowAnswer> {
@@ -226,13 +232,12 @@ export class MachineFlow {
       const refused = await this.ask(
         sessionId,
         `Roll ${nm} (${m.sshTarget}, ${osOf(m)}) back to Centralu ${shownVersion(previous.version)}${was ? `, from ${shownVersion(was)}` : ''}? It stops the Centralu there (its agents end and resume on ` +
-          'the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: ' +
-          `the version it leaves is not kept, so a second rollback is not offered.${reconnects(m)}`,
+          'the older one), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: ' +
+          `the version it leaves is not kept, so a second rollback is not offered. ${turnsThere('rollback', await ops.activity(m.id).catch(() => null))}${reconnects(m)}`,
         signal,
       )
       if (refused) return { ok: false, error: refused }
-      const r = await ops.rollback(m.id)
-      return this.done(this.texts.rolledBack(m, r.current.version, r.note), r.machine)
+      return this.answered(sessionId, 'rollback', ops, m, ops.rollback(m.id), (r) => this.texts.rolledBack(m, r.current.version, r.note))
     })
   }
 
@@ -244,14 +249,13 @@ export class MachineFlow {
       if (why || !installed) return notDone(why ?? '')
       const refused = await this.ask(
         sessionId,
-        `Uninstall Centralu from ${nm} (${m.sshTarget}, ${osOf(m)})? It stops the Centralu running there (its agents end; a turn in progress is lost) and removes what this ` +
+        `Uninstall Centralu from ${nm} (${m.sshTarget}, ${osOf(m)})? It stops the Centralu running there (its agents end) and removes what this ` +
           `computer installed there (Centralu ${shownVersion(installed.version)}${m.install?.previous ? ` and ${shownVersion(m.install.previous.version)}` : ''}, with the Node it runs on). Its sessions, projects and other data stay, and an npm ` +
-          `install of its own is not touched. ${nm} stays linked, and is away until Centralu is installed or started there again.${reconnects(m)}`,
+          `install of its own is not touched. ${nm} stays linked, and is away until Centralu is installed or started there again. ${turnsThere('uninstall', await ops.activity(m.id).catch(() => null))}${reconnects(m)}`,
         signal,
       )
       if (refused) return { ok: false, error: refused }
-      const r = await ops.uninstall(m.id)
-      return this.done(this.texts.uninstalled(m, r.stopped), r.machine)
+      return this.answered(sessionId, 'uninstall', ops, m, ops.uninstall(m.id), (r) => this.texts.uninstalled(m, r.stopped))
     })
   }
 

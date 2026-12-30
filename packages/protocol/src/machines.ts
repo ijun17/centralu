@@ -66,6 +66,7 @@ export const MachineOperation = z.object({
   count: z.number().optional(),
 })
 export type MachineOperation = z.infer<typeof MachineOperation>
+export type StoppingChange = Exclude<MachineOperation['kind'], 'autostart' | 'install'>
 
 export const MachineAutostart = z.object({
   on: z.boolean().catch(false),

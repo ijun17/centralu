@@ -2,6 +2,7 @@ import { act, createElement, Profiler } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockPlatform } from '@cc/platform/mock'
+import type { MachineInfo } from '@cc/protocol/client'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 import { standInPage } from '../../app/stand-in-page.test-helpers.js'
 import { sessionFromInfo } from '../../store/sessionList.js'
@@ -9,7 +10,7 @@ import { useStore } from '../../store/store.js'
 import { resetStore, sessionInfo } from '../../store/store.test-helpers.js'
 import { CommandPalette } from './CommandPalette.jsx'
 
-type Typed = { onChange: (e: { target: { value: string } }) => void }
+type Props = { onChange: (e: { target: { value: string } }) => void; children?: unknown; 'data-testid'?: string }
 
 let root: Root
 let made: Element[]
@@ -47,10 +48,11 @@ const press = (key: string) => {
   for (const heard of [...keyListeners]) heard({ key, preventDefault() {} })
 }
 
+const propsOf = (el: Element) => Object.entries(el).find(([name]) => name.startsWith('__reactProps$'))?.[1] as Props | undefined
+
 const type = (value: string) => {
   const input = made.find((el) => el.tagName === 'INPUT')!
-  const [, props] = Object.entries(input).find(([name]) => name.startsWith('__reactProps$')) as [string, Typed]
-  act(() => props.onChange({ target: { value } }))
+  act(() => propsOf(input)?.onChange({ target: { value } }))
 }
 
 describe('a closed palette', () => {
@@ -80,5 +82,18 @@ describe('an open palette', () => {
     enterAtOnce = true
     await act(() => vi.advanceTimersByTimeAsync(200))
     expect(openSearchHit).toHaveBeenCalledWith('s1', 40)
+  })
+
+  it('names the linked computers a message search leaves out, and only while it searches messages', async () => {
+    vi.useFakeTimers()
+    const machine = (id: string, name: string, status: MachineInfo['status']) => ({ [id]: { id, name, status } as MachineInfo })
+    useStore.setState({ paletteOpen: true, machines: { ...machine('m1', 'Box', 'away'), ...machine('m2', 'Studio', 'connected'), ...machine('m3', 'Laptop', 'versions_differ') } })
+    draw(new MockPlatform(), () => {})
+    const said = () => made.map(propsOf).flatMap((p) => (p?.['data-testid'] === 'palette-not-searched' ? [[p.children].flat().join('')] : []))
+    type('n')
+    expect(said()).toEqual([])
+    type('needle')
+    await act(() => vi.advanceTimersByTimeAsync(200))
+    expect(said()).toEqual(['Not listed: messages on Box, Laptop, which could not be reached just now.'])
   })
 })

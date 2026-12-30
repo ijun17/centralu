@@ -55,14 +55,14 @@ export const REFUSAL_TEXT = {
 export const WARNING_TEXT = {
   pair: (a: string, b: string, turns: number) =>
     `${a} and ${b} started ${turns} turns of each other by mail in the last hour, with no word from you. Their mail still goes: write to either, or stop one, if they are going round in circles.`,
-  host: (turns: number) =>
-    `Mail between sessions started ${turns} turns on this computer in the last hour. It still goes: look at the busy sessions if that is more than you expect.`,
-  signInLost: ({ label, step, by }: { label: string; step: string; by: RefusedBy }) =>
-    `${label}'s sign-in on this computer stopped working: ${by === 'turn' ? 'a turn was refused' : 'its usage read was refused'}. ${step}`,
+  host: (turns: number, computer: string) =>
+    `Mail between sessions started ${turns} turns on ${computer} in the last hour. It still goes: look at the busy sessions if that is more than you expect.`,
+  signInLost: ({ label, step, by }: { label: string; step: string; by: RefusedBy }, computer: string) =>
+    `${label}'s sign-in on ${computer} stopped working: ${by === 'turn' ? 'a turn was refused' : 'its usage read was refused'}. ${step}`,
   compactCycles: (session: string, cycles: number) =>
     `${session} asked to compact its conversation and went on to its next step ${cycles} times in the last hour. It keeps working: look at it if that is more than you expect.`,
-  noStoreCopy: (short: { free: string; needed: string } | null) =>
-    `This update changed Centralu's data on this computer without keeping a copy first: ${short ? `the disk has ${short.free === short.needed ? 'just under ' : ''}${short.free} free, and the copy is made only when ${short.needed} is free (twice the size of the data)` : 'the copy could not be written'}. The change cannot be undone, and there is no copy to go back to. Centralu works as usual.`,
+  noStoreCopy: (short: { free: string; needed: string } | null, computer: string) =>
+    `This update changed Centralu's data on ${computer} without keeping a copy first: ${short ? `the disk has ${short.free === short.needed ? 'just under ' : ''}${short.free} free, and the copy is made only when ${short.needed} is free (twice the size of the data)` : 'the copy could not be written'}. The change cannot be undone, and there is no copy to go back to. Centralu works as usual.`,
 } as const
 
 export function hash16(parts: readonly string[]): string {

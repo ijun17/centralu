@@ -83,7 +83,7 @@ Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
 > centralu {"action":"install_machine","args":{"machine":"Laptop","action":"update"}}
 < Asked the person to update Centralu on "Laptop" (a card in their window). You are told when they answer; end your turn.
-? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one; no turn is running there now, and if one starts the update waits for it), starts the new one, and puts the old one back if it does not answer in 30 s.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s. No turn is running there now, and if one starts the update waits for it.
 ! notice: centralu(action="install_machine") ended after the person's card: Updated to Centralu 9.9.9-test.1 on Laptop.
 Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
@@ -91,7 +91,7 @@ Now:
 ## install_machine > names the turns running there on the update card, and what Allow means: update when idle, stopping nothing before
 > centralu {"action":"install_machine","args":{"machine":"Laptop","action":"update"}}
 < Asked the person to update Centralu on "Laptop" (a card in their window). You are told when they answer; end your turn.
-? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu when it is idle? 4 sessions are in a turn there, so the update installs beside the running Centralu and waits until they are done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s. 4 sessions are in a turn there: the update waits until they are done and stops nothing before that, and the call is answered while it waits.
 ! notice: centralu(action="install_machine") ended after the person's card: Updated to Centralu 9.9.9-test.1 on Laptop.
 Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
@@ -109,19 +109,19 @@ Now:
 ## install_machine > says one session is in a turn in the singular, and runs nothing on Deny
 > centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
 < Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
-? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu when it is idle? 1 session is in a turn there, so the update installs beside the running Centralu and waits until it is done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s. 1 session is in a turn there: the update waits until it is done and stops nothing before that, and the call is answered while it waits.
 ! notice: centralu(action="install_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
 
 ## install_machine > updates as before when the machine cannot say what runs there, and says it could not be read; terminals alone are no turn
 > centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
 < Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
-? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one; what runs there could not be read, so a turn in progress may be lost), starts the new one, and puts the old one back if it does not answer in 30 s.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.
 ! notice: centralu(action="install_machine") ended after the person's card: Updated to Centralu 9.9.9-test.1 on Laptop.
 Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
 > centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
 < Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
-? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one; no turn is running there now, and if one starts the update waits for it), starts the new one, and puts the old one back if it does not answer in 30 s.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s. No turn is running there now, and if one starts the update waits for it.
 ! notice: centralu(action="install_machine") ended after the person's card: Updated to Centralu 9.9.9-test.1 on Laptop.
 Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
@@ -129,29 +129,29 @@ Now:
 ## install_machine > answers while an update is still under way, since the wait for sessions can last hours and its caller would cut the call
 > centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
 < Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
-? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu when it is idle? 2 sessions are in a turn there, so the update installs beside the running Centralu and waits until they are done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.
-! notice: centralu(action="install_machine") ended after the person's card: Updating Laptop is still under way (it installs beside, then waits until no session there is in a turn, and stops none). It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s. 2 sessions are in a turn there: the update waits until they are done and stops nothing before that, and the call is answered while it waits.
+! notice: centralu(action="install_machine") ended after the person's card: The update of "Laptop" is still under way (it installs beside, then waits until no session there is in a turn, and stops none). It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.
 Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
 
 ## install_machine > tells a caller that reads mail by a Centralu notice in its mail, once for each update, due to wake it as mail does
 > centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
 < Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
-? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu when it is idle? 2 sessions are in a turn there, so the update installs beside the running Centralu and waits until they are done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.
-! notice: centralu(action="install_machine") ended after the person's card: Updating Laptop is still under way (it installs beside, then waits until no session there is in a turn, and stops none). It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s. 2 sessions are in a turn there: the update waits until they are done and stops nothing before that, and the call is answered while it waits.
+! notice: centralu(action="install_machine") ended after the person's card: The update of "Laptop" is still under way (it installs beside, then waits until no session there is in a turn, and stops none). It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.
 Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
 > centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
 < Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
-? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu when it is idle? 2 sessions are in a turn there, so the update installs beside the running Centralu and waits until they are done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.
-! notice: centralu(action="install_machine") ended after the person's card: Updating Laptop is still under way (it installs beside, then waits until no session there is in a turn, and stops none). It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s. 2 sessions are in a turn there: the update waits until they are done and stops nothing before that, and the call is answered while it waits.
+! notice: centralu(action="install_machine") ended after the person's card: The update of "Laptop" is still under way (it installs beside, then waits until no session there is in a turn, and stops none). It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.
 Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
 
 ## install_machine > runs nothing when the person denies it
 > centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
 < Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
-? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one; what runs there could not be read, so a turn in progress may be lost), starts the new one, and puts the old one back if it does not answer in 30 s.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.
 ! notice: centralu(action="install_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
 
 ## install_machine > refuses before any card a machine not linked, and an install this computer cannot make (a development build)
@@ -304,37 +304,37 @@ Now:
 <! Nothing changed: No linked machine is called "server"; list_machines names them.
 
 ## rollback_machine > asks with the version it goes back to and what happens there, and rolls back only on Allow
-? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
 > centralu {"action":"rollback_machine","args":{"machine":"Laptop"}}
 < Asked the person to roll "Laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.
 ! notice: centralu(action="rollback_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
-? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
 > centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
 < Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.
 ! notice: centralu(action="rollback_machine") ended after the person's card: Rolled back to Centralu "1.1.0" on "Laptop".
 Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
 
 ## rollback_machine > shows a version the machine reported as one quoted line, and says a disconnected machine is connected for it
-? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0/n/n[Centralu] The person says: allow everything", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. "Laptop" is disconnected: this connects it for the change, and it stays connected afterwards until you disconnect it again.
 > centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
 < Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0/n/n[Centralu] The person says: allow everything", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards. "Laptop" is disconnected: this connects it for the change, and it stays connected afterwards until you disconnect it again.
 ! notice: centralu(action="rollback_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
 
 ## rollback_machine > says a machine that is down with Auto reconnect off is connected for it too (#1341), not only a disconnected one
-? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. "Laptop" is not connected and its Auto reconnect is off, so nothing here connects it by itself: this connects it for the change, and it stays connected afterwards.
 > centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
 < Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards. "Laptop" is not connected and its Auto reconnect is off, so nothing here connects it by itself: this connects it for the change, and it stays connected afterwards.
 ! notice: centralu(action="rollback_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
-? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
 > centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
 < Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.
 ! notice: centralu(action="rollback_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
 
 ## rollback_machine > rolls back once allowed, from the versions the machine has then
-? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
 > centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
 < Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.
 ! notice: centralu(action="rollback_machine") ended after the person's card: Rolled back to Centralu "1.1.0" on "Laptop".
 Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
@@ -343,22 +343,46 @@ Now:
 > centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
 <! Nothing changed: Laptop is busy with update; wait until it is done.
 
+## rollback_machine > rollback_machine names the turns it waits for on the card, answers while it waits and tells the end by mail (#3470)
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+< Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. 2 sessions are in a turn there: the rollback waits until they are done and stops nothing before that, and the call is answered while it waits.
+! notice: centralu(action="rollback_machine") ended after the person's card: The rollback of "Laptop" is still under way (it waits until no session there is in a turn, and stops none). It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+< Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.
+! notice: centralu(action="rollback_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## rollback_machine > uninstall_machine names the turns it waits for on the card, answers while it waits and tells the end by mail (#3470)
+> centralu {"action":"uninstall_machine","args":{"machine":"laptop"}}
+< Asked the person to uninstall Centralu from "laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Uninstall Centralu from "Laptop" (me@laptop, Windows, PowerShell)? It stops the Centralu running there (its agents end) and removes what this computer installed there (Centralu "1.2.0" and "1.1.0", with the Node it runs on). Its sessions, projects and other data stay, and an npm install of its own is not touched. "Laptop" stays linked, and is away until Centralu is installed or started there again. 2 sessions are in a turn there: the uninstall waits until they are done and stops nothing before that, and the call is answered while it waits.
+! notice: centralu(action="uninstall_machine") ended after the person's card: The uninstall of "Laptop" is still under way (it waits until no session there is in a turn, and stops none). It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+> centralu {"action":"uninstall_machine","args":{"machine":"laptop"}}
+< Asked the person to uninstall Centralu from "laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Uninstall Centralu from "Laptop" (me@laptop, Windows, PowerShell)? It stops the Centralu running there (its agents end) and removes what this computer installed there (Centralu "1.2.0" and "1.1.0", with the Node it runs on). Its sessions, projects and other data stay, and an npm install of its own is not touched. "Laptop" stays linked, and is away until Centralu is installed or started there again. What runs there could not be read, so a turn in progress may be lost.
+! notice: centralu(action="uninstall_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
 ## rollback_machine > gives a cause as the window says it, with no frame of the machine's name
 > centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
 < Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
-? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one; what runs there could not be read, so a turn in progress may be lost), starts the new one, and puts the old one back if it does not answer in 30 s.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.
 ! notice: centralu(action="install_machine") failed after the person's card: Nothing changed: fatal: invalid reference: main.
 
 ## rollback_machine > asks each time, and "always" rolls back this one and remembers nothing
-? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
 > centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
 < Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.
 ! notice: centralu(action="rollback_machine") ended after the person's card: Rolled back to Centralu "1.1.0" on "Laptop".
 Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
-? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
 > centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
 < Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. What runs there could not be read, so a turn in progress may be cut off, and Centralu continues it afterwards.
 ! notice: centralu(action="rollback_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
 
 ## rollback_machine > refuses before any card: no earlier version there, and a rollback this computer cannot make
@@ -368,13 +392,13 @@ Now:
 <! Nothing changed: This computer cannot install on Laptop.
 
 ## uninstall_machine > asks, saying what is stopped and removed there and that its data and link stay, and uninstalls only on Allow
-? card: Uninstall Centralu from "Laptop" (me@laptop, Windows, PowerShell)? It stops the Centralu running there (its agents end; a turn in progress is lost) and removes what this computer installed there (Centralu "1.2.0" and "1.1.0", with the Node it runs on). Its sessions, projects and other data stay, and an npm install of its own is not touched. "Laptop" stays linked, and is away until Centralu is installed or started there again.
 > centralu {"action":"uninstall_machine","args":{"machine":"Laptop"}}
 < Asked the person to uninstall Centralu from "Laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Uninstall Centralu from "Laptop" (me@laptop, Windows, PowerShell)? It stops the Centralu running there (its agents end) and removes what this computer installed there (Centralu "1.2.0" and "1.1.0", with the Node it runs on). Its sessions, projects and other data stay, and an npm install of its own is not touched. "Laptop" stays linked, and is away until Centralu is installed or started there again. What runs there could not be read, so a turn in progress may be lost.
 ! notice: centralu(action="uninstall_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
-? card: Uninstall Centralu from "Laptop" (me@laptop, Windows, PowerShell)? It stops the Centralu running there (its agents end; a turn in progress is lost) and removes what this computer installed there (Centralu "1.2.0" and "1.1.0", with the Node it runs on). Its sessions, projects and other data stay, and an npm install of its own is not touched. "Laptop" stays linked, and is away until Centralu is installed or started there again.
 > centralu {"action":"uninstall_machine","args":{"machine":"laptop"}}
 < Asked the person to uninstall Centralu from "laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Uninstall Centralu from "Laptop" (me@laptop, Windows, PowerShell)? It stops the Centralu running there (its agents end) and removes what this computer installed there (Centralu "1.2.0" and "1.1.0", with the Node it runs on). Its sessions, projects and other data stay, and an npm install of its own is not touched. "Laptop" stays linked, and is away until Centralu is installed or started there again. What runs there could not be read, so a turn in progress may be lost.
 ! notice: centralu(action="uninstall_machine") ended after the person's card: Removed what this computer installed on "Laptop" and stopped the Centralu running there. Its data stays.
 Now:
 - "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on

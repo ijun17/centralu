@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isNewerVersion } from '../semver.js'
+import { DEFAULT_SLEEP_AFTER_MINUTES } from './preferences.js'
 
 export const REGISTRY_UNREACHABLE = 'Could not reach the registry — check the network'
 
@@ -106,6 +107,6 @@ export type AgentVersions = z.infer<typeof AgentVersions>
 export const UPDATE_AGENT_CLIS = 'Update agent CLIs automatically'
 
 export const SleepPolicy = z.object({
-  afterMinutes: z.number().int().positive().nullable().default(15),
+  afterMinutes: z.number().int().positive().nullable().default(DEFAULT_SLEEP_AFTER_MINUTES),
 })
 export type SleepPolicy = z.infer<typeof SleepPolicy>

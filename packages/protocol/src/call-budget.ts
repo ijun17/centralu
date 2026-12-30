@@ -18,6 +18,8 @@ const LONG_CALLS: ReadonlySet<string> = new Set([
   'assistant.reset',
   'agents.updateSettings',
   'machines.update',
+  'machines.rollback',
+  'machines.uninstall',
   ...MAIL_ANSWERS,
   'agents.resolveMcpProposal',
   'agents.resolveSkillProposal',

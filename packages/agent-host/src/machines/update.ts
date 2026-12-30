@@ -267,6 +267,7 @@ export async function updateRemote(c: HostControl, o: UpdateOptions): Promise<In
 }
 
 export function rollbackRemote(c: HostControl, there: { current: InstalledVersion; previous: InstalledVersion }): Promise<InstallResult> {
+  c.step('preflight')
   return handOver(c, [there.current, there.previous], { to: there.previous, keep: null, was: { current: there.current, previous: there.previous }, saveStore: false })
 }
 
@@ -289,6 +290,8 @@ function uninstallCommand(spec: RemoteSpec): RemoteCommand {
 }
 
 export async function uninstallRemote(c: HostControl): Promise<{ stopped: boolean }> {
+  c.step('preflight')
+  await c.beforeStop?.()
   await c.hold()
   c.step('stop')
   const { wasRunning } = await stopRemoteHost(c, { forUpdate: false })

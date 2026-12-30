@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
+import { DEFAULT_SLEEP_AFTER_MINUTES, type AdapterCapabilities, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import type { SessionIdle } from '../idle.js'
@@ -11,12 +11,9 @@ import { ClaudeStreamNormalizer } from '../adapters/claude/normalize.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { testHost, type TestHost } from '../test-host.js'
 import {
-  DEFAULT_SLEEP_AFTER_MINUTES,
-  parseSleepSetting,
   SessionSleeper,
   sleepDecision,
   sleepOverrideFrom,
-  storedSleepSetting,
   type SleepProcesses,
   type SleepSessions,
 } from './sleep.js'
@@ -48,17 +45,6 @@ describe('the rule, as data', () => {
     expect(sleepDecision({ ...base, afterMs: null })).toEqual({ sleep: false, why: 'off' })
     expect(sleepDecision({ ...base, supported: false })).toEqual({ sleep: false, why: 'unsupported' })
     expect(sleepDecision({ ...base, live: false })).toEqual({ sleep: false, why: 'not_live' })
-  })
-
-  it('reads the stored setting: 15 minutes by default, `off` never, anything unreadable the default', () => {
-    expect(parseSleepSetting(null)).toBe(DEFAULT_SLEEP_AFTER_MINUTES)
-    expect(DEFAULT_SLEEP_AFTER_MINUTES).toBe(15)
-    expect(parseSleepSetting('off')).toBeNull()
-    expect(parseSleepSetting('30')).toBe(30)
-    for (const bad of ['', '0', '-5', '1.5', 'soon']) expect(parseSleepSetting(bad)).toBe(15)
-    for (const m of [5, 60, null]) expect(parseSleepSetting(storedSleepSetting(m))).toBe(m)
-    expect(sleepOverrideFrom('2000')).toBe(2000)
-    for (const bad of [undefined, '', '0', 'x']) expect(sleepOverrideFrom(bad)).toBeNull()
   })
 })
 
@@ -102,6 +88,25 @@ describe('the sleeper', () => {
     expect(f.slept).toEqual(['a', 'b'])
   })
 
+  it('sweeps once a minute whatever the setting, so a value changed while it runs is followed with no restart, at most a minute late', async () => {
+    vi.useFakeTimers({ now: 0 })
+    try {
+      const f = fakeSessions()
+      f.add('a')
+      let after: number | null = null
+      const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: () => true, readAfterMinutes: () => after })
+      sleeper.start()
+      await vi.advanceTimersByTimeAsync(10 * MINUTE_MS + 30_000)
+      expect(f.slept).toEqual([])
+      after = 5
+      await vi.advanceTimersByTimeAsync(MINUTE_MS)
+      expect(f.slept).toEqual(['a'])
+      sleeper.stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('leaves busy sessions, sessions waiting on a child, and tools that may not sleep', async () => {
     now = 0
     const f = fakeSessions()
@@ -118,20 +123,22 @@ describe('the sleeper', () => {
     expect(await sleeper.sweep()).toEqual(['parent'])
   })
 
-  it('follows the setting: saved when changed, off sleeps nothing, and an override replaces it', async () => {
+  it('follows the setting as it changes: off sleeps nothing, and an override replaces it, unless it is unreadable', async () => {
+    expect(sleepOverrideFrom('2000')).toBe(2000)
+    for (const bad of [undefined, '', '0', 'x']) expect(sleepOverrideFrom(bad)).toBeNull()
     now = 0
     const f = fakeSessions()
     f.add('a')
-    const saved: (number | null)[] = []
-    const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: () => true, now: clock, readAfterMinutes: () => 30, writeAfterMinutes: (m) => saved.push(m) })
+    let after: number | null = 30
+    const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: () => true, now: clock, readAfterMinutes: () => after })
     expect(sleeper.policy()).toEqual({ afterMinutes: 30 })
     now += 20 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual([])
-    expect(sleeper.setAfterMinutes(null)).toEqual({ afterMinutes: null })
+    after = null
+    expect(sleeper.policy()).toEqual({ afterMinutes: null })
     now += 600 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual([])
-    sleeper.setAfterMinutes(5)
-    expect(saved).toEqual([null, 5])
+    after = 5
     expect(await sleeper.sweep()).toEqual(['a'])
     sleeper.stop()
     const none = fakeSessions().sessions

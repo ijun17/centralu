@@ -1,15 +1,42 @@
-import { HUB_PATH_MAX, agentDepthOf, autoCompactOf, type AgentModels, type AutoCompact, type HubSettingsStamp, type UiPreferences, type UiPreferencesPatch } from '@cc/protocol'
+import {
+  HUB_PATH_MAX, agentDepthOf, autoCompactOf, autoContinueOf, sleepAfterOf, updatesAgentClisOf,
+  type HubSettingsStamp, type UiPreferences, type UiPreferencesPatch,
+} from '@cc/protocol'
 import type { UiPreferenceStore } from './ui-preferences.js'
 
-export const HUB_SETTINGS = ['autoCompact', 'agentDepth', 'agentModels'] as const
+const FOLLOWS_HUB = {
+  sendWithModifierEnter: false,
+  themeMode: false,
+  themeDark: false,
+  themeLight: false,
+  accent: false,
+  bodyFont: false,
+  codeFont: false,
+  lineHeight: false,
+  textSize: false,
+  sessionTools: false,
+  agentCeiling: false,
+  agentDepth: agentDepthOf,
+  agentModels: (prefs) => prefs.agentModels ?? {},
+  continueAfterLimit: (prefs) => autoContinueOf(prefs).limit,
+  continueOnNetwork: (prefs) => autoContinueOf(prefs).network,
+  sleepAfterMinutes: sleepAfterOf,
+  updateAgentClis: updatesAgentClisOf,
+  foldedGroups: false,
+  sidebarLayout: false,
+  notifyPolicy: false,
+  autoCompact: autoCompactOf,
+} as const satisfies { [K in keyof Required<UiPreferences>]: false | ((prefs: UiPreferences) => UiPreferences[K]) }
 
-export type HubSettings = { autoCompact: AutoCompact; agentDepth: number; agentModels: AgentModels }
+const HUB_SETTINGS = Object.entries(FOLLOWS_HUB).flatMap(([key, valueOf]) => (valueOf ? [{ key, valueOf }] : []))
+
+export type HubSettings = UiPreferencesPatch
 
 export function hubSettingsOf(prefs: UiPreferences): HubSettings {
-  return { autoCompact: autoCompactOf(prefs), agentDepth: agentDepthOf(prefs), agentModels: prefs.agentModels ?? {} }
+  return Object.fromEntries(HUB_SETTINGS.map(({ key, valueOf }) => [key, valueOf(prefs)]))
 }
 
-const changesHubSettings = (patch: UiPreferencesPatch): boolean => HUB_SETTINGS.some((k) => patch[k] !== undefined)
+const changesHubSettings = (patch: UiPreferencesPatch): boolean => Object.entries(patch).some(([k, v]) => v !== undefined && HUB_SETTINGS.some(({ key }) => key === k))
 
 type HubPrefs = Pick<UiPreferenceStore, 'uiPreferences' | 'setUiPreferences' | 'hubStamp' | 'hostId'>
 

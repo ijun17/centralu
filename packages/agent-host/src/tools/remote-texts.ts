@@ -31,6 +31,7 @@ const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
   gone: (c, to) => `${to} is archived or deleted on ${c}.`,
   untrusted_project: (c, to) => `${to} is in a project the person does not trust on ${c}.`,
   session_not_found: (c, to) => `${to} is not a session ${c} shares with this computer: it was archived or deleted there, or ${c} keeps it to itself.`,
+  signed_out: (c, to) => `${to} cannot read mail now: its agent is signed out on ${c}, and the person signs it in there.`,
   starred: (c, to) => `the person starred ${to} on ${c}, which keeps it out of the archive.`,
   unknown_message: (c) => `${c} has no record of the mail you answer (it arrived while the link failed). Send your answer as new mail, saying what it answers.`,
   quitting: (c) => `${quittingNow(`Centralu on ${c}`)}.`,

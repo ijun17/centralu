@@ -99,14 +99,12 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
   declare('machines.rollback', {
     rights: 'asks',
     route: HUB,
-    raw: true,
-    handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).rollback(RpcMethods['machines.rollback'].params.parse(p).machineId),
+    handler: async ({ machineId, when }, { machines }) => requireService(machines, NO_MACHINES).rollback(machineId, { when }),
   }),
   declare('machines.uninstall', {
     rights: 'asks',
     route: HUB,
-    raw: true,
-    handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).uninstall(RpcMethods['machines.uninstall'].params.parse(p).machineId),
+    handler: async ({ machineId, when }, { machines }) => requireService(machines, NO_MACHINES).uninstall(machineId, { when }),
   }),
   declare('machines.autostart', {
     rights: 'asks',

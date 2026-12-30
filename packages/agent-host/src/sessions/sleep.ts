@@ -1,7 +1,5 @@
-import type { NormalizedEvent, SessionInfo, SleepPolicy, ToolName } from '@cc/protocol'
+import { DEFAULT_SLEEP_AFTER_MINUTES, type NormalizedEvent, type SessionInfo, type SleepPolicy, type ToolName } from '@cc/protocol'
 import type { SessionIdle } from '../idle.js'
-
-export const DEFAULT_SLEEP_AFTER_MINUTES = 15
 
 export type SleepSessions = {
   listSessions(): SessionInfo[]
@@ -18,7 +16,6 @@ export type SleeperDeps = {
   processes: SleepProcesses
   canSleep: (tool: ToolName) => boolean
   readAfterMinutes?: () => number | null
-  writeAfterMinutes?: (minutes: number | null) => void
   overrideMs?: number | null
   now?: () => number
 }
@@ -44,17 +41,6 @@ export function sleepDecision(input: {
   return { sleep: true }
 }
 
-export function parseSleepSetting(raw: string | null | undefined): number | null {
-  if (raw == null || raw === '') return DEFAULT_SLEEP_AFTER_MINUTES
-  if (raw === 'off') return null
-  const n = Number(raw)
-  return Number.isInteger(n) && n > 0 ? n : DEFAULT_SLEEP_AFTER_MINUTES
-}
-
-export function storedSleepSetting(minutes: number | null): string {
-  return minutes === null ? 'off' : String(minutes)
-}
-
 export function sleepOverrideFrom(raw: string | undefined): number | null {
   const n = Number(raw)
   return raw && Number.isFinite(n) && n > 0 ? n : null
@@ -65,7 +51,6 @@ const SWEEP_MIN_MS = 250
 
 export class SessionSleeper {
   private readonly deps: Required<Omit<SleeperDeps, 'overrideMs'>> & { overrideMs: number | null }
-  private afterMinutes: number | null
   private readonly lastEvent = new Map<string, number>()
   private readonly since: number
   private timer: ReturnType<typeof setInterval> | null = null
@@ -74,31 +59,21 @@ export class SessionSleeper {
   constructor(deps: SleeperDeps) {
     this.deps = {
       readAfterMinutes: () => DEFAULT_SLEEP_AFTER_MINUTES,
-      writeAfterMinutes: () => {},
       now: Date.now,
       ...deps,
       overrideMs: deps.overrideMs ?? null,
     }
-    this.afterMinutes = this.deps.readAfterMinutes()
     this.since = this.deps.now()
   }
 
   policy(): SleepPolicy {
-    return { afterMinutes: this.afterMinutes }
-  }
-
-  setAfterMinutes(minutes: number | null): SleepPolicy {
-    if (minutes !== this.afterMinutes) {
-      this.afterMinutes = minutes
-      this.deps.writeAfterMinutes(minutes)
-      this.restart()
-    }
-    return this.policy()
+    return { afterMinutes: this.deps.readAfterMinutes() }
   }
 
   afterMs(): number | null {
     if (this.deps.overrideMs !== null) return this.deps.overrideMs
-    return this.afterMinutes === null ? null : this.afterMinutes * 60_000
+    const { afterMinutes } = this.policy()
+    return afterMinutes === null ? null : afterMinutes * 60_000
   }
 
   readonly observe = (e: NormalizedEvent): void => {
@@ -107,7 +82,9 @@ export class SessionSleeper {
   }
 
   start(): void {
-    this.restart()
+    this.stop()
+    this.timer = setInterval(() => void this.sweep(), Math.max(SWEEP_MIN_MS, Math.min(SWEEP_MAX_MS, (this.deps.overrideMs ?? Infinity) / 4)))
+    this.timer.unref?.()
   }
 
   stop(): void {
@@ -115,17 +92,7 @@ export class SessionSleeper {
     this.timer = null
   }
 
-  private restart(): void {
-    this.stop()
-    const after = this.afterMs()
-    if (after === null) return
-    this.timer = setInterval(() => void this.sweep(), Math.max(SWEEP_MIN_MS, Math.min(SWEEP_MAX_MS, after / 4)))
-    this.timer.unref?.()
-  }
-
   decide(s: SessionInfo): SleepDecision {
-    const afterMs = this.afterMs()
-    if (afterMs === null) return { sleep: false, why: 'off' }
     if (!s.live) return { sleep: false, why: 'not_live' }
     let idle: SessionIdle
     try {
@@ -139,7 +106,7 @@ export class SessionSleeper {
       idle,
       waitsOn: this.deps.processes.waitsOn(s.id).length,
       quietFor: this.deps.now() - (this.lastEvent.get(s.id) ?? this.since),
-      afterMs,
+      afterMs: this.afterMs(),
     })
   }
 

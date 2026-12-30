@@ -13,7 +13,7 @@ export function AutoContinueSection() {
         onChange={(next) => setPrefs({ continueAfterLimit: next })}
         label="Continue after a usage limit resets"
         testId="settings-continue-limit"
-        hint="A turn your usage limit stopped goes on by itself when the limit resets. Off, it waits for you."
+        hint="A turn your usage limit stopped goes on by itself when the limit resets. Off, it waits for you. Linked computers follow this setting."
       />
       <SettingToggle
         checked={network}

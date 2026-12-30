@@ -26,12 +26,6 @@ export const DECLARATIONS: readonly Declaration<UpdatesContext>[] = [
     raw: true,
     handler: async (p: unknown, { agentVersions }) => requireService(agentVersions, NO_AGENT_VERSIONS).check(RpcMethods['agents.versions'].params.parse(p).force),
   }),
-  declare('agents.setAutoApplyVersions', {
-    rights: { asks: switchedOn('enabled'), when: 'it turns updating the agent CLIs on' },
-    route: { kind: 'machine' },
-    raw: true,
-    handler: async (p: unknown, { agentVersions }) => requireService(agentVersions, NO_AGENT_VERSIONS).setAutoApply(RpcMethods['agents.setAutoApplyVersions'].params.parse(p).enabled),
-  }),
   declare('agents.applyVersions', {
     rights: 'everyday',
     route: { kind: 'machine', result: fields({ restarted: each(id), busy: each(id) }) },

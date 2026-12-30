@@ -129,14 +129,13 @@ export async function remoteHost(
     handover?: () => { state: 'waiting' | 'gave_up'; since: number } | null
     beforeListen?: (mgr: TestHost) => Promise<void>
     updateResume?: UpdateResumeFolder
-    before1618?: boolean
     credentials?: (nonce?: string) => ListedCredential[] | null | Partial<CredentialsReport>
     full?: () => FullCredential[] | CredentialsRead
     mail?: boolean
   } = {},
 ) {
   const adapters = scriptedAdapters({ immediate: o.immediate, queueBehind: o.queueBehind, holdNext: o.holdNext })
-  const mgr = testHost(store, adapters, (e) => server.broadcast(e), undefined, { worktreeRoot: folder(), ...(o.updateResume && !o.before1618 ? { updateResume: o.updateResume } : {}) })
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e), undefined, { worktreeRoot: folder(), ...(o.updateResume ? { updateResume: o.updateResume } : {}) })
   const hubs = o.mail
     ? new LinkedHubs({ call: (client, method, params, opts) => server.call(client, method, params, opts), record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub), settings: store.settings })
     : null
@@ -151,7 +150,7 @@ export async function remoteHost(
     ...(o.elevated ? { elevated: o.elevated } : {}),
     ...(o.logon ? { logon: o.logon } : {}),
     ...(o.handover ? { handover: o.handover } : {}),
-    ...(o.before1618 ? {} : { updateContinued: () => mgr.tenure.updateContinued() }),
+    updateContinued: () => mgr.tenure.updateContinued(),
     ...(o.full ? { fullCredentials: o.full, credentialSweepMs: 20 } : {}),
   })
   await o.beforeListen?.(mgr)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HostActivity, MachineInfo, MachineVersions } from '@cc/protocol'
 import { MIN_SUPPORTED_VERSION } from '@cc/protocol/client'
-import { autostartRow, awayNote, elevatedNote, followHubLead, followHubNote, hostStartNote, installNote, isAway, isMirrored, logonNote, machineAway, machineReach, MACHINE_STATUS_LABEL, machineProblem, operationNote, updateStops, updateWaits, versionPrompt } from './machines.js'
+import { autostartRow, awayNote, elevatedNote, followHubLead, followHubNote, hostStartNote, installNote, isAway, isMirrored, logonNote, machineAway, machineReach, MACHINE_STATUS_LABEL, machineProblem, operationNote, changeStops, changeWaits, versionPrompt } from './machines.js'
 
 const machine = (patch: Partial<MachineInfo> = {}): MachineInfo => ({
   id: 'box',
@@ -238,13 +238,19 @@ describe('a remote host this computer started', () => {
 
 describe('the update prompt and the install rows', () => {
   it('names what stops there, from the remote’s own count, and says unknown as anything running', () => {
-    expect(updateStops('Box', { working: 2, approvals: 1, questions: 0, background: 0, terminals: 1, commandRuns: 0 })).toBe(
-      'Updating stops Centralu on Box while it switches, and with it 2 working sessions, 1 session waiting on an approval and 1 terminal. Sessions resume on the new version; a turn in progress is lost.',
+    expect(changeStops('update', 'Box', { working: 2, approvals: 1, questions: 0, background: 0, terminals: 1, commandRuns: 0 })).toBe(
+      'Updating stops Centralu on Box while it switches, and with it 2 working sessions, 1 session waiting on an approval and 1 terminal. Sessions resume on the new version, and Centralu continues each turn it cut off.',
     )
-    expect(updateStops('Box', { working: 0, approvals: 0, questions: 0, background: 0, terminals: 0, commandRuns: 0 })).toBe(
+    expect(changeStops('update', 'Box', { working: 0, approvals: 0, questions: 0, background: 0, terminals: 0, commandRuns: 0 })).toBe(
       'Nothing is running on Box. Updating stops Centralu there and starts the new version.',
     )
-    expect(updateStops('Box', null)).toMatch(/^Updating stops Centralu on Box while it switches: any agent working there stops/)
+    expect(changeStops('update', 'Box', null)).toMatch(/^Updating stops Centralu on Box while it switches: any agent working there stops/)
+    const one = { working: 1, approvals: 0, questions: 0, background: 0, terminals: 0, commandRuns: 0 }
+    expect(changeStops('rollback', 'Box', one)).toBe(
+      'Rolling back stops Centralu on Box while it switches, and with it 1 working session. Sessions resume on the older version, and Centralu continues each turn it cut off.',
+    )
+    expect(changeStops('uninstall', 'Box', one)).toBe('Uninstalling stops Centralu on Box, and with it 1 working session. A turn in progress is lost.')
+    expect(changeStops('uninstall', 'Box', { ...one, working: 0 })).toBe('Nothing is running on Box. Uninstalling stops Centralu there.')
   })
 
   it('says the step while an operation runs, and what this computer installed', () => {
@@ -359,21 +365,30 @@ describe('the update prompt when sessions are in a turn', () => {
   const act = (o: Partial<HostActivity>): HostActivity => ({ working: 0, approvals: 0, questions: 0, background: 0, terminals: 0, commandRuns: 0, ...o })
 
   it('says the update waits for them and stops nothing before, with what stops after', () => {
-    const text = updateWaits('Box', act({ working: 2, approvals: 1, terminals: 4 }))
+    const text = changeWaits('update', 'Box', act({ working: 2, approvals: 1, terminals: 4 }))
     expect(text).toBe(
       '3 sessions on Box are in a turn. Update installs beside Centralu there and waits until they are done; nothing is stopped before that. Then it stops Centralu there while it switches: its terminals and running commands end with it, and sessions resume on the new version.',
     )
   })
 
+  it('says the same of a rollback and an uninstall, each with what comes after it', () => {
+    expect(changeWaits('rollback', 'Box', act({ working: 1 }))).toBe(
+      '1 session on Box is in a turn. Roll back waits until it is done; nothing is stopped before that. Then it stops Centralu there while it switches: its terminals and running commands end with it, and sessions resume on the older version.',
+    )
+    expect(changeWaits('uninstall', 'Box', act({ working: 2 }))).toBe(
+      '2 sessions on Box are in a turn. Uninstall waits until they are done; nothing is stopped before that. Then it stops Centralu there: its terminals and running commands end with it.',
+    )
+  })
+
   it('says it in the singular for one session, counting background work as a turn', () => {
-    expect(updateWaits('Box', act({ background: 1 }))).toMatch(/^1 session on Box is in a turn\..* waits until it is done;/)
+    expect(changeWaits('update', 'Box', act({ background: 1 }))).toMatch(/^1 session on Box is in a turn\..* waits until it is done;/)
   })
 
   it('says nothing when none is in a turn (terminals and commands alone wait for nobody) or the machine cannot say', () => {
-    expect(updateWaits('Box', act({ terminals: 3, commandRuns: 2 }))).toBeNull()
-    expect(updateWaits('Box', act({}))).toBeNull()
-    expect(updateWaits('Box', null)).toBeNull()
-    expect(updateWaits('Box', undefined)).toBeNull()
+    expect(changeWaits('update', 'Box', act({ terminals: 3, commandRuns: 2 }))).toBeNull()
+    expect(changeWaits('update', 'Box', act({}))).toBeNull()
+    expect(changeWaits('update', 'Box', null)).toBeNull()
+    expect(changeWaits('update', 'Box', undefined)).toBeNull()
   })
 
   it('names the step of the wait on the row', () => {

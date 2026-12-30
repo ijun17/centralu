@@ -245,6 +245,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     if (script.includes('CENTRALU-PREFLIGHT')) return 'preflight'
     if (script.includes('say node ok')) return 'node'
     if (script.includes('host.log')) return 'tail'
+    if (script.includes('CENTRALU-INSTALL uninstalled')) return 'uninstall'
     const p = updatePayload(cmd)
     return p?.action ?? (p?.activate === false ? 'install_beside' : 'install')
   }
@@ -258,7 +259,6 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       old?: string
       gate?: Promise<void>
       installGate?: Promise<void>
-      before1618?: boolean
       protocol?: number
       installFails?: boolean
       credential?: true
@@ -280,7 +280,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       return step ? { ...activity, working: 0, approvals: 0, questions: 0, background: 0, ...step } : activity
     }
     const resumes = memoryUpdateFolder()
-    let running = await remoteHost(0, new Store(), { version: was, updateResume: resumes, ...paired, ...(o.before1618 ? { before1618: true } : {}), ...(o.noActivity ? {} : { activity: asked }) })
+    let running = await remoteHost(0, new Store(), { version: was, updateResume: resumes, ...paired, ...(o.noActivity ? {} : { activity: asked }) })
     let line = lineFor(running.port, { version: was, ...(o.credential ? { token: secret, credential: 'cccc3333' } : {}), ...(o.protocol !== undefined ? { protocolVersion: o.protocol } : {}) })
     const runs: string[] = []
     const stops: boolean[] = []
@@ -316,6 +316,10 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
         case 'install_beside':
           if (installBroken) return { code: 1, stderr: 'npm error the registry did not answer', stdout: '' }
           return out(done({ installed: next, current: old, previous: null, removed: [], left: [] }))
+        case 'autostart':
+          return out('{"v":1,"autostart":{"ok":true,"on":false,"how":"systemd","linger":null}}\n')
+        case 'uninstall':
+          return out('CENTRALU-INSTALL uninstalled\n')
         case 'stop':
           stops.push(cmd.includes('CENTRALU_STOP_FOR=update'))
           await running.close()
@@ -327,7 +331,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     }
     const startHost = async (): Promise<HostStart> => {
       runs.push('start')
-      running = await remoteHost(0, running.store, { version: RELEASE, updateResume: resumes })
+      running = await remoteHost(0, running.store, { version: RELEASE, updateResume: resumes, ...(o.noActivity ? {} : { activity: asked }) })
       line = { ...lineFor(running.port, { version: RELEASE }), install: { managed: true, current: next, previous: old, node: NODE } }
       return { how: 'detached', note: null }
     }
@@ -434,11 +438,59 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     expect(stops).toEqual([true])
   })
 
-  it('says the turns were lost, as before, on a machine whose host predates continuing them (#1618)', async () => {
-    const { u, stops } = await waiting({ before1618: true })
-    const r = await u.call('machines.update', { machineId: 'm1', when: 'now' })
-    expect(r.note).toMatch(/Updating stopped Centralu on Remote box with 3 sessions in a turn; they resume on the new version, and a turn in progress was lost/)
-    expect(stops).toEqual([true])
+  describe.each([
+    ['rollback', 'Rolling back stopped Centralu on Remote box with 2 sessions in a turn; Centralu continues each of those turns on the older version'],
+    ['uninstall', 'Uninstalling stopped Centralu on Remote box with 2 sessions in a turn; those turns were lost'],
+  ] as const)('a %s (#3470)', (kind, stopped) => {
+    async function busyAgain() {
+      const logs: string[] = []
+      const w = await waiting({ deps: { log: (l) => logs.push(l) } })
+      w.idle()
+      await w.u.call('machines.update', { machineId: 'm1' })
+      await eventually(() => status(w.hub) === 'connected')
+      Object.assign(w.activity, { working: 2 })
+      const before = w.ran().length
+      const operation = () => w.hub.links.list()[0]!.operation
+      return { ...w, logs, operation, since: () => w.ran().slice(before), call: (when?: 'idle' | 'now') => w.u.call(`machines.${kind}`, { machineId: 'm1', ...(when ? { when } : {}) }) }
+    }
+
+    it('waits for the sessions in a turn as an update does, stops nothing when it is cancelled, and goes on once none is', async () => {
+      const { u, call, idle, operation, since } = await busyAgain()
+      const cancelled = expect(call()).rejects.toThrow(`The ${kind} of Remote box was cancelled while it waited for the sessions there to finish; nothing was switched`)
+      await eventually(() => operation()?.step === 'wait_idle')
+      expect(operation()).toMatchObject({ kind, count: 2 })
+      await u.call('machines.cancelUpdate', { machineId: 'm1' })
+      await cancelled
+      expect(since()).toEqual([])
+      const second = call()
+      await eventually(() => operation()?.step === 'wait_idle')
+      idle()
+      await second
+      expect(since()).toContain('stop')
+    })
+
+    it('shows from its start that it is underway, asks a host that hangs for 5 seconds at most, and can be cancelled while it cannot be read', async () => {
+      const { u, call, operation, since, breakReads, stepsSeen } = await busyAgain()
+      const steps = stepsSeen().length
+      const asked = vi.spyOn(RemoteClient.prototype, 'call')
+      cleanups.push(() => asked.mockRestore())
+      breakReads(true)
+      const cancelled = expect(call()).rejects.toThrow('was cancelled while it waited')
+      await eventually(() => operation()?.step === 'wait_unread')
+      await u.call('machines.cancelUpdate', { machineId: 'm1' })
+      await cancelled
+      expect(stepsSeen().slice(steps)).toEqual(['preflight', 'wait_unread'])
+      expect(asked).toHaveBeenCalledWith('host.activity', {}, 5_000)
+      expect(since()).toEqual([])
+    })
+
+    it('stops the turns at once when the person chose it, and says what becomes of them', async () => {
+      const { call, since, logs } = await busyAgain()
+      const r = await call('now')
+      expect(since()).toContain('stop')
+      expect(logs.join('\n')).toContain(stopped)
+      if (kind === 'rollback') expect(r.note).toContain(stopped)
+    })
   })
 
   it('a forced update of a machine with nothing in a turn says nothing was stopped', async () => {
@@ -495,7 +547,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
 
   it('says so when no update waits to be cancelled', async () => {
     const { u } = await waiting()
-    await expect(u.call('machines.cancelUpdate', { machineId: 'm1' })).rejects.toThrow(/No update is waiting for the sessions on Remote box to finish/)
+    await expect(u.call('machines.cancelUpdate', { machineId: 'm1' })).rejects.toThrow(/Nothing is waiting for the sessions on Remote box to finish/)
   })
 
   it('does not wait for a host that cannot say what runs (from before host.activity), as before', async () => {

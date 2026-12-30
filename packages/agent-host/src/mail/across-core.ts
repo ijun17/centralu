@@ -3,7 +3,7 @@ import type { MailStore } from '../dev-services/store/mailbox.js'
 import type { Ending } from './port.js'
 import { isPeerAnswer, reasonWord } from '../kernel/rpc-error.js'
 import { withoutStop } from '../kernel/tool-answers.js'
-import { PERSON, PERSON_ID, inHubTerms, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
+import { PERSON, PERSON_ID, inHubTerms, isCentraluElsewhere, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
 import type { ListSettings } from './untold.js'
@@ -44,6 +44,7 @@ export type MailAcrossDeps = {
   records: MailStore
   reach: Pick<MailReach, 'labelOf' | 'projectOf' | 'untrusted' | 'projectLabel' | 'mayWrite' | 'isAssistant' | 'gone' | 'shownId'>
   sharedId?(word: string): string | null
+  signedOut(address: string): Promise<string | null>
   now?: () => number
   toldAt?: { get(): number | null; set(at: number): void }
   settings: ListSettings
@@ -124,16 +125,15 @@ export class AcrossCore {
 
   heardName(address: string): string | undefined {
     const r = this.route(address)
+    if (r?.kind === 'machine' && isCentraluElsewhere(address)) return `Centralu on ${this.computerOf(address) ?? 'another computer'}`
     return (r?.kind === 'machine' ? this.peers?.machineSession?.(r.machineId, r.sessionId) : undefined) ?? this.names.get(address)
   }
 
   foreignName(address: string): { name: string } | undefined {
     const r = this.route(address)
     if (!r || r.kind === 'here') return undefined
-    const heard = this.heardName(address)
-    if (heard) return { name: heard }
     const computer = this.computerOf(address)
-    return { name: computer ? `a session on ${computer}` : this.d.reach.shownId(address) }
+    return { name: this.heardName(address) || (computer ? `a session on ${computer}` : this.d.reach.shownId(address)) }
   }
 
   foreignState(address: string): string | undefined {

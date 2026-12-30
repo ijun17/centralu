@@ -4,6 +4,8 @@ import { HostHandover } from '../../host-logon.js'
 import { MachineId, RemoteShell } from '../../machines.js'
 import { HostMailParams, HubOffer, LinkedAppCallParams, LinkedAppCancelParams, LinkedAppNoticeParams, LinkedAppsParams, LinkedApproveParams, MailMoveParams, MailRowsParams } from '../../machines-hub.js'
 
+const StopWhen = z.enum(['idle', 'now'])
+
 export const hostParams = {
   'updates.status': z.object({ force: z.boolean().default(false) }),
   'updates.setAuto': z.object({ enabled: z.boolean() }),
@@ -57,10 +59,10 @@ export const hostParams = {
   'machines.revokeCredential': z.object({ machineId: MachineId, credentialId: z.string().regex(/^[0-9a-f]{8}$/) }),
   'machines.setAutoReconnect': z.object({ machineId: MachineId, autoReconnect: z.boolean() }),
   'machines.install': z.object({ machineId: MachineId }),
-  'machines.update': z.object({ machineId: MachineId, when: z.enum(['idle', 'now']).optional() }),
+  'machines.update': z.object({ machineId: MachineId, when: StopWhen.optional() }),
   'machines.cancelUpdate': z.object({ machineId: MachineId }),
-  'machines.rollback': z.object({ machineId: MachineId }),
-  'machines.uninstall': z.object({ machineId: MachineId }),
+  'machines.rollback': z.object({ machineId: MachineId, when: StopWhen.optional() }),
+  'machines.uninstall': z.object({ machineId: MachineId, when: StopWhen.optional() }),
   'machines.autostart': z.object({ machineId: MachineId, on: z.boolean().optional() }),
   'machines.activity': z.object({ machineId: MachineId }),
   'host.activity': z.object({}),

@@ -965,18 +965,18 @@ Example: centralu(action="set_preferences")
 < Update agent CLIs automatically: off.
 > centralu {"action":"set_preferences","args":{"updateAgentClis":true,"textSize":1.1}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Turn on "Update agent CLIs automatically"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
+? card: Turn on "Update agent CLIs automatically"? From then on this computer and those linked to it update the agent CLIs by themselves, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
 ! notice: centralu(action="set_preferences") ended after the person's card: Now: text size 1.1.
 Not changed: Update agent CLIs automatically: The person did not approve it, so it stays off. Do not ask again unless they tell you to.
 > centralu {"action":"set_preferences","args":{"updateAgentClis":true}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Turn on "Update agent CLIs automatically"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
+? card: Turn on "Update agent CLIs automatically"? From then on this computer and those linked to it update the agent CLIs by themselves, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
 ! notice: centralu(action="set_preferences") ended after the person's card: Update agent CLIs automatically: on.
 
 ## set_preferences: idle sleep and the update switches > updateAgentClis (#2985) > asks when the switch cannot be read, as if off
 > centralu {"action":"set_preferences","args":{"updateAgentClis":true}}
 < Asked the person to change their settings (a card in their window). You are told when they answer; end your turn.
-? card: Turn on "Update agent CLIs automatically"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
+? card: Turn on "Update agent CLIs automatically"? From then on this computer and those linked to it update the agent CLIs by themselves, at startup and every six hours, and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.
 ! notice: centralu(action="set_preferences") failed after the person's card: Nothing changed: Update agent CLIs automatically: The person did not approve it, so it stays off. Do not ask again unless they tell you to.
 
 ## set_preferences: idle sleep and the update switches > autoUpdate > asks before turning it on, saying that code then arrives unasked, and turns both halves on only on Allow

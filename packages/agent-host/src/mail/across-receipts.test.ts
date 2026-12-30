@@ -9,6 +9,7 @@ it('many mail writes at once compare the receipts once, and a write after that c
     records: {} as never,
     reach: {} as never,
     settings: NOTHING_KEPT,
+    signedOut: async () => null,
     soon: (fn) => void soon.push(fn),
   })
   const sync = vi.spyOn(across, 'sync').mockResolvedValue()

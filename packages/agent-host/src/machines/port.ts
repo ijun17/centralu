@@ -1,6 +1,6 @@
 import type { MachineAutostartResult, MachineInfo, MachineInstallResult, MachineProbe, MachineUninstallResult, RemoteShell, SshHostList } from '@cc/protocol'
 import type { MachinesHost, MachinesHostDeps } from './host-runtime.js'
-import type { ActivityRead, MachineFlow, MachineFlowHost, MachineNotices, osOf } from './machine-flow.js'
+import type { ActivityRead, MachineFlow, MachineFlowHost, MachineNotices, StopChoice, osOf } from './machine-flow.js'
 
 export type { MachineDeps } from './linked-machine-life.js'
 export type { Links } from './links-registry.js'
@@ -16,10 +16,10 @@ export type MachinesPort = {
   revokeCredential(id: string, credentialId: string): Promise<MachineInfo>
   setAutoReconnect(id: string, autoReconnect: boolean): MachineInfo
   install(id: string): Promise<MachineInstallResult>
-  update(id: string, opts?: { when?: 'idle' | 'now'; unasked?: boolean }): Promise<MachineInstallResult>
+  update(id: string, opts?: StopChoice): Promise<MachineInstallResult>
   cancelUpdate(id: string): MachineInfo
-  rollback(id: string): Promise<MachineInstallResult>
-  uninstall(id: string): Promise<MachineUninstallResult>
+  rollback(id: string, opts?: StopChoice): Promise<MachineInstallResult>
+  uninstall(id: string, opts?: StopChoice): Promise<MachineUninstallResult>
   sshHosts(): Promise<SshHostList>
   probe(sshTarget: string): Promise<MachineProbe>
   offerHubSettings?(): Promise<void>

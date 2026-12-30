@@ -205,7 +205,7 @@ describe('a machine whose Node is below the floor (#699)', () => {
     const l = await linkTo({ later: ['CENTRALU-NOT-FOUND\n', 'CENTRALU-NOT-FOUND\n', 'CENTRALU-INSTALL uninstalled\n'], startHost: async () => ({ how: 'detached', note: null }) })
     await eventually(() => l.row().status === 'connected')
     expect(l.runs).toHaveLength(3)
-    await l.links.uninstall('m1')
+    await l.links.uninstall('m1', { when: 'now' })
     await eventually(() => l.row().status === 'not_running')
     expect(l.row().error).toMatch(/older than 22\.14\.0[\s\S]*removed from there on request/)
     await l.retried()

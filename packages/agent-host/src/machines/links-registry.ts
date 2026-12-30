@@ -15,7 +15,7 @@ import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { MachineRecord } from '../links/link-deps.js'
 import { nothingMoreLinked, sameAddress } from '../links/same-computer.js'
-import type { ActivityRead } from './machine-flow.js'
+import type { ActivityRead, StopChoice } from './machine-flow.js'
 import type { MachineDeps } from './linked-machine-life.js'
 import { LinkedMachine } from './linked-machine-ops.js'
 
@@ -157,7 +157,7 @@ export class Links {
     return this.active(id).install()
   }
 
-  update(id: string, opts: { when?: 'idle' | 'now'; unasked?: boolean } = {}): Promise<MachineInstallResult> {
+  update(id: string, opts?: StopChoice): Promise<MachineInstallResult> {
     return this.active(id).update(opts)
   }
 
@@ -171,16 +171,16 @@ export class Links {
 
   cancelUpdate(id: string): MachineInfo {
     const m = this.need(id)
-    if (!m.cancelUpdate()) throw rpcError(`No update is waiting for the sessions on ${m.name} to finish`)
+    if (!m.cancelUpdate()) throw rpcError(`Nothing is waiting for the sessions on ${m.name} to finish`)
     return m.info()
   }
 
-  rollback(id: string): Promise<MachineInstallResult> {
-    return this.active(id).rollback()
+  rollback(id: string, opts?: StopChoice): Promise<MachineInstallResult> {
+    return this.active(id).rollback(opts)
   }
 
-  uninstall(id: string): Promise<MachineUninstallResult> {
-    return this.active(id).uninstall()
+  uninstall(id: string, opts?: StopChoice): Promise<MachineUninstallResult> {
+    return this.active(id).uninstall(opts)
   }
 
   autostart(id: string, on?: boolean): Promise<MachineAutostartResult> {

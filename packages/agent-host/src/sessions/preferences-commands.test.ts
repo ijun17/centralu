@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ASSISTANT_CHANGE, type AgentVersions, type SleepPolicy, type ToolName, type UpdateStatus } from '@cc/protocol'
+import { ASSISTANT_CHANGE, type AgentVersions, type ToolName, type UpdateStatus, updatesAgentClisOf } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -12,7 +12,6 @@ import type { UpdateService } from '../updates/updates.test-helpers.js'
 import type { AgentVersionService } from '../updates/updates.test-helpers.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
-import type { SessionSleeper } from './sleep.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
 const COMMANDS = ['get_preferences', 'set_preferences', 'apply_agent_versions'] as const
@@ -23,7 +22,6 @@ let store: Store
 let mgr: TestHost
 let rpc: (method: string, params: unknown) => Promise<unknown>
 let updates: ReturnType<typeof fakeUpdates>
-let sleeper: ReturnType<typeof fakeSleeper>
 let versions: ReturnType<typeof fakeVersions>
 let claude: CrossAdapter
 
@@ -49,38 +47,19 @@ function fakeUpdates() {
   return { service: service as unknown as UpdateService, calls, set: (over: Partial<UpdateStatus>) => (status = { ...status, ...over }) }
 }
 
-function fakeSleeper() {
-  const calls: (number | null)[] = []
-  let policy: SleepPolicy = { afterMinutes: 15 }
-  const service = {
-    policy: () => ({ ...policy }),
-    setAfterMinutes: (afterMinutes: number | null) => {
-      calls.push(afterMinutes)
-      policy = { afterMinutes }
-      return { ...policy }
-    },
-  }
-  return { service: service as unknown as SessionSleeper, calls }
-}
-
 function fakeVersions() {
-  const calls: boolean[] = []
   const applied: string[] = []
   let result: { restarted: string[]; busy: string[] } = { restarted: [], busy: [] }
-  let status: AgentVersions = { installed: { claude: '2.0.0' }, autoApply: true, checkedAt: null, notUpdated: {} }
+  const status = (): AgentVersions => ({ installed: { claude: '2.0.0' }, autoApply: updatesAgentClisOf(mgr.preferences.store.uiPreferences()), checkedAt: null, notUpdated: {} })
   const service = {
-    check: async () => ({ ...status }),
+    current: status,
+    check: async () => status(),
     applyNow: async (opts?: { keepQuiet?: boolean }) => {
       applied.push(opts?.keepQuiet ? 'applyNow keepQuiet' : 'applyNow')
       return result
     },
-    setAutoApply: (enabled: boolean) => {
-      calls.push(enabled)
-      status = { ...status, autoApply: enabled }
-      return { ...status }
-    },
   }
-  return { service: service as unknown as AgentVersionService, calls, applied, answer: (r: typeof result) => (result = r) }
+  return { service: service as unknown as AgentVersionService, applied, answer: (r: typeof result) => (result = r) }
 }
 
 beforeEach(() => {
@@ -93,11 +72,10 @@ beforeEach(() => {
   announced = []
   mgr = testHost(store, agents, (e) => announced.push(e.type))
   updates = fakeUpdates()
-  sleeper = fakeSleeper()
   versions = fakeVersions()
   const themes = new ThemeFiles(join(root, 'themes'), () => {})
   mkdirSync(join(root, 'themes'), { recursive: true })
-  const handler = createRpcHandler(mgr, agents, { themes, updates: updates.service, sleeper: sleeper.service, agentVersions: versions.service })
+  const handler = createRpcHandler(mgr, agents, { themes, updates: updates.service, sleeper: mgr.sleeper, agentVersions: versions.service })
   rpc = (method, params) => handler(method, params)
   mgr.late.window.set(rpc)
 })
@@ -130,7 +108,7 @@ describe('get_preferences', () => {
     expect(r.text).toContain('- Update agent CLIs automatically: on')
     expect(r.text).not.toMatch(/accent/i)
     expect(updates.calls).toEqual(['check:false'])
-    expect(sleeper.calls).toEqual([])
+    expect((await prefs()).sleepAfterMinutes).toBeUndefined()
   })
 
   it('says what stays with the person', async () => {
@@ -156,7 +134,7 @@ describe('get_preferences', () => {
 
   it('still answers when a part cannot be read (no update service on this host)', async () => {
     const agents = new Map<ToolName, AgentAdapter>([['claude', new CrossAdapter('claude') as unknown as AgentAdapter]])
-    mgr.late.window.set(createRpcHandler(mgr, agents, { sleeper: sleeper.service }))
+    mgr.late.window.set(createRpcHandler(mgr, agents, { sleeper: mgr.sleeper }))
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'get_preferences')
     expect(r.isError).toBeFalsy()
@@ -589,8 +567,9 @@ describe('set_preferences: idle sleep and the update switches', () => {
   it('sets when idle sessions sleep, or never', async () => {
     const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'set_preferences', { idleSleepMinutes: 30 })).text).toBe('Idle sessions sleep after 30 minutes.')
+    expect(await prefs()).toMatchObject({ sleepAfterMinutes: 30 })
     expect((await run(orc.id, 'set_preferences', { idleSleepMinutes: 'never' })).text).toBe('Idle sessions sleep after never.')
-    expect(sleeper.calls).toEqual([30, null])
+    expect(await prefs()).toMatchObject({ sleepAfterMinutes: null })
   })
 
   it('refuses a sleep time that is no whole number of minutes, before any call', async () => {
@@ -599,16 +578,16 @@ describe('set_preferences: idle sleep and the update switches', () => {
       const r = await run(orc.id, 'set_preferences', { idleSleepMinutes: value })
       expect(r.isError, String(value)).toBe(true)
     }
-    expect(sleeper.calls).toEqual([])
+    expect((await prefs()).sleepAfterMinutes).toBeUndefined()
   })
 
   describe('updateAgentClis (#2985)', () => {
     it('turns off with no card, and asks nothing when it is already on', async () => {
       const orc = await mgr.assistantSlot.assistant()
       expect((await run(orc.id, 'set_preferences', { updateAgentClis: true })).text).toBe('Update agent CLIs automatically: on.')
-      expect(versions.calls).toEqual([])
+      expect((await prefs()).updateAgentClis).toBeUndefined()
       expect((await run(orc.id, 'set_preferences', { updateAgentClis: false })).text).toBe('Update agent CLIs automatically: off.')
-      expect(versions.calls).toEqual([false])
+      expect((await prefs()).updateAgentClis).toBe(false)
       expect(card(orc.id)).toBeUndefined()
     })
 
@@ -617,14 +596,14 @@ describe('set_preferences: idle sleep and the update switches', () => {
       await run(orc.id, 'set_preferences', { updateAgentClis: false })
       const denied = await answered(orc.id, { updateAgentClis: true, textSize: 1.1 }, 'deny')
       expect(denied.question).toBe(
-        'Turn on "Update agent CLIs automatically"? From then on this computer updates the agent CLIs by itself, at startup and every six hours, ' +
+        'Turn on "Update agent CLIs automatically"? From then on this computer and those linked to it update the agent CLIs by themselves, at startup and every six hours, ' +
           'and idle sessions restart on the new version, without asking again. You can turn it off in Settings, Updates.',
       )
       expect(denied.r.text).toContain('Now: text size 1.1.')
       expect(denied.r.text).toContain('Not changed: Update agent CLIs automatically: The person did not approve it, so it stays off.')
-      expect(versions.calls).toEqual([false])
+      expect((await prefs()).updateAgentClis).toBe(false)
       expect((await answered(orc.id, { updateAgentClis: true }, 'allow')).r.text).toBe('Update agent CLIs automatically: on.')
-      expect(versions.calls).toEqual([false, true])
+      expect((await prefs()).updateAgentClis).toBe(true)
     })
 
     it('asks when the switch cannot be read, as if off', async () => {
@@ -632,7 +611,7 @@ describe('set_preferences: idle sleep and the update switches', () => {
       mgr.late.window.set((method, params) => (method === 'agents.versions' ? Promise.reject(new Error('unreadable')) : rpc(method, params)))
       const { question } = await answered(orc.id, { updateAgentClis: true }, 'deny')
       expect(question).toContain('Turn on "Update agent CLIs automatically"?')
-      expect(versions.calls).toEqual([])
+      expect((await prefs()).updateAgentClis).toBeUndefined()
     })
   })
 
@@ -735,7 +714,7 @@ describe('set_preferences: idle sleep and the update switches', () => {
 
   it('reports a part that could not be changed and still makes the rest (no update service on this host)', async () => {
     const agents = new Map<ToolName, AgentAdapter>([['claude', new CrossAdapter('claude') as unknown as AgentAdapter]])
-    mgr.late.window.set(createRpcHandler(mgr, agents, { sleeper: sleeper.service }))
+    mgr.late.window.set(createRpcHandler(mgr, agents, { sleeper: mgr.sleeper }))
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'set_preferences', { idleSleepMinutes: 5, autoUpdate: false })
     expect(r.isError).toBeFalsy()

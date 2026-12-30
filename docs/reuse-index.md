@@ -142,6 +142,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `sidebarParentOf` | `(s: { id: string; parentSessionId?: string \| null; askedBy?: string \| null }, inList: (id: string) => boolean): string \| null` | session-tree.ts |
 | `sidebarProjectOf` | `<K>(own: K, placeOf: K \| undefined, listed: (project: K) => boolean): K` | session-tree.ts |
 | `signInStep` | `(d: Pick<ToolDescriptor, 'login'>, from: 'terminal' \| 'centralu' = 'terminal'): string` | entities/tools.ts |
+| `sleepAfterOf` | `(prefs: Pick<UiPreferences, 'sleepAfterMinutes'>): number \| null` | entities/preferences.ts |
 | `statesTurn` | `(e: NormalizedEvent): boolean` | session-state.ts |
 | `stepSessionState` | `(s: SessionStateFacts, event: NormalizedEvent, now: number): SessionStateStep` | session-state.ts |
 | `stopSeen` | `(s: Stopped, { at }: Pick<StopMark, 'at'>): Interruption \| null` | turn-stop.ts |
@@ -162,6 +163,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `unseenLoss` | `(i: Interruption \| null \| undefined): boolean` | turn-stop.ts |
 | `unseenStop` | `(s: Stopped): boolean` | turn-stop.ts |
 | `unsentBudgetMs` | `(method: string): number` | call-budget.ts |
+| `updatesAgentClisOf` | `(prefs: Pick<UiPreferences, 'updateAgentClis'>): boolean` | entities/preferences.ts |
 | `usableDefaults` | `(saved: ToolDefaults \| undefined, models: () => Promise<{ supported: boolean; models: readonly ModelOption[] }>): Promise<ToolDefaults>` | commands/projects.ts |
 | `usesLines` | `(uses: AppUses): string[]` | entities/apps.ts |
 | `versionHold` | `({ hub, remote }: Pick<MachineVersions, 'hub' \| 'remote'>): { side: 'hub' \| 'remote'; minimum: string \| null } \| null` | semver.ts |
@@ -221,6 +223,8 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `cacheWriteShare` | `(w: Pick<CacheWindowStats, 'cacheReadCost' \| 'cacheWriteCost'>): number \| null` | usage/cache.ts |
 | `cardName` | `(name: string): string` | approval/approval.ts |
 | `centraluUpdateQuestion` | `(d: Extract<ApprovalDetail, { kind: 'centralu_update' }>): string` | approval/approval.ts |
+| `changeStops` | `(change: StoppingChange, name: string, activity: HostActivity \| null \| undefined): string` | machines/machines.ts |
+| `changeWaits` | `(change: StoppingChange, name: string, activity: HostActivity \| null \| undefined): string \| null` | machines/machines.ts |
 | `columnsFor` | `(width: number, height: number, count: number): number` | grid/layout.ts |
 | `countWaiting` | `(candidates: readonly InboxCandidate[]): WaitingCounts` | inbox/inbox.ts |
 | `elevatedNote` | `(m: Pick<MachineInfo, 'elevated' \| 'name' \| 'shell'>): { title: string; fix: string } \| null` | machines/machines.ts |
@@ -289,8 +293,6 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `takesDone` | `(s: Standing & { arrival?: unknown }): boolean` | session/attention.ts |
 | `toolStuck` | `(s: Pick<SessionSummary, 'state' \| 'limit' \| 'interruption'>): boolean` | session/attention.ts |
 | `topUsage` | `(rows: readonly UsageHistoryRow[], count: number): UsageTop[]` | usage/history.ts |
-| `updateStops` | `(name: string, activity: HostActivity \| null \| undefined): string` | machines/machines.ts |
-| `updateWaits` | `(name: string, activity: HostActivity \| null \| undefined): string \| null` | machines/machines.ts |
 | `versionPrompt` | `(m: Pick<MachineInfo, 'name' \| 'status' \| 'versions'> & Partial<Pick<MachineInfo, 'command' \| 'shell'>>): VersionPrompt \| null` | machines/machines.ts |
 | `visibleGridPanels` | `(panels: readonly GridPanel[], sessions: ReadonlySet<string>, apps: ReadonlySet<string>): GridPanel[]` | grid/panels.ts |
 | `visiblePanels` | `(ids: readonly string[], known: ReadonlySet<string>): string[]` | grid/layout.ts |

@@ -140,10 +140,10 @@ export const MACHINE_TEXTS: MachineTexts = {
     on ? `${m.name} now reconnects by itself, when Centralu starts and after every drop.` : `${m.name} no longer reconnects by itself: after a drop only the person's Connect brings it back, and nothing here connects it.`,
   removed: (m) => `Removed ${trustedJsonText(m.name)} [${m.id}] from this computer's linked machines. Nothing on it changed.`,
   stillUnderway: (action, m) =>
-    `${action === 'install' ? 'Installing' : 'Updating'} ${m.name} is still under way${action === 'update' ? ' (it installs beside, then waits until no session there is in a turn, and stops none)' : ''}. ` +
+    `The ${action} of ${nm(m)} is still under way${action === 'install' ? '' : ` (it ${action === 'update' ? 'installs beside, then ' : ''}waits until no session there is in a turn, and stops none)`}. ` +
     'It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.',
   installed: (action, version, m, note) => `${action === 'install' ? 'Installed' : 'Updated to'} Centralu ${version} on ${m.name}.${note ? ` ${note}` : ''}`,
-  ended: (action, m, version, note) => `The ${action} of ${nm(m)} you started has finished: Centralu ${version} is there.${note ? ` ${note}` : ''}`,
+  ended: (action, m, said) => `The ${action} of ${nm(m)} you started has finished. ${said}`,
   failed: (action, m, error) => `The ${action} of ${nm(m)} you started did not finish: ${withoutStop(error)}.`,
   alreadyDisconnected: (m) => `${nm(m)} is already disconnected; nothing was done.`,
   disconnected: (m) =>

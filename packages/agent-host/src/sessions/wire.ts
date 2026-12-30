@@ -24,11 +24,11 @@ import { LaunchInputs } from './launch-inputs.js'
 import { SessionLayout } from './session-layout.js'
 import { wire as wireAssistant, type SessionAssistant } from './assistant/index.js'
 import { SessionSettings } from './session-settings.js'
-import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sleep.js'
+import { SessionSleeper, sleepOverrideFrom } from './sleep.js'
 import { setupOf, ToolSignIns } from '../tool-sign-ins.js'
 import { worktreesFolder } from '../data-dir.js'
 import type { MachineInfo, NormalizedEvent, ToolName } from '@cc/protocol'
-import { signInStep } from '@cc/protocol'
+import { signInStep, sleepAfterOf } from '@cc/protocol'
 import { levelsAllowed, type LevelsAllowed } from './levels.js'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
@@ -188,13 +188,11 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const events = new SessionEvents(core, own, modules)
   const inputs = new TurnInputs(core, own, modules)
   const processes = new SessionProcesses(core, own, modules)
-  const SLEEP_AFTER_KEY = 'agents.sleepAfterMinutes'
   const sleeper = new SessionSleeper({
     sessions: table,
     processes,
     canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep,
-    readAfterMinutes: () => parseSleepSetting(store.settings.appSetting(SLEEP_AFTER_KEY)),
-    writeAfterMinutes: (minutes) => store.settings.setAppSetting(SLEEP_AFTER_KEY, storedSleepSetting(minutes)),
+    readAfterMinutes: () => sleepAfterOf(modules().preferences.store.uiPreferences()),
     overrideMs: sleepOverrideFrom(deps.sleepAfterMs),
   })
   out.hear(sleeper.observe)

@@ -176,7 +176,7 @@ Asks only for some parameters (everyday otherwise):
 - `apps.setOff`, when it turns the mini app back on
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
 - `miniapps.setUsedIn`, when the list names a project
-- `prefs.set`, when it sets the agent depth, or turns approval notifications or their sound off
+- `prefs.set`, when it sets the agent depth, turns updating the agent CLIs on, or turns approval notifications or their sound off
 - `updates.apply`, when the person's Automatic updates are off, or something is running (a turn, a card waiting, background work, a terminal or a command)
 - `updates.setAuto`, when it turns automatic updates on
 - `updates.setAutoApply`, when it turns automatic applying on

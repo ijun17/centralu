@@ -18,6 +18,6 @@ describe("Centralu's words to the person", () => {
     expect(WARNING_TEXT.pair('alpha', 'beta', 21)).toBe(
       'alpha and beta started 21 turns of each other by mail in the last hour, with no word from you. Their mail still goes: write to either, or stop one, if they are going round in circles.',
     )
-    expect(WARNING_TEXT.host(121)).toBe('Mail between sessions started 121 turns on this computer in the last hour. It still goes: look at the busy sessions if that is more than you expect.')
+    expect(WARNING_TEXT.host(121, 'this computer')).toBe('Mail between sessions started 121 turns on this computer in the last hour. It still goes: look at the busy sessions if that is more than you expect.')
   })
 })

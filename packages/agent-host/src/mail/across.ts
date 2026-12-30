@@ -10,6 +10,7 @@ import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
 
 type SendInput = { to: string; text: string; needsReply: boolean; replyTo?: string; ends?: boolean; choices?: string[]; choice?: number; later?: MailLater }
+type Incoming = Omit<HubMailParams, 'sessionId' | 'name'>
 type Fields = Omit<Kept, 'question' | 'text'>
 type Way = { peer: AcrossPeer; method: 'host.mail' | 'hub.mail'; from: { hubId: string } | { machineId: string }; params(id: string, text: string): HostMailParams | HubMailParams }
 
@@ -20,6 +21,10 @@ export class MailAcross extends AcrossReceipts {
 
   async send(sessionId: string, input: SendInput): Promise<AcrossSent> {
     return this.sendFrom(this.d.mailbox.sessionAddress(sessionId), input)
+  }
+
+  tellHubs(text: (computer: string) => string, dedupeKey: string): void {
+    for (const h of this.peers?.hubs?.() ?? []) this.d.mailbox.notice(sessionAddress(h.id, PERSON_ID), { body: text(this.selfName()), facts: {}, dedupeKey: `${dedupeKey}@${h.id}` })
   }
 
   personTarget(sessionId: string, fromHub: boolean): { address: string } | { several: true } | { refused: AcrossSent & { ok: false } } | null {
@@ -155,7 +160,6 @@ export class MailAcross extends AcrossReceipts {
     this.computers.set(machine.id, machine.name)
     const sender = this.d.mailbox.sessionAddress(`${machine.id}.${p.sessionId}`)
     if (p.name) this.names.set(sender, `${displayName(p.name, 120)} on ${machine.name}`)
-    else if (p.notice && p.sessionId === CENTRALU) this.names.set(sender, `Centralu on ${machine.name}`)
     const repeated = this.repeated(sender, p)
     if (repeated) return repeated
     let to: string
@@ -164,7 +168,7 @@ export class MailAcross extends AcrossReceipts {
       if (!parentId) return { ok: false, why: 'not_yours', text: `${this.selfName()} did not start this session.` }
       to = this.d.mailbox.sessionAddress(parentId)
     } else to = p.to
-    if (to === PERSON) return this.write(sender, PERSON, p)
+    if (to === PERSON) return this.take(sender, PERSON, p)
     if (this.route(to)?.kind === 'here') {
       const id = sessionIdOf(to) ?? to
       const other = otherMachineSession(this.peers?.machineSessionIds?.() ?? [], machine.id, id)
@@ -179,22 +183,29 @@ export class MailAcross extends AcrossReceipts {
       if (route.machineId === machine.id) return { ok: false, why: 'bad_address', text: `That is a session on your own computer: write to it by its id, ${route.sessionId}.` }
       const m = this.peers?.machine?.(route.machineId)
       if (!m) return noSession(this.selfName(), `${route.machineId}.${route.sessionId}`)
-      const r = await this.ask(m, 'host.mail', { from: sender, name: this.names.get(sender) ?? p.name, to: route.sessionId, text: p.text, ...pick(p) } satisfies HostMailParams)
+      const r = await this.ask(m, 'host.mail', { from: sender, name: this.heardName(sender) ?? p.name, to: route.sessionId, text: p.text, ...pick(p) } satisfies HostMailParams)
       return r.ok
         ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: this.completed(to, r.address, { machineId: route.machineId }), ...endedOf(r) }
         : { ok: false, why: r.why, text: r.text ?? `${m.name} did not take it (${r.why}).` }
     }
-    return this.write(sender, to, p)
+    return this.take(sender, to, p)
   }
 
-  fromHub(hub: { id: string; name: string }, p: HostMailParams): HubMailResult {
+  async fromHub(hub: { id: string; name: string }, p: HostMailParams): Promise<HubMailResult> {
     this.computers.set(hub.id, hub.name)
     const from = p.from === CENTRALU ? CENTRALU : this.fromHubNames(hub.id, p.from)
     const party = parseAddress(from)
     if (from !== CENTRALU && (party?.kind !== 'session' || party.host !== hub.id)) return { ok: false, why: 'not_allowed', text: `${hub.name} may send mail only from its own side.` }
     if (from !== CENTRALU) this.names.set(from, p.name ? displayName(p.name, 200) : `a session on ${hub.name}`)
     const to = this.d.mailbox.sessionAddress(p.to)
-    return this.repeated(from, p) ?? this.write(from, this.shared(to) ?? to, p)
+    return this.take(from, this.shared(to) ?? to, p)
+  }
+
+  private async take(from: string, to: string, p: Incoming): Promise<HubMailResult> {
+    const signedOut = p.notice || p.ends || isPerson(from) ? null : await this.d.signedOut(to)
+    const repeated = this.repeated(from, p)
+    if (repeated || !signedOut) return repeated ?? this.write(from, to, p)
+    return { ok: false, why: 'signed_out', text: `${signedOut} is signed out on ${this.selfName()}, so ${this.label(to, from)} cannot read mail now, and nothing was written.` }
   }
 
   private repeated(from: string, p: { id?: string | undefined; to?: string | undefined }): HubMailResult | null {
@@ -212,11 +223,7 @@ export class MailAcross extends AcrossReceipts {
     return id === null ? null : this.d.mailbox.sessionAddress(id)
   }
 
-  private write(
-    from: string,
-    to: string,
-    p: { text: string; needsReply?: boolean | undefined; replyTo?: string | undefined; ends?: boolean | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined; later?: MailLater | undefined },
-  ): HubMailResult {
+  private write(from: string, to: string, p: Incoming): HubMailResult {
     if (p.id !== undefined) {
       if (!FOREIGN_ID.test(p.id) || p.id.startsWith(`${this.d.hostId}.`)) return { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is not an id another computer may give a message.` }
       if (this.d.records.messages.message(p.id)) return { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is the id of another message on ${this.selfName()}.` }
@@ -227,7 +234,7 @@ export class MailAcross extends AcrossReceipts {
         const m = this.d.mailbox.notice(to, { body: p.text, facts: {}, dedupeKey: p.id ? `across:${p.id}` : `across:${this.now()}:${Math.random().toString(36).slice(2, 10)}` })
         return { ok: true, messageId: m?.id ?? 'notice', to: this.d.reach.labelOf(to), address: to }
       }
-      if (p.notice && !this.d.records.moves.sentToward(to, sideOf(from))) {
+      if (p.notice && to !== PERSON && !this.d.records.moves.sentToward(to, sideOf(from))) {
         return { ok: false, why: 'not_allowed', text: `${displayName(this.nameOf(from), 200)} may send a notice only to a session that mailed it, and ${this.label(to, from)} did not, so nothing was written.` }
       }
       const id = p.id ? { id: p.id } : {}

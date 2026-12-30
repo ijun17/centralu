@@ -29,7 +29,6 @@ export type AgentVersionDeps = {
   publish: (status: AgentVersions) => void
   updateEnded?: (tool: ToolName) => Promise<boolean>
   readAutoApply?: () => boolean
-  writeAutoApply?: (enabled: boolean) => void
   now?: () => number
   quietMs?: number
 }
@@ -59,7 +58,6 @@ export class AgentVersionService {
     this.deps = {
       updateEnded: async () => false,
       readAutoApply: () => true,
-      writeAutoApply: () => {},
       now: Date.now,
       quietMs: QUIET_MS,
       ...deps,
@@ -133,17 +131,15 @@ export class AgentVersionService {
     return this.installedNow(tool)
   }
 
-  setAutoApply(enabled: boolean): AgentVersions {
-    if (this.status.autoApply !== enabled) {
-      this.status = { ...this.status, autoApply: enabled, notUpdated: {} }
-      this.deps.writeAutoApply(enabled)
-      this.deps.publish(this.current())
-      if (enabled) void this.rounds.run()
-    }
+  private followSetting(): void {
+    const enabled = this.deps.readAutoApply()
+    if (this.status.autoApply === enabled) return
+    this.status = { ...this.status, autoApply: enabled, notUpdated: {} }
+    this.deps.publish(this.current())
+    if (enabled) void this.rounds.run()
     if (enabled) for (const s of this.deps.sessions.listSessions()) this.lookSoon(s.id)
     else for (const t of this.looks.values()) clearTimeout(t)
     if (!enabled) this.looks.clear()
-    return this.current()
   }
 
   async applyNow(opts: { keepQuiet?: boolean } = {}): Promise<{ restarted: string[]; busy: string[] }> {
@@ -160,6 +156,7 @@ export class AgentVersionService {
   }
 
   observe(e: NormalizedEvent): void {
+    if (e.type === 'prefs_changed') this.followSetting()
     if (!e.sessionId) return
     this.lastEvent.set(e.sessionId, this.deps.now())
     if (e.type === 'session_deleted') {

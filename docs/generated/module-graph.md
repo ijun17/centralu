@@ -118,7 +118,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | base/link | 3 |
 | preferences | base/os | 3 |
 | preferences | base/store | 1 |
-| preferences | base/transport | 1 |
+| preferences | base/transport | 2 |
 | preferences | machines | 1 |
 | preferences | sessions | 1 |
 | preferences | window | 1 |

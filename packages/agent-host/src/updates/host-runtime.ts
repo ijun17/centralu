@@ -1,4 +1,4 @@
-import { APP_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
+import { APP_VERSION, updatesAgentClisOf, type NormalizedEvent, type ToolName, type UiPreferences } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { ToolSignIns } from '../tool-sign-ins.js'
 import type { Store } from '../dev-services/store.js'
@@ -18,6 +18,7 @@ import type { UpdatesAsked, UpdatesAskedTexts } from './updates-asked.js'
 
 export type UpdatesHostDeps = {
   store: Store
+  preferences: { uiPreferences(): UiPreferences }
   adapters: ReadonlyMap<ToolName, AgentAdapter>
   push: (e: NormalizedEvent) => void
   env: Record<string, string | undefined>
@@ -65,8 +66,6 @@ export function updatesHost(deps: UpdatesHostDeps) {
   deps.asked.updates.set(updates)
   const apply = new UpdateApplyBroker({ push, windows: deps.windows, status: () => updates.current() })
   deps.asked.updateApply.set(apply)
-  const AUTO_APPLY_AGENT_VERSIONS_KEY = 'agents.autoApplyVersions'
-  const autoApplyAgentVersions = store.settings.flag(AUTO_APPLY_AGENT_VERSIONS_KEY, true)
   const cli = updatesAgentClis({ build, version: APP_VERSION, env: deps.env }) ? cliUpdates({ folder: realOs().paths.path.join(deps.dataRoot, 'cli-updates'), start: deps.runPastHost }) : null
   const agentVersions = new AgentVersionService({
     tools: () =>
@@ -86,8 +85,7 @@ export function updatesHost(deps: UpdatesHostDeps) {
     processes: deps.sessions.processes,
     notes: deps.sessions.sessionSettings,
     publish: (status) => push({ type: 'agent_versions', status }),
-    readAutoApply: () => autoApplyAgentVersions.read(),
-    writeAutoApply: (on) => autoApplyAgentVersions.write(on),
+    readAutoApply: () => updatesAgentClisOf(deps.preferences.uiPreferences()),
   })
   deps.sessions.hear((e) => agentVersions.observe(e))
   for (const a of deps.adapters.values()) {

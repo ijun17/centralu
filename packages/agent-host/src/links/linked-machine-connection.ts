@@ -171,10 +171,6 @@ export class LinkedMachineConnection {
     return this.steps.inOperation()
   }
 
-  continuesCutTurns(): boolean {
-    return this.updateContinued !== null
-  }
-
   linkInfo(): LinkInfo {
     return {
       id: this.entry.id,
