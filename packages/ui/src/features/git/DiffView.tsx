@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { pathText } from '../../app/format.js'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { useVirtualCopy } from '../viewer/useVirtualCopy.js'
 import { EmptyState } from '../../components/EmptyState.jsx'
@@ -65,7 +66,7 @@ export function DiffView({
   return (
     <div className="flex min-w-0 flex-1 flex-col" data-testid="diff-view">
       <header className="flex h-[31px] shrink-0 items-center gap-2 border-b border-line px-3">
-        <span className="font-mono truncate text-xs text-ink-muted">{path}</span>
+        <span className="font-mono truncate text-xs text-ink-muted">{pathText(path)}</span>
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {onOpenViewer && (
             <Button variant="ghost" size="sm"

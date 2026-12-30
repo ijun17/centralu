@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent as ReactDragEvent } from 'react'
 import { errorMessage, wireParent, type FsEntry } from '@cc/protocol/client'
+import { pathText } from '../../app/format.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { CheckRow } from '../../components/CheckRow.jsx'
@@ -300,7 +301,7 @@ function DirRow({
         <span className="flex w-7 shrink-0 justify-center text-ink-faint">
           <ChevronIcon open={open} />
         </span>
-        <span className={`truncate ${entry.ignored ? 'text-ink-faint' : ''}`}>{entry.name}</span>
+        <span className={`truncate ${entry.ignored ? 'text-ink-faint' : ''}`}>{pathText(entry.name)}</span>
       </button>
       {open && <Dir projectId={projectId} path={entry.path} depth={depth + 1} showIgnored={showIgnored} defaultOpen />}
     </li>
@@ -329,7 +330,7 @@ function FileRow({ entry, depth }: { entry: FsEntry; depth: number }) {
         onDragStart={(e) => setDragPath(e.dataTransfer, entry.path)}
       >
         <FileKind name={entry.name} />
-        <span className="truncate">{entry.name}</span>
+        <span className="truncate">{pathText(entry.name)}</span>
         {touched.has(entry.path) && (
           <span
             className="ml-auto mr-1 size-1.5 shrink-0 rounded-full bg-ink-muted"
