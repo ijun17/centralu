@@ -320,7 +320,7 @@ fn no_reply_carries_the_token_to_a_process_that_is_not_a_window() {
         };
         let lines = ask(&sock, &req, usize::MAX);
         assert_eq!(lines.len(), 1, "{op}: {lines:?}");
-        assert!(!lines[0].contains(TOKEN) && !lines[0].contains("4321"), "{op} handed the token or the port to a process that is not a window: {}", lines[0]);
+        assert!([TOKEN, r#""token":"#, r#""port":"#].iter().all(|said| !lines[0].contains(said)), "{op} handed the token or the port to a process that is not a window: {}", lines[0]);
         let answer: Value = serde_json::from_str(&lines[0]).unwrap();
         match op {
             "status" => assert_eq!(answer["view"]["status"], json!({ "state": "ready" })),
