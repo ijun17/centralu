@@ -18,7 +18,7 @@ import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { makePlace, type PlaceSpec } from './places.js'
+import { makePlace, type PlaceMade, type PlaceSpec } from './places.js'
 
 export type FolderRefused = { where: string; why: 'missing' | 'file' } | { where: string; why: 'project'; project: { name: string; id: string } }
 
@@ -228,7 +228,7 @@ export class ProjectCreation {
 
   clonePlace: (git: string, into: string, cwd: string) => Promise<void> = cloneInto
 
-  makePlace(hub: { id: string; name: string }, spec: PlaceSpec): Promise<ProjectInfo & { base: string }> {
+  makePlace(hub: { id: string; name: string }, spec: PlaceSpec): Promise<PlaceMade> {
     return makePlace(this.host, this.registry, this.clonePlace, hub, spec)
   }
 

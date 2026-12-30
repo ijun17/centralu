@@ -19,7 +19,6 @@ export function agentChoice(
   remembered: ToolDefaults | undefined,
   byDifficulty: AgentModels[string] | undefined,
   toolLabel: string,
-  noModel = `${toolLabel}'s default model`,
   same: SameModel = sameId,
 ): { model?: string; effort?: string; difficulty?: AgentDifficulty; fellBack?: string } {
   const picked = !asked.model && asked.difficulty ? byDifficulty?.[asked.difficulty] : undefined
@@ -32,7 +31,7 @@ export function agentChoice(
   const set = named ? HIGHEST_FIRST.map((d) => byDifficulty?.[d]).find((c) => !!c && same(c.model, named)) : undefined
   const effort = asked.effort ?? (set ? set.effort : !named || (remembered?.model && same(remembered.model, named)) ? (remembered?.effort ?? undefined) : undefined)
   const fellBack = !asked.model && asked.difficulty
-    ? `no ${asked.difficulty} model is set for ${toolLabel}; it runs on ${model ? `"${model}"` : noModel}`
+    ? `no ${asked.difficulty} model is set for ${toolLabel}; it runs on ${model ? `"${model}"` : `${toolLabel}'s default model`}`
     : undefined
   return { ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fellBack ? { fellBack } : {}) }
 }

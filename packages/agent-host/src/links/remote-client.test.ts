@@ -211,7 +211,7 @@ describe('the link client (#82)', () => {
     expect(outcome).toMatchObject({ retryable: true, message: expect.stringMatching(/not reachable/) })
   })
 
-  it('waits for a call as long as the caller says, and 200 s for one that says nothing (#2170)', async () => {
+  it('waits for a call as long as the caller says, and for one that says nothing 200 s, or its own longer time (#2170)', async () => {
     const server = new HostServer({ rights: new Map(), port: 0, token: TOKEN, onRpc: () => new Promise(() => {}) })
     const port = await server.listen()
     cleanups.push(() => server.close())
@@ -228,13 +228,14 @@ describe('the link client (#82)', () => {
       const own = outcome(c.call('git.commit', {}, 11 * 60_000))
       const short = outcome(c.call('sessions.list', {}, 30_000))
       const flat = outcome(c.call('host.readSession', {}))
+      const start = outcome(c.call('agents.startForHub', {}))
       await vi.advanceTimersByTimeAsync(30_001)
       expect([short.ended, flat.ended, own.ended]).toEqual([true, false, false])
       expect(short.error).toMatchObject({ retryable: true, message: expect.stringMatching(/did not answer sessions.list in time/), data: { reason: 'no_answer', within: 30_000 } })
       await vi.advanceTimersByTimeAsync(170_000)
-      expect([flat.ended, own.ended]).toEqual([true, false])
+      expect([flat.ended, own.ended, start.ended]).toEqual([true, false, false])
       await vi.advanceTimersByTimeAsync(10 * 60_000)
-      expect(own.ended).toBe(true)
+      expect([own.ended, start.ended]).toEqual([true, true])
     } finally {
       vi.useRealTimers()
     }

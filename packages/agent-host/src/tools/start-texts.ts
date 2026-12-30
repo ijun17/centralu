@@ -1,4 +1,4 @@
-import { oneLineText } from '@cc/protocol'
+import { gitRemoteKey, oneLineText } from '@cc/protocol'
 import { call, FILL, type CallArgs } from '../kernel/call-shape.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import type { Started, StartTexts } from '../sessions/port.js'
@@ -19,6 +19,7 @@ export const askedAssistantText = (mailId: string): string =>
 export const createRequestText = (args: CallArgs): string =>
   `Start a session for me with sessions create:\n${call('sessions', 'create', args)}\nStart it as it is or as you judge, then answer with the new session's id, or why not.`
 
+const ONE_LISTED = 'start again with model: one the tool lists'
 const setting = (difficulty: string) => `the person's choice for ${difficulty} work in Settings → Agents`
 
 function worktreeSetup(problems: readonly string[]): string {
@@ -55,14 +56,19 @@ export const START_TEXTS: StartTexts = {
     others.length
       ? `${error} If another tool has it, start again with tool: one of ${others.map((n) => `"${n}"`).join(', ')}${assistant ? ` (each one's models: ${call('centralu', 'agent_models', { tool: FILL })})` : ''}.`
       : error,
-  startSettingRemedy: (difficulty) => `start again with model: one the tool lists (the person chose this one for ${difficulty} work in Settings → Agents)`,
+  startSettingRemedy: (difficulty) => `${ONE_LISTED} (the person chose this one for ${difficulty} work in Settings → Agents)`,
   startSettingRefused: (error, difficulty) => `${error} That is ${setting(difficulty)}: tell them, or start again with model: another one.`,
+  startLastUsedRemedy: `${ONE_LISTED} (this project last used this one)`,
+  startLastUsedRefused: (error, on = 'model') => `${error} That is the ${on} this project last used: start again with ${on}: another one.`,
   startCannotTake: (label, detail) => `${label} cannot take the task: ${detail}. ${ASK_THE_PERSON}`,
   noSessionCreated: 'No session was created.',
   couldNotStart: ({ step, cause, left }) =>
     `Could not start the session: ${step === 'quitting' ? quittingNow() : `${step === 'worktree' ? 'its worktree could not be made: ' : step === 'worktree_setup' ? "its worktree's setup failed: " : ''}${withoutStop(cause)}`}.` +
     (left.length ? ` Left behind: ${left.map((l) => `the ${l.what} ${l.name} (${withoutStop(l.cause)})`).join('; ')}.` : ''),
   worktreeSetup,
+  placeNote: ({ git, branch, base, notPushed }) =>
+    `its worktree is a new clone of ${gitRemoteKey(git) ?? git}, branch ${branch} from ${base}; commits not pushed and files git ignores are not in it` +
+    (notPushed ? `; your branch ${notPushed} is not on the remote, so it starts from ${base}` : ''),
 }
 
 export function setupProblemsShown(problems: readonly string[]): { shown: readonly string[]; more: number } {

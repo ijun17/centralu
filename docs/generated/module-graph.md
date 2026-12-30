@@ -125,7 +125,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects | base/kernel | 18 |
 | projects | base/lifecycle | 5 |
 | projects | base/link | 2 |
-| projects | base/os | 21 |
+| projects | base/os | 22 |
 | projects | base/store | 1 |
 | projects | miniapps/main | 1 |
 | projects | projects/workspace | 5 |
@@ -188,7 +188,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/cards | sessions | 4 |
 | sessions/children | base/lifecycle | 1 |
 | sessions/children | base/os | 3 |
-| sessions/children | sessions | 21 |
+| sessions/children | sessions | 27 |
 | sessions/context | base/kernel | 4 |
 | sessions/context | base/lifecycle | 3 |
 | sessions/context | base/link | 2 |
@@ -199,7 +199,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/handoff | base/link | 2 |
 | sessions/handoff | mail | 1 |
 | sessions/handoff | sessions | 23 |
-| sessions/remote | base/kernel | 13 |
+| sessions/remote | base/kernel | 14 |
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 4 |
 | sessions/remote | projects | 2 |
@@ -391,7 +391,7 @@ other's port is no cycle.
 | sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 3 |
 | sessions/cards port | sessions | 2 |
-| sessions/children port | sessions | 5 |
+| sessions/children port | sessions | 7 |
 | sessions/context port | sessions | 10 |
 | sessions/handoff port | sessions | 6 |
 | sessions/remote port | sessions | 8 |

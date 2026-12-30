@@ -57,6 +57,11 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   `packages/protocol/src/semver.ts`). Channel does not count; a build that names no release is let in, and a computer
   without `oldest` (up to 0.1.0-beta.131) asks nothing of the hub. Guard: `links/versions.test.ts`,
   `links/links-lifecycle.test.ts`.
+- **A hub starts a session on a linked computer with one call, `agents.startForHub`**: it sends the facts of the caller
+  and its project, and that computer chooses and checks as for a start of its own. A computer without the method is asked
+  nothing else, and the start is refused with the way to update it. `places.make`, and `fromHub` on
+  `agents.createSession`, serve hubs from before it and go once `MIN_SUPPORTED_VERSION` is a later build. Guard:
+  `links/links-start-agent.test.ts`.
 - **A secret is sent only to a host whose `hello_ok` has `takesSecrets`, an API key for a tool only to one that has
   `takesSignInKey`**, from the window and from a hub on its link to
   a machine: the value never reaches a host that would refuse the call. Guard: `rpc-client.test.ts`,

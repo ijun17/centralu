@@ -27,7 +27,7 @@ export type LocalPortsOwn = {
   readonly access: Pick<SessionAccess, 'cwdFor'>
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsHub'>
   readonly archive: Pick<SessionArchive, 'archive'>
-  readonly children: Pick<SessionChildren, 'choiceError' | 'start'>
+  readonly children: Pick<SessionChildren, 'start'>
   readonly context: Pick<SessionContext, 'compact'>
   readonly inputs: Pick<TurnInputs, 'interrupt'>
   readonly sessionSettings: Pick<SessionSettings, 'updateSettings'>
@@ -60,9 +60,6 @@ export function localSessions(host: LocalPortsHost, own: () => LocalPortsOwn, mo
     updateSettings: async (sessionId, s, hand) => {
       const target = host.meta.get(sessionId)
       if (!target || !readable(target)) return { ok: false, error: hinted(host.localPortsTexts.noSuchSession(sessionId), staleSessionHint(host, sessionId, readable, () => true, 'act')) }
-      const effort = s.effort ?? (s.model ? target.effort : undefined)
-      const wrong = await own().children.choiceError(target.tool, s.model ?? undefined, effort ?? undefined, s.model ?? target.model ?? undefined)
-      if (wrong) return { ok: false, error: wrong }
       try {
         const info = await own().sessionSettings.updateSettings(sessionId, s, hand)
         return { ok: true, ...(info.applied === 'after_turn' ? { deferred: true } : {}) }

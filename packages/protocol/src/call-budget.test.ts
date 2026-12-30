@@ -11,7 +11,7 @@ describe('callBudgetMs (#2170)', () => {
   })
 
   it('gives a git write a minute past the host’s bound, so the screen hears the host’s own timeout', () => {
-    for (const m of ['git.stage', 'git.commit', 'git.checkout', 'git.push']) expect(callBudgetMs(m), m).toBe(GIT_WRITE_TIMEOUT_MS + 60_000)
+    for (const m of ['git.stage', 'git.commit', 'git.checkout', 'git.push', 'agents.startForHub']) expect(callBudgetMs(m), m).toBe(GIT_WRITE_TIMEOUT_MS + 60_000)
     expect(GIT_WRITE_TIMEOUT_MS).toBe(10 * 60_000)
   })
 

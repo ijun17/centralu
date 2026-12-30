@@ -2,23 +2,37 @@ import type { SessionSettings } from '../session-settings.js'
 import type { StartTexts } from '../start-facts.js'
 import { isAssistantKind } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
-import type { SessionInfo } from '@cc/protocol'
+import type { ProjectInfo, SessionInfo } from '@cc/protocol'
 import type { SessionStarts } from '../port.js'
-import type { AskedStart, ChildRunResult } from '../ports.js'
+import type { ChildRunResult } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
 import type { ToolQueries } from '../tool-queries.js'
 import { newAssistantAgentFolder } from '../../data-dir.js'
 import { agentStartGateError } from '../agent-start-gates.js'
 import { AgentChoices, type StartAgentOpts } from './agent-choices.js'
-import { ASSISTANT_PLACE, assistantPlace, START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
+import { assistantPlace, START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
 import { realOs } from '../../os/real.js'
 import { startFailedOf } from '../start-facts.js'
 import type { SessionsModules } from '../other-modules.js'
 
-type AgentChildMade = { child: { id: string; name: string; tool: string }; notice: string | undefined; taskMail: string }
+type NewSession = Parameters<SessionStarts['createSession']>[0]
 
-type AgentChoice = { tool: string; model?: string; effort?: string; worktreeBranch?: string; task: string; unchecked?: string; lsp?: boolean; name?: string } & AskedStart
+export type AgentSeat = {
+  branch?(basis: string): Promise<{ branch: string } | { error: string }>
+  ready(branch: string | undefined): Promise<{ session: Omit<NewSession, 'tool'>; note?: string }>
+  undo?(): Promise<unknown>
+}
+
+export type AgentStart = {
+  caller: { tool: string; siblings: readonly string[]; assistant: boolean }
+  asked: Pick<StartAgentOpts, 'task' | 'tool' | 'model' | 'effort' | 'difficulty' | 'lsp' | 'name'>
+  settings: Pick<ProjectInfo, 'defaultTool' | 'defaultModels'>
+  seat: AgentSeat
+  note?: string
+}
+
+export type AgentStarted = { child: SessionInfo; note?: string } | { error: string }
 
 export type AgentStartFlowHost = Pick<SessionCore, 'adapters' | 'meta' | 'store'> & { readonly startTexts: StartTexts }
 
@@ -41,117 +55,118 @@ export class AgentStartFlow {
   }
 
   async startAgent(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult> {
-    const set = await this.setUpAgent(callerId, opts)
-    if ('done' in set) return set.done
-    const { child, notice, taskMail } = set
-    return { ok: true, state: 'working', sessionId: child.id, sessionName: child.name, tool: child.tool, taskMail, ...(notice ? { notice } : {}) }
-  }
-
-  private async setUpAgent(callerId: string, opts: StartAgentOpts): Promise<{ done: ChildRunResult } | AgentChildMade> {
-    const done = (r: ChildRunResult) => ({ done: r })
+    const refused = (error: string): ChildRunResult => ({ ok: false, error })
     const caller = this.host.meta.get(callerId)
-    if (!caller) return done({ ok: false, error: this.host.startTexts.askerGone })
+    if (!caller) return refused(this.host.startTexts.askerGone)
     const elsewhere = opts.project && opts.project.id !== caller.projectId ? opts.project : null
     const listed = (id: string | null) => this.host.store.projects.listProjects().find((p) => p.id === id)
     const outside = !caller.projectId && !elsewhere
     const project = elsewhere ? listed(elsewhere.id) : outside ? assistantPlace() : listed(caller.projectId)
-    if (!project) return done({ ok: false, error: this.host.startTexts.startProjectGone(!!elsewhere) })
-    const noWorktree = outside && (opts.worktree || opts.branch) ? this.host.startTexts.startNoWorktree : undefined
+    if (!project) return refused(this.host.startTexts.startProjectGone(!!elsewhere))
+    const noWorktree = outside && (opts.worktree || opts.branch)
     const gated = agentStartGateError(this.host, this.modules, callerId, project.id)
-    if (gated) return done({ ok: false, error: gated })
-    const picked = outside ? null : this.own().toolRegistry.defaultToolFor(project.id)
-    const tool = opts.tool ?? (picked !== null && picked !== caller.tool && (await this.own().toolRegistry.toolProblem(picked)) === null ? picked : caller.tool)
+    if (gated) return refused(gated)
+    const by = { askedBy: callerId, ...(opts.startTexts ? { startTexts: opts.startTexts } : {}) }
+    const started = await this.start({
+      caller: { tool: caller.tool, siblings: [...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name), assistant: isAssistantKind(caller.kind) },
+      asked: opts,
+      settings: outside ? { defaultTool: null, defaultModels: {} } : this.settingsOf(project.id),
+      seat: outside ? scratchSeat(by) : this.projectSeat(caller, project, opts, by),
+      ...(noWorktree ? { note: this.host.startTexts.startNoWorktree } : {}),
+    })
+    if ('error' in started) return refused(started.error)
+    const { child, note } = started
+    const mailed = this.modules().mail.view.mailTask(callerId, child, opts.task)
+    if ('error' in mailed) return refused(mailed.error)
+    return { ok: true, state: 'working', sessionId: child.id, sessionName: child.name, tool: child.tool, taskMail: mailed.messageId, ...(note ? { notice: note } : {}) }
+  }
+
+  settingsOf(projectId: string): AgentStart['settings'] {
+    return { defaultTool: this.own().toolRegistry.defaultToolFor(projectId), defaultModels: this.host.store.projects.projectToolDefaults(projectId) }
+  }
+
+  private projectSeat(caller: SessionInfo, project: { id: string; path: string }, opts: StartAgentOpts, by: Pick<NewSession, 'askedBy' | 'startTexts'>): AgentSeat {
+    const home = project.id === caller.projectId
+    return {
+      ...(opts.worktree || opts.branch ? { branch: (basis) => this.choices.agentWorktreeBranch(project, opts, basis) } : {}),
+      ready: async (branch) => ({
+        session: {
+          ...by,
+          projectId: project.id,
+          cwd: branch || !home ? project.path : (caller.folder ?? project.path),
+          ...(branch ? { worktree: true, worktreeBranch: branch, ...(home && caller.worktree ? { worktreeBase: caller.worktree.branch } : {}) } : {}),
+        },
+      }),
+    }
+  }
+
+  async start({ caller, asked, settings, seat, note }: AgentStart): Promise<AgentStarted> {
+    const { startTexts } = this.host
+    const picked = settings.defaultTool
+    const tool = asked.tool ?? (picked !== null && picked !== caller.tool && (await this.own().toolRegistry.toolProblem(picked)) === null ? picked : caller.tool)
     const adapter = this.host.adapters.get(tool)
-    if (!adapter) return done({ ok: false, error: this.host.startTexts.startNoTool(tool, [...this.host.adapters.keys()]) })
+    if (!adapter) return { error: startTexts.startNoTool(tool, [...this.host.adapters.keys()]) }
     const listAsked = Date.now()
-    const same = await this.own().toolQueries.sameModelFor(opts, tool)
-    const { model, effort, difficulty, fellBack } = agentChoice(
-      opts, outside ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.modules().preferences.store.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
-      undefined, same,
-    )
+    const same = await this.own().toolQueries.sameModelFor(asked, tool)
+    const { model, effort, difficulty, fellBack } = agentChoice(asked, settings.defaultModels[tool], this.modules().preferences.store.uiPreferences().agentModels?.[tool], adapter.descriptor.label, same)
+    const lastUsed = !difficulty && !asked.model && !!model
     const checked = await this.choices.agentChoiceError(
-      tool, difficulty ? model : opts.model, difficulty ? effort : opts.effort, model,
-      difficulty ? this.host.startTexts.startSettingRemedy(difficulty) : undefined,
+      tool, model, asked.effort ?? (model ? effort : undefined), model,
+      difficulty ? startTexts.startSettingRemedy(difficulty) : lastUsed ? startTexts.startLastUsedRemedy : undefined,
       Math.max(0, START_AGENT_MODEL_CHECK_MS - (Date.now() - listAsked)),
     )
     if (checked.error) {
-      const theirs = difficulty && (checked.on === 'model' || !opts.effort)
-      if (theirs) return done({ ok: false, error: this.host.startTexts.startSettingRefused(checked.error, difficulty) })
-      const otherTool = checked.on === 'model' && !opts.tool && !difficulty
+      const theirs = difficulty && (checked.on === 'model' || !asked.effort)
+      if (theirs) return { error: startTexts.startSettingRefused(checked.error, difficulty) }
+      if (lastUsed && (checked.on === 'model' || !asked.effort)) return { error: startTexts.startLastUsedRefused(checked.error, checked.on) }
+      const otherTool = checked.on === 'model' && !asked.tool && !difficulty
       const others = [...this.host.adapters.keys()].filter((t) => t !== tool)
-      return done({ ok: false, error: otherTool ? this.host.startTexts.startOtherTool(checked.error, others, isAssistantKind(caller.kind)) : checked.error })
+      return { error: otherTool ? startTexts.startOtherTool(checked.error, others, caller.assistant) : checked.error }
     }
-    const unchecked = [noWorktree, fellBack, checked.unchecked].filter(Boolean).join('; ') || undefined
     const found = await this.own().toolRegistry.detect(adapter)
-    if (!found.installed || !found.loggedIn) return done({ ok: false, error: this.host.startTexts.startCannotTake(adapter.descriptor.label, found.detail) })
-    const given = givenAgentName(opts.name)
-    const siblings = [...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name)
-    const basis = given ?? distinguishingText(opts.task, siblings)
-    const worktree = !noWorktree && (opts.worktree || opts.branch) ? await this.agentWorktreeBranch(project, opts, basis) : null
-    if (worktree && 'error' in worktree) return done({ ok: false, error: worktree.error })
-    const name = given ?? (worktree ? undefined : agentName(basis))
+    if (!found.installed || !found.loggedIn) return { error: startTexts.startCannotTake(adapter.descriptor.label, found.detail) }
+    const given = givenAgentName(asked.name)
+    const basis = given ?? distinguishingText(asked.task, caller.siblings)
+    const branched = await seat.branch?.(basis)
+    if (branched && 'error' in branched) return branched
 
-    const choice = {
-      tool,
-      ...(model ? { model } : {}),
-      ...(effort ? { effort } : {}),
-      ...(worktree ? { worktreeBranch: worktree.branch } : {}),
-      task: opts.task,
-      ...(unchecked ? { unchecked } : {}),
-      ...(opts.lsp !== undefined ? { lsp: opts.lsp } : {}),
-      ...(name ? { name } : {}),
-      ...(opts.startTexts ? { startTexts: opts.startTexts } : {}),
-    }
-    return this.createAgentChild(callerId, { id: project.id, name: project.name, path: project.path }, choice)
-  }
-
-  private async createAgentChild(
-    callerId: string,
-    project: { id: string; name: string; path: string },
-    choice: AgentChoice,
-  ): Promise<{ done: ChildRunResult } | AgentChildMade> {
-    const done = (r: ChildRunResult) => ({ done: r })
-    const caller = this.host.meta.get(callerId)!
-    const { tool, model, effort, unchecked } = choice
-    const worktree = choice.worktreeBranch ? { branch: choice.worktreeBranch } : null
-
-    const scratch = project.id === ASSISTANT_PLACE ? newAssistantAgentFolder() : null
-    const home = project.id === caller.projectId
-    const cwd = scratch ?? (worktree || !home ? project.path : (caller.folder ?? project.path))
     let child: SessionInfo
     let setupProblems: string[] = []
     let forkNote: string | undefined
+    let seatNote: string | undefined
+    let name: string | undefined
     try {
+      const { session, note: said } = await seat.ready(branched?.branch)
+      seatNote = said
+      name = given ?? (session.worktree ? undefined : agentName(basis))
       child = await this.own().starts.createSession({
-        onSetupProblems: (problems) => (setupProblems = problems),
-        onWorktreeBase: (note) => (forkNote = note),
-        projectId: project.id === ASSISTANT_PLACE ? null : project.id,
-        cwd,
+        ...session,
         tool,
+        onSetupProblems: (problems) => (setupProblems = problems),
+        onWorktreeBase: (where) => (forkNote = where),
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
-        askedBy: callerId,
-        ...(choice.startTexts ? { startTexts: choice.startTexts } : {}),
-        ...(choice.lsp !== undefined ? { lsp: choice.lsp } : {}),
-        ...(worktree ? { worktree: true, worktreeBranch: worktree.branch, ...(home && caller.worktree ? { worktreeBase: caller.worktree.branch } : {}) } : {}),
+        ...(asked.lsp !== undefined ? { lsp: asked.lsp } : {}),
       })
     } catch (e) {
-      if (scratch) await realOs().files.promises.rm(scratch, { recursive: true, force: true }).catch(() => {})
-      return done({ ok: false, error: this.host.startTexts.couldNotStart(startFailedOf(e)) })
+      await seat.undo?.()
+      return { error: startTexts.couldNotStart(startFailedOf(e)) }
     }
-    if (choice.name) this.own().sessionSettings.rename(child.id, choice.name)
-    if (setupProblems.length) this.modules().mail.view.notice(child.id, this.host.startTexts.worktreeSetup(setupProblems))
-    const mailed = this.modules().mail.view.mailTask(callerId, child, choice.task)
-    if ('error' in mailed) return done({ ok: false, error: mailed.error })
-    const made = { id: child.id, name: this.host.meta.get(child.id)?.name ?? child.name, tool: child.tool }
-    return { child: made, notice: [unchecked, forkNote].filter(Boolean).join('; ') || undefined, taskMail: mailed.messageId }
-  }
-
-  agentWorktreeBranch(...a: Parameters<AgentChoices['agentWorktreeBranch']>): ReturnType<AgentChoices['agentWorktreeBranch']> {
-    return this.choices.agentWorktreeBranch(...a)
+    if (name) this.own().sessionSettings.rename(child.id, name)
+    if (setupProblems.length) this.modules().mail.view.notice(child.id, startTexts.worktreeSetup(setupProblems))
+    const notes = [note, fellBack, checked.unchecked, forkNote, seatNote].filter(Boolean).join('; ')
+    return { child: this.host.meta.get(child.id) ?? child, ...(notes ? { note: notes } : {}) }
   }
 
   async choiceError(tool: string, model: string | undefined, effort: string | undefined, onModel: string | undefined): Promise<string | null> {
     return (await this.choices.agentChoiceError(tool, model, effort, onModel)).error
+  }
+}
+
+function scratchSeat(by: Pick<NewSession, 'askedBy' | 'startTexts'>): AgentSeat {
+  let folder: string | null = null
+  return {
+    ready: async () => ({ session: { ...by, projectId: null, cwd: (folder = newAssistantAgentFolder()) } }),
+    undo: async () => folder && realOs().files.promises.rm(folder, { recursive: true, force: true }).catch(() => {}),
   }
 }

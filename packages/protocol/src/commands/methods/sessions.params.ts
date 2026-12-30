@@ -11,11 +11,12 @@ import {
 } from '../../entities.js'
 import { MAIL_SECRET_FILE, MAIL_SECRET_MAX_CHARS, SIGN_IN_KEY_MAX_CHARS } from '../files.js'
 import { machineParam } from '../machine-fields.js'
-import { CreateSessionParams, UpdateSettingsParams } from '../session-params.js'
+import { CreateSessionParams, StartForHubParams, UpdateSettingsParams } from '../session-params.js'
 import { StoredMessage, SUBAGENT_STEPS_PAGE } from '../sessions.js'
 
 export const sessionsParams = {
   'agents.createSession': CreateSessionParams,
+  'agents.startForHub': StartForHubParams,
   'agents.send': z.object({
     sessionId: SessionId,
     text: z.string(),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LinkedProject, LinkedSessions } from '../sessions/remote/port.js'
+import type { LinkedSessions } from '../sessions/remote/port.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { Qualifier } from './qualifier.js'
@@ -20,12 +20,10 @@ const m1: RoutedMachine = {
   hides: () => false,
 }
 
-const project: LinkedProject = { id: 'm2.p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude', machine: 'Other', machineId: 'm2' }
 const spec = { name: 'x' }
 
 type Call = (r: LinkedSessions) => Promise<unknown>
 const NOT_SESSION: AcrossFact = { fact: 'no_session' }
-const NOT_PROJECT: AcrossFact = { fact: 'no_project' }
 const NO_MACHINE: AcrossFact = { fact: 'unlinked', computer: 'm2' }
 
 const CASES: [string, Call, AcrossFact][] = [
@@ -33,8 +31,7 @@ const CASES: [string, Call, AcrossFact][] = [
   ['interrupt', (r) => r.interrupt('m2.s1'), NOT_SESSION],
   ['deleteSession', (r) => r.deleteSession('m2.s1'), NOT_SESSION],
   ['read', (r) => r.read('m2.s1', 10), NOT_SESSION],
-  ['createSession', (r) => r.createSession(project, {}), NOT_PROJECT],
-  ['makePlace', (r) => r.makePlace('m2', { project: { id: 'p1', name: 'apps' }, git: 'https://example.com/apps.git', branch: 'b' }), NO_MACHINE],
+  ['startAgent', (r) => r.startAgent('m2', { where: { projectId: 'm2.p1' }, asked: { task: 'go' }, caller: { tool: 'claude', siblings: [], assistant: false }, startTexts: [] }), NO_MACHINE],
   ['previewProject', (r) => r.previewProject('m2', spec), NO_MACHINE],
   ['createProject', (r) => r.createProject('m2', spec), NO_MACHINE],
   ['inspectFolder', (r) => r.inspectFolder('m2', '/srv'), NO_MACHINE],
