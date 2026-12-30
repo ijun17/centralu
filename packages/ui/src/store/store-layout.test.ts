@@ -373,7 +373,7 @@ describe('sidebar folding (#205)', () => {
     await useStore.getState().deleteProject(a.id, true)
 
     expect([mock.trashedProjects, removed.mock.calls]).toEqual([[], [[{ projectId: a.id, deleteFiles: true }]]])
-    expect(useStore.getState().toast).toBe('The project is deleted, but its folder stayed on Remote box: something there still holds it.')
+    expect(useStore.getState().toast).toBe(`The project is deleted, but its folder ${a.path} stayed on Remote box: something there still holds it.`)
     expect(useStore.getState().projects[a.id]).toBeUndefined()
   })
 

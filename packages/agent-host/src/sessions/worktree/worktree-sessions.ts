@@ -51,6 +51,12 @@ const SETUP_TIMEOUT_MS = 90_000
 const PROVISION_MS = 150_000
 const REMOVED_NOW = 'is being removed right now'
 
+export function usedBy(users: readonly FolderUser[]): string | null {
+  const sessions = users.filter((u) => !u.project).map(({ name }) => `“${name}”`)
+  if (sessions.length) return `is in use by ${sessions.join(', ')}`
+  return users[0] ? `is the project “${users[0].name}”` : null
+}
+
 function notRemoved(left: LeftBehind[]): LeftBehind[] {
   console.error(`[worktree] a worktree made for a session that never started was not removed: ${leftText(left)}`)
   return left
@@ -209,11 +215,10 @@ export class WorktreeSessions {
     console.error(`[worktree] removed the archived session ${sid.slice(0, 8)}'s worktree at ${holder.path} to start a new one on ${branch}`)
   }
 
-  async holdingFolder<T>(id: string, path: string, refused: (why: string, inside: readonly FolderUser[]) => T, remove: () => Promise<T>): Promise<T> {
-    if (this.worktreeCleanup.has(id) || this.beingRemoved(path)) return refused(REMOVED_NOW, [])
-    const inside = this.own().access.usersInside(path)
-    const sessions = inside.filter((u) => !u.project)
-    if (inside.length) return refused(sessions.length ? `has ${sessions.map(({ name }) => `"${name}"`).join(', ')} working in it` : `is the project "${inside[0]?.name}"`, inside)
+  async holdingFolder<T>(id: string, path: string, refused: (why: string) => T, remove: () => Promise<T>): Promise<T> {
+    if (this.worktreeCleanup.has(id) || this.beingRemoved(path)) return refused(REMOVED_NOW)
+    const inUse = usedBy(this.own().access.usersInside(path))
+    if (inUse) return refused(inUse)
     this.worktreeCleanup.set(id, canonicalPath(path))
     try {
       return await remove()

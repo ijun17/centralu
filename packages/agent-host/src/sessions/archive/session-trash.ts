@@ -41,6 +41,8 @@ export type SessionTrashOwn = SessionPurgeOwn & {
   readonly worktree: Pick<SessionWorktree, 'folders' | 'worktreeRecoveryBytes' | 'worktrees'>
 }
 
+type Archived = { moved: boolean; end: FolderEnd | null }
+
 export class SessionTrash {
   readonly purge: SessionPurge
 
@@ -52,7 +54,7 @@ export class SessionTrash {
     this.purge = new SessionPurge(host, own, modules, (sessionId, run) => this.trashOp(sessionId, run))
   }
 
-  readonly trashing = new Map<string, Promise<void>>()
+  readonly trashing = new Map<string, Promise<Archived>>()
   async trashSession(sessionId: string, worktree?: WorktreeChoice, removeExternal = false): Promise<FolderEnd | null> {
     return (await this.trashShared(sessionId, worktree, removeExternal)).end
   }
@@ -72,26 +74,19 @@ export class SessionTrash {
     onlyIf?: () => boolean,
     star: 'refuse' | 'ignore' = 'refuse',
     deleted = false,
-  ): Promise<{ moved: boolean; end: FolderEnd | null }> {
+  ): Promise<Archived> {
     if (this.trashBusy.has(sessionId)) throw rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } })
     const pending = this.trashing.get(sessionId)
-    if (pending) {
-      if (!onlyIf) await pending
-      return { moved: false, end: null }
-    }
+    if (pending) return { moved: false, end: onlyIf ? null : (await pending).end }
     if (star !== 'ignore' && this.keptByStar(sessionId)) throw new Starred()
-    let moved = false
     const folder = this.host.meta.get(sessionId)?.folder
-    const deleting = this.trashSessionOnce(sessionId, removeExternal, onlyIf, deleted).then((m) => {
-      moved = m
-    })
-    this.trashing.set(sessionId, deleting)
+    const archived = this.trashSessionOnce(sessionId, removeExternal, onlyIf, deleted).then(async (moved) => ({ moved, end: moved ? await this.own().worktree.folders.end(folder, worktree) : null }))
+    this.trashing.set(sessionId, archived)
     try {
-      await deleting
+      return await archived
     } finally {
       this.trashing.delete(sessionId)
     }
-    return { moved, end: moved ? await this.own().worktree.folders.end(folder, worktree) : null }
   }
 
   isQuiet(sessionId: string): boolean {

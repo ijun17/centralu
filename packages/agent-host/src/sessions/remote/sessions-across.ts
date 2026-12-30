@@ -7,7 +7,6 @@ import { localSessions, type LocalPortsHost, type LocalPortsOwn } from '../local
 import type { ProjectLookupTexts } from '../../projects/port.js'
 import { remoteSessions, type RemoteSessionsHost } from './remote-sessions.js'
 import { takeInTurns } from '../snippet.js'
-import { lossesText } from '../../kernel/tool-answers.js'
 import type { SessionsModules } from '../other-modules.js'
 import type { SessionAppWiring } from '../session-app-wiring.js'
 import { agentStartGateError } from '../agent-start-gates.js'
@@ -45,11 +44,7 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, own: () => Acr
     read: (caller, sessionId, o) => of(sessionId).read(caller, sessionId, o),
     stop: (caller, sessionId) => of(sessionId).stop(caller, sessionId),
     archive: (caller, sessionId, worktree) => of(sessionId).archive(caller, sessionId, worktree),
-    worktreeLosses: async (sessionId) => {
-      const at = await of(sessionId).worktreeStatus(sessionId)
-      if (at && 'state' in at) return at
-      return at && !at.stays ? lossesText(at) : null
-    },
+    worktreeStatus: (sessionId) => of(sessionId).worktreeStatus(sessionId),
     updateSettings: (sessionId, s, hand) => of(sessionId).updateSettings(sessionId, s, hand),
     start: async (caller, o) => {
       const me = host.meta.get(caller)

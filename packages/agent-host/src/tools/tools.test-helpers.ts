@@ -114,7 +114,7 @@ const sessionsOf = (p: SessionsPort): SessionsPort => ({
   callerRefusal: (...a) => p.callerRefusal(...a),
   stop: (...a) => p.stop(...a),
   archive: (...a) => p.archive(...a),
-  worktreeLosses: (...a) => p.worktreeLosses(...a),
+  worktreeStatus: (...a) => p.worktreeStatus(...a),
   updateSettings: (...a) => p.updateSettings(...a),
   compact: (...a) => p.compact(...a),
 })

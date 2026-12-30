@@ -32,9 +32,9 @@ describe('sessions stop and archive', () => {
   })
 
   it('lets the Assistant archive a session it did not start', async () => {
-    const r = await run(ASSISTANT, { action: 'archive', args: { sessionId: shortId(OTHER) } }, { archive: done(OTHER, 'fix tests'), worktreeLosses: async () => null })
+    const r = await run(ASSISTANT, { action: 'archive', args: { sessionId: shortId(OTHER) } }, { archive: done(OTHER, 'fix tests'), worktreeStatus: async () => null })
     expect(r.isError).toBeFalsy()
-    expect(r.calls).toEqual([{ name: 'worktreeLosses', args: [OTHER] }, { name: 'archive', args: [ASSISTANT, OTHER, undefined] }])
+    expect(r.calls).toEqual([{ name: 'worktreeStatus', args: [OTHER] }, { name: 'archive', args: [ASSISTANT, OTHER, undefined] }])
   })
 
   it('runs nothing for a name where an id goes, and lists the sessions of that name', async () => {
@@ -157,7 +157,7 @@ describe('sessions create_sub and create', () => {
 
 describe('a starred session', () => {
   it('is archived by no session: the Assistant is told to unstar it first, any other session to mail them or ask the person', async () => {
-    const starred = { archive: async () => ({ state: 'starred' as const }), worktreeLosses: async () => null }
+    const starred = { archive: async () => ({ state: 'starred' as const }), worktreeStatus: async () => null }
     const mine = await run(PARENT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, starred, [SIBLING])
     expect(mine).toMatchObject({
       isError: true,
