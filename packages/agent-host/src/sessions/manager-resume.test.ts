@@ -786,7 +786,7 @@ describe('catching up on a conversation continued outside', () => {
   })
 
   const label = (r: StoredMessage) =>
-    r.kind === 'text' ? (r.payload as { text: string }).text : r.kind === 'marker' ? `[${(r.payload as { type: string }).type}]` : `${r.kind}:${(r.payload as { callId: string }).callId}`
+    r.kind === 'text' ? (r.payload as { text: string }).text : r.kind === 'marker' ? `[${(r.payload as { type: string }).type}]` : `${(r.payload as { cut?: true }).cut ? 'cut' : r.kind}:${(r.payload as { callId: string }).callId}`
   const catchUp = async (live: NormalizedEvent[], outside: HistoryMessage[]) => {
     const { a, m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
@@ -807,7 +807,7 @@ describe('catching up on a conversation continued outside', () => {
       [toolCall('tc1', 'a'), toolCall('tc2', 'b')],
       [recorded(toolCall('tc1', 'a')), recorded(toolResult('tc1', 'A')), recorded(toolCall('tc2', 'b')), recorded(toolResult('tc2', 'B')), { role: 'assistant', text: 'done' }],
     )
-    expect(rows).toEqual(['List the files', 'Let me look', 'tool_call:tc1', 'tool_call:tc2', 'tool_result:tc1', 'tool_result:tc2', 'done'])
+    expect(rows).toEqual(['List the files', 'Let me look', 'tool_call:tc1', 'tool_call:tc2', 'cut:tc1', 'cut:tc2', 'tool_result:tc1', 'tool_result:tc2', 'done'])
   })
 
   it('parallel calls that finished in another order live than the record lists them are stored once', async () => {
@@ -832,12 +832,12 @@ describe('catching up on a conversation continued outside', () => {
       [agent, toolCall('tu10', 'ls'), toolResult('tu10', 'a.txt')],
       [recorded(agent), recorded(toolResult('tu9', 'launched')), recorded(toolCall('tu10', 'ls')), recorded(toolResult('tu10', 'a.txt'))],
     )
-    expect(rows).toEqual(['List the files', 'Let me look', 'tool_call:tu9', 'tool_call:tu10', 'tool_result:tu10', 'tool_result:tu9'])
+    expect(rows).toEqual(['List the files', 'Let me look', 'tool_call:tu9', 'tool_call:tu10', 'tool_result:tu10', 'cut:tu9', 'tool_result:tu9'])
   })
 
   it.each([
-    ['this host stored gets no second marker', compaction, ['tool_call:tc1', 'after', 'tool_result:tc1']],
-    ['an older host stored without its id gets a second marker', compacted(), ['tool_call:tc1', '[compaction]', 'after', 'tool_result:tc1']],
+    ['this host stored gets no second marker', compaction, ['tool_call:tc1', 'after', 'cut:tc1']],
+    ['an older host stored without its id gets a second marker', compacted(), ['tool_call:tc1', '[compaction]', 'after', 'cut:tc1']],
   ])('a compaction %s, and the interrupted command it did not keep is added', async (_, live, added) => {
     const rows = await catchUp([live.event], [recorded(toolCall('tc1', 'sleep 100')), compaction, { role: 'assistant', text: 'after' }])
     expect(rows).toEqual(['List the files', 'Let me look', '[compaction]', ...added])
@@ -866,7 +866,7 @@ describe('catching up on a conversation continued outside', () => {
     return ((await call('messages.load', { sessionId: s.id, limit: 200 })) as StoredMessage[]).map(label)
   }
   const note = '[Centralu] Centralu on this machine was updated while your turn was running. Continue where you stopped.'
-  const held = ['Make ten Bash calls', 'tool_call:tc1', 'tool_result:tc1', '[notice]', 'tool_call:tc2', 'tool_result:tc2', 'tool_call:tc3', 'tool_result:tc3']
+  const held = ['Make ten Bash calls', 'tool_call:tc1', 'tool_result:tc1', '[notice]', 'tool_call:tc2', 'tool_result:tc2', 'tool_call:tc3', 'cut:tc3']
 
   it("does not store Centralu's own note, known by the id it wrote it under, as the person's message, nor what followed it twice", async () => {
     expect(await continuedTurn({ role: 'user', text: note, id: '88888888-0000-4000-8000-ce47a1ce47a1' })).toEqual(held)
@@ -890,7 +890,7 @@ describe('catching up on a conversation continued outside', () => {
     a.toolHistory = [{ role: 'user', text: '[Centralu] mail', id: '99999999-0000-4000-8000-ce47a1ce47a1' }, recorded(toolCall('tc1', 'ls')), { role: 'user', text: 'typed in a terminal' }]
     await m.processes.resumeSession(s.id)
     const stored = ((await call('messages.load', { sessionId: s.id, limit: 200 })) as StoredMessage[]).map(label)
-    expect(stored).toEqual(['[notice]', 'tool_call:tc1', 'tool_result:tc1', 'typed in a terminal'])
+    expect(stored).toEqual(['[notice]', 'tool_call:tc1', 'cut:tc1', 'typed in a terminal'])
   })
 
   it('does not append when the last message we know cannot be found (better than piling up a duplicate)', async () => {
