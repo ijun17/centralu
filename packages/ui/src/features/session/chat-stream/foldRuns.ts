@@ -1,4 +1,4 @@
-import { foldable, mailIdsIn, type ChatItem, type FoldFacts } from '../../../store/store.js'
+import { foldable, isOpenCall, mailIdsIn, type ChatItem, type FoldFacts } from '../../../store/store.js'
 import { formatElapsed } from '../elapsed.js'
 import { callName } from '../chat-rows/callName.js'
 
@@ -68,18 +68,11 @@ export function runningCall(
   chat: readonly ChatItem[],
   miniapps: Parameters<typeof callName>[1],
   background: readonly { parentCallId?: string | undefined }[],
-  turnBegan: number | undefined,
-  facts: FoldFacts,
 ): string | null {
-  let beforeMessage = false
   for (let i = chat.length - 1; i >= 0; i--) {
     const item = chat[i]
-    const standing = item?.kind === 'mark' && (item.notice?.folds === 'new turn' || !foldable(item, facts))
-    if (item?.kind === 'user' || (standing && item.notice?.mail)) beforeMessage = true
-    else if (!item || item.kind === 'assistant' || item.kind === 'reasoning' || standing) return null
-    if (item?.kind !== 'tool' || item.result !== undefined || item.ok !== undefined) continue
-    if (beforeMessage && (item.at ?? 0) < (turnBegan ?? Infinity)) return null
-    if (!background.some((task) => task.parentCallId !== undefined && task.parentCallId === item.callId)) return callName(item, miniapps)
+    if (!item || item.kind === 'assistant' || item.kind === 'reasoning') return null
+    if (isOpenCall(item) && !background.some((task) => task.parentCallId !== undefined && task.parentCallId === item.callId)) return callName(item, miniapps)
   }
   return null
 }

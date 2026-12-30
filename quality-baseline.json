@@ -91,23 +91,23 @@
       "packages/agent-host/src/adapters/codex/session.ts": 27,
       "packages/agent-host/src/mail/host-mail.ts": 27,
       "packages/agent-host/src/miniapps/port.ts": 27,
-      "packages/agent-host/src/sessions/session-events.ts": 27
+      "packages/agent-host/src/sessions/rpc.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 734,
+      "packages/protocol/src/index.ts": 738,
       "packages/protocol/src/client.ts": 277,
-      "packages/agent-host/src/adapters/contract.ts": 258,
-      "packages/agent-host/src/dev-services/store.ts": 204,
+      "packages/agent-host/src/adapters/contract.ts": 260,
+      "packages/agent-host/src/dev-services/store.ts": 206,
       "packages/ui/src/store/store.ts": 193,
-      "packages/agent-host/src/kernel/json-value.ts": 151,
+      "packages/agent-host/src/kernel/json-value.ts": 152,
       "packages/agent-host/src/os/real.ts": 151,
-      "packages/agent-host/src/temp-dir.test-helpers.ts": 125,
-      "packages/agent-host/src/test-host.ts": 113,
+      "packages/agent-host/src/temp-dir.test-helpers.ts": 126,
+      "packages/agent-host/src/test-host.ts": 114,
       "packages/core/src/index.ts": 103,
       "packages/agent-host/src/kernel/rpc-error.ts": 88,
       "packages/platform/src/ports/index.ts": 85,
+      "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 83,
       "packages/agent-host/src/rpc.ts": 82,
-      "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 81,
       "packages/ui/src/components/Button.tsx": 79
     }
   }

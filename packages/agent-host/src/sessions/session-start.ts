@@ -11,6 +11,7 @@ import { sessionLiveDefaults, isAssistantKind, errorMessage, HANDOFF_FROM_ELSEWH
 import type { AgentAdapter, CreateSessionOpts, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
 import { folderMissing } from '../dev-services/path-guard.js'
+import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { leftText, startFailedOf, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
@@ -34,7 +35,7 @@ export type SessionStartsOwn = {
   readonly archive: Pick<SessionArchive, 'trash'>
   readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsFor' | 'appsHub' | 'forgetStart' | 'inheritOnly' | 'lateTexts' | 'startTexts'>
   readonly context: Pick<SessionContext, 'autoCompactPlan'>
-  readonly events: Pick<SessionEvents, 'closeHandle' | 'onEvent' | 'settleState' | 'turnStarts'>
+  readonly events: Pick<SessionEvents, 'callsOver' | 'closeHandle' | 'onEvent' | 'settleState' | 'turnStarts'>
   readonly externals: Pick<ExternalConversations, 'importHistory' | 'syncImportedHistory'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'writeNote'>
   readonly launchInputs: Pick<LaunchInputs, 'assistantMemory' | 'assistantSkills' | 'settingFilesFor'>
@@ -271,6 +272,7 @@ export class SessionStarts {
     const began = this.forgotten.get(info)
     if (params.resumeExternalId) {
       await this.own().externals.importHistory(info, adapter, params.resumeExternalId, params.cwd)
+      if (!inTurn(info.state)) this.own().events.callsOver(id)
     }
 
     if (this.forgotten.get(info) !== began) {
@@ -570,6 +572,7 @@ export class SessionStarts {
       tCatchup = Date.now() - tCatchupFrom
       if (added > 0) this.host.emit({ type: 'history_synced', sessionId, added })
     }
+    if (!inTurn(m.state)) this.own().events.callsOver(sessionId)
     console.error(
       `[agent-host] resumed ${sessionId.slice(0, 8)} tool=${m.tool} ` +
         `start=${tStart}ms catchup=${tCatchup}ms added=${added} total=${Date.now() - t0}ms`,

@@ -24,15 +24,15 @@ const ENTRIES = {
 }
 
 async function holdFonts(page: Page) {
-  const releases = new Map<string, () => void>()
+  const releases = new Map<string, (fails: boolean) => void>()
   for (const file of Object.keys(FACES)) {
-    const held = new Promise<void>((resolve) => releases.set(file, resolve))
+    const held = new Promise<boolean>((resolve) => releases.set(file, resolve))
     await page.route(new RegExp(`/${file}[^/]*\\.woff2(\\?|$)`), async (route) => {
-      await held
-      await route.continue()
+      if (await held) await route.abort()
+      else await route.continue()
     })
   }
-  return (file: string) => releases.get(file)!()
+  return (file: string, how?: 'fails') => releases.get(file)!(how === 'fails')
 }
 
 const drawnFrames = (page: Page) =>
@@ -77,6 +77,17 @@ for (const [name, entry] of Object.entries(ENTRIES)) {
       }
       await expect(app(page)).toBeVisible()
       expect(await faces(page, 'missing')).toEqual([])
+    })
+
+    test('waits for the other fonts when one cannot load (#3435)', async ({ page }) => {
+      const release = await openWithFontsHeld(page)
+      const [broken, ...others] = Object.keys(FACES)
+      release(broken!, 'fails')
+      await expect.poll(() => page.evaluate(() => [...document.fonts].filter((f) => f.status === 'error').length)).toBe(1)
+      await expectNotDrawn(page)
+      for (const file of others) release(file)
+      await expect(app(page)).toBeVisible()
+      expect(await faces(page, 'missing')).toEqual([FACES['CentraluSans-Regular-main']])
     })
 
     test('draws the app without its fonts once the wait for them is over', async ({ page }) => {

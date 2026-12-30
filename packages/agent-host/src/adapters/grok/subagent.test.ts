@@ -69,7 +69,7 @@ describe("a Grok sub-agent's steps", () => {
     expect((await t.steps()).at(-1)).toBe('one says all done')
   })
 
-  it('end with a Stop: what it was saying is kept and its open call is closed', async () => {
+  it('end with a Stop, and what it was saying is kept', async () => {
     const t = await turn()
     t.launch('one', 'p')
     t.asked('kid', 'p')
@@ -79,9 +79,9 @@ describe("a Grok sub-agent's steps", () => {
     t.session.interrupt()
     await t.over('cancelled')
     t.ends('kid')
-    expect(await t.steps()).toEqual(['one runs sleep', 'one says half a sen', 'one sleep failed'])
+    expect(await t.steps()).toEqual(['one runs sleep', 'one says half a sen'])
     t.runs('kid', 'more')
-    expect(await t.steps()).toHaveLength(3)
+    expect(await t.steps()).toHaveLength(2)
   })
 
   it('go on under their call after the turn and through the next one, without a turn of their own', async () => {

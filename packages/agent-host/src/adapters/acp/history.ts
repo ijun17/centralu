@@ -8,8 +8,6 @@ import { blockText, type SessionUpdate } from './wire.js'
 
 export const KEPT_REPLAY_LINES = 600
 
-const NO_END = 'the conversation’s record holds no end of this call'
-
 export class ReplayedHistory {
   private readonly lines: HistoryMessage[] = []
   private readonly normalizer: AcpNormalizer
@@ -25,7 +23,7 @@ export class ReplayedHistory {
       let user = this.user
       if (user === null || u.messageId === undefined || u.messageId !== user.id) {
         this.endUser()
-        this.take(this.normalizer.endTurn(NO_END))
+        this.take(this.normalizer.endTurn())
         this.endAgent()
         user = this.user = { text: '', id: u.messageId }
       }
@@ -38,7 +36,7 @@ export class ReplayedHistory {
 
   read(limit: number): HistoryMessage[] {
     this.endUser()
-    this.take(this.normalizer.endTurn(NO_END))
+    this.take(this.normalizer.endTurn())
     this.endAgent()
     return lastLines(this.lines, limit)
   }

@@ -38,7 +38,7 @@ export interface ToolWire {
   takeBack?(): void
   readonly agentRuns?: string | null
   interrupt?(): void
-  turnOver(why?: string): void
+  turnOver(): void
   releaseCards(): void
   connectionEnded?(): void
   close(opts: { turnRunning: boolean }): Promise<void>

@@ -9,7 +9,7 @@ import { relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { SessionRecord } from './session-record.js'
 import type { SessionCards } from './cards/port.js'
-import type { Interruption, NormalizedEvent, SessionInfo, SessionState, TurnBy, TurnWho } from '@cc/protocol'
+import type { BackgroundTask, Interruption, NormalizedEvent, SessionInfo, SessionState, TurnBy, TurnWho } from '@cc/protocol'
 import { TurnStarts, type InputSource } from './turn-starts.js'
 import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, cardOrTurn, closesCard, needsAnswer, nextContext, nextStateFor, opensCard, statesTurn, streamRowKind, type LiveStateFields, newInputId } from '@cc/protocol'
 import { withAttachmentPaths, type SessionHandle } from '../adapters/contract.js'
@@ -21,7 +21,7 @@ import { realOs } from '../os/real.js'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { MailInput } from '../mail/port.js'
-import { stopOf } from './interruptions.js'
+import { cutCalls, stopOf } from './interruptions.js'
 import type { AppMessageSource, AppViewPlace, SessionTexts } from './session-texts.js'
 import { truncate } from './external-conversations.js'
 import type { InterruptionWatch } from './interruption-watch.js'
@@ -87,6 +87,7 @@ export class SessionEvents {
     const e = this.admit(raw, from)
     if (e === null) return
     if (this.opensAskedTurn(e)) this.onEvent({ type: 'state_change', sessionId: e.sessionId, state: 'working' })
+    this.endsCalls(raw)
     if (e.type === 'state_change' && e.state === 'working') {
       const started = this.host.handles.get(e.sessionId)?.turnStartInputs?.()
       if (Array.isArray(started)) this.turnStarts.opened(e.sessionId, started, this.host.meta.get(e.sessionId)?.turnBy ?? null)
@@ -190,6 +191,7 @@ export class SessionEvents {
   private settleProcess(sessionId: string, handle: SessionHandle): void {
     void handle.dispose().catch(() => {})
     this.turnStarts.closed(sessionId)
+    this.callsOver(sessionId)
   }
 
   private forgetProcess(sessionId: string): void {
@@ -214,6 +216,16 @@ export class SessionEvents {
   async closeHandle(sessionId: string, handle: SessionHandle): Promise<void> {
     await handle.dispose().catch(() => {})
     this.turnStarts.closed(sessionId)
+    this.callsOver(sessionId)
+  }
+
+  private endsCalls(e: NormalizedEvent): void {
+    const next = nextStateFor(e)
+    if (e.sessionId && next && next !== 'limited' && !inTurn(next)) this.callsOver(e.sessionId, this.host.meta.get(e.sessionId)?.backgroundTasks)
+  }
+
+  callsOver(sessionId: string, goOn: readonly BackgroundTask[] = []): void {
+    for (const e of cutCalls(sessionId, this.host.store.messages.openCalls(sessionId), goOn)) this.onEvent(e)
   }
 
   private wordsIn(sessionId: string, row: number): string | null {

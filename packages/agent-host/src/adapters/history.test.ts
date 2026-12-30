@@ -160,12 +160,12 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
         result('sh', 'a.txt'),
       ],
     })
-    const results = (await readClaudeHistory('s', '/p', 100)).flatMap((h) => (h.role === 'system' && h.event.type === 'tool_result' ? [h.event] : []))
-    expect(results.map((e) => [e.callId, e.summary, e.output])).toEqual([
-      ['bg', `(${AGENT_REPORT_NOT_RECORDED})`, undefined],
-      ['fg', `(${AGENT_REPORT_NOT_RECORDED})`, undefined],
-      ['early', `(${AGENT_REPORT_NOT_RECORDED})`, undefined],
-      ['sh', 'a.txt', 'a.txt'],
+    const results = (await readClaudeHistory('s', '/p', 100)).flatMap((h) => (h.role === 'system' && h.event.type === 'tool_result' ? [{ ...h.event, standIn: h.standIn }] : []))
+    expect(results.map((e) => [e.callId, e.summary, e.output, e.standIn])).toEqual([
+      ['bg', `(${AGENT_REPORT_NOT_RECORDED})`, undefined, true],
+      ['fg', `(${AGENT_REPORT_NOT_RECORDED})`, undefined, undefined],
+      ['early', `(${AGENT_REPORT_NOT_RECORDED})`, undefined, true],
+      ['sh', 'a.txt', 'a.txt', undefined],
     ])
   })
 

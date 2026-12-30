@@ -11,6 +11,8 @@ const OUT_OF_TRASH = `session_id NOT IN (SELECT id FROM sessions WHERE deleted_a
 
 const CARD_PAYLOAD = `CASE WHEN kind IN ('tool_call', 'tool_result') AND json_valid(payload) THEN json_remove(payload, '$.input', '$.output') ELSE payload END as payload`
 
+const OPEN_CALL_ROWS = 600
+
 type Place = { sessionId: string; seq: number }
 
 export function readRows(raw: (StoredMessage & { payload: string })[]): StoredMessage[] {
@@ -200,6 +202,15 @@ export class MessageRecords {
       .get(sessionId, callId)
     const payload = row ? parseJson(row.payload) : undefined
     return isObj(payload) && payload.callId === callId ? payload.input : undefined
+  }
+
+  openCalls(sessionId: string): string[] {
+    const ids = (kind: string) =>
+      `SELECT json_extract(payload, '$.callId') AS id FROM messages WHERE session_id = @sessionId AND seq > (SELECT MAX(seq) FROM messages WHERE session_id = @sessionId) - ${OPEN_CALL_ROWS} AND kind = '${kind}' AND json_valid(payload) AND id IS NOT NULL`
+    return this.db
+      .prepare<unknown[], string>(`${ids('tool_call')} AND id NOT IN (${ids('tool_result')}) ORDER BY seq`)
+      .pluck()
+      .all({ sessionId })
   }
 
   personWroteSince(sessionId: string, since: number): boolean {

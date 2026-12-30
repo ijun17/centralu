@@ -54,6 +54,35 @@ test('A project whose folder is gone says so in the sidebar and in its open sess
   await screenshots(page, 'folder-chosen')
 })
 
+test('A button of the note that goes away leaves the keyboard in the message box, and the next note is announced (#3456)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha', 'one')
+  const press = async (button: string) => {
+    await note(page).getByTestId(button).focus()
+    await page.keyboard.press('Enter')
+    await expect(note(page).getByTestId(button)).toHaveCount(0)
+    await expect(page.getByTestId('prompt-input')).toBeFocused()
+  }
+  await lose(page, 'alpha')
+  await cannotOpen(page, id, 'folder')
+  await pickNext(page, '/tmp/gamma')
+  await press('choose-folder')
+  await expect(page.getByRole('status').filter({ hasText: "This session ran in the project's old folder." })).toBeVisible()
+
+  await press('dormant-handoff')
+  const heir = await page.evaluate(() => (window as unknown as MockWindow).__store.getState().focusedSessionId)
+  expect(heir).not.toBe(id)
+  await expect(page.getByTestId('prompt-input')).toHaveAttribute('data-composer-session', heir)
+
+  await page.evaluate((sid) => {
+    const { __mock, __store } = window as unknown as MockWindow
+    __mock.heldSessions.get(sid).live = false
+    const st = __store.getState()
+    __store.setState({ sessions: { ...st.sessions, [sid]: { ...st.sessions[sid], live: false } }, wakeError: { [sid]: { reason: 'it cannot be resumed' } } })
+  }, heir)
+  await press('dormant-retry')
+})
+
 test('A refused folder is told, and the project keeps asking (#3331)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha', '/tmp/beta'] })
   await lose(page, 'alpha')

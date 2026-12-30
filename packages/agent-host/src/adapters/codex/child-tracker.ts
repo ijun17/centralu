@@ -1,6 +1,6 @@
 import { asObj, str } from '../../kernel/json-value.js'
 import { type BackgroundTask, type NormalizedEvent, type SessionGoal } from '@cc/protocol'
-import { BackgroundEvents, endedSummary } from '../background-events.js'
+import { BackgroundEvents, endedSummary, GOAL_ID } from '../background-events.js'
 import { subagentSteps } from '../subagent-steps.js'
 import { firstLine } from '../tool-titles.js'
 import { CHILD_AGENT, codexItemOk } from './items.js'
@@ -39,8 +39,6 @@ export function launchedThreads(n: Notification): string[] {
   if (n.method !== 'item/completed' || !codexItemOk(asObj(asObj(n.params).item))) return []
   return launchOf(n)?.threads ?? []
 }
-
-const GOAL_ID = 'goal'
 
 export class CodexChildTracker {
   private readonly threads = new Map<string, { active: boolean; turnId: string | null }>()
@@ -162,11 +160,9 @@ export class CodexChildTracker {
       t.active = false
       t.turnId = null
     }
-    const held: NormalizedEvent[] = [...this.held.keys()].map((callId) => ({ type: 'tool_result', sessionId: this.sessionId, callId, ok: false, summary: why }))
     const carded = new Set(this.held.keys())
     this.held.clear()
-    if (live.length === 0) return [...this.changed(), ...held]
-    return [...this.changed(live.map((task) => ({ ...task, status: 'stopped' as const, summary: why })), carded), ...held]
+    return this.changed(live.map((task) => ({ ...task, status: 'stopped' as const, summary: why })), carded)
   }
 
   private ended(thread: string, status: 'completed' | 'failed' | 'stopped', summary?: string): BackgroundTask | null {

@@ -1,6 +1,7 @@
 import { BACKGROUND_TASK_LABEL, oneLineText, type BackgroundTask, type NormalizedEvent } from '@cc/protocol'
 
 export const BACKGROUND_SUMMARY_CHARS = 300
+export const GOAL_ID = 'goal'
 
 export function endedSummary(text: string | undefined): { summary?: string } {
   const summary = (text ?? '').slice(0, BACKGROUND_SUMMARY_CHARS)

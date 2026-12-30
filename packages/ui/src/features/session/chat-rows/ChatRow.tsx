@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react'
 import { splitRunTogetherHeadings } from '@cc/core'
 import { launchesSubagent } from '@cc/protocol/client'
-import { messagesToChat, useStore, type ChatItem } from '../../../store/store.js'
+import { isOpenCall, messagesToChat, useStore, type ChatItem } from '../../../store/store.js'
 import { FromArrowIcon, MarkIcon } from '../../../components/icons.jsx'
 import { MarkLine } from '../../../components/MarkLine.jsx'
 import { HeldImage } from '../HeldImage.jsx'
@@ -182,8 +182,9 @@ export function SubagentSteps({
   const toggle = useStore((s) => s.toggleSubagentSteps)
   const loadMore = useStore((s) => s.loadMoreSubagentSteps)
   const rows = steps?.rows
-  const items = useMemo(() => (rows ? messagesToChat(rows) : []), [rows])
   const open = !!steps?.open
+  const over = useStore((s) => open && !!s.chat[sessionId]?.some((it) => it.kind === 'tool' && it.callId === callId && !isOpenCall(it)))
+  const items = useMemo(() => (rows ? messagesToChat(rows) : []).map((it) => (over && isOpenCall(it) ? { ...it, result: '' } : it)), [rows, over])
 
   return (
     <div className="border-t border-line" data-testid="subagent-steps">

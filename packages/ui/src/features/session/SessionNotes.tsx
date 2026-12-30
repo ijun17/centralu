@@ -140,11 +140,13 @@ export function DormantNote({ session, note }: { session: SessionSummary; note: 
   const barred = useStore((s) => handoffBarred(s, session))
   const tool = useToolMeta(session.tool).label
   if (!shown || !kind) return null
+  const toMessageBox = () => useStore.getState().askComposerFocus(session.id)
   const [what, then] = asleepWords(kind, session, tool, barred)
   return (
     <Surface
       className={`${leaving ? 'cc-fade-out' : 'cc-fade pointer-events-auto'} leading-body text-ink-muted ${NOTE}`}
       aria-hidden={leaving || undefined}
+      role="status"
       data-testid="dormant-note"
       data-kind={kind}
     >
@@ -155,11 +157,11 @@ export function DormantNote({ session, note }: { session: SessionSummary; note: 
           {kind === 'failed' && error && !error.saidByLine && ` — ${error.reason}`}
         </span>
         {kind === 'failed' && !locked && (
-          <Button size="sm" className="shrink-0" onClick={() => void useStore.getState().wake(session.id)} data-testid="dormant-retry">
+          <Button size="sm" className="shrink-0" onClick={() => void useStore.getState().wake(session.id).then(toMessageBox)} data-testid="dormant-retry">
             Retry
           </Button>
         )}
-        {kind === 'project' && project && <ChooseFolderButton project={project} />}
+        {kind === 'project' && project && <ChooseFolderButton project={project} onDone={toMessageBox} />}
         {(kind === 'folder' || kind === 'conversation') && !barred && <HandoffButton session={session} />}
       </div>
     </Surface>

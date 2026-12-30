@@ -598,6 +598,14 @@ test('A goal badge appears in the header once a goal is set, and disappears once
     })
   }, id)
   await expect(page.getByTestId('goal-badge')).toContainText('GOAL · blocked')
+  await page.evaluate((sid: string) => {
+    ;(window as any).__store.getState().dispatchEvent({
+      type: 'goal',
+      sessionId: sid,
+      goal: { objective: 'Build green', status: 'budgetLimited' },
+    })
+  }, id)
+  await expect(page.getByTestId('goal-badge')).toHaveText('GOAL · token budget used up')
 
   await page.evaluate((sid: string) => {
     ;(window as any).__store.getState().dispatchEvent({ type: 'goal', sessionId: sid, goal: null })

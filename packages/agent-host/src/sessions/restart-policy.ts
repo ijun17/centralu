@@ -9,7 +9,7 @@ import {
   cardOrTurn,
   liveBackgroundTasks,
 } from '@cc/protocol'
-import { endedTaskName } from '../adapters/background-events.js'
+import { endedTaskName, GOAL_ID } from '../adapters/background-events.js'
 import type { SessionHandle } from '../adapters/contract.js'
 import type { SessionCore } from './session-core.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
@@ -71,7 +71,7 @@ export class RestartPolicy {
       : cause === 'instructions' ? "changed Centralu tool definitions"
       : cause === 'model_change' ? 'a model change'
       : 'changed settings'
-    const tasks = liveBackgroundTasks(m.backgroundTasks)
+    const tasks = liveBackgroundTasks(m.backgroundTasks).filter((t) => t.id !== GOAL_ID)
     if (tasks.length === 0) return
     const text =
       `Restarting the agent to apply ${why}. The background work it was running stops with it: ` +

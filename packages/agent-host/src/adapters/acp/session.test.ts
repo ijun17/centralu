@@ -330,7 +330,7 @@ describe('the ACP session against a scripted agent', () => {
     expect(heard).toEqual(['noted c1 board add'])
     end(peer)
     await w.event((e) => e.type === last)
-    expect(heard.at(-1)).toBe('ended c1')
+    expect(heard.at(-1)).toBe('ended all')
     await s.dispose()
   })
 
@@ -450,18 +450,6 @@ describe('the ACP session against a scripted agent', () => {
     peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
     await w.event((e) => e.type === 'turn_complete' || e.type === 'error')
     expect(w.events.filter((e) => e.type === 'error')).toEqual([])
-  })
-
-  it('closes the calls a turn had open when the session is disposed mid-turn, so no card spins after a restart', async () => {
-    const w = world()
-    const s = await w.start()
-    s.send('go')
-    const peer = w.peers[0]!
-    await peer.next(isPrompt)
-    peer.update(SID, { sessionUpdate: 'tool_call', toolCallId: 'call-1', kind: 'execute', title: 'sleep 42', status: 'in_progress', rawInput: { command: 'sleep 42' } })
-    await w.event((e) => e.type === 'tool_call')
-    await s.dispose()
-    expect(w.events.filter((e) => e.type === 'tool_result')).toMatchObject([{ callId: 'call-1', ok: false }])
   })
 
   it("the Stop cancels the session's app calls even with no turn running, and the close closes its apps", async () => {

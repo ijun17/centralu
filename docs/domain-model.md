@@ -42,7 +42,7 @@ The one glossary: the words code, documents and screens use. A term's "not" word
 - **Turn stop**: why the last turn stopped and what the person can do, derived from the state and the interruption and never stored (`turnStop`).
 - **Normalized event**: what an adapter turns the tool's output into, the one stream the UI and the store read (`NormalizedEvent`).
 - **Message**: one stored row of a conversation, numbered by `seq` within its session (`StoredMessage`).
-- **Tool call / tool result**: the agent using a tool and what came back, paired by `callId` and drawn as one tool card.
+- **Tool call / tool result**: the agent using a tool and what came back, paired by `callId` and drawn as one tool card. A call without a result still runs: the host closes the ones a turn or a process leaves open, except those a running background task names.
 - **Subagent step**: a step of a subagent the agent launched, hung off the launching tool call and outside the conversation's numbering.
 - **Approval**: a pending yes/no on something the agent wants to do, at most one per session (`pendingApproval`; not permission request).
 - **Approval detail**: what an approval asks about (`ApprovalDetail`).

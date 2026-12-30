@@ -28,6 +28,7 @@ export abstract class StandInTool {
   starts(): void {}
   begins(): void {}
   replies(_tokens: number): void {}
+  calls(_callId: string, _command = true): void {}
 
   protected dies(): void {
     this.own = null
@@ -95,6 +96,9 @@ class ClaudeCli extends StandInTool {
   }
   override starts(): void {
     this.say(this.speaks())
+  }
+  override calls(callId: string): void {
+    this.say({ type: 'assistant', parent_tool_use_id: null, message: { id: `m${++this.said}`, role: 'assistant', content: [{ type: 'tool_use', id: callId, name: 'Bash', input: { command: 'sleep 60' } }] } })
   }
   private speaks(id?: string): Frame {
     return { type: 'assistant', parent_tool_use_id: null, ...(this.older || !id ? {} : { user_message_uuid: id }), message: { id: `m${++this.said}`, role: 'assistant', content: [{ type: 'text', text: 'on it' }] } }
@@ -195,6 +199,9 @@ export class CodexServer extends StandInTool {
   override refuse(): void {
     const next = this.held.shift()
     if (next) this.asked.get(next.id)?.reject(new Error('busy'))
+  }
+  override calls(callId: string, command = true): void {
+    this.tell('item/started', { turnId: this.turn, item: command ? { type: 'commandExecution', id: callId, command: 'sleep 60', status: 'inProgress' } : { type: 'mcpToolCall', id: callId, server: 'docs', tool: 'read', arguments: {}, status: 'inProgress' } })
   }
   private completes(status: string): void {
     const turn = this.turn
@@ -307,6 +314,9 @@ class AcpAgent extends StandInTool {
   override limits(): void {
     this.answers('rate_limit', { code: -32003, message: 'limit reached' })
   }
+  override calls(toolCallId: string): void {
+    this.tell('session/update', { update: { sessionUpdate: 'tool_call', toolCallId, kind: 'execute', title: 'sleep 60', status: 'in_progress', rawInput: { command: 'sleep 60' } } })
+  }
   private asked = 0
   override asks(): void {
     const card = `ask-${++this.asked}`
@@ -325,9 +335,9 @@ class AcpAgent extends StandInTool {
   }
 }
 
-const profile = (name: string, midTurnInput: boolean | undefined, shape: AcpToolShape | undefined): AcpProfile => ({
+const profile = (name: string, { midTurnInput, resume }: Pick<AdapterCapabilities, 'midTurnInput' | 'resume'>, shape: AcpToolShape | undefined): AcpProfile => ({
   descriptor: { name, label: name, mark: 'F', install: 'install it', login: 'log in' },
-  capabilities: { approvals: true, contextUsage: 'exact', resume: false, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false, midTurnInput } as unknown as AdapterCapabilities,
+  capabilities: { approvals: true, contextUsage: 'exact', resume, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false, midTurnInput } as unknown as AdapterCapabilities,
   surface: undefined as never,
   launch: async () => ({ command: name, args: ['acp'] }),
   detect: async () => ({ tool: name, installed: true, loggedIn: true, detail: '' }),
@@ -339,7 +349,7 @@ export function acpAdapter({ descriptor: { name }, capabilities, shape }: Pick<A
   class Acp extends AcpAdapter {
     readonly tool = name
   }
-  return new Acp(profile(name, capabilities.midTurnInput, shape), () => {
+  return new Acp(profile(name, capabilities, shape), () => {
     const id = opening.getStore()!
     return opened(id, new AcpAgent(id, shape?.agentTurn !== undefined, shape?.joinedPromptTakesOver === true)).peer
   }, 60_000)

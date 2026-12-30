@@ -535,7 +535,7 @@ describe('codex /goal — runs as a function', () => {
     await tick()
     await tick()
     await tick()
-    expect(events.some((e) => /Goal set \(complete\)/.test(e.text ?? ''))).toBe(true)
+    expect(events.some((e) => /Goal set \(done\)/.test(e.text ?? ''))).toBe(true)
   })
 
   it('/goal alone → thread/goal/get, states the current goal in one line', async () => {

@@ -91,7 +91,7 @@ export type HistoryMessage =
       id?: string | undefined
       standIn?: true
     }
-  | { role: 'system'; event: HistoryEvent; ts?: number }
+  | { role: 'system'; event: HistoryEvent; ts?: number; standIn?: true }
 
 export type DetectResult = { tool: ToolName; installed: boolean; loggedIn: boolean; detail: string; setup?: ToolSetup; signInStamp?: string }
 
