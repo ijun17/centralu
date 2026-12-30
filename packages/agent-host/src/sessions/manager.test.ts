@@ -456,8 +456,8 @@ describe('while-alive facts are carried in the list', () => {
 
   it('a Stop leaves a card of Centralu standing and says nothing, whether a process runs or not; of a session that is gone it says so (#3450)', async () => {
     const { mgr, adapter } = managerWorld()
-    const p = await trustedProject(mgr, '/tmp')
-    const s = await mgr.starts.createSession({ projectId: p.id, cwd: '/tmp', tool: 'claude' })
+    const p = await trustedProject(mgr, tmpdir())
+    const s = await mgr.starts.createSession({ projectId: p.id, cwd: tmpdir(), tool: 'claude' })
     void mgr.cards.hostCards.askHost(s.id, { kind: 'other', raw: 'May I?' }, undefined, { requestId: 'stands' })
     const interrupts = vi.spyOn(adapter.last!, 'interrupt')
     const card = () => mgr.table.listSessions().find((x) => x.id === s.id)!.pendingApproval?.requestId
