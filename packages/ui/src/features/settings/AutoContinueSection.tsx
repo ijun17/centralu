@@ -20,7 +20,7 @@ export function AutoContinueSection() {
         onChange={(next) => setPrefs({ continueOnNetwork: next })}
         label="Continue when the network is back"
         testId="settings-continue-network"
-        hint="A turn a network drop or a sleeping computer stopped goes on by itself once the network is back. Off, it waits for you."
+        hint="A turn a network drop or a sleeping computer stopped goes on by itself once the network is back. Also continues when a tool is signed in again. Off, it waits for you."
       />
     </>
   )

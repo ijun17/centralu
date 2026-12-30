@@ -26,6 +26,15 @@ afterEach(async () => {
 })
 
 describe("OpenCode's line in the tool list (#2572)", () => {
+  it('tells one sign-in from the next by the time of its auth file (#3484)', async () => {
+    expect(await openCodeProfile().detect()).not.toHaveProperty('signInStamp')
+    const { files, paths } = realOs()
+    const file = paths.path.join(data, 'opencode', 'auth.json')
+    files.mkdirSync(paths.path.dirname(file), { recursive: true })
+    files.writeFileSync(file, '{}')
+    expect((await openCodeProfile().detect()).signInStamp).toBe(String(files.statSync(file).mtimeMs))
+  })
+
   it('is ready with no sign-in, offers its own with a code, and says how to add another provider', async () => {
     const r = await openCodeProfile().detect()
     expect(r).toMatchObject({ installed: true, loggedIn: true, setup: { state: 'ready', signIn: 'none', ways: [{ id: 'openai', label: 'ChatGPT', needs: 'code' }, { id: 'github-copilot', label: 'GitHub Copilot', needs: 'code' }, { id: 'xai', label: 'SuperGrok', needs: 'code' }] } })

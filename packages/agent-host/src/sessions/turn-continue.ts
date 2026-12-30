@@ -1,28 +1,30 @@
 import { durationText } from '../timing.js'
-import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE } from '../adapters/input-receipts.js'
+import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE, SIGN_IN_NOTE } from '../adapters/input-receipts.js'
 import { RATE_LIMITED, retryLaterOf, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
 import { inTurn } from '../idle.js'
 import { autoContinueOf, errorMessage, UPDATE_LABEL, type Interruption, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
-import type { HostTenure, SessionEvents } from './port.js'
+import type { HostTenure, SessionEvents, SessionProcesses } from './port.js'
+import type { ToolSignIns } from '../tool-sign-ins.js'
 import type { Stopped } from '../updates/port.js'
 import { apiAnswers } from './api-answers.js'
 import type { SessionContext } from './context/port.js'
 import type { SessionsModules } from './other-modules.js'
-import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE, limitSaid, unseenFrom } from './interruptions.js'
+import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE, continuedCause, limitSaid, unseenFrom, type StopCause } from './interruptions.js'
 import type { SessionTexts } from './session-texts.js'
 import type { SessionCore, SessionTable } from './session-core.js'
 
 export const DELAYS_MS = [30_000, 120_000, 300_000, 600_000] as const
 
-export type ContinueCause = 'overloaded' | 'network' | 'limit' | 'update'
-type StopCause = Exclude<ContinueCause, 'overloaded' | 'update'>
+export type ContinueCause = 'overloaded' | 'update' | StopCause
+type ProbedCause = Exclude<StopCause, 'limit'>
 
-export const MAX_TRIES: Record<Exclude<ContinueCause, 'update'>, number> = { overloaded: DELAYS_MS.length, network: 5, limit: 3 }
+export const MAX_TRIES: Record<Exclude<ContinueCause, 'update'>, number> = { overloaded: DELAYS_MS.length, network: 5, limit: 3, sign_in: 3 }
 
 const CONTINUE_NOTES: Record<Exclude<ContinueCause, 'update'>, Omit<ContinueNote, 'cause'>> = {
   overloaded: { text: RETRY_NOTE, line: '', label: 'retry' },
   network: { text: NETWORK_NOTE, line: 'The network is back, so Centralu continued this turn.', label: 'continue' },
   limit: { text: LIMIT_NOTE, line: 'The usage limit reset, so Centralu continued this turn.', label: 'continue' },
+  sign_in: { text: SIGN_IN_NOTE, line: 'The sign-in works again, so Centralu continued this turn.', label: 'continue' },
 }
 
 type ContinueNote = { cause: ContinueCause; text: string; line: string; label: string }
@@ -44,9 +46,10 @@ export const STAGGER_MS = 5_000
 export const TICK_MS = 5_000
 const SLEPT_MS = 30_000
 export const MAX_FAILED_PROBES = 80
+const PROBES_BEFORE_GIVING_UP: Record<ProbedCause, number> = { network: MAX_FAILED_PROBES, sign_in: Infinity }
 const UNREACHABLE_WORDS = "Centralu could not reach this tool's API for hours, so it does not continue this turn by itself. Send a message to go on."
 
-type Probe = { step: number; next: number; out: boolean; failed: number }
+type Probe = { tool: ToolName; cause: ProbedCause; step: number; next: number; out: boolean; failed: number }
 
 export type TurnContinueHost = Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store' | 'writeSession'> & Pick<SessionTable, 'isLive'> & { readonly sessionTexts: Pick<SessionTexts, 'retryEnded'> }
 
@@ -54,6 +57,8 @@ export type TurnContinueOwn = {
   readonly context: Pick<SessionContext, 'selfCompaction'>
   readonly events: Pick<SessionEvents, 'deliverMail' | 'onEvent'>
   readonly tenure: Pick<HostTenure, 'disposing' | 'leavingForUpdate' | 'updateStep'>
+  readonly processes: Pick<SessionProcesses, 'sleepSession'>
+  readonly signIns: Pick<ToolSignIns, 'signedInAgain'>
 }
 
 type RetrySend = { live(): boolean; handed(): void }
@@ -75,7 +80,7 @@ export class TurnContinue {
   private readonly held = new Map<string, Held>()
   private readonly stopTries = new Map<string, { cause: StopCause; n: number }>()
   private readonly stops = new Map<string, StopWait>()
-  private readonly probes = new Map<ToolName, Probe>()
+  private readonly probes = new Set<Probe>()
   private readonly slots = new Map<ToolName, number>()
   private readonly updates = new Map<string, UpdateWait>()
   private ticker: ReturnType<typeof setInterval> | null = null
@@ -91,7 +96,8 @@ export class TurnContinue {
     return autoContinueOf(this.modules().preferences.store.uiPreferences())
   }
 
-  private async reachable(tool: ToolName): Promise<boolean> {
+  private async cleared({ tool, cause }: Probe): Promise<boolean> {
+    if (cause === 'sign_in') return this.own().signIns.signedInAgain(tool)
     const url = await this.host.adapters.get(tool)?.apiUrl?.()
     return url ? apiAnswers(url) : true
   }
@@ -149,8 +155,8 @@ export class TurnContinue {
     }
     const i = m.interruption
     if (!endedTurn && e.type === 'limit_reached') return this.retime(m)
-    if (!endedTurn || (i?.reason !== 'network' && i?.reason !== 'limit')) return
-    const cause = i.reason
+    const cause = continuedCause(i)
+    if (!endedTurn || !i || !cause) return
     if (!this.settings()[cause] || limitSaid(e, m.limit).credits || this.own().tenure.disposing || this.own().context.selfCompaction.compactTurn(m.id)) return
     const run = this.stopTries.get(m.id)
     const tries = run?.cause === cause ? run.n : 0
@@ -178,9 +184,10 @@ export class TurnContinue {
     for (const m of sessions) {
       const i = m.interruption
       const a = i?.autoContinue
-      if (!a || (i.reason !== 'network' && i.reason !== 'limit')) continue
-      this.stopTries.set(m.id, { cause: i.reason, n: a.tries })
-      this.wait(m.id, { cause: i.reason, tool: m.tool, at: a.at, ...(i.resetAt !== undefined ? { reset: i.resetAt } : {}), tries: a.tries, phase: 'waiting' })
+      const cause = continuedCause(i)
+      if (!a || !cause) continue
+      this.stopTries.set(m.id, { cause, n: a.tries })
+      this.wait(m.id, { cause, tool: m.tool, at: a.at, ...(i.resetAt !== undefined ? { reset: i.resetAt } : {}), tries: a.tries, phase: 'waiting' })
     }
   }
 
@@ -197,7 +204,11 @@ export class TurnContinue {
     if (e.type !== 'turn_complete') return
     this.stopTries.delete(id)
     const tool = this.host.meta.get(id)?.tool
-    if (tool && this.probes.has(tool)) this.release(tool, 'network')
+    for (const p of this.probes) if (p.tool === tool && p.cause === 'network') this.release(p)
+  }
+
+  readonly heard = (e: NormalizedEvent): void => {
+    if (e.type === 'tool_setup' && e.setup.state === 'ready') for (const p of this.probes) if (p.tool === e.tool && p.cause === 'sign_in') p.next = 0
   }
 
   stands(sessionId: string): boolean {
@@ -255,7 +266,7 @@ export class TurnContinue {
 
   personContinues(sessionId: string): void {
     const i = this.host.meta.get(sessionId)?.interruption
-    if (!this.stops.has(sessionId) || !i?.autoContinue || (i.reason !== 'network' && i.reason !== 'limit')) return
+    if (!this.stops.has(sessionId) || !i?.autoContinue || !continuedCause(i)) return
     this.stopTries.delete(sessionId)
     this.dropStop(sessionId)
   }
@@ -335,9 +346,10 @@ export class TurnContinue {
 
   private wait(sessionId: string, w: StopWait): void {
     this.stops.set(sessionId, w)
-    if (w.cause === 'network' && !this.probes.has(w.tool)) {
+    const { cause, tool } = w
+    if (cause !== 'limit' && ![...this.probes].some((p) => p.tool === tool && p.cause === cause)) {
       const step = Math.min(w.tries, PROBE_STEPS_MS.length - 1)
-      this.probes.set(w.tool, { step, next: Date.now() + (PROBE_STEPS_MS[step] ?? PROBE_STEPS_MS[0]), out: false, failed: 0 })
+      this.probes.add({ tool, cause, step, next: Date.now() + (PROBE_STEPS_MS[step] ?? PROBE_STEPS_MS[0]), out: false, failed: 0 })
     }
     if (this.ticker) return
     this.lastTick = Date.now()
@@ -356,37 +368,34 @@ export class TurnContinue {
     const slept = now - this.lastTick > TICK_MS + SLEPT_MS
     this.lastTick = now
     for (const [id, w] of this.stops) if (w.cause === 'limit' && w.phase === 'waiting' && (w.at ?? 0) <= now) this.due(id, w)
-    for (const [tool, p] of this.probes) {
-      if (![...this.stops.values()].some((w) => w.tool === tool && w.cause === 'network')) {
-        this.probes.delete(tool)
-        continue
-      }
-      if (!p.out && (slept || now >= p.next)) void this.probe(tool, p)
+    for (const p of this.probes) {
+      if (![...this.stops.values()].some((w) => w.tool === p.tool && w.cause === p.cause)) this.probes.delete(p)
+      else if (!p.out && (slept || now >= p.next)) void this.probe(p)
     }
   }
 
-  private async probe(tool: ToolName, p: Probe): Promise<void> {
+  private async probe(p: Probe): Promise<void> {
     p.out = true
-    const up = await this.reachable(tool)
+    const up = await this.cleared(p)
     p.out = false
-    if (this.probes.get(tool) !== p) return
-    if (up) return this.release(tool, 'network')
-    if (++p.failed >= MAX_FAILED_PROBES) return this.unreachable(tool)
+    if (!this.probes.has(p)) return
+    if (up) return this.release(p)
+    if (++p.failed >= PROBES_BEFORE_GIVING_UP[p.cause]) return this.unreachable(p)
     p.step = Math.min(p.step + 1, PROBE_STEPS_MS.length - 1)
     p.next = Date.now() + (PROBE_STEPS_MS[p.step] ?? PROBE_STEPS_MS[0])
   }
 
-  private unreachable(tool: ToolName): void {
-    this.probes.delete(tool)
+  private unreachable(p: Probe): void {
+    this.probes.delete(p)
     for (const [id, w] of [...this.stops]) {
-      if (w.tool !== tool || w.cause !== 'network' || w.phase !== 'waiting') continue
+      if (w.tool !== p.tool || w.cause !== p.cause || w.phase !== 'waiting') continue
       this.giveUp(id, UNREACHABLE_WORDS)
     }
   }
 
-  private release(tool: ToolName, cause: StopCause): void {
-    if (cause === 'network') this.probes.delete(tool)
-    for (const [id, w] of this.stops) if (w.tool === tool && w.cause === cause && w.phase === 'waiting') this.due(id, w)
+  private release(p: Probe): void {
+    this.probes.delete(p)
+    for (const [id, w] of this.stops) if (w.tool === p.tool && w.cause === p.cause && w.phase === 'waiting') this.due(id, w)
   }
 
   private due(id: string, w: StopWait): void {
@@ -410,6 +419,7 @@ export class TurnContinue {
     const live = () => standing() && this.settings()[w.cause]
     const failed = (err: unknown) => `Centralu could not continue this turn: ${errorMessage(err)}`
     try {
+      if (w.cause === 'sign_in') await this.own().processes.sleepSession(id)
       await this.send(id, { cause: w.cause, ...CONTINUE_NOTES[w.cause] }, {
         live,
         handed: () => {

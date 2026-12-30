@@ -137,6 +137,23 @@ describe('a sign-in that stops working (#2903)', () => {
     expect(lost).toHaveLength(2)
   })
 
+  it('a tool whose sign-ins are per provider is never shown signed out, and is signed in again once its sign-in file changes (#3484)', async () => {
+    const disk = { setup: { state: 'ready', install: 'terminal', signIn: 'none' } as ToolSetup, signInStamp: 'one' }
+    const told: NormalizedEvent[] = []
+    const s = new ToolSignIns((e) => told.push(e), () => 'opencode', async () => ({ label: 'OpenCode', ...disk }))
+    s.observe(signedOut('o1'))
+    await settle()
+    expect(await s.signedInAgain('opencode')).toBe(false)
+    expect(s.detected('opencode', disk.setup, 'one')).toEqual(disk.setup)
+    expect(await s.signedOut('o1')).toBeNull()
+    s.observe({ type: 'turn_complete', sessionId: 'o2' })
+    s.usageRead('opencode', 'read')
+    expect(await s.signedInAgain('opencode')).toBe(false)
+    disk.signInStamp = 'two'
+    expect(await s.signedInAgain('opencode')).toBe(true)
+    expect(told).toEqual([])
+  })
+
   it('raises no notice for a tool a detect already found signed out, one never signed in, nor a read that failed for another reason', async () => {
     const { s, lost, disk } = codex()
     s.detected('codex', setupOfDetection(true, false))

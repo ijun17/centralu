@@ -1,7 +1,8 @@
 import { createListeners } from '@cc/common'
-import { errorMessage, setupOfDetection, type ToolSetup, type ToolSignInWay } from '@cc/protocol'
+import { errorMessage, setupOfDetection, type ToolName, type ToolSetup, type ToolSignInWay } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
-import type { ToolSetupControl } from '../contract.js'
+import { realOs } from '../../os/real.js'
+import type { DetectResult, ToolSetupControl } from '../contract.js'
 import { SetupFailure } from './setup-failure.js'
 import { SETUP_STOP_MS, SetupRun } from './setup-run.js'
 
@@ -10,6 +11,11 @@ export type SignInHow = { signal: AbortSignal; show: (waiting: NonNullable<ToolS
 export type SignInRunner = (way: string, how: SignInHow) => Promise<void>
 
 const LIMIT_MS: Record<ToolSignInWay['needs'], number> = { browser: 330_000, code: 15 * 60_000, key: 60_000 }
+
+export function signInFileStamp(path: string): string | undefined {
+  const stat = realOs().files.statSync(path, { throwIfNoEntry: false })
+  return stat ? String(stat.mtimeMs) : undefined
+}
 
 export class ToolSignIn implements ToolSetupControl {
   private found: ToolSetup = setupOfDetection(true, false)
@@ -41,6 +47,11 @@ export class ToolSignIn implements ToolSetupControl {
     this.stamp = stamp
     if (found.state === 'ready' && (stamp === undefined || stamp !== this.failedAt)) this.run.failure = undefined
     return this.current()
+  }
+
+  installed(tool: ToolName, version: string, loggedIn: boolean, signInStamp?: string): DetectResult {
+    const setup = this.detected(setupOfDetection(true, loggedIn), signInStamp)
+    return { tool, installed: true, loggedIn, detail: loggedIn ? version : `${version} · login required`, setup, ...(signInStamp === undefined ? {} : { signInStamp }) }
   }
 
   current(): ToolSetup {

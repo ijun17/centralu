@@ -159,6 +159,8 @@ function engine(n: number) {
       },
     },
     tenure: { disposing: false, leavingForUpdate: () => false, updateStep: (c, step) => void steps.push(`${c.sessionId}:${step}`) },
+    processes: { sleepSession: async () => false },
+    signIns: { signedInAgain: async () => false },
   }
   const engine = new TurnContinue(core, () => own, modulesOver({ mail: DELIVERY_STEPS, updates: { updateNote } }))
   const ids = Array.from({ length: n }, (_, i) => `s${i}`)

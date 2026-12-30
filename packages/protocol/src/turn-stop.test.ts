@@ -27,6 +27,7 @@ describe('turnStop: why the last turn stopped, from what the host said (#698, #1
     expect(stop('error', limit)).toEqual({ kind: 'wait', interruption: limit })
     const network: Interruption = { reason: 'network', at: 1, autoContinue: { tries: 2 } }
     expect(stop('waiting_input', network)).toEqual({ kind: 'wait', interruption: network })
+    expect(stop('error', { ...network, reason: 'sign_in' })).toMatchObject({ kind: 'wait' })
   })
 
   it("is a plain stop once nothing continues it, with a limit's reset when the host knows it", () => {

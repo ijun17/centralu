@@ -7,7 +7,7 @@ import { recordedNotifications } from '../adapters/codex/recorded.test-helpers.j
 import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
 import { grokFailure } from '../adapters/grok/shape.js'
 import { openCodeRefusals } from '../adapters/opencode/refusal.js'
-import { LIMIT_NOTE, NETWORK_NOTE } from '../adapters/input-receipts.js'
+import { LIMIT_NOTE, NETWORK_NOTE, SIGN_IN_NOTE } from '../adapters/input-receipts.js'
 import { usageLimit } from '../adapters/usage-limit.js'
 import { MAIL_ACCEPT_MS } from '../mail/mail.test-helpers.js'
 import { undeliveredNotice } from '../adapters/session-kit.js'
@@ -421,6 +421,98 @@ describe('a turn the network stopped (#2238)', () => {
     await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS + STAGGER_MS)
     await vi.waitFor(() => expect(b.adapter.last?.sent).toEqual([NETWORK_NOTE]))
     expect(b.adapter.created).toHaveLength(1)
+  })
+})
+
+describe('a turn a lost sign-in stopped (#3484)', () => {
+  function signedOut(a = host()) {
+    const found: { signInStamp?: string; checks: number } = { signInStamp: 'old', checks: 0 }
+    a.adapter.detect = async () => {
+      found.checks++
+      return { tool: 'claude', installed: true, loggedIn: true, detail: 'fake', ...(found.signInStamp === undefined ? {} : { signInStamp: found.signInStamp }) }
+    }
+    const create = a.adapter.createSession.bind(a.adapter)
+    a.adapter.createSession = async (opts, emit) => Object.assign(await create(opts, emit), { externalId: `conversation of ${opts.sessionId}` })
+    const refuse = (id: string) => a.adapter.created.findLast((h) => h.sessionId === id)!.emit({ type: 'error', sessionId: id, error: { code: 'not_logged_in', message: 'Login expired', retryable: false } })
+    const sent = (id: string) => a.adapter.created.filter((h) => h.sessionId === id).flatMap((h) => h.sent)
+    return { a, found, refuse, sent }
+  }
+
+  it('waits however long the sign-in takes, and goes on in a new process', async () => {
+    const { a, found, refuse, sent } = signedOut()
+    const { id } = await started(a)
+    refuse(id)
+    await vi.advanceTimersByTimeAsync((MAX_FAILED_PROBES + 5) * PROBE_STEPS_MS[4])
+    expect(a.session(id).interruption).toMatchObject({ reason: 'sign_in', autoContinue: { tries: 0 } })
+    expect(sent(id)).toEqual([])
+    found.signInStamp = 'new'
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[4] + TICK_MS)
+    expect(sent(id)).toEqual([SIGN_IN_NOTE])
+    expect(a.adapter.created).toHaveLength(2)
+    expect(a.session(id)).toMatchObject({ state: 'working', interruption: null })
+    expect(probes).toBe(0)
+  })
+
+  it('goes on at the next tick when the sign-in is made through Centralu', async () => {
+    const { a, found, refuse, sent } = signedOut()
+    const { id } = await started(a)
+    refuse(id)
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + PROBE_STEPS_MS[1] + PROBE_STEPS_MS[2] + PROBE_STEPS_MS[3] + TICK_MS)
+    const setup = { install: 'terminal', signIn: 'terminal' } as const
+    a.mgr.signIns.changed('claude', { ...setup, state: 'signing_in' })
+    found.signInStamp = 'new'
+    a.mgr.signIns.changed('claude', { ...setup, state: 'signed_out' })
+    await vi.advanceTimersByTimeAsync(TICK_MS)
+    await vi.waitFor(() => expect(sent(id)).toEqual([SIGN_IN_NOTE]))
+  })
+
+  it(`is left for the person after ${MAX_TRIES.sign_in} continues that were refused again, for a tool that gives no stamp`, async () => {
+    const { a, found, refuse, sent } = signedOut()
+    delete found.signInStamp
+    const { id } = await started(a)
+    refuse(id)
+    for (let n = 1; n <= MAX_TRIES.sign_in; n++) {
+      await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[4] + TICK_MS)
+      expect(sent(id)).toHaveLength(n)
+      refuse(id)
+    }
+    expect(a.session(id).interruption).toMatchObject({ reason: 'sign_in', gaveUpAfter: MAX_TRIES.sign_in })
+    expect(a.session(id).interruption?.autoContinue).toBeUndefined()
+  })
+
+  it('goes on when another turn of the tool shows that the sign-in works', async () => {
+    const { a, refuse, sent } = signedOut()
+    const { id } = await started(a)
+    const other = await started(a)
+    a.mgr.signIns.detected('claude', { state: 'ready', install: 'terminal', signIn: 'terminal' }, 'old')
+    refuse(id)
+    await vi.advanceTimersByTimeAsync(TICK_MS)
+    other.handle.emit({ type: 'turn_complete', sessionId: other.id })
+    await vi.advanceTimersByTimeAsync(TICK_MS)
+    await vi.waitFor(() => expect(sent(id)).toEqual([SIGN_IN_NOTE]))
+  })
+
+  it("follows the network's setting", async () => {
+    const { a, found, refuse, sent } = signedOut()
+    a.mgr.preferences.store.setUiPreferences({ continueOnNetwork: false })
+    const { id } = await started(a)
+    refuse(id)
+    expect(a.session(id).interruption).toEqual({ reason: 'sign_in', at: expect.any(Number), detail: 'Login expired' })
+    found.signInStamp = 'new'
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[4])
+    expect(sent(id)).toEqual([])
+  })
+
+  it('a network stop of the same tool waits for the network alone', async () => {
+    const { a, found, refuse, sent } = signedOut()
+    const lost = await started(a)
+    refuse(lost.id)
+    const { id } = await cutByNetwork(a)
+    found.signInStamp = 'new'
+    await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS)
+    await vi.waitFor(() => expect(sent(lost.id)).toEqual([SIGN_IN_NOTE]))
+    expect(sent(id)).toEqual([])
+    expect(a.session(id).interruption).toMatchObject({ reason: 'network', autoContinue: { tries: 0 } })
   })
 })
 

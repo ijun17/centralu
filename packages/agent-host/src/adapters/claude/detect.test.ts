@@ -50,6 +50,11 @@ describe('login determination in claude detect()', () => {
     expect(d.detail).not.toContain('login required')
   })
 
+  it('tells one sign-in from the next by when it ends, for auth status says logged in past that time too (#3484)', async () => {
+    cli.run = (args) => ({ stdout: args[0] === '--version' ? '2.1.358' : JSON.stringify({ loggedIn: true, loginExpiresAt: '2026-12-01T00:00:00.000Z' }) })
+    expect(await new ClaudeAdapter().detect()).toMatchObject({ loggedIn: true, signInStamp: '2026-12-01T00:00:00.000Z' })
+  })
+
   it('an old CLI that does not know the auth subcommand means "unknown", not "not logged in" — passes it through', async () => {
     cli.run = (args) => {
       if (args[0] === '--version') return { stdout: '1.0.0 (Claude Code)\n' }

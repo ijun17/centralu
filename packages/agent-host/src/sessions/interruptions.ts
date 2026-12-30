@@ -20,6 +20,7 @@ export function interruptionAfter(
     case 'error':
       if (!endedTurn) return raisedAgain(session.interruption, e.error.data, now)
       if (e.error.code === 'adapter_crashed') return lossWithoutStop(session.interruption, now)
+      if (e.error.code === 'not_logged_in') return { reason: 'sign_in', at: now, detail: failureExcerpt(e.error.message) }
       if (isNetworkFailure(e.error.message)) return { reason: 'network', at: now, detail: failureExcerpt(e.error.message) }
       return usageLimitOf(e.error.data) ? { reason: 'limit', at: now, detail: failureExcerpt(e.error.message), ...resetOf(e, limit) } : lossWithoutStop(session.interruption, now)
     case 'limit_reached': {
@@ -81,12 +82,17 @@ const resetOf = (e: NormalizedEvent, limit: SessionLimit | undefined): { resetAt
 
 export const RECONNECTING_FLAG_MS = 5 * 60_000
 
-export type StopWhy = 'stopped' | 'error' | 'limit' | 'network' | 'interrupted' | 'quit' | 'shutdown' | 'uncontinued'
+export type StopCause = 'network' | 'limit' | 'sign_in'
+
+export const continuedCause = (i: Interruption | null | undefined): StopCause | null =>
+  i?.reason === 'network' || i?.reason === 'limit' || i?.reason === 'sign_in' ? i.reason : null
+
+export type StopWhy = 'stopped' | 'error' | 'limit' | 'network' | 'sign_in' | 'interrupted' | 'quit' | 'shutdown' | 'uncontinued'
 
 export function stopOf(e: NormalizedEvent, interruption: Interruption | null | undefined): StopWhy | null {
   switch (e.type) {
     case 'error':
-      return interruption?.reason === 'network' ? 'network' : interruption?.reason === 'limit' ? 'limit' : 'error'
+      return continuedCause(interruption) ?? 'error'
     case 'limit_reached':
       return 'limit'
     case 'state_change':

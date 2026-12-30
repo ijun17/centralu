@@ -27,6 +27,8 @@ describe('the line of each row of the Inbox (owner, 2026-12-22)', () => {
     const at = NOW
     expect(line({ interruption: { reason: 'network', at, autoContinue: { tries: 1 } } })).toBe('Parser lost the network. It continues when the network is back')
     expect(line({ interruption: { reason: 'network', at, gaveUpAfter: 5 } })).toBe('Parser stopped: the network was lost. Centralu gave up after 5 tries')
+    expect(line({ interruption: { reason: 'sign_in', at, autoContinue: { tries: 1 } } })).toBe('Parser lost its sign-in. It continues when you sign in again')
+    expect(line({ interruption: { reason: 'sign_in', at } })).toBe('Parser stopped: its sign-in was lost')
     expect(line({ interruption: { reason: 'network', at } })).toBe('Parser stopped: the network was lost')
     expect(line({ interruption: { reason: 'limit', at, autoContinue: { at: NEXT, tries: 0 } } })).toBe('Parser reached its usage limit. It continues at 19:23')
     expect(line({ interruption: { reason: 'limit', at, resetAt: RESET } })).toBe('Parser stopped at its usage limit, which resets at 20:23')

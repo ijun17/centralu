@@ -184,8 +184,8 @@ export type HubSettingsStamp = z.infer<typeof HubSettingsStamp>
 export const DEFAULT_AGENT_DEPTH = 1
 export const MAX_AGENT_DEPTH = 3
 
-export function autoContinueOf(prefs: Pick<UiPreferences, 'continueAfterLimit' | 'continueOnNetwork'>): { limit: boolean; network: boolean } {
-  return { limit: prefs.continueAfterLimit !== false, network: prefs.continueOnNetwork !== false }
+export function autoContinueOf(prefs: Pick<UiPreferences, 'continueAfterLimit' | 'continueOnNetwork'>): { limit: boolean; network: boolean; sign_in: boolean } {
+  return { limit: prefs.continueAfterLimit !== false, network: prefs.continueOnNetwork !== false, sign_in: prefs.continueOnNetwork !== false }
 }
 
 export function autoCompactOf(prefs: Pick<UiPreferences, 'autoCompact'>): AutoCompact {

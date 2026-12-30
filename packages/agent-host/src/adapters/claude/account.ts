@@ -10,7 +10,7 @@ import { ClaudePlaceholderError } from './exe-link.js'
 import { CLAUDE_SIGN_IN_WAYS, claudeSignIn } from './sign-in.js'
 import { accountFingerprint } from './usage.js'
 
-type AccountRead = { loggedIn: boolean | null; fingerprint: string | null }
+type AccountRead = { loggedIn: boolean | null; fingerprint: string | null; expiresAt?: string }
 
 const ACCOUNT_CACHE_MS = 60_000
 
@@ -18,7 +18,7 @@ async function readAccount(bin: ToolLaunch): Promise<AccountRead> {
   const said = await execText(bin.command, [...bin.args, 'auth', 'status', '--json'], { timeoutMs: 5000 }).then((r) => r.stdout, (e: unknown) => str(asObj(e).stdout))
   const status = jsonObject(said)
   const { loggedIn } = status
-  return { loggedIn: typeof loggedIn === 'boolean' ? loggedIn : null, fingerprint: accountFingerprint(status) }
+  return { loggedIn: typeof loggedIn === 'boolean' ? loggedIn : null, fingerprint: accountFingerprint(status), ...(str(status.loginExpiresAt) ? { expiresAt: str(status.loginExpiresAt) } : {}) }
 }
 
 export class ClaudeAccount {
@@ -48,14 +48,8 @@ export class ClaudeAccount {
       }
       const { stdout } = await execText(launch.command, [...launch.args, '--version'], { timeoutMs: 5000 })
       const version = `${stdout.trim()} · ${path ?? 'PATH'}`
-      const loggedIn = (await readAccount(launch)).loggedIn ?? true
-      return {
-        tool: 'claude',
-        installed: true,
-        loggedIn,
-        detail: loggedIn ? version : `${version} · login required`,
-        setup: this.setup.detected(setupOfDetection(true, loggedIn)),
-      }
+      const { loggedIn, expiresAt } = await readAccount(launch)
+      return this.setup.installed('claude', version, loggedIn ?? true, expiresAt)
     } catch {
       return this.notInstalled('claude CLI not found (check with `which claude` in a terminal)')
     }

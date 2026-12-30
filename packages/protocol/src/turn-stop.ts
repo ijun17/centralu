@@ -7,7 +7,7 @@ export type TurnStop =
   | { kind: 'error' }
 
 export const waitStands = (i: Interruption | null | undefined): boolean =>
-  !!i?.autoContinue && (i.reason === 'network' || (i.reason === 'limit' && i.autoContinue.at !== undefined))
+  !!i?.autoContinue && (i.reason === 'network' || i.reason === 'sign_in' || (i.reason === 'limit' && i.autoContinue.at !== undefined))
 
 export function turnStop(s: CardFacts & { state: SessionState; interruption?: Interruption | null }): TurnStop | null {
   if (cardOrTurn(s) !== null) return null

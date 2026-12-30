@@ -92,16 +92,7 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
     async detect(): Promise<DetectResult> {
       const install = await installed()
       if (!install) return { tool: DESCRIPTOR.name, installed: false, loggedIn: false, detail: 'Grok Build not found (install it from https://x.ai/cli)', setup: setup.detected(setupOfDetection(false, false)) }
-      const loggedIn = grokSignedIn(os)
-      const signInStamp = grokSignInStamp(os)
-      return {
-        tool: DESCRIPTOR.name,
-        installed: true,
-        loggedIn,
-        detail: loggedIn ? `grok ${install.version}` : `grok ${install.version} · login required`,
-        setup: setup.detected(setupOfDetection(true, loggedIn), signInStamp),
-        ...(signInStamp === undefined ? {} : { signInStamp }),
-      }
+      return setup.installed(DESCRIPTOR.name, `grok ${install.version}`, grokSignedIn(os), grokSignInStamp(os))
     },
   }
 }

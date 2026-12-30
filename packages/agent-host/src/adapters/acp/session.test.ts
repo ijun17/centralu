@@ -268,6 +268,22 @@ describe('the ACP session against a scripted agent', () => {
     expect(error.message).toBe('Fake exited (code 1). stderr: connection reset: fetch failed')
   })
 
+  it('a prompt answered with a required sign-in ends the turn as signed out, unless the person stopped it (#3484)', async () => {
+    const codes: string[][] = []
+    for (const stopped of [false, true]) {
+      const w = world()
+      const s = await w.start()
+      s.send('go')
+      await w.peers[0]!.next(isPrompt)
+      if (stopped) void s.interrupt()
+      w.peers[0]!.release('session/prompt', { error: { code: -32000, message: 'Authentication required' } })
+      await w.event((e) => e.type === 'error' || (e.type === 'state_change' && e.state === 'waiting_input'))
+      codes.push(w.events.flatMap((e) => (e.type === 'error' ? [`${e.error.code}: ${e.error.message}`] : [])))
+    }
+    expect(codes[0]).toEqual(['not_logged_in: Fake is not signed in. Run log in in a terminal.'])
+    expect(codes[1]!.join()).not.toContain('not_logged_in')
+  })
+
   it.each([
     ['max_tokens', 'Fake stopped: the reply reached its length limit.'],
     ['max_turn_requests', 'Fake stopped: the turn reached its limit of steps.'],

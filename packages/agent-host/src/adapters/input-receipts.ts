@@ -17,10 +17,12 @@ const NETWORK_NOTE_HEAD = '[Centralu] Notice: The network dropped'
 export const NETWORK_NOTE = `${NETWORK_NOTE_HEAD} during your last turn and ended it before it finished. It is back now. ${CONTINUE_WORDS}`
 const LIMIT_NOTE_HEAD = "[Centralu] Notice: The account's usage limit"
 export const LIMIT_NOTE = `${LIMIT_NOTE_HEAD} ended your last turn before it finished. The limit has reset. ${CONTINUE_WORDS}`
+const SIGN_IN_NOTE_HEAD = "[Centralu] Notice: This tool's sign-in was lost"
+export const SIGN_IN_NOTE = `${SIGN_IN_NOTE_HEAD}, which ended your last turn before it finished. It is signed in again now. ${CONTINUE_WORDS}`
 
 export function isCentraluNote(text: string): boolean {
   const t = text.trim()
-  return [UPDATE_NOTE_HEAD, RETRY_NOTE_HEAD, NETWORK_NOTE_HEAD, LIMIT_NOTE_HEAD].some((head) => t.startsWith(head) || t.startsWith(head.replace('Notice: ', '')))
+  return [UPDATE_NOTE_HEAD, RETRY_NOTE_HEAD, NETWORK_NOTE_HEAD, LIMIT_NOTE_HEAD, SIGN_IN_NOTE_HEAD].some((head) => t.startsWith(head) || t.startsWith(head.replace('Notice: ', '')))
 }
 
 export class InputReceipts {
