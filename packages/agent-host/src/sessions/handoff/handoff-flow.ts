@@ -167,7 +167,7 @@ export class HandoffFlow {
     this.host.emit({ type: 'session_handed_off', sessionId, to: heirId })
     if (how.deleteOld) {
       if (this.host.meta.get(sessionId)?.starred) this.own().archive.star(sessionId, false)
-      await this.own().archive.trash.trashSession(sessionId, false, true)
+      await this.own().archive.trash.trashSession(sessionId, undefined, true)
     }
     if (how.assistant) this.own().assistantSlot.roleFollows(heirId)
   }

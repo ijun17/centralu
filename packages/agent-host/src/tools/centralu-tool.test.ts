@@ -57,7 +57,7 @@ describe('find and help', () => {
   it.each([
     [['create_sub', 'session', 'subagent'], 'Another tool does this: sessions(action="create_sub", args={task: "…"}): a new session that works for you, in your project and under you in the sidebar; this is the subagent to start when asked for one.'],
     [['create', 'session'], 'Another tool does this: sessions(action="create", args={project: "…", task: "…"}): a new session in any project.'],
-    [['archive', 'session'], 'Another tool does this: sessions(action="archive", args={sessionId: "…"}): move a finished session to the archive'],
+    [['archive', 'session'], 'Another tool does this: sessions(action="archive", args={sessionId: "…"}): archive a finished session.'],
     [['Message'], 'Another tool does this: mail(action="send", args={to: "…", kind: "ask", text: "…"}): a new ask or note'],
     [['model'], 'Another tool does this: sessions(action="model", args={sessionId: "…", effort: "…"}): change a session\'s model or effort'],
   ])('points %j to the tool that does it, before the commands', async (words, line) => {

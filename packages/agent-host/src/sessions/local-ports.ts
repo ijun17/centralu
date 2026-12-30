@@ -16,6 +16,7 @@ import { hinted, readable } from './session-reads.js'
 import type { SessionTexts } from './session-texts.js'
 import { readArgsOf } from './session-lines.js'
 import { NO_EXTERNAL_APPS, requireService } from '../kernel/rpc-error.js'
+import type { SessionWorktree } from './worktree/port.js'
 import type { SessionsModules } from './other-modules.js'
 
 export type LocalPortsHost = Pick<SessionCore, 'meta' | 'store'> & {
@@ -31,6 +32,7 @@ export type LocalPortsOwn = {
   readonly context: Pick<SessionContext, 'compact'>
   readonly inputs: Pick<TurnInputs, 'interrupt'>
   readonly sessionSettings: Pick<SessionSettings, 'updateSettings'>
+  readonly worktree: { readonly folders: Pick<SessionWorktree['folders'], 'status'> }
   sessionReads(callerId: string, hubView?: boolean): SessionReads
 }
 
@@ -54,8 +56,13 @@ export function localSessions(host: LocalPortsHost, own: () => LocalPortsOwn, mo
       })
       return startOutcome(r, { project: project?.name ?? null, machine: null, worktree: o.worktree === true })
     },
-    stop: (caller, sessionId) => act(host, own, modules, caller, sessionId, 'stop'),
-    archive: (caller, sessionId) => act(host, own, modules, caller, sessionId, 'delete'),
+    stop: (caller, sessionId) => stop(host, own, modules, caller, sessionId),
+    archive: async (_caller, sessionId, worktree) => {
+      const session = { id: sessionId, name: host.meta.get(sessionId)?.name ?? sessionId }
+      const r = await own().archive.archive(sessionId, worktree)
+      return r.state === 'done' ? { ...r, session } : r
+    },
+    worktreeStatus: (sessionId) => own().worktree.folders.status(sessionId),
     compact: (caller, focus, then) => own().context.compact(caller, focus, then),
     updateSettings: async (sessionId, s, hand) => {
       const target = host.meta.get(sessionId)
@@ -114,17 +121,11 @@ export function startOutcome(r: ChildRunResult, where: { project: string | null;
   return { state: 'started', session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), ...(r.notice ? { note: r.notice } : {}), ...where }
 }
 
-async function act(host: LocalPortsHost, own: () => LocalPortsOwn, modules: () => Pick<SessionsModules, 'mail'>, caller: string, sessionId: string, action: 'stop' | 'delete'): Promise<ActOutcome> {
+async function stop(host: LocalPortsHost, own: () => LocalPortsOwn, modules: () => Pick<SessionsModules, 'mail'>, caller: string, sessionId: string): Promise<ActOutcome> {
   const target = host.meta.get(sessionId)
-  const named = { id: sessionId, name: target?.name ?? sessionId }
-  if (action === 'delete') {
-    const r = await own().archive.archive(sessionId)
-    if (r.state === 'done') return { state: 'done', session: named }
-    return r
-  }
   if (!target) return { state: 'refused', text: host.localPortsTexts.notRunningHere }
   own().inputs.interrupt(sessionId, modules().mail.view.addressOf(caller))
-  return { state: 'done', session: named }
+  return { state: 'done', session: { id: sessionId, name: target.name } }
 }
 
 export function localApps(host: LocalPortsHost, own: () => LocalPortsOwn, modules: () => Pick<SessionsModules, 'apps'>): AppsPort {

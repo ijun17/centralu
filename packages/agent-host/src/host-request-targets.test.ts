@@ -8,12 +8,15 @@ describe("an agent's project delete says what happens to the folder (#2874)", ()
   })
 })
 
-describe("an agent's archiving says what goes once the session is deleted from the archive (#3284)", () => {
+describe("an agent's archiving says what goes with it, and what once the session is deleted from the archive (#3284, #3468)", () => {
   const FILE = "and the tool's own conversation file is deleted when the session is deleted from the archive for good, unless another session still needs it. "
   it.each([
-    [false, `The session moves to the session archive, ${FILE}`],
-    [true, `The session moves to the session archive, and its worktree is marked to be deleted when the session is deleted from the archive for good, ${FILE}`],
-  ])('its conversation file, and its worktree when chosen: %s', (deleteWorktree, text) => {
-    expect(effectOf('agents.deleteSession', { sessionId: 's1', deleteWorktree, deleteExternal: true })).toBe(text)
+    [{ worktree: 'delete' }, `The session moves to the session archive, and its worktree is deleted with everything in it, ${FILE}`],
+    [{ worktree: 'keep' }, `The session moves to the session archive; its worktree stays, ${FILE}`],
+    [{ deleteWorktree: false }, `The session moves to the session archive; its worktree stays, ${FILE}`],
+    [{ deleteWorktree: true }, `The session moves to the session archive, and its worktree is deleted if nothing in it is unsaved, ${FILE}`],
+    [{}, `The session moves to the session archive, and its worktree is deleted if nothing in it is unsaved, ${FILE}`],
+  ])('its worktree with %j, and its conversation file', (chosen, text) => {
+    expect(effectOf('agents.deleteSession', { sessionId: 's1', ...chosen, deleteExternal: true })).toBe(text)
   })
 })

@@ -46,7 +46,7 @@ export type SessionStartsOwn = {
   readonly toolQueries: Pick<ToolQueries, 'listCommands'>
   readonly toolRegistry: Pick<ToolRegistry, 'readyToStart' | 'toolLabel' | 'versionHint'>
   readonly tools: Pick<AgentTools, 'calls' | 'roleText'>
-  readonly worktree: Pick<SessionWorktree, 'worktrees'>
+  readonly worktree: Pick<SessionWorktree, 'folders' | 'worktrees'>
 }
 
 type NewSession = Omit<CreateSessionParams, 'projectId' | 'tool'> & {
@@ -193,7 +193,11 @@ export class SessionStarts {
     if ((params.personsPick || from?.starred) && !isAssistantKind(info.kind)) info.starred = true
 
     let handle: SessionHandle
-    const discard = async () => (worktree && params.projectId ? this.own().worktree.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere) : [])
+    const discard = async () => {
+      if (worktree && params.projectId) return this.own().worktree.worktrees.discardNewWorktree(params.cwd, worktree, params.projectId, branchWasThere)
+      await this.own().worktree.folders.endUnowned(cwd)
+      return []
+    }
     this.own().apps.inheritOnly(id, limitedBy)
     try {
       const { parts, late } = await this.startTexts(info, params)

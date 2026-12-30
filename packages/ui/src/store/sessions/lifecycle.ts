@@ -1,15 +1,22 @@
 import { APP_ARRIVAL_ID_PREFIX, isAppArrivalId } from '@cc/core'
-import { AUTO_FOR_OLDER_BUILDS, errorMessage, stopSeen, usableDefaults, type StopMark } from '@cc/protocol/client'
+import { AUTO_FOR_OLDER_BUILDS, errorMessage, stopSeen, usableDefaults, type RpcResult, type StopMark } from '@cc/protocol/client'
 import { rename as renamePure, type SessionSummary } from '@cc/core'
 import { unsettled } from '../settledHere.js'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { ifSessionStill, inOrder, omitKey, stillInOrder } from '../patch.js'
 import { usableChoice } from '../usableChoice.js'
+import { machineNameOf } from '../names.js'
 import { writingProject } from '../projects.js'
 import { shownFirst, type Field } from '../shownFirst.js'
 import { replayPendingEvents, sessionFromInfo } from '../sessionList.js'
 
 const archivedToast = (name: string) => `Archived ${name} · Settings → Archive keeps it`
+
+function worktreeToast(name: string, end: RpcResult<'agents.deleteSession'>, machine: string): string {
+  if (end.folder === 'deleted') return `Archived ${name} and deleted its worktree.`
+  if (end.folder === 'stayed') return `Archived ${name}, but its worktree stayed: ${end.reason ?? 'it could not be deleted'}.`
+  return `Archived ${name}. Its worktree goes when you delete the session for good: ${machine} runs an older Centralu.`
+}
 
 function sessionField<V>(set: StoreSet, get: StoreGet, sessionId: string, name: string, read: (s: SessionSummary) => V, put: (s: SessionSummary, v: V) => SessionSummary, gone: V): Field<V> {
   return {
@@ -117,24 +124,25 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     return info
   },
 
-  async deleteSession(sessionId, deleteWorktree, deleteExternal) {
+  async deleteSession(sessionId, worktree, deleteExternal) {
     const platform = get().platform
     if (!platform) return
-    const name = get().sessions[sessionId]?.name ?? 'Session'
+    const s = get().sessions[sessionId]
+    const name = s?.name ?? 'Session'
     try {
-      await platform.agents.deleteSession({ sessionId, deleteWorktree, deleteExternal })
-      set({ toast: archivedToast(name) })
+      const end = await platform.agents.deleteSession({ sessionId, worktree, deleteWorktree: worktree !== 'keep', deleteExternal })
+      set({ toast: worktree !== 'keep' ? worktreeToast(name, end, machineNameOf(get().machines, s?.machine ?? '')) : archivedToast(name) })
     } catch (e) {
       set({ toast: `Could not delete: ${errorMessage(e)}` })
     }
   },
 
-  async archiveSession(sessionId, deleteWorktree, deleteExternal) {
+  async archiveSession(sessionId, worktree, deleteExternal) {
     const platform = get().platform
     const s = get().sessions[sessionId]
     if (!platform || !s) return null
     try {
-      if (deleteWorktree) return (await platform.agents.archiveLosses({ sessionId })).asks
+      if (worktree !== 'keep') return (await platform.agents.archiveLosses({ sessionId })).asks
       const r = await platform.agents.archiveIfAtRest({ sessionId, deleteExternal })
       if (r.archived) {
         set({ toast: archivedToast(s.name) })

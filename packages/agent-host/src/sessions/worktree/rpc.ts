@@ -3,7 +3,7 @@ import type { SessionWorktree } from './port.js'
 import { session, project } from '../../links/routes.js'
 
 type WorktreeContext = {
-  readonly worktree: { readonly worktrees: Pick<SessionWorktree['worktrees'], 'worktreeStatus'> }
+  readonly worktree: { readonly folders: Pick<SessionWorktree['folders'], 'status'> }
   readonly projects: { readonly registry: { setWorktreeTrunk(projectId: string, baseBranch: string): Promise<void> } }
 }
 
@@ -11,7 +11,7 @@ export const DECLARATIONS: readonly Declaration<WorktreeContext>[] = [
   declare('agents.worktreeStatus', {
     rights: 'everyday',
     route: session(),
-    handler: async (p, { worktree }) => worktree.worktrees.worktreeStatus(p.sessionId),
+    handler: async (p, { worktree }) => worktree.folders.status(p.sessionId),
   }),
   declare('worktrees.setTrunk', {
     rights: 'everyday',

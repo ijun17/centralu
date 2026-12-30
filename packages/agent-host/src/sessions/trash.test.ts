@@ -107,7 +107,7 @@ describe('deleting all archived sessions', () => {
     expect(full.bytes).toBe(full.sessions.reduce((n, s) => n + s.bytes, 0))
     expect(full.bytes).toBeGreaterThan(0)
 
-    expect(await rpc('trash.empty', {})).toEqual({ purged: 2, failed: [] })
+    for (const { id } of full.sessions) await rpc('trash.purge', { sessionId: id })
     expect(await trash()).toEqual({ sessions: [], runs: [], bytes: 0, subagentSteps: [] })
     expect(await rpc('messages.load', { sessionId: a.id, limit: 10 })).toEqual([])
   })

@@ -81,8 +81,8 @@ function SessionsPanel() {
           tool={confirming.tool}
           onCancel={() => setConfirmingId(null)}
           onDone={() => setConfirmingId(null)}
-          onConfirm={(deleteWorktree, deleteExternal) => {
-            void useStore.getState().deleteSession(confirming.id, deleteWorktree, deleteExternal)
+          onConfirm={(worktree, deleteExternal) => {
+            void useStore.getState().deleteSession(confirming.id, worktree, deleteExternal)
             setConfirmingId(null)
           }}
         />

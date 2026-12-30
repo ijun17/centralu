@@ -153,7 +153,7 @@ const SKIP: Record<string, string> = {
   'agents.deleteSession': 'destructive — called separately at the very end',
   'trash.read': 'needs a session in the trash — called at the end',
   'trash.purge': 'needs a session in the trash — called at the end',
-  'trash.empty': 'deletes everything in the trash for good — called at the end',
+  'trash.deleteWorktree': 'needs a session in the archive that had a worktree',
   'git.commitDetail': 'needs a commit sha — filled in from the git.log result',
   'terminal.create': 'already called and checked above',
   'terminal.close': 'called separately at the very end',
@@ -213,7 +213,6 @@ for (const [m, params] of [
   ['agents.deleteSession', { sessionId: S }],
   ['trash.read', { sessionId: S }],
   ['trash.purge', { sessionId: S }],
-  ['trash.empty', {}],
 ] as const) {
   try {
     const parsed = RpcMethods[m as RpcMethodName].result.safeParse(await rpc(m, params))

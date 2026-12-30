@@ -64,7 +64,7 @@ function remoteWorld(): World {
     read: async () => ({ ok: true, state: 'working', lines: LINES }),
     recall: async () => ({ hits: [[HIT('m1.w'), HIT('m1.a')]], notSearched: [] }),
     interrupt: async (id: string) => (stopped.push(id), { ok: true }),
-    deleteSession: async (id: string) => (id === 'm1.k' ? { ok: false, said: KEPT } : (archived.push(id), { ok: true })),
+    deleteSession: async (id: string) => (id === 'm1.k' ? { ok: false, said: KEPT } : (archived.push(id), { ok: true, end: null })),
     projects: async () => ({ projects: [{ id: 'm1.p1', name: 'shop', path: '/shop', defaultTool: null, machine: 'Box', machineId: 'm1', trusted: true }], away: [], machines: [] }),
   }
   const forgotten = vi.fn()
@@ -124,7 +124,7 @@ describe("the linked machines' sessions, past what the port holds in common", ()
       readerFacts: (id) => (id === 'm1.c' ? { trusted: o.trusted ?? true } : null),
       read: async () => ({ ok: true, state: 'idle', lines: LINES }),
       recall: async () => ({ hits: [[HIT('m1.c')]], notSearched: [{ fact: 'away', computer: 'Desk' }] }),
-      deleteSession: async () => ({ ok: true }),
+      deleteSession: async () => ({ ok: true, end: null }),
     }
     const impl = remoteSessions({
       reader: () => reader as LinkedSessions,

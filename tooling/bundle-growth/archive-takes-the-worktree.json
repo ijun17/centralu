@@ -1,0 +1,4 @@
+{
+  "bytes": 2000,
+  "reason": "The archive dialog names what a worktree's deletion loses and reads it again at the click, and an archive entry can delete a worktree that stayed (#3468). Measured 2,032,629 B, 1,959 B over the ceiling of 2,030,670 B (Windows production build). No dependency; lazy loading would not lower the total, which counts every chunk."
+}

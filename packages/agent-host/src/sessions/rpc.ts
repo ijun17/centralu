@@ -98,7 +98,8 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.deleteSession', {
     rights: 'asks',
     route: session(),
-    handler: async ({ sessionId, deleteWorktree, deleteExternal }, { archive }) => ack(await archive.trash.trashSession(sessionId, deleteWorktree, deleteExternal)),
+    handler: async ({ sessionId, worktree, deleteWorktree, deleteExternal }, { archive }) =>
+      ({ ok: true as const, ...(await archive.trash.trashSession(sessionId, worktree ?? (deleteWorktree === false ? 'keep' : undefined), deleteExternal)) }),
   }),
   declare('agents.restartSession', {
     rights: 'everyday',

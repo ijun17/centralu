@@ -26,7 +26,7 @@ test('A session with the worktree off has no badge', async ({ page }) => {
   await expect(page.getByTestId('worktree-badge')).toHaveCount(0)
 })
 
-test('Deleting a worktree session asks first, and deletion requires opting in', async ({ page }) => {
+test('Deleting a worktree session asks first, and deleting unsaved work requires opting in', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'], trusted: true })
 
   await openSessionDialog(page, 'alpha')
@@ -46,7 +46,7 @@ test('Deleting a worktree session asks first, and deletion requires opting in', 
 
   const panel = page.getByTestId('delete-worktree')
   await expect(panel).toBeVisible()
-  await expect(page.getByTestId('worktree-dirty')).toContainText('2')
+  await expect(page.getByTestId('worktree-lost')).toContainText('2')
 
   await expect(page.getByTestId('delete-worktree-toggle')).not.toBeChecked()
 })

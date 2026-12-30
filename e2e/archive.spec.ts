@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { newSession, setup, unstar } from './fixtures/control.js'
+import { screenshots } from './fixtures/screenshots.js'
 
 async function answeredSession(page: Page, projectName: string, prompt: string): Promise<string> {
   const id = await newSession(page, projectName, prompt)
@@ -137,13 +138,14 @@ test('with the worktree box ticked the losses show all the same, and one Archive
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
   await expect(page.getByTestId('delete-losses')).toContainText('owes it a report')
-  await page.getByTestId('delete-worktree-toggle').check()
+  await expect(page.getByTestId('delete-worktree-toggle')).toBeChecked()
   await expect(page.getByTestId('delete-losses')).toContainText('owes it a report')
   await page.getByTestId('delete-external-toggle').locator('input').uncheck()
   expect(await page.evaluate(() => (window as any).__mock.trashBin.size)).toBe(0)
   await page.getByTestId('confirm-delete-yes').click()
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
-  expect(await page.evaluate((sid: string) => (window as any).__mock.trashBin.get(sid), id)).toMatchObject({ removeWorktree: true, removeExternal: false })
+  await expect(page.getByTestId('toast')).toContainText('and deleted its worktree.')
+  expect(await page.evaluate((sid: string) => (window as any).__mock.trashBin.get(sid), id)).toMatchObject({ session: { worktree: null }, removeExternal: false })
   await openArchive(page)
   await page.getByTestId(`trash-purge-${id}`).click()
   await page.getByTestId('trash-confirm-yes').click()
@@ -183,7 +185,7 @@ test('a dialog put away while the losses are being read moves nothing, also with
   }, id)
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
-  await page.getByTestId('delete-worktree-toggle').check()
+  await expect(page.getByTestId('delete-worktree-toggle')).toBeChecked()
   await page.getByTestId('confirm-delete-yes').click()
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByTestId('confirm-delete')).toHaveCount(0)
@@ -236,19 +238,122 @@ test('the file left unticked stays at the first Archive too, and the ticked one 
   expect(await page.evaluate(() => (window as any).__mock.externallyDeleted)).toEqual([])
 })
 
-test('the dialog of a session whose worktree holds uncommitted work says so', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const id = await answeredSession(page, 'alpha', 'what is the answer')
-  await page.evaluate((sid: string) => {
+async function worktreeSession(page: Page, name: string, state: object = {}): Promise<string> {
+  const id = await answeredSession(page, 'alpha', name)
+  await page.evaluate(([sid, given]) => {
     const m = (window as any).__mock
-    m.store.sessions.get(sid).worktree = { path: '/tmp/alpha-wt', branch: 'feat/x' }
-    m.mockWorktreeDirty = true
-    ;(window as any).__store.setState((st: any) => ({ sessions: { ...st.sessions, [sid]: { ...st.sessions[sid], worktree: { path: '/tmp/alpha-wt', branch: 'feat/x' } } } }))
-  }, id)
+    const worktree = { path: '/tmp/alpha-wt', branch: 'feat/x' }
+    m.store.sessions.get(sid).worktree = worktree
+    Object.assign(m, given)
+    ;(window as any).__store.setState((st: any) => ({ sessions: { ...st.sessions, [sid]: { ...st.sessions[sid], worktree } } }))
+  }, [id, state] as const)
+  return id
+}
+const recordAsked = (page: Page) =>
+  page.evaluate(() => {
+    const { agents } = (window as any).__mock
+    const asked: unknown[] = ((window as any).__asked = [])
+    const deleteSession = agents.deleteSession
+    agents.deleteSession = (p: unknown) => (asked.push(p), deleteSession(p))
+  })
+async function openArchiveDialog(page: Page, id: string) {
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
   await expect(page.getByTestId('confirm-delete')).toBeVisible()
-  await expect(page.getByTestId('worktree-dirty')).toContainText('uncommitted')
+}
+
+test('the worktree box starts unticked when something would be lost, and the dialog names the files and the commits', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await worktreeSession(page, 'unsaved', { mockWorktreeDirty: true, mockWorktree: { commits: { count: 1, on: 'no_branch' } } })
+  await openArchiveDialog(page, id)
+  await expect(page.getByTestId('worktree-lost')).toHaveText(['Deleting it loses 2 uncommitted changes.', 'Deleting it loses 1 commit on no branch.'])
+  await expect(page.getByTestId('delete-worktree-toggle')).not.toBeChecked()
+  await screenshots(page, 'archive-worktree-unsaved')
+  await page.getByTestId('confirm-delete-yes').click()
+  await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
+  expect(await page.evaluate((sid: string) => (window as any).__mock.trashBin.get(sid).session.worktree, id)).toEqual({ path: '/tmp/alpha-wt', branch: 'feat/x' })
+})
+
+test('a file that appears after the dialog opened is named at Archive, which moves nothing and no longer deletes the worktree unasked', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await worktreeSession(page, 'changes late')
+  await openArchiveDialog(page, id)
+  await expect(page.getByTestId('delete-worktree-toggle')).toBeChecked()
+  await screenshots(page, 'archive-worktree-clean')
+  await page.evaluate(() => ((window as any).__mock.mockWorktreeDirty = true))
+  await page.getByTestId('confirm-delete-yes').click()
+  await expect(page.getByTestId('worktree-lost')).toHaveText('Deleting it loses 2 uncommitted changes.')
+  await expect(page.getByTestId('delete-worktree-toggle')).not.toBeChecked()
+  expect(await page.evaluate(() => (window as any).__mock.trashBin.size)).toBe(0)
+  await recordAsked(page)
+  await page.getByTestId('delete-worktree-toggle').check()
+  await page.getByTestId('confirm-delete-yes').click()
+  await expect(page.getByTestId('toast')).toContainText('and deleted its worktree.')
+  expect(await page.evaluate(() => (window as any).__asked)).toEqual([{ sessionId: id, worktree: 'delete', deleteWorktree: true, deleteExternal: true }])
+})
+
+test('a ticked box whose dialog showed nothing to lose asks for no more than that: what comes later keeps the worktree', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await worktreeSession(page, 'clean')
+  await openArchiveDialog(page, id)
+  await expect(page.getByTestId('delete-worktree-toggle')).toBeChecked()
+  await recordAsked(page)
+  await page.getByTestId('confirm-delete-yes').click()
+  await expect(page.getByTestId('toast')).toContainText('and deleted its worktree.')
+  expect(await page.evaluate(() => (window as any).__asked)).toEqual([{ sessionId: id, deleteWorktree: true, deleteExternal: true }])
+})
+
+test('a worktree somebody else works in has no box, only who', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await worktreeSession(page, 'shared', { mockWorktree: { stays: '“helper” works in it' } })
+  await openArchiveDialog(page, id)
+  await expect(page.getByTestId('worktree-stays')).toHaveText('The worktree stays: “helper” works in it.')
+  await expect(page.getByTestId('delete-worktree-toggle')).toHaveCount(0)
+})
+
+test('a worktree that stayed is deleted from its archive entry, after a question that counts what is in it, also what came since', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await worktreeSession(page, 'kept')
+  await openArchiveDialog(page, id)
+  await page.getByTestId('delete-worktree-toggle').uncheck()
+  await page.getByTestId('confirm-delete-yes').click()
+  await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
+  await openArchive(page)
+  await expect(page.getByTestId(`trash-holds-${id}`)).toContainText('its worktree is at /tmp/alpha-wt')
+  await screenshots(page, 'archive-entry')
+  await page.getByTestId(`trash-worktree-${id}`).click()
+  await expect(page.getByTestId('worktree-confirm')).toContainText('Delete the worktree at /tmp/alpha-wt? This cannot be undone.')
+  await page.evaluate(() => ((window as any).__mock.mockWorktreeDirty = true))
+  await page.getByTestId('worktree-confirm-yes').click()
+  await expect(page.getByTestId('worktree-confirm')).toContainText('Delete the worktree at /tmp/alpha-wt? Deleting it loses 2 uncommitted changes. This cannot be undone.')
+  await screenshots(page, 'archive-entry-question')
+  await page.getByTestId('worktree-confirm-yes').click()
+  await expect(page.getByTestId(`trash-worktree-${id}`)).toHaveCount(0)
+  await expect(page.getByTestId(`trash-row-${id}`)).toBeVisible()
+})
+
+test('deleting all archived sessions leaves one that was archived after the list was read, and names one that cannot go', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const [listed, stays, late] = [await answeredSession(page, 'alpha', 'listed'), await answeredSession(page, 'alpha', 'has unsaved work'), await answeredSession(page, 'alpha', 'archived later')]
+  await deleteSession(page, listed)
+  await deleteSession(page, stays)
+  await openArchive(page)
+  await page.getByTestId('trash-empty').click()
+  await expect(page.getByTestId('trash-confirm')).toContainText('Delete all 2 for good?')
+  await page.evaluate(async ([sid, unsaved]) => {
+    const m = (window as any).__mock
+    await m.agents.deleteSession({ sessionId: sid })
+    const purge = m.trash.purge
+    m.trash.purge = async (p: { sessionId: string }) => {
+      if (p.sessionId === unsaved) throw new Error('it holds 1 uncommitted file')
+      return purge(p)
+    }
+  }, [late, stays] as const)
+  await page.getByTestId('trash-confirm-yes').click()
+  await expect(page.getByTestId('trash-empty-report')).toContainText('1 stayed in the session archive: ')
+  await expect(page.getByTestId('trash-empty-report')).toContainText('it holds 1 uncommitted file')
+  await expect(page.getByTestId(`trash-row-${late}`)).toBeVisible()
+  await expect(page.getByTestId(`trash-row-${listed}`)).toHaveCount(0)
 })
 
 test('deleting all archived sessions asks once and deletes every session in it for good', async ({ page }) => {

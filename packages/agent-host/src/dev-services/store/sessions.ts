@@ -4,6 +4,8 @@ import { Interruption as InterruptionSchema, sessionLiveDefaults, isAssistantKin
 import { z } from 'zod'
 import { readJson, readJsonList } from '../../kernel/json.js'
 
+type SessionFolder = { id: string; cwd: string | null; worktree: string | null; projectId: string | null }
+
 export class SessionRecords {
   constructor(private readonly db: Database.Database) {}
 
@@ -176,8 +178,8 @@ export class SessionRecords {
     return this.db.prepare<[], { cwd: string }>(`SELECT DISTINCT cwd FROM sessions /* includes the archive: an archived session's folder is read there */ WHERE cwd IS NOT NULL`).all().map((r) => r.cwd)
   }
 
-  folders(): { id: string; cwd: string | null; worktree: string | null }[] {
-    return this.db.prepare<[], { id: string; cwd: string | null; worktree: string | null }>(`SELECT id, cwd, worktree_path AS worktree FROM sessions /* includes the archive: an archived session keeps its worktree */`).all()
+  folders(): SessionFolder[] {
+    return this.db.prepare<[], SessionFolder>(`SELECT id, cwd, worktree_path AS worktree, COALESCE(project_id, CASE WHEN json_valid(trash) THEN json_extract(trash, '$.projectId') END) AS projectId FROM sessions /* includes the archive: an archived session keeps its worktree */`).all()
   }
 
   moveFolders(moved: (path: string) => string | null): void {

@@ -477,7 +477,6 @@ describe.each([
     h.agentSays([{ ...step('later'), parentCallId: 'toolu_b' }, { type: 'turn_complete', sessionId: s.id }])
     await waitFor(() => events.some((e) => e.type === 'turn_complete' && e.sessionId === s.id))
     await h.platform.subagents.trash({ sessionId: s.id })
-    await h.platform.trash.empty()
     expect((await h.platform.trash.list()).subagentSteps).toEqual([expect.objectContaining({ sessionId: s.id, runs: 2, steps: 3 })])
     await h.platform.trash.purgeSubagentSteps({ sessionId: s.id, upTo: seen!.deletedAt })
     expect(await h.platform.messages.subagentTrashed({ sessionId: s.id, parentCallId: 'toolu_a' })).toEqual({ steps: 0 })

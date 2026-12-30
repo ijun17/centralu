@@ -139,7 +139,7 @@ describe('one conversation has one session (#3332)', () => {
 
     it.each([['a', 'b'], ['b', 'a']])('keep the file for the other when %s is deleted, and the last takes it along', async (first, last) => {
       const gone = async (id: string) => {
-        await world.mgr.archive.trash.trashSession(id, false, true)
+        await world.mgr.archive.trash.trashSession(id, undefined, true)
         await world.mgr.archive.purgeSession(id)
       }
       expect(await Promise.all([first, last].map(wake))).toEqual(['woke', 'held'])

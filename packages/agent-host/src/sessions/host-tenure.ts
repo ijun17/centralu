@@ -62,7 +62,6 @@ export class HostTenure {
   private updateLists: UpdateResumeLists | null = null
   private stoppingForUpdate = false
   disposing = false
-  private projectsAtStart: readonly string[] = []
 
   private turnLostInSwap(m: Readonly<SessionInfo>): void {
     const change = { type: 'state_change' as const, sessionId: m.id, state: 'idle' as const, reason: 'reattach_failed' }
@@ -175,7 +174,6 @@ export class HostTenure {
     this.restoreAtStart()
     this.own().assistantSlot.renameFromOldName()
     this.modules().projects.deletion.sweepUnfinishedPlaces()
-    this.projectsAtStart = this.host.store.projects.listProjects().map((p) => p.id)
   }
 
   startPrograms(): void {
@@ -190,7 +188,6 @@ export class HostTenure {
     for (const pid of new Set([...this.host.meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
       this.own().merges.checkMergedInBackground(pid)
     }
-    await this.modules().projects.deletion.settlePlaces(this.projectsAtStart).catch((e: unknown) => console.error(`[projects] places were not settled: ${errorMessage(e)}`))
   }
 
   private restoreAtStart(): void {

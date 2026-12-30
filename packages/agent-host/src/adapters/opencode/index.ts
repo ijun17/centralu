@@ -103,6 +103,8 @@ export class OpenCodeAdapter extends AcpAdapter {
     return openCodeRecords(os, openCodeDb(os), () => openCodeRunning(os))
   }
 
+  canDeleteConversations = () => findOpenCode() !== null
+
   deleteExternalConversation(externalId: string): Promise<void> {
     return deleteOpenCodeConversation(externalId, async (args) => {
       const l = findOpenCode()

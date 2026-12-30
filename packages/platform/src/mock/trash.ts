@@ -17,7 +17,6 @@ export class TrashMock {
       deletedAt: number
       project: { id: string; name: string; path: string } | null
       removeExternal: boolean
-      removeWorktree: boolean
     }
   >()
 
@@ -31,17 +30,16 @@ export class TrashMock {
     })
   }
 
-  moveToTrash(sessionId: string, removeWorktree: boolean, removeExternal: boolean): void {
+  moveToTrash(sessionId: string, worktreeGoes: boolean, removeExternal: boolean): void {
     const session = this.store.sessions.get(sessionId)
     if (!session) return
     const p = session.projectId ? this.projectStore.list.find((x) => x.id === session.projectId) : undefined
     this.trashBin.set(sessionId, {
-      session: { ...session, live: false },
+      session: { ...session, live: false, ...(worktreeGoes ? { worktree: null } : {}) },
       messages: this.store.messages.get(sessionId) ?? [],
       deletedAt: this.clock.now(),
       project: p ? { id: p.id, name: p.name, path: p.path } : null,
       removeExternal: removeExternal && !!session.externalId,
-      removeWorktree: removeWorktree && !!session.worktree,
     })
     this.store.sessions.delete(sessionId)
     this.store.messages.delete(sessionId)
@@ -53,7 +51,7 @@ export class TrashMock {
     list: async () => {
       const sessions = [...this.trashBin.values()]
         .sort((a, b) => b.deletedAt - a.deletedAt)
-        .map(({ session: s, messages, deletedAt, project, removeExternal, removeWorktree }) => {
+        .map(({ session: s, messages, deletedAt, project, removeExternal }) => {
           const live = project ? this.projectStore.list.find((x) => x.id === project.id) : undefined
           const hasFile = !!s.externalId
           const conversationFile: 'none' | 'remove' | 'keep' = !hasFile ? 'none' : removeExternal ? 'remove' : 'keep'
@@ -66,7 +64,7 @@ export class TrashMock {
             messages: messages.length,
             bytes: messages.reduce((n, m) => n + JSON.stringify(m.payload).length, 0),
             conversationFile,
-            worktree: s.worktree ? { path: s.worktree.path, branch: s.worktree.branch, remove: removeWorktree } : null,
+            worktree: s.worktree ? { path: s.worktree.path, branch: s.worktree.branch, remove: false } : null,
           }
         })
       const runs = [...this.keptRuns.values()].map((k) => k.run).sort((a, b) => b.keptAt - a.keptAt)
@@ -100,10 +98,11 @@ export class TrashMock {
         this.store.subagentMessages.delete(key)
       }
     },
-    empty: async () => {
-      const ids = [...this.trashBin.keys()]
-      for (const id of ids) await this.trash.purge({ sessionId: id })
-      return { purged: ids.length, failed: [] }
+    deleteWorktree: async ({ sessionId }) => {
+      const t = this.trashBin.get(sessionId)
+      if (!t) throw mockError(`Not in the session archive: ${sessionId}`, 'session_not_found')
+      t.session = { ...t.session, worktree: null }
+      return { ok: true, folder: 'deleted' }
     },
     restoreSubagentSteps: async ({ sessionId }) => {
       const trashed = this.trashedSteps(sessionId)

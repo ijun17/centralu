@@ -1,4 +1,4 @@
-import type { CardFacts, GitSource, Interruption, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
+import type { CardFacts, GitSource, Interruption, RpcResult, SessionInfo, ToolName, WorktreeChoice } from '@cc/protocol'
 import type { AcrossFact } from './across-fact.js'
 
 export type OrchestratedSession = {
@@ -75,7 +75,8 @@ export type LinkedSessions = {
     spec: { project: { id: string; name: string }; git: string; branch: string },
   ): Promise<Outcome<{ project: LinkedProject; base: string }>>
   interrupt(sessionId: string, by?: string): Promise<Outcome>
-  deleteSession(sessionId: string): Promise<Outcome | { ok: false; starred: true }>
+  deleteSession(sessionId: string, worktree?: WorktreeChoice): Promise<Outcome<{ end: RpcResult<'agents.deleteSession'> | null }> | { ok: false; starred: true }>
+  worktreeStatus(sessionId: string): Promise<RpcResult<'agents.worktreeStatus'>>
   machineNamed(ref: string): { id: string; name: string } | null
   machineLinked(machineId: string): boolean
   previewProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ name: string; path: string; insideUntrusted?: boolean }> | { ok: false; error: string }>

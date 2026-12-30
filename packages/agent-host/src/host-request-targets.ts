@@ -24,13 +24,14 @@ function methodParams(method: string): z.ZodType | null {
 const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
   'agents.deleteSession': (p) =>
     'The session moves to the session archive' +
-    (p.deleteWorktree === true ? ', and its worktree is marked to be deleted when the session is deleted from the archive for good' : '') +
+    (p.worktree === 'delete' ? ', and its worktree is deleted with everything in it' : p.worktree === 'keep' || p.deleteWorktree === false ? '; its worktree stays' : ', and its worktree is deleted if nothing in it is unsaved') +
     (p.deleteExternal === true ? ", and the tool's own conversation file is deleted when the session is deleted from the archive for good, unless another session still needs it" : '') +
     '.',
+  'trash.deleteWorktree': () => 'The worktree the archived session worked in is deleted with everything in it, unsaved work included.',
   'agents.archiveIfAtRest': () => 'The session moves to the session archive if that loses nothing it holds.',
   'agents.deleteAssistantSkill': (p) => `The Assistant skill ${plainQuoted(str(p.name), 120)} is deleted.`,
   'projects.delete': (p) =>
-    "Centralu's records of the project are erased: its sessions, their conversations, and its search index. " +
+    'The project leaves Centralu with its usage. Its sessions go to the session archive, and their worktrees are deleted if nothing in them is unsaved. ' +
     (p.deleteFiles === true ? 'Centralu asks the computer it is on to move its folder to its Trash; the folder stays if that computer cannot.' : 'Its folder stays.'),
   'apps.remove': (p) =>
     typeof p.machine === 'string'

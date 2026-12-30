@@ -9,6 +9,13 @@ export const pidIn = (file: string, ms?: number): Promise<number> => fileHolding
 
 export const alive = (pid: number): boolean => pidAlive(pid)
 
+export async function processIn(cwd: string): Promise<() => Promise<void>> {
+  const child = spawn(process.execPath, ['-e', 'process.stdout.write("up"); setInterval(() => {}, 1000)'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] })
+  const ended = new Promise<void>((resolve) => child.once('exit', () => resolve()))
+  await new Promise((resolve) => child.stdout.once('data', resolve))
+  return () => (child.kill(), ended)
+}
+
 const UNTIL_THE_PARENT_IS_NO_SHELL = 'while read -r name < /proc/$$/comm && [ "$name" = sh ]; do :; done'
 
 export async function withZombie<T>(use: (ended: number, parent: number) => T | Promise<T>): Promise<T> {

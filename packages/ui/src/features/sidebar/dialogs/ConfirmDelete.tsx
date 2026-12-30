@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ToolName } from '@cc/protocol/client'
+import type { ToolName, WorktreeChoice } from '@cc/protocol/client'
 import { usePlatform } from '../../../app/PlatformProvider.jsx'
 import { useDeletesConversationFile, useToolMeta } from '../../../store/selectors.js'
 import { CheckRow } from '../../../components/CheckRow.jsx'
 import { Dialog } from '../../../components/Dialog.jsx'
 import { Button } from '../../../components/Button.jsx'
-import { formatChangedCount } from '../../../app/format.js'
+import { worktreeLosses, worktreeSeen } from '../../../app/worktreeLosses.js'
 import { useLoad } from '../../../app/useLoad.js'
 import { useStore } from '../../../store/store.js'
 
@@ -20,7 +20,7 @@ export function ConfirmDelete({
   sessionId: string
   name: string
   tool: ToolName
-  onConfirm: (deleteWorktree: boolean, deleteExternal: boolean) => void
+  onConfirm: (worktree: WorktreeChoice | undefined, deleteExternal: boolean) => void
   onDone: () => void
   onCancel: () => void
 }) {
@@ -30,8 +30,12 @@ export function ConfirmDelete({
   const deletesFile = useDeletesConversationFile(tool)
   const deleteExternal = deletesFile && fileChosen
 
-  const wt = useLoad(() => platform.agents.worktreeStatus({ sessionId }), [platform, sessionId]).data ?? null
-  const [deleteWorktree, setDeleteWorktree] = useState(false)
+  const readWorktree = () => platform.agents.worktreeStatus({ sessionId }).catch(() => null)
+  const { data: wt, reload } = useLoad(readWorktree, [platform, sessionId])
+  const lost = worktreeLosses(wt)
+  const [worktreeChosen, setDeleteWorktree] = useState<boolean | null>(null)
+  const deleteWorktree = !!wt && !wt.stays && (worktreeChosen ?? lost.length === 0)
+  const choice = !deleteWorktree ? 'keep' : lost.length > 0 ? 'delete' : undefined
   const read = useLoad(() => platform.agents.archiveLosses({ sessionId }).then((r) => r.asks), [platform, sessionId]).data
   const [found, setFound] = useState<string[]>([])
   const losses = found.length > 0 ? found : (read ?? [])
@@ -43,20 +47,20 @@ export function ConfirmDelete({
       open.current = false
     }
   }, [])
+  const ask = async () => {
+    if (worktreeSeen((await readWorktree()) ?? undefined) !== worktreeSeen(wt)) return reload()
+    if (!open.current) return
+    if (losses.length > 0) return onConfirm(choice, deleteExternal)
+    const lines = await useStore.getState().archiveSession(sessionId, choice, deleteExternal)
+    if (!open.current) return
+    if (lines === null) onDone()
+    else if (lines.length > 0) setFound(lines)
+    else onConfirm(choice, deleteExternal)
+  }
   const archive = () => {
     if (asking.current) return
-    if (losses.length > 0) return onConfirm(deleteWorktree, deleteExternal)
     asking.current = true
-    void useStore
-      .getState()
-      .archiveSession(sessionId, deleteWorktree, deleteExternal)
-      .then((lines) => {
-        if (!open.current) return
-        if (lines === null) onDone()
-        else if (lines.length > 0) setFound(lines)
-        else onConfirm(deleteWorktree, deleteExternal)
-      })
-      .finally(() => (asking.current = false))
+    void ask().finally(() => (asking.current = false))
   }
   return (
     <Dialog
@@ -111,17 +115,20 @@ export function ConfirmDelete({
           <p>
             This session ran in a worktree — <span className="font-mono text-ink">{wt.branch}</span>
           </p>
-          <p className="text-ink-faint">It stays where it is while the session is in the session archive.</p>
-          {wt.dirty && (
-            <p className="text-ink" data-testid="worktree-dirty">
-              {wt.unknown
-                ? 'Its changes could not be counted. Uncommitted work in it would be lost once it is deleted.'
-                : `${formatChangedCount(wt.changedFiles, wt.more)} uncommitted ${wt.changedFiles === 1 && !wt.more ? 'change' : 'changes'} would be lost once it is deleted.`}
-            </p>
+          {wt.stays ? (
+            <p data-testid="worktree-stays">The worktree stays: {wt.stays}.</p>
+          ) : (
+            <>
+              {lost.map((line) => (
+                <p key={line} className={deleteWorktree ? 'text-danger' : 'text-ink'} data-testid="worktree-lost">
+                  {line}
+                </p>
+              ))}
+              <CheckRow checked={deleteWorktree} onChange={setDeleteWorktree} hint={wt.path} testId="delete-worktree-toggle">
+                Delete the worktree too
+              </CheckRow>
+            </>
           )}
-          <CheckRow checked={deleteWorktree} onChange={setDeleteWorktree} hint={wt.path} testId="delete-worktree-toggle">
-            Delete the worktree too, when deleted for good
-          </CheckRow>
         </div>
       )}
     </Dialog>

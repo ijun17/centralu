@@ -5,6 +5,7 @@ import { mergeBySeq } from '../../store/historyPages.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { formatBytes, formatDay } from '../../app/format.js'
+import { worktreeLosses } from '../../app/worktreeLosses.js'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { Unreached } from '../../components/Unreached.jsx'
@@ -28,6 +29,7 @@ export function ArchiveSection() {
   const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null)
   const [emptyReport, setEmptyReport] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [worktreeText, setWorktreeText] = useState('')
   const [held, setHeld] = useState<{ sessions: SubagentStepsHeld[]; unreached?: { machineId: string; name: string }[] } | null>(null)
   const [heldError, setHeldError] = useState<string | null>(null)
 
@@ -81,6 +83,20 @@ export function ArchiveSection() {
         (e: unknown) => errorMessage(e),
       ),
     )
+  const askWorktree = async (s: TrashedSession, shown?: string) => {
+    const wt = await platform.agents.worktreeStatus({ sessionId: s.id }).catch(() => null)
+    const cannot = !wt ? 'Its worktree could not be looked at, so it was not deleted.' : wt.stays ? `The worktree stays: ${wt.stays}.` : null
+    if (cannot) return act(s.id, async () => cannot)
+    const text = [`Delete the worktree at ${wt?.path}?`, ...worktreeLosses(wt ?? undefined), 'This cannot be undone.'].join(' ')
+    setWorktreeText(text)
+    if (text !== shown) return setConfirming(`worktree:${s.id}`)
+    return act(s.id, () =>
+      platform.trash.deleteWorktree({ sessionId: s.id }).then(
+        (end) => (end.folder === 'stayed' ? `The worktree stayed: ${end.reason ?? 'it could not be deleted'}.` : null),
+        (e: unknown) => errorMessage(e),
+      ),
+    )
+  }
   const purgeRunsOf = async (list: readonly TrashedRun[]) => {
     const byMachine = new Map<string | null, string[]>()
     for (const r of list) byMachine.set(r.machine ?? null, [...(byMachine.get(r.machine ?? null) ?? []), r.runId])
@@ -99,12 +115,9 @@ export function ArchiveSection() {
       const listedSteps = trash?.subagentSteps ?? []
       const failed: string[] = []
       if (sessions.length) {
-        await platform.trash.empty().then(
-          (r) => {
-            if (r.failed.length) failed.push(`${r.failed.length} stayed in the session archive: ${r.failed.map((f) => `${f.name} — ${f.error}`).join('; ')}`)
-          },
-          (e: unknown) => failed.push(errorMessage(e)),
-        )
+        const stayed: string[] = []
+        for (const s of sessions) await platform.trash.purge({ sessionId: s.id }).catch((e: unknown) => stayed.push(`${s.name} — ${errorMessage(e)}`))
+        if (stayed.length) failed.push(`${stayed.length} stayed in the session archive: ${stayed.join('; ')}`)
       }
       if (listed.length) await purgeRunsOf(listed).catch((e: unknown) => failed.push(`The mini app runs stayed: ${errorMessage(e)}`))
       for (const t of listedSteps) {
@@ -155,7 +168,7 @@ export function ArchiveSection() {
         >
           {confirming === 'all' && (
             <Confirm
-              text={`Delete all ${sessions.length + runs.length + steps.length} for good? Their conversations, attachments and handoff notes leave this machine, with the tool files and worktrees marked below${runs.length ? ', and the kept mini app runs' : ''}${
+              text={`Delete all ${sessions.length + runs.length + steps.length} for good? Their conversations, attachments and handoff notes leave this machine, with the tool files marked below and the worktrees named there${runs.length ? ', and the kept mini app runs' : ''}${
                 steps.length ? ', and the subagent steps listed' : ''
               }. This cannot be undone.`}
               busy={busy}
@@ -206,11 +219,27 @@ export function ArchiveSection() {
                   >
                     Delete for good…
                   </Button>
+                  {s.worktree && (
+                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => void askWorktree(s)} data-testid={`trash-worktree-${s.id}`}>
+                      Delete worktree…
+                    </Button>
+                  )}
                 </div>
                 {rowError?.id === s.id && (
                   <p className="mt-1.5 text-xs leading-body text-ink" data-testid={`trash-error-${s.id}`}>
                     {rowError.text}
                   </p>
+                )}
+                {confirming === `worktree:${s.id}` && (
+                  <InlineConfirm
+                    text={worktreeText}
+                    yesLabel="Delete worktree"
+                    tone="danger"
+                    busy={busy}
+                    onYes={() => void askWorktree(s, worktreeText)}
+                    onNo={() => setConfirming(null)}
+                    testId="worktree-confirm"
+                  />
                 )}
                 {confirming === `session:${s.id}` && (
                   <Confirm
@@ -280,9 +309,9 @@ function GoesWith({ session: s }: { session: TrashedSession }) {
       {s.conversationFile === 'remove' && <span className="text-danger"> · the {tool} conversation file goes too</span>}
       {s.conversationFile === 'keep' && <span> · the {tool} conversation file stays</span>}
       {s.worktree && (
-        <span className={s.worktree.remove ? 'text-danger' : undefined}>
+        <span className="break-words">
           {' '}
-          · worktree <span className="font-mono">{s.worktree.branch}</span> {s.worktree.remove ? 'goes too' : 'stays'}
+          · its worktree is at <span className="font-mono">{s.worktree.path}</span>
         </span>
       )}
     </>
@@ -292,7 +321,7 @@ function GoesWith({ session: s }: { session: TrashedSession }) {
 function goesWithText(s: TrashedSession): string {
   const parts: string[] = []
   if (s.conversationFile === 'remove') parts.push('the tool’s conversation file')
-  if (s.worktree?.remove) parts.push(`the worktree at ${s.worktree.path}`)
+  if (s.worktree) parts.push(`the worktree at ${s.worktree.path}`)
   return parts.length ? `, and so do ${parts.join(' and ')}` : ''
 }
 

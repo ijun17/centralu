@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { cardOrTurn } from '@cc/protocol'
+import { cardOrTurn, WorktreeChoice } from '@cc/protocol'
 import type { ActOutcome } from '../sessions/port.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
@@ -56,7 +56,7 @@ async function changeModel(args: { sessionId: string; model?: string; effort?: s
   return toolDone(`Changed: ${sessionLabel(s)}${r.deferred ? ', from when the turn now running ends' : ''}. The person's window shows it too.`)
 }
 
-async function actOn(action: 'stop' | 'archive', args: { sessionId: string }, ctx: ToolContext): Promise<ToolOutput> {
+async function actOn(action: 'stop' | 'archive', args: { sessionId: string; worktree?: WorktreeChoice }, ctx: ToolContext): Promise<ToolOutput> {
   const verb = action === 'stop' ? 'stopped' : 'archived'
   const named = sessionNamed(ctx, args.sessionId.trim(), others(ctx))
   if (!named.ok) return toolRefusal(verb, named.why)
@@ -68,8 +68,14 @@ async function actOn(action: 'stop' | 'archive', args: { sessionId: string }, ct
   }
   if (s.archived) return toolDone(`${sessionLabel(s)} is already archived; nothing changed. It can still be read with ${sessionsCall('read', { sessionId: shortId(s.id) })}.`)
   if (action === 'stop' && cardOrTurn(s) === null) return toolDone(`${sessionLabel(s)} is already resting; nothing changed.`)
-  return actedText(action === 'stop' ? await ctx.sessions.stop(ctx.sessionId, s.id) : await ctx.sessions.archive(ctx.sessionId, s.id), verb, s, ctx)
+  if (action === 'stop') return actedText(await ctx.sessions.stop(ctx.sessionId, s.id), verb, s, ctx)
+  const lost = args.worktree ? null : await ctx.sessions.worktreeLosses(s.id)
+  const again = (worktree: WorktreeChoice) => sessionsCall('archive', { sessionId: shortId(s.id), worktree })
+  if (lost) return toolRefusal(verb, `its worktree ${lost}.`, `${again('delete')} deletes them with it, ${again('keep')} leaves the worktree where it is.`)
+  return actedText(await ctx.sessions.archive(ctx.sessionId, s.id, args.worktree), verb, s, ctx)
 }
+
+const worktreeSaid = (end: Extract<ActOutcome, { state: 'done' }>['worktree']): string => (!end ? '' : end.folder === 'deleted' ? ' Its worktree is deleted.' : ` Its worktree stayed: ${end.reason}.`)
 
 function actedText(r: ActOutcome, verb: string, s: { id: string; name: string }, ctx: ToolContext): ToolOutput {
   if (r.state === 'refused') return toolRefusal(verb, 'said' in r ? acrossRefused(r.said, sessionLabel(s)) : r.text)
@@ -80,11 +86,12 @@ function actedText(r: ActOutcome, verb: string, s: { id: string; name: string },
   }
   const who = sessionLabel(r.session)
   if (verb === 'stopped') return toolDone(`Stopped ${who}.`, { next: `${sessionsCall('archive', { sessionId: shortId(r.session.id) })} once you no longer need it.` })
-  return toolDone(`Archived ${who}; it stays readable by its id, though find no longer lists or searches it.${r.note ? ` ${r.note}` : ''}`, { next: `${sessionsCall('read', { sessionId: shortId(r.session.id) })} still reads it.` })
+  return toolDone(`Archived ${who}; it stays readable by its id, though find no longer lists or searches it.${worktreeSaid(r.worktree)}`, { next: `${sessionsCall('read', { sessionId: shortId(r.session.id) })} still reads it.` })
 }
 
 const n = () => z.number().int().min(0)
-const STOP_OR_ARCHIVE = z.object({ sessionId: SESSION_ID })
+const STOP = z.object({ sessionId: SESSION_ID })
+const ARCHIVE = STOP.extend({ worktree: WorktreeChoice.optional().describe('delete or keep its worktree; without it the worktree is deleted, unless unsaved work is in it: then nothing is archived and you are asked') })
 
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
@@ -124,11 +131,11 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     example: { sessionId: '9b3e10f2', effort: 'high' },
     run: (a, ctx) => changeModel(a, ctx),
   }),
-  action({ name: 'stop', summary: 'stop its current turn.', args: STOP_OR_ARCHIVE, example: { sessionId: '9b3e10f2' }, run: (a, ctx) => actOn('stop', a, ctx) }),
+  action({ name: 'stop', summary: 'stop its current turn.', args: STOP, example: { sessionId: '9b3e10f2' }, run: (a, ctx) => actOn('stop', a, ctx) }),
   action({
     name: 'archive',
-    summary: 'move a finished session to the archive.',
-    args: STOP_OR_ARCHIVE,
+    summary: 'archive a finished session.',
+    args: ARCHIVE,
     example: { sessionId: '9b3e10f2' },
     run: (a, ctx) => actOn('archive', a, ctx),
   }),

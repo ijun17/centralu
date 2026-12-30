@@ -164,7 +164,7 @@ With the limited credential: waits for the person's card in the window and runs 
 - `projects.setCommands`
 - `projects.setTrusted`
 - `projects.setWorktreeSetup`
-- `trash.empty`
+- `trash.deleteWorktree`
 - `trash.purge`
 - `trash.purgeRuns`
 - `trash.purgeSubagentSteps`

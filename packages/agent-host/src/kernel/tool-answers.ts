@@ -66,3 +66,17 @@ export function toolOutputOf(r: AppToolResult): ToolOutput {
 export const quittingNow = (centralu = 'Centralu'): string => `${centralu} is restarting or quitting; try again once it is back`
 
 export const NO_AGENT_PICKED = 'No agent is picked yet. Start a session in a project with the agent you want.'
+
+export type Losses = { dirty: boolean; changedFiles: number; more?: boolean; unknown?: boolean; commits?: { count: number; on: 'no_remote' | 'no_branch' } }
+
+export function lossesText(l: Losses): string | null {
+  const uncommitted = uncommittedWork(l)
+  const commits = l.commits ? `has ${counted(l.commits.count, 'commit')} ${l.commits.on === 'no_remote' ? 'that no remote has' : 'on no branch'}` : null
+  const all = [uncommitted, commits].filter(Boolean)
+  return all.length ? all.join(' and ') : null
+}
+
+export function uncommittedWork(state: Losses): string | null {
+  if (state.unknown) return 'may hold uncommitted changes (they could not be read)'
+  return state.dirty ? `holds ${state.changedFiles}${state.more ? '+' : ''} uncommitted file${state.changedFiles === 1 ? '' : 's'}` : null
+}

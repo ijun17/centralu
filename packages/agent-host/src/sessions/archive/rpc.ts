@@ -85,12 +85,9 @@ export const DECLARATIONS: readonly Declaration<ArchiveContext>[] = [
     route: session(),
     handler: async ({ sessionId, upTo }, { archive }) => ack(await archive.trash.purgeSubagentSteps(sessionId, upTo)),
   }),
-  declare('trash.empty', {
+  declare('trash.deleteWorktree', {
     rights: 'asks',
-    route: MERGE,
-    raw: true,
-    handler: async (_p: unknown, { archive }) => {
-      return archive.trash.emptyTrash()
-    },
+    route: session(),
+    handler: async ({ sessionId }, { archive }) => ({ ok: true as const, ...(await archive.trash.deleteWorktree(sessionId)) }),
   }),
 ]

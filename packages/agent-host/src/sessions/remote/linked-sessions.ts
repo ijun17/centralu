@@ -278,18 +278,24 @@ export function linkedSessions(
       })
     },
 
-    async deleteSession(sessionId) {
+    async deleteSession(sessionId, worktree) {
       let starred = false
       const r = await viaSession(sessionId, async () => {
         try {
-          await port.call('agents.deleteSession', { sessionId })
+          const end = await port.call('agents.deleteSession', { sessionId, ...(worktree ? { worktree, deleteWorktree: worktree === 'delete' } : {}) })
+          return { end: RpcMethods['agents.deleteSession'].result.safeParse(end).data ?? null }
         } catch (e) {
           if (!isStarred(e)) throw e
           starred = true
+          return { end: null }
         }
-        return {}
       })
       return starred ? { ok: false, starred: true } : r
+    },
+
+    async worktreeStatus(sessionId) {
+      const r = await viaSession(sessionId, async () => ({ raw: await port.call('agents.worktreeStatus', { sessionId }) }))
+      return (r.ok && RpcMethods['agents.worktreeStatus'].result.safeParse(r.raw).data) || null
     },
 
     machineLinked(machineId) {

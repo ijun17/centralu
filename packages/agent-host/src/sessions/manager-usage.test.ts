@@ -439,13 +439,13 @@ describe('agents.usage: limits and prompt cache figures', () => {
     expect((await history('session')).rows).toEqual([])
   })
 
-  it('emptying the trash takes the usage rows too, also what was counted a moment before', async () => {
+  it('deleting it for good takes the usage rows too, also what was counted a moment before', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     const tokens = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 0 }
     ;(adapter.handleOf(s.id)! as unknown as { emit: (e: NormalizedEvent) => void }).emit({ type: 'usage_update', sessionId: s.id, tokens, request: { inputTokens: 7, cacheReadTokens: 0 } })
     await rpc('agents.deleteSession', { sessionId: s.id })
-    await rpc('trash.empty', {})
+    await rpc('trash.purge', { sessionId: s.id })
     const range = { from: new Date(Date.now() - 86_400_000).toISOString(), to: new Date(Date.now() + 3_600_000).toISOString(), groupBy: 'day', by: 'session' }
     expect(((await rpc('usage.history', range)) as UsageHistory).rows).toEqual([])
     expect(store.usage.buckets(0, Date.now() + 3_600_000)).toEqual([])

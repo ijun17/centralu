@@ -1,4 +1,4 @@
-import type { SessionCards, SessionChildren, SessionHandoff, SessionWorktree } from '../sub-modules.js'
+import type { FolderEnd, SessionCards, SessionChildren, SessionHandoff, SessionWorktree } from '../sub-modules.js'
 import type { SessionRecord } from '../session-record.js'
 import type { RestartPolicy, SessionAppWiring, SessionEvents, SessionProcesses, TurnContinue, TurnInputs } from '../port.js'
 import type { InterruptionWatch } from '../interruption-watch.js'
@@ -6,13 +6,13 @@ import type { MergeChecks } from '../merge-checks.js'
 import { plainQuoted } from '../../kernel/tool-answers.js'
 import {
   atRest,
-  errorMessage,
   type StoredMessage,
   type TrashedRun,
   type SubagentStepsHeld,
   type TrashedSession,
   type TrashedSubagentSteps,
   type ToolName,
+  type WorktreeChoice,
 } from '@cc/protocol'
 import { conversationRemover, SessionPurge, type SessionPurgeHost, type SessionPurgeOwn } from './session-purge.js'
 import { noteSeat } from '../session-facts.js'
@@ -38,7 +38,7 @@ export type SessionTrashOwn = SessionPurgeOwn & {
   readonly record: Pick<SessionRecord, 'closeStream' | 'loadMessages'>
   readonly restartPolicy: Pick<RestartPolicy, 'clearBackgroundHold' | 'deferredRestarts' | 'restartAfterTurn' | 'trustRestartNotice'>
   readonly turnContinue: Pick<TurnContinue, 'forget'>
-  readonly worktree: Pick<SessionWorktree, 'worktreeRecoveryBytes' | 'worktrees'>
+  readonly worktree: Pick<SessionWorktree, 'folders' | 'worktreeRecoveryBytes' | 'worktrees'>
 }
 
 export class SessionTrash {
@@ -53,8 +53,8 @@ export class SessionTrash {
   }
 
   readonly trashing = new Map<string, Promise<void>>()
-  async trashSession(sessionId: string, removeWorktree = false, removeExternal = false): Promise<void> {
-    await this.trashShared(sessionId, removeWorktree, removeExternal)
+  async trashSession(sessionId: string, worktree?: WorktreeChoice, removeExternal = false): Promise<FolderEnd | null> {
+    return (await this.trashShared(sessionId, worktree, removeExternal)).end
   }
 
   keptByStar(sessionId: string): boolean {
@@ -62,28 +62,27 @@ export class SessionTrash {
   }
 
   async trashWithProject(sessionId: string): Promise<void> {
-    await this.trashShared(sessionId, false, false, undefined, 'ignore', true)
+    await this.trashShared(sessionId, undefined, false, undefined, 'ignore', true)
   }
 
   private async trashShared(
     sessionId: string,
-    removeWorktree: boolean,
+    worktree: WorktreeChoice | undefined,
     removeExternal: boolean,
     onlyIf?: () => boolean,
     star: 'refuse' | 'ignore' = 'refuse',
     deleted = false,
-  ): Promise<boolean> {
+  ): Promise<{ moved: boolean; end: FolderEnd | null }> {
     if (this.trashBusy.has(sessionId)) throw rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } })
     const pending = this.trashing.get(sessionId)
     if (pending) {
-      if (onlyIf) return false
-      await pending
-      return false
+      if (!onlyIf) await pending
+      return { moved: false, end: null }
     }
     if (star !== 'ignore' && this.keptByStar(sessionId)) throw new Starred()
     let moved = false
-    const projectId = this.host.meta.get(sessionId)?.projectId
-    const deleting = this.trashSessionOnce(sessionId, removeWorktree, removeExternal, onlyIf, deleted).then((m) => {
+    const folder = this.host.meta.get(sessionId)?.folder
+    const deleting = this.trashSessionOnce(sessionId, removeExternal, onlyIf, deleted).then((m) => {
       moved = m
     })
     this.trashing.set(sessionId, deleting)
@@ -92,12 +91,7 @@ export class SessionTrash {
     } finally {
       this.trashing.delete(sessionId)
     }
-    if (moved && !deleted && projectId) {
-      void this.modules()
-        .projects.deletion.settleAfterArchive(projectId)
-        .catch((e: unknown) => console.error(`[agent-host] the place of an archived session was not settled: ${errorMessage(e)}`))
-    }
-    return moved
+    return { moved, end: moved ? await this.own().worktree.folders.end(folder, worktree) : null }
   }
 
   isQuiet(sessionId: string): boolean {
@@ -107,8 +101,8 @@ export class SessionTrash {
     return !(this.own().processes.resuming.has(sessionId) || this.own().restartPolicy.deferredRestarts.has(sessionId) || this.own().events.line.waits(sessionId))
   }
 
-  trashIfQuiet(sessionId: string, also: () => boolean = () => true, removeExternal = false): Promise<boolean> {
-    return this.trashShared(sessionId, false, removeExternal, () => this.isQuiet(sessionId) && also())
+  async trashIfQuiet(sessionId: string, also: () => boolean = () => true, removeExternal = false): Promise<boolean> {
+    return (await this.trashShared(sessionId, 'keep', removeExternal, () => this.isQuiet(sessionId) && also())).moved
   }
 
   lossesOf(sessionId: string): string[] {
@@ -146,7 +140,6 @@ export class SessionTrash {
 
   private async trashSessionOnce(
     sessionId: string,
-    removeWorktree: boolean,
     removeExternal: boolean,
     onlyIf?: () => boolean,
     deleted = false,
@@ -157,7 +150,7 @@ export class SessionTrash {
       return false
     }
     const { externalId } = m
-    const external = removeExternal && !!externalId && conversationRemover(this.host.adapters, m.tool) !== null
+    const external = removeExternal && !!externalId && !!this.host.adapters.get(m.tool)?.deleteExternalConversation
     if (!onlyIf) await this.own().processes.untilWakeWithdrawn(sessionId, { why: 'deleted' })
     if (onlyIf && !onlyIf()) return false
     const heir = this.own().handoffs.handoffNotes.handoffHeir(sessionId)
@@ -182,7 +175,7 @@ export class SessionTrash {
         projectName: project?.name ?? null,
         projectPath: project?.path ?? null,
         removeExternal: external,
-        removeWorktree: removeWorktree && !!m.worktree,
+        removeWorktree: false,
       })
       this.host.store.trash.keepSharedConversations()
       this.own().apps.appsHub?.sessionGone(sessionId)
@@ -223,10 +216,16 @@ export class SessionTrash {
 
   async listTrash(): Promise<{ sessions: TrashedSession[]; runs: TrashedRun[]; bytes: number; subagentSteps: TrashedSubagentSteps[] }> {
     const projects = new Map(this.host.store.projects.listProjects().map((p) => [p.id, p]))
+    const { folders } = this.own().worktree
+    const folderOf = new Map(this.host.store.sessions.folders().map((s) => [s.id, s.cwd ?? s.worktree]))
+    const users = folders.users()
+    const rows = await this.host.store.trash.listTrash()
+    const removable = new Set([...new Set(rows.map((r) => r.tool))].filter((tool) => conversationRemover(this.host.adapters, tool)))
     const sessions = await Promise.all(
-      (await this.host.store.trash.listTrash()).map(async (r): Promise<TrashedSession> => {
+      rows.map(async (r): Promise<TrashedSession> => {
         const { record } = r
-        const conversationFile = this.purge.conversationFile(r.tool, r.conversation, record.removeExternal)
+        const conversationFile = this.purge.conversationFile(r.tool, r.conversation, record.removeExternal, () => removable.has(r.tool))
+        const made = folders.madeFor(folderOf.get(r.id))
         const live = record.projectId ? projects.get(record.projectId) : undefined
         const seat = noteSeat(record.projectId, r.isAssistant)
         const files =
@@ -242,14 +241,14 @@ export class SessionTrash {
                 id: record.projectId,
                 name: live?.name ?? record.projectName ?? record.projectId,
                 path: live?.path ?? record.projectPath,
-                exists: !!live,
+                exists: !!live || made?.place === true,
               }
             : null,
           deletedAt: r.deletedAt,
           messages: r.messages,
           bytes: r.bytes + files,
           conversationFile,
-          worktree: r.worktree && (await isThere(r.worktree.path)) ? { ...r.worktree, remove: record.removeWorktree } : null,
+          worktree: made && (await isThere(made.checkout)) && !folders.inUse(made, undefined, users) ? { path: made.checkout, branch: r.worktree?.branch ?? '', remove: record.removeWorktree } : null,
         }
       }),
     )
@@ -294,8 +293,10 @@ export class SessionTrash {
     return this.purge.purgeSession(sessionId)
   }
 
-  emptyTrash(): ReturnType<SessionPurge['emptyTrash']> {
-    return this.purge.emptyTrash()
+  async deleteWorktree(sessionId: string): Promise<FolderEnd | null> {
+    const archived = this.host.store.trash.trashedSession(sessionId)
+    if (!archived) throw rpcError(`Not in the session archive: ${sessionId}`, 'session_not_found')
+    return this.own().worktree.folders.end(archived.session.folder, 'delete')
   }
 
   private readonly subagentBusy = new Set<string>()

@@ -57,15 +57,6 @@ describe('one trash operation at a time', () => {
 })
 
 describe('the session archive itself', () => {
-  it('emptying goes on past a failure and says which', async () => {
-    const store = { trash: { trashedNames: () => [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }] }, subagentSteps: { listTrashed: () => [] } } as unknown as Store
-    const trash = trashWith({ store })
-    trash.purge.purgeSession = async (id: string) => {
-      if (id === 'b') throw new Error('the folder is in use')
-    }
-    expect(await trash.emptyTrash()).toEqual({ purged: 2, failed: [{ sessionId: 'b', name: 'B', error: 'the folder is in use' }] })
-  })
-
   it('reading a session that is not in the session archive says so', async () => {
     const trash = trashWith({ store: { trash: { isTrashed: () => false } } as unknown as Store })
     await expect(trash.readTrashed('s', 10)).rejects.toThrow('Not in the session archive: s')
@@ -117,19 +108,18 @@ describe('purging a session for good', () => {
     rmSync(data, { recursive: true, force: true })
   })
 
-  type Opts = { removeExternal?: boolean; externalId?: string | null; held?: boolean; starting?: boolean; worktree?: boolean; adapter?: boolean | 'gone' }
+  type Opts = { removeExternal?: boolean; externalId?: string | null; held?: boolean; starting?: boolean; adapter?: boolean | 'gone' }
   function setup(id: string, o: Opts = {}) {
     const calls: string[] = []
     const deleteExternalConversation = vi.fn(async () => {})
     const session = {
       id, tool: 'claude', externalId: o.externalId === undefined ? 'ext-1' : o.externalId, importedFrom: null, folder: join(data, 'cwd'),
-      worktree: o.worktree ? { path: join(data, 'gone-worktree'), branch: 'b' } : null,
     } as unknown as SessionInfo
     const table = new SessionTable()
     const other = { id: 'other', tool: 'claude', externalId: 'ext-1', importedFrom: null } as SessionInfo
     if (o.held) table.putSession(other)
     if (o.starting) table.starting.set(other.id, { projectId: null, cwd: data, row: other, early: [] })
-    const record = { projectId: null, projectPath: o.worktree ? join(data, 'gone-repo') : null, removeExternal: o.removeExternal ?? false, removeWorktree: o.worktree ?? false }
+    const record = { projectId: null, projectPath: null, removeExternal: o.removeExternal ?? false, removeWorktree: false }
     const host = {
       meta: table.meta,
       starting: table.starting,
@@ -143,7 +133,7 @@ describe('purging a session for good', () => {
     const own = {
       worktree: {
         repaired: Promise.resolve(),
-        root: join(data, 'worktrees'),
+        folders: { end: async () => null, madeFor: () => null, inUse: () => null },
         worktrees: { worktreeCleanup: new Map() },
         stageWorktreeRecoveryRemoval: async () => ({ commit: async () => {}, abort: async () => {} }),
       },
@@ -200,12 +190,5 @@ describe('purging a session for good', () => {
     await expect(trash.purgeSession(id)).resolves.toBeUndefined()
     expect(calls).toContain('rows')
     expect(deleteExternalConversation).not.toHaveBeenCalled()
-  })
-
-  it('is not an error when the worktree it was to remove is already gone', async () => {
-    const id = randomUUID()
-    const { trash, calls } = setup(id, { worktree: true })
-    await expect(trash.purgeSession(id)).resolves.toBeUndefined()
-    expect(calls).toContain('rows')
   })
 })

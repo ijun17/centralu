@@ -125,12 +125,10 @@ describe("a place's apps never run on the machine that holds it (#2932)", () => 
     if (process.platform === 'win32') expect([movable(join(root, 'worktrees', 'places', id)), movable(paths.path.dirname(project.path))]).toEqual([true, false])
   })
 
-  it('never runs the apps of a place an earlier build kept with no record, and removes it, clean, at the next start (#2837)', async () => {
+  it('never runs the apps of a place an earlier build kept with no record (#2837)', async () => {
     const { id, clone } = await placeWithApp()
     store.projects.addProject({ id, path: clone, name: 'board', trusted: true })
     miniapps.externalApps.refresh()
     expect(miniapps.externalApps.list()).toEqual([])
-    await mgr.projects.deletion.settlePlaces([id])
-    expect([files.existsSync(clone), store.projects.listProjects()]).toEqual([false, []])
   }, 30_000 * SLOW)
 })

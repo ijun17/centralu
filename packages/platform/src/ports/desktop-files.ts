@@ -2,7 +2,6 @@ export type NativeOutcome = { supported: boolean; reason?: string }
 
 export interface DesktopFilesPort {
   trash(projectId: string, relPath: string): Promise<NativeOutcome>
-  trashProjectFolder(projectId: string): Promise<NativeOutcome>
   reveal(projectId: string, relPath: string, sessionId?: string): Promise<NativeOutcome>
   revealMessageImage(file: string): Promise<NativeOutcome>
   revealMessageFile(sessionId: string, path: string): Promise<NativeOutcome>

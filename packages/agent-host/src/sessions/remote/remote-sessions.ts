@@ -82,15 +82,16 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
       const r = await reader.interrupt(sessionId, host.address(caller))
       return r.ok ? { state: 'done', session: named(sessionId) } : refused(r)
     },
-    archive: async (_caller, sessionId) => {
+    archive: async (_caller, sessionId, worktree) => {
       const reader = host.reader()
       if (!reader) return { state: 'refused', text: host.noLinks }
       const session = named(sessionId)
-      const r = await reader.deleteSession(sessionId)
+      const r = await reader.deleteSession(sessionId, worktree)
       if (!r.ok) return 'starred' in r ? { state: 'starred' } : refused(r)
       host.remote().archived(sessionId)
-      return { state: 'done', session }
+      return { state: 'done', session, ...(r.end?.folder ? { worktree: { folder: r.end.folder, reason: r.end.reason ?? '' } } : {}) }
     },
+    worktreeStatus: async (sessionId) => host.reader()?.worktreeStatus(sessionId) ?? null,
     updateSettings: async (sessionId, s, hand) => {
       const reader = host.reader()
       if (!reader) return { ok: false, error: host.noLinks }

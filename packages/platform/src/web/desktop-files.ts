@@ -24,7 +24,6 @@ export function desktopFiles(rpc: RpcClient, native?: NativeFiles): DesktopFiles
   const reveal = (locate: () => Located) => onDesktop(native?.reveal, NO_DESKTOP_REVEAL, locate)
   return {
     trash: (projectId, path) => trash(() => rpc.call('fs.resolve', { projectId, path, purpose: 'trash' })),
-    trashProjectFolder: (projectId) => trash(() => rpc.call('fs.resolve', { projectId, path: '.', purpose: 'project' })),
     reveal: (projectId, path, sessionId) =>
       reveal(() => rpc.call('fs.resolve', { projectId, path, purpose: 'reveal', ...(sessionId ? { sessionId } : {}) })),
     revealMessageImage: (path) => reveal(() => Promise.resolve({ path })),

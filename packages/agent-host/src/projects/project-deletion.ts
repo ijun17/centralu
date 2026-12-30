@@ -2,7 +2,8 @@ import type { ProjectFiles } from './workspace/port.js'
 import type { SessionCore } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage } from '@cc/protocol'
-import { realFoldersInUse, settlePlace, sweepUnfinishedPlaces, whileHeld, type Settled, type SettleHost } from './places.js'
+import { removeData } from '../dev-services/data-folder.js'
+import { asideFolder, goneFolder, sweepUnfinishedPlaces, whileHeld } from './places.js'
 import { realOs } from '../os/real.js'
 import { TrashRefused, trashFolder } from '../os/trash.js'
 import { isHeld } from '../os/held.js'
@@ -11,7 +12,6 @@ import { trashKind } from '../os.js'
 export type FolderTrashed = { folder: 'trashed' } | { folder: 'stayed'; reason: string }
 
 export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & {
-  readonly starting: SettleHost['starting']
   trashWithProject: (sessionId: string) => Promise<void>
   forgetProjectApps: (projectId: string) => void
   readonly worktreeRoot: string
@@ -25,8 +25,8 @@ export class ProjectDeletion {
   ) {}
 
   async trashFolder(path: string): Promise<FolderTrashed> {
-    const tried = await whileHeld(() => this.trash(path), () => true, this.stopping.signal)
-    const result: FolderTrashed = !tried ? { folder: 'stayed', reason: 'Centralu was stopping' } : tried.moved ? { folder: 'trashed' } : { folder: 'stayed', reason: whyItStayed(tried.error) }
+    const tried = await whileHeld(() => this.trash(path), this.stopping.signal)
+    const result: FolderTrashed = !tried ? { folder: 'stayed', reason: STOPPING } : tried.moved ? { folder: 'trashed' } : { folder: 'stayed', reason: whyItStayed(tried.error) }
     console.error(result.folder === 'trashed' ? `[projects] moved ${path} to the operating system's bin, as its project's delete asked` : `[projects] ${path} stays: its project's delete asked to move it to the operating system's bin, but ${result.reason}`)
     return result
   }
@@ -45,65 +45,54 @@ export class ProjectDeletion {
     this.projects.files.forgetProject(projectId, root)
   }
 
-  private readonly settling = new Map<string, Promise<Settled>>()
+  async moveAside(id: string, path: string, lost: (aside: string) => Promise<string | null>): Promise<void> {
+    const [aside, gone] = [asideFolder(this.host, id), goneFolder(this.host, id)]
+    const { files, paths } = realOs()
+    await files.promises.mkdir(paths.path.dirname(gone), { recursive: true })
+    const tried = await whileHeld(() => files.promises.rename(path, aside), this.stopping.signal)
+    if (!tried?.moved) throw new Error(tried ? whyItStayed(tried.error) : STOPPING)
+    try {
+      const why = await lost(aside)
+      if (why) throw new Error(why)
+      await files.promises.rename(aside, gone)
+    } catch (e) {
+      const back = await this.putBack(id, path).then(() => '', (cause: unknown) => `; ${errorMessage(cause)}`)
+      throw new Error(whyItStayed(e) + back)
+    }
+    void removeData(gone).catch((e: unknown) => console.error(`[projects] the rest of ${gone} goes at the next start: ${errorMessage(e)}`))
+  }
 
-  private readonly kept = new Set<string>()
+  async putBack(id: string, path: string): Promise<boolean> {
+    const aside = asideFolder(this.host, id)
+    const { files } = realOs()
+    if (!files.existsSync(aside)) return false
+    await files.promises.rename(aside, path).catch(() => {
+      throw new Error(`its files are at ${aside}, as they could not be moved back`)
+    })
+    return true
+  }
+
+  removePlace(id: string, aside: () => Promise<void>): Promise<void> {
+    return this.projects.files.releaseWatchers(id, async () => {
+      await aside()
+      await this.deleteProject(id)
+    })
+  }
 
   private swept: Promise<void> = Promise.resolve()
 
-  sweepUnfinishedPlaces(): void {
-    this.swept = this.inRound(() => sweepUnfinishedPlaces(this.host, this.stopping.signal)).catch((e: unknown) => console.error(`[projects] what an earlier host left of its places was not removed: ${errorMessage(e)}`))
-  }
-
-  settlePlace(projectId: string, inUse?: readonly string[]): Promise<Settled> {
-    const under = this.settling.get(projectId)
-    if (under) return under
-    const run = this.swept
-      .then(() => this.stopping.signal.aborted ? 'left' : settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.projects.files.releaseWatchers(id, during), stopping: this.stopping.signal }, projectId, inUse))
-      .then((settled) => {
-        if (settled === 'kept') this.kept.add(projectId)
-        else this.kept.delete(projectId)
-        return settled
-      })
-      .finally(() => this.settling.delete(projectId))
-    this.settling.set(projectId, run)
-    return run
-  }
-
-  async settleAfterArchive(projectId: string): Promise<void> {
-    await this.settleEach([projectId, ...[...this.kept].filter((id) => id !== projectId)])
-  }
-
-  settlePlaces(projectIds: readonly string[]): Promise<void> {
-    return this.inRound(async () => {
-      await this.swept
-      if (this.stopping.signal.aborted) return
-      await this.settleEach(projectIds, await realFoldersInUse(this.host))
-    })
-  }
-
-  private readonly rounds = new Set<Promise<void>>()
-
   private readonly stopping = new AbortController()
+
+  sweepUnfinishedPlaces(): void {
+    this.swept = sweepUnfinishedPlaces(this.host, (id) => this.deleteProject(id), this.stopping.signal).catch((e: unknown) => console.error(`[projects] what an earlier host left of its places was not removed: ${errorMessage(e)}`))
+  }
 
   async stop(): Promise<void> {
     this.stopping.abort()
-    await Promise.allSettled([...this.rounds])
-  }
-
-  private settleEach(ids: readonly string[], inUse?: readonly string[]): Promise<void> {
-    return this.inRound(async () => {
-      for (const id of ids) {
-        await this.settlePlace(id, inUse).catch((e: unknown) => console.error(`[projects] the place ${id} was not settled: ${errorMessage(e)}`))
-      }
-    })
-  }
-
-  private inRound(work: () => Promise<void>): Promise<void> {
-    const round = work().finally(() => this.rounds.delete(round))
-    this.rounds.add(round)
-    return round
+    await this.swept
   }
 }
+
+const STOPPING = 'Centralu was stopping'
 
 const whyItStayed = (error: unknown): string => (error instanceof TrashRefused ? error.message : isHeld(error) ? 'a program or an open file there still holds it' : errorMessage(error))
