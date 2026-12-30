@@ -1,0 +1,4 @@
+{
+  "bytes": 300,
+  "reason": "Which side of a held link has to be updated (#3337, #3355): the one rule for it, read by Settings too, and one field for the oldest version on a side and on a host build. Measured 2,030,585 B, 215 B over the ceiling of 2,030,370 B and 308 B over main (Windows production build). No dependency; lazy loading would not lower the total, which counts every chunk."
+}
