@@ -191,6 +191,12 @@ describe('the version prompt (#82)', () => {
     expect(p.text).toBe('This computer runs Centralu 0.1.0-beta.12, older than 0.1.0-beta.250, the oldest Box works with. They cannot connect until this computer is updated.')
   })
 
+  it('a window of another build than its host takes the oldest version from the host, not its own', () => {
+    const hub = { version: '0.1.0-beta.300', protocolVersion: 1, dev: false, oldest: '0.1.0-beta.250' }
+    const p = versionPrompt(machine({ status: 'versions_differ', versions: versions({ hub, remote: { version: '0.1.0-beta.200', protocolVersion: 1, dev: false }, compatible: false }) }))!
+    expect(p.text).toBe('Box runs Centralu 0.1.0-beta.200, older than 0.1.0-beta.250, the oldest this computer works with. They cannot connect until Box is updated.')
+  })
+
   it('a connected link on one protocol is offered the update, not held for it (#689)', () => {
     const p = versionPrompt(machine({ status: 'connected', versions: versions({}) }))!
     expect(p).toMatchObject({ held: false, older: 'remote', updateHere: true })

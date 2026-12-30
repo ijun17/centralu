@@ -48,7 +48,8 @@ export type MachineVersions = z.infer<typeof MachineVersions>
 
 export function versionHold({ hub, remote }: Pick<MachineVersions, 'hub' | 'remote'>): { side: 'hub' | 'remote'; minimum: string | null } | null {
   if (hub.protocolVersion !== remote.protocolVersion) return { side: hub.protocolVersion < remote.protocolVersion ? 'hub' : 'remote', minimum: null }
-  if (!isSupportedVersion(remote.version)) return { side: 'remote', minimum: MIN_SUPPORTED_VERSION }
+  const oldest = hub.oldest ?? MIN_SUPPORTED_VERSION
+  if (!isSupportedVersion(remote.version, oldest)) return { side: 'remote', minimum: oldest }
   return remote.oldest && !isSupportedVersion(hub.version, remote.oldest) ? { side: 'hub', minimum: remote.oldest } : null
 }
 
