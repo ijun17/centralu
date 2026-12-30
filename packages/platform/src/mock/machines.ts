@@ -112,7 +112,6 @@ export class MachinesMock {
     setAutoReconnect: async ({ machineId, autoReconnect }) => this.machineRow(machineId, { autoReconnect }),
     acceptVersions: async ({ machineId }) => {
       const v = this.machinesList.find((m) => m.id === machineId)?.versions
-      if (v && !v.compatible) throw mockError(`${machineId} runs a version this computer cannot work with. Update it first.`)
       return this.machineRow(machineId, { status: 'connected', error: null, versions: v ? { ...v, accepted: true } : null })
     },
     install: async ({ machineId }) => this.mockInstall(machineId, 'install'),
