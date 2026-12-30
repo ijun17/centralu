@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { closingFiles, type MailItem } from '@cc/protocol/client'
 import { needsAnswer, takesDone, type SessionSummary } from '@cc/core'
 import { mailBubble } from '../../components/bubble.js'
@@ -18,9 +18,8 @@ import { MailFiles } from '../session/MailFiles.js'
 import { MailSecrets } from '../session/SecretMark.js'
 import { Markdown } from '../session/Markdown.js'
 import { MailChoices, answerIn } from './MailChoices.js'
-import { ApprovalCard } from '../approval/ApprovalCard.js'
-import { QuestionCard } from '../approval/QuestionCard.js'
-import { RowsSettled } from '../approval/RowApproval.js'
+import { ProposalCard } from '../approval/ProposalCard.js'
+import { RequestCards } from '../approval/RequestCards.js'
 import { LastAnswer } from '../session/LastAnswer.js'
 import { MailReports } from '../reports/ReplyReports.js'
 import { usePartyName } from './PartyName.js'
@@ -134,6 +133,7 @@ function Thread({ scroller, shows: { mail: m, about, thread }, session, ownRow }
             ),
           )}
           {about && session && <SessionAsk session={session} />}
+          {about?.proposal && <ProposalCard proposal={about.proposal} />}
         </div>
       </div>
       <div ref={fade.top} className="cc-edge-fade-top" style={{ height: EDGE_FADE_PX }} aria-hidden />
@@ -145,13 +145,9 @@ function Thread({ scroller, shows: { mail: m, about, thread }, session, ownRow }
 const needsCard = (session: SessionSummary | undefined): boolean => session !== undefined && needsAnswer(session)
 
 function SessionAsk({ session: { id, pendingApproval: approval, pendingQuestions: questions } }: { session: SessionSummary }) {
-  const settled = useContext(RowsSettled)
   return (
     <>
-      {approval && <ApprovalCard key={approval.requestId} sessionId={id} requestId={approval.requestId} detail={approval.detail} settled={settled} />}
-      {questions.map((q) => (
-        <QuestionCard key={q.requestId} sessionId={id} requestId={q.requestId} questions={q.questions} />
-      ))}
+      <RequestCards sessionId={id} approval={approval} questions={questions} />
       {!approval && questions.length === 0 && <LastAnswer sessionId={id} />}
     </>
   )

@@ -70,6 +70,7 @@ function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number; hit:
     syncSticky: () => {},
     scheduleStickyOverlap: { current: () => {} },
     pending: null,
+    proposals: 0,
     working: false,
   })
   useLayoutEffect(() => void painted.push({ top: scroller.scrollTop, settling: view.settling }))
