@@ -1,5 +1,5 @@
-import type { UsageHistoryReadings, UsageProvider, UsageSnapshot, UsageWindow } from '@cc/protocol/client'
-import { formatDuration } from '../../app/format.js'
+import type { LimitResets, UsageHistoryReadings, UsageProvider, UsageSnapshot, UsageWindow } from '@cc/protocol/client'
+import { formatDay, formatDuration } from '../../app/format.js'
 
 export function weeklyWindow(windows: readonly UsageWindow[]): UsageWindow | null {
   const weekly = windows.filter(isWeekly)
@@ -42,6 +42,12 @@ export function resetText(resetsAt: string | null, now: number): string {
   if (!Number.isFinite(ms)) return 'reset time unknown'
   if (ms <= 0) return 'resets soon'
   return `resets in ${formatDuration(ms, { coarse: true })}`
+}
+
+export function limitResetsText({ left, nextExpiresAt }: LimitResets, now: number): string {
+  if (left === 0) return 'No limit resets left'
+  const count = `${left} limit reset${left === 1 ? '' : 's'} left`
+  return nextExpiresAt ? `${count} · ${left === 1 ? 'expires' : 'next expires'} ${formatDay(Date.parse(nextExpiresAt), now)}` : count
 }
 
 export function usageTone(percent: number): string {

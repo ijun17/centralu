@@ -7,6 +7,7 @@ export const ToolDescriptor = z.object({
   mark: z.string(),
   install: z.string(),
   login: z.string(),
+  limitResetsPage: z.object({ name: z.string(), url: z.string() }).optional(),
 })
 export type ToolDescriptor = z.infer<typeof ToolDescriptor>
 
