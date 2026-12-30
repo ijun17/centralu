@@ -42,7 +42,7 @@ export function readBundleBase(dir) {
     if (!isObject(v) || !Number.isInteger(v.bytes) || v.bytes <= 0 || !Array.isArray(v.declared)) {
       return { missing: `main's record ${file} is not a bundle record: ${JSON.stringify(v)}` }
     }
-    return { record: { bytes: v.bytes, sha: typeof v.sha === 'string' ? v.sha : null, declared: v.declared.map(String), measured: v.measured === true } }
+    return { record: { bytes: v.bytes, sha: typeof v.sha === 'string' ? v.sha : null, declared: v.declared.map(String) } }
   }
   const why = join(dir, 'missing.txt')
   return { missing: existsSync(why) ? readFileSync(why, 'utf8').trim() : null }
@@ -71,7 +71,7 @@ export function judgeBundle({ bytes, base, declarations, required, allowance = B
   const record = base?.record
   if (!record) {
     const why = base?.missing ?? "no record of main's bundle was fetched"
-    if (required) problems.push(`Centralu's JS (${bytes} B) could not be compared with main's: ${why}. Run the job again once main's verify job has uploaded its bundle-size record.`)
+    if (required) problems.push(`Centralu's JS (${bytes} B) could not be compared with main's: ${why}. Merge main if this change stands on an old one; otherwise run the job again.`)
     else notes.push(`Centralu's JS is ${bytes} B; not compared with main's here (${why}). CI's verify job compares it.`)
     return { ok: problems.length === 0, notes, problems }
   }
@@ -79,7 +79,7 @@ export function judgeBundle({ bytes, base, declarations, required, allowance = B
   const fresh = declarations.filter((d) => !listed.has(d.name))
   const limit = record.bytes + allowance + sum(fresh)
   const grew = bytes - record.bytes
-  const against = `main's ${record.bytes} B${record.sha ? ` (${record.sha.slice(0, 8)}${record.measured ? ', measured here' : ''})` : ''}`
+  const against = `main's ${record.bytes} B${record.sha ? ` (${record.sha.slice(0, 8)})` : ''}`
   const allowed = `${kb(allowance)}${fresh.length ? ` plus ${kb(sum(fresh))} declared (${fresh.map((d) => d.name).join(', ')})` : ''}`
   const change = `${grew >= 0 ? '+' : ''}${grew} B against ${against}`
   if (bytes > limit) problems.push(`Centralu's JS is ${bytes} B, ${change}: more than the ${allowed} a change may add. ${howTo(wholeKb(bytes - limit))}`)

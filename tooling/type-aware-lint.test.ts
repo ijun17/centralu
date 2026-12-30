@@ -103,7 +103,6 @@ describe('type-aware lint (#1339)', () => {
     expect(job).toMatch(/fetch-depth: 0/)
     expect(job).toMatch(/filter: blob:none/)
     expect(job).toMatch(/CC_LINT_BASE: origin\/main/)
-    expect(readFileSync(join(ROOT, '.github/scripts/bundle-base.mjs'), 'utf8')).toMatch(/--is-shallow-repository/)
   })
 
   it('runs ESLint on two threads, and on one where two programs crowd the memory and the heap was raised at the start', () => {
