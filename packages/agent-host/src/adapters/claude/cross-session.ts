@@ -9,6 +9,7 @@ export function withoutCrossSessionMessaging<T extends Omit<Options, 'settings'>
   return {
     ...options,
     settings: { ...options.settings, crossSessionInbound: 'refuse' as const },
+    settingsDelivery: 'argv' as const,
     disallowedTools: [...new Set([...(options.disallowedTools ?? []), 'ListAgents', 'ListPeers'])],
     env,
   }

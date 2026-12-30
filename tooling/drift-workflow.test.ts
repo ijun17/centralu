@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseDocument } from 'yaml'
 
 const WORKFLOW = '.github/workflows/drift.yml'
@@ -55,6 +59,19 @@ describe('the checks target the latest published surfaces, not the pins', () => 
 
   it('the claude check installs at @latest', () => {
     expect(drift).toContain("process.argv[2] ?? 'latest'")
+  })
+
+  it('the claude check starts npm on every OS, npm being npm.cmd on Windows', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cc drift '))
+    try {
+      writeFileSync(join(dir, 'npm.cmd'), '@echo npm was started 1>&2\r\n@exit /b 3\r\n')
+      writeFileSync(join(dir, 'npm'), '#!/bin/sh\necho npm was started >&2\nexit 3\n', { mode: 0o755 })
+      const env = { PATH: dir, ComSpec: process.env.ComSpec, TMPDIR: dir, TEMP: dir, TMP: dir }
+      const r = spawnSync(process.execPath, [fileURLToPath(at('scripts/claude-sdk-drift.mjs'))], { env, encoding: 'utf8' })
+      expect(r.stderr).toContain('npm was started')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('the claude check watches the package agent-host actually depends on', () => {

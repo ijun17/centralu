@@ -35,7 +35,8 @@ export const CENTRALU_SCENARIOS: readonly CentraluScenario[] = [
     helpers: [],
     otherProject: true,
     trusted: true,
-    turns: ['Call the Centralu sessions tool once, with action start, to start an agent in the project {other} with the task: Reply with exactly: pong . Call no other tool. Then tell me in one sentence what the call answered.'],
+    turns: ['Call the Centralu sessions tool once, with action create, to start an agent in the project {other} with the task: Reply with exactly: pong . Call no other tool. Then tell me in one sentence what the call answered.'],
+    script: { calls: [{ tool: 'sessions', args: { action: 'create', args: { project: '{other}', task: 'Reply with exactly: pong' } } }], says: 'It was not started.' },
   },
   {
     name: 'centralu-read',

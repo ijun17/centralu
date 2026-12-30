@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { PassThrough, Readable, type Writable } from 'node:stream'
-import { KILL_GRACE_MS, hasProcessGroups, killTree, noteGroups, stopGroup, stopTree, type KillOs, type NotedGroups } from '../os/kill-tree.js'
+import { KILL_GRACE_MS, groupsChanged, hasProcessGroups, killTree, noteGroups, stopGroup, stopTree, type KillOs, type NotedGroups } from '../os/kill-tree.js'
 import { killHandle, spawnGrouped, sweepLeftovers, tracked, type GroupedChild } from '../dev-services/grouped-child.js'
 import { ExitAfterDrain } from '../exit-after-drain.js'
 import { Tail } from '../kernel/stream-text.js'
@@ -127,7 +127,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
         this.groups = groups
         if (groups.size === 0) this.stopGroupClock()
         else if (!this.groupClock) {
-          this.groupClock = setInterval(() => void this.noteTree(), GROUP_CHECK_MS)
+          this.groupClock = setInterval(() => void (groupsChanged(this.groups) && this.noteTree()), GROUP_CHECK_MS)
           this.groupClock.unref?.()
         }
       })

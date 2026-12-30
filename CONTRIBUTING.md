@@ -424,7 +424,10 @@ inherits PATH from your terminal, so it will never reproduce that class of bug.
   cites the recording that shows it; a value copied into a fake is not evidence (#2031).
 - **A new recording needs three places:** its adapter's `<tool>/replay.test.ts`, an entry in `REPLAYS` or a reason in
   `NOT_PLAYED`, and a reader of its frames in `HELD` (`e2e/fixtures/replay-scenarios.ts`).
-- **On a CLI bump**, run `pnpm frames:canary <tool>` and re-record what it names. Before an SDK or CLI upgrade, run
+- **Codex is recorded with a scripted model only** (`script` or `provider` on its scenario): a recording run never copies
+  a sign-in, since a run killed in between could sign the person out (#2840).
+- **On a CLI bump**, run `pnpm frames:canary claude` and re-record what it names (Codex's canary scenarios have no script
+  yet, so they cannot be recorded). Before an SDK or CLI upgrade, run
   `pnpm codex:bindings --check`, `pnpm drift:claude`, `pnpm drift:acp-schema` and `pnpm drift:opencode-usage`, and the
   live probes `packages/agent-host/scripts/probe-resume-cache.mts` and `probe-cross-session.mts`; only the weekly
   `pnpm drift:surface` runs by itself.

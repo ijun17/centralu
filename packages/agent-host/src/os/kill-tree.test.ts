@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { STOP_LIST_MS, STOP_READS_MS } from './stop-bounds.js'
-import { CLOCK_TICK_MS, taskkillTree, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
+import { CLOCK_TICK_MS, groupsChanged, taskkillTree, type WinProcRow, collectAllOrphansWindows, collectOrphansWindows, killTargets, leftoverOs, ownGroupPids, killTree, notedGroups, orphansOf, parsePs, parseWinProcs, pidAlive, stopGroup, stopTree, stopTreeWindows, stopTreesWindows, stopsSettled, survivorTargets, type KillOs } from './kill-tree.js'
 import type { TableReader } from './process-table.js'
 import { useOwnPidNoInventedRowHas } from './own-pid.test-helpers.js'
 import { alive as isAlive, cleanUp, plantTreeScript, settle, treePids } from '../dev-services/process-tree.test-helpers.js'
@@ -788,6 +788,21 @@ describe('leftovers of an ended process on Windows', () => {
     expect(await collectOrphansWindows(root, os)).toEqual([200])
     expect(logged.mock.calls.map((c) => String(c[0]))).toEqual([expect.stringMatching(/process 100 ran from 1000 to 5000.*left alone: 300 \(created 5100\), 400 \(created 999\)/)])
     logged.mockRestore()
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('groupsChanged', () => {
+  it('says so when a group is gone, also when its number now belongs to a program that leads no group', () => {
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+    const leader = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true })
+    try {
+      expect(groupsChanged(new Map([[leader.pid!, { left: false }]]))).toBe(false)
+      expect(groupsChanged(new Map([[leader.pid!, { left: true }]]))).toBe(false)
+      expect(groupsChanged(new Map([[child.pid!, { left: false }]]))).toBe(true)
+    } finally {
+      child.kill('SIGKILL')
+      leader.kill('SIGKILL')
+    }
   })
 })
 

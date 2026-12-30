@@ -1,24 +1,26 @@
 #!/usr/bin/env -S npx tsx
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { removeDir, temporaryClaudeConfig, temporaryCodexHome } from './frames-record-kit.mts'
+import { claudeOnTheRealFolder, removeClaudeConversations, removeDir, scriptedApi, temporaryCodexHome } from './frames-record-kit.mts'
 import { scrub } from './frames-scrub.mts'
 import { PROTOCOL_VERSION } from '../packages/protocol/src/envelope.js'
 import { CENTRALU_SCENARIOS } from '../packages/agent-host/src/adapters/codex/centralu-scenarios.test-helpers.js'
+import { ClaudeAdapter } from '../packages/agent-host/src/adapters/claude/index.js'
+import { CodexAdapter } from '../packages/agent-host/src/adapters/codex/index.js'
+import { runGit } from '../packages/agent-host/src/dev-services/git-exec.js'
 import { CLAUDE_CENTRALU_SCENARIOS } from '../packages/agent-host/src/adapters/claude/centralu-scenarios.test-helpers.js'
-import type { HostScenario } from '../packages/agent-host/src/adapters/frames/host-scenario.test-helpers.js'
 import { keepingPowerShellCacheAtHome } from '../tooling/host-process.test-helpers.js'
-import { SCRIPT_HOST_ENV } from '../packages/agent-host/scripts/host-client.mjs'
+import { SCRIPT_HOST_ARGS, SCRIPT_HOST_ENV } from '../packages/agent-host/scripts/host-client.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const ADAPTERS = join(ROOT, 'packages/agent-host/src/adapters')
 
 const TOOLS = {
-  codex: { prefix: 'codex', model: 'gpt-5.6-luna', effort: 'low' as string | undefined, scenarios: CENTRALU_SCENARIOS as readonly HostScenario[] },
+  codex: { prefix: 'codex', model: 'gpt-5.6-luna', effort: 'low' as string | undefined, scenarios: CENTRALU_SCENARIOS.filter((s) => s.script) },
   claude: { prefix: 'claude-code', model: 'haiku', effort: undefined as string | undefined, scenarios: CLAUDE_CENTRALU_SCENARIOS },
 }
 
@@ -91,10 +93,10 @@ class Window {
   }
 }
 
-function startHost(data: string, home: string, raw: string, token: string, started: (child: ChildProcess) => void): Promise<{ child: ChildProcess; port: number }> {
-  const child = spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'packages/agent-host/src/main.ts'), '--port', '0', '--db', join(data, 'store.db'), '--watch-parent'], {
+function startHost(data: string, home: Record<string, string>, raw: string, token: string, started: (child: ChildProcess) => void): Promise<{ child: ChildProcess; port: number }> {
+  const child = spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'packages/agent-host/src/main.ts'), ...SCRIPT_HOST_ARGS, '--port', '0', '--db', join(data, 'store.db'), '--watch-parent'], {
     cwd: ROOT,
-    env: keepingPowerShellCacheAtHome({ ...process.env, ...SCRIPT_HOST_ENV, CC_DATA_DIR: data, CC_RECORD_FRAMES: raw, HOME: home, USERPROFILE: home, CC_HOST_TOKEN_ON_STDIN: '1' }),
+    env: keepingPowerShellCacheAtHome({ ...process.env, ...SCRIPT_HOST_ENV, CC_DATA_DIR: data, CC_RECORD_FRAMES: raw, ...home, CC_HOST_TOKEN_ON_STDIN: '1' }),
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   started(child)
@@ -125,40 +127,53 @@ async function main(): Promise<number> {
   const toolName = args[0] === 'claude' || args[0] === 'codex' ? (args.shift() as 'claude' | 'codex') : 'codex'
   const tool = TOOLS[toolName]
   const chosen = tool.scenarios.filter((s) => args.length === 0 || args.includes(s.name))
+  const unknown = args.filter((n) => !chosen.some((s) => s.name === n))
+  if (unknown.length > 0) {
+    console.error(`[record] no scenario for ${toolName} named ${unknown.join(', ')}`)
+    return 2
+  }
   let failed = 0
   const data = mkdtempSync(join(tmpdir(), 'frames-data-'))
-  let config: { finish(): void } = { finish() {} }
   let host: ChildProcess | null = null
   const open_: string[] = []
-  const stop = () => {
+  const clear = async () => {
+    for (const dir of open_.splice(0)) {
+      if (toolName === 'claude') await removeClaudeConversations(dir)
+      await removeDir(dir)
+    }
+  }
+  const stop = async () => {
     host?.kill('SIGKILL')
-    config.finish()
-    for (const dir of [...open_, data]) rmSync(dir, { recursive: true, force: true })
+    await clear()
+    await removeDir(data)
     process.exit(130)
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
-    config = toolName === 'claude' ? temporaryClaudeConfig(data) : temporaryCodexHome(data)
+    if (toolName === 'claude') claudeOnTheRealFolder()
     for (const scenario of chosen) {
       const folder = realpathSync(mkdtempSync(join(tmpdir(), `frames-record-${scenario.name}-`)))
       const raw = keepRaw ? join(keepRaw, scenario.name) : mkdtempSync(join(tmpdir(), 'frames-raw-'))
       mkdirSync(raw, { recursive: true })
-      open_.push(folder, raw)
+      open_.push(folder, ...(keepRaw ? [] : [raw]))
+      const other = scenario.otherProject ? realpathSync(mkdtempSync(join(tmpdir(), 'frames-record-other-'))) : null
+      if (other) open_.push(other)
+      const said = (text: string) => (other ? text.replaceAll('{other}', basename(other)) : text)
+      const api = scenario.script ? await scriptedApi(scenario.script, said) : null
+      if (api) temporaryCodexHome(data, api.url)
       const window = new Window()
       try {
         const token = randomBytes(24).toString('hex')
         const home = join(data, 'home')
         mkdirSync(home, { recursive: true })
-        const started = await startHost(data, home, raw, token, (child) => (host = child))
+        const started = await startHost(data, toolName === 'claude' ? {} : { HOME: home, USERPROFILE: home }, raw, token, (child) => (host = child))
         await window.open(started.port, token)
         const project = await window.rpc<{ id: string }>('projects.add', { path: folder })
         window.expected = scenario.cards ?? []
         if (scenario.trusted) await window.rpc('projects.setTrusted', { projectId: project.id, trusted: true })
         let otherProject: { id: string } | null = null
-        const other = scenario.otherProject ? realpathSync(mkdtempSync(join(tmpdir(), 'frames-record-other-'))) : null
         if (other) {
-          open_.push(other)
           otherProject = await window.rpc<{ id: string }>('projects.add', { path: other })
         }
         const open = async (prompt: string, where?: { projectId: string; cwd: string }): Promise<string> => {
@@ -173,7 +188,6 @@ async function main(): Promise<number> {
           const e = await done
           if (e.type === 'error') throw new Error(`the turn "${text.slice(0, 30)}" failed: ${JSON.stringify(e.error)}`)
         }
-        const said = (text: string) => (other ? text.replaceAll('{other}', basename(other)) : text)
         for (const helper of scenario.helpers) await open(helper)
         if (scenario.otherSession && other && otherProject) await open(scenario.otherSession, { projectId: otherProject.id, cwd: other })
         const main = await open(said(scenario.turns[0]!))
@@ -183,8 +197,8 @@ async function main(): Promise<number> {
         if (window.unexpected.length) throw new Error(`the host raised cards the scenario does not expect (refused): ${window.unexpected.join(', ')}`)
         const files = readdirSync(raw).filter((n) => n.startsWith(`${main}.`)).sort((a, b) => Number(a.split('.').at(-2)) - Number(b.split('.').at(-2)))
         const frames = files.flatMap((f) => readFileSync(join(raw, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)))
-        const adapter = await import(`../packages/agent-host/src/adapters/${toolName}/index.js`).then((m) => (toolName === 'claude' ? new m.ClaudeAdapter() : new m.CodexAdapter()) as { installedVersion?(): Promise<string | undefined> })
-        const version = (await adapter.installedVersion?.()) ?? 'unknown'
+        const adapter = toolName === 'claude' ? new ClaudeAdapter() : new CodexAdapter({ git: runGit })
+        const version = (await adapter.installedVersion()) ?? 'unknown'
         const dir = join(ADAPTERS, toolName, 'recordings', `${tool.prefix}-${version.replace(/^codex-cli /, '').split(/[-\s]/)[0]}`)
         mkdirSync(dir, { recursive: true })
         const header = { header: { tool: toolName, version, scenario: scenario.name, protocolVersion: 1, os: process.platform, recorded: new Date().toISOString().slice(0, 10), host: true } }
@@ -195,17 +209,14 @@ async function main(): Promise<number> {
         console.error(`[record] ${toolName} ${scenario.name}: ${(e as Error).message}`)
       } finally {
         window.close()
+        api?.close()
         host?.kill('SIGTERM')
         await new Promise((r) => setTimeout(r, 1500))
         host?.kill('SIGKILL')
-        await removeDir(folder)
-        for (const dir of open_.splice(2)) await removeDir(dir)
-        open_.length = 0
-        if (!keepRaw) await removeDir(raw)
+        await clear()
       }
     }
   } finally {
-    config.finish()
     await removeDir(data)
   }
   return failed ? 1 : 0
