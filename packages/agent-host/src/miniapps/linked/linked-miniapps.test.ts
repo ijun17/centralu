@@ -203,18 +203,41 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     expect(text(again)).toContain('released')
   })
 
-  it('answers a run_status lookup the machine drops or never answers that the run cannot be looked up, never with the link error (#2940)', async () => {
-    const answer = { apps: [{ projectId: 'p', project: 'remote-project', appId: 'board', name: 'Board', description: '', root: true, tools: null }] }
-    const linked = new LinkedMiniapps()
+  const board = { projectId: 'm1.p', appId: 'board' }
+  const offered = { apps: [{ projectId: 'p', project: 'shop', appId: 'board', name: 'Board', description: '', root: true, tools: null }] }
+  it.each([
+    { what: 'does not answer in time', fails: { data: { reason: 'no_answer', within: 4000 } }, why: 'did not answer within 4 seconds', again: 'Try again in a moment.', lost: 'Box could not be asked just now (did not answer within 4 seconds)', then: 'Do not call it again: ' },
+    { what: 'refuses', fails: { message: 'Too many calls at once; try again shortly' }, why: 'Too many calls at once; try again shortly', again: 'Try again in a moment.', lost: 'Box could not be asked just now (Too many calls at once; try again shortly)', then: 'Do not call it again: ' },
+    { what: 'loses its link', fails: { data: { reason: 'dropped' } }, why: 'its link dropped before it answered', again: 'Try again once its link is back.', lost: 'The link to Box was lost during the call', then: 'Do not call it again: once the link is back, ' },
+  ])('says of a connected computer that $what just that, for the list, a look-up and a call, and never that a run has finished (#2940, #3474)', async ({ fails, why, again, lost, then }) => {
+    let silentAfter = 1
     const call = async (method: string) => {
-      if (method === 'apps') return answer
-      throw new Error('The machine did not answer host.appCall in time')
+      if (silentAfter-- > 0) return method === 'apps' ? offered : { runId: 'run_1', status: 'running', result: null, error: null, durationMs: 0 }
+      throw Object.assign(new Error('The machine did not answer'), { code: 'internal', ...fails })
     }
-    linked.peers.set({ machines: () => [{ id: 'm1', name: 'Remote box', reachable: true, answers: true, gives: true, call }], startedBy: () => null })
+    const linked = new LinkedMiniapps()
+    linked.peers.set({ machines: () => [{ id: 'm1', name: 'Box', reachable: true, answers: true, gives: true, call }], startedBy: () => null })
     await linked.refresh(H1)
-    expect(await linked.runStatus(H1, { projectId: 'm1.p', appId: 'board' }, 'run_1')).toEqual({
-      notLookedUp: 'Remote box is not reachable right now, so run run_1 cannot be looked up; it has not been reported finished. Try again once its link is back.',
-    })
+    expect(await linked.runStatus(H1, board, 'run_1')).toEqual({ notLookedUp: `Box could not be asked just now (${why}), so run run_1 cannot be looked up; it has not been reported finished. ${again}` })
+    expect((await linked.call(H1, board, 'peek', {})).error).toBe(`${lost}, so Board on Box may or may not have done this. Its run id there is not known: check what it did before calling it again.`)
+    silentAfter = 1
+    expect((await linked.call(H1, board, 'peek', {})).error).toContain(`${lost}, so Board on Box may or may not have done this. ${then}miniapp(action="call"`)
+    expect(await linked.refresh(H1)).toEqual({ away: [{ name: 'Box', why }] })
+  })
+
+  it('says of a connected computer that has not answered whether it takes mini app calls that it did not answer, not that it is out of reach (#3474)', async () => {
+    const box = { id: 'm1', name: 'Box', reachable: true, down: {}, answersApps: true, call: async () => offered }
+    const linked = new LinkedMiniapps()
+    linked.peers.set(miniappsPeers({ machines: { get: () => box, all: () => [box] } }))
+    const told: string[] = []
+    linked.tell.set((_session, body) => told.push(body))
+    await linked.refresh(H1)
+    box.answersApps = false
+    expect((await linked.call(H1, board, 'peek', {})).error).toBe('Box could not be asked just now (did not answer in time), so Board on Box was not called; nothing ran. Try again in a moment.')
+    expect(await linked.refresh(H1)).toEqual({ away: [{ name: 'Box', why: 'did not answer in time' }] })
+    box.answersApps = true
+    linked.back('m1')
+    expect(told).toEqual([])
   })
 
   const at = (version: string) => ({ version, protocolVersion: 1, dev: false })
@@ -224,12 +247,11 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     { what: 'away after a failed attempt', down: { attempt: 'the attempt to connect it just now failed: ssh refused.' }, why: 'not reachable right now; the attempt to connect it just now failed: ssh refused', phrase: 'is not reachable right now; the attempt to connect it just now failed: ssh refused', again: 'Try again once its link is back.' },
     { what: 'away', down: {}, why: 'not reachable right now', phrase: 'is not reachable right now', again: 'Try again once its link is back.' },
   ])('says of a computer that is $what what a call, a look-up and the list of its mini apps cannot do, by the one reason its link is down (#3462)', async ({ down, why, phrase, again }) => {
-    const box = { id: 'm1', name: 'Box', reachable: true, down, answersApps: true, call: async () => ({ apps: [{ projectId: 'p', project: 'shop', appId: 'board', name: 'Board', description: '', root: true, tools: null }] }) }
+    const box = { id: 'm1', name: 'Box', reachable: true, down, answersApps: true, call: async () => offered }
     const linked = new LinkedMiniapps()
     linked.peers.set(miniappsPeers({ machines: { get: () => box, all: () => [box] } }))
     await linked.refresh(H1)
     box.reachable = false
-    const board = { projectId: 'm1.p', appId: 'board' }
     expect((await linked.call(H1, board, 'peek', {})).error).toBe(`Box ${phrase}, so Board on Box was not called; nothing ran. ${again}`)
     expect(await linked.runStatus(H1, board, 'run_1')).toEqual({ notLookedUp: `Box ${phrase}, so run run_1 cannot be looked up; it has not been reported finished. ${again}` })
     expect(await linked.refresh(H1)).toEqual({ away: [{ name: 'Box', why }] })

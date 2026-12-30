@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { LinkedAppCallResult, LinkedAppsResult, type MiniappInfo, type LinkedApp, displayName } from '@cc/protocol'
 import type { MiniappCallOutcome, MiniappRef } from '../runtime/runtime.js'
-import { LOOKUP_MS, NOT_REACHABLE, awayRefusal, downPhrase, downState } from '../../links/machine-reach.js'
+import type { AcrossFact } from '../../kernel/across-fact.js'
+import { LOOKUP_MS, NOT_REACHABLE, acrossFailure, awayFact, awayPhrase, awayRefusal, downPhrase, notAskedWhy } from '../../links/machine-reach.js'
 import { qualify, splitQualified } from '../../links/machine-ids.js'
 import type { AppsPeer } from '../../links/linked-hubs.js'
 import { RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../reach/miniapp-call-bounds.js'
@@ -100,11 +101,10 @@ export class LinkedMiniapps {
 
   withheldWhy(hub: AppsPeer, appId: string, sessionId: string): string {
     const copy = `This computer's copy of ${appId} is not used in its place.`
-    if (!hub.reachable) return `${awayRefusal(hub, `${appId} there was not called; nothing ran`)} ${copy}`
+    if (!hub.reachable) return `${awayRefusal(hub.name, awayFact(hub), `${appId} there was not called; nothing ran`)} ${copy}`
     const missed = this.lists.get(key(hub.id, sessionId))?.missed
     if (missed) {
-      const what = missed === NOT_REACHABLE ? 'did not answer in time with the mini apps it offers this session' : miniappsNotAsked(missed)
-      return `${hub.name} ${what}, so ${appId} there was not called; nothing ran. Try again in a moment. ${copy}`
+      return `${hub.name} ${miniappsNotAsked(missed)}, so ${appId} there was not called; nothing ran. Try again in a moment. ${copy}`
     }
     return `${hub.name} does not offer ${appId} to this session now: there its project may not be trusted, the mini app may not be able to run, or the session that started this one may be gone. ${copy} Nothing ran.`
   }
@@ -158,7 +158,8 @@ export class LinkedMiniapps {
         const k = key(peer.id, sessionId)
         const kept = this.lists.get(k)
         if (kept && Date.now() - kept.at < maxAgeMs) return
-        if (!peer.reachable || !peer.answers) return void away.push({ name: peer.name, why: downState(peer.down ?? {}) })
+        const silent = notAnswering(peer)
+        if (silent) return void away.push({ name: peer.name, why: notAskedWhy(silent) })
         try {
           const params = { session: sessionId, ...(there && start ? { start: { projectId: there.id, appId: start.appId } } : {}) }
           const r = LinkedAppsResult.safeParse(await peer.call('apps', params, there ? START_LIST_MS : (this.deps.lookupMs ?? LOOKUP_MS)))
@@ -169,8 +170,8 @@ export class LinkedMiniapps {
             return
           }
           away.push({ name: peer.name, why: 'its answer could not be read' })
-        } catch {
-          away.push({ name: peer.name, why: NOT_REACHABLE })
+        } catch (err) {
+          away.push({ name: peer.name, why: notAskedWhy(acrossFailure(peer, err)) })
         }
         this.lists.set(k, { apps: this.listed(peer, sessionId), at: Date.now(), missed: away.at(-1)?.why })
       }),
@@ -189,9 +190,10 @@ export class LinkedMiniapps {
     if (!hit) return failed('', 'That mini app is not offered to this session from its computer now. Nothing ran.')
     const { peer, app } = hit
     const what = `${app.name} on ${peer.name}`
-    if (!peer.reachable || !peer.answers) {
-      if (!opts.notListed || !app.tools) this.calledAway(peer, sessionId, opts.name ?? ref.appId)
-      return failed('', awayRefusal(peer, `${what} was not called; nothing ran`))
+    const silent = notAnswering(peer)
+    if (silent) {
+      if (silent.fact === 'away' && (!opts.notListed || !app.tools)) this.calledAway(peer, sessionId, opts.name ?? ref.appId)
+      return failed('', awayRefusal(peer.name, silent, `${what} was not called; nothing ran`))
     }
     this.refusedAway.get(peer.id)?.sessions.get(sessionId)?.delete(opts.name ?? ref.appId)
     const callId = randomUUID()
@@ -205,13 +207,15 @@ export class LinkedMiniapps {
         let raw: unknown
         try {
           raw = await peer.call('appCall', params, wait + SLACK_MS)
-        } catch {
+        } catch (err) {
           if (opts.signal?.aborted) return { runId, status: 'cancelled', result: null, error: 'The call was cancelled', durationMs: 0 }
           if (runId) this.keepLost(runId)
-          const lost = `The link to ${peer.name} was lost during the call, so ${what} may or may not have done this.`
+          const said = acrossFailure(peer, err)
+          const linkLost = said.fact === 'away' || said.fact === 'dropped'
+          const lost = `${linkLost ? `The link to ${peer.name} was lost during the call` : `${peer.name} ${awayPhrase(said)}`}, so ${what} may or may not have done this.`
           if (!runId) return failed(runId, `${lost} Its run id there is not known: check what it did before calling it again.`)
           const status = call('miniapp', 'call', { miniapp: opts.name ?? ref.appId, tool: RUN_STATUS_TOOL, input: { run_id: runId } })
-          return failed(runId, `${lost} Do not call it again: once the link is back, ${status} gives its result.`)
+          return failed(runId, `${lost} Do not call it again: ${linkLost ? 'once the link is back, ' : ''}${status} gives its result.`)
         }
         const r = LinkedAppCallResult.safeParse(raw)
         if (!r.success) return failed(runId, `${peer.name} answered in a form this computer does not read; it may or may not have done this.`)
@@ -238,15 +242,15 @@ export class LinkedMiniapps {
   async runStatus(sessionId: string, ref: MiniappRef, runId: string): Promise<MiniappCallOutcome | 'running' | { notLookedUp: string }> {
     const hit = this.where(sessionId, ref)
     if (!hit) return { notLookedUp: 'That mini app is not offered to this session from its computer now.' }
-    if (!hit.peer.reachable) return { notLookedUp: runNotLookedUp(hit.peer, runId) }
+    if (!hit.peer.reachable) return { notLookedUp: runNotLookedUp(awayFact(hit.peer), hit.peer.name, runId) }
     try {
       const raw = await hit.peer.call('appCall', { call: randomUUID(), session: sessionId, projectId: hit.app.projectId, appId: ref.appId, tool: 'run_status', args: { run_id: runId }, waitMs: 1_000 }, this.deps.lookupMs ?? LOOKUP_MS)
       const r = LinkedAppCallResult.safeParse(raw)
       if (!r.success) return { notLookedUp: `${hit.peer.name} answered in a form this computer does not read.` }
       if (r.data.status === 'running') return 'running'
       return outcome(r.data, hit.peer.name)
-    } catch {
-      return { notLookedUp: runNotLookedUp(hit.peer, runId) }
+    } catch (err) {
+      return { notLookedUp: runNotLookedUp(acrossFailure(hit.peer, err), hit.peer.name, runId) }
     }
   }
 
@@ -261,7 +265,9 @@ export class LinkedMiniapps {
 
 const key = (peer: string, sessionId: string) => `${peer}\0${sessionId}`
 
-const runNotLookedUp = (peer: AppsPeer, runId: string): string => awayRefusal(peer, `run ${runId} cannot be looked up; it has not been reported finished`)
+const notAnswering = (peer: AppsPeer): AcrossFact | null => (!peer.reachable ? awayFact(peer) : peer.answers ? null : { fact: 'no_answer', computer: peer.name, within: null })
+
+const runNotLookedUp = (said: AcrossFact, computer: string, runId: string): string => awayRefusal(computer, said, `run ${runId} cannot be looked up; it has not been reported finished`)
 
 function info(peer: AppsPeer, a: LinkedApp): MiniappInfo {
   return {

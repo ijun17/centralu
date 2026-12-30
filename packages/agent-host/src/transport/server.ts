@@ -652,9 +652,11 @@ export class HostServer {
 
   call(client: number, method: string, params: unknown, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<unknown> {
     const ws = this.byClient.get(client)
-    if (!ws || ws.readyState !== ws.OPEN) return Promise.reject(rpcError('That connection is not open', 'internal', { retryable: true }))
+    const notOpen = () => rpcError('That connection is not open', 'internal', { retryable: true, data: { reason: 'unreachable' } })
+    if (!ws || ws.readyState !== ws.OPEN) return Promise.reject(notOpen())
     if (opts.signal?.aborted) return Promise.reject(rpcError('The call was cancelled', 'internal'))
     const id = `h${++this.lastCall}`
+    const within = opts.timeoutMs ?? REVERSE_CALL_TIMEOUT_MS
     let pending = this.calls.get(ws)
     if (!pending) this.calls.set(ws, (pending = new Map<string, ReverseCall>()))
     const calls = pending
@@ -675,8 +677,8 @@ export class HostServer {
         if (!calls.has(id)) return
         done()
         withdraw()
-        reject(rpcError(`The other side did not answer ${method} in time`, 'internal', { retryable: true }))
-      }, opts.timeoutMs ?? REVERSE_CALL_TIMEOUT_MS)
+        reject(rpcError(`The other side did not answer ${method} in time`, 'internal', { retryable: true, data: { reason: 'no_answer', within } }))
+      }, within)
       calls.set(id, {
         resolve: (v) => {
           done()
@@ -690,7 +692,7 @@ export class HostServer {
       opts.signal?.addEventListener('abort', onAbort, { once: true })
       if (!this.sendTo(ws, JSON.stringify({ kind: 'rpc', id, method, params }))) {
         done()
-        reject(rpcError('That connection is not open', 'internal', { retryable: true }))
+        reject(notOpen())
       }
     })
   }
@@ -707,7 +709,7 @@ export class HostServer {
     const pending = this.calls.get(ws)
     if (!pending) return
     this.calls.delete(ws)
-    for (const call of [...pending.values()]) call.reject(rpcError(why, 'internal', { retryable: false }))
+    for (const call of [...pending.values()]) call.reject(rpcError(why, 'internal', { retryable: false, data: { reason: 'dropped' } }))
   }
 
   private helloOk(resyncRequired: boolean, limited = false): string {

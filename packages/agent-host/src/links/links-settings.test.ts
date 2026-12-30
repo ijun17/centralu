@@ -286,13 +286,13 @@ describe('the machine commands on a real hub (#1219)', () => {
   })
 
   it('disconnects the real link with no card, reads what an update would stop, and refuses what has nothing to act on before any card (#1219)', async () => {
-    const remote = await remoteHost()
+    const remote = await remoteHost(0, new Store(), { activity: () => ({ working: 1, approvals: 0, questions: 0, background: 0, terminals: 0, commandRuns: 0 }) })
     const hub = await hubHost(() => lineFor(remote.port))
     await eventually(() => status(hub) === 'connected')
     const orc = await hub.mgr.assistantSlot.assistant()
     const activity = await run(hub, orc.id, 'machine_activity', { machine: 'Remote box' })
     expect(activity.isError).toBeFalsy()
-    expect(activity.text).toMatch(/^(Nothing is running on Remote box|On Remote box, an update or a restart would stop|Remote box cannot say what is running)/)
+    expect(activity.text).toBe('On Remote box, an update or a restart would stop: 1 sessions working.')
     for (const command of ['rollback_machine', 'uninstall_machine']) {
       const r = await run(hub, orc.id, command, { machine: 'Remote box' })
       expect(r.isError, command).toBe(true)
