@@ -90,7 +90,7 @@ function checkout(url: string): string {
 describe('a data folder kept with the machine that this build does not take (#1903)', () => {
   it('is said once on the row, with no ssh and no retry', async () => {
     const store = new Store()
-    storeRegistry(store).add({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix', dataDir: '/tmp/cc\\' }, addedAt: 1, acceptedVersions: null })
+    storeRegistry(store).add({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix', dataDir: '/tmp/cc\\' }, addedAt: 1 })
     const hub = await hubHost(() => lineFor(1), { store })
     await eventually(() => hub.row().status === 'unreachable')
     expect(hub.row().error).toMatch(/^Not a data folder Centralu can name there: \/tmp\/cc\\ .*; remove Laptop and add it again with another$/)
@@ -628,9 +628,9 @@ describe('the setting across builds (#1341)', () => {
 
   it('reads a machine an older host stored as connecting when needed with the switch off, and one with no value as on', () => {
     const store = new Store()
-    store.machines.addLinkedMachine({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+    store.machines.addLinkedMachine({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix' }, addedAt: 1 })
     expect(store.machines.listLinkedMachines()[0]!.autoReconnect).toBe(true)
-    store.machines.addLinkedMachine({ id: 'm2', name: 'Server', sshTarget: 'server', remote: { shell: 'posix' }, addedAt: 2, acceptedVersions: null })
+    store.machines.addLinkedMachine({ id: 'm2', name: 'Server', sshTarget: 'server', remote: { shell: 'posix' }, addedAt: 2 })
     ;(store as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db
       .prepare(`UPDATE linked_machines SET connect = 'when_needed' WHERE id = 'm2'`)
       .run()

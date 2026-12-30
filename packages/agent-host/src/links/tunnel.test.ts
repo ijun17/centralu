@@ -521,19 +521,15 @@ describe('the ssh transport, against a fake ssh (#82)', () => {
     }, 30_000 * SLOW)
 
     it('names this computer to the remote, cleaned for its command line', async () => {
-      for (const takes of [['from'], undefined]) {
-        rmSync(stateFile(), { force: true })
-        const t = tunnel(
-          { FAKE_SSH_STATE: stateFile(), FAKE_SSH_DETACH: 'ok', FAKE_SSH_LINE: line({ port: await freePort(), ...(takes ? { takes } : {}) }) },
-          { shell: 'powershell' },
-          { hubName: 'Sam’s MacBook Pro.local' },
-        )
-        expect((await t.open()).line.takes).toEqual(takes)
-        await expect(t.startHost()).resolves.toEqual({ how: 'detached', note: null })
-      }
+      const t = tunnel(
+        { FAKE_SSH_STATE: stateFile(), FAKE_SSH_DETACH: 'ok', FAKE_SSH_LINE: line({ port: await freePort() }) },
+        { shell: 'powershell' },
+        { hubName: 'Sam’s MacBook Pro.local' },
+      )
+      await t.open()
+      await expect(t.startHost()).resolves.toEqual({ how: 'detached', note: null })
       const detaches = runs().filter((r) => r.run!.includes('serve --detach'))
       expect(detaches[0]!.run).toContain('{ & centralu.cmd serve --detach --from Sam-s-MacBook-Pro.local }')
-      expect(detaches[1]!.run).toContain('{ & centralu.cmd serve --detach --from Sam-s-MacBook-Pro.local }')
       expect(hubNameForRemote('---')).toBeNull()
       expect(hubNameForRemote('a'.repeat(80))).toHaveLength(64)
     }, 30_000 * SLOW)

@@ -55,8 +55,8 @@ type SshLink = { id: string; name: string; target: string; remote?: RemoteSpec; 
 const sshLinks = values['ssh-links'] ? (JSON.parse(values['ssh-links']) as SshLink[]) : []
 const registry = storeRegistry(store)
 for (const r of [
-  ...(link ? [{ id: link.id, name: link.name, sshTarget: 'direct', remote: { shell: 'posix' as const }, addedAt: Date.now(), acceptedVersions: null }] : []),
-  ...sshLinks.map((l) => ({ id: l.id, name: l.name, sshTarget: l.target, remote: l.remote ?? { shell: 'posix' as const }, addedAt: Date.now(), acceptedVersions: null })),
+  ...(link ? [{ id: link.id, name: link.name, sshTarget: 'direct', remote: { shell: 'posix' as const }, addedAt: Date.now() }] : []),
+  ...sshLinks.map((l) => ({ id: l.id, name: l.name, sshTarget: l.target, remote: l.remote ?? { shell: 'posix' as const }, addedAt: Date.now() })),
 ]) {
   if (!registry.list().some((x) => x.id === r.id)) registry.add(r)
 }

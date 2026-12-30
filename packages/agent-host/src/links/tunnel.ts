@@ -26,7 +26,6 @@ export type ConnectionLine = {
   hostRunning: boolean
   install?: RemoteInstall
   autostart?: RemoteAutostart
-  takes?: string[]
   mark?: string
   stopped?: RemoteStop
   starting?: StoreWork
@@ -97,7 +96,6 @@ export function parseConnectionLine(stdout: string, spec?: RemoteSpec): Connecti
         ...(autostart ? { autostart } : {}),
         ...stoppedOf((o as { stopped?: unknown }).stopped),
         ...startingOf((o as { starting?: unknown }).starting),
-        ...takesOf((o as { takes?: unknown }).takes),
         ...computerMarkOf(asObj(raw).limited),
       }
     }
@@ -134,12 +132,6 @@ function startingOf(raw: unknown): { starting?: StoreWork } {
 
 function computerMarkOf(limited: unknown): { mark?: string } {
   return typeof limited === 'string' && limited ? { mark: createHash('sha256').update(limited).digest('hex') } : {}
-}
-
-function takesOf(raw: unknown): { takes?: string[] } {
-  if (!Array.isArray(raw)) return {}
-  const takes = raw.filter((t): t is string => typeof t === 'string' && /^[a-z-]{1,32}$/.test(t))
-  return takes.length ? { takes } : {}
 }
 
 export function thisHubName(): string {

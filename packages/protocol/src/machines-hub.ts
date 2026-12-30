@@ -63,17 +63,6 @@ export const MailRowState = z.object({
 })
 export type MailRowState = z.infer<typeof MailRowState>
 export const MailRowsParams = z.object({ rows: z.array(MailRowState).max(500) })
-export const DirectoryEntry = z.object({
-  address: z.string().min(1).max(300),
-  name: z.string().max(500),
-  project: z.string().max(500).nullable(),
-  machine: z.string().max(200).nullable(),
-  role: z.string().max(40),
-  state: z.string().max(40),
-  busy: z.boolean(),
-  at: z.number(),
-})
-export type DirectoryEntry = z.infer<typeof DirectoryEntry>
 
 export const LinkedAppsParams = z.object({
   session: z.string().min(1).max(200),

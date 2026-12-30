@@ -300,7 +300,7 @@ the platforms `packaging/remote-runtime.json` pins a Node for. macOS has none, s
 - The shim job will not publish until every host-only package is on the registry, though the shim does not pin them (an
   npm install already gets the host inside its platform package).
 - The hub's installer (`machines/install.ts`) asks for `@centralu/host-<platform>` at exactly its own version and checks
-  its signature; only a 404 sends it to the platform package instead.
+  its signature. A version without that package cannot be installed from a hub.
 - `tooling/host-package.test.ts` holds the package folders, the Node pin's platforms, the shim's table and the
   installer's name to one list; `tooling/release-workflow.test.ts` holds that each has a platform job.
 

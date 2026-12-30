@@ -71,8 +71,9 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   `MIN_SUPPORTED_VERSION` does not end this. Guard: `assembly.test.ts` runs the example and looks for the names.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
-  needs: the launcher reading an older `serve.json`, and the hub pairing with a launcher that has no `--pair`. Guard:
-  `links/tunnel.test.ts`, `tooling/launcher-serve.test.ts`.
+  needs: the launcher reading an older `serve.json`, the hub pairing with a launcher that has no `--pair`, and the hub
+  asking how the last switch ended where the launcher does not say it (no `lastSwitch`). Guard: `links/tunnel.test.ts`,
+  `tooling/launcher-serve.test.ts`, `links/links-update.test.ts`.
 
 ### Approval cards
 

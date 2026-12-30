@@ -145,43 +145,37 @@ export function logonNote(m: Pick<MachineInfo, 'logon' | 'name'> & Partial<Pick<
 }
 
 export type VersionPrompt = {
-  compatible: boolean
-  minimum: string | null
   older: 'hub' | 'remote' | null
   target: string | null
   remoteCommand: string | null
   updateHere: boolean
   text: string
   centralu: string
-  held: boolean
 }
 
 export function versionPrompt(m: Pick<MachineInfo, 'name' | 'status' | 'versions'> & Partial<Pick<MachineInfo, 'command' | 'shell'>>): VersionPrompt | null {
   const v = m.versions
   if (!v) return null
-  const held = m.status === 'versions_differ'
-  if (!held && !(m.status === 'connected' && v.compatible && v.older)) return null
+  if (m.status !== 'versions_differ' && !(m.status === 'connected' && v.compatible && v.older)) return null
   const hub = v.hub.version
   const hubRelease = releaseOf(hub)
   const remote = v.remote.version
   const target = v.older === 'hub' ? remote : v.older === 'remote' ? hubRelease : null
   const remoteCommand = v.older === 'remote' ? `${shims(m).npm} i -g centralu@${hubRelease}` : null
   const updateHere = v.older === 'remote' && !v.hub.dev && !m.command
-  const or = held ? 'connect anyway' : 'keep it as it is'
   const old = v.compatible ? null : versionHold(v)
-  const minimum = old?.minimum ?? null
   let text: string
-  if (minimum) {
-    const [behind, runs, other] = old?.side === 'hub' ? ['This computer', hub, m.name] : [m.name, remote, 'this computer']
-    text = `${behind} runs Centralu ${runs}, older than ${minimum}, the oldest ${other} works with. They cannot connect until ${other === m.name ? 'this computer' : m.name} is updated.`
+  if (old?.minimum) {
+    const [behind, runs, other] = old.side === 'hub' ? ['This computer', hub, m.name] : [m.name, remote, 'this computer']
+    text = `${behind} runs Centralu ${runs}, older than ${old.minimum}, the oldest ${other} works with. They cannot connect until ${other === m.name ? 'this computer' : m.name} is updated.`
   } else if (old) {
     text = `${m.name} runs Centralu ${remote} (protocol ${v.remote.protocolVersion}) and this computer runs ${hub} (protocol ${v.hub.protocolVersion}). They cannot talk to each other until ${old.side === 'hub' ? 'this computer' : m.name} is updated.`
   } else if (v.older === 'hub') {
-    text = `${m.name} runs Centralu ${remote}, newer than this computer's ${hub}. Update this computer, or ${or}.`
+    text = `${m.name} runs Centralu ${remote}, newer than this computer's ${hub}. Update this computer, or keep it as it is.`
   } else {
-    text = `${m.name} runs Centralu ${remote}, older than this computer's ${hub}${hubRelease === hub ? '' : ` (a local build; ${hubRelease} is what gets installed there)`}. Update it${updateHere ? '' : ' there'}, or ${or}.`
+    text = `${m.name} runs Centralu ${remote}, older than this computer's ${hub}${hubRelease === hub ? '' : ` (a local build; ${hubRelease} is what gets installed there)`}. Update it${updateHere ? '' : ' there'}, or keep it as it is.`
   }
-  return { compatible: v.compatible, minimum, older: v.older, target, remoteCommand, updateHere, text, held, centralu: shims(m).centralu }
+  return { older: v.older, target, remoteCommand, updateHere, text, centralu: shims(m).centralu }
 }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`

@@ -20,7 +20,7 @@ import type { RemoteClient, RemoteRefusal } from '../links/remote-client.js'
 import { CREDENTIAL_FILE_UNREADABLE } from '../transport/host-proof.js'
 import { credentialsOf, HostWorksOnStore, shimNames, StartedNotServing, SwitchUnderWay, thisHubName, type ConnectionLine, type Endpoint, type HostStart, type RemoteAutostart, type RemoteCredential, type RemoteInstall, type Tunnel } from '../links/tunnel.js'
 import { readSwitchStatus, switchResult, type SwitchState } from './update.js'
-import { acceptanceKey, compareVersions } from '../links/versions.js'
+import { compareVersions } from '../links/versions.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 
 function installOf(i: RemoteInstall | undefined): MachineInfo['install'] {
@@ -69,7 +69,6 @@ export type LinkInstaller = {
 
 export abstract class LinkedMachineLife implements RoutedMachine {
   readonly link: LinkedMachineConnection
-  private acceptedVersions: string | null
   protected versions: MachineVersions | null = null
   protected hostStarted: (HostStart & { at: number }) | null = null
   private ownCredentialTaken = false
@@ -97,13 +96,12 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   protected switchTried = false
   protected switchFailure: string | null = null
   private switchSaid = false
-  protected switchUnread = true
   private switchWatched: string | null = null
   protected switchNote: string | null = null
   private floorUnreadable = false
 
   constructor(
-    { acceptedVersions, ...record }: MachineRecord,
+    record: MachineRecord,
     protected readonly tunnel: Tunnel,
     protected readonly deps: MachineDeps,
   ) {
@@ -122,7 +120,6 @@ export abstract class LinkedMachineLife implements RoutedMachine {
       connected: () => this.connectedNow(),
       heard: (raw) => this.heard(raw),
     })
-    this.acceptedVersions = acceptedVersions
     for (const [credential, at] of Object.entries(record.revoked ?? {})) {
       if (Date.now() - at >= REVOKED_KEPT_MS) continue
       this.revokedAt.set(credential, at)
@@ -479,15 +476,6 @@ export abstract class LinkedMachineLife implements RoutedMachine {
     await this.link.disconnect(why)
   }
 
-  acceptVersions(): void {
-    if (!this.versions?.compatible) return
-    const key = acceptanceKey(this.versions.hub, this.versions.remote)
-    this.deps.registry.setAcceptedVersions(this.id, key)
-    this.acceptedVersions = key
-    this.versions = { ...this.versions, accepted: true }
-    this.link.reconnect()
-  }
-
   protected abstract switchNode(problem: NodeTooOld, floor: string | null, nodeThere?: string | null): Promise<boolean>
 
   private stoppedThere(): string | null {
@@ -500,10 +488,8 @@ export abstract class LinkedMachineLife implements RoutedMachine {
     this.bootStart = autostartOf(endpoint.line.autostart)
     const managed = !!endpoint.line.install?.current && !this.link.held && this.operation === null
     const last = endpoint.line.install?.lastSwitch
-    const news = last === undefined ? this.switchUnread : !!last && (!last.ended || !last.seen)
-    const asked = managed && (!endpoint.line.hostRunning || news)
-    const read = asked ? await this.switchThere() : null
-    if (asked && read !== undefined) this.switchUnread = !!read && !read.outcome
+    const news = last !== null && !(last?.ended && last.seen)
+    const read = managed && (!endpoint.line.hostRunning || news) ? await this.switchThere() : null
     if (read && !read.outcome && read.by !== thisHubName()) this.switchWatched = read.id
     const sw = read ?? null
     if (this.link.stopped) return null
@@ -630,9 +616,7 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   }
 
   private check(remote: MachineSide): MachineVersions {
-    const pending = compareVersions(this.deps.hub, remote, false)
-    const accepted = this.acceptedVersions === acceptanceKey(pending.hub, pending.remote)
-    const v = compareVersions(this.deps.hub, remote, accepted)
+    const v = compareVersions(this.deps.hub, remote)
     this.versions = v
     if (!v.compatible) {
       this.link.holdAtVersions(

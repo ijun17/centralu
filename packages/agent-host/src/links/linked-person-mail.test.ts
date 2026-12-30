@@ -105,7 +105,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     await eventually(() => machine.hubs.mailHubs().every((h) => !h.reachable))
     const again = new LinkedHubs({ call: async () => undefined, settings: machine.store.settings })
     expect(again.mailHubs().map((h) => ({ id: h.id, name: h.name, reachable: h.reachable, you: h.you }))).toEqual([{ id: hub.id, name: 'Hub mac', reachable: false, you: 'm1' }])
-    machine.mail!.across.linkUp(mailPeers({ hostId: machine.id, selfName: () => 'Remote box', hubs: again, settings: machine.store.settings }))
+    machine.mail!.across.linkUp(mailPeers({ selfName: () => 'Remote box', hubs: again, settings: machine.store.settings }))
     await tool(machine, W1, 'send', { to: 'person', text: 'ping', kind: 'ask' })
     expect(machine.store.mailbox.messages.feedOf(PERSON, { limit: 10 })).toEqual([])
   })
@@ -231,7 +231,7 @@ describe('the person marks done a mail of a machine that is not connected (#2226
 
 describe('which hub a machine session’s mail to the person goes to (`MailAcross.personTarget`)', () => {
   const across = (peers: { hubs: string[]; started?: { id: string; name: string }; linked?: string[] }) => {
-    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, ownEntries: () => [], settings: NOTHING_KEPT })
+    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, settings: NOTHING_KEPT })
     const peer = (id: string) => ({ id, name: `Hub ${id}`, label: id, reachable: true, you: 'm1', call: async () => undefined })
     a.linkUp({ selfName: () => 'Remote box', hubs: () => peers.hubs.map(peer), hub: (id) => ((peers.linked ?? peers.hubs).includes(id) ? peer(id) : undefined), startingHub: () => peers.started ?? null })
     return a
@@ -380,7 +380,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     const s = settings(JSON.stringify([{ id: 'hub-a', name: 'Desk', you: 'm1', at: Date.now() }]))
     const h = hubs(s)
     h.offer(2, { hub: { id: 'hub-b', name: 'Laptop' }, mail: true, you: 'm1' })
-    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, ownEntries: () => [], settings: NOTHING_KEPT })
+    const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { moves: { acrossRows: () => [] }, delivery: { dueRecipients: () => [] } } as never, reach: {} as never, settings: NOTHING_KEPT })
     a.linkUp({ selfName: () => 'Remote box', hubs: () => h.mailHubs(), hub: (id) => h.peer(id), startingHub: () => null })
     expect(h.mailHubs().map((x) => [x.id, x.reachable])).toEqual([['hub-a', false], ['hub-b', true]])
     expect(a.personTarget('s', false)).toEqual({ several: true })
@@ -388,7 +388,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
 })
 
 function losesNextHubMail(machine: Machine) {
-  const real = mailPeers({ hostId: machine.id, selfName: () => 'Remote box', hubs: machine.hubs, settings: machine.store.settings })
+  const real = mailPeers({ selfName: () => 'Remote box', hubs: machine.hubs, settings: machine.store.settings })
   let lose = true
   machine.mail!.across.linkUp({
     ...real,

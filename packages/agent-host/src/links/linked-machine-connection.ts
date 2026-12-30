@@ -78,7 +78,7 @@ export class LinkedMachineConnection {
   private nextAttemptAt: number | null = null
 
   constructor(
-    private entry: Omit<MachineRecord, 'acceptedVersions'>,
+    private entry: MachineRecord,
     private readonly tunnel: Tunnel,
     private readonly deps: LinkDeps,
     private readonly steps: LinkSteps,
@@ -115,7 +115,7 @@ export class LinkedMachineConnection {
   get status(): MachineStatus {
     return this.state
   }
-  get record(): Omit<MachineRecord, 'acceptedVersions'> {
+  get record(): MachineRecord {
     return this.entry
   }
   get endpoint(): Endpoint | null {

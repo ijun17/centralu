@@ -2,6 +2,7 @@ import { HubMethods, type LinkedAppNoticeParams } from '@cc/protocol'
 import { insideProjectRefusal, type Miniapps } from '../runtime/runtime.js'
 import { mayCall } from '../rules/reach.js'
 import { sessionAddress } from '../../kernel/address.js'
+import type { DownReason } from '../../kernel/across-fact.js'
 import type { Mailbox } from '../../mail/port.js'
 import { startingHub } from '../../links/starting-hub.js'
 import { LinkedMiniappCalls } from './linked-miniapp-calls.js'
@@ -10,7 +11,7 @@ import type { MiniappsPeers, LinkedMiniapps, TellSession } from './linked-miniap
 import type { LinkedHubs } from '../../links/linked-hubs.js'
 import { qualify, splitQualified } from '../../links/machine-ids.js'
 
-type Machine = { id: string; name: string; reachable: boolean; answersApps: boolean; call(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> }
+type Machine = { id: string; name: string; reachable: boolean; readonly down?: DownReason; answersApps: boolean; call(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> }
 type Machines = { get(id: string): Machine | undefined; all(): Machine[] }
 type Runtime = Pick<Miniapps, 'list' | 'knownTools' | 'tools' | 'call' | 'runs'>
 
@@ -42,6 +43,7 @@ export function miniappsPeers(o: { machines?: Machines; hubs?: Pick<LinkedHubs, 
         id: m.id,
         name: m.name,
         reachable: m.reachable,
+        down: m.down,
         answers: m.answersApps,
         gives: false,
         call: (method, params, timeoutMs, signal) => m.call(`host.${method}`, params, timeoutMs, signal),

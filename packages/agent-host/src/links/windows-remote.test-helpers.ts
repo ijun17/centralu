@@ -56,16 +56,16 @@ export function windowsRemoteEnv(home: string, over: Record<string, string> = {}
   return { ...env, ...set }
 }
 
-export function windowsPackages(version: string, centralu: { mjs: string; serve: string; switcher?: boolean }, hostOnly: boolean): FakePackage[] {
+export function windowsPackages(version: string, centralu: { mjs: string; serve: string; switcher?: boolean }): FakePackage[] {
   const switcher: Record<string, string> = centralu.switcher ? { 'bin/serve-switch.mjs': SWITCH_MARK } : {}
   return [
     { name: 'centralu', version, files: { 'package.json': JSON.stringify({ name: 'centralu', version }), 'bin/centralu.mjs': centralu.mjs, 'bin/serve.mjs': centralu.serve, ...switcher } },
+    { name: '@centralu/host-win32-x64', version, files: { 'package.json': JSON.stringify({ name: '@centralu/host-win32-x64', version }), 'host/main.mjs': 'export {}\n' } },
     {
       name: '@centralu/win32-x64',
       version,
       files: { 'package.json': JSON.stringify({ name: '@centralu/win32-x64', version }), 'Centralu/resources/host/main.mjs': 'export {}\n', 'Centralu/centralu.exe': 'the window, which a remote never runs' },
     },
-    ...(hostOnly ? [{ name: '@centralu/host-win32-x64', version, files: { 'package.json': JSON.stringify({ name: '@centralu/host-win32-x64', version }), 'host/main.mjs': 'export {}\n' } }] : []),
   ]
 }
 
