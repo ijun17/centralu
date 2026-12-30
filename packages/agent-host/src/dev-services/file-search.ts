@@ -50,7 +50,7 @@ async function walk(root: string): Promise<string[]> {
         if (SKIP.has(e.name) || depth >= WALK_DEPTH) continue
         queue.push({ dir: join(dir, e.name), rel: wireJoin(rel, e.name), depth: depth + 1 })
       } else {
-        out.push(wireJoin(rel, e.name).normalize('NFC'))
+        out.push(wireJoin(rel, e.name))
         if (out.length >= MAX_FILES) break
       }
     }
@@ -70,6 +70,8 @@ async function indexOf(g: GitIn): Promise<string[]> {
 }
 
 export type FileHit = { path: string; name: string }
+
+const comparable = (text: string): string => text.normalize('NFC')
 
 export function score(path: string, query: string): number | null {
   if (!query) return 0
@@ -116,12 +118,12 @@ function subsequenceScore(haystack: string, needle: string): number | null {
 const TAIL_HITS = 8
 
 export async function filesEndingWith(at: GitAt, refs: readonly string[]): Promise<string[][]> {
-  const files = await indexOf(gitIn(at))
+  const files = (await indexOf(gitIn(at))).map((path) => ({ path, compared: `/${comparable(path)}` }))
   return refs.map((ref) => {
-    const tail = `/${ref.normalize('NFC')}`
+    const tail = `/${comparable(ref)}`
     const hits: string[] = []
-    for (const path of files) {
-      if (!path.endsWith(tail)) continue
+    for (const { path, compared } of files) {
+      if (!compared.endsWith(tail)) continue
       hits.push(path)
       if (hits.length === TAIL_HITS) break
     }
@@ -131,11 +133,11 @@ export async function filesEndingWith(at: GitAt, refs: readonly string[]): Promi
 
 export async function searchFiles(at: GitAt, query: string, limit = 20): Promise<FileHit[]> {
   const files = await indexOf(gitIn(at))
-  const q = query.trim().normalize('NFC')
+  const q = comparable(query.trim())
 
   const scored: { path: string; s: number }[] = []
   for (const path of files) {
-    const s = score(path, q)
+    const s = score(comparable(path), q)
     if (s !== null) scored.push({ path, s })
   }
   scored.sort((a, b) => (b.s === a.s ? a.path.length - b.path.length : b.s - a.s))

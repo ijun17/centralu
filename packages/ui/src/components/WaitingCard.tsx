@@ -21,7 +21,7 @@ export function WaitingCard({
 }) {
   return (
     <div
-      className={`overflow-hidden rounded-bubble border ${bubbleLook('theirs', true)}`}
+      className={`overflow-hidden [--edge-fade:var(--color-surface-raised)] rounded-bubble border ${bubbleLook('theirs', true)}`}
       data-testid={testId}
       data-kind={kind}
       data-keys={keys}

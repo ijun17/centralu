@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { setup } from './fixtures/control.js'
+import { newSession, setup } from './fixtures/control.js'
 
 const QUESTION = 'Delete the trashed session "Fix the parser" on the linked machine "Laptop" for good? Its 4 messages (2.0 KB) leave this computer. This cannot be undone.'
 
@@ -68,6 +68,21 @@ test('the next card does not take a click meant for the last: its buttons wait a
   await page.getByTestId('host-request-allow').click({ force: true })
   expect(await answers(page)).toEqual([{ requestId: first, decision: 'deny' }])
   await expect(page.getByTestId('host-request-allow')).toBeEnabled()
+})
+
+test('answered by key, a host request gives the keyboard back to what had it', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'one')
+  const box = page.getByTestId('prompt-input')
+  await box.fill('half a thought')
+  await raise(page, QUESTION)
+  await expect(page.getByTestId('host-request-deny')).toBeEnabled()
+  await expect(box).toBeFocused()
+  await page.getByTestId('host-request-deny').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('host-request-card')).toBeHidden()
+  await expect(box).toBeFocused()
+  await expect(box).toHaveValue('half a thought')
 })
 
 test('a long question shows whole: a line of parameters with no spaces wraps instead of running off the card', async ({ page }) => {

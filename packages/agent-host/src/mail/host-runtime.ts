@@ -22,13 +22,11 @@ export function mailHost(deps: MailHostDeps) {
   const { store, sessions } = deps
   const mail = hostMail(store, mailSessionsOf(sessions), { hostId: deps.hostId, texts: deps.texts, delivery: { secrets: { sweep: deps.sweepSecrets } } })
   sessions.mail.view.hooks.set(mail.hooks)
-  const person = new MailPerson(mail.mailbox, store.mailbox, {
-    session: personSessions((id) => {
-      const s = sessions.table.sessionInfo(id)
-      return s ? { name: s.name, state: saidState(s) } : undefined
-    }, mail),
-    across: mail.across,
-  })
+  const party = personSessions((id) => {
+    const s = sessions.table.sessionInfo(id)
+    return s ? { name: s.name, state: saidState(s) } : undefined
+  }, mail)
+  const person = new MailPerson(mail.mailbox, store.mailbox, { session: party, across: mail.across })
   mail.mailbox.onChange((c) => deps.push(person.changeEvent(c)))
   return {
     mailbox: mail.mailbox,
@@ -37,6 +35,7 @@ export function mailHost(deps: MailHostDeps) {
     sent: mail.sent,
     afterReady: () => mail.afterReady(),
     person,
+    party,
     linked({ reverse, ...peers }: MailAcrossDeps): void {
       mailReverse(reverse, mail.across)
       mail.across.linkUp(mailPeers(peers))

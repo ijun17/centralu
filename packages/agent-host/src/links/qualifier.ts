@@ -5,7 +5,7 @@ import { PERSON, appAddress, inHubTerms, parseAddress } from '../kernel/address.
 
 export const onMachine = (name: string, machine: string): string => `${name} on ${machine}`
 
-export type MailTerms = { hub: string; own: string | null; computer: () => string }
+export type MailTerms = { hub: string; own: string | null; computer: () => string; party?: (address: string) => { name: string; state: string | null } | undefined }
 
 class CrossMachineError extends Error {
   readonly code = 'internal'
@@ -220,7 +220,7 @@ export class Qualifier {
     if (address !== p.address && named?.kind === 'session') {
       return { ...p, address, sessionId: named.sessionId, name: typeof p.name === 'string' ? onMachine(p.name, t.computer()) : p.name }
     }
-    if (named?.kind === 'session' && named.host === t.hub) return { ...p, name: null, state: null }
+    if (named?.kind === 'session' && named.host === t.hub) return { ...p, name: null, state: null, ...t.party?.(address) }
     const app = parseAddress(p.address)
     return app?.kind === 'app' && app.host === t.own ? { ...p, address: appAddress(t.hub, this.id(app.projectId), app.appId) } : p
   }

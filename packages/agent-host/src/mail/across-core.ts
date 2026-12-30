@@ -126,7 +126,7 @@ export class AcrossCore {
   heardName(address: string): string | undefined {
     const r = this.route(address)
     if (r?.kind === 'machine' && isCentraluElsewhere(address)) return `Centralu on ${this.computerOf(address) ?? 'another computer'}`
-    return this.names.get(address) ?? (r?.kind === 'machine' ? this.peers?.machineSession?.(r.machineId, r.sessionId) : undefined)
+    return (r?.kind === 'machine' ? this.peers?.machineSession?.(r.machineId, r.sessionId) : undefined) ?? this.names.get(address)
   }
 
   foreignName(address: string): { name: string } | undefined {

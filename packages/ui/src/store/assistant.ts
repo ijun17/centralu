@@ -2,6 +2,7 @@ import { initialSession, PROPOSAL_ID_PREFIX, stampProposals, type PendingProposa
 import { errorMessage, type ToolName } from '@cc/protocol/client'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { raiseRow } from './events/notices.js'
+import { answerOnce, inFlightKey } from './sessions/answers.js'
 import { replayPendingEvents } from './sessionList.js'
 
 type AssistantActions = Pick<
@@ -11,9 +12,8 @@ type AssistantActions = Pick<
   | 'completeIntro'
   | 'chooseAssistantTool'
   | 'refreshMcpProposals'
-  | 'resolveMcpProposal'
   | 'refreshSkillProposals'
-  | 'resolveSkillProposal'
+  | 'resolveProposal'
 >
 
 export function assistantScreen(id?: string): Pick<AppState, 'view' | 'introSeen' | 'overlay'> & Partial<Pick<AppState, 'assistantId'>> {
@@ -124,22 +124,6 @@ export const assistantActions = (set: StoreSet, get: StoreGet): AssistantActions
     } catch {}
   },
 
-  async resolveMcpProposal(name, approve) {
-    const platform = get().platform
-    if (!platform) return
-    try {
-      await platform.agents.resolveMcpProposal({ name, approve })
-      set({
-        toast: approve
-          ? `Installed ${name}`
-          : `Dismissed MCP proposal: ${name}`,
-      })
-    } catch (e) {
-      set({ toast: `Could not resolve the proposal: ${errorMessage(e)}` })
-    }
-    await get().refreshMcpProposals()
-  },
-
   async refreshSkillProposals(first = false) {
     const platform = get().platform
     if (!platform) return
@@ -151,19 +135,19 @@ export const assistantActions = (set: StoreSet, get: StoreGet): AssistantActions
     } catch {}
   },
 
-  async resolveSkillProposal(name, approve) {
+  async resolveProposal({ kind, name }, approve) {
     const platform = get().platform
     if (!platform) return
-    try {
-      await platform.agents.resolveSkillProposal({ name, approve })
-      set({
-        toast: approve
-          ? `Skill saved: ${name} — restarting the Assistant so it takes effect`
-          : `Dismissed skill proposal: ${name}`,
-      })
-    } catch (e) {
-      set({ toast: `Could not resolve the proposal: ${errorMessage(e)}` })
-    }
-    await get().refreshSkillProposals()
+    const skill = kind === 'skill'
+    await answerOnce(inFlightKey(kind, name), set, get, async () => {
+      try {
+        await (skill ? platform.agents.resolveSkillProposal({ name, approve }) : platform.agents.resolveMcpProposal({ name, approve }))
+        const done = skill ? `Skill saved: ${name} — restarting the Assistant so it takes effect` : `Installed ${name}`
+        set({ toast: approve ? done : `Dismissed ${skill ? 'skill' : 'MCP'} proposal: ${name}` })
+      } catch (e) {
+        set({ toast: `Could not resolve the proposal: ${errorMessage(e)}` })
+      }
+      await (skill ? get().refreshSkillProposals() : get().refreshMcpProposals())
+    })
   },
 })

@@ -528,11 +528,11 @@
   }
   .cc-edge-fade-top {
     top: 0;
-    background: linear-gradient(to bottom, var(--color-surface-floor), transparent);
+    background: linear-gradient(to bottom, var(--edge-fade, var(--color-surface-floor)), transparent);
   }
   .cc-edge-fade-bottom {
     bottom: 0;
-    background: linear-gradient(to top, var(--color-surface-floor) 28%, transparent);
+    background: linear-gradient(to top, var(--edge-fade, var(--color-surface-floor)) 28%, transparent);
   }
   .cc-scroll-overlay::-webkit-scrollbar {
     width: 0;
