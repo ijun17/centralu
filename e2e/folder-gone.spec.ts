@@ -54,25 +54,26 @@ test('A project whose folder is gone says so in the sidebar and in its open sess
   await screenshots(page, 'folder-chosen')
 })
 
-test('A button of the note that goes away leaves the keyboard in the message box, and the next note is announced (#3456)', async ({ page }) => {
+test('A button of the note that goes away leaves the keyboard in its session, and the next note is announced (#3456)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await newSession(page, 'alpha', 'one')
   const press = async (button: string) => {
     await note(page).getByTestId(button).focus()
     await page.keyboard.press('Enter')
     await expect(note(page).getByTestId(button)).toHaveCount(0)
-    await expect(page.getByTestId('prompt-input')).toBeFocused()
   }
   await lose(page, 'alpha')
   await cannotOpen(page, id, 'folder')
   await pickNext(page, '/tmp/gamma')
   await press('choose-folder')
+  await expect(page.getByTestId('session-view')).toBeFocused()
   await expect(page.getByRole('status').filter({ hasText: "This session ran in the project's old folder." })).toBeVisible()
 
   await press('dormant-handoff')
   const heir = await page.evaluate(() => (window as unknown as MockWindow).__store.getState().focusedSessionId)
   expect(heir).not.toBe(id)
   await expect(page.getByTestId('prompt-input')).toHaveAttribute('data-composer-session', heir)
+  await expect(page.getByTestId('prompt-input')).toBeFocused()
 
   await page.evaluate((sid) => {
     const { __mock, __store } = window as unknown as MockWindow
@@ -81,6 +82,7 @@ test('A button of the note that goes away leaves the keyboard in the message box
     __store.setState({ sessions: { ...st.sessions, [sid]: { ...st.sessions[sid], live: false } }, wakeError: { [sid]: { reason: 'it cannot be resumed' } } })
   }, heir)
   await press('dormant-retry')
+  await expect(page.getByTestId('session-view')).toBeFocused()
 })
 
 test('A refused folder is told, and the project keeps asking (#3331)', async ({ page }) => {
@@ -90,6 +92,26 @@ test('A refused folder is told, and the project keeps asking (#3331)', async ({ 
   await page.getByTestId('folder-missing-alpha').getByTestId('choose-folder').click()
   await expect(page.getByTestId('toast')).toContainText('/tmp/beta is already the project beta')
   await expect(page.getByTestId('folder-missing-alpha').getByTestId('choose-folder')).toBeEnabled()
+})
+
+test('A second press while the folder is being chosen opens no second chooser (#3460)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await lose(page, 'alpha')
+  await page.evaluate(() => {
+    const w = window as unknown as MockWindow & { choosers: number }
+    w.choosers = 0
+    w.__mock.system.pickDirectory = () => {
+      w.choosers += 1
+      return new Promise(() => {})
+    }
+  })
+  const choose = page.getByTestId('folder-missing-alpha').getByTestId('choose-folder')
+  await choose.focus()
+  await page.keyboard.press('Enter')
+  await expect(choose).toBeDisabled()
+  await page.keyboard.press('Enter')
+  await expect(choose).toBeFocused()
+  expect(await page.evaluate(() => (window as unknown as { choosers: number }).choosers)).toBe(1)
 })
 
 test('On a linked computer the folder is one of that computer (#3331)', async ({ page }) => {

@@ -139,7 +139,7 @@ export function ToolCard({
           </Badge>
           <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover/25 px-2.5 py-1.5 font-mono text-xs leading-body text-ink-muted">
             {item.tool === 'Bash' && <span className="select-none text-ink-faint">$ </span>}
-            {title}
+            {pathText(title)}
           </pre>
         </div>
       )}

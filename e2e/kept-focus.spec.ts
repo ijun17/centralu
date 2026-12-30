@@ -8,7 +8,7 @@ const mock = (page: Page, what: 'stop' | 'wait' | 'ask' | 'question', id: string
       const m = (window as any).__mock
       if (kind === 'ask') return void m.requestApproval(sid, { kind: 'command', command: 'ls', cwd: '/tmp/alpha' })
       m.emit({ type: 'state_change', sessionId: sid, state: 'working' })
-      if (kind === 'question') return m.emit({ type: 'question_request', sessionId: sid, requestId: 'q1', questions })
+      if (kind === 'question') return m.emit({ type: 'question_request', sessionId: sid, requestId: `q${Math.random()}`, questions })
       m.emit({ type: 'interruption', sessionId: sid, interruption: { reason: 'network', at: Date.now(), detail: 'lost', ...(kind === 'wait' ? { autoContinue: { tries: 1 } } : {}) } })
       m.emit({ type: 'error', sessionId: sid, error: { code: 'internal', message: 'lost', retryable: true } })
     },
@@ -50,7 +50,7 @@ const pressed = (page: Page, button: Locator) =>
     await page.keyboard.press('Enter')
   })
 
-test('a button that goes away once it is pressed by key leaves the keyboard in the message box (#3460)', async ({ page }) => {
+test('a button that goes away once it is pressed by key leaves the keyboard in its session (#3460)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await newSession(page, 'alpha', 'one')
   await answersLate(page)
@@ -58,14 +58,46 @@ test('a button that goes away once it is pressed by key leaves the keyboard in t
     await leave(page)
     await mock(page, what, id)
     await pressed(page, page.getByTestId(button).first())
-    await expect(page.getByTestId('prompt-input'), button).toBeFocused()
+    await expect(page.getByTestId('session-view'), button).toBeFocused()
   }
 
   await mock(page, 'question', id)
-  await page.getByTestId('question-other').click()
+  await page.getByTestId('question-other').focus()
+  await page.keyboard.press('Enter')
   await page.getByTestId('question-other-input').fill('Bibimbap')
   await pressed(page, page.getByTestId('question-submit'))
-  await expect(page.getByTestId('prompt-input')).toBeFocused()
+  await expect(page.getByTestId('session-view')).toBeFocused()
+})
+
+test('a second Enter answers no request the person has not seen, and sends no draft (#3460)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha', 'one')
+  await page.getByTestId('prompt-input').fill('half a thought')
+  await page.evaluate((sid) => {
+    const m = (window as any).__mock
+    const ask = (command: string) => m.requestApproval(sid, { kind: 'command', command, cwd: '/tmp/alpha' }, command)
+    const answer = m.agents.respondApproval
+    m.agents.respondApproval = async (asked: { requestId: string }) => {
+      const answered = answer(asked)
+      if (asked.requestId === 'ls') ask('rm -rf build')
+      return answered
+    }
+    ask('ls')
+  }, id)
+  const detail = page.getByTestId('approval-detail')
+  await expect(detail).toContainText('ls')
+  await page.getByTestId('approve-allow').focus()
+  await page.keyboard.press('Enter')
+  await expect(detail).toContainText('rm -rf build')
+  await page.keyboard.press('Enter')
+  const answers = () => page.evaluate(() => (window as any).__mock.approvalAnswers.map((a: { requestId: string }) => a.requestId))
+  expect(await answers()).toEqual(['ls'])
+
+  await page.keyboard.press('n')
+  await expect(detail).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  expect(await answers()).toEqual(['ls', 'rm -rf build'])
+  await expect(page.getByTestId('prompt-input')).toHaveValue('half a thought')
 })
 
 test('a button that stays keeps the keyboard while its session goes on, and so does one of the panel beside it (#3460)', async ({ page }) => {
@@ -82,27 +114,30 @@ test('a button that stays keeps the keyboard while its session goes on, and so d
   await expect(right!.getByTestId('session-name')).toHaveText('named again')
   await expect(right!.getByTestId('stop-note-done')).toBeFocused()
   await pressed(page, right!.getByTestId('stop-note-done'))
-  await expect(right!.getByTestId('prompt-input')).toBeFocused()
-  await expect(left!.getByTestId('prompt-input')).not.toBeFocused()
+  await expect(right!.getByTestId('session-view')).toBeFocused()
+  await expect(left!.getByTestId('session-view')).not.toBeFocused()
 })
 
 test('in the inbox it leaves the keyboard in the inbox, not in the session behind it (#3460)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
-  const id = await newSession(page, 'alpha', 'one')
-  await mock(page, 'stop', id)
+  const [other, behind] = [await newSession(page, 'alpha', 'one'), await newSession(page, 'alpha', 'two')]
+  await mock(page, 'stop', other)
   await page.getByTestId('counter').click()
-  for (const button of [`inbox-continue-${id}`, `inbox-done-${id}`]) {
-    await mock(page, 'stop', id)
-    await pressed(page, page.getByTestId(button))
+  for (const [what, id, button] of [
+    ['stop', other, `inbox-continue-${other}`],
+    ['stop', other, `inbox-done-${other}`],
+    ['ask', behind, 'approve-allow'],
+  ] as const) {
+    await mock(page, what, id)
+    await pressed(page, page.getByTestId('inbox').getByTestId(button))
     await expect(page.getByTestId('inbox')).toBeFocused()
-    expect(await page.evaluate(() => (window as any).__store.getState().composerFocusFor)).toBeNull()
   }
 })
 
 test.describe('on a touch screen, in a small panel', () => {
   test.use({ hasTouch: true, viewport: { width: 1280, height: 320 } })
 
-  test('a finger’s press leaves the message box folded and without the focus (#3460)', async ({ page }) => {
+  test('a finger’s press moves no focus and leaves the message box folded (#3460)', async ({ page }) => {
     await setup(page, { projects: ['/tmp/alpha'] })
     const id = await newSession(page, 'alpha', 'one')
     await openGrid(page, [id, await newSession(page, 'alpha', 'two')])
@@ -113,7 +148,7 @@ test.describe('on a touch screen, in a small panel', () => {
       const it = panel.getByTestId(button).first()
       await gone(it, () => it.tap())
       await expect(panel.getByTestId('composer-shell')).not.toHaveAttribute('data-up', 'true')
-      await expect(panel.getByTestId('prompt-input'), button).not.toBeFocused()
+      expect(await panel.evaluate((el) => el.contains(document.activeElement)), button).toBe(false)
     }
   })
 })

@@ -180,8 +180,8 @@ function ProjectAddCard({ detail, busy, settled, keys, onAnswer }: ProjectCardPr
 
 export function detailText(d: ApprovalDetail): string {
   const notes = approvalNotes(d)
-  if (d.kind === 'command') return [d.command, d.cwd, ...notes].filter((line) => line !== '').join('\n')
-  if (d.kind === 'file_edit') return `${[pathText(d.path), ...notes].join('\n')}\n\n${d.diffPreview}`
+  if (d.kind === 'command') return [d.command, pathText(d.cwd), ...notes].filter((line) => line !== '').join('\n')
+  if (d.kind === 'file_edit') return `${pathText([d.path, ...notes].join('\n'))}\n\n${d.diffPreview}`
   if (d.kind === 'project_access') return projectAccessQuestion(d)
   if (d.kind === 'project_create') return projectCreateQuestion(d)
   if (d.kind === 'project_add') return d.text

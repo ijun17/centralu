@@ -263,7 +263,7 @@ function ChangeRow({
         <span className="font-mono truncate text-xs">{pathText(file.path)}</span>
       </button>
       <span className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/file:opacity-100">
-        <Tooltip content={`${actionLabel} ${file.path}`} align="right">
+        <Tooltip content={`${actionLabel} ${pathText(file.path)}`} align="right">
           <Button
             variant="ghost"
             size="xs"

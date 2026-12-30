@@ -69,7 +69,7 @@ export function StopNote({ sessionId, stop: current }: { sessionId: string; stop
       {plain.shown && said && (
         <div
           className={`${plain.leaving ? 'cc-fade-out pointer-events-none' : 'cc-fade'} col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1`}
-          inert={plain.leaving}
+          aria-hidden={plain.leaving || undefined}
         >
           <span className="min-w-0 flex-[1_1_auto] break-words text-ink" data-testid="stop-note-words">
             {turnStopLabel(said, now)}

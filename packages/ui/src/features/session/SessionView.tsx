@@ -129,7 +129,7 @@ export function SessionPane({
     if (seesStop) void markSeen(sessionId)
   }, [seesStop, sessionId, markSeen])
 
-  useKeptFocus(paneRef, () => useStore.getState().askComposerFocus(sessionId))
+  useKeptFocus(paneRef)
 
   if (!session) return null
 
@@ -145,7 +145,8 @@ export function SessionPane({
   return (
     <section
       ref={paneRef}
-      className={`relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor ${fold || rising ? 'overflow-clip' : ''}`}
+      tabIndex={-1}
+      className={`relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor outline-none ${fold || rising ? 'overflow-clip' : ''}`}
       data-testid="session-view"
       data-dock-pane
       onMouseMove={

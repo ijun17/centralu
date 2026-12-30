@@ -119,7 +119,7 @@ function ShownInbox({ panelRef, leaving }: { panelRef: RefObject<HTMLDivElement 
     panelRef.current?.focus()
   }, [open, panelRef])
 
-  useKeptFocus(panelRef, () => panelRef.current?.focus())
+  useKeptFocus(panelRef)
   useInboxKeys({ open, panelRef, list, cursor, covered, waits, rowsWait, wide, right, keyMail, moveTo, back, show, openSession, openListed })
 
   return (

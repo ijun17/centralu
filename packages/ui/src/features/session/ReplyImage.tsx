@@ -59,7 +59,7 @@ function ImageNotShown({
       data-testid="reply-image-refused"
       data-reason={reason}
     >
-      <span className="block text-ink-muted">{alt ? `Image not shown: ${alt}` : 'Image not shown'}</span>
+      <span className="block text-ink-muted">{alt ? `Image not shown: ${pathText(alt)}` : 'Image not shown'}</span>
       <span className="font-mono block truncate text-xs" title={path} data-testid="reply-image-path">
         {pathText(path)}
       </span>
