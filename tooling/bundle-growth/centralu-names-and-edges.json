@@ -1,0 +1,4 @@
+{
+  "bytes": 1000,
+  "reason": "One box for a text the person agrees to, with the edge fade, and one mark for an answer on its way (#3481, #3357). Measured 2,031,699 B in CI, 329 B over the ceiling of 2,031,370 B; main was 39 B under it. No dependency."
+}
