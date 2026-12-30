@@ -66,7 +66,7 @@ test('A button of the note that goes away leaves the keyboard in its session, an
   await cannotOpen(page, id, 'folder')
   await pickNext(page, '/tmp/gamma')
   await press('choose-folder')
-  await expect(page.getByTestId('session-view')).toBeFocused()
+  await expect(page.getByTestId('chat-stream')).toBeFocused()
   await expect(page.getByRole('status').filter({ hasText: "This session ran in the project's old folder." })).toBeVisible()
 
   await press('dormant-handoff')
@@ -82,7 +82,7 @@ test('A button of the note that goes away leaves the keyboard in its session, an
     __store.setState({ sessions: { ...st.sessions, [sid]: { ...st.sessions[sid], live: false } }, wakeError: { [sid]: { reason: 'it cannot be resumed' } } })
   }, heir)
   await press('dormant-retry')
-  await expect(page.getByTestId('session-view')).toBeFocused()
+  await expect(page.getByTestId('chat-stream')).toBeFocused()
 })
 
 test('A refused folder is told, and the project keeps asking (#3331)', async ({ page }) => {

@@ -219,7 +219,7 @@ export function ChatStream({
           held.current = true
         }}
         onKeyDown={endLanding}
-        className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 text-md leading-body ${DOCK_ROOM} ${
+        className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 focus-visible:-outline-offset-1 text-md leading-body ${DOCK_ROOM} ${
           settling ? 'invisible' : ''
         }`}
         data-testid="chat-stream"

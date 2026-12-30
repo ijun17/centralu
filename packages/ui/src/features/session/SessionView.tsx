@@ -129,7 +129,7 @@ export function SessionPane({
     if (seesStop) void markSeen(sessionId)
   }, [seesStop, sessionId, markSeen])
 
-  useKeptFocus(paneRef)
+  useKeptFocus(paneRef, scrollRef)
 
   if (!session) return null
 
@@ -145,8 +145,7 @@ export function SessionPane({
   return (
     <section
       ref={paneRef}
-      tabIndex={-1}
-      className={`relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor outline-none ${fold || rising ? 'overflow-clip' : ''}`}
+      className={`relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-floor ${fold || rising ? 'overflow-clip' : ''}`}
       data-testid="session-view"
       data-dock-pane
       onMouseMove={

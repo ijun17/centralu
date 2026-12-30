@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { QUESTIONS, newSession, setup } from './fixtures/control.js'
+import { QUESTIONS, distanceFromBottom, newSession, seedLongChat, setup } from './fixtures/control.js'
 import { openGrid } from './fixtures/grid-apps.js'
 
 const mock = (page: Page, what: 'stop' | 'wait' | 'ask' | 'question', id: string) =>
@@ -58,7 +58,7 @@ test('a button that goes away once it is pressed by key leaves the keyboard in i
     await leave(page)
     await mock(page, what, id)
     await pressed(page, page.getByTestId(button).first())
-    await expect(page.getByTestId('session-view'), button).toBeFocused()
+    await expect(page.getByTestId('chat-stream'), button).toBeFocused()
   }
 
   await mock(page, 'question', id)
@@ -66,7 +66,7 @@ test('a button that goes away once it is pressed by key leaves the keyboard in i
   await page.keyboard.press('Enter')
   await page.getByTestId('question-other-input').fill('Bibimbap')
   await pressed(page, page.getByTestId('question-submit'))
-  await expect(page.getByTestId('session-view')).toBeFocused()
+  await expect(page.getByTestId('chat-stream')).toBeFocused()
 })
 
 test('a second Enter answers no request the person has not seen, and sends no draft (#3460)', async ({ page }) => {
@@ -100,6 +100,49 @@ test('a second Enter answers no request the person has not seen, and sends no dr
   await expect(page.getByTestId('prompt-input')).toHaveValue('half a thought')
 })
 
+test('a stop that turns into a wait while its Continue has the keyboard keeps it in the session (#3460)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha', 'one')
+  await mock(page, 'stop', id)
+  await page.getByTestId('stop-note-continue').focus()
+  await page.evaluate((sid) => (window as any).__mock.emit({ type: 'interruption', sessionId: sid, interruption: { reason: 'network', at: Date.now(), autoContinue: { tries: 1 } } }), id)
+  await expect(page.getByTestId('stop-note-continue')).toHaveCount(0)
+  await expect(page.getByTestId('chat-stream')).toBeFocused()
+})
+
+test('Stop still gives the keyboard to the message box as the turn ends (#3460)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha', 'one')
+  await page.getByTestId('turn-stop').focus()
+  await page.evaluate((sid) => (window as any).__mock.emit({ type: 'turn_complete', sessionId: sid }), id)
+  await expect(page.getByTestId('turn-stop')).toHaveCount(0)
+  await expect(page.getByTestId('prompt-input')).toBeFocused()
+})
+
+test('the keys scroll the conversation after a kept focus, and after a click in it, which takes no focus (#3460)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha', 'one')
+  await seedLongChat(page, id)
+  const stream = page.getByTestId('chat-stream')
+  const top = () => stream.evaluate((el) => el.scrollTop)
+  const scrollsUp = async () => {
+    await expect.poll(() => distanceFromBottom(stream)).toBeLessThan(2)
+    const before = await top()
+    await page.keyboard.press('PageUp')
+    await expect.poll(top).toBeLessThan(before)
+    await page.keyboard.press('End')
+  }
+  await mock(page, 'stop', id)
+  await pressed(page, page.getByTestId('stop-note-done'))
+  await expect(stream).toBeFocused()
+  await scrollsUp()
+
+  await leave(page)
+  await stream.click({ position: { x: 20, y: 200 } })
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+  await scrollsUp()
+})
+
 test('a button that stays keeps the keyboard while its session goes on, and so does one of the panel beside it (#3460)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const [a, b] = [await newSession(page, 'alpha', 'one'), await newSession(page, 'alpha', 'two')]
@@ -113,9 +156,14 @@ test('a button that stays keeps the keyboard while its session goes on, and so d
   await page.evaluate((id) => (window as any).__mock.emit({ type: 'session_title', sessionId: id, title: 'named again', auto: false }), b)
   await expect(right!.getByTestId('session-name')).toHaveText('named again')
   await expect(right!.getByTestId('stop-note-done')).toBeFocused()
-  await pressed(page, right!.getByTestId('stop-note-done'))
-  await expect(right!.getByTestId('session-view')).toBeFocused()
-  await expect(left!.getByTestId('session-view')).not.toBeFocused()
+  await page.evaluate(([one, other]) => {
+    const m = (window as any).__mock
+    m.emit({ type: 'session_title', sessionId: one, title: 'named too', auto: false })
+    m.emit({ type: 'state_change', sessionId: other, state: 'working' })
+  }, [a, b] as const)
+  await expect(right!.getByTestId('stop-note-done')).toHaveCount(0)
+  await expect(right!.getByTestId('chat-stream')).toBeFocused()
+  await expect(left!.getByTestId('chat-stream')).not.toBeFocused()
 })
 
 test('in the inbox it leaves the keyboard in the inbox, not in the session behind it (#3460)', async ({ page }) => {
