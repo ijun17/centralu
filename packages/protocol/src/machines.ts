@@ -46,7 +46,7 @@ export const MachineVersions = z.object({
 })
 export type MachineVersions = z.infer<typeof MachineVersions>
 
-export function tooOld({ hub, remote }: Pick<MachineVersions, 'hub' | 'remote'>): { side: 'hub' | 'remote'; minimum: string | null } | null {
+export function versionHold({ hub, remote }: Pick<MachineVersions, 'hub' | 'remote'>): { side: 'hub' | 'remote'; minimum: string | null } | null {
   if (hub.protocolVersion !== remote.protocolVersion) return { side: hub.protocolVersion < remote.protocolVersion ? 'hub' : 'remote', minimum: null }
   if (!isSupportedVersion(remote.version)) return { side: 'remote', minimum: MIN_SUPPORTED_VERSION }
   return remote.oldest && !isSupportedVersion(hub.version, remote.oldest) ? { side: 'hub', minimum: remote.oldest } : null

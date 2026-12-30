@@ -53,7 +53,7 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   the tool, and takes one id once. `agents.sent` says whether the host has it, and the window asks that when a send got no
   answer. Guard: `tooling/message-ids.test.ts`, `unsureSends.test.ts`, `e2e/older-host.spec.ts`.
 - **Each side of a link names its own oldest version.** The hub compares both: the computer with its
-  `MIN_SUPPORTED_VERSION`, itself with the computer's, which `hello_ok` carries in `build.oldest` (`tooOld`,
+  `MIN_SUPPORTED_VERSION`, itself with the computer's, which `hello_ok` carries in `build.oldest` (`versionHold`,
   `packages/protocol/src/machines.ts`). Channel does not count; a build that names no release is let in, and a computer
   without `oldest` (up to 0.1.0-beta.129) asks nothing of the hub. Guard: `links/versions.test.ts`,
   `links/links-lifecycle.test.ts`.

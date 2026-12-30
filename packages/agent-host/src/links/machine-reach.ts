@@ -1,4 +1,4 @@
-import { oneLineText, tooOld, type MachineVersions } from '@cc/protocol'
+import { oneLineText, versionHold, type MachineVersions } from '@cc/protocol'
 import type { AcrossFact, DownReason } from '../kernel/across-fact.js'
 
 export const NOT_REACHABLE = 'not reachable right now'
@@ -10,7 +10,7 @@ const NOT_CONNECTED = {
   again: 'Try again once the person has connected it.',
 }
 
-export const updatesHere = (v: MachineVersions): boolean => tooOld(v)?.side === 'hub'
+export const updatesHere = (v: MachineVersions): boolean => versionHold(v)?.side === 'hub'
 
 export const versionWords = (v: MachineVersions, which = ''): string => `runs Centralu ${oneLineText(v.remote.version, 80)}, ${which}too ${updatesHere(v) ? 'new' : 'old'} for this computer`
 

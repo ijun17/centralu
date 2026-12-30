@@ -73,7 +73,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `isRecord` | `(v: unknown): v is Record<string, unknown>` | tolerant.ts |
 | `isReportName` | `(name: string): boolean` | entities/reports.ts |
 | `isSessionId` | `(value: string): boolean` | entities/ids.ts |
-| `isSupportedVersion` | `(v: string): boolean` | semver.ts |
+| `isSupportedVersion` | `(v: string, oldest = MIN_SUPPORTED_VERSION): boolean` | semver.ts |
 | `isUnknownCard` | `(d: ApprovalDetail): boolean` | entities/approvals.ts |
 | `isWaiting` | `(state: SessionState): boolean` | session-state.ts |
 | `keepsInstalledCopy` | `(target: string, copyVersion: string \| null \| undefined): boolean` | semver.ts |
@@ -128,6 +128,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `runsOlderCli` | `(running: string \| null \| undefined, installed: string \| null \| undefined): boolean` | agent-version.ts |
 | `saidState` | `<S>(s: CardFacts & { state: S }): S \| 'waiting_approval'` | session-state.ts |
 | `sameApp` | `(a: AppIdent, b: AppIdent): boolean` | app-key.ts |
+| `saysNoRelease` | `(v: string): boolean` | semver.ts |
 | `secretCall` | `(method: string): (typeof SECRET_CALLS)[keyof typeof SECRET_CALLS] \| null` | commands/files.ts |
 | `secretFlags` | `(hello: Partial<Record<SecretFlag, true>>): SecretFlag[]` | commands/files.ts |
 | `secretValueProblem` | `(value: string): string \| null` | entities/apps.ts |
@@ -162,6 +163,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `unsentBudgetMs` | `(method: string): number` | call-budget.ts |
 | `usableDefaults` | `(saved: ToolDefaults \| undefined, models: () => Promise<{ supported: boolean; models: readonly ModelOption[] }>): Promise<ToolDefaults>` | commands/projects.ts |
 | `usesLines` | `(uses: AppUses): string[]` | entities/apps.ts |
+| `versionHold` | `({ hub, remote }: Pick<MachineVersions, 'hub' \| 'remote'>): { side: 'hub' \| 'remote'; minimum: string \| null } \| null` | machines.ts |
 | `waitStands` | `(i: Interruption \| null \| undefined): boolean` | turn-stop.ts |
 | `windowsShortens` | `(name: string): boolean` | paths.ts |
 | `wireBaseName` | `(path: string): string` | paths.ts |

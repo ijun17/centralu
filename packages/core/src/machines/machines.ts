@@ -1,4 +1,4 @@
-import { releaseOf, tooOld, turnsRunning, type HostActivity, type MachineInfo, type MachineReach, type MachineStatus } from '@cc/protocol/client'
+import { releaseOf, versionHold, turnsRunning, type HostActivity, type MachineInfo, type MachineReach, type MachineStatus } from '@cc/protocol/client'
 
 type Placed = { machine?: string | null; unreachable?: boolean }
 
@@ -168,7 +168,7 @@ export function versionPrompt(m: Pick<MachineInfo, 'name' | 'status' | 'versions
   const remoteCommand = v.older === 'remote' ? `${shims(m).npm} i -g centralu@${hubRelease}` : null
   const updateHere = v.older === 'remote' && !v.hub.dev && !m.command
   const or = held ? 'connect anyway' : 'keep it as it is'
-  const old = v.compatible ? null : tooOld(v)
+  const old = v.compatible ? null : versionHold(v)
   const minimum = old?.minimum ?? null
   let text: string
   if (minimum) {
