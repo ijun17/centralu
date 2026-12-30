@@ -124,6 +124,7 @@ Screens are drawn with the shared components in `packages/ui/src/components/`, n
 | An icon with no words | `IconButton` (its label is the tooltip and the accessible name) |
 | A tooltip, a key hint | `Tooltip`, `Kbd` (`primitives.tsx`; key names come from the platform port, never ⌘ written out) |
 | Focus put back on what had it, when a layer closes | `useFocusReturn`, or `giveFocusBack` for one element (`focusReturn.ts`), never `focus()` by hand: a tooltip opens under the pointer or when the person moves the focus there, not for focus the app gives back. A button gets it back only if it held it as the layer opened, or opened the layer; otherwise the last text field does, but not on a touch screen, where it would open the keyboard |
+| Where the keyboard goes when a pressed button removes itself | `useKeptFocus` (`keptFocus.ts`), once for a pane, never per button. The button stays focusable while its press is on its way (`aria-disabled`, not `disabled`) |
 | A path or a file name | `pathText` (`format.ts`) for what is drawn: WebKit draws a Korean name stored as single letters in another font. The path that goes to the host stays as it came |
 | A session's state as a dot | `StateDot` (`primitives.tsx`) |
 | A dialog that asks | `Dialog`: one width, the title, the body and the buttons with no lines between them, Cancel then the action; its title is its accessible name, and a failure stands in the body. What is not a question (the image lightbox) is on `Modal`, which counts itself as an open layer so global keys know |

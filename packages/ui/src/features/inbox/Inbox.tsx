@@ -5,6 +5,7 @@ import { useKeepInView } from '../../app/useKeepInView.js'
 import { useStore } from '../../store/store.js'
 import { useInbox } from '../../store/selectors.js'
 import { useFocusReturn } from '../../components/focusReturn.js'
+import { useKeptFocus } from '../../components/keptFocus.js'
 import { useAnswerGuard } from '../approval/answerGuard.js'
 import { RowsSettled, useRowsSettled } from '../approval/RowApproval.jsx'
 import { emptyDraft } from '../session/useReply.js'
@@ -118,6 +119,7 @@ function ShownInbox({ panelRef, leaving }: { panelRef: RefObject<HTMLDivElement 
     panelRef.current?.focus()
   }, [open, panelRef])
 
+  useKeptFocus(panelRef, () => panelRef.current?.focus())
   useInboxKeys({ open, panelRef, list, cursor, covered, waits, rowsWait, wide, right, keyMail, moveTo, back, show, openSession, openListed })
 
   return (

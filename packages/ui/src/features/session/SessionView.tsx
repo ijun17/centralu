@@ -5,6 +5,7 @@ import { useStore } from '../../store/store.js'
 import { useFocusedSession } from '../../store/selectors.js'
 import { Kbd } from '../../components/primitives.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
+import { useKeptFocus } from '../../components/keptFocus.js'
 import { useSessionAway, useSessionFolder } from '../../store/selectors.js'
 import { lazyComponent } from '../../components/lazy.jsx'
 import { usePresence } from '../../components/presence.js'
@@ -127,6 +128,8 @@ export function SessionPane({
   useEffect(() => {
     if (seesStop) void markSeen(sessionId)
   }, [seesStop, sessionId, markSeen])
+
+  useKeptFocus(paneRef, () => useStore.getState().askComposerFocus(sessionId))
 
   if (!session) return null
 

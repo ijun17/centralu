@@ -111,6 +111,20 @@ test('On a linked computer the folder is one of that computer (#3331)', async ({
   await expect(page.getByTestId('folder-missing-store')).toHaveCount(0)
 })
 
+test('A folder chosen for a linked computer by key leaves the keyboard in the message box (#3460)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await addOn(page, await link(page, 'Studio'), '/home/me/shop')
+  await newSession(page, 'shop', 'one')
+  await lose(page, 'shop')
+  await note(page).getByTestId('choose-folder').focus()
+  await page.keyboard.press('Enter')
+  await page.getByTestId('add-remote-project-path').fill('/home/me/store')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('add-remote-project-dialog')).toHaveCount(0)
+  await expect(note(page)).toHaveCount(0)
+  await expect(page.getByTestId('prompt-input')).toBeFocused()
+})
+
 test('A conversation that can never be opened again hands off with one press (#3363)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await newSession(page, 'alpha', 'fix the login')

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { ApprovalDetail } from '@cc/protocol/client'
 import { agentStartQuestion, approvalNotes, centraluUpdateQuestion, projectAccessQuestion, projectCardText, projectCreateQuestion } from '@cc/core'
+import { pathText } from '../../app/format.js'
 import { inFlightKey, useStore } from '../../store/store.js'
 import { useShortcut } from '../../app/shortcut.js'
 import { isTyping } from '../../app/keys.js'
@@ -23,7 +24,7 @@ export function ApprovalCard({
   settled?: boolean
 }) {
   const respond = useStore((s) => s.respondApproval)
-  const busy = useStore((s) => !!s.approvalsInFlight[inFlightKey(sessionId, requestId)]) || !settled
+  const busy = useStore((s) => !!s.approvalsInFlight[inFlightKey(sessionId, requestId)])
   const sc = useShortcut()
   const inComposer = useComposerFocused(sessionId)
   const keys: AnswerKeys = inComposer
@@ -50,7 +51,7 @@ export function ApprovalCard({
     return () => window.removeEventListener('keydown', onKey)
   }, [sessionId, requestId, waits, respond])
 
-  const card = { busy, keys, onAnswer: (decision: Answer) => void respond(sessionId, requestId, decision) }
+  const card = { busy, settled, keys, onAnswer: (decision: Answer) => void respond(sessionId, requestId, decision) }
   if (detail.kind === 'project_create') return <ProjectCreateCard detail={detail} {...card} />
   if (detail.kind === 'project_add') return <ProjectAddCard detail={detail} {...card} />
 
@@ -75,6 +76,7 @@ export function ApprovalCard({
 type ProjectCardProps<K extends 'project_create' | 'project_add'> = {
   detail: Extract<ApprovalDetail, { kind: K }>
   busy: boolean
+  settled: boolean
   keys: AnswerKeys
   onAnswer: (decision: Answer) => void
 }
@@ -96,7 +98,7 @@ function NameOnMachine({ name, machine }: { name: string; machine: string | null
   )
 }
 
-function ProjectCreateCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'project_create'>) {
+function ProjectCreateCard({ detail, busy, settled, keys, onAnswer }: ProjectCardProps<'project_create'>) {
   const text = projectCardText(detail)
   return (
     <WaitingCard
@@ -124,17 +126,17 @@ function ProjectCreateCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'p
         data-testid="approval-path"
       >
         {detail.source ? 'into ' : ''}
-        {detail.path}
+        {pathText(detail.path)}
       </p>
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
         {text.note}
       </p>
-      <AnswerFooter allowLabel="Create" keys={keys} busy={busy} onAnswer={onAnswer} />
+      <AnswerFooter allowLabel="Create" keys={keys} busy={busy} settled={settled} onAnswer={onAnswer} />
     </WaitingCard>
   )
 }
 
-function ProjectAddCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'project_add'>) {
+function ProjectAddCard({ detail, busy, settled, keys, onAnswer }: ProjectCardProps<'project_add'>) {
   const found = !detail.exists ? 'Nothing is there' : detail.folder ? 'A folder that exists' : 'Not a folder'
   const text = projectCardText(detail)
   return (
@@ -149,7 +151,7 @@ function ProjectAddCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'proj
         as a project?
       </p>
       <p className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink-muted" data-testid="approval-path">
-        {detail.path}
+        {pathText(detail.path)}
       </p>
       <ul className="mt-1 px-3 text-xs leading-body text-ink" data-testid="approval-facts">
         <li data-testid="approval-found">{found}</li>
@@ -171,7 +173,7 @@ function ProjectAddCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'proj
         It is added to the sidebar as Add project adds a folder, not trusted until you trust it. Nothing is added unless you
         choose Add.
       </p>
-      <AnswerFooter allowLabel="Add" keys={keys} busy={busy} onAnswer={onAnswer} />
+      <AnswerFooter allowLabel="Add" keys={keys} busy={busy} settled={settled} onAnswer={onAnswer} />
     </WaitingCard>
   )
 }
@@ -179,7 +181,7 @@ function ProjectAddCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'proj
 export function detailText(d: ApprovalDetail): string {
   const notes = approvalNotes(d)
   if (d.kind === 'command') return [d.command, d.cwd, ...notes].filter((line) => line !== '').join('\n')
-  if (d.kind === 'file_edit') return `${[d.path, ...notes].join('\n')}\n\n${d.diffPreview}`
+  if (d.kind === 'file_edit') return `${[pathText(d.path), ...notes].join('\n')}\n\n${d.diffPreview}`
   if (d.kind === 'project_access') return projectAccessQuestion(d)
   if (d.kind === 'project_create') return projectCreateQuestion(d)
   if (d.kind === 'project_add') return d.text
@@ -192,18 +194,22 @@ function AnswerFooter({
   allowLabel = 'Allow',
   keys,
   busy,
+  settled,
   onAnswer,
 }: {
   allowLabel?: string
   keys: AnswerKeys
   busy: boolean
+  settled: boolean
   onAnswer: (decision: Answer) => void
 }) {
   const answer = (decision: Answer, label: string) => (
     <Button
       shape="answer"
       keyHint={<Kbd live>{keys[decision]}</Kbd>}
-      disabled={busy}
+      disabled={!settled}
+      aria-disabled={busy || undefined}
+      className="aria-disabled:opacity-50"
       onClick={() => onAnswer(decision)}
       data-testid={`approve-${decision}`}
     >
