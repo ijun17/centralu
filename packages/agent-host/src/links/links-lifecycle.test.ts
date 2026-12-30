@@ -121,6 +121,7 @@ describe('a hub linked to another host (#82)', () => {
       ['worker1', 'worker', true],
     ])
     const remote = await remoteHost(0, store)
+    remote.mgr.table.writeSession(remote.mgr.table.sessionOf('coord'), { kind: 'coordinator' })
     const hub = await hubHost(() => lineFor(remote.port))
     await eventually(() => status(hub) === 'connected')
     const u = await ui(hub.port)

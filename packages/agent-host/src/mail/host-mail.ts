@@ -136,7 +136,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     sharedId: (word) => (sessions.sharedId ? sessions.sharedId(word) : word),
   })
   far.across = across
-  across.tellUnsent()
   mailbox.onChange((c) => {
     if (c.recipients.some((r) => across.foreign(r))) across.passOn(c.messageId)
   })

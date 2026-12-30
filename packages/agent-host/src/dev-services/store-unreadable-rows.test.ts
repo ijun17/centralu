@@ -56,15 +56,6 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
     expect(s.messages.loadSubagentMessages('s1', 'call-1').map((m) => m.payload)).toEqual([{}, { text: 'b' }])
   })
 
-  it('the session list keeps every session when one scope list is not JSON', () => {
-    const s = seeded()
-    s.sessions.upsertSession(session('c1', { kind: 'coordinator', scopeSessionIds: ['s1'] }))
-    dbOf(s).prepare(`UPDATE sessions SET scope_session_ids = '["s1"' WHERE id = 'c1'`).run()
-    const listed = s.sessions.listSessions()
-    expect(listed.map((x) => x.id).sort()).toEqual(['c1', 's1'])
-    expect(listed.find((x) => x.id === 'c1')).toMatchObject({ kind: 'coordinator', scopeSessionIds: [] })
-  })
-
   it("a linked machine's mirrored list skips the one header that is not JSON", () => {
     const s = seeded()
     s.machines.addLinkedMachine({ id: 'm1', name: 'm', sshTarget: 'h', remote: { shell: 'posix' }, addedAt: 1 })

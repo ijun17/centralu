@@ -49,7 +49,7 @@ export class UserAppAdoptionRecords {
         this.db
           .prepare<unknown[], { id: string }>(
             `SELECT id FROM sessions
-              WHERE project_id IS NULL AND miniapp_id = ? AND deleted_at IS NULL AND is_assistant = 0 AND scope_session_ids IS NULL`,
+              WHERE project_id IS NULL AND miniapp_id = ? AND deleted_at IS NULL AND is_assistant = 0`,
           )
           .all(appId)
       )

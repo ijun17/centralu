@@ -13,7 +13,6 @@ import { Miniapps } from '../miniapps/miniapps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
-import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
 
@@ -120,7 +119,6 @@ afterEach(async () => {
 
 type Kind =
   | 'assistant'
-  | 'coordinator'
   | 'worker'
   | 'worktree agent'
   | 'project-app agent'
@@ -129,7 +127,6 @@ type Files = 'none' | 'user' | 'all'
 
 const FILES: Record<Kind, (projectTrusted: boolean) => Files> = {
   assistant: () => 'none',
-  coordinator: () => 'user',
   worker: (t) => (t ? 'all' : 'user'),
   'worktree agent': (t) => (t ? 'all' : 'user'),
   'project-app agent': (t) => (t ? 'all' : 'user'),
@@ -140,14 +137,6 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   assistant: async (tool) => {
     mgr.assistantSlot.configureAssistant(tool)
     return (await mgr.assistantSlot.assistant()).id
-  },
-  coordinator: async (tool) => {
-    const member = (await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo
-    const id = plantOldCoordinator(store, { name: 'Crew', memberSessionIds: [member.id], roleAppend: 'Coordinating session', tool })
-    await mgr.tenure.disposeAll()
-    openManager()
-    await mgr.processes.resumeSession(id)
-    return id
   },
   worker: async (tool) => ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id,
   'worktree agent': async (tool) => {

@@ -115,6 +115,8 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
    build cannot read or would lose, lands one release after the code stopped reading and writing it, and declares
    `breaksOlderReaders: true`. Dropping something an older `schema.sql` creates counts. Its issue is filed when the
    expand step merges, and that pull request names it under **Planned, not built**. Guard: the same pinned list.
+   Between the last use and the drop lies a step, if only an empty one: its number is the `minReader` of the drop, and
+   tells the builds that still use the thing from those that do not. UNGUARDED.
 3. **A rename is both.** The expand build writes both forms and reads the old one. Only a build whose floor keeps out
    every build that writes the old form alone may read the new form first. UNGUARDED.
    The mini app names of step 86 are the exception: the triggers of step 87 copy a write under either name to the other,
