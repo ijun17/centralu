@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Store } from './store.js'
 import type { MigrationStep } from './store/migrations/context.js'
 
+const SCHEMA = new URL('../../../protocol/src/schema/schema.sql', import.meta.url)
 const dirs: string[] = []
 function dir(): string {
   const d = mkdtempSync(join(tmpdir(), 'cc-store-migrations-'))
@@ -168,6 +169,46 @@ describe('the whole migration list, from v1 to the newest', () => {
 
 const KNOWN = new Store().latestKnownVersion
 
+function stoppedAt(to: number): void {
+  const proto = Store.prototype as unknown as { migrationSteps: () => MigrationStep[] }
+  const real = proto.migrationSteps
+  const run = () => {
+    throw new Error('stopped here')
+  }
+  vi.spyOn(proto, 'migrationSteps').mockImplementation(function (this: unknown) {
+    return real.call(this).map((step) => (step.to === to ? { ...step, run } : step))
+  })
+}
+
+describe('a new store is made in one commit (#3410)', () => {
+  it('a start stopped part way leaves an empty file, and the next one makes the store its steps make one by one, and says so once', () => {
+    const file = join(dir(), 'store.db')
+    stoppedAt(KNOWN)
+    expect(() => new Store(file)).toThrow('stopped here')
+    expect(raw(file, (db) => [db.pragma('user_version', { simple: true }), db.prepare(`SELECT count(*) AS n FROM sqlite_master`).get()])).toEqual([0, { n: 0 }])
+
+    vi.restoreAllMocks()
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const s = new Store(file)
+    expect([s.schemaVersion, s.vacuumOwed]).toEqual([KNOWN, false])
+    s.close()
+    expect(said.mock.calls.map((c) => String(c[0]))).toEqual([`[store] migrated v0 → v${KNOWN} (${KNOWN - 1} steps, 0ms)`])
+
+    const begun = join(dir(), 'store.db')
+    raw(begun, (db) => db.exec(readFileSync(SCHEMA, 'utf8')))
+    new Store(begun).close()
+    expect(dump(file)).toEqual(dump(begun))
+  })
+
+  it('a store that has any table goes step by step, whatever version it names: a stopped start keeps the steps before, and every row', () => {
+    const file = v1Store()
+    raw(file, (db) => db.exec(`PRAGMA user_version = 0; PRAGMA foreign_keys = OFF; DROP TABLE projects`))
+    stoppedAt(KNOWN)
+    expect(() => new Store(file)).toThrow('stopped here')
+    expect(raw(file, (db) => [db.pragma('user_version', { simple: true }), db.prepare(`SELECT DISTINCT session_id AS id FROM messages ORDER BY id`).all()])).toEqual([KNOWN - 1, [{ id: 's1' }, { id: 's2' }]])
+  })
+})
+
 function currentStore(skipped: number[] = []): string {
   const file = join(dir(), 'store.db')
   const proto = Store.prototype as unknown as { migrationSteps: () => MigrationStep[] }
@@ -237,20 +278,7 @@ describe('steps an earlier host swap left for later (#280 step 3, #1895)', () =>
   it('each is crossed off in its own commit: an open stopped part way still owes the rest, and the next open runs it', () => {
     const file = currentStore([40, 56])
     leftBySwap(file, '[40,56]')
-    const proto = Store.prototype as unknown as { migrationSteps: () => MigrationStep[] }
-    const real = proto.migrationSteps
-    vi.spyOn(proto, 'migrationSteps').mockImplementation(function (this: unknown) {
-      return real.call(this).map((step) =>
-        step.to === 56
-          ? {
-              ...step,
-              run: () => {
-                throw new Error('stopped here')
-              },
-            }
-          : step,
-      )
-    })
+    stoppedAt(56)
 
     expect(() => new Store(file)).toThrow('stopped here')
     expect(setting(file, 'deferred_migrations')).toBe('[56]')

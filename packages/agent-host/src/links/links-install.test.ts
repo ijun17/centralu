@@ -25,7 +25,7 @@ afterEach(runCleanups)
 
 describe('machines.install (#82)', () => {
   it('installs the hub’s version through the machine’s own shell, step by step, and refuses where it cannot', async () => {
-    const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
+    const reg = await fakeRegistry(['centralu', '@centralu/host-linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
     cleanups.push(() => reg.close())
     const runs: string[] = []
     const answers = [
@@ -63,7 +63,7 @@ describe('a machine whose Node is below the floor (#699)', () => {
     failInstall?: boolean
     later?: string[]
   }) {
-    const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' }, protocolVersion: PROTOCOL_VERSION })))
+    const reg = await fakeRegistry(['centralu', '@centralu/host-linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' }, protocolVersion: PROTOCOL_VERSION })))
     cleanups.push(() => reg.close())
     const remote = await remoteHost()
     const runs: string[] = []
@@ -229,7 +229,7 @@ describe('a machine whose Node is below the floor (#699)', () => {
 
 describe('machines.install from a hub running a local build (#689)', () => {
   it('installs the release the local build was cut from, and says so; the row it leaves connects although the versions differ', async () => {
-    const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' }, protocolVersion: PROTOCOL_VERSION })))
+    const reg = await fakeRegistry(['centralu', '@centralu/host-linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' }, protocolVersion: PROTOCOL_VERSION })))
     cleanups.push(() => reg.close())
     const remote = await remoteHost()
     const runs: string[] = []

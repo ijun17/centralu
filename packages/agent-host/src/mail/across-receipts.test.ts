@@ -8,7 +8,6 @@ it('many mail writes at once compare the receipts once, and a write after that c
     mailbox: {} as never,
     records: {} as never,
     reach: {} as never,
-    ownEntries: () => [],
     settings: NOTHING_KEPT,
     soon: (fn) => void soon.push(fn),
   })

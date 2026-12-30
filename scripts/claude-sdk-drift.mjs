@@ -130,8 +130,8 @@ try {
   try {
     execFileSync(
       'npm',
-      ['install', '--prefix', tmp, '--no-audit', '--no-fund', '--loglevel=error', `${PKG}@${spec}`],
-      { stdio: 'pipe' },
+      ['install', '--prefix', '.', '--no-audit', '--no-fund', '--loglevel=error', `${PKG}@${spec}`],
+      { cwd: tmp, stdio: 'pipe', shell: process.platform === 'win32' },
     )
   } catch (e) {
     console.error(`[claude-sdk] could not install ${PKG}@${spec}:`, e.message)

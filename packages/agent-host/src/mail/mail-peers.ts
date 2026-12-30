@@ -1,11 +1,7 @@
-import { BackgroundTask, isAssistantKind, saidState } from '@cc/protocol'
-import { z } from 'zod'
-import { NOT_REACHABLE } from '../links/machine-reach.js'
+import { isAssistantKind, saidState } from '@cc/protocol'
 import { isObj } from '../kernel/json-value.js'
-import { sessionAddress } from '../kernel/address.js'
 import type { DownReason } from '../kernel/across-fact.js'
 import type { AcrossPeers } from './across-core.js'
-import { entryOf, type FoundEntry } from './find.js'
 import { startingHub } from '../links/starting-hub.js'
 import { awayFact } from '../links/machine-reach.js'
 import type { LinkedHubs } from '../links/linked-hubs.js'
@@ -17,12 +13,11 @@ type Machine = {
   reachable: boolean
   readonly down?: DownReason
   call(method: string, params: unknown): Promise<unknown>
-  lastKnown(kind: 'sessions' | 'projects'): unknown[] | null
+  lastKnown(kind: 'sessions'): unknown[] | null
   takesMail?: boolean | undefined
 }
 
 export function mailPeers(o: {
-  hostId: string
   selfName: () => string
   machines?: { get(id: string): Machine | undefined; all(): Machine[]; label?(): string | null }
   parentOf?: (qualifiedId: string) => string | undefined
@@ -34,8 +29,6 @@ export function mailPeers(o: {
     const row = (machines?.get(machineId)?.lastKnown('sessions') ?? []).find((s) => isObj(s) && s.id === sessionId)
     return isObj(row) ? row : undefined
   }
-  const projectNames = (m: Machine): Map<string, string> =>
-    new Map((m.lastKnown('projects') ?? []).flatMap((p) => (isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' ? [[p.id, p.name] as const] : [])))
   return {
     selfName: o.selfName,
     onConnect: (fn) => {
@@ -67,38 +60,6 @@ export function mailPeers(o: {
             return typeof state === 'string' ? state : undefined
           },
           machineSessionIds: () => machines.all().flatMap((m) => (m.lastKnown('sessions') ?? []).flatMap((s) => (isObj(s) && typeof s.id === 'string' && !(typeof s.kind === 'string' && isAssistantKind(s.kind)) ? [`${m.id}.${s.id}`] : []))),
-          machineDirectory: () => {
-            const entries: FoundEntry[] = []
-            const away: { name: string; why: string }[] = []
-            for (const m of machines.all()) {
-              if (!m.reachable) {
-                away.push({ name: m.name, why: NOT_REACHABLE })
-                continue
-              }
-              const names = projectNames(m)
-              for (const s of m.lastKnown('sessions') ?? []) {
-                if (!isObj(s) || typeof s.id !== 'string' || typeof s.name !== 'string' || typeof s.kind !== 'string' || typeof s.state !== 'string' || typeof s.createdAt !== 'number') continue
-                const projectId = typeof s.projectId === 'string' ? s.projectId : null
-                entries.push(
-                  entryOf(
-                    {
-                      id: s.id,
-                      name: s.name,
-                      kind: s.kind,
-                      state: s.state,
-                      askedBy: typeof s.askedBy === 'string' ? s.askedBy : null,
-                      startedFromHub: s.startedFromHub === true,
-                      waitingSince: typeof s.waitingSince === 'number' ? s.waitingSince : null,
-                      createdAt: s.createdAt,
-                      ...factsOf(s),
-                    },
-                    { address: sessionAddress(o.hostId, `${m.id}.${s.id}`), project: projectId === null ? null : (names.get(projectId) ?? projectId), machine: m.name, machineId: m.id },
-                  ),
-                )
-              }
-            }
-            return { entries, away }
-          },
         }
       : {}),
     ...(hubs
@@ -108,15 +69,5 @@ export function mailPeers(o: {
           ...(settings ? { startingHub: (sessionId: string) => startingHub(settings, sessionId) } : {}),
         }
       : {}),
-  }
-}
-
-function factsOf(s: Record<string, unknown>): { backgroundTasks?: BackgroundTask[]; interruption?: unknown; pendingApproval?: unknown; pendingQuestions?: unknown[] } {
-  const tasks = z.array(BackgroundTask).safeParse(s.backgroundTasks)
-  return {
-    ...(tasks.success ? { backgroundTasks: tasks.data } : {}),
-    ...(s.interruption ? { interruption: s.interruption } : {}),
-    ...(s.pendingApproval ? { pendingApproval: s.pendingApproval } : {}),
-    ...(Array.isArray(s.pendingQuestions) ? { pendingQuestions: s.pendingQuestions } : {}),
   }
 }

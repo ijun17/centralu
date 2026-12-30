@@ -1,5 +1,6 @@
 import { oneLineText, versionHold, type MachineVersions } from '@cc/protocol'
 import type { AcrossFact, DownReason } from '../kernel/across-fact.js'
+import { withoutStop } from '../kernel/tool-answers.js'
 
 export const NOT_REACHABLE = 'not reachable right now'
 
@@ -20,6 +21,14 @@ export function personFirst({ versions: v, waitsForPerson }: DownReason): typeof
   return { state: versionWords(v), toAgent: `${versionWords(v)}; ask the person to update ${it}${inSettings}`, toPerson: `${versionWords(v, 'which is ')}. Update ${it}${onScreen}`, again: `Try again once ${it} is updated.` }
 }
 
+export const LINK_BACK = 'Try again once its link is back.'
+
+export const downState = (down: DownReason): string => personFirst(down)?.state ?? `${NOT_REACHABLE}${down.attempt ? `; ${withoutStop(oneLineText(down.attempt, 300))}` : ''}`
+
+export const downPhrase = (down: DownReason): string => personFirst(down)?.toAgent ?? `is ${downState(down)}`
+
+export const downAgain = (down: DownReason): string => personFirst(down)?.again ?? LINK_BACK
+
 export const LOOKUP_MS = 4000
 
 type Away = { readonly name: string; readonly down?: DownReason }
@@ -28,8 +37,8 @@ export const awayFact = (m: Away): AcrossFact => ({ fact: 'away', computer: m.na
 
 export function awaySentence({ name, down = {} }: Away, forPerson: boolean): string {
   const first = personFirst(down)
-  if (first) return forPerson ? `${name} ${first.toPerson}, then try again.` : `${name} ${first.toAgent}, then try again`
-  return `${name} is ${NOT_REACHABLE}${down.attempt ? `; ${oneLineText(down.attempt, 300)}` : ''}; this works again once its link is back`
+  if (first && forPerson) return `${name} ${first.toPerson}, then try again.`
+  return `${name} ${downPhrase(down)}${first ? ', then try again' : '; this works again once its link is back'}`
 }
 
 type Reachable = { readonly reachable: boolean; readonly attemptUnderWay?: boolean; settled?(): Promise<void>; reachForCall?(): Promise<void>; offerAnswered?(): Promise<void> }
@@ -42,11 +51,4 @@ export const settleForCall = async (m: Reachable): Promise<void> => {
   if (m.reachable) await m.offerAnswered?.()
 }
 
-export const awayRefusal = (machine: string, so: string): string => unreachableSentence(machine, `, so ${so}`)
-
-export const LINK_BACK = 'Try again once its link is back.'
-
-export const unreachableSentence = (machine: string, detail: string): string => `${machine} is ${NOT_REACHABLE}${detail}. ${LINK_BACK}`
-
-export const runNotLookedUp = (machine: string, runId: string): string =>
-  `${machine} is ${NOT_REACHABLE}, so run ${runId} cannot be looked up; it has not been reported finished. Check again once ${machine} is back.`
+export const awayRefusal = ({ name, down = {} }: Away, so: string): string => `${name} ${downPhrase(down)}, so ${so}. ${downAgain(down)}`

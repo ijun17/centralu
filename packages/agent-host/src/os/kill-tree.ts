@@ -193,6 +193,10 @@ export function notedGroups(rows: readonly ProcRow[], root: number, known: Noted
   return kept
 }
 
+export function groupsChanged(known: NotedGroups): boolean {
+  return [...known].some(([g, { left }]) => !answersSignalZero(-g) || (!left && !answersSignalZero(g)))
+}
+
 export async function noteGroups(root: number, known: NotedGroups, platform: NodeJS.Platform = process.platform): Promise<NotedGroups> {
   if (platform === 'win32') return new Map()
   let rows: ProcRow[] = []

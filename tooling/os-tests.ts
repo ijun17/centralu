@@ -7,17 +7,32 @@ import tseslint from 'typescript-eslint'
 import plugin, { loadedSpecifier } from './eslint-platform-checks.js'
 import { baseCommit, renamesSince, type Rename } from './lint-allowlist.js'
 import { EVERY_OS_TESTS, OS_ALLOWLIST, inOsLayer, isChecked, isRepoApp, parseOsAllowlist } from './os-layer.js'
-import { DURATIONS, TIMED_OS, fallbackWeight, parseDurations, perOs, remoteNodeTests, shardOf, vitestFiles, writeTests, type Durations, type DurationsByOs, type TimedOs } from './test-shards.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
-
-export const timedTests = (selected: readonly string[], all: readonly string[]): string[] => [...new Set([...selected, ...remoteNodeTests(all)])].sort()
 
 export const MAC_TESTS = ['packages/agent-host', 'packages/protocol', 'packages/common', 'tooling/'] as const
 export const macTests = (picked: readonly string[]): string[] => picked.filter((t) => MAC_TESTS.some((p) => t.startsWith(p)))
 
 export const LINUX_LEFT_OUT = 'tooling/styles.test.ts'
 export const linuxTests = (all: readonly string[]): string[] => all.filter((t) => t !== LINUX_LEFT_OUT)
+
+export async function vitestFiles(listed?: string): Promise<string[]> {
+  const { createVitest } = await import('vitest/node')
+  const env = process.env.CC_TEST_FILES
+  if (listed === undefined) delete process.env.CC_TEST_FILES
+  else process.env.CC_TEST_FILES = listed
+  let vitest: Awaited<ReturnType<typeof createVitest>> | undefined
+  try {
+    vitest = await createVitest('test', { watch: false, run: true, config: `${ROOT}vitest.config.ts` }, {}, {})
+    const specs = await vitest.globTestSpecifications()
+    const files = [...new Set(specs.map((s) => posix.relative(ROOT.replace(/\\/g, '/'), s.moduleId.replace(/\\/g, '/'))))]
+    return files.sort()
+  } finally {
+    await vitest?.close()
+    if (env === undefined) delete process.env.CC_TEST_FILES
+    else process.env.CC_TEST_FILES = env
+  }
+}
 
 export type Scan = {
   imports: string[]
@@ -215,69 +230,6 @@ export function repoFiles(): string[] {
   return out.split('\0').filter((f) => f !== '' && repo.isFile(f))
 }
 
-function repoPathOf(name: string): string {
-  const p = name.replace(/\\/g, '/')
-  const at = ['/packages/', '/tooling/', '/apps/'].map((d) => p.indexOf(d)).filter((i) => i >= 0)
-  return at.length > 0 ? p.slice(Math.min(...at) + 1) : p
-}
-
-export function durationsFromReports(reports: readonly unknown[]): Durations {
-  const out: Durations = {}
-  for (const report of reports) {
-    const results: unknown = typeof report === 'object' && report !== null && 'testResults' in report ? report.testResults : null
-    if (!Array.isArray(results)) throw new Error('not a vitest JSON report: no testResults')
-    for (const r of results as unknown[]) {
-      if (typeof r !== 'object' || r === null || !('name' in r) || !('startTime' in r) || !('endTime' in r)) continue
-      const { name, startTime, endTime } = r
-      if (typeof name !== 'string' || typeof startTime !== 'number' || typeof endTime !== 'number') continue
-      const file = repoPathOf(name)
-      out[file] = Math.max(out[file] ?? 0, Math.round((endTime - startTime) / 100) / 10)
-    }
-  }
-  return out
-}
-
-export function refreshDurations(current: Durations, run: Durations, tests: readonly string[]): Durations {
-  const timed: Durations = {}
-  for (const t of tests) {
-    const secs = run[t] ?? current[t]
-    if (secs !== undefined) timed[t] = secs
-  }
-  const fallback = fallbackWeight(tests, timed)
-  return Object.fromEntries(tests.map((t) => [t, timed[t] ?? fallback]))
-}
-
-export function refreshDurationsFile(file: string, reportFiles: Readonly<Record<TimedOs, readonly string[]>>, tests: Readonly<Record<TimedOs, readonly string[]>>, today = new Date()): string {
-  const current = parseDurations(readFileSync(file, 'utf8'))
-  const said: string[] = []
-  const next = perOs((os) => {
-    const run = durationsFromReports(reportFiles[os].map((f) => JSON.parse(readFileSync(f, 'utf8')) as unknown))
-    const mine = tests[os]
-    const timed = mine.filter((t) => t in run).length
-    if (reportFiles[os].length > 0 && timed * 2 < mine.length) {
-      throw new Error(`the ${os} reports time ${timed} of the ${mine.length} tests this checkout runs there: fewer than half, so they are not the ${os} shards' reports of a run of this repository`)
-    }
-    const kept = mine.filter((t) => !(t in run) && t in current[os]).length
-    const dropped = Object.keys(current[os]).filter((t) => !mine.includes(t)).length
-    said.push(`${os}: ${mine.length} files, ${timed} timed by the run, ${kept} kept, ${mine.length - timed - kept} new (the median), ${dropped} dropped (gone, or not run on ${os})`)
-    return refreshDurations(current[os], run, mine)
-  })
-  const same = TIMED_OS.every((os) => Object.keys(next[os]).length === Object.keys(current[os]).length && Object.entries(next[os]).every(([t, secs]) => current[os][t] === secs))
-  if (same) return `${DURATIONS}: unchanged\n${said.join('\n')}`
-  writeFileSync(file, formatDurations(next, `the shards' vitest JSON reports, refreshed ${today.toISOString().slice(0, 10)}`))
-  return `${DURATIONS}: refreshed\n${said.join('\n')}`
-}
-
-export function formatDurations(durations: DurationsByOs, source: string): string {
-  const section = (os: TimedOs) => {
-    const files = Object.keys(durations[os])
-      .sort()
-      .map((f) => `    ${JSON.stringify(f)}: ${durations[os][f]}`)
-    return `  "${os}": {\n${files.join(',\n')}\n  }`
-  }
-  return `{\n  "source": ${JSON.stringify(source)},\n${TIMED_OS.map(section).join(',\n')}\n}\n`
-}
-
 export type SplitFiles = { base: (file: string) => string | null; now: (file: string) => string | null; atBase?: (file: string) => boolean }
 
 const atBase = (files: SplitFiles, file: string) => (files.atBase ? files.atBase(file) : files.base(file) !== null)
@@ -388,27 +340,13 @@ async function main(argv: string[]) {
     process.stdout.write((await repo.offenders(repoFiles())).join('\n') + '\n')
     return
   }
-  if (argv.includes('--refresh-durations')) {
-    const args = argv.filter((x) => !x.startsWith('--'))
-    for (const a of args) {
-      if (!TIMED_OS.some((os) => a.startsWith(`${os}=`) && a.length > os.length + 1)) throw new Error(`--refresh-durations ${a}: expected <${TIMED_OS.join('|')}>=<vitest JSON report>`)
-    }
-    const reports = perOs((os) => args.filter((a) => a.startsWith(`${os}=`)).map((a) => a.slice(os.length + 1)))
-    if (TIMED_OS.every((os) => reports[os].length === 0)) throw new Error(`usage: tsx tooling/os-tests.ts --refresh-durations <${TIMED_OS.join('|')}>=<vitest JSON report>...`)
-    const all = await vitestFiles()
-    const tests = { windows: timedTests(await repo.selectTests(all), all), macos: macTests(await repo.selectMacTests(all)), linux: linuxTests(all) }
-    console.error(refreshDurationsFile(`${ROOT}${DURATIONS}`, reports, tests))
-    return
-  }
   const out = argv[argv.indexOf('--out') + 1]
-  if (!argv.includes('--out') || !out) throw new Error('usage: tsx tooling/os-tests.ts --out <file> [--shard i/n] [--macos | --linux] | --offenders | --tighten | --refresh-durations <os>=<report>...')
-  const shard = shardOf(argv)
+  if (!argv.includes('--out') || !out) throw new Error('usage: tsx tooling/os-tests.ts --out <file> [--macos | --linux] | --offenders | --tighten')
   const all = await vitestFiles()
-  const os: TimedOs = argv.includes('--macos') ? 'macos' : argv.includes('--linux') ? 'linux' : 'windows'
-  const picked = os === 'linux' ? linuxTests(all) : os === 'macos' ? macTests(await repo.selectMacTests(all)) : await repo.selectTests(all)
-  const why = argv.includes('--why') && os !== 'linux'
-  writeTests(out, picked, os, shard)
-  if (why) for (const t of picked) console.error(`${t}: ${repo.whyEveryOs(t)}`)
+  const linux = argv.includes('--linux')
+  const picked = linux ? linuxTests(all) : argv.includes('--macos') ? macTests(await repo.selectMacTests(all)) : await repo.selectTests(all)
+  writeFileSync(out, picked.join('\n') + '\n')
+  if (argv.includes('--why') && !linux) for (const t of picked) console.error(`${t}: ${repo.whyEveryOs(t)}`)
   const byPackage = new Map<string, [number, number]>()
   for (const t of all) {
     const [top = '', name = ''] = t.split('/')

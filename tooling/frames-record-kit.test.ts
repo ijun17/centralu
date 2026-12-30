@@ -1,52 +1,46 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { claudeKey } from '../packages/agent-host/src/adapters/claude/folder-records.js'
 import { removeTree } from '../packages/agent-host/src/temp-dir.test-helpers.js'
-import { temporaryCodexHome } from '../scripts/frames-record-kit.mjs'
+import { claudeOnTheRealFolder, removeClaudeConversations, temporaryCodexHome } from '../scripts/frames-record-kit.mjs'
 
 let root = ''
-let real = ''
+let persons = ''
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'cc-frames-kit-'))
-  const persons = join(root, 'person-codex')
+  persons = join(root, 'person')
   mkdirSync(persons)
-  real = join(persons, 'auth.json')
-  writeFileSync(real, 'token-1')
-  vi.stubEnv('CODEX_HOME', persons)
+  for (const name of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR']) vi.stubEnv(name, persons)
+  for (const name of ['CC_RECORD_PROVIDER_KEY', 'DISABLE_AUTOUPDATER', 'ENABLE_CLAUDEAI_MCP_SERVERS']) vi.stubEnv(name, undefined)
 })
 afterEach(async () => {
   vi.unstubAllEnvs()
-  vi.restoreAllMocks()
   await removeTree(root)
 })
 
-describe('the Codex settings folder of a recording run', () => {
-  it('runs Codex on a copy of the sign-in in a folder of its own, so none of the person\'s settings, skills or threads is read or written', () => {
+describe('what a recording run does with the person\'s sign-in', () => {
+  it('gives Codex a folder of its own with no sign-in in it, since a copy could renew the token and sign the person out', () => {
+    writeFileSync(join(persons, 'auth.json'), 'token-1')
     const run = join(root, 'run')
-    mkdirSync(run)
-    temporaryCodexHome(run)
-    expect(process.env.CODEX_HOME).toBe(join(run, 'codex-home'))
-    expect(readFileSync(join(run, 'codex-home', 'auth.json'), 'utf8')).toBe('token-1')
+    temporaryCodexHome(run, 'http://127.0.0.1:1/v1')
+    const home = join(run, 'codex-home')
+    expect(process.env.CODEX_HOME).toBe(home)
+    expect(readdirSync(home)).toEqual(['config.toml'])
+    expect(readFileSync(join(home, 'config.toml'), 'utf8')).toContain('base_url = "http://127.0.0.1:1/v1"')
+    expect(readdirSync(persons)).toEqual(['auth.json'])
   })
 
-  it('puts a sign-in that Codex refreshed back into the person\'s file, which would otherwise keep a token Codex no longer accepts', () => {
-    const run = join(root, 'run')
-    mkdirSync(run)
-    const home = temporaryCodexHome(run)
-    writeFileSync(join(run, 'codex-home', 'auth.json'), 'token-2')
-    home.finish()
-    expect(readFileSync(real, 'utf8')).toBe('token-2')
-  })
-
-  it('leaves the person\'s file as it is when another Codex refreshed it meanwhile, since its token is the newer one', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const run = join(root, 'run')
-    mkdirSync(run)
-    const home = temporaryCodexHome(run)
-    writeFileSync(join(run, 'codex-home', 'auth.json'), 'token-2')
-    writeFileSync(real, 'token-3')
-    home.finish()
-    expect(readFileSync(real, 'utf8')).toBe('token-3')
+  it('leaves Claude Code on the person\'s own folder, and removes from it only the conversations of the folder the run worked in', async () => {
+    writeFileSync(join(persons, '.credentials.json'), 'token-1')
+    const [ran, other] = [join(root, 'ran'), join(root, 'other')]
+    for (const cwd of [ran, other]) mkdirSync(join(persons, 'projects', claudeKey(cwd)), { recursive: true })
+    claudeOnTheRealFolder()
+    await removeClaudeConversations(ran)
+    expect(process.env.CLAUDE_CONFIG_DIR).toBe(persons)
+    expect(process.env.DISABLE_AUTOUPDATER).toBe('1')
+    expect(readdirSync(join(persons, 'projects'))).toEqual([claudeKey(other)])
+    expect(readFileSync(join(persons, '.credentials.json'), 'utf8')).toBe('token-1')
   })
 })

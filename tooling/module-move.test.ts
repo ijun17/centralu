@@ -5,7 +5,6 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyMove, checkMove, planMove } from './module-move.js'
-import { formatDurations } from './os-tests.js'
 
 const MODULES = pathToFileURL(join(import.meta.dirname, 'modules.js')).href
 const H = 'packages/agent-host/src'
@@ -18,7 +17,6 @@ const read = (path: string) => readFileSync(join(repo, path), 'utf8')
 const tiers = (deep: string[]) =>
   JSON.stringify({ tiers: ['auto', 'light', 'deep', 'person'], fallback: 'light', rules: [{ id: 'trust', tier: 'deep', paths: deep, why: 'the boundary' }] }, null, 2)
 
-const everyOs = (times: Record<string, number>) => ({ windows: times, macos: times, linux: times })
 
 function plant(over: Record<string, string> = {}): void {
   repo = mkdtempSync(join(tmpdir(), 'module-move-'))
@@ -31,7 +29,6 @@ function plant(over: Record<string, string> = {}): void {
     '.centralu/tiers.json': tiers([`${H}/{a,c}.ts`]),
     '.github/workflows/build.yml': `jobs:\n  os:\n    steps:\n      - run: >-\n          pnpm exec vitest run --shard=1/2\n          ${H}/old/\n          tooling/x\n`,
     'docs/x.md': `The rule lives in \`${H}/a.ts\` and \`${H}/old/b.test.ts\`.\n`,
-    'tooling/test-durations.json': formatDurations(everyOs({ [`${H}/c.test.ts`]: 1, [`${H}/m.test.ts`]: 2, [`${H}/old/b.test.ts`]: 3 }), 'a run'),
     [`${H}/a.ts`]: "import { b } from './old/b.js'\nexport const data = new URL('./data.json', import.meta.url)\nexport const a = b\n",
     [`${H}/old/b.ts`]: 'export const b = 1\n',
     [`${H}/old/b.test.ts`]: "import { b } from './b.js'\nimport { c } from '../c.js'\nexport const t = [b, c]\n",
@@ -66,7 +63,6 @@ describe('module-move', () => {
     expect(read('tooling/modules.js')).toContain("  { id: 'k', home: 'src/k/' },\n")
     expect(JSON.parse(read('.centralu/tiers.json')).rules[0].paths).toEqual([`${H}/c.ts`, `${H}/k/a.ts`])
     expect(read('.github/workflows/build.yml')).toContain(`          ${H}/old/\n          tooling/x\n          ${H}/k/b.test\n`)
-    expect(read('tooling/test-durations.json')).toBe(formatDurations(everyOs({ [`${H}/c.test.ts`]: 1, [`${H}/k/b.test.ts`]: 3, [`${H}/m.test.ts`]: 2 }), 'a run'))
     expect(git('status', '--porcelain').split('\n').filter((l) => l !== '' && l[1] !== ' ')).toEqual([])
   })
 

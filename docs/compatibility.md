@@ -71,8 +71,9 @@ side, down to `MIN_SUPPORTED_VERSION` (`packages/protocol/src/semver.ts`).
   `MIN_SUPPORTED_VERSION` does not end this. Guard: `assembly.test.ts` runs the example and looks for the names.
 - **A removed name is never reused** for something else.
 - Code that only served a peer older than `MIN_SUPPORTED_VERSION` is removed, except what the update from below it
-  needs: the launcher reading an older `serve.json`, and the hub pairing with a launcher that has no `--pair`. Guard:
-  `links/tunnel.test.ts`, `tooling/launcher-serve.test.ts`.
+  needs: the launcher reading an older `serve.json`, the hub pairing with a launcher that has no `--pair`, and the hub
+  asking how the last switch ended where the launcher does not say it (no `lastSwitch`). Guard: `links/tunnel.test.ts`,
+  `tooling/launcher-serve.test.ts`, `links/links-update.test.ts`.
 
 ### Approval cards
 
@@ -132,8 +133,9 @@ The schema's DDL is in one place, `packages/protocol/src/schema/schema.sql`; the
    without breaking adds its own trigger to `MigrationStep` in the pull request that adds it. Guard: only the pinned
    list.
 6. **One unit.** A step's statements, its `min_reader_version` raise and its `user_version` bump commit in one
-   transaction. A `VACUUM` is queued for after the commit (`vacuumAfterStep`). A new step that reads, rewrites or
-   re-indexes every message, or vacuums, is marked `heavy: true`. Guard: `store-migrations.test.ts`.
+   transaction; a new store's schema and all its steps commit in one. A `VACUUM` is queued for after the commit
+   (`vacuumAfterStep`). A new step that reads, rewrites or re-indexes every message, or vacuums, is marked
+   `heavy: true`. Guard: `store-migrations.test.ts`.
 7. **A step a host swap once left for later runs after the newer steps.** An open that finds it in
    `app_settings.deferred_migrations` runs it then, so a new step must leave every older heavy or breaking step correct
    when it runs afterwards. Nothing adds to that list now. Guard: `store-migrations.test.ts`.

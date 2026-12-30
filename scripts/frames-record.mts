@@ -16,7 +16,7 @@ import { realOs } from '../packages/agent-host/src/os/real.js'
 import { spawnLocalAgent } from '../packages/agent-host/src/adapters/local-process.js'
 import { openCodeProfile } from '../packages/agent-host/src/adapters/opencode/index.js'
 import { startBridgeHost, type BridgeHost } from './frames-bridge-host.mts'
-import { rateLimitedApi, removeDir, temporaryClaudeConfig, temporaryCodexHome } from './frames-record-kit.mts'
+import { claudeMcpConfig, claudeOnTheRealFolder, rateLimitedApi, removeClaudeConversations, removeDir, temporaryCodexHome } from './frames-record-kit.mts'
 import { scrub } from './frames-scrub.mts'
 
 const ADAPTERS = fileURLToPath(new URL('../packages/agent-host/src/adapters/', import.meta.url))
@@ -45,7 +45,7 @@ async function main(): Promise<number> {
     return 2
   }
   const wanted = (s: { name: string }) => names.length === 0 || names.includes(s.name)
-  const chosen: { name: string; drive: Scenario }[] = scenariosFor(tool).filter(wanted).map((drive) => ({ name: drive.name, drive }))
+  const chosen: { name: string; drive: Scenario }[] = scenariosFor(tool).filter((s) => tool !== 'codex' || s.provider).filter(wanted).map((drive) => ({ name: drive.name, drive }))
   const unknown = names.filter((n) => !chosen.some((s) => s.name === n))
   if (unknown.length > 0) {
     console.error(`[record] no scenario for ${tool} named ${unknown.join(', ')}`)
@@ -53,7 +53,6 @@ async function main(): Promise<number> {
   }
   const data = mkdtempSync(join(tmpdir(), 'frames-data-'))
   process.env.CC_DATA_DIR = data
-  let codexHome: ReturnType<typeof temporaryCodexHome> | null = null
   const api = chosen.some((s) => s.drive.provider) ? await rateLimitedApi() : null
   if (api && chosen.some((s) => !s.drive.provider)) {
     await api.close()
@@ -62,26 +61,26 @@ async function main(): Promise<number> {
   }
   if (tool === 'opencode') for (const [name, folder] of [['XDG_CONFIG_HOME', 'config'], ['XDG_DATA_HOME', 'data'], ['XDG_STATE_HOME', 'state'], ['XDG_CACHE_HOME', 'cache']] as const) process.env[name] = join(data, 'opencode', folder)
   const openCodeConfig = process.env.OPENCODE_CONFIG_CONTENT
-  let claudeConfig: { finish(): void; mcpConfig(): string } | null = null
+  let running: string | null = null
   let failed = 0
-  const stop = () => {
-    codexHome?.finish()
-    claudeConfig?.finish()
-    rmSync(data, { recursive: true, force: true })
+  let last: AgentProcess | null = null
+  const stop = async () => {
+    last?.kill('SIGKILL')
+    if (tool === 'claude' && running) await removeClaudeConversations(running)
+    await removeDir(data)
     process.exit(130)
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
-    codexHome = tool === 'codex' ? temporaryCodexHome(data, !api) : null
-    claudeConfig = tool === 'claude' ? temporaryClaudeConfig(data) : null
+    if (tool === 'codex' && api) temporaryCodexHome(data, api.url)
+    if (tool === 'claude') claudeOnTheRealFolder()
     for (const scenario of chosen) {
-      codexHome?.settings(scenario.drive.settings === 'mcp' ? 'mcp' : undefined, scenario.drive.provider ? api?.url : undefined)
       const cwd = realpathSync(mkdtempSync(join(tmpdir(), `frames-record-${scenario.name}-`)))
+      running = cwd
       const raw = keepRaw ? join(keepRaw, scenario.name) : mkdtempSync(join(tmpdir(), 'frames-raw-'))
       process.env.CC_RECORD_FRAMES = raw
-      let last: AgentProcess | null = null
-      const spawn = (spec: AgentSpawnSpec) => (last = spawnLocalAgent(tool === 'claude' ? claudeFlags(spec, scenario.drive.settings, claudeConfig) : tool === 'grok' ? grokAway(spec, data, scenario.drive.signedOut === true) : tool === 'antigravity' ? agyAway(spec, data, scenario.drive.signedOut === true) : spec))
+      const spawn = (spec: AgentSpawnSpec) => (last = spawnLocalAgent(tool === 'claude' ? claudeFlags(spec, scenario.drive.settings, data) : tool === 'grok' ? grokAway(spec, data, scenario.drive.signedOut === true) : tool === 'antigravity' ? agyAway(spec, data, scenario.drive.signedOut === true) : spec))
       const adapter = adapterFor(tool, spawn)
       const version = (await adapter.installedVersion?.()) ?? 'unknown'
       const asked = api?.requests() ?? 0
@@ -120,13 +119,12 @@ async function main(): Promise<number> {
       } finally {
         for (const path of outside) rmSync(path, { recursive: true, force: true })
         await bridge?.close()
+        if (tool === 'claude') await removeClaudeConversations(cwd)
         await removeDir(cwd)
         if (!keepRaw) rmSync(raw, { recursive: true, force: true })
       }
     }
   } finally {
-    codexHome?.finish()
-    claudeConfig?.finish()
     if (api) console.log(`[record] the rate-limited API answered ${api.requests()} request(s) with 429`)
     await api?.close()
     await removeDir(data)
@@ -138,8 +136,8 @@ function modelOf(tool: string): string {
   return { claude: CLAUDE_MODEL, codex: CODEX_MODEL }[tool] ?? 'default'
 }
 
-function claudeFlags(spec: AgentSpawnSpec, settings: Scenario['settings'], config: { mcpConfig(): string } | null): AgentSpawnSpec {
-  if (settings === 'mcp' && config) return { ...spec, args: [...spec.args, '--mcp-config', config.mcpConfig()] }
+function claudeFlags(spec: AgentSpawnSpec, settings: Scenario['settings'], data: string): AgentSpawnSpec {
+  if (settings === 'mcp') return { ...spec, args: [...spec.args, '--mcp-config', claudeMcpConfig(data)] }
   if (settings === 'dont-ask') return { ...spec, args: [...spec.args, '--permission-mode', 'dontAsk'] }
   if (settings === 'tasks') return { ...spec, args: [...spec.args, '--tools', 'TaskCreate,TaskUpdate,TaskList'] }
   return spec
@@ -198,7 +196,7 @@ function foldersLeft(cwd: string, seeded: string[]): string[] {
 }
 
 function adapterFor(tool: string, spawn: (spec: AgentSpawnSpec) => AgentProcess): AgentAdapter {
-  if (tool === 'claude') return new ClaudeAdapter()
+  if (tool === 'claude') return new ClaudeAdapter({ userSettings: false })
   if (tool === 'codex') return new CodexAdapter({ git: runGit })
   return new RecordingAdapter({ grok: grokProfile, antigravity: antigravityProfile }[tool]?.() ?? openCodeProfile(), spawn)
 }

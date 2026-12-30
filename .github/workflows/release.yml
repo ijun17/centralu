@@ -120,15 +120,15 @@ jobs:
       - if: matrix.part == 'checks' && matrix.target != 'win32-x64'
         run: pnpm exec vitest run tooling/styles.test.ts
 
-      - name: Pick this shard's tests
+      - name: Pick the tests
         if: matrix.part != 'checks'
-        run: pnpm exec tsx tooling/os-tests.ts --linux --shard ${{ matrix.part }}/${{ matrix.shards }} --out "$RUNNER_TEMP/verify-tests.txt"
+        run: pnpm exec tsx tooling/os-tests.ts --linux --out "$RUNNER_TEMP/verify-tests.txt"
 
       - name: pnpm test (shard ${{ matrix.part }}/${{ matrix.shards }})
         if: matrix.part != 'checks'
         env:
           CC_TEST_FILES: ${{ runner.temp }}/verify-tests.txt
-        run: pnpm exec vitest run --maxWorkers=3
+        run: pnpm exec vitest run --shard=${{ matrix.part }}/${{ matrix.shards }} --maxWorkers=3
 
   build:
     name: build ${{ matrix.target }}

@@ -16,7 +16,7 @@ type RegistryKey = { keyid: string; key: string; expires: string | null }
 const PACKAGE_NAME = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
 export const VERSION_WORD = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/
 
-export class NotPublished extends Error {
+class NotPublished extends Error {
   constructor(readonly id: string) {
     super(`${id} is not on the npm registry`)
   }

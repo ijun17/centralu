@@ -181,11 +181,11 @@ describe('verify runs in the rehearsal, and a tag publishes only what one passed
     const verify = job('verify').join('\n')
     expect(verify).toContain('target: [linux-x64, darwin-arm64, linux-arm64, win32-x64, shim]')
     expect(verify).toContain('part: [checks, 1, 2, 3]')
-    expect(verify).toContain('run: pnpm exec tsx tooling/os-tests.ts --linux --shard ${{ matrix.part }}/${{ matrix.shards }} --out "$RUNNER_TEMP/verify-tests.txt"')
+    expect(verify).toContain('run: pnpm exec tsx tooling/os-tests.ts --linux --out "$RUNNER_TEMP/verify-tests.txt"')
     const shardsOf = (target: string) => Number(new RegExp(`- target: ${target}\\n\\s+runner: \\S+\\n\\s+shards: (\\d+)`).exec(verify)?.[1])
     expect(['linux-x64', 'darwin-arm64', 'linux-arm64', 'shim'].map(shardsOf)).toEqual([3, 3, 3, 3])
     expect(parsed.jobs.verify!.strategy!.matrix!.exclude).toEqual([1, 2, 3].map((part) => ({ target: 'win32-x64', part })))
-    expect(verify).toContain('run: pnpm exec vitest run --maxWorkers=3')
+    expect(verify).toContain('run: pnpm exec vitest run --shard=${{ matrix.part }}/${{ matrix.shards }} --maxWorkers=3')
     expect(verify).toContain('run: pnpm lint && pnpm depcruise && pnpm typecheck')
     expect(verify).not.toContain('CENTRALU_VERSION')
     const win32 = /verify: \[([^\]]*)\]/.exec(readFileSync(new URL('../scripts/release-npm.mts', import.meta.url), 'utf8'))?.[1] ?? ''

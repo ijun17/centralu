@@ -15,7 +15,6 @@ export type MachinesPort = {
   disconnect(id: string): Promise<MachineInfo>
   revokeCredential(id: string, credentialId: string): Promise<MachineInfo>
   setAutoReconnect(id: string, autoReconnect: boolean): MachineInfo
-  acceptVersions(id: string): MachineInfo
   install(id: string): Promise<MachineInstallResult>
   update(id: string, opts?: { when?: 'idle' | 'now'; unasked?: boolean }): Promise<MachineInstallResult>
   cancelUpdate(id: string): MachineInfo

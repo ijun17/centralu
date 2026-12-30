@@ -1,49 +1,32 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { jsBytesOf, readDeclarations, writeBundleRecord } from '../../tooling/bundle-budget.mjs'
+import { readBundleBase, writeBundleRecord } from '../../tooling/bundle-budget.mjs'
+import { jsonOf, ranOnTree } from './ci-changes.mjs'
 
 export const ARTIFACT = 'bundle-size'
-const PER_PAGE = 50
-const PAGES = 6
+const COMMITS = 100
+const LISTS = ['branch=main&event=push', ...[1, 2, 3].map((page) => `event=workflow_dispatch&page=${page}`)]
 
-export function findMainArtifact(api, { branch = 'main', pages = PAGES } = {}) {
-  for (let page = 1; page <= pages; page++) {
-    const listed = api(`actions/workflows/build.yml/runs?branch=${branch}&event=push&per_page=${PER_PAGE}&page=${page}`)
-    const runs = (listed?.workflow_runs ?? [])
-      .filter((r) => r?.head_branch === branch && r.head_repository?.id === r.repository?.id)
-      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-    for (const run of runs) {
-      const found = (api(`actions/runs/${run.id}/artifacts?name=${ARTIFACT}`)?.artifacts ?? []).find((a) => a?.name === ARTIFACT && !a.expired)
-      if (found) return { run, artifact: found }
-    }
-    if ((listed?.workflow_runs ?? []).length < PER_PAGE) break
-  }
-  return null
+const said = (command, args, cwd) => execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+
+export function commitsUnder(cwd) {
+  const head = said('git', ['rev-parse', 'HEAD'], cwd)
+  return said('git', ['log', '--first-parent', `-${COMMITS}`, '--format=%H %T', said('git', ['merge-base', 'HEAD', 'origin/main'], cwd)], cwd)
+    .split('\n')
+    .map((line) => ({ sha: line.split(' ')[0], tree: line.split(' ')[1] }))
+    .filter(({ sha }) => sha !== head)
 }
 
-function measureMain(root) {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-bundle-main-'))
-  const out = mkdtempSync(join(tmpdir(), 'cc-bundle-main-out-'))
-  const run = (cmd, args, cwd, env = {}) => execFileSync(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' })
-  try {
-    const shallow = run('git', ['rev-parse', '--is-shallow-repository'], root).trim() === 'true'
-    run('git', ['fetch', '--no-tags', ...(shallow ? ['--depth=1'] : []), 'origin', 'main'], root)
-    const sha = run('git', ['rev-parse', 'FETCH_HEAD'], root).trim()
-    run('git', ['worktree', 'add', '--detach', dir, sha], root)
-    run('pnpm', ['install', '--frozen-lockfile', '--ignore-scripts'], dir)
-    run(process.execPath, [join(dir, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', out, '--emptyOutDir'], join(dir, 'apps/web'), { NODE_ENV: 'production' })
-    return { bytes: jsBytesOf(join(out, 'assets')), sha, declared: readDeclarations(dir).map((d) => d.name), measured: true }
-  } finally {
-    try {
-      run('git', ['worktree', 'remove', '--force', dir], root)
-    } catch {
-      rmSync(dir, { recursive: true, force: true })
+export function findMainArtifact(api, { repo, commits }) {
+  const runs = LISTS.flatMap((list) => api(`actions/workflows/build.yml/runs?${list}&per_page=100`).workflow_runs ?? [])
+  for (const { sha, tree } of commits) {
+    for (const run of runs.filter((r) => ranOnTree(r, { repo, tree }))) {
+      if ((api(`actions/runs/${run.id}/artifacts?name=${ARTIFACT}`).artifacts ?? []).some((a) => a.name === ARTIFACT && !a.expired)) return { run, sha }
     }
-    rmSync(out, { recursive: true, force: true })
   }
+  return null
 }
 
 function main() {
@@ -51,34 +34,19 @@ function main() {
   const repo = process.env.GH_REPO
   if (!dir || !repo) throw new Error('usage: GH_REPO=<owner/name> node .github/scripts/bundle-base.mjs <folder>')
   mkdirSync(dir, { recursive: true })
-  const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-  const missing = (why) => {
+  try {
+    const commits = commitsUnder(process.cwd())
+    const found = findMainArtifact((path) => jsonOf('gh', ['api', `repos/${repo}/${path}`]), { repo, commits })
+    if (!found) throw new Error(`none of the ${COMMITS} commits of main under this change has a run that kept its ${ARTIFACT} record`)
+    said('gh', ['run', 'download', String(found.run.id), '--repo', repo, '--name', ARTIFACT, '--dir', dir])
+    const { record, missing } = readBundleBase(dir)
+    if (!record) throw new Error(missing ?? `run ${found.run.id}'s ${ARTIFACT} artifact holds no bundle-size.json`)
+    writeBundleRecord(dir, { ...record, sha: found.sha })
+    console.log(`main's bundle record: commit ${found.sha}, measured by run ${found.run.id}.`)
+  } catch (e) {
+    const why = `main's record could not be had: ${String(e.stderr || e.message).trim().split('\n')[0]}`
     writeFileSync(join(dir, 'missing.txt'), `${why}\n`)
     console.log(why)
-  }
-  let found
-  try {
-    found = findMainArtifact((path) => JSON.parse(gh(['api', `repos/${repo}/${path}`])))
-  } catch (e) {
-    return missing(`GitHub did not answer the search for main's record: ${String(e.stderr || e.message).trim().split('\n')[0]}`)
-  }
-  if (found) {
-    try {
-      gh(['run', 'download', String(found.run.id), '--repo', repo, '--name', ARTIFACT, '--dir', dir])
-    } catch (e) {
-      return missing(`main's record from run ${found.run.id} could not be downloaded: ${String(e.stderr || e.message).trim().split('\n')[0]}`)
-    }
-    if (!existsSync(join(dir, 'bundle-size.json'))) return missing(`run ${found.run.id}'s ${ARTIFACT} artifact holds no bundle-size.json`)
-    console.log(`main's bundle record: run ${found.run.id}, commit ${found.run.head_sha}.`)
-    return
-  }
-  console.log(`No run of main in its last ${PAGES * PER_PAGE} pushes has a ${ARTIFACT} record: measuring main instead.`)
-  try {
-    const record = measureMain(process.cwd())
-    writeBundleRecord(dir, record)
-    console.log(`main at ${record.sha}: ${record.bytes} B, measured.`)
-  } catch (e) {
-    missing(`no run of main has a ${ARTIFACT} record, and measuring main failed: ${String(e.message).trim().split('\n')[0]}`)
   }
 }
 

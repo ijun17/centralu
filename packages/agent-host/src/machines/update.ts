@@ -97,8 +97,6 @@ export type SwitchState = {
   seen?: boolean
 }
 
-const NO_SWITCH = 'CENTRALU-NO-SWITCH'
-
 function switchCommand(spec: RemoteSpec, runners: InstalledVersion[], params: SwitchParams): RemoteCommand {
   const raw = Buffer.from(JSON.stringify(params), 'utf8').toString('base64url')
   const tries = runners.filter((v) => VERSION_WORD.test(v.version) && VERSION_WORD.test(v.node))
@@ -109,7 +107,6 @@ ${tries
       `if [ -f "$r/versions/${v.version}/node_modules/centralu/bin/serve-switch.mjs" ]; then CENTRALU_MANAGED=1 CENTRALU_SWITCH_RUNNER='${v.version} ${v.node}'; export CENTRALU_MANAGED CENTRALU_SWITCH_RUNNER; exec "$r/node/v${v.node}/bin/node" "$r/versions/${v.version}/node_modules/centralu/bin/centralu.mjs" serve --switch ${raw}; fi`,
   )
   .join('\n')}
-echo ${NO_SWITCH}
 `
   const ps = `${DATA_PS}
 ${tries
@@ -119,7 +116,6 @@ ${tries
 if (Test-Path (Join-Path $c 'serve-switch.mjs')) { $env:CENTRALU_MANAGED = '1'; $env:CENTRALU_SWITCH_RUNNER = '${v.version} ${v.node}'; & (Join-Path $r 'node\\v${v.node}\\node.exe') (Join-Path $c 'centralu.mjs') serve --switch '${raw}'; return }`,
   )
   .join('\n')}
-'${NO_SWITCH}'
 `
   return remoteScript(spec, { sh, ps })
 }
@@ -245,7 +241,6 @@ export async function handOver(c: HostControl, runners: InstalledVersion[], p: O
   c.step('stop')
   const params: SwitchParams = { id: randomUUID(), by: c.by ?? thisHubName(), ...p }
   const { r, answer } = await handSwitch(c, switchCommand(c.spec, runners, params), there)
-  if (r.stdout.includes(NO_SWITCH)) throw new Error(`Update ${machine} first: both versions there predate updates the machine runs itself`)
   if (answer?.ok === false && answer.reason === 'busy') throw busy(answer.by, answer.startedAt)
   if (answer?.ok === false) throw new Error(`${machine} did not take the update: ${typeof answer.message === 'string' ? answer.message : 'no reason given'}`)
   if (answer === undefined) {

@@ -134,14 +134,6 @@ export async function fetchChecked(pkg) {
   return bytes
 }
 
-function hostParts(platform, packages) {
-  const hostOnly = `@centralu/host-${platform}`
-  if (packages.some((pkg) => pkg.name === hostOnly)) return { pkg: hostOnly, host: join('host', 'main.mjs'), drop: [] }
-  const pkg = `@centralu/${platform}`
-  if (platform === 'win32-x64') return { pkg, host: join('Centralu', 'resources', 'host', 'main.mjs'), drop: [join('Centralu', 'centralu.exe')] }
-  return { pkg, host: join('host', 'main.mjs'), drop: ['Centralu.AppImage'] }
-}
-
 function sameInstall(dir, p) {
   try {
     const was = JSON.parse(readFileSync(join(dir, 'install.json'), 'utf8'))
@@ -174,7 +166,6 @@ export async function install(p, { dataDir = process.env.CC_DATA_DIR || join(hom
   const unlock = lock(l)
   try {
     const dir = join(l.versions, p.version)
-    const parts = hostParts(p.platform, p.packages)
     if (!sameInstall(dir, p)) {
       const partial = join(l.root, `.partial-${p.version}-${process.pid}`)
       rmSync(partial, { recursive: true, force: true })
@@ -186,9 +177,7 @@ export async function install(p, { dataDir = process.env.CC_DATA_DIR || join(hom
           const r = spawnSync(tarProgram(), ['-xzf', '-', '--strip-components', '1'], { cwd: dest, input: bytes, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 })
           if (r.status !== 0) throw new Refusal('unpack', `${pkg.name}: ${(r.stderr || r.error?.message || '').trim().split('\n').at(-1)}`)
         }
-        const pkgDir = join(partial, 'node_modules', ...parts.pkg.split('/'))
-        if (!existsSync(join(pkgDir, parts.host))) throw new Refusal('no_host', p.platform)
-        for (const d of parts.drop) rmSync(join(pkgDir, d), { force: true })
+        if (!existsSync(join(partial, 'node_modules', '@centralu', `host-${p.platform}`, 'host', 'main.mjs'))) throw new Refusal('no_host', p.platform)
         writeFileSync(
           join(partial, 'install.json'),
           JSON.stringify({ version: p.version, node: p.node, platform: p.platform, packages: p.packages.map(({ name, integrity }) => ({ name, integrity })), installedAt: new Date().toISOString(), by: p.hub ?? null }, null, 2) + '\n',
@@ -202,7 +191,7 @@ export async function install(p, { dataDir = process.env.CC_DATA_DIR || join(hom
     if (p.activate === false) {
       return { installed: { version: p.version, node: p.node }, current: readPointer(l.current), previous: readPointer(l.previous), removed: [], left: [] }
     }
-    const launcher = await ensureManagedLauncher(l, dir, p.version, platform)
+    const launcher = await ensureManagedLauncher(l, dir, platform)
     return { ...switchTo(l, { version: p.version, node: p.node }), removed: [], left: [], launcher }
   } finally {
     unlock()
@@ -213,11 +202,10 @@ function launcherPath(l, platform) {
   return join(l.bin, platform === 'win32' ? 'centralu.cmd' : 'centralu')
 }
 
-async function ensureManagedLauncher(l, dir, version, platform) {
+async function ensureManagedLauncher(l, dir, platform) {
   const launcher = launcherPath(l, platform)
   if (!existsSync(launcher)) {
     const serve = await import(pathToFileURL(join(dir, 'node_modules', 'centralu', 'bin', 'serve.mjs')).href)
-    if (typeof serve.managedLauncherScript !== 'function') throw new Refusal('no_launcher', version)
     mkdirSync(l.bin, { recursive: true })
     writeAtomic(launcher, serve.managedLauncherScript(platform))
     if (platform !== 'win32') chmodSync(launcher, 0o755)

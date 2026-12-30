@@ -79,12 +79,6 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
       return requireService(machines, NO_MACHINES).setAutoReconnect(machineId, autoReconnect)
     },
   }),
-  declare('machines.acceptVersions', {
-    rights: 'asks',
-    route: HUB,
-    raw: true,
-    handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).acceptVersions(RpcMethods['machines.acceptVersions'].params.parse(p).machineId),
-  }),
   declare('machines.install', {
     rights: 'asks',
     route: HUB,

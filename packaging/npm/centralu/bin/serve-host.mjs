@@ -122,15 +122,7 @@ export function readyPort(line) {
   }
 }
 
-export function mismatchServerVersion(message) {
-  const m = /host speaks protocol (\d+)|\bserver (\d+)/.exec(String(message ?? ''))
-  return m ? Number(m[1] ?? m[2]) : null
-}
-
-function mismatchProtocolOf(error) {
-  if (Number.isInteger(error?.data?.protocolVersion)) return error.data.protocolVersion
-  return mismatchServerVersion(error?.message)
-}
+const mismatchProtocolOf = (error) => (Number.isInteger(error?.data?.protocolVersion) ? error.data.protocolVersion : null)
 
 export function takesKeyHellos(entry) {
   try {

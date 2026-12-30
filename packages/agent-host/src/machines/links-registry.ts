@@ -12,7 +12,6 @@ import { probeTarget } from '../links/probe.js'
 import { listSshHosts, resolveAlias, type ResolvedHost } from './ssh-config.js'
 import { ownHubLabel, qualifiedMachine, newMachineId } from '../links/machine-ids.js'
 import { dataDirError, wslDistroError, type RemoteSpec } from '../links/tunnel.js'
-import { updatesHere } from '../links/machine-reach.js'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { MachineRecord } from '../links/link-deps.js'
@@ -85,7 +84,7 @@ export class Links {
       throw rpcError('Not an ssh target: use a host alias from ~/.ssh/config, or user@host')
     }
     const own = this.label()
-    const row = () => ({ id: newMachineId(trimmed.name, new Set([...this.machines.keys(), ...(own ? [own] : [])])), ...trimmed, remote, addedAt: Date.now(), acceptedVersions: null })
+    const row = () => ({ id: newMachineId(trimmed.name, new Set([...this.machines.keys(), ...(own ? [own] : [])])), ...trimmed, remote, addedAt: Date.now() })
     const refuseSecond = (mark: string | null) => {
       const first = this.deps.registry.list().find((m) => sameAddress(m, { ...trimmed, remote }) || (mark !== null && m.mark === mark))
       if (first) throw rpcError(nothingMoreLinked(trimmed.sshTarget, first.name))
@@ -147,14 +146,6 @@ export class Links {
     const m = this.need(id)
     this.deps.registry.setAutoReconnect(id, autoReconnect)
     m.setAutoReconnect(autoReconnect)
-    return m.info()
-  }
-
-  acceptVersions(id: string): MachineInfo {
-    const m = this.need(id)
-    const { versions } = m.info()
-    if (versions?.compatible === false) throw rpcError(`${m.name} runs a version this computer cannot work with. Update ${updatesHere(versions) ? 'this computer' : 'it'} first.`)
-    m.acceptVersions()
     return m.info()
   }
 

@@ -383,16 +383,16 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
       },
     },
     {
-      name: '@centralu/linux-x64',
+      name: '@centralu/host-linux-x64',
       version,
-      files: { 'package.json': JSON.stringify({ name: '@centralu/linux-x64', version }), 'host/main.mjs': 'export {}\n', 'Centralu.AppImage': 'the window, which a remote never runs' },
+      files: { 'package.json': JSON.stringify({ name: '@centralu/host-linux-x64', version }), 'host/main.mjs': 'export {}\n' },
     },
   ]
 
-  const hostOnly = (version: string): FakePackage => ({
-    name: '@centralu/host-linux-x64',
+  const withWindow = (version: string): FakePackage => ({
+    name: '@centralu/linux-x64',
     version,
-    files: { 'package.json': JSON.stringify({ name: '@centralu/host-linux-x64', version }), 'host/main.mjs': 'export {}\n' },
+    files: { 'package.json': JSON.stringify({ name: '@centralu/linux-x64', version }), 'host/main.mjs': 'export {}\n', 'Centralu.AppImage': 'the window, which a remote never runs' },
   })
 
   beforeAll(async () => {
@@ -400,7 +400,7 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
     home = join(root, 'home')
     mkdirSync(home, { recursive: true })
     machine = linuxRemote(root, NODE_V, { 'include/node/node.h': '/* 67 MB in the real one */', 'lib/node_modules/npm/package.json': '{}' })
-    reg = await fakeRegistry([...pkgs('9.9.1'), ...pkgs('9.9.2'), ...pkgs('9.9.3'), ...pkgs('9.9.4'), hostOnly('9.9.4'), ...pkgs('9.9.5'), hostOnly('9.9.5')])
+    reg = await fakeRegistry([...pkgs('9.9.1'), ...pkgs('9.9.2'), ...pkgs('9.9.3'), ...pkgs('9.9.4'), withWindow('9.9.4'), ...pkgs('9.9.5'), withWindow('9.9.5'), pkgs('9.9.6')[0]!, withWindow('9.9.6')])
     reg.addNodeArchive(machine.archive)
     runtime = machine.runtime
   })
@@ -421,22 +421,12 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
     const r = await install('9.9.1')
     expect(r).toEqual({ current: { version: '9.9.1', node: NODE_V }, previous: null, removed: [], left: [] })
     expect(readdirSync(remote('node', `v${NODE_V}`)).sort()).toEqual(['LICENSE', 'bin'])
-    expect(existsSync(remote('versions', '9.9.1', 'node_modules', '@centralu', 'linux-x64', 'host', 'main.mjs'))).toBe(true)
-    expect(existsSync(remote('versions', '9.9.1', 'node_modules', '@centralu', 'linux-x64', 'Centralu.AppImage'))).toBe(false)
+    expect(existsSync(remote('versions', '9.9.1', 'node_modules', '@centralu', 'host-linux-x64', 'host', 'main.mjs'))).toBe(true)
     expect(JSON.parse(readFileSync(remote('versions', '9.9.1', 'install.json'), 'utf8'))).toMatchObject({ version: '9.9.1', node: NODE_V, platform: 'linux-x64' })
     expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.1 ${NODE_V}\n`)
     expect(readdirSync(remote()).filter((n) => n.startsWith('.'))).toEqual([])
     const out = execFileSync('/bin/sh', ['-c', connectionCommand({ shell: 'posix' })], { env: env(), encoding: 'utf8' })
     expect(JSON.parse(out)).toEqual({ ran: '9.9.1', argv: ['serve', '--connection'], managed: '1' })
-  }, 60_000 * SLOW)
-
-  it('a version published before the host-only packages comes from its platform package, after asking for the host-only one', async () => {
-    const hits = reg.hits.length
-    await install('9.9.1')
-    const asked = reg.hits.slice(hits)
-    expect(asked).toContain('/@centralu/host-linux-x64/9.9.1')
-    expect(asked).toContain('/@centralu/linux-x64/-/linux-x64-9.9.1.tgz')
-    expect(JSON.parse(readFileSync(remote('versions', '9.9.1', 'install.json'), 'utf8')).packages.map((p: { name: string }) => p.name)).toEqual(['centralu', '@centralu/linux-x64'])
   }, 60_000 * SLOW)
 
   it('a version with a host-only package installs that one and never downloads the platform package (owner decision 2)', async () => {
@@ -464,10 +454,11 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
     expect(found).toEqual({ entry: realpathSync(v('node_modules', '@centralu', 'host-linux-x64', 'host', 'main.mjs')) })
   }, 60_000 * SLOW)
 
-  it('falls back only when the host-only package is not published: a bad signature on it refuses', async () => {
+  it('refuses a host-only package that is not published or badly signed, and downloads nothing in its place', async () => {
     const hits = reg.hits.length
     reg.forgeSignature('@centralu/host-linux-x64@9.9.5')
     await expect(install('9.9.5')).rejects.toThrow(/signature on @centralu\/host-linux-x64@9\.9\.5 does not check out/)
+    await expect(install('9.9.6')).rejects.toThrow(/@centralu\/host-linux-x64@9\.9\.6 is not on the npm registry/)
     const asked = reg.hits.slice(hits)
     expect(asked.filter((h) => h.startsWith('/@centralu/linux-x64/'))).toEqual([])
     expect(asked.filter((h) => h.startsWith('/dist/') || h.endsWith('.tgz'))).toEqual([])
@@ -496,11 +487,11 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
 
   it('refuses a package whose bytes are not what the signed metadata names, and keeps what runs', async () => {
     await install('9.9.1')
-    reg.swapTarball('@centralu/linux-x64@9.9.2', tarGz('package', { 'host/main.mjs': 'someone else’s host' }))
+    reg.swapTarball('@centralu/host-linux-x64@9.9.2', tarGz('package', { 'host/main.mjs': 'someone else’s host' }))
     try {
-      await expect(install('9.9.2')).rejects.toThrow(/@centralu\/linux-x64 downloaded on box does not match the integrity the npm registry signed/)
+      await expect(install('9.9.2')).rejects.toThrow(/@centralu\/host-linux-x64 downloaded on box does not match the integrity the npm registry signed/)
     } finally {
-      reg.swapTarball('@centralu/linux-x64@9.9.2', tarGz('package', pkgs('9.9.2')[1]!.files))
+      reg.swapTarball('@centralu/host-linux-x64@9.9.2', tarGz('package', pkgs('9.9.2')[1]!.files))
     }
     expect(existsSync(remote('versions', '9.9.2'))).toBe(false)
     expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.1 ${NODE_V}\n`)

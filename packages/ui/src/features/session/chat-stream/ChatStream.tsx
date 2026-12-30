@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useShallow } from 'zustand/react/shallow'
-import { pendingProposals, type SessionSummary } from '@cc/core'
+import type { SessionSummary } from '@cc/core'
 import { foldFacts, mailUnread } from '../../../store/mailPeeks.js'
 import { GAP_ROW, missingAt, withGapRow } from '../../../store/historyGap.js'
 import { inFlightKey, inlineFrameShown, mailIdsIn, useStore, type ChatItem } from '../../../store/store.js'
@@ -35,6 +35,7 @@ export function ChatStream({
   chat: loaded,
   pending,
   questions,
+  proposals,
   sessionId,
   projectRoot,
   working,
@@ -46,6 +47,7 @@ export function ChatStream({
   chat: ChatItem[]
   pending: SessionSummary['pendingApproval']
   questions: SessionSummary['pendingQuestions']
+  proposals: number
   sessionId: string
   projectRoot: string | null
   working: boolean
@@ -67,7 +69,6 @@ export function ChatStream({
   const gaveUp = useReadGiveUp(reading, sessionId)
   const peekMail = useStore((s) => s.peekMail)
   useEffect(() => void peekMail(mailIdsIn(whole)), [whole, peekMail])
-  const proposals = useStore((s) => (s.assistantId === sessionId ? pendingProposals(s).length : 0))
   const stickToBottom = useRef(true)
   const searchTarget = useStore((s) => s.searchTargets[sessionId] ?? null)
 

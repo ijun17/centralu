@@ -110,10 +110,6 @@ export class MachinesMock {
     disconnect: async ({ machineId }) => this.machineRow(machineId, { status: 'disconnected', error: null }),
     revokeCredential: async ({ machineId, credentialId }) => this.machineRow(machineId, { otherCredentials: (this.machinesList.find((m) => m.id === machineId)?.otherCredentials ?? []).filter((c) => c.id !== credentialId) }),
     setAutoReconnect: async ({ machineId, autoReconnect }) => this.machineRow(machineId, { autoReconnect }),
-    acceptVersions: async ({ machineId }) => {
-      const v = this.machinesList.find((m) => m.id === machineId)?.versions
-      return this.machineRow(machineId, { status: 'connected', error: null, versions: v ? { ...v, accepted: true } : null })
-    },
     install: async ({ machineId }) => this.mockInstall(machineId, 'install'),
     update: async ({ machineId, when = 'idle' }) => {
       this.updates.push({ machineId, when })

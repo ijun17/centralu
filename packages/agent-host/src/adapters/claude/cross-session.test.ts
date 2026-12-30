@@ -1,7 +1,11 @@
+import { query } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { withoutCrossSessionMessaging } from './cross-session.js'
 
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 describe('Claude cross-session controls', () => {
   it('merges refusal and discovery denies without losing settings, tool denies or environment', () => {
@@ -38,6 +42,15 @@ describe('Claude cross-session controls', () => {
     expect(result.disallowedTools).not.toContain('SendMessage')
     expect(result.env.CLAUDE_CODE_HARBOR_KITE).toBe('0')
     expect(result.env.KEEP).toBe('yes')
+  })
+
+  it('says how its settings travel, so the SDK writes no warning about it into the log at every start of the host', () => {
+    const warned = vi.spyOn(process, 'emitWarning').mockImplementation(() => {})
+    const spawnClaudeCodeProcess = () => {
+      throw new Error('not started')
+    }
+    expect(() => query({ prompt: 'hi', options: { ...withoutCrossSessionMessaging({}), spawnClaudeCodeProcess } })).toThrow('not started')
+    expect(warned).not.toHaveBeenCalled()
   })
 
   it('blocks peers when no inline settings, denies or environment were supplied', () => {

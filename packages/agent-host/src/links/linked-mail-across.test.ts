@@ -442,7 +442,6 @@ describe('what became of crossing mail is told after the link or the host was aw
       hostId: machine.id,
       records: mail.records,
       reach: mail.reach,
-      ownEntries: () => [],
       settings: machine.store.settings,
       now: () => Date.now() + 11 * 60_000,
       toldAt: { get: () => Number(machine.store.settings.appSetting('mail.acrossToldAt')) || null, set: () => {} },
@@ -467,7 +466,6 @@ describe('what became of crossing mail is told after the link or the host was aw
       hostId: machine.id,
       records: mail.records,
       reach: mail.reach,
-      ownEntries: () => [],
       settings: machine.store.settings,
       toldAt: { get: () => settledAt + 5 * 60_000, set: () => {} },
     })
@@ -752,7 +750,7 @@ describe('what became of mail between two linked computers, told while one of th
 
 describe('a send that arrived but whose answer was lost (#2067 review)', () => {
   function losesNextAnswer(hub: Hub) {
-    const real = mailPeers({ hostId: hub.id, selfName: () => hub.name, machines: hub.links })
+    const real = mailPeers({ selfName: () => hub.name, machines: hub.links })
     let lose = true
     hub.mail!.across.linkUp({
       ...real,
@@ -771,7 +769,7 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
   }
 
   function losesNextHubAnswer(machine: Machine) {
-    const real = mailPeers({ hostId: machine.id, selfName: () => 'Remote box', hubs: machine.hubs, settings: machine.store.settings })
+    const real = mailPeers({ selfName: () => 'Remote box', hubs: machine.hubs, settings: machine.store.settings })
     let lose = true
     machine.mail!.across.linkUp({
       ...real,

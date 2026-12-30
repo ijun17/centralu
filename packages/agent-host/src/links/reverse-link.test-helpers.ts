@@ -84,7 +84,7 @@ export async function machineHost(
       ...(o.mailTimeoutMs ? { mailTimeoutMs: o.mailTimeoutMs } : {}),
     })
     const mail: HostMail | null = o.mail ? mailOf(mgr, store, o.mail) : null
-    mail?.across.linkUp(mailPeers({ hostId: id, selfName: () => 'Remote box', hubs, settings: store.settings }))
+    mail?.across.linkUp(mailPeers({ selfName: () => 'Remote box', hubs, settings: store.settings }))
     const apps = o.apps ? hostMiniapps(store, mgr) : null
     apps?.linked.peers.set(miniappsPeers({ hubs, settings: store.settings }))
     if (apps && mail) apps.linked.tell.set(miniappsBackNotice(mail.mailbox, id))
@@ -219,7 +219,7 @@ export async function hubHost(
   apps?.linked.peers.set(miniappsPeers({ machines: links }))
   if (apps && mail) apps.linked.tell.set(miniappsBackNotice(mail.mailbox, hubSelfId(store)))
   if (apps) mgr.apps.linkedNotices.set(linkedNotices({ machines: links }))
-  across?.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
+  across?.linkUp(mailPeers({ selfName: () => name, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
   links.start()
   const card = () => mgr.table.listSessions().find((s) => s.id === H1)?.pendingApproval
   const machine = () => links.list()[0]!

@@ -11,7 +11,6 @@ export type LinkedMachineRow = {
   remote: { shell: 'posix' | 'powershell' | 'wsl'; wslDistro?: string | null; command?: string | null; dataDir?: string | null }
   slot: number
   addedAt: number
-  acceptedVersions: string | null
   autoReconnect?: boolean
   lastConnectedAt?: number
   revoked?: Record<string, number>
@@ -46,10 +45,9 @@ export class LinkedMachineRecords {
       command: string | null
       slot: number
       added_at: number
-      accepted_versions: string | null
       connect: string | null
     }>(
-        `SELECT id, name, ssh_target, shell, wsl_distro, command, slot, added_at, accepted_versions, connect
+        `SELECT id, name, ssh_target, shell, wsl_distro, command, slot, added_at, connect
            FROM linked_machines ORDER BY added_at, id`,
       )
       .all()
@@ -60,7 +58,6 @@ export class LinkedMachineRecords {
       remote: { shell: r.shell === 'powershell' || r.shell === 'wsl' ? r.shell : 'posix', wslDistro: r.wsl_distro, command: r.command, dataDir: this.settings.appSetting(`${DATA_DIR_KEY}${r.id}`) },
       slot: r.slot,
       addedAt: r.added_at,
-      acceptedVersions: r.accepted_versions,
       autoReconnect: r.connect !== 'when_needed',
       ...this.lastSeen(r.id),
       ...this.revokedOf(r.id),
@@ -105,10 +102,10 @@ export class LinkedMachineRecords {
       const slot = Math.max(used, this.slotHighWater()) + 1
       this.db
         .prepare(
-          `INSERT INTO linked_machines (id, name, ssh_target, shell, wsl_distro, command, slot, added_at, accepted_versions, connect)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO linked_machines (id, name, ssh_target, shell, wsl_distro, command, slot, added_at, connect)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(m.id, m.name, m.sshTarget, m.remote.shell, m.remote.wslDistro ?? null, m.remote.command ?? null, slot, m.addedAt, m.acceptedVersions, connectColumn(m.autoReconnect))
+        .run(m.id, m.name, m.sshTarget, m.remote.shell, m.remote.wslDistro ?? null, m.remote.command ?? null, slot, m.addedAt, connectColumn(m.autoReconnect))
       this.settings.setAppSetting(LINK_SLOT_KEY, String(slot))
       if (m.remote.dataDir) this.settings.setAppSetting(`${DATA_DIR_KEY}${m.id}`, m.remote.dataDir)
       this.setLinkedMachineMark(m.id, m.mark ?? null)
@@ -138,10 +135,6 @@ export class LinkedMachineRecords {
       this.settings.deleteAppSetting(`${MIRRORED_KEY}${id}.session`)
       this.settings.deleteAppSetting(`${MIRRORED_KEY}${id}.project`)
     })()
-  }
-
-  setLinkedMachineAcceptedVersions(id: string, key: string | null): void {
-    this.db.prepare(`UPDATE linked_machines SET accepted_versions = ? WHERE id = ?`).run(key, id)
   }
 
   setLinkedMachineAutoReconnect(id: string, autoReconnect: boolean): void {

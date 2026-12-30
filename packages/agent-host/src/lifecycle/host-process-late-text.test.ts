@@ -29,7 +29,7 @@ describe('the host process, started for real: a mini app that had not answered w
     const asked = { session: { id: null, project: 'p1', kind: 'worker', tool: 'claude' }, given: { by: 'agent', askedBy: 's1', worktree: false, machine: 'Far' } }
     const before = new Store(s.db)
     before.projects.addProject({ id: 'p1', path, name: 'project', trusted: true })
-    before.machines.addLinkedMachine({ id: 'm1', name: 'Far', sshTarget: 'nowhere.invalid', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null, autoReconnect: false })
+    before.machines.addLinkedMachine({ id: 'm1', name: 'Far', sshTarget: 'nowhere.invalid', remote: { shell: 'posix' }, addedAt: 1, autoReconnect: false })
     before.settings.setRemoteAgents([{ sessionId: child, callerId: 's1', machineId: 'm1', machine: 'Far', name: 'far', tool: 'claude', project: 'project', startedAt: 1 }])
     before.settings.setAppSetting(`miniapp_late_text:${child}`, JSON.stringify({ project: 'p1', hadInput: true, miniapps: [{ miniapp: 'p1/memory', name: 'Memory', asked }] }))
     before.close()

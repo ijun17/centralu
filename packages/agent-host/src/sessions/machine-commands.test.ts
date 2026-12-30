@@ -729,7 +729,7 @@ describe('machine_activity and list_ssh_hosts', () => {
   it('read what an update would stop, and the ssh config hosts, with no card and no change', async () => {
     const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'machine_activity', { machine: 'laptop' })).text).toBe(
-      'Laptop cannot say what is running (it is not connected, speaks another protocol, or predates the question).',
+      'Laptop cannot say what is running (it is not connected, or speaks another protocol).',
     )
     ops.setActivity({ working: 2, approvals: 1, questions: 0, background: 0, terminals: 1, commandRuns: 0 })
     expect((await run(orc.id, 'machine_activity', { machine: 'laptop' })).text).toBe(

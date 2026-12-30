@@ -198,13 +198,10 @@ describe(`Codex calling Centralu's tools (${recordedVersion()})`, () => {
     expect(of(events, 'turn_complete')).toHaveLength(1)
   })
 
-  it('centralu-start-elsewhere: guards what a refusal looks like — a start into another project is a failed result that says to mail the Assistant, and the turn goes on', async () => {
+  it('centralu-start-elsewhere: guards what a refusal looks like — a create with no Assistant to ask is a failed result, and the turn ends normally', async () => {
     const { events } = await replay('centralu-start-elsewhere')
-    expect(calls(events)).toMatchObject([{ tool: 'sessions' }])
-    const [result] = of(events, 'tool_result')
-    expect(result!.ok).toBe(false)
-    expect(result!.summary).toContain('is not your project, and you start sessions only in your own')
-    expect(result!.summary).toContain('to: "assistant"')
+    expect(of(events, 'tool_call')).toMatchObject([{ summary: { centralu: { tool: 'sessions' } }, input: { action: 'create', args: { project: 'frames-record-other' } } }])
+    expect(of(events, 'tool_result')).toMatchObject([{ ok: false, summary: expect.stringContaining('Not started: there is no Assistant to ask yet') }])
     expect(of(events, 'turn_complete')).toHaveLength(1)
   })
 
