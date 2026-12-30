@@ -9,7 +9,7 @@ const REMOTE_NODE_READ = [
   /^packages\/(agent-host|protocol|common)\//,
   /^tooling\/(launcher-|key-pairing-vector)/,
   /^packaging\/remote-runtime\.json$/,
-  /^tooling\/(test-shards\.ts|test-durations\.json|host-process\.test-helpers\.ts)$/,
+  /^tooling\/host-process\.test-helpers\.ts$/,
   /^vitest\.config\.ts$/,
   /^tooling\/(aliases|vitest-data-dir|vitest-stall-setup|vitest-stall-watch|vitest-tmp-root|test-timing)\.ts$/,
   /^packaging\/npm\/centralu\/(bin\/[\w-]+\.mjs|package\.json)$/,
@@ -162,8 +162,10 @@ export const FULL_TIER_CHECK = 'full tier'
 const WORKFLOW_PATH = '.github/workflows/build.yml'
 const WORKFLOW_FILE = WORKFLOW_PATH.split('/').pop()
 
-export const standsForTree = (r, { repo, tree }) =>
-  r.event === 'workflow_dispatch' && r.status === 'completed' && r.conclusion === 'success' && r.path === WORKFLOW_PATH && r.head_repository?.full_name === repo && r.head_commit?.tree_id === tree
+export const ranOnTree = (r, { repo, tree }) =>
+  (r.event === 'workflow_dispatch' || r.event === 'push') && r.path === WORKFLOW_PATH && r.head_repository?.full_name === repo && r.head_commit?.tree_id === tree
+
+export const standsForTree = (r, at) => r.event === 'workflow_dispatch' && r.status === 'completed' && r.conclusion === 'success' && ranOnTree(r, at)
 
 export const fullTierPassed = (jobs) => jobs.some((j) => j.name === FULL_TIER_CHECK && j.conclusion === 'success')
 

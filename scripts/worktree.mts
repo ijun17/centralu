@@ -27,7 +27,7 @@ const main = entries[0]?.path ?? fail(`${here} is in no git checkout`)
 if (verb === 'add') {
   if (existsSync(wt)) fail(`${wt} exists already`)
   try {
-    git(main, ['worktree', 'add', ...(opt.branch ? ['-b', opt.branch] : ['--detach']), wt, ...(from ? [from] : [])])
+    git(here, ['worktree', 'add', ...(opt.branch ? ['-b', opt.branch] : ['--detach']), wt, ...(from ? [from] : [])])
   } catch (e) {
     fail(`git did not add it: ${gitSaid(e)}`)
   }
@@ -36,7 +36,7 @@ if (verb === 'add') {
   } catch (e) {
     fail(`${(e as Error).message}\nThe worktree is there without its dependencies: \`pnpm worktree remove ${wt}\` takes it away`)
   }
-  console.log(`worktree: ready at ${wt}; take it away with \`pnpm worktree remove ${wt}\``)
+  console.log(`worktree: ready at ${wt}, on ${git(wt, ['rev-parse', 'HEAD']).trim()}; take it away with \`pnpm worktree remove ${wt}\``)
 } else {
   const entry = entries.slice(1).find((x) => x.path === canonical(wt))
   if (!entry && opt.leftover && existsSync(wt)) removeLeftover(wt)

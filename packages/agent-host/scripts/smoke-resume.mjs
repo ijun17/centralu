@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { hostExit, openHost } from './host-client.mjs'
+import { openHost } from './host-client.mjs'
 
 const DB = join(mkdtempSync(join(tmpdir(), 'cc-resume-')), 'store.db')
 const CWD = mkdtempSync(join(tmpdir(), 'cc-resume-cwd-'))
@@ -28,9 +28,7 @@ log('first response:', JSON.stringify(textOf(c1.events).trim().slice(0, 60)))
 const afterFirstTurn = (await c1.call('sessions.list', {})).find((s) => s.id === session.id)
 check(!!afterFirstTurn?.externalId, 'the resume identifier is saved after the first turn', afterFirstTurn?.externalId ?? 'none')
 
-c1.ws.close()
-c1.host.kill('SIGTERM')
-await hostExit(c1.host)
+await c1.stop()
 log('host shut down — the process is gone, only the record remains')
 
 const c2 = await openHost({ db: DB })
@@ -54,7 +52,6 @@ if (res.resumed) {
   check(/PLUM/i.test(answer), 'S5 resumed session remembers earlier context', answer.slice(0, 40))
 }
 
-c2.ws.close()
-c2.host.kill('SIGTERM')
+await c2.stop()
 log(failures === 0 ? 'all passed' : `${failures} failed`)
 process.exit(failures === 0 ? 0 : 1)

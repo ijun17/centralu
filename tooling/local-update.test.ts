@@ -270,6 +270,6 @@ if (args[1] === 'download') { const dest = args[args.indexOf('--dir') + 1]; fs.m
     expect(calls).toContain('"--ref","main"')
     expect(calls).toContain('"watch","610","--exit-status"')
     expect(calls).toContain('local-content-signature')
-    expect(calls).not.toContain('api')
+    expect(gh.calls().map((c) => c.args[0])).not.toContain('api')
   })
 })

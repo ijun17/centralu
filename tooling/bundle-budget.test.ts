@@ -2,12 +2,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ARTIFACT, findMainArtifact } from '../.github/scripts/bundle-base.mjs'
+import { ARTIFACT, commitsUnder, findMainArtifact } from '../.github/scripts/bundle-base.mjs'
+import { gitAsT as g } from './git-fixture.test-helpers.js'
 import { BUNDLE_ALLOWANCE, BUNDLE_CEILING, GROWTH_DIR, jsBytesOf, judgeBundle, readBundleBase, readDeclarations, writeBundleRecord } from './bundle-budget.mjs'
 
 type Declaration = { name: string; bytes: number; reason: string }
 const MAIN = 1_790_000
-const record = (declared: string[] = [], bytes = MAIN) => ({ record: { bytes, sha: 'c63b2867aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', declared, measured: false } })
+const record = (declared: string[] = [], bytes = MAIN) => ({ record: { bytes, sha: 'c63b2867aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', declared } })
 const decl = (name: string, bytes: number): Declaration => ({ name, bytes, reason: `${name} grows it` })
 const judge = (bytes: number, base: unknown, declarations: Declaration[] = [], required = true) => judgeBundle({ bytes, base, declarations, required })
 
@@ -83,7 +84,7 @@ describe('the app\'s JS is judged against main\'s plus an allowance, and under a
   it('fails when the comparison is required and main\'s record is missing or unreadable, naming why', () => {
     const v = judge(MAIN, { missing: 'GitHub did not answer' })
     expect(v.ok).toBe(false)
-    expect(v.problems[0]).toBe(`Centralu's JS (${MAIN} B) could not be compared with main's: GitHub did not answer. Run the job again once main's verify job has uploaded its bundle-size record.`)
+    expect(v.problems[0]).toBe(`Centralu's JS (${MAIN} B) could not be compared with main's: GitHub did not answer. Merge main if this change stands on an old one; otherwise run the job again.`)
     expect(judge(MAIN, null).problems[0]).toContain("no record of main's bundle was fetched")
     const local = judge(MAIN, null, [], false)
     expect(local.ok).toBe(true)
@@ -104,7 +105,7 @@ describe('the record and the declarations on disk', () => {
 
   it('writes a record the next run reads back', () => {
     writeBundleRecord(at('rec'), { bytes: 1_234_567, sha: 'abc', declared: ['a.json'] })
-    expect(readBundleBase(at('rec'))).toEqual({ record: { bytes: 1_234_567, sha: 'abc', declared: ['a.json'], measured: false } })
+    expect(readBundleBase(at('rec'))).toEqual({ record: { bytes: 1_234_567, sha: 'abc', declared: ['a.json'] } })
     expect(readFileSync(at('rec', 'bundle-size.json'), 'utf8').endsWith('\n')).toBe(true)
   })
 
@@ -142,48 +143,49 @@ describe('the record and the declarations on disk', () => {
   })
 })
 
-describe('CI finds main\'s record among main\'s own runs, page by page', () => {
-  const run = (id: number, over: Record<string, unknown> = {}) => ({ id, head_branch: 'main', head_sha: `s${id}`, created_at: `2026-10-18T10:${String(id).padStart(2, '0')}:00Z`, repository: { id: 7 }, head_repository: { id: 7 }, ...over })
-  const art = (over: Record<string, unknown> = {}) => ({ name: ARTIFACT, expired: false, ...over })
-  function api(pages: unknown[][], artifacts: Record<number, unknown[]>) {
-    const asked: string[] = []
-    const answer = (path: string) => {
-      asked.push(path)
-      const page = /[?&]page=(\d+)/.exec(path)
-      if (path.startsWith('actions/workflows/build.yml/runs?')) return { workflow_runs: pages[Number(page![1]) - 1] ?? [] }
-      const id = Number(/actions\/runs\/(\d+)\/artifacts/.exec(path)![1])
-      return { artifacts: artifacts[id] ?? [] }
-    }
-    return { answer, asked }
-  }
-  const full = (from: number) => Array.from({ length: 50 }, (_, i) => run(from + i, { created_at: `2026-10-${String(17 - Math.floor(i / 40)).padStart(2, '0')}T00:00:00Z` }))
+describe('CI finds main\'s record by the tree that was measured', () => {
+  const REPO = 'owner/app'
+  const run = (id: number, tree: string, over: Record<string, unknown> = {}) => ({ id, event: 'workflow_dispatch', path: '.github/workflows/build.yml', head_repository: { full_name: REPO }, head_commit: { tree_id: tree }, ...over })
+  const commits = [{ sha: 'newest', tree: 't3' }, { sha: 'middle', tree: 't2' }, { sha: 'oldest', tree: 't1' }]
+  const kept = [{ name: ARTIFACT, expired: false }]
+  const found = (dispatched: unknown[], pushed: unknown[], artifacts: Record<number, unknown[]>) =>
+    findMainArtifact((path: string) => {
+      const id = /actions\/runs\/(\d+)\/artifacts/.exec(path)?.[1]
+      if (id) return { artifacts: artifacts[Number(id)] ?? [] }
+      return { workflow_runs: path.includes('event=push') ? pushed : path.includes('page=2') ? dispatched : [] }
+    }, { repo: REPO, commits })
 
-  it('asks only main\'s push runs, and pages past runs that have no record', () => {
-    const g = api([full(100), [run(200)]], { 200: [art()] })
-    const found = findMainArtifact(g.answer)
-    expect(found.run.id).toBe(200)
-    expect(g.asked[0]).toBe('actions/workflows/build.yml/runs?branch=main&event=push&per_page=50&page=1')
-    expect(g.asked).toContain('actions/workflows/build.yml/runs?branch=main&event=push&per_page=50&page=2')
-  })
-
-  it('takes the newest run that has one, whatever order a page came in', () => {
-    const g = api([[run(1), run(3), run(2)]], { 1: [art()], 2: [art()], 3: [art()] })
-    expect(findMainArtifact(g.answer).run.id).toBe(3)
+  it('takes the run on a branch that tested the newest commit\'s tree, where main\'s own run of it ran no job (#3392)', () => {
+    const own = [run(1, 't1', { event: 'push' }), run(3, 't3', { event: 'push' })]
+    expect(found([run(2, 't3')], own, { 1: kept, 2: kept })).toMatchObject({ run: { id: 2 }, sha: 'newest' })
+    expect(found([], own, { 1: kept })).toMatchObject({ run: { id: 1 }, sha: 'oldest' })
+    expect(found([run(4, 'elsewhere')], own, { 4: kept })).toBeNull()
   })
 
   it.each([
-    ['a fork\'s branch named main', run(9, { head_repository: { id: 8 } }), { 9: [art()] }],
-    ['an expired record', run(9), { 9: [art({ expired: true })] }],
-    ['another artifact', run(9), { 9: [art({ name: 'centralu-linux-x64' })] }],
-  ])('passes over %s', (_, skipped, artifacts) => {
-    const g = api([[{ ...skipped, created_at: '2026-10-19T00:00:00Z' }, run(1)]], { ...artifacts, 1: [art()] })
-    expect(findMainArtifact(g.answer).run.id).toBe(1)
+    ['of a pull request, which tests the merge and not its head\'s tree', { event: 'pull_request' }, kept],
+    ['of a fork', { head_repository: { full_name: 'other/app' } }, kept],
+    ['of another workflow', { path: '.github/workflows/drift.yml' }, kept],
+    ['with an expired record', {}, [{ name: ARTIFACT, expired: true }]],
+    ['with another artifact', {}, [{ name: 'centralu-linux-x64', expired: false }]],
+  ])('passes over a run %s', (_, over, artifacts) => {
+    expect(found([run(9, 't3', over), run(1, 't2')], [], { 9: artifacts, 1: kept })).toMatchObject({ run: { id: 1 }, sha: 'middle' })
   })
 
-  it('answers nothing when no run of main has a record, after the pages it reads', () => {
-    const g = api([full(100), full(200), full(300), full(400), full(500), full(600), full(700)], {})
-    expect(findMainArtifact(g.answer)).toBeNull()
-    expect(g.asked.filter((p) => p.includes('/runs?'))).toHaveLength(6)
+  it('looks under the change: from the commit of main it stands on, and on main from the commit before', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'cc-bundle-commits-'))
+    try {
+      g(repo, 'init', '-q', '-b', 'main')
+      const commit = (name: string) => (g(repo, 'commit', '-q', '--allow-empty', '-m', name), g(repo, 'rev-parse', 'HEAD').trim())
+      const [first, second] = [commit('first'), commit('second')]
+      g(repo, 'update-ref', 'refs/remotes/origin/main', second)
+      const under = () => commitsUnder(repo).map((c: { sha: string }) => c.sha)
+      expect(under()).toEqual([first])
+      commit('mine')
+      expect(under()).toEqual([second, first])
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
   })
 
   it('wires verify: fetch main\'s record, compare in its own step, upload this run\'s even when verify failed', () => {

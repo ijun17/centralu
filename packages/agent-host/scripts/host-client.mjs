@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
 
@@ -12,10 +14,12 @@ export const SCRIPT_HOST_ENV = { CC_UPDATES_OFFLINE: '1' }
 
 export function startHost({ db, env } = {}) {
   const token = randomBytes(16).toString('hex')
+  const ownData = env?.CC_DATA_DIR ? null : mkdtempSync(join(tmpdir(), 'cc-script-host-'))
   const host = spawn(process.execPath, ['--import', 'tsx', MAIN, ...SCRIPT_HOST_ARGS, '--port', '0', '--token', token, ...(db ? ['--db', db] : ['--memory'])], {
     stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, ...SCRIPT_HOST_ENV, ...env },
+    env: { ...process.env, ...SCRIPT_HOST_ENV, ...env, ...(ownData ? { CC_DATA_DIR: ownData } : {}) },
   })
+  if (ownData) host.once('exit', () => removeTemp(ownData))
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => (host.kill(), reject(new Error('host startup timeout'))), 60_000)
     host.on('exit', (code) => (clearTimeout(timer), reject(new Error(`host exited before ready (${code})`))))

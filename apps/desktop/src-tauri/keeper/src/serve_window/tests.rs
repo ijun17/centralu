@@ -1,4 +1,5 @@
 use super::*;
+use crate::host_proc::tests::write_script_through_a_child_so_no_forking_test_thread_holds_it_open;
 use crate::host_proc::{resolve_node, HostLaunch, Launcher, Supervisor};
 use crate::start_plan::{plan, Build, Env, Facts, Host, Os, Shell};
 use std::sync::Mutex;
@@ -113,12 +114,7 @@ fn fake_launcher(name: &str, out: &str, wait_s: u32) -> std::path::PathBuf {
         p
     } else {
         let p = dir.join("centralu");
-        std::fs::write(&p, format!("#!/bin/sh\nexec \"{node}\" \"{}\"\n", js.display())).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        write_script_through_a_child_so_no_forking_test_thread_holds_it_open(&format!("#!/bin/sh\nexec \"{node}\" \"{}\"\n", js.display()), &p.to_string_lossy());
         p
     }
 }
@@ -211,12 +207,7 @@ fn recording_launcher(name: &str, answer: &str) -> (std::path::PathBuf, std::pat
         p
     } else {
         let p = dir.join("centralu");
-        std::fs::write(&p, format!("#!/bin/sh\necho \"$@\" \"$CENTRALU_STOP_BY\" > '{}'\necho '{answer}'\n", marker.display())).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        write_script_through_a_child_so_no_forking_test_thread_holds_it_open(&format!("#!/bin/sh\necho \"$@\" \"$CENTRALU_STOP_BY\" > '{}'\necho '{answer}'\n", marker.display()), &p.to_string_lossy());
         p
     };
     (launcher, marker)
