@@ -109,7 +109,7 @@ describe('the fence', () => {
 
 function arm(db: string, sessionId: string): void {
   withCopy(db, (copy) => {
-    copy.machines.addLinkedMachine({ id: 'm1', name: 'laptop', sshTarget: 'me@laptop', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+    copy.machines.addLinkedMachine({ id: 'm1', name: 'laptop', sshTarget: 'me@laptop', remote: { shell: 'posix' }, addedAt: 1 })
     const sql = copy.sql
     const toSessions = sql.prepare<[], { message_id: string; recipient: string }>(`SELECT message_id, recipient FROM mail_recipients WHERE recipient LIKE 'session:%' LIMIT 2`).all()
     expect(toSessions).toHaveLength(2)

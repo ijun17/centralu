@@ -21,7 +21,6 @@ export type MachinesSlice = {
   disconnectMachine(machineId: string): Promise<void>
   revokeMachineCredential(machineId: string, credentialId: string): Promise<void>
   setMachineAutoReconnect(machineId: string, autoReconnect: boolean): Promise<boolean>
-  acceptMachineVersions(machineId: string): Promise<void>
   changeMachineInstall(machineId: string, kind: 'install' | 'update' | 'rollback' | 'uninstall', when?: 'idle' | 'now'): Promise<boolean>
   cancelMachineUpdate: (machineId: string) => Promise<void>
   setMachineAutostart(machineId: string, on: boolean): Promise<boolean>

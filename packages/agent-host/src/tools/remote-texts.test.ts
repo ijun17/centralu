@@ -52,7 +52,7 @@ describe("a machine's state, worded for the agent from the fact the window reads
     { protocolVersion: PROTOCOL_VERSION, too: 'too old', ask: 'it (Settings, Machines)', again: 'it is', where: 'it in Settings → Machines' },
     { protocolVersion: PROTOCOL_VERSION + 1, too: 'too new', ask: 'this computer', again: 'this computer is', where: 'this computer' },
   ])('a link held at its versions names the version there and who is to be updated, never a link that comes back: $too (#3336)', ({ protocolVersion, too, ask, again, where }) => {
-    const versions = compareVersions({ version: '0.1.0-beta.129', protocolVersion: PROTOCOL_VERSION, dev: false }, { version: '0.1.0-beta.114', protocolVersion, dev: false }, false)
+    const versions = compareVersions({ version: '0.1.0-beta.129', protocolVersion: PROTOCOL_VERSION, dev: false }, { version: '0.1.0-beta.114', protocolVersion, dev: false })
     const m = { name: 'Box', down: { versions } }
     const said = awayFact(m)
     const phrase = `runs Centralu 0.1.0-beta.114, ${too} for this computer; ask the person to update ${ask}`

@@ -56,7 +56,6 @@ export const hostParams = {
   'machines.disconnect': z.object({ machineId: MachineId }),
   'machines.revokeCredential': z.object({ machineId: MachineId, credentialId: z.string().regex(/^[0-9a-f]{8}$/) }),
   'machines.setAutoReconnect': z.object({ machineId: MachineId, autoReconnect: z.boolean() }),
-  'machines.acceptVersions': z.object({ machineId: MachineId }),
   'machines.install': z.object({ machineId: MachineId }),
   'machines.update': z.object({ machineId: MachineId, when: z.enum(['idle', 'now']).optional() }),
   'machines.cancelUpdate': z.object({ machineId: MachineId }),

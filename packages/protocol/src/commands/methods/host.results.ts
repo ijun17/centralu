@@ -37,7 +37,6 @@ export const hostResults = {
   'machines.disconnect': MachineInfo,
   'machines.revokeCredential': MachineInfo,
   'machines.setAutoReconnect': MachineInfo,
-  'machines.acceptVersions': MachineInfo,
   'machines.install': MachineInstallResult,
   'machines.update': MachineInstallResult,
   'machines.cancelUpdate': MachineInfo,

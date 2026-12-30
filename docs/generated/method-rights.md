@@ -151,7 +151,6 @@ With the limited credential: waits for the person's card in the window and runs 
 - `agents.signIn`
 - `apps.remove`
 - `assistant.reset`
-- `machines.acceptVersions`
 - `machines.add`
 - `machines.autostart`
 - `machines.install`

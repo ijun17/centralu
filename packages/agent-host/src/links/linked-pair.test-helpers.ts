@@ -33,7 +33,7 @@ export function machineServer(onRpc: OnRpc, o: { port?: number; version?: string
 }
 
 export function withMachine(store: Store, over: Partial<Omit<MachineRecord, 'slot'>> = {}): Store {
-  storeRegistry(store).add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null, ...over })
+  storeRegistry(store).add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, ...over })
   return store
 }
 

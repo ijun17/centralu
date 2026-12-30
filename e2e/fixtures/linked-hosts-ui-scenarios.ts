@@ -565,12 +565,11 @@ export function linkedHostsUiTests(): void {
       await page.goto('/')
       await expect(page.getByTestId('project-hub-project')).toBeVisible()
 
-      await test.step('another protocol: refused, with no way to connect anyway', async () => {
+      await test.step('another protocol: held, and the prompt says so', async () => {
         await addMachine(page, 'Old protocol', `direct:${pair.remotePort}:protocol=999`)
         const row = page.getByTestId('machine-row-old-protocol')
         await expect(row).toHaveAttribute('data-status', 'versions_differ', { timeout: 15_000 })
-        await expect(page.getByTestId('machine-versions-refused-old-protocol')).toBeVisible()
-        await expect(page.getByTestId('machine-accept-versions-old-protocol')).toHaveCount(0)
+        await expect(page.getByTestId('machine-versions-text-old-protocol')).toContainText('They cannot talk to each other until this computer is updated.')
         await page.getByTestId('machine-remove-old-protocol').click()
         await page.getByTestId('machine-remove-yes-old-protocol').click()
         await expect(row).toHaveCount(0)
@@ -586,7 +585,6 @@ export function linkedHostsUiTests(): void {
         const row = page.getByTestId('machine-row-own-command')
         await expect(row).toHaveAttribute('data-status', 'connected', { timeout: 15_000 })
         await expect(page.getByTestId('machine-versions-text-own-command')).toContainText(`older than this computer's ${newer}. Update it there, or keep it as it is`)
-        await expect(page.getByTestId('machine-accept-versions-own-command')).toHaveCount(0)
         await expect(page.getByTestId('machine-update-command-own-command')).toHaveText(`npm i -g centralu@${newer}`)
         await expect(page.getByTestId('machine-update-remote-own-command')).toHaveCount(0)
         await page.getByTestId('machine-remove-own-command').click()
@@ -619,7 +617,6 @@ export function linkedHostsUiTests(): void {
         await page.getByTestId('machine-menu-settings-remote-box').click()
         await expect(page.getByTestId('settings-machines')).toBeVisible()
         await expect(page.getByTestId('machine-update-remote-remote-box')).toBeVisible()
-        await expect(page.getByTestId('machine-accept-versions-remote-box')).toHaveCount(0)
       })
     })
   })

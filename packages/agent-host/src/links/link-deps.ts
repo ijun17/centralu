@@ -9,7 +9,6 @@ export type MachineRecord = {
   remote: RemoteSpec
   slot: number
   addedAt: number
-  acceptedVersions: string | null
   autoReconnect?: boolean
   lastConnectedAt?: number
   revoked?: Record<string, number>
@@ -20,7 +19,6 @@ export interface MachineRegistry {
   list(): MachineRecord[]
   add(record: Omit<MachineRecord, 'slot'>): MachineRecord
   remove(id: string): void
-  setAcceptedVersions(id: string, key: string | null): void
   setAutoReconnect(id: string, autoReconnect: boolean): void
   setLastConnected?(id: string, at: number): void
   setRevoked?(id: string, revoked: Record<string, number>): void

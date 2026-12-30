@@ -201,7 +201,7 @@ describe('list_machines', () => {
     }) as MachineInfo
 
   const held = (remote: { version: string; protocolVersion?: number }) =>
-    compareVersions({ version: '0.1.0-beta.129', protocolVersion: PROTOCOL_VERSION, dev: false }, { protocolVersion: PROTOCOL_VERSION, dev: false, ...remote }, false)
+    compareVersions({ version: '0.1.0-beta.129', protocolVersion: PROTOCOL_VERSION, dev: false }, { protocolVersion: PROTOCOL_VERSION, dev: false, ...remote })
 
   it('lists each machine machines.list answers: name, status, OS and shell, and whether it reconnects by itself', async () => {
     const list = [

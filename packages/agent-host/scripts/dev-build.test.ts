@@ -184,7 +184,7 @@ describe('the command’s lookups (#1036)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-remotedev-'))
     try {
       const store = new Store(join(dir, 'store.db'))
-      storeRegistry(store).add({ id: 'win', name: 'Win PC', sshTarget: 'me@win', remote: { shell: 'powershell' }, addedAt: 1, acceptedVersions: null })
+      storeRegistry(store).add({ id: 'win', name: 'Win PC', sshTarget: 'me@win', remote: { shell: 'powershell' }, addedAt: 1 })
       store.close()
       for (const name of ['win', 'Win PC', 'me@win']) expect(findMachine(dir, name)).toMatchObject({ id: 'win', sshTarget: 'me@win', remote: { shell: 'powershell' } })
       expect(() => findMachine(dir, 'mac')).toThrow('No linked machine is called mac; linked: win (Win PC, me@win)')
@@ -232,7 +232,7 @@ function wholeCommand(o: {
     reg.addNodeArchive(ctx.archive)
     mkdirSync(join(root, 'hub'), { recursive: true })
     const store = new Store(join(root, 'hub', 'store.db'))
-    storeRegistry(store).add({ id: 'box', name: 'Box', sshTarget: 'box', remote: spec, addedAt: 1, acceptedVersions: null })
+    storeRegistry(store).add({ id: 'box', name: 'Box', sshTarget: 'box', remote: spec, addedAt: 1 })
     store.close()
   }, 120_000 * SLOW)
   afterAll(async () => {

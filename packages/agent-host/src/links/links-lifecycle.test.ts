@@ -292,15 +292,12 @@ describe('a hub linked to another host (#82)', () => {
     expect(info.versions).toMatchObject({ older: 'remote', compatible: true, remote: { version: MIN_SUPPORTED_VERSION } })
     const u = await ui(hub.port)
     await expect(u.call('sessions.list')).resolves.toEqual([])
-    await u.call('machines.acceptVersions', { machineId: 'm1' })
-    await eventually(() => status(hub) === 'connected' && hub.links.list()[0]!.versions?.accepted === true)
 
     line = lineFor(remote.port, { protocolVersion: PROTOCOL_VERSION + 1 })
     await u.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.links.list()[0]!.versions?.compatible === false)
     expect(status(hub)).toBe('versions_differ')
     expect(hub.links.list()[0]!.error).toMatch(/protocol .* Update this computer to connect$/)
-    await expect(u.call('machines.acceptVersions', { machineId: 'm1' })).rejects.toThrow('Remote box runs a version this computer cannot work with. Update this computer first.')
   })
 
   it('is held by a computer whose own oldest version is newer than this one, also when it only reads, until either side changes (#3355)', async () => {
@@ -317,7 +314,6 @@ describe('a hub linked to another host (#82)', () => {
     await eventually(() => status(hub) === 'versions_differ')
     expect(hub.links.list()[0]!.error).toMatch(/Update this computer to connect$/)
     const u = await ui(hub.port)
-    await expect(u.call('machines.acceptVersions', { machineId: 'm1' })).rejects.toThrow('Update this computer first.')
 
     const back = await remoteHost(0, new Store(), { version: RELEASE })
     line = lineFor(back.port)
@@ -377,7 +373,7 @@ describe('a hub linked to another host (#82)', () => {
 
   it('tells a PowerShell machine’s person to type centralu.cmd and npm.cmd, never the bare names a default execution policy blocks (#688)', async () => {
     const store = new Store()
-    storeRegistry(store).add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'powershell' }, addedAt: 1, acceptedVersions: null })
+    storeRegistry(store).add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'powershell' }, addedAt: 1 })
     const hub = await hubHost(() => lineFor(1, { hostRunning: false }), store, false)
     await eventually(() => status(hub) === 'not_running')
     expect(hub.links.list()[0]!.error).toMatch(/no `centralu\.cmd serve` is running there/)

@@ -41,7 +41,6 @@ export const MachineVersions = z.object({
   remote: MachineSide,
   older: z.enum(['hub', 'remote']).nullable(),
   compatible: z.boolean(),
-  accepted: z.boolean().default(false),
 })
 export type MachineVersions = z.infer<typeof MachineVersions>
 

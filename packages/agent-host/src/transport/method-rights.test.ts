@@ -40,7 +40,6 @@ describe('the method classification (#1405)', () => {
       'machines.rollback',
       'machines.uninstall',
       'machines.autostart',
-      'machines.acceptVersions',
       'updates.apply',
     ]
     for (const m of asks) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('asks')
@@ -122,7 +121,6 @@ describe('the method classification (#1405)', () => {
       ['machines.rollback', { machineId: 'm1' }, follows, 'asks'],
       ['machines.uninstall', { machineId: 'm1' }, follows, 'asks'],
       ['machines.install', { machineId: 'm1' }, follows, 'asks'],
-      ['machines.acceptVersions', { machineId: 'm1' }, follows, 'asks'],
     ]
     for (const [m, p, host, want] of cases) expect(limitedRight(METHOD_RIGHTS, m, p, host), `${m} ${JSON.stringify(p)} ${host ? 'follows' : 'no host'}`).toBe(want)
     expect(limitedRefusal(METHOD_RIGHTS, 'machines.update', { machineId: 'm1' }, follows)).toBeNull()
