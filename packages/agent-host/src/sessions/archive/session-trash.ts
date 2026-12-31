@@ -29,7 +29,7 @@ export type SessionTrashOwn = SessionPurgeOwn & {
   readonly apps: Pick<SessionAppWiring, 'appsHub'>
   readonly cards: Pick<SessionCards, 'hostCards'>
   readonly children: Pick<SessionChildren, 'children'>
-  readonly events: Pick<SessionEvents, 'forgetCommits' | 'line'>
+  readonly events: Pick<SessionEvents, 'line'>
   readonly handoffs: Pick<SessionHandoff, 'handoffChildren' | 'handoffNotes' | 'noteBytes'>
   readonly inputs: Pick<TurnInputs, 'turnObservers'>
   readonly interruptions: Pick<InterruptionWatch, 'stopWatchingReconnect'>
@@ -161,7 +161,6 @@ export class SessionTrash {
       this.own().restartPolicy.restartAfterTurn.delete(sessionId)
       this.own().restartPolicy.trustRestartNotice.delete(sessionId)
       this.own().merges.prCheckedAt.delete(sessionId)
-      this.own().events.forgetCommits(sessionId)
       this.own().interruptions.stopWatchingReconnect(sessionId)
       this.own().turnContinue.forget(sessionId)
       this.host.dropSession(sessionId)

@@ -701,7 +701,7 @@ describe('v17 migration — context usage survives a restart', () => {
 })
 
 describe('commit attribution (#50) — kept in our own database, not the repository', () => {
-  it('records and looks up per project (the same hash: the last record wins)', () => {
+  it('records and looks up per project (the same hash: the first record stays)', () => {
     const s = new Store()
     s.sessions.recordCommit('p1', '4ce6fc7', 's-auth')
     s.sessions.recordCommit('p1', 'abc1234', 's-docs')
@@ -709,7 +709,7 @@ describe('commit attribution (#50) — kept in our own database, not the reposit
     s.sessions.recordCommit('p1', '4ce6fc7', 's-auth2')
     const rows = s.sessions.commitSessions('p1')
     expect(rows).toHaveLength(2)
-    expect(rows.find((r) => r.sha === '4ce6fc7')?.sessionId).toBe('s-auth2')
+    expect(rows.find((r) => r.sha === '4ce6fc7')?.sessionId).toBe('s-auth')
     expect(s.sessions.commitSessions('p2')).toEqual([{ sha: '4ce6fc7', sessionId: 's-other' }])
     expect(s.sessions.commitSessions('p-none')).toEqual([])
   })

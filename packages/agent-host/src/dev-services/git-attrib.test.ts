@@ -1,32 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { attachCommitSessions, looksLikeGitCommit, parseCommitSha } from './git-attrib.js'
+import { attachCommitSessions } from './git-attrib.js'
 import type { GitCommit } from '@cc/protocol'
-
-describe('parseCommitSha', () => {
-  it('picks it up from the [branch hash] line of git commit output', () => {
-    expect(parseCommitSha('[main 4ce6fc7] fix(grid): columns\n 3 files changed')).toBe('4ce6fc7')
-    expect(parseCommitSha('[feature/x abc1234def] msg')).toBe('abc1234def')
-    expect(parseCommitSha('[detached HEAD 9f8e7d6] msg')).toBe('9f8e7d6')
-    expect(parseCommitSha('[main (root-commit) 1a2b3c4] first')).toBe('1a2b3c4')
-  })
-
-  it('null when there is no hash — HEAD is asked instead at that point', () => {
-    expect(parseCommitSha('nothing to commit, working tree clean')).toBeNull()
-    expect(parseCommitSha('')).toBeNull()
-  })
-})
-
-describe('looksLikeGitCommit', () => {
-  it('catches a plain commit and a commit inside a chain', () => {
-    expect(looksLikeGitCommit('git commit -m "x"')).toBe(true)
-    expect(looksLikeGitCommit('git add -A && git commit -m "y" && git push')).toBe(true)
-    expect(looksLikeGitCommit("/bin/zsh -lc 'git commit -am wip'")).toBe(true)
-  })
-  it('lets a non-commit git command through', () => {
-    expect(looksLikeGitCommit('git status')).toBe(false)
-    expect(looksLikeGitCommit('npm test')).toBe(false)
-  })
-})
 
 describe('attachCommitSessions', () => {
   const commit = (sha: string): GitCommit => ({ sha, shortSha: sha.slice(0, 7), subject: 's', author: 'a', when: 1, parents: [] })

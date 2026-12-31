@@ -1,14 +1,5 @@
 import type { GitCommit } from '@cc/protocol'
 
-export function parseCommitSha(output: string): string | null {
-  const m = /\[[^[\]\n]*[ (]([0-9a-f]{7,40})\]/.exec(output)
-  return m?.[1] ?? null
-}
-
-export function looksLikeGitCommit(command: string): boolean {
-  return /\bgit\b[^\n]*?\bcommit\b/.test(command)
-}
-
 export function attachCommitSessions(
   commits: GitCommit[],
   records: { sha: string; sessionId: string }[],

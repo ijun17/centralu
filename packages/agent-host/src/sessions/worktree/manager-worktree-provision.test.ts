@@ -272,9 +272,9 @@ describe('worktree sessions: provisioning and merges', () => {
   it("credits a commit whose hash is not shown to the worktree's newest one, not the project's", async () => {
     const s = await create(true)
     const wt = s.worktree!.path
+    adapter.last!.emitEvent({ type: 'tool_call', sessionId: s.id, callId: 'c1', input: {}, summary: { tool: 'Bash', title: 'git commit -qm mine', paths: [] } })
     execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'mine'], { cwd: wt })
     const head = (cwd: string) => execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim()
-    adapter.last!.emitEvent({ type: 'tool_call', sessionId: s.id, callId: 'c1', input: {}, summary: { tool: 'Bash', title: 'git commit -qm mine', paths: [] } })
     adapter.last!.emitEvent({ type: 'tool_result', sessionId: s.id, callId: 'c1', ok: true, summary: '' })
     await vi.waitFor(() => expect(store.sessions.commitSessions(project.id)).toEqual([{ sha: head(wt), sessionId: s.id }]))
     expect(head(wt)).not.toBe(head(repo))

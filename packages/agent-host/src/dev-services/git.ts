@@ -237,6 +237,11 @@ export async function gitHeadSha(cwd: string): Promise<string | null> {
   }
 }
 
+export async function gitCommitsSince(cwd: string, since: number, named: readonly string[]): Promise<string[]> {
+  const made = await gitIn(cwd).run(['rev-list', '--no-walk', '--ignore-missing', `--since=@${Math.floor(since / 1000)}`, '--stdin'], { input: named.join('\n'), env: { GIT_NO_LAZY_FETCH: '1' } })
+  return made.split('\n').filter(Boolean)
+}
+
 export async function gitRevParse(cwd: string, ref: string): Promise<string | null> {
   try {
     return (await git(cwd, ['rev-parse', '--verify', `${ref}^{commit}`])).trim() || null

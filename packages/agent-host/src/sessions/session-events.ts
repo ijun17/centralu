@@ -14,11 +14,11 @@ import { TurnStarts, type InputSource } from './turn-starts.js'
 import { Attachment, CONTINUE_WORDS, applyBackgroundTasks, applySessionState, cardOrTurn, closesCard, needsAnswer, nextContext, nextStateFor, opensCard, runsShell, statesTurn, streamRowKind, type LiveStateFields, newInputId } from '@cc/protocol'
 import { withAttachmentPaths, type SessionHandle } from '../adapters/contract.js'
 import { isCommand } from '../adapters/session-kit.js'
-import { gitHeadSha } from '../dev-services/git.js'
-import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.js'
+import { gitCommitsSince } from '../dev-services/git.js'
 import { canonicalPath } from '../dev-services/path-guard.js'
 import { realOs } from '../os/real.js'
 import { inTurn } from '../idle.js'
+import { asObj, str } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { MailInput } from '../mail/port.js'
 import { cutCalls, stopOf } from './interruptions.js'
@@ -176,7 +176,7 @@ export class SessionEvents {
     const { record } = this.own()
     const seq = record.persistMessage(e, m)
     const storedTextLength = streamRowKind(e) ? record.streams.get(m.id)?.text.length : undefined
-    if (e.type === 'tool_call' || e.type === 'tool_result') this.observeCommit(e, m)
+    if (e.type === 'tool_result') this.nameCommits(e, m)
     this.host.saveIfChanged(m, () => this.host.store.sessions.upsertSession(m))
     return { seq, storedTextLength, endedTurn, rest: answered && cardOrTurn(m) === null && m.state !== 'error' ? m.state : undefined, interruptionBefore, by }
   }
@@ -256,7 +256,7 @@ export class SessionEvents {
   private afterEvent(e: NormalizedEvent, id: string, endedTurn: boolean): void {
     const cardClosed = closesCard(e)
     if (e.type === 'approval_resolved') this.own().cards.hostCards.raiseNext(id)
-    if (endedTurn) this.turnEndSettles(id)
+    if (endedTurn) this.own().restartPolicy.applyDeferredRestart(id)
     if (endedTurn) this.modules().mail.view.mailTurnEnded(id)
     this.own().context.observe(e, endedTurn)
     const meta = this.host.meta.get(id)
@@ -264,11 +264,6 @@ export class SessionEvents {
     if (estimate) this.onEvent(estimate)
     if (endedTurn || cardClosed || e.type === 'state_change') this.modules().mail.view.mailPoke(id)
     if (cardClosed || e.type === 'background_tasks') this.own().restartPolicy.applyDeferredRestart(id)
-  }
-
-  private turnEndSettles(id: string): void {
-    this.forgetCommits(id)
-    this.own().restartPolicy.applyDeferredRestart(id)
   }
 
   private shareOf(e: Extract<NormalizedEvent, { type: 'context_update' }>): NormalizedEvent {
@@ -336,29 +331,14 @@ export class SessionEvents {
     }
   }
 
-  private pendingCommits = new Map<string, string>()
-
-  forgetCommits(sessionId: string): void {
-    for (const [callId, sid] of this.pendingCommits) if (sid === sessionId) this.pendingCommits.delete(callId)
-  }
-
-  observeCommit(e: Extract<NormalizedEvent, { type: 'tool_call' | 'tool_result' }>, m: SessionInfo): void {
-    if (e.type === 'tool_call') {
-      if (runsShell(e.summary.tool) && looksLikeGitCommit(e.summary.title)) this.pendingCommits.set(e.callId, m.id)
-      return
-    }
-    const sid = this.pendingCommits.get(e.callId)
-    if (!sid) return
-    this.pendingCommits.delete(e.callId)
-    const projectId = m.projectId
-    if (!e.ok || !projectId) return
-    const sha = parseCommitSha(e.summary)
-    if (sha) {
-      this.host.store.sessions.recordCommit(projectId, sha, sid)
-      return
-    }
-    void gitHeadSha(this.own().access.cwdFor(m))
-      .then((head) => head && this.host.store.sessions.recordCommit(projectId, head, sid))
+  nameCommits(e: Extract<NormalizedEvent, { type: 'tool_result' }>, m: SessionInfo, parentCallId?: string): void {
+    const call = this.host.store.messages.toolCall(m.id, e.callId, parentCallId)
+    const { tool, title } = asObj(call?.payload.summary)
+    const { id, projectId } = m
+    if (!call || !projectId || !runsShell(str(tool)) || !/\bcommit\b/.test(str(title))) return
+    const shown = e.output?.match(/[0-9a-f]{7,40}/g) ?? []
+    void gitCommitsSince(this.own().access.cwdFor(m), call.ts, e.ok ? ['HEAD', ...shown] : shown)
+      .then((made) => made.forEach((sha) => this.host.store.sessions.recordCommit(projectId, sha, id)))
       .catch(() => {})
   }
 
