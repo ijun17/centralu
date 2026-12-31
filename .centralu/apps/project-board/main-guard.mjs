@@ -1,11 +1,9 @@
-import { createBranch, deleteBranch, GitHubError, FATAL, GUARD_NOTE, jobNotes, postComment, readJobLog, readRepo, rerunRun, runJobSteps, workflowRuns } from './github.mjs'
-import { failingStepText, failureText, isTestFailure, testName } from './ci.mjs'
+import { GitHubError, FATAL, GUARD_NOTE, jobNotes, postComment, readJobLog, readRepo, rerunRun, runJobSteps, workflowRuns } from './github.mjs'
+import { failureText } from './ci.mjs'
 import { CI, config, QUEUE } from './config.mjs'
 import { fetchRefs, git, GitError, remoteFor, topLevel } from './git.mjs'
-import { dispatchOn } from './dispatch.mjs'
 import { short } from './util.mjs'
-import { pathMatches } from './versions.mjs'
-import { CAUSE_TEXT, classifyRun, isFetchStep, jobFailure, looksLikeNetworkError, RERUN_STUCK_MS } from './run-failure.mjs'
+import { CAUSE_TEXT, classifyRun, isFetchStep, jobFailure, RERUN_STUCK_MS } from './run-failure.mjs'
 import { now as clock } from './clock.mjs'
 import { runProgram } from './system.mjs'
 import { answerOf } from './pre-pr.mjs'
@@ -14,16 +12,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 export const GUARD_MS = Number(process.env.PROJECT_BOARD_QUEUE_GUARD_MS) || 2 * 60_000
-export const PROBE_MAX_MS = Number(process.env.PROJECT_BOARD_QUEUE_PROBE_MS) || 2 * 3600_000
 const WORKFLOW = 'build.yml'
 const REF_SPACE = 'refs/centralu-guard'
 
-export function mainVerdict(runs) {
-  const done = runs.filter((r) => r.status === 'completed' && r.conclusion !== 'cancelled' && r.conclusion !== 'skipped')
+const SAYS_NOTHING = new Set([null, undefined, 'cancelled', 'skipped'])
+
+export function mainVerdict(runs, { green: knownGreen = null, hunt = null } = {}) {
+  const reported = hunt?.endedAt ? hunt.run : null
+  const lastSaid = (r) => (r.id === reported ? 'failure' : r.headSha === knownGreen ? 'success' : null)
+  const conclusion = (r) => (r.status === 'completed' && !SAYS_NOTHING.has(r.conclusion) ? r.conclusion : lastSaid(r))
+  const done = runs.map((r) => ({ ...r, conclusion: conclusion(r) })).filter((r) => r.conclusion)
   const greenAt = done.findIndex((r) => r.conclusion === 'success')
   const redAt = done.findIndex((r) => r.conclusion !== 'success')
   const green = greenAt >= 0 ? done[greenAt].headSha : null
-  const red = redAt >= 0 && (greenAt < 0 || redAt < greenAt) ? done[redAt] : null
+  const red = redAt >= 0 && (greenAt < 0 || redAt < greenAt) ? runs.find((r) => r.id === done[redAt].id) : null
   return { green, red }
 }
 
@@ -46,7 +48,7 @@ async function reachOf(root, red, jobs, commits) {
     const answer = answerOf(stdout)
     const reach = answer?.reach
     if (!reach || typeof reach !== 'object' || !Object.values(reach).every((v) => typeof v === 'boolean')) return null
-    return { reach }
+    return reach
   } catch (e) {
     console.error(`[project-board] main guard: ${script} --reach gave no answer: ${e?.message ?? e}`)
     return null
@@ -54,29 +56,6 @@ async function reachOf(root, red, jobs, commits) {
     await rm(folder, { recursive: true, force: true }).catch(() => {})
   }
 }
-
-export const reachable = (commits, answer) => (answer ? commits.filter((c) => answer.reach[c.sha] !== false) : commits)
-
-function bisectStep(commits, good, bad) {
-  if (bad - good <= 1) return { culprit: commits[bad] }
-  return { probe: commits[Math.floor((good + bad) / 2)], index: Math.floor((good + bad) / 2) }
-}
-
-export function nextStep(hunt) {
-  const { commits, good, bad, confirm } = hunt
-  if (bad === null) return { probe: commits[commits.length - 1], index: commits.length - 1, end: true }
-  if (confirm) {
-    const k = confirm.index
-    if (good === k - 1 && bad === k) return { culprit: commits[k], how: `${confirm.how}, confirmed: the full tier passed on the commit before it and failed on it` }
-    if (good >= k || bad < k) return { refuted: true }
-    const index = good < k - 1 ? k - 1 : k
-    return { probe: commits[index], index }
-  }
-  const s = bisectStep(commits, good, bad)
-  return s.culprit ? { culprit: s.culprit, how: 'bisected: the full tier passed on the commit before it and failed on it' } : s
-}
-
-export const probeBranch = (sha) => `queue/bisect-${String(sha).slice(0, 12)}`
 
 async function commitsBetween(dir, repo, defaultBranch, green, red) {
   const root = await topLevel(dir)
@@ -90,38 +69,24 @@ async function commitsBetween(dir, repo, defaultBranch, green, red) {
     const files = (await git(root, ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', sha])).split('\n').filter(Boolean)
     out.push({ sha, subject, files })
   }
-  return { root, remote, commits: out }
+  return { root, commits: out }
 }
 
-async function commitWithout({ dir, repo, base, shas, branch, message }) {
-  const root = await topLevel(dir)
-  const remote = await remoteFor(root, repo)
-  if (!remote) return { error: `the checkout at ${root} has no remote for github.com/${repo}` }
-  const there = (await git(root, ['ls-remote', remote, `refs/heads/${branch}`])).trim().split(/\s+/)[0]
-  if (there) return { sha: there }
-  const tmp = await mkdtemp(join(tmpdir(), 'centralu-probe-'))
-  const env = { GIT_INDEX_FILE: join(tmp, 'index') }
+async function commitsSince({ dir, repo, defaultBranch, green, red, jobs }) {
+  if (!green) return { unlisted: "no fully green commit is known in main's last runs" }
+  if (!dir) return { green, unlisted: 'the queue has no checkout to list them in' }
   try {
-    await git(root, ['read-tree', base], { env })
-    for (const sha of [...shas].reverse()) {
-      const patch = await git(root, ['diff', '--binary', '--no-renames', sha, `${sha}^`])
-      try {
-        await git(root, ['apply', '--cached', '--whitespace=nowarn'], { env, input: patch })
-      } catch (e) {
-        if (!(e instanceof GitError)) throw e
-        return { error: `the reverse of ${short(sha)} does not apply to ${short(base)} (${e.message})` }
-      }
-    }
-    const tree = (await git(root, ['write-tree'], { env })).trim()
-    const commit = (await git(root, ['commit-tree', tree, '-p', base, '-F', '-'], { input: message })).trim()
-    await git(root, ['push', '--quiet', remote, `${commit}:refs/heads/${branch}`])
-    return { sha: commit }
-  } finally {
-    await rm(tmp, { recursive: true, force: true }).catch(() => {})
+    const { root, commits } = await commitsBetween(dir, repo, defaultBranch, green, red)
+    if (!commits.length) return { green, unlisted: `no commit is on main between it and ${short(red)}` }
+    const reach = await reachOf(root, red, jobs, commits)
+    return { green, commits: commits.map(({ sha, subject }) => ({ sha, subject, ...(reach ? { reaches: reach[sha] !== false } : {}) })) }
+  } catch (e) {
+    if (!(e instanceof GitError)) throw e
+    return { green, unlisted: e.message }
   }
 }
 
-export async function diagnose(repo, run, { flaky = QUEUE.flakyJobs } = {}) {
+async function diagnose(repo, run, { flaky = QUEUE.flakyJobs } = {}) {
   const jobs = await runJobSteps(repo, run.id)
   let failed = jobs.filter((j) => j.conclusion && !['success', 'skipped', 'neutral', 'cancelled'].includes(j.conclusion))
   const cancelled = failed.length ? [] : jobs.filter((j) => j.conclusion === 'cancelled')
@@ -138,29 +103,6 @@ export async function diagnose(repo, run, { flaky = QUEUE.flakyJobs } = {}) {
 const RERUNS_KEPT = 30
 
 const boundedReruns = (reruns, id, record) => Object.fromEntries(Object.entries({ ...(reruns ?? {}), [id]: record }).slice(-RERUNS_KEPT))
-
-export const FLAKE_REPEATS = 3
-export const FLAKE_WINDOW = 20
-
-const failureOf = (line) => {
-  const text = String(line ?? '').replace(/^\s*First failure:\s*/, '')
-  return isTestFailure(text) ? testName(text).replace(/\s+\d+(?:\.\d+)?\s*m?s$/, '') : ''
-}
-
-export function earlierFlakes({ reruns, runs, line }) {
-  const test = failureOf(line)
-  if (!test) return []
-  const recent = new Set(runs.slice(0, FLAKE_WINDOW).map((r) => String(r.id)))
-  return Object.entries(reruns ?? {})
-    .filter(([id, r]) => r.flaked && !r.counted && recent.has(id) && failureOf(r.line) === test)
-    .map(([id]) => id)
-}
-
-export function cleanGreen({ runs, reruns }) {
-  const clean = runs.filter((r) => r.status === 'completed' && r.conclusion === 'success' && !reruns?.[r.id]?.flaked)
-  const older = clean.filter((r) => runs.indexOf(r) >= FLAKE_WINDOW)
-  return (older[0] ?? clean[clean.length - 1])?.headSha ?? null
-}
 
 async function noteFlakes({ repo, runs, g, update }) {
   for (const [id, r] of Object.entries(g.reruns ?? {})) {
@@ -179,12 +121,6 @@ async function noteFlakes({ repo, runs, g, update }) {
   }
 }
 
-export function followed(g) {
-  if (g.acting) return `it is filing an issue for main's red ${short(g.acting.red)}`
-  if (g.hunt && !g.hunt.endedAt) return `it is hunting the commit that turned main's red ${short(g.hunt.red)} (run ${g.hunt.run ?? '?'})`
-  return null
-}
-
 async function fromJobLog(repo, job, pick) {
   if (job?.id == null) return ''
   try {
@@ -195,29 +131,20 @@ async function fromJobLog(repo, job, pick) {
   }
 }
 
-const failingStep = (repo, job) => fromJobLog(repo, job, failingStepText)
-
 export async function readFetchFailure(repo, job) {
   if (isFetchStep(job.steps?.find((s) => s.conclusion === 'failure')?.name)) job.log = await fromJobLog(repo, job, failureText)
 }
 
 const infraText = (names, step, cause) => `${step ? `step "${step}" in ` : ''}${names.length ? names.join(', ') : 'the run'}: ${CAUSE_TEXT[cause] ?? cause}`
 
-export function sortCommits(all, known) {
-  const listed = all.map((c, pos) => ({ ...c, pos }))
-  return { all: listed, commits: listed.filter((c) => !known.some((k) => k.sha === c.sha)) }
-}
-
-export const carried = (all, known, pos) => known.map((k) => k.sha).filter((sha) => all.slice(0, pos).some((c) => c.sha === sha))
-
-export async function guardTick({ q, update, now = clock(), renew, act, dir = QUEUE.conflicts.checkout, failingLine, probeCommit = commitWithout }) {
+export async function guardTick({ q, update, now = clock(), renew, act, dir = QUEUE.conflicts.checkout, failingLine }) {
   if (!QUEUE.guard) return { did: 'off' }
   const g = q.guard ?? {}
   if (g.nextAt && Date.parse(g.nextAt) > now) return { did: 'wait' }
   const repo = config.repository
   const { defaultBranch } = await readRepo(repo)
   const runs = await workflowRuns(repo, WORKFLOW, { event: 'push', branch: defaultBranch })
-  const { green, red } = mainVerdict(runs)
+  const { green, red } = mainVerdict(runs, g)
   await noteFlakes({ repo, runs, g, update })
   const pending = runs.length > 0 && runs[0].status !== 'completed'
   const pendingShas = runs.filter((r) => r.status !== 'completed').map((r) => r.headSha).filter(Boolean).slice(0, 10)
@@ -227,222 +154,47 @@ export async function guardTick({ q, update, now = clock(), renew, act, dir = QU
     })
   save({})
   if (g.acting?.found) return { did: (await act(g.acting.found)) ? 'finished' : 'yielded' }
-  const hunt = g.hunt ?? null
-  const hunted = g.hunted ?? []
-  const known = g.known ?? []
-  const ctx = { save, now, renew, act, repo, dir, probeCommit, known, hunted }
-
   if (!red) {
-    if (hunt?.probe?.branch && !hunt.endedAt) await deleteBranch(repo, hunt.probe.branch).catch(() => {})
-    save({ green: green ?? g.green ?? null, hunt: null })
+    save({ green: green ?? g.green ?? null, ...(green ? { hunt: null } : {}) })
     return { did: 'green', green }
   }
-  if (hunt && !hunt.endedAt) return await stepHunt({ hunt, ...ctx })
-  if (hunted.includes(red.headSha)) {
-    return { did: 'acted', outcome: hunt?.outcome ?? null }
-  }
-  const lastGreen = green ?? g.green ?? null
+  const reported = g.hunt?.endedAt ? g.hunt : null
+  const testReported = reported && reported.kind !== 'infrastructure'
+  if (reported?.run === red.id && (testReported || SAYS_NOTHING.has(red.conclusion))) return { did: 'acted' }
+  const rerun = g.reruns?.[red.id]
+  const started = rerun && (red.attempt ?? 1) > rerun.attempt
+  if (rerun && !started && now - Date.parse(rerun.at) <= RERUN_STUCK_MS) return { did: 'waiting', run: red.id }
+  if (rerun && testReported) return { did: 'acted' }
+
   const jobs = await diagnose(repo, red)
   const line = jobs.first && failingLine ? await failingLine(repo, jobs.first) : ''
-  const base = { red: red.headSha, run: red.id, url: red.url ?? null, jobs: jobs.names, line, kind: jobs.kind, cause: jobs.cause, step: jobs.step ?? null, at: new Date(now).toISOString() }
-  const stop = async (why) => {
-    const record = await act({ red: base, culprit: null, why })
-    if (!record) return { did: 'yielded' }
-    return { did: 'unknown', why }
+  const at = new Date(now).toISOString()
+  const what = infraText(jobs.names, jobs.step, jobs.cause)
+  const failure = `It is ${jobs.kind === 'test' ? 'a test failure' : 'an infrastructure failure'} (${what})`
+  const report = async (why, kind = jobs.kind) => {
+    if (testReported || (reported && kind === 'infrastructure')) return { did: 'acted' }
+    const since = await commitsSince({ dir, repo, defaultBranch, green: green ?? g.green, red: red.headSha, jobs: jobs.names })
+    const found = { red: { red: red.headSha, run: red.id, url: red.url ?? null, jobs: jobs.names, line, kind, step: jobs.step ?? null, at, ...since }, why }
+    return { did: (await act(found)) ? 'reported' : 'yielded' }
   }
-  let listed = null
-  const rerun = g.reruns?.[red.id] ?? (g.rerun?.run === red.id ? g.rerun : null)
-  const flakes = jobs.kind === 'test' && !rerun ? earlierFlakes({ reruns: g.reruns, runs, line }) : []
-  const repeats = flakes.length >= FLAKE_REPEATS - 1 ? { times: flakes.length + 1, window: FLAKE_WINDOW } : null
-  if (repeats) {
-    base.repeats = repeats
-    await update((fresh) => {
-      for (const id of flakes) if (fresh.guard?.reruns?.[id]) fresh.guard.reruns[id].counted = true
-    })
-  }
-  const greenSha = repeats ? cleanGreen({ runs, reruns: g.reruns }) : lastGreen
-  const unconfirmed = jobs.kind === 'test' && !repeats && (!rerun || (red.attempt ?? 1) <= rerun.attempt)
-  if (jobs.kind === 'infrastructure' || unconfirmed) {
-    const what = infraText(jobs.names, jobs.step, jobs.cause)
-    const failure = jobs.kind === 'test' ? 'a test failure' : 'an infrastructure failure'
-    if (!rerun) {
-      if (renew && !renew()) return { did: 'yielded' }
-      save({ reruns: boundedReruns(g.reruns, red.id, { attempt: red.attempt ?? 1, at: base.at, what, shutdown: jobs.shutdown === true, jobs: jobs.names, ...(jobs.kind === 'test' ? { test: true, sha: red.headSha, url: base.url, line } : {}) }) })
-      try {
-        await rerunRun(repo, red.id, { failedOnly: true })
-      } catch (e) {
-        if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
-        return stop(`it is ${failure} (${what}), and GitHub refused to rerun the job: ${e.message}`)
-      }
-      return { did: 'rerun', run: red.id }
-    }
-    if ((red.attempt ?? 1) <= rerun.attempt) {
-      if (now - Date.parse(rerun.at) <= RERUN_STUCK_MS) {
-        return { did: 'waiting', run: red.id }
-      }
-      return stop(`it is ${failure} (${what}), and the rerun asked for at ${rerun.at.slice(11, 16)} UTC has not started.`)
-    }
-    const again = jobs.shutdown === true && rerun.shutdown === true && jobs.names.some((name) => (rerun.jobs ?? []).includes(name))
-    if (rerun.test)
-      return stop(`a test failed (${rerun.jobs.join(', ')}${rerun.line ? `:${rerun.line}` : ''}), and its rerun failed in ${what}, so the failure was neither confirmed nor cleared. Rerun the job by hand.`)
-    if (again || (jobs.cause !== 'setup' && jobs.cause !== 'runner' && jobs.cause !== 'storage' && !jobs.inSetup)) base.kind = 'test'
-    else {
-      let touched = []
-      let unlisted = ''
-      if (jobs.cause === 'setup' || jobs.inSetup) {
-        if (!greenSha || !dir) unlisted = ' The commits since the last green one could not be listed to see whether one changed what the setup installs.'
-        else {
-          try {
-            ;({ commits: listed } = await commitsBetween(dir, repo, defaultBranch, greenSha, red.headSha))
-            touched = listed.filter((c) => c.files.some((f) => QUEUE.guard.setupInputs.some((p) => pathMatches(p, f))))
-          } catch (e) {
-            if (!(e instanceof GitError)) throw e
-            unlisted = ` The commits since the last green one could not be listed to see whether one changed what the setup installs: ${e.message}`
-          }
-        }
-      }
-      if (touched.length && looksLikeNetworkError(`${base.line}\n${await failingStep(repo, jobs.first)}`))
-        return stop(
-          `it is an infrastructure failure (${what}), and it failed the same way again after one rerun. Its failing step names the network or a package source, so none of the ${touched.length} commit${touched.length === 1 ? '' : 's'} that changed what the setup installs (${touched.map((c) => short(c.sha)).join(', ')}) is blamed. Rerun the job by hand, or look at the runner.`,
-        )
-      if (!touched.length)
-        return stop(
-          `it is an infrastructure failure (${what}), and it failed the same way again after one rerun.${
-            listed ? ` None of the ${listed.length} commit${listed.length === 1 ? '' : 's'} since the last green one changed what the setup installs, so none is blamed.` : unlisted || ''
-          } Rerun the job by hand, or look at the runner.`,
-        )
-      base.kind = 'setup'
-      base.touched = touched.map((c) => short(c.sha))
-    }
-  }
-  if (!greenSha) return stop(`no fully green commit of main is known in its last ${runs.length} runs, so the commits to look at are not known.`)
-  if (!dir) return stop('the queue has no checkout to list the commits since the last green one in.')
-  try {
-    if (!listed) ({ commits: listed } = await commitsBetween(dir, repo, defaultBranch, greenSha, red.headSha))
-  } catch (e) {
-    if (!(e instanceof GitError)) throw e
-    return stop(`listing the commits since the last green one, ${short(greenSha)}, failed: ${e.message}`)
-  }
-  if (!listed.length) return stop(`no commit is on main between the last green one, ${short(greenSha)}, and ${short(red.headSha)}.`)
-  const { all, commits } = sortCommits(listed, known)
-  const endCarries = carried(all, known, all.length).length > 0
-  const retest = Boolean(repeats) && !endCarries
-  const fresh = { ...base, green: greenSha, all, commits, good: -1, bad: endCarries || retest ? null : commits.length - 1, probe: null, ...(retest ? { retest } : {}) }
-  if (!commits.length) {
-    save({ hunt: { ...fresh, outcome: 'explained', endedAt: new Date(now).toISOString() }, hunted: [...hunted, base.red].slice(-50) })
-    return { did: 'explained' }
-  }
-  const answer = endCarries ? null : await reachOf(await topLevel(dir), red.headSha, jobs.names, commits)
-  const able = reachable(commits, answer)
-  if (!able.length) {
-    base.unreached = { shas: commits.map((c) => c.sha), jobs: jobs.names }
-    return stop(
-      `no commit since the last green one (${commits.map((c) => short(c.sha)).join(', ')}) changed a file that ${QUEUE.guard.reachScript} counts for ${jobs.names.join(', ')}, so none is blamed. It failed again when rerun: look at the failing test, the runner, or a file the script should count for ${jobs.names.length === 1 ? 'this job' : 'these jobs'}.`,
-    )
-  }
-  if (commits.length === 1 && !endCarries && !retest) return finish({ hunt: fresh, culprit: commits[0], how: 'the only commit since the last green one', ...ctx })
-  const confirm = commits.length > 1 && able.length === 1 ? { index: commits.indexOf(able[0]), how: `the only commit since the last green one whose files reach ${jobs.names.join(', ')}` } : null
-  return await stepHunt({ hunt: { ...fresh, confirm }, ...ctx })
-}
-
-async function finish({ hunt, culprit, how: found, act, known }) {
-  const without = carried(hunt.all ?? hunt.commits, known, culprit.pos)
-  const how = without.length ? `the full tier failed on it with ${without.map(short).join(', ')}, reported earlier, taken out` : found
-  const record = await act({ red: hunt, culprit, how })
-  if (!record) return { did: 'yielded' }
-  return { did: 'culprit', culprit: culprit.sha, how }
-}
-
-async function stepHunt(ctx) {
-  const { hunt, save, now, renew, act, repo, dir, probeCommit, known, hunted } = ctx
-  const step = nextStep(hunt)
-  if (step.refuted) return await stepHunt({ ...ctx, hunt: { ...hunt, confirm: null, refuted: hunt.confirm.how } })
-  if (step.culprit) return finish({ ...ctx, culprit: step.culprit, how: step.how })
-  const probe = hunt.probe
-  if (!probe || probe.sha !== step.probe.sha || probe.again) {
+  if (!rerun) {
     if (renew && !renew()) return { did: 'yielded' }
-    const branch = probeBranch(step.probe.sha)
-    const without = carried(hunt.all ?? hunt.commits, known, step.probe.pos ?? step.index)
-    let head = step.probe.sha
-    if (without.length) {
-      const made = await probeCommit({ dir, repo, base: step.probe.sha, shas: without, branch, message: `Probe: ${step.probe.subject}, without ${without.map(short).join(', ')}\n` })
-      if (made.error) {
-        const record = await act({ red: hunt, culprit: null, why: `${short(step.probe.sha)} could not be probed without ${without.map(short).join(', ')}, reported earlier: ${made.error}` })
-        if (!record) return { did: 'yielded' }
-        return { did: 'unknown' }
-      }
-      head = made.sha
-    } else {
-      try {
-        await createBranch(repo, branch, step.probe.sha)
-      } catch (e) {
-        if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
-      }
+    save({ reruns: boundedReruns(g.reruns, red.id, { attempt: red.attempt ?? 1, at, shutdown: jobs.shutdown === true, jobs: jobs.names, ...(jobs.kind === 'test' ? { test: true, sha: red.headSha, url: red.url ?? null, line } : {}) }) })
+    try {
+      await rerunRun(repo, red.id, { failedOnly: true })
+    } catch (e) {
+      if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
+      return report(`${failure}, and GitHub refused to rerun the job: ${e.message}`)
     }
-    await dispatchOn(repo, [WORKFLOW], branch, head, CI.fullTier ? { tier: 'full' } : undefined)
-    const tries = probe?.sha === step.probe.sha ? (probe.tries ?? 1) + 1 : 1
-    save({ hunt: { ...hunt, probe: { sha: step.probe.sha, head, without, index: step.index, end: step.end === true, branch, at: new Date(now).toISOString(), tries } } })
-    return { did: 'probing', sha: step.probe.sha }
+    return { did: 'rerun', run: red.id }
   }
-  const runs = (await workflowRuns(repo, WORKFLOW, { branch: probe.branch, event: 'workflow_dispatch' })).filter((r) => r.headSha === (probe.head ?? probe.sha))
-  const run = runs.find((r) => !r.createdAt || Date.parse(r.createdAt) >= Date.parse(probe.at) - 60_000)
-  if (!run || run.status !== 'completed') {
-    if (now - Date.parse(probe.at) > PROBE_MAX_MS) {
-      await deleteBranch(repo, probe.branch).catch(() => {})
-      const record = await act({ red: hunt, culprit: null, why: `the full tier's run on ${short(probe.sha)} (a bisect step) had not finished after ${Math.round(PROBE_MAX_MS / 60_000)} minutes.` })
-      if (!record) return { did: 'yielded' }
-      return { did: 'unknown' }
-    }
-    save({ hunt })
-    return { did: 'waiting', sha: probe.sha }
-  }
-  const dropBranch = () => deleteBranch(repo, probe.branch).catch(() => {})
-  const unjudged = async (why) => {
-    await dropBranch()
-    const record = await act({ red: hunt, culprit: null, why })
-    if (!record) return { did: 'yielded' }
-    return { did: 'unknown' }
-  }
-  if (probe.rerun && (run.attempt ?? 1) <= probe.rerun.attempt) {
-    if (now - Date.parse(probe.rerun.at) > RERUN_STUCK_MS) return await unjudged(`the full tier's run on ${short(probe.sha)} (a bisect step) failed in ${probe.rerun.what}, and the rerun asked for at ${probe.rerun.at.slice(11, 16)} UTC has not started. No commit is blamed.`)
-    save({ hunt })
-    return { did: 'waiting', sha: probe.sha }
-  }
-  if (!['success', 'cancelled', 'skipped'].includes(run.conclusion)) {
-    const why = await diagnose(repo, run)
-    if (why.kind === 'infrastructure' && !why.shutdown && (why.cause === 'setup' || why.cause === 'runner' || why.cause === 'storage' || why.inSetup)) {
-      const what = infraText(why.names, why.step, why.cause)
-      if (probe.rerun) return await unjudged(`the full tier's run on ${short(probe.sha)} (a bisect step) failed in ${what}, the same way again after one rerun. No commit is blamed.`)
-      if (renew && !renew()) return { did: 'yielded' }
-      save({ hunt: { ...hunt, probe: { ...probe, rerun: { attempt: run.attempt ?? 1, at: new Date(now).toISOString(), what } } } })
-      try {
-        await rerunRun(repo, run.id, { failedOnly: true })
-      } catch (e) {
-        if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
-        return await unjudged(`the full tier's run on ${short(probe.sha)} (a bisect step) failed in ${what}, and GitHub refused to rerun it: ${e.message} No commit is blamed.`)
-      }
-      return { did: 'rerun', sha: probe.sha }
-    }
-  }
-  await dropBranch()
-  if (run.conclusion === 'cancelled' || run.conclusion === 'skipped') {
-    if ((probe.tries ?? 1) < 2) {
-      save({ hunt: { ...hunt, probe: { ...probe, again: true } } })
-      return { did: 'retry', sha: probe.sha }
-    }
-    const record = await act({ red: hunt, culprit: null, why: `the full tier's run on ${short(probe.sha)} (a bisect step) was cancelled twice.` })
-    if (!record) return { did: 'yielded' }
-    return { did: 'unknown' }
-  }
-  if (probe.end && hunt.retest && run.conclusion === 'success') {
-    const record = await act({ red: hunt, culprit: null, why: `the failure came ${hunt.repeats.times} times in main's last ${hunt.repeats.window} runs, but the full tier passed when run again on the red commit ${short(probe.sha)} itself, so it is intermittent. No commit is blamed.` })
-    if (!record) return { did: 'yielded' }
-    return { did: 'unknown' }
-  }
-  if (probe.end && run.conclusion === 'success') {
-    save({ hunt: { ...hunt, probe: null, outcome: 'explained', endedAt: new Date(now).toISOString() }, hunted: [...hunted, hunt.red].slice(-50) })
-    return { did: 'explained' }
-  }
-  const next = run.conclusion === 'success' ? { ...hunt, good: probe.index, probe: null } : { ...hunt, bad: probe.index, probe: null }
-  return await stepHunt({ ...ctx, hunt: next })
+  if (!started) return report(`${failure}, and the rerun asked for at ${rerun.at.slice(11, 16)} UTC has not started.`)
+  if (jobs.kind === 'test') return report(`${failure}, and it failed again when its failed jobs were rerun once.`)
+  if (rerun.test)
+    return report(`A test failed (${rerun.jobs.join(', ')}${rerun.line ? `:${rerun.line}` : ''}), and its rerun failed in ${what}, so the failure was neither confirmed nor cleared. Rerun the job by hand.`, 'test')
+  const shutAgain = jobs.shutdown === true && rerun.shutdown === true && jobs.names.some((name) => (rerun.jobs ?? []).includes(name))
+  const runners = !shutAgain && (jobs.inSetup || ['setup', 'runner', 'storage'].includes(jobs.cause))
+  return runners
+    ? report(`${failure}, and it failed the same way again after one rerun. Rerun the job by hand, or look at the runner.`)
+    : report(`It failed again after one rerun (${what}), and a commit can be the cause.`, 'test')
 }

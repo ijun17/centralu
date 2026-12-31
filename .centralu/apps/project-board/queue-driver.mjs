@@ -63,7 +63,7 @@ import { activeBatch } from './batch.mjs'
 import { readBack } from './read-back.mjs'
 import { batchTick, batchWork, formDue } from './queue-batch.mjs'
 import { alive, listSome, plural, sameRepo, short, span, writeJsonAtomic } from './util.mjs'
-import { followed, GUARD_MS, guardTick, readFetchFailure } from './main-guard.mjs'
+import { GUARD_MS, guardTick, readFetchFailure } from './main-guard.mjs'
 import { actOnRed } from './main-report.mjs'
 import { ciSeen, watchStalls } from './stall.mjs'
 
@@ -123,8 +123,7 @@ export function guardDrives(q, now, role = null) {
   const attentive = (i) => i.state === 'attention' && now - Date.parse(i.attentionAt ?? i.queuedAt ?? i.updatedAt) < GUARD_LANDED_MS
   if (q.items.some((i) => i.state === 'waiting' || i.state === 'ci' || attentive(i)) || activeBatch(q)) return { drives: true, why: 'it holds queued work' }
   const g = q.guard ?? {}
-  const following = followed(g)
-  if (following) return { drives: true, why: following }
+  if (g.acting) return { drives: true, why: `it is filing an issue for main's red ${short(g.acting.red)}` }
   if (Object.values(g.reruns ?? {}).some((r) => now - Date.parse(r.at) < GUARD_LANDED_MS)) return { drives: true, why: 'it asked for a rerun lately' }
   const landed = q.items.filter((i) => i.state === 'merged' && Number.isFinite(Date.parse(i.updatedAt)))
   const last = landed.length ? Math.max(...landed.map((i) => Date.parse(i.updatedAt))) : -Infinity
@@ -149,7 +148,6 @@ export function queueBusy(q) {
   if (active) return `merge queue, ${plural(active, 'item')}`
   if (activeBatch(q)) return 'merge queue, a batch finishing'
   if (q.guard?.passive) return null
-  if (q.guard?.hunt && !q.guard.hunt.outcome) return 'main guard, finding what broke main'
   return q.guard?.pending ? "main guard, waiting for main's full run" : null
 }
 

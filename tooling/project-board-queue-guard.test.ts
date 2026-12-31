@@ -1,14 +1,13 @@
-import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { gitWrapper } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { SLOW } from './test-timing.js'
-import { g, GIT_ENV, gitAsT, githubStandIn } from './git-fixture.test-helpers.js'
+import { g, githubStandIn } from './git-fixture.test-helpers.js'
 import { guardDrives, queueBusy } from '../.centralu/apps/project-board/queue-driver.mjs'
-import { reachable, carried, cleanGreen, earlierFlakes, mainVerdict, nextStep, sortCommits } from '../.centralu/apps/project-board/main-guard.mjs'
+import { mainVerdict } from '../.centralu/apps/project-board/main-guard.mjs'
 import { actOnRed } from '../.centralu/apps/project-board/main-report.mjs'
-import { REPO_ROOT, R, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, short2, seedQueue, landed, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
+import { REPO_ROOT, R, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, seedQueue, landed, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 
 describe('agents find the board tool for the gh command they would type', { timeout: 60_000 * SLOW }, () => {
   it('names the gh command each tool replaces in its description, and help lists only tools that exist, the same text every time', async () => {
@@ -65,9 +64,7 @@ function mainRepo(commits: { subject: string; files: string[] }[], { reach = fal
 }
 
 const mainRun = (id: number, sha: string, conclusion: string | null) => ({ ...ghRun(conclusion, 1, sha, { id, head_branch: 'main', event: 'push' }), created_at: '2026-10-17T08:00:00Z' })
-const probeRun = (id: number, sha: string, conclusion: string) => ({ ...ghRun(conclusion, 1, sha, { id, head_branch: `queue/bisect-${sha.slice(0, 12)}`, event: 'workflow_dispatch' }), created_at: '2099-01-01T00:00:00Z' })
 const failedJob = (id: number, name: string) => ({ id, name, status: 'completed', conclusion: 'failure', steps: [{ name: 'pnpm test', conclusion: 'failure' }] })
-
 
 function guardRuntime(repo: ReturnType<typeof mainRepo>, state?: Gh, env: Record<string, string> = {}) {
   mkdirSync(appTmp(), { recursive: true })
@@ -86,29 +83,22 @@ function guardRuntime(repo: ReturnType<typeof mainRepo>, state?: Gh, env: Record
     gitWrapper(fake.bin),
   )
 }
+const landed81 = (sha: string) => seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
 const guardOnDisk = () => (filesNamed(join(root, 'data'), 'merge-queue.json').length ? (queueOnDisk().guard ?? {}) : {})
 const issues = (): { title: string; body: string }[] => gh().issues ?? []
 const mainRedNotices = () => notices().filter((e) => e.kind === 'main-red') as unknown as { kind: string; text: string; owner: string | null; to?: string }[]
 
-describe('the main guard finds what broke main after it landed (#1259)', { timeout: 120_000 * SLOW }, () => {
+describe('the main guard reports a red main (#1259)', { timeout: 120_000 * SLOW }, () => {
   it("reads every main run: the newest red over an older green, the newest green over an older red", () => {
     const r = (id: number, sha: string, status: string, conclusion: string | null) => ({ id, headSha: sha, status, conclusion })
     expect(mainVerdict([r(4, 'd', 'in_progress', null), r(3, 'c', 'completed', 'failure'), r(2, 'b', 'completed', 'failure'), r(1, 'a', 'completed', 'success')])).toMatchObject({ green: 'a', red: { id: 3 } })
     expect(mainVerdict([r(3, 'c', 'completed', 'success'), r(2, 'b', 'completed', 'failure'), r(1, 'a', 'queued', null)])).toMatchObject({ green: 'c', red: null })
-  })
-
-  it('suspects only a commit whose files reach the failed jobs, and blames a suspect only between a green and a red probe', () => {
-    const c = (sha: string, files: string[]) => ({ sha, files })
-    const answer = { groups: { 'keeper e2e': 'host' }, reach: { a: false, b: true } }
-    expect(reachable([c('a', ['docs/x.md']), c('b', ['apps/desktop/k.rs'])], answer).map((x: { sha: string }) => x.sha)).toEqual(['b'])
-    expect(reachable([c('a', []), c('b', [])], null).map((x: { sha: string }) => x.sha)).toEqual(['a', 'b'])
-    const commits = ['a', 'b', 'c', 'd'].map((sha) => c(sha, []))
-    const confirm = { index: 2, how: 'by paths' }
-    expect(nextStep({ commits, good: -1, bad: 3, confirm })).toMatchObject({ index: 1 })
-    expect(nextStep({ commits, good: 1, bad: 3, confirm })).toMatchObject({ index: 2 })
-    expect(nextStep({ commits, good: 1, bad: 2, confirm })).toMatchObject({ culprit: commits[2], how: expect.stringContaining('confirmed') })
-    expect(nextStep({ commits, good: -1, bad: 1, confirm })).toEqual({ refuted: true })
-    expect(nextStep({ commits, good: 2, bad: 3, confirm })).toEqual({ refuted: true })
+    const again = [r(3, 'c', 'in_progress', null), r(2, 'b', 'completed', 'failure'), r(1, 'a', 'completed', 'success')]
+    expect(mainVerdict(again)).toMatchObject({ green: 'a', red: { id: 2 } })
+    expect(mainVerdict(again, { green: 'c' })).toMatchObject({ green: 'c', red: null })
+    expect(mainVerdict(again, { green: 'a', hunt: { run: 3, endedAt: 'x' } })).toMatchObject({ green: 'a', red: { id: 3 } })
+    expect(mainVerdict(again, { green: 'a', hunt: { run: 3 } })).toMatchObject({ red: { id: 2 } })
+    expect(mainVerdict(again, { green: 'c', hunt: { run: 3, endedAt: 'x' } })).toMatchObject({ green: 'a', red: { id: 3 } })
   })
 
   it('reads nothing of main while the queue has landed nothing', async () => {
@@ -120,30 +110,36 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     expect(issues()).toEqual([])
   })
 
-  it('the only commit since the last green one is the culprit: an issue with the failure, and its session is told once', async () => {
+  it('files one issue with the failure and what landed since, and tells the session that landed it once, after one rerun', async () => {
     const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
-    seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', state: 'merged', commit: repo.shas[0], title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
+    const sha = repo.shas[0]!
+    landed81(sha)
     guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, repo.shas[0]!, 'failure'), mainRun(980, repo.green, 'success')] },
+      branchRuns: { main: [mainRun(990, sha, 'failure'), mainRun(980, repo.green, 'success')] },
       jobs: { 990: [failedJob(31, 'verify')] },
       logs: { '31': 'FAIL unit packages/ui/src/a.test.ts > renders\nAssertionError: expected 1 to be 2' },
     })
     await call('merge_queue')
     await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the issue and the notice')
-    expect(issues()[0]!.title).toBe('Main is red since #81 feat(ui): change 81')
-    expect(issues()[0]!.body).toContain('the only commit since the last green one')
+    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: verify failed`)
     expect(issues()[0]!.body).toContain('FAIL unit packages/ui/src/a.test.ts > renders')
+    expect(issues()[0]!.body).toContain('Kind of failure: **test failure**')
+    expect(issues()[0]!.body).toContain('It is a test failure (step "pnpm test" in verify: a test or build failure), and it failed again when its failed jobs were rerun once.')
+    expect(issues()[0]!.body).toContain(`Commits since main was last fully green (${repo.green.slice(0, 7)}), oldest first; which of them reach the failed jobs is not known:\n- ${sha.slice(0, 7)} feat(ui): change 81 (#81)\n`)
+    expect(issues()[0]!.body).toContain('Nothing was changed on main, and no commit is named as the cause.')
     expect(mainRedNotices()).toHaveLength(1)
     expect(mainRedNotices()[0]!.owner).toBe('tester')
-    expect(mainRedNotices()[0]!.text).toContain('Merge queue: main went red after #81 (feat(ui): change 81 (#81)) landed: verify failed at')
+    expect(mainRedNotices()[0]!.text).toContain(`Merge queue: main went red: verify failed at ${sha.slice(0, 7)} (test failure): `)
+    expect(mainRedNotices()[0]!.text).toMatch(/You landed \S*#81 since main was last fully green, and it may be the cause: .* decide between a repair and a revert\. Nothing was changed on main\. \S*#501 has the failure/)
     await polls(11)
     expect(issues()).toHaveLength(1)
     expect(mainRedNotices()).toHaveLength(1)
-    expect(guardOnDisk().hunt).toMatchObject({ red: repo.shas[0], outcome: 'reported', culprit: { sha: repo.shas[0] } })
-    expect((gh().dispatched ?? []).filter((d: { ref: string }) => d.ref.startsWith('queue/bisect-'))).toEqual([])
+    expect(writes().filter((w) => w[0] === 'rerun-failed')).toEqual([['rerun-failed', '990']])
+    expect(guardOnDisk().hunt).toMatchObject({ red: sha, outcome: 'reported', issue: 501, commits: [{ sha }] })
+    expect(gh().dispatched ?? []).toEqual([])
   })
 
-  it("blames no commit whose files the failed job never runs for: the issue says so", async () => {
+  it("says so when no commit since the last green run reaches the failed job, and tells the session of the newest one", async () => {
     const files = [
       'docs/design-system.md',
       'e2e/inbox-pane.spec.ts',
@@ -170,144 +166,38 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     })
     await call('merge_queue')
     await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the issue and the notice')
-    expect(issues()[0]!.title).toBe(`Main is red at ${repo.shas[0]!.slice(0, 7)}, not attributable to ${repo.shas[0]!.slice(0, 7)}`)
-    expect(issues()[0]!.body).toContain('changed a file that .github/scripts/ci-changes.mjs counts for host tests, remote Node (windows-2022 2/3), so none is blamed. It failed again when rerun')
-    expect(issues()[0]!.body).toContain('Nothing was changed on main, and no commit is named.')
-    expect(guardOnDisk().hunt).toMatchObject({ red: repo.shas[0], outcome: 'reported', unreached: { shas: [repo.shas[0]] } })
+    expect(issues()[0]!.title).toBe(`Main is red at ${repo.shas[0]!.slice(0, 7)}: host tests, remote Node (windows-2022 2/3) failed`)
+    expect(issues()[0]!.body).toContain(`oldest first:\n- ${repo.shas[0]!.slice(0, 7)} fix(inbox): follow-ups (#85)\n`)
+    expect(mainRedNotices().map((n) => n.owner)).toEqual(['tester'])
+    expect(mainRedNotices()[0]!.text).toContain('No commit since the last fully green one reaches the failed jobs. You are told because you landed the newest commit of that run.')
+    expect(guardOnDisk().hunt).toMatchObject({ red: repo.shas[0], outcome: 'reported', commits: [{ sha: repo.shas[0], reaches: false }] })
   })
 
-  it('still blames a commit whose files the failed job runs for', async () => {
-    const repo = mainRepo([{ subject: 'fix(host): a change 86 (#86)', files: ['packages/agent-host/src/sessions/x.ts'] }], { reach: true })
-    seedQueue([{ repo: R, pr: 86, lowers: [], owner: 'tester', state: 'merged', commit: repo.shas[0], title: 'fix(host): a change 86', updatedAt: new Date().toISOString(), reruns: {} }])
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, repo.shas[0]!, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [failedJob(31, 'host tests, remote Node (windows-2022 2/3)')] },
-      logs: { '31': 'FAIL unit packages/agent-host/src/sessions/x.test.ts > starts\nAssertionError: expected 1 to be 2' },
-    })
-    await call('merge_queue')
-    await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the issue and the notice')
-    expect(issues()[0]!.title).toBe('Main is red since #86 fix(host): a change 86')
-    expect(guardOnDisk().hunt).toMatchObject({ red: repo.shas[0], outcome: 'reported', culprit: { sha: repo.shas[0], how: 'the only commit since the last green one' } })
-  })
-
-  const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
-  const answers = (list: [string, string, number][]) =>
-    Object.fromEntries(list.map(([sha, conclusion, id]) => [`dispatch:${probe(sha)}`, { branchRuns: { [probe(sha)]: [probeRun(id, sha, conclusion)] } }]))
   const keeperRepo = () =>
     mainRepo([
       { subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] },
       { subject: 'fix(desktop): change 82 (#82)', files: ['apps/desktop/src-tauri/src/keeper.rs'] },
       { subject: 'docs: change 83 (#83)', files: ['docs/a.md'] },
+      { subject: 'fix(desktop): change 84 (#84)', files: ['apps/desktop/src-tauri/src/keeper.rs'] },
     ], { reach: true })
 
-  it("suspects the one commit whose files reach the failed job, and blames it only once the full tier passed before it and failed on it", async () => {
+  it('marks the commits that reach the failed job, and tells each of their sessions once, with what it landed', async () => {
     const repo = keeperRepo()
-    const [c1, c2] = repo.shas as [string, string, string]
-    landed(repo.shas[2]!)
+    const [c1, c2, c3, c4] = repo.shas as [string, string, string, string]
+    seedQueue([landedBy('ui', 81, c1), landedBy('keeper', 82, c2), landedBy('docs', 83, c3), landedBy('keeper', 84, c4)])
     guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, repo.shas[2]!, 'failure'), mainRun(980, repo.green, 'success')] },
+      branchRuns: { main: [mainRun(990, c4, 'failure'), mainRun(980, repo.green, 'success')] },
       jobs: { 990: [failedJob(31, 'keeper e2e (linux)')] },
-      on: answers([
-        [c1, 'success', 991],
-        [c2, 'failure', 992],
-      ]),
     })
     await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt, 'the culprit')
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c2, how: expect.stringMatching(/whose files reach keeper e2e \(linux\), confirmed: the full tier passed on the commit before it and failed on it/) })
-    expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual([probe(c1), probe(c2)])
-    expect(issues()[0]!.title).toBe('Main is red since #82 fix(desktop): change 82')
-  })
-
-  it('bisects when the suspect by what it reaches is refuted: the commit before it failed too', async () => {
-    const repo = keeperRepo()
-    const [c1] = repo.shas as [string, string, string]
-    landed(repo.shas[2]!)
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, repo.shas[2]!, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [failedJob(31, 'keeper e2e (linux)')] },
-      on: answers([[c1, 'failure', 991]]),
-    })
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt, 'the culprit')
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c1, how: expect.stringContaining('bisected') })
-    expect(guardOnDisk().hunt.refuted).toContain('whose files reach keeper e2e (linux)')
-    expect(issues()[0]!.title).toBe('Main is red since #81 feat(ui): change 81')
-  })
-
-  it("gives up on a bisect whose probe's run does not finish, and says so in the issue", async () => {
-    const repo = mainRepo(['81', '82', '83'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
-    landed(repo.shas[2]!)
-    guardRuntime(
-      repo,
-      { branchRuns: { main: [mainRun(990, repo.shas[2]!, 'failure'), mainRun(980, repo.green, 'success')] }, jobs: { 990: [failedJob(31, 'verify')] } },
-      { PROJECT_BOARD_QUEUE_PROBE_MS: '300' },
-    )
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt, 'giving up')
-    expect(guardOnDisk().hunt.culprit ?? null).toBe(null)
-    expect(issues()[0]!.body).toContain("(a bisect step) had not finished after")
-    expect(writes().map(short2)).toContain(`delete ${probe(repo.shas[0]!)}`)
-  })
-
-  it('bisects otherwise: the full tier on the middle commit, then on the next, and the culprit is the first that fails', async () => {
-    const repo = mainRepo(['81', '82', '83', '84'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
-    const [, c2, c3, c4] = repo.shas as [string, string, string, string]
-    const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
-    landed(c4)
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, c4, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [failedJob(31, 'verify')] },
-      on: {
-        [`dispatch:${probe(c2)}`]: { branchRuns: { [probe(c2)]: [probeRun(991, c2, 'success')] } },
-        [`dispatch:${probe(c3)}`]: { branchRuns: { [probe(c3)]: [probeRun(992, c3, 'failure')] } },
-      },
-    })
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt, 'the bisect')
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c3, how: expect.stringContaining('bisected') })
-    expect(gh().dispatched).toEqual([
-      { ref: probe(c2), inputs: { tier: 'full' } },
-      { ref: probe(c3), inputs: { tier: 'full' } },
-    ])
-    expect(writes().map(short2)).toEqual(expect.arrayContaining([`branch ${probe(c2)}`, `delete ${probe(c2)}`, `branch ${probe(c3)}`, `delete ${probe(c3)}`]))
-    expect(issues()[0]!.title).toBe('Main is red since #83 feat(apps): change 83')
-  })
-
-  it('starts a probe once its branch shows the commit (#2201)', async () => {
-    const repo = mainRepo(['81', '82', '83', '84'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
-    const [, c2, c3, c4] = repo.shas as [string, string, string, string]
-    const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
-    landed(c4)
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, c4, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [failedJob(31, 'verify')] },
-      headStale: { n: 2 },
-      on: {
-        [`dispatch:${probe(c2)}`]: { branchRuns: { [probe(c2)]: [probeRun(991, c2, 'success')] } },
-        [`dispatch:${probe(c3)}`]: { branchRuns: { [probe(c3)]: [probeRun(992, c3, 'failure')] } },
-      },
-    })
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt, 'the bisect')
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c3 })
-    expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual([probe(c2), probe(c3)])
-    expect(gh().headReads).toBeGreaterThanOrEqual(3)
-  })
-
-  it('starts a probe again once for a run that came cancelled, then gives up', async () => {
-    const repo = mainRepo(['81', '82', '83', '84'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
-    const [, c2, , c4] = repo.shas as [string, string, string, string]
-    const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
-    landed(c4)
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, c4, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [failedJob(31, 'verify')] },
-      on: { [`dispatch:${probe(c2)}`]: { branchRuns: { [probe(c2)]: [probeRun(991, c2, 'cancelled')] } } },
-    })
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt, 'the bisect to give up')
-    expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual([probe(c2), probe(c2)])
+    await until(() => !!guardOnDisk().hunt?.endedAt && mainRedNotices().length > 0, 'the report')
+    await polls(6)
+    expect(issues()).toHaveLength(1)
+    const at = (sha: string) => issues()[0]!.body.split('\n').find((l) => l.startsWith(`- ${sha.slice(0, 7)} `))
+    expect([c1, c2, c3, c4].map((sha) => at(sha)?.endsWith(' **(reaches the failed jobs)**'))).toEqual([false, true, false, true])
+    expect(mainRedNotices()).toHaveLength(1)
+    expect(mainRedNotices()[0]).toMatchObject({ owner: 'keeper', to: 'address of keeper' })
+    expect(mainRedNotices()[0]!.text).toMatch(/You landed \S*#82, \S*#84 since main was last fully green, and what it changes reaches the failed jobs/)
   })
 
   it('does nothing while main is green, and keeps the app running while main has a run going', async () => {
@@ -331,7 +221,7 @@ const redOn = (repo: ReturnType<typeof mainRepo>, sha: string) => ({
 const landedBy = (owner: string, pr: number, commit: string) => ({ repo: R, pr, lowers: [], owner, author: 'writer', notice: `address of ${owner}`, state: 'merged', commit, title: `feat(ui): change ${pr}`, updatedAt: new Date().toISOString(), reruns: {} })
 const branchesOf = (repo: ReturnType<typeof mainRepo>) => g(repo.origin, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n')
 
-describe('the main guard only reports what broke main (#3320)', { timeout: 120_000 * SLOW }, () => {
+describe('the main guard only reports (#3320)', { timeout: 120_000 * SLOW }, () => {
   const twoCommits = () =>
     mainRepo([
       { subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] },
@@ -344,38 +234,30 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     expect(queueOnDisk().items.every((i: { state: string }) => i.state === 'merged')).toBe(true)
   }
 
-  it('names the likely commit, how it was found, the doubt and the choice, in one issue and one message, and makes nothing', async () => {
-    const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
-    const sha = repo.shas[0]!
-    seedQueue([landedBy('tester', 81, sha)])
-    guardRuntime(repo, { ...redOn(repo, sha), logs: { '31': 'FAIL unit packages/ui/src/a.test.ts > renders' } })
+  it('tells the session of every commit since the last green run when it is not known which reach the failed jobs, in one issue, and makes nothing', async () => {
+    const repo = twoCommits()
+    seedQueue([landedBy('first', 81, repo.shas[0]!), landedBy('newest', 82, repo.shas[1]!)])
+    guardRuntime(repo, { ...redOn(repo, repo.shas[1]!), logs: { '31': 'FAIL unit packages/ui/src/a.test.ts > renders' } })
     await until(() => !!guardOnDisk().hunt?.endedAt && mainRedNotices().length > 0, 'the report')
     await polls(6)
-    nothingMade(repo, 1)
+    nothingMade(repo, 2)
     expect(issues()).toHaveLength(1)
-    expect(mainRedNotices()).toHaveLength(1)
-    const { owner, text } = mainRedNotices()[0]!
-    expect(owner).toBe('tester')
-    expect(text).toContain('FAIL unit packages/ui/src/a.test.ts > renders')
-    expect(text).toContain('#81 is the likely cause: the only commit since the last green one.')
-    for (const said of [text, issues()[0]!.body]) {
-      expect(said).toContain('one green run on the commit before it proves little')
-      expect(said).toContain('Nothing was changed on main: decide between a repair and a revert.')
-    }
-    expect(guardOnDisk().hunt).toMatchObject({ outcome: 'reported', issue: 501, culprit: { sha } })
+    expect(mainRedNotices().map((n) => [n.owner, n.to, /You landed \S*(#\d+) since/.exec(n.text)?.[1]])).toEqual([['first', 'address of first', '#81'], ['newest', 'address of newest', '#82']])
+    for (const { text } of mainRedNotices()) expect(text).toContain('FAIL unit packages/ui/src/a.test.ts > renders')
   })
 
-  it('makes nothing when no commit is found, and tells the session that landed the newest commit of the red run', async () => {
+  it('makes nothing when no green commit is known, says why there is no list, and tells the session that landed the newest commit of the red run', async () => {
     const repo = twoCommits()
     seedQueue([landedBy('first', 81, repo.shas[0]!), landedBy('newest', 82, repo.shas[1]!)])
     guardRuntime(repo, { ...redOn(repo, repo.shas[1]!), branchRuns: { main: [mainRun(990, repo.shas[1]!, 'failure')] } })
     await until(() => !!guardOnDisk().hunt?.endedAt && mainRedNotices().length > 0, 'the report')
     await polls(6)
     nothingMade(repo, 2)
-    expect(issues().map((i) => i.title)).toEqual([`Main is red at ${repo.shas[1]!.slice(0, 7)}; the commit that caused it was not found`])
+    expect(issues().map((i) => i.title)).toEqual([`Main is red at ${repo.shas[1]!.slice(0, 7)}: verify failed`])
     expect(mainRedNotices()).toHaveLength(1)
     expect(mainRedNotices()[0]).toMatchObject({ owner: 'newest', to: 'address of newest' })
-    expect(mainRedNotices()[0]!.text).toContain('the commit that caused it was not found: no fully green commit of main is known')
+    expect(issues()[0]!.body).toContain("They could not be listed: no fully green commit is known in main's last runs.")
+    expect(mainRedNotices()[0]!.text).toContain('You are told because you landed the newest commit of that run.')
   })
 
   it("makes nothing for the runner's own failure, and tells the session that landed the newest commit of the red run", async () => {
@@ -389,15 +271,15 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     expect(issues()).toHaveLength(1)
     expect(mainRedNotices()).toHaveLength(1)
     expect(mainRedNotices()[0]).toMatchObject({ owner: 'newest', to: 'address of newest' })
-    expect(mainRedNotices()[0]!.text).toContain("an infrastructure failure, not a commit's")
+    expect(mainRedNotices()[0]!.text).toContain('(infrastructure failure)')
   })
 
-  it('tells the session of the newest commit when the likely one was landed by hand, and leaves only the issue when both were', async () => {
+  it('tells the session of the newest commit when those that reach were landed by hand, and leaves only the issue when all were', async () => {
     const repo = twoCommits()
     const [first, last] = repo.shas as [string, string]
     const told = async (items: Record<string, unknown>[]) => {
-      const red = { red: last, jobs: ['verify'], kind: 'test' }
-      seedQueue(items, { acting: { red: last, found: { red, culprit: { sha: first, subject: 'feat(ui): change 81 (#81)' }, how: 'x' } } })
+      const red = { red: last, jobs: ['verify'], kind: 'test', commits: [{ sha: first, subject: 'feat(ui): change 81 (#81)', reaches: true }, { sha: last, subject: 'feat(ui): change 82 (#82)', reaches: false }] }
+      seedQueue(items, { acting: { red: last, found: { red, why: 'x' } } })
       guardRuntime(repo, { branchRuns: { main: [mainRun(991, last, 'success')] } })
       await until(() => mainRedNotices().length > 0, 'the message')
       await rt!.dispose({ awaitTree: true })
@@ -410,7 +292,7 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     expect(await told([newest])).toMatchObject({ owner: 'newest', to: 'address of newest' })
     expect(await told([landedBy('first', 81, first), newest])).toMatchObject({ owner: 'first', to: 'address of first' })
     const nobody = await told([landedBy('other', 80, repo.green)])
-    expect(nobody).toMatchObject({ owner: null, pr: 81 })
+    expect(nobody).toMatchObject({ owner: null, pr: 82 })
     expect(nobody).not.toHaveProperty('to')
   })
 
@@ -424,7 +306,7 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
       { stop: 'after the message', issuesDown: null, made: [1, 1] },
     ]) {
       seedQueue([landedBy('first', 81, a), landedBy('newest', 82, b)])
-      guardRuntime(repo, { origin: repo.origin, branchRuns, jobs: { ...jobs, 991: [failedJob(32, 'verify')] }, probeAnswers: { [`queue/bisect-${b.slice(0, 12)}`]: 'failure' }, issuesDown })
+      guardRuntime(repo, { branchRuns, jobs: { ...jobs, 991: [failedJob(32, 'verify')] }, issuesDown })
       await until(() => !!(issuesDown ? guardOnDisk().lastError : guardOnDisk().hunt?.endedAt), `the stop ${stop}`)
       await rt!.dispose({ awaitTree: true })
       forgetApp()
@@ -435,17 +317,13 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
       })
       guardRuntime(repo)
       if (then === 'green') await until(() => guardOnDisk().green === b, `main green, stopped ${stop}`)
-      if (then === 'red for another commit') await until(() => guardOnDisk().hunt?.red === b && guardOnDisk().hunt?.endedAt, `the next red, stopped ${stop}`)
+      if (then === 'red for another commit') await until(() => writes().some((w) => w[0] === 'rerun-failed' && w[1] === '991'), `the next red, stopped ${stop}`)
       await polls(6)
       await rt!.dispose({ awaitTree: true })
       forgetApp()
-      const reds = then === 'red for another commit' ? 2 : 1
-      expect(issues().map((i) => /since (#\d+)/.exec(i.title)?.[1]), stop).toEqual(['#81', '#82'].slice(0, reds))
-      expect(mainRedNotices().map((n) => [n.owner, /went red after \S*(#\d+)/.exec(n.text)?.[1], /(#50\d) has the failure/.exec(n.text)?.[1]]), stop).toEqual(
-        [['first', '#81', '#501'], ['newest', '#82', '#502']].slice(0, reds),
-      )
+      expect(issues().map((i) => i.title), stop).toEqual([`Main is red at ${a.slice(0, 7)}: verify failed`])
+      expect(mainRedNotices().map((n) => [n.owner, /(#50\d) has the failure/.exec(n.text)?.[1]]), stop).toEqual([['first', '#501']])
       expect(guardOnDisk().acting, stop).toBeUndefined()
-      expect(guardOnDisk().hunted, stop).toEqual([a, b].slice(0, reds))
     }
   })
 
@@ -471,18 +349,8 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     await until(() => issues().length > 0, 'the issue')
     await polls(6)
     expect(mainRedNotices()).toEqual([])
-    expect(guardOnDisk()).toMatchObject({ hunted: [a], acting: { red: 'f'.repeat(40) } })
+    expect(guardOnDisk()).toMatchObject({ acting: { red: 'f'.repeat(40) } })
     expect(issues()).toHaveLength(1)
-  })
-
-  it('names a chore(release) commit that changes brand.ts like any other', async () => {
-    const subject = 'chore(release): 1.2.3 (#81)'
-    const repo = mainRepo([{ subject, files: ['packages/protocol/src/brand.ts'] }])
-    seedQueue([landedBy('tester', 81, repo.shas[0]!)])
-    guardRuntime(repo, redOn(repo, repo.shas[0]!))
-    await until(() => !!guardOnDisk().hunt?.endedAt && mainRedNotices().length > 0, 'the report')
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: repo.shas[0] })
-    expect(issues()[0]!.title).toBe('Main is red since #81 chore(release): 1.2.3')
   })
 
   it('reads a queue an older board left with a revert of its own waiting: it is a pull request like any other, and nothing is taken back', async () => {
@@ -503,20 +371,38 @@ describe('the main guard only reports what broke main (#3320)', { timeout: 120_0
     await until(() => guardOnDisk().green === sha && queueOnDisk().items.find((i: { pr: number }) => i.pr === 78)?.head, 'main green and the revert polled')
     await polls(6)
     expect(guardOnDisk().hunt).toBe(null)
+    for (const k of ['known', 'hunted']) expect(guardOnDisk(), k).not.toHaveProperty(k)
     expect(guardOnDisk().lastError).toBeUndefined()
     expect(writes().filter((w) => ['close', 'issue', 'pr-create', 'comment', 'labels'].includes(w[0]))).toEqual([])
     expect(queueOnDisk().items.find((i: { pr: number }) => i.pr === 78)).toMatchObject({ front: at })
   })
 
-  it('ends a hunt an older board began in a report', async () => {
+  it.each(['not rerun yet', 'rerun'])('reports a red an older board was still hunting, %s, and drops what only the hunt needed', async (when) => {
     const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
     const sha = repo.shas[0]!
     const commits = [{ sha, subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'], pos: 0 }]
-    seedQueue([landedBy('tester', 81, sha)], { green: repo.green, hunt: { red: sha, run: 990, jobs: ['verify'], line: '', attempt: 2, kind: 'test', green: repo.green, all: commits, commits, good: -1, bad: 0, probe: null } })
-    guardRuntime(repo, redOn(repo, sha))
+    const probe = { sha, head: sha, without: [], index: 0, end: true, branch: `queue/bisect-${sha.slice(0, 12)}`, at: new Date().toISOString(), tries: 1 }
+    const done = when === 'rerun' ? { reruns: { 990: { attempt: 1, at: new Date().toISOString(), what: 'x', shutdown: false, jobs: ['verify'], test: true, sha, url: null, line: '' } } } : {}
+    seedQueue([landedBy('tester', 81, sha)], { green: repo.green, known: [], hunted: [], hunt: { red: sha, run: 990, jobs: ['verify'], line: '', kind: 'test', green: repo.green, all: commits, commits, good: -1, bad: null, probe }, ...done })
+    const red = redOn(repo, sha)
+    guardRuntime(repo, when === 'rerun' ? { ...red, branchRuns: { main: [{ ...mainRun(990, sha, 'failure'), run_attempt: 2 }, red.branchRuns.main[1]] } } : red)
     await until(() => !!guardOnDisk().hunt?.endedAt && mainRedNotices().length > 0, 'the report')
     nothingMade(repo, 1)
-    expect(guardOnDisk().hunt).toMatchObject({ outcome: 'reported', issue: 501, culprit: { sha } })
+    expect(writes().filter((w) => w[0] === 'rerun-failed')).toHaveLength(when === 'rerun' ? 0 : 1)
+    expect(guardOnDisk().hunt).toMatchObject({ outcome: 'reported', issue: 501, commits: [{ sha }] })
+    for (const k of ['probe', 'good', 'all']) expect(guardOnDisk().hunt, k).not.toHaveProperty(k)
+  })
+
+  it("finishes a report an older board began: its issue is found by the red commit, though its title names a likely one", async () => {
+    const repo = twoCommits()
+    const [a, b] = repo.shas as [string, string]
+    const red = { red: b, run: 990, jobs: ['verify'], kind: 'test', green: repo.green, commits: [{ sha: a, subject: 'feat(ui): change 81 (#81)', files: [], pos: 0 }, { sha: b, subject: 'feat(ui): change 82 (#82)', files: [], pos: 1 }] }
+    seedQueue([landedBy('first', 81, a), landedBy('newest', 82, b)], { acting: { red: b, found: { red, culprit: { sha: a, subject: 'feat(ui): change 81 (#81)' }, how: 'bisected' } } })
+    guardRuntime(repo, { ...redOn(repo, b), issues: [{ title: 'Main is red since #81 feat(ui): change 81', body: `The full tier on main failed at ${b}: verify.` }] })
+    await until(() => !!guardOnDisk().hunt?.endedAt && mainRedNotices().length > 0, 'the report')
+    expect(issues()).toHaveLength(1)
+    expect(mainRedNotices().map((n) => n.owner)).toEqual(['first', 'newest'])
+    for (const { text } of mainRedNotices()) expect(text).not.toContain('undefined')
   })
 })
 
@@ -528,7 +414,7 @@ const WEBKIT_INSTALL_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log
 const CRATES_DNS_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-crates-dns.txt'), 'utf8')
 const UPLOAD_ENOTFOUND_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-artifact-upload-enotfound.txt'), 'utf8')
 
-describe("the main guard blames no commit for the runner's own failure (#1435)", { timeout: 120_000 * SLOW }, () => {
+describe("the main guard tells the runner's own failure apart (#1435)", { timeout: 120_000 * SLOW }, () => {
   const webkitJob = (id: number) => ({
     id,
     name: 'e2e (webkit 4/5)',
@@ -589,7 +475,7 @@ describe("the main guard blames no commit for the runner's own failure (#1435)",
     await polls(11)
     expect(reruns()).toHaveLength(1)
     expect(queueOnDisk().items.filter((i: any) => i.state !== 'merged')).toEqual([])
-    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure, not a commit's`)
+    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure`)
     expect(issues()[0]!.body).toContain('The step that failed first: "Upload the test times"')
     expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', outcome: 'reported' })
   })
@@ -605,14 +491,14 @@ describe("the main guard blames no commit for the runner's own failure (#1435)",
     expect(reruns()).toHaveLength(1)
     expect(queueOnDisk().items.filter((i: any) => i.state !== 'merged')).toEqual([])
     expect(issues()).toHaveLength(1)
-    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure, not a commit's`)
+    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure`)
     expect(issues()[0]!.body).toContain('Kind of failure: **infrastructure failure**')
     expect(issues()[0]!.body).toContain('The step that failed first: "Install WebKit"')
     expect(issues()[0]!.body).toContain(quoted)
     expect(issues()[0]!.body).not.toContain('No files were found')
-    expect(issues()[0]!.body).toContain('failed the same way again after one rerun. None of the 1 commit since the last green one changed what the setup installs')
+    expect(issues()[0]!.body).toContain('failed the same way again after one rerun. Rerun the job by hand, or look at the runner.')
     expect(mainRedNotices()).toHaveLength(1)
-    expect(mainRedNotices()[0]!.text).toContain('an infrastructure failure, not a commit')
+    expect(issues()[0]!.body).toContain(`- ${sha.slice(0, 7)} feat(ui): change 81 (#81)`)
     expect(mainRedNotices()[0]!.text).toContain('e2e (webkit 4/5) failed at')
     expect(mainRedNotices()[0]!.text).toContain('(infrastructure failure)')
     expect(mainRedNotices()[0]!.text).not.toContain('No files were found')
@@ -635,11 +521,11 @@ describe("the main guard blames no commit for the runner's own failure (#1435)",
     await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the report')
     await polls(11)
     expect(reruns()).toHaveLength(1)
-    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure, not a commit's`)
+    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure`)
     expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', step: 'Fetch the crates', outcome: 'reported' })
   })
 
-  it('names the culprit, saying it is a test failure, when the rerun fails inside the test steps', async () => {
+  it('says it is a test failure when the rerun fails inside the test steps', async () => {
     const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
     const sha = repo.shas[0]!
     seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
@@ -648,9 +534,9 @@ describe("the main guard blames no commit for the runner's own failure (#1435)",
       ...redInSetup(repo, sha, { branchRuns: { main: [secondAttempt(sha, 'failure'), mainRun(980, repo.green, 'success')] }, jobs: { 990: [testFailure] }, logs: { '32': '##[group]Run pnpm e2e\nFAIL e2e/a.spec.ts > opens\nError: expected 1 to be 2\n##[error]Process completed with exit code 1.' } }),
     })
     await call('merge_queue')
-    await until(() => guardOnDisk().hunt?.culprit && mainRedNotices().length > 0, 'the report')
+    await until(() => guardOnDisk().hunt?.endedAt && mainRedNotices().length > 0, 'the report')
     expect(reruns()).toHaveLength(1)
-    expect(issues()[0]!.title).toBe('Main is red since #81 feat(ui): change 81')
+    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: e2e (webkit 4/5) failed`)
     expect(issues()[0]!.body).toContain('Kind of failure: **test failure**')
     expect(mainRedNotices()[0]!.text).toContain('e2e (webkit 4/5) failed at')
     expect(mainRedNotices()[0]!.text).toContain('(test failure)')
@@ -665,7 +551,7 @@ describe("the main guard blames no commit for the runner's own failure (#1435)",
   const SHUTDOWN_FIXTURE = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-runner-shutdown.txt'), 'utf8')
   const cutShort = (id: number, name: string) => ({ id, name, status: 'completed', conclusion: 'failure', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'pnpm e2e (shard 1/5)', conclusion: 'failure' }] })
 
-  it('hunts the commit when the runner is shut down under the same job again after the rerun: it can be the commit that exhausts the runner', async () => {
+  it('reports a test failure when the runner is shut down under the same job again after the rerun: it can be the commit that exhausts the runner', async () => {
     const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
     const sha = repo.shas[0]!
     seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
@@ -677,9 +563,10 @@ describe("the main guard blames no commit for the runner's own failure (#1435)",
       on: { 'rerun-failed:990': { branchRuns: { main: [secondAttempt(sha, 'failure'), mainRun(980, repo.green, 'success')] } } },
     })
     await call('merge_queue')
-    await until(() => guardOnDisk().hunt?.culprit && mainRedNotices().length > 0, 'the report')
+    await until(() => guardOnDisk().hunt?.endedAt && mainRedNotices().length > 0, 'the report')
     expect(reruns()).toEqual([['rerun-failed', '990']])
-    expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'test', cause: 'runner', outcome: 'reported' })
+    expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'test', outcome: 'reported' })
+    expect(issues()[0]!.body).toContain('It failed again after one rerun (e2e (chromium 1/5): a lost runner), and a commit can be the cause.')
     expect(JSON.stringify(guardOnDisk().hunt)).not.toContain('archive.spec.ts')
   })
 
@@ -699,15 +586,15 @@ describe("the main guard blames no commit for the runner's own failure (#1435)",
     await polls(11)
     expect(reruns()).toEqual([['rerun-failed', '990']])
     expect(issues()).toHaveLength(1)
-    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure, not a commit's`)
+    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure`)
     expect(issues()[0]!.body).toContain('a lost runner')
     expect(issues()[0]!.body).not.toContain('archive.spec.ts')
-    expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', cause: 'runner', outcome: 'reported' })
+    expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', outcome: 'reported' })
   })
 
   const limitNote = { '31': [{ message: 'The job has exceeded the maximum execution time of 15 minutes.' }] }
 
-  it('reruns a job that ran out of time in the browser install once, then reports it when no commit changed what the setup installs', async () => {
+  it('reruns a job that ran out of time in the browser install once, then reports it', async () => {
     const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
     const sha = repo.shas[0]!
     seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
@@ -725,30 +612,13 @@ describe("the main guard blames no commit for the runner's own failure (#1435)",
     expect(reruns()).toEqual([['rerun-failed', '990']])
     expect(queueOnDisk().items.filter((i: any) => i.state !== 'merged')).toEqual([])
     expect(issues()).toHaveLength(1)
-    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure, not a commit's`)
+    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure`)
     expect(issues()[0]!.body).toContain('Kind of failure: **infrastructure failure**')
     expect(issues()[0]!.body).toContain('step "Install WebKit" in e2e (webkit 4/5): a job that hit its timeout')
-    expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', cause: 'timeout', step: 'Install WebKit', outcome: 'reported' })
+    expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', step: 'Install WebKit', outcome: 'reported' })
   })
 
-  it('hunts the commit that changed what the setup installs when the install runs out of time again after a rerun (a change that makes it hang)', async () => {
-    const repo = mainRepo([{ subject: 'ci: add a system library (#81)', files: ['.github/workflows/build.yml'] }])
-    const sha = repo.shas[0]!
-    seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'ci: add a system library', updatedAt: new Date().toISOString(), reruns: {} }])
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, sha, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [outOfTime(31, 'Install WebKit')] },
-      annotations: limitNote,
-      logs: { '31': '##[group]Run pnpm exec playwright install --with-deps webkit\nGet:97 http://azure.archive.ubuntu.com/ubuntu noble/universe amd64 freepats all 20060219-4build1 [5400 kB]' },
-      on: { 'rerun-failed:990': { branchRuns: { main: [secondAttempt(sha, 'failure'), mainRun(980, repo.green, 'success')] } } },
-    })
-    await call('merge_queue')
-    await until(() => guardOnDisk().hunt?.culprit && mainRedNotices().length > 0, 'the report')
-    expect(reruns()).toHaveLength(1)
-    expect(guardOnDisk().hunt).toMatchObject({ kind: 'setup', touched: [sha.slice(0, 7)], step: 'Install WebKit', outcome: 'reported' })
-  })
-
-  it('still hunts a commit when the job ran out of time in the tests, after one rerun', async () => {
+  it('reports a test failure when the job ran out of time in the tests, after one rerun', async () => {
     const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
     const sha = repo.shas[0]!
     seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
@@ -761,67 +631,9 @@ describe("the main guard blames no commit for the runner's own failure (#1435)",
       on: { 'rerun-failed:990': { branchRuns: { main: [secondAttempt(sha, 'failure'), mainRun(980, repo.green, 'success')] } } },
     })
     await call('merge_queue')
-    await until(() => guardOnDisk().hunt?.culprit && mainRedNotices().length > 0, 'the report')
+    await until(() => guardOnDisk().hunt?.endedAt && mainRedNotices().length > 0, 'the report')
     expect(reruns()).toHaveLength(1)
     expect(guardOnDisk().hunt).toMatchObject({ kind: 'test', outcome: 'reported' })
-  })
-
-  const UNKNOWN_PACKAGE_LOG = [
-    '2026-10-21T04:11:03.5000000Z ##[group]Run pnpm exec playwright install --with-deps webkit',
-    '2026-10-21T04:11:03.5300000Z ##[endgroup]',
-    '2026-10-21T04:11:07.9000000Z E: Unable to locate package libwebkit-nope',
-    '2026-10-21T04:11:08.0000000Z Failed to install browsers',
-    '2026-10-21T04:11:08.0200000Z ##[error]Process completed with exit code 1.',
-    '2026-10-21T04:11:08.6000000Z ##[error]No files were found with the provided path: blob-report. No artifacts will be uploaded.',
-  ].join('\n')
-
-  it('hunts a commit that changed what the setup installs when the setup fails again for a reason that is not the network, and says it is a setup failure', async () => {
-    const repo = mainRepo([{ subject: 'build(deps): bump playwright (#81)', files: ['pnpm-lock.yaml'] }])
-    const sha = repo.shas[0]!
-    seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'build(deps): bump playwright', updatedAt: new Date().toISOString(), reruns: {} }])
-    guardRuntime(repo, { ...redInSetup(repo, sha, { branchRuns: { main: [secondAttempt(sha, 'failure'), mainRun(980, repo.green, 'success')] } }), logs: { '31': UNKNOWN_PACKAGE_LOG } })
-    await call('merge_queue')
-    await until(() => guardOnDisk().hunt?.culprit && mainRedNotices().length > 0, 'the report')
-    expect(reruns()).toHaveLength(1)
-    expect(issues()[0]!.body).toContain('Kind of failure: **setup failure, after a rerun**')
-    expect(issues()[0]!.body).toContain(`changed what it installs: ${sha.slice(0, 7)}`)
-    expect(issues()[0]!.body).toContain('E: Unable to locate package libwebkit-nope')
-    expect(mainRedNotices()[0]!.text).toContain('(setup failure, after a rerun)')
-    expect(guardOnDisk().hunt).toMatchObject({ kind: 'setup', step: 'Install WebKit', touched: [sha.slice(0, 7)] })
-  })
-
-  it('reads every line of the failing step for the network, not only its first error line (warnings come first in a real outage)', async () => {
-    const repo = mainRepo([{ subject: 'build(deps): bump playwright (#81)', files: ['pnpm-lock.yaml'] }])
-    const sha = repo.shas[0]!
-    seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'build(deps): bump playwright', updatedAt: new Date().toISOString(), reruns: {} }])
-    const log = [
-      '2026-10-21T04:11:03.5000000Z ##[group]Run pnpm exec playwright install --with-deps webkit',
-      '2026-10-21T04:11:03.5300000Z ##[endgroup]',
-      '2026-10-21T04:11:06.0000000Z W: Could not connect to archive.ubuntu.com:80 (91.189.91.82), connection timed out',
-      '2026-10-21T04:11:07.9000000Z E: Unable to locate package libwebkit2gtk-4.1-0',
-      '2026-10-21T04:11:08.0000000Z Failed to install browsers',
-      '2026-10-21T04:11:08.0200000Z ##[error]Process completed with exit code 1.',
-    ].join('\n')
-    guardRuntime(repo, { ...redInSetup(repo, sha, { branchRuns: { main: [secondAttempt(sha, 'failure'), mainRun(980, repo.green, 'success')] } }), logs: { '31': log } })
-    await call('merge_queue')
-    await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the report')
-    await polls(11)
-    expect(issues()[0]!.body).toContain('E: Unable to locate package')
-    expect(issues()[0]!.body).toContain('Its failing step names the network or a package source')
-  })
-
-  it('blames no commit for a setup failure that names the network, whatever the commits since the last green one changed (the 2026-10-21 403)', async () => {
-    const repo = mainRepo([{ subject: 'build(deps): bump playwright (#81)', files: ['pnpm-lock.yaml'] }])
-    const sha = repo.shas[0]!
-    seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'build(deps): bump playwright', updatedAt: new Date().toISOString(), reruns: {} }])
-    guardRuntime(repo, redInSetup(repo, sha, { branchRuns: { main: [secondAttempt(sha, 'failure'), mainRun(980, repo.green, 'success')] } }))
-    await call('merge_queue')
-    await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the report')
-    await polls(11)
-    expect(reruns()).toHaveLength(1)
-    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure, not a commit's`)
-    expect(issues()[0]!.body).toContain(`Its failing step names the network or a package source, so none of the 1 commit that changed what the setup installs (${sha.slice(0, 7)}) is blamed`)
-    expect(queueOnDisk().items.filter((i: any) => i.state !== 'merged')).toEqual([])
   })
 
   it('does not rerun two overlapping red runs for each other for ever: each run is rerun once, then reported', async () => {
@@ -857,7 +669,7 @@ describe("the main guard blames no commit for the runner's own failure (#1435)",
     await call('merge_queue')
     await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the report')
     expect(issues()[0]!.body).toContain('GitHub refused to rerun the job')
-    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure, not a commit's`)
+    expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure`)
     expect(mainRedNotices()).toHaveLength(1)
   })
 
@@ -873,165 +685,146 @@ describe("the main guard blames no commit for the runner's own failure (#1435)",
   })
 })
 
-describe('the main guard with overlapping failures, and when it acts again (#1259 review)', { timeout: 600_000 * SLOW }, () => {
-  it('finds a second culprit that landed after the first, probing its commit without the first, and never blames a known one again', async () => {
-    const repo = mainRepo([
-      { subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] },
-      { subject: 'feat(ui): change 82 (#82)', files: ['packages/ui/src/b.ts'] },
-    ])
-    const [a, c] = repo.shas as [string, string]
-    seedQueue([
-      { repo: R, pr: 81, lowers: [], owner: 'tester', state: 'merged', commit: a, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} },
-      { repo: R, pr: 82, lowers: [], owner: 'writer', state: 'merged', commit: c, title: 'feat(ui): change 82', updatedAt: new Date().toISOString(), reruns: {} },
-    ])
-    const going = { ...mainRun(992, c, null), status: 'in_progress' }
-    guardRuntime(repo, {
-      origin: repo.origin,
-      branchRuns: { main: [going, mainRun(991, a, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 991: [failedJob(31, 'verify')], 992: [failedJob(32, 'verify')] },
-      probeAnswers: { [`queue/bisect-${c.slice(0, 12)}`]: 'failure' },
-    })
-    await call('merge_queue')
-    await until(() => guardOnDisk().hunt?.culprit?.sha === a && guardOnDisk().hunt?.endedAt, 'the first culprit')
-    expect(guardOnDisk().known).toEqual([{ sha: a, subject: 'feat(ui): change 81 (#81)' }])
-    patchGh((s) => (s.branchRuns.main = [mainRun(992, c, 'failure'), mainRun(991, a, 'failure'), mainRun(980, repo.green, 'success')]))
-    await until(() => guardOnDisk().hunt?.red === c && guardOnDisk().hunt?.endedAt, 'the second culprit')
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c, how: `the full tier failed on it with ${a.slice(0, 7)}, reported earlier, taken out` })
-    const probeBranch = `queue/bisect-${c.slice(0, 12)}`
-    const probed = g(repo.origin, 'rev-parse', probeBranch)
-    expect(g(repo.origin, 'rev-parse', `${probed}^`)).toBe(c)
-    expect(spawnSync('git', ['cat-file', '-e', `${probed}:packages/ui/src/a.ts`], { cwd: repo.origin, env: GIT_ENV }).status).not.toBe(0)
-    expect(g(repo.origin, 'show', `${probed}:packages/ui/src/b.ts`)).toBe('feat(ui): change 82 (#82)')
-    expect(issues().map((i) => i.title)).toEqual(['Main is red since #81 feat(ui): change 81', 'Main is red since #82 feat(ui): change 82'])
-
-    g(repo.work, 'revert', '--no-edit', a)
-    g(repo.work, 'commit', '-q', '--amend', '-m', 'revert: feat(ui): change 81 (#600)')
-    const rv = g(repo.work, 'rev-parse', 'HEAD')
-    g(repo.work, 'push', '-q', 'origin', 'main')
-    patchGh((s) => (s.branchRuns.main = [mainRun(993, rv, 'failure'), mainRun(992, c, 'failure'), mainRun(991, a, 'failure'), mainRun(980, repo.green, 'success')]))
-    await until(() => guardOnDisk().hunt?.red === rv && guardOnDisk().hunt?.endedAt, 'the third red')
-    expect(guardOnDisk().hunt.culprit).toBeUndefined()
-    await polls(6)
-    expect(issues()).toHaveLength(3)
-    expect(issues()[2]!.body).toContain(`could not be probed without ${a.slice(0, 7)}, ${c.slice(0, 7)}, reported earlier: `)
-  })
-
-  it('uses the probe branch an earlier try pushed as it is, though the checkout does not have its commit', async () => {
-    const repo = mainRepo([
-      { subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] },
-      { subject: 'feat(ui): change 82 (#82)', files: ['packages/ui/src/b.ts'] },
-    ])
-    const [a, c] = repo.shas as [string, string]
-    const branch = `queue/bisect-${c.slice(0, 12)}`
-    const earlier = gitAsT(repo.origin, 'commit-tree', `${repo.green}^{tree}`, '-p', c, '-m', 'an earlier probe')
-    g(repo.origin, 'update-ref', `refs/heads/${branch}`, earlier)
-    landed(c, { green: repo.green, known: [{ sha: a, subject: 'feat(ui): change 81 (#81)' }] })
-    guardRuntime(repo, {
-      origin: repo.origin,
-      branchRuns: { main: [mainRun(992, c, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 992: [failedJob(32, 'verify')] },
-      probeAnswers: { [branch]: 'failure' },
-    })
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt, 'the culprit')
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c })
-    expect(g(repo.origin, 'rev-parse', branch)).toBe(earlier)
-  })
-
+describe('the main guard and a main that stays red (#1259 review)', { timeout: 600_000 * SLOW }, () => {
   it('files and says nothing when another driver took the lease', async () => {
     const update = () => {
       throw new Error('wrote without the lease')
     }
-    expect(await actOnRed({ red: { red: 'c'.repeat(40) }, culprit: null, why: 'x' }, { ref: String, update, renew: () => false })).toBe(null)
+    expect(await actOnRed({ red: { red: 'c'.repeat(40) }, why: 'x' }, { ref: String, update, renew: () => false })).toBe(null)
   })
 
-  it('keeps known culprits out of the candidates, and knows what a commit still carries', () => {
-    const c = (sha: string, subject: string) => ({ sha, subject, files: [] })
-    const known = [{ sha: 'a', subject: 'feat: a (#81)' }]
-    const { all, commits } = sortCommits([c('a', 'feat: a (#81)'), c('b', 'feat: b (#82)'), c('d', 'feat: d (#83)')], known)
-    expect(commits.map((x: { sha: string }) => x.sha)).toEqual(['b', 'd'])
-    expect(carried(all, known, 0)).toEqual([])
-    expect(carried(all, known, 1)).toEqual(['a'])
-    expect(carried(all, known, 2)).toEqual(['a'])
-    expect(carried(all, [{ sha: 'z', subject: '' }], 2)).toEqual([])
-  })
-})
-
-describe('the main guard does not blame a commit for a bisect probe the runner broke (#1453)', { timeout: 120_000 * SLOW }, () => {
-  const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
-  const installFailure = (id: number) => ({
-    id,
-    name: 'e2e (webkit 4/5)',
-    status: 'completed',
-    conclusion: 'failure',
-    steps: [
-      { name: 'Set up job', conclusion: 'success' },
-      { name: 'Install WebKit', conclusion: 'failure' },
-      { name: 'pnpm e2e (shard 4/5)', conclusion: 'skipped' },
-    ],
-  })
-  const attempt2 = (sha: string, conclusion: string) => ({ ...probeRun(991, sha, conclusion), run_attempt: 2 })
-  const rerunsOf = () => writes().filter((w) => w[0] === 'rerun-failed')
-  const setup = (second: string) => {
-    const repo = mainRepo(['81', '82', '83', '84'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
-    const [, c2, c3, c4] = repo.shas as [string, string, string, string]
-    landed(c4)
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, c4, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [failedJob(31, 'verify')], 991: [installFailure(41)] },
-      logs: { '41': WEBKIT_INSTALL_LOG },
-      on: {
-        [`dispatch:${probe(c2)}`]: { branchRuns: { [probe(c2)]: [probeRun(991, c2, 'failure')] } },
-        'rerun-failed:991': { branchRuns: { [probe(c2)]: [attempt2(c2, second)] } },
-        [`dispatch:${probe(c3)}`]: { branchRuns: { [probe(c3)]: [probeRun(992, c3, 'failure')] }, jobs: { 992: [failedJob(42, 'verify')] } },
-      },
-    })
-    return { c2, c3 }
-  }
-
-  it('ends the hunt with an issue and no culprit when a probe fails in Install WebKit twice', async () => {
-    const { c2 } = setup('failure')
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt && issues().length > 0, 'the report', 60_000)
-    await polls(11)
-    expect(rerunsOf()).toEqual([['rerun-failed', '990'], ['rerun-failed', '991']])
-    expect(guardOnDisk().hunt.culprit).toBeUndefined()
+  it.each(['fails again', 'is cancelled', 'passes'])('says nothing more when a reported run is rerun by hand and %s', async (then) => {
+    const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
+    const sha = repo.shas[0]!
+    seedQueue([landedBy('tester', 81, sha)])
+    const attempt = (n: number, conclusion: string | null) => ({ ...mainRun(990, sha, conclusion), run_attempt: n, ...(conclusion ? {} : { status: 'in_progress' }) })
+    guardRuntime(repo, { branchRuns: { main: [mainRun(990, sha, 'failure'), mainRun(980, repo.green, 'success')] }, jobs: { 990: [failedJob(31, 'verify')] } })
+    await until(() => !!guardOnDisk().hunt?.endedAt, 'the report')
+    patchGh((s) => (s.branchRuns.main[0] = attempt(3, null)))
+    await until(() => guardOnDisk().pending === true, 'the rerun by hand under way')
+    await polls(4)
+    patchGh((s) => (s.branchRuns.main[0] = attempt(3, then === 'passes' ? 'success' : then === 'is cancelled' ? 'cancelled' : 'failure')))
+    await until(() => (then === 'passes' ? guardOnDisk().green === sha : guardOnDisk().pending === false), 'its end')
+    await polls(8)
     expect(issues()).toHaveLength(1)
-    expect(issues()[0]!.body).toContain(`the full tier's run on ${c2.slice(0, 7)} (a bisect step) failed in`)
-    expect(issues()[0]!.body).toContain('the same way again after one rerun')
-    expect(gh().dispatched).toEqual([{ ref: probe(c2), inputs: { tier: 'full' } }])
+    expect(mainRedNotices()).toHaveLength(1)
+    expect((gh().comments ?? []).map((c: { body: string }) => /Issue (#\d+) was filed/.exec(c.body)?.[1])).toEqual(then === 'passes' ? ['#501'] : [])
+    if (then !== 'passes') expect(guardOnDisk().hunt).toMatchObject({ issue: 501 })
   })
 
-  it('keeps a probe red that times out in a test step, so a commit that makes a test hang is still found', async () => {
-    const repo = mainRepo(['81', '82', '83', '84'].map((n) => ({ subject: String.raw`feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
-    const [c1, c2, , c4] = repo.shas as [string, string, string, string]
-    landed(c4)
-    const hang = { id: 41, name: 'verify', status: 'completed', conclusion: 'timed_out', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'Run pnpm verify', conclusion: 'cancelled' }] }
+  it('says nothing more when GitHub lists no run of main for a while', async () => {
+    const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
+    seedQueue([landedBy('tester', 81, repo.shas[0]!)])
+    guardRuntime(repo, redOn(repo, repo.shas[0]!))
+    await until(() => !!guardOnDisk().hunt?.endedAt, 'the report')
+    const { main } = gh().branchRuns
+    patchGh((s) => (s.branchRuns.main = []))
+    await polls(8)
+    patchGh((s) => (s.branchRuns.main = main))
+    await polls(8)
+    expect(issues()).toHaveLength(1)
+    expect(mainRedNotices()).toHaveLength(1)
+  })
+
+  const cancelledJob = (id: number) => ({ id, name: 'verify', status: 'completed', conclusion: 'cancelled', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'pnpm test', conclusion: 'cancelled' }] })
+  const setupJob = (id: number) => ({ id, name: 'verify', status: 'completed', conclusion: 'failure', steps: [{ name: 'Set up job', conclusion: 'failure' }] })
+
+  it('tells the session once more when a run reported as an infrastructure failure is rerun by hand and fails in a test', async () => {
+    const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
+    const sha = repo.shas[0]!
+    seedQueue([landedBy('tester', 81, sha)])
+    guardRuntime(repo, { ...redOn(repo, sha), jobs: { 990: [setupJob(31)] } })
+    await until(() => !!guardOnDisk().hunt?.endedAt, 'the infrastructure report')
+    patchGh((s) => Object.assign(s, { jobs: { 990: [{ ...failedJob(32, 'verify'), status: 'in_progress' }] }, branchRuns: { main: [{ ...mainRun(990, sha, null), run_attempt: 3, status: 'in_progress' }, mainRun(980, repo.green, 'success')] } }))
+    await until(() => guardOnDisk().pending === true, 'the rerun by hand under way')
+    await polls(4)
+    expect(mainRedNotices()).toHaveLength(1)
+    patchGh((s) => Object.assign(s, { jobs: { 990: [failedJob(32, 'verify')] }, branchRuns: { main: [{ ...mainRun(990, sha, 'failure'), run_attempt: 3 }, mainRun(980, repo.green, 'success')] } }))
+    await until(() => mainRedNotices().length === 2, 'the test failure told')
+    await polls(8)
+    expect(mainRedNotices().map((n) => /\((infrastructure|test) failure\)/.exec(n.text)?.[1])).toEqual(['infrastructure', 'test'])
+    expect(issues()).toHaveLength(1)
+  })
+
+  it('takes a cancelled rerun of a reported infrastructure failure for no test failure, and reports the next one that is', async () => {
+    const repo = mainRepo(['81', '82'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
+    const [a, b] = repo.shas as [string, string]
+    seedQueue([landedBy('first', 81, a), landedBy('second', 82, b)])
+    guardRuntime(repo, { ...redOn(repo, a), jobs: { 990: [setupJob(31)], 991: [failedJob(33, 'verify')] } })
+    await until(() => !!guardOnDisk().hunt?.endedAt, 'the infrastructure report')
+    patchGh((s) => ((s.jobs[990] = [cancelledJob(32)]), (s.branchRuns.main[0] = { ...mainRun(990, a, 'cancelled'), run_attempt: 3 })))
+    await polls(8)
+    expect(mainRedNotices()).toHaveLength(1)
+    expect(guardOnDisk().hunt).toMatchObject({ red: a, kind: 'infrastructure' })
+    patchGh((s) => s.branchRuns.main.unshift(mainRun(991, b, 'failure')))
+    await until(() => issues().length === 2, 'the report of the test failure')
+    expect(guardOnDisk().hunt).toMatchObject({ red: b, kind: 'test' })
+  })
+
+  it('reports a test failure whose rerun failed in setup though an infrastructure failure was reported before', async () => {
+    const repo = mainRepo(['81', '82'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
+    const [a, b] = repo.shas as [string, string]
+    seedQueue([landedBy('first', 81, a), landedBy('second', 82, b)])
+    const older = [mainRun(990, a, 'failure'), mainRun(980, repo.green, 'success')]
     guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, c4, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [failedJob(31, 'verify')], 991: [hang] },
-      on: {
-        [`dispatch:${probe(c2)}`]: { branchRuns: { [probe(c2)]: [probeRun(991, c2, 'timed_out')] } },
-        [`dispatch:${probe(c1)}`]: { branchRuns: { [probe(c1)]: [probeRun(992, c1, 'success')] } },
-      },
+      branchRuns: { main: older },
+      jobs: { 990: [setupJob(31)], 991: [failedJob(32, 'verify')] },
+      on: { 'rerun-failed:991': { branchRuns: { main: [{ ...mainRun(991, b, 'failure'), run_attempt: 2 }, { ...older[0], run_attempt: 2 }, older[1]] }, jobs: { 990: [setupJob(31)], 991: [setupJob(33)] } } },
     })
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt, 'the bisect', 60_000)
-    expect(rerunsOf()).toEqual([['rerun-failed', '990']])
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c2 })
+    await until(() => !!guardOnDisk().hunt?.endedAt, 'the infrastructure report')
+    patchGh((s) => s.branchRuns.main.unshift(mainRun(991, b, 'failure')))
+    await until(() => issues().length === 2, 'the second report')
+    expect(issues()[1]!.body).toContain('neither confirmed nor cleared')
+    expect(guardOnDisk().hunt).toMatchObject({ red: b, kind: 'test' })
   })
 
-  it('reads the rerun of a probe that passes, and goes on bisecting; a probe that fails in a test step is red', async () => {
-    const { c3 } = setup('success')
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt, 'the bisect', 60_000)
-    expect(rerunsOf()).toEqual([['rerun-failed', '990'], ['rerun-failed', '991']])
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c3, how: expect.stringContaining('bisected') })
+  it('reports a test failure that comes after an infrastructure failure was reported, and then nothing more', async () => {
+    const repo = mainRepo(['81', '82', '83'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
+    const [a, b, c] = repo.shas as [string, string, string]
+    seedQueue([landedBy('first', 81, a), landedBy('second', 82, b), landedBy('third', 83, c)])
+    guardRuntime(repo, { branchRuns: { main: [mainRun(990, a, 'failure'), mainRun(980, repo.green, 'success')] }, jobs: { 990: [setupJob(31)], 991: [setupJob(32)], 992: [failedJob(33, 'verify')], 993: [failedJob(34, 'verify')] } })
+    const reruns = () => writes().filter((w) => w[0] === 'rerun-failed').map((w) => w[1])
+    await until(() => !!guardOnDisk().hunt?.endedAt, 'the infrastructure report')
+    patchGh((s) => s.branchRuns.main.unshift(mainRun(991, b, 'failure')))
+    await until(() => reruns().includes('991'), 'the rerun of the second')
+    await polls(8)
+    expect(issues()).toHaveLength(1)
+    patchGh((s) => s.branchRuns.main.unshift(mainRun(992, c, 'failure')))
+    await until(() => issues().length === 2, 'the report of the test failure')
+    expect(issues()[1]!.title).toBe(`Main is red at ${c.slice(0, 7)}: verify failed`)
+    expect(guardOnDisk().hunt).toMatchObject({ red: c, kind: 'test' })
+    patchGh((s) => s.branchRuns.main.unshift(mainRun(993, c, 'failure')))
+    await until(() => reruns().includes('993'), 'the rerun of the last')
+    await polls(8)
+    expect(issues()).toHaveLength(2)
   })
+
+  it('files one issue while main stays red, each red run rerun once, and another once main was green in between', async () => {
+    const repo = mainRepo(['81', '82', '83'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
+    const [a, b, c] = repo.shas as [string, string, string]
+    seedQueue([landedBy('first', 81, a), landedBy('second', 82, b), landedBy('third', 83, c)])
+    const green = mainRun(980, repo.green, 'success')
+    guardRuntime(repo, { branchRuns: { main: [mainRun(990, a, 'failure'), green] }, jobs: Object.fromEntries([990, 991, 992].map((id, n) => [id, [failedJob(31 + n, 'verify')]])) })
+    const reruns = () => writes().filter((w) => w[0] === 'rerun-failed').map((w) => w[1])
+    await until(() => !!guardOnDisk().hunt?.endedAt, 'the report')
+    patchGh((s) => s.branchRuns.main.unshift(mainRun(991, b, 'failure')))
+    await until(() => reruns().includes('991'), 'the rerun of the next red')
+    await polls(8)
+    expect(reruns()).toEqual(['990', '991'])
+    expect(issues()).toHaveLength(1)
+    expect(mainRedNotices().map((n) => n.owner)).toEqual(['first'])
+    patchGh((s) => (s.branchRuns.main[0] = { ...mainRun(991, b, 'success'), run_attempt: 3 }))
+    await until(() => guardOnDisk().green === b, 'main green')
+    patchGh((s) => s.branchRuns.main.unshift(mainRun(992, c, 'failure')))
+    await until(() => issues().length === 2 && mainRedNotices().length === 2, 'the report of the new red')
+    expect(issues()[1]!.body).toContain(`(${b.slice(0, 7)})`)
+    expect(mainRedNotices().map((n) => n.owner)).toEqual(['first', 'third'])
+  })
+
 })
 
-describe('the main guard blames a commit only for a test that fails again on a rerun (#1496)', { timeout: 120_000 * SLOW }, () => {
-  const again = (id: number, sha: string, conclusion: string, probeBranch?: string) => ({ ...(probeBranch ? probeRun(id, sha, conclusion) : mainRun(id, sha, conclusion)), run_attempt: 2 })
+describe('the main guard reports only what fails again on a rerun (#1496)', { timeout: 120_000 * SLOW }, () => {
+  const again = (id: number, sha: string, conclusion: string) => ({ ...mainRun(id, sha, conclusion), run_attempt: 2 })
   const flakyLog = 'FAIL unit tooling/fake-gh.test.ts > the shared fake gh > reads the state whole while the fake is rewriting it\nAssertionError: expected [ \'Unexpected end of JSON input\' ] to deeply equal []'
   const reruns = () => writes().filter((w) => w[0] === 'rerun-failed')
   const comments = (): { issue: number; body: string }[] => gh().comments ?? []
@@ -1060,7 +853,7 @@ describe('the main guard blames a commit only for a test that fails again on a r
     expect(comments()[0]!.body).toContain('reads the state whole while the fake is rewriting it')
   })
 
-  it('names the issue it filed on the known failures issue when the blamed run passes later, and leaves that issue open', async () => {
+  it('names the issue it filed on the known failures issue when the reported run passes later, and leaves that issue open', async () => {
     const repo = mainRepo([{ subject: 'feat(ui): change 82 (#82)', files: ['packages/ui/src/b.ts'] }])
     const sha = repo.shas[0]!
     landed(sha)
@@ -1074,70 +867,9 @@ describe('the main guard blames a commit only for a test that fails again on a r
     expect(notices().filter((e) => e.kind !== 'main-red')).toEqual([])
   })
 
-  it('goes on to find the culprit when the failed job fails again, rerunning it once and no more', async () => {
-    const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }, { subject: 'feat(ui): change 82 (#82)', files: ['packages/ui/src/b.ts'] }])
-    const [c1, c2] = repo.shas as [string, string]
-    landed(c2)
-    const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, c2, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [failedJob(31, 'verify')] },
-      logs: { '31': flakyLog },
-      on: { [`dispatch:${probe(c1)}`]: { branchRuns: { [probe(c1)]: [probeRun(991, c1, 'success')] } } },
-    })
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt, 'the culprit')
-    expect(reruns()).toEqual([['rerun-failed', '990']])
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c2 })
-    expect(comments()).toEqual([])
-  })
-
-  it('keeps a bisect probe red on its first test failure, without a rerun: a break that fails half the time must not be passed over', async () => {
-    const repo = mainRepo(['81', '82', '83', '84'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
-    const [, c2, , c4] = repo.shas as [string, string, string, string]
-    const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
-    landed(c4)
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, c4, 'failure'), mainRun(980, repo.green, 'success')] },
-      jobs: { 990: [failedJob(31, 'verify')], 991: [failedJob(41, 'verify')], 992: [failedJob(42, 'verify')] },
-      on: {
-        [`dispatch:${probe(c2)}`]: { branchRuns: { [probe(c2)]: [probeRun(991, c2, 'failure')] } },
-        [`dispatch:${probe(repo.shas[0]!)}`]: { branchRuns: { [probe(repo.shas[0]!)]: [probeRun(992, repo.shas[0]!, 'success')] } },
-      },
-    })
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt, 'the culprit')
-    expect(reruns()).toEqual([['rerun-failed', '990']])
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c2, how: expect.stringContaining('bisected') })
-  })
-
-  const marked = (sha: string, line: string) => ({ attempt: 1, at: '2026-10-17T08:00:00Z', what: 'x', shutdown: false, jobs: ['verify'], test: true, sha, url: null, line, flaked: true })
   const line = flakyLog.split('\n')[0]!
 
-  it('hunts a failure that passed its rerun twice lately, from before the first of them, without another rerun, and says so', async () => {
-    const repo = mainRepo(['81', '82', '83'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
-    const [c1, c2, c3] = repo.shas as [string, string, string]
-    const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
-    landed(c3, { reruns: { '985': marked(c2, line), '975': marked(c1, line) } })
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, c3, 'failure'), mainRun(985, c2, 'success'), mainRun(975, c1, 'success'), mainRun(970, repo.green, 'success')] },
-      jobs: { 990: [failedJob(31, 'verify')], 991: [failedJob(41, 'verify')], 992: [failedJob(42, 'verify')] },
-      logs: { '31': flakyLog },
-      on: {
-        [`dispatch:${probe(c3)}`]: { branchRuns: { [probe(c3)]: [probeRun(992, c3, 'failure')] } },
-        [`dispatch:${probe(c1)}`]: { branchRuns: { [probe(c1)]: [probeRun(991, c1, 'failure')] } },
-      },
-    })
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt && issues().length > 0, 'the culprit')
-    expect(reruns()).toEqual([])
-    expect(Object.values(guardOnDisk().reruns).map((r: any) => r.counted)).toEqual([true, true])
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c1, how: expect.stringContaining('bisected') })
-    expect(guardOnDisk().hunt.green).toBe(repo.green)
-    expect(issues()[0]!.body).toContain('The same test failed 3 times on main within its last 20 runs')
-  })
-
-  it('reports a test failure whose rerun failed in setup as neither confirmed nor cleared, and hunts nothing', async () => {
+  it('reports a test failure whose rerun failed in setup as neither confirmed nor cleared', async () => {
     const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
     const sha = repo.shas[0]!
     seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
@@ -1151,52 +883,8 @@ describe('the main guard blames a commit only for a test that fails again on a r
     await call('merge_queue')
     await until(() => issues().length > 0, 'the report')
     expect(reruns()).toEqual([['rerun-failed', '990']])
-    expect(guardOnDisk().hunt.culprit).toBeUndefined()
     expect(issues()[0]!.body).toContain('neither confirmed nor cleared')
     expect(issues()[0]!.body).toContain(line)
-  })
-
-  it('runs the red commit itself before blaming a failure that was counted, and blames nothing when it passes', async () => {
-    const repo = mainRepo(['81', '82', '83'].map((n) => ({ subject: `feat(apps): change ${n} (#${n})`, files: [`packages/a${n}.ts`] })))
-    const [c1, c2, c3] = repo.shas as [string, string, string]
-    const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
-    landed(c3, { reruns: { '985': marked(c2, line), '975': marked(c1, line) } })
-    guardRuntime(repo, {
-      branchRuns: { main: [mainRun(990, c3, 'failure'), mainRun(985, c2, 'success'), mainRun(975, c1, 'success'), mainRun(970, repo.green, 'success')] },
-      jobs: { 990: [failedJob(31, 'verify')] },
-      logs: { '31': flakyLog },
-      on: { [`dispatch:${probe(c3)}`]: { branchRuns: { [probe(c3)]: [probeRun(991, c3, 'success')] } } },
-    })
-    await call('merge_queue')
-    await until(() => !!guardOnDisk().hunt?.endedAt && issues().length > 0, 'the report')
-    expect(gh().dispatched).toHaveLength(1)
-    expect(guardOnDisk().hunt.culprit).toBeUndefined()
-    expect(issues()[0]!.body).toContain('it is intermittent')
-    expect(issues()[0]!.body).toContain('No commit is blamed')
-  })
-
-  it('counts a failure only by the test it names, and by the whole of its name', () => {
-    const runs = Array.from({ length: 25 }, (_, i) => ({ id: 1000 - i }))
-    const flake = (text: string, extra = {}) => ({ flaked: true, jobs: ['verify'], line: text, ...extra })
-    const earlier = (reruns: Record<string, unknown>, text: string) => earlierFlakes({ reruns, runs, line: ` First failure: ${text}` })
-    const same = 'FAIL unit tooling/a.test.ts > waits 5s for the lock'
-    expect(earlier({ 999: flake(`${same} 120ms`) }, `${same} 133ms`)).toEqual(['999'])
-    expect(earlier({ 999: flake('FAIL unit tooling/a.test.ts > waits 5s for the other 120ms') }, `${same} 133ms`)).toEqual([])
-    const bare = 'Process completed with exit code 1.'
-    expect(earlier({ 999: flake(bare), 998: flake(bare) }, bare)).toEqual([])
-    expect(earlier({ 999: flake(same, { counted: true }), 998: flake(same) }, same)).toEqual(['998'])
-    expect(earlier({ 981: flake(same) }, same)).toEqual(['981'])
-    expect(earlier({ 980: flake(same) }, same)).toEqual([])
-    expect(earlier({ 999: flake(same, { jobs: ['verify (vitest 1/3)'] }), 998: flake(same, { jobs: ['verify (vitest 2/3)'] }) }, same).sort()).toEqual(['998', '999'])
-  })
-
-  it('starts the hunt at the newest clean green run older than the window, else the oldest one', () => {
-    const run = (id: number, conclusion = 'success') => ({ id, status: 'completed', conclusion, headSha: `sha${id}` })
-    const runs = Array.from({ length: 24 }, (_, i) => run(1000 - i))
-    expect(cleanGreen({ runs, reruns: { 980: { flaked: true } } })).toBe('sha979')
-    expect(cleanGreen({ runs, reruns: {} })).toBe('sha980')
-    expect(cleanGreen({ runs: runs.slice(0, 5), reruns: {} })).toBe('sha996')
-    expect(cleanGreen({ runs: [run(1, 'failure')], reruns: {} })).toBeNull()
   })
 
   it('reports a failure it could not confirm when GitHub refuses the rerun', async () => {
@@ -1210,11 +898,10 @@ describe('the main guard blames a commit only for a test that fails again on a r
     })
     await call('merge_queue')
     await until(() => issues().length > 0, 'the report')
-    expect(issues()[0]!.body).toContain('it is a test failure')
+    expect(issues()[0]!.body).toContain('It is a test failure')
     expect(issues()[0]!.body).toContain('GitHub refused to rerun the job')
   })
 })
-
 
 describe('only one instance guards main, the one with work of its own (#2087)', { timeout: 120_000 * SLOW }, () => {
   const NOW = Date.parse('2026-11-06T20:00:00Z')
@@ -1223,7 +910,7 @@ describe('only one instance guards main, the one with work of its own (#2087)', 
   const reruns = () => writes().filter((w) => w[0] === 'rerun-failed')
   const dataDirOnDisk = () => join(root, 'data', 'app-data', 'p1', 'project-board')
 
-  it('guards for queued work, a batch, a hunt of its own, or a landing in the last hours; for nothing else', () => {
+  it('guards for queued work, a batch, a report of its own, or a landing in the last hours; for nothing else', () => {
     const none = { items: [], batches: [], guard: {} }
     expect(guardDrives(none, NOW)).toMatchObject({ drives: false })
     expect(guardDrives({ ...none, items: [merged(30)] }, NOW)).toMatchObject({ drives: false, why: expect.stringContaining('landed nothing lately') })
@@ -1236,8 +923,7 @@ describe('only one instance guards main, the one with work of its own (#2087)', 
     expect(guardDrives({ ...none, items: [{ ...attention(5), attentionAt: new Date(NOW - hour).toISOString() }] }, NOW)).toMatchObject({ drives: true })
     expect(guardDrives({ ...none, batches: [{ state: 'ci', members: [] }] }, NOW)).toMatchObject({ drives: true })
     const red = 'a'.repeat(40)
-    expect(guardDrives({ ...none, guard: { hunt: { red, run: 7 } } }, NOW)).toEqual({ drives: true, why: "it is hunting the commit that turned main's red aaaaaaa (run 7)" })
-    expect(guardDrives({ ...none, guard: { hunt: { red, run: 7, endedAt: 'x', issue: 5, revert: { pr: 4 } }, blamed: [{ red, run: 1, endedAt: new Date(NOW - hour).toISOString(), issue: 5 }] } }, NOW)).toMatchObject({ drives: false })
+    expect(guardDrives({ ...none, guard: { hunt: { red, run: 7 } } }, NOW)).toMatchObject({ drives: false })
     expect(guardDrives({ ...none, guard: { acting: { red: 'b'.repeat(40) } } }, NOW)).toEqual({ drives: true, why: "it is filing an issue for main's red bbbbbbb" })
     expect(guardDrives({ ...none, items: [merged(4)], guard: { reruns: { 5: { at: new Date(NOW - hour).toISOString() } } } }, NOW)).toMatchObject({ drives: true })
     expect(guardDrives({ ...none, items: [merged(30)], guard: { reruns: { 5: { at: new Date(NOW - 20 * hour).toISOString() } } } }, NOW)).toMatchObject({ drives: false })
@@ -1262,7 +948,7 @@ describe('only one instance guards main, the one with work of its own (#2087)', 
   }
   const seedOld = (sha: string) => seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: '2026-10-01T00:00:00Z', reruns: {} }])
 
-  it('stays passive on a red main when it landed nothing lately: no rerun, no hunt, no issue, and the app is not held for it', async () => {
+  it('stays passive on a red main when it landed nothing lately: no rerun, no issue, and the app is not held for it', async () => {
     const { repo, sha } = oneCommit()
     seedOld(sha)
     guardRuntime(repo, redRun(repo, sha))

@@ -37,7 +37,6 @@ export const APP_DIR = fileURLToPath(new URL('.', import.meta.url))
 const conflicts = process.env.PROJECT_BOARD_QUEUE_CONFLICTS ? JSON.parse(process.env.PROJECT_BOARD_QUEUE_CONFLICTS) : (config.queue?.conflicts ?? {})
 const checkoutEnv = process.env.PROJECT_BOARD_QUEUE_CHECKOUT
 const guardConf = config.queue?.guard ?? {}
-const DEFAULT_SETUP_INPUTS = ['.github/**/*', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '**/package.json', '**/rust-toolchain*', '**/Cargo.lock']
 const guardOn = process.env.PROJECT_BOARD_QUEUE_GUARD ? process.env.PROJECT_BOARD_QUEUE_GUARD === 'on' : guardConf.enabled !== false
 const holdConf = process.env.PROJECT_BOARD_QUEUE_RUNNER_HOLD ? (process.env.PROJECT_BOARD_QUEUE_RUNNER_HOLD === 'off' ? null : JSON.parse(process.env.PROJECT_BOARD_QUEUE_RUNNER_HOLD)) : config.queue?.runnerHold
 const flaky = process.env.PROJECT_BOARD_QUEUE_FLAKY ? JSON.parse(process.env.PROJECT_BOARD_QUEUE_FLAKY) : config.queue?.flakyJobs
@@ -60,7 +59,6 @@ export const QUEUE = {
   guard: guardOn
     ? {
         reachScript: typeof guardConf.reachScript === 'string' && guardConf.reachScript ? guardConf.reachScript : null,
-        setupInputs: (Array.isArray(guardConf.setupInputs) ? guardConf.setupInputs : DEFAULT_SETUP_INPUTS).filter((p) => typeof p === 'string' && p),
       }
     : null,
 }

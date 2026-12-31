@@ -316,7 +316,7 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     q.batches[0].redispatched = at
     Object.assign(q.items[0], { fullDispatch: { head: A, at }, uncleanSince: at })
     q.events.push({ seq: ++q.seq, at, repo: R, pr: 70, owner: 'tester', kind: 'attention', notify: true, text: 'an old one', to: q.items[0].notice, told: true, toldAt: old }, { seq: ++q.seq, at, repo: R, pr: 71, owner: 'tester', kind: 'attention', notify: true, text: 'an acknowledged one', to: q.items[0].notice, told: true, toldAt: old, ackedAt: at })
-    const { hunt, known } = q.guard
+    const { hunt } = q.guard
     writeFileSync(queueFile(), JSON.stringify(q))
     patchGh((st) => Object.assign(st, { runs: { ...st.runs, [BATCH_HEAD]: [batchRun('success')] }, checks: { ...st.checks, [BATCH_HEAD]: batchChecks('success') } }))
     runtime()
@@ -328,7 +328,7 @@ describe('the merge queue batches pull requests waiting for CI into one run (#96
     const now = queueOnDisk()
     for (const k of ['batchOff', 'acksFrom']) expect(now, k).not.toHaveProperty(k)
     for (const k of ['fullDispatch', 'uncleanSince']) expect(now.items[0], k).not.toHaveProperty(k)
-    expect(now.guard).toEqual({ green: SHA, nextAt: later, hunt, known, hunted: [C] })
+    expect(now.guard).toEqual({ green: SHA, nextAt: later, hunt })
     await until(() => posted.length >= 2, 'the news of both')
     await polls(6)
     expect(posted.map((t) => t.slice(0, 23))).toEqual(['Merge queue: merged #77', 'Merge queue: merged #78'])

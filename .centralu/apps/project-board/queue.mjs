@@ -34,7 +34,7 @@ export function normalize(q) {
   const batches = Array.isArray(q.batches) ? q.batches.filter((b) => b && Number.isInteger(b.id) && namesRepo(b.repo) && Array.isArray(b.members)).map((b) => ({ steps: [], cancelled: [], reruns: {}, landed: 0, ...b })) : []
   const running = new Set(batches.filter((b) => BATCH_ACTIVE.has(b.state)).map((b) => b.id))
   const { batchOff: _batchOff, acksFrom: _acksFrom, ...kept } = q
-  if (kept.guard) delete kept.guard.unfinished
+  for (const gone of ['unfinished', 'known', 'hunted', 'rerun']) if (kept.guard) delete kept.guard[gone]
   return {
     ...base,
     ...kept,

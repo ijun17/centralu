@@ -135,12 +135,6 @@ if (args[0] === 'issue' && args[1] === 'view') {
   const body = JSON.parse(stdin)
   if (st.dispatchError) fail(st.dispatchError)
   st.dispatched = [...(st.dispatched ?? []), { ref: body.ref, inputs: body.inputs ?? null }]
-  // A probe the test answers by its branch: a finished run on whatever commit the branch holds in GitHub's stand-in
-  const answer = (st.probeAnswers ?? {})[body.ref]
-  if (answer) {
-    const head = require('node:child_process').execFileSync('git', ['-C', st.origin, 'rev-parse', 'refs/heads/' + body.ref], { encoding: 'utf8' }).trim()
-    st.branchRuns = { ...st.branchRuns, [body.ref]: [{ id: 7000 + st.dispatched.length, run_attempt: 1, head_sha: head, head_branch: body.ref, event: 'workflow_dispatch', status: 'completed', conclusion: answer, created_at: '2099-01-01T00:00:00Z' }] }
-  }
   write(['dispatch', body.ref])
   // A batch whose run the test says nothing of passes the quick tier at once
   if (body.ref.startsWith('queue/batch-') && !(st.on && st.on['dispatch:' + body.ref])) {
@@ -189,7 +183,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   const runs = (st.releaseRuns ?? {})[path.split('/workflows/')[1].split('/')[0]] ?? []
   out(args.includes('--slurp') ? [{ workflow_runs: runs }] : { workflow_runs: runs })
 } else if (path && path.includes('/actions/workflows/build.yml/runs?')) {
-  // By commit (a pull request's, a batch's), else by branch (main's push runs, a bisect probe's): the main guard (#1259)
+  // By commit (a pull request's, a batch's), else by branch (main's push runs): the main guard (#1259)
   const query = new URLSearchParams(path.split('?')[1])
   const runs = query.get('head_sha') ? ((st.runs ?? {})[query.get('head_sha')] ?? []) : ((st.branchRuns ?? {})[query.get('branch')] ?? [])
   out(args.includes('--slurp') ? [{ workflow_runs: runs }] : { workflow_runs: runs })
@@ -197,7 +191,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   fail(st.rerunError)
 } else if (path && /\/actions\/runs\/\d+\/rerun(-failed-jobs)?$/.test(path)) {
   const rerun = [path.endsWith('failed-jobs') ? 'rerun-failed' : 'rerun', path.split('/')[5]]
-  // A rerun the test says nothing of starts another attempt of a run on a branch (main's, a bisect probe's) that ends as the last one did
+  // A rerun the test says nothing of starts another attempt of a run on a branch (main's) that ends as the last one did
   if (!(st.on && st.on[rerun.join(':')])) for (const r of Object.values(st.branchRuns ?? {}).flat()) if (String(r.id) === rerun[1]) r.run_attempt = (r.run_attempt ?? 1) + 1
   write(rerun)
 } else if (path && /\/actions\/runs\/\d+\/jobs\?/.test(path)) {
@@ -265,7 +259,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   if (st.finishedElsewhere) {
     const fs = require('node:fs')
     const q = JSON.parse(fs.readFileSync(st.finishedElsewhere, 'utf8'))
-    q.guard = { hunted: [q.guard.acting.red], acting: { red: 'f'.repeat(40) } }
+    q.guard = { ...q.guard, hunt: { red: q.guard.acting.red, outcome: 'reported', endedAt: new Date().toISOString() }, acting: { red: 'f'.repeat(40) } }
     fs.writeFileSync(st.finishedElsewhere, JSON.stringify(q))
   }
   write(['issue', body.title])

@@ -405,7 +405,7 @@ the batch as `failures`), and `decideRun` decides from it, for an item's head an
   `cleanLog` ends a log at that line, so a test the shutdown cut short is never quoted as the first failure. Only
   the runner's own line counts (`shutdownAt`): at the start of a line and followed by the step's
   `##[error]The operation was canceled.`, so a test that prints the same words keeps its failure and its quote.
-  The main guard reruns such a job once and, when the same job is shut down again, hunts it like a test failure:
+  The main guard reruns such a job once and, when the same job is shut down again, reports it as a test failure:
   a commit can exhaust the runner's memory or disk);
   a job whose first failed step set it up (cause `setup`, #1435: checkout, pnpm and Node setup, the
   browser and system-library installs, a cache; the main guard reads main's runs the same way, below);
@@ -774,11 +774,10 @@ the required set: it judges main's runs, all full, by their conclusion.
 ### The main guard (#1259)
 
 With changes landing after the fast tier, the full tier runs on main after they land. The **main
-guard** (`main-guard.mjs`, its issue and message in `main-report.mjs`) watches it and only reports (#3320, the owner's decision of 2026-12-26: it makes and queues no revert; whoever gets the message decides between a repair and a revert): on while `ci.landTier` is
-`quick` (unless `queue.guard.enabled` is false), one step at most every 2 minutes once the queue has landed something, in the same ticks as
+guard** (`main-guard.mjs`, its issue and message in `main-report.mjs`) watches it and only reports (#3320, the owner's decision of 2026-12-26: it makes and queues no revert, and it looks for no guilty commit; whoever gets the message decides between a repair and a revert): on unless `queue.guard.enabled` is false, one step at most every 2 minutes once the queue has landed something, in the same ticks as
 the queue and by whichever driver holds the lease. Its state is the queue file's `guard`: `green` (the
-last fully green commit of main), `pending` (main's newest push run still going), `hunt` (a red being
-looked into).
+last fully green commit of main), `pending` (main's newest push run still going), `hunt` (the red it
+reported, until main is green again), `reruns`.
 
 - **Main's state** (`mainVerdict`): build.yml's push runs on the default branch, newest first. A run
   that has started is not cancelled by a newer push (build.yml's concurrency: `cancel-in-progress` is false for `refs/heads/main`),
@@ -789,8 +788,8 @@ looked into).
 - **One guard per repository (#2087, 2026-11-06)**: reverts #2079 and #2084 were filed by the guard of the board app on a second
   machine, started because sessions there open pull requests; the maintainer's queue knew nothing of them. The lease is per data
   folder, so it cannot tell two machines apart; the guard therefore runs only in an instance that has work of its own
-  (`guardDrives`, queue-driver.mjs): an item waiting or in CI, a batch, an item in attention for no longer than 3 hours (from `attentionAt`, else when it was queued: a batch's attention sets none), a hunt of
-  its own under way, a rerun it asked for in the last 3
+  (`guardDrives`, queue-driver.mjs): an item waiting or in CI, a batch, an item in attention for no longer than 3 hours (from `attentionAt`, else when it was queued: a batch's attention sets none), a report
+  it has begun, a rerun it asked for in the last 3
   hours, something it landed in the last 3 hours (`GUARD_LANDED_MS`), or main's full run for a commit **it** landed in the last day still going
   (`guard.pendingShas`, written at each step; a run of another instance's landing does not count; `GUARD_PENDING_MS`: a run can wait many hours for runners, #2115, and must not be left to nobody). Any other instance is passive:
   `runGuard` answers `passive`, reads nothing of main, files and reruns nothing, writes `guard.passive` (when and why; the reason
@@ -812,129 +811,54 @@ looked into).
   branch once per process; after a pull without a restart the warning says to restart only. Nothing is said when the
   code is current, not in a git checkout, unknown to GitHub (an unpushed commit), or GitHub cannot be asked. It never pulls: the checkout may
   be someone's working tree. `PROJECT_BOARD_CODE_DIR` (empty: do not look) and `PROJECT_BOARD_CODE_CHECK_MS` are for tests only.
-- **Infrastructure before blame** (#1435, 2026-10-21): a browser install got a 403 from a package source,
-  and the queue opened a revert of reviewed work. The guard reads the failed run's jobs and steps as the
-  queue reads a pull request's run (`diagnose`, `classifyRun`), before it looks for a culprit. A run
-  whose failed jobs all failed in a step that sets the job up (the cause `setup`: "Set up job", checkout,
-  pnpm and Node setup, rust toolchain and cache, artifact download, the browser and system-library
-  installs; `pnpm install`, `Build bundle` and `Fetch the crates` only when their failure names the network or a package source), only stored results
-  (`storage`: a step named `Upload ...` or `Post ...`), hit their timeout or
-  lost their runner is **infrastructure**: the guard reruns the failed jobs once and does nothing else.
-  Reruns are kept **per run id** (`guard.reruns`, written down before it asks, the newest 30): while a
-  rerun is going, `mainVerdict` shows the older red run, and a single slot had two overlapping reds rerun
-  each other for ever. A rerun that passes leaves no trace. One that fails inside the test steps is a
-  **test** failure and goes on as below. One that fails in setup again is the runner's unless a commit
-  since the last green one changed what the setup reads (`queue.guard.setupInputs`, path patterns:
-  `.github/**/*`, the lockfile, every `package.json`, the Rust toolchain pin and `Cargo.lock` by default;
-  the browser's version comes from the lockfile and the system libraries from build.yml, and none of that
-  runs on a pull request, only in main's full tier) and no line of the failing step names the network or a
-  package source (`looksLikeNetworkError`: a status only as a status, "403 Forbidden" or "HTTP 502", never inside a
-  version; a timeout, "could not connect", "Hash Sum mismatch", "is not signed", "Download failure"; not a bare
-  apt "Failed to fetch", which a 404 prints too; real outages print warnings before the error line; an outage that outlasts the
-  rerun would otherwise blame whatever touched a lockfile): then it is a **setup failure** and is hunted
-  like a test failure (a probe without the bad commit passes setup). Otherwise it is reported (an issue and a
-  notice, "an infrastructure failure, not a commit's", naming how many commits it checked), as is a lost connection to the runner again (a runner *shutdown* under the same job again is hunted:
-  `shutdown` on the failure, kept with the rerun's job names). A timeout, or a job on the flaky list, that fails again is looked
-  into as a test failure, except a timeout in a step that sets the job up (#1503: the step the limit ended is the one GitHub
-  marks 'cancelled', or 'failure' for a step's own `timeout-minutes`; "Install WebKit" and the like): nothing of the commit
-  ran, so it is read as a setup failure is: reported unless a commit since the last green one changed what the setup installs
-  (`queue.guard.setupInputs`), and only then hunted. Its annotation counts only when it names the step that ended the job: a
-  first try with `continue-on-error` that ran out of time leaves one on a job whose tests then really fail. A job cancelled at its time limit carries GitHub's word only in its
-  annotation, so the guard reads the annotations of cancelled jobs too, when no job of the run failed. A rerun GitHub refuses, or has not started in 10 minutes, is reported the same
-  way. Any real failure in the run makes it a test failure.
-  The notice, the issue ("Kind of failure: **infrastructure failure**", "**setup failure, after a rerun**" or "**test failure**") say which. The line quoted is the first error line of the step that failed first
-  (`firstStepError`, ci.mjs): from its `##[group]Run` line to its `##[error]` line, so the report or
-  artifact upload that runs after a failure ("No files were found with the provided path") is never the
-  quote. The pull request's own runs use the same classifier: a setup failure is rerun once.
-  A bisect probe is read the same way (#1453): one that failed in a setup step (a timeout inside one included) or lost its runner has its failed jobs rerun once, and
-  when it fails that way again the hunt ends with an issue saying the probe could not be judged, no commit
-  blamed; a probe that fails in a test step, times out outside a setup step, is on the flaky list or lost its runner to a shutdown is red.
-- **A failure must repeat before a commit is blamed** (#1496, 2026-10-23): a flaky `fake-gh` test failed once on a commit that did
-  not touch it, the hunt found a pass on the commit before and that one failure, and the queue opened a revert of reviewed work.
-  A red is now a run whose failed jobs fail again when only they are rerun. Main's red run, when it failed in a test, has its failed jobs
-  rerun once (as an infrastructure failure does), before any commit is looked for. A job that passes on its rerun makes the run green:
-  main is as it was, no hunt starts, no issue is filed and no session is told. The guard marks the run (`guard.reruns[run].flaked`) and,
-  when the project has a known failures issue (`ci.knownFailuresIssue`), posts one comment on it naming the job, the commit, the run and the
-  first failing line. That comment starts with `<!-- main-guard note -->` (`GUARD_NOTE`), and `readIssueText` leaves such comments out:
-  the issue is the list of flakes a person judged, which `ci_status` matches a pull request's failure with, and a pass is not a judgement.
-  A rerun GitHub refuses or does not start in 10 minutes is reported, not hunted: a failure that could not be confirmed blames nothing.
-  A rerun that fails in a step that sets the job up, when the first attempt failed in a test, confirms and clears nothing: the failure is
-  reported, with its own job and line, and no commit is looked for.
-  - **A failure that keeps passing its rerun is a break** (`FLAKE_REPEATS` 3, `FLAKE_WINDOW` 20): a race that fails half the time passes
-    its rerun as often as not, and a failure that a cache another job saved in the first attempt, or the clock, clears on a rerun passes every
-    time. The same job's same test (the failing line without the time it took; a failure whose log names no test, only a step's "Process
-    completed with exit code 1", is never counted) that failed on main and passed its rerun twice within main's newest 20 runs and fails a
-    third time is hunted at once, with no further rerun: the issue says it failed three times within twenty runs. The hunt starts at the newest
-    run older than that window that passed without a rerun (`cleanGreen`), not at a green run after the flakes: a break fails only by chance on
-    some runs, and a run that passed clean after it may carry it. The hunt uses the flakes up (`counted`), so the test failing again is counted from
-    one, not hunted at once a second time. It starts with the full tier on the red commit itself (`retest`), which stands in for the rerun the
-    count skips: when that passes, the failure is reported as intermittent and no commit is blamed; only when it fails again is the range bisected.
-    Chosen by
-    simulation of a test failing with probability p on each run, independently: runs until a failure is hunted (a failure is hunted when it
-    fails twice, or the third time with two passed reruns lately), p = 1%, 5%, 10%, 20%: 1443, 403, 102 and 26 with the rerun alone;
-    1317, 115, 34 and 12 with this. A 1% flake is hunted as seldom as before, a failure of 5% or more within about a hundred runs; two instead of three
-    hunted a 1% flake every 603 runs, four needed 235 runs at 5%. The cost: a flake of 5 to 10% is hunted about three times as often as under the
-    rerun alone, and nothing tells it from a break that fails as often; what the red commit's own run adds is that such a flake blames a commit
-    only when that run fails too (one time in 10 to 20 for 5 to 10%), where it would otherwise blame every time it is hunted.
-  - **Why the failed jobs only** and not the whole workflow: a rerun of the 24 jobs of the full tier costs a whole run of the
-    shared runners for each red, and does not remove what makes a rerun differ (the clock, a cache saved meanwhile, an artifact kept from the
-    first attempt). The count above is the guard against a rerun that passes for such a reason.
-  - **A probe is red on its first test failure**, as before: one that had to fail twice reads red a quarter of the time for a break that
-    fails half of them, and the bisect moves past the culprit and blames a later commit. What this does not catch: a flake that makes a
-    run pass when it should fail (the commit after the real culprit is then blamed for the pass it got by chance), and a probe that
-    fails once by chance in a hunt that is under way. Each failed run costs one more run of its failed jobs.
+- **A red counts only when it repeats** (#1435, #1496): the failed jobs of each red run are rerun once, whatever failed. The rerun is
+  written down before it is asked for, **per run id** (`guard.reruns`, the newest 30): while a rerun is going, `mainVerdict` shows the
+  older red run, and a single slot had two overlapping reds rerun each other for ever. Only the failed jobs, not the workflow: a whole
+  full run for each red costs the shared runners too much. When the rerun passes, main is as it was: no issue, no message. For a test
+  the guard marks the run (`flaked`) and, when the project has a known failures issue (`ci.knownFailuresIssue`), posts one comment on it
+  naming the job, the commit, the run and the first failing line. That comment starts with `<!-- main-guard note -->` (`GUARD_NOTE`), and
+  `readIssueText` leaves such comments out: the issue is the list of flakes a person judged, which `ci_status` matches a pull request's
+  failure with, and a pass is not a judgement. A test that keeps passing its rerun is only noted, never raised.
+- **Infrastructure or test** (`diagnose`, `classifyRun`, as the queue reads a pull request's run): a run whose failed jobs all failed in a
+  step that sets the job up (the cause `setup`: "Set up job", checkout, pnpm and Node setup, rust toolchain and cache, artifact download,
+  the browser and system-library installs; `pnpm install`, `Build bundle` and `Fetch the crates` only when their failure names the network
+  or a package source), only stored results (`storage`: a step named `Upload ...` or `Post ...`), hit their timeout or lost their runner is
+  **infrastructure**; any real failure in the run makes it a **test failure**. After the rerun, a timeout outside the setup steps, a job on
+  the flaky list, and a runner *shutdown* under the same job again (a commit can exhaust the runner) are reported as a test failure. A job
+  cancelled at its time limit carries GitHub's word only in its annotation, so the guard reads the annotations of cancelled jobs too, when no
+  job of the run failed; an annotation counts only when it names the step that ended the job. A rerun that fails in setup after a test
+  failure confirms and clears nothing, and the report says so. A rerun GitHub refuses, or has not started in 10 minutes, is reported with
+  that. The line quoted is the first error line of the step that failed first (`firstStepError`, ci.mjs), never the report or artifact upload
+  that runs after it.
+- **What landed since**: the report lists the first-parent commits after the last green one up to the red one, read from the checkout
+  (`QUEUE.conflicts.checkout`, fetched into `refs/centralu-guard`; the checkout's branches and work are not touched). No green commit known,
+  no checkout or a git failure: the report says why there is no list.
+- **What the failed jobs reach** (#2794): the red commit's own `queue.guard.reachScript` (`.github/scripts/ci-changes.mjs --reach`, run in a
+  process of its own on the commits' files) answers from build.yml's job groups (`JOB_GROUPS`: the `classify` output each job's `if:` asks);
+  the host's tests on the remote's Node answer to `remote_node`, the files those tests import or read by a literal path. A job with no group
+  (`verify` and its shards, the Windows and macOS tests, the `full tier` job) runs for any change, so any commit reaches it. The report marks
+  the commits that reach. No script at the red commit, or no answer from it: it says that this is not known.
+- **One report until main is green** (`actOnRed`): one issue with the failure (the run, the failed jobs, the first failing line, the commits)
+  and one message, kind `main-red`, for each session that landed a commit that reaches the failed jobs (all of them when that is not known),
+  naming what it landed: found by the merged item, by the commit it landed as, else by the pull request in the subject. For an infrastructure
+  failure, or when none of those commits is a session's, only the session that landed the newest commit of the red run is told. All landed by
+  hand: only the issue remains. A newer red run while main stays red has its failed jobs rerun and is not reported apart: **a second break
+  behind the first is not raised**, also when the first is repaired and main was not green in between. An infrastructure failure hides no
+  break: the first test failure after its report gets a report of its own.
+- **A run being run again** counts as it last ended until it ends anew (`mainVerdict`, from `guard.green` and the reported run), so a
+  rerun by hand, or a cancelled one, of a reported run is not taken for a green main and is not reported a second time.
 - **A report is not taken back** (#3320): when the run it is about passes on a later attempt, the issue stays open for whoever has it, and
-  no message says main is green. The comment on the known failures issue names that issue while the guard still has its hunt (`guard.hunt`).
-- **The candidates** are the first-parent commits after the last green one up to the red one, with
-  their subjects and files, read from the checkout (`QUEUE.conflicts.checkout`, fetched into
-  `refs/centralu-guard`; the checkout's branches and work are not touched). No green commit known, or
-  no checkout: the guard reports the red without a culprit.
-- **What the failed jobs reach** (#2794): a candidate whose files none of the failed jobs runs for is not their culprit. The red
-  commit's own `queue.guard.reachScript` (`.github/scripts/ci-changes.mjs --reach`, run in a process of its own on the
-  candidates' files) answers it from build.yml's job groups (`JOB_GROUPS`: the `classify` output each job's `if:` asks), as the
-  merge queue's batches already run only what their files reach (#2729); the host's tests on the remote's Node answer to
-  `remote_node`, the files those tests import or read by a literal path. A job with no group (`verify` and its shards, the
-  Windows and macOS tests, the `full tier` job) runs for any change, so any candidate reaches it. When no candidate reaches
-  what failed, none is blamed: the issue (`Main is red at <sha>, not attributable to <shas>`) says so;
-  the failed jobs were rerun once before (the first failure of a test is, above), and a failure hunted without that rerun
-  (`repeats`) is filed the same. No script at the red commit, or no answer from it: every candidate can reach (as before).
-- **The culprit**, in order: the only candidate (that reaches); else a **suspect by what it reaches**, the only candidate whose
-  files reach the failed jobs; a suspect is **confirmed** before anything is done
-  about it, with the full tier on the commit before it (must pass) and on it (must fail), and when
-  either answers otherwise the hunt bisects what is left (`refuted` names the suspect); else
-  **bisect**: the full tier (`tier: full`) on the middle candidate, on a branch `queue/bisect-<sha>`
-  at that commit, halving the range by its outcome until the first red commit is next to the last
-  green one (`nextStep`). A probe's branch is deleted once its run has spoken; a probe cancelled twice,
-  or one whose run has not finished after 2 hours (`PROBE_MAX_MS`), ends the hunt without a culprit,
-  and the issue says why.
-- **Known culprits** (`guard.known`: each culprit found) are never candidates again (#1259 review). A commit
-  that still **carries** one (landed after it, with main not fully green since) is probed **without** it: a commit on it
-  with the culprit's change taken out (`commitWithout`, pushed to the probe's branch). A plain probe would fail for the known culprit
-  and blame a later commit. When the red commit itself carries one, its own run proves nothing: the last candidate is
-  probed without it first, and if that passes the red is the known culprit's (`explained`: nothing filed or said again).
-  A change that no longer comes out (reverted or repaired since, or its lines changed) ends the hunt with an issue that says the commit could not be probed.
-  A repair that needs the reported commit fails without it and can be named itself: the report says what was taken out.
-- **One red at a time, none dropped**: a hunt under way goes on, and a newer red waits for it. Once it
-  has ended, the newest red not yet looked into (`guard.hunted`) starts the next hunt, over the commits
-  since the last green one without what is known. Main green during a hunt (a flake) ends it, unless its report has begun. The range
-  starts at the last fully green commit, not at a repair: a repair that lands while another culprit is
-  on main is red too, so the commits before it may still hold one.
-- **Acting** (`actOnRed`): one issue with the failure (the run, the failed jobs, the first failing line, the candidates, the likely
-  commit and how it was found, that it may be a failure of timing) and one message, kind `main-red`. The message goes to the session
-  that landed the likely commit (its merged item, by the commit it landed as, else by the pull request in the subject), else to the
-  one that landed the newest commit of the red run, for an infrastructure failure too; it is posted into that session as its notices
-  are. Both landed by hand: only the issue remains. The hunt then ends `reported`.
+  no message says main is green. The comment on the known failures issue names that issue while the guard still has the red (`guard.hunt`).
 - **A report begun is finished** (#3324): what it says is noted (`guard.acting`) before the issue is filed, and one write adds the
-  message, ends the hunt and clears the note (nothing when the note is no longer this red's: another driver finished it). The guard finishes a noted report before
+  messages, notes the red as reported and clears the note (nothing when the note is no longer this red's: another driver finished it). The guard finishes a noted report before
   it judges main again, whatever main's state is now; main's runs are read at every step all the same.
-  Before an issue is filed it is looked for among the repository's newest 100 issues and pull requests (its title, and the red commit in
+  Before an issue is filed it is looked for among the repository's newest 100 issues and pull requests (a title that starts "Main is red", and the red commit in
   its body), so a stop, or an answer of GitHub's that was lost, does not file it again.
 - **The release** still needs a fully green commit: its CI gate reads main's own push run (always
   the full tier) on that exact commit, never a batch's quick run on it (`ciForRelease`; test
   "refuses to tag a commit whose only green run is a batch's quick run …").
-- **Keeping running**: the board holds busy while main's newest run is going or a hunt is under way
-  (`queueBusy`), so the guard sees the full run that follows a landing.
-- `PROJECT_BOARD_QUEUE_GUARD` (`on`/`off`), `PROJECT_BOARD_QUEUE_GUARD_MS` and `PROJECT_BOARD_QUEUE_PROBE_MS` are for tests only.
+- **Keeping running**: the board holds busy while main's newest run is going (`queueBusy`), so the guard sees the full run that follows a landing.
+- `PROJECT_BOARD_QUEUE_GUARD` (`on`/`off`) and `PROJECT_BOARD_QUEUE_GUARD_MS` are for tests only.
   Tests: `tooling/project-board-queue-guard.test.ts` ("the main guard …"), with a real git checkout and a
   fake `gh`.
 
