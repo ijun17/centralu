@@ -20,17 +20,7 @@ describe('createVisibleTicker (#1143)', () => {
     expect(h.runs()).toBe(1)
   })
 
-  it('late: a tick does not count as the person being there, so the first return after it asks for them (#2907)', () => {
-    const h = setup('late')
-    h.t.ask()
-    h.env.at = 1000
-    h.t.tick()
-    h.env.at = 1001
-    h.t.back()
-    expect(h.asks).toEqual(['person', 'tick', 'person'])
-  })
-
-  it('late: coming back asks at once only when the last return is a whole interval ago', () => {
+  it('late: coming back asks at once only when the last return is a whole interval ago, whatever ticked since (#2907)', () => {
     const h = setup('late')
     h.env.hidden = true
     h.env.at = 1500
@@ -42,6 +32,10 @@ describe('createVisibleTicker (#1143)', () => {
     h.env.at = 1700
     h.t.back()
     expect(h.runs()).toBe(1)
+    h.env.at = 2600
+    h.t.tick()
+    h.t.back()
+    expect(h.asks).toEqual(['person', 'tick', 'person'])
   })
 
   it('late: never asks on a return while still hidden', () => {

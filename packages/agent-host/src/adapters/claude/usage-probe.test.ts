@@ -143,7 +143,7 @@ describe('claude usage with no session running (#726)', () => {
     }
   })
 
-  it('stops the probe and removes its folder when the read fails', async () => {
+  it('stops the probe and removes its folder when the read fails, and the next ask starts another (#2907)', async () => {
     fake.status = LOGGED_IN
     fake.queries.length = 0
     fake.options.length = 0
@@ -156,6 +156,8 @@ describe('claude usage with no session running (#726)', () => {
       expect(fake.queries[0]!.closed).toBe(true)
       expect(existsSync(String(fake.options[0]!.cwd))).toBe(false)
       expect(log.mock.calls.flat().join('\n')).toContain('a probe session could not read usage: still starting')
+      await expect(adapter.listUsage()).rejects.toThrow('still starting')
+      expect(fake.queries).toHaveLength(2)
     } finally {
       log.mockRestore()
     }
