@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ToolName } from '@cc/protocol/client'
+import { canStart, type ToolName } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { toolMeta, useProjectMachine, useTools } from '../../store/selectors.js'
 import { useLoad } from '../../app/useLoad.js'
@@ -43,12 +43,11 @@ function useToolOffer(projectId: string, tool: string) {
 
   const ready = (t: ToolName) => {
     if (found.error) return true
-    const d = list?.find((x) => x.name === t)
-    return !!d && d.installed && d.loggedIn
+    return canStart(list?.find((x) => x.name === t))
   }
   const needsSetup = (t: ToolName) => {
     const d = list?.find((x) => x.name === t)
-    return !!d && setsUpHere(d.setup, !!machine) && !(d.installed && d.loggedIn)
+    return !!d && setsUpHere(d.setup, !!machine) && !canStart(d)
   }
   const shown = tools.filter((t) => t.name === tool || ready(t.name) || needsSetup(t.name))
   const asking = found.loading && !found.data && !found.error

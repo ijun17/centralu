@@ -50,11 +50,6 @@ export function arrangeInbox(items: readonly InboxItem[], mail: { waiting: reado
   return [...rows.filter(answersRow), ...rows.filter((r) => !answersRow(r))]
 }
 
-export function mailPane(m: Pick<MailItem, 'sender' | 'to' | 'needsReply'>): { sessionId: string | null; reply: boolean; waits: boolean } {
-  const toPerson = m.to.kind === 'person'
-  return { sessionId: (toPerson ? m.sender : m.to).sessionId, reply: toPerson && !m.sender.kind.startsWith('centralu'), waits: toPerson && m.needsReply }
-}
-
 export type PaneShows = InboxRow & { thread: readonly MailItem[] }
 
 export type ChainRow = { latest: MailItem; size: number; unread: boolean; waits: MailItem | null }

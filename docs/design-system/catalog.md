@@ -24,6 +24,25 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §4. A copy of its look fails guard/hand-made-looks (badge).
 
+## BoundedText
+
+`packages/ui/src/components/BoundedText.tsx`
+
+A text or an address the person agrees to, in a box with a largest height: `BoundedText`: it fades at the edge where more follows. A box on another surface than the page's names it in `--edge-fade`, as `WaitingCard` does
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `text` | short, long |  |  |
+| `className` |  |  | Its largest height, its padding and its text: `font-mono` for an address |
+
+Do:
+- On another surface than the page’s, that surface names itself in `--edge-fade`, so the text fades into what is behind it
+
+Don’t:
+- A box that ends in the middle of the text with nothing to show that more follows: the person agrees to words they did not see
+
+Drawn by: design-system.md §11.
+
 ## Button
 
 `packages/ui/src/components/Button.tsx`
@@ -209,7 +228,7 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §6.
 
-## Menu, MenuItem, MenuDivider
+## Menu, MenuItem, MenuDivider, RowMenu
 
 `packages/ui/src/components/Menu.tsx`
 
@@ -220,6 +239,7 @@ A menu of actions: `Menu`, `MenuItem`, `MenuDivider`: a `Popover` with the menu 
 | `danger` | false, true | false |  |
 | `open, anchor, trigger, onClose, side, align` |  |  | As a Popover’s: Menu is a Popover with the menu role |
 | `className` |  |  | Its width: `w-48` for a row’s menu, wider for one that reads out a state |
+| `RowMenu` |  |  | The menu of a row or a header (`RowMenu.tsx`): lined up at its right end, opened by its button or by a right-click |
 | `MenuItem trailing` |  |  | A mark at the item’s right end, a machine’s link state |
 | `MenuItem title` |  |  | With `disabled`, why it cannot be pressed |
 | `MenuItem describedBy` |  |  | The id of text read with the item: why the last attempt failed |

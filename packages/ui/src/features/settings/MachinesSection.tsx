@@ -20,6 +20,7 @@ import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { Button } from '../../components/Button.jsx'
 import { MachineStatusMark } from '../machines/MachineStatusMark.jsx'
 import { AwayNote } from '../machines/AwayNote.jsx'
+import { connectAction, isTrying } from '../machines/connectAction.js'
 import { AddMachineForm, SHELL_LABEL, withCode } from './AddMachineForm.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { Switch } from '../../components/Switch.jsx'
@@ -67,14 +68,6 @@ export function MachinesSection({ onOpenCategory }: { onOpenCategory: (category:
       <ProgramsGroup />
     </SettingsPage>
   )
-}
-
-export const isTrying = (status: MachineInfo['status'] | undefined): boolean => status === 'connecting' || status === 'starting' || status === 'updating'
-
-export function connectAction(status: MachineInfo['status']): { label: string; title?: string } {
-  if (status === 'disconnected') return { label: 'Connect', title: 'Stays connected until you disconnect it' }
-  if (status === 'stopped') return { label: 'Start', title: 'Starts Centralu there, which this computer does not do by itself' }
-  return { label: 'Reconnect' }
 }
 
 export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: (category: 'background') => void }) {

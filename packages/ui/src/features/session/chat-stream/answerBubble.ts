@@ -1,7 +1,8 @@
-import { linkedReportName, REPORT_FILE, writtenReports } from '@cc/protocol/client'
+import { REPORT_FILE, writtenReports } from '@cc/protocol/client'
 import { dayKey, formatDayLong } from '../../../app/format.js'
 import { GAP_ROW } from '../../../store/historyGap.js'
 import type { ChatItem } from '../../../store/store.js'
+import { reportNameOf } from '../../reports/reportNames.js'
 
 export type BubblePart = 'solo' | 'first' | 'mid' | 'last'
 
@@ -70,12 +71,6 @@ function beingWritten(chat: readonly ChatItem[], workingSince: number | null): C
   return inBubble(last) && !saidBefore ? last : undefined
 }
 
-const nameOf = (written: string): string => linkedReportName(written) ?? written
-
-export function reportsNamed(written: readonly string[]): string[] {
-  return [...new Set(written.map(nameOf))]
-}
-
 function bubbleEnd(chat: readonly ChatItem[], i: number): number {
   let end = i
   while (inBubble(chat[end + 1])) end++
@@ -92,9 +87,9 @@ export function reportLinks(whole: readonly ChatItem[], workingSince: number | n
       if (item?.kind !== 'assistant' || !item.text.includes(REPORT_FILE)) continue
       if (unfinished && shown[bubbleEnd(shown, i)] === unfinished) continue
       for (const w of writtenReports(item.text)) {
-        const written = reports.get(nameOf(w))?.written ?? new Set()
-        reports.delete(nameOf(w))
-        reports.set(nameOf(w), { last: i, written: written.add(w) })
+        const written = reports.get(reportNameOf(w))?.written ?? new Set()
+        reports.delete(reportNameOf(w))
+        reports.set(reportNameOf(w), { last: i, written: written.add(w) })
       }
     }
     for (const { last, written } of reports.values()) {

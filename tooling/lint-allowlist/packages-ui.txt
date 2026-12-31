@@ -104,8 +104,6 @@ packages/ui/src/features/sidebar/AssistantButton.tsx @typescript-eslint/unbound-
 packages/ui/src/features/sidebar/GridButton.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/sidebar/Sidebar.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/sidebar/apps/AppRow.tsx @typescript-eslint/unbound-method 1
-packages/ui/src/features/sidebar/layout.ts @typescript-eslint/consistent-type-assertions 1
-packages/ui/src/features/sidebar/layout.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/sidebar/project/ProjectBlock.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/sidebar/project/ProjectHeader.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/sidebar/project/ProjectSessionDialogs.tsx @typescript-eslint/unbound-method 2

@@ -14,7 +14,10 @@ What two builds owe each other is in [compatibility.md](compatibility.md).
 | Change session state rules | `core/session/` and its transition table tests | ui: a screen never works out a state with conditions of its own |
 
 - A feature folder holds its screens and what only they use. A feature imports another feature's file directly; no
-  barrel files. Logic two features want moves down into core or components.
+  barrel files. Logic two features want moves down into core, components, `app` or the lower of the two.
+- **Features import one way**: only those before them in `FEATURES_LOW_TO_HIGH` (`tooling/dependency-cruiser.cjs`), where
+  a new folder takes its place. The store, `components` and the helpers in `app` import none.
+  Guard: `features-one-way`, `below-the-features`.
 - Only an app's entry point picks the platform's implementation; nothing detects its environment
   (`window.__TAURI__`). ui gets the platform only through `PlatformProvider`; a component prefers store actions and
   selectors to `usePlatform()`. No global mutable singletons; logic in an event handler moves to core.

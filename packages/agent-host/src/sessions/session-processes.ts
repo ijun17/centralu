@@ -3,7 +3,7 @@ import type { WakeResult } from './session-start.js'
 import type { SessionAccess } from './session-access.js'
 import type { ExternalConversations } from './external-conversations.js'
 import type { RunningConfig, SessionCore, SessionTable } from './session-core.js'
-import { cardOrTurn, lossWithoutStop, type RebuildCause, type SessionInfo, type ToolName } from '@cc/protocol'
+import { canStart, cardOrTurn, lossWithoutStop, type RebuildCause, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { SessionRecord } from './session-record.js'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
@@ -117,7 +117,7 @@ export class SessionProcesses {
     if (refused) throw rpcError(refused, 'refused', { retryable: false })
 
     const d = await this.own().toolRegistry.usable(adapter)
-    if (!d.installed || !d.loggedIn) {
+    if (!canStart(d)) {
       throw rpcError(`Cannot use ${tool}: ${d.detail}`, 'tool_not_installed')
     }
     const outdated = () => {

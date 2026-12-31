@@ -3,7 +3,7 @@ import { reportKey, writtenReports, type MailItem, type ReportEntry } from '@cc/
 import type { Platform } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore } from '../../store/store.js'
-import { reportsNamed } from '../session/chat-stream/answerBubble.js'
+import { reportsNamed } from './reportNames.js'
 import { PreviewCapture } from './PreviewCapture.jsx'
 import { ReportRow, ReportRowLoading } from './ReportCard.jsx'
 

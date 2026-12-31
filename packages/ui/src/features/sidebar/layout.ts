@@ -1,9 +1,8 @@
-import type { CSSProperties, MouseEvent } from 'react'
+import type { MouseEvent } from 'react'
 
 const STEPS_IN = { 1: '[--steps-in:0]', 2: '[--steps-in:1]', 3: '[--steps-in:2]', 4: '[--steps-in:3]', 5: '[--steps-in:4]' } as const
 export type RowLevel = keyof typeof STEPS_IN
 export const MAX_LEVEL = 5
-export const SIDEBAR_VARS = { '--color-line': 'var(--color-line-chrome)' } as CSSProperties
 export const GUTTER_WIDTH = 'w-7'
 export const GROUP_END = 'pb-2.5'
 export const ROW_PAD = 'pl-1.5'

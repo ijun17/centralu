@@ -29,6 +29,7 @@ it. The pre-pr `quality` check points here when a pull request defines a helper 
 | `busyNow` | `(s: CardFacts & { live: boolean; backgroundTasks?: readonly BackgroundTask[] }): boolean` | session-state.ts |
 | `busyWith` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): BusyReason \| null` | session-state.ts |
 | `callBudgetMs` | `(method: string): number` | call-budget.ts |
+| `canStart` | `(t: Pick<ToolStatus, 'installed' \| 'loggedIn'> \| undefined): boolean` | entities/tools.ts |
 | `canTransition` | `(from: SessionState, to: SessionState): boolean` | session-state.ts |
 | `cardOrTurn` | `(s: CardFacts): Exclude<BusyReason, 'background'> \| null` | session-state.ts |
 | `centraluCallLabel` | `(c: NonNullable<ToolSummary['centralu']>, appName?: string): string` | centralu-calls.ts |

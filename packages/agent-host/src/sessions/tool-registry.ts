@@ -1,5 +1,5 @@
 import type { HostValues, SessionCore } from './session-core.js'
-import type { ToolName } from '@cc/protocol'
+import { canStart, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, DetectResult } from '../adapters/contract.js'
 import type { SessionsModules } from './other-modules.js'
 
@@ -56,7 +56,7 @@ export class ToolRegistry {
 
   async usable(adapter: AgentAdapter): Promise<DetectResult> {
     const last = this.found.get(adapter.tool)
-    const fresh = last && this.now() - last.at < READY_KEPT_MS && last.d.installed && last.d.loggedIn
+    const fresh = last && this.now() - last.at < READY_KEPT_MS && canStart(last.d)
     return fresh ? last.d : this.detect(adapter)
   }
 
@@ -64,6 +64,6 @@ export class ToolRegistry {
     const adapter = this.host.adapters.get(tool)
     if (!adapter) return `${JSON.stringify(tool)} is not a tool Centralu runs here`
     const d = await this.detect(adapter).catch((e: Error) => ({ installed: false, loggedIn: false, detail: e.message }))
-    return d.installed && d.loggedIn ? null : `${tool} cannot start a session here: ${d.detail}`
+    return canStart(d) ? null : `${tool} cannot start a session here: ${d.detail}`
   }
 }

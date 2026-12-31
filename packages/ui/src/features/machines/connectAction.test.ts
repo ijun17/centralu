@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { connectAction } from './MachinesSection.jsx'
+import { connectAction } from './connectAction.js'
 
 describe('the button that opens a machine’s link', () => {
   it('is Start where Centralu is stopped, Connect where the link is down on purpose, Reconnect otherwise', () => {

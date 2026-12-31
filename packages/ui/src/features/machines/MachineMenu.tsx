@@ -3,7 +3,7 @@ import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { MenuItem, thenClose } from '../../components/Menu.jsx'
 import { RowMenu } from '../../components/RowMenu.jsx'
 import { MachineStatusMark } from './MachineStatusMark.jsx'
-import { connectAction, isTrying } from '../settings/MachinesSection.jsx'
+import { connectAction, isTrying } from './connectAction.js'
 
 export function MachineMenu({ open, machine, anchorEl, onClose }: { open: boolean; machine: string; anchorEl: HTMLElement | null; onClose: () => void }) {
   const info = useStore((s) => s.machines[machine])

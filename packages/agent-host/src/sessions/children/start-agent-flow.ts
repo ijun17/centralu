@@ -1,6 +1,6 @@
 import type { SessionSettings } from '../session-settings.js'
 import type { StartTexts } from '../start-facts.js'
-import { isAssistantKind } from '@cc/protocol'
+import { canStart, isAssistantKind } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { ProjectInfo, SessionInfo } from '@cc/protocol'
 import type { SessionStarts } from '../port.js'
@@ -124,7 +124,7 @@ export class AgentStartFlow {
       return { error: otherTool ? startTexts.startOtherTool(checked.error, others, caller.assistant) : checked.error }
     }
     const found = await this.own().toolRegistry.detect(adapter)
-    if (!found.installed || !found.loggedIn) return { error: startTexts.startCannotTake(adapter.descriptor.label, found.detail) }
+    if (!canStart(found)) return { error: startTexts.startCannotTake(adapter.descriptor.label, found.detail) }
     const given = givenAgentName(asked.name)
     const basis = given ?? distinguishingText(asked.task, caller.siblings)
     const branched = await seat.branch?.(basis)

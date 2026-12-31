@@ -1,6 +1,4 @@
-import type { ToolName, ToolStatus } from '@cc/protocol/client'
-
-export const canStart = (t: ToolStatus | undefined): boolean => t?.installed === true && t.loggedIn
+import { canStart, type ToolName, type ToolStatus } from '@cc/protocol/client'
 
 export function usableChoice(tools: readonly ToolStatus[], ...wanted: (ToolName | null | undefined)[]): ToolName | null {
   const usable = tools.filter(canStart).map((t) => t.name)

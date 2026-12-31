@@ -23,7 +23,8 @@ import { RequestCards } from '../approval/RequestCards.js'
 import { LastAnswer } from '../session/LastAnswer.js'
 import { MailReports } from '../reports/ReplyReports.js'
 import { usePartyName } from '../session/PartyName.js'
-import { mailPane, type PaneShows } from './inboxList.js'
+import { mailPane } from '../session/mailPane.js'
+import type { PaneShows } from './inboxList.js'
 import { ContinueButton, opensAs } from './RowActions.js'
 
 export function MailView({ shows, onOpenSession, onBack }: { shows: PaneShows; onOpenSession: (id: string) => void; onBack?: () => void }) {

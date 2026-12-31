@@ -100,8 +100,42 @@ function remoteThroughLinkPort(map, files) {
   }
 }
 
+const FEATURES = '^packages/ui/src/features/'
+const FEATURES_LOW_TO_HIGH = [
+  'approval', 'host-requests', 'machines', 'miniapp-frame', 'miniapp-share', 'tools',
+  'files', 'onboarding', 'palette', 'project', 'reports', 'usage',
+  'pinned-miniapp',
+  'session',
+  'grid', 'inbox', 'settings', 'viewer',
+  'git', 'project-view', 'sidebar',
+  'assistant', 'evidence',
+]
+
+function featuresOneWay(order) {
+  const anyOf = (names) => `${FEATURES}(?:${names.join('|')})/`
+  const rule = (from, pathNot) => ({
+    name: 'features-one-way',
+    comment: 'A feature imports only features before it in FEATURES_LOW_TO_HIGH. What both need goes to components, app or the lower one; a new folder takes its place in the list.',
+    severity: 'error',
+    from,
+    to: { path: FEATURES, pathNot },
+  })
+  return [
+    ...order.map((name, i) => rule({ path: anyOf([name]) }, anyOf(order.slice(0, i + 1)))),
+    rule({ path: `${FEATURES}([^/]+)/`, pathNot: anyOf(order) }, `${FEATURES}$1/`),
+  ]
+}
+
 module.exports = {
   forbidden: [
+    ...featuresOneWay(FEATURES_LOW_TO_HIGH),
+    {
+      name: 'below-the-features',
+      comment: 'The store, the shared components and the helpers in app know no feature; only the files that put the window together do.',
+      severity: 'error',
+      from: { path: '^packages/ui/src/(app|components|store)/', pathNot: '^packages/ui/src/app/(App|RightPanel|TopBarEnd|memoryProbe|windowListeners)\\.tsx?$' },
+      to: { path: FEATURES },
+    },
     ...moduleRules(MAP, hostFiles()),
     remoteThroughLinkPort(MAP, hostFiles()),
     ...noCircular(MAP),
