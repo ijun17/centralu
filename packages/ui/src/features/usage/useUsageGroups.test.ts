@@ -47,7 +47,7 @@ it('looks for the tools and reads afresh when the person arrives or comes back; 
   vi.useFakeTimers()
   onTestFinished(() => void vi.useRealTimers())
   const { platform, detect, focus, leave } = await mounted({ connection: 'connected', workspaceReady: false })
-  detect.mockResolvedValue([{ name: 'claude', label: 'Claude Code', mark: 'C', install: '', login: '', installed: true, loggedIn: true, detail: '' }])
+  detect.mockResolvedValue([{ name: 'claude', label: 'Claude Code', mark: 'C', install: '', login: '', deletesConversation: true, installed: true, loggedIn: true, detail: '' }])
   const asked = () => [detect.mock.calls.length, platform.usageCalls.map((c) => c.poll)]
   await act(async () => useStore.setState({ workspaceReady: true }))
   expect(asked()).toEqual([1, [false]])
