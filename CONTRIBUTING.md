@@ -662,8 +662,8 @@ Development here starts real hosts, agents and mini apps on a machine where Cent
 running, possibly the very session doing the work.
 
 - **Never touch real data.** Tests and scripts point `CC_DATA_DIR` at a temporary folder, never
-  `~/.centralu`. A host given `--db` alone makes the folder of that file its data folder, sweeps included (the oldest attachments
-  past 500 MB are removed), so name a folder of its own; one given `--memory` alone keeps its data in a temporary folder of its own.
+  `~/.centralu`. A host given `--db` alone makes the folder of that file its data folder, sweeps included, so name a
+  folder of its own; one given `--memory` alone keeps its data in a temporary folder of its own.
 - **Link a real machine with a temporary data folder there too.** A linked machine's host uses that machine's own
   `~/.centralu` unless the link names another folder. Start the hub on a temporary `CC_DATA_DIR` and add the machine by
   its call, as no screen offers the folder: `machines.add` with `dataDir` (`client.call` in
