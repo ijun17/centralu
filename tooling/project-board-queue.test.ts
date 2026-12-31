@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { fakeBrokerHost } from '../packages/agent-host/src/miniapps/runtime/test-helpers.js'
 import { SLOW } from './test-timing.js'
-import { decideBefore, decideBehind, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, watchState, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
+import { decideBefore, decideBehind, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
 import { commandEnv, conflictPlan, sweep } from '../.centralu/apps/project-board/queue-conflict.mjs'
 import { evaluateChecks, failureText } from '../.centralu/apps/project-board/ci.mjs'
 import { numberKey, writeJsonAtomic } from '../.centralu/apps/project-board/util.mjs'
@@ -551,18 +551,18 @@ describe('what the merge queue decides for one poll', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-queue-lease-'))
     try {
       expect(takeLease(dir, 'server:1', NOW)).toBe(true)
-      expect(takeLease(dir, 'watch:2', NOW + 1_000)).toBe(false)
+      expect(takeLease(dir, 'server:2', NOW + 1_000)).toBe(false)
       expect(takeLease(dir, 'server:1', NOW + 2_000)).toBe(true)
-      expect(takeLease(dir, 'watch:2', NOW + 2_000 + 3 * 60_000 + 1)).toBe(true)
+      expect(takeLease(dir, 'server:2', NOW + 2_000 + 3 * 60_000 + 1)).toBe(true)
       releaseLease(dir, 'server:1')
       expect(takeLease(dir, 'server:1', NOW + 2_000 + 3 * 60_000 + 2)).toBe(false)
-      releaseLease(dir, 'watch:2')
+      releaseLease(dir, 'server:2')
       expect(takeLease(dir, 'server:1', NOW + 2_000 + 3 * 60_000 + 3)).toBe(true)
       writeFileSync(join(dir, 'merge-queue.lease.json'), JSON.stringify({ holder: 'server:dead', pid: deadPid(), until: new Date(NOW + 60 * 60_000).toISOString() }))
-      expect(takeLease(dir, 'watch:3', NOW)).toBe(true)
+      expect(takeLease(dir, 'server:3', NOW)).toBe(true)
       for (const pid of [undefined, 0]) {
         writeFileSync(join(dir, 'merge-queue.lease.json'), JSON.stringify({ holder: 'server:old', pid, until: new Date(NOW + 60 * 60_000).toISOString() }))
-        expect(takeLease(dir, 'watch:4', NOW)).toBe(false)
+        expect(takeLease(dir, 'server:4', NOW)).toBe(false)
       }
     } finally {
       await removeTree(dir)
@@ -667,20 +667,6 @@ describe('what the merge queue decides for a batch (#962)', () => {
       [901, 902],
       [903, 904],
     ])
-  })
-
-  it('lets the watch command say "Nothing left queued" only once a batch with its pull requests has finished', () => {
-    const q = queueOf(waitingItem(1, A, 'queued', { owner: 'me', state: 'merged' }), waitingItem(2, B, 'queued', { owner: 'other' }))
-    q.events = [{ seq: 5, notify: true, owner: 'me', kind: 'merged', text: 'merged #1' }]
-    q.seq = 5
-    const b = formBatch(q, [q.items[0]], { at: 'x', ref })
-    b.state = 'landing'
-    expect(watchState(q, { owner: 'me', after: 0 })).toMatchObject({ batchPending: true, done: false })
-    b.state = 'done'
-    expect(watchState(q, { owner: 'me', after: 0 })).toMatchObject({ batchPending: false, done: true, news: [{ text: 'merged #1' }] })
-    b.state = 'landing'
-    expect(watchState(q, { owner: null, after: 0 })).toMatchObject({ done: true })
-    expect(watchState(q, { owner: 'other', after: 0 })).toMatchObject({ news: [], done: false })
   })
 
   it('lands a member only while main has the tree the batch had before it, in order, and on its own head', () => {
@@ -789,7 +775,7 @@ describe('what the merge queue decides with two tiers of CI', () => {
       expect(long).toMatchObject({ state: 'attention', reason: { kind: 'subject' } })
       expect(long.quick).toBeUndefined()
       expect(long.reason.text).toContain(subjectOf(55))
-      expect(long.reason.text).toContain('is 73 characters, over 72. Shorten the PR title; the queue carries on by itself (the board app keeps polling it for 6 hours')
+      expect(long.reason.text).toContain('is 73 characters, over 72. Shorten the PR title, then call merge_queue once')
       const q = queueOf({ ...fresh({ state: long.state, ci: { head: SHA, verdict: 'quick', runs: [], batchable: true } }) })
       expect(batchCandidates(q, { max: 4, tiers: true })).toEqual([])
       expect(ci({ pr: titled(54) })).toEqual({ state: 'ci', quick: true, patch: { noCiSince: null, missingSince: null } })
@@ -1206,20 +1192,6 @@ describe('the merge queue keeps the board app running while it has work (#1236)'
     expect(queueBusy(q)).toBe('merge queue, a batch finishing')
   })
 
-  it('is busy for an item in attention `subject` for six hours from when it began, and not for another attention', () => {
-    const q = emptyQueue()
-    const began = '2026-10-26T10:00:00.000Z'
-    const at = (hours: number) => Date.parse(began) + hours * 3_600_000
-    q.items.push({ ...fresh(), state: 'attention', reason: { kind: 'subject', text: 'x' }, attentionAt: began }, { ...fresh({ pr: 78 }), state: 'attention', reason: { kind: 'failed', text: 'x' }, attentionAt: began })
-    expect(queueBusy(q, at(1))).toBe('merge queue, 1 item')
-    expect(queueBusy(q, at(5.9))).toBe('merge queue, 1 item')
-    expect(queueBusy(q, at(6.1))).toBe(null)
-    delete q.items[0].attentionAt
-    expect(queueBusy(q, at(1))).toBe(null)
-    q.items[0].state = 'ci'
-    expect(queueBusy(q, at(1))).toBe('merge queue, 1 item')
-  })
-
   it("writes the lease on the system clock, which another process shares, not on the queue's stepped one (#1656)", async () => {
     runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] } }))
     await call('queue_merge', { pr: 77, owner: 'tester' })
@@ -1371,13 +1343,12 @@ describe('the merge queue posts its news into the session that queued (#1161 ite
     return told
   }
 
-  it('a landing reaches the queuing session as a message, once, with no watch command; the answer says so', async () => {
+  it('a landing reaches the queuing session as a message, once; the answer says so', async () => {
     runtime(ghState())
     const told = telling()
     const q = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(q.data.told).toBe(true)
     expect(q.text).toContain('the queue posts its news into it as a message')
-    expect(q.data.watch).toContain('merge-queue.mjs')
     await until((x) => stateOf(x) === 'merged', 'the merge')
     await until(() => told.length > 0, 'the notice')
     await polls(6)
@@ -1396,10 +1367,10 @@ describe('the merge queue posts its news into the session that queued (#1161 ite
     await morePolls()
     expect(told).toHaveLength(1)
     expect(told[0]!.sessionId).toBe('s1')
-    expect(told[0]!.text).toMatch(/^Merge queue: #77 \(feat\(apps\): change 77\) needs attention: cancelled\. .* Or take it out with unqueue\.\nAck it with the board app's ack tool once handled/)
+    expect(told[0]!.text).toMatch(/^Merge queue: #77 \(feat\(apps\): change 77\) needs attention: cancelled\. .* Or take it out with unqueue\.$/)
   })
 
-  it('a session that is gone is given up on after a few tries, not tried forever; the event stays for a watch command', async () => {
+  it('a session that is gone is given up on after a few tries, not tried forever', async () => {
     runtime(ghState(), { PROJECT_BOARD_QUEUE_TELL_RETRY_MS: '1' })
     const told = telling(() => 'that session is gone')
     await call('queue_merge', { pr: 77, owner: 'tester' })
@@ -1447,8 +1418,6 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     const q = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(q.isError).toBe(false)
     expect(q.data.owner).toBe('tester')
-    expect(q.data.watch).toContain('merge-queue.mjs')
-    expect(q.data.watch).toContain('--owner tester')
     await until((x) => stateOf(x) === 'merged', 'the merge')
     const merges = writes().filter((w) => w[0] === 'merge')
     expect(merges).toHaveLength(1)
@@ -1761,14 +1730,27 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     expect(listed.text).toContain('#77 feat(apps): change 77 — needs attention: conflict')
   })
 
-  it('keeps the first owner when the PR is queued again without one, so its watch command still hears about it', async () => {
+  it('answers in short by default (what runs, one line each, what finished as a count), and everything with all', async () => {
+    const at = new Date().toISOString()
+    const item = (pr: number, extra: object) => ({ repo: R, pr, lowers: [], owner: 'tester', title: `change ${pr}`, queuedAt: at, updatedAt: at, nextAt: at, reruns: {}, ...extra })
+    seedQueue([item(77, { state: 'attention', reason: { kind: 'dirty', text: 'It conflicts.' } }), item(78, { state: 'ci', head: SHA }), item(79, { state: 'merged', commit: SHA2 })])
+    runtime(ghState(), IDLE_SERVER)
+    const short = await call('merge_queue')
+    expect(short.data.summary).toMatch(/^Merge queue: 1 need attention, 1 in CI, 1 merged\./)
+    expect(short.data.items).toEqual(['#77 change 77 — needs attention: dirty — It conflicts.', '#78 change 78 — CI at c0ffee0'])
+    for (const k of ['queue', 'batches', 'events', 'counts', 'seq']) expect(short.data, k).not.toHaveProperty(k)
+    const all = await call('merge_queue', { all: true })
+    expect(all.data.queue.map((i: any) => i.pr)).toEqual([77, 78, 79])
+    expect(all.data.items).toHaveLength(3)
+  })
+
+  it('keeps the first owner when the PR is queued again without one', async () => {
     runtime(ghState({ prs: { '77': ghPr(77, { mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING' }) } }))
     const first = await call('queue_merge', { pr: 77, owner: 'tester' })
     expect(first.data.owner).toBe('tester')
     const again = await call('queue_merge', { pr: 77 })
     expect(again.text).toMatch(/^Queued again #77 .*, for tester\./)
     expect(again.data.owner).toBe('tester')
-    expect(again.data.watch).toContain('--owner tester')
     expect(queueOnDisk().items.map((i: any) => i.owner)).toEqual(['tester'])
     expect((await call('queue_merge', { pr: 77, owner: 'orchestrator' })).data.owner).toBe('orchestrator')
   })
@@ -1787,7 +1769,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
       [78, 'integrator'],
       [79, null],
     ])
-    const listed = (await call('merge_queue')).data.queue.map((i: any) => [i.pr, i.author]).sort((x: any, y: any) => x[0] - y[0])
+    const listed = (await call('merge_queue', { all: true })).data.queue.map((i: any) => [i.pr, i.author]).sort((x: any, y: any) => x[0] - y[0])
     expect(listed).toEqual([
       [77, 'writer'],
       [78, 'integrator'],
@@ -2142,7 +2124,7 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     await until((x) => stateOf(x) === 'waiting', 'it to wait')
     await morePolls(3)
     expect(writes().filter((w) => w[0] === 'merge')).toEqual([])
-    expect(stateOf((await call('merge_queue')).data)).toBe('waiting')
+    expect(stateOf((await call('merge_queue', { all: true })).data)).toBe('waiting')
   })
 
   it('keeps the queue in the data folder across a restart of the app, and carries on', async () => {

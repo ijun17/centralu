@@ -10,6 +10,7 @@ import {
   gathering,
   markBatchless,
   needsFull,
+  nextBranch,
   NOT_STARTED,
   passedPhrase,
   ranNoJob,
@@ -28,8 +29,7 @@ import {
   deleteBranch,
   FATAL,
   GitHubError,
-  countsTowardLimit,
-  isOutage,
+  ownFailure,
   mergeInto,
   postStatus,
   QUEUE_PR_FIELDS,
@@ -41,17 +41,15 @@ import {
   rerunRun,
   setPrBase,
 } from './github.mjs'
-import { ACTIVE, attentionText, BATCH_ACTIVE, decideRun, ERROR_LIMIT, findItem, longSubject, noticeKey, OUTAGE_LIMIT, pushEvent, quickChecksPassed, quickLanded, squashSubject, SUBJECT_MAX, supersededSuites } from './queue.mjs'
-import { afterMerge, batchable, failingLine, land, latestRuns, permissionsOf, pollMs, runFailures, takeLease, updateQueue } from './queue-driver.mjs'
-import { cancelStray, dispatchOn, strayRuns } from './dispatch.mjs'
+import { ACTIVE, attentionText, BATCH_ACTIVE, decideRun, findItem, longSubject, noticeKey, pushEvent, quickChecksPassed, quickLanded, squashSubject, SUBJECT_MAX, supersededSuites } from './queue.mjs'
+import { afterMerge, batchable, failingLine, land, latestRuns, noteFailure, permissionsOf, pollMs, runFailures, takeLease, updateQueue } from './queue-driver.mjs'
+import { dispatchOn } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
 import { standIn } from './stand-in.mjs'
 import { short } from './util.mjs'
 import { ciSeen } from './stall.mjs'
 import { systemNow } from './clock.mjs'
 
-const BATCH_OFF_MS = 60 * 60_000
-export const LOST_OFF_MS = 5 * 60_000
 const RED = new Set(['failed', 'failing'])
 const TIERS = CI.fullTier !== null
 const KEEP_MIN = TIERS ? 1 : 2
@@ -62,7 +60,6 @@ export function batchWork(q, now) {
   if (!QUEUE.batch) return null
   const b = activeBatch(q)
   if (b) return Date.parse(b.nextAt ?? 0) <= now ? { batch: b } : null
-  if (q.batchOff && Date.parse(q.batchOff.until) > now) return null
   const items = batchCandidates(q, { max: QUEUE.batch.max, tiers: TIERS })
   if (items.length < QUEUE.batch.min) return null
   if (gathering(q, { repo: items[0].repo, now, size: items.length, max: QUEUE.batch.max })) return null
@@ -88,37 +85,25 @@ export async function batchTick(dir, b, { q, holder, now, ref }) {
   try {
     r = b.state === 'building' ? await build(b, ctx) : b.state === 'ci' ? await runCi(b, ctx) : await landNext(b, ctx)
   } catch (e) {
-    const fatal = isOutage(e)
-    const message = e instanceof GitHubError ? e.message : `Unexpected error: ${e?.message ?? e}`
-    if (!(e instanceof GitHubError)) console.error('[project-board] merge queue batch:', e)
     let ended = false
     let made = false
-    updateQueue(dir, (fresh) => {
-      if (fatal) {
-        const ms = Math.min(15 * 60_000, Math.max(60_000, (fresh.pause?.ms ?? 0) * 2))
-        fresh.pause = { since: fresh.pause?.since ?? at, until: new Date(now + ms).toISOString(), ms, kind: FATAL.has(e.kind) ? e.kind : 'outage', reason: message }
-      }
-      const fb = fresh.batches.find((x) => x.id === b.id)
-      if (!fb || !BATCH_ACTIVE.has(fb.state)) return
-      Object.assign(fb, { lastError: message, nextAt: new Date(now + pollMs('error')).toISOString() })
-      if (fatal) {
-        if (!countsTowardLimit(e)) return
-        fb.outages = (fb.outages ?? 0) + 1
-        if (fb.outages < OUTAGE_LIMIT) return
-        fb.errors = fb.outages
-      } else {
-        fb.errors = (fb.errors ?? 0) + 1
-        if (fb.errors < ERROR_LIMIT) return
-      }
-      batchEvent(fresh, fb, `Batch ${fb.branch} could not be read or acted on ${fb.errors} times in a row (${message}); its pull requests go back to their own CI.`, at)
-      made = fb.branchMade === true
-      endBatch(fresh, fb, 'error', { at, why: `batch ${fb.branch} could not be read or acted on ${fb.errors} times in a row (${message}).` })
-      ended = true
+    const failed = noteFailure(dir, e, {
+      now,
+      what: 'merge queue batch',
+      find: (fresh) => fresh.batches.find((x) => x.id === b.id && BATCH_ACTIVE.has(x.state)),
+      atLimit: (fresh, fb, message) => {
+        const why = `could not be read or acted on ${fb.errors} times in a row (${message})`
+        batchEvent(fresh, fb, `Batch ${fb.branch} ${why}; its pull requests go back to their own CI.`, at)
+        made = fb.branchMade === true
+        endBatch(fresh, fb, 'error', { at, why: `batch ${fb.branch} ${why}.` })
+        ended = true
+      },
     })
     if (ended && made && renew()) await deleteBranch(b.repo, b.branch).catch(() => null)
-    return { did: 'error', batch: b.id, error: message, fatal }
+    return { did: 'error', batch: b.id, ...failed }
   }
   if (r?.yielded) return { did: 'busy' }
+  if (q.pause) updateQueue(dir, (fresh) => void (fresh.pause = null))
   return { did: 'batch', batch: b.id, state: r?.state ?? b.state }
 }
 
@@ -139,6 +124,15 @@ async function drop(b, { save, at, renew }, text, { ran = true, batchless = true
 async function build(b, ctx) {
   const { q, now, at, ref, renew, save } = ctx
   const repo = b.repo
+  if (b.branchMade) {
+    if (!renew()) return { yielded: true }
+    await cancelBatchRuns(b, renew)
+    await deleteBranch(repo, b.branch)
+    save((fq, fb) => {
+      batchEvent(fq, fb, `Batch ${b.branch}: built again as ${(b.branch = nextBranch(fq))}.`, at)
+      Object.assign(fb, { branch: b.branch, branchMade: false, head: null })
+    })
+  }
   const { permissions, defaultBranch } = await permissionsOf(repo, now)
   if (!canMerge(permissions)) {
     save((fq, fb) => (batchEvent(fq, fb, `Batch ${fb.branch}: no maintain or admin permission, so no batch.`, at), endBatch(fq, fb, 'dropped', { at, batchless: false })))
@@ -163,16 +157,15 @@ async function build(b, ctx) {
     })
     return { state: 'dropped' }
   }
-  if (!renew()) return { yielded: true }
   const main = await readCommit(repo, defaultBranch)
-  if (b.branchMade) await deleteBranch(repo, b.branch)
+  if (!renew()) return { yielded: true }
+  save((fq, fb) => (fb.branchMade = true))
   try {
     await createBranch(repo, b.branch, main.sha)
   } catch (e) {
-    if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
+    if (!ownFailure(e)) throw e
     return drop(b, ctx, `${b.branch} could not be made (${e.message}); its pull requests go on with their own CI.`, { batchless: false, made: false })
   }
-  save((fq, fb) => (fb.branchMade = true))
   const steps = []
   const conflicts = []
   const refused = []
@@ -185,14 +178,11 @@ async function build(b, ctx) {
       if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
       if (e.lost) {
         const seen = await readBack(() => readCommit(repo, b.branch))
-        if (seen && seen.sha !== (steps.at(-1)?.sha ?? main.sha)) {
+        if (seen && ![main, ...steps].some((s) => s.sha === seen.sha)) {
           steps.push({ pr: m.pr, head: m.head, sha: seen.sha, tree: seen.tree })
           continue
         }
-        return drop(b, ctx, `GitHub's answer to merging #${m.pr} into it was lost (${e.message}), and ${seen ? 'the branch did not show it afterwards' : 'the branch could not be read afterwards'}; its pull requests go back to their own CI, and no batch is made for ${Math.round(LOST_OFF_MS / 60_000)} minutes.`, {
-          batchless: false,
-          then: (fq) => (fq.batchOff = { until: new Date(now + LOST_OFF_MS).toISOString(), reason: e.message }),
-        })
+        throw e
       }
       refused.push(m.pr)
       continue
@@ -213,14 +203,12 @@ async function build(b, ctx) {
     })
   const tier = tierToRun({ tiers: TIERS, landTier: CI.landTier })
   if (!renew()) return { yielded: true }
+  save((fq, fb) => (fb.head = steps.at(-1).sha))
   try {
     await startCi(repo, b.branch, steps.at(-1).sha)
   } catch (e) {
-    if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
-    return drop(b, ctx, `CI could not be started on it (${e.message}); no batches for ${Math.round(BATCH_OFF_MS / 60_000)} minutes.`, {
-      batchless: false,
-      then: (fq) => (fq.batchOff = { until: new Date(now + BATCH_OFF_MS).toISOString(), reason: e.message }),
-    })
+    if (!ownFailure(e)) throw e
+    return drop(b, ctx, `CI could not be started on it (${e.message}).`)
   }
   const cancelled = [...(b.cancelled ?? [])]
   const needless = (x) => (TIERS ? x.status !== 'completed' : NOT_STARTED.has(x.status))
@@ -335,18 +323,6 @@ async function runCi(b, ctx) {
     return { state: 'ci' }
   }
   if (d.state === 'ci') {
-    const strays = !runs.length && !b.redispatched ? await strayRuns(repo, CI.workflows, b.branch, b.head, b.startedAt) : []
-    if (strays.length) {
-      if (!renew()) return { yielded: true }
-      await cancelStray(repo, strays)
-      await startCi(repo, b.branch, b.head)
-      save((fq, fb) => {
-        fb.redispatched = at
-        batchEvent(fq, fb, `Batch ${fb.branch}: CI started on another commit than the batch's ${short(fb.head)} (GitHub did not show the branch there yet), so it was started again.`, at)
-        Object.assign(fb, { updatedAt: at, nextAt: new Date(now + pollMs('acted')).toISOString() })
-      })
-      return { state: 'ci' }
-    }
     save((fq, fb) => Object.assign(fb, { required, ci: ciSeen(checks, runs), ...(d.patch ?? {}), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
     return { state: 'ci' }
   }
@@ -409,7 +385,7 @@ async function cancelBatchRuns(b, renew) {
     const own = await readWorkflowChecks(b.repo, b.head, { workflows: CI.workflows, branch: b.branch })
     for (const run of own.runs.filter((x) => x.status !== 'completed')) if (renew()) await cancelWorkflowRun(b.repo, run.id).catch(() => null)
   } catch (e) {
-    if (e instanceof GitHubError && FATAL.has(e.kind)) throw e
+    if (!ownFailure(e)) throw e
   }
 }
 

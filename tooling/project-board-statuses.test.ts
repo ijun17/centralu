@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
-import { ghCheck, ghPr, ghRun, ghState, IDLE_SERVER, runtime, call, gh, patchGh, until, stateOf, polls, SHA, filesNamed, root } from './project-board-queue.test-helpers.js'
+import { ghCheck, ghPr, ghRun, ghState, IDLE_SERVER, runtime, call, gh, ghCalls, patchGh, until, stateOf, polls, SHA, filesNamed, root } from './project-board-queue.test-helpers.js'
 
 const STATUSES = { PROJECT_BOARD_STATUSES: 'on' }
 const statusOf = (n: number) => (gh().board as { number: number; status: string | null }[]).find((i) => i.number === n)?.status
@@ -121,5 +121,28 @@ describe('the board follows the work of its own tools (#2899)', { timeout: 60_00
     await polls(4)
     expect(statusOf(10)).toBeUndefined()
     await until(() => statusOf(10) === 'Ready', 'the daily sweep')
+  })
+
+  it('reads the whole board once for a move, and once more to read it back (#2921)', async () => {
+    const reads = () => ghCalls().filter((a) => a.join(' ').includes('projectV2(number')).length
+    runtime(ghState({ ...pending(), openIssues: [{ number: 10 }], board: [{ number: 956, state: 'OPEN', status: 'In progress' }] }), { ...IDLE_SERVER, ...STATUSES })
+    for (const [tool, args] of [
+      ['queue_merge', { pr: 77, owner: 'tester' }],
+      ['unqueue', { pr: 77 }],
+      ['sweep_board', {}],
+    ] as const) {
+      const before = reads()
+      expect((await call(tool, args)).isError, tool).toBe(false)
+      expect(reads() - before, tool).toBe(2)
+    }
+    expect([statusOf(956), statusOf(10)]).toEqual(['In progress', 'Ready'])
+  })
+
+  it("says in the sweep's own line that GitHub's rate limit stopped it, and names what it did not try", async () => {
+    runtime(ghState({ openIssues: [], boardWritesMost: 1, board: [10, 11, 12].map((number) => ({ number, state: 'CLOSED', status: 'Ready' })) }), STATUSES)
+    const r = await call('sweep_board', {})
+    expect(r.data.summary).toMatch(/1 changed, 2 failed\..* Stopped: GitHub's rate limit was reached/)
+    expect(r.text).toContain('Not tried after that: #12.')
+    expect([10, 11, 12].map(statusOf)).toEqual(['Done', 'Ready', 'Ready'])
   })
 })

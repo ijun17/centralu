@@ -16,10 +16,10 @@ export function closedOnBoard(body, repo) {
   return closedIssues(body, repo).filter((r) => r.startsWith('#'))
 }
 
-export async function moveStatuses(entries) {
+export async function moveStatuses(entries, read) {
   if (!entries.length) return null
   try {
-    const a = await setItemFields({ items: entries })
+    const a = await setItemFields({ items: entries }, read)
     const s = a.structuredContent ?? {}
     if (a.isError) return `The board's Status was not set: ${(s.failed ?? [s.summary]).join(' ')}`
     return `Board: ${[...(s.results ?? []), ...(s.failed ?? [])].join('; ')}.`
@@ -30,31 +30,31 @@ export async function moveStatuses(entries) {
 
 async function itemsNow(refs) {
   const b = await board({ fresh: true })
-  return Object.fromEntries(refs.map((r) => [r, b.items.find(matches(itemOf(r)))]))
+  return { b, now: Object.fromEntries(refs.map((r) => [r, b.items.find(matches(itemOf(r)))])) }
 }
 
 export async function intoReview(refs) {
-  let now
+  let b, now
   try {
-    now = await itemsNow(refs)
+    ;({ b, now } = await itemsNow(refs))
   } catch (e) {
     return { before: null, line: `The board's Status was not set: ${reason(e)}` }
   }
   const moving = refs.filter((r) => now[r]?.state !== 'CLOSED')
   const before = Object.fromEntries(moving.map((r) => [r, now[r]?.status ?? null]))
-  return { before, line: await moveStatuses(moving.map((item) => ({ item, status: STATUSES.inReview }))) }
+  return { before, line: await moveStatuses(moving.map((item) => ({ item, status: STATUSES.inReview })), b) }
 }
 
 export async function backFromReview(before = {}) {
   const refs = STATUSES_ON ? Object.keys(before) : []
   if (!refs.length) return null
-  let now
+  let b, now
   try {
-    now = await itemsNow(refs)
+    ;({ b, now } = await itemsNow(refs))
   } catch (e) {
     return `The board's Status was not set back: ${reason(e)}`
   }
-  return moveStatuses(refs.filter((r) => now[r]?.status === STATUSES.inReview).map((item) => ({ item, status: before[item] ?? STATUSES.filed })))
+  return moveStatuses(refs.filter((r) => now[r]?.status === STATUSES.inReview).map((item) => ({ item, status: before[item] ?? STATUSES.filed })), b)
 }
 
 export const intoDone = (refs) => moveStatuses(refs.map((item) => ({ item, status: STATUSES.done })))
@@ -67,5 +67,5 @@ export async function sweepPlan(repo = config.repository) {
   const done = b.items
     .filter((i) => i.number !== null && sameRepo(i.repository, repo) && finished(i) && i.status !== STATUSES.done)
     .map((i) => ({ item: `#${i.number}`, status: STATUSES.done }))
-  return { add, done }
+  return { add, done, b }
 }

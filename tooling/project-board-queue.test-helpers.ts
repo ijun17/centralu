@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,7 +14,6 @@ import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table
 useWarmProcessTable()
 
 export const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url))
-export const WATCH = join(REPO_ROOT, '.centralu/apps/project-board/bin/merge-queue.mjs')
 export const R = 'ijun17/centralu'
 export const SHA = 'c0ffee0000000000000000000000000000000000'
 export const SHA2 = 'beef000000000000000000000000000000000000'
@@ -50,7 +49,7 @@ const out = (v) => process.stdout.write(typeof v === 'string' ? v : JSON.stringi
 const fail = (msg) => { process.stderr.write('gh: ' + msg + '\n'); process.exit(1) }
 const R = 'repos/ijun17/centralu'
 const path = args[0] === 'api' ? args.filter((a) => a.startsWith('repos/'))[0] : null
-const write = (w) => { st.writes = [...(st.writes ?? []), w]; const patch = st.on && st.on[w[0] + ':' + w[1]]; if (patch) for (const [k, v] of Object.entries(patch)) st[k] = { ...st[k], ...v }; save() }
+const write = (w) => { st.writes = [...(st.writes ?? []), w]; const patch = st.on && st.on[w[0] + ':' + w[1]]; if (patch) for (const [k, v] of Object.entries(patch)) st[k] = typeof v === 'object' ? { ...st[k], ...v } : v; save() }
 if (st.viewLost && st.viewLost.n > 0 && args[0] === 'pr' && args[1] === 'view') { st.viewLost.n--; save(); fail('Post "https://api.github.com/graphql": EOF') }
 if (st.rateLimited) fail('API rate limit exceeded for user ID 1. (HTTP 403)')
 if (args[0] === 'issue' && args[1] === 'view') {
@@ -113,11 +112,13 @@ if (args[0] === 'issue' && args[1] === 'view') {
   save()
   out({ sha: shown.sha, commit: { tree: { sha: shown.tree } } })
 } else if (path === R + '/git/refs' && args.includes('POST')) {
+  if (st.branchError) fail(st.branchError)
   const body = JSON.parse(stdin)
   if ((st.refs ?? []).includes(body.ref)) fail('Reference already exists (HTTP 422)')
   write(['branch', body.ref.replace('refs/heads/', ''), body.sha])
   st.heads = { ...st.heads, [body.ref.replace('refs/heads/', '')]: st.main && st.main.sha === body.sha ? st.main : { sha: body.sha, tree: 'tree-' + body.sha } }
   save()
+  if (st.branchLost) fail('HTTP 502: Bad Gateway')
   out({ ref: body.ref })
 } else if (path === R + '/merges') {
   const body = JSON.parse(stdin)
@@ -140,13 +141,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
     const head = require('node:child_process').execFileSync('git', ['-C', st.origin, 'rev-parse', 'refs/heads/' + body.ref], { encoding: 'utf8' }).trim()
     st.branchRuns = { ...st.branchRuns, [body.ref]: [{ id: 7000 + st.dispatched.length, run_attempt: 1, head_sha: head, head_branch: body.ref, event: 'workflow_dispatch', status: 'completed', conclusion: answer, created_at: '2099-01-01T00:00:00Z' }] }
   }
-  // dispatchStale: the first n dispatches ran on the commit the branch had before (main's), as run 43113309704 did, and the batch's own run never comes
-  if (st.dispatchStale > 0) {
-    st.dispatchStale--
-    st.branchRuns = { ...st.branchRuns, [body.ref]: [{ id: 960, run_attempt: 1, head_sha: (st.main ?? { sha: 'main0' }).sha, head_branch: body.ref, event: 'workflow_dispatch', status: 'in_progress', conclusion: null, created_at: new Date().toISOString() }] }
-    st.writes = [...(st.writes ?? []), ['dispatch', body.ref]]
-    save()
-  } else write(['dispatch', body.ref])
+  write(['dispatch', body.ref])
 } else if (path && /\/actions\/runs\/\d+\/cancel$/.test(path)) {
   if (st.cancelError) fail(st.cancelError)
   write(['cancel', path.split('/')[5]])
@@ -295,6 +290,7 @@ if (args[0] === 'issue' && args[1] === 'view') {
   const board = st.board ?? []
   const data = (d) => out({ data: d })
   if (query.includes('updateProjectV2ItemFieldValue')) {
+    if ((st.writes ?? []).filter((w) => w[0] === 'board').length >= (st.boardWritesMost ?? Infinity)) fail('API rate limit exceeded for user ID 1. (HTTP 403)')
     const it = board.find((i) => 'item-' + i.number === v.item)
     it.status = STATUS[Number(v.option.slice(1))]
     st.board = board
@@ -435,7 +431,7 @@ export function filesNamed(dir: string, name: string): string[] {
 }
 export const queueFile = () => filesNamed(join(root, 'data'), 'merge-queue.json')[0]!
 export const queueOnDisk = () => JSON.parse(readFileSync(queueFile(), 'utf8'))
-export const notices = () => (queueOnDisk().events as { kind: string; notify: boolean; text: string; told?: boolean | 'failed'; repostedAt?: string; reposted?: 'failed' }[]).filter((e) => e.notify)
+export const notices = () => (queueOnDisk().events as { kind: string; notify: boolean; text: string; told?: boolean | 'failed' }[]).filter((e) => e.notify)
 
 export async function pollUntil<T>(step: () => Promise<T>, ok: (q: T) => boolean, what: string, most = 400, testEnds = Infinity): Promise<T> {
   for (let n = 0; ; n++) {
@@ -486,24 +482,10 @@ export const batchesOnDisk = () => (queueOnDisk().batches ?? []) as any[]
 export const batchEvents = () => (queueOnDisk().events as { kind: string; text: string }[]).filter((e) => e.kind === 'batch').map((e) => e.text)
 export const short2 = (w: any[]) => w.slice(0, 2).join(' ')
 
-export function watch(args: string[]): Promise<{ code: number | null; out: string; err: string }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [WATCH, ...args], {
-      env: fake.env({ ...FAST, ...NO_TIERS, ...NO_CHECKOUT, ...NO_STATUSES }),
-    })
-    let out = ''
-    let err = ''
-    child.stdout.on('data', (d) => (out += d))
-    child.stderr.on('data', (d) => (err += d))
-    const t = setTimeout(() => (child.kill(), reject(new Error(`watch did not end: ${out} ${err}`))), 30_000 * SLOW)
-    child.on('close', (code) => (clearTimeout(t), resolve({ code, out, err })))
-  })
-}
-
 export function seedQueue(items: Record<string, unknown>[], guard?: Record<string, unknown>) {
   const dir = join(root, 'data', 'app-data', 'p1', 'project-board')
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'merge-queue.json'), JSON.stringify({ version: 1, seq: 0, pause: null, items, events: [], batches: [], batchSeq: 0, batchOff: null, ...(guard ? { guard } : {}) }))
+  writeFileSync(join(dir, 'merge-queue.json'), JSON.stringify({ version: 1, seq: 0, pause: null, items, events: [], batches: [], batchSeq: 0, ...(guard ? { guard } : {}) }))
 }
 
 export const landed = (commit: string, guard?: Record<string, unknown>) =>

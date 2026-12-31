@@ -21,7 +21,7 @@ const batchInputs = (verb) => ({
   ...fieldInputs,
 })
 
-const STOPS = new Set(['network', 'auth', 'scope', 'gh-missing', 'setup', 'forbidden', 'internal'])
+const STOPS = new Set(['network', 'rate', 'auth', 'scope', 'gh-missing', 'setup', 'forbidden', 'internal'])
 const stops = (e) => STOPS.has(e instanceof GitHubError ? e.kind : 'internal')
 
 function plan(b, { item, items, status, priority, area }, { needFields }) {
@@ -137,10 +137,10 @@ function writeAnswer(b, ok, counts, failed, tail) {
 
 function fail(failed, entries, i, text, e) {
   failed.push(text)
-  if (!stops(e)) return false
+  if (!stops(e)) return ''
   const rest = entries.slice(i + 1).map((x) => x.ref)
   if (rest.length) failed.push(`Not tried after that: ${rest.join(', ')}.`)
-  return true
+  return ` Stopped: ${reason(e)}`
 }
 
 const fieldNamesOf = (b) => Object.fromEntries(FIELDS.map((k) => [k, b.fields[k].name]))
@@ -156,10 +156,10 @@ async function addToProject(b, e) {
   return { content, itemId }
 }
 
-export async function setItemFields(args) {
+export async function setItemFields(args, read = null) {
   let b, entries
   try {
-    b = await board({ fresh: true })
+    b = read ?? (await board({ fresh: true }))
     entries = plan(b, args, { needFields: true })
   } catch (e) {
     return failure(e)
@@ -167,6 +167,7 @@ export async function setItemFields(args) {
   const items = b.items.map((i) => ({ ...i }))
   const rows = []
   const failed = []
+  let stopped = ''
   for (const [i, e] of entries.entries()) {
     let item = items.find(matches(e.want))
     let added = false
@@ -198,7 +199,8 @@ export async function setItemFields(args) {
         items.push(item)
         added = true
       } catch (err) {
-        if (fail(failed, entries, i, `${e.ref}: ${reason(err)}`, err)) break
+        stopped = fail(failed, entries, i, `${e.ref}: ${reason(err)}`, err)
+        if (stopped) break
         continue
       }
     }
@@ -209,12 +211,13 @@ export async function setItemFields(args) {
       row.line = done.length ? [`${e.ref}${added ? ' added' : ''} ${done.map(change).join(', ')}`, ...same].join('; ') : `${e.ref}${added ? ' added' : ''} unchanged: ${same.join(', ')}`
       rows.push(row)
     } catch (err) {
-      if (fail(failed, entries, i, `${e.ref}: ${doneThen(err)}${reason(err)}`, err)) break
+      stopped = fail(failed, entries, i, `${e.ref}: ${doneThen(err)}${reason(err)}`, err)
+      if (stopped) break
     }
   }
   const tail = await readBack(rows)
   const ok = rows.filter((r) => r.line)
-  return writeAnswer(b, ok, [...count(ok.filter((r) => r.touched).length, 'changed'), ...count(ok.filter((r) => !r.touched).length, 'unchanged')], failed, tail)
+  return writeAnswer(b, ok, [...count(ok.filter((r) => r.touched).length, 'changed'), ...count(ok.filter((r) => !r.touched).length, 'unchanged')], failed, `${tail}${stopped}`)
 }
 
 async function addItem(args) {
@@ -359,7 +362,7 @@ export const tools = {
       inputSchema: z.object(batchInputs('set')),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    handler: serially(setItemFields),
+    handler: serially((args) => setItemFields(args)),
   },
 
   add_item: {

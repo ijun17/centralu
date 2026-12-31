@@ -44,7 +44,6 @@ import {
   OUTAGE_LIMIT,
   errorReason,
   handoffReason,
-  holdsApp,
   itemKey,
   lowerFailureCounts,
   normalize,
@@ -141,18 +140,16 @@ export function guardDrives(q, now, role = null) {
 
 export const GUARD_PENDING_MS = Number(process.env.PROJECT_BOARD_QUEUE_GUARD_PENDING_MS) || 24 * 3600_000
 
-const GUARD_LIMIT = `An instance guards main only for queued work, a hunt, a rerun it asked for or a landing in the last 3 hours (or while main's full run for a landing is going, up to a day); two instances that both landed lately both guard. ${DRIVER_FILE} in the app's data folder sets it by hand: {"drive": true} always guards (also for a merge made by hand), {"drive": false} never.`
-
 export function guardStatus(dir, now = clock()) {
   if (!QUEUE.guard) return null
   const role = driverRole(dir)
   const { drives, why } = guardDrives(readQueue(dir), now, role)
-  return { state: drives ? 'driving' : 'passive', why, role, text: `Main guard: ${drives ? 'driving' : 'passive'} (${why}). ${GUARD_LIMIT}` }
+  return { state: drives ? 'driving' : 'passive', why, role, text: `Main guard: ${drives ? 'driving' : 'passive'} (${why}).` }
 }
 
 export const WORKING = new Set(['waiting', 'ci'])
-export function queueBusy(q, now = clock()) {
-  const active = q.items.filter((i) => WORKING.has(i.state) || holdsApp(i, now)).length
+export function queueBusy(q) {
+  const active = q.items.filter((i) => WORKING.has(i.state)).length
   if (active) return `merge queue, ${plural(active, 'item')}`
   if (activeBatch(q)) return 'merge queue, a batch finishing'
   if (q.guard?.passive) return null
@@ -168,7 +165,7 @@ export async function runGuard(dir, { holder, now = clock(), ref = queueRef, act
   if (q.guard?.nextAt && Date.parse(q.guard.nextAt) > now) return { did: 'wait' }
   const { drives, why } = guardDrives(q, now, role)
   if (!drives) {
-    if (q.guard?.passive?.why !== why) updateQueue(dir, (fq) => (fq.guard = { ...(fq.guard ?? {}), pending: false, unfinished: 0, passive: { at: new Date(now).toISOString(), why } }))
+    if (q.guard?.passive?.why !== why) updateQueue(dir, (fq) => (fq.guard = { ...(fq.guard ?? {}), pending: false, passive: { at: new Date(now).toISOString(), why } }))
     return { did: 'passive', why }
   }
   if (q.guard?.passive) updateQueue(dir, (fq) => void delete fq.guard?.passive)
@@ -188,7 +185,7 @@ export async function runGuard(dir, { holder, now = clock(), ref = queueRef, act
   }
 }
 
-export function readLease(dir) {
+function readLease(dir) {
   try {
     return JSON.parse(readFileSync(join(dir, LEASE_FILE), 'utf8'))
   } catch {
@@ -653,10 +650,6 @@ async function runnerPressure(conf, now) {
     const repo = config.repository
     const lists = []
     for (const wf of conf.workflows) lists.push([wf, await workflowRuns(repo, wf)])
-    if (conf.mainRuns && QUEUE.guard) {
-      const { defaultBranch } = await readRepo(repo)
-      lists.push(["main's full tier", await workflowRuns(repo, 'build.yml', { event: 'push', branch: defaultBranch })])
-    }
     const live = new Set()
     let found = null
     for (const [name, runs] of lists) {
@@ -678,7 +671,7 @@ async function runnerPressure(conf, now) {
 
 async function holdBatches(dir, now) {
   const conf = QUEUE.runnerHold
-  if (!conf || (!conf.workflows.length && !conf.mainRuns)) return false
+  if (!conf?.workflows.length) return false
   const q = readQueue(dir)
   const read = await runnerPressure(conf, now)
   if (!read) {
@@ -700,6 +693,28 @@ async function holdBatches(dir, now) {
   return !!found && !expired
 }
 
+export function noteFailure(dir, e, { now, what, find, atLimit }) {
+  const fatal = isOutage(e)
+  const error = e instanceof GitHubError ? e.message : `Unexpected error: ${e?.message ?? e}`
+  if (!(e instanceof GitHubError)) console.error(`[project-board] ${what}:`, e)
+  const [count, limit] = fatal ? ['outages', OUTAGE_LIMIT] : ['errors', ERROR_LIMIT]
+  updateQueue(dir, (fresh) => {
+    if (fatal) {
+      const ms = Math.min(PAUSE_MAX_MS, Math.max(PAUSE_MIN_MS, (fresh.pause?.ms ?? 0) * 2))
+      fresh.pause = { since: fresh.pause?.since ?? new Date(now).toISOString(), until: new Date(now + ms).toISOString(), ms, kind: FATAL.has(e.kind) ? e.kind : 'outage', reason: error }
+    }
+    const failed = find(fresh)
+    if (!failed) return
+    Object.assign(failed, { lastError: error, nextAt: new Date(now + pollMs('error')).toISOString() })
+    if (fatal && !countsTowardLimit(e)) return
+    failed[count] = (failed[count] ?? 0) + 1
+    if (failed[count] < limit) return
+    failed.errors = failed[count]
+    atLimit(fresh, failed, error)
+  })
+  return { error, fatal }
+}
+
 export async function tick(dir, { holder, now = clock(), ref = queueRef }) {
   let q = readQueue(dir)
   const active = q.items.filter((i) => ACTIVE.has(i.state))
@@ -709,7 +724,6 @@ export async function tick(dir, { holder, now = clock(), ref = queueRef }) {
     return { did: 'idle' }
   }
   if (q.pause && Date.parse(q.pause.until) > now) return { did: 'paused', until: q.pause.until }
-  if (QUEUE.guard && (q.guard?.unfinished ?? 0) > QUEUE.guard.maxMainRuns) return { did: 'held', unfinished: q.guard.unfinished }
   if (!takeLease(dir, holder, systemNow())) return { did: 'busy', holder: readLease(dir)?.holder ?? null }
   q = readQueue(dir)
   if (watchStalls(q, now, { ref })) {
@@ -742,34 +756,20 @@ export async function tick(dir, { holder, now = clock(), ref = queueRef }) {
   try {
     r = await pollItem(item, { now, ref, renew, save, landed, opened: openedBy(readOpened(dir), item.repo, item.pr), readied: () => rememberReadied(dir, item), stillIntegrated: () => readQueue(dir).items.some((i) => itemKey(i) === key && ACTIVE.has(i.state) && i.auto) })
   } catch (e) {
-    const fatal = isOutage(e)
-    const message = e instanceof GitHubError ? e.message : `Unexpected error: ${e?.message ?? e}`
-    if (!(e instanceof GitHubError)) console.error('[project-board] merge queue:', e)
-    updateQueue(dir, (fresh) => {
-      if (fatal) {
-        const ms = Math.min(PAUSE_MAX_MS, Math.max(PAUSE_MIN_MS, (fresh.pause?.ms ?? 0) * 2))
-        fresh.pause = { since: fresh.pause?.since ?? at, until: new Date(now + ms).toISOString(), ms, kind: FATAL.has(e.kind) ? e.kind : 'outage', reason: message }
-      }
-      const it = fresh.items.find((i) => itemKey(i) === key && ACTIVE.has(i.state))
-      if (!it) return
-      Object.assign(it, { lastError: message, nextAt: new Date(now + pollMs('error')).toISOString() })
-      if (fatal) {
-        if (!countsTowardLimit(e)) return
-        it.outages = (it.outages ?? 0) + 1
-        if (it.outages < OUTAGE_LIMIT) return
-        it.errors = it.outages
-      } else {
-        it.errors = (it.errors ?? 0) + 1
-        if (it.errors < ERROR_LIMIT) return
-      }
-      const reason = errorReason(ref(it.repo, it.pr), it.errors, message)
-      const nk = noticeKey(reason, it.head)
-      Object.assign(it, { state: 'attention', reason, nextAt: new Date(now + pollMs('attention')).toISOString() })
-      if (nk === it.noticeKey) return
-      it.noticeKey = nk
-      pushEvent(fresh, it, { kind: 'attention', text: attentionText(it, reason, ref), notify: true, at })
+    const failed = noteFailure(dir, e, {
+      now,
+      what: 'merge queue',
+      find: (fresh) => fresh.items.find((i) => itemKey(i) === key && ACTIVE.has(i.state)),
+      atLimit: (fresh, it, message) => {
+        const reason = errorReason(ref(it.repo, it.pr), it.errors, message)
+        const nk = noticeKey(reason, it.head)
+        Object.assign(it, { state: 'attention', reason, nextAt: new Date(now + pollMs('attention')).toISOString() })
+        if (nk === it.noticeKey) return
+        it.noticeKey = nk
+        pushEvent(fresh, it, { kind: 'attention', text: attentionText(it, reason, ref), notify: true, at })
+      },
     })
-    return { did: 'error', key, error: message, fatal }
+    return { did: 'error', key, ...failed }
   }
   if (r.yielded) return { did: 'busy', holder: readLease(dir)?.holder ?? null }
   updateQueue(dir, (fresh) => {
@@ -834,11 +834,6 @@ export function startDriver(dir, { holder, ref = queueRef, tickMs = TICK_MS, onT
       if (stopped) return Promise.resolve()
       advanceClock(STEP_MS)
       return once()
-    },
-    stop() {
-      stopped = true
-      if (timer) clearTimeout(timer)
-      return running.then(() => releaseLease(dir, holder))
     },
     stopNow() {
       stopped = true

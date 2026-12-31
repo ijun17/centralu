@@ -409,7 +409,7 @@ describe('the merge queue resolves a conflict with main itself, or hands it to t
     expect(tipOf(repo, 77)).toBe(theirs)
     expect(conflictSteps()).toEqual([])
     expect(notices().filter((e) => e.kind === 'attention')).toEqual([])
-    expect(stateOf((await call('merge_queue')).data)).toBe('waiting')
+    expect(stateOf((await call('merge_queue', { all: true })).data)).toBe('waiting')
   })
 
   it('never forces its push: when the author pushes while it regenerates, git refuses the queue, which says nothing and takes their head', async () => {

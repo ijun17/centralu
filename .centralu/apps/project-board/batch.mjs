@@ -65,13 +65,18 @@ export function gathering(q, { repo, now, size, max }) {
   return q.items.some((i) => ACTIVE.has(i.state) && i.state !== 'attention' && !i.batch && same(i) && i.ci?.head !== i.head && now - Date.parse(i.queuedAt ?? 0) < GATHER_MS)
 }
 
-export function formBatch(q, items, { at, ref, cancelled = [] }) {
+export function nextBranch(q) {
   q.batchSeq = (Number.isInteger(q.batchSeq) ? q.batchSeq : 0) + 1
+  return `${BRANCH_PREFIX}${q.batchSeq}`
+}
+
+export function formBatch(q, items, { at, ref, cancelled = [] }) {
+  const branch = nextBranch(q)
   const id = q.batchSeq
   const b = {
     id,
     repo: items[0].repo,
-    branch: `${BRANCH_PREFIX}${id}`,
+    branch,
     state: 'building',
     members: items.map((i) => ({ pr: i.pr, head: i.head })),
     steps: [],

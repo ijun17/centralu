@@ -120,7 +120,7 @@ async function showBoard(page: Page, { failSaves = 0, queue = null as typeof QUE
       const wordList = () => ({ content: [{ type: 'text', text: `${words.length} private words.` }], structuredContent: { count: words.length, words } })
       w.__mock.appToolHandler = async (_app: string, tool: string, args: any) => {
         if (tool === 'show') return { content: [{ type: 'text', text: 'board' }], structuredContent: board }
-        if (tool === 'merge_queue' && queue) return queue
+        if (tool === 'merge_queue' && queue && args.all) return queue
         if (tool === 'private_words') return wordList()
         if (tool === 'release_status') {
           w.__releaseReads = (w.__releaseReads ?? 0) + 1

@@ -34,7 +34,7 @@ length). Those are plain, non-secret values; change them there, not in code.
   so one wrong name changes nothing. `set_item_fields` adds a visible issue or pull request if it
   is not on the project yet. Items run in order inside one `oneAtATime` call, one line each
   (`#297 Status Needs decision → Ready`); an item that fails is listed under `failed` and the
-  batch carries on, unless the failure would repeat for every item (network, login, scope, write
+  batch carries on, unless the failure would repeat for every item (network, a rate limit, login, scope, write
   access), where it stops and names the items not tried. The batch is read back from GitHub once
   at the end, and a line says so when GitHub shows something else. `isError` only when nothing
   worked.
@@ -46,7 +46,7 @@ length). Those are plain, non-secret values; change them there, not in code.
   instead (`system.mjs`, below): the same script, without a process start per call. A test that ends the app's tree while it is starting a `gh` leaves that fake suspended for ever on Windows (the parent was
   gone before it was resumed); each of these files ends with `endLeftoverFakes()` (the queue files through `project-board-queue.test-helpers.ts`; `tooling/fake-gh.test-helpers.ts`), which ends
   any process still running a script of its fakes and nothing else.
-  The merge queue's tests are split by what they cover so no one file is the tail of a run: `project-board-queue.test.ts` (the decisions as pure functions, then the app's queue), `-conflicts`, `-integrate`, `-batches` (batches, tiers, messages kept until acknowledged, what the queue does by itself) and `-guard` (the watch command, the board tool help and the main guard). They share `project-board-queue.test-helpers.ts` (the fake `gh`'s fixtures and the app harness). Each test starts its own app: the app keeps state in memory that only a restart clears (the permission cache, tries to tell a session, the driver's pause and failure count, the clock's steps, the board and thread caches), so a running app is not shared between tests.
+  The merge queue's tests are split by what they cover so no one file is the tail of a run: `project-board-queue.test.ts` (the decisions as pure functions, then the app's queue), `-conflicts`, `-integrate`, `-batches` (batches, tiers, what the queue does by itself) and `-guard` (the board tool help and the main guard). They share `project-board-queue.test-helpers.ts` (the fake `gh`'s fixtures and the app harness). Each test starts its own app: the app keeps state in memory that only a restart clears (the permission cache, tries to tell a session, the driver's pause and failure count, the clock's steps, the board and thread caches), so a running app is not shared between tests.
 
 ## Statuses follow the work (#2899)
 
@@ -63,14 +63,15 @@ Ready). The board's own tools now move it, through `set_item_fields`'s code (`mo
 - A landing into the default branch (`afterMerge`) moves the issues the landed description closes to Done; `unqueue`,
   the pull request closed unmerged while queued, or merged into another branch, moves each back to its Status from before (Ready when it had none), only
   while it is still In review: a person's change since wins. `close_issue` moves the issue to Done (as not planned too).
-- The queue driver does not import the board's tools: `startQueue` hands it the two moves (`onBoardMoves`), so the
-  watch command, which has no Centralu runtime (whose import sends `console.log` to stderr), drives landings without
-  moving Status; the daily sweep catches up.
+- The queue driver does not import the board's tools: `startQueue` hands it the two moves (`onBoardMoves`). A
+  move that fails is caught up by the daily sweep.
 - **`sweep_board`** (`dryRun?`; `sweep-tools.mjs`): every open issue of the repository not on the board, archived
   items counting as on it, is added as Ready (the decision status with `proposal`), and every closed issue or merged
   pull request on it that is not Done goes to Done (a pull request closed unmerged stays as it is). The server runs it
   once a day while it runs (`sweepWhenDue` from the queue's tick, one at a time with the tools' writes, the last run
   kept in `board-sweep.json` in the data folder; the first start only writes that down).
+- A move reads the whole board once, and once more to read back what it wrote (`setItemFields` takes the board already read, #2921).
+  Stopped by a failure that would repeat (a rate limit), the summary line says so, a sweep's too, and the daily one goes on the next day.
 - A move that fails is one line in the answer ("The board's Status was not set: …"), never a refusal, and never stops
   the queue. An archived item stays as it is (`set_item_fields` answers "is archived on the board: left as it is"). `PROJECT_BOARD_STATUSES=off` and `PROJECT_BOARD_SWEEP_MS` are for tests only (the queue's and the
   contribution tests run with moves off; `tooling/project-board-statuses.test.ts` turns them on against the queue's
@@ -193,7 +194,7 @@ poll only for tests.
 Many pull requests, or a stack, landed without anyone holding a call open. A detached shell loop did
 this before and could only write a log line when a pull request went DIRTY; nothing moved for three
 and a half hours. The decisions are pure functions in `queue.mjs`; `queue-driver.mjs` keeps the queue
-file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the watch command.
+file and polls; `queue-tools.mjs` has the tools.
 
 - **Risk tiers (#1259 step 2), not read by the queue yet.** `open_pr` writes pre-pr's tier into Verified
   and labels the pull request `tier:auto|light|deep|person` (a person may raise it by hand). The label is
@@ -215,16 +216,18 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   the stack lands through its top) is over 72 characters (`kind: 'subject'`, "Shorten the title", nothing
   queued: #1593, as `integrate` does, #1222). A keyword before several references (`Closes #a #b`, which closes #a only,
   #2194) is a warning (`multiClosingWarnings`). A pull request is in one item only.
-  `owner` names the queuing session (default a new id); the answer gives the watch command. `author`
+  `owner` names the queuing session (default a new id). `author`
   names the PR's author session, the one that opened or owns it and that a conflict is handed to
   (#1182): default the caller's own, which is the `owner` it gives (an app server cannot tell which
   session called it), else the one recorded before, else none (a generated owner
   id is no session); `merge_queue` lists it on each item. Queued
   again (what an attention message may ask for), an item is looked at afresh: its clocks and failure
   count start over, a merge GitHub refused is tried again, reruns spent on its head stay spent, and
-  without a new `owner` it stays the first session's, whose watch command listens for that owner (and
+  without a new `owner` it stays the first session's (and
   without a new `author`, the first author's).
-- **`merge_queue`** (`all?`; read-only, agents and the screen) and **`unqueue`** (`pr`; changes nothing
+- **`merge_queue`** (`all?`; read-only, agents and the screen) answers in short: the summary (what finished in the last day only as a
+  count), the running batch, one line per active item, the guard and the board's code. `all: true` adds what finished in the last day and every field
+  (`queue`, `batches`, `events`, `counts`): what the screen reads. And **`unqueue`** (`pr`; changes nothing
   on GitHub but the board's Status of the issues it closes, "Statuses follow the work" above).
 - **A draft the queuing session opened** (#1509 item 4): a pull request found a draft that `open_pr` opened
   **as a draft** for the same session that queued it (`opened-prs.json`: the notice address on both, and
@@ -241,13 +244,8 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   a failure alone in a batch on this head), whatever CI says yet: a quick run still going, not reported, failed or green, a record handed
   over with integrate, or a full run. A batch takes an item whose quick run is still going too, so the item must not be in `ci`:
   it is no candidate. It is polled again
-  like any attention, and once the title is shortened the next poll carries on, with no new push. To make that true, the board
-  app is kept running for it (`queueBusy`, `holdsApp`): an item in attention `subject` counts as work for `SUBJECT_HOLD_MS` (6 hours)
-  from when it began (`attentionAt`, set with the notice and cleared when it leaves attention), where every other attention waits for a
-  push or a person and holds nothing. The bound is the cost: a pull request nobody shortens would otherwise keep the app polling for
-  good; after it the item is still polled whenever the app runs for another reason. The watch command exits once with the
-  notice, as for any attention (that is how a session without the posted notice hears it), and run again (`--after` the seq it
-  names) it waits and drives the queue, since an item in attention is still left. The length is counted in
+  like any attention, and once the title is shortened the next poll carries on, with no new push. The app is not kept running for it, so
+  the message says to call `merge_queue` once the title is shorter: any call starts the app, and it polls. The length is counted in
   characters (code points) of `squashSubject` (queue.mjs, with `SUBJECT_MAX` and `longSubject`: the one definition that
   `queue_merge`, the poll, a batch's build and landing all read). Only the CI workflows' own checks count (`readWorkflowChecks`, their
   check suites: a release job of the same name is not CI, #624), and the run to rerun is the PR's own
@@ -299,9 +297,9 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   open screen and no call after 5 minutes unless it says it is busy (packages/agent-host/app-template/AGENTS.md "Background work"): the manifest declares
   `uses.background`, and this server holds busy exactly while the queue has an item waiting or in CI, or a batch
   with its end to do (not one needing attention: it waits on a session, and one forgotten would keep the app polling
-  for good; except one in attention `subject`, for 6 hours: it waits on a title edit only a poll sees, #1593) (`queueBusy`, after every tick and every change a tool makes; the row's Stop icon says "Running: merge queue, N
-  items"), so the queue carries on overnight with nothing open (#1236). The queue has two drivers: this server, and
-  the **watch command** a session runs in the background. One drives at a time through `merge-queue.lease.json` (renewed
+  for good) (`queueBusy`, after every tick and every change a tool makes; the row's Stop icon says "Running: merge queue, N
+  items"), so the queue carries on overnight with nothing open (#1236). One process drives at
+  a time, this server or another one on the same data folder (an older one still ending), through `merge-queue.lease.json` (renewed
   every tick and before every write, free after 3 minutes of silence or as soon as its process is gone,
   let go on exit).
 - **Telling the session**: every change worth a message is an event with a sequence number and the
@@ -312,13 +310,8 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   tick (`tellSessions`, #1161 item 1): it arrives as a report does, with the relay text in an
   attention message, and the event is marked `told` (or `failed` after 6 tries 30 s apart: the
   session is gone, or the Centralu cannot post). `merge_queue` never shows the address. An item
-  queued from an older Centralu has no address, and the watch command still works for every item:
-  `node .centralu/apps/project-board/bin/merge-queue.mjs
-  watch --data <folder> --owner <name> --after <seq>` (queue_merge answers it whole) drives the queue
-  while it waits and exits with that owner's messages: 3 when one needs attention, 0 for a merge or
-  when nothing is left, 6 at its deadline (`--minutes`, default 100), 2 for a wrong argument or an
-  unreadable queue, 130 or 143 when stopped by SIGINT or SIGTERM (the tick in flight finishes and is
-  written down first). It names the command to run again, quoted like queue_merge's (`shellQuote`). A Claude session is woken when a background command ends.
+  queued from an older Centralu has no address; `queue_merge` then says to follow it with `merge_queue({ all: true })`, which lists what landed too.
+  A message is posted once: a session that lost one finds what needs attention on the item in `merge_queue` until it is handled, and what landed or closed for a day with `all: true`.
 - **No progress** (#2764, `stall.mjs`): an item waiting or in CI, or the running batch, whose state, head and
   runs (each run's id and status; a batch's landed count too) stay the same for `STALL_MS` (45 minutes: build.yml's
   first attempts took at most 39, runner wait included, plus a poll and a margin) is told, once per stall, to its
@@ -333,34 +326,19 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   read (`updatedAt`) came `STALL_MS` after the clock started, so a clock that ran while nothing read (the computer
   asleep, a pause, another driver's lease) never tells of a run that may have ended. The driver holding the lease checks
   each tick and writes the queue only when a clock starts or a stall is told.
-- **Until acknowledged** (#1351, a stopgap until the mailbox, #1347; all of it in `notice-acks.mjs`, so the
-  mail can replace that one module): a message that needs attention stays unacknowledged for its owner
-  until the owner calls `ack` (`owner`, not blank, and `seqs` or `upTo`), so a session that missed it (a
-  `watch` restarted with a later `--after`, a crash, a notice lost in a compacted or busy session) finds
-  it again. `merge_queue` with `owner` lists that owner's unacknowledged messages first, with what to
-  do; without `owner` it only counts them by owner. `watch` with no `--after` starts from the owner's
-  oldest unacknowledged one, and never repeats one acknowledged; the posted notice and `watch` add "Ack
-  it with … ack({ owner, seqs })". One still unacknowledged 30 minutes after it was posted there
-  (`toldAt`) is posted once more (`repostedAt`); a repost Centralu does not take is tried again as a
-  first post is, then given up on (`reposted: 'failed'`). The other messages (landed, closed, a batch's
-  end, main red) are for information: once posted into the session they count as acknowledged, so they
-  are never listed; one never posted (no address, an older Centralu) is still news to a `watch`. Kept on
-  the event (`ackedAt`), in the queue file. A message with no owner is not kept. A queue file from
-  before this counts what it already said as acknowledged (`acksFrom`), so an upgrade replays nothing.
-  The file keeps the last 200 events, so on a very busy queue an old message can still go.
-- **The screen** shows a "Merge queue" section above the board while it has items, or messages not
-  acknowledged (one line naming whose): needs attention (with why), CI, waiting, merged in the last
+- **A field no code reads any more** is dropped by `normalize` (queue.mjs) and so left out at the next write, for a file an older board wrote.
+- **The screen** shows a "Merge queue" section above the board while it has items: needs attention (with why), CI, waiting, merged in the last
   day, each with Unqueue while active. Merged is history (#1551): collapsed behind a "Merged (N)" toggle,
   so nothing queued is one header line; what needs attention, CI or waiting always shows, and the section
   never grows past a third of the view (it scrolls inside). Nothing tells a
   screen when the driver moves an item, so it reads `merge_queue` again every 15 s while one is active.
-- `PROJECT_BOARD_QUEUE_TICK_MS`, `PROJECT_BOARD_QUEUE_POLL_MS`, `PROJECT_BOARD_QUEUE_TELL_RETRY_MS` and `PROJECT_BOARD_QUEUE_REPOST_MS` shorten the waits only for tests.
+- `PROJECT_BOARD_QUEUE_TICK_MS`, `PROJECT_BOARD_QUEUE_POLL_MS` and `PROJECT_BOARD_QUEUE_TELL_RETRY_MS` shorten the waits only for tests.
   `PROJECT_BOARD_QUEUE_STEP=read` (tests only) stops the timer: the server's driver ticks once at the start of each
   `merge_queue` read, each tick `PROJECT_BOARD_QUEUE_STEP_MS` (100) later on the app's clock (`clock.mjs` `now`), so a
   test moves the queue one poll at a time and waits for no clock (#1599). The lease between drivers keeps the system's clock
   (`clock.mjs` `systemNow`): the other driver is another process, whose clock a step does not move.
   Tests: `tooling/project-board-queue.test.ts` (and `-guard.test.ts`) (the decisions, the app against a fake `gh` that
-  records every write, a restart, the watch command), and the screen in `e2e/fixtures/board-reader.ts`.
+  records every write, a restart), and the screen in `e2e/fixtures/board-reader.ts`.
 
 ### pre-pr's status (#1886)
 
@@ -395,7 +373,7 @@ lands.
   above covers it in the queue, and queued again after `unqueue` such a head needs `pre_pr`.
 - **Mixed versions while this rolls out**: an item queued before this (no `prePrHead`) is taken at the head it had, and only a
   head pushed after that is asked for the status. A pull request an older board opened has no status, and `queue_merge` says to
-  run `pre_pr`. An older board's `queue_merge` queues without asking, and an older driver (a watch command started days ago)
+  run `pre_pr`. An older board's `queue_merge` queues without asking, and an older driver (a board started days ago)
   polls without asking: it lands a moved head on CI alone until it is restarted on this code.
 - **Attribution, not proof.** Anyone who can push to the repository can post a `pre-pr` status by hand, and pre-pr ran on
   the session's computer, on code it pushed. The status says which run of pre-pr vouched for a head, so the queue does not land a
@@ -459,7 +437,7 @@ the batch as `failures`), and `decideRun` decides from it, for an item's head an
   no network, no login, a rate limit and no gh are the machine's and pause for as long as they last)
   is counted apart (`outages`) and goes to attention after `OUTAGE_LIMIT` (6) of them, about 45 minutes of pauses, so one
   item's broken read cannot hold the whole queue for ever. A batch counts the same. The inner places that read a refusal (a
-  refused rerun, a refused dispatch) are unchanged.
+  refused rerun, a refused start of a full run) are unchanged; a batch's branch and its CI start read an outage as one.
 - **The contract with CI** (two sessions built the two sides at once): in a full-tier run, when the
   `verify` job fails, CI cancels the rest of that run at once (fail fast). The queue therefore never
   reads a run's conclusion alone: a `cancelled` run with a failed job is a failure.
@@ -654,17 +632,18 @@ default 4: the owner's, 2026-10-19, this repository's too).
   (`GitHubError.lost`) may have been done, and a member left in the branch unseen would have the later ones tested
   with it and landed from a tree no run saw without it. The branch's head is read back (`readBack`, the one
   helper the squash uses too): moved, the merge is done and the member is a step; unmoved or unreadable, the
-  batch is dropped (not `batchless`: nobody is blamed for a dropped connection), since GitHub may still be doing
-  it and the branch is unknown, and no batch is made for 5 minutes (`LOST_OFF_MS`, in `batchOff`), so a GitHub that keeps failing
-  is not built against in a loop. A rate limit, no network or no login still pauses and builds the batch again from
-  the start.
+  step fails as any other does: an outage (`isOutage`) pauses the queue and is counted, blaming nobody until the limit. The same batch is then
+  built again from the start, on a branch of a new name (`nextBranch`), since GitHub may still be doing the lost merge on the old one.
+  The old branch is deleted, and a run already started on it cancelled, first.
+  A rate limit, no network, no login or a 5xx at another step of the build goes the same way.
   With two or more merged, the branch is read until it shows the last step's commit (`branchShows`, dispatch.mjs: six reads a second apart),
   since a `workflow_dispatch` names a branch and GitHub resolved it to the commit before the merges in run 43113309704 (#2201: the batch
-  waited 15 minutes for a run that could not come). A run found on the branch on another commit, with none on the batch's, is cancelled (it holds a full run's runners) and CI is started
-  once more, and the batch's line says so (`strayRuns`, `cancelStray`; `redispatched`). The main guard's probes and the full tier of a pull request the queue cannot batch start the same way
-  (`dispatchOn` is the one way the queue starts CI); a probe counts its stray restart (`strays`) apart from its restart for a cancelled run (`tries`). The CI
-  workflows are started on the branch (`workflow_dispatch`); GitHub refusing that (no trigger, no
-  permission) ends the batch and makes none for an hour (`batchOff`), before anything is cancelled.
+  waited 15 minutes for a run that could not come). A run that starts on another commit all the same is not the batch's:
+  after 15 minutes with no run of its own the batch is dropped. The main guard's probes and the full tier of a pull request the queue
+  cannot batch start the same way (`dispatchOn` is the one way the queue starts CI). The CI
+  workflows are started on the branch (`workflow_dispatch`); an outage there pauses the queue
+  and the batch is built again; GitHub refusing it (no trigger, no permission) ends the batch before anything is cancelled, and
+  each member is tried alone once, then its session is told in GitHub's words (`alone`).
   Then the members' own runs that have not started are cancelled (with two tiers, every one not
   finished: the batch's full run tests what a quick run does, and the runners are the batch's), each
   written down before it is cancelled (`cancelled`, which a batch split or re-formed from this one
@@ -716,10 +695,10 @@ default 4: the owner's, 2026-10-19, this repository's too).
   member left cannot form one and goes back to its own CI, unmarked. Every other stop keeps the old rule. Found merged with the
   batch's tree after it (a driver stopped before writing it down), it counts as landed. The batch
   branch is deleted when the batch ends, whatever the end, but only once the queue has written down
-  that it made it (`branchMade`), and only while it is still the driver.
-- **No new batch while a release or main's run waits for a runner** (#2115, 2026-11-07: a release rehearsal's last job
+  that it is making it (`branchMade`), and only while it is still the driver.
+- **No new batch while a release waits for a runner** (#2115, 2026-11-07: a release rehearsal's last job
   waited more than 30 minutes behind 40 running jobs). With `queue.runnerHold` in project.json (`workflows`: release workflow
-  files; `mainRuns`: main's full tier, the guard's runs, off in this repository's project.json because after every landing a main run has queued jobs, which would come close to serialising the queue; `maxMinutes`, 45), the tick forms no new batch while a run of one of
+  files; `maxMinutes`, 45), the tick forms no new batch while a run of one of
   those, not finished, has a job whose status is `queued` (`holdBatches`, `runnerPressure`, queue-driver.mjs; asked at most once a
   minute, and a GitHub that cannot be asked holds nothing). A batch's run of the quick tier is work nobody waits on, and GitHub
   schedules queued jobs without priority. The items are polled as ever, a running batch goes on, landing is not held, and
@@ -728,8 +707,6 @@ default 4: the owner's, 2026-10-19, this repository's too).
   or `off`) and `PROJECT_BOARD_QUEUE_RUNNER_HOLD_MS` are for tests only.
 - A member sent back has its own run cancelled: the item's poll reruns it (a cancelled run once per
   head), which is what tells the session what is wrong with it, if anything.
-- The watch command does not say "Nothing left queued" while a batch with the owner's pull requests
-  still has its end to do (`watchState`); it waits for it, and its notice.
 - `merge_queue` lists running batches first, `batch` on each member, and `batches`; the screen tags a
   member "batch N". A batch that ended keeps why (`why`, written by `endBatch`), and its line says it
   after "ended (stopped)" (#1527). Batch events are for the screen, not a session; a member's merge is its owner's
@@ -797,7 +774,7 @@ the required set: it judges main's runs and its probes by their conclusion, and 
   CI does"): `verify` always, and the other jobs as far as the files reach (the OS test jobs with their whole lists), and within the UI scenarios the specs the files reach.
   **This app keeps no list of paths of its own** (`tooling/build-workflow.test.ts` holds its source free of them). The batch
   lands from that run as from a quick run (`quickLanded`, `ci.quickChecks`); a batch with **no `tier`** at all (made by an
-  older board, a watch command that ran for days) lands only from a run whose full tier passed (`needsFull`, `gateGreen`).
+  older board) lands only from a run whose full tier passed (`needsFull`, `gateGreen`).
   The run never passes `full tier`, so main's push run after the landing runs every job (#2625), and the main guard is the
   net for what the batch left out.
 - **A batch on a tree a full run already passed runs no job** (#3034). CI decides it (`passedOnTree`, docs/releasing.md "A
@@ -851,14 +828,11 @@ last fully green commit of main), `pending` (main's newest push run still going)
 looked into).
 
 - **Main's state** (`mainVerdict`): build.yml's push runs on the default branch, newest first. A run
-  on main is never cancelled by a newer push (build.yml's concurrency: `cancel-in-progress` is false
-  for `refs/heads/main`, #1259 review), so every landed commit's full run finishes and is seen. One
+  that has started is not cancelled by a newer push (build.yml's concurrency: `cancel-in-progress` is false for `refs/heads/main`),
+  but one still waiting for it is replaced by the newer push's (a concurrency group keeps one waiting run), so not every landed
+  commit has a finished full run: the next one that finishes speaks for it. One
   still running (or cancelled by hand) says nothing; the newest that passed is `green`; the newest
-  that failed, when newer than it, is the red to look into; `unfinished` counts those still going.
-- **Holding landing**: while more than `queue.guard.maxMainRuns` (3) of main's full runs are
-  unfinished, the queue lands nothing and moves nothing (`tick` answers `held`; `merge_queue` says
-  "Landing held: N of main's full runs unfinished"): each landing adds a full run, and the runners
-  are shared.
+  that failed, when newer than it, is the red to look into.
 - **One guard per repository (#2087, 2026-11-06)**: reverts #2079 and #2084 were filed by the guard of the board app on a second
   machine, started because sessions there open pull requests; the maintainer's queue knew nothing of them. The lease is per data
   folder, so it cannot tell two machines apart; the guard therefore runs only in an instance that has work of its own
@@ -871,8 +845,8 @@ looked into).
   local to the items an instance holds. A person's word overrides both ways: `queue-driver.json` in the app's data folder,
   `{ "drive": true }` to guard always, also with nothing landed here (the maintainer's instance: a merge made by hand, or anything
   else no instance landed, is answered for only by an instance told so) or `{ "drive": false }` to never (an instance that must stay
-  out although it queues). Read at every step, so no restart. `merge_queue` says which it is ("Main guard: driving/passive (why)",
-  with this rule and the known limit, and `guard` in its data). What this does not do: two instances that both land within the same
+  out although it queues). Read at every step, so no restart. `merge_queue` says which it is ("Main guard: driving/passive (why)";
+  with `all`, `guard` in its data). What this does not do: two instances that both land within the same
   3 hours both guard; set `{ "drive": false }` on the one that should not.
 - **The board's own code against main** (#2121, 2026-11-06: two instances ran 252 and 32 commits behind, one with a guard that filed wrong
   reverts, and nothing said so). `merge_queue` says "Board code: N commits behind main (running abc1234), and the board app changed since"
@@ -996,10 +970,10 @@ looked into).
   commit and how it was found, that it may be a failure of timing) and one message, kind `main-red`. The message goes to the session
   that landed the likely commit (its merged item, by the commit it landed as, else by the pull request in the subject), else to the
   one that landed the newest commit of the red run, for an infrastructure failure too; it is posted into that session as its notices
-  are, and seen by its watch command. Both landed by hand: only the issue remains. The hunt then ends `reported`.
+  are. Both landed by hand: only the issue remains. The hunt then ends `reported`.
 - **A report begun is finished** (#3324): what it says is noted (`guard.acting`) before the issue is filed, and one write adds the
   message, ends the hunt and clears the note (nothing when the note is no longer this red's: another driver finished it). The guard finishes a noted report before
-  it judges main again, whatever main's state is now; main's runs are counted at every step, so a report GitHub refuses holds no landing.
+  it judges main again, whatever main's state is now; main's runs are read at every step all the same.
   Before an issue is filed it is looked for among the repository's newest 100 issues and pull requests (its title, and the red commit in
   its body), so a stop, or an answer of GitHub's that was lost, does not file it again.
 - **The release** still needs a fully green commit: its CI gate reads main's own push run (always
@@ -1007,8 +981,7 @@ looked into).
   "refuses to tag a commit whose only green run is a batch's quick run …").
 - **Keeping running**: the board holds busy while main's newest run is going or a hunt is under way
   (`queueBusy`), so the guard sees the full run that follows a landing.
-- `PROJECT_BOARD_QUEUE_GUARD` (`on`/`off`), `PROJECT_BOARD_QUEUE_GUARD_MS`, `PROJECT_BOARD_QUEUE_PROBE_MS`
-  and `PROJECT_BOARD_QUEUE_MAX_MAIN_RUNS` are for tests only.
+- `PROJECT_BOARD_QUEUE_GUARD` (`on`/`off`), `PROJECT_BOARD_QUEUE_GUARD_MS` and `PROJECT_BOARD_QUEUE_PROBE_MS` are for tests only.
   Tests: `tooling/project-board-queue-guard.test.ts` ("the main guard …"), with a real git checkout and a
   fake `gh`.
 
@@ -1080,7 +1053,7 @@ model only, in `queue-tools.mjs`; the judge in `queue-integrate.mjs`).
   Queued with `queue_merge`, a record is an ordinary pull request again (`auto` and `tierAt` dropped).
 - **Labels**: a `tier:<name>` label above auto (a person's, raised by hand) stops an integrated item on every poll
   and at the squash (`labelReason`; the queue reads labels with each pull request, `QUEUE_PR_FIELDS`).
-- **Older drivers**: a watch command or app server started from a board older than this judges nothing, but it
+- **Older drivers**: an app server started from a board older than this judges nothing, but it
   never lands a draft, and the record is one until this code squashes it (above), so it cannot land a record.
 - Tests: `tooling/project-board-queue-integrate.test.ts` ("the integrator …"), with a real git checkout whose main
   carries this repository's judge and rules, and the fake `gh`.
@@ -1337,8 +1310,8 @@ push run of CI is fully green, the full tier included (or `commit`).
 - `ci.mjs` — the CI and merge decisions as pure functions (no gh, no IO).
 - `known-failures.mjs` — the known intermittent failures issue's one reader (`readKnownFailures`: read and matched), for
   `ci_status` and for a local e2e run (`knownFailureQuotes`, which e2e/flaky-report.ts imports), so both set apart the same failures.
-- `queue.mjs`, `queue-driver.mjs`, `bin/merge-queue.mjs` — the merge queue's decisions (pure), its file,
-  lease and polls, and the watch command. `batch.mjs`, `queue-batch.mjs` — its batches: the rules
+- `queue.mjs`, `queue-driver.mjs` — the merge queue's decisions (pure), its file,
+  lease and polls. `batch.mjs`, `queue-batch.mjs` — its batches: the rules
   (pure) and their steps on GitHub. `run-failure.mjs` — why a CI run failed, real or infrastructure
   (pure: the rerun policy). `queue-conflict.mjs` — the git work of a conflict. `queue-integrate.mjs` —
   the integrator's judge of a branch's tier, and the record's texts (#1259 step 3).
@@ -1348,7 +1321,7 @@ push run of CI is fully green, the full tier included (or `commit`).
 - `plan-items.mjs`, `close-tools.mjs` — the items an issue's body plans (pure), and `close_issue` with the check `queue_merge` makes of what a pull request closes (#2488).
 - `answers.mjs` — the owner's saved answers: save, delete, mark recorded (pure; decision-tools.mjs keeps them in the data folder).
 - `stand-in.mjs` — whether the full run a skipped run names stands for a tree (`standIn`), for the queue and the release (#3034).
-- `dispatch.mjs` — the one way the queue starts CI on a branch (`dispatchOn`, `branchShows`), and the runs that came of it on another commit (`strayRuns`, `cancelStray`) (#2201).
+- `dispatch.mjs` — the one way the queue starts CI on a branch (`dispatchOn`, `branchShows`) (#2201).
 - `read-back.mjs` — `readBack`: what GitHub shows after a write whose answer was lost.
 - `stack.mjs`, `git.mjs` — rebase_stack's procedure (the queue runs it too, for a stack top), and local git through `runProgram`.
 - `system.mjs` — the app's one door for starting programs (`runProgram`, `stopTree`: gh, git, Node, the conflict commands, pre-pr's script).
