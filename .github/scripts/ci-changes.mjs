@@ -39,7 +39,7 @@ const EVERYTHING = [
   /^\.npmrc$/,
   /^\.nvmrc$/,
   /(^|\/)vite\.config\.[cm]?[jt]s$/,
-  /^tooling\/aliases\.ts$/,
+  /^tooling\/(aliases|app-build)\.ts$/,
   /^\.github\/(workflows|scripts|actions)\//,
 ]
 const matches = (patterns, file) => patterns.some((p) => p.test(file))
